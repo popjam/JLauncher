@@ -182,7 +182,7 @@ object Limits {
     /**
      * Whether [host] is [site], loosely, the same way for every site: any of its subdomains
      * (old.reddit.com), the same name under another ending (reddit.co.uk), and names that start with
-     * it (redditmedia.com). Names under 4 letters (x.com) only match exactly, so they don't catch others.
+     * it (redditmedia.com). Names under 5 letters (x.com, redd.it) only match exactly, so they don't catch others (xbox.com, reddtastic.com).
      */
     fun matches(host: String, site: String): Boolean {
         val s = site.trim().lowercase().removePrefix("www.").trimEnd('.')
@@ -191,7 +191,7 @@ object Limits {
         if (h == s || h.endsWith(".$s")) return true
         val name = siteName(s) ?: return false
         val hostName = siteName(h) ?: return false
-        return hostName == name || (name.length >= 4 && hostName.startsWith(name))
+        return hostName == name || (name.length >= 5 && hostName.startsWith(name))
     }
 
     /** The name a domain is registered under: "reddit" for old.reddit.com and reddit.co.uk */

@@ -17,8 +17,8 @@ public enum Sites {
     }
 
     /// Whether `host` is `site`, loosely: its subdomains (old.reddit.com), the same name under another
-    /// ending (reddit.co.uk), and names that start with it (redditmedia.com). Names under 4 letters
-    /// (x.com) only match exactly, so they don't catch others (xbox.com).
+    /// ending (reddit.co.uk), and names that start with it (redditmedia.com). Names under 5 letters
+    /// (x.com, redd.it) only match exactly, so they don't catch others (xbox.com, reddtastic.com).
     public static func matches(_ host: String, _ site: String) -> Bool {
         var s = site.trimmingCharacters(in: .whitespaces).lowercased()
         if s.hasPrefix("www.") { s.removeFirst(4) }
@@ -28,7 +28,7 @@ public enum Sites {
         if s.isEmpty { return false }
         if h == s || h.hasSuffix("." + s) { return true }
         guard let name = siteName(s), let hostName = siteName(h) else { return false }
-        return hostName == name || (name.count >= 4 && hostName.hasPrefix(name))
+        return hostName == name || (name.count >= 5 && hostName.hasPrefix(name))
     }
 
     /// The name a domain is registered under: "reddit" for old.reddit.com and reddit.co.uk.

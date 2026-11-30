@@ -165,6 +165,9 @@ class LimitsTest {
         assertTrue(Limits.matches("m.gamespot.co.uk", "gamespot.com"))
         assertTrue(Limits.matches("mobile.x.com", "x.com"))
         assertFalse(Limits.matches("xbox.com", "x.com"))
+        // A 4-letter name (redd.it) doesn't catch every site starting with it
+        assertFalse(Limits.matches("reddtastic.com", "redd.it"))
+        assertTrue(Limits.matches("redd.co.uk", "redd.it"))
         assertTrue(Limits.matches("reddit.com.", "reddit.com"))
         assertTrue(Limits.matches("youtube-nocookie.com", "youtube.com"))
         assertFalse(Limits.matches("redditor.example.com", "reddit.com"))
