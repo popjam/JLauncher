@@ -178,8 +178,8 @@ eq(BlockItem.id(.app, "Chrome Beta"), "a_chrome")
 eq(BlockItem.key("BetaSeries"), "betaseries")
 eq(BlockItem.key("(X)"), "x")
 let twoCopies: [String: Any] = [
-    "a_t3code": ["k": "app", "n": "T3 Code", "p": "com.t3tools.t3code", "ph": true, "tph": 300],
-    "a_t3codebeta": ["k": "app", "n": "T3 Code (Beta)", "m": "com.t3tools.t3code", "ph": true, "tph": 100, "mc": true, "tmc": 200],
+    "a_t3code": ["k": "app", "n": "T3 Code", "p": "com.t3tools.t3code", "ph": true, "tph": 300] as [String: Any],
+    "a_t3codebeta": ["k": "app", "n": "T3 Code (Beta)", "m": "com.t3tools.t3code", "ph": true, "tph": 100, "mc": true, "tmc": 200] as [String: Any],
 ]
 let oneCopy = BlockItems.decode(twoCopies)
 eq(oneCopy.count, 1)
