@@ -145,6 +145,7 @@ class MyAccessibilityService : AccessibilityService() {
             return
         }
         if (pkg == SYSTEM_UI || pkg in keyboardPackages) return
+        if (pkg in RESOLVER_PACKAGES) guardNow()
         if (!Lockdown.canBlock(this, pkg)) {
             // A system screen (a call, a permission dialog, the share sheet, recents) isn't an app: it's
             // never covered, and going back to the app from it isn't a new open. An app that was blocked
@@ -163,6 +164,23 @@ class MyAccessibilityService : AccessibilityService() {
         if (blockPackage == pkg && !blockSticky) return
         removeBlock()
         val prefs = Prefs(this)
+        // Another launcher can't be opened during lockdown, so it can't ask to become the default. One that
+        // already is the default (chosen before) is left alone, unless JLauncher takes Home back.
+        if (Lockdown.isLocked(this, Lockdown.Lock.LAUNCHER, prefs) && Launchers.isOther(this, pkg)) {
+            val isDefault = Launchers.defaultHome(this) == pkg
+            if (isDefault && prefs.lockdownKeepHome) {
+                removeGate()
+                Launchers.openJLauncher(this)
+                return
+            }
+            if (!isDefault) {
+                removeGate()
+                Lockdown.countBlocked(this)
+                showSheet(appLabel(pkg), listOf(getString(R.string.lockdown_other_launcher_line)), BlockScreen.BLOCKED, BlockScreen.SHADE_BLOCK, pkg,
+                    toHome = true, sticky = false, quiet = true)
+                return
+            }
+        }
         Lockdown.blockFor(this, pkg, opening, prefs)?.let { block ->
             removeGate()
             showBlock(appLabel(pkg), block, pkg)
@@ -275,7 +293,7 @@ class MyAccessibilityService : AccessibilityService() {
             blockPackage = pkg ?: foregroundPackage
         } catch (e: Exception) {
             e.printStackTrace()
-            if (toHome) performGlobalAction(GLOBAL_ACTION_HOME)
+            if (toHome) goHome()
         }
     }
 
@@ -288,7 +306,7 @@ class MyAccessibilityService : AccessibilityService() {
     private fun closeBlock() {
         val home = blockToHome && !blockSticky
         removeBlock()
-        if (home) performGlobalAction(GLOBAL_ACTION_HOME)
+        if (home) goHome()
     }
 
     private fun removeBlock() {
@@ -435,7 +453,7 @@ class MyAccessibilityService : AccessibilityService() {
      */
     private fun guardSoon(event: AccessibilityEvent) {
         val pkg = event.packageName?.toString() ?: return
-        if (pkg !in SETTINGS_PACKAGES && pkg !in INSTALLER_PACKAGES) return
+        if (pkg !in SETTINGS_PACKAGES && pkg !in INSTALLER_PACKAGES && pkg !in RESOLVER_PACKAGES) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) guardNow()
         if (guardPending) return
         guardPending = true
@@ -449,15 +467,25 @@ class MyAccessibilityService : AccessibilityService() {
     private fun guardNow() {
         val protect = Lockdown.isLocked(this, Lockdown.Lock.PROTECT)
         val system = Lockdown.isLocked(this, Lockdown.Lock.SYSTEM_SETTINGS)
-        if (!protect && !system) return
+        val launcher = Lockdown.isLocked(this, Lockdown.Lock.LAUNCHER)
+        if (!protect && !system && !launcher) return
         // Already showing: the page under it is being closed
         if (blockView != null && blockSticky) return
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
         val pkg = root.packageName?.toString() ?: return
+        // Pressing Home with no default asks which home app to use: JLauncher is opened instead
+        if (pkg in RESOLVER_PACKAGES) {
+            if (launcher && choosesHome(root)) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                Launchers.openJLauncher(this)
+            }
+            return
+        }
         val installer = pkg in INSTALLER_PACKAGES
         if (!installer && pkg !in SETTINGS_PACKAGES) return
         // JLauncher's own pages (app info, storage, accessibility, uninstall) could undo lockdown too, so either lock leaves them
-        val leave = showsJLauncher(root, pkg, installer) || (system && !installer && showsSystemPage(root, pkg))
+        val leave = ((protect || system) && showsJLauncher(root, pkg, installer)) || (system && !installer && showsSystemPage(root, pkg)) ||
+            (launcher && pkg in PERMISSION_PACKAGES && asksForHome(root, pkg))
         if (!leave) return
         // Checked often while a page draws, so it leaves once, not again while the page is closing
         val now = android.os.SystemClock.elapsedRealtime()
@@ -474,7 +502,7 @@ class MyAccessibilityService : AccessibilityService() {
         showSheet(getString(R.string.lockdown_suspicious_line), listOf(LockdownGate.lockedMessage(this)),
             BlockScreen.BLOCKED, BlockScreen.SHADE_DIM, null, toHome = false, sticky = true, quiet = false)
         performGlobalAction(GLOBAL_ACTION_BACK)
-        performGlobalAction(GLOBAL_ACTION_HOME)
+        goHome()
     }
 
     /** Whether a settings page's title is one of the pages that could undo lockdown */
@@ -489,6 +517,38 @@ class MyAccessibilityService : AccessibilityService() {
         if (pkg !in PERMISSION_PACKAGES) return false
         val home = words(pkg, listOf("role_home_label", "role_home_short_label", "home_app"), "Default home app", "Home app")
         return anyText(root) { text -> home.any { it.equals(text, ignoreCase = true) } }
+    }
+
+    /**
+     * Whether the permission controller is asking to make an app the default home app ("Set Nova as your
+     * default home app?"), or showing the home app picker
+     */
+    private fun asksForHome(root: AccessibilityNodeInfo, pkg: String): Boolean {
+        val home = words(pkg, listOf("role_home_label", "role_home_short_label", "home_app"), "Default home app", "Home app")
+        return anyText(root) { text -> home.any { text.contains(it, ignoreCase = true) } }
+    }
+
+    /** Whether the chooser lists another launcher beside JLauncher: the home app being chosen */
+    private fun choosesHome(root: AccessibilityNodeInfo): Boolean {
+        val others = Launchers.others(this).map { appLabel(it) }.toSet()
+        if (others.isEmpty()) return false
+        val label = appLabel(packageName)
+        var ours = false
+        var other = false
+        anyText(root) { text ->
+            if (text == label) ours = true
+            if (text in others) other = true
+            ours && other
+        }
+        return ours && other
+    }
+
+    /**
+     * Goes home: to JLauncher straight away when it takes Home back from another launcher, as Home would
+     * open that launcher
+     */
+    private fun goHome() {
+        if (Launchers.takesHomeBack(this)) Launchers.openJLauncher(this) else performGlobalAction(GLOBAL_ACTION_HOME)
     }
 
     /** Whether any text on the page matches [match] */
@@ -623,7 +683,7 @@ class MyAccessibilityService : AccessibilityService() {
 
     private fun cancelGate() {
         removeGate()
-        performGlobalAction(GLOBAL_ACTION_HOME)
+        goHome()
     }
 
     private fun removeGate() {
@@ -644,7 +704,7 @@ class MyAccessibilityService : AccessibilityService() {
         checkSystemOnTop()
         if (foregroundPackage != pkg || systemOnTop) return
         removeGate()
-        performGlobalAction(GLOBAL_ACTION_HOME)
+        goHome()
         showSheet(appLabel(pkg), listOf(getString(R.string.time_up_line)), BlockScreen.BLOCKED, BlockScreen.SHADE_DIM, null,
             toHome = false, sticky = true, quiet = false)
     }
@@ -715,6 +775,9 @@ class MyAccessibilityService : AccessibilityService() {
             "org.mozilla.firefox_beta" to listOf("org.mozilla.firefox_beta:id/mozac_browser_toolbar_url_view", "org.mozilla.firefox_beta:id/url_bar_title", "ADDRESSBAR_URL_BOX"),
             "org.mozilla.fenix" to listOf("org.mozilla.fenix:id/mozac_browser_toolbar_url_view", "org.mozilla.fenix:id/url_bar_title", "ADDRESSBAR_URL_BOX"),
         )
+
+        /** Android's chooser, which asks for the home app when none is the default */
+        private val RESOLVER_PACKAGES = setOf("android", "com.android.intentresolver")
 
         private val INSTALLER_PACKAGES = setOf("com.google.android.packageinstaller", "com.android.packageinstaller",
             "com.samsung.android.packageinstaller")

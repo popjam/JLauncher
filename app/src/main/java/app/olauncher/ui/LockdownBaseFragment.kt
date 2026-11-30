@@ -47,15 +47,17 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
 
     companion object {
         const val BLOCKS = "blocks"
-        const val TURNS_ON = "turnsOn"
+        const val SCHEDULES = "schedules"
+        const val PLACES = "places"
         const val SCREEN_TIME = "screenTime"
         const val BREAKS = "breaks"
         const val UNLOCK = "unlock"
+        const val SECRET = "secret"
         const val ON_SCREEN = "onScreen"
         const val DEVICES = "devices"
 
-        /** Lockdown's sections, each a page, in order */
-        val SECTIONS = listOf(BLOCKS, TURNS_ON, SCREEN_TIME, BREAKS, UNLOCK, ON_SCREEN, DEVICES)
+        /** Lockdown's sections, each a page, in the order they're on the Lockdown page */
+        val SECTIONS = listOf(SCHEDULES, PLACES, SCREEN_TIME, BLOCKS, UNLOCK, BREAKS, SECRET, ON_SCREEN, DEVICES)
     }
 
     internal val gate by lazy { LockdownGate(this) { render() } }
@@ -98,21 +100,25 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     }
 
     internal fun sectionTitle(section: String) = getString(when (section) {
-        BLOCKS -> R.string.lockdown_settings_changes
-        TURNS_ON -> R.string.lockdown_turns_on
-        SCREEN_TIME -> R.string.lockdown_screen_time
+        BLOCKS -> R.string.lockdown_phone_settings
+        SCHEDULES -> R.string.lockdown_schedules
+        PLACES -> R.string.lockdown_places
+        SCREEN_TIME -> R.string.lockdown_after_screen_time
         BREAKS -> R.string.lockdown_breaks
-        UNLOCK -> R.string.lockdown_unlock
-        ON_SCREEN -> R.string.lockdown_on_screen
+        UNLOCK -> R.string.lockdown_ending_early
+        SECRET -> R.string.lockdown_phrase_and_password
+        ON_SCREEN -> R.string.lockdown_reminders
         else -> R.string.lockdown_devices
     })
 
     private fun sectionAbout(section: String) = when (section) {
         BLOCKS -> R.string.info_lockdown_settings_changes
-        TURNS_ON -> R.string.info_lockdown_turns_on
-        SCREEN_TIME -> R.string.info_lockdown_screen_time_section
+        SCHEDULES -> R.string.info_lockdown_schedules
+        PLACES -> R.string.info_lockdown_places
+        SCREEN_TIME -> R.string.info_lockdown_triggers
         BREAKS -> R.string.info_lockdown_breaks
         UNLOCK -> R.string.info_lockdown_unlock
+        SECRET -> R.string.info_lockdown_secret
         ON_SCREEN -> R.string.info_lockdown_on_screen
         else -> R.string.info_lockdown_devices
     }
@@ -120,10 +126,12 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     /** A section's rows */
     internal fun sectionRows(section: String): Rows = when (section) {
         BLOCKS -> blocksRows()
-        TURNS_ON -> turnsOnRows()
+        SCHEDULES -> schedulesRows()
+        PLACES -> placesRows()
         SCREEN_TIME -> screenTimeRows()
         BREAKS -> breaksRows()
-        UNLOCK -> unlockRows()
+        UNLOCK -> unlockRows(secrets = false)
+        SECRET -> secretRows()
         ON_SCREEN -> onScreenRows()
         else -> devicesRows()
     }
@@ -133,28 +141,57 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val context = requireContext()
         return when (section) {
             BLOCKS -> Lockdown.Lock.values().let { locks -> getString(R.string.n_of, locks.count { Lockdown.enabled(prefs, it) }, locks.size) }
-            TURNS_ON -> turnsOnValue()
-            SCREEN_TIME -> Limits.appsWithRules(context, prefs).let { if (it == 0) null else resources.getQuantityString(R.plurals.lockdown_apps_count, it, it) }
+            SCHEDULES -> Lockdown.schedules(prefs).let { s ->
+                when (s.size) {
+                    0 -> getString(R.string.off)
+                    1 -> LockdownGate.scheduleName(context, s.first())
+                    else -> resources.getQuantityString(R.plurals.lockdown_schedules_count, s.size, s.size)
+                }
+            }
+            PLACES -> prefs.lockdownPlaces.mapNotNull { LockdownGate.placeName(context, it) }.joinToString(", ").ifEmpty { getString(R.string.off) }
+            SCREEN_TIME -> Lockdown.triggers(prefs).let { t -> if (t.size == 1) triggerName(context, t.first()) else if (t.isEmpty()) getString(R.string.off) else t.size.toString() }
             BREAKS -> breaksValue()
             UNLOCK -> unlockValue()
+            SECRET -> listOfNotNull(getString(R.string.challenge_the_phrase).takeIf { prefs.lockdownPhrase.isNotEmpty() },
+                getString(R.string.lockdown_password).takeIf { prefs.isLockdownPasswordSet }).joinToString(" · ").ifEmpty { getString(R.string.lockdown_not_set) }
             ON_SCREEN -> onScreenValue()
             else -> LockdownGate.deviceName(context, Lockdown.deviceList(context).fold(0) { mask, device -> mask or device.bit })
         }
     }
 
-    // --- The Lockdown page: now, the rules, and more ---
+    private fun sectionRow(section: String) =
+        row("section.$section", sectionTitle(section), sectionAbout(section), value = sectionValue(section), control = Control.Opens) { openSection(section) }
+
+    // --- The Lockdown page: now, then grouped by question ---
 
     /** Taps on the status, counting to 500 to show the password, when that way of getting it back is on */
     private var recoveryTaps = 0
 
-    /** The Lockdown page: its status and what can be done now, its sections, then setup and stats */
+    /**
+     * The Lockdown page: its status and what can be done now, then when it turns on, what it blocks,
+     * getting out, what works all day, and more
+     */
     internal fun lockdownRows(): Rows {
         val context = requireContext()
-        return Rows(statusRows() + listOf(SettingLabel(getString(R.string.lockdown_rules)), appsRow()) +
-            SECTIONS.map { section ->
-                row("section.$section", sectionTitle(section), sectionAbout(section), value = sectionValue(section), control = Control.Opens) { openSection(section) }
-            } + listOf(
+        val limits = Limits.appsWithRules(context, prefs)
+        return Rows(statusRows() + listOf(
+            SettingLabel(getString(R.string.lockdown_when_it_turns_on)),
+            sectionRow(SCHEDULES), sectionRow(PLACES), sectionRow(SCREEN_TIME),
+            SettingLabel(getString(R.string.lockdown_what_it_blocks)),
+            appsRow(), sectionRow(BLOCKS),
+            switch("blockNew", getString(R.string.lockdown_block_new_apps), R.string.info_lockdown_block_new_apps, prefs.lockdownBlockNew) {
+                if (prefs.lockdownBlockNew) gate.loosen { app.olauncher.helper.NewApps.setOn(prefs, false); render() }
+                else { app.olauncher.helper.NewApps.setOn(prefs, true); render() }
+            },
+            SettingLabel(getString(R.string.lockdown_getting_out)),
+            sectionRow(UNLOCK), sectionRow(BREAKS), sectionRow(SECRET),
+            SettingLabel(getString(R.string.lockdown_all_day)),
+            row("limits", getString(R.string.lockdown_app_limits), R.string.info_app_limits, control = Control.Opens,
+                value = if (limits == 0) getString(R.string.off) else resources.getQuantityString(R.plurals.lockdown_apps_count, limits, limits)) {
+                open(LockdownPageFragment.LIMITS)
+            },
             SettingLabel(getString(R.string.lockdown_more)),
+            sectionRow(DEVICES), sectionRow(ON_SCREEN),
             row("setup", getString(R.string.lockdown_setup_again), R.string.info_lockdown_setup) { openSetup() },
             row("stats", getString(R.string.lockdown_stats), R.string.info_lockdown_stats, control = Control.Opens) {
                 app.olauncher.helper.AutoStats.id(context, app.olauncher.helper.AutoStats.LOCKDOWN)?.let { openStat(it) }
@@ -163,7 +200,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         ))
     }
 
-    /** Lockdown now, each device's when there's more than the phone, and what can be done: Start, or Add time, End early, Keep on, a break */
+    /** Lockdown now (and why), each device's when there's more than the phone, and what can be done: Start, or Add time, End early, Keep on, a break */
     private fun statusRows(): List<SettingItem?> {
         val context = requireContext()
         val on = Lockdown.isOn(context, prefs)
@@ -171,22 +208,22 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val breaks = Lockdown.breaks(prefs)
         val left = Lockdown.activeUntil(context, prefs)?.let { it - System.currentTimeMillis() }?.takeIf { it > 0 }
         return listOf(
-            row("status", getString(R.string.lockdown_status), R.string.info_lockdown_status, value = LockdownGate.status(context),
+            row("status", LockdownGate.status(context), R.string.info_lockdown_status,
                 note = LockdownGate.whyText(context)?.takeIf { on }) { countRecoveryTap() },
         ) + (if (Lockdown.several(context)) Lockdown.deviceList(context).map { device ->
             row("device.${device.bit}", LockdownGate.deviceName(context, device.bit), R.string.info_lockdown_device_status,
                 value = LockdownGate.deviceStatus(context, device), level = 1)
         } else emptyList()) + listOf(
-            if (!on) row("start", getString(R.string.lockdown_start), R.string.info_lockdown_start) { askLockFor() } else null,
+            if (!on) row("start", getString(R.string.lockdown_start_now), R.string.info_lockdown_start) { askLockFor() } else null,
             if (on) row("addTime", getString(R.string.lockdown_add_time), R.string.info_lockdown_add_time,
                 value = left?.let { getString(R.string.lockdown_time_left, Formats.duration(it)) }) { askLockFor() } else null,
             if (on && Lockdown.onBreak(prefs)) row("endBreak", getString(R.string.lockdown_end_break), R.string.info_lockdown_end_break,
                 value = LockdownGate.deviceStatus(context, Lockdown.Device.PHONE)) { gate.endBreak() }
             else if (on && breaks.on) row("takeBreak", getString(R.string.lockdown_take_break), R.string.info_lockdown_take_break,
-                value = getString(R.string.lockdown_time_left, LockdownGate.poolText(Lockdown.updatePool(context, prefs).banked))) { gate.takeBreak() }
+                value = getString(R.string.lockdown_saved_value, LockdownGate.poolText(Lockdown.updatePool(context, prefs).banked))) { gate.takeBreak() }
             else null,
+            if (on && !Lockdown.modeOn(prefs)) row("keepOn", getString(R.string.lockdown_keep_on_row), R.string.info_lockdown_keep_on) { toggleManual() } else null,
             if (on && endable) row("endEarly", getString(R.string.lockdown_end_early), R.string.info_lockdown_end_early) { gate.endEarly() } else null,
-            if (on && !Lockdown.modeOn(prefs)) row("keepOn", getString(R.string.lockdown_keep_on_button), R.string.info_lockdown_keep_on) { toggleManual() } else null,
         )
     }
 
@@ -267,62 +304,49 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             .show()
     }
 
-    // --- Blocks ---
+    // --- What it blocks ---
 
-    /**
-     * Apps and websites, then on the phone: blocking a list or allowing only one (with the allowed and
-     * always allowed apps), the settings changes locked, and accessibility when it's needed and off
-     */
     /** Apps and websites: what each device blocks, opening the page of them */
     internal fun appsRow(): SettingRow {
         val context = requireContext()
         val items = BlockItems.effective(prefs.lockdownItems, LockdownSync.macInstalled(context), LockdownSync.tvInstalled(context))
-        val allow = prefs.lockdownAppMode == Lockdown.ALLOW
         return row("appsAndSites", getString(R.string.lockdown_apps_and_sites), R.string.info_lockdown_blocks, value = blockedValue(items),
-            control = Control.Opens, note = getString(R.string.lockdown_nothing_blocked).takeIf { !allow && items.values.none { it.shown } }) {
+            control = Control.Opens, note = getString(R.string.lockdown_nothing_blocked).takeIf { items.values.none { it.shown } }) {
             open(LockdownPageFragment.BLOCKS)
         }
     }
 
-    /** Settings changes: what lockdown locks besides apps and websites */
+    /** Phone settings: what lockdown locks besides apps and websites, and accessibility when it's needed and off */
     internal fun blocksRows(): Rows {
         val context = requireContext()
         val items = BlockItems.effective(prefs.lockdownItems, LockdownSync.macInstalled(context), LockdownSync.tvInstalled(context))
         val limits = Limits.appsWithRules(context, prefs)
-        val needsService = items.values.any { it.phone } || prefs.lockdownProtect || prefs.lockdownSystemSettings || limits > 0 ||
-            prefs.lockdownAppMode == Lockdown.ALLOW
-        return Rows(Lockdown.Lock.values().map { lockRow(it) } + listOf(
+        val needsService = items.values.any { it.phone } || prefs.lockdownProtect || prefs.lockdownSystemSettings || prefs.lockdownChangeLauncher ||
+            limits > 0 || prefs.lockdownBlockNew
+        return Rows(Lockdown.Lock.values().flatMap { lock ->
+            listOfNotNull(lockRow(lock),
+                // Taking Home back hangs off the launcher lock
+                if (lock == Lockdown.Lock.LAUNCHER) switch("keepHome", getString(R.string.lockdown_keep_home), R.string.info_lockdown_keep_home,
+                    prefs.lockdownKeepHome, level = 2, enabled = prefs.lockdownChangeLauncher) {
+                    if (prefs.lockdownKeepHome) gate.loosen { prefs.lockdownKeepHome = false; render() } else { prefs.lockdownKeepHome = true; render() }
+                } else null)
+        } + listOf(
             // Only when it's needed and off, since nothing outside the launcher is blocked without it
             if (needsService && !isAccessServiceEnabled(context)) row("accessibility", getString(R.string.accessibility), R.string.info_lockdown_accessibility,
                 value = onOff(false)) { runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } } else null,
         ))
     }
 
-    /** How many apps and sites each switched-on device blocks: "12", or "Phone 12 · Mac 5 · TV 2"; with the allowlist, "All but 4" on the phone */
+    /** How many apps and sites each switched-on device blocks: "12", or "Phone 12 · Mac 5 · TV 2" */
     private fun blockedValue(items: Map<String, BlockItems.Item>): String {
         val context = requireContext()
         fun count(device: Lockdown.Device) = when (device) {
-            Lockdown.Device.PHONE -> if (prefs.lockdownAppMode == Lockdown.ALLOW)
-                getString(R.string.lockdown_all_but, (prefs.lockdownAllowedApps + prefs.lockdownEssentials).count { context.isPackageInstalled(it) })
-                else (BlockItems.phoneApps(items).count { context.isPackageInstalled(it) } + BlockItems.phoneSites(items).size).toString()
+            Lockdown.Device.PHONE -> (BlockItems.phoneApps(items).count { context.isPackageInstalled(it) } + BlockItems.phoneSites(items).size).toString()
             Lockdown.Device.MAC -> (BlockItems.macApps(items).size + BlockItems.macSites(items).size).toString()
             Lockdown.Device.TV -> BlockItems.tvApps(items).size.toString()
         }
         return if (Lockdown.several(context)) Lockdown.deviceList(context).joinToString(" · ") { LockdownGate.deviceName(context, it.bit) + " " + count(it) }
             else count(Lockdown.Device.PHONE)
-    }
-
-    internal fun modeName() = getString(if (prefs.lockdownAppMode == Lockdown.ALLOW) R.string.lockdown_only_allow else R.string.lockdown_block_these)
-
-    /**
-     * Blocking a list, or allowing only a list. Leaving the allowlist loosens; going to it is stricter
-     * unless it allows an app that's blocked now.
-     */
-    internal fun pickMode(which: Int) {
-        if (which == prefs.lockdownAppMode) return
-        val change = { prefs.lockdownAppMode = which; addedHere.clear(); render() }
-        val unblocks = (prefs.lockdownAllowedApps + prefs.lockdownEssentials).any { it in prefs.lockdownBlockedApps }
-        if (which == Lockdown.ALLOW && !unblocks) change() else gate.loosen(change)
     }
 
     /** A settings change locked or not; unlocking it loosens */
@@ -333,7 +357,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             else {
                 Lockdown.setEnabled(prefs, lock, true)
                 render()
-                val needsService = lock == Lockdown.Lock.PROTECT || lock == Lockdown.Lock.SYSTEM_SETTINGS
+                val needsService = lock == Lockdown.Lock.PROTECT || lock == Lockdown.Lock.SYSTEM_SETTINGS || lock == Lockdown.Lock.LAUNCHER
                 if (needsService && !isAccessServiceEnabled(context)) runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             }
         }
@@ -357,34 +381,16 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         Lockdown.Lock.SYSTEM_SETTINGS -> R.string.info_lock_system
     }
 
-    // --- Turns on: schedules and places ---
+    // --- When it turns on: schedules and places ---
 
-    /** "Weekdays 10 pm–7 am · Home", "2 schedules", or Off */
-    internal fun turnsOnValue(): String {
+    /** The schedules, each held or tapped for Edit / Remove / Select, with Add under them */
+    internal fun schedulesRows(level: Int = 0): Rows {
         val context = requireContext()
-        val schedules = Lockdown.schedules(prefs)
-        val places = prefs.lockdownPlaces.mapNotNull { LockdownGate.placeName(context, it) }
-        return listOfNotNull(
-            when (schedules.size) {
-                0 -> null
-                1 -> LockdownGate.scheduleName(context, schedules.first())
-                else -> resources.getQuantityString(R.plurals.lockdown_schedules_count, schedules.size, schedules.size)
-            },
-            places.joinToString(", ").ifEmpty { null },
-        ).joinToString(" · ").ifEmpty { getString(R.string.off) }
-    }
-
-    /** The schedules and the places, each held or tapped for Edit / Remove / Select, with Add under each */
-    internal fun turnsOnRows(): Rows {
-        val context = requireContext()
-        val schedules = Lockdown.schedules(prefs).mapIndexed { i, s -> s to row("schedule.$i", LockdownGate.scheduleName(context, s), R.string.info_lockdown_schedule_item, level = 1) }
-        val places = knownPlaces().filter { it.first in prefs.lockdownPlaces }.map { (id, name) -> Triple(id, name, row("place.$id", name, R.string.info_lockdown_place_item, level = 1)) }
-        val items = listOf(row("schedules", getString(R.string.lockdown_schedule), R.string.info_lockdown_schedules)) +
-            schedules.map { it.second } + addRow("addSchedule", R.string.info_lockdown_add_schedule) { addSchedule() } +
-            row("places", getString(R.string.lockdown_at_places), R.string.info_lockdown_places) +
-            places.map { it.third } + addRow("addPlace", R.string.info_lockdown_add_place) { addPlace() }
+        val schedules = Lockdown.schedules(prefs).mapIndexed { i, s -> s to row("schedule.$i", LockdownGate.scheduleName(context, s), R.string.info_lockdown_schedule_item, level = level) }
+        val head = if (level > 0) listOf(row("schedules", getString(R.string.lockdown_schedules), R.string.info_lockdown_schedules)) else emptyList()
+        val items = head + schedules.map { it.second } + addRow("addSchedule", R.string.info_lockdown_add_schedule, level = level) { addSchedule() }
         return Rows(items) { views ->
-            views.listHolding("schedules")?.let { scheduleList.attach(it, scrollView()) }
+            views.listHolding(if (level > 0) "schedules" else "addSchedule")?.let { scheduleList.attach(it, scrollView()) }
             schedules.forEach { (schedule, row) ->
                 val view = views[row.key] ?: return@forEach
                 scheduleList.item(view, schedule, label = row.title, about = row.about, actions = listOf(
@@ -392,13 +398,29 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
                     HoldList.Action(getString(R.string.remove)) { removeSchedules(setOf(schedule)) },
                 ))
             }
-            views.listHolding("places")?.let { placeList.attach(it, scrollView()) }
+        }
+    }
+
+    /** The places, each held or tapped for Remove / Select, with Add under them */
+    internal fun placesRows(level: Int = 0): Rows {
+        val places = knownPlaces().filter { it.first in prefs.lockdownPlaces }.map { (id, name) -> Triple(id, name, row("place.$id", name, R.string.info_lockdown_place_item, level = level)) }
+        val head = if (level > 0) listOf(row("places", getString(R.string.lockdown_places), R.string.info_lockdown_places)) else emptyList()
+        val items = head + places.map { it.third } + addRow("addPlace", R.string.info_lockdown_add_place, level = level) { addPlace() }
+        return Rows(items) { views ->
+            views.listHolding(if (level > 0) "places" else "addPlace")?.let { placeList.attach(it, scrollView()) }
             places.forEach { (id, name, row) ->
                 val view = views[row.key] ?: return@forEach
                 placeList.item(view, id, label = name, about = row.about, actions = listOf(HoldList.Action(getString(R.string.remove)) { removePlaces(setOf(id)) }))
             }
         }
     }
+
+    /** "Weekdays 10 pm–7 am · Home", "2 schedules", or Off */
+    internal fun turnsOnValue(): String = listOf(sectionValue(SCHEDULES), sectionValue(PLACES)).filter { it != null && it != getString(R.string.off) }
+        .joinToString(" · ").ifEmpty { getString(R.string.off) }
+
+    /** For setup: the schedules and the places together */
+    internal fun turnsOnRows(): Rows = schedulesRows(level = 1) + placesRows(level = 1)
 
     /** Homes, work and named places, by their id in [Social] */
     private fun knownPlaces(): List<Pair<Int, String>> {
@@ -490,11 +512,11 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             .show()
     }
 
-    // --- Screen time: Limits, and Lock after ---
+    // --- After screen time ---
 
+    /** Today's screen time, then each amount that turns lockdown on, with Add, and any running now */
     internal fun screenTimeRows(): Rows {
         val context = requireContext()
-        val limits = Limits.appsWithRules(context, prefs)
         val triggers = Lockdown.triggers(prefs)
         val used = Lockdown.screenTimeToday(context)
         val rows = triggers.mapIndexed { i, t -> t to row("trigger.$i", triggerName(context, t), R.string.info_lockdown_trigger_item, level = 1) }
@@ -502,17 +524,9 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             row("running.$i", getString(R.string.lockdown_on_until, LockdownGate.time(context, Lockdown.epoch(w.end))), R.string.info_lockdown_trigger_running, level = 1)
         }
         val items = listOf(
-            row("limits", getString(R.string.limits), R.string.info_app_limits, control = Control.Opens,
-                value = if (limits == 0) getString(R.string.off) else resources.getQuantityString(R.plurals.lockdown_apps_count, limits, limits)) {
-                open(LockdownPageFragment.LIMITS)
-            },
-            row("lockAfter", getString(R.string.lockdown_lock_after), R.string.info_lockdown_triggers, value = when (triggers.size) {
-                0 -> getString(R.string.off)
-                1 -> null
-                else -> triggers.size.toString()
-            }),
-            row("today", getString(R.string.lockdown_today), R.string.info_lockdown_today, level = 1,
+            row("today", getString(R.string.lockdown_today), R.string.info_lockdown_today,
                 value = sourcesShown().joinToString(" · ") { sourceName(it) + " " + Formats.duration(used[it] ?: 0L) }),
+            row("lockAfter", getString(R.string.lockdown_lock_after), R.string.info_lockdown_triggers, value = if (triggers.isEmpty()) getString(R.string.off) else null),
         ) + rows.map { it.second } + addRow("addTrigger", R.string.info_lockdown_add_trigger) { pickTrigger(null) } + running
         return Rows(items) { views ->
             views.listHolding("lockAfter")?.let { triggerList.attach(it, scrollView()) }
@@ -671,8 +685,6 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
                     if (picked.type == Challenge.Type.PASSWORD && !prefs.isLockdownPasswordSet) gate.setNewPassword(warn = true) { apply() } else apply()
                 }
             },
-            if (config.challenge.type == Challenge.Type.PHRASE) row("phrase", getString(R.string.challenge_the_phrase), R.string.info_challenge_phrase,
-                value = prefs.lockdownPhrase, level = 2, enabled = on) { editPhrase() } else null,
             switch("makeUp", getString(R.string.lockdown_break_make_up), R.string.info_break_make_up, config.makeUp, level = 1, enabled = on) {
                 saveBreaks(config, config.copy(makeUp = !config.makeUp))
             },
@@ -745,23 +757,35 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         return challengeName(challenge) + " · " + difficultyName(difficultyOf(challenge))
     }
 
-    /** What unlocking needs, the phrase or password, and the ways to get a forgotten password back */
-    internal fun unlockRows(): Rows {
+    /** What ending early needs; [secrets] adds the phrase or password and its recovery under it (for setup) */
+    internal fun unlockRows(secrets: Boolean = true): Rows {
         val challenge = Lockdown.challenge(prefs)
-        val password = challenge.type == Challenge.Type.PASSWORD
+        return Rows(
+            row("needs", getString(R.string.lockdown_ending_early_needs), R.string.info_lockdown_unlock, value = unlockValue()) {
+                pickChallenge(getString(R.string.lockdown_ending_early_needs), challenge, Challenge.Type.values().toList()) { setEndChallenge(it) }
+            },
+        ) + if (secrets) secretRows(level = 1, onlyUsed = true) else Rows()
+    }
+
+    /**
+     * The phrase and the password, which ending early and breaks share, and the ways to get a forgotten
+     * password back. [onlyUsed]: only what ending early uses now.
+     */
+    internal fun secretRows(level: Int = 0, onlyUsed: Boolean = false): Rows {
+        val types = listOf(Lockdown.challenge(prefs).type, Lockdown.breaks(prefs).challenge.type)
+        val phrase = !onlyUsed || types.first() == Challenge.Type.PHRASE
+        val password = if (onlyUsed) types.first() == Challenge.Type.PASSWORD else prefs.isLockdownPasswordSet
         val recovery = prefs.passwordRecoveryEnabled
         fun method(key: String, title: Int, about: Int, get: () -> Boolean, toggle: () -> Unit) = if (password)
-            switch(key, getString(title), about, get(), level = 2, enabled = recovery) { gate.loosen(toggle) } else null
+            switch(key, getString(title), about, get(), level = level + 1, enabled = recovery) { gate.loosen(toggle) } else null
         return Rows(
-            row("needs", getString(R.string.lockdown_unlock_needs), R.string.info_lockdown_unlock, value = unlockValue()) {
-                pickChallenge(getString(R.string.lockdown_unlock_needs), challenge, Challenge.Type.values().toList()) { setEndChallenge(it) }
-            },
-            if (challenge.type == Challenge.Type.PHRASE) row("phrase", getString(R.string.challenge_the_phrase), R.string.info_challenge_phrase,
-                value = prefs.lockdownPhrase, level = 1) { editPhrase() } else null,
-            if (password) row("changePassword", getString(R.string.change_lockdown_password), R.string.info_change_password, level = 1) {
+            if (phrase) row("phrase", getString(R.string.challenge_the_phrase), R.string.info_challenge_phrase,
+                value = prefs.lockdownPhrase.ifEmpty { getString(R.string.lockdown_not_set) }, level = level) { editPhrase() } else null,
+            if (password) row("changePassword", getString(R.string.change_lockdown_password), R.string.info_change_password, level = level) {
                 gate.requirePassword { gate.setNewPassword(warn = false) { render() } }
-            } else null,
-            if (password) switch("recovery", getString(R.string.lockdown_password_recovery), R.string.info_recovery, recovery, level = 1) {
+            } else if (!onlyUsed) row("setPassword", getString(R.string.lockdown_password), R.string.info_lockdown_set_password,
+                value = getString(R.string.lockdown_not_set), level = level) { gate.setNewPassword(warn = true) { render() } } else null,
+            if (password) switch("recovery", getString(R.string.lockdown_password_recovery), R.string.info_recovery, recovery, level = level) {
                 gate.loosen { prefs.passwordRecoveryEnabled = !prefs.passwordRecoveryEnabled; render() }
             } else null,
             method("tap500", R.string.recovery_tap_500, R.string.recovery_tap_500_info, { prefs.recoveryTap500 }) { prefs.recoveryTap500 = !prefs.recoveryTap500; render() },

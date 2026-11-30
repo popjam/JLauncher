@@ -567,21 +567,20 @@ object Lockdown {
             Limits.over(rule, Limits.usedToday(context, packageName), Limits.opensToday(context, packageName), opening),
             rule.gentle, rule.gentle && Limits.gentleAllowed(context, packageName), midnight(), packageName)
         if (limit != null && !limit.gentle) return limit
-        val lockdown = if (!isActive(context, prefs)) null else when {
-            prefs.lockdownAppMode == ALLOW -> if (packageName in prefs.lockdownAllowedApps || packageName in prefs.lockdownEssentials) null
-                else Block(Reason.NOT_ALLOWED, activeUntil(context, prefs))
-            packageName in prefs.lockdownBlockedApps -> Block(Reason.BLOCKED, activeUntil(context, prefs))
+        NewApps.check(context, packageName, prefs)
+        val lockdown = when {
+            isActive(context, prefs) -> if (packageName in prefs.lockdownBlockedApps) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
+            // Hardcore apps stay blocked through a break
+            hardActive(context, prefs) -> if (packageName in prefs.lockdownHardApps) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
             else -> null
         }
         return lockdown ?: limit
     }
 
-    /** Whether [packageName] is left out of the app list and home screen: with the allowlist, while lockdown is on */
-    fun hides(context: Context, packageName: String, prefs: Prefs = Prefs(context)): Boolean =
-        prefs.lockdownAppMode == ALLOW && packageName !in prefs.lockdownAllowedApps && packageName !in prefs.lockdownEssentials &&
-            canBlock(context, packageName) && isActive(context, prefs)
+    /** Whether lockdown is on but lifted by a break, when only hardcore items are blocked */
+    fun hardActive(context: Context, prefs: Prefs = Prefs(context)) = isOn(context, prefs) && onBreak(prefs)
 
-    const val BLOCK = 0
+    /** Before the allow list was taken out: lockdown blocked only [lockdownBlockedApps] (0), or all but [lockdownAllowedApps] (1) */
     const val ALLOW = 1
 
     /** The sites that go with [apps] */
@@ -594,8 +593,12 @@ object Lockdown {
         Limits.APP_SITES.filterValues { has(it) }.keys.forEach { pkg ->
             blockFor(context, pkg, opening = false, prefs)?.takeIf { it.reason != Reason.BLOCKED && it.reason != Reason.NOT_ALLOWED }?.let { return it }
         }
-        if (!isActive(context, prefs)) return null
-        if (has(prefs.lockdownSites) || has(sitesOf(prefs.lockdownBlockedApps))) return Block(Reason.BLOCKED, activeUntil(context, prefs))
+        if (isActive(context, prefs)) {
+            if (has(prefs.lockdownSites) || has(sitesOf(prefs.lockdownBlockedApps))) return Block(Reason.BLOCKED, activeUntil(context, prefs))
+        } else if (hardActive(context, prefs)) {
+            val items = BlockItems.matched(prefs.lockdownItems)
+            if (has(BlockItems.phoneHardSites(items)) || has(sitesOf(BlockItems.phoneHardApps(items)))) return Block(Reason.BLOCKED, activeUntil(context, prefs))
+        }
         return null
     }
 

@@ -33,9 +33,26 @@ object BlockItems {
         val tvName: String? = null,
         val tv: Boolean = false,
         val tvAt: Long = 0,
+        /** Hardcore on each device: still blocked there during a break. Changes with its device's switch, sharing its time. */
+        val phoneHard: Boolean = false,
+        val macHard: Boolean = false,
+        val tvHard: Boolean = false,
     ) {
         val id get() = idFor(kind, name)
         val shown get() = blocked(this)
+
+        /** Whether it's blocked on [device], and hardcore there */
+        fun on(device: Lockdown.Device) = when (device) {
+            Lockdown.Device.PHONE -> phone
+            Lockdown.Device.MAC -> mac
+            Lockdown.Device.TV -> tv
+        }
+
+        fun hard(device: Lockdown.Device) = on(device) && when (device) {
+            Lockdown.Device.PHONE -> phoneHard
+            Lockdown.Device.MAC -> macHard
+            Lockdown.Device.TV -> tvHard
+        }
 
         /** Whether it can be blocked on the phone, the Mac: sites anywhere, apps where they are */
         val onPhone get() = kind == Kind.SITE || pkg != null
@@ -45,6 +62,7 @@ object BlockItems {
         fun json(): JSONObject = JSONObject().put("k", if (kind == Kind.APP) "app" else "site").put("n", name)
             .put("p", pkg ?: "").put("m", bundle ?: "").put("ph", phone).put("tph", phoneAt).put("mc", mac).put("tmc", macAt)
             .put("t", tvName ?: "").put("tv", tv).put("ttv", tvAt)
+            .put("hph", phoneHard).put("hmc", macHard).put("htv", tvHard)
     }
 
     fun fromJson(o: JSONObject): Item? {
@@ -57,6 +75,7 @@ object BlockItems {
             phone = o.optBoolean("ph"), phoneAt = o.optLong("tph"),
             mac = o.optBoolean("mc"), macAt = o.optLong("tmc"),
             tvName = o.optString("t").ifEmpty { null }, tv = o.optBoolean("tv"), tvAt = o.optLong("ttv"),
+            phoneHard = o.optBoolean("hph"), macHard = o.optBoolean("hmc"), tvHard = o.optBoolean("htv"),
         )
     }
 
@@ -79,12 +98,12 @@ object BlockItems {
         val tv = if (b.tvAt > a.tvAt) b else a
         return a.copy(
             tvName = a.tvName ?: b.tvName,
-            tv = tv.tv, tvAt = tv.tvAt,
+            tv = tv.tv, tvAt = tv.tvAt, tvHard = tv.tvHard,
             name = if (a.kind == Kind.APP && b.name.length > a.name.length && a.pkg == null) b.name else a.name,
             pkg = a.pkg ?: b.pkg,
             bundle = a.bundle ?: b.bundle,
-            phone = phone.phone, phoneAt = phone.phoneAt,
-            mac = mac.mac, macAt = mac.macAt,
+            phone = phone.phone, phoneAt = phone.phoneAt, phoneHard = phone.phoneHard,
+            mac = mac.mac, macAt = mac.macAt, macHard = mac.macHard,
         )
     }
 
@@ -112,11 +131,49 @@ object BlockItems {
         val id = idFor(kind, name)
         val old = items[id] ?: Item(kind, name)
         var item = old.copy(pkg = old.pkg ?: pkg, bundle = old.bundle ?: bundle, tvName = old.tvName ?: tvName)
-        if (phone != null && phone != old.phone) item = item.copy(phone = phone, phoneAt = now)
-        if (mac != null && mac != old.mac) item = item.copy(mac = mac, macAt = now)
-        if (tv != null && tv != old.tv) item = item.copy(tv = tv, tvAt = now)
+        // Switching a device off takes hardcore with it
+        if (phone != null && phone != old.phone) item = item.copy(phone = phone, phoneAt = now, phoneHard = phone && old.phoneHard)
+        if (mac != null && mac != old.mac) item = item.copy(mac = mac, macAt = now, macHard = mac && old.macHard)
+        if (tv != null && tv != old.tv) item = item.copy(tv = tv, tvAt = now, tvHard = tv && old.tvHard)
         return items + (id to item)
     }
+
+    /**
+     * [items] with [name] set on [device] to [state]: off, blocked, or hardcore (blocked even on breaks),
+     * at [now]. An app can be given its package, bundle id or TV name at the same time.
+     */
+    fun setState(items: Map<String, Item>, kind: Kind, name: String, device: Lockdown.Device, state: State, now: Long,
+                 pkg: String? = null, bundle: String? = null, tvName: String? = null): Map<String, Item> {
+        val id = idFor(kind, name)
+        val old = items[id] ?: Item(kind, name)
+        if (state(old, device) == state) return items + (id to old.copy(pkg = old.pkg ?: pkg, bundle = old.bundle ?: bundle, tvName = old.tvName ?: tvName))
+        val on = state != State.OFF
+        val hard = state == State.HARD
+        var item = old.copy(pkg = old.pkg ?: pkg, bundle = old.bundle ?: bundle, tvName = old.tvName ?: tvName)
+        item = when (device) {
+            Lockdown.Device.PHONE -> item.copy(phone = on, phoneHard = hard, phoneAt = now)
+            Lockdown.Device.MAC -> item.copy(mac = on, macHard = hard, macAt = now)
+            Lockdown.Device.TV -> item.copy(tv = on, tvHard = hard, tvAt = now)
+        }
+        return items + (id to item)
+    }
+
+    /** How an item is blocked on a device */
+    enum class State { OFF, ON, HARD }
+
+    fun state(item: Item?, device: Lockdown.Device): State = when {
+        item == null || !item.on(device) -> State.OFF
+        item.hard(device) -> State.HARD
+        else -> State.ON
+    }
+
+    /** Whether going from [old] to [new] loosens lockdown: anything less strict (hardcore to blocked, blocked to off) */
+    fun loosens(old: State, new: State) = new.ordinal < old.ordinal
+
+    /** The phone's apps and sites blocked even on breaks; the TV's apps by their names there */
+    fun phoneHardApps(items: Map<String, Item>) = items.values.filter { it.kind == Kind.APP && it.hard(Lockdown.Device.PHONE) && it.pkg != null }.mapNotNull { it.pkg }.toSet()
+    fun phoneHardSites(items: Map<String, Item>) = items.values.filter { it.kind == Kind.SITE && it.hard(Lockdown.Device.PHONE) }.map { it.name }.toSet()
+    fun tvHardApps(items: Map<String, Item>) = items.values.filter { it.kind == Kind.APP && it.hard(Lockdown.Device.TV) && it.tvName != null }.mapNotNull { it.tvName }.toSet()
 
     /** The phone's blocked apps and sites */
     fun phoneApps(items: Map<String, Item>) = items.values.filter { it.kind == Kind.APP && it.phone && it.pkg != null }.mapNotNull { it.pkg }.toSet()
@@ -139,7 +196,8 @@ object BlockItems {
 
     /** What each device blocks: each item's own switch for it, where the device can block it */
     fun matched(items: Map<String, Item>): Map<String, Item> = items.mapValues { (_, it) ->
-        it.copy(phone = it.phone && it.onPhone, mac = it.mac && it.onMac, tv = it.tv && it.onTv)
+        it.copy(phone = it.phone && it.onPhone, mac = it.mac && it.onMac, tv = it.tv && it.onTv,
+            phoneHard = it.phoneHard && it.phone && it.onPhone, macHard = it.macHard && it.mac && it.onMac, tvHard = it.tvHard && it.tv && it.onTv)
     }
 
     /**

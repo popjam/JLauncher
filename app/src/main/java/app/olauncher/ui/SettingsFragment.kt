@@ -343,7 +343,7 @@ class SettingsFragment : LockdownBaseFragment() {
         val lockdown = getString(R.string.lockdown)
         add(lockdownRows(), lockdown) { openPage(LOCKDOWN, it) }
         SECTIONS.forEach { section -> add(sectionRows(section), lockdown + " › " + sectionTitle(section)) { openSection(section, it) } }
-        add(beforeOpeningRows(), listOf(lockdown, sectionTitle(SCREEN_TIME), getString(R.string.limits)).joinToString(" › ")) {
+        add(beforeOpeningRows(), listOf(lockdown, getString(R.string.lockdown_app_limits)).joinToString(" › ")) {
             open(LockdownPageFragment.LIMITS, highlight = it)
         }
         CATEGORIES.filter { it != LOCKDOWN }.forEach { key -> add(pageRows(key), pageTitle(key)) { openPage(key, it) } }

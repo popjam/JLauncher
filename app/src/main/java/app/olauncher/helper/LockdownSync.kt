@@ -269,13 +269,15 @@ object LockdownSync {
                 .put("breakUntil", breakUntil))
             // Always, for a Mac app from before: the list's items are read from "items"
             .put("matched", true)
-            // The phone allows only a list of its apps, so its switches on apps don't apply
-            .put("allowOnly", prefs.lockdownAppMode == Lockdown.ALLOW)
+            // The allow list is gone: the phone's switches on apps always apply
+            .put("allowOnly", false)
             // The TV's lockdown, worked out here like the Mac's; "blocking" is now, for a TV tool from before
             .put("tv", tvJson
                 .put("blocking", tvActive && breakUntil <= now)
                 .put("until", if (tvActive) tvPlan.until(time)?.let { Lockdown.epoch(it, zone) } ?: 0L else 0L)
-                .put("apps", JSONArray(if (tvOn) BlockItems.tvApps(items).sorted() else emptyList())))
+                .put("apps", JSONArray(if (tvOn) BlockItems.tvApps(items).sorted() else emptyList()))
+                // Hardcore apps: still blocked during a break
+                .put("hardApps", JSONArray(if (tvOn) BlockItems.tvHardApps(items).sorted() else emptyList())))
             .put("sites", JSONArray(sites))
             .put("macApps", JSONArray(BlockItems.macApps(items).sorted()))
             .put("challenge", challenge.encode())

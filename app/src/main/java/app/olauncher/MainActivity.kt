@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
         app.olauncher.helper.CrashLog.install(this)
         prefs = Prefs(this)
         app.olauncher.helper.Week.load(this)
+        app.olauncher.helper.NewApps.migrateAllowList(this, prefs)
         if (isEinkDisplay()) prefs.appTheme = AppCompatDelegate.MODE_NIGHT_NO
         AppCompatDelegate.setDefaultNightMode(prefs.appTheme)
         super.onCreate(savedInstanceState)

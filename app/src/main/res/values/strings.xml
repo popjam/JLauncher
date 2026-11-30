@@ -1219,7 +1219,7 @@
     <!-- Lockdown's page -->
     <string name="yes">Yes</string>
     <string name="no">No</string>
-    <string name="lockdown_unlock">Unlock</string>
+    <string name="lockdown_unlock">Ending early</string>
     <string name="lockdown_today">Today</string>
     <string name="lockdown_why_manual">Turned on</string>
     <string name="lockdown_why_timer">Timer</string>
@@ -1305,7 +1305,7 @@
     <string name="info_lock_app_list">Hides the app list during lockdown.</string>
     <string name="info_lock_app_changes">Locks App info and Uninstall when holding an app on Home or in the app list. Swapping a Home app still works.</string>
     <string name="info_lock_hidden">Stops hidden apps being shown.</string>
-    <string name="info_lock_launcher">Stops switching to another launcher.</string>
+    <string name="info_lock_launcher">Stops switching to another launcher: other launchers can\'t be opened and the prompt to make one the default home app is closed. Stays on during breaks. Needs accessibility.</string>
     <string name="info_lock_protect">Closes JLauncher\'s app info, storage, accessibility and uninstall pages. Needs accessibility.</string>
     <string name="info_lock_system">Closes Date &amp; time, Default home app, Device admin apps, Usage access, battery optimisation, Developer options and JLauncher\'s own app pages. Needs accessibility.</string>
     <string name="info_lockdown_notification">Shows lockdown\'s state in a notification while it\'s on.</string>

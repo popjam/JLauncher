@@ -13,7 +13,7 @@
     <!-- What it blocks -->
     <string name="lockdown_apps_and_sites">Apps and websites</string>
     <string name="info_lockdown_blocks">The apps and websites blocked during lockdown, on each device.</string>
-    <string name="info_lockdown_item_devices">Lit on a device: blocked there during lockdown. Tap a device to change it. An app\'s websites, under its name, are blocked with it. Unblocking loosens lockdown, so it needs the unlock.</string>
+    <string name="info_lockdown_item_devices">Tap a device to block it there during lockdown. Hold it for hardcore (red): blocked even on breaks. An app\'s websites, under its name, are blocked with it. Unblocking needs the unlock.</string>
     <string name="lockdown_search_or_add">Search apps or add a site</string>
     <string name="lockdown_websites_count">Websites · %1$d</string>
     <string name="lockdown_apps_count_title">Apps · %1$d</string>
@@ -34,7 +34,7 @@
     <string name="info_lockdown_stats">Time in lockdown each day, breaks and blocked attempts.</string>
 
     <!-- Screen time triggers -->
-    <string name="lockdown_why_screen_time">Screen time</string>
+    <string name="lockdown_why_screen_time">After screen time</string>
     <string name="info_lockdown_triggers">Turns lockdown on once today\'s total screen time on the phone, Mac and TV passes an amount, until a set time.</string>
     <string name="lockdown_lock_after">Lock after</string>
     <string name="lockdown_trigger_name">%1$s over %2$s · until %3$s</string>
@@ -66,7 +66,7 @@
     <string name="lockdown_break_pool">Pool</string>
     <string name="lockdown_break_pool_value">%1$s · +%2$s in %3$s</string>
     <string name="lockdown_break_pool_full">%1$s · full</string>
-    <string name="lockdown_pooled">%1$s pooled</string>
+    <string name="lockdown_pooled">%1$s saved</string>
     <string name="lockdown_break_earn">Earn</string>
     <string name="info_break_earn">How much break time each stretch of lockdown adds to the pool. Off turns breaks off.</string>
     <string name="lockdown_break_every">Every</string>
@@ -134,14 +134,14 @@
     <string name="info_auto_breaks">Breaks that start by themselves during any lockdown, at the set length and gap, counted from when lockdown started. They lift lockdown on every device and don\'t count towards break limits.</string>
 
     <!-- Lockdown's sections -->
-    <string name="lockdown_blocks">Blocks</string>
-    <string name="lockdown_turns_on">Turns on</string>
+    <string name="lockdown_blocks">What it blocks</string>
+    <string name="lockdown_turns_on">When it turns on</string>
     <string name="info_lockdown_turns_on">Turns lockdown on by itself at set times or at chosen places.</string>
     <string name="lockdown_schedule">Schedule</string>
     <string name="lockdown_screen_time">Screen time</string>
     <string name="lockdown_unlock_needs">Unlock needs</string>
     <string name="info_lockdown_unlock">What you have to do to end lockdown early or loosen it, including from the Mac. Options run from just tapping, to typing a phrase or password, to not being allowed at all.</string>
-    <string name="lockdown_break_needs">Break needs</string>
+    <string name="lockdown_break_needs">A break needs</string>
     <string name="lockdown_on_screen">On screen</string>
     <string name="lockdown_greyscale">Greyscale</string>
     <string name="lockdown_greyscale_setup">Needs a one-time permission. Run this on a computer connected to the phone:</string>
@@ -167,4 +167,41 @@
         <item quantity="one">Type the phrase %d time</item>
         <item quantity="other">Type the phrase %d times</item>
     </plurals>
+
+    <!-- Apps and websites: each device off, blocked or hardcore -->
+    <string name="lockdown_state_off">not blocked</string>
+    <string name="lockdown_state_on">blocked</string>
+    <string name="lockdown_state_hard">hardcore, blocked even on breaks</string>
+    <string name="lockdown_block_site">Block site %1$s</string>
+    <string name="info_lockdown_block_site">Blocks the website on the phone and the Mac during lockdown.</string>
+    <string name="lockdown_blocked_section">Blocked · %1$d</string>
+    <string name="lockdown_not_blocked">Not blocked</string>
+    <string name="lockdown_allow_usage_access">Allow usage access</string>
+    <string name="info_lockdown_usage_order">Lets the list put your most used apps first.</string>
+    <string name="lockdown_a_day">%1$s a day</string>
+    <string name="lockdown_other_launcher_line">Other launchers are locked during lockdown</string>
+
+    <!-- The Lockdown page, grouped by question -->
+    <string name="lockdown_when_it_turns_on">When it turns on</string>
+    <string name="lockdown_what_it_blocks">What it blocks</string>
+    <string name="lockdown_getting_out">Getting out</string>
+    <string name="lockdown_schedules">Schedules</string>
+    <string name="lockdown_places">Places</string>
+    <string name="lockdown_after_screen_time">After screen time</string>
+    <string name="lockdown_phone_settings">Phone settings</string>
+    <string name="lockdown_ending_early">Ending early</string>
+    <string name="lockdown_ending_early_needs">Ending early needs</string>
+    <string name="lockdown_phrase_and_password">Phrase and password</string>
+    <string name="info_lockdown_secret">The phrase and the password that ending early and breaks can ask for. Both use the same ones.</string>
+    <string name="info_lockdown_set_password">Sets a password that ending early or a break can ask for.</string>
+    <string name="lockdown_not_set">Not set</string>
+    <string name="lockdown_reminders">Reminders on screen</string>
+    <string name="lockdown_app_limits">App limits</string>
+    <string name="lockdown_block_new_apps">Block new phone apps</string>
+    <string name="info_lockdown_block_new_apps">Apps installed from now on start blocked on the phone during lockdown. Updates don\'t count. Unblock one on Apps and websites.</string>
+    <string name="lockdown_start_now">Start lockdown</string>
+    <string name="lockdown_saved_value">%1$s saved</string>
+    <string name="lockdown_keep_on_row">Keep on after it ends</string>
+    <string name="lockdown_keep_home">Take Home back</string>
+    <string name="info_lockdown_keep_home">During lockdown, if another launcher is the default home app, JLauncher opens instead of it.</string>
 </resources>

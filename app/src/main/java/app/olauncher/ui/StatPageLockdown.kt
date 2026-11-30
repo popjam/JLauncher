@@ -81,7 +81,7 @@ private fun StatPageFragment.lockdownNowCard() {
         resources.getQuantityString(R.plurals.lockdown_apps_count, apps, apps).takeIf { apps > 0 },
         resources.getQuantityString(R.plurals.lockdown_sites_count, sites, sites).takeIf { sites > 0 },
     ).joinToString(" · ").ifEmpty { getString(R.string.lockdown_none) }
-    val phoneApps = if (prefs.lockdownAppMode == Lockdown.ALLOW) null else BlockItems.phoneApps(items).size
+    val phoneApps: Int? = BlockItems.phoneApps(items).size
     val lines = mutableListOf<Pair<String, String>>()
     lines += LockdownGate.deviceName(context, Lockdown.Device.PHONE.bit) to
         (phoneApps?.let { counts(it, BlockItems.phoneSites(items).size) } ?: getString(R.string.lockdown_all_but, prefs.lockdownAllowedApps.size))

@@ -95,6 +95,10 @@ class Prefs(context: Context) {
     private val LOCKDOWN_APP_MODE = "LOCKDOWN_APP_MODE"
     private val LOCKDOWN_ALLOWED_APPS = "LOCKDOWN_ALLOWED_APPS"
     private val LOCKDOWN_ESSENTIALS = "LOCKDOWN_ESSENTIALS"
+    private val LOCKDOWN_BLOCK_NEW = "LOCKDOWN_BLOCK_NEW"
+    private val LOCKDOWN_BLOCK_NEW_SINCE = "LOCKDOWN_BLOCK_NEW_SINCE"
+    private val LOCKDOWN_NEW_SEEN = "LOCKDOWN_NEW_SEEN"
+    private val LOCKDOWN_KEEP_HOME = "LOCKDOWN_KEEP_HOME"
     private val LOCKDOWN_SITES = "LOCKDOWN_SITES"
     private val LOCKDOWN_ITEMS = "LOCKDOWN_ITEMS"
     private val LOCKDOWN_ITEMS_PER_DEVICE = "LOCKDOWN_ITEMS_PER_DEVICE"
@@ -517,6 +521,28 @@ class Prefs(context: Context) {
     var lockdownEssentials: Set<String>
         get() = prefs.getStringSet(LOCKDOWN_ESSENTIALS, emptySet())!!.toSet()
         set(value) = prefs.edit { putStringSet(LOCKDOWN_ESSENTIALS, value.toSet()) }
+
+    /** The phone's apps blocked even on breaks (hardcore) */
+    val lockdownHardApps: Set<String> get() = BlockItems.phoneHardApps(BlockItems.matched(lockdownItems))
+
+    /** New phone apps start blocked: ones first installed after [lockdownBlockNewSince] */
+    var lockdownBlockNew: Boolean
+        get() = prefs.getBoolean(LOCKDOWN_BLOCK_NEW, false)
+        set(value) = prefs.edit { putBoolean(LOCKDOWN_BLOCK_NEW, value) }
+
+    var lockdownBlockNewSince: Long
+        get() = prefs.getLong(LOCKDOWN_BLOCK_NEW_SINCE, 0L)
+        set(value) = prefs.edit { putLong(LOCKDOWN_BLOCK_NEW_SINCE, value) }
+
+    /** New apps already blocked once, so unblocking one sticks */
+    var lockdownNewSeen: Set<String>
+        get() = prefs.getStringSet(LOCKDOWN_NEW_SEEN, emptySet())!!.toSet()
+        set(value) = prefs.edit { putStringSet(LOCKDOWN_NEW_SEEN, value.toSet()) }
+
+    /** During lockdown, JLauncher takes Home back if another launcher has become the default */
+    var lockdownKeepHome: Boolean
+        get() = prefs.getBoolean(LOCKDOWN_KEEP_HOME, false)
+        set(value) = prefs.edit { putBoolean(LOCKDOWN_KEEP_HOME, value) }
 
     /** Websites blocked during lockdown, as hosts ("reddit.com") */
     var lockdownSites: Set<String>

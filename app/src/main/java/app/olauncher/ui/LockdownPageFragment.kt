@@ -15,17 +15,23 @@ import app.olauncher.helper.BlockItems
 import app.olauncher.helper.Limits
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
+import app.olauncher.helper.Favicons
+import app.olauncher.helper.NewApps
+import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getAppsList
 import app.olauncher.helper.isAccessServiceEnabled
 import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.showToast
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
- * Lockdown's long lists, each a page of its own, by [PAGE]: the apps and websites, with a button for
- * each device on each; and Limits, each app's limits ([APP] opens one app's straight away).
+ * Lockdown's long lists, each a page of its own, by [PAGE]: the apps and websites, blocked first and the
+ * rest by a week's screen time, with a button for each device on each (tap to block, hold for hardcore:
+ * blocked even on breaks); and Limits, each app's limits ([APP] opens one app's straight away).
  *
  * Anything that makes lockdown stricter is done straight away, and anything that loosens it goes through
  * the unlock (while lockdown is on). Things blocked here by mistake can be unblocked again while the page
@@ -70,6 +76,10 @@ class LockdownPageFragment : LockdownBaseFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             apps = getAppsList(requireContext(), prefs, includeRegularApps = true, includeHiddenApps = true)
                 .filterIsInstance<AppModel.App>().distinctBy { it.appPackage }
+            if (page == BLOCKS) {
+                val app = requireContext().applicationContext
+                weekUse = withContext(Dispatchers.IO) { Limits.averageUse(app) }
+            }
             render()
         }
         if (page == APP || page == LIMITS) Limits.refresh(requireContext()) { main.post { render() } }
@@ -103,11 +113,14 @@ class LockdownPageFragment : LockdownBaseFragment() {
     /** Sites shown since the page opened, so one turned off everywhere stays until the page is left */
     private val sitesShown = mutableSetOf<String>()
 
+    /** Each phone app's average use a day over the last week (ms); null until read */
+    private var weekUse: Map<String, Long>? = null
+
+    /** Phone apps' icons, read once */
+    private val icons = mutableMapOf<String, android.graphics.drawable.Drawable?>()
+
     /** The list, with apps found on the Mac and the TV by name */
     private fun knownItems() = requireContext().let { BlockItems.known(prefs.lockdownItems, LockdownSync.macInstalled(it), LockdownSync.tvInstalled(it)) }
-
-    /** The apps the phone allows during lockdown when it allows only a list */
-    private fun allowed() = prefs.lockdownAllowedApps + prefs.lockdownEssentials
 
     /** Every site on the list, and every app on the phone, the Mac and the TV, one per name */
     private fun entries(items: Map<String, BlockItems.Item>): List<Entry> {
@@ -123,21 +136,14 @@ class LockdownPageFragment : LockdownBaseFragment() {
         apps.orEmpty().filter { Lockdown.canBlock(context, it.appPackage) }.forEach { add(BlockItems.Kind.APP, it.appLabel, pkg = it.appPackage) }
         if (Lockdown.macPaired(context)) LockdownSync.macInstalled(context).forEach { (bundle, name) -> add(BlockItems.Kind.APP, name, bundle = bundle) }
         if (Lockdown.tvPaired(context)) LockdownSync.tvInstalled(context).forEach { add(BlockItems.Kind.APP, it, tvName = it) }
+        // Apps blocked somewhere but not listed by any device now (a Mac app while the Mac isn't paired) still show
+        items.values.filter { it.kind == BlockItems.Kind.APP && it.shown && it.id !in byId }.forEach { add(it.kind, it.name, it.pkg, it.bundle, it.tvName) }
         return byId.values.map { e -> e.copy(pkg = e.pkg ?: e.item?.pkg, bundle = e.bundle ?: e.item?.bundle, tvName = e.tvName ?: e.item?.tvName) }
-    }
-
-    /** Whether [entry] is blocked on [device] now */
-    private fun blockedOn(entry: Entry, device: Lockdown.Device): Boolean = when (device) {
-        Lockdown.Device.PHONE -> if (entry.kind == BlockItems.Kind.APP && prefs.lockdownAppMode == Lockdown.ALLOW) entry.pkg != null && entry.pkg !in allowed()
-            else entry.item?.phone == true
-        Lockdown.Device.MAC -> entry.item?.mac == true
-        Lockdown.Device.TV -> entry.item?.tv == true
     }
 
     /**
      * Whether [entry] can be blocked on [device]: sites on the phone and the Mac, apps where they are. A
      * phone app with a website (Instagram) can be blocked on the Mac too, which blocks its website there.
-     * An app blocked on a device it isn't on gets no button there (it's blocked if it's put there).
      */
     private fun canBlockOn(entry: Entry, device: Lockdown.Device): Boolean {
         val context = requireContext()
@@ -150,66 +156,114 @@ class LockdownPageFragment : LockdownBaseFragment() {
         }
     }
 
+    private fun stateOn(entry: Entry, device: Lockdown.Device) = BlockItems.state(entry.item, device)
+
+    /** Whether [entry] is blocked on any device it can be */
+    private fun blocked(entry: Entry) = Lockdown.Device.values().any { canBlockOn(entry, it) && stateOn(entry, it) != BlockItems.State.OFF }
+
     private fun blocksPage() {
         val context = requireContext()
-        val items = knownItems()
-        val devices = Lockdown.deviceList(context)
-        val all = entries(items)
-        fun blocked(e: Entry) = devices.any { canBlockOn(e, it) && blockedOn(e, it) }
-        val first = blockedAtOpen ?: all.filter { blocked(it) }.map { it.id }.toSet().also { if (apps != null) blockedAtOpen = it }
-        sitesShown += all.filter { it.kind == BlockItems.Kind.SITE }.map { it.id }
-        fun ordered(kind: BlockItems.Kind) = all.filter { it.kind == kind && matchesQuery(it.name) && devices.any { d -> canBlockOn(it, d) } }
-            .sortedWith(compareBy<Entry>({ it.id !in first }, { it.name.lowercase(Locale.getDefault()) }))
-        fun count(list: List<Entry>) = list.count { blocked(it) }
-
-        show(segment("mode", getString(R.string.lockdown_during_phone), R.string.info_lockdown_during,
-            listOf(getString(R.string.lockdown_block_short), getString(R.string.lockdown_allow_short)), prefs.lockdownAppMode) { pickMode(it) })
-
-        val sites = ordered(BlockItems.Kind.SITE)
-        show(Rows(listOf(SettingLabel(getString(R.string.lockdown_websites_count, count(sites)))) + sites.map { entryRow(it, devices) } +
-            listOfNotNull(if (sites.isEmpty()) noneRow("noSites") else null)))
-
         if (apps == null) return
-        val appEntries = ordered(BlockItems.Kind.APP)
-        show(Rows(listOf(SettingLabel(getString(R.string.lockdown_apps_count_title, count(appEntries)))) + appEntries.map { entryRow(it, devices) } +
-            listOfNotNull(if (appEntries.isEmpty()) noneRow("noApps") else null)))
+        NewApps.checkAll(context, prefs)
+        val items = knownItems()
+        val paired = Lockdown.deviceList(context).toSet()
+        val all = entries(items)
+        val first = blockedAtOpen ?: all.filter { blocked(it) }.map { it.id }.toSet().also { blockedAtOpen = it }
+        sitesShown += all.filter { it.kind == BlockItems.Kind.SITE }.map { it.id }
+        val use = weekUse.orEmpty()
+        val byUse = context.appUsagePermissionGranted()
+        fun used(e: Entry) = e.pkg?.let { use[it] } ?: 0L
+        // Most used first; apps with no phone use (Mac and TV ones) after, by name
+        val order = compareBy<Entry>({ if (byUse) -used(it) else 0L }, { if (byUse && it.pkg == null) 1 else 0 }, { it.name.lowercase(Locale.getDefault()) })
+        val shown = all.filter { matchesQuery(it.name) && Lockdown.Device.values().any { d -> canBlockOn(it, d) } }
+
+        // A site typed into search can be blocked from here
+        val typed = Limits.cleanSite(query)?.takeIf { query.contains('.') && all.none { e -> e.kind == BlockItems.Kind.SITE && e.name == it } }
+        if (typed != null) show(row("addSite", getString(R.string.lockdown_block_site, typed), R.string.info_lockdown_block_site) { addSite(typed) })
+
+        val blockedSites = shown.filter { it.id in first && it.kind == BlockItems.Kind.SITE }.sortedBy { it.name }
+        val blockedApps = shown.filter { it.id in first && it.kind == BlockItems.Kind.APP }.sortedWith(order)
+        val rest = shown.filter { it.id !in first }.sortedWith(compareBy<Entry> { if (it.kind == BlockItems.Kind.SITE) 0 else 1 }.then(order))
+
+        show(Rows(listOf(SettingLabel(getString(R.string.lockdown_blocked_section, (blockedSites + blockedApps).count { blocked(it) })), SettingView(blockColumnsHeader(), "columns")) +
+            (blockedSites + blockedApps).map { SettingView(entryRow(it, paired, use), "item:" + it.id) } +
+            listOfNotNull(if (blockedSites.isEmpty() && blockedApps.isEmpty()) noneRow("noBlocked") else null)))
+
+        show(Rows(listOf(SettingLabel(getString(R.string.lockdown_not_blocked))) +
+            listOfNotNull(if (!byUse) row("usageAccess", getString(R.string.lockdown_allow_usage_access), R.string.info_lockdown_usage_order) {
+                runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            } else null) +
+            rest.map { SettingView(entryRow(it, paired, use), "item:" + it.id) } +
+            listOfNotNull(if (rest.isEmpty()) noneRow("noApps") else null)))
     }
 
-    /** An app or site: its name (an app's websites under it, blocked with it), and a button for each switched-on device, lit where it's blocked */
-    private fun entryRow(entry: Entry, devices: List<Lockdown.Device>): SettingRow {
+    /** An app or site: its icon, name and use (an app's websites, blocked with it), and a button for each device */
+    private fun entryRow(entry: Entry, paired: Set<Lockdown.Device>, use: Map<String, Long>): View {
         val context = requireContext()
-        val buttons = devices.map { device ->
-            if (!canBlockOn(entry, device)) null
-            else DeviceButton(LockdownGate.deviceName(context, device.bit), blockedOn(entry, device)) { toggle(entry, device) }
+        val buttons = Lockdown.Device.values().map { device ->
+            BlockButton(device, if (canBlockOn(entry, device)) stateOn(entry, device) else BlockItems.State.OFF,
+                usable = canBlockOn(entry, device) && device in paired,
+                onTap = { tap(entry, device) }, onHold = { hold(entry, device) })
         }
         val sites = Limits.APP_SITES[entry.pkg].orEmpty().takeIf { entry.kind == BlockItems.Kind.APP }.orEmpty()
-        return row("item:" + entry.id, entry.name, R.string.info_lockdown_item_devices, control = Control.Devices(buttons),
-            note = sites.joinToString(", ").ifEmpty { null })
+        val time = entry.pkg?.let { use[it] }?.takeIf { it >= 60_000L }?.let { getString(R.string.lockdown_a_day, Formats.duration(it)) }
+        val where = if (entry.kind == BlockItems.Kind.APP && entry.pkg == null)
+            listOfNotNull(getString(R.string.lockdown_device_mac).takeIf { entry.bundle != null }, getString(R.string.lockdown_device_tv).takeIf { entry.tvName != null }).joinToString(", ")
+                .takeIf { it.isNotEmpty() } else null
+        val note = listOfNotNull(time, where, sites.joinToString(", ").ifEmpty { null }).joinToString(" · ").ifEmpty { null }
+        return blockRow(iconFor(entry), entry.name, note, buttons)
     }
 
-    /** Blocks or unblocks [entry] on [device]: blocking is done straight away; unblocking needs the unlock, unless it was blocked here */
-    private fun toggle(entry: Entry, device: Lockdown.Device) {
+    private fun iconFor(entry: Entry): RowIcon {
         val context = requireContext()
-        val key = entry.id + ":" + device.name
-        val on = !blockedOn(entry, device)
-        val change = {
-            val pkg = entry.pkg
-            if (device == Lockdown.Device.PHONE && entry.kind == BlockItems.Kind.APP && prefs.lockdownAppMode == Lockdown.ALLOW) {
-                if (pkg != null) {
-                    if (on) {
-                        prefs.lockdownAllowedApps = prefs.lockdownAllowedApps - pkg
-                        prefs.lockdownEssentials = prefs.lockdownEssentials - pkg
-                    } else prefs.lockdownAllowedApps = prefs.lockdownAllowedApps + pkg
-                }
-            } else prefs.lockdownItems = BlockItems.set(prefs.lockdownItems, entry.kind, entry.name,
-                phone = on.takeIf { device == Lockdown.Device.PHONE }, mac = on.takeIf { device == Lockdown.Device.MAC },
-                now = System.currentTimeMillis(), pkg = pkg, bundle = entry.bundle,
-                tv = on.takeIf { device == Lockdown.Device.TV }, tvName = entry.tvName)
-            if (on) addedHere += key else addedHere -= key
-            render()
-            if (on && device == Lockdown.Device.PHONE && !isAccessServiceEnabled(context)) runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        val letter = RowIcon.Letter(entry.name.firstOrNull()?.uppercase() ?: "?")
+        if (entry.kind == BlockItems.Kind.SITE) {
+            val bitmap = Favicons.get(context, entry.name) { if (isAdded) render() } ?: return letter
+            return RowIcon.Image(android.graphics.drawable.BitmapDrawable(resources, bitmap))
         }
-        if (on || key in addedHere) change() else gate.loosen(change)
+        val pkg = entry.pkg ?: return letter
+        val icon = icons.getOrPut(pkg) { runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull() }
+        return icon?.let { RowIcon.Image(it) } ?: letter
+    }
+
+    /** A tap: blocks it on [device], or unblocks it */
+    private fun tap(entry: Entry, device: Lockdown.Device) {
+        val old = stateOn(entry, device)
+        setState(entry, device, if (old == BlockItems.State.OFF) BlockItems.State.ON else BlockItems.State.OFF)
+    }
+
+    /** A hold: makes it hardcore on [device] (blocked even on breaks), or back to only blocked */
+    private fun hold(entry: Entry, device: Lockdown.Device) {
+        val old = stateOn(entry, device)
+        setState(entry, device, if (old == BlockItems.State.HARD) BlockItems.State.ON else BlockItems.State.HARD)
+    }
+
+    /**
+     * Sets [entry] on [device] to [state]: anything stricter is done straight away; anything looser needs
+     * the unlock, unless it was made that strict here
+     */
+    private fun setState(entry: Entry, device: Lockdown.Device, state: BlockItems.State) {
+        val context = requireContext()
+        val old = stateOn(entry, device)
+        val key = entry.id + ":" + device.name
+        val change = {
+            prefs.lockdownItems = BlockItems.setState(prefs.lockdownItems, entry.kind, entry.name, device, state, System.currentTimeMillis(),
+                pkg = entry.pkg, bundle = entry.bundle, tvName = entry.tvName)
+            if (old == BlockItems.State.OFF && state != BlockItems.State.OFF) addedHere += key
+            if (state == BlockItems.State.HARD && old != BlockItems.State.HARD) addedHere += "$key:hard"
+            if (state == BlockItems.State.OFF) { addedHere -= key; addedHere -= "$key:hard" }
+            if (state == BlockItems.State.ON) addedHere -= "$key:hard"
+            LockdownSync.push(context)
+            render()
+            if (state != BlockItems.State.OFF && device == Lockdown.Device.PHONE && !isAccessServiceEnabled(context))
+                runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+        val freeHere = when (state) {
+            BlockItems.State.OFF -> key in addedHere
+            BlockItems.State.ON -> "$key:hard" in addedHere
+            BlockItems.State.HARD -> true
+        }
+        if (!BlockItems.loosens(old, state) || freeHere) change() else gate.loosen(change)
     }
 
     /** A site typed in: blocked on every device that blocks sites */
@@ -217,6 +271,8 @@ class LockdownPageFragment : LockdownBaseFragment() {
         val site = Limits.cleanSite(text) ?: return requireContext().showToast(getString(R.string.lockdown_not_a_site))
         prefs.lockdownItems = BlockItems.block(prefs.lockdownItems, BlockItems.Kind.SITE, site, true, System.currentTimeMillis())
         Lockdown.Device.values().forEach { addedHere += BlockItems.idFor(BlockItems.Kind.SITE, site) + ":" + it.name }
+        blockedAtOpen = blockedAtOpen.orEmpty() + BlockItems.idFor(BlockItems.Kind.SITE, site)
+        LockdownSync.push(requireContext())
         (view?.findFocus() as? android.widget.EditText)?.setText("")
         query = ""
         render()
@@ -348,15 +404,14 @@ class LockdownPageFragment : LockdownBaseFragment() {
         val context = requireContext()
         AppPause.migrateIfNeeded(prefs)
         val rule = Limits.rule(prefs, pkg)
-        val allow = prefs.lockdownAppMode == Lockdown.ALLOW
-        val inLockdown = if (allow) pkg in prefs.lockdownAllowedApps else pkg in prefs.lockdownBlockedApps
+        val inLockdown = pkg in prefs.lockdownBlockedApps
         val options = listOf(
             getString(R.string.lockdown_daily_time) + " · " + daysName(rule.minutes) { minutesName(it) },
             getString(R.string.lockdown_opens_per_day) + " · " + daysName(rule.opens) { opensName(it) },
             getString(R.string.limit_when_reached) + " · " + getString(if (rule.gentle) R.string.limit_gentle else R.string.limit_strict),
             getString(R.string.lockdown_pause) + " · " + onOff(pkg in prefs.pausedApps),
             getString(R.string.use_for_a_set_time) + " · " + onOff(pkg in prefs.useForApps),
-            getString(if (allow) R.string.lockdown_allowed_in else R.string.lockdown_blocked_in) + " · " + getString(if (inLockdown) R.string.yes else R.string.no),
+            getString(R.string.lockdown_blocked_in) + " · " + getString(if (inLockdown) R.string.yes else R.string.no),
         )
         val again = { if (isAdded) { render(); appSheet(pkg) } }
         AppDialog(context)
@@ -383,13 +438,8 @@ class LockdownPageFragment : LockdownBaseFragment() {
                             again()
                             if (!isAccessServiceEnabled(context)) runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                         }
-                    5 -> if (allow) {
-                        if (inLockdown) { prefs.lockdownAllowedApps = prefs.lockdownAllowedApps - pkg; again() }
-                        else gate.loosen { prefs.lockdownAllowedApps = prefs.lockdownAllowedApps + pkg; again() }
-                    } else {
-                        if (inLockdown) gate.loosen { prefs.lockdownBlockedApps = prefs.lockdownBlockedApps - pkg; again() }
+                    5 -> if (inLockdown) gate.loosen { prefs.lockdownBlockedApps = prefs.lockdownBlockedApps - pkg; again() }
                         else { prefs.lockdownBlockedApps = prefs.lockdownBlockedApps + pkg; again() }
-                    }
                 }
             }
             .setNegativeButton(R.string.close, null)

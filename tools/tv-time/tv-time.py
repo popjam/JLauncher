@@ -233,28 +233,37 @@ def db(config, path, method="GET", body=None):
         return json.loads(r.read().decode() or "null")
 
 
-def tv_blocking(tv, now):
-    """Whether the TV's own lockdown blocks at now (ms): on until turned off, a timer, one of its windows,
-    and not on a break. Worked out here, so schedules start and end on time between the phone's sends;
-    a phone from before the TV had its own lockdown only says "blocking"."""
-    if "manual" not in tv:
-        return bool(tv.get("blocking"))
-    if (tv.get("breakUntil") or 0) > now:
-        return False
+def tv_on(tv, now):
+    """Whether the TV's own lockdown is on at now (ms), breaks aside: on until turned off, a timer, or one
+    of its windows. Worked out here, so schedules start and end on time between the phone's sends."""
     if tv.get("manual") or (tv.get("timedUntil") or 0) > now:
         return True
     return any(isinstance(w, list) and len(w) == 2 and w[0] <= now < w[1] for w in tv.get("windows") or [])
 
 
+def tv_blocking(tv, now):
+    """Whether the TV's own lockdown blocks at now (ms): on, and not on a break. A phone from before the
+    TV had its own lockdown only says "blocking"."""
+    if "manual" not in tv:
+        return bool(tv.get("blocking"))
+    if (tv.get("breakUntil") or 0) > now:
+        return False
+    return tv_on(tv, now)
+
+
 def blocked_apps(config):
-    """The TV apps lockdown blocks now (names made plain), or an empty set when the TV's lockdown isn't blocking"""
+    """The TV apps lockdown blocks now (names made plain): all of them while it blocks, only the hardcore
+    ones during a break, and none while it's off"""
     try:
         tv = (db(config, "phone") or {}).get("tv") or {}
     except Exception:
         return set()
-    if not tv_blocking(tv, int(time.time() * 1000)):
-        return set()
-    return {key(n) for n in tv.get("apps") or []}
+    now = int(time.time() * 1000)
+    if tv_blocking(tv, now):
+        return {key(n) for n in tv.get("apps") or []}
+    if "manual" in tv and (tv.get("breakUntil") or 0) > now and tv_on(tv, now):
+        return {key(n) for n in tv.get("hardApps") or []}
+    return set()
 
 
 def enforce(serial, ip, blocked):

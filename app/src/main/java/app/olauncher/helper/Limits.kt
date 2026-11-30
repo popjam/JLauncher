@@ -270,6 +270,20 @@ object Limits {
         return if (usageDate == LocalDate.now()) usage[pkg] ?: 0L else 0L
     }
 
+    /**
+     * Each app's average use a day over the last [days] days (ms), by package. Reads the usage log, so
+     * it's for a background thread; empty without usage access.
+     */
+    fun averageUse(context: Context, days: Int = 7): Map<String, Long> {
+        if (!context.appUsagePermissionGranted()) return emptyMap()
+        return runCatching {
+            val end = System.currentTimeMillis()
+            val events = EventLogWrapper(context.applicationContext)
+            events.aggregateForegroundStats(events.getForegroundStatsByTimestamps(end - days * 24L * 60 * 60 * 1000, end))
+                .associate { it.applicationId to it.timeUsed / days }
+        }.getOrDefault(emptyMap())
+    }
+
     /** Today's screen time at the last reading */
     fun totalToday(context: Context): Long {
         refresh(context)

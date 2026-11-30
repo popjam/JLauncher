@@ -80,13 +80,12 @@ class LockdownSetupFragment : LockdownBaseFragment() {
         val context = requireContext()
         show(stepLabel(R.string.lockdown_blocks) + Rows(appsRow()))
         suggestions()
-        show(Rows(SettingLabel(getString(R.string.lockdown_settings_changes))) + blocksRows())
+        show(Rows(SettingLabel(getString(R.string.lockdown_phone_settings))) + blocksRows())
     }
 
     /** The usual time sinks that are on this phone, filled in when the phone blocks them */
     private fun suggestions() {
         val context = requireContext()
-        if (prefs.lockdownAppMode == Lockdown.ALLOW) return
         val all = apps ?: return
         val blocked = prefs.lockdownBlockedApps
         val suggested = all.filter { Lockdown.canBlock(context, it.appPackage) && (it.appPackage in Limits.APP_SITES || it.appPackage in blocked) }
@@ -164,11 +163,10 @@ class LockdownSetupFragment : LockdownBaseFragment() {
     // --- 5. Ready ---
 
     private fun readyStep() {
-        val allow = prefs.lockdownAppMode == Lockdown.ALLOW
-        val chosen = (if (allow) prefs.lockdownAllowedApps else prefs.lockdownBlockedApps).count { pkg -> apps?.any { it.appPackage == pkg } ?: true }
+        val chosen = prefs.lockdownBlockedApps.count { pkg -> apps?.any { it.appPackage == pkg } ?: true }
         val off = permissionsOff()
         show(stepLabel(R.string.lockdown_ready) + Rows(
-            row("blocks", getString(R.string.lockdown_blocks), R.string.info_lockdown_blocks_section, value = modeName() + " · " + chosen, control = Control.Opens) { go(0) },
+            row("blocks", getString(R.string.lockdown_blocks), R.string.info_lockdown_blocks_section, value = chosen.toString(), control = Control.Opens) { go(0) },
             row("turnsOn", getString(R.string.lockdown_turns_on), R.string.info_lockdown_turns_on, value = turnsOnValue(), control = Control.Opens) { go(1) },
             row("unlock", getString(R.string.lockdown_unlock), R.string.info_lockdown_unlock, value = unlockValue(), control = Control.Opens) { go(2) },
             row("permissions", getString(R.string.lockdown_permissions), R.string.info_lockdown_permissions, control = Control.Opens,
