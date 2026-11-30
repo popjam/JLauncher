@@ -2,8 +2,8 @@ import AppKit
 import ApplicationServices
 import LockdownCore
 
-/// Blocks the Mac's chosen apps and the phone's sites while lockdown is on: closes the app (or the
-/// browser tab) and shows the sheet.
+/// Blocks the Mac's chosen apps and the phone's sites while lockdown is on (only the hardcore ones on a
+/// break): closes the app (or the browser tab) and shows the sheet.
 @MainActor
 final class Blocker {
     static let shared = Blocker()
@@ -43,10 +43,10 @@ final class Blocker {
     }
 
     private func tick() {
-        guard model.blocking else { return }
+        let apps = model.blockedApps
         // Apps already open when lockdown starts
-        if !model.macApps.isEmpty {
-            for app in NSWorkspace.shared.runningApplications where model.macApps.contains(app.bundleIdentifier ?? "") {
+        if !apps.isEmpty {
+            for app in NSWorkspace.shared.runningApplications where apps.contains(app.bundleIdentifier ?? "") {
                 checkApp(app)
             }
         }
@@ -56,7 +56,7 @@ final class Blocker {
     // --- Apps ---
 
     private func checkApp(_ app: NSRunningApplication?) {
-        guard let app, let id = app.bundleIdentifier, model.blocking, model.macApps.contains(id),
+        guard let app, let id = app.bundleIdentifier, model.blockedApps.contains(id),
               !Self.protected.contains(id), !app.isTerminated else { return }
         let name = app.localizedName ?? id
         app.terminate()
@@ -70,12 +70,13 @@ final class Blocker {
     // --- Websites ---
 
     private func checkBrowser() {
-        guard !model.sites.isEmpty, Self.accessibilityOn, !Sheet.shared.showing,
+        let sites = model.blockedSites
+        guard !sites.isEmpty, Self.accessibilityOn, !Sheet.shared.showing,
               Date().timeIntervalSince(lastBlock) > 1.5,
               let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier,
               Self.browsers.contains(id) else { return }
         guard let address = BrowserAddress.read(pid: app.processIdentifier, bundleID: id),
-              let host = Sites.host(address), Sites.blocked(host, by: model.sites) else { return }
+              let host = Sites.host(address), Sites.blocked(host, by: sites) else { return }
         lastBlock = Date()
         closeTab(pid: app.processIdentifier)
         Sheet.shared.show(title: host, lines: reasonLines())

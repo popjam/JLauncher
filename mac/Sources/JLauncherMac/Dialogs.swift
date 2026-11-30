@@ -324,7 +324,7 @@ struct ItemsView: View {
 
     private var rows: [Row] {
         let first = firstBlocked ?? []
-        return allRows.filter { matchesSearch($0.name) && Model.Device.allCases.contains { d in can($0, d) } }.sorted { a, b in
+        return allRows.filter { row in matchesSearch(row.name) && BlockDevice.allCases.contains { can(row, $0) } }.sorted { a, b in
             let ka = (first.contains(a.id) ? 0 : 1, a.kind == .site ? 0 : 1, a.name.lowercased())
             let kb = (first.contains(b.id) ? 0 : 1, b.kind == .site ? 0 : 1, b.name.lowercased())
             return ka < kb
@@ -333,26 +333,22 @@ struct ItemsView: View {
 
     private func matchesSearch(_ name: String) -> Bool { search.isEmpty || name.localizedCaseInsensitiveContains(search) }
 
-    /// Whether it's blocked on a device now
-    private func on(_ row: Row, _ device: Model.Device) -> Bool {
-        let item = model.items[row.id]
-        switch device {
-        case .phone: return item?.phone ?? false
-        case .mac: return item?.mac ?? false
-        case .tv: return item?.tv ?? false
-        }
-    }
+    /// How it's blocked on a device now: off, blocked or hardcore
+    private func state(_ row: Row, _ device: BlockDevice) -> BlockItems.State { BlockItems.state(model.items[row.id], device) }
 
-    /// Whether it can be blocked on a device: sites on the phone and the Mac, apps where they are (the
-    /// phone's only while it blocks a list)
-    private func can(_ row: Row, _ device: Model.Device) -> Bool {
+    /// Whether it can be blocked on a device: sites on the phone and the Mac, apps where they are; a phone
+    /// app with a website (Instagram) on the Mac too, which blocks its website there. Sites can't be on the TV.
+    private func can(_ row: Row, _ device: BlockDevice) -> Bool {
         let site = row.kind == .site
         switch device {
-        case .phone: return site || (row.pkg != nil && !(model.state.allowOnly))
-        case .mac: return site || row.bundle != nil
+        case .phone: return site || row.pkg != nil
+        case .mac: return site || row.bundle != nil || !(row.pkg.flatMap { Sites.appSites[$0] } ?? []).isEmpty
         case .tv: return !site && row.tvName != nil
         }
     }
+
+    /// Whether a device can be changed from here: the Mac always, the others once the phone is paired
+    private func usable(_ row: Row, _ device: BlockDevice) -> Bool { can(row, device) && (device == .mac || model.paired) }
 
     var body: some View {
         Card {
@@ -361,14 +357,14 @@ struct ItemsView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(rows) { row in
-                        HStack(spacing: 10) {
+                        HStack(spacing: 6) {
                             if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
                             else { Image(systemName: row.kind == .site ? "globe" : "iphone").frame(width: 20, height: 20).foregroundStyle(Style.faint) }
-                            Text(row.name).font(.system(size: 15)).foregroundStyle(.white).lineLimit(1)
+                            Text(row.name).font(.system(size: 15)).foregroundStyle(.white).lineLimit(1).padding(.leading, 4)
                             Spacer()
-                            ForEach(Model.Device.allCases, id: \.self) { device in
-                                if can(row, device) { DevicePill(label: device.rawValue, on: on(row, device)) { toggle(row, device) } }
-                                else { Color.clear.frame(width: 58, height: 24) }
+                            ForEach(BlockDevice.allCases, id: \.self) { device in
+                                DevicePill(label: device.rawValue, state: can(row, device) ? state(row, device) : .off, usable: usable(row, device),
+                                           tap: { tap(row, device) }, hold: { hold(row, device) })
                             }
                         }
                         .padding(.vertical, 7)
@@ -385,52 +381,105 @@ struct ItemsView: View {
         }
     }
 
-    private func toggle(_ row: Row, _ device: Model.Device) {
-        let blocking = !on(row, device)
+    /// A click: blocks it on the device, or unblocks it
+    private func tap(_ row: Row, _ device: BlockDevice) {
+        setState(row, device, state(row, device) == .off ? .on : .off)
+    }
+
+    /// A long press or Hardcore: makes it hardcore on the device (blocked even on breaks), or back to only blocked
+    private func hold(_ row: Row, _ device: BlockDevice) {
+        setState(row, device, state(row, device) == .hard ? .on : .hard)
+    }
+
+    /// Anything stricter is done straight away; anything looser during lockdown needs the unlock, unless it
+    /// was made that strict here
+    private func setState(_ row: Row, _ device: BlockDevice, _ new: BlockItems.State) {
+        let old = state(row, device)
+        guard old != new else { return }
         let key = row.id + ":" + device.rawValue
         let change = {
-            Model.shared.block(kind: row.kind, name: row.name, on: blocking, device: device, pkg: row.pkg, bundle: row.bundle, tvName: row.tvName)
-            if blocking { Self.blockedHere.insert(key) } else { Self.blockedHere.remove(key) }
+            Model.shared.setState(kind: row.kind, name: row.name, device: device, state: new, pkg: row.pkg, bundle: row.bundle, tvName: row.tvName)
+            if old == .off && new != .off { Self.blockedHere.insert(key) }
+            if new == .hard && old != .hard { Self.blockedHere.insert(key + ":hard") }
+            if new == .off { Self.blockedHere.remove(key); Self.blockedHere.remove(key + ":hard") }
+            if new == .on { Self.blockedHere.remove(key + ":hard") }
         }
-        // Unblocking during lockdown loosens it; not at all while a timer runs on any device
-        if !blocking && !Self.blockedHere.contains(key) && (Model.shared.status.on || Model.shared.phone?.phoneOn == true) {
-            if let until = Lockdown.lockedUntil(Model.shared.state, now: Date().ms) {
-                return Dialog.show {
-                    Card {
-                        Title(text: "Locked until \(Format.time(until))")
-                        BoxButton(title: "OK") { Dialog.show(width: 520) { ItemsView() } }
-                    }
+        let freeHere: Bool
+        switch new {
+        case .off: freeHere = Self.blockedHere.contains(key)
+        case .on: freeHere = Self.blockedHere.contains(key + ":hard")
+        case .hard: freeHere = true
+        }
+        // Loosening during lockdown; not at all while a timer runs on any device
+        guard BlockItems.loosens(old, new), !freeHere, Model.shared.status.on || Model.shared.phone?.phoneOn == true else { return change() }
+        if let until = Lockdown.lockedUntil(Model.shared.state, now: Date().ms) {
+            return Dialog.show {
+                Card {
+                    Title(text: "Locked until \(Format.time(until))")
+                    BoxButton(title: "OK") { Dialog.show(width: 520) { ItemsView() } }
                 }
             }
-            Unlocking.run(title: "Unblock \(row.name) on the \(device.rawValue)?", action: "Unblock") {
-                change()
-                Dialog.show(width: 520) { ItemsView() }
-            }
-        } else { change() }
+        }
+        let title = new == .off ? "Unblock \(row.name) on the \(device.rawValue)?" : "Make \(row.name) not hardcore on the \(device.rawValue)?"
+        Unlocking.run(title: title, action: new == .off ? "Unblock" : "OK") {
+            change()
+            Dialog.show(width: 520) { ItemsView() }
+        }
     }
 
     private func addSite() {
         guard let host = Sites.host(search) else { return }
         model.block(kind: .site, name: host, on: true)
-        for device in Model.Device.allCases { Self.blockedHere.insert(BlockItem.id(.site, host) + ":" + device.rawValue) }
+        for device in BlockDevice.allCases { Self.blockedHere.insert(BlockItem.id(.site, host) + ":" + device.rawValue) }
         search = ""
     }
 }
 
-/// A device's button on an item: filled while it's blocked there, outlined otherwise.
+/// A device's button on an item: outlined when off, the accent when blocked, red when hardcore, greyed
+/// when it can't be used. Click blocks or unblocks; a long press, or Hardcore from its menu, makes it hardcore.
 struct DevicePill: View {
     let label: String
-    let on: Bool
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Text(label).font(.system(size: 12.5)).foregroundStyle(on ? Color.black : .white.opacity(0.8))
-                .frame(width: 58, height: 24)
-                .background(Capsule().fill(on ? Style.accent : Color.clear))
-                .overlay(Capsule().strokeBorder(on ? Color.clear : Color.white.opacity(0.4), lineWidth: 1))
+    let state: BlockItems.State
+    let usable: Bool
+    let tap: () -> Void
+    let hold: () -> Void
+
+    private var fill: Color? {
+        switch state {
+        case .off: return nil
+        case .on: return Style.accent
+        case .hard: return Style.red
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label + (on ? ", blocked" : ""))
+    }
+
+    private var ink: Color {
+        switch state {
+        case .off: return Color.white.opacity(0.8)
+        case .on: return Color.black
+        case .hard: return Color.white
+        }
+    }
+
+    var body: some View {
+        Text(label).font(.system(size: 12.5))
+            .foregroundStyle(ink)
+            .frame(width: 58, height: 24)
+            .background(Capsule().fill(fill ?? Color.clear))
+            .overlay(Capsule().strokeBorder(fill == nil ? Color.white.opacity(0.4) : Color.clear, lineWidth: 1))
+            .contentShape(Capsule())
+            .opacity(usable ? 1 : 0.28)
+            .onTapGesture { if usable { tap() } }
+            .onLongPressGesture(minimumDuration: 0.5) { if usable { hold() } }
+            .contextMenu {
+                if usable {
+                    Toggle("Hardcore", isOn: Binding(get: { state == .hard }, set: { _ in hold() }))
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(label + (state == .hard ? ", hardcore" : state == .on ? ", blocked" : ""))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if usable { tap() } }
+            .accessibilityAction(named: "Hardcore") { if usable { hold() } }
     }
 }
 

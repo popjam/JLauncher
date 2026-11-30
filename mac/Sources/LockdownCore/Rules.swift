@@ -137,6 +137,9 @@ public enum Breaks {
 
 /// An app or site lockdown blocks (BlockItems.kt), with a switch for each device: each device blocks the
 /// items switched on for it, where it can.
+/// The devices an item can be blocked on
+public enum BlockDevice: String, CaseIterable { case phone = "Phone", mac = "Mac", tv = "TV" }
+
 public struct BlockItem: Equatable {
     public enum Kind: String { case app, site }
     public var kind: Kind
@@ -151,6 +154,10 @@ public struct BlockItem: Equatable {
     public var tvName: String?
     public var tv = false
     public var tvAt: Ms = 0
+    /// Hardcore on each device: still blocked there during a break. Changes with its device's switch, sharing its time.
+    public var phoneHard = false
+    public var macHard = false
+    public var tvHard = false
 
     public init(kind: Kind, name: String, pkg: String? = nil, bundle: String? = nil) {
         (self.kind, self.name, self.pkg, self.bundle) = (kind, name, pkg, bundle)
@@ -163,6 +170,25 @@ public struct BlockItem: Equatable {
     public var onPhone: Bool { kind == .site || pkg != nil }
     public var onMac: Bool { kind == .site || bundle != nil }
     public var onTv: Bool { kind == .app && tvName != nil }
+
+    /// Whether it's switched on for `device`
+    public func on(_ device: BlockDevice) -> Bool {
+        switch device {
+        case .phone: return phone
+        case .mac: return mac
+        case .tv: return tv
+        }
+    }
+
+    /// Whether it's hardcore on `device`: only while that device's switch is on
+    public func hard(_ device: BlockDevice) -> Bool {
+        guard on(device) else { return false }
+        switch device {
+        case .phone: return phoneHard
+        case .mac: return macHard
+        case .tv: return tvHard
+        }
+    }
 
     /// Java's String.hashCode, as the phone uses, unsigned
     public static func javaHash(_ s: String) -> UInt32 {
@@ -184,7 +210,7 @@ public struct BlockItem: Equatable {
 
     public var json: [String: Any] {
         ["k": kind.rawValue, "n": name, "p": pkg ?? "", "m": bundle ?? "", "ph": phone, "tph": phoneAt, "mc": mac, "tmc": macAt,
-         "t": tvName ?? "", "tv": tv, "ttv": tvAt]
+         "t": tvName ?? "", "tv": tv, "ttv": tvAt, "hph": phoneHard, "hmc": macHard, "htv": tvHard]
     }
 
     public init?(json: Any?) {
@@ -200,18 +226,21 @@ public struct BlockItem: Equatable {
         tvName = (o["t"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         tv = o["tv"] as? Bool ?? false
         tvAt = (o["ttv"] as? NSNumber)?.int64Value ?? 0
+        phoneHard = o["hph"] as? Bool ?? false
+        macHard = o["hmc"] as? Bool ?? false
+        tvHard = o["htv"] as? Bool ?? false
     }
 
-    /// Two copies together: each switch from the later change, and whatever's known of the app on each device.
+    /// Two copies together: each switch (and its hardcore) from the later change, and whatever's known of the app on each device.
     public static func merge(_ a: BlockItem, _ b: BlockItem) -> BlockItem {
         var item = a
         if a.kind == .app && b.name.count > a.name.count && a.pkg == nil { item.name = b.name }
         item.pkg = a.pkg ?? b.pkg
         item.bundle = a.bundle ?? b.bundle
         item.tvName = a.tvName ?? b.tvName
-        if b.tvAt > a.tvAt { item.tv = b.tv; item.tvAt = b.tvAt }
-        if b.phoneAt > a.phoneAt { item.phone = b.phone; item.phoneAt = b.phoneAt }
-        if b.macAt > a.macAt { item.mac = b.mac; item.macAt = b.macAt }
+        if b.tvAt > a.tvAt { item.tv = b.tv; item.tvAt = b.tvAt; item.tvHard = b.tvHard }
+        if b.phoneAt > a.phoneAt { item.phone = b.phone; item.phoneAt = b.phoneAt; item.phoneHard = b.phoneHard }
+        if b.macAt > a.macAt { item.mac = b.mac; item.macAt = b.macAt; item.macHard = b.macHard }
         return item
     }
 }
@@ -241,9 +270,10 @@ public enum BlockItems {
         item.pkg = old.pkg ?? pkg
         item.bundle = old.bundle ?? bundle
         item.tvName = old.tvName ?? tvName
-        if let phone, phone != old.phone { item.phone = phone; item.phoneAt = now }
-        if let mac, mac != old.mac { item.mac = mac; item.macAt = now }
-        if let tv, tv != old.tv { item.tv = tv; item.tvAt = now }
+        // Switching a device off takes hardcore with it
+        if let phone, phone != old.phone { item.phone = phone; item.phoneAt = now; item.phoneHard = phone && old.phoneHard }
+        if let mac, mac != old.mac { item.mac = mac; item.macAt = now; item.macHard = mac && old.macHard }
+        if let tv, tv != old.tv { item.tv = tv; item.tvAt = now; item.tvHard = tv && old.tvHard }
         var out = items
         out[id] = item
         return out
@@ -254,7 +284,43 @@ public enum BlockItems {
                              pkg: String? = nil, bundle: String? = nil) -> [String: BlockItem] {
         var out = set(items, kind: kind, name: name, phone: on, mac: on, now: now, pkg: pkg, bundle: bundle)
         let id = BlockItem.id(kind, name)
-        if var item = out[id], item.tv != on { item.tv = on; item.tvAt = now; out[id] = item }
+        if var item = out[id], item.tv != on { item.tv = on; item.tvAt = now; item.tvHard = on && item.tvHard; out[id] = item }
+        return out
+    }
+
+    /// How an item is blocked on a device: off, blocked, or hardcore (blocked even on breaks)
+    public enum State: Int, Comparable {
+        case off, on, hard
+        public static func < (a: State, b: State) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    public static func state(_ item: BlockItem?, _ device: BlockDevice) -> State {
+        guard let item, item.on(device) else { return .off }
+        return item.hard(device) ? .hard : .on
+    }
+
+    /// Whether going from `old` to `new` loosens lockdown: anything less strict (hardcore to blocked, blocked to off)
+    public static func loosens(_ old: State, _ new: State) -> Bool { new < old }
+
+    /// `items` with `name` set on `device` to `state` at `now`; an app can be given its package, bundle id or TV name at the same time.
+    public static func setState(_ items: [String: BlockItem], kind: BlockItem.Kind, name: String, device: BlockDevice, state: State, now: Ms,
+                                pkg: String? = nil, bundle: String? = nil, tvName: String? = nil) -> [String: BlockItem] {
+        let id = BlockItem.id(kind, name)
+        let old = items[id] ?? BlockItem(kind: kind, name: name)
+        var item = old
+        item.pkg = old.pkg ?? pkg
+        item.bundle = old.bundle ?? bundle
+        item.tvName = old.tvName ?? tvName
+        if Self.state(old, device) != state {
+            let (on, hard) = (state != .off, state == .hard)
+            switch device {
+            case .phone: item.phone = on; item.phoneHard = hard; item.phoneAt = now
+            case .mac: item.mac = on; item.macHard = hard; item.macAt = now
+            case .tv: item.tv = on; item.tvHard = hard; item.tvAt = now
+            }
+        }
+        var out = items
+        out[id] = item
         return out
     }
 
@@ -265,12 +331,23 @@ public enum BlockItems {
             it.phone = it.phone && it.onPhone
             it.mac = it.mac && it.onMac
             it.tv = it.tv && it.onTv
+            it.phoneHard = it.phoneHard && it.phone
+            it.macHard = it.macHard && it.mac
+            it.tvHard = it.tvHard && it.tv
             return it
         }
     }
 
     public static func macApps(_ items: [String: BlockItem]) -> Set<String> { Set(items.values.filter { $0.kind == .app && $0.mac }.compactMap(\.bundle)) }
     public static func macSites(_ items: [String: BlockItem]) -> Set<String> { Set(items.values.filter { $0.kind == .site && $0.mac }.map(\.name)) }
+
+    /// The Mac's apps and sites blocked even on breaks
+    public static func macHardApps(_ items: [String: BlockItem]) -> Set<String> { Set(items.values.filter { $0.kind == .app && $0.hard(.mac) }.compactMap(\.bundle)) }
+    public static func macHardSites(_ items: [String: BlockItem]) -> Set<String> { Set(items.values.filter { $0.kind == .site && $0.hard(.mac) }.map(\.name)) }
+    /// The websites of the phone's apps switched on (`hard`: hardcore) for the Mac, as the phone works them out
+    public static func macAppSites(_ items: [String: BlockItem], hard: Bool = false) -> Set<String> {
+        Sites.of(items.values.filter { $0.kind == .app && (hard ? $0.hard(.mac) : $0.mac) }.compactMap(\.pkg))
+    }
 
     /// The items whose copy in `remote` isn't the same, to send.
     public static func changed(_ local: [String: BlockItem], remote: [String: BlockItem]) -> [String: BlockItem] {

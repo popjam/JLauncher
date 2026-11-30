@@ -75,6 +75,12 @@ final class Model: ObservableObject {
         let listed = Set(items.values.filter { $0.kind == .site }.map(\.name))
         return Array(BlockItems.macSites(effectiveItems).union(state.sites.filter { !listed.contains($0) })).sorted()
     }
+    /// What's still blocked on a break: hardcore apps, sites, and the sites of hardcore phone apps
+    var hardApps: Set<String> { BlockItems.macHardApps(effectiveItems) }
+    var hardSites: [String] { Array(BlockItems.macHardSites(effectiveItems).union(BlockItems.macAppSites(items, hard: true))).sorted() }
+    /// The apps and sites blocked now: everything in lockdown, only the hardcore ones on a break
+    var blockedApps: Set<String> { blocking ? macApps : onBreak ? hardApps : [] }
+    var blockedSites: [String] { blocking ? sites : onBreak ? hardSites : [] }
     /// The Mac's requests haven't all reached the phone yet
     var waitingForPhone: Bool { pending.contains { !$0.applied(by: phone) && !$0.expired(now: now.ms) } }
 
@@ -327,15 +333,12 @@ final class Model: ObservableObject {
         pushItems()
     }
 
-    /// Blocks or unblocks an app or site on one device, from here
-    func block(kind: BlockItem.Kind, name: String, on: Bool, device: Device, pkg: String? = nil, bundle: String? = nil, tvName: String? = nil) {
-        items = BlockItems.set(items, kind: kind, name: name, phone: device == .phone ? on : nil, mac: device == .mac ? on : nil,
-                               now: Date().ms, pkg: pkg, bundle: bundle, tv: device == .tv ? on : nil, tvName: tvName)
+    /// Sets an app or site on one device to off, blocked or hardcore, from here
+    func setState(kind: BlockItem.Kind, name: String, device: BlockDevice, state: BlockItems.State, pkg: String? = nil, bundle: String? = nil, tvName: String? = nil) {
+        items = BlockItems.setState(items, kind: kind, name: name, device: device, state: state, now: Date().ms, pkg: pkg, bundle: bundle, tvName: tvName)
         saveItems()
         pushItems()
     }
-
-    enum Device: String, CaseIterable { case phone = "Phone", mac = "Mac", tv = "TV" }
 
     // --- What ending early needs (the phone's choice) ---
 

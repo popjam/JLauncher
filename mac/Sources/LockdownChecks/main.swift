@@ -192,6 +192,62 @@ eq(BlockItems.matched([withTv.id: withTv])[withTv.id]?.tv, true)
 withTv.tvName = nil
 eq(BlockItems.matched([withTv.id: withTv])[withTv.id]?.tv, false)
 
+// --- Hardcore (phone: HardcoreTest): off, blocked or hardcore on each device ---
+func reddit(_ state: BlockItems.State, _ device: BlockDevice = .phone, now: Ms = 10, from: [String: BlockItem] = [:]) -> [String: BlockItem] {
+    BlockItems.setState(from, kind: .site, name: "reddit.com", device: device, state: state, now: now)
+}
+var hardItems = reddit(.on, .mac, from: reddit(.hard, .phone))
+eq(BlockItems.state(hardItems.values.first, .phone), .hard)
+eq(BlockItems.state(hardItems.values.first, .mac), .on)
+eq(BlockItems.state(hardItems.values.first, .tv), .off)
+eq(BlockItems.macHardSites(BlockItems.matched(hardItems)), [])
+hardItems = reddit(.hard, .mac, now: 11, from: hardItems)
+eq(BlockItems.macHardSites(BlockItems.matched(hardItems)), ["reddit.com"])
+eq(BlockItems.macSites(BlockItems.matched(hardItems)), ["reddit.com"])
+eq(hardItems.values.first?.macAt, 11)
+// Turning a device off takes hardcore with it, by either way of switching
+let hardOff = reddit(.off, from: reddit(.hard)).values.first!
+check(!hardOff.phone && !hardOff.phoneHard && !hardOff.hard(.phone), "off clears hardcore")
+eq(BlockItems.state(reddit(.on, from: [hardOff.id: hardOff]).values.first, .phone), .on)
+check(!(BlockItems.set(reddit(.hard), kind: .site, name: "reddit.com", phone: false, mac: nil, now: 20).values.first!.phoneHard), "set off clears hardcore")
+var tvHardItem = BlockItems.setState([:], kind: .app, name: "YouTube", device: .tv, state: .hard, now: 5, tvName: "YouTube")
+check(!(BlockItems.block(tvHardItem, kind: .app, name: "YouTube", on: false, now: 6).values.first!.tvHard), "block off clears tv hardcore")
+// Hardcore only counts while its switch is on
+var stray = BlockItem(kind: .site, name: "x.com"); stray.macHard = true
+check(!stray.hard(.mac), "hardcore needs the switch")
+eq(BlockItems.macHardSites(BlockItems.matched([stray.id: stray])), [])
+// Hardcore travels with its switch when copies meet
+let hardStart = reddit(.on)
+let madeHard = reddit(.hard, now: 20, from: hardStart)
+let turnedOff = reddit(.off, now: 15, from: hardStart)
+eq(BlockItems.state(BlockItems.mergeAll(madeHard, turnedOff).values.first, .phone), .hard)
+eq(BlockItems.mergeAll(madeHard, turnedOff), BlockItems.mergeAll(turnedOff, madeHard))
+let laterOff = reddit(.off, now: 30, from: hardStart)
+eq(BlockItems.state(BlockItems.mergeAll(madeHard, laterOff).values.first, .phone), .off)
+// Survives the shared list; an item from before hardcore reads as only blocked
+eq(BlockItems.state(BlockItems.decode(BlockItems.encode(reddit(.hard, .mac))).values.first, .mac), .hard)
+let encodedHard = BlockItems.encode(reddit(.hard, .mac)).values.first as? [String: Any]
+check(encodedHard?["hmc"] as? Bool == true && encodedHard?["hph"] as? Bool == false && encodedHard?["htv"] as? Bool == false, "writes hph/hmc/htv")
+eq(BlockItems.state(BlockItem(json: ["k": "site", "n": "x.com", "ph": true, "tph": 1]), .phone), .on)
+// The phone's hardcore on a Mac copy that never saw it is kept when the Mac writes the list back
+let fromPhone: [String: Any] = ["k": "app", "n": "Discord", "p": "com.discord", "ph": true, "tph": 3, "hph": true, "htv": true, "tv": true, "ttv": 3, "t": "Discord"]
+let macWritten = BlockItems.encode(BlockItems.decode(["a_discord": fromPhone]))["a_discord"] as? [String: Any]
+check(macWritten?["hph"] as? Bool == true && macWritten?["htv"] as? Bool == true, "keeps the phone's hardcore")
+// Only less strict loosens
+check(BlockItems.loosens(.hard, .on) && BlockItems.loosens(.on, .off) && BlockItems.loosens(.hard, .off), "looser")
+check(!BlockItems.loosens(.off, .hard) && !BlockItems.loosens(.on, .hard) && !BlockItems.loosens(.off, .on), "stricter")
+// Mac apps by bundle id; phone apps switched on for the Mac take their sites
+var hardApps = BlockItems.setState([:], kind: .app, name: "Discord", device: .mac, state: .hard, now: 5, bundle: "com.hnc.Discord")
+hardApps = BlockItems.setState(hardApps, kind: .app, name: "Steam", device: .mac, state: .on, now: 5, bundle: "com.valve.steam")
+hardApps = BlockItems.setState(hardApps, kind: .app, name: "Instagram", device: .mac, state: .hard, now: 5, pkg: "com.instagram.android")
+hardApps = BlockItems.setState(hardApps, kind: .app, name: "Reddit", device: .mac, state: .on, now: 5, pkg: "com.reddit.frontpage")
+eq(BlockItems.macHardApps(BlockItems.matched(hardApps)), ["com.hnc.Discord"])
+eq(BlockItems.macApps(BlockItems.matched(hardApps)), ["com.hnc.Discord", "com.valve.steam"])
+eq(BlockItems.macAppSites(hardApps, hard: true), ["instagram.com"])
+eq(BlockItems.macAppSites(hardApps), ["instagram.com", "reddit.com", "redd.it"])
+tvHardItem = BlockItems.setState([:], kind: .app, name: "Steam", device: .tv, state: .hard, now: 5)
+check(!(BlockItems.matched(tvHardItem).values.first!.tvHard), "hardcore needs the device to have the app")
+
 // --- Wait unlock ---
 eq(Wait.state(requestedAt: 0, waitMinutes: 15, now: now), .none)
 eq(Wait.state(requestedAt: now - 60_000, waitMinutes: 15, now: now), .waiting(left: 14 * 60_000))
@@ -257,7 +313,7 @@ check(Schedule.coverageLost([weeknights], [Schedule(days: Schedule.weekdays, sta
 check(!Schedule.coverageLost([weeknights], [weeknights, Schedule(days: Schedule.weekends, start: 0, end: 0)]), "added")
 check(!Schedule.coverageLost([weeknights], [Schedule(days: Schedule.everyDay, start: 1320, end: 420)]), "more days")
 check(!Schedule.coverageLost([], [weeknights]), "none before")
-check(weeknights.covers(day: 1, minute: 60) && !weeknights.covers(day: 5, minute: 60) && weeknights.covers(day: 4, minute: 1400), "overnight")
+check(weeknights.covers(day: 1, minute: 60) && weeknights.covers(day: 5, minute: 60) && !weeknights.covers(day: 6, minute: 60) && weeknights.covers(day: 4, minute: 1400), "overnight")
 check(LockdownSettings.loosens(LockdownSettings.schedules, to: "", from: ruled), "all schedules off")
 check(!LockdownSettings.loosens(LockdownSettings.schedules, to: "31:1320:420;96:1410:480;127:0:0", from: ruled), "schedule added")
 // Lock after: more time first, another end, or taken off loosens

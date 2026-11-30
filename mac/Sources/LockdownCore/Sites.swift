@@ -44,4 +44,29 @@ public enum Sites {
     public static func blocked(_ host: String, by sites: [String]) -> Bool {
         sites.contains { matches(host, $0) }
     }
+
+    /// The sites of well-known phone apps (the phone's Limits.APP_SITES), so blocking the app blocks its site too
+    public static let appSites: [String: [String]] = [
+        "com.reddit.frontpage": ["reddit.com", "redd.it"],
+        "com.instagram.android": ["instagram.com"],
+        "com.instagram.barcelona": ["threads.net", "threads.com"],
+        "com.facebook.katana": ["facebook.com", "fb.com"],
+        "com.facebook.lite": ["facebook.com", "fb.com"],
+        "com.twitter.android": ["twitter.com", "x.com"],
+        "com.zhiliaoapp.musically": ["tiktok.com"],
+        "com.ss.android.ugc.trill": ["tiktok.com"],
+        "com.google.android.youtube": ["youtube.com", "youtu.be"],
+        "com.pinterest": ["pinterest.com"],
+        "com.tumblr": ["tumblr.com"],
+        "com.linkedin.android": ["linkedin.com"],
+        "com.snapchat.android": ["snapchat.com"],
+        "tv.twitch.android.app": ["twitch.tv"],
+        "xyz.blueskyweb.app": ["bsky.app"],
+        "com.ninegag.android.app": ["9gag.com"],
+        "com.netflix.mediaclient": ["netflix.com"],
+        "com.tinder": ["tinder.com"],
+    ]
+
+    /// The sites of the phone apps `pkgs`
+    public static func of<S: Sequence>(_ pkgs: S) -> Set<String> where S.Element == String { Set(pkgs.flatMap { appSites[$0] ?? [] }) }
 }
