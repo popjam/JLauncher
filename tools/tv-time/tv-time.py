@@ -206,13 +206,24 @@ def key(name):
     return "".join(c for c in name.lower() if c.isalnum())
 
 
-# Apps that are another app underneath, so blocking that one blocks them too
+# Apps that are another app underneath, so blocking that one blocks them too, until they're given a
+# TV switch of their own on the phone: then that switch decides
 SAME_AS = {"smarttube": "youtube", "youtubekids": "youtube"}
 
 
-def is_blocked(name, blocked):
+def is_blocked(name, blocked, own=frozenset()):
     k = key(name)
-    return k in blocked or SAME_AS.get(k) in blocked
+    return k in blocked or (k not in own and SAME_AS.get(k) in blocked)
+
+
+def own_switches(config):
+    """The TV apps whose TV switch has been set on the phone (names made plain)"""
+    try:
+        items = db(config, "items") or {}
+    except Exception:
+        return frozenset()
+    return frozenset(key(it.get("t") or it.get("n") or "") for it in items.values()
+                     if isinstance(it, dict) and it.get("k") == "app" and (it.get("ttv") or 0) > 0)
 
 
 def lockdown_config():
@@ -266,16 +277,16 @@ def blocked_apps(config):
     return set()
 
 
-def enforce(serial, ip, blocked):
+def enforce(serial, ip, blocked, own=frozenset()):
     """Closes a blocked app in front: on the Frame, or on the box (then home)"""
     if not blocked:
         return
     if ip:
         front = frame_front(ip)
-        if front and is_blocked(front[1], blocked):
+        if front and is_blocked(front[1], blocked, own):
             frame_get(ip, "applications/" + front[0], method="DELETE")
     pkg = box_front(serial)
-    if pkg and is_blocked(APPS.get(pkg, pkg), blocked):
+    if pkg and is_blocked(APPS.get(pkg, pkg), blocked, own):
         adb("-s", serial, "shell", "am force-stop %s; input keyevent KEYCODE_HOME" % pkg)
 
 
@@ -368,9 +379,12 @@ def main():
         send_apps(config, serial, opts.frame)
         # Within the minute this run has: now, then every 15 seconds while something's blocked
         started = time.time()
+        own = None
         while True:
             blocked = blocked_apps(config)
-            enforce(serial, opts.frame, blocked)
+            if blocked and own is None:
+                own = own_switches(config)
+            enforce(serial, opts.frame, blocked, own or frozenset())
             if not blocked or time.time() - started > 40:
                 break
             time.sleep(15)
