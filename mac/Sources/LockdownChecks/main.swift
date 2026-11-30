@@ -309,6 +309,18 @@ check(streamed.manual && streamed.challenge == Challenge(type: .taps, amount: 20
 eq(streamed.sites, ["a.com", "b.com"])
 tree.apply("put", at: "/", NSNull())
 check(tree.value == nil, "deleted")
+// The shared list as streamed: a write of "id/field" arrives as a patch at "/" with those paths as keys
+var itemsTree = EventTree()
+itemsTree.apply("put", at: "/", ["a_t3codebeta": ["k": "app", "n": "T3 Code (Beta)", "m": "com.t3tools.t3code", "mc": true, "tmc": 1 as Int64]])
+itemsTree.apply("patch", at: "/", ["a_t3codebeta/mc": false, "a_t3codebeta/tmc": 5 as Int64])
+var streamedItems = BlockItems.decode(itemsTree.value)
+check(streamedItems["a_t3code"]?.mac == false && streamedItems["a_t3code"]?.macAt == 5, "deep patch changes the field")
+check((itemsTree.value as? [String: Any])?["a_t3codebeta/mc"] == nil, "no key named by the path")
+itemsTree.apply("patch", at: "/", ["a_t3code/k": "app", "a_t3code/n": "T3 Code", "a_t3code/p": "com.t3tools.t3code", "a_t3codebeta": NSNull()])
+streamedItems = BlockItems.decode(itemsTree.value)
+check(streamedItems.count == 1 && streamedItems["a_t3code"]?.name == "T3 Code", "old key deleted in a patch")
+itemsTree.apply("patch", at: "/a_t3code", ["mc": true, "tmc": 9 as Int64])
+check(BlockItems.decode(itemsTree.value)["a_t3code"]?.mac == true, "patch at a path")
 
 // --- Settings changed from the Mac (phone: RemoteSettingsTest, BreaksTest, ChallengeTest, LockdownTest) ---
 let ruled = PhoneState(json: ["mac": [:], "passwordHash": "", "phrase": "stay on task",

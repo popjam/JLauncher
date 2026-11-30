@@ -110,23 +110,24 @@ public struct EventTree {
     public mutating func apply(_ event: String, at path: String, _ data: Any?) {
         let keys = path.split(separator: "/").map(String.init)
         let data = data is NSNull ? nil : data
-        value = Self.set(value, keys[...], data, merge: event == "patch")
+        // A patch's keys are paths under `path`: a write of "id/field" (as the phone and this Mac send
+        // the shared list) arrives as {"id/field": value} and changes that one field, not a key named so
+        if event == "patch", let fields = data as? [String: Any] {
+            for (k, v) in fields { value = Self.set(value, (keys + k.split(separator: "/").map(String.init))[...], v is NSNull ? nil : v) }
+            return
+        }
+        value = Self.set(value, keys[...], data)
     }
 
-    static func set(_ node: Any?, _ keys: ArraySlice<String>, _ data: Any?, merge: Bool) -> Any? {
-        guard let first = keys.first else {
-            if merge, var old = node as? [String: Any], let new = data as? [String: Any] {
-                for (k, v) in new { old[k] = v is NSNull ? nil : v }
-                return old
-            }
-            return data
-        }
+    /// `node` with `data` at `keys` (nil deletes it, and parents left empty go too, as in the database)
+    static func set(_ node: Any?, _ keys: ArraySlice<String>, _ data: Any?) -> Any? {
+        guard let first = keys.first else { return data }
         var dict = node as? [String: Any] ?? [:]
         // Arrays (like sites) arrive as arrays; treat them as dictionaries keyed by index to edit them
         if let array = node as? [Any] {
             dict = Dictionary(uniqueKeysWithValues: array.enumerated().map { (String($0.offset), $0.element) })
         }
-        dict[first] = set(dict[first], keys.dropFirst(), data, merge: merge)
-        return dict
+        dict[first] = set(dict[first], keys.dropFirst(), data)
+        return dict.isEmpty ? nil : dict
     }
 }

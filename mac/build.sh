@@ -7,8 +7,9 @@ cd "$HERE"
 swift run -q LockdownChecks
 swift build -c release --product JLauncherMac
 APP="$HOME/Applications/JLauncher Lockdown.app"
-# A running copy is replaced
-pkill -x JLauncherMac 2>/dev/null || true
+# A running copy is replaced. -a, since run by the app's Update the app is this script's ancestor,
+# which pkill otherwise leaves alone (and `open` then just brings the old copy forward)
+pkill -a -x JLauncherMac 2>/dev/null || true
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/JLauncherMac "$APP/Contents/MacOS/JLauncherMac"
