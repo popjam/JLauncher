@@ -130,4 +130,55 @@ class BlockItemsTest {
         assertEquals(emptySet<String>(), BlockItems.tvApps(matched))
         assertTrue(merged.values.single().shown)
     }
+
+    @Test
+    fun aReleaseChannelIsTheSameApp() {
+        assertEquals(BlockItems.idFor(Kind.APP, "T3 Code"), BlockItems.idFor(Kind.APP, "T3 Code (Beta)"))
+        assertEquals(BlockItems.idFor(Kind.APP, "Chrome"), BlockItems.idFor(Kind.APP, "Chrome Beta"))
+        assertEquals("betaseries", BlockItems.key("BetaSeries"))
+        assertEquals("beta", BlockItems.key("Beta"))
+        assertEquals("x", BlockItems.key("(X)"))
+    }
+
+    /** The shared list as it was: the phone's T3 Code and the Mac's T3 Code (Beta) as two items, each only blockable on its own device */
+    private val twoCopies = """{
+        "a_t3code": {"k":"app","n":"T3 Code","p":"com.t3tools.t3code","m":"","ph":true,"tph":300,"mc":false,"tmc":0,"t":"","tv":false,"ttv":0},
+        "a_t3codebeta": {"k":"app","n":"T3 Code (Beta)","p":"","m":"com.t3tools.t3code","ph":true,"tph":100,"mc":true,"tmc":200,"t":"","tv":true,"ttv":100}
+    }"""
+
+    @Test
+    fun copiesUnderOldKeysBecomeOneItem() {
+        val items = BlockItems.decode(twoCopies)
+        val item = items.values.single()
+        assertEquals("a_t3code", item.id)
+        assertEquals("T3 Code", item.name)
+        assertEquals("com.t3tools.t3code", item.pkg)
+        assertEquals("com.t3tools.t3code", item.bundle)
+        assertTrue(item.phone && item.mac)
+        assertEquals(300L, item.phoneAt)
+        assertEquals(setOf("com.t3tools.t3code"), BlockItems.phoneApps(items))
+        assertEquals(setOf("com.t3tools.t3code"), BlockItems.macApps(items))
+        // Only the old key is to go; what's really under the item's own key is the phone's copy
+        assertEquals(setOf("a_t3codebeta"), BlockItems.staleKeys(twoCopies))
+        assertEquals(setOf("a_t3code"), BlockItems.decodeExact(twoCopies).keys)
+        assertTrue(BlockItems.changed(items, BlockItems.decodeExact(twoCopies)).containsKey("a_t3code"))
+    }
+
+    @Test
+    fun theMergedNameIsTheSameEitherWay() {
+        val phone = BlockItems.Item(Kind.APP, "T3 Code", pkg = "p")
+        val mac = BlockItems.Item(Kind.APP, "T3 Code (Beta)", bundle = "b")
+        assertEquals("T3 Code", BlockItems.merge(phone, mac).name)
+        assertEquals("T3 Code", BlockItems.merge(mac, phone).name)
+        val a = BlockItems.Item(Kind.APP, "Chrome Beta", bundle = "b")
+        val b = BlockItems.Item(Kind.APP, "Chrome", bundle = "c")
+        assertEquals(BlockItems.merge(a, b).name, BlockItems.merge(b, a).name)
+    }
+
+    @Test
+    fun aMacAppWithThePhonesIdIsKnown() {
+        val items = BlockItems.set(emptyMap(), Kind.APP, "Thing", phone = true, mac = true, now = 1, pkg = "com.same.id")
+        val known = BlockItems.known(items, mapOf("com.same.id" to "Something Else"), emptyList())
+        assertEquals("com.same.id", known.values.single().bundle)
+    }
 }

@@ -172,6 +172,19 @@ eq(BlockItems.macApps(both), ["com.hnc.Discord"])
 eq(BlockItem.id(.app, "!!"), "a_x" + String(BlockItem.javaHash("!!"), radix: 16))
 let roundTrip = BlockItems.decode(BlockItems.encode(both))
 eq(roundTrip, both)
+// The same app under a release channel's name is one item, as on the phone
+eq(BlockItem.id(.app, "T3 Code (Beta)"), "a_t3code")
+eq(BlockItem.id(.app, "Chrome Beta"), "a_chrome")
+eq(BlockItem.key("BetaSeries"), "betaseries")
+eq(BlockItem.key("(X)"), "x")
+let twoCopies: [String: Any] = [
+    "a_t3code": ["k": "app", "n": "T3 Code", "p": "com.t3tools.t3code", "ph": true, "tph": 300],
+    "a_t3codebeta": ["k": "app", "n": "T3 Code (Beta)", "m": "com.t3tools.t3code", "ph": true, "tph": 100, "mc": true, "tmc": 200],
+]
+let oneCopy = BlockItems.decode(twoCopies)
+eq(oneCopy.count, 1)
+check(oneCopy["a_t3code"].map { $0.name == "T3 Code" && $0.phone && $0.mac && $0.phoneAt == 300 && $0.bundle == "com.t3tools.t3code" } ?? false, "copies become one")
+eq(BlockItems.macApps(oneCopy), ["com.t3tools.t3code"])
 // Each device blocks what's switched on for it
 let matchedItems = BlockItems.matched(BlockItems.set([:], kind: .site, name: "x.com", phone: true, mac: false, now: 1))
 eq(BlockItems.macSites(matchedItems), [])

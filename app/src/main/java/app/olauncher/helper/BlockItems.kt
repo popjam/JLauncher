@@ -79,8 +79,18 @@ object BlockItems {
         )
     }
 
-    /** An app's name made plain, so "Discord" and "discord " are the same app */
-    fun key(name: String) = name.lowercase().filter { it.isLetterOrDigit() }
+    private val bracketed = Regex("""\([^)]*\)""")
+    private val channel = Regex("""\s+(beta|alpha|preview|nightly|canary|insiders)$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * An app's name made plain, so "Discord" and "discord " are the same app, and so are the Mac's
+     * "T3 Code (Beta)" and the phone's "T3 Code": anything in brackets and a release channel at the end
+     * are left out.
+     */
+    fun key(name: String): String {
+        val plain = name.replace(bracketed, " ").trim().replace(channel, "")
+        return plain.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { name.lowercase().filter { it.isLetterOrDigit() } }
+    }
 
     /**
      * The item's key in the shared database, which can't have . $ # [ ] / in it: "s_reddit,com" or
@@ -99,12 +109,23 @@ object BlockItems {
         return a.copy(
             tvName = a.tvName ?: b.tvName,
             tv = tv.tv, tvAt = tv.tvAt, tvHard = tv.tvHard,
-            name = if (a.kind == Kind.APP && b.name.length > a.name.length && a.pkg == null) b.name else a.name,
+            name = mergedName(a, b),
             pkg = a.pkg ?: b.pkg,
             bundle = a.bundle ?: b.bundle,
             phone = phone.phone, phoneAt = phone.phoneAt, phoneHard = phone.phoneHard,
             mac = mac.mac, macAt = mac.macAt, macHard = mac.macHard,
         )
+    }
+
+    /**
+     * The name two copies of one app go by, the same whichever comes first so the devices agree: the
+     * phone's, as it's the one shown there; else the longer; else the first alphabetically.
+     */
+    private fun mergedName(a: Item, b: Item): String = when {
+        a.kind != Kind.APP || a.name == b.name -> a.name
+        (a.pkg != null) != (b.pkg != null) -> if (a.pkg != null) a.name else b.name
+        a.name.length != b.name.length -> if (a.name.length > b.name.length) a.name else b.name
+        else -> minOf(a.name, b.name)
     }
 
     /** Two copies of the list together */
@@ -117,10 +138,24 @@ object BlockItems {
 
     fun encode(items: Map<String, Item>): String = JSONObject().apply { items.forEach { (id, item) -> put(id, item.json()) } }.toString()
 
+    /** A list from its JSON. Copies of one app kept under different keys (from before [key] knew they're the same) become one. */
     fun decode(text: String?): Map<String, Item> = runCatching {
         val o = JSONObject(text ?: return emptyMap())
-        o.keys().asSequence().mapNotNull { id -> o.optJSONObject(id)?.let(::fromJson)?.let { it.id to it } }.toMap()
+        o.keys().asSequence().sorted().mapNotNull { id -> o.optJSONObject(id)?.let(::fromJson) }
+            .fold(emptyMap<String, Item>()) { out, item -> out + (item.id to (out[item.id]?.let { merge(it, item) } ?: item)) }
     }.getOrDefault(emptyMap())
+
+    /** Only the items kept under their own key: what the database really has at each item's key */
+    fun decodeExact(text: String?): Map<String, Item> = runCatching {
+        val o = JSONObject(text ?: return emptyMap())
+        o.keys().asSequence().mapNotNull { id -> o.optJSONObject(id)?.let(::fromJson)?.takeIf { it.id == id }?.let { id to it } }.toMap()
+    }.getOrDefault(emptyMap())
+
+    /** The keys that aren't their item's key any more, to delete once the item is saved under its own */
+    fun staleKeys(text: String?): Set<String> = runCatching {
+        val o = JSONObject(text ?: return emptySet())
+        o.keys().asSequence().filter { id -> o.optJSONObject(id)?.let(::fromJson)?.let { it.id != id } ?: false }.toSet()
+    }.getOrDefault(emptySet())
 
     /**
      * [items] with [name] switched [on] for the phone and/or Mac at [now]; an app can be given its
@@ -224,7 +259,9 @@ object BlockItems {
         val tv = tvApps.associateBy { key(it) }
         return items.mapValues { (_, it) ->
             if (it.kind != Kind.APP) it
-            else it.copy(bundle = it.bundle ?: bundles[key(it.name)], tvName = it.tvName ?: tv[key(it.name)])
+            // By name, or by an id that's the same on both (com.t3tools.t3code)
+            else it.copy(bundle = it.bundle ?: bundles[key(it.name)] ?: it.pkg?.takeIf { pkg -> pkg in macApps },
+                tvName = it.tvName ?: tv[key(it.name)])
         }
     }
 

@@ -197,7 +197,26 @@ public struct BlockItem: Equatable {
         return UInt32(bitPattern: h)
     }
 
-    public static func key(_ name: String) -> String { String(name.lowercased().filter { $0.isLetter || $0.isNumber }) }
+    /// An app's name made plain, as the phone's `BlockItems.key`: "Discord" and "discord " are the same app,
+    /// and so are "T3 Code (Beta)" and "T3 Code" (anything in brackets and a release channel at the end left out).
+    public static func key(_ name: String) -> String {
+        func letters(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
+        var plain = name.replacingOccurrences(of: #"\([^)]*\)"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        plain = plain.replacingOccurrences(of: #"\s+(beta|alpha|preview|nightly|canary|insiders)$"#, with: "",
+                                           options: [.regularExpression, .caseInsensitive])
+        let k = letters(plain)
+        return k.isEmpty ? letters(name) : k
+    }
+
+    /// The name two copies of one app go by, the same whichever comes first, as on the phone: the phone's;
+    /// else the longer; else the first alphabetically.
+    static func mergedName(_ a: BlockItem, _ b: BlockItem) -> String {
+        if a.kind != .app || a.name == b.name { return a.name }
+        if (a.pkg != nil) != (b.pkg != nil) { return a.pkg != nil ? a.name : b.name }
+        if a.name.count != b.name.count { return a.name.count > b.name.count ? a.name : b.name }
+        return min(a.name, b.name)
+    }
 
     public static func id(_ kind: Kind, _ name: String) -> String {
         switch kind {
@@ -234,7 +253,7 @@ public struct BlockItem: Equatable {
     /// Two copies together: each switch (and its hardcore) from the later change, and whatever's known of the app on each device.
     public static func merge(_ a: BlockItem, _ b: BlockItem) -> BlockItem {
         var item = a
-        if a.kind == .app && b.name.count > a.name.count && a.pkg == nil { item.name = b.name }
+        item.name = mergedName(a, b)
         item.pkg = a.pkg ?? b.pkg
         item.bundle = a.bundle ?? b.bundle
         item.tvName = a.tvName ?? b.tvName
@@ -248,8 +267,12 @@ public struct BlockItem: Equatable {
 public enum BlockItems {
     public static func decode(_ json: Any?) -> [String: BlockItem] {
         guard let o = json as? [String: Any] else { return [:] }
+        // Copies of one app under old keys (before the names were seen as the same) become one, in key order as on the phone
         var items: [String: BlockItem] = [:]
-        for value in o.values { if let item = BlockItem(json: value) { items[item.id] = item } }
+        for key in o.keys.sorted() {
+            guard let item = BlockItem(json: o[key]) else { continue }
+            items[item.id] = items[item.id].map { BlockItem.merge($0, item) } ?? item
+        }
         return items
     }
 
