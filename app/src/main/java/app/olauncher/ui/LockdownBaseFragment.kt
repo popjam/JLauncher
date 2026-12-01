@@ -688,11 +688,11 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             switch("makeUp", getString(R.string.lockdown_break_make_up), R.string.info_break_make_up, config.makeUp, level = 1, enabled = on) {
                 saveBreaks(config, config.copy(makeUp = !config.makeUp))
             },
-            // Off lets a break run on with the phone put down, so turning it off is loosening
+            // Changes freely either way: the break's length and pool still hold with the screen off
             switch("screenOff", getString(R.string.lockdown_break_screen_off), R.string.info_break_screen_off,
                 prefs.lockdownBreakEndsOnScreenOff, level = 1, enabled = on) {
-                val change = { prefs.lockdownBreakEndsOnScreenOff = !prefs.lockdownBreakEndsOnScreenOff; render() }
-                if (prefs.lockdownBreakEndsOnScreenOff) gate.loosen(change) else change()
+                prefs.lockdownBreakEndsOnScreenOff = !prefs.lockdownBreakEndsOnScreenOff
+                render()
             },
             // Automatic breaks count down too, so this isn't greyed with manual breaks off
             switch("bubble", getString(R.string.lockdown_break_bubble), R.string.info_break_bubble, prefs.lockdownBreakBubble, level = 1) {
