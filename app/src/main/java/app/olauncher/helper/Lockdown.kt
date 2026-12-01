@@ -744,26 +744,31 @@ object Lockdown {
     /**
      * Starts a break on every device, taken on [device], with the id the Mac gave it if it came from
      * there. It uses the whole pool, up to when lockdown ends, breaks' next time off, or midnight when the
-     * pool empties then; what it can't use stays in the pool.
+     * pool empties then; what it can't use stays in the pool. A break asked for at [asked] (one from the
+     * Mac, which the phone may only hear of later) runs from then, as it did on the Mac, so it ends on
+     * every device at the same time.
      */
-    fun startBreak(context: Context, prefs: Prefs = Prefs(context), device: Device = Device.PHONE, id: String = java.util.UUID.randomUUID().toString()) {
+    fun startBreak(context: Context, prefs: Prefs = Prefs(context), device: Device = Device.PHONE, id: String = java.util.UUID.randomUUID().toString(),
+                   asked: Long = System.currentTimeMillis()) {
         val config = breaks(prefs)
         if (!config.on) return
         val pool = updatePool(context, prefs)
         val now = System.currentTimeMillis()
-        val length = Breaks.breakLength(config, pool.banked, now, activeUntil(context, prefs))
+        val start = Breaks.startAt(asked, now, breakLog(prefs).maxOfOrNull { it.end } ?: 0L)
+        val length = Breaks.breakLength(config, pool.banked, start, activeUntil(context, prefs))
         if (length < 1_000L) return
-        val end = now + length
+        val end = start + length
         prefs.lockdownBreakUntil = end
-        prefs.lockdownBreakStart = now
+        prefs.lockdownBreakStart = start
         prefs.lockdownBreakPool = pool.copy(banked = pool.banked - length, earning = false).encode()
-        prefs.lockdownBreakLog = Breaks.encodeLog(Breaks.trim(Breaks.started(breakLog(prefs), id, now, end, device.name.lowercase()), now))
+        prefs.lockdownBreakLog = Breaks.encodeLog(Breaks.trim(Breaks.started(breakLog(prefs), id, start, end, device.name.lowercase()), now))
     }
 
     /** Ends the break now on every device, an automatic one too; what's left of one from the pool goes back in it */
-    fun endBreak(context: Context, prefs: Prefs = Prefs(context)) {
-        val now = System.currentTimeMillis()
+    fun endBreak(context: Context, prefs: Prefs = Prefs(context), asked: Long = System.currentTimeMillis()) {
         val until = prefs.lockdownBreakUntil
+        // One ended on the Mac, which the phone may only hear of later, ends when it was ended there
+        val now = Breaks.endAt(asked, System.currentTimeMillis(), prefs.lockdownBreakStart)
         if (until > now) {
             val pool = pool(prefs)
             prefs.lockdownBreakPool = pool.copy(banked = pool.banked + (until - now)).encode()

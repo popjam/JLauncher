@@ -174,6 +174,20 @@ object Breaks {
         return (limits.minOrNull()!! - now).coerceAtLeast(0L)
     }
 
+    /**
+     * When a break asked for at [asked] starts, heard of at [now]: then, as on the device it was taken
+     * on, but not in the future (another device's clock) or before the last break ended ([lastEnd])
+     */
+    fun startAt(asked: Long, now: Long, lastEnd: Long): Long =
+        if (asked <= 0L) now else maxOf(minOf(asked, now), minOf(lastEnd, now))
+
+    /**
+     * When a break running from [start] ends, ended early at [asked] and heard of at [now]: then, as on
+     * the device it was ended on, but not in the future or before it started
+     */
+    fun endAt(asked: Long, now: Long, start: Long): Long =
+        if (asked <= 0L) now else minOf(asked, now).coerceAtLeast(minOf(start, now))
+
     /** Breaks' times off that overlap [from] to [to], as start to end */
     private fun offWindows(config: Config, from: Long, to: Long, zone: ZoneId): List<Pair<Long, Long>> {
         if (config.off.isEmpty()) return emptyList()

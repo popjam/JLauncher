@@ -496,8 +496,9 @@ object LockdownSync {
                 Lockdown.endTimed(prefs)
             }
             "break" -> if (Lockdown.breakLog(prefs).none { it.id == command.optString("id") })
-                Lockdown.startBreak(context, prefs, Lockdown.Device.MAC, command.optString("id"))
-            "endBreak" -> Lockdown.endBreak(context, prefs)
+                Lockdown.startBreak(context, prefs, Lockdown.Device.MAC, command.optString("id"), at)
+            // Not one asked before the break running now started (taken on the phone after the Mac asked)
+            "endBreak" -> if (at <= 0L || at >= prefs.lockdownBreakStart) Lockdown.endBreak(context, prefs, at)
             "set" -> setFromMac(context, prefs, command.optString("key"), command.optString("value"), at)
         }
     }

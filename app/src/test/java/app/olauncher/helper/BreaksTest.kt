@@ -251,4 +251,26 @@ class BreaksTest {
         assertEquals(listOf(at(18, 9, 50) to at(18, 9, 55)), Breaks.autoWindows(auto, start, at(18, 9, 52), at(18, 10, 30), zone))
         assertEquals(emptyList<Pair<Long, Long>>(), Breaks.autoWindows(auto, 0L, start, at(18, 12), zone))
     }
+
+    @Test
+    fun breakFromTheMacStartsWhenItWasAsked() {
+        val now = at(18, 10, 10)
+        // Heard of 7 minutes late: runs from when it was asked
+        assertEquals(at(18, 10, 3), Breaks.startAt(at(18, 10, 3), now, 0L))
+        // Not in the future (the Mac's clock ahead)
+        assertEquals(now, Breaks.startAt(now + minute, now, 0L))
+        // Not before the last break ended
+        assertEquals(at(18, 10, 5), Breaks.startAt(at(18, 10, 3), now, at(18, 10, 5)))
+        // No time given: now
+        assertEquals(now, Breaks.startAt(0L, now, 0L))
+    }
+
+    @Test
+    fun breakEndedOnTheMacEndsWhenItWasEnded() {
+        val now = at(18, 10, 10)
+        assertEquals(at(18, 10, 4), Breaks.endAt(at(18, 10, 4), now, at(18, 10, 0)))
+        assertEquals(now, Breaks.endAt(now + minute, now, at(18, 10, 0)))
+        assertEquals(at(18, 10, 0), Breaks.endAt(at(18, 9, 58), now, at(18, 10, 0)))
+        assertEquals(now, Breaks.endAt(0L, now, at(18, 10, 0)))
+    }
 }
