@@ -1509,4 +1509,42 @@
         <item quantity="one">%d hidden</item>
         <item quantity="other">%d hidden</item>
     </plurals>
+
+    <!-- Money: deleting, adding by hand, shop and category pages -->
+    <string name="undo">Undo</string>
+    <string name="money_deleted">Deleted %1$s · %2$s</string>
+    <string name="money_open">Open %1$s</string>
+    <string name="money_add">Add entry</string>
+    <string name="money_add_another">Add another</string>
+    <string name="money_amount">Amount</string>
+    <string name="money_spent">Spent</string>
+    <string name="money_refund">Refund</string>
+    <string name="money_title">Title</string>
+    <string name="money_category">Category</string>
+    <string name="money_before_key">Period before</string>
+    <string name="money_week_before">%1$s the week before</string>
+    <string name="money_month_before">%1$s the month before</string>
+    <string name="money_year_before">%1$s the year before</string>
+    <string name="money_the_month_before">the month before</string>
+    <string name="money_habits">Habits</string>
+    <string name="money_visits">visits</string>
+    <string name="money_per_visit">per visit</string>
+    <string name="money_usual_day">usual day</string>
+    <string name="money_usual_time">usual time</string>
+    <string name="money_breakdown">Breakdown</string>
+    <string name="money_in_category">All %1$s</string>
+    <string name="money_share">%1$d%%</string>
+    <string name="money_names">Names</string>
+    <string name="money_merge">Merge with…</string>
+    <string name="money_merge_title">Merge with %1$s</string>
+    <string name="money_split">Split</string>
+    <string name="money_day_share">Day\'s share</string>
+    <plurals name="money_purchases">
+        <item quantity="one">%1$d purchase</item>
+        <item quantity="other">%1$d purchases</item>
+    </plurals>
+    <plurals name="spending_day">
+        <item quantity="one">spent · %1$d purchase</item>
+        <item quantity="other">spent · %1$d purchases</item>
+    </plurals>
 </resources>

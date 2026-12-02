@@ -7,14 +7,14 @@ import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.ViewGroup
-import android.widget.EditText
+import android.widget.TextView
 import android.widget.LinearLayout
-import androidx.appcompat.app.AlertDialog
+
 import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
 import androidx.core.view.updatePadding
 import androidx.navigation.fragment.findNavController
-import app.olauncher.helper.Formats
+import app.olauncher.helper.MoneyMath
 import app.olauncher.helper.PeriodMode
 import app.olauncher.R
 import app.olauncher.helper.Spending
@@ -97,81 +97,56 @@ internal fun StatPageFragment.cupsCard() {
 }
 
 /**
- * Purchases read from CommBank's and Google Wallet's notifications, which fill in Money spent: today's
- * total (leaving out essentials) and the latest [SPENDING_SHOWN]. Until notification access is on, a
- * way to turn it on.
+ * Purchases read from CommBank's and Google Wallet's notifications, which fill in Money spent: a day's
+ * total (leaving out essentials), stepping back a day at a time, and today the latest [SPENDING_SHOWN]
+ * and more with Show more (another day, that day's). Holding the total adds or takes off an amount by
+ * hand. Until notification access is on, a way to turn it on.
  */
 internal fun StatPageFragment.spendingCard() {
     val context = requireContext()
     val on = Spending.isEnabled(context)
     spendingShownOn = on
     if (!on) return Card(getString(R.string.today)).needs(getString(R.string.needs_notification_access)) { Spending.openSettings(context) }
-    val purchases = Spending.purchases(context)
-    // No purchases yet: no card
-    if (purchases.isEmpty()) return
     val card = Card(getString(R.string.today))
-    val today = LocalDate.now()
-    val todays = purchases.filter { it.date == today }
-    val spent = todays.filter { !it.essential }
-    val essentials = todays.filter { it.essential }.sumOf { it.cents }
-    card.headline(money(spent.sumOf { it.cents }), listOfNotNull(
-        resources.getQuantityString(R.plurals.spending_today, spent.size, spent.size),
-        essentials.takeIf { it > 0 }?.let { getString(R.string.plus_essentials, money(it)) },
-    ).joinToString(" · "))
+    val redraw = { if (_binding != null) render() }
+    val head = card.headline("", " ")
+    val figure = head.getChildAt(0) as TextView
+    val caption = head.getChildAt(1) as TextView
+    head.setOnLongClickListener {
+        addEntrySheet(redraw)
+        true
+    }
     val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    val subscriptions = Subscriptions.all(context)
-    fun isSubscription(p: Spending.Purchase) = subscriptions.any { it.merchant == p.merchant && abs(it.cents - p.cents) <= maxOf(50L, it.cents / 4) }
-    // The latest few, and more of them with "Show more"
-    fun fill() {
-    list.removeAllViews()
-    purchaseList.attach(list, pageScroll())
-    card.showMore(purchases.size > purchasesShown) {
-        purchasesShown += SPENDING_MORE
-        fill()
-    }
-    purchases.take(purchasesShown).forEach { purchase ->
-        val `when` = if (purchase.date == today) Formats.time(context, purchase.time) else dateText(purchase.date)
-        list.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            updatePadding(top = 7.dpToPx(), bottom = 7.dpToPx())
-            alpha = if (purchase.essential) 0.6f else 1f
-            setBackgroundResource(android.R.drawable.list_selector_background)
-            // Tapping or holding offers what can be done with it
-            purchaseList.item(this, purchase, label = getString(R.string.essential_title, purchase.merchant, money(purchase.cents)), actions = essentialActions(purchase))
-            addView(card.textView(Style.TEXT_BODY, 255).apply {
-                text = money(purchase.cents)
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(if (purchase.essential) faint(255) else moneyGold)
-            }, LinearLayout.LayoutParams(84.dpToPx(), ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(card.textView(Style.TEXT_BODY, 235).apply {
-                    text = purchase.merchant
-                    isSingleLine = true
-                    ellipsize = TextUtils.TruncateAt.END
-                })
-                addView(card.textView(Style.TEXT_SMALL, 140).apply {
-                    text = listOfNotNull(purchase.category, getString(R.string.essential).takeIf { purchase.essential },
-                        getString(R.string.subscription).takeIf { isSubscription(purchase) }).joinToString(" · ").ifEmpty { `when` }
-                    isSingleLine = true
-                    ellipsize = TextUtils.TruncateAt.END
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(card.textView(Style.TEXT_SMALL, 130).apply {
-                text = `when`
-                updatePadding(left = 10.dpToPx())
-            })
-        })
-    }
-    }
-    fill()
     card.addBody(list)
+    val subscriptions = Subscriptions.all(context)
+    fun draw() {
+        val purchases = Spending.purchases(context)
+        val shown = periodNav(card, listOf(PeriodMode.DAY), first = Spending.trackedSince(context), redraw = ::draw)
+        val days = purchases.filter { it.date == shown.start }
+        val spent = days.filter { !it.essential }
+        val essentials = days.filter { it.essential }.sumOf { it.cents }
+        figure.text = money(spent.sumOf { it.cents })
+        caption.text = listOfNotNull(
+            resources.getQuantityString(if (shown.isPresent) R.plurals.spending_today else R.plurals.spending_day, spent.size, spent.size),
+            essentials.takeIf { it != 0L }?.let { getString(R.string.plus_essentials, money(it)) },
+        ).joinToString(" · ")
+        list.removeAllViews()
+        purchaseList.attach(list, pageScroll())
+        // Today, the latest few whatever their day; another day, all of that day's
+        val rows = if (shown.isPresent) purchases.take(purchasesShown) else days
+        card.showMore(shown.isPresent && purchases.size > purchasesShown) {
+            purchasesShown += SPENDING_MORE
+            draw()
+        }
+        rows.forEach { list.addView(purchaseRow(card, purchaseList, it, subscriptions, MoneyHere(), redraw)) }
+    }
+    draw()
 }
 
 /**
- * The weekly limit: what's left of it this week, and the weeks spent (leaving out essentials) as bars
- * against it, the ones over it in red. Without a limit, a way to set one.
+ * The weekly limit: what's left of it in the week shown (this one first, stepping back a week at a time),
+ * and the weeks up to it spent (leaving out essentials) as bars against it, the ones over it in red.
+ * Without a limit, a way to set one.
  */
 internal fun StatPageFragment.weekLimitCard() {
     val context = requireContext()
@@ -183,68 +158,81 @@ internal fun StatPageFragment.weekLimitCard() {
         return
     }
     val today = LocalDate.now()
-    val monday = app.olauncher.helper.Week.start(today)
-    val first = maxOf(spent.keys.minOrNull()?.let { app.olauncher.helper.Week.start(it) } ?: monday, monday.minusWeeks(LIMIT_WEEKS - 1L))
-    val weeks = generateSequence(first) { it.plusWeeks(1) }.takeWhile { it <= monday }.toList()
+    val firstWeek = spent.keys.minOrNull()?.let { app.olauncher.helper.Week.start(it) } ?: app.olauncher.helper.Week.start(today)
     val daily = Spending.dailyCents(context)
-    val weekCents = weeks.map { Spending.weekSpentCents(daily, it) }
-    // With carry-over each week has its own allowance
-    val allowances = weeks.map { Spending.allowanceCents(context, it, daily) }
     val carry = Spending.carryOver(context)
-    val thisWeek = weekCents.last()
-    val allowance = allowances.last()
     val over = LIMIT_OVER_COLOR
-    fun dollars(cents: Long) = if (cents % 100 == 0L) "$" + String.format(Locale.getDefault(), "%,d", cents / 100) else money(cents)
-    val carried = (allowance - limit).takeIf { carry && it != 0L }?.let {
-        getString(if (it > 0) R.string.week_limit_carried else R.string.week_limit_debt, dollars(abs(it)))
-    }
-    if (thisWeek <= allowance) card.headline(money(allowance - thisWeek), listOfNotNull(getString(R.string.week_limit_left, dollars(allowance)), carried).joinToString(" · "))
-    else card.headline(money(thisWeek - allowance), listOfNotNull(getString(R.string.week_limit_over, dollars(allowance)), carried).joinToString(" · "))
-    val pastOver = weekCents.indices.count { it < weeks.lastIndex && weekCents[it] > allowances[it] }
-    if (weeks.size > 1) card.subtitle(getString(R.string.week_limit_broken, pastOver, weeks.size - 1))
+    val head = card.headline("", " ")
+    val figure = head.getChildAt(0) as TextView
+    val caption = head.getChildAt(1) as TextView
     card.keyItem(moneyGold, getString(R.string.week_limit_under))
     card.keyItem(over, getString(R.string.week_limit_over_key))
     card.chipRow(listOf(getString(R.string.week_limit_change, moneyShort(limit)) to moneyGold), null) { openMoneySettings() }
-    card.describe = { key ->
-        val i = key as Int
-        val cents = weekCents[i]
-        val allowed = allowances[i]
-        listOfNotNull(getString(R.string.week_of, weeks[i].format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))),
-            getString(R.string.stat_label, getString(R.string.spent), money(cents)),
-            if (allowed != limit) getString(R.string.stat_label, getString(R.string.week_limit_allowed), money(allowed)) else null,
-            if (cents > allowed) getString(R.string.stat_label, getString(R.string.week_limit_over_by), money(cents - allowed))
-            else getString(R.string.stat_label, getString(R.string.week_limit_under_by), money(allowed - cents))).joinToString("\n")
-    }
-    val most = maxOf(weekCents.maxOrNull() ?: 0L, limit) * 1.1f
-    card.draw { s ->
-        val top = s.dp(14f)
-        val bottom = top + s.dp(96f)
-        val column = s.width / LIMIT_WEEKS
-        val left = s.width - column * weeks.size
-        s.line(0f, bottom, s.width, bottom, faint(30), s.dp(1f))
-        weeks.forEachIndexed { i, start ->
-            val x = left + i * column
+    fun dollars(cents: Long) = if (cents % 100 == 0L) "$" + String.format(Locale.getDefault(), "%,d", cents / 100) else money(cents)
+    fun draw() {
+        val shown = periodNav(card, listOf(PeriodMode.WEEK), first = firstWeek, redraw = ::draw)
+        val selected = shown.start
+        val weeks = generateSequence(maxOf(firstWeek, selected.minusWeeks(LIMIT_WEEKS - 1L))) { it.plusWeeks(1) }.takeWhile { it <= selected }.toList()
+        val weekCents = weeks.map { Spending.weekSpentCents(daily, it) }
+        // With carry-over each week has its own allowance
+        val allowances = weeks.map { Spending.allowanceCents(context, it, daily) }
+        val thisWeek = weekCents.last()
+        val allowance = allowances.last()
+        val carried = (allowance - limit).takeIf { carry && it != 0L }?.let {
+            getString(if (it > 0) R.string.week_limit_carried else R.string.week_limit_debt, dollars(abs(it)))
+        }
+        val pastOver = weekCents.indices.count { it < weeks.lastIndex && weekCents[it] > allowances[it] }
+        val broken = if (weeks.size > 1) getString(R.string.week_limit_broken, pastOver, weeks.size - 1) else null
+        if (thisWeek <= allowance) {
+            figure.text = money(allowance - thisWeek)
+            caption.text = listOfNotNull(listOfNotNull(getString(R.string.week_limit_left, dollars(allowance)), carried).joinToString(" · "), broken).joinToString("\n")
+        } else {
+            figure.text = money(thisWeek - allowance)
+            caption.text = listOfNotNull(listOfNotNull(getString(R.string.week_limit_over, dollars(allowance)), carried).joinToString(" · "), broken).joinToString("\n")
+        }
+        caption.gravity = Gravity.CENTER
+        card.describe = { key ->
+            val i = key as Int
             val cents = weekCents[i]
-            val color = if (cents > allowances[i]) over else moneyGold
-            val h = cents / most * (bottom - top)
-            if (cents == 0L) s.rect(x + s.dp(3f), bottom - s.dp(2f), x + column - s.dp(3f), bottom, faint(45), s.dp(1f))
-            else s.rect(x + s.dp(3f), bottom - h, x + column - s.dp(3f), bottom,
-                if (i == weeks.lastIndex) color else ColorUtils.setAlphaComponent(color, 170), s.dp(4f))
-            s.target(i, RectF(x, 0f, x + column, bottom + s.dp(20f)), RectF(x + s.dp(1f), top - s.dp(2f), x + column - s.dp(1f), bottom + s.dp(2f)))
+            val allowed = allowances[i]
+            listOfNotNull(getString(R.string.week_of, weeks[i].format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))),
+                getString(R.string.stat_label, getString(R.string.spent), money(cents)),
+                if (allowed != limit) getString(R.string.stat_label, getString(R.string.week_limit_allowed), money(allowed)) else null,
+                if (cents > allowed) getString(R.string.stat_label, getString(R.string.week_limit_over_by), money(cents - allowed))
+                else getString(R.string.stat_label, getString(R.string.week_limit_under_by), money(allowed - cents))).joinToString("\n")
         }
-        // The limit across them all
-        val y = bottom - limit / most * (bottom - top)
-        var x = 0f
-        while (x < s.width) {
-            s.line(x, y, minOf(x + s.dp(5f), s.width), y, faint(150), s.dp(1.5f))
-            x += s.dp(9f)
+        val most = maxOf(weekCents.maxOrNull() ?: 0L, limit) * 1.1f
+        card.draw { s ->
+            val top = s.dp(14f)
+            val bottom = top + s.dp(96f)
+            val column = s.width / LIMIT_WEEKS
+            val left = s.width - column * weeks.size
+            s.line(0f, bottom, s.width, bottom, faint(30), s.dp(1f))
+            weeks.forEachIndexed { i, _ ->
+                val x = left + i * column
+                val cents = weekCents[i]
+                val color = if (cents > allowances[i]) over else moneyGold
+                val h = cents / most * (bottom - top)
+                if (cents <= 0L) s.rect(x + s.dp(3f), bottom - s.dp(2f), x + column - s.dp(3f), bottom, faint(45), s.dp(1f))
+                else s.rect(x + s.dp(3f), bottom - h, x + column - s.dp(3f), bottom,
+                    if (i == weeks.lastIndex) color else ColorUtils.setAlphaComponent(color, 170), s.dp(4f))
+                s.target(i, RectF(x, 0f, x + column, bottom + s.dp(20f)), RectF(x + s.dp(1f), top - s.dp(2f), x + column - s.dp(1f), bottom + s.dp(2f)))
+            }
+            // The limit across them all
+            val y = bottom - limit / most * (bottom - top)
+            var x = 0f
+            while (x < s.width) {
+                s.line(x, y, minOf(x + s.dp(5f), s.width), y, faint(150), s.dp(1.5f))
+                x += s.dp(9f)
+            }
+            s.text(moneyShort(limit), 0f, y - s.dp(5f), faint(170), s.sp(11f), Paint.Align.LEFT)
+            labelIndices(weeks.size, 3).forEach { i ->
+                s.text(weeks[i].format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())), left + i * column + column / 2, bottom + s.dp(16f), faint(140), s.sp(11f))
+            }
+            s.height = bottom + s.dp(22f)
         }
-        s.text(moneyShort(limit), 0f, y - s.dp(5f), faint(170), s.sp(11f), Paint.Align.LEFT)
-        labelIndices(weeks.size, 3).forEach { i ->
-            s.text(weeks[i].format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())), left + i * column + column / 2, bottom + s.dp(16f), faint(140), s.sp(11f))
-        }
-        s.height = bottom + s.dp(22f)
     }
+    draw()
 }
 
 /** The weekly limit, carry-over and showing it on home are set in Settings: opens it at the Money section */
@@ -252,49 +240,6 @@ internal fun androidx.fragment.app.Fragment.openMoneySettings() {
     runCatching {
         findNavController().navigate(R.id.action_global_settingsFragment, bundleOf(SettingsFragment.OPEN to SettingsFragment.MONEY))
     }
-}
-
-/**
- * A purchase's menu: count it (or everything in its category, or at its shop without one) as an
- * essential or not, put it back to how it would go by itself, or mark it as a subscription or not.
- */
-internal fun StatPageFragment.essentialActions(purchase: Spending.Purchase): List<HoldList.Action> {
-    val context = requireContext()
-    val group = purchase.group
-    val rule = Spending.groupRule(context, group)
-    val options = mutableListOf<Pair<String, () -> Unit>>()
-    options += getString(if (purchase.essential) R.string.essential_not_this else R.string.essential_this) to {
-        Spending.setEssential(context, purchase, !purchase.essential)
-    }
-    val groupEssential = rule ?: purchase.usuallyEssential
-    options += getString(if (groupEssential) R.string.essential_not_group else R.string.essential_group, group) to {
-        Spending.setGroupEssential(context, group, !groupEssential)
-    }
-    if (purchase.mark != null) options += getString(R.string.essential_reset_this) to { Spending.setEssential(context, purchase, null) }
-    if (rule != null) options += getString(R.string.essential_reset_group, group) to { Spending.setGroupEssential(context, group, null) }
-    if (Subscriptions.of(context, purchase) != null) {
-        options += getString(R.string.subscription_not) to { Subscriptions.remove(context, purchase.merchant) }
-    } else {
-        // Asks how often, then draws the page again itself
-        return options.map { (label, run) -> HoldList.Action(label) { run(); if (_binding != null) render() } } +
-            HoldList.Action(getString(R.string.subscription_is)) { askPeriod(purchase.merchant, purchase.cents, null) }
-    }
-    return options.map { (label, run) -> HoldList.Action(label) { run(); if (_binding != null) render() } }
-}
-
-/** How often [merchant] charges, to mark it as a subscription; [current] ticked */
-internal fun StatPageFragment.askPeriod(merchant: String, cents: Long, current: Subscriptions.Period?) {
-    val context = requireContext()
-    val periods = Subscriptions.Period.values()
-    AppDialog(context)
-        .setTitle(getString(R.string.subscription_how_often, merchant))
-        .setSingleChoiceItems(periods.map { getString(periodName(it)) }.toTypedArray(), current?.ordinal ?: Subscriptions.Period.MONTHLY.ordinal) { dialog, which ->
-            Subscriptions.mark(context, merchant, cents, periods[which])
-            dialog.dismiss()
-            if (_binding != null) render()
-        }
-        .setNegativeButton(R.string.cancel, null)
-        .show()
 }
 
 internal fun periodName(period: Subscriptions.Period) = when (period) {
@@ -315,6 +260,7 @@ internal fun StatPageFragment.subscriptionsCard() {
     val subscriptions = Subscriptions.all(context)
     // None found yet: no card
     if (subscriptions.isEmpty()) return
+    val redraw = { if (_binding != null) render() }
     val card = Card(getString(R.string.subscriptions))
     card.headline(money(subscriptions.sumOf { it.monthlyCents }),
         resources.getQuantityString(R.plurals.subscriptions_a_month, subscriptions.size, subscriptions.size))
@@ -328,8 +274,8 @@ internal fun StatPageFragment.subscriptionsCard() {
             setBackgroundResource(android.R.drawable.list_selector_background)
             // Found by the app, so tapping or holding only offers what can be done with it
             subscriptionList.item(this, sub.merchant, label = getString(R.string.essential_title, sub.merchant, money(sub.cents)), actions = listOf(
-                HoldList.Action(getString(R.string.subscription_not)) { Subscriptions.remove(context, sub.merchant); if (_binding != null) render() },
-                HoldList.Action(getString(R.string.subscription_change)) { askPeriod(sub.merchant, sub.cents, sub.period) },
+                HoldList.Action(getString(R.string.subscription_not)) { Subscriptions.remove(context, sub.merchant); redraw() },
+                HoldList.Action(getString(R.string.subscription_change)) { askPeriod(sub.merchant, sub.cents, sub.period, redraw) },
             ))
             addView(card.textView(Style.TEXT_BODY, 255).apply {
                 text = money(sub.cents)
@@ -358,132 +304,180 @@ internal fun StatPageFragment.subscriptionsCard() {
     card.addBody(list)
 }
 
-/** Dollars short enough for a day's square: "$4.50", "$45", "$1.2k" */
+/** Dollars short enough for a day's jar: "$4.50", "$45", "$1.2k" */
 internal fun StatPageFragment.squareMoney(cents: Long): String = when {
+    cents < 0 -> "−" + squareMoney(-cents)
     cents < 1000 -> String.format(Locale.getDefault(), "$%.2f", cents / 100.0)
     cents < 100_000 -> "$" + (cents + 50) / 100
     else -> String.format(Locale.getDefault(), "$%.1fk", cents / 100_000.0)
 }
 
 /**
- * The days as a calendar, each square gold as deep as what was spent (leaving out essentials), with
- * the amount on it. Days from before purchases were read show their face's colour and label instead.
+ * The days as jars in a calendar, each filled with gold as far as what was spent (leaving out essentials)
+ * goes into a day's share of the weekly limit (a seventh of it; without a limit, the most spent in a day
+ * shown fills one). Over its share, a jar is full and spilling over, its amount in red. The amount is on
+ * a white label on the jar; the day's letter is under it. Days from before purchases were read show
+ * their face's label instead.
  */
 internal fun StatPageFragment.moneyCalendarCard() {
     val card = Card(getString(R.string.spent_each_day))
-    val shades = StatKind.MONEY.shades!!
+    val context = requireContext()
     fun draw() {
         val days = periodNav(card, listOf(PeriodMode.days(StatPageFragment.DAILY_DAYS)), first = firstDate, redraw = ::draw).days
         val cents = days.associateWith { date -> real?.get(date)?.let { (it * 100).roundToInt().toLong() } }
-        val most = cents.values.filterNotNull().maxOrNull()?.coerceAtLeast(1) ?: 1
+        val limit = Spending.weekLimitCents(context)
+        val perDay = if (limit > 0) MoneyMath.dayShare(limit) else cents.values.filterNotNull().maxOrNull()?.coerceAtLeast(1) ?: 1
         card.describe = { key ->
             val date = key as LocalDate
             val amount = cents[date]
-            val purchases = Spending.purchases(requireContext()).filter { it.date == date }
-            (listOf(dateText(date), amount?.let { getString(R.string.stat_label, getString(R.string.spent), money(it)) } ?: dayText(stat, date) ?: "–") +
-                purchases.take(4).map { getString(R.string.stat_label, it.merchant, money(it.cents)) }).joinToString("\n")
+            val purchases = Spending.purchases(context).filter { it.date == date }
+            (listOfNotNull(dateText(date), amount?.let { getString(R.string.stat_label, getString(R.string.spent), money(it)) } ?: dayText(stat, date) ?: "–",
+                if (limit > 0 && amount != null) getString(R.string.stat_label, getString(R.string.money_day_share), money(perDay)) else null) +
+                purchases.take(4).map { getString(R.string.stat_label, it.brand, money(it.cents)) }).joinToString("\n")
         }
+        val gold = moneyGold
         card.draw { s ->
-            val cell = minOf(s.width / 7.4f, s.dp(48f))
+            val cell = minOf(s.width / 7.2f, s.dp(50f))
             val left = (s.width - cell * 7) / 2
-            val gap = s.dp(3f)
-            var day = app.olauncher.helper.Week.first
-            repeat(7) { i ->
-                s.text(day.getDisplayName(TextStyle.NARROW, Locale.getDefault()), left + i * cell + cell / 2, s.sp(12f), faint(140), s.sp(12f))
-                day = day.plus(1)
-            }
-            val gridTop = s.dp(24f)
+            val jarW = cell * 0.74f
+            val jarH = cell * 0.96f
+            val neckH = jarH * 0.13f
+            val rowH = jarH + s.dp(34f)
+            val firstTop = s.dp(10f)
             val lead = app.olauncher.helper.Week.column(days.first())
-            val corner = s.dp(9f)
+            val line = s.dp(1.5f)
             days.forEachIndexed { i, date ->
                 val place = i + lead
-                val x = left + place % 7 * cell + gap
-                val y = gridTop + place / 7 * cell + gap
-                val size = cell - gap * 2
+                val cx = left + place % 7 * cell + cell / 2
+                val top = firstTop + place / 7 * rowH
+                val x0 = cx - jarW / 2
+                val x1 = cx + jarW / 2
+                val bodyTop = top + neckH
+                val bottom = top + jarH
+                val corner = jarW * 0.24f
                 val amount = cents[date]
                 val face = dayOf(date)?.face(stat.id)
-                val (fill, text) = when {
-                    amount != null && amount > 0 -> ColorUtils.blendARGB(shades.first, shades.second, (amount.toFloat() / most).coerceIn(0f, 1f) * 0.85f) to squareMoney(amount)
-                    amount != null -> null to "$0"
-                    face != null && !stat.isBlank(face) -> stat.faceColor(requireContext(), face) to faceName(stat, face)
-                    face != null -> null to "$0"
-                    else -> null to null
+                val (level, over) = amount?.let { MoneyMath.jar(it, perDay) } ?: (0f to false)
+                val outline = if (amount != null || face != null) faint(150) else faint(60)
+                // The gold inside, rounded at the bottom like the jar
+                if (level > 0f) {
+                    val inset = s.dp(2.5f)
+                    val height = (bottom - bodyTop - inset * 2) * level
+                    val r = minOf(corner - inset, height)
+                    s.path(Path().apply {
+                        addRoundRect(RectF(x0 + inset, bottom - inset - height, x1 - inset, bottom - inset),
+                            floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r), Path.Direction.CW)
+                    }, gold)
                 }
-                if (fill != null) s.rect(x, y, x + size, y + size, fill, corner)
-                else if (text != null) s.outline(x, y, x + size, y + size, faint(80), corner, s.dp(1.5f))
-                val textColor = if (fill != null && ColorUtils.calculateLuminance(fill) > 0.4) Style.INK_ON_LIGHT else if (fill != null) android.graphics.Color.WHITE else faint(150)
-                // A day with nothing logged is just its date, faint
-                if (text == null) s.text(date.dayOfMonth.toString(), x + size / 2, y + size / 2 + s.sp(4.5f), faint(70), s.sp(12.5f))
-                else s.text(date.dayOfMonth.toString(), x + s.dp(6f), y + s.sp(11f), ColorUtils.setAlphaComponent(textColor, 150), s.sp(9.5f), Paint.Align.LEFT)
-                text?.let {
-                    val textSize = if (it.length > 5) s.sp(10f) else s.sp(12f)
-                    s.text(it, x + size / 2, y + size * 0.68f, textColor, textSize, bold = fill != null)
+                s.outline(x0, bodyTop, x1, bottom, outline, corner, line)
+                s.outline(x0 + jarW * 0.16f, top, x1 - jarW * 0.16f, bodyTop + line, outline, s.dp(2f), line)
+                if (over) {
+                    val neckLeft = x0 + jarW * 0.16f
+                    val neckRight = x1 - jarW * 0.16f
+                    // Brimming over the neck, running down both sides, and pooling at the foot
+                    s.path(Path().apply {
+                        moveTo(neckLeft - s.dp(2f), top + s.dp(2f))
+                        quadTo(cx, top - s.dp(7f), neckRight + s.dp(2f), top + s.dp(2f))
+                        close()
+                    }, gold)
+                    s.path(Path().apply {
+                        moveTo(neckLeft, top + s.dp(1f))
+                        quadTo(x0 - s.dp(3f), bodyTop, x0 - s.dp(1.5f), bodyTop + (bottom - bodyTop) * 0.45f)
+                    }, gold, s.dp(3f))
+                    s.circle(x0 - s.dp(1.5f), bodyTop + (bottom - bodyTop) * 0.45f + s.dp(1f), s.dp(2.4f), gold)
+                    s.path(Path().apply {
+                        moveTo(neckRight, top + s.dp(1f))
+                        quadTo(x1 + s.dp(3f), bodyTop, x1 + s.dp(1.5f), bottom - s.dp(2f))
+                    }, gold, s.dp(3f))
+                    s.rect(x0 - s.dp(4f), bottom - s.dp(1f), x1 + s.dp(5f), bottom + s.dp(2.5f), gold, s.dp(2f))
                 }
-                s.target(date, RectF(x - gap, y - gap, x + size + gap, y + size + gap), RectF(x - gap / 2, y - gap / 2, x + size + gap / 2, y + size + gap / 2), corner)
+                val text = when {
+                    amount != null -> squareMoney(amount)
+                    face != null && !stat.isBlank(face) -> faceName(stat, face)
+                    face != null -> "$0"
+                    else -> null
+                }
+                if (text != null) {
+                    val size = if (text.length > 5) s.sp(8.5f) else s.sp(9.5f)
+                    val bandH = s.sp(14f)
+                    val bandY = bodyTop + (bottom - bodyTop) * 0.52f - bandH / 2
+                    val bandW = maxOf(jarW + s.dp(4f), s.textWidth(text, size) + s.dp(6f))
+                    s.rect(cx - bandW / 2, bandY, cx + bandW / 2, bandY + bandH, android.graphics.Color.WHITE, s.dp(2.5f))
+                    s.text(text, cx, bandY + bandH / 2 + size * 0.36f, if (over) Style.DANGER else Style.INK_ON_LIGHT, size, bold = true)
+                }
+                s.text(date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), cx, bottom + s.dp(18f),
+                    if (date == LocalDate.now()) ink else faint(140), s.sp(11f), bold = date == LocalDate.now())
+                s.target(date, RectF(cx - cell / 2, top - s.dp(6f), cx + cell / 2, top + rowH - s.dp(6f)),
+                    RectF(x0 - s.dp(4f), top - s.dp(4f), x1 + s.dp(4f), bottom + s.dp(24f)))
             }
             val rows = (days.size + lead + 6) / 7
-            s.height = gridTop + rows * cell + s.dp(2f)
+            s.height = firstTop + rows * rowH - s.dp(6f)
         }
     }
     draw()
 }
 
-/** This month so far against last month by the same day, and the usual day */
+/** The month shown (this one first, stepping back a month at a time) against the month before by the same day, and the usual day in it */
 internal fun StatPageFragment.moneyMonthCard() {
     val spent = real ?: return
-    val today = LocalDate.now()
-    val thisMonth = spent.filterKeys { YearMonth.from(it) == YearMonth.from(today) }
-    val lastMonth = YearMonth.from(today).minusMonths(1)
-    val lastBy = spent.filterKeys { YearMonth.from(it) == lastMonth && it.dayOfMonth <= today.dayOfMonth }
     val card = Card(getString(R.string.this_month))
-    val tracked = lastBy.isNotEmpty()
-    tiles(card, null, listOfNotNull(
-        moneyShort((thisMonth.values.sum() * 100).roundToInt().toLong()) to getString(R.string.so_far),
-        if (tracked) moneyShort((lastBy.values.sum() * 100).roundToInt().toLong()) to getString(R.string.last_month_by_now) else null,
-        moneyShort((spent.filterKeys { it > today.minusDays(30) }.values.average() * 100).roundToInt().toLong()) to getString(R.string.a_usual_day),
-    ))
+    fun total(map: Map<LocalDate, Float>) = (map.values.sum() * 100).roundToInt().toLong()
+    fun draw() {
+        val shown = periodNav(card, listOf(PeriodMode.MONTH), first = spent.keys.minOrNull(), redraw = ::draw)
+        val today = LocalDate.now()
+        val inMonth = spent.filterKeys { it in shown && it <= today }
+        val before = shown.start.minusMonths(1)
+        val previous = spent.filterKeys { it >= before && it < shown.start && (!shown.isPresent || it.dayOfMonth <= today.dayOfMonth) }
+        tiles(card, null, listOfNotNull(
+            moneyShort(total(inMonth)) to (if (shown.isPresent) getString(R.string.so_far) else getString(R.string.spent).lowercase(Locale.getDefault())),
+            if (previous.isNotEmpty()) moneyShort(total(previous)) to getString(if (shown.isPresent) R.string.last_month_by_now else R.string.money_the_month_before) else null,
+            if (inMonth.isNotEmpty()) moneyShort((inMonth.values.average() * 100).roundToInt().toLong()) to getString(R.string.a_usual_day) else null,
+        ))
+    }
+    draw()
 }
 
-/** What went on each category (or on essentials alone) over the last 30 days */
+/** What went on each category (or on essentials alone) in the week, month or year shown, or ever */
 internal fun StatPageFragment.moneyCategoriesCard(essential: Boolean) {
     val context = requireContext()
-    val since = LocalDate.now().minusDays(RECENT_DAYS.toLong())
-    val purchases = Spending.purchases(context).filter { it.date > since && it.essential == essential }
-    if (purchases.isEmpty()) return
+    val all = Spending.purchases(context).filter { it.essential == essential }
+    if (all.isEmpty()) return
     val card = Card(getString(if (essential) R.string.essentials else R.string.where_it_went))
-    card.subtitle(getString(R.string.last_days, RECENT_DAYS))
-    val all = purchases.groupBy { it.category ?: getString(R.string.other) }.mapValues { (_, list) -> list.sumOf { it.cents } }
-        .entries.sortedByDescending { it.value }
-    if (essential) card.headline(money(purchases.sumOf { it.cents }), getString(R.string.essentials_note))
+    val other = getString(R.string.other)
     val color = if (essential) faint(150) else moneyGold
-    card.topList(all.size) { n ->
-        val groups = all.take(n)
-        card.describe = { key ->
-            val (name, cents) = groups[key as Int]
-            val count = purchases.count { (it.category ?: getString(R.string.other)) == name }
+    val figure = if (essential) card.headline("", getString(R.string.essentials_note)).getChildAt(0) as TextView else null
+    fun draw() {
+        val shown = periodNav(card, MONEY_PERIODS, first = all.minOf { it.date }, default = PeriodMode.MONTH, redraw = ::draw)
+        val purchases = all.filter { it.time in shown }
+        figure?.text = money(purchases.sumOf { it.cents })
+        if (purchases.isEmpty()) return card.showNote(getString(R.string.no_data))
+        val groups = purchases.groupBy { it.category ?: other }.mapValues { (_, list) -> list.sumOf { it.cents } }
+            .entries.sortedByDescending { it.value }.map { it.key to it.value }
+        moneyBars(card, groups, color, { i ->
+            val (name, cents) = groups[i]
             listOf(name, getString(R.string.stat_label, getString(R.string.spent), money(cents)),
-                getString(R.string.stat_label, getString(R.string.purchases), count.toString())).joinToString("\n")
-        }
-        horizontalBars(card, groups.map { (name, cents) -> Triple(name, (cents / 100).toInt().coerceAtLeast(1), color) }) { "$$it" }
+                getString(R.string.stat_label, getString(R.string.purchases), purchases.count { (it.category ?: other) == name }.toString())).joinToString("\n")
+        }) { openPage(R.id.categoryPageFragment, CategoryPageFragment.args(it)) }
     }
+    draw()
 }
 
-/** The shops spent at most over the last 30 days, leaving out essentials */
+/** The shops spent at most in the week, month or year shown, or ever, leaving out essentials */
 internal fun StatPageFragment.moneyShopsCard() {
-    val since = LocalDate.now().minusDays(RECENT_DAYS.toLong())
-    val purchases = Spending.purchases(requireContext()).filter { it.date > since && !it.essential }
-    if (purchases.size < 2) return
+    val all = Spending.purchases(requireContext()).filter { !it.essential }
+    if (all.size < 2) return
     val card = Card(getString(R.string.top_shops))
-    card.subtitle(getString(R.string.last_days, RECENT_DAYS))
-    val all = purchases.groupBy { it.merchant }.entries.sortedByDescending { (_, list) -> list.sumOf { it.cents } }
-    card.topList(all.size) { n ->
-        val shops = all.take(n)
-        card.describe = { key ->
-            val (shop, list) = shops[key as Int]
+    fun draw() {
+        val shown = periodNav(card, MONEY_PERIODS, first = all.minOf { it.date }, default = PeriodMode.MONTH, redraw = ::draw)
+        val purchases = all.filter { it.time in shown }
+        if (purchases.isEmpty()) return card.showNote(getString(R.string.no_data))
+        val shops = purchases.groupBy { it.brand }.entries.sortedByDescending { (_, list) -> list.sumOf { it.cents } }
+        moneyBars(card, shops.map { (shop, list) -> shop to list.sumOf { it.cents } }, moneyGold, { i ->
+            val (shop, list) = shops[i]
             listOf(shop, getString(R.string.stat_label, getString(R.string.spent), money(list.sumOf { it.cents })),
                 getString(R.string.stat_label, getString(R.string.purchases), list.size.toString()),
                 getString(R.string.stat_label, getString(R.string.last_time), dateText(list.maxOf { it.date }))).joinToString("\n")
-        }
-        horizontalBars(card, shops.map { (shop, list) -> Triple(shop, (list.sumOf { it.cents } / 100).toInt().coerceAtLeast(1), moneyGold) }) { "$$it" }
+        }) { openPage(R.id.shopPageFragment, ShopPageFragment.args(it)) }
     }
+    draw()
 }

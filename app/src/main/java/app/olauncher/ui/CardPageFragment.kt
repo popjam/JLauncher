@@ -252,10 +252,15 @@ abstract class CardPageFragment : Fragment() {
     internal fun clock(time: java.time.LocalTime): String = Formats.time(requireContext(), time)
     internal fun duration(ms: Long) = Formats.duration(ms)
     internal fun decimal(value: Float) = String.format(Locale.getDefault(), "%.1f", value)
-    internal fun money(cents: Long) = String.format(Locale.getDefault(), "$%,d.%02d", cents / 100, cents % 100)
+    internal fun money(cents: Long): String =
+        if (cents < 0) "−" + money(-cents) else String.format(Locale.getDefault(), "$%,d.%02d", cents / 100, cents % 100)
 
     /** Whole dollars when it's at least $100, else dollars and cents */
-    internal fun moneyShort(cents: Long) = if (cents >= 10_000) String.format(Locale.getDefault(), "$%,d", (cents + 50) / 100) else money(cents)
+    internal fun moneyShort(cents: Long): String = when {
+        cents < 0 -> "−" + moneyShort(-cents)
+        cents >= 10_000 -> String.format(Locale.getDefault(), "$%,d", (cents + 50) / 100)
+        else -> money(cents)
+    }
 
     /** A card with its title, anything on the right of it, its drawing, a key, and the tapped point's details. */
     internal inner class Card(title: String, at: Int = -1, icon: String? = null, iconColor: Int? = null) {
@@ -300,6 +305,9 @@ abstract class CardPageFragment : Fragment() {
         /** The stat a held target stands for, if any, to open its page */
         var statOf: (Any) -> String? = { null }
 
+        /** What holding a target opens instead of its day or stat (a shop's page, say) */
+        var opens: ((Any) -> Unit)? = null
+
         /** What the card's kept by when cards move, if they do */
         val arrangeKey: String? = if (arrangeName != null) keyForCard(title) else null
 
@@ -328,7 +336,7 @@ abstract class CardPageFragment : Fragment() {
                 topMargin = 12.dpToPx()
             })
             scene.onPicked = { picked -> showDetails(picked?.let(describe)) }
-            scene.onHeld = { key -> if (key is LocalDate) openDay(key) else statOf(key)?.let { openStat(it) } }
+            scene.onHeld = { key -> opens?.invoke(key) ?: if (key is LocalDate) openDay(key) else statOf(key)?.let { openStat(it) } }
             val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(12.dpToPx(), 12.dpToPx(), 12.dpToPx(), 0)
             }
@@ -389,9 +397,10 @@ abstract class CardPageFragment : Fragment() {
             headerEnd.addView(textView(Style.TEXT_SMALL, 150).apply { this.text = text })
         }
 
-        /** A big figure with a line under it, between the title and the drawing */
-        fun headline(figure: String, caption: String) {
-            root.addView(LinearLayout(context).apply {
+        /** A big figure with a line under it, between the title and the drawing; returns it (figure, then the line) */
+        fun headline(figure: String, caption: String): LinearLayout {
+            val view = LinearLayout(context)
+            root.addView(view.apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 addView(TextView(context, null, 0, R.style.TextLarge).apply {
@@ -407,6 +416,7 @@ abstract class CardPageFragment : Fragment() {
             }, root.indexOfChild(scene), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = 16.dpToPx()
             })
+            return view
         }
 
         /** Options on the right, the [selected] one bold. */

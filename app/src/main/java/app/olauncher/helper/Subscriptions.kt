@@ -56,7 +56,7 @@ object Subscriptions {
 
     fun find(purchases: List<Spending.Purchase>, marks: Map<String, Mark>, dismissed: Set<String>, today: LocalDate): List<Subscription> {
         val found = mutableListOf<Subscription>()
-        purchases.groupBy { it.merchant }.forEach { (merchant, list) ->
+        purchases.filter { !it.manual }.groupBy { it.merchant }.forEach { (merchant, list) ->
             val sorted = list.sortedBy { it.time }
             val mark = marks[merchant]
             if (mark != null) {
@@ -133,8 +133,8 @@ object Subscriptions {
     // In Spending's settings, so they're backed up with the purchases
     private fun prefs(context: Context) = context.getSharedPreferences("spending", Context.MODE_PRIVATE)
 
-    private const val MARKS = "subscription_marks"
-    private const val DISMISSED = "subscription_dismissed"
+    internal const val MARKS = "subscription_marks"
+    internal const val DISMISSED = "subscription_dismissed"
     private const val FOUND_TOLERANCE = 0.03
     private const val HAND_TOLERANCE = 0.25
 }

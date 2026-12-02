@@ -99,7 +99,8 @@ class HoldList<K : Any>(
             }
         }
         row.setOnLongClickListener(null)
-        row.setOnTouchListener(HoldToDrag(onHold = { if (selecting) { if (selectable) toggle(key) } else menu() }) { _, x, y ->
+        // Rows span the list, so they lift without growing: growing from the middle moved them sideways
+        row.setOnTouchListener(HoldToDrag(onHold = { if (selecting) { if (selectable) toggle(key) } else menu() }, liftScale = 1f) { _, x, y ->
             if (onReorder != null && !selecting) drag(row, x, y) else null
         })
         if (selecting && selectable) tick(row, key in selected)
