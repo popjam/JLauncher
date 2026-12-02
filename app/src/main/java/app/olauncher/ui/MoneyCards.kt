@@ -217,6 +217,7 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
     val amount = EditText(context).apply {
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         hint = getString(R.string.money_amount)
+        textSize = Style.TEXT_BODY
     }
     val kind = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -245,6 +246,7 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
     val title = EditText(context).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         hint = getString(R.string.money_title)
+        textSize = Style.TEXT_BODY
         isSingleLine = true
     }
     val categories = Spending.categories(context)
@@ -279,6 +281,7 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
             addView(amount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8.dpToPx() })
             addView(kind)
         })
@@ -499,7 +502,25 @@ internal fun CardPageFragment.shopCategoriesCard(purchases: List<Spending.Purcha
                 getString(R.string.stat_label, getString(R.string.money_in_category, name), money(whole))).joinToString("\n")
         }
         card.opens = { key -> rows.getOrNull(key as Int)?.first?.takeIf { it != other }?.let { openPage(R.id.categoryPageFragment, CategoryPageFragment.args(it)) } }
-        horizontalBars(card, rows.map { (name, here, whole) -> Triple(name, share(here, whole).coerceAtLeast(1), gold) }) { getString(R.string.money_share, it) }
+        // Each bar out of the whole category, so a faint track shows the rest of it
+        card.draw { s ->
+            val nameSize = s.sp(13f)
+            val countWidth = s.textWidth(getString(R.string.money_share, 100), s.sp(12f)) + s.dp(10f)
+            val left = minOf(maxOf(s.dp(60f), rows.maxOf { s.textWidth(it.first, nameSize) } + s.dp(12f)), s.width * 0.42f)
+            val longest = s.width - left - countWidth
+            val rowHeight = s.dp(28f)
+            rows.forEachIndexed { i, (name, here, whole) ->
+                val y = i * rowHeight
+                val percent = share(here, whole)
+                val shown = TextUtils.ellipsize(name, android.text.TextPaint().apply { textSize = nameSize }, left - s.dp(8f), TextUtils.TruncateAt.END).toString()
+                s.text(shown, 0f, y + s.dp(16f), faint(220), nameSize, Paint.Align.LEFT)
+                s.rect(left, y + s.dp(5f), left + longest, y + s.dp(19f), faint(25), s.dp(5f))
+                s.rect(left, y + s.dp(5f), left + maxOf(longest * percent / 100f, s.dp(3f)), y + s.dp(19f), gold, s.dp(5f))
+                s.text(getString(R.string.money_share, percent), s.width, y + s.dp(16.5f), faint(150), s.sp(12f), Paint.Align.RIGHT)
+                s.target(i, RectF(0f, y, s.width, y + rowHeight))
+            }
+            s.height = rows.size * rowHeight
+        }
     }
     draw()
 }

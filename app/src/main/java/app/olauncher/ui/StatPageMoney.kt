@@ -190,7 +190,6 @@ internal fun StatPageFragment.weekLimitCard() {
             figure.text = money(thisWeek - allowance)
             caption.text = listOfNotNull(listOfNotNull(getString(R.string.week_limit_over, dollars(allowance)), carried).joinToString(" · "), broken).joinToString("\n")
         }
-        caption.gravity = Gravity.CENTER
         card.describe = { key ->
             val i = key as Int
             val cents = weekCents[i]
