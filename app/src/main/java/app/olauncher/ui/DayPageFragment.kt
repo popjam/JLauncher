@@ -1,7 +1,6 @@
 package app.olauncher.ui
 
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -91,7 +90,6 @@ class DayPageFragment : CardPageFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         app.olauncher.helper.VoiceNotes.addListener(voiceAdded)
-        app.olauncher.helper.JournalSummaries.addListener(summaryMade)
         render()
     }
 
@@ -106,7 +104,6 @@ class DayPageFragment : CardPageFragment() {
 
     override fun onDestroyView() {
         app.olauncher.helper.VoiceNotes.removeListener(voiceAdded)
-        app.olauncher.helper.JournalSummaries.removeListener(summaryMade)
         super.onDestroyView()
     }
 
@@ -179,20 +176,6 @@ class DayPageFragment : CardPageFragment() {
         }
         card.addBody(body)
         val note = day?.note.orEmpty()
-        // A long note's summary above it
-        app.olauncher.helper.JournalSummaries.get(context, date, note)?.let { summary ->
-            card.root.addView(TextView(context, null, 0, R.style.TextSmall).apply {
-                text = summary
-                textSize = Style.TEXT_BODY
-                setTextColor(ink)
-                alpha = 0.7f
-                setTypeface(null, Typeface.ITALIC)
-                setLineSpacing(2.dpToPx().toFloat(), 1.05f)
-                setPadding(4.dpToPx(), 0, 4.dpToPx(), 0)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = 14.dpToPx()
-            })
-        }
         // The note, in a box that scrolls once it's long; tapping it opens the note on its own page to
         // read and write, holding it records
         val noteText = TextView(context, null, 0, R.style.TextSmall).apply {
@@ -231,9 +214,6 @@ class DayPageFragment : CardPageFragment() {
 
     /** Spoken words, already added to the day's note in the store ([VoiceNotes.writeOut]): shown here too */
     private val voiceAdded: (LocalDate, String) -> Unit = { day, _ -> if (day == date && view != null) render() }
-
-    /** A new summary for the day: shown above the note */
-    private val summaryMade: (LocalDate) -> Unit = { day -> if (day == date && view != null) render() }
 
     /** Every stat with its face that day; tapping one edits it in the top card, holding one opens its page */
     private fun statsCard(stats: List<StatInfo>, day: MoodStore.Day?) {

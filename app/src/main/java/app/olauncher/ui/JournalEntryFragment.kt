@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
@@ -26,6 +27,7 @@ import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.AiTidy
 import app.olauncher.helper.JournalText
 import app.olauncher.helper.Transcript
 import app.olauncher.helper.VoiceNotes
@@ -39,7 +41,8 @@ import java.util.Locale
 /**
  * One day's note on a page of its own (a page of [JournalEntriesFragment]), to read or write at length: the whole page scrolls with the
  * text, the line being typed stays above the keyboard, and it's saved as it's written. Record adds
- * spoken words to the end. Opened from a search, the search's words are marked until it's changed.
+ * spoken words to the end, and Clean up has Claude rewrite it to read well (undoable for a few seconds).
+ * Opened from a search, the search's words are marked until it's changed.
  */
 class JournalEntryFragment : Fragment() {
 
@@ -49,12 +52,21 @@ class JournalEntryFragment : Fragment() {
     private lateinit var content: LinearLayout
     private lateinit var input: EditText
     private lateinit var words: TextView
+    private lateinit var cleanUp: TextView
 
     /** The note as last saved (or loaded), to tell whether there's anything to save */
     private var saved = ""
     private val handler = Handler(Looper.getMainLooper())
     private val saveSoon = Runnable { save() }
     private var marked = false
+
+    /** The note before the last Clean up, while it can still be undone */
+    private var beforeCleanUp: String? = null
+
+    /** The note as Clean up left it: typing anything else ends the chance to undo */
+    private var cleanedUp: String? = null
+    private var cleaning = false
+    private val endUndo = Runnable { endUndo() }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
@@ -77,6 +89,8 @@ class JournalEntryFragment : Fragment() {
                     LinearLayout.LayoutParams(22.dpToPx(), 22.dpToPx()).apply { marginEnd = 10.dpToPx() })
             }
             addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            cleanUp = pillButton(context, ink, getString(R.string.journal_clean_up), null) { cleanUpTapped() }
+            addView(cleanUp, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 8.dpToPx() })
             addView(pillButton(context, ink, getString(R.string.journal_open_day), null) {
                 save()
                 openDayFromNote(date)
@@ -101,6 +115,7 @@ class JournalEntryFragment : Fragment() {
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
                     if (marked && s != null) unmark(s)
+                    if (cleanedUp != null && s?.toString() != cleanedUp) endUndo()
                     showWords()
                     handler.removeCallbacks(saveSoon)
                     handler.postDelayed(saveSoon, SAVE_DELAY_MS)
@@ -137,6 +152,7 @@ class JournalEntryFragment : Fragment() {
             insets
         }
         showWords()
+        showCleanUp()
         markSearch(arguments?.getString(QUERY).orEmpty())
         val page = FrameLayout(context).apply {
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
@@ -214,6 +230,86 @@ class JournalEntryFragment : Fragment() {
     private fun showWords() {
         val count = Transcript.wordCount(input.text?.toString().orEmpty())
         words.text = if (count == 0) "" else resources.getQuantityString(R.plurals.journal_words, count, count)
+        if (::cleanUp.isInitialized) showCleanUp()
+    }
+
+    /** Clean up, Cleaning up… while Claude works, or Undo just after; hidden with nothing written */
+    private fun showCleanUp() {
+        val undoing = beforeCleanUp != null
+        cleanUp.text = getString(when {
+            cleaning -> R.string.journal_cleaning_up
+            undoing -> R.string.journal_clean_up_undo
+            else -> R.string.journal_clean_up
+        })
+        cleanUp.alpha = if (cleaning) 0.5f else 1f
+        cleanUp.visibility = if (undoing || cleaning || input.text?.isNotBlank() == true) View.VISIBLE else View.GONE
+    }
+
+    private fun cleanUpTapped() {
+        if (cleaning) return
+        if (beforeCleanUp != null) return undoCleanUp()
+        val context = requireContext()
+        if (!AiTidy.isOn(context)) return Toast.makeText(context, R.string.journal_clean_up_no_key, Toast.LENGTH_LONG).show()
+        save()
+        val note = saved
+        if (note.isBlank()) return
+        cleaning = true
+        showCleanUp()
+        val app = context.applicationContext
+        Thread {
+            val cleaned = AiTidy.cleanUp(app, note)
+            val why = AiTidy.lastError
+            handler.post { cleanedUp(note, cleaned, why) }
+        }.start()
+    }
+
+    /** Claude's answer for [note]: in place of it, if it's still the note, with a few seconds to undo */
+    private fun cleanedUp(note: String, cleaned: String?, why: String?) {
+        cleaning = false
+        if (view == null) {
+            // Left meanwhile: put in the store if the note is still as it was sent
+            if (cleaned != null) store.replaceNote(date, note, cleaned)
+            return
+        }
+        if (cleaned == null) {
+            showCleanUp()
+            Toast.makeText(requireContext(), getString(R.string.journal_clean_up_failed, why ?: ""), Toast.LENGTH_LONG).show()
+            return
+        }
+        // Typed in or a recording added meanwhile: left as it is
+        if (input.text?.toString()?.trim() != note.trim() || !store.replaceNote(date, note, cleaned)) {
+            showCleanUp()
+            Toast.makeText(requireContext(), R.string.journal_clean_up_changed, Toast.LENGTH_LONG).show()
+            return
+        }
+        beforeCleanUp = note
+        cleanedUp = cleaned
+        saved = cleaned
+        setTextKeepingEnd(cleaned)
+        showCleanUp()
+        handler.removeCallbacks(endUndo)
+        handler.postDelayed(endUndo, UNDO_MS)
+    }
+
+    private fun undoCleanUp() {
+        val before = beforeCleanUp ?: return
+        endUndo()
+        setTextKeepingEnd(before)
+        save()
+    }
+
+    /** [text] in place of the note; while typing, the cursor goes to its end rather than its start */
+    private fun setTextKeepingEnd(text: String) {
+        input.setText(text)
+        if (input.hasFocus()) input.setSelection(input.length())
+    }
+
+    /** The note from before Clean up is gone for good */
+    private fun endUndo() {
+        handler.removeCallbacks(endUndo)
+        beforeCleanUp = null
+        cleanedUp = null
+        if (view != null) showCleanUp()
     }
 
     /** Scrolls just enough that the line with the cursor is above the keyboard */
@@ -266,6 +362,9 @@ class JournalEntryFragment : Fragment() {
         const val DATE = "date"
         const val QUERY = "query"
         private const val SAVE_DELAY_MS = 1500L
+
+        /** How long Clean up can be undone for */
+        private const val UNDO_MS = 8000L
 
         fun args(date: LocalDate, query: String = "") = bundleOf(DATE to date.toString(), QUERY to query)
     }

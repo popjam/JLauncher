@@ -28,9 +28,9 @@ import java.util.concurrent.Executors
 
 /**
  * Speaking a day's note rather than typing it. What's said is recorded to a file only for as long as it
- * takes to write it out: the phone's own speech recognition turns it into words, [Transcript] tidies
- * them (and [AiTidy] too, with a key), they go on the end of the day's note, and the recording is
- * deleted. A recording that couldn't be written out is kept until it is ([pending]), or thrown away.
+ * takes to write it out: the phone's own speech recognition turns it into words, they go on the end
+ * of the day's note as they were heard ([Transcript.raw]), and the recording is deleted. A recording
+ * that couldn't be written out is kept until it is ([pending]), or thrown away.
  */
 object VoiceNotes {
 
@@ -361,7 +361,7 @@ object VoiceNotes {
     val writing get() = queue.size + if (busy) 1 else 0
 
     /**
-     * Writes [file] out as tidy text and adds it to the end of [date]'s note, whatever page is open by
+     * Writes [file] out as text and adds it to the end of [date]'s note, whatever page is open by
      * then, then deletes the recording; [done] gets the words. It gets null if it couldn't be written out
      * (the recording is kept, [pending]) or no words were heard (the recording is deleted). Call on the
      * main thread.
@@ -398,26 +398,23 @@ object VoiceNotes {
         Toast.makeText(app, R.string.voice_writing, Toast.LENGTH_SHORT).show()
         transcribe(app, file, formatted = true) { first ->
             // A recogniser that can't punctuate may fail outright; it's tried once more as it was
-            if (first != null) tidyAndAdd(app, date, file, first, done)
+            if (first != null) add(app, date, file, first, done)
             else transcribe(app, file, formatted = false) { second ->
-                if (second != null) tidyAndAdd(app, date, file, second, done) else failed()
+                if (second != null) add(app, date, file, second, done) else failed()
             }
         }
     }
 
-    /** [segments] tidied (with Claude too, if it's set up), added to [date]'s note, and the recording deleted */
-    private fun tidyAndAdd(app: Context, date: LocalDate, file: File, segments: List<String>, done: ((String?) -> Unit)?) {
+    /** [segments], as they were heard, added to [date]'s note, and the recording deleted */
+    private fun add(app: Context, date: LocalDate, file: File, segments: List<String>, done: ((String?) -> Unit)?) {
         background.execute {
-            val local = Transcript.clean(segments)
-            val byClaude = if (local.isEmpty()) null else AiTidy.tidy(app, local)?.takeIf { Transcript.acceptTidy(local, it) }
-            val text = byClaude ?: local
+            val text = Transcript.raw(segments)
             main.post {
                 if (text.isNotEmpty()) {
                     val store = MoodStore(app)
                     val now = store.load().days[date.toString()]?.note.orEmpty().trim()
                     val note = if (now.isEmpty()) text else now + "\n\n" + text
                     store.setNote(date, note)
-                    if (byClaude != null) JournalSummaries.addedTidied(app, date, now, note)
                     listeners.toList().forEach { it(date, text) }
                     JournalSummaries.refreshLater(app, date)
                     Toast.makeText(app, if (date == LocalDate.now()) R.string.voice_added else R.string.voice_added_day, Toast.LENGTH_SHORT).show()
