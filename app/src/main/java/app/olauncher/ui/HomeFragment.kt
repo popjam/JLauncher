@@ -22,7 +22,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.bundleOf
+import androidx.core.view.children
 import androidx.core.view.isVisible
+import android.view.HapticFeedbackConstants
 import androidx.core.view.setPadding
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
@@ -626,35 +628,94 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     private fun hiddenToast() = requireContext().showToast(getString(R.string.hidden_turn_on))
 
-    /** An app, moved among the others, to another page, or off the home screen */
+    /** Glides the widgets aside while one is dragged */
+    private var widgetReflow: Reflow? = null
+
+    /**
+     * An app, moved among the others, off the home screen, or to another page: held at the left or
+     * right edge for a moment, the page turns and it can be let go among that page's apps.
+     */
     private fun startAppDrag(view: View, x: Float, y: Float): DragSession? {
         val layout = binding.homeAppsLayout
+        val slot = view.tag.toString().toIntOrNull() ?: return null
         val list = ListDrag(layout, null) { it in appViews }
         list.start(view)
-        val page = prefs.homePage
+        val from = prefs.homePage
         val pages = prefs.homePages
-        val zones = mutableListOf(hideZone(R.string.remove_from_home))
-        if (pages > 1) {
-            val next = (page + 1) % pages
-            val previous = (page - 1 + pages) % pages
-            zones += DragSession.Zone(next, getString(R.string.to_page, next + 1) + "  ›", Gravity.END or Gravity.CENTER_VERTICAL)
-            if (previous != next) zones += DragSession.Zone(previous, "‹  " + getString(R.string.to_page, previous + 1), Gravity.START or Gravity.CENTER_VERTICAL)
+        var shownPage = from
+        // On another page: the slot of that page each of the other app views shows, and the one this app fills
+        val showing = HashMap<View, Int>()
+        var free = 0
+        var lastY = y
+        var side = 0
+        lateinit var session: DragSession
+
+        fun freeOn(page: Int) = HomeDrag.freeSlot({ !prefs.isHomeSlotEmpty(page, it) }, prefs.homeAppsNum.coerceIn(1, 8))
+
+        /** The app views in [order], moved without ever taking the dragged one off the layout (that would end its touch) */
+        fun arrange(order: List<View>) {
+            order.filter { it != view }.forEach { layout.removeView(it) }
+            order.forEachIndexed { i, child -> if (child != view) layout.addView(child, i.coerceAtMost(layout.childCount)) }
         }
-        val slot = view.tag.toString().toIntOrNull() ?: return null
-        return DragSession(view, x, y, zones = zones,
-            onMove = { _, y -> list.move(y) }, onEnd = { list.stop() }, onCancel = { list.restore() }) { key ->
-            val context = requireContext()
-            when (key) {
-                HIDE -> prefs.removeHomeSlot(page, slot)
-                is Int -> if (prefs.moveHomeSlotToPage(page, slot, key)) context.showToast(getString(R.string.moved_to_page, key + 1))
-                    else context.showToast(getString(R.string.page_full, key + 1))
-                else -> {
-                    val order = (0 until layout.childCount).map { layout.getChildAt(it) }.filter { it in appViews && it.isVisible }
-                        .mapNotNull { it.tag.toString().toIntOrNull() }
-                    if (order != order.sorted()) prefs.reorderHomeSlots(page, order)
+
+        fun showPage(page: Int) {
+            shownPage = page
+            prefs.homePage = page
+            populatePageIndicator()
+            showing.clear()
+            arrange(appViews)
+            hideHomeApps()
+            if (page == from) {
+                populateHomeApps()
+            } else {
+                val shown = prefs.homeAppsNum.coerceIn(1, 8)
+                free = freeOn(page) ?: return
+                val slots = (1..shown).filter { it != free }
+                appViews.filter { it != view }.zip(slots).forEach { (app, s) ->
+                    val values = prefs.homeSlot(page, s)
+                    app.isVisible = true
+                    setHomeAppText(app as TextView, values["APP_NAME"] as? String ?: "", values["APP_PACKAGE"] as? String ?: "",
+                        values["APP_USER"] as? String ?: "", values["IS_SHORTCUT"] as? Boolean ?: false, values["SHORTCUT_ID"] as? String)
+                    showing[app] = s
                 }
+                view.isVisible = true
             }
-            // The views back in their places, showing the slots' new apps
+            // Still the faint one that shows where it lands
+            view.alpha = 0.25f
+            list.move(lastY)
+        }
+
+        val turn = object : Runnable {
+            override fun run() {
+                if (_binding == null || side == 0) return
+                val page = HomeDrag.pageAfter(shownPage, side, pages)
+                if (page != from && freeOn(page) == null) {
+                    requireContext().showToast(getString(R.string.page_full, page + 1))
+                    return
+                }
+                layout.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                val w = layout.width * 0.3f
+                val towards = side
+                layout.animate().cancel()
+                layout.animate().translationX(-towards * w).alpha(0f).setDuration(PAGE_OUT_MS)
+                    .setInterpolator(android.view.animation.AccelerateInterpolator()).withEndAction {
+                        if (_binding == null) return@withEndAction
+                        showPage(page)
+                        layout.translationX = towards * w
+                        layout.animate().translationX(0f).alpha(1f).setDuration(PAGE_IN_MS)
+                            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                    }.start()
+                // Held there still, it goes on to the page after
+                layout.postDelayed(this, EDGE_HOLD_MS + PAGE_OUT_MS + PAGE_IN_MS)
+            }
+        }
+
+        /** The views back in their places, showing the current page's apps */
+        fun reset() {
+            layout.removeCallbacks(turn)
+            layout.animate().cancel()
+            layout.translationX = 0f
+            layout.alpha = 1f
             layout.post {
                 if (_binding == null) return@post
                 appViews.forEachIndexed { i, app ->
@@ -667,6 +728,45 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 populateHomeApps()
             }
         }
+
+        val main = binding.mainLayout
+        session = DragSession(view, x, y, zones = listOf(hideZone(R.string.remove_from_home)),
+            onMove = { mx, my ->
+                lastY = my
+                list.move(my)
+                val at = IntArray(2).also { main.getLocationOnScreen(it) }
+                val now = if (pages > 1) HomeDrag.edgeSide(mx - at[0], main.width.toFloat(), EDGE_DP.dpToPx().toFloat()) else 0
+                if (now != side) {
+                    side = now
+                    layout.removeCallbacks(turn)
+                    if (now != 0) layout.postDelayed(turn, EDGE_HOLD_MS)
+                }
+            },
+            onEnd = {
+                list.stop()
+                layout.removeCallbacks(turn)
+            },
+            onCancel = { reset() },
+            landing = {
+                if (session.hovering == HIDE || !view.isAttachedToWindow) null
+                else IntArray(2).also { view.getLocationOnScreen(it) }.let { android.graphics.PointF(it[0] - view.translationX, it[1] - view.translationY) }
+            }) { key ->
+            if (_binding == null) return@DragSession
+            val shown = layout.children.filter { it in appViews && it.isVisible }.toList()
+            when {
+                key == HIDE -> prefs.removeHomeSlot(from, slot)
+                shownPage == from -> {
+                    val order = shown.mapNotNull { it.tag.toString().toIntOrNull() }
+                    HomeDrag.orderAfterDrop(order)?.let { prefs.reorderHomeSlots(from, it) }
+                }
+                // Into the free slot, then that page's slots in the order they showed
+                prefs.moveHomeSlotToPage(from, slot, shownPage) ->
+                    HomeDrag.orderAfterDrop(shown.map { if (it == view) free else showing[it] ?: free })?.let { prefs.reorderHomeSlots(shownPage, it) }
+                else -> requireContext().showToast(getString(R.string.page_full, shownPage + 1))
+            }
+            reset()
+        }
+        return session
     }
 
     /** The clock, to the top or the bottom, or hidden */
@@ -696,48 +796,87 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
     }
 
-    /** The weather, screen time or money, along its row, into the other row, or hidden */
+    /**
+     * The weather, screen time, money or lockdown, along its row, into the other row, or hidden. While
+     * it's carried, a gap its size opens where it would land and the others glide aside to make it.
+     */
     private fun startWidgetDrag(key: String, x: Float, y: Float): DragSession? {
         val piece = pieceOf(key)
-        if (!piece.isVisible) return null
+        if (!piece.isVisible || piece.width == 0) return null
         val rows = listOf(binding.screenTimeLayout, underRow)
-        val slots = mutableListOf<DragSession.Slot>()
+        val home = rows.indexOfFirst { piece.parent == it }
+        if (home < 0) return null
+        fun shownIn(row: LinearLayout, gap: View?) = row.children.filter { it != piece && it != gap && it.isVisible && it.width > 0 }.toList()
+        // Where each row was when the drag started, so where it lands doesn't shift as the others move
         val pieceAt = IntArray(2).also { piece.getLocationOnScreen(it) }
-        val w = piece.width.toFloat()
-        val h = piece.height.toFloat()
+        val w = piece.width
+        val h = piece.height
         val clockBottom = Arrangement.clockAtBottom(requireContext())
-        rows.forEachIndexed { r, row ->
-            val others = (0 until row.childCount).map { row.getChildAt(it) }.filter { it != piece && it.isVisible && it.width > 0 }
+        val bands = rows.mapIndexed { r, row ->
+            val others = shownIn(row, null)
             if (others.isEmpty()) {
-                // A box where it would sit alone in the row
+                // Where it would sit alone in the row
                 val first = rows[0]
                 val firstAt = IntArray(2).also { first.getLocationOnScreen(it) }
-                val y = when {
+                val top = when {
                     r == 0 -> firstAt[1].toFloat()
-                    clockBottom -> firstAt[1] - h
-                    else -> firstAt[1] + maxOf(first.height.toFloat(), h)
+                    clockBottom -> firstAt[1] - h.toFloat()
+                    else -> firstAt[1] + maxOf(first.height, h).toFloat()
                 }
-                val x = if (first.width > 0) firstAt[0] + first.width - w else pieceAt[0].toFloat()
-                slots += DragSession.Slot(r to 0, android.graphics.RectF(x, y, x + w, y + h))
-                return@forEachIndexed
-            }
-            val rowAt = IntArray(2).also { row.getLocationOnScreen(it) }
-            val top = rowAt[1].toFloat()
-            val bottom = top + row.height
-            val edges = others.map { rowAt[0] + it.left.toFloat() to rowAt[0] + it.right.toFloat() }
-            (0..others.size).forEach { k ->
-                val x = when (k) {
-                    0 -> edges.first().first
-                    others.size -> edges.last().second
-                    else -> (edges[k - 1].second + edges[k].first) / 2
-                }
-                slots += DragSession.Slot(r to k, android.graphics.RectF(x - 5.dpToPx(), top, x + 5.dpToPx(), bottom))
+                val left = if (first.width > 0) firstAt[0] + first.width - w.toFloat() else pieceAt[0].toFloat()
+                HomeDrag.Row(top, top + h, left, left + w, emptyList())
+            } else {
+                val rowAt = IntArray(2).also { row.getLocationOnScreen(it) }
+                HomeDrag.Row(rowAt[1].toFloat(), rowAt[1].toFloat() + row.height, rowAt[0].toFloat(), rowAt[0].toFloat() + row.width,
+                    others.map { rowAt[0] + (it.left + it.right) / 2f })
             }
         }
-        return DragSession(piece, x, y, zones = listOf(hideZone()), slots = slots) { drop ->
+        val start = home to shownIn(rows[home], null).count { rows[home].indexOfChild(it) < rows[home].indexOfChild(piece) }
+
+        // The gap: an empty view the piece's size, where it would land
+        val gap = View(requireContext())
+        val gapParams = LinearLayout.LayoutParams(piece.layoutParams as LinearLayout.LayoutParams).apply { width = w; height = h }
+        var gapAt: Pair<Int, Int>? = null
+        fun moveGap(to: Pair<Int, Int>?) {
+            if (to == gapAt) return
+            detach(gap)
+            gapAt = to
+            if (to == null) return
+            val row = rows[to.first]
+            val before = shownIn(row, gap).getOrNull(to.second)
+            row.addView(gap, if (before == null) row.childCount else row.indexOfChild(before), gapParams)
+        }
+
+        // The piece itself stays in its row, out of sight, so its touches keep coming
+        widgetReflow?.end()
+        val reflow = Reflow(binding.mainLayout) { rows.flatMap { it.children.toList() }.filter { it != gap } }
+        widgetReflow = reflow
+        moveGap(start)
+        piece.isVisible = false
+        reflow.start()
+
+        lateinit var session: DragSession
+        fun clear() {
+            detach(gap)
+            gapAt = null
+            piece.isVisible = true
+            reflow.stop()
+        }
+        session = DragSession(piece, x, y, zones = listOf(hideZone()),
+            onMove = { mx, my ->
+                moveGap(if (session.hovering == HIDE) null else HomeDrag.target(bands, mx, my, WIDGET_REACH_DP.dpToPx().toFloat()) ?: start)
+            },
+            onCancel = { clear() },
+            landing = {
+                if (session.hovering == HIDE || gapAt == null || !gap.isAttachedToWindow) null
+                else IntArray(2).also { gap.getLocationOnScreen(it) }.let { android.graphics.PointF(it[0].toFloat(), it[1].toFloat()) }
+            }) { drop ->
+            val landed = gapAt
+            clear()
+            if (_binding == null) return@DragSession
             val context = requireContext()
-            when (drop) {
-                HIDE -> {
+            when {
+                drop == HIDE -> {
                     when (key) {
                         Arrangement.WEATHER -> {
                             prefs.weatherOn = false
@@ -750,11 +889,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                     }
                     hiddenToast()
                 }
-                is Pair<*, *> -> {
-                    val r = drop.first as Int
-                    val k = drop.second as Int
+                landed != null && landed != start -> {
+                    val (r, k) = landed
                     // Every piece in each row, shown or not, in its order, and this one put at the k-th shown place
-                    val keys = rows.map { row -> (0 until row.childCount).map { row.getChildAt(it) }.filter { it != piece } }
+                    val keys = rows.map { row -> row.children.filter { it != piece }.toList() }
                     val target = keys[r]
                     val shown = target.filter { it.isVisible && it.width > 0 }
                     val before = shown.getOrNull(k)
@@ -768,6 +906,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             populateMoney()
             populateLockdownWidget()
         }
+        return session
     }
 
     private fun setHomeAlignment(horizontalGravity: Int = prefs.homeAlignment) {
@@ -1706,6 +1845,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     override fun onDestroyView() {
         super.onDestroyView()
+        widgetReflow?.end()
+        widgetReflow = null
         widgetMover = null
         widgetOutline = null
         endMovingOnBack.isEnabled = false
@@ -1715,6 +1856,13 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     private companion object {
         /** Drop places: off the home screen, and the clock's top and bottom */
         const val HIDE = "hide"
+        /** How near the side of the screen a dragged app turns the page, and how long it's held there first */
+        private const val EDGE_DP = 40
+        private const val EDGE_HOLD_MS = 500L
+        private const val PAGE_OUT_MS = 110L
+        private const val PAGE_IN_MS = 180L
+        /** How far from a row of widgets a dragged one still lands in it */
+        private const val WIDGET_REACH_DP = 96
         const val TOP = "top"
         const val BOTTOM = "bottom"
 
