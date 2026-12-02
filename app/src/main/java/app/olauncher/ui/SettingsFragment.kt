@@ -865,8 +865,7 @@ class SettingsFragment : LockdownBaseFragment() {
         val context = requireContext()
         val newOnHome = StatsHomeFragment.showsNewStats(context)
         val days = listOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.SUNDAY, java.time.DayOfWeek.SATURDAY)
-        val homes = Social.homes(context)
-        val work = Social.work(context)
+        val places = Places.all(context)
         val goals = listOf(5_000, 6_000, 8_000, 10_000, 12_000, 15_000)
         return Rows(
             segment("weekStarts", getString(R.string.week_starts), R.string.info_week_starts,
@@ -886,7 +885,7 @@ class SettingsFragment : LockdownBaseFragment() {
                 render()
             },
             row("homes", getString(R.string.homes_and_work), R.string.info_homes, control = Control.Opens,
-                value = listOfNotNull(homes.firstOrNull()?.name, homes.getOrNull(1)?.name, work?.name).joinToString(", ").ifEmpty { getString(R.string.none) }) {
+                value = places.filter { it.tag != null }.joinToString(", ") { it.name }.ifEmpty { getString(R.string.none) }) {
                 AutoStats.id(context, AutoStats.SOCIAL)?.let { id -> runCatching { findNavController().navigate(R.id.statFragment, bundleOf(StatFragment.STAT_ID to id)) } }
             },
             row("report", getString(R.string.report_make), R.string.info_report) { askReport() },

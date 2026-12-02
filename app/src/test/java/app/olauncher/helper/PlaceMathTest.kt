@@ -86,28 +86,48 @@ class PlaceMathTest {
     }
 
     @Test
-    fun suggestsAPlaceVisitedOnThreeDays() {
+    fun suggestsByTimeVisitsAndRecency() {
         val visits = (0 until 3).map { d -> Visit(d * day + 9 * hour, d * day + 10 * hour, gym.first, gym.second, emptySet()) } +
             Visit(10 * hour, 11 * hour, cafe.first, cafe.second, emptySet())
-        val suggested = PlaceMath.suggestions(visits, emptyList(), emptyList(), ZoneOffset.UTC)
-        assertEquals(1, suggested.size)
+        val suggested = PlaceMath.suggestions(visits, emptyList(), emptyList(), now = 3 * day)
+        assertEquals(2, suggested.size)
+        // Three hours over three visits beats one hour once
         assertEquals(3, suggested[0].visits.size)
         assertEquals(3 * hour, suggested[0].ms)
+        assertEquals(1, suggested[1].visits.size)
     }
 
     @Test
-    fun threeVisitsOnOneDayAreNotEnough() {
-        val visits = (0 until 3).map { i -> Visit(i * 2 * hour, i * 2 * hour + hour, gym.first, gym.second, emptySet()) }
-        assertTrue(PlaceMath.suggestions(visits, emptyList(), emptyList(), ZoneOffset.UTC).isEmpty())
+    fun aSingleStayOfAnHourIsEnoughButLessIsNot() {
+        assertEquals(1, PlaceMath.suggestions(listOf(Visit(0, hour, gym.first, gym.second, emptySet())), emptyList(), emptyList(), now = hour).size)
+        assertTrue(PlaceMath.suggestions(listOf(Visit(0, 50 * minute, gym.first, gym.second, emptySet())), emptyList(), emptyList(), now = hour).isEmpty())
+    }
+
+    @Test
+    fun recentVisitsScoreHigher() {
+        val old = PlaceMath.score(5 * hour, 3, last = 0L, now = 90 * day)
+        val recent = PlaceMath.score(5 * hour, 3, last = 89 * day, now = 90 * day)
+        assertTrue(recent > old)
+        // Halved every 30 days
+        assertEquals(PlaceMath.score(5 * hour, 3, 0L, 0L) / 2, PlaceMath.score(5 * hour, 3, 0L, 30 * day), 1e-9)
+    }
+
+    @Test
+    fun placesAlreadyMadeAreNotSuggested() {
+        val visits = listOf(Visit(0, 2 * hour, gym.first + 0.0005, gym.second, emptySet()))
+        val gymPlace = PlaceMath.Place(10, "Gym", "gym", 0, gym.first, gym.second, range = 100.0)
+        assertTrue(PlaceMath.suggestions(visits, emptyList(), emptyList(), 2 * hour, listOf(gymPlace)).isEmpty())
+        // Outside a small range it still is
+        assertEquals(1, PlaceMath.suggestions(visits, emptyList(), emptyList(), 2 * hour, listOf(gymPlace.copy(range = 50.0))).size)
     }
 
     @Test
     fun knownAndDismissedPlacesAreNotSuggested() {
         val visits = (0 until 3).map { d -> Visit(d * day, d * day + hour, gym.first, gym.second, emptySet()) }
         val home = Spot(gym.first + 0.0005, gym.second, emptySet())
-        assertTrue(PlaceMath.suggestions(visits, listOf(home), emptyList(), ZoneOffset.UTC).isEmpty())
-        assertTrue(PlaceMath.suggestions(visits, emptyList(), listOf(home), ZoneOffset.UTC).isEmpty())
-        assertFalse(PlaceMath.suggestions(visits, listOf(Spot(cafe.first, cafe.second, emptySet())), emptyList(), ZoneOffset.UTC).isEmpty())
+        assertTrue(PlaceMath.suggestions(visits, listOf(home), emptyList(), now = 3 * day).isEmpty())
+        assertTrue(PlaceMath.suggestions(visits, emptyList(), listOf(home), now = 3 * day).isEmpty())
+        assertFalse(PlaceMath.suggestions(visits, listOf(Spot(cafe.first, cafe.second, emptySet())), emptyList(), now = 3 * day).isEmpty())
     }
 
     @Test

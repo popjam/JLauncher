@@ -21,48 +21,47 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
- * Time out of the house, from Wi-Fi: on one of up to two homes' Wi-Fi is home, off it is out. Each
- * change is kept on the phone, and each day's time out fills in the Social stat. Android only gives
- * the Wi-Fi's name with location access ("all the time", to read it in the background); without it
- * nothing is counted. Dropping off Wi-Fi for under [BLIP_MS] doesn't count as going out.
+ * Time out of the house, and at each of [Places]: on a place's Wi-Fi is there (a home's is home), off it
+ * is out, and [Places] adds the places found by where you are. Each change is kept on the phone (as the
+ * place's id), and each day's time out fills in the Social stat. Android only gives the Wi-Fi's name
+ * with location access ("all the time", to read it in the background); without it nothing is counted.
+ * Dropping off Wi-Fi for under [BLIP_MS] doesn't count as going out.
  */
 object Social {
 
     const val OUT = -1
     const val UNKNOWN = -2
 
-    /** Work's place, after the homes' slots */
-    const val WORK = 2
+    /** Work's id from before places were one list, the default work in [Day] */
+    const val WORK = PlaceMath.WORK_ID
 
-    class Home(val ssid: String, val name: String)
+    /** Whether [place] is one of [Places] rather than out or unknown */
+    fun isPlace(place: Int) = place >= 0
 
-    /** Whether [place] is one named in [Places] */
-    fun isNamed(place: Int) = place >= Places.FIRST_ID
-
-    /** Out of the house: anywhere but a home or unknown */
-    fun isOut(place: Int) = place == OUT || place == WORK || isNamed(place)
-
-    /** A stretch of a day in one place: [OUT], [UNKNOWN], a home's slot, [WORK] or a named place */
+    /** A stretch of a day in one place: [OUT], [UNKNOWN] or a place's id */
     class Stretch(val start: Long, val end: Long, val place: Int) {
         val ms get() = end - start
         val startTime: LocalDateTime get() = LocalDateTime.ofInstant(Instant.ofEpochMilli(start), ZoneId.systemDefault())
         val endTime: LocalDateTime get() = LocalDateTime.ofInstant(Instant.ofEpochMilli(end), ZoneId.systemDefault())
     }
 
-    class Day(val stretches: List<Stretch>) {
-        /** Out of the house: anywhere but a home, work and named places included */
+    /** A day's [stretches], with which places are [homes] and which [works] */
+    class Day(val stretches: List<Stretch>, val homes: Set<Int> = setOf(0, 1), val works: Set<Int> = setOf(WORK)) {
+        /** Out of the house: anywhere but a home or unknown, work and other places included */
+        fun isOut(place: Int) = place == OUT || (place >= 0 && place !in homes)
+
         val outMs = stretches.filter { isOut(it.place) }.sumOf { it.ms }
-        val workMs get() = homeMs(WORK)
+        val workMs get() = stretches.filter { it.place in works }.sumOf { it.ms }
         val trackedMs = stretches.filter { it.place != UNKNOWN }.sumOf { it.ms }
         fun homeMs(slot: Int) = stretches.filter { it.place == slot }.sumOf { it.ms }
 
         /** The home most of the day was spent at, if any */
-        val mainHome: Int? get() = (0 until HOMES).filter { homeMs(it) > 0 }.maxByOrNull { homeMs(it) }
+        val mainHome: Int? get() = homes.filter { homeMs(it) > 0 }.maxByOrNull { homeMs(it) }
 
-        /** Each time out of [LEAVE_MS] or more, named places along the way included */
+        /** Each time out of [LEAVE_MS] or more, places along the way (but work) included */
         val outings: List<Stretch> get() {
             val runs = mutableListOf<Stretch>()
-            stretches.filter { it.place == OUT || isNamed(it.place) }.forEach { s ->
+            stretches.filter { isOut(it.place) && it.place !in works }.forEach { s ->
                 val last = runs.lastOrNull()
                 if (last != null && last.end == s.start) runs[runs.lastIndex] = Stretch(last.start, s.end, OUT) else runs += Stretch(s.start, s.end, OUT)
             }
@@ -73,48 +72,17 @@ object Social {
         val stayedIn get() = outMs < STAYED_IN_MS
     }
 
-    // --- Homes ---
+    // --- Places ---
 
-    fun homes(context: Context): List<Home?> = (0 until HOMES).map { slot ->
-        val prefs = prefs(context)
-        prefs.getString("home${slot}Ssid", null)?.let { Home(it, prefs.getString("home${slot}Name", null) ?: it) }
-    }
-
-    fun setHome(context: Context, slot: Int, home: Home?) {
-        prefs(context).edit().apply {
-            if (home == null) {
-                remove("home${slot}Ssid")
-                remove("home${slot}Name")
-            } else {
-                putString("home${slot}Ssid", home.ssid)
-                putString("home${slot}Name", home.name)
-            }
-        }.apply()
-        check(context)
-    }
-
-    /** Work's Wi-Fi, set like a home's */
-    fun work(context: Context): Home? = prefs(context).getString("workSsid", null)?.let { Home(it, prefs(context).getString("workName", null) ?: it) }
-
-    fun setWork(context: Context, home: Home?) {
-        prefs(context).edit().apply {
-            if (home == null) {
-                remove("workSsid")
-                remove("workName")
-            } else {
-                putString("workSsid", home.ssid)
-                putString("workName", home.name)
-                // Days before it was set aren't counted as off
-                if (!prefs(context).contains(WORK_SINCE)) putString(WORK_SINCE, LocalDate.now().toString())
-            }
-        }.apply()
-        check(context)
+    /** A place was made work: days before the first one aren't counted as off */
+    fun workSet(context: Context) {
+        if (!prefs(context).contains(WORK_SINCE)) prefs(context).edit().putString(WORK_SINCE, LocalDate.now().toString()).apply()
     }
 
     /** Whether anywhere is set, so there's something to track */
-    private fun anyPlace(context: Context) = homes(context).any { it != null } || work(context) != null
+    private fun anyPlace(context: Context) = Places.all(context).isNotEmpty()
 
-    /** Whether a home or work is set, so places are being tracked */
+    /** Whether any place is set, so places are being tracked */
     fun hasPlaces(context: Context) = anyPlace(context)
 
     /** When tracking began: the first change kept */
@@ -141,16 +109,17 @@ object Social {
 
     /** Where the phone is now, from its Wi-Fi: [ssid] if known, or whether it's on Wi-Fi at all. */
     fun record(context: Context, onWifi: Boolean, ssid: String?) {
-        val homes = homes(context)
-        if (!anyPlace(context) || !hasLocation(context)) return
+        val places = Places.all(context)
+        if (places.isEmpty() || !hasLocation(context)) return
+        val last = lastPlace(context)
         val place = when {
             !onWifi -> OUT
-            ssid == null -> lastPlace(context).takeIf { it >= 0 } ?: UNKNOWN
-            ssid == work(context)?.ssid -> WORK
-            else -> homes.indexOfFirst { it?.ssid == ssid }.takeIf { it >= 0 } ?: OUT
+            ssid == null -> last.takeIf { it >= 0 } ?: UNKNOWN
+            else -> PlaceMath.placeOnWifi(places, ssid)?.id ?: OUT
         }
-        // Off Wi-Fi at a named place is still there; Places says when you leave
-        if (!(place == OUT && isNamed(lastPlace(context)))) add(context, place)
+        // Off Wi-Fi at a place found by where it is (not by Wi-Fi) is still there; Places says when you leave
+        val lastPlace = places.firstOrNull { it.id == last }
+        if (!(place == OUT && lastPlace != null && lastPlace.ssids.isEmpty())) add(context, place)
         markAlive(context)
     }
 
@@ -266,7 +235,7 @@ object Social {
 
     private var parsedJson: String? = null
     private var parsedChanges: List<Pair<Long, Int>> = emptyList()
-    private var daysKey: Pair<List<Pair<Long, Int>>, Long>? = null
+    private var daysKey: Triple<List<Pair<Long, Int>>, Long, List<PlaceMath.Place>>? = null
     private var daysCache: Map<LocalDate, Day> = emptyMap()
 
     private fun save(context: Context, changes: List<Pair<Long, Int>>) {
@@ -281,10 +250,13 @@ object Social {
     fun days(context: Context): Map<LocalDate, Day> {
         val changes = changes(context)
         if (changes.isEmpty()) return emptyMap()
-        // Worked out again when the changes do, or a minute on (today grows as it goes)
-        val key = changes to System.currentTimeMillis() / 60_000
-        synchronized(LOCK) { if (daysKey?.let { it.first === key.first && it.second == key.second } == true) return daysCache }
-        return computeDays(changes, zones(context)).also {
+        // Worked out again when the changes or places do, or a minute on (today grows as it goes)
+        val places = Places.all(context)
+        val key = Triple(changes, System.currentTimeMillis() / 60_000, places)
+        synchronized(LOCK) { if (daysKey?.let { it.first === key.first && it.second == key.second && it.third === key.third } == true) return daysCache }
+        val homes = places.filter { it.isHome }.map { it.id }.toSet()
+        val works = places.filter { it.isWork }.map { it.id }.toSet()
+        return computeDays(changes, zones(context), homes, works).also {
             synchronized(LOCK) {
                 daysKey = key
                 daysCache = it
@@ -292,7 +264,7 @@ object Social {
         }
     }
 
-    private fun computeDays(changes: List<Pair<Long, Int>>, zones: List<Pair<Long, ZoneId>>): Map<LocalDate, Day> {
+    private fun computeDays(changes: List<Pair<Long, Int>>, zones: List<Pair<Long, ZoneId>>, homes: Set<Int>, works: Set<Int>): Map<LocalDate, Day> {
         val now = System.currentTimeMillis()
         val firstZone = zones.firstOrNull()?.second ?: ZoneId.systemDefault()
         val first = Instant.ofEpochMilli(changes.first().first).atZone(firstZone).toLocalDate()
@@ -316,7 +288,7 @@ object Social {
                 if (stretchTo > stretchFrom) stretches += Stretch(stretchFrom, stretchTo, place)
                 i++
             }
-            val day = Day(merge(stretches))
+            val day = Day(merge(stretches), homes, works)
             if (day.trackedMs > 0) days[date] = day
             date = date.plusDays(1)
         }
@@ -360,11 +332,11 @@ object Social {
     }
 
     /**
-     * Once work's Wi-Fi is set: adds the Work stat, and marks the last [WORK_DAYS_BACK] days worked (an hour
+     * Once a place is work: adds the Work stat, and marks the last [WORK_DAYS_BACK] days worked (an hour
      * or more there) or off (a day gone by, mostly tracked, without). Days before work was set are left.
      */
     private fun refreshWork(context: Context) {
-        work(context) ?: return
+        if (Places.works(context).isEmpty()) return
         val id = AutoStats.ensure(context, AutoStats.WORK, WORK_NAME) { store ->
             store.addStat(WORK_NAME, WORK_COLOR, daily = false, scale = 2, question = "", labels = WORK_LABELS, inverted = false,
                 phrases = emptyList(), medicine = true, nextDay = false)
@@ -417,12 +389,11 @@ object Social {
     private const val WORK_SINCE = "workSince"
     private const val MIN_WORK_MS = 60 * 60 * 1000L
     private const val WORK_DAYS_BACK = 60L
-    const val HOMES = 2
     private val COLOR = Style.Palette.SKY
     private val LABELS = listOf("Under 1h", "1–2h", "2–4h", "4–6h", "6h+")
 
     private val LOCK = Any()
-    private const val PREFS = "social"
+    internal const val PREFS = "social"
     private const val KEY = "changes"
     private const val HOUR_MS = 60 * 60 * 1000L
     private const val DAY_MS = 24 * HOUR_MS
