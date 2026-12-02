@@ -82,8 +82,11 @@ object BackupManager {
      * left alone), and mood data is merged. Accepts older mood-only exports too.
      * Returns the number of mood days in the backup.
      */
-    fun restore(context: Context, backup: JSONObject): Int {
-        backup.optJSONObject("settings")?.let { restoreSettings(prefs(context), it) }
+    fun restore(context: Context, backup: JSONObject, keepSettings: Boolean = false): Int {
+        backup.optJSONObject("settings")?.let { settings ->
+            // During lockdown, settings the phone already has stay as they are, so a restore can't loosen it
+            restoreSettings(prefs(context), if (keepSettings) onlyMissing(prefs(context), settings) else settings)
+        }
         val mood = backup.optJSONObject("mood") ?: backup.takeIf { it.has("days") }
         val days = mood?.let { MoodStore(context).restoreFrom(it) } ?: 0
         // Histories fill in what the phone hasn't got, so restoring an older backup never loses newer data
@@ -108,9 +111,7 @@ object BackupManager {
             extras.keys().forEach { name ->
                 if (name !in EXTRA_PREFS) return@forEach
                 val prefs = context.getSharedPreferences(name, 0)
-                val missing = extras.optJSONObject(name)?.let { entries ->
-                    JSONObject().apply { entries.keys().forEach { key -> if (!prefs.contains(key)) put(key, entries.get(key)) } }
-                } ?: return@forEach
+                val missing = extras.optJSONObject(name)?.let { onlyMissing(prefs, it) } ?: return@forEach
                 restoreSettings(prefs, missing)
             }
             redoMigrations(context, extras)
@@ -132,6 +133,10 @@ object BackupManager {
         val spending = extras.optJSONObject("spending")
         if (spending != null && !spending.has(app.olauncher.helper.Spending.NAMES_FIXED)) app.olauncher.helper.Spending.redoNameMigration(context)
     }
+
+    /** The entries the phone doesn't have yet */
+    internal fun onlyMissing(prefs: SharedPreferences, entries: JSONObject) =
+        JSONObject().apply { entries.keys().forEach { key -> if (!prefs.contains(key)) put(key, entries.get(key)) } }
 
     /** When the backup was written, if it records it (older backups don't). */
     fun savedAt(backup: JSONObject): Long? = backup.optLong("savedAt").takeIf { it > 0 }

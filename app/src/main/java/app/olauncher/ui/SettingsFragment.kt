@@ -1079,20 +1079,19 @@ class SettingsFragment : LockdownBaseFragment() {
     }
 
     /**
-     * Replaces everything with a backup. Loosens lockdown, since it could undo it. The app starts again
-     * after, as every setting and list it holds has changed underneath it.
+     * Replaces everything with a backup. The app starts again after, as every setting and list it holds
+     * has changed underneath it. During lockdown it still restores, without the unlock, but keeps every
+     * setting the phone already has (lockdown, limits, blocks), so only stats, notes and histories come back.
      */
     private fun restoreBackup(backup: JSONObject, afterRestore: () -> Unit = {}) {
-        loosenThen {
-            BackupManager.restore(requireContext(), backup)
+        val restore = { keepSettings: Boolean ->
+            BackupManager.restore(requireContext(), backup, keepSettings)
             afterRestore()
             requireContext().showToast(getString(R.string.backup_restored))
             requireActivity().recreate()
         }
+        if (Lockdown.isOpen(requireContext(), Prefs(requireContext()))) restore(false) else restore(true)
     }
-
-    /** Anything that weakens a limit needs lockdown's unlock while lockdown is on */
-    private fun loosenThen(action: () -> Unit) = gate.loosen(action)
 
     private fun showRestoreSummary() {
         val summary = BackupManager.takeRestoreSummary(requireContext()) ?: return
