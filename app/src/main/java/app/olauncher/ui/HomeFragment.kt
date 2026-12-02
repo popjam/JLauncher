@@ -414,6 +414,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     /** The row under the one beside the clock (above it when the clock is at the bottom) */
     private lateinit var underRow: LinearLayout
 
+    /** Where the under row was when a widget drag started, kept until it ends */
+    private var heldUnderTop: Int? = null
+
     /** The apps' padding at the top and bottom, and the clock's margin, as laid out with the clock at the top */
     private var appsPadding = 0 to 0
     private var clockMarginTop = 0
@@ -852,6 +855,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         // Both rows keep their height while it's carried, so a row it leaves empty doesn't close up under the finger
         val heldHeights = rows.map { it.minimumHeight }
         rows.forEach { it.minimumHeight = it.height }
+        heldUnderTop = (underRow.layoutParams as FrameLayout.LayoutParams).topMargin
 
         // The piece itself stays in its row, out of sight, so its touches keep coming
         widgetReflow?.end()
@@ -866,6 +870,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             detach(gap)
             gapAt = null
             rows.forEachIndexed { i, row -> row.minimumHeight = heldHeights[i] }
+            heldUnderTop = null
             piece.isVisible = true
             reflow.stop()
         }
@@ -1053,10 +1058,12 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
         if (above != null) centreUnder(row, layout, endSide)
         val params = row.layoutParams as FrameLayout.LayoutParams
+        // While a widget is carried the row stays at its height, even with the row above emptied
+        val rowTop = heldUnderTop ?: top
         val left = (centre - mine.left - mine.width / 2).coerceIn(0, maxOf(0, binding.mainLayout.width - row.width))
         // The left margin would otherwise shrink the width the row is measured in, squeezing its texts onto several lines
-        if (params.topMargin != top.coerceAtLeast(0) || params.leftMargin != left || params.rightMargin != -left) {
-            params.topMargin = top.coerceAtLeast(0)
+        if (params.topMargin != rowTop.coerceAtLeast(0) || params.leftMargin != left || params.rightMargin != -left) {
+            params.topMargin = rowTop.coerceAtLeast(0)
             params.leftMargin = left
             params.rightMargin = -left
             row.layoutParams = params

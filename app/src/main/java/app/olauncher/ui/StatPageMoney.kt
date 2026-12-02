@@ -374,28 +374,29 @@ internal fun StatPageFragment.moneyCalendarCard() {
                     val neckLeft = x0 + jarW * 0.16f
                     val neckRight = x1 - jarW * 0.16f
                     val inset = s.dp(2.5f)
-                    // Full to the top: gold in the neck too, brimming over its rim
-                    s.rect(neckLeft + inset, top + inset, neckRight - inset, bodyTop + inset + s.dp(1f), gold)
+                    // Full to the top and brimming over: the neck gold, a dome over its rim
+                    s.rect(neckLeft - s.dp(1.5f), top + s.dp(1f), neckRight + s.dp(1.5f), bodyTop + inset, gold, s.dp(2f))
                     s.path(Path().apply {
                         moveTo(neckLeft - s.dp(1.5f), top + s.dp(3f))
                         cubicTo(neckLeft - s.dp(1f), top - s.dp(4f), neckRight + s.dp(1f), top - s.dp(4f), neckRight + s.dp(1.5f), top + s.dp(3f))
                         close()
                     }, gold)
-                    // Running over the shoulders and down the outside, in drips that end in drops
+                    // Spilt over the shoulders, running down the outside in drips that end in drops
+                    val over1 = s.dp(1.5f)
+                    val glaze = bodyTop + corner * 0.9f
+                    s.path(Path().apply {
+                        addRoundRect(RectF(x0 - over1, bodyTop - s.dp(0.5f), x1 + over1, glaze),
+                            floatArrayOf(corner + over1, corner + over1, corner + over1, corner + over1, 0f, 0f, 0f, 0f), Path.Direction.CW)
+                    }, gold)
                     val drip = s.dp(2.6f)
-                    fun spill(neckX: Float, sideX: Float, out: Float, length: Float) {
+                    fun drip(x: Float, length: Float) {
                         val endY = bodyTop + (bottom - bodyTop) * length
-                        s.path(Path().apply {
-                            moveTo(neckX, top + s.dp(1.5f))
-                            lineTo(neckX, bodyTop - s.dp(0.5f))
-                            quadTo(sideX + out * s.dp(0.5f), bodyTop - s.dp(0.5f), sideX + out * s.dp(0.5f), bodyTop + corner * 0.7f)
-                            lineTo(sideX + out * s.dp(0.5f), endY)
-                        }, gold, drip)
-                        s.circle(sideX + out * s.dp(0.5f), endY + s.dp(1.2f), s.dp(2.2f), gold)
+                        s.line(x, glaze - s.dp(1f), x, endY, gold, drip)
+                        s.circle(x, endY + s.dp(1.2f), s.dp(2.2f), gold)
                     }
-                    spill(neckLeft - s.dp(0.5f), x0, -1f, 0.34f)
-                    spill(neckRight + s.dp(0.5f), x1, 1f, 0.62f)
-                    s.circle(x1 + s.dp(0.5f), bodyTop + (bottom - bodyTop) * 0.86f, s.dp(1.6f), gold)
+                    drip(x0 + line / 2, 0.4f)
+                    drip(x1 - line / 2, 0.68f)
+                    s.circle(x1 - line / 2, bodyTop + (bottom - bodyTop) * 0.9f, s.dp(1.5f), gold)
                 }
                 val text = when {
                     amount != null -> squareMoney(amount)

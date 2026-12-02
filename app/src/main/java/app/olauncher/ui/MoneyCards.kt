@@ -316,9 +316,12 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
         .setNeutralButton(R.string.money_add_another, null)
         .setNegativeButton(R.string.cancel, null)
         .show()
-    // The page shrinks above the keyboard, so Add another and Save stay in reach
-    dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
-        android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    dialog.window?.apply {
+        setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        // Near the top, as the keyboard is always up: centred, the text keyboard covered Add another and Save
+        setGravity(Gravity.TOP)
+        attributes = attributes.apply { y = 40.dpToPx() }
+    }
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (save()) dialog.dismiss() }
     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
         if (save()) {

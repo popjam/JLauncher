@@ -57,6 +57,7 @@
     </plurals>
     <string name="supplements_delete_n_detail">All their days go</string>
     <string name="places_delete_detail">Its time counts as out again, and it won’t be suggested again</string>
+    <string name="places_delete_home_detail">Its time so far stays time at home, and it won’t be suggested again</string>
     <plurals name="places_delete_n">
         <item quantity="one">Delete %1$d place?</item>
         <item quantity="other">Delete %1$d places?</item>

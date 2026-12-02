@@ -123,7 +123,7 @@ internal fun Fragment.placeChange(id: Int, change: () -> Unit) {
 /** Removes [place] after asking; its time counts as out again */
 internal fun Fragment.removePlace(place: PlaceMath.Place, onRemoved: () -> Unit) {
     val context = requireContext()
-    AppDialog.confirmDelete(context, getString(R.string.delete_what, place.name), getString(R.string.places_delete_detail)) {
+    AppDialog.confirmDelete(context, getString(R.string.delete_what, place.name), getString(if (place.isHome) R.string.places_delete_home_detail else R.string.places_delete_detail)) {
         placeChange(place.id) {
             Places.remove(context, place.id)
             onRemoved()
