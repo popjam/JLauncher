@@ -237,8 +237,10 @@ private fun StatPageFragment.lockdownLongestCard(days: Map<LocalDate, LockdownLo
         val shown = periodNav(card, listOf(PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL), days.keys.minOrNull(), default = PeriodMode.ALL, redraw = ::draw)
         val list = LockdownStats.longest(days, shown.start, shown.end)
         if (list.isEmpty()) return card.showNote(getString(R.string.no_data))
+        // The end's day too when it isn't the next morning
         fun whenText(it: LockdownStats.Stretch) = getString(R.string.lockdown_longest_row, dateText(it.start.toLocalDate()),
-            Formats.time(it.start.toLocalTime(), is24), Formats.time(it.end.toLocalTime(), is24))
+            Formats.time(it.start.toLocalTime(), is24),
+            (if (it.end.toLocalDate() > it.start.toLocalDate().plusDays(1)) shortDate(it.end.toLocalDate()) + " " else "") + Formats.time(it.end.toLocalTime(), is24))
         card.describe = { key -> list[key as Int].let { Formats.duration(it.minutes * 60_000L) + "\n" + whenText(it) } }
         val most = list.first().minutes.coerceAtLeast(1)
         card.draw { s ->
