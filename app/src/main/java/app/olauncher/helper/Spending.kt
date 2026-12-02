@@ -29,8 +29,10 @@ object Spending {
     const val WALLET = "com.google.android.apps.walletnfcrel"
 
     /**
-     * A purchase. [mark] is it set by hand as essential or not, and [groupRule] the same for everything in
-     * its [group]; without either, it's essential when its category or shop reads like a need.
+     * A purchase, or one added by hand ([manual]; a refund has negative [cents]). [mark] is it set by hand
+     * as essential or not, and [groupRule] the same for everything in its [group]; without either, it's
+     * essential when its category or shop reads like a need. [brandName] is the shop it counts as once
+     * names that start the same, and ones merged by hand, are put together ([ShopGroups]).
      */
     class Purchase(
         val time: Long,
@@ -40,22 +42,27 @@ object Spending {
         val key: String,
         val mark: Boolean? = null,
         val groupRule: Boolean? = null,
+        /** A manual entry's category, if it was given one */
+        val manualCategory: String? = null,
+        val brandName: String? = null,
     ) {
         val date: LocalDate get() = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate()
 
-        /** Where it was spent: "Google Australia · Entertainment" from CommBank's "$0.29 spent at Google Australia on Entertainment." */
-        val shop: String get() {
-            SPENT_AT.find(text)?.let { match ->
-                return listOf(match.groupValues[1], match.groupValues[2]).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
-            }
-            return text.split(" · ").filterNot { it.equals("CommBank", ignoreCase = true) }.joinToString(" · ").ifEmpty { text }
+        /** Added by hand rather than read from a notification */
+        val manual: Boolean get() = source == MANUAL
+
+        private val parsed: Pair<String, String?> by lazy {
+            if (manual) text to manualCategory?.takeIf { it.isNotBlank() } else parseShop(text)
         }
 
-        /** The shop alone: "Google Australia" */
-        val merchant: String get() = SPENT_AT.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() } ?: shop
+        /** The shop as the notification names it: "Google Australia" */
+        val merchant: String get() = parsed.first
 
         /** CommBank's category for it, like "Entertainment", if it gave one */
-        val category: String? get() = SPENT_AT.find(text)?.groupValues?.get(2)?.trim()?.takeIf { it.isNotEmpty() }
+        val category: String? get() = parsed.second
+
+        /** The shop it counts as: [merchant], or the group it's in */
+        val brand: String get() = brandName ?: merchant
 
         /** What a set of rules goes by: its category, or the shop when there isn't one */
         val group: String get() = category ?: merchant
@@ -68,6 +75,67 @@ object Spending {
 
         /** Spent on needs, so left out of Money spent's total: as marked, else as its group is, else by its words */
         val essential: Boolean get() = mark ?: groupRule ?: usuallyEssential
+
+        /** The same purchase as [other] (each is kept by its notification's key and time) */
+        fun same(other: Purchase) = key == other.key && time == other.time
+
+        internal fun copy(mark: Boolean? = this.mark, groupRule: Boolean? = this.groupRule, brandName: String? = this.brandName) =
+            Purchase(time, cents, source, text, key, mark, groupRule, manualCategory, brandName)
+    }
+
+    /**
+     * The shop and category in a notification's text. CommBank's "$12.45 spent at eBay on Shopping. So far
+     * this month you've spent…" is "eBay" and "Shopping" (only the sentence it's in; its last " on " starts
+     * the category); Google Wallet's "Milkrun Bella Vista · $12.34" is "Milkrun Bella Vista".
+     */
+    internal fun parseShop(text: String): Pair<String, String?> {
+        SPENT_AT.find(text)?.let { at ->
+            val rest = sentence(text.substring(at.range.last + 1))
+            val on = rest.lastIndexOf(" on ", ignoreCase = true)
+            val shop = (if (on > 0) rest.substring(0, on) else rest).trim()
+            val category = if (on > 0) rest.substring(on + 4).trim().takeIf { it.isNotEmpty() } else null
+            if (shop.isNotEmpty()) return shop to category
+        }
+        // Google Wallet: the shop is the title, the amount (and card) the text
+        val parts = text.split(" · ").map { it.trim() }.filter { it.isNotEmpty() && it.lowercase() !in APP_NAMES }
+        parts.firstOrNull { !AMOUNT.containsMatchIn(it) }?.let { return sentence(it) to null }
+        parts.firstNotNullOfOrNull { AT_SHOP.find(it) }?.let { match -> sentence(match.groupValues[1]).takeIf { it.isNotEmpty() }?.let { return it to null } }
+        return (parts.firstOrNull() ?: text).trim() to null
+    }
+
+    /** [text] up to the end of its first sentence, without the full stop */
+    private fun sentence(text: String): String {
+        val end = SENTENCE_END.find(text)?.range?.first ?: text.length
+        return text.substring(0, end).trim().trimEnd('.').trim()
+    }
+
+    /**
+     * What the old reading of [texts] called their groups and shops that the fixed one calls something
+     * else ("Shopping. So far this month…" is now "Shopping"), old to new, so rules and subscription marks
+     * saved under the old names can move: (groups, shops).
+     */
+    internal fun renames(texts: Collection<String>): Pair<Map<String, String>, Map<String, String>> {
+        val groups = mutableMapOf<String, String>()
+        val shops = mutableMapOf<String, String>()
+        texts.distinct().forEach { text ->
+            val match = OLD_SPENT_AT.find(text)
+            val oldShop = match?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: text.split(" · ").filterNot { it.equals("CommBank", ignoreCase = true) }.joinToString(" · ").ifEmpty { text }
+            val oldCategory = match?.groupValues?.get(2)?.trim()?.takeIf { it.isNotEmpty() }
+            val (shop, category) = parseShop(text)
+            if (oldShop != shop) shops[oldShop] = shop
+            val oldGroup = oldCategory ?: oldShop
+            val group = category ?: shop
+            if (oldGroup != group) groups[oldGroup] = group
+        }
+        return groups to shops
+    }
+
+    /** [map]'s keys renamed by [renames], keeping one already under its new name */
+    internal fun <V> renamed(map: Map<String, V>, renames: Map<String, String>): Map<String, V> {
+        val result = map.filterKeys { it !in renames }.toMutableMap()
+        map.filterKeys { it in renames }.forEach { (old, value) -> result.putIfAbsent(renames.getValue(old), value) }
+        return result
     }
 
     fun moneyStat(data: MoodStore.Data): MoodStore.Stat? =
@@ -83,25 +151,169 @@ object Spending {
 
     /** Newest first, from the last [KEEP_DAYS] days. */
     fun purchases(context: Context): List<Purchase> = synchronized(LOCK) {
-        val json = prefs(context).getString(KEY, null) ?: return emptyList()
-        val rulesJson = prefs(context).getString(GROUP_RULES, null)
+        migrateNames(context)
+        val prefs = prefs(context)
+        val json = prefs.getString(KEY, null) ?: return emptyList()
+        val rulesJson = prefs.getString(GROUP_RULES, null)
+        val mergesJson = prefs.getString(MERGES, null)
+        val apartJson = prefs.getString(APART, null)
         // Read once for each time they're saved: the same strings come back until they change
-        if (json === parsedJson && rulesJson === parsedRules) return parsedPurchases
+        if (json === parsedJson && rulesJson === parsedRules && mergesJson === parsedMerges && apartJson === parsedApart) return parsedPurchases
         val array = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
         val rules = groupRules(rulesJson)
-        parsedPurchases = List(array.length()) { array.getJSONObject(it) }.map {
+        val read = List(array.length()) { array.getJSONObject(it) }.map {
             val base = Purchase(it.getLong("time"), it.getLong("cents"), it.getString("source"), it.optString("text"), it.optString("key"),
-                if (it.has("essential")) it.getBoolean("essential") else null)
-            Purchase(base.time, base.cents, base.source, base.text, base.key, base.mark, rules[base.group])
-        }.sortedByDescending { it.time }
+                if (it.has("essential")) it.getBoolean("essential") else null, null, it.optString("category").takeIf { c -> c.isNotEmpty() })
+            base.copy(groupRule = rules[base.group])
+        }
+        val brands = ShopGroups.resolve(read.map { it.merchant }, merges(mergesJson), apart(apartJson))
+        parsedPurchases = read.map { it.copy(brandName = brands[it.merchant]) }.sortedByDescending { it.time }
         parsedJson = json
         parsedRules = rulesJson
+        parsedMerges = mergesJson
+        parsedApart = apartJson
         return parsedPurchases
     }
 
     private var parsedJson: String? = null
     private var parsedRules: String? = null
+    private var parsedMerges: String? = null
+    private var parsedApart: String? = null
     private var parsedPurchases: List<Purchase> = emptyList()
+
+    private var namesMigrated = false
+
+    /**
+     * Once: moves essential rules and subscription marks saved under the names the old reading leaked
+     * ("Shopping. So far this month…") to the fixed names.
+     */
+    private fun migrateNames(context: Context) {
+        if (namesMigrated) return
+        namesMigrated = true
+        val prefs = prefs(context)
+        if (prefs.getBoolean(NAMES_FIXED, false)) return
+        val array = prefs.getString(KEY, null)?.let { runCatching { JSONArray(it) }.getOrNull() }
+        val texts = array?.let { a -> List(a.length()) { a.getJSONObject(it) }.filter { it.optString("source") != MANUAL }.map { it.optString("text") } }.orEmpty()
+        val (groups, shops) = renames(texts)
+        val edit = prefs.edit().putBoolean(NAMES_FIXED, true)
+        if (groups.isNotEmpty()) {
+            val rules = groupRules(prefs.getString(GROUP_RULES, null))
+            edit.putString(GROUP_RULES, JSONObject(renamed(rules, groups) as Map<*, *>).toString())
+        }
+        if (shops.isNotEmpty()) {
+            prefs.getString(Subscriptions.MARKS, null)?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { marks ->
+                val map = marks.keys().asSequence().associateWith { marks.get(it) }
+                edit.putString(Subscriptions.MARKS, JSONObject(renamed(map, shops) as Map<*, *>).toString())
+            }
+            prefs.getString(Subscriptions.DISMISSED, null)?.let { runCatching { JSONArray(it) }.getOrNull() }?.let { a ->
+                val dismissed = List(a.length()) { a.getString(it) }.map { shops[it] ?: it }.distinct()
+                edit.putString(Subscriptions.DISMISSED, JSONArray(dismissed).toString())
+            }
+        }
+        edit.commit()
+    }
+
+    // --- Shops: names put together by hand, and kept apart ---
+
+    private fun merges(json: String?): Map<String, String> {
+        val o = json?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return emptyMap()
+        return o.keys().asSequence().associateWith { o.getString(it) }
+    }
+
+    private fun apart(json: String?): Set<String> {
+        val a = json?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return emptySet()
+        return List(a.length()) { a.getString(it) }.toSet()
+    }
+
+    /** The shop names that count as [brand] */
+    fun names(context: Context, brand: String): List<String> =
+        purchases(context).filter { it.brand == brand }.map { it.merchant }.distinct().sorted()
+
+    /** [names] count as the shop [into] is in from now on, under its name */
+    fun mergeShops(context: Context, into: String, names: Collection<String>) {
+        synchronized(LOCK) {
+            val prefs = prefs(context)
+            val merges = merges(prefs.getString(MERGES, null)).toMutableMap()
+            // What was merged into one of them goes along
+            val moving = names.toSet()
+            merges.keys.filter { merges[it] in moving }.forEach { merges[it] = into }
+            moving.filter { it != into }.forEach { merges[it] = into }
+            prefs.edit().putString(MERGES, JSONObject(merges as Map<*, *>).toString())
+                .putString(APART, JSONArray(apart(prefs.getString(APART, null)) - moving).toString()).commit()
+        }
+        app.olauncher.data.BackupManager.requestSync(context)
+    }
+
+    /** Each of [names] counts as a shop of its own again: not merged, nor grouped by how it starts */
+    fun splitShops(context: Context, names: Collection<String>) {
+        synchronized(LOCK) {
+            val prefs = prefs(context)
+            val set = names.toSet()
+            val merges = merges(prefs.getString(MERGES, null)).filter { (name, into) -> name !in set && into !in set }
+            prefs.edit().putString(MERGES, JSONObject(merges as Map<*, *>).toString())
+                .putString(APART, JSONArray(apart(prefs.getString(APART, null)) + set).toString()).commit()
+        }
+        app.olauncher.data.BackupManager.requestSync(context)
+    }
+
+    // --- Deleting, and adding by hand ---
+
+    /** A deleted purchase, kept so the notification showing it again doesn't bring it back */
+    private class Deleted(val key: String, val time: Long, val cents: Long)
+
+    private fun deleted(context: Context): List<Deleted> {
+        val a = prefs(context).getString(DELETED, null)?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return emptyList()
+        return List(a.length()) { a.getJSONObject(it) }.map { Deleted(it.optString("key"), it.getLong("time"), it.getLong("cents")) }
+    }
+
+    private fun saveDeleted(context: Context, list: List<Deleted>) {
+        val cutoff = System.currentTimeMillis() - KEEP_DAYS * DAY_MS
+        val array = JSONArray()
+        list.filter { it.time >= cutoff }.forEach { array.put(JSONObject().put("key", it.key).put("time", it.time).put("cents", it.cents)) }
+        prefs(context).edit().putString(DELETED, array.toString()).commit()
+    }
+
+    /** Whether a notification for [cents] (kept as [key], at [time], from [source]) is one deleted before */
+    internal fun wasDeleted(deleted: List<Triple<String, Long, Long>>, key: String, time: Long, cents: Long): Boolean =
+        deleted.any { (k, t, c) -> c == cents && (k == key || abs(t - time) < SAME_PURCHASE_MS) }
+
+    /** Takes [purchase] out of every total; [restore] puts it back */
+    fun delete(context: Context, purchase: Purchase) {
+        synchronized(LOCK) {
+            save(context, purchases(context).filterNot { it.same(purchase) })
+            if (!purchase.manual) saveDeleted(context, deleted(context) + Deleted(purchase.key, purchase.time, purchase.cents))
+        }
+        apply(context, purchase.date, evenIfNone = true)
+        app.olauncher.data.BackupManager.requestSync(context)
+    }
+
+    /** Puts a [delete]d purchase back */
+    fun restore(context: Context, purchase: Purchase) {
+        synchronized(LOCK) {
+            val all = purchases(context)
+            if (all.none { it.same(purchase) }) save(context, all + purchase)
+            saveDeleted(context, deleted(context).filterNot { it.key == purchase.key && it.time == purchase.time })
+        }
+        apply(context, purchase.date)
+        app.olauncher.data.BackupManager.requestSync(context)
+    }
+
+    /**
+     * Adds [cents] spent (or, below 0, refunded) at [time] by hand, called [title] and in [category] if
+     * given. It counts like any purchase. Returns it.
+     */
+    fun addManual(context: Context, cents: Long, title: String, category: String?, time: Long): Purchase {
+        val purchase = Purchase(time, cents, MANUAL, title.take(MAX_TEXT), "manual:" + java.util.UUID.randomUUID(), manualCategory = category?.takeIf { it.isNotBlank() })
+        synchronized(LOCK) { save(context, purchases(context) + purchase) }
+        apply(context, purchase.date)
+        app.olauncher.data.BackupManager.requestSync(context)
+        return purchase
+    }
+
+    /** Every category purchases have had, the most spent first */
+    fun categories(context: Context): List<String> =
+        purchases(context).filter { it.category != null }.groupBy { it.category!! }.entries
+            .sortedByDescending { (_, list) -> list.sumOf { it.cents } }.map { it.key }
 
     private fun groupRules(json: String?): Map<String, Boolean> {
         val rules = json?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return emptyMap()
@@ -112,7 +324,7 @@ object Spending {
     fun setEssential(context: Context, purchase: Purchase, essential: Boolean?) {
         synchronized(LOCK) {
             save(context, purchases(context).map {
-                if (it.key == purchase.key && it.time == purchase.time) Purchase(it.time, it.cents, it.source, it.text, it.key, essential, it.groupRule) else it
+                if (it.same(purchase)) it.copy(mark = essential) else it
             })
         }
         apply(context, purchase.date)
@@ -180,6 +392,8 @@ object Spending {
             // The same notification again (updated, or seen on reconnecting), or the other app's for the same purchase
             if (all.any { it.key == purchase.key && it.cents == cents }) return
             if (all.any { it.source != purchase.source && it.cents == cents && abs(it.time - purchase.time) < SAME_PURCHASE_MS }) return
+            // Deleted, and shown again (or the other app's for it)
+            if (wasDeleted(deleted(context).map { Triple(it.key, it.time, it.cents) }, purchase.key, purchase.time, cents)) return
             val cutoff = System.currentTimeMillis() - KEEP_DAYS * DAY_MS
             save(context, (all + purchase).filter { it.time >= cutoff })
             purchase.date
@@ -187,12 +401,15 @@ object Spending {
         apply(context, date)
     }
 
-    /** Sets [date]'s Money spent to the face for its total, if there's a stat for it and anything was bought. */
-    fun apply(context: Context, date: LocalDate) {
+    /**
+     * Sets [date]'s Money spent to the face for its total, if there's a stat for it and anything was bought
+     * (or, [evenIfNone], when the last one that day was just deleted).
+     */
+    fun apply(context: Context, date: LocalDate, evenIfNone: Boolean = false) {
         val store = MoodStore(context)
         val stat = moneyStat(store.load()) ?: return
         // A day with only essentials bought still counts as $0 spent
-        if (purchases(context).none { it.date == date }) return
+        if (!evenIfNone && purchases(context).none { it.date == date }) return
         store.setFace(date, stat.id, faceFor(stat, totalCents(context, date)))
     }
 
@@ -249,6 +466,7 @@ object Spending {
         purchases.forEach {
             val entry = JSONObject().put("time", it.time).put("cents", it.cents).put("source", it.source).put("text", it.text).put("key", it.key)
             it.mark?.let { mark -> entry.put("essential", mark) }
+            it.manualCategory?.let { category -> entry.put("category", category) }
             array.put(entry)
         }
         // Written straight away, so the totals worked out next read it
@@ -327,6 +545,11 @@ object Spending {
     private const val CARRY = "carry_over"
     private const val CARRY_SINCE = "carry_since"
     private const val ON_HOME = "on_home"
+    private const val MERGES = "shop_merges"
+    private const val APART = "shop_apart"
+    private const val DELETED = "deleted"
+    private const val NAMES_FIXED = "names_fixed"
+    const val MANUAL = "manual"
     private const val KEEP_DAYS = 400L
     private const val DAY_MS = 24 * 60 * 60 * 1000L
     private const val SAME_PURCHASE_MS = 15 * 60 * 1000L
@@ -335,7 +558,13 @@ object Spending {
     private val NAMES = listOf("money", "spen")
     private val ESSENTIAL = listOf("grocer", "supermarket", "health", "medical", "pharmac", "chemist", "doctor", "dental", "woolworths", "coles", "aldi", "iga")
     private val AMOUNT = Regex("""\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?""")
-    private val SPENT_AT = Regex("""spent at (.+?)(?: on (.+?))?\.?$""", RegexOption.IGNORE_CASE)
+    private val SPENT_AT = Regex("""\bspent at\s+""", RegexOption.IGNORE_CASE)
+    /** How shops were read before: it kept what followed the shop's sentence */
+    private val OLD_SPENT_AT = Regex("""spent at (.+?)(?: on (.+?))?\.?$""", RegexOption.IGNORE_CASE)
+    private val AT_SHOP = Regex("""\$\s?[\d,]+(?:\.\d{2})?\s+at\s+(.+)""", RegexOption.IGNORE_CASE)
+    /** A full stop before more words (or at the end), or the " · " between a notification's title and text */
+    private val SENTENCE_END = Regex("""\.(?=\s|$)|\s·\s|[!\n]""")
+    private val APP_NAMES = setOf("commbank", "google wallet", "wallet", "google pay")
     private val NUMBER = Regex("""\d+(?:\.\d+)?""")
     private val UP_TO = listOf("<", "under", "less", "up to")
 
