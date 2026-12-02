@@ -23,9 +23,9 @@ object PhoneApps {
     fun save(context: Context, date: LocalDate, apps: Map<String, Long>) = synchronized(LOCK) {
         val all = days(context).toMutableMap()
         all[date] = apps.entries.filter { it.value >= MIN_MS }.sortedByDescending { it.value }.take(KEEP_APPS).associate { it.key to it.value }
-        val cutoff = LocalDate.now().minusDays(KEEP_DAYS)
+        // Kept for good, for Screen time's Year and All
         val json = JSONObject()
-        all.filterKeys { it >= cutoff }.forEach { (day, map) ->
+        all.forEach { (day, map) ->
             json.put(day.toString(), JSONObject().apply { map.forEach { (app, ms) -> put(app, ms) } })
         }
         prefs(context).edit().putString(KEY, json.toString()).apply()
@@ -36,7 +36,6 @@ object PhoneApps {
     private val LOCK = Any()
     private const val PREFS = "phone_apps"
     private const val KEY = "days"
-    private const val KEEP_APPS = 20
-    private const val KEEP_DAYS = 60L
+    private const val KEEP_APPS = 40
     private const val MIN_MS = 60_000L
 }

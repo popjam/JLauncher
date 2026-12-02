@@ -622,7 +622,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         moodStore.setUsage(day, timeSpent, top?.let { label(it.key) }, top?.value)
         // Each app's time too, for Screen time's list of apps
         runCatching {
-            val named = byApp.entries.sortedByDescending { it.value }.take(25)
+            val named = byApp.entries.sortedByDescending { it.value }.take(50)
                 .groupBy({ label(it.key) }, { it.value }).mapValues { (_, times) -> times.sum() }
             app.olauncher.helper.PhoneApps.save(appContext, day, named)
         }

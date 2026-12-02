@@ -190,6 +190,7 @@ class StatPageFragment : CardPageFragment() {
             StatKind.SCREEN -> {
                 readDevicesOnce()
                 devicePieCard()
+                screenDaysCard()
                 appsCard()
                 pickupsCard(PhoneHabits.days(context))
                 if (DeviceTime.Device.values().none { DeviceTime.days(context, it).isNotEmpty() }) macSetupCard()

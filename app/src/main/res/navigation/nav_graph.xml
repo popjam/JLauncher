@@ -138,6 +138,10 @@
         android:id="@+id/placeMapFragment"
         android:name="app.olauncher.ui.PlaceMapFragment"
         android:label="PlaceMapFragment" />
+    <fragment
+        android:id="@+id/appPageFragment"
+        android:name="app.olauncher.ui.AppPageFragment"
+        android:label="AppPageFragment" />
 
     <!-- Every stat together, at the top of the stat list -->
     <fragment

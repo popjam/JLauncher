@@ -39,10 +39,12 @@ object PhoneHabits {
         prefs.edit().putLong(LAST_KEY, now).apply()
         val usageStats = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
         val today = LocalDate.now()
+        val apps = mutableMapOf<LocalDate, Map<String, AppHabits.Day>>()
         val read = (0..DAYS_BACK).mapNotNull { daysAgo ->
             val date = today.minusDays(daysAgo.toLong())
-            runCatching { readDay(context, usageStats, date, now) }.getOrNull()?.let { date to it }
+            runCatching { readDay(context, usageStats, date, now, apps) }.getOrNull()?.let { date to it }
         }
+        runCatching { AppHabits.save(context, apps) }
         synchronized(LOCK) {
             val all = days(context).toMutableMap()
             // A day read again after Android let go of its events would come back empty
@@ -52,7 +54,9 @@ object PhoneHabits {
         }
     }
 
-    private fun readDay(context: Context, usageStats: UsageStatsManager, date: LocalDate, now: Long): Day? {
+    /** Also puts each app's opens and hours that day in [apps] ([AppHabits]) */
+    private fun readDay(context: Context, usageStats: UsageStatsManager, date: LocalDate, now: Long,
+                        apps: MutableMap<LocalDate, Map<String, AppHabits.Day>>): Day? {
         val zone = ZoneId.systemDefault()
         val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
         val end = minOf(now, date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
@@ -87,6 +91,7 @@ object PhoneHabits {
             lastEnd = at
             app = null
         }
+        val appEvents = mutableListOf<AppHabits.Event>()
         val feeds = mutableMapOf<String, Boolean>()
         fun isFeed(pkg: String) = feeds.getOrPut(pkg) { isFeedApp(context, pkg) }
         while (events.hasNextEvent()) {
@@ -100,6 +105,7 @@ object PhoneHabits {
                     sawScreen = true
                 }
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    appEvents.add(AppHabits.Event(event.timeStamp, AppHabits.Kind.RESUMED, event.packageName))
                     if (event.packageName != app) {
                         close(event.timeStamp)
                         if (isFeed(event.packageName)) {
@@ -108,8 +114,12 @@ object PhoneHabits {
                         }
                     }
                 }
-                UsageEvents.Event.ACTIVITY_PAUSED -> if (event.packageName == app) close(event.timeStamp)
+                UsageEvents.Event.ACTIVITY_PAUSED -> {
+                    appEvents.add(AppHabits.Event(event.timeStamp, AppHabits.Kind.PAUSED, event.packageName))
+                    if (event.packageName == app) close(event.timeStamp)
+                }
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
+                    appEvents.add(AppHabits.Event(event.timeStamp, AppHabits.Kind.SCREEN_OFF))
                     close(event.timeStamp)
                     // On since before the day began
                     if (onSince < 0 && !sawScreen) onSince = start
@@ -121,6 +131,8 @@ object PhoneHabits {
         }
         if (!sawAny) return null
         close(end)
+        val labels = mutableMapOf<String, String>()
+        apps[date] = AppHabits.byLabel(AppHabits.fromEvents(appEvents, start, end)) { pkg -> labels.getOrPut(pkg) { label(context, pkg) } }
         if (onSince >= 0) onTimes.add(onSince - start to end - start)
         val doom = stretches.filter { it.third - it.second >= DOOM_MS }
         val doomApp = doom.groupBy { it.first }.maxByOrNull { (_, s) -> s.sumOf { it.third - it.second } }?.key?.let { label(context, it) }

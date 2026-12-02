@@ -71,11 +71,10 @@ object DeviceTime {
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return
         val read = runCatching { parse(json) }.getOrNull() ?: return
         synchronized(LOCK) {
-            // Each device keeps 60 days; older days stay as they were last read
+            // A device's file may hold only recent days; older days stay as they were last read, for good
             val all = days(context, device).toMutableMap()
             all.putAll(read)
-            val cutoff = LocalDate.now().minusDays(KEEP_DAYS)
-            save(context, device, all.filterKeys { it >= cutoff })
+            save(context, device, all)
             prefs(context).edit().putLong(device.updatedKey, json.optLong("updated")).apply()
         }
         MoodStore(context).setDeviceUsage(device.key, read.mapValues { it.value.minutes * 60_000L })
@@ -130,5 +129,4 @@ object DeviceTime {
     private const val FOLDER_KEY = "folder"
     private const val LAST_KEY = "refreshed"
     private const val REFRESH_MS = 5 * 60 * 1000L
-    private const val KEEP_DAYS = 400L
 }
