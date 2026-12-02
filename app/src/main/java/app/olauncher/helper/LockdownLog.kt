@@ -15,9 +15,14 @@ import java.time.ZoneId
  */
 object LockdownLog {
 
-    /** One day: ms in lockdown on the phone, the Mac and the TV, ms on a break, and the phone's locked minutes ([ScreenSpans]) */
-    data class Day(val phoneMs: Long = 0, val macMs: Long = 0, val breakMs: Long = 0, val spans: List<IntRange> = emptyList(), val tvMs: Long = 0) {
+    /**
+     * One day: ms in lockdown on the phone, the Mac and the TV, ms on a break, the phone's locked minutes
+     * ([ScreenSpans]), and which devices were switched on at some point that day ([Lockdown.Device] bits)
+     */
+    data class Day(val phoneMs: Long = 0, val macMs: Long = 0, val breakMs: Long = 0, val spans: List<IntRange> = emptyList(), val tvMs: Long = 0,
+                   val devices: Int = 0) {
         fun json(): JSONObject = JSONObject().put("p", phoneMs).put("m", macMs).put("b", breakMs).put("s", ScreenSpans.encode(spans)).put("t", tvMs)
+            .apply { if (devices != 0) put("v", devices) }
     }
 
     fun decode(text: String?): Map<LocalDate, Day> = runCatching {
@@ -25,14 +30,14 @@ object LockdownLog {
         o.keys().asSequence().mapNotNull { key ->
             val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
             val d = o.getJSONObject(key)
-            date to Day(d.optLong("p"), d.optLong("m"), d.optLong("b"), ScreenSpans.decode(d.optString("s")), d.optLong("t"))
+            date to Day(d.optLong("p"), d.optLong("m"), d.optLong("b"), ScreenSpans.decode(d.optString("s")), d.optLong("t"), d.optInt("v"))
         }.toMap()
     }.getOrDefault(emptyMap())
 
     fun encode(days: Map<LocalDate, Day>): String = JSONObject().apply { days.forEach { (date, day) -> put(date.toString(), day.json()) } }.toString()
 
-    /** What was on over a stretch of time */
-    data class State(val phone: Boolean, val mac: Boolean, val onBreak: Boolean, val tv: Boolean = false)
+    /** What was on over a stretch of time, and which devices were switched on ([Lockdown.Device] bits) */
+    data class State(val phone: Boolean, val mac: Boolean, val onBreak: Boolean, val tv: Boolean = false, val paired: Int = 0)
 
     /**
      * [days] with the time from [from] to [to] added to what [state] says was on, split at midnight.
@@ -57,6 +62,7 @@ object LockdownLog {
                 tvMs = day.tvMs + if (state.tv) ms else 0,
                 breakMs = day.breakMs + if (state.phone && state.onBreak) ms else 0,
                 spans = if (phoneLocked && endMinute > startMinute) join(day.spans, startMinute until endMinute) else day.spans,
+                devices = day.devices or state.paired,
             )
             start = end
         }
@@ -87,9 +93,12 @@ object LockdownLog {
         lastLook = elapsed
         val store = context.getSharedPreferences("lockdown_log", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
+        val macPaired = Lockdown.macPaired(context)
+        val tvPaired = Lockdown.tvPaired(context)
         val state = State(Lockdown.isOn(context, prefs, Lockdown.Device.PHONE),
-            Lockdown.macPaired(context) && Lockdown.isOn(context, prefs, Lockdown.Device.MAC), Lockdown.onBreak(prefs),
-            Lockdown.tvPaired(context) && Lockdown.isOn(context, prefs, Lockdown.Device.TV))
+            macPaired && Lockdown.isOn(context, prefs, Lockdown.Device.MAC), Lockdown.onBreak(prefs),
+            tvPaired && Lockdown.isOn(context, prefs, Lockdown.Device.TV),
+            (if (macPaired) Lockdown.Device.MAC.bit else 0) or (if (tvPaired) Lockdown.Device.TV.bit else 0))
         val code = (if (state.phone) 1 else 0) + (if (state.mac) 2 else 0) + (if (state.onBreak) 4 else 0) + (if (state.tv) 8 else 0)
         val lastAt = store.getLong("at", 0L)
         val lastCode = store.getInt("state", 0)
@@ -97,7 +106,7 @@ object LockdownLog {
         if (lastAt <= 0L || now <= lastAt || code == 0 && lastCode == 0) return
         // After a long gap, only what was on at both ends is counted for all of it
         val gap = now - lastAt
-        val counted = if (gap <= GAP_MS) state else State(state.phone && lastCode and 1 != 0, state.mac && lastCode and 2 != 0, state.onBreak && lastCode and 4 != 0, state.tv && lastCode and 8 != 0)
+        val counted = if (gap <= GAP_MS) state else State(state.phone && lastCode and 1 != 0, state.mac && lastCode and 2 != 0, state.onBreak && lastCode and 4 != 0, state.tv && lastCode and 8 != 0, state.paired)
         val zone = ZoneId.systemDefault()
         val days = credit(decode(prefs.lockdownLog), Lockdown.localTime(lastAt, zone), Lockdown.localTime(now, zone), counted)
         val cutoff = LocalDate.now().minusDays(400)

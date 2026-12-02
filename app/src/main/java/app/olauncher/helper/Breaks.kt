@@ -224,6 +224,9 @@ object Breaks {
         }
     }.getOrDefault(emptyList())
 
+    /** How long the phone keeps its log, for the Lockdown page; what's sent to the Mac is the last 9 days */
+    const val LOG_KEEP_MS = 400 * 24 * 60 * 60_000L
+
     /** The log without breaks older than [keepMs], and one entry per id (the latest end) */
     fun trim(log: List<Entry>, now: Long, keepMs: Long = 9 * 24 * 60 * 60_000L): List<Entry> =
         log.filter { it.start > now - keepMs }.groupBy { it.id.ifEmpty { "${it.start}:${it.device}" } }

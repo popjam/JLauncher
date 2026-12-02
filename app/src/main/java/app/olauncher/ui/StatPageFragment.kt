@@ -87,7 +87,7 @@ class StatPageFragment : CardPageFragment() {
     internal var real: Map<LocalDate, Float>? = null
     internal var unit: Measure? = null
 
-    internal enum class Measure { HOURS, DOLLARS }
+    internal enum class Measure { HOURS, DOLLARS, DEGREES }
 
     internal enum class Period { WEEKS, MONTHS, YEARS }
     internal enum class Span { MONTHS_3, YEAR, ALL }
@@ -174,7 +174,8 @@ class StatPageFragment : CardPageFragment() {
         renderHeader()
         real = realValues()
         unit = when (stat.kind) {
-            StatKind.SCREEN, StatKind.VIBECODING, StatKind.MUSIC -> Measure.HOURS
+            StatKind.SCREEN, StatKind.VIBECODING, StatKind.MUSIC, StatKind.LOCKDOWN -> Measure.HOURS
+            StatKind.WEATHER -> Measure.DEGREES.takeIf { real != null }
             StatKind.MONEY -> Measure.DOLLARS.takeIf { real != null }
             else -> null
         }
@@ -359,6 +360,9 @@ class StatPageFragment : CardPageFragment() {
                 day.totalUsageMs?.let { ms -> runCatching { LocalDate.parse(key) }.getOrNull()?.let { it to ms / HOUR_MS } }
             }.toMap()
             StatKind.VIBECODING -> Vibecoding.days(context).mapValues { it.value.minutes / 60f }
+            StatKind.LOCKDOWN -> app.olauncher.helper.LockdownStats.hoursByDay(app.olauncher.helper.LockdownLog.days(app.olauncher.data.Prefs(context)), LocalDate.now())
+            // Each day's high, in °C
+            StatKind.WEATHER -> app.olauncher.helper.WeatherHistory.days(context).mapValues { it.value.max }.takeIf { it.isNotEmpty() }
             StatKind.MUSIC -> Music.days(context).mapValues { it.value.ms / HOUR_MS }.let { played ->
                 // Days logged with nothing played count as none
                 played + dates.filter { !played.containsKey(it) && dayOf(it)?.face(stat.id) != null }.associateWith { 0f }
@@ -396,6 +400,7 @@ class StatPageFragment : CardPageFragment() {
     internal fun valueText(value: Float): String = when (unit) {
         Measure.HOURS -> duration((value * HOUR_MS).toLong())
         Measure.DOLLARS -> moneyShort((value * 100).roundToInt().toLong())
+        Measure.DEGREES -> app.olauncher.helper.WeatherHistory.tempText(requireContext(), value)
         null -> decimal(value)
     }
 
@@ -403,6 +408,7 @@ class StatPageFragment : CardPageFragment() {
     internal fun axisMax(highest: Float?, minHours: Float = if (usage) 8f else 2f): Float = when (unit) {
         Measure.HOURS -> hoursMax(highest, minHours)
         Measure.DOLLARS -> listOf(10f, 20f, 50f, 100f, 200f, 300f, 500f, 1000f, 2000f, 5000f, 10_000f).firstOrNull { it >= (highest ?: 0f) } ?: (ceil((highest ?: 0f) / 1000f) * 1000f)
+        Measure.DEGREES -> maxOf(10f, ceil((highest ?: 0f) / 10f) * 10f)
         null -> 5f
     }
 
@@ -414,6 +420,7 @@ class StatPageFragment : CardPageFragment() {
         val top = (highest ?: 0f) * 1.08f
         return when (unit) {
             Measure.HOURS -> if (top <= 4f) maxOf(1f, ceil(top)) else ceil(top / 2) * 2
+            Measure.DEGREES -> maxOf(10f, ceil(top / 10f) * 10f)
             Measure.DOLLARS -> {
                 val step = maxOf(top / 4, 1f)
                 val power = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(step.toDouble()))).toFloat()
@@ -428,6 +435,7 @@ class StatPageFragment : CardPageFragment() {
     internal fun axisTicks(max: Float): List<Pair<Float, String>> = when (unit) {
         Measure.HOURS -> (0..max.toInt() step if (max <= 4f) 1 else 2).map { it.toFloat() to getString(R.string.hours_short, it) }
         Measure.DOLLARS -> (0..4).map { max * it / 4 }.map { it to "$" + it.roundToInt() }
+        Measure.DEGREES -> (0..max.toInt() step 10).map { it.toFloat() to app.olauncher.helper.WeatherHistory.tempText(requireContext(), it.toFloat()) }
         null -> listOf(1f, 3f, 5f).map { it to it.toInt().toString() }
     }
 
@@ -989,6 +997,7 @@ class StatPageFragment : CardPageFragment() {
         card.subtitle(getString(when (unit) {
             Measure.HOURS -> R.string.average_hours
             Measure.DOLLARS -> R.string.average_spent
+            Measure.DEGREES -> R.string.average_high
             null -> R.string.averages
         }))
         val byDay = DayOfWeek.values().associateWith { mutableListOf<Float>() }
@@ -1013,6 +1022,7 @@ class StatPageFragment : CardPageFragment() {
                     val label = when (unit) {
                         Measure.DOLLARS -> "$" + average.roundToInt()
                         Measure.HOURS -> String.format(Locale.getDefault(), "%.1fh", average)
+                        Measure.DEGREES -> app.olauncher.helper.WeatherHistory.tempText(requireContext(), average)
                         null -> String.format(Locale.getDefault(), "%.1f", average)
                     }
                     s.text(label, x + barWidth / 2, barTop - s.dp(6f), faint(220), s.sp(11.5f))

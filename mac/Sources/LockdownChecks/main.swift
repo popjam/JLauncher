@@ -421,6 +421,23 @@ check(!Firebase.validKey("short"), "short key")
 check(Firebase.validURL("https://jl-default-rtdb.europe-west1.firebasedatabase.app"), "url")
 check(!Firebase.validURL("http://example.com"), "bad url")
 
+// --- Heartbeat (phone: MacHeartbeatTest) ---
+let beat0: Ms = 1_800_000_000_000
+var beats = Heartbeat.add([], at: beat0)
+eq(beats, [[beat0, beat0]])
+beats = Heartbeat.add(beats, at: beat0 + 180_000)
+eq(beats, [[beat0, beat0 + 180_000]])
+// Over 10 minutes later: a gap, so a new span
+beats = Heartbeat.add(beats, at: beat0 + 180_000 + 11 * 60_000)
+eq(beats.count, 2)
+eq(beats[1], [beat0 + 840_000, beat0 + 840_000])
+// Ones ended over a week ago go
+eq(Heartbeat.add(beats, at: beat0 + 8 * 24 * 3_600_000), [[beat0 + 8 * 24 * 3_600_000, beat0 + 8 * 24 * 3_600_000]])
+// The clock going back starts again
+eq(Heartbeat.add(beats, at: beat0 - 60_000), [[beat0 - 60_000, beat0 - 60_000]])
+eq(Heartbeat.decode([[NSNumber(value: 1), NSNumber(value: 2)], [NSNumber(value: 5)], "x", [NSNumber(value: 9), NSNumber(value: 4)]] as [Any]), [[1, 2]])
+eq(Heartbeat.decode(nil), [])
+
 // `LockdownChecks live <dbUrl> <key>`: reads the phone's state and streams it briefly. Writes nothing.
 let args = CommandLine.arguments
 if args.count == 4, args[1] == "live" {

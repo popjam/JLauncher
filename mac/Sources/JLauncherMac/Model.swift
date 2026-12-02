@@ -57,6 +57,10 @@ final class Model: ObservableObject {
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             Task { @MainActor in Model.shared.tick() }
         }
+        // The heartbeat, so the phone knows the Mac was connected
+        Timer.scheduledTimer(withTimeInterval: Heartbeat.every, repeats: true) { _ in
+            Task { @MainActor in Model.shared.beat() }
+        }
         // After sleep the streams can be left hanging on a dead connection
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in Model.shared.syncNow() }
@@ -143,7 +147,7 @@ final class Model: ObservableObject {
         url = ""; key = ""; phone = nil; lastHeard = nil; syncError = nil
         setPending([])
         setNotApplied([])
-        for k in ["url", "key", "phone"] { defaults.removeObject(forKey: k) }
+        for k in ["url", "key", "phone", "aliveSpans"] { defaults.removeObject(forKey: k) }
     }
 
     // --- Sync ---
@@ -184,6 +188,26 @@ final class Model: ObservableObject {
         sendInstalled()
         pushItems()
         loadPhoneApps()
+        beat()
+    }
+
+    /// Writes a heartbeat and the spans of them (see Heartbeat). Only a heartbeat the database took
+    /// is kept, so time offline or asleep shows as a gap.
+    func beat() {
+        guard paired else { return }
+        let base = firebase
+        let spans = Heartbeat.add(Heartbeat.decode(defaults.array(forKey: "aliveSpans")), at: Date().ms)
+        Task { [weak self] in
+            do {
+                try await base.patch("mac", ["heartbeat": spans.last?[1] ?? 0, "alive": spans])
+                await MainActor.run {
+                    guard let self, self.key == base.key else { return }
+                    self.defaults.set(spans, forKey: "aliveSpans")
+                }
+            } catch {
+                await MainActor.run { self?.syncError = (error as? Firebase.HTTPError)?.description ?? "Offline" }
+            }
+        }
     }
 
     /// Streams `path`, reconnecting with growing waits
