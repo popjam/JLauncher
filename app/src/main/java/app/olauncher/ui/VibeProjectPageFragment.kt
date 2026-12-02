@@ -168,8 +168,10 @@ class VibeProjectPageFragment : DetailPageFragment() {
             buckets.forEachIndexed { i, (from, to) ->
                 val x = i * column
                 val value = values[i]
-                if (value <= 0f) s.rect(x + gap, bottom - s.dp(2f), x + column - gap, bottom, faint(45), s.dp(1f))
-                else s.rect(x + gap, bottom - value / max * (bottom - top), x + column - gap, bottom,
+                // A few months' bars stay bar-shaped rather than filling the card
+                val inset = maxOf(gap, (column - s.dp(36f)) / 2)
+                if (value <= 0f) s.rect(x + inset, bottom - s.dp(2f), x + column - inset, bottom, faint(45), s.dp(1f))
+                else s.rect(x + inset, bottom - value / max * (bottom - top), x + column - inset, bottom,
                     if (today >= from && today < to) color else ColorUtils.setAlphaComponent(color, 190), minOf(s.dp(4f), column / 4))
                 s.target(keys[i], RectF(x, 0f, x + column, bottom + s.dp(24f)), RectF(x, top - s.dp(2f), x + column, bottom + s.dp(2f)))
             }
