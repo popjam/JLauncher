@@ -120,6 +120,25 @@
         <item quantity="other">%1$d prompts</item>
     </plurals>
     <string name="vibe_today">Today</string>
+    <string name="projects_sent">Sent %1$s</string>
+    <string name="projects_failed">Failed</string>
+    <string name="projects_stopped">Stopped</string>
+    <string name="vibe_project_time">Time</string>
+    <string name="vibe_project_days">Days</string>
+    <string name="vibe_project_when">When you work on it</string>
+    <string name="vibe_project_commits">Commits</string>
+    <string name="vibe_project_span">First %1$s · last %2$s</string>
+    <string name="vibe_project_lines">+%1$s −%2$s lines</string>
+    <string name="vibe_tile_prompts_total">prompts</string>
+    <string name="vibe_tile_spend">spend</string>
+    <string name="vibe_tile_tokens">tokens</string>
+    <string name="vibe_tile_days">days</string>
+    <string name="vibe_tile_streak">streak</string>
+    <string name="vibe_tile_longest">longest</string>
+    <plurals name="vibe_commits">
+        <item quantity="one">%1$d commit</item>
+        <item quantity="other">%1$d commits</item>
+    </plurals>
     <string name="vibe_usual_title">Usually</string>
     <string name="vibe_your_time">your time today</string>
     <string name="vibe_three_hours">3h</string>

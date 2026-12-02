@@ -8,6 +8,9 @@ Your time is worked out from the prompts you sent: each one counts from PROMPT_B
 (writing it) to PROMPT_AFTER after (reading what comes back), and the whole gap to your next prompt
 counts if that's within JOIN. Prompts in threads running side by side aren't counted twice.
 
+Per project and day it also writes tokens, cost, time by hour, and the commits and lines added and
+removed in the project's git repo (at the sessions' folder) by your git identity.
+
 Run every 15 minutes by the PC's scheduled task or the Mac's launchd job. Files already read are
 remembered (by size and time changed) in a cache next to the output, so a run only reads new ones.
 
@@ -18,6 +21,7 @@ import datetime as dt
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -25,7 +29,8 @@ PROMPT_BEFORE = 3 * 60
 PROMPT_AFTER = 5 * 60
 JOIN = 15 * 60
 DAYS = 60
-CACHE_VERSION = 2
+CACHE_VERSION = 3
+GIT_TIMEOUT = 60
 
 
 def parse_time(stamp):
@@ -57,8 +62,9 @@ def is_prompt_text(text):
 
 
 def read_claude(path):
-    """Prompts as (time, project), and spend as (time, model, usage) per message."""
-    prompts, spend, seen = [], [], set()
+    """Prompts as (time, project), spend as (time, model, usage, project) per message, and each
+    project's folders as {project: [folder]}."""
+    prompts, spend, seen, dirs = [], [], set(), {}
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             try:
@@ -72,6 +78,12 @@ def read_claude(path):
             when = parse_time(entry.get("timestamp"))
             if when is None:
                 continue
+            cwd = entry.get("cwd")
+            project = project_name(cwd)
+            if cwd:
+                folders = dirs.setdefault(project, [])
+                if cwd not in folders:
+                    folders.append(cwd)
             if kind == "user" and not entry.get("isMeta") and not entry.get("isCompactSummary"):
                 content = message.get("content")
                 if isinstance(content, list):
@@ -79,7 +91,7 @@ def read_claude(path):
                         continue
                     content = " ".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
                 if isinstance(content, str) and is_prompt_text(content):
-                    prompts.append((when, project_name(entry.get("cwd"))))
+                    prompts.append((when, project))
             elif kind == "assistant":
                 # One reply is split over several entries, each with the same id and usage
                 key = message.get("id")
@@ -91,8 +103,8 @@ def read_claude(path):
                     spend.append((when, message.get("model", ""), {
                         k: usage.get(k) or 0 for k in
                         ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
-                    }))
-    return prompts, spend
+                    }, project))
+    return prompts, spend, dirs
 
 
 # Context Codex adds as user messages before your prompt
@@ -102,7 +114,7 @@ CODEX_CONTEXT = ("# AGENTS.md", "<environment_context", "<user_instructions", "<
 def read_codex(path):
     """Prompts from user_message events, or in newer Codex, which has none, each turn's first
     user message that isn't added context."""
-    prompts, turn_prompts, cwd, turn_open = [], [], None, False
+    prompts, turn_prompts, cwd, turn_open, dirs = [], [], None, False, {}
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             try:
@@ -114,6 +126,10 @@ def read_codex(path):
                 cwd = payload.get("cwd")
             elif entry.get("type") == "turn_context":
                 cwd = payload.get("cwd") or cwd
+            if cwd and entry.get("type") in ("session_meta", "turn_context"):
+                folders = dirs.setdefault(project_name(cwd), [])
+                if cwd not in folders:
+                    folders.append(cwd)
             elif entry.get("type") == "event_msg" and payload.get("type") == "user_message":
                 when = parse_time(entry.get("timestamp"))
                 if when is not None and is_prompt_text(payload.get("message", "")):
@@ -128,7 +144,7 @@ def read_codex(path):
                 if when is not None and is_prompt_text(text) and not text.lstrip().startswith(CODEX_CONTEXT):
                     turn_prompts.append((when, project_name(cwd)))
                     turn_open = False
-    return prompts or turn_prompts, []
+    return prompts or turn_prompts, [], dirs
 
 
 def session_files(root, read):
@@ -190,6 +206,167 @@ def split_by_day(spans):
     return days
 
 
+def local_folder(cwd):
+    """The session's folder as this machine can open it: Claude Code on Windows writes WSL folders as
+    \\\\wsl$\\<distro>\\... (or \\\\wsl.localhost\\...) and drives as C:\\..., which inside WSL are
+    /... and /mnt/c/...; on the Mac (or anywhere else) the folder is used as it is."""
+    if not cwd:
+        return None
+    candidates = [cwd]
+    if os.sep == "/":
+        unc = re.match(r"^[\\/]{2}wsl(?:\$|\.localhost)[\\/][^\\/]+(.*)$", cwd, re.IGNORECASE)
+        drive = re.match(r"^([A-Za-z]):[\\/]?(.*)$", cwd)
+        if unc:
+            candidates.insert(0, "/" + unc.group(1).replace("\\", "/").strip("/"))
+        elif drive:
+            candidates.insert(0, "/mnt/%s/%s" % (drive.group(1).lower(), drive.group(2).replace("\\", "/")))
+    for folder in candidates:
+        if os.path.isdir(folder):
+            return folder
+    return None
+
+
+def git(folder, *args):
+    """A git command's output in [folder], or None when git or the repo isn't there."""
+    try:
+        done = subprocess.run(["git", "-C", folder] + list(args), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=GIT_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout.decode("utf-8", errors="replace")
+
+
+def parse_git_log(text, email, name):
+    """Commits by you from `git log --numstat --format=%x00%H %at %ae %an` output, as
+    {hash: (time, added, removed)}. You are [email], or [name] when there's no email."""
+    commits = {}
+    for chunk in text.split("\0"):
+        lines = chunk.strip("\n").split("\n")
+        head = lines[0].split(" ", 3) if lines and lines[0] else []
+        if len(head) < 3:
+            continue
+        sha, when, author_email = head[0], head[1], head[2]
+        author_name = head[3] if len(head) > 3 else ""
+        mine = author_email.lower() == email.lower() if email else (name and author_name == name)
+        if not mine:
+            continue
+        try:
+            stamp = int(when)
+        except ValueError:
+            continue
+        added = removed = 0
+        for line in lines[1:]:
+            parts = line.split("\t")
+            # Binary files show "-" for both
+            if len(parts) >= 3 and parts[0].isdigit() and parts[1].isdigit():
+                added += int(parts[0])
+                removed += int(parts[1])
+        commits[sha] = (stamp, added, removed)
+    return commits
+
+
+def repo_of(folder):
+    """The repo holding [folder], as its git folder (the same for every worktree and subfolder of one
+    repo) and the name of the folder it's checked out in; or None when it isn't in a repo."""
+    common = git(folder, "rev-parse", "--git-common-dir")
+    if common is None:
+        return None
+    common = common.strip()
+    key = os.path.realpath(common if os.path.isabs(common) else os.path.join(folder, common))
+    name = os.path.basename(os.path.dirname(key)) if os.path.basename(key) == ".git" else os.path.basename(key)
+    return key, re.sub(r"\.git$", "", name)
+
+
+def repo_commits(folder, since):
+    """Your commits since [since] on any branch of the repo holding [folder]."""
+    email = (git(folder, "config", "user.email") or "").strip()
+    name = (git(folder, "config", "user.name") or "").strip()
+    if not email and not name:
+        return {}
+    text = git(folder, "log", "--all", "--no-merges", "--since=@%d" % int(since), "--numstat",
+               "--format=%x00%H %at %ae %an")
+    return parse_git_log(text or "", email, name)
+
+
+def repo_owner(projects, repo_name):
+    """Which of the [projects] whose sessions were in one repo its commits count for: the one named
+    after the repo, else the first by name (a session in a subfolder or a worktree is named after that)."""
+    return repo_name if repo_name in projects else sorted(projects)[0]
+
+
+def commits_by_day(dirs, since):
+    """Each project's commits, lines added and removed per local day, from its folders' repos:
+    {project: {date: {"commits", "added", "removed"}}}. Each repo is read once and its commits
+    count for one project only."""
+    repos = {}
+    for project, folders in dirs.items():
+        for cwd in folders:
+            folder = local_folder(cwd)
+            repo = repo_of(folder) if folder else None
+            if repo:
+                entry = repos.setdefault(repo[0], {"name": repo[1], "folder": folder, "projects": set()})
+                entry["projects"].add(project)
+    out = {}
+    for repo in repos.values():
+        project = repo_owner(repo["projects"], repo["name"])
+        for when, added, removed in repo_commits(repo["folder"], since).values():
+            date = dt.datetime.fromtimestamp(when).date().isoformat()
+            day = out.setdefault(project, {}).setdefault(date, {"commits": 0, "added": 0, "removed": 0})
+            day["commits"] += 1
+            day["added"] += added
+            day["removed"] += removed
+    return out
+
+
+def build_days(prompts, spend, commits):
+    """The days written out, from prompts as (time, project), spend as (time, tokens, cost, project)
+    and [commits_by_day]'s commits. Each day has your time, time by hour, prompts, tokens, cost and the
+    first and last prompt; each of its projects the same (but first and last) plus commits and lines
+    added and removed. Only days with prompts are written."""
+    def project_entry(day, project):
+        return day["projects"].setdefault(project, {"minutes": 0, "prompts": 0, "tokens": 0, "cost": 0.0,
+                                                     "hours": [0] * 24, "commits": 0, "added": 0, "removed": 0})
+
+    days = {}
+    for date, day in split_by_day(stretches([t for t, _ in prompts])).items():
+        days[date] = {"minutes": round(day["seconds"] / 60), "hours": [round(s / 60) for s in day["hours"]],
+                      "prompts": 0, "tokens": 0, "cost": 0.0, "projects": {}}
+    for project in sorted({p for _, p in prompts}):
+        for date, day in split_by_day(stretches([t for t, p in prompts if p == project])).items():
+            if date in days:
+                entry = project_entry(days[date], project)
+                entry["minutes"] = round(day["seconds"] / 60)
+                entry["hours"] = [round(s / 60) for s in day["hours"]]
+    for when, project in prompts:
+        date = dt.datetime.fromtimestamp(when).date().isoformat()
+        if date in days:
+            days[date]["prompts"] += 1
+            project_entry(days[date], project)["prompts"] += 1
+            stamp = dt.datetime.fromtimestamp(when).strftime("%H:%M")
+            days[date]["first"] = min(days[date].get("first", stamp), stamp)
+            days[date]["last"] = max(days[date].get("last", stamp), stamp)
+    for when, tokens, dollars, project in spend:
+        date = dt.datetime.fromtimestamp(when).date().isoformat()
+        if date in days:
+            days[date]["tokens"] += tokens
+            days[date]["cost"] += dollars
+            # Spend in a project you sent no prompt to that day (a run going on) still counts for it
+            entry = project_entry(days[date], project)
+            entry["tokens"] += tokens
+            entry["cost"] += dollars
+    for project, by_date in commits.items():
+        for date, done in by_date.items():
+            if date in days and project in days[date]["projects"]:
+                days[date]["projects"][project].update(done)
+    for day in days.values():
+        day["cost"] = round(day["cost"], 2)
+        for entry in day["projects"].values():
+            entry["cost"] = round(entry["cost"], 2)
+    return days
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--device", required=True)
@@ -226,42 +403,26 @@ def main():
             kept[path] = old
             continue
         try:
-            prompts, spend = read(path)
+            prompts, spend, dirs = read(path)
         except OSError:
             continue
         kept[path] = {
             "key": key,
             "prompts": prompts,
-            "spend": [(when, sum(usage.values()), cost(rates, model, usage)) for when, model, usage in spend],
+            "spend": [(when, sum(usage.values()), cost(rates, model, usage), project) for when, model, usage, project in spend],
+            "dirs": dirs,
         }
 
     # Tuples from files read this run, lists from the cache: sorted by time only so the two can mix
     prompts = sorted((tuple(p) for f in kept.values() for p in f["prompts"] if p[0] >= cutoff), key=lambda p: p[0])
     spend = [s for f in kept.values() for s in f["spend"] if s[0] >= cutoff]
 
-    days = {}
-    for date, day in split_by_day(stretches([t for t, _ in prompts])).items():
-        days[date] = {"minutes": round(day["seconds"] / 60), "hours": [round(s / 60) for s in day["hours"]],
-                      "prompts": 0, "tokens": 0, "cost": 0.0, "projects": {}}
-    for project in sorted({p for _, p in prompts}):
-        for date, day in split_by_day(stretches([t for t, p in prompts if p == project])).items():
-            if date in days:
-                days[date]["projects"].setdefault(project, {"minutes": 0, "prompts": 0})["minutes"] = round(day["seconds"] / 60)
-    for when, project in prompts:
-        date = dt.datetime.fromtimestamp(when).date().isoformat()
-        if date in days:
-            days[date]["prompts"] += 1
-            days[date]["projects"].setdefault(project, {"minutes": 0, "prompts": 0})["prompts"] += 1
-            stamp = dt.datetime.fromtimestamp(when).strftime("%H:%M")
-            days[date]["first"] = min(days[date].get("first", stamp), stamp)
-            days[date]["last"] = max(days[date].get("last", stamp), stamp)
-    for when, tokens, dollars in spend:
-        date = dt.datetime.fromtimestamp(when).date().isoformat()
-        if date in days:
-            days[date]["tokens"] += tokens
-            days[date]["cost"] += dollars
-    for day in days.values():
-        day["cost"] = round(day["cost"], 2)
+    dirs = {}
+    for f in kept.values():
+        for project, folders in f.get("dirs", {}).items():
+            mine = dirs.setdefault(project, [])
+            mine.extend(d for d in folders if d not in mine)
+    days = build_days(prompts, spend, commits_by_day(dirs, cutoff))
 
     out = {"device": opts.device, "updated": int(time.time() * 1000), "days": days}
     tmp = opts.out + ".tmp"

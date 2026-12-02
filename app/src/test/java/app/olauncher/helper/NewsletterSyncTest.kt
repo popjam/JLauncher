@@ -73,4 +73,29 @@ class NewsletterSyncTest {
         assertNull(NewsletterSync.cleanName("two words"))
         assertNull(NewsletterSync.cleanName("x"))
     }
+
+    private fun status(state: String, stage: String? = null, index: Int? = null, total: Int? = null, percent: Int = 0, finishedAt: Long = 0L) =
+        NewsletterSync.Status(state, "daily", stage, index, total, if (stage == "subreddits") "news" else null, percent, 1L, finishedAt, null, null)
+
+    private val issues = listOf(
+        NewsletterSync.Issue("a.epub", "daily", "2026-11-23 07:00", 1),
+        NewsletterSync.Issue("b.epub", "weekly", "2026-11-28 21:40", 1),
+    )
+
+    @Test
+    fun rowSummary() {
+        val utc = java.time.ZoneOffset.UTC
+        assertEquals(NewsletterSync.Summary.Progress(5, 70), NewsletterSync.summary(status("running", "subreddits", 4, 70), issues, utc))
+        assertEquals(NewsletterSync.Summary.Percent(90), NewsletterSync.summary(status("running", "book", percent = 90), issues, utc))
+        val sentAt = java.time.LocalDateTime.of(2026, 11, 30, 7, 5)
+        assertEquals(NewsletterSync.Summary.Sent(sentAt),
+            NewsletterSync.summary(status("sent", finishedAt = sentAt.toInstant(utc).toEpochMilli()), issues, utc))
+        assertEquals(NewsletterSync.Summary.Failed, NewsletterSync.summary(status("failed"), issues, utc))
+        assertEquals(NewsletterSync.Summary.Failed, NewsletterSync.summary(status("expired"), issues, utc))
+        assertEquals(NewsletterSync.Summary.Stopped, NewsletterSync.summary(status("stopped"), issues, utc))
+        // No run known: the newest issue
+        assertEquals(NewsletterSync.Summary.Sent(java.time.LocalDateTime.of(2026, 11, 28, 21, 40)), NewsletterSync.summary(null, issues, utc))
+        assertEquals(NewsletterSync.Summary.Sent(java.time.LocalDateTime.of(2026, 11, 28, 21, 40)), NewsletterSync.summary(status("idle"), issues, utc))
+        assertNull(NewsletterSync.summary(null, emptyList(), utc))
+    }
 }

@@ -84,14 +84,14 @@ internal fun StatPageFragment.vibeProjectsCard(days: Map<LocalDate, Vibecoding.D
         val back = SPAN_DAYS.getOrNull(StatPageFragment.vibeProjectsSpan)
         val recent = days.filterKeys { back == null || it > today.minusDays(back) }.values
         val all = recent.flatMap { it.projects.entries }.groupBy({ it.key }, { it.value })
-            .mapValues { (_, p) -> Vibecoding.Project(p.sumOf { it.minutes }, p.sumOf { it.prompts }) }
+            .mapValues { (_, p) -> p.reduce(Vibecoding.Project::plus) }
             .entries.sortedByDescending { it.value.minutes }
         card.topList(all.size) { n -> fillProjects(card, list, all.take(n)) }
     }
     draw()
 }
 
-/** The projects' rows in [list]: name, prompts, a bar as long as the time and the time; "No data" for none */
+/** The projects' rows in [list]: name, prompts, a bar as long as the time and the time; "No data" for none. Held, a project's page. */
 private fun StatPageFragment.fillProjects(card: Card, list: LinearLayout, projects: List<Map.Entry<String, Vibecoding.Project>>) {
         val context = requireContext()
         list.removeAllViews()
@@ -132,6 +132,12 @@ private fun StatPageFragment.fillProjects(card: Card, list: LinearLayout, projec
                     text = duration(project.minutes * 60_000L)
                     gravity = Gravity.END
                 }, LinearLayout.LayoutParams(64.dpToPx(), ViewGroup.LayoutParams.WRAP_CONTENT))
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                setOnLongClickListener {
+                    performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    openPage(R.id.vibeProjectPageFragment, VibeProjectPageFragment.args(name))
+                    true
+                }
             })
         }
 }
