@@ -181,10 +181,52 @@ object NewsletterSync {
     /** Whether the phone has a database and key to use (set up with the Mac in Lockdown) */
     fun paired(context: Context) = base(context) != null
 
-    /** Everything there now; off the main thread */
+    /** Everything there now, kept for [cached]; off the main thread */
     fun fetch(context: Context): Snapshot {
         val base = base(context) ?: error("Not paired")
-        return parse(request("GET", "$base.json", null))
+        val text = request("GET", "$base.json", null)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(LAST_KEY, text).apply()
+        return parse(text)
+    }
+
+    /** What the last [fetch] got, or null before the first */
+    fun cached(context: Context): Snapshot? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(LAST_KEY, null)?.let { parse(it) }
+
+    private const val PREFS = "newsletter_sync"
+    private const val LAST_KEY = "last"
+
+    // --- A line for the newsletter's row in Projects ---
+
+    /** Where the newsletter's at, in short: a run's progress, or how the last one went */
+    sealed class Summary {
+        /** Fetching subreddit [n] of [total] */
+        data class Progress(val n: Int, val total: Int) : Summary()
+        /** Running, past the subreddits (making the book, sending) */
+        data class Percent(val percent: Int) : Summary()
+        data class Sent(val at: java.time.LocalDateTime) : Summary()
+        object Failed : Summary()
+        object Stopped : Summary()
+    }
+
+    /**
+     * The row's summary from [status]: while running, "n of total" (or the percent once past the
+     * subreddits); otherwise how the last run ended, or with no run known, when the newest of [issues]
+     * was made. Null with nothing to go on.
+     */
+    fun summary(status: Status?, issues: List<Issue>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Summary? {
+        if (status?.running == true) {
+            fetching(status)?.let { (_, n, of) -> return Summary.Progress(n, of) }
+            return Summary.Percent(status.percent)
+        }
+        val newest = issues.mapNotNull { runCatching { java.time.LocalDateTime.parse(it.date.trim().replace(' ', 'T')) }.getOrNull() }.maxOrNull()
+        return when (status?.state) {
+            "sent" -> if (status.finishedAt > 0) Summary.Sent(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(status.finishedAt), zone))
+                else newest?.let { Summary.Sent(it) }
+            "failed", "expired" -> Summary.Failed
+            "stopped" -> Summary.Stopped
+            else -> newest?.let { Summary.Sent(it) }
+        }
     }
 
     fun run(context: Context, profile: String) = send(context, JSONObject().put("type", "run").put("profile", profile))

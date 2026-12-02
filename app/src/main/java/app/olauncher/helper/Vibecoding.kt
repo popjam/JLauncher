@@ -14,7 +14,19 @@ import java.time.LocalDate
  */
 object Vibecoding {
 
-    class Project(val minutes: Int, val prompts: Int)
+    /**
+     * A project's day (or days added together): your time and prompts, and from newer files the
+     * tokens, cost, time by hour (minutes in each of 24) and your commits with lines added and removed.
+     */
+    class Project(
+        val minutes: Int, val prompts: Int, val tokens: Long = 0, val cost: Double = 0.0,
+        val hours: IntArray = IntArray(24), val commits: Int = 0, val added: Int = 0, val removed: Int = 0,
+    ) {
+        operator fun plus(o: Project) = Project(
+            minutes + o.minutes, prompts + o.prompts, tokens + o.tokens, cost + o.cost,
+            IntArray(24) { hours[it] + o.hours[it] }, commits + o.commits, added + o.added, removed + o.removed,
+        )
+    }
 
     class Day(
         val minutes: Int, val prompts: Int, val tokens: Long, val cost: Double,
@@ -71,24 +83,26 @@ object Vibecoding {
         else -> MoodStore.SAD
     }
 
-    private fun add(a: Day, b: Day) = Day(
+    internal fun add(a: Day, b: Day) = Day(
         a.minutes + b.minutes, a.prompts + b.prompts, a.tokens + b.tokens, a.cost + b.cost,
         listOfNotNull(a.first, b.first).minOrNull(), listOfNotNull(a.last, b.last).maxOrNull(),
         IntArray(24) { a.hours[it] + b.hours[it] },
         (a.projects.keys + b.projects.keys).associateWith { name ->
-            val x = a.projects[name]
-            val y = b.projects[name]
-            Project((x?.minutes ?: 0) + (y?.minutes ?: 0), (x?.prompts ?: 0) + (y?.prompts ?: 0))
+            listOfNotNull(a.projects[name], b.projects[name]).reduce(Project::plus)
         },
     )
 
-    private fun parse(days: JSONObject): Map<LocalDate, Day> = days.keys().asSequence().mapNotNull { key ->
+    internal fun parse(days: JSONObject): Map<LocalDate, Day> = days.keys().asSequence().mapNotNull { key ->
         val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
         val day = days.getJSONObject(key)
         val hours = day.optJSONArray("hours")
         val projects = day.optJSONObject("projects")?.let { p ->
             p.keys().asSequence().associateWith { name ->
-                p.getJSONObject(name).let { Project(it.optInt("minutes"), it.optInt("prompts")) }
+                p.getJSONObject(name).let {
+                    val h = it.optJSONArray("hours")
+                    Project(it.optInt("minutes"), it.optInt("prompts"), it.optLong("tokens"), it.optDouble("cost", 0.0),
+                        IntArray(24) { i -> h?.optInt(i) ?: 0 }, it.optInt("commits"), it.optInt("added"), it.optInt("removed"))
+                }
             }
         }.orEmpty()
         date to Day(
