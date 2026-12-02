@@ -331,20 +331,15 @@ class DayPageFragment : CardPageFragment() {
     private fun placesCard() {
         val context = requireContext()
         val day = Social.days(context)[date] ?: return
-        val homes = Social.homes(context)
-        val work = Social.work(context)
-        fun name(place: Int) = if (Social.isNamed(place)) app.olauncher.helper.Places.place(context, place)?.name ?: getString(R.string.social_out_place) else when (place) {
-            Social.OUT -> getString(R.string.social_out_place)
+        fun name(place: Int) = when (place) {
             Social.UNKNOWN -> getString(R.string.social_unknown_place)
-            Social.WORK -> work?.name ?: getString(R.string.work)
-            else -> homes.getOrNull(place)?.name ?: getString(R.string.social_home_n, place + 1)
+            Social.OUT -> getString(R.string.social_out_place)
+            else -> app.olauncher.helper.Places.place(context, place)?.name ?: getString(R.string.social_out_place)
         }
-        fun color(place: Int) = if (Social.isNamed(place)) app.olauncher.helper.Places.place(context, place)?.color ?: Style.Palette.SKY else when (place) {
-            Social.OUT -> Style.Palette.SKY
+        fun color(place: Int) = when (place) {
             Social.UNKNOWN -> faint(50)
-            Social.WORK -> Style.Palette.INDIGO
-            1 -> Style.Palette.ORANGE
-            else -> Style.Palette.GREEN
+            Social.OUT -> Style.Palette.SKY
+            else -> app.olauncher.helper.Places.place(context, place)?.color ?: Style.Palette.SKY
         }
         val card = Card(getString(R.string.day_places), icon = StatIcons.SOCIAL, iconColor = faint(200))
         card.opensStat(StatKind.SOCIAL)

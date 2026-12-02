@@ -7,19 +7,18 @@ import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.LinearLayout
-import androidx.appcompat.app.AlertDialog
+import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.PeriodMode
+import app.olauncher.helper.PlaceMath
 import app.olauncher.helper.Places
 import app.olauncher.helper.Social
 import app.olauncher.helper.dpToPx
-import app.olauncher.helper.setStatDot
-import app.olauncher.helper.showToast
 import app.olauncher.ui.CardPageFragment.Card
 import app.olauncher.ui.StatPageFragment.Companion.SLEEP_MIN_NIGHTS
 import app.olauncher.ui.StatPageFragment.Companion.SOCIAL_DAYS
@@ -33,28 +32,30 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-// Social and Work: time out, the homes and work from their Wi-Fi, and where the time went, as cards on [StatPageFragment]
+// Social and Work: time out, your places (by Wi-Fi or where they are), where the nights and the time went, as cards on [StatPageFragment]
 
 /** What the Social cards were drawn with, so they're redrawn on coming back from a permission */
 internal fun StatPageFragment.socialState(): String {
     val context = requireContext()
-    return listOf(Social.hasLocation(context), Social.hasBackgroundLocation(context), Social.homes(context).map { it?.ssid }, Social.work(context)?.ssid).toString()
+    return listOf(Social.hasLocation(context), Social.hasBackgroundLocation(context), Places.all(context).map { it.id to it.ssids }).toString()
 }
 
-internal fun StatPageFragment.homeName(slot: Int) = when {
-    Social.isNamed(slot) -> Places.place(requireContext(), slot)?.name ?: getString(R.string.social_out_place)
-    slot == Social.WORK -> Social.work(requireContext())?.name ?: getString(R.string.work)
-    else -> Social.homes(requireContext()).getOrNull(slot)?.name ?: getString(R.string.social_home_n, slot + 1)
+/** A place's name, or out or unknown */
+internal fun StatPageFragment.homeName(place: Int) = when (place) {
+    Social.UNKNOWN -> getString(R.string.social_unknown_place)
+    Social.OUT -> getString(R.string.social_out_place)
+    else -> Places.place(requireContext(), place)?.name ?: getString(R.string.social_out_place)
 }
 
-/** A place's colour: a home's, work's, a named place's, out (the stat's) or unknown */
-internal fun StatPageFragment.placeColor(place: Int) = when {
-    place == Social.OUT -> stat.color
-    place == Social.UNKNOWN -> faint(70)
-    Social.isNamed(place) -> Places.place(requireContext(), place)?.color ?: stat.color
-    else -> homeColors.getOrElse(place) { stat.color }
+/** A place's colour: its own, out (the stat's) or unknown */
+internal fun StatPageFragment.placeColor(place: Int) = when (place) {
+    Social.OUT -> stat.color
+    Social.UNKNOWN -> faint(70)
+    else -> Places.place(requireContext(), place)?.color ?: stat.color
 }
 
 internal fun StatPageFragment.socialDayText(date: LocalDate, day: Social.Day) = listOfNotNull(
@@ -64,32 +65,113 @@ internal fun StatPageFragment.socialDayText(date: LocalDate, day: Social.Day) = 
     day.mainHome?.let { getString(R.string.social_at, homeName(it)) },
 ).joinToString(" · ")
 
+/** When Social started tracking, as a date */
+private fun StatPageFragment.socialFirst(): LocalDate? =
+    Social.firstChange(requireContext())?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+
+/** A key entry that opens its place's page when held */
+private fun StatPageFragment.placeKeyItem(card: Card, place: Int, color: Int, text: String, onTap: (() -> Unit)? = null) {
+    card.keyItem(color, text)
+    val item = card.key.getChildAt(card.key.childCount - 1)
+    if (place >= 0) item.setOnLongClickListener {
+        it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        openPlace(place)
+        true
+    }
+    if (onTap != null) item.setOnClickListener { onTap() }
+}
+
+/** A fresh list under a card's drawing, emptied each time it's asked for again */
+private fun Card.body(): LinearLayout {
+    (root.findViewWithTag<View>(BODY_TAG) as? LinearLayout)?.let {
+        it.removeAllViews()
+        return it
+    }
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        tag = BODY_TAG
+        root.addView(this, root.indexOfChild(scene) + 1)
+    }
+}
+
+/** A headline that replaces the one before it */
+private fun Card.headlineAgain(figure: String, caption: String) {
+    root.findViewWithTag<View>(HEADLINE_TAG)?.let { root.removeView(it) }
+    headline(figure, caption)
+    root.getChildAt(root.indexOfChild(scene) - 1).tag = HEADLINE_TAG
+}
+
+private const val BODY_TAG = "socialBody"
+private const val HEADLINE_TAG = "socialHeadline"
+
+/** A place's row: its icon (tap to change it), name and [detail]; [onTap] for the rest of the row, and held opens its page */
+private fun StatPageFragment.placeRow(card: Card, place: PlaceMath.Place, detail: String, onTap: () -> Unit): View {
+    val context = requireContext()
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        updatePadding(top = 6.dpToPx(), bottom = 6.dpToPx())
+        setBackgroundResource(android.R.drawable.list_selector_background)
+        addView(android.widget.FrameLayout(context).apply {
+            contentDescription = getString(R.string.places_icon)
+            addView(View(context).apply { background = PlaceIcons.drawable(place.icon, place.color, 22.dpToPx()) },
+                android.widget.FrameLayout.LayoutParams(22.dpToPx(), 22.dpToPx(), Gravity.CENTER))
+            setOnClickListener {
+                pickPlaceIcon(place) { icon ->
+                    Places.update(context, place.copy(icon = icon))
+                    if (_binding != null) render()
+                }
+            }
+        }, LinearLayout.LayoutParams(40.dpToPx(), 40.dpToPx()).apply { marginEnd = 8.dpToPx() })
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(card.textView(Style.TEXT_BODY, 255).apply { text = place.name })
+            addView(card.textView(Style.TEXT_SMALL, 140).apply {
+                text = detail
+                updatePadding(top = 2.dpToPx())
+            })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        setOnClickListener { onTap() }
+        setOnLongClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            openPlace(place.id)
+            true
+        }
+    }
+}
+
+/** The place the night of [date] (10pm to 6am) was spent at, from what was tracked */
+internal fun nightPlace(days: Map<LocalDate, Social.Day>, date: LocalDate): Int? {
+    val zone = ZoneId.systemDefault()
+    val from = date.atTime(PlaceMath.NIGHT_FROM_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+    val to = date.plusDays(1).atTime(PlaceMath.NIGHT_TO_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+    val stretches = listOfNotNull(days[date], days[date.plusDays(1)]).flatMap { d -> d.stretches.map { Triple(it.start, it.end, it.place) } }
+    return PlaceMath.nightPlace(stretches, from, to)
+}
+
 /**
- * Where each of the last [SOCIAL_LONG_DAYS] days was spent: a calendar with a house in the colour of
- * the home most of the day was at. Under it the two homes' Wi-Fi, set from the Wi-Fi you're on.
+ * Where each night of a calendar month was spent (10pm to 6am, at any place), as the place's icon on a
+ * calendar; tapping a day sets or corrects it. Under it each place stayed at, with its nights and mood.
  * Until location is allowed, a way to allow it.
  */
 internal fun StatPageFragment.socialHomesCard(days: Map<LocalDate, Social.Day>) {
     val context = requireContext()
-    val card = Card(getString(R.string.social_homes))
+    val card = Card(getString(R.string.social_stayed_at))
     socialShownState = socialState()
     if (!Social.hasLocation(context)) return card.needs(getString(R.string.social_need_location)) { askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION) }
-    card.scene.isVisible = false
-    val homes = Social.homes(context)
-    val today = LocalDate.now()
-    val recent = days.filterKeys { it > today.minusDays(SOCIAL_LONG_DAYS.toLong()) }
-    // Each day goes to the home most of it was spent at; days at neither are left plain
-    val dates = (SOCIAL_LONG_DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) }
-    val stayed = dates.associateWith { days[it]?.mainHome }
-    val nights = homes.indices.associateWith { slot -> stayed.values.count { it == slot } }
-    val stayedWork = dates.count { (days[it]?.workMs ?: 0L) >= 60 * 60_000L }
-    if (stayed.values.any { it != null }) {
-        card.describe = { key ->
-            val date = key as LocalDate
-            val day = days[date]
-            listOfNotNull(dateText(date), stayed[date]?.let { getString(R.string.social_at, homeName(it)) } ?: getString(R.string.social_neither),
-                day?.let { d -> stayed[date]?.let { getString(R.string.stat_label, getString(R.string.time), duration(d.homeMs(it))) } }).joinToString("\n")
+    val first = socialFirst()
+    val mood = stats.firstOrNull { it.id == MoodStore.MOOD }
+    fun draw() {
+        val shown = periodNav(card, listOf(PeriodMode.MONTH), first, redraw = ::draw)
+        val today = LocalDate.now()
+        val set = Places.nights(context)
+        val dates = shown.days
+        // Set by hand first, else what was tracked
+        val stayed = dates.filter { it <= today }.associateWith { date ->
+            if (date in set) set.getValue(date).takeIf { it != Places.NOWHERE } else nightPlace(days, date)
         }
+        val places = Places.all(context).associateBy { it.id }
+        card.describe = { "" }
         card.draw { sc ->
             val cell = minOf(sc.width / 7.4f, sc.dp(48f))
             val left = (sc.width - cell * 7) / 2
@@ -102,86 +184,37 @@ internal fun StatPageFragment.socialHomesCard(days: Map<LocalDate, Social.Day>) 
             val gridTop = sc.dp(24f)
             val lead = app.olauncher.helper.Week.column(dates.first())
             dates.forEachIndexed { i, date ->
-                val place = i + lead
-                val x = left + place % 7 * cell + gap
-                val y = gridTop + place / 7 * cell + gap
+                val slot = i + lead
+                val x = left + slot % 7 * cell + gap
+                val y = gridTop + slot / 7 * cell + gap
                 val size = cell - gap * 2
-                val slot = stayed[date]
-                if (slot != null) {
-                    val icon = size * 0.6f
-                    sc.icon(StatIcons.HOME, x + (size - icon) / 2, y + (size - icon) / 2 - sc.dp(3f), icon, homeColors[slot])
-                    sc.text(date.dayOfMonth.toString(), x + size / 2, y + size - sc.dp(2f), faint(150), sc.sp(9.5f))
+                val place = stayed[date]?.let { places[it] }
+                if (place != null) {
+                    val icon = size * 0.62f
+                    PlaceIcons.draw(sc, place.icon, x + (size - icon) / 2, y + (size - icon) / 2 - sc.dp(4f), icon, place.color)
+                    sc.text(date.dayOfMonth.toString(), x + size / 2, y + size - sc.dp(1f), faint(150), sc.sp(9.5f))
                 } else {
-                    sc.text(date.dayOfMonth.toString(), x + size / 2, y + size / 2 + sc.sp(4.5f), faint(70), sc.sp(12.5f))
+                    sc.text(date.dayOfMonth.toString(), x + size / 2, y + size / 2 + sc.sp(4.5f), faint(if (date > today) 40 else 70), sc.sp(12.5f))
                 }
-                sc.target(date, RectF(x - gap, y - gap, x + size + gap, y + size + gap), RectF(x - gap / 2, y - gap / 2, x + size + gap / 2, y + size + gap / 2), sc.dp(9f))
+                if (date <= today) sc.target(date, RectF(x - gap, y - gap, x + size + gap, y + size + gap), RectF(x - gap / 2, y - gap / 2, x + size + gap / 2, y + size + gap / 2), sc.dp(9f))
             }
             sc.height = gridTop + (dates.size + lead + 6) / 7 * cell + sc.dp(2f)
         }
-    }
-    val mood = stats.firstOrNull { it.id == MoodStore.MOOD }
-    val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    card.root.addView(list, card.root.indexOfChild(card.scene) + 1)
-    homeList.attach(list, pageScroll())
-    // A home or work: tapping one not set sets it; tapping or holding one that is offers Edit and Remove
-    fun homeRow(slot: Int, home: Social.Home?, name: String, detail: String, title: android.widget.TextView.() -> Unit) {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            updatePadding(top = 8.dpToPx(), bottom = 8.dpToPx())
-            setBackgroundResource(android.R.drawable.list_selector_background)
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(card.textView(Style.TEXT_BODY, 255).apply {
-                    text = name
-                    title()
-                })
-                addView(card.textView(Style.TEXT_SMALL, 140).apply {
-                    text = detail
-                    updatePadding(top = 2.dpToPx())
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (home == null) addView(card.textView(Style.TEXT_SMALL, 255).apply {
-                setText(R.string.social_set)
-                setBackgroundResource(R.drawable.bg_stat_chip)
-                setPadding(14.dpToPx(), 6.dpToPx(), 14.dpToPx(), 6.dpToPx())
-                setOnClickListener { editHome(slot, null) }
+        // Tapping a day sets where its night was
+        card.scene.onPicked = { key -> if (key is LocalDate) pickNight(key, stayed[key]) }
+        // Each place stayed at this month, most nights first
+        val list = card.body()
+        stayed.values.filterNotNull().groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.forEach { (id, nights) ->
+            val place = places[id] ?: return@forEach
+            val nightDates = stayed.filterValues { it == id }.keys
+            val moodText = mood?.let { m -> nightDates.mapNotNull { valueOf(m, it) }.takeIf { it.size >= 2 }?.average()?.toFloat() }
+                ?.let { getString(R.string.music_mood, decimal(it)) }
+            list.addView(placeRow(card, place, listOfNotNull(resources.getQuantityString(R.plurals.places_nights, nights, nights), moodText).joinToString(" · ")) {
+                openPlace(place.id)
             })
         }
-        list.addView(row)
-        homeList.item(row, slot, label = name, onTap = if (home == null) ({ editHome(slot, null) }) else null, actions = if (home == null) emptyList() else listOf(
-            HoldList.Action(getString(R.string.edit)) { editHome(slot, home) },
-            HoldList.Action(getString(R.string.remove)) { removeHome(slot) },
-        ))
     }
-    // The homes in order of time spent at them, ones not set last
-    homes.indices.sortedByDescending { if (homes[it] == null) -1 else nights.getValue(it) }.forEach { slot ->
-        val home = homes[slot]
-        val dates = stayed.filterValues { it == slot }.keys
-        val moodText = mood?.let { m -> dates.mapNotNull { valueOf(m, it) }.takeIf { it.size >= 2 }?.average()?.toFloat() }
-            ?.let { getString(R.string.music_mood, decimal(it)) }
-        homeRow(slot, home, home?.name ?: getString(R.string.social_home_n, slot + 1),
-            if (home == null) getString(R.string.social_not_set)
-            else listOfNotNull(home.ssid, resources.getQuantityString(R.plurals.day_count, dates.size, dates.size), moodText).joinToString(" · ")) {
-            setStatDot(homeColors[slot])
-        }
-    }
-    // Work, set the same way; it fills in the Work stat
-    val work = Social.work(context)
-    homeRow(Social.WORK, work, work?.name ?: getString(R.string.work),
-        if (work == null) getString(R.string.social_work_not_set)
-        else listOf(work.ssid, resources.getQuantityString(R.plurals.day_count, stayedWork, stayedWork)).joinToString(" · ")) {
-        setCompoundDrawablesRelativeWithIntrinsicBounds(StatIcons.drawable(StatIcons.BRIEFCASE, homeColors[Social.WORK], 13.dpToPx()), null, null, null)
-        compoundDrawablePadding = 8.dpToPx()
-    }
-    if (homes.any { it != null } || work != null) {
-        val now = days[today]?.stretches?.lastOrNull()
-        card.subtitle(when {
-            now == null || now.place == Social.UNKNOWN -> getString(R.string.social_now_unknown)
-            now.place == Social.OUT -> getString(R.string.social_now_out, clock(now.startTime.toLocalTime()))
-            else -> getString(R.string.social_now_at, homeName(now.place))
-        })
-    }
+    draw()
     if (!Social.hasBackgroundLocation(context)) {
         card.chipRow(listOf(getString(R.string.tracking_fix) to ink), null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) askLocation.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
@@ -191,255 +224,229 @@ internal fun StatPageFragment.socialHomesCard(days: Map<LocalDate, Social.Day>) 
     }
 }
 
-/** Where the time went, home by home, at work, out and unknown, over the last week, month or year */
+/** Sets where the night of [date] was spent: one of the places, none of them, or back to what was tracked */
+private fun StatPageFragment.pickNight(date: LocalDate, now: Int?) {
+    val context = requireContext()
+    val places = Places.all(context)
+    val names = places.map { it.name } + getString(R.string.places_night_none) + getString(R.string.places_night_tracked)
+    AppDialog(context)
+        .setTitle(getString(R.string.places_night_of, dateText(date)))
+        .setSingleChoiceItems(names.toTypedArray(), places.indexOfFirst { it.id == now }) { dialog, which ->
+            Places.setNight(context, date, when (which) {
+                places.size -> Places.NOWHERE
+                places.size + 1 -> null
+                else -> places[which].id
+            })
+            dialog.dismiss()
+            if (_binding != null) render()
+        }
+        .setNegativeButton(R.string.cancel, null)
+        .show()
+}
+
+/**
+ * Where the time went in the period chosen: each place, out elsewhere and unknown, as a ring. Tapping a
+ * slice (or its key) picks it: it stays full and a little thicker while the rest fade. Holding a place's
+ * slice or key opens its page.
+ */
 internal fun StatPageFragment.socialPlacesCard(days: Map<LocalDate, Social.Day>) {
     val context = requireContext()
-    val first = Social.firstChange(context) ?: return
-    val card = Card(getString(R.string.social_places))
-    val named = Places.places(context).map { it.id }
-    val places = listOf(0, 1, Social.WORK) + named + listOf(Social.OUT, Social.UNKNOWN)
+    val firstMs = Social.firstChange(context) ?: return
+    val card = Card(getString(R.string.social_time_split))
+    val all = Places.all(context)
+    val places = all.map { it.id } + listOf(Social.OUT, Social.UNKNOWN)
     val names = places.map {
         when (it) {
-            Social.OUT -> getString(if (named.isEmpty()) R.string.social_out_place else R.string.social_elsewhere)
-            Social.UNKNOWN -> getString(R.string.social_unknown_place)
+            Social.OUT -> getString(if (all.isEmpty()) R.string.social_out_place else R.string.social_elsewhere)
             else -> homeName(it)
         }
     }
     val colors = places.map { placeColor(it) }
     val unknown = places.lastIndex
+    var selected: Int? = null
     fun draw() {
+        val shown = periodNav(card, listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL), socialFirst(), PeriodMode.MONTH, redraw = ::draw)
         val now = System.currentTimeMillis()
-        // All: from the first change on
-        val wanted = SPAN_DAYS.getOrNull(placesPeriod)?.let { now - it * 24 * 3_600_000L } ?: first
-        val start = maxOf(wanted, first)
+        val start = maxOf(shown.startMillis, firstMs)
+        val end = minOf(shown.endMillis, now)
         val totals = LongArray(places.size)
         days.values.forEach { day ->
             day.stretches.forEach { stretch ->
-                val ms = minOf(stretch.end, now) - maxOf(stretch.start, start)
+                val ms = minOf(stretch.end, end) - maxOf(stretch.start, start)
                 if (ms > 0) places.indexOf(stretch.place).takeIf { it >= 0 }?.let { totals[it] += ms }
             }
         }
         // Untracked time counts as unknown
         val known = totals.sum() - totals[unknown]
-        totals[unknown] = maxOf(0L, now - start - known)
-        val all = totals.sum().toFloat()
-        card.segment(SPAN_NAMES, placesPeriod) {
-            placesPeriod = it
-            draw()
-        }
-        card.key.removeAllViews()
-        val shown = places.indices.filter { totals[it] > 0 }.sortedByDescending { totals[it] }
+        totals[unknown] = maxOf(0L, end - start - known)
+        val all = totals.sum().toFloat().coerceAtLeast(1f)
+        val shownSlices = places.indices.filter { totals[it] > 0 }.sortedByDescending { totals[it] }
         fun share(i: Int) = (totals[i] * 100 / all).let { if (it < 1f) "<1%" else "${it.roundToInt()}%" }
-        shown.forEach { i -> card.keyItem(colors[i], "${names[i]} · ${share(i)}") }
         card.describe = { key ->
-            val i = key as Int
+            val i = places.indexOf(key as Int)
             listOf(names[i], getString(R.string.stat_label, getString(R.string.time), duration(totals[i])),
                 getString(R.string.stat_label, getString(R.string.share), share(i))).joinToString("\n")
         }
-        val top = shown.firstOrNull()
-        card.draw { sc ->
+        selected = null
+        fun scene() = card.scene.setScene(keepPicked = true) { sc ->
             val size = minOf(sc.width, sc.dp(200f))
             val cx = sc.width / 2
             val cy = size / 2
-            val width = sc.dp(26f)
-            val radius = size / 2 - width / 2 - sc.dp(4f)
+            val width = sc.dp(24f)
+            val radius = size / 2 - width / 2 - sc.dp(6f)
             var angle = -90f
-            shown.forEach { i ->
+            val arcs = mutableListOf<Triple<Int, Float, Float>>()
+            shownSlices.forEach { i ->
                 val sweep = totals[i] / all * 360f
-                sc.arc(cx, cy, radius, angle + 0.8f, maxOf(sweep - 1.6f, 0.5f), colors[i], width)
-                // A tap target on the middle of the slice
-                val mid = Math.toRadians((angle + sweep / 2).toDouble())
-                val tx = cx + Math.cos(mid).toFloat() * radius
-                val ty = cy + Math.sin(mid).toFloat() * radius
-                sc.target(i, RectF(tx - width, ty - width, tx + width, ty + width))
+                val picked = selected == places[i]
+                val faded = selected != null && !picked
+                val color = if (faded) ColorUtils.setAlphaComponent(colors[i], 77) else colors[i]
+                sc.arc(cx, cy, radius, angle + 0.8f, maxOf(sweep - 1.6f, 0.5f), color, if (picked) width * 1.3f else width)
+                arcs += Triple(places[i], angle, angle + sweep)
                 angle += sweep
             }
+            val top = selected?.let { places.indexOf(it) } ?: shownSlices.firstOrNull()
             if (top != null) {
                 sc.text("${(totals[top] * 100 / all).roundToInt()}%", cx, cy + sc.sp(4f), ink, sc.sp(26f), bold = true)
                 sc.text(names[top], cx, cy + sc.sp(24f), faint(160), sc.sp(12f))
             }
+            // A tap on the ring picks the slice under it
+            sc.hit = { x, y ->
+                val distance = hypot(x - cx, y - cy)
+                if (distance < radius - width || distance > radius + width) null
+                else {
+                    val a = Math.toDegrees(atan2((y - cy).toDouble(), (x - cx).toDouble())).toFloat().let { if (it < -90f) it + 360f else it }
+                    arcs.firstOrNull { a >= it.second && a < it.third }?.first
+                }
+            }
             sc.height = size
         }
+        fun pick(id: Int?) {
+            selected = id
+            card.showDetails(id?.let(card.describe))
+            scene()
+        }
+        card.key.removeAllViews()
+        shownSlices.forEach { i -> placeKeyItem(card, places[i], colors[i], "${names[i]} · ${share(i)}") { pick(if (selected == places[i]) null else places[i]) } }
+        card.draw { }
+        scene()
+        card.scene.onPicked = { key -> pick(key as Int?) }
+        card.scene.onHeld = { key -> (key as? Int)?.takeIf { it >= 0 }?.let { openPlace(it) } }
         // After drawing, which hides the note
-        if (start > wanted) card.note.apply {
+        if (firstMs > shown.startMillis) card.note.apply {
             isVisible = true
-            text = getString(R.string.social_tracked_since, dateText(Instant.ofEpochMilli(first).atZone(ZoneId.systemDefault()).toLocalDate()))
+            text = getString(R.string.social_tracked_since, dateText(Instant.ofEpochMilli(firstMs).atZone(ZoneId.systemDefault()).toLocalDate()))
         }
     }
     draw()
 }
 
 /**
- * Places you go, found from where the phone's been: ones to name (tap to see where on the map), and the
- * ones named, with their time this month. Tapping one shows it on the map; holding one opens its menu
- * (name or rename, recolour, open in map, not a place or remove, select several). Nothing without
- * location: [socialHomesCard] asks for it.
+ * Every place however it's found, by time there in the period chosen, the top few and "Show more".
+ * Tapping one shows it on the map, its icon changes it, and holding one opens its page. "Add place"
+ * under them, on the map or by Wi-Fi. Nothing without location: [socialHomesCard] asks for it.
  */
 internal fun StatPageFragment.socialSpotsCard(days: Map<LocalDate, Social.Day>) {
     val context = requireContext()
-    // Without location the homes card above already asks for it
     if (!Social.hasLocation(context)) return
-    // Finding places turned off in Settings: no card
-    if (!Places.enabled(context)) return
-    val suggestions = Places.suggestions(context)
-    val named = Places.places(context)
-    // None found yet: no card
-    if (suggestions.isEmpty() && named.isEmpty()) return
     val card = Card(getString(R.string.places_title_short))
-    // Suggestions and named places are separate lists, so selecting several only takes in one kind
-    val suggestionRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    val namedRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    val list = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(suggestionRows)
-        addView(namedRows)
-    }
-    suggestionList.attach(suggestionRows, pageScroll())
-    placeList.attach(namedRows, pageScroll())
-    fun openMap(lat: Double, lon: Double, label: String) {
-        val uri = android.net.Uri.parse("geo:0,0?q=" + lat + "," + lon + "(" + android.net.Uri.encode(label) + ")")
-        runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
-            .onFailure { context.showToast(R.string.places_no_map) }
-    }
-    fun row(into: LinearLayout, title: String, detail: String, color: Int?, buttons: List<Pair<Int, () -> Unit>>): Pair<View, android.widget.TextView> {
-        val titleView = card.textView(Style.TEXT_BODY, 255).apply {
-            text = title
-            if (color != null) setStatDot(color)
-        }
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            updatePadding(top = 8.dpToPx(), bottom = 8.dpToPx())
-            setBackgroundResource(android.R.drawable.list_selector_background)
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(titleView)
-                addView(card.textView(Style.TEXT_SMALL, 140).apply {
-                    text = detail
-                    updatePadding(top = 2.dpToPx())
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            buttons.forEach { (label, action) ->
-                addView(card.textView(Style.TEXT_SMALL, 255).apply {
-                    setText(label)
-                    setBackgroundResource(R.drawable.bg_stat_chip)
-                    setPadding(12.dpToPx(), 6.dpToPx(), 12.dpToPx(), 6.dpToPx())
-                    setOnClickListener { action() }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = 6.dpToPx() })
-            }
-        }
-        into.addView(row)
-        return row to titleView
-    }
-    fun ask(title: String, start: String, onSave: (String) -> Unit) {
-        val input = EditText(context).apply {
-            setText(start)
-            setSingleLine()
-            setSelection(text.length)
-        }
-        AppDialog(context)
-            .setTitle(title)
-            .setView(android.widget.FrameLayout(context).apply {
-                setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
-                addView(input)
-            })
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.save) { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onSave) }
-            .show()
-    }
-    // To name: where it is from the address lookup, filled in once known
-    suggestions.forEach { suggestion ->
-        var near: String? = null
-        fun nameIt() = ask(getString(R.string.places_name_title), near.orEmpty()) { name ->
-            Places.name(context, suggestion, name)
-            if (_binding != null) render()
-        }
-        fun show() = openMap(suggestion.lat, suggestion.lon, near ?: getString(R.string.places_new))
-        val (rowView, titleView) = row(suggestionRows, getString(R.string.places_new), listOf(
-            resources.getQuantityString(R.plurals.places_visits, suggestion.visits, suggestion.visits),
-            resources.getQuantityString(R.plurals.day_count, suggestion.days, suggestion.days),
-            duration(suggestion.ms),
-        ).joinToString(" · "), null,
-            buttons = listOf(R.string.places_name to { nameIt() }))
-        // Tapping shows it on the map; the menu names it, shows it, or says it's not a place
-        suggestionList.item(rowView, suggestionKey(suggestion), label = getString(R.string.places_new), onTap = { show() }, actions = listOf(
-            HoldList.Action(getString(R.string.places_name)) { nameIt() },
-            HoldList.Action(getString(R.string.open_in_map)) { show() },
-            HoldList.Action(getString(R.string.places_not)) { dismissSuggestions(setOf(suggestionKey(suggestion))) },
-        ))
-        Thread {
-            val name = runCatching { Places.nearName(context, suggestion.lat, suggestion.lon) }.getOrNull() ?: return@Thread
-            titleView.post {
-                if (!isAdded) return@post
-                near = name
-                titleView.text = getString(R.string.places_new_near, name)
-            }
-        }.start()
-    }
-    // Named: time there this month
-    val monthStart = LocalDate.now().withDayOfMonth(1)
-    named.forEach { place ->
-        val month = days.filterKeys { it >= monthStart }.values
-        val ms = month.sumOf { d -> d.stretches.filter { it.place == place.id }.sumOf { it.ms } }
-        val went = month.count { d -> d.stretches.any { it.place == place.id } }
-        val (rowView, _) = row(namedRows, place.name, listOf(getString(R.string.places_this_month, duration(ms)),
-            resources.getQuantityString(R.plurals.day_count, went, went)).joinToString(" · "), place.color, buttons = emptyList())
-        // Tapping shows it on the map; the menu renames, recolours, shows or removes it
-        placeList.item(rowView, place.id, label = place.name, onTap = { openMap(place.lat, place.lon, place.name) }, actions = listOf(
-            HoldList.Action(getString(R.string.rename)) {
-                ask(getString(R.string.places_rename), place.name) { name ->
-                    Places.rename(context, place.id, name)
-                    if (_binding != null) render()
+    val places = Places.all(context)
+    val add = pillButton(context, ink, getString(R.string.places_add), null) { addPlace { if (_binding != null) render() } }
+    card.root.addView(add, card.root.indexOfChild(card.note) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        topMargin = 12.dpToPx()
+    })
+    fun draw() {
+        val shown = periodNav(card, listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL), socialFirst(), PeriodMode.MONTH, redraw = ::draw)
+        val inPeriod = days.filterKeys { it in shown }.values
+        val time = places.associate { p -> p.id to inPeriod.sumOf { d -> d.stretches.filter { it.place == p.id }.sumOf { it.ms } } }
+        val went = places.associate { p -> p.id to inPeriod.count { d -> PlaceMath.wentTo(d.stretches.filter { it.place == p.id }.sumOf { it.ms }) } }
+        val ordered = places.sortedByDescending { time.getValue(it.id) }
+        val list = card.body()
+        card.scene.isVisible = false
+        card.topList(ordered.size) { n ->
+            list.removeAllViews()
+            ordered.take(n).forEach { place ->
+                val kind = when {
+                    place.isHome -> getString(R.string.places_kind_home)
+                    place.isWork -> getString(R.string.work)
+                    else -> null
                 }
-            },
-            HoldList.Action(getString(R.string.places_recolor)) {
-                Places.recolor(context, place.id)
-                if (_binding != null) render()
-            },
-            HoldList.Action(getString(R.string.open_in_map)) { openMap(place.lat, place.lon, place.name) },
-            HoldList.Action(getString(R.string.remove)) { removePlaces(setOf(place.id)) },
-        ))
+                val days = went.getValue(place.id)
+                list.addView(placeRow(card, place, listOfNotNull(kind, duration(time.getValue(place.id)),
+                    resources.getQuantityString(R.plurals.day_count, days, days)).joinToString(" · ")) { showPlaceOnMap(place) })
+            }
+        }
     }
-    if (suggestions.isNotEmpty()) card.subtitle(resources.getQuantityString(R.plurals.places_to_name, suggestions.size, suggestions.size))
-    card.root.addView(list, card.root.indexOfChild(card.scene))
-    card.scene.isVisible = false
+    draw()
 }
 
-/** What a suggestion is kept by in [StatPageFragment.suggestionList], so it's the same one after the page is drawn again */
-private fun suggestionKey(suggestion: Places.Suggestion) = "${suggestion.lat},${suggestion.lon}"
+/**
+ * Spots you've spent time at that aren't places yet: an hour or more there is enough. The top two
+ * (more with "Show more"), by time, visits and how recent; each by its street, with Clear (not a place,
+ * for good) and Make a place (the map, set there).
+ */
+internal fun StatPageFragment.socialSuggestedCard() {
+    val context = requireContext()
+    if (!Social.hasLocation(context) || !Places.enabled(context)) return
+    val suggestions = Places.suggestions(context)
+    if (suggestions.isEmpty()) return
+    val card = Card(getString(R.string.places_suggested))
+    card.scene.isVisible = false
+    val list = card.body()
+    card.topList(suggestions.size, batch = 2) { n ->
+        list.removeAllViews()
+        suggestions.take(n).forEach { s ->
+            val title = card.textView(Style.TEXT_BODY, 255).apply { text = Places.knownNearName(context, s.lat, s.lon) ?: getString(R.string.places_new) }
+            fun chip(label: Int, onTap: () -> Unit) = card.textView(Style.TEXT_SMALL, 255).apply {
+                setText(label)
+                setBackgroundResource(R.drawable.bg_stat_chip)
+                setPadding(12.dpToPx(), 6.dpToPx(), 12.dpToPx(), 6.dpToPx())
+                setOnClickListener { onTap() }
+            }
+            list.addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                updatePadding(top = 8.dpToPx(), bottom = 8.dpToPx())
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(title)
+                    addView(card.textView(Style.TEXT_SMALL, 140).apply {
+                        text = listOf(resources.getQuantityString(R.plurals.places_visits, s.visits, s.visits), duration(s.ms)).joinToString(" · ")
+                        updatePadding(top = 2.dpToPx())
+                    })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(chip(R.string.clear) {
+                    Places.dismiss(context, s)
+                    if (_binding != null) render()
+                })
+                addView(chip(R.string.places_make) {
+                    PlaceMapFragment.openNew(this@socialSuggestedCard, s.lat, s.lon, Places.knownNearName(context, s.lat, s.lon).orEmpty(), s.nets)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = 6.dpToPx() })
+                setOnClickListener {
+                    MapFragment.open(this@socialSuggestedCard, title.text.toString(), MapShapes(pins = listOf(MapShapes.Pin(s.lat, s.lon, stat.color, title.text.toString()))))
+                }
+            })
+            // The street from the address lookup, once, off the main thread
+            if (Places.knownNearName(context, s.lat, s.lon) == null) Thread {
+                val name = runCatching { Places.nearName(context, s.lat, s.lon) }.getOrNull() ?: return@Thread
+                title.post { if (isAdded) title.text = name }
+            }.start()
+        }
+    }
+}
 
 /** Says the suggestions kept as [keys] aren't places: they're not suggested again */
 internal fun StatPageFragment.dismissSuggestions(keys: Set<String>) {
     val context = requireContext()
-    Places.suggestions(context).filter { suggestionKey(it) in keys }.forEach { Places.dismiss(context, it) }
+    Places.suggestions(context).filter { "${it.lat},${it.lon}" in keys }.forEach { Places.dismiss(context, it) }
     if (_binding != null) render()
 }
 
-/** Removes the named places [ids], after asking, as their time goes back to being out; through the unlock if lockdown turns on at any */
+/** Removes the places [ids], each after asking */
 internal fun StatPageFragment.removePlaces(ids: Set<Int>) {
-    val context = requireContext()
-    val places = Places.places(context).filter { it.id in ids }
-    if (places.isEmpty()) return
-    val title = if (places.size == 1) getString(R.string.delete_what, places.first().name)
-    else resources.getQuantityString(R.plurals.places_delete_n, places.size, places.size)
-    val detail = getString(if (places.size == 1) R.string.places_delete_detail else R.string.places_delete_n_detail)
-    AppDialog.confirmDelete(context, title, detail) {
-        val remove = {
-            places.forEach { Places.remove(context, it.id) }
-            if (_binding != null) render()
-        }
-        val locked = app.olauncher.data.Prefs(context).lockdownPlaces
-        if (places.any { it.id in locked }) LockdownGate(this).loosen(remove) else remove()
-    }
-}
-
-/** Takes away a home's or work's Wi-Fi; through the unlock if lockdown turns on there */
-internal fun StatPageFragment.removeHome(slot: Int) {
-    val context = requireContext()
-    lockdownPlaceChange(slot) {
-        if (slot == Social.WORK) Social.setWork(context, null) else Social.setHome(context, slot, null)
-        if (_binding != null) render()
-    }
+    Places.all(requireContext()).filter { it.id in ids }.forEach { place -> removePlace(place) { if (_binding != null) render() } }
 }
 
 /** This week at work: days, hours, and when you usually get there and leave, from work's Wi-Fi */
@@ -454,7 +461,7 @@ internal fun StatPageFragment.workCard() {
     card.headline(resources.getQuantityString(R.plurals.work_days_count, worked, worked), getString(R.string.work_hours_week, duration(week.values.sumOf { it.workMs })))
     val recent = days.filterKeys { it > today.minusDays(30) }.values.filter { it.workMs >= 60 * 60_000L }
     if (recent.isEmpty()) {
-        if (Social.work(context) == null) card.showNote(getString(R.string.work_set_wifi))
+        if (Places.works(context).isEmpty()) card.showNote(getString(R.string.work_set_wifi))
         return
     }
     val arrive = recent.mapNotNull { d -> d.stretches.firstOrNull { it.place == Social.WORK }?.startTime?.toLocalTime()?.toSecondOfDay() }.average()
@@ -466,105 +473,81 @@ internal fun StatPageFragment.workCard() {
     ))
 }
 
-/** Sets a home to the Wi-Fi you're on now, with a name, or takes it away. */
-internal fun StatPageFragment.editHome(slot: Int, home: Social.Home?) {
-    val context = requireContext()
-    val ssid = Social.currentSsid(context)
-    if (ssid == null && home == null) {
-        AppDialog(context).setMessage(R.string.social_connect_first).setPositiveButton(R.string.okay, null).show()
-        return
-    }
-    val name = EditText(context).apply {
-        setText(home?.name ?: if (slot == Social.WORK) getString(R.string.work) else ssid)
-        setSingleLine()
-        setSelection(text.length)
-    }
-    val box = android.widget.FrameLayout(context).apply {
-        setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
-        addView(name)
-    }
-    AppDialog(context)
-        .setTitle(if (slot == Social.WORK) getString(R.string.work) else getString(R.string.social_home_n, slot + 1))
-        .setMessage(if (ssid != null) getString(R.string.social_uses_wifi, ssid) else getString(R.string.social_keeps_wifi, home!!.ssid))
-        .setView(box)
-        .setNegativeButton(R.string.cancel, null)
-        .setPositiveButton(R.string.save) { _, _ ->
-            val wifi = ssid ?: home!!.ssid
-            val place = Social.Home(wifi, name.text.toString().trim().ifEmpty { wifi })
-            val save = {
-                if (slot == Social.WORK) Social.setWork(context, place) else Social.setHome(context, slot, place)
-                if (slot == Social.WORK) runCatching { Social.refresh(context) }
-                if (_binding != null) render()
-            }
-            // Only a new Wi-Fi changes where lockdown's place is; renaming doesn't
-            if (home != null && home.ssid != wifi) lockdownPlaceChange(slot, save) else save()
-        }
-        .show()
-}
-
-/** Today's time out, when you left, and the usual of the last [SOCIAL_DAYS] days under it. */
+/** A day's time out (today's at first, ‹ › for others), when you left, and the usual of the [SOCIAL_DAYS] days before it under it. */
 internal fun StatPageFragment.socialTodayCard(days: Map<LocalDate, Social.Day>) {
-    val today = LocalDate.now()
-    val day = days[today] ?: return
+    if (days.isEmpty()) return
     val card = Card(getString(R.string.social_today))
-    card.headline(duration(day.outMs), listOfNotNull(
-        getString(R.string.social_out_today),
-        day.outings.firstOrNull()?.let { getString(R.string.social_left_at, clock(it.startTime.toLocalTime())) },
-        day.mainHome?.let { getString(R.string.social_at, homeName(it)) },
-    ).joinToString(" · "))
-    val recent = days.filterKeys { it > today.minusDays(SOCIAL_DAYS.toLong()) && it < today }
-    if (recent.size < 2) return
-    val firstOut = recent.values.mapNotNull { d -> d.outings.firstOrNull()?.let { offset(it.startTime, it.startTime.toLocalDate()) } }
-    tiles(card, getString(R.string.social_usual, recent.size), listOf(
-        duration(recent.values.map { it.outMs }.average().toLong()) to getString(R.string.social_tile_out),
-        recent.values.count { it.stayedIn }.toString() to getString(R.string.social_tile_stayed_in),
-        (firstOut.takeIf { it.isNotEmpty() }?.average()?.roundToInt()?.let(::offsetClock) ?: "–") to getString(R.string.social_tile_first_out),
-    ))
+    fun draw() {
+        val shown = periodNav(card, listOf(PeriodMode.DAY), socialFirst(), redraw = ::draw)
+        val date = shown.start
+        val day = days[date]
+        card.headlineAgain(duration(day?.outMs ?: 0L), listOfNotNull(
+            getString(if (shown.isPresent) R.string.social_out_today else R.string.social_out_day),
+            day?.outings?.firstOrNull()?.let { getString(R.string.social_left_at, clock(it.startTime.toLocalTime())) },
+            day?.mainHome?.let { getString(R.string.social_at, homeName(it)) },
+        ).joinToString(" · "))
+        val recent = days.filterKeys { it > date.minusDays(SOCIAL_DAYS.toLong()) && it < date }
+        if (recent.size < 2) {
+            card.scene.isVisible = false
+            return
+        }
+        val firstOut = recent.values.mapNotNull { d -> d.outings.firstOrNull()?.let { offset(it.startTime, it.startTime.toLocalDate()) } }
+        tiles(card, getString(R.string.social_usual, recent.size), listOf(
+            duration(recent.values.map { it.outMs }.average().toLong()) to getString(R.string.social_tile_out),
+            recent.values.count { it.stayedIn }.toString() to getString(R.string.social_tile_stayed_in),
+            (firstOut.takeIf { it.isNotEmpty() }?.average()?.roundToInt()?.let(::offsetClock) ?: "–") to getString(R.string.social_tile_first_out),
+        ))
+    }
+    draw()
 }
 
-/** The last [SOCIAL_DAYS] days as a line each through the day: out, at each home, or not known. */
+/** [SOCIAL_DAYS] days as a line each through the day: out, or at each place, or not known; ‹ › steps [SOCIAL_DAYS] days. */
 internal fun StatPageFragment.socialTimelineCard(days: Map<LocalDate, Social.Day>) {
-    val today = LocalDate.now()
-    val dates = (SOCIAL_DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) }.filter { days.containsKey(it) }
-    if (dates.isEmpty()) return
+    if (days.isEmpty()) return
     val card = Card(getString(R.string.social_when_out))
-    card.subtitle(getString(R.string.last_days, SOCIAL_DAYS))
-    card.keyItem(stat.color, getString(R.string.social_key_out))
-    Social.homes(requireContext()).forEachIndexed { slot, home -> if (home != null) card.keyItem(homeColors[slot], home.name) }
-    Social.work(requireContext())?.let { card.keyItem(homeColors[Social.WORK], it.name) }
-    Places.places(requireContext()).forEach { card.keyItem(it.color, it.name) }
+    val places = Places.all(requireContext()).associateBy { it.id }
     card.describe = { key -> socialDayText(key as LocalDate, days.getValue(key)) }
     val zone = java.time.ZoneId.systemDefault()
-    card.draw { s ->
-        val labelSize = s.sp(12f)
-        val left = s.textWidth("Wed 30", labelSize) + s.dp(10f)
-        val row = s.dp(26f)
-        val bar = s.dp(12f)
-        var top = s.dp(16f)
-        fun x(date: LocalDate, ms: Long) = left + (ms - date.atStartOfDay(zone).toInstant().toEpochMilli()) / 86_400_000f * (s.width - left)
-        listOf(0, 6, 12, 18, 24).forEach { h ->
-            val hx = left + h / 24f * (s.width - left)
-            s.text(if (h == 24) "" else offsetClock(h * 60).replace(":00", ""), hx, s.sp(11f), faint(130), s.sp(11f),
-                if (h == 0) Paint.Align.LEFT else Paint.Align.CENTER)
-        }
-        dates.reversed().forEach { date ->
-            val mid = top + row / 2
-            val dayLabel = date.format(DateTimeFormatter.ofPattern("EEE d", Locale.getDefault()))
-            s.text(dayLabel, 0f, mid + labelSize * 0.35f, faint(170), labelSize, Paint.Align.LEFT)
-            s.rect(left, mid - bar / 2, s.width, mid + bar / 2, faint(14), bar / 2)
-            days.getValue(date).stretches.forEach { stretch ->
-                val color = when (stretch.place) {
-                    Social.UNKNOWN -> null
-                    Social.OUT -> stat.color
-                    else -> if (Social.isNamed(stretch.place)) placeColor(stretch.place) else ColorUtils.setAlphaComponent(placeColor(stretch.place), 120)
-                } ?: return@forEach
-                s.rect(x(date, stretch.start), mid - bar / 2, maxOf(x(date, stretch.end), x(date, stretch.start) + s.dp(2f)), mid + bar / 2, color, s.dp(3f))
+    fun draw() {
+        val shown = periodNav(card, listOf(PeriodMode.days(SOCIAL_DAYS)), socialFirst(), redraw = ::draw)
+        val dates = shown.days.filter { days.containsKey(it) }
+        card.key.removeAllViews()
+        if (dates.isEmpty()) return card.showNote(getString(R.string.no_data))
+        card.keyItem(stat.color, getString(R.string.social_key_out))
+        val there = dates.flatMap { d -> days.getValue(d).stretches.map { it.place } }.toSet()
+        places.values.filter { it.id in there }.forEach { placeKeyItem(card, it.id, it.color, it.name) }
+        card.draw { s ->
+            val labelSize = s.sp(12f)
+            val left = s.textWidth("Wed 30", labelSize) + s.dp(10f)
+            val row = s.dp(26f)
+            val bar = s.dp(12f)
+            var top = s.dp(16f)
+            fun x(date: LocalDate, ms: Long) = left + (ms - date.atStartOfDay(zone).toInstant().toEpochMilli()) / 86_400_000f * (s.width - left)
+            listOf(0, 6, 12, 18, 24).forEach { h ->
+                val hx = left + h / 24f * (s.width - left)
+                s.text(if (h == 24) "" else offsetClock(h * 60).replace(":00", ""), hx, s.sp(11f), faint(130), s.sp(11f),
+                    if (h == 0) Paint.Align.LEFT else Paint.Align.CENTER)
             }
-            s.target(date, RectF(0f, top, s.width, top + row))
-            top += row
+            dates.reversed().forEach { date ->
+                val mid = top + row / 2
+                val dayLabel = date.format(DateTimeFormatter.ofPattern("EEE d", Locale.getDefault()))
+                s.text(dayLabel, 0f, mid + labelSize * 0.35f, faint(170), labelSize, Paint.Align.LEFT)
+                s.rect(left, mid - bar / 2, s.width, mid + bar / 2, faint(14), bar / 2)
+                days.getValue(date).stretches.forEach { stretch ->
+                    val color = when (stretch.place) {
+                        Social.UNKNOWN -> null
+                        Social.OUT -> stat.color
+                        else -> places[stretch.place]?.let { if (it.isHome) ColorUtils.setAlphaComponent(it.color, 120) else it.color } ?: stat.color
+                    } ?: return@forEach
+                    s.rect(x(date, stretch.start), mid - bar / 2, maxOf(x(date, stretch.end), x(date, stretch.start) + s.dp(2f)), mid + bar / 2, color, s.dp(3f))
+                }
+                s.target(date, RectF(0f, top, s.width, top + row))
+                top += row
+            }
+            s.height = top
         }
-        s.height = top
     }
+    draw()
 }
 
 /** Days under an hour out in the last [SOCIAL_DAYS], as dots, with runs of staying in and going out. */
@@ -683,9 +666,4 @@ internal fun StatPageFragment.workTrendCard() {
         }
         s.height = bottom + s.dp(22f)
     }
-}
-
-/** Removing or moving a place lockdown turns on at loosens lockdown, so it needs the unlock while lockdown is on */
-private fun StatPageFragment.lockdownPlaceChange(id: Int, change: () -> Unit) {
-    if (id in app.olauncher.data.Prefs(requireContext()).lockdownPlaces) LockdownGate(this).loosen(change) else change()
 }

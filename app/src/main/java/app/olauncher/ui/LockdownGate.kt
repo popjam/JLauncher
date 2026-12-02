@@ -593,9 +593,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
 
         /** A place's name from its id in [Social]: a home, work, or a named place */
         fun placeName(context: Context, id: Int): String? = when {
-            id in 0 until Social.HOMES -> Social.homes(context).getOrNull(id)?.name
-            id == Social.WORK -> Social.work(context)?.name
-            Social.isNamed(id) -> Places.place(context, id)?.name
+            Social.isPlace(id) -> Places.place(context, id)?.name
             else -> null
         }
 

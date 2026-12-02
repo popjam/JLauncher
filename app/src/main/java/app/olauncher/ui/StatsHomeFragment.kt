@@ -1159,7 +1159,7 @@ class StatsHomeFragment : CardPageFragment() {
         // Each named place: gone to (half an hour or more there) or not, on days mostly tracked
         val socialDays = Social.days(context)
         val today = LocalDate.now()
-        if (social != null) app.olauncher.helper.Places.places(context).forEach { place ->
+        if (social != null) app.olauncher.helper.Places.all(context).filter { !it.isHome }.forEach { place ->
             val went = socialDays.filter { (date, day) -> date == today || day.trackedMs >= 12 * 3_600_000L }.mapValues { (_, day) ->
                 if (app.olauncher.helper.PlaceMath.wentTo(day.stretches.filter { it.place == place.id }.sumOf { it.ms })) 1f else 0f
             }
@@ -1189,11 +1189,12 @@ class StatsHomeFragment : CardPageFragment() {
             }
         }
         // Which home: the one stayed at most that day
-        val homes = Social.homes(context)
+        val homes = app.olauncher.helper.Places.homes(context)
         val first = homes.getOrNull(0)
         val second = homes.getOrNull(1)
         if (social != null && first != null && second != null) {
-            val days = Social.days(context).mapNotNull { (date, day) -> day.mainHome?.let { date to it.toFloat() } }.toMap()
+            val days = Social.days(context).mapNotNull { (date, day) -> day.mainHome?.let { date to if (it == second.id) 1f else if (it == first.id) 0f else null } }
+                .mapNotNull { (date, v) -> v?.let { date to it } }.toMap()
             list.add(Measured("home", social.name, social.color, StatIcons.forStat(social), ValueKind.YES_NO, days, ::percentText).also {
                 it.opens = social.id
                 it.says = { atSecond -> getString(R.string.ins_at_home, if (atSecond) second.name else first.name) }

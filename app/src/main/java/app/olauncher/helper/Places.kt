@@ -17,6 +17,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import app.olauncher.helper.PlaceMath.Place
 import app.olauncher.helper.PlaceMath.Reading
 import app.olauncher.helper.PlaceMath.Spot
 import app.olauncher.helper.PlaceMath.Stay
@@ -30,19 +31,18 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Places you spend time at, found from where the phone is: a rough location (from Wi-Fi and phone masts,
- * never GPS) about every [CHECK_MS], and the Wi-Fi networks nearby. Readings at one spot make a stay;
- * stays of [PlaceMath.MIN_VISIT_MS] or more are kept as visits, and somewhere visited on a few days is
- * suggested as a place to name. A named place then counts in Social: time out spent there shows as there.
- * Homes and work stay as they are, from their Wi-Fi. Everything is kept on the phone (and in backups).
+ * Your places, in one list: each found by its Wi-Fi (being on one of its networks, through [Social]) or
+ * by where it is (a rough location from Wi-Fi and phone masts, never GPS, about every [CHECK_MS], and the
+ * networks nearby). Readings at one spot make a stay; inside a place's range it counts as there from
+ * when the stay began. Stays of [PlaceMath.MIN_VISIT_MS] or more are kept as visits, and somewhere
+ * with an hour or more of them is suggested as a place. Everything is kept on the phone (and in backups).
  */
 object Places {
 
-    /** A named place: its number in Social (from [FIRST_ID]), name, where it is, its networks and colour */
-    class Place(val id: Int, val name: String, lat: Double, lon: Double, nets: Set<String>, val color: Int) : Spot(lat, lon, nets)
 
-    /** Somewhere worth naming: how many visits, on how many days, and how long in all */
-    class Suggestion(val lat: Double, val lon: Double, val nets: Set<String>, val visits: Int, val days: Int, val ms: Long)
+
+    /** Somewhere worth making a place: how many visits, on how many days, how long in all, and the last one's end */
+    class Suggestion(val lat: Double, val lon: Double, val nets: Set<String>, val visits: Int, val days: Int, val ms: Long, val last: Long)
 
     fun enabled(context: Context) = prefs(context).getBoolean(ENABLED, true)
 
@@ -52,11 +52,120 @@ object Places {
         if (!on) synchronized(LOCK) { prefs(context).edit().remove(STAY).apply() }
     }
 
+    // --- The list ---
+
+    /** Every place, homes and work included; made from the old homes, work and named places the first time */
+    fun all(context: Context): List<Place> = synchronized(LOCK) {
+        val json = prefs(context).getString(ALL, null) ?: return migrate(context)
+        if (json === parsedJson) return parsedPlaces
+        return PlaceMath.fromJson(json).also {
+            parsedJson = json
+            parsedPlaces = it
+        }
+    }
+
+    private var parsedJson: String? = null
+    private var parsedPlaces: List<Place> = emptyList()
+
+    fun place(context: Context, id: Int) = all(context).firstOrNull { it.id == id }
+
+    fun homes(context: Context) = all(context).filter { it.isHome }
+
+    fun works(context: Context) = all(context).filter { it.isWork }
+
+    private fun save(context: Context, places: List<Place>) {
+        prefs(context).edit().putString(ALL, PlaceMath.toJson(places)).apply()
+    }
+
+    /** The list from the homes and work Social kept (with where they were learned to be) and the named places */
+    private fun migrate(context: Context): List<Place> {
+        val social = context.getSharedPreferences(Social.PREFS, Context.MODE_PRIVATE)
+        fun old(prefix: String) = social.getString(prefix + "Ssid", null)?.let { PlaceMath.OldHome(it, social.getString(prefix + "Name", null) ?: it) }
+        val homes = (0 until 2).map { old("home$it") }
+        val work = old("work")
+        val learned = (0..PlaceMath.WORK_ID).mapNotNull { slot ->
+            prefs(context).getString(LEARNED + slot, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+                ?.let { slot to Spot(it.getDouble("lat"), it.getDouble("lon"), nets(it)) }
+        }.toMap()
+        val named = prefs(context).getString(NAMED, null)?.let { runCatching { JSONArray(it) }.getOrNull() }?.let { array ->
+            List(array.length()) { array.getJSONObject(it) }.mapNotNull { o ->
+                runCatching { PlaceMath.OldNamed(o.getInt("id"), o.getString("name"), o.getDouble("lat"), o.getDouble("lon"), nets(o), o.getInt("color")) }.getOrNull()
+            }
+        }.orEmpty()
+        val places = PlaceMath.migrate(homes, work, learned, named, HOME_COLORS, WORK_COLOR)
+        save(context, places)
+        return places
+    }
+
+    /**
+     * Adds a place, with a colour no other place has. Visits already kept inside it, and the stay going
+     * on now, count as there from now on.
+     */
+    fun create(context: Context, name: String, lat: Double?, lon: Double?, range: Double = PlaceMath.DEFAULT_RANGE_M,
+               ssids: Set<String> = emptySet(), nets: Set<String> = emptySet(), tag: PlaceMath.Tag? = null, icon: String = defaultIcon(tag)): Place = synchronized(LOCK) {
+        val places = all(context)
+        val place = Place(PlaceMath.nextId(places), name, icon, PlaceMath.newColor(COLORS, places.map { it.color }, null), lat, lon,
+            range.coerceIn(PlaceMath.MIN_RANGE_M, PlaceMath.MAX_RANGE_M), ssids, nets, tag)
+        save(context, places + place)
+        if (tag == PlaceMath.Tag.WORK) Social.workSet(context)
+        paintHistory(context, place)
+        Social.check(context)
+        place
+    }
+
+    private fun defaultIcon(tag: PlaceMath.Tag?) = when (tag) {
+        PlaceMath.Tag.HOME -> "home"
+        PlaceMath.Tag.WORK -> "work"
+        null -> "place"
+    }
+
+    /** Saves changes to a place; a bigger range or new networks take in the visits now inside it too */
+    fun update(context: Context, place: Place) = synchronized(LOCK) {
+        val old = place(context, place.id)
+        save(context, all(context).map { if (it.id == place.id) place else it })
+        if (place.isWork && old?.isWork != true) Social.workSet(context)
+        if (old == null || old.lat != place.lat || old.lon != place.lon || old.range != place.range || old.nets != place.nets) paintHistory(context, place)
+        if (old?.ssids != place.ssids) Social.check(context)
+    }
+
+    /** A new colour for a place, one no other place has */
+    fun shuffleColor(context: Context, id: Int) = synchronized(LOCK) {
+        val places = all(context)
+        val place = places.firstOrNull { it.id == id } ?: return
+        save(context, places.map { if (it.id == id) it.copy(color = PlaceMath.newColor(COLORS, places.filter { p -> p.id != id }.map { p -> p.color }, place.color)) else it })
+    }
+
+    /** Removes a place: its time goes back to being out, and where it was isn't suggested again */
+    fun remove(context: Context, id: Int) = synchronized(LOCK) {
+        val place = place(context, id) ?: return
+        Social.paint(context, 0L, Long.MAX_VALUE, id, Social.OUT)
+        save(context, all(context).filter { it.id != id })
+        val lat = place.lat
+        val lon = place.lon
+        if (lat != null && lon != null) dismiss(context, Suggestion(lat, lon, place.nets, 0, 0, 0L, 0L))
+        setNights(context, nights(context).filterValues { it != id })
+    }
+
+    /** Visits kept inside [place], and the stay going on now, marked as there where they were out */
+    private fun paintHistory(context: Context, place: Place) {
+        if (!place.hasLocation && place.nets.isEmpty()) return
+        storedVisits(context).filter { PlaceMath.inside(place, it) }.forEach { Social.paint(context, it.start, it.end, Social.OUT, place.id) }
+        stay(context)?.takeIf { PlaceMath.inside(place, it) }?.let { Social.paint(context, it.start, Long.MAX_VALUE, Social.OUT, place.id) }
+    }
+
+    /** Where [place] is: its own location, or where it was learned to be from its Wi-Fi */
+    fun whereIs(context: Context, place: Place): Pair<Double, Double>? {
+        val lat = place.lat
+        val lon = place.lon
+        if (lat != null && lon != null) return lat to lon
+        return learnedSpot(context, place.id)?.let { it.lat to it.lon }
+    }
+
     // --- Readings ---
 
     /**
      * A new [location] (null when only the networks are known): noted, and the stay it's part of carried
-     * on or ended. While Social has you at a home or work it's only used to learn where that is.
+     * on or ended. While Social has you at a place by its Wi-Fi it's only used to learn where that is.
      */
     fun record(context: Context, location: Location?) = synchronized(LOCK) {
         if (!enabled(context) || !Social.hasLocation(context)) return
@@ -70,19 +179,21 @@ object Places {
         val reading = Reading(now, fix?.latitude ?: 0.0, fix?.longitude ?: 0.0, fix?.accuracy ?: Float.MAX_VALUE, nets)
         if (!PlaceMath.usable(reading)) return
         prefs.edit().putLong(LAST_READING, now).apply()
-        val social = Social.currentPlace(context)
+        val places = all(context)
         val stay = stay(context)
-        // Only the networks known: enough to carry a stay on, not to start one
-        if (fix == null && social !in 0..Social.WORK) {
-            if (stay != null && (stay.nets intersect nets).size >= PlaceMath.SHARED_NETS)
-                saveStay(context, Stay(stay.start, now, stay.lat, stay.lon, stay.weight, stay.nets))
+        // On a place's Wi-Fi: learn where it is, so it's never suggested
+        val onWifi = PlaceMath.placeOnWifi(places, Social.currentSsid(context))
+        if (onWifi != null && Social.currentPlace(context) == onWifi.id) {
+            if (fix != null && fix.accuracy <= LEARN_ACCURACY_M) learn(context, onWifi.id, reading)
+            // A stay at this same place carries on through its Wi-Fi; one elsewhere has ended
+            if (stay != null && PlaceMath.placeAt(places, stay)?.id != onWifi.id) close(context, stay, now)
+            prefs.edit().remove(STAY).apply()
             return
         }
-        if (social in 0..Social.WORK) {
-            // At a home or work: learn where it is, so it's never suggested
-            if (fix != null && fix.accuracy <= LEARN_ACCURACY_M) learn(context, social, reading)
-            if (stay != null) close(context, stay, now)
-            prefs.edit().remove(STAY).apply()
+        // Only the networks known: enough to carry a stay on, not to start one
+        if (fix == null) {
+            if (stay != null && (stay.nets intersect nets).size >= PlaceMath.SHARED_NETS)
+                saveStay(context, Stay(stay.start, now, stay.lat, stay.lon, stay.weight, stay.nets))
             return
         }
         val (next, visit) = PlaceMath.step(stay, reading)
@@ -91,18 +202,17 @@ object Places {
             close(context, stay, stay.last + (now - stay.last) / 2)
         } else if (stay != null && next.start != stay.start) close(context, stay, now)
         saveStay(context, next)
-        // At a named place: Social shows it from when the stay began
-        placeAt(context, next)?.let { place -> Social.paint(context, next.start, Long.MAX_VALUE, Social.OUT, place.id) }
+        // At a place: Social shows it from when the stay began
+        PlaceMath.placeAt(places, next)?.let { place -> Social.paint(context, next.start, Long.MAX_VALUE, Social.OUT, place.id) }
         Unit
     }
 
-    /** A stay that's ended: if it was at a named place, Social has you back out from [leftAt] */
+    /** A stay that's ended: if it was at a place, Social has you back out from [leftAt] (unless its Wi-Fi says otherwise) */
     private fun close(context: Context, stay: Stay, leftAt: Long) {
-        placeAt(context, stay)?.let { Social.paint(context, leftAt, Long.MAX_VALUE, it.id, Social.OUT) }
+        val place = PlaceMath.placeAt(all(context), stay) ?: return
+        if (Social.currentSsid(context)?.let { it in place.ssids } == true) return
+        Social.paint(context, leftAt, Long.MAX_VALUE, place.id, Social.OUT)
     }
-
-    /** The named place [spot] is at, if any */
-    private fun placeAt(context: Context, spot: Spot) = places(context).firstOrNull { PlaceMath.same(it, spot) }
 
     /** The strongest nearby networks from the phone's latest scan, as short codes; a new scan when that's old */
     @SuppressLint("MissingPermission")
@@ -121,6 +231,16 @@ object Places {
             }
         }
         return fresh.sortedByDescending { it.level }.take(NETS_KEPT).mapNotNull { r -> r.BSSID?.let(::code) }.toSet()
+    }
+
+    /** Wi-Fi names around now (from the phone's latest scan) and the one connected to, strongest first */
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    fun seenSsids(context: Context): List<String> {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val scanned = runCatching { wifi?.scanResults }.getOrNull().orEmpty().sortedByDescending { it.level }
+            .mapNotNull { it.SSID?.takeIf { s -> s.isNotBlank() } }
+        return (listOfNotNull(Social.currentSsid(context)) + scanned).distinct()
     }
 
     /** A network's id as a short code, so the list doesn't hold the real ones */
@@ -201,16 +321,16 @@ object Places {
 
     private fun round(v: Double) = Math.round(v * 100_000) / 100_000.0
 
-    /** Forgets every visit and the stay going on; named places and the time already counted at them stay */
+    /** Forgets every visit and the stay going on; places and the time already counted at them stay */
     fun deleteHistory(context: Context) = synchronized(LOCK) {
         prefs(context).edit().remove(VISITS).remove(STAY).remove(DISMISSED).apply()
     }
 
-    // --- Homes and work, learned ---
+    // --- Where Wi-Fi places are, learned ---
 
-    private fun learn(context: Context, slot: Int, reading: Reading) {
+    private fun learn(context: Context, id: Int, reading: Reading) {
         val prefs = prefs(context)
-        val key = LEARNED + slot
+        val key = LEARNED + id
         val old = prefs.getString(key, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         val n = old?.optInt("n") ?: 0
         val lat = if (old == null) reading.lat else (old.getDouble("lat") * n + reading.lat) / (n + 1)
@@ -219,77 +339,18 @@ object Places {
         prefs.edit().putString(key, JSONObject().put("lat", lat).put("lon", lon).put("n", minOf(n + 1, 50)).put("nets", JSONArray(nets)).toString()).apply()
     }
 
-    /** Where homes and work are, as far as learned */
-    private fun learned(context: Context): List<Spot> = (0..Social.WORK).mapNotNull { slot ->
-        prefs(context).getString(LEARNED + slot, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
-            ?.let { Spot(it.getDouble("lat"), it.getDouble("lon"), nets(it)) }
-    }
+    private fun learnedSpot(context: Context, id: Int): Spot? = prefs(context).getString(LEARNED + id, null)
+        ?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { Spot(it.getDouble("lat"), it.getDouble("lon"), nets(it)) }
 
-    // --- Named places ---
-
-    fun places(context: Context): List<Place> {
-        val json = prefs(context).getString(NAMED, null) ?: return emptyList()
-        if (json === parsedPlacesJson) return parsedPlaces
-        val array = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
-        return List(array.length()) { array.getJSONObject(it) }.mapNotNull { o ->
-            runCatching { Place(o.getInt("id"), o.getString("name"), o.getDouble("lat"), o.getDouble("lon"), nets(o), o.getInt("color")) }.getOrNull()
-        }.also {
-            parsedPlacesJson = json
-            parsedPlaces = it
-        }
-    }
-
-    private var parsedPlacesJson: String? = null
-    private var parsedPlaces: List<Place> = emptyList()
-
-    fun place(context: Context, id: Int) = places(context).firstOrNull { it.id == id }
-
-    private fun savePlaces(context: Context, places: List<Place>) {
-        val array = JSONArray()
-        places.forEach { p ->
-            array.put(JSONObject().put("id", p.id).put("name", p.name).put("lat", p.lat).put("lon", p.lon)
-                .put("nets", JSONArray(p.nets.toList())).put("color", p.color))
-        }
-        prefs(context).edit().putString(NAMED, array.toString()).apply()
-    }
-
-    /** Names [suggestion]: from now it counts in Social, and so do the visits there already kept */
-    fun name(context: Context, suggestion: Suggestion, name: String) = synchronized(LOCK) {
-        val places = places(context)
-        val id = (places.maxOfOrNull { it.id } ?: (FIRST_ID - 1)) + 1
-        val used = places.map { it.color }
-        val color = COLORS.firstOrNull { it !in used } ?: COLORS[places.size % COLORS.size]
-        val place = Place(id, name, suggestion.lat, suggestion.lon, suggestion.nets, color)
-        savePlaces(context, places + place)
-        visits(context).filter { PlaceMath.same(place, it) }.forEach { Social.paint(context, it.start, it.end, Social.OUT, id) }
-        stay(context)?.takeIf { PlaceMath.same(place, it) }?.let { Social.paint(context, it.start, Long.MAX_VALUE, Social.OUT, id) }
-    }
-
-    fun rename(context: Context, id: Int, name: String) = synchronized(LOCK) {
-        savePlaces(context, places(context).map { if (it.id == id) Place(it.id, name, it.lat, it.lon, it.nets, it.color) else it })
-    }
-
-    /** The next colour along for a place */
-    fun recolor(context: Context, id: Int) = synchronized(LOCK) {
-        savePlaces(context, places(context).map {
-            if (it.id == id) Place(it.id, it.name, it.lat, it.lon, it.nets, COLORS[(COLORS.indexOf(it.color) + 1).mod(COLORS.size)]) else it
-        })
-    }
-
-    /** Removes a place: its time goes back to being out, and it won't be suggested again */
-    fun remove(context: Context, id: Int) = synchronized(LOCK) {
-        val place = place(context, id) ?: return
-        Social.paint(context, 0L, Long.MAX_VALUE, id, Social.OUT)
-        savePlaces(context, places(context).filter { it.id != id })
-        dismiss(context, Suggestion(place.lat, place.lon, place.nets, 0, 0, 0L))
-    }
+    /** Where Wi-Fi places are, as far as learned */
+    private fun learned(context: Context): List<Spot> = all(context).mapNotNull { learnedSpot(context, it.id) }
 
     // --- Suggestions ---
 
     fun suggestions(context: Context): List<Suggestion> {
-        val known = learned(context) + places(context)
-        return PlaceMath.suggestions(visits(context), known, dismissed(context), ZoneId.systemDefault()).map { g ->
-            Suggestion(g.lat, g.lon, g.nets, g.visits.size, g.days(ZoneId.systemDefault()).size, g.ms)
+        val zone = ZoneId.systemDefault()
+        return PlaceMath.suggestions(visits(context), learned(context), dismissed(context), System.currentTimeMillis(), all(context)).map { g ->
+            Suggestion(g.lat, g.lon, g.nets, g.visits.size, g.days(zone).size, g.ms, g.last)
         }
     }
 
@@ -314,6 +375,29 @@ object Places {
         val name = address?.let { it.thoroughfare ?: it.featureName ?: it.subLocality ?: it.locality }.orEmpty()
         prefs(context).edit().putString(key, name).apply()
         return name.ifEmpty { null }
+    }
+
+    /** [nearName] when it's already known, without asking the address lookup */
+    fun knownNearName(context: Context, lat: Double, lon: Double): String? =
+        prefs(context).getString(LABEL + "%.4f,%.4f".format(java.util.Locale.ROOT, lat, lon), null)?.ifEmpty { null }
+
+    // --- Nights set by hand: where you stayed, by date ---
+
+    /** Each date's place set by hand ([NOWHERE] for none) */
+    fun nights(context: Context): Map<LocalDate, Int> {
+        val o = prefs(context).getString(NIGHTS, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return emptyMap()
+        return o.keys().asSequence().mapNotNull { k -> runCatching { LocalDate.parse(k) to o.getInt(k) }.getOrNull() }.toMap()
+    }
+
+    /** Sets where the night of [date] was spent ([NOWHERE] for none), or back to what was tracked with null */
+    fun setNight(context: Context, date: LocalDate, id: Int?) = synchronized(LOCK) {
+        setNights(context, nights(context).toMutableMap().apply { if (id == null) remove(date) else put(date, id) })
+    }
+
+    private fun setNights(context: Context, nights: Map<LocalDate, Int>) {
+        val o = JSONObject()
+        nights.forEach { (date, id) -> o.put(date.toString(), id) }
+        prefs(context).edit().putString(NIGHTS, o.toString()).apply()
     }
 
     // --- The check every quarter hour, when the listener isn't giving readings ---
@@ -347,6 +431,14 @@ object Places {
         return found ?: known
     }
 
+    /** The newest location the phone already has, without asking for one: where a new place's map starts */
+    @SuppressLint("MissingPermission")
+    fun lastKnown(context: Context): Pair<Double, Double>? {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        return listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER)
+            .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.let { it.latitude to it.longitude }
+    }
+
     /** Wi-Fi and phone masts; GPS only where there's nothing else (the emulator) */
     internal fun provider(manager: LocationManager) = when {
         runCatching { manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) -> LocationManager.NETWORK_PROVIDER
@@ -357,15 +449,19 @@ object Places {
 
     internal fun prefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** A night set as spent at none of the places */
+    const val NOWHERE = -1
+
     private val LOCK = Any()
     const val PREFS = "places"
     internal const val ENABLED = "enabled"
-    const val FIRST_ID = 10
+    private const val ALL = "all"
     private const val STAY = "stay"
     private const val VISITS = "visits"
     private const val NAMED = "named"
     private const val DISMISSED = "dismissed"
     private const val LEARNED = "learned"
+    private const val NIGHTS = "nights"
     private const val LABEL = "label_"
     private const val LAST_READING = "lastReading"
     private const val LAST_SCAN = "lastScan"
@@ -380,7 +476,13 @@ object Places {
     private const val NETS_KEPT = 5
     private const val LEARN_ACCURACY_M = 200f
     private const val KEEP_DAYS = 400L
-    private val COLORS = listOf(Style.Palette.TEAL, Style.Palette.PINK, Style.Palette.PURPLE, Style.Palette.YELLOW, Style.Palette.RED, Style.Palette.LIME, Style.Palette.BROWN, Style.Palette.GREY)
+    private val HOME_COLORS = listOf(Style.Palette.GREEN, Style.Palette.ORANGE)
+    private val WORK_COLOR = Style.Palette.INDIGO
+
+    /** New places' colours, picked at random from those no other place has */
+    val COLORS = listOf(Style.Palette.TEAL, Style.Palette.PINK, Style.Palette.PURPLE, Style.Palette.YELLOW, Style.Palette.RED, Style.Palette.LIME,
+        Style.Palette.BROWN, Style.Palette.GREY, Style.Palette.GREEN, Style.Palette.ORANGE, Style.Palette.INDIGO, Style.Palette.CYAN, Style.Palette.CORAL,
+        Style.Palette.MAGENTA, Style.Palette.BLUE, Style.Palette.LAVENDER, Style.Palette.GOLD, Style.Palette.MINT)
 }
 
 /** The quarter-hourly check, for when the notification listener isn't running to get readings */

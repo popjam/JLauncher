@@ -426,9 +426,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     private fun knownPlaces(): List<Pair<Int, String>> {
         val context = requireContext()
         return buildList {
-            Social.homes(context).forEachIndexed { slot, home -> if (home != null) add(slot to home.name) }
-            Social.work(context)?.let { add(Social.WORK to it.name) }
-            Places.places(context).forEach { add(it.id to it.name) }
+            Places.all(context).forEach { add(it.id to it.name) }
         }
     }
 
