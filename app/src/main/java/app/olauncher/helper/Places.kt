@@ -77,6 +77,15 @@ object Places {
         prefs(context).edit().putString(ALL, PlaceMath.toJson(places)).apply()
     }
 
+    /** After restoring a backup from before the one list: made again from the restored homes, work and named places */
+    fun redoMigration(context: Context) = synchronized(LOCK) {
+        prefs(context).edit().remove(ALL).commit()
+        parsedJson = null
+        parsedPlaces = emptyList()
+        all(context)
+        Unit
+    }
+
     /** The list from the homes and work Social kept (with where they were learned to be) and the named places */
     private fun migrate(context: Context): List<Place> {
         val social = context.getSharedPreferences(Social.PREFS, Context.MODE_PRIVATE)
@@ -104,7 +113,7 @@ object Places {
     fun create(context: Context, name: String, lat: Double?, lon: Double?, range: Double = PlaceMath.DEFAULT_RANGE_M,
                ssids: Set<String> = emptySet(), nets: Set<String> = emptySet(), tag: PlaceMath.Tag? = null, icon: String = defaultIcon(tag)): Place = synchronized(LOCK) {
         val places = all(context)
-        val place = Place(PlaceMath.nextId(places), name, icon, PlaceMath.newColor(COLORS, places.map { it.color }, null), lat, lon,
+        val place = Place(PlaceMath.nextId(places, formerHomes(context).keys), name, icon, PlaceMath.newColor(COLORS, places.map { it.color }, null), lat, lon,
             range.coerceIn(PlaceMath.MIN_RANGE_M, PlaceMath.MAX_RANGE_M), ssids, nets, tag)
         save(context, places + place)
         if (tag == PlaceMath.Tag.WORK) Social.workSet(context)
@@ -122,6 +131,8 @@ object Places {
     /** Saves changes to a place; a bigger range or new networks take in the visits now inside it too */
     fun update(context: Context, place: Place) = synchronized(LOCK) {
         val old = place(context, place.id)
+        // A home no more: its time so far stays time at home
+        if (old?.isHome == true && !place.isHome) addFormerHome(context, place.id)
         save(context, all(context).map { if (it.id == place.id) place else it })
         if (place.isWork && old?.isWork != true) Social.workSet(context)
         if (old == null || old.lat != place.lat || old.lon != place.lon || old.range != place.range || old.nets != place.nets) paintHistory(context, place)
@@ -135,15 +146,37 @@ object Places {
         save(context, places.map { if (it.id == id) it.copy(color = PlaceMath.newColor(COLORS, places.filter { p -> p.id != id }.map { p -> p.color }, place.color)) else it })
     }
 
-    /** Removes a place: its time goes back to being out, and where it was isn't suggested again */
+    /**
+     * Removes a place: its time goes back to being out (a home's time so far stays time at home), and
+     * where it was isn't suggested again
+     */
     fun remove(context: Context, id: Int) = synchronized(LOCK) {
         val place = place(context, id) ?: return
-        Social.paint(context, 0L, Long.MAX_VALUE, id, Social.OUT)
+        if (place.isHome) {
+            val now = System.currentTimeMillis()
+            addFormerHome(context, id, now)
+            Social.paint(context, now, Long.MAX_VALUE, id, Social.OUT)
+        } else Social.paint(context, 0L, Long.MAX_VALUE, id, Social.OUT)
         save(context, all(context).filter { it.id != id })
         val lat = place.lat
         val lon = place.lon
         if (lat != null && lon != null) dismiss(context, Suggestion(lat, lon, place.nets, 0, 0, 0L, 0L))
         setNights(context, nights(context).filterValues { it != id })
+    }
+
+    /** Places that were homes, by id, with when they stopped being one: days before that count their time as at home */
+    fun formerHomes(context: Context): Map<Int, Long> {
+        val json = prefs(context).getString(FORMER_HOMES, null) ?: return emptyMap()
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return emptyMap()
+        return o.keys().asSequence().mapNotNull { k -> k.toIntOrNull()?.let { it to o.optLong(k) } }.toMap()
+    }
+
+    private fun addFormerHome(context: Context, id: Int, at: Long = System.currentTimeMillis()) {
+        val former = formerHomes(context).toMutableMap()
+        former[id] = maxOf(former[id] ?: 0L, at)
+        val o = JSONObject()
+        former.forEach { (k, v) -> o.put(k.toString(), v) }
+        prefs(context).edit().putString(FORMER_HOMES, o.toString()).apply()
     }
 
     /** Visits kept inside [place], and the stay going on now, marked as there where they were out */
@@ -456,7 +489,8 @@ object Places {
     private val LOCK = Any()
     const val PREFS = "places"
     internal const val ENABLED = "enabled"
-    private const val ALL = "all"
+    internal const val ALL = "all"
+    private const val FORMER_HOMES = "former_homes"
     private const val STAY = "stay"
     private const val VISITS = "visits"
     private const val NAMED = "named"

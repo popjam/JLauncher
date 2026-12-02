@@ -115,6 +115,11 @@ class HiddenFragment : DetailPageFragment() {
                 if (same.isEmpty()) Triple(kind.lowercase().replaceFirstChar { it.uppercase() }, null, null)
                 else Triple(same.joinToString(", ") { it.name }, StatIcons.forStat(same.first()), same.first().color)
             }
+            // Pages of one thing each, by what they're pages of
+            name == "page.vibeProject" -> Triple(getString(R.string.vibe_projects), null, null)
+            name == "page.app" -> Triple(getString(R.string.apps), null, null)
+            name == "page.shop" -> Triple(getString(R.string.hidden_shops), null, null)
+            name == "page.category" -> Triple(getString(R.string.hidden_categories), null, null)
             else -> Triple(name.substringAfterLast('.').replaceFirstChar { it.uppercase() }, null, null)
         }
     }

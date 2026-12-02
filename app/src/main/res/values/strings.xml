@@ -345,6 +345,8 @@
     <string name="essentials_note">on groceries and health, not counted above</string>
     <string name="purchases">Purchases</string>
     <string name="top_shops">Top shops</string>
+    <string name="hidden_shops">Shops</string>
+    <string name="hidden_categories">Categories</string>
     <string name="last_time">Last time</string>
     <string name="workouts">Workouts</string>
     <string name="streak">Streak</string>

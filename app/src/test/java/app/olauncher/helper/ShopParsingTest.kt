@@ -105,8 +105,15 @@ class ShopGroupsTest {
     }
 
     @Test
-    fun aShopOnItsOwnKeepsItsName() {
-        assertEquals("Milkrun Bella Vista", ShopGroups.resolve(listOf("Milkrun Bella Vista", "Kmart"))["Milkrun Bella Vista"])
+    fun aShopOnItsOwnLosesItsSuburb() {
+        val groups = ShopGroups.resolve(listOf("Milkrun Bella Vista", "Kmart", "Aldi Marrickville", "Single O Surry Hills", "Hotel Sydney", "Bourke Street Bakery"))
+        assertEquals("Milkrun", groups["Milkrun Bella Vista"])
+        assertEquals("Aldi", groups["Aldi Marrickville"])
+        assertEquals("Single O", groups["Single O Surry Hills"])
+        assertEquals("Kmart", groups["Kmart"])
+        // Not when what's left is a common word, or the place is part of the name
+        assertEquals("Hotel Sydney", groups["Hotel Sydney"])
+        assertEquals("Bourke Street Bakery", groups["Bourke Street Bakery"])
     }
 
     @Test
@@ -114,7 +121,7 @@ class ShopGroupsTest {
         val groups = ShopGroups.resolve(listOf("WOOLWORTHS 1234", "Woolworths", "Dan Murphy's", "DAN MURPHYS 4471 NSW"))
         assertEquals("Woolworths", groups["WOOLWORTHS 1234"])
         assertEquals("Dan Murphy's", groups["DAN MURPHYS 4471 NSW"])
-        assertEquals("milkrun bellavista", ShopGroups.normalise("MILKRUN  Bella-Vista Pty Ltd"))
+        assertEquals("milkrun", ShopGroups.normalise("MILKRUN  Bella-Vista Pty Ltd"))
     }
 
     @Test

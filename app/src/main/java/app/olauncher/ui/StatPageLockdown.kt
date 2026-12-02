@@ -177,7 +177,8 @@ private fun StatPageFragment.lockdownTimeCard(days: Map<LocalDate, LockdownLog.D
             dateText(date) + if (date in total) " · " + getString(R.string.lockdown_total) else "",
             getString(R.string.stat_label, getString(R.string.lockdown_locked_label), Formats.duration(day?.phoneMs ?: 0L)),
             day?.spans?.takeIf { it.isNotEmpty() }?.joinToString(", ") {
-                Formats.timeRange(Formats.minutesOfDay(it.first), Formats.minutesOfDay(it.last + 1), is24)
+                if (it.first <= 0 && it.last >= 24 * 60 - 1) getString(R.string.lockdown_all_day)
+                else Formats.timeRange(Formats.minutesOfDay(it.first), Formats.minutesOfDay(it.last + 1), is24)
             },
             getString(R.string.stat_label, getString(R.string.lockdown_breaks_label), dayBreaks.size.toString()).takeIf { dayBreaks.isNotEmpty() },
             // The Mac's heartbeats stopping, on a day it was switched on
@@ -240,7 +241,9 @@ private fun StatPageFragment.lockdownLongestCard(days: Map<LocalDate, LockdownLo
         // The end's day too when it isn't the next morning
         fun whenText(it: LockdownStats.Stretch) = getString(R.string.lockdown_longest_row, dateText(it.start.toLocalDate()),
             Formats.time(it.start.toLocalTime(), is24),
-            (if (it.end.toLocalDate() > it.start.toLocalDate().plusDays(1)) shortDate(it.end.toLocalDate()) + " " else "") + Formats.time(it.end.toLocalTime(), is24))
+            // An end on another day says which (one at the next midnight too, so it doesn't read as 12 am–12 am)
+            (if (it.end.toLocalDate() > it.start.toLocalDate().plusDays(1) || (it.end.toLocalDate() > it.start.toLocalDate() && it.end.toLocalTime() == java.time.LocalTime.MIDNIGHT))
+                shortDate(it.end.toLocalDate()) + " " else "") + Formats.time(it.end.toLocalTime(), is24))
         card.describe = { key -> list[key as Int].let { Formats.duration(it.minutes * 60_000L) + "\n" + whenText(it) } }
         val most = list.first().minutes.coerceAtLeast(1)
         card.draw { s ->

@@ -113,9 +113,24 @@ object BackupManager {
                 } ?: return@forEach
                 restoreSettings(prefs, missing)
             }
+            redoMigrations(context, extras)
         }
         app.olauncher.helper.AutoStats.afterRestore(context)
         return days
+    }
+
+    /**
+     * A backup from before the one place list (or the fixed shop names): what this phone made from
+     * nothing before the restore is dropped, so the restored homes, work, places and rules are moved over.
+     */
+    private fun redoMigrations(context: Context, extras: JSONObject) {
+        val places = extras.optJSONObject("places")
+        val social = extras.optJSONObject("social")
+        val oldPlaces = social?.keys()?.asSequence()?.any { it.endsWith("Ssid") } == true ||
+            places?.keys()?.asSequence()?.any { it == "named" || it.startsWith("learned") } == true
+        if (oldPlaces && places?.has(app.olauncher.helper.Places.ALL) != true) app.olauncher.helper.Places.redoMigration(context)
+        val spending = extras.optJSONObject("spending")
+        if (spending != null && !spending.has(app.olauncher.helper.Spending.NAMES_FIXED)) app.olauncher.helper.Spending.redoNameMigration(context)
     }
 
     /** When the backup was written, if it records it (older backups don't). */

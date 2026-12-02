@@ -259,16 +259,16 @@ class JournalEntryFragment : Fragment() {
         Thread {
             val cleaned = AiTidy.cleanUp(app, note)
             val why = AiTidy.lastError
-            handler.post { cleanedUp(note, cleaned, why) }
+            handler.post { cleanedUp(app, note, cleaned, why) }
         }.start()
     }
 
     /** Claude's answer for [note]: in place of it, if it's still the note, with a few seconds to undo */
-    private fun cleanedUp(note: String, cleaned: String?, why: String?) {
+    private fun cleanedUp(appContext: android.content.Context, note: String, cleaned: String?, why: String?) {
         cleaning = false
         if (view == null) {
-            // Left meanwhile: put in the store if the note is still as it was sent
-            if (cleaned != null) store.replaceNote(date, note, cleaned)
+            // Left meanwhile: put in the store if the note is still as it was sent, and its summary made again for it
+            if (cleaned != null && store.replaceNote(date, note, cleaned)) app.olauncher.helper.JournalSummaries.refreshLater(appContext, date)
             return
         }
         if (cleaned == null) {

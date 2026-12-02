@@ -705,8 +705,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                         layout.animate().translationX(0f).alpha(1f).setDuration(PAGE_IN_MS)
                             .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
                     }.start()
-                // Held there still, it goes on to the page after
-                layout.postDelayed(this, EDGE_HOLD_MS + PAGE_OUT_MS + PAGE_IN_MS)
+                // Once each time it reaches the edge: held there, it stays on this page (onMove turns again after it leaves and comes back)
             }
         }
 
@@ -748,6 +747,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             },
             onCancel = { reset() },
             landing = {
+                // No page turn during the glide to where it lands
+                layout.removeCallbacks(turn)
+                side = 0
                 if (session.hovering == HIDE || !view.isAttachedToWindow) null
                 else IntArray(2).also { view.getLocationOnScreen(it) }.let { android.graphics.PointF(it[0] - view.translationX, it[1] - view.translationY) }
             }) { key ->
@@ -847,6 +849,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             row.addView(gap, if (before == null) row.childCount else row.indexOfChild(before), gapParams)
         }
 
+        // Both rows keep their height while it's carried, so a row it leaves empty doesn't close up under the finger
+        val heldHeights = rows.map { it.minimumHeight }
+        rows.forEach { it.minimumHeight = it.height }
+
         // The piece itself stays in its row, out of sight, so its touches keep coming
         widgetReflow?.end()
         val reflow = Reflow(binding.mainLayout) { rows.flatMap { it.children.toList() }.filter { it != gap } }
@@ -859,6 +865,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         fun clear() {
             detach(gap)
             gapAt = null
+            rows.forEachIndexed { i, row -> row.minimumHeight = heldHeights[i] }
             piece.isVisible = true
             reflow.stop()
         }

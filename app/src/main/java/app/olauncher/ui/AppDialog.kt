@@ -22,6 +22,20 @@ class AppDialog(context: Context) : AlertDialog.Builder(context) {
     }
 
     companion object {
+        /**
+         * Keeps a shown popup whose list is taller than the screen within [fraction] of its height,
+         * its list scrolling inside. Left as tall as the screen or more, taps landed a row below
+         * where the rows were drawn.
+         */
+        fun fitScreen(dialog: android.app.Dialog, fraction: Float = 0.8f): android.app.Dialog {
+            val window = dialog.window ?: return dialog
+            val max = (dialog.context.resources.displayMetrics.heightPixels * fraction).toInt()
+            window.decorView.post {
+                if (window.decorView.height > max) window.setLayout(window.attributes.width, max)
+            }
+            return dialog
+        }
+
         /** Outlines the text boxes in [view] that still have the phone's underline; ones styled already are left */
         fun boxFields(view: View) {
             when (view) {

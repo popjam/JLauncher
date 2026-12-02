@@ -21,17 +21,41 @@ object Vibecoding {
     class Project(
         val minutes: Int, val prompts: Int, val tokens: Long = 0, val cost: Double = 0.0,
         val hours: IntArray = IntArray(24), val commits: Int = 0, val added: Int = 0, val removed: Int = 0,
+        /** Each commit's short hash with its lines added and removed, from newer files */
+        val commitList: Map<String, Pair<Int, Int>>? = null,
     ) {
+        /** Two days (or more) added together */
         operator fun plus(o: Project) = Project(
             minutes + o.minutes, prompts + o.prompts, tokens + o.tokens, cost + o.cost,
             IntArray(24) { hours[it] + o.hours[it] }, commits + o.commits, added + o.added, removed + o.removed,
         )
+
+        /**
+         * The same day on two machines: time added together, but a commit both saw (pushed from one,
+         * pulled on the other) counted once; without the hashes, the larger of the two counts.
+         */
+        fun sameDay(o: Project): Project {
+            val mine = commitList
+            val theirs = o.commitList
+            val both = if (mine != null && theirs != null) mine + theirs else null
+            return Project(
+                minutes + o.minutes, prompts + o.prompts, tokens + o.tokens, cost + o.cost, IntArray(24) { hours[it] + o.hours[it] },
+                both?.size ?: maxOf(commits, o.commits), both?.values?.sumOf { it.first } ?: maxOf(added, o.added),
+                both?.values?.sumOf { it.second } ?: maxOf(removed, o.removed), both,
+            )
+        }
     }
 
     class Day(
         val minutes: Int, val prompts: Int, val tokens: Long, val cost: Double,
         val first: String?, val last: String?, val hours: IntArray, val projects: Map<String, Project>,
-    )
+    ) {
+        /** Not a day with only commits */
+        val hasTime get() = minutes > 0 || prompts > 0
+    }
+
+    /** The days with time prompting, for the stat (days with only commits are for projects' pages) */
+    fun timeDays(context: Context): Map<LocalDate, Day> = days(context).filterValues { it.hasTime }
 
     /** Both machines' days, added together */
     fun days(context: Context): Map<LocalDate, Day> {
@@ -71,7 +95,9 @@ object Vibecoding {
         } ?: return
         val store = MoodStore(context)
         val today = LocalDate.now()
-        days(context).filterKeys { it > today.minusDays(DAYS_BACK) }.forEach { (date, day) -> store.setFace(date, id, faceFor(day.minutes)) }
+        // A day with only commits (no prompts) has no time to show
+        days(context).filterKeys { it > today.minusDays(DAYS_BACK) }.filterValues { it.hasTime }
+            .forEach { (date, day) -> store.setFace(date, id, faceFor(day.minutes)) }
     }
 
     /** Under an hour is the happiest face, then 1–2, 2–3, 3–5, and 5 hours or more the saddest. */
@@ -88,7 +114,7 @@ object Vibecoding {
         listOfNotNull(a.first, b.first).minOrNull(), listOfNotNull(a.last, b.last).maxOrNull(),
         IntArray(24) { a.hours[it] + b.hours[it] },
         (a.projects.keys + b.projects.keys).associateWith { name ->
-            listOfNotNull(a.projects[name], b.projects[name]).reduce(Project::plus)
+            listOfNotNull(a.projects[name], b.projects[name]).reduce(Project::sameDay)
         },
     )
 
@@ -100,8 +126,11 @@ object Vibecoding {
             p.keys().asSequence().associateWith { name ->
                 p.getJSONObject(name).let {
                     val h = it.optJSONArray("hours")
+                    val list = it.optJSONArray("commitList")?.let { a ->
+                        (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { c -> c.optString(0) to (c.optInt(1) to c.optInt(2)) } }.toMap()
+                    }
                     Project(it.optInt("minutes"), it.optInt("prompts"), it.optLong("tokens"), it.optDouble("cost", 0.0),
-                        IntArray(24) { i -> h?.optInt(i) ?: 0 }, it.optInt("commits"), it.optInt("added"), it.optInt("removed"))
+                        IntArray(24) { i -> h?.optInt(i) ?: 0 }, it.optInt("commits"), it.optInt("added"), it.optInt("removed"), list)
                 }
             }
         }.orEmpty()

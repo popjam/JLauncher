@@ -183,6 +183,12 @@ object Spending {
 
     private var namesMigrated = false
 
+    /** After restoring a backup from before the names were fixed: its rules and marks are moved over too */
+    fun redoNameMigration(context: Context) {
+        prefs(context).edit().remove(NAMES_FIXED).commit()
+        namesMigrated = false
+    }
+
     /**
      * Once: moves essential rules and subscription marks saved under the names the old reading leaked
      * ("Shopping. So far this month…") to the fixed names.
@@ -548,7 +554,7 @@ object Spending {
     private const val MERGES = "shop_merges"
     private const val APART = "shop_apart"
     private const val DELETED = "deleted"
-    private const val NAMES_FIXED = "names_fixed"
+    internal const val NAMES_FIXED = "names_fixed"
     const val MANUAL = "manual"
     private const val KEEP_DAYS = 400L
     private const val DAY_MS = 24 * 60 * 60 * 1000L

@@ -163,7 +163,17 @@ object PlaceMath {
     fun placeOnWifi(places: List<Place>, ssid: String?): Place? = ssid?.let { s -> places.firstOrNull { s in it.ssids } }
 
     /** The id for a new place: after every one so far, never below [FIRST_ID] */
-    fun nextId(places: List<Place>) = maxOf(FIRST_ID, (places.maxOfOrNull { it.id } ?: 0) + 1)
+    fun nextId(places: List<Place>, taken: Collection<Int> = emptyList()) =
+        maxOf(FIRST_ID, (places.map { it.id } + taken).maxOrNull()?.plus(1) ?: 0)
+
+    /**
+     * The places that were a home on the day starting at [dayStart]: today's [homes], and the former ones
+     * ([formerHomes], id to when it stopped being a home) for days before they stopped.
+     */
+    fun homesOn(homes: Set<Int>, formerHomes: Map<Int, Long>, dayStart: Long): Set<Int> {
+        val former = formerHomes.filter { (_, until) -> until > dayStart }.keys
+        return if (former.isEmpty()) homes else homes + former
+    }
 
     /** A colour from [palette] that no place has ([used]) and isn't [current], at random; any other one when they're all taken */
     fun newColor(palette: List<Int>, used: Collection<Int>, current: Int?, random: kotlin.random.Random = kotlin.random.Random): Int {

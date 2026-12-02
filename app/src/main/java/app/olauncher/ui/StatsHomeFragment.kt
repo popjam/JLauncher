@@ -682,7 +682,7 @@ class StatsHomeFragment : CardPageFragment() {
                     val played = app.olauncher.helper.Music.days(context).mapValues { it.value.ms / 3_600_000f }
                     amount(played + faces.keys.filter { it !in played }.associateWith { 0f }, ::hoursText)
                 }
-                app.olauncher.helper.StatKind.VIBECODING -> amount(app.olauncher.helper.Vibecoding.days(context).mapValues { it.value.minutes / 60f }, ::hoursText)
+                app.olauncher.helper.StatKind.VIBECODING -> amount(app.olauncher.helper.Vibecoding.timeDays(context).mapValues { it.value.minutes / 60f }, ::hoursText)
                 app.olauncher.helper.StatKind.MONEY -> {
                     val since = app.olauncher.helper.Spending.trackedSince(context)
                     if (since == null) list.add(scoreComparable(stat, icon)) else {

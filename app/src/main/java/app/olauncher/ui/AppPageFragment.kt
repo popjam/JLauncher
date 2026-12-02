@@ -268,6 +268,7 @@ class AppPageFragment : DetailPageFragment() {
                     .show()
             }
             .show()
+            .let { AppDialog.fitScreen(it) }
     }
 
     /** The page again, for the app under [name] */

@@ -144,6 +144,7 @@ abstract class CardPageFragment : Fragment() {
                     .setNegativeButton(R.string.cancel, null)
                     .setPositiveButton(R.string.save) { _, _ -> unhideCards(hidden.filterIndexed { i, _ -> picked[i] }.toSet()) }
                     .show()
+                    .let { AppDialog.fitScreen(it) }
             }
         }
         cards.addView(footer)

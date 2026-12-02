@@ -290,6 +290,8 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
         }
     }
     AppDialog.boxFields(form)
+    // Centred in its row, a top margin alone would push its box's bottom edge out of the row
+    (amount.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin = 0
 
     /** Saves what's typed; false (and nothing saved) without an amount */
     fun save(): Boolean {
@@ -314,7 +316,9 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
         .setNeutralButton(R.string.money_add_another, null)
         .setNegativeButton(R.string.cancel, null)
         .show()
-    dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+    // The page shrinks above the keyboard, so Add another and Save stay in reach
+    dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+        android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (save()) dialog.dismiss() }
     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
         if (save()) {

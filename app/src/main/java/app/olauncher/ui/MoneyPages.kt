@@ -76,6 +76,7 @@ class ShopPageFragment : DetailPageFragment() {
                 if (view != null) rebuild()
             }
             .show()
+            .let { AppDialog.fitScreen(it) }
     }
 
     /** Each of its names a shop of its own again; this page goes, as the shop it was is no more */

@@ -464,12 +464,12 @@ internal fun StatPageFragment.workCard() {
         if (Places.works(context).isEmpty()) card.showNote(getString(R.string.work_set_wifi))
         return
     }
-    val arrive = recent.mapNotNull { d -> d.stretches.firstOrNull { it.place == Social.WORK }?.startTime?.toLocalTime()?.toSecondOfDay() }.average()
-    val leave = recent.mapNotNull { d -> d.stretches.lastOrNull { it.place == Social.WORK }?.endTime?.toLocalTime()?.toSecondOfDay() }.average()
+    val arrive = recent.mapNotNull { d -> d.stretches.firstOrNull { it.place in d.works }?.startTime?.toLocalTime()?.toSecondOfDay() }
+    val leave = recent.mapNotNull { d -> d.stretches.lastOrNull { it.place in d.works }?.endTime?.toLocalTime()?.toSecondOfDay() }
     tiles(card, getString(R.string.work_usual), listOf(
         duration(recent.sumOf { it.workMs } / recent.size) to getString(R.string.work_a_day),
-        clock(java.time.LocalTime.ofSecondOfDay(arrive.toLong())) to getString(R.string.work_arrive),
-        clock(java.time.LocalTime.ofSecondOfDay(leave.toLong())) to getString(R.string.work_leave),
+        (arrive.takeIf { it.isNotEmpty() }?.let { clock(java.time.LocalTime.ofSecondOfDay(it.average().toLong())) } ?: "–") to getString(R.string.work_arrive),
+        (leave.takeIf { it.isNotEmpty() }?.let { clock(java.time.LocalTime.ofSecondOfDay(it.average().toLong())) } ?: "–") to getString(R.string.work_leave),
     ))
 }
 

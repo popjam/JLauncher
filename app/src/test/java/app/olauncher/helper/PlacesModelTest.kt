@@ -162,4 +162,19 @@ class PlacesModelTest {
         // The outing is the gym, not work
         assertEquals(listOf(18 * hour to 20 * hour), day.outings.map { it.start to it.end })
     }
+
+    @Test
+    fun aFormerHomeStaysHomeForTheDaysBefore() {
+        // Mum's (id 1) was a home until day 5; days before still count it as home, not out
+        val removed = 5 * day
+        val former = mapOf(1 to removed)
+        val earlier = PlaceMath.homesOn(setOf(0), former, 2 * day)
+        assertEquals(setOf(0, 1), earlier)
+        val stretches = listOf(Social.Stretch(2 * day, 2 * day + 10 * hour, 1), Social.Stretch(2 * day + 10 * hour, 2 * day + 12 * hour, Social.OUT))
+        assertEquals(2 * hour, Social.Day(stretches, earlier, emptySet()).outMs)
+        // From the day it stopped, it's somewhere out like any other place
+        assertEquals(setOf(0), PlaceMath.homesOn(setOf(0), former, 5 * day))
+        // A new place never takes a former home's id
+        assertEquals(12, PlaceMath.nextId(listOf(PlaceMath.Place(10, "Gym", "place", 0, null, null, 100.0, emptySet(), emptySet(), null)), setOf(11)))
+    }
 }

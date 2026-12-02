@@ -297,9 +297,8 @@ def repo_owner(projects, repo_name):
 
 
 def commits_by_day(dirs, since):
-    """Each project's commits, lines added and removed per local day, from its folders' repos:
-    {project: {date: {"commits", "added", "removed"}}}. Each repo is read once and its commits
-    count for one project only."""
+    """Your commits in each repo your sessions were in: [{"name", "projects", "commits": {hash: (time,
+    added, removed)}}]. Each repo is read once; [build_days] says which of its projects each day's count for."""
     repos = {}
     for project, folders in dirs.items():
         for cwd in folders:
@@ -308,26 +307,24 @@ def commits_by_day(dirs, since):
             if repo:
                 entry = repos.setdefault(repo[0], {"name": repo[1], "folder": folder, "projects": set()})
                 entry["projects"].add(project)
-    out = {}
-    for repo in repos.values():
-        project = repo_owner(repo["projects"], repo["name"])
-        for when, added, removed in repo_commits(repo["folder"], since).values():
-            date = dt.datetime.fromtimestamp(when).date().isoformat()
-            day = out.setdefault(project, {}).setdefault(date, {"commits": 0, "added": 0, "removed": 0})
-            day["commits"] += 1
-            day["added"] += added
-            day["removed"] += removed
-    return out
+    return [{"name": r["name"], "projects": r["projects"], "commits": repo_commits(r["folder"], since)}
+            for r in repos.values()]
 
 
-def build_days(prompts, spend, commits):
+def build_days(prompts, spend, repos):
     """The days written out, from prompts as (time, project), spend as (time, tokens, cost, project)
-    and [commits_by_day]'s commits. Each day has your time, time by hour, prompts, tokens, cost and the
+    and [commits_by_day]'s repos. Each day has your time, time by hour, prompts, tokens, cost and the
     first and last prompt; each of its projects the same (but first and last) plus commits and lines
-    added and removed. Only days with prompts are written."""
+    added and removed, with each commit's short hash and lines ("commitList"), so the phone counts a
+    commit both machines see once. A day's commits in a repo count for the repo's project you prompted
+    that day (the one named after the repo first), else for [repo_owner]'s; a day with commits but no
+    prompts is written with no time."""
     def project_entry(day, project):
         return day["projects"].setdefault(project, {"minutes": 0, "prompts": 0, "tokens": 0, "cost": 0.0,
                                                      "hours": [0] * 24, "commits": 0, "added": 0, "removed": 0})
+
+    def new_day():
+        return {"minutes": 0, "hours": [0] * 24, "prompts": 0, "tokens": 0, "cost": 0.0, "projects": {}}
 
     days = {}
     for date, day in split_by_day(stretches([t for t, _ in prompts])).items():
@@ -356,10 +353,17 @@ def build_days(prompts, spend, commits):
             entry = project_entry(days[date], project)
             entry["tokens"] += tokens
             entry["cost"] += dollars
-    for project, by_date in commits.items():
-        for date, done in by_date.items():
-            if date in days and project in days[date]["projects"]:
-                days[date]["projects"][project].update(done)
+    for repo in repos:
+        for sha, (when, added, removed) in sorted(repo["commits"].items(), key=lambda c: (c[1][0], c[0])):
+            date = dt.datetime.fromtimestamp(when).date().isoformat()
+            prompted = {p for p in repo["projects"]
+                        if date in days and days[date]["projects"].get(p, {}).get("prompts", 0) > 0}
+            project = repo_owner(prompted or repo["projects"], repo["name"])
+            entry = project_entry(days.setdefault(date, new_day()), project)
+            entry["commits"] += 1
+            entry["added"] += added
+            entry["removed"] += removed
+            entry.setdefault("commitList", []).append([sha[:12], added, removed])
     for day in days.values():
         day["cost"] = round(day["cost"], 2)
         for entry in day["projects"].values():

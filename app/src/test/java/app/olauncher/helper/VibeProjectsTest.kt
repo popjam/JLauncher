@@ -42,6 +42,30 @@ class VibeProjectsTest {
     }
 
     @Test
+    fun aCommitBothMachinesSawCountsOnce() {
+        val pc = Vibecoding.parse(JSONObject("""{"2026-12-01": {"minutes": 10, "prompts": 1, "projects": {"a": {"minutes": 10, "commits": 2, "added": 15, "removed": 1,
+            "commitList": [["aaa", 5, 0], ["bbb", 10, 1]]}}}}"""))
+        val mac = Vibecoding.parse(JSONObject("""{"2026-12-01": {"minutes": 5, "prompts": 2, "projects": {"a": {"minutes": 5, "commits": 2, "added": 13, "removed": 3,
+            "commitList": [["bbb", 10, 1], ["ccc", 3, 2]]}}}}"""))
+        val a = Vibecoding.add(pc.getValue(d(1)), mac.getValue(d(1))).projects.getValue("a")
+        assertEquals(15, a.minutes)
+        assertEquals(3, a.commits)
+        assertEquals(18, a.added)
+        assertEquals(3, a.removed)
+        // Older files without hashes: the larger count, not both
+        val old = Vibecoding.parse(JSONObject("""{"2026-12-01": {"minutes": 5, "prompts": 1, "projects": {"a": {"minutes": 5, "commits": 2, "added": 13}}}}"""))
+        assertEquals(2, Vibecoding.add(pc.getValue(d(1)), old.getValue(d(1))).projects.getValue("a").commits)
+    }
+
+    @Test
+    fun aDayWithOnlyCommitsHasNoTime() {
+        val day = Vibecoding.parse(JSONObject("""{"2026-12-01": {"minutes": 0, "prompts": 0, "projects": {"a": {"commits": 1, "commitList": [["aaa", 5, 0]]}}}}"""))
+            .getValue(d(1))
+        assertEquals(false, day.hasTime)
+        assertEquals(1, day.projects.getValue("a").commits)
+    }
+
+    @Test
     fun projectDaysAndTotal() {
         val all = Vibecoding.parse(JSONObject("""{
           "2026-12-01": {"projects": {"a": {"minutes": 10, "prompts": 1}, "b": {"minutes": 5}}},

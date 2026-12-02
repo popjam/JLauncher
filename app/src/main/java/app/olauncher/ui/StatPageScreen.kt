@@ -184,8 +184,8 @@ internal fun StatPageFragment.screenDailyCard() {
                 val width = (s.width - left) / cells.size
                 cells.forEachIndexed { i, h ->
                     if (h <= 0f) return@forEachIndexed
-                    // Dim to full: brightness is how busy it was
-                    s.rect(left + i * width, mid - bar / 2, left + (i + 1) * width + 0.5f, mid + bar / 2,
+                    // Dim to full: brightness is how busy it was. Edges on whole pixels, so cells meet without overlapping
+                    s.rect(kotlin.math.floor(left + i * width), mid - bar / 2, kotlin.math.floor(left + (i + 1) * width), mid + bar / 2,
                         ColorUtils.setAlphaComponent(color, (35 + 220 * h).roundToInt().coerceIn(0, 255)))
                 }
                 s.target(date, RectF(0f, top, s.width, top + row), RectF(left - s.dp(2f), mid - bar / 2 - s.dp(2f), s.width, mid + bar / 2 + s.dp(2f)))

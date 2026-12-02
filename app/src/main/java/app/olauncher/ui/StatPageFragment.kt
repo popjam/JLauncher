@@ -237,9 +237,10 @@ class StatPageFragment : CardPageFragment() {
                 musicAppsCard()
             }
             StatKind.VIBECODING -> {
-                val days = Vibecoding.days(context)
+                val all = Vibecoding.days(context)
+                val days = all.filterValues { it.hasTime }
                 vibeTodayCard(days)
-                vibeProjectsCard(days)
+                vibeProjectsCard(all)
                 vibeHoursCard(days)
                 vibeYouCard(days)
                 vibeCostCard(days)
@@ -360,7 +361,7 @@ class StatPageFragment : CardPageFragment() {
             StatKind.SCREEN -> data.days.entries.mapNotNull { (key, day) ->
                 day.totalUsageMs?.let { ms -> runCatching { LocalDate.parse(key) }.getOrNull()?.let { it to ms / HOUR_MS } }
             }.toMap()
-            StatKind.VIBECODING -> Vibecoding.days(context).mapValues { it.value.minutes / 60f }
+            StatKind.VIBECODING -> Vibecoding.timeDays(context).mapValues { it.value.minutes / 60f }
             StatKind.LOCKDOWN -> app.olauncher.helper.LockdownStats.hoursByDay(app.olauncher.helper.LockdownLog.days(app.olauncher.data.Prefs(context)), LocalDate.now())
             // Each day's high, in °C
             StatKind.WEATHER -> app.olauncher.helper.WeatherHistory.days(context).mapValues { it.value.max }.takeIf { it.isNotEmpty() }
@@ -484,6 +485,7 @@ class StatPageFragment : CardPageFragment() {
 
     internal fun averageText(s: StatInfo, average: Float): String = when {
         s.id == MoodStore.USAGE -> getString(R.string.a_day, Formats.duration((average * HOUR_MS).toLong()))
+        s.id == stat.id && unit == Measure.DEGREES -> valueText(average)
         s.id == stat.id && unit != null -> getString(R.string.a_day, valueText(average))
         else -> String.format(Locale.getDefault(), "%.1f", average)
     }
@@ -571,7 +573,13 @@ class StatPageFragment : CardPageFragment() {
                 if (date > today) null
                 else (0L until AVERAGE_DAYS).mapNotNull { valueOf(stat, date.minusDays(it)) }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
             }
-            val max = if (usage) hoursMax((values + averages).filterNotNull().maxOrNull()) else 5f
+            // Real amounts other than hours (Weather's highs) on their own axis
+            val realAxis = !usage && unit != null && real != null
+            val max = when {
+                usage -> hoursMax((values + averages).filterNotNull().maxOrNull())
+                realAxis -> axisMax((values + averages).filterNotNull().maxOrNull())
+                else -> 5f
+            }
             val meds = stats.filter { it.isMedicine && it.id != stat.id }
                 .map { med -> med to days.map { date -> doseFor(med, date)?.takeIf { !med.isBlank(it) } } }
                 .filter { (_, doses) -> doses.any { it != null } }
@@ -590,7 +598,11 @@ class StatPageFragment : CardPageFragment() {
                 val top = s.dp(4f)
                 val bottom = top + s.dp(120f)
                 fun y(value: Float) = bottom - minOf(value, max) / max * (bottom - top)
-                val grid = if (usage) (2 until max.toInt() step 2).toList() else listOf(1, 3, 5)
+                if (realAxis) axisTicks(max).filter { it.first > 0f }.forEach { (g, label) ->
+                    s.line(0f, y(g), width, y(g), faint(30), s.dp(1f))
+                    s.text(label, width, y(g) - s.dp(4f), faint(130), s.sp(11f), Paint.Align.RIGHT)
+                }
+                val grid = if (usage) (2 until max.toInt() step 2).toList() else if (realAxis) emptyList() else listOf(1, 3, 5)
                 grid.forEach { g ->
                     s.line(0f, y(g.toFloat()), width, y(g.toFloat()), faint(30), s.dp(1f))
                     if (usage) s.text(getString(R.string.hours_short, g), width, y(g.toFloat()) - s.dp(4f), faint(130), s.sp(11f), Paint.Align.RIGHT)

@@ -49,10 +49,10 @@ class DaysTest(unittest.TestCase):
     def test_projects_get_spend_hours_and_commits(self):
         prompts = [(at(1, 20, 0), "a"), (at(1, 20, 10), "a"), (at(1, 21, 30), "b")]
         spend = [(at(1, 20, 5), 1000, 0.5, "a"), (at(1, 21, 31), 400, 0.25, "b"), (at(1, 22, 0), 100, 0.01, "c")]
-        commits = {"a": {"2026-12-01": {"commits": 2, "added": 30, "removed": 4}},
-                   "b": {"2026-11-30": {"commits": 1, "added": 1, "removed": 1}}}
-        days = v.build_days(prompts, spend, commits)
-        self.assertEqual(set(days), {"2026-12-01"})
+        repos = [{"name": "a", "projects": {"a"}, "commits": {"aaa1": (at(1, 20, 7), 20, 4), "aaa2": (at(1, 23, 0), 10, 0)}},
+                 {"name": "b", "projects": {"b"}, "commits": {"bbb1": (at(1, 9, 0) - 86400, 1, 1)}}]
+        days = v.build_days(prompts, spend, repos)
+        self.assertEqual(set(days), {"2026-11-30", "2026-12-01"})
         day = days["2026-12-01"]
         self.assertEqual(day["prompts"], 3)
         self.assertEqual(day["tokens"], 1500)
@@ -64,11 +64,22 @@ class DaysTest(unittest.TestCase):
         self.assertEqual(a["hours"][20], 15)
         self.assertEqual((a["tokens"], a["cost"], a["prompts"]), (1000, 0.5, 2))
         self.assertEqual((a["commits"], a["added"], a["removed"]), (2, 30, 4))
-        # Commits on a day without that project's prompts aren't written
+        self.assertEqual(a["commitList"], [["aaa1", 20, 4], ["aaa2", 10, 0]])
+        # Commits on a day without prompts are written, with no time
         self.assertEqual(b["commits"], 0)
+        before = days["2026-11-30"]
+        self.assertEqual((before["minutes"], before["prompts"]), (0, 0))
+        self.assertEqual(before["projects"]["b"]["commits"], 1)
         # Spend without prompts still counts for its project
         self.assertEqual(day["projects"]["c"]["tokens"], 100)
         self.assertEqual(day["projects"]["c"]["minutes"], 0)
+
+    def test_commits_go_to_the_project_prompted_that_day(self):
+        prompts = [(at(1, 10, 0), "worktree")]
+        repos = [{"name": "JLauncher", "projects": {"JLauncher", "worktree"}, "commits": {"c1": (at(1, 11), 5, 1)}}]
+        days = v.build_days(prompts, [], repos)
+        self.assertEqual(days["2026-12-01"]["projects"]["worktree"]["commits"], 1)
+        self.assertNotIn("JLauncher", days["2026-12-01"]["projects"])
 
     def test_old_fields_stay(self):
         days = v.build_days([(at(2, 9), "a")], [], {})

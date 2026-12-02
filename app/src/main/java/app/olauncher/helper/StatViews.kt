@@ -177,7 +177,7 @@ fun TextView.setStatDot(color: Int?) {
 fun Context.statAmount(stat: StatInfo, date: LocalDate, day: MoodStore.Day?): String? = when (stat.kind) {
     StatKind.SCREEN -> day?.totalUsageMs?.let { Formats.duration(it) }
     StatKind.SLEEP -> Sleep.nights(this)[date]?.let { Formats.duration(it.asleepMs) }
-    StatKind.VIBECODING -> Vibecoding.days(this)[date]?.let { Formats.duration(it.minutes * 60_000L) }
+    StatKind.VIBECODING -> Vibecoding.timeDays(this)[date]?.let { Formats.duration(it.minutes * 60_000L) }
     StatKind.MUSIC -> Music.days(this)[date]?.let { Formats.duration(it.ms) }
     StatKind.SOCIAL -> Social.days(this)[date]?.let { Formats.duration(it.outMs) }
     StatKind.WORK -> Social.days(this)[date]?.workMs?.takeIf { it > 0 }?.let { Formats.duration(it) }

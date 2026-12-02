@@ -720,6 +720,7 @@ class SettingsFragment : LockdownBaseFragment() {
                 render()
             }
             .show()
+            .let { AppDialog.fitScreen(it) }
     }
 
     private fun pickTime(minutes: Int, onPicked: (Int) -> Unit) {

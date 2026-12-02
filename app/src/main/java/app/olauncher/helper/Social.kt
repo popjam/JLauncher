@@ -256,7 +256,7 @@ object Social {
         synchronized(LOCK) { if (daysKey?.let { it.first === key.first && it.second == key.second && it.third === key.third } == true) return daysCache }
         val homes = places.filter { it.isHome }.map { it.id }.toSet()
         val works = places.filter { it.isWork }.map { it.id }.toSet()
-        return computeDays(changes, zones(context), homes, works).also {
+        return computeDays(changes, zones(context), homes, works, Places.formerHomes(context)).also {
             synchronized(LOCK) {
                 daysKey = key
                 daysCache = it
@@ -264,7 +264,8 @@ object Social {
         }
     }
 
-    private fun computeDays(changes: List<Pair<Long, Int>>, zones: List<Pair<Long, ZoneId>>, homes: Set<Int>, works: Set<Int>): Map<LocalDate, Day> {
+    private fun computeDays(changes: List<Pair<Long, Int>>, zones: List<Pair<Long, ZoneId>>, homes: Set<Int>, works: Set<Int>,
+                            formerHomes: Map<Int, Long>): Map<LocalDate, Day> {
         val now = System.currentTimeMillis()
         val firstZone = zones.firstOrNull()?.second ?: ZoneId.systemDefault()
         val first = Instant.ofEpochMilli(changes.first().first).atZone(firstZone).toLocalDate()
@@ -288,7 +289,7 @@ object Social {
                 if (stretchTo > stretchFrom) stretches += Stretch(stretchFrom, stretchTo, place)
                 i++
             }
-            val day = Day(merge(stretches), homes, works)
+            val day = Day(merge(stretches), PlaceMath.homesOn(homes, formerHomes, start), works)
             if (day.trackedMs > 0) days[date] = day
             date = date.plusDays(1)
         }

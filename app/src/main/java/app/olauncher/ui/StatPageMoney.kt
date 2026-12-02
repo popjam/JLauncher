@@ -373,22 +373,29 @@ internal fun StatPageFragment.moneyCalendarCard() {
                 if (over) {
                     val neckLeft = x0 + jarW * 0.16f
                     val neckRight = x1 - jarW * 0.16f
-                    // Brimming over the neck, running down both sides, and pooling at the foot
+                    val inset = s.dp(2.5f)
+                    // Full to the top: gold in the neck too, brimming over its rim
+                    s.rect(neckLeft + inset, top + inset, neckRight - inset, bodyTop + inset + s.dp(1f), gold)
                     s.path(Path().apply {
-                        moveTo(neckLeft - s.dp(2f), top + s.dp(2f))
-                        quadTo(cx, top - s.dp(7f), neckRight + s.dp(2f), top + s.dp(2f))
+                        moveTo(neckLeft - s.dp(1.5f), top + s.dp(3f))
+                        cubicTo(neckLeft - s.dp(1f), top - s.dp(4f), neckRight + s.dp(1f), top - s.dp(4f), neckRight + s.dp(1.5f), top + s.dp(3f))
                         close()
                     }, gold)
-                    s.path(Path().apply {
-                        moveTo(neckLeft, top + s.dp(1f))
-                        quadTo(x0 - s.dp(3f), bodyTop, x0 - s.dp(1.5f), bodyTop + (bottom - bodyTop) * 0.45f)
-                    }, gold, s.dp(3f))
-                    s.circle(x0 - s.dp(1.5f), bodyTop + (bottom - bodyTop) * 0.45f + s.dp(1f), s.dp(2.4f), gold)
-                    s.path(Path().apply {
-                        moveTo(neckRight, top + s.dp(1f))
-                        quadTo(x1 + s.dp(3f), bodyTop, x1 + s.dp(1.5f), bottom - s.dp(2f))
-                    }, gold, s.dp(3f))
-                    s.rect(x0 - s.dp(4f), bottom - s.dp(1f), x1 + s.dp(5f), bottom + s.dp(2.5f), gold, s.dp(2f))
+                    // Running over the shoulders and down the outside, in drips that end in drops
+                    val drip = s.dp(2.6f)
+                    fun spill(neckX: Float, sideX: Float, out: Float, length: Float) {
+                        val endY = bodyTop + (bottom - bodyTop) * length
+                        s.path(Path().apply {
+                            moveTo(neckX, top + s.dp(1.5f))
+                            lineTo(neckX, bodyTop - s.dp(0.5f))
+                            quadTo(sideX + out * s.dp(0.5f), bodyTop - s.dp(0.5f), sideX + out * s.dp(0.5f), bodyTop + corner * 0.7f)
+                            lineTo(sideX + out * s.dp(0.5f), endY)
+                        }, gold, drip)
+                        s.circle(sideX + out * s.dp(0.5f), endY + s.dp(1.2f), s.dp(2.2f), gold)
+                    }
+                    spill(neckLeft - s.dp(0.5f), x0, -1f, 0.34f)
+                    spill(neckRight + s.dp(0.5f), x1, 1f, 0.62f)
+                    s.circle(x1 + s.dp(0.5f), bodyTop + (bottom - bodyTop) * 0.86f, s.dp(1.6f), gold)
                 }
                 val text = when {
                     amount != null -> squareMoney(amount)
@@ -400,7 +407,7 @@ internal fun StatPageFragment.moneyCalendarCard() {
                     val size = if (text.length > 5) s.sp(8.5f) else s.sp(9.5f)
                     val bandH = s.sp(14f)
                     val bandY = bodyTop + (bottom - bodyTop) * 0.52f - bandH / 2
-                    val bandW = maxOf(jarW + s.dp(4f), s.textWidth(text, size) + s.dp(6f))
+                    val bandW = jarW - line * 3
                     s.rect(cx - bandW / 2, bandY, cx + bandW / 2, bandY + bandH, android.graphics.Color.WHITE, s.dp(2.5f))
                     s.text(text, cx, bandY + bandH / 2 + size * 0.36f, if (over) Style.DANGER else Style.INK_ON_LIGHT, size, bold = true)
                 }
