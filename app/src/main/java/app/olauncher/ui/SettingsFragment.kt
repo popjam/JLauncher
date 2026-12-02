@@ -829,12 +829,16 @@ class SettingsFragment : LockdownBaseFragment() {
             },
             row("today", getString(R.string.places_today), R.string.info_places_today, level = 1, enabled = on,
                 value = resources.getQuantityString(R.plurals.places_checks, checks, checks) + " · " + resources.getQuantityString(R.plurals.places_scans, scans, scans)),
+            switch("routes", getString(R.string.routes_record), R.string.info_routes, app.olauncher.helper.Routes.recording(context), level = 1, enabled = on) {
+                app.olauncher.helper.Routes.setRecording(context, it)
+                render()
+            },
             row("delete", getString(R.string.places_delete), R.string.info_places_delete, level = 1, enabled = on, danger = true) {
                 AppDialog(context)
                     .setTitle(R.string.places_delete_title)
                     .setMessage(R.string.places_delete_ask)
                     .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.action_delete) { _, _ -> Places.deleteHistory(context); render() }
+                    .setPositiveButton(R.string.action_delete) { _, _ -> Places.deleteHistory(context); app.olauncher.helper.Routes.delete(context); render() }
                     .show()
             },
         )

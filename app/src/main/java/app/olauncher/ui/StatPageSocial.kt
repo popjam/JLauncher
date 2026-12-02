@@ -567,61 +567,146 @@ internal fun StatPageFragment.socialTimelineCard(days: Map<LocalDate, Social.Day
     }
 }
 
-/** Days under an hour out in the last [SOCIAL_DAYS], as dots, with runs of staying in and going out. */
+/**
+ * A calendar month of houses, filled blue on days you stayed in (under an hour out), with arrows
+ * stepping months, and the month's longest streaks out and in under it.
+ */
 internal fun StatPageFragment.socialStayInCard(days: Map<LocalDate, Social.Day>) {
     val today = LocalDate.now()
-    val dates = (SOCIAL_LONG_DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) }
-    val tracked = dates.filter { days.containsKey(it) && it < today }
-    if (tracked.size < 3) return
+    if (days.keys.count { it < today } < 3) return
     val card = Card(getString(R.string.social_staying_in))
-    val stayed = tracked.count { days.getValue(it).stayedIn }
-    card.headline(stayed.toString(), getString(R.string.social_stayed_in_of, tracked.size))
-    card.keyItem(stat.color, getString(R.string.social_went_out))
-    card.keyItem(faint(200), getString(R.string.social_stayed_in), ring = true)
+    val blue = Style.Palette.BLUE
+    card.keyItem(blue, getString(R.string.social_stayed_in))
+    card.keyItem(faint(200), getString(R.string.social_went_out), ring = true)
     card.describe = { key -> socialDayText(key as LocalDate, days.getValue(key)) }
-    fun longestRun(stayedIn: Boolean): Int {
-        var best = 0
-        var run = 0
-        tracked.forEach { date ->
-            run = if (days.getValue(date).stayedIn == stayedIn) run + 1 else 0
-            best = maxOf(best, run)
-        }
-        return best
-    }
-    card.draw { s ->
-        val perRow = 10
-        val cell = s.width / perRow
-        val radius = minOf(cell * 0.32f, s.dp(10f))
-        dates.forEachIndexed { i, date ->
-            val cx = i % perRow * cell + cell / 2
-            val cy = i / perRow * cell + cell / 2
-            val day = days[date]
-            when {
-                day == null || date == today -> s.circle(cx, cy, s.dp(2f), faint(70))
-                day.stayedIn -> s.ring(cx, cy, radius, faint(200), s.dp(2f))
-                else -> s.circle(cx, cy, radius, stat.color)
-            }
-            if (day != null) s.target(date, RectF(cx - cell / 2, cy - cell / 2, cx + cell / 2, cy + cell / 2),
-                RectF(cx - radius - s.dp(3f), cy - radius - s.dp(3f), cx + radius + s.dp(3f), cy + radius + s.dp(3f)), radius + s.dp(3f))
-        }
-        val rows = (dates.size + perRow - 1) / perRow
-        var top = rows * cell + s.dp(14f)
+    fun draw() {
+        val shown = periodNav(card, listOf(app.olauncher.helper.PeriodMode.MONTH), first = days.keys.minOrNull(), redraw = ::draw)
+        val dates = shown.days
+        // Today isn't over, so it's in no streak yet
+        val past = dates.filter { it < today }
+        val stayedIn = { date: LocalDate -> days[date]?.stayedIn }
         val runs = listOf(
-            longestRun(true).toString() to getString(R.string.social_longest_in),
-            longestRun(false).toString() to getString(R.string.social_longest_out),
+            app.olauncher.helper.StayIn.longestRun(past, false, stayedIn) to getString(R.string.social_longest_out),
+            app.olauncher.helper.StayIn.longestRun(past, true, stayedIn) to getString(R.string.social_longest_in),
         )
-        val gap = s.dp(8f)
-        val width = (s.width - gap) / 2
-        runs.forEachIndexed { i, (value, label) ->
-            val x = i * (width + gap)
-            s.rect(x, top, x + width, top + s.dp(56f), faint(18), s.dp(14f))
-            s.text(value, x + width / 2, top + s.dp(26f), ink, s.sp(17f), bold = true)
-            s.text(label, x + width / 2, top + s.dp(45f), faint(150), s.sp(12f))
+        card.draw { s ->
+            val cell = minOf(s.width / 7.4f, s.dp(48f))
+            val left = (s.width - cell * 7) / 2
+            var weekday = app.olauncher.helper.Week.first
+            repeat(7) { i ->
+                s.text(weekday.getDisplayName(TextStyle.NARROW, Locale.getDefault()), left + i * cell + cell / 2, s.sp(12f), faint(140), s.sp(12f))
+                weekday = weekday.plus(1)
+            }
+            val gridTop = s.dp(24f)
+            val lead = app.olauncher.helper.Week.column(dates.first())
+            dates.forEachIndexed { i, date ->
+                val place = i + lead
+                val x = left + place % 7 * cell
+                val y = gridTop + place / 7 * cell
+                val day = days[date]
+                val known = day != null && date < today
+                val house = android.graphics.Path().apply {
+                    moveTo(x + cell * 0.5f, y + cell * 0.12f)
+                    lineTo(x + cell * 0.86f, y + cell * 0.44f)
+                    lineTo(x + cell * 0.78f, y + cell * 0.44f)
+                    lineTo(x + cell * 0.78f, y + cell * 0.86f)
+                    lineTo(x + cell * 0.22f, y + cell * 0.86f)
+                    lineTo(x + cell * 0.22f, y + cell * 0.44f)
+                    lineTo(x + cell * 0.14f, y + cell * 0.44f)
+                    close()
+                }
+                val numberY = y + cell * 0.74f
+                when {
+                    known && day!!.stayedIn -> {
+                        s.path(house, blue)
+                        s.text(date.dayOfMonth.toString(), x + cell / 2, numberY, 0xFF10141C.toInt(), s.sp(10f), bold = true)
+                    }
+                    known -> {
+                        s.path(house, faint(200), s.dp(1.5f))
+                        s.text(date.dayOfMonth.toString(), x + cell / 2, numberY, faint(170), s.sp(10f))
+                    }
+                    else -> {
+                        s.path(house, faint(45), s.dp(1.2f))
+                        s.text(date.dayOfMonth.toString(), x + cell / 2, numberY, faint(70), s.sp(10f))
+                    }
+                }
+                if (day != null) s.target(date, RectF(x, y, x + cell, y + cell),
+                    RectF(x + s.dp(2f), y + s.dp(2f), x + cell - s.dp(2f), y + cell - s.dp(2f)), s.dp(9f))
+            }
+            var top = gridTop + (dates.size + lead + 6) / 7 * cell + s.dp(12f)
+            val gap = s.dp(8f)
+            val width = (s.width - gap) / 2
+            runs.forEachIndexed { i, (value, label) ->
+                val tx = i * (width + gap)
+                s.rect(tx, top, tx + width, top + s.dp(56f), faint(18), s.dp(14f))
+                s.text(resources.getQuantityString(R.plurals.day_count, value, value), tx + width / 2, top + s.dp(26f), ink, s.sp(17f), bold = true)
+                s.text(label, tx + width / 2, top + s.dp(45f), faint(150), s.sp(12f))
+            }
+            top += s.dp(56f)
+            s.height = top
         }
-        top += s.dp(56f)
-        s.height = top
     }
+    draw()
 }
+
+/**
+ * Where you went: the day's recorded route on a small map (fix to fix), with arrows stepping days, or
+ * every day at once (each its own colour, older ones fainter). Tapping the map opens it full screen.
+ * While nothing's recorded and recording is off, a button to turn it on.
+ */
+internal fun StatPageFragment.socialRoutesCard() {
+    val context = requireContext()
+    val card = Card(getString(R.string.routes))
+    val zone = ZoneId.systemDefault()
+    val byDay = app.olauncher.helper.RouteMath.byDay(app.olauncher.helper.Routes.fixes(context), zone)
+        .mapValues { app.olauncher.helper.RouteMath.route(it.value) }.filterValues { it.isNotEmpty() }
+    if (byDay.isEmpty() && !app.olauncher.helper.Routes.recording(context)) {
+        card.showNote(getString(R.string.routes_off))
+        card.chipRow(listOf(getString(R.string.routes_record) to ink), null) {
+            app.olauncher.helper.Routes.setRecording(context, true)
+            render()
+        }
+        return
+    }
+    // Six, so the same weekday doesn't get the same colour every week
+    val colors = listOf(Style.Palette.BLUE, Style.Palette.CORAL, Style.Palette.LIME, Style.Palette.PURPLE, Style.Palette.AMBER, Style.Palette.CYAN)
+    val map = JMap.create(context, interactive = false).bind(viewLifecycleOwner)
+    card.addMap(map, 220)
+    var lines: List<MapShapes.Line> = emptyList()
+    var label = ""
+    map.view.setOnClickListener {
+        if (lines.isNotEmpty()) MapFragment.open(this, getString(R.string.routes) + " · " + label, MapShapes(lines = lines))
+    }
+    fun draw() {
+        val shown = periodNav(card, listOf(app.olauncher.helper.PeriodMode.DAY, app.olauncher.helper.PeriodMode.ALL),
+            first = byDay.keys.firstOrNull(), redraw = ::draw)
+        label = shown.label
+        val all = shown.mode.span == app.olauncher.helper.PeriodMode.Span.ALL
+        val showing = byDay.filterKeys { it in shown }.entries.sortedByDescending { it.key }
+        // Keeps the map (and the full map's arguments) to a size it can draw
+        val each = maxOf(2, ROUTE_POINTS / maxOf(1, showing.size))
+        lines = showing.mapIndexed { rank, (date, points) ->
+            val color = if (all) ColorUtils.setAlphaComponent(app.olauncher.helper.RouteMath.colorOf(date, colors),
+                app.olauncher.helper.RouteMath.fade(rank, showing.size)) else stat.color
+            MapShapes.Line(app.olauncher.helper.RouteMath.thin(points, each), color)
+        }
+        map.view.overlays.clear()
+        // Each line goes under the ones drawn before it, so the newest day ends up on top
+        lines.forEach { map.line(it.points, it.color, 3f) }
+        if (!all) lines.firstOrNull()?.points?.let { points ->
+            map.pin(points.first().first, points.first().second, faint(220))
+            if (points.size > 1) map.pin(points.last().first, points.last().second, stat.color)
+        }
+        map.view.invalidate()
+        map.view.isVisible = lines.isNotEmpty()
+        if (lines.isEmpty()) card.showNote(getString(R.string.routes_none)) else card.note.isVisible = false
+        map.fit(lines.flatMap { it.points }, 24)
+    }
+    draw()
+}
+
+/** Most points drawn on the Routes map at once, shared between the days shown */
+private const val ROUTE_POINTS = 20_000
 
 /** Mood by how long you were out that day. */
 internal fun StatPageFragment.socialMoodCard(days: Map<LocalDate, Social.Day>) {

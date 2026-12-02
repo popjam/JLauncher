@@ -249,6 +249,7 @@ class StatPageFragment : CardPageFragment() {
                 socialSpotsCard(days)
                 socialTimelineCard(days)
                 socialStayInCard(days)
+                socialRoutesCard()
                 socialMoodCard(days)
                 dailyCard()
             }

@@ -178,8 +178,12 @@
     <string name="social_stayed_in_of">days under an hour out, of the last %1$d</string>
     <string name="social_went_out">Went out</string>
     <string name="social_stayed_in">Stayed in</string>
-    <string name="social_longest_in">longest stay in</string>
-    <string name="social_longest_out">days out in a row</string>
+    <string name="social_longest_in">Longest streak in</string>
+    <string name="social_longest_out">Longest streak out</string>
+    <string name="routes">Routes</string>
+    <string name="routes_off">Off</string>
+    <string name="routes_record">Record routes</string>
+    <string name="routes_none">No route</string>
     <string name="social_and_mood">Mood vs time out</string>
     <string name="social_under_1">Under 1h</string>
     <string name="social_1_3">1–3h</string>
@@ -815,6 +819,7 @@
     <string name="info_missed_until">How late in the morning it still asks about yesterday.</string>
     <string name="info_homes">Your homes and work, known by their Wi-Fi. Tap to change them.</string>
     <string name="info_places">Finds places you spend time at, using rough location and nearby Wi-Fi. No GPS.</string>
+    <string name="info_routes">Keeps every location Places already checks (no extra checks), for the Routes card on Social. Kept for 400 days.</string>
     <string name="info_places_today">How many times it checked where you are today.</string>
     <string name="info_places_delete">Forgets every visit. Named places, and the time already counted at them, stay.</string>
     <string name="info_week_limit">The most you want to spend in a week. Spending is read from CommBank and Google Wallet notifications.</string>
