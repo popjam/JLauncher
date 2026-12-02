@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import android.os.Bundle
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -238,7 +239,41 @@ abstract class CardPageFragment : Fragment() {
     override fun onDestroyView() {
         infoPopup?.dismiss()
         infoPopup = null
+        runCatching { pageScroll()?.scrollY }.getOrNull()?.let { keptScroll = it }
         super.onDestroyView()
+    }
+
+    // --- Scroll memory: coming back to the page (from a stat or a day, swiped down or Back) finds it where it was ---
+
+    /** What the page's place is kept by among the stat pages, which keep them while they're open; null keeps its own */
+    internal open val scrollKey: String? get() = arguments?.getString(StatFragment.STAT_ID)
+
+    private var ownScroll = 0
+    private var scrollPending = false
+
+    private var keptScroll: Int
+        get() {
+            val pages = parentFragment as? StatFragment
+            val key = scrollKey
+            return if (pages != null && key != null) pages.scrolls[key] ?: 0 else ownScroll
+        }
+        set(value) {
+            val pages = parentFragment as? StatFragment
+            val key = scrollKey
+            if (pages != null && key != null) pages.scrolls[key] = value else ownScroll = value
+        }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        scrollPending = true
+    }
+
+    /** Call once the page is drawn: puts it back where it was scrolled to when its view last went (once per view) */
+    internal fun restoreScroll() {
+        if (!scrollPending) return
+        scrollPending = false
+        val y = keptScroll
+        if (y > 0) pageScroll()?.restoreScroll(y)
     }
 
     /** The thin line between two settings */

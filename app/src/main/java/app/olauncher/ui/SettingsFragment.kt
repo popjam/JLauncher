@@ -451,18 +451,11 @@ class SettingsFragment : LockdownBaseFragment() {
                 viewModel.getWeather(force = true)
                 render()
             },
-            row("resetLayout", getString(R.string.settings_reset_layout), R.string.info_reset_layout, danger = true) {
-                AppDialog(context)
-                    .setTitle(R.string.reset_layout_title)
-                    .setMessage(R.string.reset_layout_ask)
-                    .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.reset) { _, _ ->
-                        Arrangement.reset(context)
-                        viewModel.refreshHome(true)
-                        context.showToast(getString(R.string.layout_reset_done))
-                        render()
-                    }
-                    .show()
+            // Hidden stats and cards, each restored on its own (or all at once)
+            row("hidden", getString(R.string.hidden_title), R.string.info_hidden,
+                value = Arrangement.allHidden(context).filterKeys { it != Arrangement.HOME }.values.sumOf { it.size }.takeIf { it > 0 }?.toString(),
+                control = Control.Opens) {
+                runCatching { findNavController().navigate(R.id.hiddenFragment) }
             },
         )
     }

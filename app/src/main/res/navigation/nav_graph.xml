@@ -143,6 +143,12 @@
         android:name="app.olauncher.ui.AppPageFragment"
         android:label="AppPageFragment" />
 
+    <!-- Settings › Hidden: hidden stats and cards, to restore -->
+    <fragment
+        android:id="@+id/hiddenFragment"
+        android:name="app.olauncher.ui.HiddenFragment"
+        android:label="HiddenFragment" />
+
     <!-- Every stat together, at the top of the stat list -->
     <fragment
         android:id="@+id/statsHomeFragment"

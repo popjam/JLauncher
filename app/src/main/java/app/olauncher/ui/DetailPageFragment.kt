@@ -99,6 +99,7 @@ abstract class DetailPageFragment : CardPageFragment() {
     override fun onStart() {
         super.onStart()
         rebuild()
+        restoreScroll()
     }
 
     /** Empties the page and builds it again, e.g. after an edit on it */
