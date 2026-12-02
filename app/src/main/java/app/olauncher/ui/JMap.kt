@@ -89,8 +89,9 @@ class JMap private constructor(val view: MapView) {
                 setTileSource(TileSourceFactory.MAPNIK)
                 setBackgroundColor(Color.BLACK)
                 overlayManager.tilesOverlay.setColorFilter(darkFilter)
-                overlayManager.tilesOverlay.loadingBackgroundColor = Color.BLACK
-                overlayManager.tilesOverlay.loadingLineColor = Color.rgb(24, 24, 24)
+                // Tiles still loading show the map's black (the filter would turn a dark grid light)
+                overlayManager.tilesOverlay.loadingBackgroundColor = Color.TRANSPARENT
+                overlayManager.tilesOverlay.loadingLineColor = Color.TRANSPARENT
                 zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
                 minZoomLevel = MIN_ZOOM
                 maxZoomLevel = MAX_ZOOM
@@ -280,4 +281,16 @@ class JMap private constructor(val view: MapView) {
             return false
         }
     }
+}
+
+/** Puts [map] in the card in place of its drawing, [height] dp tall, with rounded corners */
+internal fun CardPageFragment.Card.addMap(map: JMap, height: Int = 200) {
+    scene.visibility = android.view.View.GONE
+    map.view.clipToOutline = true
+    map.view.outlineProvider = object : android.view.ViewOutlineProvider() {
+        override fun getOutline(view: android.view.View, outline: android.graphics.Outline) =
+            outline.setRoundRect(0, 0, view.width, view.height, 12f * view.resources.displayMetrics.density)
+    }
+    root.addView(map.view, root.indexOfChild(scene), android.widget.LinearLayout.LayoutParams(
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT, height.dpToPx()).apply { topMargin = 4.dpToPx() })
 }
