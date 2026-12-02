@@ -918,7 +918,7 @@ class SettingsFragment : LockdownBaseFragment() {
         )
     }
 
-    /** Shown beside "Tidy and summarise notes" while it's going */
+    /** Shown beside "Summarise notes" while it's going */
     private var summarising: String? = null
 
     /** Summarises every long journal note again, after saying how many that is */
@@ -951,7 +951,7 @@ class SettingsFragment : LockdownBaseFragment() {
             .show()
     }
 
-    /** The Anthropic API key dictated notes are tidied with; none turns it off */
+    /** The Anthropic API key Clean up and summaries use; none turns them off */
     private fun setTidyKey() {
         val context = requireContext()
         val input = EditText(context).apply {

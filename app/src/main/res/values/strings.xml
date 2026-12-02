@@ -1230,14 +1230,14 @@
     <string name="voice_tidy">Claude API key</string>
     <string name="voice_tidy_key">Anthropic API key</string>
     <string name="voice_tidy_off">Turn off</string>
-    <string name="journal_summarise_all">Tidy and summarise notes</string>
+    <string name="journal_summarise_all">Summarise notes</string>
     <string name="journal_summarise">Summarise</string>
     <string name="journal_summarising">Working…</string>
-    <string name="journal_summarise_none">No notes to tidy or summarise</string>
-    <string name="info_journal_summarise_all">Tidies every note of 40 words or more that Claude hasn’t tidied since it last changed, and summarises every note over 150 words again. Each note is sent to Claude.</string>
+    <string name="journal_summarise_none">No notes to summarise</string>
+    <string name="info_journal_summarise_all">Summarises every note over 150 words again. Each note is sent to Claude.</string>
     <plurals name="journal_summarise_ask">
-        <item quantity="one">Tidy and summarise %d note?</item>
-        <item quantity="other">Tidy and summarise %d notes?</item>
+        <item quantity="one">Summarise %d note?</item>
+        <item quantity="other">Summarise %d notes?</item>
     </plurals>
     <plurals name="journal_summarised">
         <item quantity="one">%d note done</item>
@@ -1247,7 +1247,13 @@
         <item quantity="one">%d note couldn\'t be done</item>
         <item quantity="other">%d notes couldn\'t be done</item>
     </plurals>
-    <string name="info_voice_tidy">Sends the written-out text of spoken notes to Claude, which adds punctuation and paragraphs and keeps your words. Needs an Anthropic API key, which stays on this phone. Without one, notes are still written out on the phone with filler words taken out.</string>
+    <string name="info_voice_tidy">Used by Clean up on a journal note and for summaries of long notes. The key stays on this phone.</string>
+    <string name="journal_clean_up">Clean up</string>
+    <string name="journal_cleaning_up">Cleaning up…</string>
+    <string name="journal_clean_up_undo">Undo</string>
+    <string name="journal_clean_up_no_key">Clean up needs a Claude API key (Settings › Notes)</string>
+    <string name="journal_clean_up_failed">Couldn’t clean up: %1$s</string>
+    <string name="journal_clean_up_changed">Note changed while cleaning up</string>
     <string name="journal_open_day">Day</string>
     <string name="journal_more">Show more</string>
     <plurals name="journal_words">
