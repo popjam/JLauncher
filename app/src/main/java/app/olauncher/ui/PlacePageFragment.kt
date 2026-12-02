@@ -284,7 +284,7 @@ class PlacePageFragment : DetailPageFragment() {
             })
         }
         list.addView(row(getString(R.string.places_add_network), null, null) {
-            pickNetwork(place.ssids) { ssid -> save(place.copy(ssids = place.ssids + ssid)) }
+            pickNetwork(Places.all(context).flatMap { it.ssids }.toSet()) { ssid -> save(place.copy(ssids = place.ssids + ssid)) }
         })
         // Home, work or neither
         val kinds = listOf(null, PlaceMath.Tag.HOME, PlaceMath.Tag.WORK)

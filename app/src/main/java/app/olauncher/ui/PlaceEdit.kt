@@ -54,7 +54,7 @@ internal fun Fragment.addPlace(onAdded: () -> Unit) {
         .setTitle(R.string.places_add)
         .setItems(arrayOf(getString(R.string.places_add_map), getString(R.string.places_add_wifi))) { _, which ->
             if (which == 0) PlaceMapFragment.openNew(this)
-            else pickNetwork(emptySet()) { ssid ->
+            else pickNetwork(Places.all(context).flatMap { it.ssids }.toSet()) { ssid ->
                 askPlaceName(getString(R.string.places_add), ssid) { name ->
                     Places.create(context, name, null, null, ssids = setOf(ssid))
                     onAdded()
