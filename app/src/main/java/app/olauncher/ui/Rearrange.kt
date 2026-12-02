@@ -146,7 +146,8 @@ class HoldToDrag(
  *
  * [onDrop] gets the key of the zone or slot it was dropped on, or null for neither; [onEnd] runs
  * first, however it ends. [onCancel] runs instead of [onDrop] when the drag is cancelled (the system
- * took the touch away), so whatever moved to make room can go back.
+ * took the touch away), so whatever moved to make room can go back. With [landing], letting go
+ * glides the copy to the place on screen it gives (its top left) before [onDrop]; null lets go at once.
  */
 class DragSession(
     private val source: View,
@@ -157,6 +158,7 @@ class DragSession(
     private val onMove: ((x: Float, y: Float) -> Unit)? = null,
     private val onEnd: () -> Unit = {},
     private val onCancel: () -> Unit = {},
+    private val landing: (() -> android.graphics.PointF?)? = null,
     private val onDrop: (key: Any?) -> Unit,
 ) {
     /** A labelled place by an edge of the screen, at [gravity] */
@@ -182,6 +184,9 @@ class DragSession(
     private var lastY = startY
     private var over: Any? = null
     private var ended = false
+
+    /** The zone or slot under the finger now */
+    val hovering: Any? get() = over
 
     init {
         val at = IntArray(2)
@@ -233,20 +238,34 @@ class DragSession(
         lastY = y
         ghost.translationX = x - origin[0] - grabX
         ghost.translationY = y - origin[1] - grabY
-        onMove?.invoke(x, y)
         val now = pick(x, y)
         if (now != over) {
             over = now
             if (now != null) source.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             highlight()
         }
+        onMove?.invoke(x, y)
     }
 
     fun drop(x: Float, y: Float) {
         if (ended) return
         val key = pick(x, y)
-        finish()
-        onDrop(key)
+        over = key
+        val to = landing?.invoke()
+        if (to == null) {
+            finish()
+            onDrop(key)
+            return
+        }
+        // Glides into its place, then the real one shows there
+        ended = true
+        zoneViews.forEach { it.second.animate().alpha(0f).setDuration(LAND_MS).start() }
+        ghost.animate().translationX(to.x - origin[0]).translationY(to.y - origin[1]).scaleX(1f).scaleY(1f).alpha(1f)
+            .setDuration(LAND_MS).setInterpolator(android.view.animation.DecelerateInterpolator())
+            .withEndAction {
+                finish()
+                onDrop(key)
+            }.start()
     }
 
     fun cancel() {
@@ -257,6 +276,7 @@ class DragSession(
 
     private fun finish() {
         ended = true
+        ghost.animate().cancel()
         decor?.removeView(overlay)
         source.alpha = 1f
         onEnd()
@@ -275,6 +295,11 @@ class DragSession(
         return slots.map { it to hypot(it.rect.centerX() - x, it.rect.centerY() - y) }
             .filter { it.second < far + maxOf(it.first.rect.width(), it.first.rect.height()) / 2 }
             .minByOrNull { it.second }?.first?.key
+    }
+
+    companion object {
+        /** How long letting go takes to glide into place */
+        const val LAND_MS = 140L
     }
 
     private fun highlight() {
