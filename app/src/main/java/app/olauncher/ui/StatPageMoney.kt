@@ -15,6 +15,7 @@ import androidx.core.os.bundleOf
 import androidx.core.view.updatePadding
 import androidx.navigation.fragment.findNavController
 import app.olauncher.helper.Formats
+import app.olauncher.helper.PeriodMode
 import app.olauncher.R
 import app.olauncher.helper.Spending
 import app.olauncher.helper.StatKind
@@ -372,7 +373,7 @@ internal fun StatPageFragment.moneyCalendarCard() {
     val card = Card(getString(R.string.spent_each_day))
     val shades = StatKind.MONEY.shades!!
     fun draw() {
-        val days = dailyDates(card, redraw = ::draw)
+        val days = periodNav(card, listOf(PeriodMode.days(StatPageFragment.DAILY_DAYS)), first = firstDate, redraw = ::draw).days
         val cents = days.associateWith { date -> real?.get(date)?.let { (it * 100).roundToInt().toLong() } }
         val most = cents.values.filterNotNull().maxOrNull()?.coerceAtLeast(1) ?: 1
         card.describe = { key ->

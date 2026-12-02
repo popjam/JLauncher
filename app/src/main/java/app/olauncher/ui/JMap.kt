@@ -1,0 +1,283 @@
+package app.olauncher.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.Point
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.view.MotionEvent
+import androidx.core.graphics.ColorUtils
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import app.olauncher.BuildConfig
+import app.olauncher.R
+import app.olauncher.helper.dpToPx
+import app.olauncher.helper.showToast
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.MapView
+import org.osmdroid.views.Projection
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Overlay
+import org.osmdroid.views.overlay.Polyline
+import java.io.File
+import kotlin.math.hypot
+
+/**
+ * An OpenStreetMap map (osmdroid) styled for the black UI: the standard tiles inverted, greyed and
+ * dimmed. Make one with [JMap.create], add [pin]s, [range]s and [line]s, then [fit] it to what's on it.
+ * Bind it to a lifecycle ([bind]) so its tile loading pauses and stops with the page.
+ *
+ * In a card, make it with `interactive = false` and set a click listener on [view] to open the full
+ * map ([MapFragment.open]).
+ */
+class JMap private constructor(val view: MapView) {
+
+    companion object {
+        /** Closest and furthest zoom: a street to the whole world */
+        const val MIN_ZOOM = 3.0
+        const val MAX_ZOOM = 19.0
+
+        private var configured = false
+
+        /** osmdroid's settings: who's asking for tiles (OSM's policy wants a real user agent) and an app-private cache */
+        fun configure(context: Context) {
+            if (configured) return
+            val app = context.applicationContext
+            Configuration.getInstance().apply {
+                load(app, app.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
+                userAgentValue = "JLauncher/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID}; Android)"
+                val base = File(app.cacheDir, "osmdroid")
+                osmdroidBasePath = base
+                osmdroidTileCache = File(base, "tiles")
+            }
+            configured = true
+        }
+
+        /** The standard tiles made dark: inverted, nearly grey, and dimmed so pins stand out */
+        val darkFilter: ColorMatrixColorFilter by lazy {
+            val invert = ColorMatrix(floatArrayOf(
+                -1f, 0f, 0f, 0f, 255f,
+                0f, -1f, 0f, 0f, 255f,
+                0f, 0f, -1f, 0f, 255f,
+                0f, 0f, 0f, 1f, 0f,
+            ))
+            val grey = ColorMatrix().apply { setSaturation(0.12f) }
+            val dim = ColorMatrix().apply { setScale(0.72f, 0.74f, 0.8f, 1f) }
+            invert.postConcat(grey)
+            invert.postConcat(dim)
+            ColorMatrixColorFilter(invert)
+        }
+
+        /**
+         * A map at [lat], [lon] (Sydney when not given). Without [interactive] it can't be moved or
+         * zoomed and a tap on it is a click on [view].
+         */
+        @SuppressLint("ClickableViewAccessibility")
+        fun create(context: Context, lat: Double = -33.87, lon: Double = 151.21, zoom: Double = 15.0, interactive: Boolean = true): JMap {
+            configure(context)
+            val map = MapView(context).apply {
+                setTileSource(TileSourceFactory.MAPNIK)
+                setBackgroundColor(Color.BLACK)
+                overlayManager.tilesOverlay.setColorFilter(darkFilter)
+                overlayManager.tilesOverlay.loadingBackgroundColor = Color.BLACK
+                overlayManager.tilesOverlay.loadingLineColor = Color.rgb(24, 24, 24)
+                zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+                minZoomLevel = MIN_ZOOM
+                maxZoomLevel = MAX_ZOOM
+                isTilesScaledToDpi = true
+                setMultiTouchControls(interactive)
+                isHorizontalMapRepetitionEnabled = false
+                isVerticalMapRepetitionEnabled = false
+                controller.setZoom(zoom)
+                controller.setCenter(GeoPoint(lat, lon))
+                if (interactive) {
+                    // A page scrolling or swiping around it doesn't take the map's drags
+                    setOnTouchListener { v, e ->
+                        if (e.actionMasked == MotionEvent.ACTION_DOWN) v.parent?.requestDisallowInterceptTouchEvent(true)
+                        false
+                    }
+                } else {
+                    setOnTouchListener { v, e ->
+                        if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
+                        true
+                    }
+                }
+            }
+            return JMap(map)
+        }
+
+        /** Shows [lat], [lon] in Google Maps (or whatever maps app takes geo links), labelled [label] */
+        fun openInGoogleMaps(context: Context, lat: Double, lon: Double, label: String) {
+            val uri = Uri.parse("geo:0,0?q=$lat,$lon(${Uri.encode(label)})")
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                .onFailure { context.showToast(R.string.places_no_map) }
+        }
+    }
+
+    /** Pauses and stops tile loading with [owner] (a fragment's viewLifecycleOwner) */
+    fun bind(owner: LifecycleOwner): JMap {
+        owner.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onResume(owner: LifecycleOwner) = view.onResume()
+            override fun onPause(owner: LifecycleOwner) = view.onPause()
+            override fun onDestroy(owner: LifecycleOwner) = view.onDetach()
+        })
+        return this
+    }
+
+    /** A dot in [color] with a dark ring at [lat], [lon]; [onTap] when it's tapped */
+    fun pin(lat: Double, lon: Double, color: Int, label: String = "", onTap: (() -> Unit)? = null): Marker {
+        val size = 16.dpToPx()
+        val marker = Marker(view).apply {
+            position = GeoPoint(lat, lon)
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            icon = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(color)
+                setStroke(3.dpToPx(), Color.BLACK)
+                setSize(size, size)
+            }
+            title = label
+            infoWindow = null
+            setOnMarkerClickListener { _, _ -> onTap?.invoke(); true }
+        }
+        view.overlays.add(marker)
+        view.invalidate()
+        return marker
+    }
+
+    /**
+     * A circle [metres] across from its centre at [lat], [lon], in [color]. With [onChange] it has a
+     * handle on its right edge to drag it between [min] and [max] metres; [onChange] gets the new
+     * radius as it moves, and once more with `done` when let go.
+     */
+    fun range(lat: Double, lon: Double, metres: Double, color: Int, min: Double = 50.0, max: Double = 2000.0,
+              onChange: ((metres: Double, done: Boolean) -> Unit)? = null): Range {
+        val range = Range(GeoPoint(lat, lon), metres, color, min, max, onChange)
+        view.overlays.add(range)
+        view.invalidate()
+        return range
+    }
+
+    /** A line through [points] (lat to lon) in [color], [width] dp wide */
+    fun line(points: List<Pair<Double, Double>>, color: Int, width: Float = 4f): Polyline {
+        val line = Polyline(view).apply {
+            setPoints(points.map { GeoPoint(it.first, it.second) })
+            outlinePaint.color = color
+            outlinePaint.strokeWidth = width * view.resources.displayMetrics.density
+            outlinePaint.strokeCap = Paint.Cap.ROUND
+            outlinePaint.strokeJoin = Paint.Join.ROUND
+            outlinePaint.isAntiAlias = true
+            infoWindow = null
+        }
+        view.overlays.add(0, line)
+        view.invalidate()
+        return line
+    }
+
+    /**
+     * Moves and zooms to show every one of [points] (lat to lon) with [padding] dp around them; one point is
+     * shown at [singleZoom]. Works before the map is laid out too.
+     */
+    fun fit(points: List<Pair<Double, Double>>, padding: Int = 48, singleZoom: Double = 16.0) {
+        if (points.isEmpty()) return
+        val geo = points.map { GeoPoint(it.first, it.second) }
+        fun go() {
+            val box = BoundingBox.fromGeoPointsSafe(geo)
+            if (points.size == 1 || (box.latitudeSpan < 1e-5 && box.longitudeSpanWithDateLine < 1e-5)) {
+                view.controller.setZoom(singleZoom)
+                view.controller.setCenter(geo.first())
+            } else view.zoomToBoundingBox(box, false, padding.dpToPx())
+        }
+        if (view.width > 0 && view.height > 0) go() else view.addOnFirstLayoutListener { _, _, _, _, _ -> go() }
+    }
+
+    /** Every point drawn on the map so far: pins, ranges' edges and lines, for [fit] */
+    fun everything(): List<Pair<Double, Double>> = view.overlays.flatMap { o ->
+        when (o) {
+            is Marker -> listOf(o.position.latitude to o.position.longitude)
+            is Range -> listOf(270.0, 90.0, 0.0, 180.0).map { b -> o.center.destinationPoint(o.metres, b).let { it.latitude to it.longitude } }
+            is Polyline -> o.actualPoints.map { it.latitude to it.longitude }
+            else -> emptyList()
+        }
+    }
+
+    /** A circle of [metres] around [center], drawn by the map, with an edge handle while it can change */
+    inner class Range internal constructor(
+        val center: GeoPoint, metres: Double, private val color: Int, private val min: Double, private val max: Double,
+        private val onChange: ((Double, Boolean) -> Unit)?,
+    ) : Overlay() {
+
+        var metres: Double = metres.coerceIn(min, max)
+            set(value) {
+                field = value.coerceIn(min, max)
+                view.invalidate()
+            }
+
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = ColorUtils.setAlphaComponent(this@Range.color, 50) }
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = this@Range.color
+            style = Paint.Style.STROKE
+            strokeWidth = 2f * view.resources.displayMetrics.density
+        }
+        private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = this@Range.color }
+        private val knobRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 3f * view.resources.displayMetrics.density
+        }
+        private val point = Point()
+        private var dragging = false
+
+        private fun radiusPx(projection: Projection) =
+            projection.metersToPixels(metres.toFloat(), center.latitude, projection.zoomLevel)
+
+        override fun draw(canvas: Canvas, projection: Projection) {
+            projection.toPixels(center, point)
+            val r = radiusPx(projection)
+            canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), r, fill)
+            canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), r, edge)
+            if (onChange != null) {
+                val k = 9f * view.resources.displayMetrics.density
+                canvas.drawCircle(point.x + r, point.y.toFloat(), k, knob)
+                canvas.drawCircle(point.x + r, point.y.toFloat(), k, knobRing)
+            }
+        }
+
+        override fun onTouchEvent(event: MotionEvent, mapView: MapView): Boolean {
+            if (onChange == null) return false
+            val projection = mapView.projection
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    projection.toPixels(center, point)
+                    val r = radiusPx(projection)
+                    val reach = 28f * view.resources.displayMetrics.density
+                    dragging = hypot(event.x - (point.x + r), event.y - point.y.toFloat()) < reach
+                    if (dragging) mapView.parent?.requestDisallowInterceptTouchEvent(true)
+                    return dragging
+                }
+                MotionEvent.ACTION_MOVE -> if (dragging) {
+                    val at = projection.fromPixels(event.x.toInt(), event.y.toInt()) as GeoPoint
+                    metres = center.distanceToAsDouble(at)
+                    onChange.invoke(metres, false)
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
+                    dragging = false
+                    onChange.invoke(metres, true)
+                    return true
+                }
+            }
+            return false
+        }
+    }
+}

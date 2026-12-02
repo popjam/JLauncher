@@ -115,6 +115,14 @@
         android:name="app.olauncher.ui.DayFragment"
         android:label="DayFragment" />
 
+    <!-- A full-screen map of pins, ranges and routes (MapFragment.open) -->
+    <fragment
+        android:id="@+id/mapFragment"
+        android:name="app.olauncher.ui.MapFragment"
+        android:label="MapFragment" />
+
+    <!-- Detail pages (DetailPageFragment subclasses, opened with openPage): add yours below, one each -->
+
     <!-- Every stat together, at the top of the stat list -->
     <fragment
         android:id="@+id/statsHomeFragment"

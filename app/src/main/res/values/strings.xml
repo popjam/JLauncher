@@ -43,6 +43,7 @@
     <string name="action_delete">Delete</string>
     <string name="delete_what">Delete %1$s?</string>
     <string name="open_in_map">Open in map</string>
+    <string name="open_in_google_maps">Open in Google Maps</string>
     <string name="stat_delete_detail">All its history goes</string>
     <plurals name="stats_delete_n">
         <item quantity="one">Delete %1$d stat?</item>
@@ -385,6 +386,10 @@
     <string name="period_week">Week</string>
     <string name="period_month">Month</string>
     <string name="period_year">Year</string>
+    <string name="period_day">Day</string>
+    <string name="period_all">All</string>
+    <string name="period_this_week">This week</string>
+    <string name="period_days">%1$dd</string>
     <plurals name="work_days_count">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
@@ -1003,8 +1008,8 @@
     <string name="save">Save</string>
     <string name="graph_so_far">%1$s · so far</string>
     <string name="graph_month_range">%1$s – %2$s</string>
-    <string name="previous_days">Previous %1$d days</string>
-    <string name="next_days">Next %1$d days</string>
+    <string name="previous_period">Previous</string>
+    <string name="next_period">Next</string>
     <string name="week_short">W%1$d</string>
     <string name="week_number">Week %1$d</string>
     <string name="stat_total">%1$s %2$s</string>

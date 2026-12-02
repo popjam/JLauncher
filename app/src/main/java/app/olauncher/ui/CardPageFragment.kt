@@ -39,6 +39,9 @@ abstract class CardPageFragment : Fragment() {
     /** Where cards go, in order */
     internal abstract val cards: LinearLayout
 
+    /** Each card's period choice ([periodNav]) by its key, kept while the page is open */
+    internal val periodStates = mutableMapOf<String, PeriodState>()
+
     // --- Moving cards: holding a card's title and dragging it to another place, or to Hide ---
 
     /** Where this page's card order is kept in [Arrangement]; null when its cards don't move */
@@ -407,11 +410,15 @@ abstract class CardPageFragment : Fragment() {
         }
 
         /** Options on the right, the [selected] one bold. */
-        fun segment(options: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
+        fun segment(options: List<Int>, selected: Int, onSelect: (Int) -> Unit) =
+            segmentText(options.map { getString(it) }, selected, onSelect)
+
+        /** [segment] with its options as text */
+        fun segmentText(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
             headerEnd.removeAllViews()
             options.forEachIndexed { i, option ->
                 headerEnd.addView(textView(Style.TEXT_SMALL, if (i == selected) 255 else 120).apply {
-                    setText(option)
+                    text = option
                     if (i == selected) setTypeface(null, Typeface.BOLD)
                     setPadding(8.dpToPx(), 4.dpToPx(), if (i == options.lastIndex) 0 else 2.dpToPx(), 4.dpToPx())
                     setOnClickListener { if (i != selected) onSelect(i) }
@@ -422,8 +429,10 @@ abstract class CardPageFragment : Fragment() {
         /**
          * ‹ [text] ›, stepping with [onStep] (-1 back, 1 on) where [canGoBack] and [canGoForward]. With
          * [after] it goes after what's already on the right (a [segment]) instead of replacing it.
+         * The arrows are described as "Previous" and "Next"; [days] is no longer used.
+         * For days, weeks, months or years use [periodNav] rather than this.
          */
-        fun stepper(text: String, canGoBack: Boolean, canGoForward: Boolean, days: Int, after: Boolean = false, onStep: (Int) -> Unit) {
+        fun stepper(text: String, canGoBack: Boolean, canGoForward: Boolean, days: Int = 0, after: Boolean = false, onStep: (Int) -> Unit) {
             if (!after) headerEnd.removeAllViews()
             fun arrow(symbol: String, enabled: Boolean, by: Int, description: Int) = TextView(context, null, 0, R.style.TextLarge).apply {
                 this.text = symbol
@@ -431,13 +440,13 @@ abstract class CardPageFragment : Fragment() {
                 setTextColor(ink)
                 alpha = if (enabled) 0.8f else 0.2f
                 isEnabled = enabled
-                contentDescription = getString(description, days)
+                contentDescription = getString(description)
                 setPadding(10.dpToPx(), 0, 10.dpToPx(), 0)
                 setOnClickListener { onStep(by) }
             }
-            headerEnd.addView(arrow("‹", canGoBack, -1, R.string.previous_days))
+            headerEnd.addView(arrow("‹", canGoBack, -1, R.string.previous_period))
             headerEnd.addView(textView(Style.TEXT_SMALL, 150).apply { this.text = text })
-            headerEnd.addView(arrow("›", canGoForward, 1, R.string.next_days))
+            headerEnd.addView(arrow("›", canGoForward, 1, R.string.next_period))
         }
 
         /**
