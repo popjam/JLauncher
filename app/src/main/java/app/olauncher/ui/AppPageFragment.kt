@@ -174,7 +174,10 @@ class AppPageFragment : DetailPageFragment() {
                     getString(R.string.stat_label, getString(R.string.total), duration(bySource.sumOf { it[h] })))
                     + used.indices.filter { bySource[it][h] > 0 }.map { getString(R.string.stat_label, used[it].name, duration(bySource[it][h])) }).joinToString("\n")
             }
-            stackedColumns(card, hourKeys, bySource, used.map { it.color }, labelStep = 6) { i -> hourText(i).replace(":00", "") }
+            stackedColumns(card, hourKeys, bySource, used.map { it.color }, labelStep = 6) { i ->
+                // Not the first and last hours: their labels would run off the edges
+                if (i == 0 || i == 23) "" else hourText(i).replace(":00", "")
+            }
         }
         draw()
     }
