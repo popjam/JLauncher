@@ -151,6 +151,39 @@ eq(BreakConfig.decode("{\"minutes\":5}").every, 60)
 eq(decoded.challenge, Challenge(type: .taps, amount: 100))
 eq(decoded.off, [Schedule(days: 31, start: 60, end: 120)])
 
+// The pool counted on from when the phone last sent: 5m each 30m of lockdown
+var sent = PhoneState()
+sent.manual = true; sent.breaks.minutes = 5; sent.breaks.every = 30
+sent.updatedAt = now; sent.breakPool = 2 * 60_000; sent.breakPoolNext = now + 10 * 60_000 // 20m counted already
+eq(Breaks.pool(sent, now: now + 5 * 60_000, calendar: cal).pool, 2 * 60_000)
+eq(Breaks.pool(sent, now: now + 10 * 60_000, calendar: cal).pool, 7 * 60_000)
+eq(Breaks.pool(sent, now: now + 70 * 60_000, calendar: cal).pool, 17 * 60_000)
+eq(Breaks.pool(sent, now: now + 70 * 60_000, calendar: cal).next, now + 100 * 60_000)
+eq(Lockdown.effective(phone: sent, pending: [], now: now + 40 * 60_000).breakPool, 12 * 60_000)
+// Not past the first request the phone hasn't done
+eq(Lockdown.effective(phone: sent, pending: [Command(type: .add, ms: hour, at: now + 15 * 60_000)], now: now + 70 * 60_000).breakPool, 7 * 60_000)
+// Up to the cap
+sent.breaks.cap = 10
+eq(Breaks.pool(sent, now: now + 70 * 60_000, calendar: cal).pool, 10 * 60_000)
+sent.breaks.cap = 0
+// Not once lockdown is off
+sent.manual = false; sent.timedUntil = now + 20 * 60_000
+eq(Breaks.pool(sent, now: now + 70 * 60_000, calendar: cal).pool, 2 * 60_000)
+sent.manual = true
+// Not during breaks' times off (11:00 to 13:00; now is in one)
+sent.breaks.off = [Schedule(days: 127, start: 11 * 60, end: 13 * 60)]
+let offEnds = date("2026-11-18 13:00").ms
+eq(Breaks.pool(sent, now: offEnds, calendar: cal).pool, 2 * 60_000)
+eq(Breaks.pool(sent, now: offEnds + 10 * 60_000, calendar: cal).pool, 7 * 60_000)
+sent.breaks.off = []
+// From the end of a break since, from nothing
+sent.breakPoolNext = 0; sent.breakUntil = now + 5 * 60_000
+eq(Breaks.pool(sent, now: now + 34 * 60_000, calendar: cal).pool, 2 * 60_000)
+eq(Breaks.pool(sent, now: now + 35 * 60_000, calendar: cal).pool, 7 * 60_000)
+// Breaks off: as sent
+sent.breaks.minutes = 0
+eq(Breaks.pool(sent, now: now + 70 * 60_000, calendar: cal).pool, 2 * 60_000)
+
 // --- Challenges ---
 eq(Challenge.decode("RANDOM:200"), Challenge(type: .random, amount: 200))
 eq(Challenge.decode("JUNK"), nil)

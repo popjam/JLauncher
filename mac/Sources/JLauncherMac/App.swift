@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ]))
         }
         if let error = model.syncError { menu.addItem(label(error)) }
+        menu.addItem(action("Sync now" + (model.phone.map { $0.updatedAt > 0 ? " · phone \(Format.time($0.updatedAt))" : "" } ?? "")) { [model] in model.syncNow() })
         menu.addItem(.separator())
 
         // The phone's lengths, then until a time; "Until turned off" starts it, or keeps it on past its end

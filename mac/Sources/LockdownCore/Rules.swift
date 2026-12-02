@@ -133,6 +133,55 @@ public enum Breaks {
         if pool < minBreak { return .empty(next: poolNext > 0 ? poolNext : nil) }
         return .yes
     }
+
+    /// The pool at `now`, and when it next gets more (or 0). The phone brings its pool up to date and
+    /// sends it only while it's being used, so lockdown since then that the phone will count (on the
+    /// whole time, no break, outside breaks' times off) is added here as the phone adds it. Counted
+    /// from when the phone last sent, or from the end of a break since (from nothing, to be safe).
+    /// Automatic breaks aren't taken out; the phone's own count replaces this once it's heard from.
+    public static func pool(_ s: PhoneState, now: Ms, calendar: Calendar = .current) -> (pool: Ms, next: Ms) {
+        let c = s.breaks
+        let unchanged = (s.breakPool, s.breakPoolNext)
+        guard c.on else { return unchanged }
+        let every = Ms(c.every) * 60_000, lot = Ms(c.minutes) * 60_000, cap = Ms(c.cap) * 60_000
+        var banked = s.breakPool
+        var from: Ms, progress: Ms
+        if s.breakPoolNext > 0, s.updatedAt > 0, s.breakUntil <= s.updatedAt {
+            from = s.updatedAt
+            progress = max(0, every - (s.breakPoolNext - s.updatedAt))
+        } else if s.breakUntil > s.updatedAt, s.breakUntil <= now {
+            from = s.breakUntil
+            progress = 0
+        } else {
+            return unchanged
+        }
+        guard now > from else { return unchanged }
+        if c.reset {
+            let midnight = calendar.startOfDay(for: Date(ms: now)).ms
+            if from < midnight { banked = 0; progress = 0; from = midnight }
+        }
+        // Only while lockdown stayed on
+        guard s.manual || (Lockdown.coveredUntil(s, at: from) ?? 0) >= now else { return (banked, 0) }
+        if cap > 0 && banked >= cap { return (banked, 0) }
+        let total = progress + now - from - offTime(c, from: from, to: now, calendar: calendar)
+        banked += (total / every) * lot
+        if cap > 0 && banked >= cap { return (cap, 0) }
+        return (banked, now + every - total % every)
+    }
+
+    /// How much of `from` to `to` breaks' times off cover, overlaps counted once
+    static func offTime(_ c: BreakConfig, from: Ms, to: Ms, calendar: Calendar) -> Ms {
+        guard !c.off.isEmpty else { return 0 }
+        let days = Int(min(14, (to - from) / (24 * 60 * 60_000) + 1))
+        let windows = c.off.flatMap { $0.windows(from: Date(ms: from), days: days, calendar: calendar) }
+            .map { (max($0.start, from), min($0.end, to)) }.filter { $0.1 > $0.0 }.sorted { $0.0 < $1.0 }
+        var total: Ms = 0, reached = from
+        for (s, e) in windows {
+            let begin = max(s, reached)
+            if e > begin { total += e - begin; reached = e }
+        }
+        return total
+    }
 }
 
 /// An app or site lockdown blocks (BlockItems.kt), with a switch for each device: each device blocks the

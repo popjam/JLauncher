@@ -57,6 +57,10 @@ final class Model: ObservableObject {
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             Task { @MainActor in Model.shared.tick() }
         }
+        // After sleep the streams can be left hanging on a dead connection
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in Model.shared.syncNow() }
+        }
         if paired { connect() }
     }
 
@@ -143,6 +147,25 @@ final class Model: ObservableObject {
     }
 
     // --- Sync ---
+
+    /// Reads the phone's state now and starts the streams again
+    func syncNow() {
+        guard paired else { return }
+        let base = firebase
+        Task { [weak self] in
+            do {
+                let value = try await base.get("phone")
+                await MainActor.run {
+                    guard let self, self.key == base.key else { return }
+                    self.setPhone(value)
+                    self.syncError = nil
+                }
+            } catch {
+                await MainActor.run { self?.syncError = (error as? Firebase.HTTPError)?.description ?? "Offline" }
+            }
+        }
+        connect()
+    }
 
     private func connect() {
         streamTask?.cancel()

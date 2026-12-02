@@ -281,7 +281,11 @@ public enum Lockdown {
     /// The phone's state with the Mac's own requests applied on top, in order, until the phone has done them.
     public static func effective(phone: PhoneState?, pending: [Command], now: Ms) -> PhoneState {
         var state = phone ?? PhoneState()
-        for command in pending.sorted(by: { $0.at < $1.at }) where !command.applied(by: phone) && !command.expired(now: now) {
+        let waiting = pending.sorted(by: { $0.at < $1.at }).filter { !$0.applied(by: phone) && !$0.expired(now: now) }
+        // Break time earned since the phone last sent, up to the first request it hasn't done (a break from
+        // here would otherwise take time earned after it)
+        (state.breakPool, state.breakPoolNext) = Breaks.pool(state, now: min(now, waiting.first?.at ?? now))
+        for command in waiting {
             apply(command, to: &state)
         }
         return state
