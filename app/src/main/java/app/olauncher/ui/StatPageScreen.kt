@@ -4,9 +4,13 @@ import android.Manifest
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Build
+import android.view.View
 import androidx.core.graphics.ColorUtils
 import app.olauncher.R
+import app.olauncher.helper.AppGroups
 import app.olauncher.helper.DeviceTime
+import app.olauncher.helper.PeriodMode
+import app.olauncher.helper.ScreenHeat
 import app.olauncher.helper.PhoneApps
 import app.olauncher.helper.PhoneHabits
 import app.olauncher.helper.ScreenSpans
@@ -14,14 +18,11 @@ import app.olauncher.helper.Steps
 import app.olauncher.ui.CardPageFragment.Card
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.ui.StatPageFragment.Companion.HABIT_DAYS
-import app.olauncher.ui.StatPageFragment.Companion.HOUR_MS
 import app.olauncher.ui.StatPageFragment.Companion.NOT_APPS
 import app.olauncher.ui.StatPageFragment.Companion.PHONE
 import app.olauncher.ui.StatPageFragment.Companion.PORN_GRID_WEEKS
 import app.olauncher.ui.StatPageFragment.Companion.PORN_MIN_MINUTES
 import app.olauncher.ui.StatPageFragment.Companion.PORN_WEEKS
-import app.olauncher.ui.StatPageFragment.Companion.appsSpan
-import app.olauncher.ui.StatPageFragment.Source
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -144,166 +145,161 @@ internal fun StatPageFragment.screenSpans(date: LocalDate, phone: Map<LocalDate,
     (listOf(PHONE to phone[date]?.spans.orEmpty()) + others.map { (device, days) -> device.key to days[date]?.spans.orEmpty() })
         .filter { it.second.isNotEmpty() }.toMap()
 
-/** A tapped stretch on the screens timeline */
-internal data class ScreenStretch(val date: LocalDate, val segment: ScreenSpans.Segment)
-
 /**
- * The last [HABIT_DAYS] days as a line each through the day, coloured where a screen was in use and
- * darker where more than one was at once. Tapping a stretch says when and which screens; tapping
- * the rest of a day gives its totals.
+ * The last [HABIT_DAYS] days (‹ › stepping back [HABIT_DAYS] at a time) as a row each through the day:
+ * one purple, brighter where more screen time was packed around that time across every device. Tapping
+ * a day gives its totals.
  */
 internal fun StatPageFragment.screenDailyCard() {
     val context = requireContext()
     val phone = PhoneHabits.days(context)
     val others = DeviceTime.Device.values().associateWith { DeviceTime.days(context, it) }
-    val today = LocalDate.now()
-    val byDay = (HABIT_DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) }
-        .associateWith { screenSpans(it, phone, others) }.filterValues { it.isNotEmpty() }
     // Nothing yet: no card
-    if (byDay.isEmpty()) return
+    val first = (phone.filterValues { it.spans.isNotEmpty() }.keys + others.values.flatMap { days -> days.filterValues { it.spans.isNotEmpty() }.keys })
+        .minOrNull() ?: return
     val card = Card(getString(R.string.screen_when_on))
-    card.subtitle(getString(R.string.last_days, HABIT_DAYS))
-    val one = ColorUtils.setAlphaComponent(stat.color, 150)
-    val two = stat.color
-    val more = ColorUtils.blendARGB(stat.color, android.graphics.Color.BLACK, 0.45f)
-    fun colorOf(segment: ScreenSpans.Segment) = when (segment.devices.size) {
-        1 -> one
-        2 -> two
-        else -> more
-    }
-    card.keyItem(one, getString(R.string.screen_one_screen))
-    card.keyItem(two, getString(R.string.screen_two_screens))
-    if (byDay.values.any { day -> ScreenSpans.segments(day).any { it.devices.size > 2 } }) card.keyItem(more, getString(R.string.screen_three_screens))
-    val names = sources.associate { it.key to it.name }
-    card.describe = { key ->
-        when (key) {
-            is ScreenStretch -> listOf(
-                dateText(key.date) + " · " + getString(R.string.sleep_span, offsetClock(key.segment.start), offsetClock(key.segment.end)),
-                getString(R.string.stat_label, getString(R.string.time), duration((key.segment.end - key.segment.start) * 60_000L)),
-            ).plus(sources.filter { it.key in key.segment.devices }.map { getString(R.string.stat_label, getString(R.string.device), it.name) })
-                .joinToString("\n")
-            else -> screenDayText(key as LocalDate)
-        }
-    }
+    card.describe = { key -> screenDayText(key as LocalDate) }
     card.statOf = { null }
-    card.draw { s ->
-        val labelSize = s.sp(12f)
-        val left = s.textWidth("Wed 30", labelSize) + s.dp(10f)
-        val row = s.dp(26f)
-        val bar = s.dp(12f)
-        var top = s.dp(16f)
-        fun x(minute: Int) = left + minute / ScreenSpans.DAY.toFloat() * (s.width - left)
-        listOf(0, 6, 12, 18, 24).forEach { h ->
-            s.text(if (h == 24) "" else offsetClock(h * 60).replace(":00", ""), x(h * 60), s.sp(11f), faint(130), s.sp(11f),
-                if (h == 0) Paint.Align.LEFT else Paint.Align.CENTER)
-        }
-        val dayTargets = mutableListOf<Pair<LocalDate, RectF>>()
-        byDay.keys.sortedDescending().forEach { date ->
-            val mid = top + row / 2
-            s.text(date.format(DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())), 0f, mid + labelSize * 0.35f, faint(170), labelSize, Paint.Align.LEFT)
-            s.rect(left, mid - bar / 2, s.width, mid + bar / 2, faint(14), bar / 2)
-            ScreenSpans.segments(byDay.getValue(date)).forEach { segment ->
-                val x1 = x(segment.start)
-                val x2 = maxOf(x(segment.end), x1 + s.dp(2f))
-                s.rect(x1, mid - bar / 2, x2, mid + bar / 2, colorOf(segment), s.dp(2f))
-                // At least a finger's width to tap, centred on the stretch
-                val reach = maxOf(0f, s.dp(14f) - (x2 - x1)) / 2
-                s.target(ScreenStretch(date, segment), RectF(x1 - reach, top, x2 + reach, top + row),
-                    RectF(x1 - s.dp(2f), mid - bar / 2 - s.dp(3f), x2 + s.dp(2f), mid + bar / 2 + s.dp(3f)), s.dp(4f))
+    val color = stat.color
+    fun draw() {
+        val shown = periodNav(card, listOf(PeriodMode.days(HABIT_DAYS)), first, redraw = ::draw)
+        val days = shown.days.sortedDescending()
+        val heat = days.associateWith { ScreenHeat.heat(screenSpans(it, phone, others).values) }
+        card.draw { s ->
+            val labelSize = s.sp(12f)
+            val left = s.textWidth("Wed 30", labelSize) + s.dp(10f)
+            val row = s.dp(22f)
+            val bar = s.dp(16f)
+            var top = s.dp(16f)
+            fun x(minute: Int) = left + minute / ScreenSpans.DAY.toFloat() * (s.width - left)
+            listOf(0, 6, 12, 18, 24).forEach { h ->
+                s.text(if (h == 24) "" else offsetClock(h * 60).replace(":00", ""), x(h * 60), s.sp(11f), faint(130), s.sp(11f),
+                    if (h == 0) Paint.Align.LEFT else Paint.Align.CENTER)
             }
-            dayTargets.add(date to RectF(0f, top, s.width, top + row))
-            top += row
+            days.forEach { date ->
+                val mid = top + row / 2
+                s.text(date.format(DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())), 0f, mid + labelSize * 0.35f, faint(170), labelSize, Paint.Align.LEFT)
+                s.rect(left, mid - bar / 2, s.width, mid + bar / 2, faint(14), s.dp(3f))
+                val cells = heat.getValue(date)
+                val width = (s.width - left) / cells.size
+                cells.forEachIndexed { i, h ->
+                    if (h <= 0f) return@forEachIndexed
+                    // Dim to full: brightness is how busy it was
+                    s.rect(left + i * width, mid - bar / 2, left + (i + 1) * width + 0.5f, mid + bar / 2,
+                        ColorUtils.setAlphaComponent(color, (35 + 220 * h).roundToInt().coerceIn(0, 255)))
+                }
+                s.target(date, RectF(0f, top, s.width, top + row), RectF(left - s.dp(2f), mid - bar / 2 - s.dp(2f), s.width, mid + bar / 2 + s.dp(2f)))
+                top += row
+            }
+            s.height = top
         }
-        // After the stretches, so a stretch is found first
-        dayTargets.forEach { (date, area) -> s.target(date, area) }
-        s.height = top
     }
+    draw()
 }
 
-/** Today's screen time in big text, and a ring split between the devices, each with its icon. */
+/** Each day's screen time, a bar a day split by device; ‹ › step back [HABIT_DAYS] days at a time. */
+internal fun StatPageFragment.screenDaysCard() {
+    val first = dates.firstOrNull { d -> sources.any { sourceMs(d, it.key) > 0 } } ?: return
+    val card = Card(getString(R.string.screen_last_14))
+    val used = sources.filter { s -> dates.any { sourceMs(it, s.key) > 0 } }
+    if (used.size > 1) used.forEach { card.keyItem(it.color, it.name, icon = it.icon) }
+    card.describe = { key -> screenDayText(key as LocalDate) }
+    fun draw() {
+        val shown = periodNav(card, listOf(PeriodMode.days(HABIT_DAYS)), first, redraw = ::draw)
+        // The title says it's the last 14 days, so the arrows say which
+        if (shown.isPresent) card.relabel(rangeText(shown.start, shown.end.minusDays(1)))
+        stackedColumns(card, shown.days, used.map { s -> shown.days.map { sourceMs(it, s.key) } }, used.map { it.color }, labelStep = 2) { i ->
+            shown.days[i].dayOfMonth.toString()
+        }
+    }
+    draw()
+}
+
+private fun StatPageFragment.rangeText(start: LocalDate, last: LocalDate): String {
+    val format = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+    return getString(R.string.graph_month_range, start.format(format), last.format(format))
+}
+
+/** A day's screen time in big text, ‹ › stepping through the days, and a ring split between the devices, each with its icon. */
 internal fun StatPageFragment.devicePieCard() {
-    val today = LocalDate.now()
-    val split = sources.map { it to sourceMs(today, it.key) }
-    val total = split.sumOf { it.second }
-    val card = Card(getString(R.string.today))
-    card.headline(duration(total), getString(R.string.across_devices))
-    val used = split.filter { it.second > 0 }
-    if (used.isEmpty()) return
-    card.describe = { key ->
-        val (source, ms) = used[key as Int]
-        listOf(source.name, getString(R.string.stat_label, getString(R.string.time), duration(ms)),
-            getString(R.string.stat_label, getString(R.string.share_of), "${(ms * 100f / total).roundToInt()}%")).joinToString("\n")
-    }
-    card.draw { s ->
-        val size = minOf(s.width * 0.42f, s.dp(132f))
-        val radius = size / 2
-        val cx = radius
-        val cy = radius
-        val thickness = s.dp(20f)
-        var angle = -90f
-        used.forEachIndexed { i, (source, ms) ->
-            val sweep = ms * 360f / total
-            // A hair's gap between pieces
-            s.arc(cx, cy, radius - thickness / 2, angle + 1f, maxOf(sweep - 2f, 1f), source.color, thickness)
-            angle += sweep
+    val title = getString(R.string.today)
+    val card = Card(title)
+    val first = dates.firstOrNull { d -> sources.any { sourceMs(d, it.key) > 0 } }
+    var headline: View? = null
+    fun draw() {
+        val shown = periodNav(card, listOf(PeriodMode.DAY), first, key = title, redraw = ::draw)
+        val day = shown.start
+        // "Today ‹ Mon 30 Nov ›", or "Day ‹ Sun 29 Nov ›" back in time
+        card.titleView.text = if (shown.isPresent) title else getString(R.string.period_day)
+        card.relabel(day.format(DateTimeFormatter.ofPattern(if (day.year == LocalDate.now().year) "EEE d MMM" else "EEE d MMM yyyy", Locale.getDefault())))
+        val split = sources.map { it to sourceMs(day, it.key) }
+        val total = split.sumOf { it.second }
+        val used = split.filter { it.second > 0 }
+        headline = card.replaceHeadline(headline, duration(total), if (used.any { it.first.key != PHONE }) getString(R.string.across_devices) else "")
+        card.describe = { key ->
+            val (source, ms) = used[key as Int]
+            listOf(source.name, getString(R.string.stat_label, getString(R.string.time), duration(ms)),
+                getString(R.string.stat_label, getString(R.string.share_of), "${(ms * 100f / total).roundToInt()}%")).joinToString("\n")
         }
-        s.icon(StatIcons.SCREEN, cx - s.dp(12f), cy - s.dp(12f), s.dp(24f), faint(120))
-        // The key on the right: icon, name, time and share
-        val left = size + s.dp(22f)
-        val rowHeight = s.dp(38f)
-        val top = cy - rowHeight * used.size / 2
-        used.forEachIndexed { i, (source, ms) ->
-            val y = top + i * rowHeight
-            s.icon(source.icon, left, y + s.dp(5f), s.dp(18f), source.color)
-            s.text(source.name, left + s.dp(28f), y + s.dp(14f), faint(220), s.sp(13.5f), Paint.Align.LEFT)
-            s.text(duration(ms) + " · " + (ms * 100f / total).roundToInt() + "%", left + s.dp(28f), y + s.dp(30f), faint(150), s.sp(12f), Paint.Align.LEFT)
-            s.target(i, RectF(left - s.dp(6f), y, s.width, y + rowHeight))
+        if (used.isEmpty()) return card.draw { s -> s.height = 0f }
+        card.draw { s ->
+            val size = minOf(s.width * 0.42f, s.dp(132f))
+            val radius = size / 2
+            val cx = radius
+            val cy = radius
+            val thickness = s.dp(20f)
+            var angle = -90f
+            used.forEach { (source, ms) ->
+                val sweep = ms * 360f / total
+                // A hair's gap between pieces
+                s.arc(cx, cy, radius - thickness / 2, angle + 1f, maxOf(sweep - 2f, 1f), source.color, thickness)
+                angle += sweep
+            }
+            s.icon(StatIcons.SCREEN, cx - s.dp(12f), cy - s.dp(12f), s.dp(24f), faint(120))
+            // The key on the right: icon, name, time and share
+            val left = size + s.dp(22f)
+            val rowHeight = s.dp(38f)
+            val top = cy - rowHeight * used.size / 2
+            used.forEachIndexed { i, (source, ms) ->
+                val y = top + i * rowHeight
+                s.icon(source.icon, left, y + s.dp(5f), s.dp(18f), source.color)
+                s.text(source.name, left + s.dp(28f), y + s.dp(14f), faint(220), s.sp(13.5f), Paint.Align.LEFT)
+                s.text(duration(ms) + " · " + (ms * 100f / total).roundToInt() + "%", left + s.dp(28f), y + s.dp(30f), faint(150), s.sp(12f), Paint.Align.LEFT)
+                s.target(i, RectF(left - s.dp(6f), y, s.width, y + rowHeight))
+            }
+            s.height = maxOf(size, top + used.size * rowHeight)
         }
-        s.height = maxOf(size, top + used.size * rowHeight)
     }
+    draw()
 }
 
 /**
- * The most used apps on every device together, today or over the last week or month, each with its
- * device's icon. Not a year or all: the phone only keeps its apps for two months.
+ * The most used apps on every device together, for a day, week, month, year or all, names that are the
+ * same app combined ([AppGroups]); each bar split by device. Hold one for its page.
  */
 internal fun StatPageFragment.appsCard() {
     val context = requireContext()
-    val phone = PhoneApps.days(context)
-    val others = DeviceTime.Device.values().associateWith { DeviceTime.days(context, it) }
+    val usage = AppGroups.usage(context, NOT_APPS)
     // No app time yet: no card
-    if (phone.values.all { it.isEmpty() } && others.values.all { days -> days.values.all { it.apps.isEmpty() } }) return
+    val first = usage.values.flatMap { days -> days.filterValues { it.isNotEmpty() }.keys }.minOrNull() ?: return
+    val names = AppGroups.resolve(AppGroups.totals(usage), AppGroups.manual(context))
     val card = Card(getString(R.string.apps))
     fun draw() {
-        card.segment(listOf(R.string.today, R.string.period_week, R.string.period_month), appsSpan) {
-            appsSpan = it
-            draw()
-        }
-        val today = LocalDate.now()
-        val days = (0 until listOf(1, 7, 30)[appsSpan.coerceIn(0, 2)]).map { today.minusDays(it.toLong()) }
-        val sourceOf = sources.associateBy { it.key }
-        val rows = mutableListOf<Triple<Source, String, Long>>()
-        days.flatMap { d -> phone[d].orEmpty().entries }.groupBy({ it.key }, { it.value }).forEach { (app, times) ->
-            rows.add(Triple(sourceOf.getValue(PHONE), app, times.sum()))
-        }
-        others.forEach { (device, byDay) ->
-            days.flatMap { d -> byDay[d]?.apps.orEmpty().entries }.groupBy({ it.key }, { it.value }).forEach { (app, minutes) ->
-                rows.add(Triple(sourceOf.getValue(device.key), app, minutes.sum() * 60_000L))
-            }
-        }
-        // Launchers and system screens aren't apps anyone chose to use
-        val all = rows.filter { it.second !in NOT_APPS }.sortedByDescending { it.third }
+        val shown = periodNav(card, listOf(PeriodMode.DAY, PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL), first, redraw = ::draw)
+        val all = AppGroups.byApp(usage, names) { it in shown }.map { (app, byDevice) ->
+            Triple(app, sources.map { it.color to (byDevice[it.key] ?: 0L) }, byDevice.values.sum())
+        }.filter { it.third >= 60_000L }.sortedByDescending { it.third }
         if (all.isEmpty()) return card.showNote(getString(R.string.apps_none))
         card.topList(all.size) { n ->
             val top = all.take(n)
             card.describe = { key ->
-                val (source, app, ms) = top[key as Int]
-                listOf(app, getString(R.string.stat_label, getString(R.string.device), source.name),
-                    getString(R.string.stat_label, getString(R.string.time), duration(ms))).joinToString("\n")
+                val (app, parts, ms) = top[key as Int]
+                (listOf(app, getString(R.string.stat_label, getString(R.string.total), duration(ms)))
+                    + sources.indices.filter { parts[it].second > 0 }.map { getString(R.string.stat_label, sources[it].name, duration(parts[it].second)) }).joinToString("\n")
             }
-            horizontalBars(card, top.map { (source, app, ms) -> Triple(app, (ms / 60_000L).toInt(), source.color) }, top.map { it.first.icon }) {
-                duration(it * 60_000L)
-            }
+            card.scene.onHeld = { key -> (key as? Int)?.let { top.getOrNull(it) }?.let { openPage(R.id.appPageFragment, AppPageFragment.args(it.first)) } }
+            // Each app with the icon of the device it's used on most
+            stackedBars(card, top.map { it.first to it.second }, top.map { row -> sources[row.second.indices.maxBy { row.second[it].second }].icon }) { duration(it) }
         }
     }
     draw()

@@ -122,6 +122,10 @@
         android:label="MapFragment" />
 
     <!-- Detail pages (DetailPageFragment subclasses, opened with openPage): add yours below, one each -->
+    <fragment
+        android:id="@+id/appPageFragment"
+        android:name="app.olauncher.ui.AppPageFragment"
+        android:label="AppPageFragment" />
 
     <!-- Every stat together, at the top of the stat list -->
     <fragment

@@ -1150,7 +1150,16 @@
     <string name="yearly">Yearly</string>
 
     <!-- Screen time's timeline -->
-    <string name="screen_when_on">When you were on screens</string>
+    <string name="screen_when_on">Timeline</string>
+    <string name="screen_last_14">Last 14 days</string>
+    <string name="app_devices">Devices</string>
+    <string name="app_usual_hours">Usual hours</string>
+    <string name="app_opens">Opens</string>
+    <string name="app_opens_a_day">opens a day</string>
+    <string name="app_names">Names</string>
+    <string name="app_combine">Combine with…</string>
+    <string name="app_split">Split</string>
+    <string name="app_shown_name">Name</string>
     <string name="screen_one_screen">One screen</string>
     <string name="screen_two_screens">Two at once</string>
     <string name="screen_three_screens">Three at once</string>
