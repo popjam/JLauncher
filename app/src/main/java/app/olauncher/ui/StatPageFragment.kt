@@ -250,6 +250,7 @@ class StatPageFragment : CardPageFragment() {
                 socialSuggestedCard()
                 socialTimelineCard(days)
                 socialStayInCard(days)
+                socialRoutesCard()
                 socialMoodCard(days)
                 dailyCard()
             }

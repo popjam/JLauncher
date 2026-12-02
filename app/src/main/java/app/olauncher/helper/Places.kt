@@ -168,6 +168,7 @@ object Places {
      * on or ended. While Social has you at a place by its Wi-Fi it's only used to learn where that is.
      */
     fun record(context: Context, location: Location?) = synchronized(LOCK) {
+        Routes.record(context, location)
         if (!enabled(context) || !Social.hasLocation(context)) return
         val now = System.currentTimeMillis()
         val prefs = prefs(context)
