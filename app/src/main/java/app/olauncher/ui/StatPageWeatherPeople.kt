@@ -105,31 +105,28 @@ internal fun StatPageFragment.moodByCard(title: String, dates: Collection<LocalD
 // --- Weather ---
 
 /** In the units the forecast uses: °C or °F */
-private fun StatPageFragment.temp(celsius: Float): String {
-    val fahrenheit = app.olauncher.helper.Weather.cached(requireContext())?.fahrenheit == true
-    return "${(if (fahrenheit) celsius * 9 / 5 + 32 else celsius).roundToInt()}°"
-}
+private fun StatPageFragment.temp(celsius: Float): String = WeatherHistory.tempText(requireContext(), celsius)
 
 private fun StatPageFragment.weatherDayText(date: LocalDate, day: WeatherHistory.Day) = listOf(
     dateText(date),
-    getString(R.string.weather_sun_hours, hours(day.sunHours)),
     "${temp(day.max)} / ${temp(day.min)}",
+    getString(R.string.weather_sun_hours, hours(day.sunHours)),
     getString(R.string.weather_rain_mm, String.format(Locale.getDefault(), "%.1f", day.rain)),
 ).joinToString(" · ")
 
 private fun hours(h: Float) = app.olauncher.helper.Formats.duration((h * 3_600_000L).toLong())
 
-/** Today's sunshine, high and low, rain and daylight, and the last days' sunshine as bars */
+/** Today's high, with the low, rain and daylight under it, and the last days' highs as bars */
 internal fun StatPageFragment.weatherTodayCard(days: Map<LocalDate, WeatherHistory.Day>) {
     val today = LocalDate.now()
     val day = days[today] ?: days.maxByOrNull { it.key }?.value ?: return
     val card = Card(getString(R.string.weather_today))
-    card.headline(getString(R.string.weather_sun_hours, hours(day.sunHours)), listOf(
-        "${temp(day.max)} / ${temp(day.min)}",
+    card.headline(temp(day.max), listOf(
+        getString(R.string.weather_low, temp(day.min)),
         getString(R.string.weather_rain_mm, String.format(Locale.getDefault(), "%.1f", day.rain)),
         getString(R.string.weather_daylight, hours(day.daylightHours)),
     ).joinToString(" · "))
-    dayBars(card, days.mapValues { it.value.sunHours }) { date, _ -> weatherDayText(date, days.getValue(date)) }
+    dayBars(card, days.mapValues { it.value.max }) { date, _ -> weatherDayText(date, days.getValue(date)) }
 }
 
 /** Mood on sunny, mixed, grey and rainy days */

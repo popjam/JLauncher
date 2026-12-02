@@ -761,7 +761,7 @@ object Lockdown {
         prefs.lockdownBreakUntil = end
         prefs.lockdownBreakStart = start
         prefs.lockdownBreakPool = pool.copy(banked = pool.banked - length, earning = false).encode()
-        prefs.lockdownBreakLog = Breaks.encodeLog(Breaks.trim(Breaks.started(breakLog(prefs), id, start, end, device.name.lowercase()), now))
+        prefs.lockdownBreakLog = Breaks.encodeLog(Breaks.trim(Breaks.started(breakLog(prefs), id, start, end, device.name.lowercase()), now, Breaks.LOG_KEEP_MS))
     }
 
     /** Ends the break now on every device, an automatic one too; what's left of one from the pool goes back in it */

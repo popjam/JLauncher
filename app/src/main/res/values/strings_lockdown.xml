@@ -204,4 +204,24 @@
     <string name="lockdown_keep_on_row">Keep on after it ends</string>
     <string name="lockdown_keep_home">Take Home back</string>
     <string name="info_lockdown_keep_home">During lockdown, if another launcher is the default home app, JLauncher opens instead of it.</string>
+    <!-- The Lockdown stat page -->
+    <string name="lockdown_locked_caption">locked today · usually %1$s</string>
+    <string name="lockdown_locked_today">locked today</string>
+    <string name="lockdown_locked_label">Locked</string>
+    <string name="lockdown_breaks_label">Breaks</string>
+    <string name="lockdown_longest">Longest locked</string>
+    <string name="lockdown_longest_row">%1$s · %2$s–%3$s</string>
+    <string name="lockdown_breaks_per_day">A day</string>
+    <string name="lockdown_breaks_average">Average</string>
+    <string name="lockdown_breaks_total">Total</string>
+    <string name="lockdown_breaks_every">One per %1$s locked</string>
+    <string name="lockdown_breaks_mostly">Mostly %1$s</string>
+    <string name="lockdown_breaks_none">No breaks</string>
+    <string name="lockdown_by_device">By device</string>
+    <string name="lockdown_total">Total lockdown</string>
+    <string name="lockdown_total_streak">Streak</string>
+    <string name="lockdown_total_record">Record</string>
+    <string name="lockdown_total_days">Days</string>
+    <string name="lockdown_total_needs_mac">Needs the Mac pairing</string>
+    <string name="lockdown_mac_gaps">Mac offline</string>
 </resources>

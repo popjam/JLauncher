@@ -29,6 +29,7 @@ import kotlin.concurrent.thread
  *   off, a timer, its windows, its break), and the blocked apps.
  * - /lockdown/<key>/mac/commands is what the Mac asks for (start, add time, end, a break, a changed
  *   setting: see [RemoteSettings]), each once; the phone removes them as it does them. /mac/installed is the Mac's apps, to choose from here.
+ *   /mac/alive is the Mac's heartbeats as spans, and /mac/heartbeat the latest ([MacHeartbeat]).
  *
  * Kept light on the battery: nothing stays connected. The phone sends its state only when it has
  * changed, and reads the Mac's side only when the phone is being used (unlocked, the home screen), at
@@ -417,6 +418,8 @@ object LockdownSync {
         val s = store(context)
         val mac = root.optJSONObject("mac")
         if (mac != null) s.edit().putLong("macSeen", System.currentTimeMillis()).apply()
+        // When it was connected, from its heartbeats, for whole days in lockdown
+        mac?.optJSONArray("alive")?.let { MacHeartbeat.take(context, it) }
         // Its apps
         mac?.optJSONArray("installed")?.let { list ->
             val o = JSONObject()

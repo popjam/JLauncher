@@ -739,6 +739,8 @@
     <string name="weather_daylight_short">Under %1$s</string>
     <string name="weather_daylight_middle">Middle</string>
     <string name="weather_daylight_long">%1$s+</string>
+    <string name="weather_low">lo %1$s</string>
+    <string name="average_high">average high</string>
     <string name="people_talking">%1$s talking</string>
     <string name="people_today">Today</string>
     <string name="people_usual_title">Usually</string>
@@ -763,6 +765,8 @@
     <string name="ins_daylight_less">on days with less daylight</string>
     <string name="ins_warmer">on warmer days</string>
     <string name="ins_cooler">on cooler days</string>
+    <string name="ins_lockdown_more">on days with more time in lockdown</string>
+    <string name="ins_lockdown_less">on days with less time in lockdown</string>
     <plurals name="people_count">
         <item quantity="one">%d person</item>
         <item quantity="other">%d people</item>

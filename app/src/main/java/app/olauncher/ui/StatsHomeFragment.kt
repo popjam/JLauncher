@@ -699,7 +699,8 @@ class StatsHomeFragment : CardPageFragment() {
                     amount(app.olauncher.helper.Social.days(context).filter { (d, day) -> d == today || day.trackedMs >= 12 * 3_600_000L }
                         .mapValues { it.value.outMs / 3_600_000f }, ::hoursText)
                 }
-                StatKind.WEATHER -> amount(app.olauncher.helper.WeatherHistory.days(context).mapValues { it.value.sunHours }, ::hoursText)
+                StatKind.WEATHER -> amount(app.olauncher.helper.WeatherHistory.days(context).mapValues { it.value.max }) { app.olauncher.helper.WeatherHistory.tempText(context, it) }
+                StatKind.LOCKDOWN -> amount(app.olauncher.helper.LockdownStats.hoursByDay(app.olauncher.helper.LockdownLog.days(app.olauncher.data.Prefs(context)), LocalDate.now()), ::hoursText)
                 StatKind.PEOPLE -> amount(app.olauncher.helper.People.days(context).mapValues { it.value.messages.toFloat() }, ::numberText)
                 app.olauncher.helper.StatKind.WORK -> list.add(Measured(stat.id, stat.name, stat.color, icon, ValueKind.YES_NO,
                     faces.mapValues { if (stat.isBlank(it.value)) 0f else 1f }, ::percentText, getString(R.string.compare_off) to getString(R.string.compare_worked)))
@@ -997,7 +998,8 @@ class StatsHomeFragment : CardPageFragment() {
                     StatKind.VIBECODING -> getString(if (high) R.string.ins_vibe_more else R.string.ins_vibe_less)
                     StatKind.MONEY -> getString(if (high) R.string.ins_money_more else R.string.ins_money_less)
                     StatKind.SOCIAL -> getString(if (high) R.string.ins_social_more else R.string.ins_social_less)
-                    StatKind.WEATHER -> getString(if (high) R.string.ins_sun_more else R.string.ins_sun_less)
+                    StatKind.WEATHER -> getString(if (high) R.string.ins_warmer else R.string.ins_cooler)
+                    StatKind.LOCKDOWN -> getString(if (high) R.string.ins_lockdown_more else R.string.ins_lockdown_less)
                     StatKind.PEOPLE -> getString(if (high) R.string.ins_people_more else R.string.ins_people_less)
                     else -> getString(if (high) R.string.ins_count_more else R.string.ins_count_less, name)
                 }
@@ -1168,7 +1170,7 @@ class StatsHomeFragment : CardPageFragment() {
                 it.says = { yes -> getString(if (yes) R.string.ins_at_place else R.string.ins_not_at_place, place.name) }
             })
         }
-        // The weather's other sides: rain, daylight and warmth, set against your days like the stat
+        // The weather's other sides: rain, daylight and sunshine, set against your days like the stat
         val weather = stats.firstOrNull { it.kind == StatKind.WEATHER }
         val skies = app.olauncher.helper.WeatherHistory.days(context)
         if (weather != null && skies.isNotEmpty()) {
@@ -1184,8 +1186,8 @@ class StatsHomeFragment : CardPageFragment() {
             sky("daylight", ValueKind.AMOUNT, skies.mapValues { it.value.daylightHours }, ::hoursText) { more ->
                 getString(if (more) R.string.ins_daylight_more else R.string.ins_daylight_less)
             }
-            sky("warmth", ValueKind.AMOUNT, skies.mapValues { it.value.max }, { "${Math.round(it)}°" }) { warm ->
-                getString(if (warm) R.string.ins_warmer else R.string.ins_cooler)
+            sky("sun", ValueKind.AMOUNT, skies.mapValues { it.value.sunHours }, ::hoursText) { sunny ->
+                getString(if (sunny) R.string.ins_sun_more else R.string.ins_sun_less)
             }
         }
         // Which home: the one stayed at most that day

@@ -15,7 +15,8 @@ import java.util.Locale
 /**
  * Each day's weather where you are, from Open-Meteo (free, no key): sunshine, daylight, high and low,
  * and rain. The last three months come with each refresh, and the first time everything back to the
- * first day logged, so the Weather stat (faces by hours of sunshine) and Insights have history at once.
+ * first day logged, so the Weather stat (faces by the day's high: the warmer the happier) and Insights
+ * have history at once.
  * Always kept in °C and mm; shown in the units the forecast uses.
  */
 object WeatherHistory {
@@ -46,6 +47,11 @@ object WeatherHistory {
     fun refresh(context: Context) {
         if (!Weather.hasLocationPermission(context) && !Social.hasLocation(context)) return
         val prefs = prefs(context)
+        // Faces by the day's high since FACES_VERSION 2 (sunshine before): set again once from what's kept
+        if (prefs.getInt(FACES, 0) < FACES_VERSION) {
+            fill(context)
+            prefs.edit().putInt(FACES, FACES_VERSION).apply()
+        }
         val now = System.currentTimeMillis()
         if (now - prefs.getLong(LAST, 0L) < REFRESH_MS) return
         val (lat, lon) = where(context) ?: return
@@ -69,7 +75,7 @@ object WeatherHistory {
         fill(context)
     }
 
-    /** Adds the Weather stat the first time, and sets each day's face from its sunshine */
+    /** Adds the Weather stat the first time, and sets each day's face from its high */
     private fun fill(context: Context) {
         val days = days(context)
         if (days.isEmpty()) return
@@ -77,17 +83,28 @@ object WeatherHistory {
             store.addStat(NAME, COLOR, daily = false, scale = 5, question = "", labels = LABELS, inverted = false,
                 phrases = emptyList(), medicine = false, nextDay = false)
         } ?: return
+        val store = MoodStore(context)
+        // Its labels said hours of sun before
+        store.load().stat(id)?.takeIf { it.labels != LABELS }?.let {
+            store.editStat(id, it.name, it.color, it.daily, it.question, LABELS, it.inverted, it.phrases, it.medicine, it.nextDay)
+        }
         val today = LocalDate.now()
-        MoodStore(context).setFaces(id, days.filterKeys { it <= today }.mapValues { faceFor(it.value.sunHours) })
+        store.setFaces(id, days.filterKeys { it <= today }.mapValues { faceFor(it.value.max) })
     }
 
-    /** Under an hour of sun is the saddest face, then up to 3, 6 and 9 hours, and 9 or more */
-    fun faceFor(sunHours: Float) = when {
-        sunHours < 1f -> MoodStore.SAD
-        sunHours < 3f -> MoodStore.MILDLY_SAD
-        sunHours < 6f -> MoodStore.NEUTRAL
-        sunHours < 9f -> MoodStore.MILDLY_HAPPY
+    /** The warmer the happier: a high under 12°C is the saddest face, then up to 18, 24 and 30, and 30 or more */
+    fun faceFor(highC: Float) = when {
+        highC < 12f -> MoodStore.SAD
+        highC < 18f -> MoodStore.MILDLY_SAD
+        highC < 24f -> MoodStore.NEUTRAL
+        highC < 30f -> MoodStore.MILDLY_HAPPY
         else -> MoodStore.HAPPY
+    }
+
+    /** [celsius] in the units the forecast uses, as "27°" */
+    fun tempText(context: Context, celsius: Float): String {
+        val fahrenheit = Weather.cached(context)?.fahrenheit == true
+        return "${Math.round(if (fahrenheit) celsius * 9 / 5 + 32 else celsius)}°"
     }
 
     private fun merge(kept: JSONObject, response: JSONObject) {
@@ -137,12 +154,14 @@ object WeatherHistory {
 
     const val NAME = "Weather"
     private val COLOR = Style.Palette.AMBER
-    private val LABELS = listOf("Grey", "1–3h sun", "3–6h sun", "6–9h sun", "9h+ sun")
+    val LABELS = listOf("Under 12°", "12–18°", "18–24°", "24–30°", "30°+")
     private const val FIELDS = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,sunshine_duration,daylight_duration"
     private const val PREFS = "weather_days"
     private const val DAYS = "days"
     private const val LAST = "last"
     private const val ARCHIVED = "archived"
+    private const val FACES = "faces"
+    private const val FACES_VERSION = 2
     private const val REFRESH_MS = 6 * 3_600_000L
     const val RAINY_MM = 1f
 }
