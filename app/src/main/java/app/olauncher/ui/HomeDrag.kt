@@ -97,7 +97,9 @@ class Reflow(private val root: View, private val views: () -> List<View>) {
 
     /** Stops following once everything has arrived */
     fun stop() {
-        if (running) stopping = true
+        if (!running) return
+        stopping = true
+        root.postInvalidateOnAnimation()
     }
 
     /** Stops now, everything at its place */
@@ -142,7 +144,8 @@ class Reflow(private val root: View, private val views: () -> List<View>) {
             view.translationY = was[1] - y
             if (was[0] != x || was[1] != y) moving = true
         }
-        if (moving || !stopping) root.postInvalidateOnAnimation()
-        else end()
+        // Every move of the finger draws a frame anyway; only a glide needs frames of its own
+        if (moving) root.postInvalidateOnAnimation()
+        else if (stopping) end()
     }
 }
