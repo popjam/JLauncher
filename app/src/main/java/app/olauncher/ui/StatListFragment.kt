@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import android.content.Context
 import android.os.Bundle
 import android.text.TextUtils
 import android.util.TypedValue
@@ -15,6 +16,7 @@ import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.helper.Tracking
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.Arrangement
 import app.olauncher.helper.AutoStats
 import app.olauncher.helper.Music
 import app.olauncher.helper.Sleep
@@ -43,7 +45,7 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
 
     /** The stats and Supplements: moved by holding and dragging, and removed one or several at a time */
     private val statList = HoldList<String>(
-        onReorder = { ids -> if (view != null) MoodStore(requireContext()).setOrder(ids) },
+        onReorder = { ids -> if (view != null) MoodStore(requireContext()).setOrder(Arrangement.merge(rowIds(requireContext()), ids)) },
         onRemove = { ids -> deleteStats(ids) },
     )
 
@@ -51,7 +53,21 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
         super.onViewCreated(view, savedInstanceState)
         rows = view.findViewById(R.id.statRows)
         scroll = view.findViewById(R.id.statScroll)
-        (view as? PullDismissLayout)?.onDismiss = { if (isAdded) findNavController().popBackStack() }
+        (view as? PullDismissLayout)?.apply {
+            onDismiss = { if (isAdded) findNavController().popBackStack() }
+            // Opened by a sideways swipe on Home: swiping back the other way returns there
+            sideDismiss = arguments?.getInt(app.olauncher.helper.SwipeTargets.SWIPE_BACK) ?: 0
+        }
+        scrollPending = true
+    }
+
+    /** Where the list was scrolled to when its view went (into a stat), to come back to */
+    private var keptScroll = 0
+    private var scrollPending = false
+
+    override fun onDestroyView() {
+        keptScroll = scroll.scrollY
+        super.onDestroyView()
     }
 
     override fun onResume() {
@@ -59,6 +75,17 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
         Tracking.restartIfStopped(requireContext())
         // Stats can change on their pages (renamed, recoloured, deleted) or today's values move on
         build()
+        if (scrollPending) {
+            scrollPending = false
+            scroll.restoreScroll(keptScroll)
+        }
+    }
+
+    /** Hides the row [id] (a stat, Supplements or Projects) from the list and the stat pages; Settings › Hidden brings it back */
+    private fun hideRow(id: String) {
+        val context = requireContext()
+        Arrangement.setHidden(context, Arrangement.STATS_LIST, Arrangement.hidden(context, Arrangement.STATS_LIST) + id)
+        if (view != null) build()
     }
 
     override fun onPause() {
@@ -128,15 +155,14 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
         fun open(id: String) = findNavController().navigate(R.id.action_statListFragment_to_statFragment, bundleOf(StatFragment.STAT_ID to id))
         // In the stat pages' order: Supplements sits among the stats where it was dragged to, at the top until
         // then; Projects too, last until it's moved
-        val ids = StatFragment.pageIds(context).toMutableList()
-        val projectsAt = data.order.indexOf(MoodStore.PROJECTS).takeIf { it >= 0 }
-            ?.let { at -> ids.count { data.order.indexOf(it) in 0 until at } } ?: ids.size
-        ids.add(projectsAt.coerceIn(0, ids.size), MoodStore.PROJECTS)
+        val hidden = Arrangement.hidden(context, Arrangement.STATS_LIST)
+        val ids = rowIds(context, data).filter { it !in hidden }
+        val hide = { id: String -> HoldList.Action(getString(R.string.hide)) { hideRow(id) } }
         ids.forEach { id ->
             if (id == MoodStore.PROJECTS) {
                 val row = row(getString(R.string.projects), StatIcons.FOLDER, PROJECTS_COLOR, null) {}
                 rows.addView(row)
-                statList.item(row, id, label = getString(R.string.projects), selectable = false, onTap = {
+                statList.item(row, id, label = getString(R.string.projects), selectable = false, actions = listOf(hide(id)), onTap = {
                     findNavController().navigate(R.id.action_statListFragment_to_projectsFragment)
                 })
                 return@forEach
@@ -145,7 +171,7 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
                 val row = row(getString(R.string.supplements), StatIcons.TABLET, MoodStore.SUPPLEMENTS_COLOR,
                     data.supplements.takeIf { it.isNotEmpty() }?.let { getString(R.string.supplements_today, app.olauncher.data.Supplements.takenCount(it, LocalDate.now())) }) {}
                 rows.addView(row)
-                statList.item(row, id, label = getString(R.string.supplements), selectable = false, onTap = { open(id) })
+                statList.item(row, id, label = getString(R.string.supplements), selectable = false, actions = listOf(hide(id)), onTap = { open(id) })
                 return@forEach
             }
             val stat = stats.firstOrNull { it.id == id } ?: return@forEach
@@ -156,6 +182,7 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
             val own = data.stat(id) != null
             statList.item(row, id, label = stat.name, selectable = own, onTap = { open(id) }, actions = listOfNotNull(
                 if (builtIn || own) HoldList.Action(getString(R.string.edit)) { edit(id) } else null,
+                hide(id),
                 if (own) HoldList.Action(getString(R.string.remove)) { deleteStats(setOf(id)) } else null,
             ))
         }
@@ -169,40 +196,9 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
         })
     }
 
-    private val ripple by lazy {
-        TypedValue().also { requireContext().theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
-    }
-
     /** A row: the icon in its colour, the name, and today's value on the right. */
-    private fun row(name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false, onTap: () -> Unit): View {
-        val context = requireContext()
-        val ink = context.getColorFromAttr(R.attr.primaryColor)
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(24.dpToPx(), (if (home) 16 else 13).dpToPx(), 24.dpToPx(), (if (home) 16 else 13).dpToPx())
-            setBackgroundResource(ripple)
-            alpha = if (faded) 0.6f else 1f
-            addView(View(context).apply { background = StatIcons.drawable(icon, color, 22.dpToPx()) },
-                LinearLayout.LayoutParams(22.dpToPx(), 22.dpToPx()).apply { marginEnd = 18.dpToPx() })
-            addView(TextView(context, null, 0, R.style.TextLarge).apply {
-                text = name
-                textSize = if (home) Style.TEXT_TITLE else Style.TEXT_TITLE
-                setTextColor(ink)
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (value != null) addView(TextView(context, null, 0, R.style.TextSmall).apply {
-                text = value
-                textSize = Style.TEXT_BODY
-                setTextColor(ink)
-                alpha = 0.55f
-                isSingleLine = true
-                setPadding(12.dpToPx(), 0, 0, 0)
-            })
-            setOnClickListener { onTap() }
-        }
-    }
+    private fun row(name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false, onTap: () -> Unit): View =
+        statRow(requireContext(), name, icon, color, value, home, faded, onTap)
 
     /** Each stat's today in a few words: a time or amount where it has one, else its face's name. */
     private fun todayValues(data: MoodStore.Data): Map<String, String> {
@@ -231,6 +227,50 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
     }
 
     companion object {
+        /**
+         * Every row among the stats, by id, in the list's order: the stat pages' ([StatFragment.pageIds]), and
+         * Projects where it was dragged to (last until then); hidden ones too
+         */
+        fun rowIds(context: Context, data: MoodStore.Data = MoodStore(context).load()): List<String> {
+            val ids = StatFragment.pageIds(context).toMutableList()
+            val projectsAt = data.order.indexOf(MoodStore.PROJECTS).takeIf { it >= 0 }
+                ?.let { at -> ids.count { data.order.indexOf(it) in 0 until at } } ?: ids.size
+            ids.add(projectsAt.coerceIn(0, ids.size), MoodStore.PROJECTS)
+            return ids
+        }
+
+        /** A stats list row: the icon in its colour, the name, and [value] on the right */
+        fun statRow(context: Context, name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false,
+                    onTap: () -> Unit): View {
+            val ripple = TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
+            val ink = context.getColorFromAttr(R.attr.primaryColor)
+            return LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(24.dpToPx(), (if (home) 16 else 13).dpToPx(), 24.dpToPx(), (if (home) 16 else 13).dpToPx())
+                setBackgroundResource(ripple)
+                alpha = if (faded) 0.6f else 1f
+                addView(View(context).apply { background = StatIcons.drawable(icon, color, 22.dpToPx()) },
+                    LinearLayout.LayoutParams(22.dpToPx(), 22.dpToPx()).apply { marginEnd = 18.dpToPx() })
+                addView(TextView(context, null, 0, R.style.TextLarge).apply {
+                    text = name
+                    textSize = if (home) Style.TEXT_TITLE else Style.TEXT_TITLE
+                    setTextColor(ink)
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (value != null) addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                    text = value
+                    textSize = Style.TEXT_BODY
+                    setTextColor(ink)
+                    alpha = 0.55f
+                    isSingleLine = true
+                    setPadding(12.dpToPx(), 0, 0, 0)
+                })
+                setOnClickListener { onTap() }
+            }
+        }
+
         /** Projects' folder, in the stats' colours */
         val PROJECTS_COLOR = Style.Palette.GOLD
 

@@ -23,9 +23,14 @@ class StatFragment : Fragment(R.layout.fragment_stat) {
     /** The stats in tab order, kept while the pages are open so swiping doesn't jump about */
     private var ids = emptyList<String>()
 
+    /** Where each page (by stat id) was scrolled to when its view went, so coming back finds it there; kept while the pages are open */
+    internal val scrolls = mutableMapOf<String, Int>()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (ids.isEmpty()) ids = pageIds(requireContext())
+        // Hidden stats aren't swiped to, unless it's the one opened
+        if (ids.isEmpty()) ids = app.olauncher.helper.HiddenItems.visiblePages(pageIds(requireContext()),
+            app.olauncher.helper.Arrangement.hidden(requireContext(), app.olauncher.helper.Arrangement.STATS_LIST), requireArguments().getString(STAT_ID))
         view.findViewById<PullDismissLayout>(R.id.pull).onDismiss = { if (isAdded) findNavController().popBackStack() }
         val pager = view.findViewById<ViewPager2>(R.id.statPager)
         pager.offscreenPageLimit = 1
@@ -50,7 +55,7 @@ class StatFragment : Fragment(R.layout.fragment_stat) {
     companion object {
         const val STAT_ID = "statId"
 
-        /** The pages in the stats list's order: every stat, and Supplements where it was dragged to (at the top until then) */
+        /** The pages in the stats list's order: every stat, and Supplements where it was dragged to (at the top until then); hidden ones too */
         fun pageIds(context: Context): List<String> {
             val data = MoodStore(context).load()
             val ids = context.allStats(data).map { it.id }.toMutableList()

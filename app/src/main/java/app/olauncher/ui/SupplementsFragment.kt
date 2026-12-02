@@ -112,7 +112,14 @@ class SupplementsFragment : CardPageFragment() {
     override fun onResume() {
         super.onResume()
         render()
+        restoreScroll()
     }
+
+    /** Its cards move and hide like a stat page's */
+    override val arrangeName = app.olauncher.helper.Arrangement.SUPPLEMENTS_PAGE
+
+    /** Among the stat pages, its place is kept by its id there */
+    override val scrollKey: String get() = MoodStore.SUPPLEMENTS
 
     private val today get() = LocalDate.now()
 
@@ -127,12 +134,14 @@ class SupplementsFragment : CardPageFragment() {
             changeIndex = 0
         }
         takingCard(list)
-        val supplement = list.firstOrNull { it.id == selected } ?: return
-        daysCard(supplement)
-        changesCard(supplement)
-        takenVsNotCard(supplement)
-        beforeSinceCard(supplement)
-        byAmountCard(supplement)
+        list.firstOrNull { it.id == selected }?.let { supplement ->
+            daysCard(supplement)
+            changesCard(supplement)
+            takenVsNotCard(supplement)
+            beforeSinceCard(supplement)
+            byAmountCard(supplement)
+        }
+        arrangeCards()
     }
 
     /** Those being taken first, in the order added, then the stopped ones */

@@ -119,6 +119,21 @@ object Arrangement {
         return rest
     }
 
+    /** Sets what's hidden in [name], keeping its order */
+    fun setHidden(context: Context, name: String, hidden: Set<String>) {
+        prefs(context).edit().putString("$name.hidden", hidden.joinToString(",")).apply()
+        BackupManager.requestSync(context)
+    }
+
+    /** Every list's hidden keys, by the list's name; lists with nothing hidden are left out */
+    fun allHidden(context: Context): Map<String, Set<String>> = hiddenByName(prefs(context).all)
+
+    /** [allHidden] from the prefs' entries */
+    fun hiddenByName(entries: Map<String, *>): Map<String, Set<String>> = entries.entries
+        .filter { it.key.endsWith(".hidden") }
+        .associate { (key, value) -> key.removeSuffix(".hidden") to (value as? String).orEmpty().split(',').filter { it.isNotEmpty() }.toSet() }
+        .filterValues { it.isNotEmpty() }
+
     /** Puts every arrangement back as it first was */
     fun reset(context: Context) {
         prefs(context).edit().clear().apply()
@@ -127,6 +142,12 @@ object Arrangement {
 
     const val HOME = "home"
     const val STATS_HOME = "statsHome"
+
+    /** The stats list's rows (stats, Supplements, Projects, by id): only which are hidden is kept here */
+    const val STATS_LIST = "statsList"
+
+    /** Supplements' page's cards, kept among the stat pages' */
+    val SUPPLEMENTS_PAGE = statPage("SUPPLEMENTS")
 
     /** A kind of stat page's cards, by their titles */
     fun statPage(kind: String) = "statPage.$kind"

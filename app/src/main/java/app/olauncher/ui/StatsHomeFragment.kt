@@ -102,14 +102,7 @@ class StatsHomeFragment : CardPageFragment() {
 
     override fun keyForCard(title: String): String? = makingKey
 
-    override fun cardLabel(key: String): String = getString(when (key) {
-        app.olauncher.helper.Arrangement.DAILY -> R.string.stat_daily
-        app.olauncher.helper.Arrangement.TRENDS -> R.string.graph_trends
-        app.olauncher.helper.Arrangement.REMEMBER -> R.string.remember
-        app.olauncher.helper.Arrangement.INSIGHTS -> R.string.insights
-        app.olauncher.helper.Arrangement.THIS_WEEK -> R.string.this_week
-        else -> R.string.compare_two
-    })
+    override fun cardLabel(key: String): String = getString(cardName(key))
 
     override fun hiddenKeys(): List<String> = app.olauncher.helper.Arrangement.STATS_HOME_CARDS.filter {
         it in app.olauncher.helper.Arrangement.hidden(requireContext(), app.olauncher.helper.Arrangement.STATS_HOME)
@@ -164,6 +157,8 @@ class StatsHomeFragment : CardPageFragment() {
         return PullDismissLayout(context).apply {
             addView(page)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            // Opened by a sideways swipe on Home: swiping back the other way returns there
+            sideDismiss = arguments?.getInt(app.olauncher.helper.SwipeTargets.SWIPE_BACK) ?: 0
         }
     }
 
@@ -177,9 +172,11 @@ class StatsHomeFragment : CardPageFragment() {
         // Coming back unchanged (same stats, same day, same cards) keeps what's drawn
         val shown = listOf(store.lastSaved(), LocalDate.now(), app.olauncher.helper.Arrangement.shown(requireContext(),
             app.olauncher.helper.Arrangement.STATS_HOME, app.olauncher.helper.Arrangement.STATS_HOME_CARDS))
-        if (shown == renderedFor && cardList.childCount > 0) return
-        renderedFor = shown
-        render()
+        if (shown != renderedFor || cardList.childCount == 0) {
+            renderedFor = shown
+            render()
+        }
+        restoreScroll()
     }
 
     /** What the page was last drawn from */
@@ -1664,6 +1661,16 @@ class StatsHomeFragment : CardPageFragment() {
     }
 
     companion object {
+        /** What the card kept as [key] is called */
+        fun cardName(key: String): Int = when (key) {
+            app.olauncher.helper.Arrangement.DAILY -> R.string.stat_daily
+            app.olauncher.helper.Arrangement.TRENDS -> R.string.graph_trends
+            app.olauncher.helper.Arrangement.REMEMBER -> R.string.remember
+            app.olauncher.helper.Arrangement.INSIGHTS -> R.string.insights
+            app.olauncher.helper.Arrangement.THIS_WEEK -> R.string.this_week
+            else -> R.string.compare_two
+        }
+
         private val WEEKS get() = app.olauncher.helper.Week.fields
         private const val GRID_DAYS = 18
         private val DEFAULT_NAMES = setOf("energy", "libido", "anxiety")

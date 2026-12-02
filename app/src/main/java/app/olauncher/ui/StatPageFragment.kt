@@ -115,6 +115,7 @@ class StatPageFragment : CardPageFragment() {
     override fun onStart() {
         super.onStart()
         render()
+        restoreScroll()
     }
 
     override fun onResume() {

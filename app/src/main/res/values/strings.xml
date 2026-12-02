@@ -1212,6 +1212,10 @@
     <string name="info_reset_layout">Puts home, Overview and every stat page back the way they first were, and shows hidden cards again. Your apps and stats stay.</string>
     <string name="reset_layout_ask">Home, Overview and every stat page go back the way they first were. Hidden cards come back too.</string>
     <string name="layout_reset_done">Layout reset</string>
+    <string name="hidden_title">Hidden</string>
+    <string name="info_hidden">Stats and cards you’ve hidden. Tap one to restore it.</string>
+    <string name="nothing_hidden">Nothing hidden</string>
+    <string name="restore_all">Restore all</string>
     <string name="people_who_messages">Who messages you most</string>
     <string name="people_calls_title">Phone calls</string>
     <string name="people_calls_none">No calls</string>

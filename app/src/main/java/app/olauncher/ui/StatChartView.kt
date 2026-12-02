@@ -39,9 +39,6 @@ class StatChartView @JvmOverloads constructor(
         private set
     var onPointSelected: ((point: Int?) -> Unit)? = null
 
-    /** Whether lifting the finger lets go of the picked point, having touched down on it */
-    private var tapClears = false
-
     private val ink = context.getColorFromAttr(R.attr.primaryColor)
     private val grey = ColorUtils.setAlphaComponent(ink, 60)
     private val gridPaint = Paint().apply { strokeWidth = 1f; color = ColorUtils.setAlphaComponent(ink, 30) }
@@ -172,39 +169,84 @@ class StatChartView @JvmOverloads constructor(
         }
     }
 
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+
+    /** Whether the finger is dragging along the chart (it's taken the gesture), or is still to be told from a scroll or a tap */
+    private var way = ChartTouch.Way.UNDECIDED
+
+    /** Drags along the chart are its own, so a sideways swipe that would close the page leaves it be */
+    override fun canScrollHorizontally(direction: Int) = last > first
+
+    private fun pointAt(x: Float) = if (last == first) first
+        else (first + (x - left) / (right - left) * (last - first)).roundToInt().coerceIn(first, last)
+
+    private fun pick(point: Int) {
+        if (point == selected) return
+        selected = point
+        onPointSelected?.invoke(point)
+        invalidate()
+    }
+
+    // The page scrolls under a finger moving up or down over the chart; only a drag mostly along it, past the
+    // touch slop, picks points as it goes. A tap picks the point under it, or lets go of it if it was picked.
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                val point = if (last == first) first
-                else (first + (event.x - left) / (right - left) * (last - first)).roundToInt().coerceIn(first, last)
-                // Touching the picked point again lets go of it, unless the finger moves on to another
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) tapClears = point == selected
-                if (point != selected) {
-                    tapClears = false
-                    selected = point
-                    onPointSelected?.invoke(point)
-                    invalidate()
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                way = ChartTouch.Way.UNDECIDED
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (way == ChartTouch.Way.UNDECIDED) {
+                    way = ChartTouch.decide(event.x - downX, event.y - downY, touchSlop.toFloat())
+                    if (way == ChartTouch.Way.ALONG) parent?.requestDisallowInterceptTouchEvent(true)
                 }
+                if (way == ChartTouch.Way.ALONG) pick(pointAt(event.x))
                 return true
             }
             MotionEvent.ACTION_UP -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
-                if (tapClears) {
-                    tapClears = false
-                    selected = null
-                    onPointSelected?.invoke(null)
-                    invalidate()
+                if (way == ChartTouch.Way.UNDECIDED) {
+                    // A tap: picks the point, or lets go of it when it's the one picked
+                    val point = pointAt(event.x)
+                    if (point == selected) {
+                        selected = null
+                        onPointSelected?.invoke(null)
+                        invalidate()
+                    } else pick(point)
                 }
+                way = ChartTouch.Way.UNDECIDED
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
-                tapClears = false
+                way = ChartTouch.Way.UNDECIDED
                 return true
             }
         }
         return super.onTouchEvent(event)
+    }
+}
+
+/** How a finger on the chart is taken: still to be decided, dragging along it, or scrolling the page */
+internal object ChartTouch {
+    enum class Way { UNDECIDED, ALONG, ACROSS }
+
+    /**
+     * From how far the finger has moved since it went down ([dx], [dy]): once past [slop] it's a drag along
+     * the chart if it went more sideways than up or down, else the page's scroll
+     */
+    fun decide(dx: Float, dy: Float, slop: Float): Way {
+        val ax = kotlin.math.abs(dx)
+        val ay = kotlin.math.abs(dy)
+        return when {
+            ax > slop && ax > ay -> Way.ALONG
+            ay > slop -> Way.ACROSS
+            else -> Way.UNDECIDED
+        }
     }
 }
