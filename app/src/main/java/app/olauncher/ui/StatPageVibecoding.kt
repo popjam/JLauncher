@@ -13,6 +13,7 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.ItemIcons
 import app.olauncher.helper.Sleep
 import app.olauncher.helper.Vibecoding
 import app.olauncher.helper.dpToPx
@@ -107,6 +108,9 @@ private fun StatPageFragment.fillProjects(card: Card, list: LinearLayout, projec
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 updatePadding(top = 6.dpToPx(), bottom = 6.dpToPx())
+                addView(View(context).apply {
+                    background = PlaceIcons.drawable(ItemIcons.icon(context, ItemIcons.Kind.PROJECT, name), stat.color, 20.dpToPx())
+                }, LinearLayout.LayoutParams(20.dpToPx(), 20.dpToPx()).apply { marginEnd = 12.dpToPx() })
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(card.textView(Style.TEXT_BODY, 255).apply {

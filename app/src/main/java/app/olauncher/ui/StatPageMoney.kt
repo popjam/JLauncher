@@ -6,6 +6,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.LinearLayout
@@ -14,6 +15,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
 import androidx.core.view.updatePadding
 import androidx.navigation.fragment.findNavController
+import app.olauncher.helper.ItemIcons
 import app.olauncher.helper.MoneyMath
 import app.olauncher.helper.PeriodMode
 import app.olauncher.R
@@ -264,6 +266,7 @@ internal fun StatPageFragment.subscriptionsCard() {
     card.headline(money(subscriptions.sumOf { it.monthlyCents }),
         resources.getQuantityString(R.plurals.subscriptions_a_month, subscriptions.size, subscriptions.size))
     val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    val brands = Spending.purchases(context).associate { it.merchant to it.brand }
     subscriptionList.attach(list, pageScroll())
     subscriptions.forEach { sub ->
         list.addView(LinearLayout(context).apply {
@@ -276,11 +279,17 @@ internal fun StatPageFragment.subscriptionsCard() {
                 HoldList.Action(getString(R.string.subscription_not)) { Subscriptions.remove(context, sub.merchant); redraw() },
                 HoldList.Action(getString(R.string.subscription_change)) { askPeriod(sub.merchant, sub.cents, sub.period, redraw) },
             ))
+            addView(View(context).apply {
+                background = PlaceIcons.drawable(ItemIcons.icon(context, ItemIcons.Kind.SHOP, brands[sub.merchant] ?: sub.merchant), moneyGold, 16.dpToPx())
+            }, LinearLayout.LayoutParams(16.dpToPx(), 16.dpToPx()).apply { marginEnd = 8.dpToPx() })
             addView(card.textView(Style.TEXT_BODY, 255).apply {
                 text = money(sub.cents)
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(moneyGold)
-            }, LinearLayout.LayoutParams(84.dpToPx(), ViewGroup.LayoutParams.WRAP_CONTENT))
+                isSingleLine = true
+                minWidth = 72.dpToPx()
+                updatePadding(right = 6.dpToPx())
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(card.textView(Style.TEXT_BODY, 235).apply {
@@ -460,7 +469,7 @@ internal fun StatPageFragment.moneyCategoriesCard(essential: Boolean) {
         if (purchases.isEmpty()) return card.showNote(getString(R.string.no_data))
         val groups = purchases.groupBy { it.category ?: other }.mapValues { (_, list) -> list.sumOf { it.cents } }
             .entries.sortedByDescending { it.value }.map { it.key to it.value }
-        moneyBars(card, groups, color, { i ->
+        moneyBars(card, groups, color, ItemIcons.Kind.CATEGORY, { i ->
             val (name, cents) = groups[i]
             listOf(name, getString(R.string.stat_label, getString(R.string.spent), money(cents)),
                 getString(R.string.stat_label, getString(R.string.purchases), purchases.count { (it.category ?: other) == name }.toString())).joinToString("\n")
@@ -479,7 +488,7 @@ internal fun StatPageFragment.moneyShopsCard() {
         val purchases = all.filter { it.time in shown }
         if (purchases.isEmpty()) return card.showNote(getString(R.string.no_data))
         val shops = purchases.groupBy { it.brand }.entries.sortedByDescending { (_, list) -> list.sumOf { it.cents } }
-        moneyBars(card, shops.map { (shop, list) -> shop to list.sumOf { it.cents } }, moneyGold, { i ->
+        moneyBars(card, shops.map { (shop, list) -> shop to list.sumOf { it.cents } }, moneyGold, ItemIcons.Kind.SHOP, { i ->
             val (shop, list) = shops[i]
             listOf(shop, getString(R.string.stat_label, getString(R.string.spent), money(list.sumOf { it.cents })),
                 getString(R.string.stat_label, getString(R.string.purchases), list.size.toString()),

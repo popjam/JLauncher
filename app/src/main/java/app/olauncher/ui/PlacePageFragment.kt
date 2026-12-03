@@ -13,6 +13,7 @@ import androidx.core.view.updatePadding
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.ItemIcons
 import app.olauncher.helper.PeriodMode
 import app.olauncher.helper.PlaceMath
 import app.olauncher.helper.Places
@@ -217,11 +218,13 @@ class PlacePageFragment : DetailPageFragment() {
         }
     }
 
-    /** A row: [title] over [detail], with [value] on the right */
-    private fun row(title: String, detail: String?, value: String?, onTap: (() -> Unit)? = null): View = LinearLayout(requireContext()).apply {
+    /** A row: [icon] (a drawable), [title] over [detail], with [value] on the right */
+    private fun row(title: String, detail: String?, value: String?, icon: android.graphics.drawable.Drawable? = null, onTap: (() -> Unit)? = null): View = LinearLayout(requireContext()).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         updatePadding(top = 8.dpToPx(), bottom = 8.dpToPx())
+        if (icon != null) addView(View(context).apply { background = icon },
+            LinearLayout.LayoutParams(18.dpToPx(), 18.dpToPx()).apply { marginEnd = 10.dpToPx() })
         val text = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         text.addView(TextView(context, null, 0, R.style.TextSmall).apply {
             this.text = title
@@ -300,7 +303,8 @@ class PlacePageFragment : DetailPageFragment() {
             list.removeAllViews()
             inPeriod.take(RECENT_PURCHASES).forEach { p ->
                 val open: (() -> Unit)? = if (p.manual) null else ({ openPage(R.id.shopPageFragment, ShopPageFragment.args(p.brand)) })
-                list.addView(row(p.merchant, dateText(p.date) + " · " + clock(Instant.ofEpochMilli(p.time).atZone(zone).toLocalTime()), money(p.cents), open))
+                list.addView(row(p.merchant, dateText(p.date) + " · " + clock(Instant.ofEpochMilli(p.time).atZone(zone).toLocalTime()), money(p.cents),
+                    PlaceIcons.drawable(ItemIcons.icon(requireContext(), ItemIcons.Kind.SHOP, p.brand), moneyGoldColor, 18.dpToPx()), open))
             }
         }
     }

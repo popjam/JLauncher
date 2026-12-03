@@ -639,21 +639,27 @@ abstract class CardPageFragment : Fragment() {
         }
     }
 
-    /** A bar per row, as long as its count, with the count after it; [icons] go before the names. */
-    internal fun horizontalBars(card: Card, rows: List<Triple<String, Int, Int>>, icons: List<String?>? = null, countText: (Int) -> String) {
+    /**
+     * A bar per row, as long as its count, with the count after it; [icons] go before the names: stat icons,
+     * or with [iconColor] place-set icons ([PlaceIcons]) in that colour.
+     */
+    internal fun horizontalBars(card: Card, rows: List<Triple<String, Int, Int>>, icons: List<String?>? = null, iconColor: Int? = null, countText: (Int) -> String) {
         val most = rows.maxOfOrNull { it.second } ?: 0
         if (most == 0) return card.showNote(getString(R.string.no_data))
         card.draw { s ->
             val nameSize = s.sp(13f)
             val textPaint = TextPaint().apply { textSize = nameSize }
-            val iconSpace = if (icons != null) s.dp(20f) else 0f
+            val iconSpace = if (icons == null) 0f else if (iconColor != null) s.dp(24f) else s.dp(20f)
             val countWidth = rows.maxOf { s.textWidth(countText(it.second), s.sp(12f)) } + s.dp(10f)
             val left = minOf(maxOf(s.dp(60f), rows.maxOf { s.textWidth(it.first, nameSize) } + s.dp(12f)), s.width * 0.42f) + iconSpace
             val longest = s.width - left - countWidth
             val rowHeight = s.dp(28f)
             rows.forEachIndexed { i, (name, count, color) ->
                 val y = i * rowHeight
-                icons?.getOrNull(i)?.let { s.icon(it, 0f, y + s.dp(4f), s.dp(14f), faint(190)) }
+                icons?.getOrNull(i)?.let {
+                    if (iconColor != null) PlaceIcons.draw(s, it, 0f, y + s.dp(3f), s.dp(18f), iconColor)
+                    else s.icon(it, 0f, y + s.dp(4f), s.dp(14f), faint(190))
+                }
                 val shown = TextUtils.ellipsize(name, textPaint, left - iconSpace - s.dp(8f), TextUtils.TruncateAt.END).toString()
                 s.text(shown, iconSpace, y + s.dp(16f), faint(220), nameSize, Paint.Align.LEFT)
                 val length = maxOf(longest * count / most, s.dp(3f))

@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -20,6 +21,7 @@ import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.Formats
+import app.olauncher.helper.ItemIcons
 import app.olauncher.helper.MoneyMath
 import app.olauncher.helper.PeriodMath
 import app.olauncher.helper.PeriodMode
@@ -67,11 +69,17 @@ internal fun CardPageFragment.purchaseRow(card: Card, list: HoldList<Spending.Pu
         alpha = if (purchase.essential) 0.6f else 1f
         setBackgroundResource(android.R.drawable.list_selector_background)
         list.item(this, purchase, label = getString(R.string.essential_title, purchase.brand, money(purchase.cents)), actions = purchaseActions(purchase, here, redraw))
+        addView(View(context).apply {
+            background = PlaceIcons.drawable(ItemIcons.icon(context, ItemIcons.Kind.SHOP, purchase.brand), gold, 16.dpToPx())
+        }, LinearLayout.LayoutParams(16.dpToPx(), 16.dpToPx()).apply { marginEnd = 8.dpToPx() })
         addView(card.textView(Style.TEXT_BODY, 255).apply {
             text = money(purchase.cents)
             setTypeface(null, Typeface.BOLD)
             setTextColor(if (purchase.essential) faint(255) else gold)
-        }, LinearLayout.LayoutParams(84.dpToPx(), ViewGroup.LayoutParams.WRAP_CONTENT))
+            isSingleLine = true
+            minWidth = 72.dpToPx()
+            updatePadding(right = 6.dpToPx())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(card.textView(Style.TEXT_BODY, 235).apply {
@@ -454,13 +462,15 @@ internal fun CardPageFragment.moneyListCard(purchases: List<Spending.Purchase>, 
     fill()
 }
 
-/** Bars for [rows] (name, cents) as dollars, holding one doing [open] with its name */
-internal fun CardPageFragment.moneyBars(card: Card, rows: List<Pair<String, Long>>, color: Int, describe: (Int) -> String, open: (String) -> Unit) {
+/** Bars for [rows] (name, cents) as dollars, each with its [kind]'s icon, holding one doing [open] with its name */
+internal fun CardPageFragment.moneyBars(card: Card, rows: List<Pair<String, Long>>, color: Int, kind: ItemIcons.Kind, describe: (Int) -> String, open: (String) -> Unit) {
+    val context = requireContext()
     card.topList(rows.size) { n ->
         val shown = rows.take(n)
         card.describe = { key -> describe(key as Int) }
         card.opens = { key -> shown.getOrNull(key as Int)?.let { open(it.first) } }
-        horizontalBars(card, shown.map { (name, cents) -> Triple(name, (cents / 100).toInt().coerceAtLeast(1), color) }) { "$$it" }
+        horizontalBars(card, shown.map { (name, cents) -> Triple(name, (cents / 100).toInt().coerceAtLeast(1), color) },
+            icons = shown.map { ItemIcons.icon(context, kind, it.first) }, iconColor = moneyGoldColor) { "$$it" }
     }
 }
 
@@ -474,7 +484,7 @@ internal fun CardPageFragment.categoryShopsCard(purchases: List<Spending.Purchas
         val inPeriod = purchases.filter { it.time in shown }
         if (inPeriod.isEmpty()) return card.showNote(getString(R.string.no_data))
         val shops = inPeriod.groupBy { it.brand }.mapValues { (_, list) -> list.sumOf { it.cents } }.entries.sortedByDescending { it.value }.map { it.key to it.value }
-        moneyBars(card, shops, gold, { i ->
+        moneyBars(card, shops, gold, ItemIcons.Kind.SHOP, { i ->
             val (shop, cents) = shops[i]
             listOf(shop, getString(R.string.stat_label, getString(R.string.spent), money(cents)),
                 getString(R.string.stat_label, getString(R.string.purchases), inPeriod.count { it.brand == shop }.toString())).joinToString("\n")
@@ -502,6 +512,7 @@ internal fun CardPageFragment.shopCategoriesCard(purchases: List<Spending.Purcha
             val whole = everything.filter { (it.category ?: other) == name }.sumOf { it.cents }
             Triple(name, here, whole)
         }.sortedByDescending { it.second }
+        val icons = rows.map { ItemIcons.icon(requireContext(), ItemIcons.Kind.CATEGORY, it.first) }
         fun share(here: Long, whole: Long) = if (whole > 0) (here * 100 / whole).toInt().coerceIn(0, 100) else 100
         card.describe = { key ->
             val (name, here, whole) = rows[key as Int]
@@ -513,14 +524,16 @@ internal fun CardPageFragment.shopCategoriesCard(purchases: List<Spending.Purcha
         card.draw { s ->
             val nameSize = s.sp(13f)
             val countWidth = s.textWidth(getString(R.string.money_share, 100), s.sp(12f)) + s.dp(10f)
-            val left = minOf(maxOf(s.dp(60f), rows.maxOf { s.textWidth(it.first, nameSize) } + s.dp(12f)), s.width * 0.42f)
+            val iconSpace = s.dp(24f)
+            val left = minOf(maxOf(s.dp(60f), rows.maxOf { s.textWidth(it.first, nameSize) } + s.dp(12f)), s.width * 0.42f) + iconSpace
             val longest = s.width - left - countWidth
             val rowHeight = s.dp(28f)
             rows.forEachIndexed { i, (name, here, whole) ->
                 val y = i * rowHeight
                 val percent = share(here, whole)
-                val shown = TextUtils.ellipsize(name, android.text.TextPaint().apply { textSize = nameSize }, left - s.dp(8f), TextUtils.TruncateAt.END).toString()
-                s.text(shown, 0f, y + s.dp(16f), faint(220), nameSize, Paint.Align.LEFT)
+                PlaceIcons.draw(s, icons[i], 0f, y + s.dp(3f), s.dp(18f), gold)
+                val shown = TextUtils.ellipsize(name, android.text.TextPaint().apply { textSize = nameSize }, left - iconSpace - s.dp(8f), TextUtils.TruncateAt.END).toString()
+                s.text(shown, iconSpace, y + s.dp(16f), faint(220), nameSize, Paint.Align.LEFT)
                 s.rect(left, y + s.dp(5f), left + longest, y + s.dp(19f), faint(25), s.dp(5f))
                 s.rect(left, y + s.dp(5f), left + maxOf(longest * percent / 100f, s.dp(3f)), y + s.dp(19f), gold, s.dp(5f))
                 s.text(getString(R.string.money_share, percent), s.width, y + s.dp(16.5f), faint(150), s.sp(12f), Paint.Align.RIGHT)

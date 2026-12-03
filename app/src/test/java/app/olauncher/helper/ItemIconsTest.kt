@@ -58,6 +58,18 @@ class ItemIconsTest {
     }
 
     @Test
+    fun shopsShownInTheMoneyLists() {
+        assertEquals("mall", ItemIcons.auto(Kind.SHOP, "Kmart"))
+        assertEquals("hospital", ItemIcons.auto(Kind.SHOP, "Priceline Pharmacy"))
+        assertEquals("restaurant", ItemIcons.auto(Kind.SHOP, "Gelato Messina"))
+        assertEquals("restaurant", ItemIcons.auto(Kind.SHOP, "Thai Riffic"))
+        assertEquals("cart", ItemIcons.auto(Kind.SHOP, "Aldi Marrickville"))
+        assertEquals("gym", ItemIcons.auto(Kind.SHOP, "Anytime Fitness"))
+        assertEquals("train", ItemIcons.auto(Kind.SHOP, "Transport for NSW"))
+        assertEquals("cinema", ItemIcons.auto(Kind.SHOP, "Netflix"))
+    }
+
+    @Test
     fun nothingMatchingGivesTheKindsIcon() {
         assertEquals("shop", ItemIcons.auto(Kind.SHOP, "Two Chaps"))
         assertEquals("receipt", ItemIcons.auto(Kind.CATEGORY, "Other"))
