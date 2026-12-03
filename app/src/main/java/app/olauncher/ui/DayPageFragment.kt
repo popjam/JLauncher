@@ -49,6 +49,9 @@ class DayPageFragment : CardPageFragment() {
 
     private lateinit var cardList: LinearLayout
     override val cards: LinearLayout get() = cardList
+
+    /** Its cards can be moved and hidden, the same on every day */
+    override val arrangeName = "page.day"
     private lateinit var title: TextView
     private lateinit var store: MoodStore
     private lateinit var date: LocalDate
@@ -96,7 +99,8 @@ class DayPageFragment : CardPageFragment() {
     /** Drawn again on coming back only if the stats changed meanwhile (on a stat's page, say) */
     override fun onResume() {
         super.onResume()
-        if (store.lastSaved() != renderedAt) render()
+        // Cards moved on another day meanwhile are put the same way
+        if (store.lastSaved() != renderedAt) render() else arrangeCards()
     }
 
     /** When the stats it was drawn from were saved */
@@ -128,6 +132,7 @@ class DayPageFragment : CardPageFragment() {
         moneyCard()
         musicCard()
         moreCard()
+        arrangeCards()
     }
 
     // --- What was written down, and can be changed ---

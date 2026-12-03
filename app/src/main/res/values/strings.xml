@@ -83,6 +83,13 @@
     <string name="stat_over_time">All time</string>
     <string name="stat_how_often">How often</string>
     <string name="stat_by_weekday">By weekday</string>
+    <string name="detail_a_day">A day</string>
+    <string name="detail_a_day_lower">a day</string>
+    <string name="detail_total">total</string>
+    <string name="detail_best_day">best day</string>
+    <string name="detail_first_day">first day</string>
+    <string name="detail_last_day">last day</string>
+    <string name="detail_usual_days">Usual days: %1$s</string>
     <string name="stat_dose">Dose</string>
     <string name="stat_cups">Cups</string>
     <string name="stat_default_labels">Default</string>

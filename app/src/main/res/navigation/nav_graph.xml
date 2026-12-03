@@ -121,18 +121,19 @@
         android:name="app.olauncher.ui.MapFragment"
         android:label="MapFragment" />
 
-    <!-- Detail pages (DetailPageFragment subclasses, opened with openPage): add yours below, one each -->
+    <!-- Detail pages (DetailPageFragment subclasses, opened with openPage): add yours below, one each. Places, shops,
+         categories and projects name their DetailPagerFragment, which swipes through every one of that kind -->
     <fragment
         android:id="@+id/shopPageFragment"
-        android:name="app.olauncher.ui.ShopPageFragment"
+        android:name="app.olauncher.ui.ShopPagerFragment"
         android:label="ShopPageFragment" />
     <fragment
         android:id="@+id/categoryPageFragment"
-        android:name="app.olauncher.ui.CategoryPageFragment"
+        android:name="app.olauncher.ui.CategoryPagerFragment"
         android:label="CategoryPageFragment" />
     <fragment
         android:id="@+id/placePageFragment"
-        android:name="app.olauncher.ui.PlacePageFragment"
+        android:name="app.olauncher.ui.PlacePagerFragment"
         android:label="PlacePageFragment" />
     <fragment
         android:id="@+id/placeMapFragment"
@@ -150,7 +151,7 @@
         android:label="HiddenFragment" />
     <fragment
         android:id="@+id/vibeProjectPageFragment"
-        android:name="app.olauncher.ui.VibeProjectPageFragment"
+        android:name="app.olauncher.ui.VibeProjectPagerFragment"
         android:label="VibeProjectPageFragment" />
 
     <!-- Every stat together, at the top of the stat list -->

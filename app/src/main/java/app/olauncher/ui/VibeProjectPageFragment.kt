@@ -5,6 +5,7 @@ import android.graphics.RectF
 import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
 import app.olauncher.R
+import app.olauncher.helper.ItemIcons
 import app.olauncher.helper.PeriodMode
 import app.olauncher.helper.VibeProjects
 import app.olauncher.helper.Vibecoding
@@ -28,8 +29,12 @@ class VibeProjectPageFragment : DetailPageFragment() {
     override val title get() = project
     override val icon get() = StatIcons.CODE
     override val arrangeName = "page.vibeProject"
+    override val headerColor: Int get() = color
+    override val itemIcon: String get() = ItemIcons.icon(requireContext(), ItemIcons.Kind.PROJECT, project)
+    override val onIconTap: () -> Unit get() = { pickItemIcon(ItemIcons.Kind.PROJECT, project) { if (view != null) refreshHeader() } }
 
-    private val color = Style.Palette.PURPLE
+    /** Vibecoding's own colour */
+    private val color by lazy { vibecodingColor(requireContext()) }
     private val integers get() = NumberFormat.getIntegerInstance(Locale.getDefault())
 
     override fun render() {
@@ -37,6 +42,7 @@ class VibeProjectPageFragment : DetailPageFragment() {
         if (days.isEmpty()) return Card(getString(R.string.vibe_project_time)).showNote(getString(R.string.no_data))
         timeCard(days)
         daysCard(days)
+        dailyCards(DailySeries(days.mapValues { it.value.minutes / 60f }, days.keys.min(), DailyUnit.HOURS, color))
         hoursCard(days)
         commitsCard(days)
     }

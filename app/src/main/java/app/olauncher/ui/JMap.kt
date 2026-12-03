@@ -125,8 +125,12 @@ class JMap private constructor(val view: MapView) {
         }
     }
 
-    /** Pauses and stops tile loading with [owner] (a fragment's viewLifecycleOwner) */
+    /**
+     * Pauses and stops tile loading with [owner] (a fragment's viewLifecycleOwner), and is only torn down
+     * with it: taken off the screen and put back (its card moved, say) it keeps its tiles and drawings
+     */
     fun bind(owner: LifecycleOwner): JMap {
+        view.setDestroyMode(false)
         owner.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onResume(owner: LifecycleOwner) = view.onResume()
             override fun onPause(owner: LifecycleOwner) = view.onPause()

@@ -1,12 +1,16 @@
 package app.olauncher.ui
 
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.navigation.NavOptions
@@ -60,7 +64,12 @@ internal fun Fragment.openPage(destination: Int, args: Bundle? = null) {
  * a plain choice (Places | Suggested): [toggleCard], or [CardPageFragment.Card.segment] in its draw
  * function. Both follow the Card controls style picked in Settings, so never draw toggles of your own.
  *
- * Optional: [arrangeName] to let its cards be moved and hidden (kept per kind of page, e.g. "page.shop").
+ * Optional: [arrangeName] to let its cards be moved and hidden (kept per kind of page, e.g. "page.shop");
+ * [headerColor] (with [itemIcon] and [onIconTap]) for a coloured header band like a stat page's.
+ * [dailyCards] adds Trends, All time, How often and By weekday from one number a day.
+ *
+ * Places, shops, categories and projects open in a [DetailPagerFragment] (the nav graph names it for
+ * their destinations), so they're swiped through like days; a page of another kind needs no pager.
  */
 abstract class DetailPageFragment : CardPageFragment() {
 
@@ -71,7 +80,20 @@ abstract class DetailPageFragment : CardPageFragment() {
     /** Adds the page's cards to [cards]; it's emptied before each call */
     internal abstract fun render()
 
+    /**
+     * The colour of the band behind the header, as on stat pages (a place's own colour, Money gold,
+     * Vibecoding's colour); null for the plain header. Read again each time the page is rebuilt.
+     */
+    internal open val headerColor: Int? = null
+
+    /** The header's icon from the place icon set ([PlaceIcons]), drawn instead of [icon] */
+    internal open val itemIcon: String? = null
+
+    /** What tapping the header's icon does (the icon picker); null when it can't be changed */
+    internal open val onIconTap: (() -> Unit)? = null
+
     private var cardList: LinearLayout? = null
+    private var headerSlot: LinearLayout? = null
     override val cards: LinearLayout get() = cardList!!
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -81,10 +103,12 @@ abstract class DetailPageFragment : CardPageFragment() {
             updatePadding(bottom = 64.dpToPx())
         }
         cardList = list
+        val slot = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        headerSlot = slot
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            updatePadding(top = 48.dpToPx())
-            addView(pageHeader(context, icon, title) { findNavController().popBackStack() })
+            updatePadding(top = if (headerColor != null) 40.dpToPx() else 48.dpToPx())
+            addView(slot)
             addView(list)
         }
         val page = FrameLayout(context).apply {
@@ -108,16 +132,84 @@ abstract class DetailPageFragment : CardPageFragment() {
         restoreScroll()
     }
 
+    // Pages either side of the one shown are built ahead; cards moved or hidden on that one meanwhile
+    // (the order is kept per kind of page) are put the same way here as it comes to the front
+    override fun onResume() {
+        super.onResume()
+        if (cardList != null) arrangeCards()
+    }
+
     /** Empties the page and builds it again, e.g. after an edit on it */
     internal fun rebuild() {
         val list = cardList ?: return
+        refreshHeader()
         list.removeAllViews()
         render()
         arrangeCards()
     }
 
+    /** Draws the header again, with the title, icon and colour the page has now */
+    internal fun refreshHeader() {
+        val slot = headerSlot ?: return
+        val context = requireContext()
+        slot.removeAllViews()
+        val color = headerColor
+        slot.addView(if (color == null) pageHeader(context, icon, title) { findNavController().popBackStack() } else bandHeader(color))
+    }
+
+    /** Back, the icon and the title on a band of [color], like a stat page's header; tapping the icon does [onIconTap] */
+    private fun bandHeader(color: Int): View {
+        val context = requireContext()
+        val onColor = if (ColorUtils.calculateLuminance(color) > 0.45) Style.INK_ON_LIGHT else android.graphics.Color.WHITE
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4.dpToPx(), 14.dpToPx(), 14.dpToPx(), 14.dpToPx())
+            background = GradientDrawable().apply {
+                cornerRadius = Style.radiusLarge
+                setColor(color)
+            }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = 12.dpToPx()
+                marginEnd = 12.dpToPx()
+            }
+            addView(TextView(context, null, 0, R.style.TextLarge).apply {
+                text = "‹"
+                textSize = Style.TEXT_LARGE
+                setTextColor(onColor)
+                setPadding(12.dpToPx(), 4.dpToPx(), 12.dpToPx(), 4.dpToPx())
+                contentDescription = getString(R.string.back)
+                setOnClickListener { findNavController().popBackStack() }
+            })
+            val drawable = itemIcon?.let { PlaceIcons.drawable(it, onColor, 26.dpToPx()) } ?: icon?.let { StatIcons.drawable(it, onColor, 26.dpToPx()) }
+            if (drawable != null) addView(FrameLayout(context).apply {
+                contentDescription = getString(R.string.places_icon)
+                addView(View(context).apply { background = drawable }, FrameLayout.LayoutParams(26.dpToPx(), 26.dpToPx(), Gravity.CENTER))
+                onIconTap?.let { tap ->
+                    background = GradientDrawable().apply {
+                        cornerRadius = Style.radiusSmall
+                        setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(onColor, 90))
+                    }
+                    setOnClickListener { tap() }
+                }
+            }, LinearLayout.LayoutParams(38.dpToPx(), 38.dpToPx()).apply {
+                marginStart = (-6).dpToPx()
+                marginEnd = 8.dpToPx()
+            })
+            addView(TextView(context, null, 0, R.style.TextLarge).apply {
+                text = title
+                textSize = Style.TEXT_LARGE
+                setTextColor(onColor)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         cardList = null
+        headerSlot = null
     }
 }
