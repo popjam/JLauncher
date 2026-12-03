@@ -1060,7 +1060,11 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val params = row.layoutParams as FrameLayout.LayoutParams
         // While a widget is carried the row stays at its height, even with the row above emptied
         val rowTop = heldUnderTop ?: top
-        val left = (centre - mine.left - mine.width / 2).coerceIn(0, maxOf(0, binding.mainLayout.width - row.width))
+        // Wide figures ("$246") centred under the narrower face would touch or pass the screen edge on small
+        // screens, so the row keeps a margin from both edges
+        val edge = 8.dpToPx()
+        val rightmost = maxOf(0, binding.mainLayout.width - row.width - edge)
+        val left = (centre - mine.left - mine.width / 2).coerceIn(minOf(edge, rightmost), rightmost)
         // The left margin would otherwise shrink the width the row is measured in, squeezing its texts onto several lines
         if (params.topMargin != rowTop.coerceAtLeast(0) || params.leftMargin != left || params.rightMargin != -left) {
             params.topMargin = rowTop.coerceAtLeast(0)

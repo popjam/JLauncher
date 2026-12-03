@@ -152,7 +152,7 @@ internal fun nightPlace(days: Map<LocalDate, Social.Day>, date: LocalDate): Int?
 }
 
 /**
- * Where each night of a calendar month was spent (10pm to 6am, at any place), as the place's icon on a
+ * Where each night of the last 30 days was spent (10pm to 6am, at any place), as the place's icon on a
  * calendar; tapping a day sets or corrects it. Under it each place stayed at, with its nights and mood.
  * Until location is allowed, a way to allow it.
  */
@@ -164,7 +164,7 @@ internal fun StatPageFragment.socialHomesCard(days: Map<LocalDate, Social.Day>) 
     val first = socialFirst()
     val mood = stats.firstOrNull { it.id == MoodStore.MOOD }
     fun draw() {
-        val shown = periodNav(card, listOf(PeriodMode.CALENDAR_MONTH), first, redraw = ::draw)
+        val shown = periodNav(card, listOf(PeriodMode.MONTH), first, redraw = ::draw)
         val today = LocalDate.now()
         val set = Places.nights(context)
         val dates = shown.days
@@ -578,7 +578,7 @@ internal fun StatPageFragment.socialTimelineCard(days: Map<LocalDate, Social.Day
 }
 
 /**
- * A calendar month of houses, filled blue on days you stayed in (under an hour out), with arrows
+ * The last 30 days of houses, filled blue on days you stayed in (under an hour out), with arrows
  * stepping months, and the month's longest streaks out and in under it.
  */
 internal fun StatPageFragment.socialStayInCard(days: Map<LocalDate, Social.Day>) {
@@ -590,7 +590,7 @@ internal fun StatPageFragment.socialStayInCard(days: Map<LocalDate, Social.Day>)
     card.keyItem(faint(200), getString(R.string.social_went_out), ring = true)
     card.describe = { key -> socialDayText(key as LocalDate, days.getValue(key)) }
     fun draw() {
-        val shown = periodNav(card, listOf(app.olauncher.helper.PeriodMode.CALENDAR_MONTH), first = days.keys.minOrNull(), redraw = ::draw)
+        val shown = periodNav(card, listOf(app.olauncher.helper.PeriodMode.MONTH), first = days.keys.minOrNull(), redraw = ::draw)
         val dates = shown.days
         // Today isn't over, so it's in no streak yet
         val past = dates.filter { it < today }
