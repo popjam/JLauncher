@@ -51,6 +51,17 @@
 
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/addWebsite"
+        style="@style/TextLarge"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="@dimen/app_padding_vertical"
+        android:text="@string/website_add"
+        android:visibility="gone" />
+
     <Space
         android:layout_width="match_parent"
         android:layout_height="0dp"

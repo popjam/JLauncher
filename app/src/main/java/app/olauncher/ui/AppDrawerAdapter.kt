@@ -33,6 +33,8 @@ class AppDrawerAdapter(
     private val appDeleteListener: (AppModel) -> Unit,
     private val appHideListener: (AppModel, Int) -> Unit,
     private val appRenameListener: (AppModel, String) -> Unit,
+    private val appAddressListener: (AppModel) -> Unit = {},
+    private val isWebsite: (AppModel) -> Boolean = { false },
     private val privateSpaceToggleListener: () -> Unit = {},
     private val privateSpaceSettingsListener: () -> Unit = {},
 ) : ListAdapter<AppModel, RecyclerView.ViewHolder>(DIFF_CALLBACK), Filterable {
@@ -118,7 +120,9 @@ class AppDrawerAdapter(
                     appDeleteListener,
                     appInfoListener,
                     appHideListener,
-                    appRenameListener
+                    appRenameListener,
+                    appAddressListener,
+                    isWebsite(appModel),
                 )
             }
         } catch (e: Exception) {
@@ -230,6 +234,8 @@ class AppDrawerAdapter(
             appInfoListener: (AppModel) -> Unit,
             appHideListener: (AppModel, Int) -> Unit,
             appRenameListener: (AppModel, String) -> Unit,
+            appAddressListener: (AppModel) -> Unit,
+            website: Boolean,
         ) = with(binding) {
             appHideLayout.visibility = View.GONE
             renameLayout.visibility = View.GONE
@@ -329,7 +335,17 @@ class AppDrawerAdapter(
                     renameLayout.visibility = View.GONE
                 }
             }
-            appInfo.setOnClickListener { appInfoListener(appModel) }
+            // A website added in JLauncher has its address (Link) where an app has its info; shortcuts are deleted, not uninstalled
+            appInfo.setText(if (website) R.string.website_link else R.string.info)
+            appDelete.setText(if (appModel is AppModel.PinnedShortcut) R.string.action_delete else R.string.delete)
+            appInfo.setCompoundDrawablesRelativeWithIntrinsicBounds(0, if (website) R.drawable.ic_link else R.drawable.ic_info, 0, 0)
+            appInfo.setOnClickListener {
+                if (website) {
+                    appHideLayout.visibility = View.GONE
+                    appTitle.visibility = View.VISIBLE
+                    appAddressListener(appModel)
+                } else appInfoListener(appModel)
+            }
             appDelete.setOnClickListener { appDeleteListener(appModel) }
             appMenuClose.setOnClickListener {
                 appHideLayout.visibility = View.GONE

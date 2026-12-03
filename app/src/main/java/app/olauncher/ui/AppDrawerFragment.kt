@@ -31,6 +31,7 @@ import app.olauncher.helper.openUrl
 import app.olauncher.helper.showKeyboard
 import app.olauncher.helper.showToast
 import app.olauncher.helper.uninstall
+import app.olauncher.helper.Websites
 
 class AppDrawerFragment : Fragment() {
 
@@ -103,6 +104,8 @@ class AppDrawerFragment : Fragment() {
                     adapter.filter.filter(newText)
                     binding.appRename.visibility =
                         if (canRename && newText.isNotBlank()) View.VISIBLE else View.GONE
+                    binding.addWebsite.visibility =
+                        if (canAddWebsite() && Websites.addressFrom(newText) != null) View.VISIBLE else View.GONE
                     return true
                 } catch (e: Exception) {
                     e.printStackTrace()
@@ -194,6 +197,15 @@ class AppDrawerFragment : Fragment() {
                 prefs.setAppRenameLabel(identifier, renameLabel)
                 viewModel.getAppList()
             },
+            appAddressListener = { appModel ->
+                val shortcut = appModel as? AppModel.PinnedShortcut ?: return@AppDrawerAdapter
+                val context = requireContext()
+                askWebsiteAddress(context, Websites.addressOf(context, shortcut.shortcutId).orEmpty()) { address ->
+                    if (!Websites.setAddress(context, shortcut.shortcutId, address))
+                        context.showToast(getString(R.string.website_failed))
+                }
+            },
+            isWebsite = { Websites.isWebsite(requireContext(), it) },
             privateSpaceToggleListener = {
                 viewModel.togglePrivateSpaceLock()
             },
@@ -273,7 +285,29 @@ class AppDrawerFragment : Fragment() {
         adapter.filter.filter(binding.search.query)
     }
 
+    /** Websites can be added when opening apps or picking one for a home slot, unless lockdown stops app changes */
+    private fun canAddWebsite() =
+        (flag == Constants.FLAG_LAUNCH_APP || flag in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_HOME_APP_8) &&
+            adapter.longPressEnabled
+
     private fun initClickListeners() {
+        binding.addWebsite.setOnClickListener {
+            val address = Websites.addressFrom(binding.search.query.toString()) ?: return@setOnClickListener
+            val context = requireContext()
+            binding.search.hideKeyboard()
+            askNewWebsite(context, address) { typed, name ->
+                val website = Websites.add(context, typed, name)
+                    ?: return@askNewWebsite context.showToast(getString(R.string.website_failed))
+                viewModel.getAppList()
+                if (flag == Constants.FLAG_LAUNCH_APP) {
+                    context.showToast(getString(R.string.website_added))
+                    if (_binding != null) binding.search.setQuery("", false)
+                } else {
+                    viewModel.selectedApp(website, flag)
+                    if (_binding != null) findNavController().popBackStack()
+                }
+            }
+        }
         binding.appRename.setOnClickListener {
             val name = binding.search.query.toString().trim()
             if (name.isEmpty()) {
