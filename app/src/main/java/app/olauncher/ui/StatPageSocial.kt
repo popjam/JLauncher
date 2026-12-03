@@ -609,6 +609,8 @@ internal fun StatPageFragment.socialStayInCard(days: Map<LocalDate, Social.Day>)
             }
             val gridTop = s.dp(24f)
             val lead = app.olauncher.helper.Week.column(dates.first())
+            // Two digits fit inside the house on a small screen too
+            val numberSize = minOf(s.sp(10f), cell * 0.24f)
             dates.forEachIndexed { i, date ->
                 val place = i + lead
                 val x = left + place % 7 * cell
@@ -617,28 +619,28 @@ internal fun StatPageFragment.socialStayInCard(days: Map<LocalDate, Social.Day>)
                 val known = day != null && date < today
                 val house = android.graphics.Path().apply {
                     // As wide as it's tall: a low roof over a square-ish front
-                    moveTo(x + cell * 0.5f, y + cell * 0.2f)
-                    lineTo(x + cell * 0.82f, y + cell * 0.46f)
-                    lineTo(x + cell * 0.74f, y + cell * 0.46f)
-                    lineTo(x + cell * 0.74f, y + cell * 0.84f)
-                    lineTo(x + cell * 0.26f, y + cell * 0.84f)
-                    lineTo(x + cell * 0.26f, y + cell * 0.46f)
-                    lineTo(x + cell * 0.18f, y + cell * 0.46f)
+                    moveTo(x + cell * 0.5f, y + cell * 0.18f)
+                    lineTo(x + cell * 0.84f, y + cell * 0.44f)
+                    lineTo(x + cell * 0.76f, y + cell * 0.44f)
+                    lineTo(x + cell * 0.76f, y + cell * 0.84f)
+                    lineTo(x + cell * 0.24f, y + cell * 0.84f)
+                    lineTo(x + cell * 0.24f, y + cell * 0.44f)
+                    lineTo(x + cell * 0.16f, y + cell * 0.44f)
                     close()
                 }
-                val numberY = y + cell * 0.74f
+                val numberY = y + cell * 0.75f
                 when {
                     known && day!!.stayedIn -> {
                         s.path(house, blue)
-                        s.text(date.dayOfMonth.toString(), x + cell / 2, numberY, 0xFF10141C.toInt(), s.sp(10f), bold = true)
+                        s.text(date.dayOfMonth.toString(), x + cell / 2, numberY, 0xFF10141C.toInt(), numberSize, bold = true)
                     }
                     known -> {
                         s.path(house, faint(200), s.dp(1.5f))
-                        s.text(date.dayOfMonth.toString(), x + cell / 2, numberY, faint(170), s.sp(10f))
+                        s.text(date.dayOfMonth.toString(), x + cell / 2, numberY, faint(170), numberSize)
                     }
                     else -> {
                         s.path(house, faint(45), s.dp(1.2f))
-                        s.text(date.dayOfMonth.toString(), x + cell / 2, numberY, faint(70), s.sp(10f))
+                        s.text(date.dayOfMonth.toString(), x + cell / 2, numberY, faint(70), numberSize)
                     }
                 }
                 if (day != null) s.target(date, RectF(x, y, x + cell, y + cell),
