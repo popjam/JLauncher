@@ -170,7 +170,7 @@ internal fun StatPageFragment.weekLimitCard() {
     card.chipRow(listOf(getString(R.string.week_limit_change, moneyShort(limit)) to moneyGold), null) { openMoneySettings() }
     fun dollars(cents: Long) = if (cents % 100 == 0L) "$" + String.format(Locale.getDefault(), "%,d", cents / 100) else money(cents)
     fun draw() {
-        val shown = periodNav(card, listOf(PeriodMode.WEEK), first = firstWeek, redraw = ::draw)
+        val shown = periodNav(card, listOf(PeriodMode.CALENDAR_WEEK), first = firstWeek, redraw = ::draw)
         val selected = shown.start
         val weeks = generateSequence(maxOf(firstWeek, selected.minusWeeks(LIMIT_WEEKS - 1L))) { it.plusWeeks(1) }.takeWhile { it <= selected }.toList()
         val weekCents = weeks.map { Spending.weekSpentCents(daily, it) }
@@ -424,20 +424,20 @@ internal fun StatPageFragment.moneyCalendarCard() {
     draw()
 }
 
-/** The month shown (this one first, stepping back a month at a time) against the month before by the same day, and the usual day in it */
+/** The 30 days shown (the last 30 first, stepping back 30 at a time) against the 30 before them, and the usual day in them */
 internal fun StatPageFragment.moneyMonthCard() {
     val spent = real ?: return
-    val card = Card(getString(R.string.this_month))
+    val card = Card(getString(R.string.money_30_days))
     fun total(map: Map<LocalDate, Float>) = (map.values.sum() * 100).roundToInt().toLong()
     fun draw() {
         val shown = periodNav(card, listOf(PeriodMode.MONTH), first = spent.keys.minOrNull(), redraw = ::draw)
         val today = LocalDate.now()
         val inMonth = spent.filterKeys { it in shown && it <= today }
-        val before = shown.start.minusMonths(1)
-        val previous = spent.filterKeys { it >= before && it < shown.start && (!shown.isPresent || it.dayOfMonth <= today.dayOfMonth) }
+        val before = shown.start.minusDays(shown.mode.length.toLong())
+        val previous = spent.filterKeys { it >= before && it < shown.start }
         tiles(card, null, listOfNotNull(
-            moneyShort(total(inMonth)) to (if (shown.isPresent) getString(R.string.so_far) else getString(R.string.spent).lowercase(Locale.getDefault())),
-            if (previous.isNotEmpty()) moneyShort(total(previous)) to getString(if (shown.isPresent) R.string.last_month_by_now else R.string.money_the_month_before) else null,
+            moneyShort(total(inMonth)) to getString(R.string.spent).lowercase(Locale.getDefault()),
+            if (previous.isNotEmpty()) moneyShort(total(previous)) to getString(R.string.money_30_days_before) else null,
             if (inMonth.isNotEmpty()) moneyShort((inMonth.values.average() * 100).roundToInt().toLong()) to getString(R.string.a_usual_day) else null,
         ))
     }
@@ -454,7 +454,7 @@ internal fun StatPageFragment.moneyCategoriesCard(essential: Boolean) {
     val color = if (essential) faint(150) else moneyGold
     val figure = if (essential) card.headline("", getString(R.string.essentials_note)).getChildAt(0) as TextView else null
     fun draw() {
-        val shown = periodNav(card, MONEY_PERIODS, first = all.minOf { it.date }, default = PeriodMode.MONTH, redraw = ::draw)
+        val shown = periodNav(card, MONEY_PERIODS, first = all.minOf { it.date }, default = PeriodMode.WEEK, redraw = ::draw)
         val purchases = all.filter { it.time in shown }
         figure?.text = money(purchases.sumOf { it.cents })
         if (purchases.isEmpty()) return card.showNote(getString(R.string.no_data))
@@ -475,7 +475,7 @@ internal fun StatPageFragment.moneyShopsCard() {
     if (all.size < 2) return
     val card = Card(getString(R.string.top_shops))
     fun draw() {
-        val shown = periodNav(card, MONEY_PERIODS, first = all.minOf { it.date }, default = PeriodMode.MONTH, redraw = ::draw)
+        val shown = periodNav(card, MONEY_PERIODS, first = all.minOf { it.date }, default = PeriodMode.WEEK, redraw = ::draw)
         val purchases = all.filter { it.time in shown }
         if (purchases.isEmpty()) return card.showNote(getString(R.string.no_data))
         val shops = purchases.groupBy { it.brand }.entries.sortedByDescending { (_, list) -> list.sumOf { it.cents } }

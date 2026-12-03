@@ -871,6 +871,11 @@ class SettingsFragment : LockdownBaseFragment() {
                 app.olauncher.helper.Week.set(context, days[it])
                 render()
             },
+            cycle("cardControls", getString(R.string.card_controls), R.string.info_card_controls,
+                ControlStyle.entries.map { getString(it.label) }, CardControls.style(context).ordinal) {
+                CardControls.set(context, ControlStyle.entries[it])
+                render()
+            },
             if (app.olauncher.helper.Steps.hasSensor(context)) row("stepGoal", getString(R.string.step_goal), R.string.info_step_goal,
                 value = String.format(Locale.getDefault(), "%,d", app.olauncher.helper.Steps.goal(context))) {
                 choose(getString(R.string.step_goal), goals.map { String.format(Locale.getDefault(), "%,d", it) }, goals.indexOf(app.olauncher.helper.Steps.goal(context))) {

@@ -265,7 +265,7 @@ internal fun StatPageFragment.socialPlacesCard(days: Map<LocalDate, Social.Day>)
     val unknown = places.lastIndex
     var selected: Int? = null
     fun draw() {
-        val shown = periodNav(card, listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL), socialFirst(), PeriodMode.MONTH, redraw = ::draw)
+        val shown = periodNav(card, listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL), socialFirst(), PeriodMode.WEEK, redraw = ::draw)
         val now = System.currentTimeMillis()
         val start = maxOf(shown.startMillis, firstMs)
         val end = minOf(shown.endMillis, now)

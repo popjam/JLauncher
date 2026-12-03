@@ -337,6 +337,8 @@
     <string name="essential">Essential</string>
     <string name="spent_each_day">Spent each day</string>
     <string name="this_month">This month</string>
+    <string name="money_30_days">30 days</string>
+    <string name="money_30_days_before">the 30 days before</string>
     <string name="so_far">so far</string>
     <string name="last_month_by_now">last month by now</string>
     <string name="a_usual_day">a usual day</string>
@@ -414,6 +416,8 @@
     <string name="period_year">Year</string>
     <string name="period_day">Day</string>
     <string name="period_all">All</string>
+    <string name="period_n_days">%1$d days</string>
+    <string name="period_until_today">%1$s – today</string>
     <string name="period_this_week">This week</string>
     <string name="period_days">%1$dd</string>
     <plurals name="work_days_count">
@@ -1124,6 +1128,12 @@
     <string name="info_temperature">Shows temperatures in °C or °F, or the way your region does.</string>
     <string name="units_auto">Automatic</string>
     <string name="week_starts">Week starts on</string>
+    <string name="card_controls">Card controls</string>
+    <string name="card_controls_corner">Corner</string>
+    <string name="card_controls_footer">Footer</string>
+    <string name="card_controls_bar">Bar</string>
+    <string name="card_controls_title">Title</string>
+    <string name="info_card_controls">Where cards show their period and other choices: in the corner of the header, in a bar along the bottom, in a bar under the title, or in the title itself.</string>
     <string name="info_week_starts">The day weeks start on, for the weekly limit, weekly stats and calendars.</string>
     <string name="size_smallest">Smallest</string>
     <string name="size_small">Small</string>
@@ -1614,8 +1624,8 @@
     <string name="money_title">Title</string>
     <string name="money_category">Category</string>
     <string name="money_before_key">Period before</string>
-    <string name="money_week_before">%1$s the week before</string>
-    <string name="money_month_before">%1$s the month before</string>
+    <string name="money_week_before">%1$s the 7 days before</string>
+    <string name="money_month_before">%1$s the 30 days before</string>
     <string name="money_year_before">%1$s the year before</string>
     <string name="money_the_month_before">the month before</string>
     <string name="money_habits">Habits</string>

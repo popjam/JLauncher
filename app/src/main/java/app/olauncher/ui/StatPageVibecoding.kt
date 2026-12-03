@@ -20,6 +20,7 @@ import app.olauncher.ui.CardPageFragment.Card
 import app.olauncher.ui.StatPageFragment.Companion.HABIT_DAYS
 import app.olauncher.ui.StatPageFragment.Companion.SLEEP_MIN_NIGHTS
 import app.olauncher.ui.StatPageFragment.Companion.VIBE_DAYS
+import app.olauncher.helper.PeriodMode
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -76,13 +77,10 @@ internal fun StatPageFragment.vibeProjectsCard(days: Map<LocalDate, Vibecoding.D
     card.scene.isVisible = false
     val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     card.root.addView(list, card.root.indexOfChild(card.scene))
+    val first = days.filterValues { it.projects.isNotEmpty() }.keys.minOrNull()
     fun draw() {
-        card.segment(SPAN_NAMES, StatPageFragment.vibeProjectsSpan) {
-            StatPageFragment.vibeProjectsSpan = it
-            draw()
-        }
-        val back = SPAN_DAYS.getOrNull(StatPageFragment.vibeProjectsSpan)
-        val recent = days.filterKeys { back == null || it > today.minusDays(back) }.values
+        val shown = periodNav(card, SPAN_MODES, first, default = PeriodMode.WEEK, redraw = ::draw)
+        val recent = days.filterKeys { it in shown }.values
         val all = recent.flatMap { it.projects.entries }.groupBy({ it.key }, { it.value })
             .mapValues { (_, p) -> p.reduce(Vibecoding.Project::plus) }
             .entries.sortedByDescending { it.value.minutes }

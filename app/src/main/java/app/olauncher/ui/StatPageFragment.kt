@@ -539,19 +539,19 @@ class StatPageFragment : CardPageFragment() {
      * header stepping back a stretch at a time as far as [first]. Each card keeps its own place.
      */
     internal fun stepDates(card: Card, count: Int, first: LocalDate?, redraw: () -> Unit): List<LocalDate> {
-        val key = card.titleView.text.toString()
+        val key = card.cardTitle
         val today = LocalDate.now()
         val furthestBack = first?.let { (ChronoUnit.DAYS.between(it, today) / count).toInt().coerceAtLeast(0) } ?: 0
         val back = (stretchesBack[key] ?: 0).coerceIn(0, furthestBack)
         stretchesBack[key] = back
         val end = today.minusDays(count.toLong() * back)
         val start = end.minusDays(count - 1L)
-        val title = if (back == 0) getString(R.string.last_days, count)
-        else {
-            val format = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-            getString(R.string.graph_month_range, start.format(format), end.format(format))
-        }
-        card.stepper(title, canGoBack = (back < furthestBack), canGoForward = (back > 0), days = count) { by ->
+        val mode = app.olauncher.helper.PeriodMode.days(count)
+        val title = app.olauncher.helper.PeriodMath.label(mode, back, today, words = periodWords())
+        val words = periodWords()
+        card.stepper(title, canGoBack = (back < furthestBack), canGoForward = (back > 0), days = count,
+            widest = app.olauncher.helper.PeriodMath.widestSamples(mode, today, words = words),
+            name = app.olauncher.helper.PeriodMath.name(mode, back, words), dates = app.olauncher.helper.PeriodMath.dates(mode, back, today, words = words)) { by ->
             stretchesBack[key] = back - by
             redraw()
         }
@@ -1211,7 +1211,5 @@ class StatPageFragment : CardPageFragment() {
         internal var appsSpan = 0
         internal var trendPeriod = 0
         internal var overTimeSpan = 1
-        internal var vibeProjectsSpan = 0
-        internal var peopleSpan = 0
     }
 }

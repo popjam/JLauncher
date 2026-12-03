@@ -48,7 +48,7 @@ class VibeProjectPageFragment : DetailPageFragment() {
         val headline = HeadlineSlot(card)
         fun draw() {
             val shown = periodNav(card, listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL), first,
-                default = PeriodMode.MONTH, redraw = ::draw)
+                default = PeriodMode.WEEK, redraw = ::draw)
             val inPeriod = days.filterKeys { it in shown }
             val total = VibeProjects.total(inPeriod.values)
             headline.set(duration(total.minutes * 60_000L), listOf(
@@ -123,7 +123,7 @@ class VibeProjectPageFragment : DetailPageFragment() {
         val headline = HeadlineSlot(card)
         fun draw() {
             val shown = periodNav(card, listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.ALL), withCommits.keys.min(),
-                default = PeriodMode.MONTH, redraw = ::draw)
+                default = PeriodMode.WEEK, redraw = ::draw)
             val total = VibeProjects.total(days.filterKeys { it in shown }.values)
             headline.set(resources.getQuantityString(R.plurals.vibe_commits, total.commits, total.commits),
                 getString(R.string.vibe_project_lines, integers.format(total.added), integers.format(total.removed)))

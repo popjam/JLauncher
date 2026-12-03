@@ -53,8 +53,14 @@ internal fun Fragment.openPage(destination: Int, args: Bundle? = null) {
  * 3. Open it from a row's hold menu (or a tap) with
  *    `openPage(R.id.shopPageFragment, ShopPageFragment.args(name))`.
  *
+ * A card over a period: [periodCard] (or [periodNav] inside a card's own draw function) puts the
+ * `Title   ‹ label ›` control in its header; the period mode chosen is saved per kind of page
+ * ([periodPage]: [arrangeName], or the class's name) and card, so every place page opens a card on
+ * the same mode. Stepping or changing the period keeps the control where it was on screen. A card with
+ * a plain choice (Places | Suggested): [toggleCard], or [CardPageFragment.Card.segment] in its draw
+ * function. Both follow the Card controls style picked in Settings, so never draw toggles of your own.
+ *
  * Optional: [arrangeName] to let its cards be moved and hidden (kept per kind of page, e.g. "page.shop").
- * Per-card choices ([periodNav]) last while the page is open.
  */
 abstract class DetailPageFragment : CardPageFragment() {
 

@@ -12,6 +12,7 @@ import app.olauncher.helper.WeatherHistory
 import app.olauncher.ui.CardPageFragment.Card
 import app.olauncher.ui.StatPageFragment.Companion.HABIT_DAYS
 import app.olauncher.ui.StatPageFragment.Companion.SLEEP_MIN_NIGHTS
+import app.olauncher.helper.PeriodMode
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -207,17 +208,11 @@ internal fun StatPageFragment.peopleTodayCard(days: Map<LocalDate, People.Day>) 
     ))
 }
 
-/** The past week, month, year or everything, by [StatPageFragment.peopleSpan] */
-private fun StatPageFragment.peopleDays(days: Map<LocalDate, People.Day>): Collection<People.Day> {
-    val back = SPAN_DAYS.getOrNull(StatPageFragment.peopleSpan) ?: return days.values
-    return days.filterKeys { it > LocalDate.now().minusDays(back) }.values
+/** The days of [days] in the period [card]'s control shows (the last week at first) */
+private fun StatPageFragment.peopleDays(card: Card, days: Map<LocalDate, People.Day>, redraw: () -> Unit): Collection<People.Day> {
+    val shown = periodNav(card, SPAN_MODES, days.keys.minOrNull(), default = PeriodMode.WEEK, redraw = redraw)
+    return days.filterKeys { it in shown }.values
 }
-
-private fun StatPageFragment.peopleSpanPicker(card: Card, redraw: () -> Unit) =
-    card.segment(SPAN_NAMES, StatPageFragment.peopleSpan) {
-        StatPageFragment.peopleSpan = it
-        redraw()
-    }
 
 /** Who sent the most messages over the past week, month, year or ever */
 internal fun StatPageFragment.peopleMessagesCard(days: Map<LocalDate, People.Day>) {
@@ -225,8 +220,7 @@ internal fun StatPageFragment.peopleMessagesCard(days: Map<LocalDate, People.Day
     if (days.values.none { it.from.isNotEmpty() }) return
     val card = Card(getString(R.string.people_who_messages))
     fun draw() {
-        peopleSpanPicker(card, ::draw)
-        val counts = peopleDays(days).flatMap { it.from.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, n) -> n.sum() }
+        val counts = peopleDays(card, days, ::draw).flatMap { it.from.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, n) -> n.sum() }
         val all = counts.entries.sortedByDescending { it.value }
         if (all.isEmpty()) return card.showNote(getString(R.string.no_data))
         card.topList(all.size) { n ->
@@ -250,8 +244,7 @@ internal fun StatPageFragment.peopleCallsCard(days: Map<LocalDate, People.Day>) 
     val total = card.textView(Style.TEXT_BODY, 220).apply { setPadding(0, 0, 0, (10 * resources.displayMetrics.density).toInt()) }
     card.root.addView(total, card.root.indexOfChild(card.scene))
     fun draw() {
-        peopleSpanPicker(card, ::draw)
-        val span = peopleDays(days)
+        val span = peopleDays(card, days, ::draw)
         val calls = span.sumOf { it.calls }
         total.text = getString(R.string.people_calls_total, duration(span.sumOf { it.talkMs }), resources.getQuantityString(R.plurals.people_calls, calls, calls))
         val byName = span.flatMap { it.talkedWith.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, ms) -> ms.sum() }
@@ -270,9 +263,8 @@ internal fun StatPageFragment.peopleCallsCard(days: Map<LocalDate, People.Day>) 
     draw()
 }
 
-/** A range's choices, Week / Month / Year / All, and the days back each covers (All: everything) */
-internal val SPAN_NAMES = listOf(R.string.period_week, R.string.period_month, R.string.period_year, R.string.over_all)
-internal val SPAN_DAYS = listOf(7L, 30L, 365L)
+/** The periods of cards over the last week, month, year or everything */
+internal val SPAN_MODES = listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL)
 
 /** Mood by how many messages there were */
 internal fun StatPageFragment.peopleMoodCard(days: Map<LocalDate, People.Day>) {

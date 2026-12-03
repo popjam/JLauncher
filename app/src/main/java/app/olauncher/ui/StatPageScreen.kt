@@ -215,10 +215,8 @@ internal fun StatPageFragment.screenDaysCard() {
     draw()
 }
 
-private fun StatPageFragment.rangeText(start: LocalDate, last: LocalDate): String {
-    val format = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-    return getString(R.string.graph_month_range, start.format(format), last.format(format))
-}
+private fun rangeText(start: LocalDate, last: LocalDate): String =
+    app.olauncher.helper.PeriodMath.rangeText(start, last, LocalDate.now())
 
 /** A day's screen time in big text, ‹ › stepping through the days, and a ring split between the devices, each with its icon. */
 internal fun StatPageFragment.devicePieCard() {
@@ -230,7 +228,7 @@ internal fun StatPageFragment.devicePieCard() {
         val shown = periodNav(card, listOf(PeriodMode.DAY), first, key = title, redraw = ::draw)
         val day = shown.start
         // "Today ‹ Mon 30 Nov ›", or "Day ‹ Sun 29 Nov ›" back in time
-        card.titleView.text = if (shown.isPresent) title else getString(R.string.period_day)
+        card.cardTitle = if (shown.isPresent) title else getString(R.string.period_day)
         card.relabel(day.format(DateTimeFormatter.ofPattern(if (day.year == LocalDate.now().year) "EEE d MMM" else "EEE d MMM yyyy", Locale.getDefault())))
         val split = sources.map { it to sourceMs(day, it.key) }
         val total = split.sumOf { it.second }

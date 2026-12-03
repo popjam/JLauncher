@@ -297,7 +297,9 @@ internal fun CardPageFragment.Card.replaceHeadline(old: View?, figure: String, c
 
 /** The text between a card's ‹ › arrows, changed to [text] */
 internal fun CardPageFragment.Card.relabel(text: String) {
-    (headerEnd.getChildAt(headerEnd.childCount - 2) as? TextView)?.text = text
+    val period = periodUi ?: return
+    periodUi = period.copy(label = text)
+    renderControls()
 }
 
 /**

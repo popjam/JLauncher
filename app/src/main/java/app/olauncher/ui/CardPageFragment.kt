@@ -43,6 +43,12 @@ abstract class CardPageFragment : Fragment() {
     /** Each card's period choice ([periodNav]) by its key, kept while the page is open */
     internal val periodStates = mutableMapOf<String, PeriodState>()
 
+    /** Each [toggleCard]'s choice by its key, kept while the page is open */
+    internal val toggleStates = mutableMapOf<String, Int>()
+
+    /** What [periodNav] saves this page's cards' period modes by: the same for every page of a kind */
+    internal open val periodPage: String get() = arrangeName ?: javaClass.simpleName
+
     // --- Moving cards: holding a card's title and dragging it to another place, or to Hide ---
 
     /** Where this page's card order is kept in [Arrangement]; null when its cards don't move */
@@ -301,7 +307,7 @@ abstract class CardPageFragment : Fragment() {
     /** A card with its title, anything on the right of it, its drawing, a key, and the tapped point's details. */
     internal inner class Card(title: String, at: Int = -1, icon: String? = null, iconColor: Int? = null) {
         val context = requireContext()
-        val root = LinearLayout(context).apply {
+        val root: LinearLayout = CardRoot(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.rounded_rect_shade_color)
             setPadding(16.dpToPx(), 16.dpToPx(), 16.dpToPx(), 14.dpToPx())
@@ -317,6 +323,24 @@ abstract class CardPageFragment : Fragment() {
                 compoundDrawablePadding = 8.dpToPx()
             }
         }
+        /** The card's title; set it rather than [titleView]'s text, which Title-style controls add to */
+        var cardTitle: String = title
+            set(value) {
+                field = value
+                if (toggleUi != null || periodUi != null) renderControls() else titleView.text = value
+            }
+
+        /** The page the card is on */
+        internal val page: CardPageFragment get() = this@CardPageFragment
+
+        /** The card's plain choice and period control, drawn by [renderControls] in the style picked in Settings */
+        internal var toggleUi: ToggleUi? = null
+        internal var periodUi: PeriodUi? = null
+
+        /** Where Bar-style controls (and Title style's dates) go, under the header, and the Footer-style bar */
+        internal var controlBar: LinearLayout? = null
+        internal var controlFooter: LinearLayout? = null
+
         val scene = StatSceneView(context)
         val note = textView(Style.TEXT_SMALL, 150).apply {
             gravity = Gravity.CENTER
@@ -352,10 +376,8 @@ abstract class CardPageFragment : Fragment() {
                 cardKeys[root] = arrangeKey
                 titleView.setOnTouchListener(HoldToDrag(onHold = {}) { _, x, y -> dragCard(root, x, y) })
             }
-            root.addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            root.addView(CardHeaderRow(context).apply {
+                addView(titleView)
                 addView(headerEnd)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = 14.dpToPx()
@@ -455,45 +477,39 @@ abstract class CardPageFragment : Fragment() {
             return view
         }
 
-        /** Options on the right, the [selected] one bold. */
+        /**
+         * The card's plain choice (Places | Suggested, Weeks / Months / Years): [options], the [selected]
+         * one, and [onSelect] with the one picked, which redraws the card (calling this again). Drawn in the
+         * Card controls style picked in Settings; a change keeps the controls where they were on screen.
+         */
         fun segment(options: List<Int>, selected: Int, onSelect: (Int) -> Unit) =
             segmentText(options.map { getString(it) }, selected, onSelect)
 
         /** [segment] with its options as text */
         fun segmentText(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-            headerEnd.removeAllViews()
-            options.forEachIndexed { i, option ->
-                headerEnd.addView(textView(Style.TEXT_SMALL, if (i == selected) 255 else 120).apply {
-                    text = option
-                    if (i == selected) setTypeface(null, Typeface.BOLD)
-                    setPadding(8.dpToPx(), 4.dpToPx(), if (i == options.lastIndex) 0 else 2.dpToPx(), 4.dpToPx())
-                    setOnClickListener { if (i != selected) onSelect(i) }
-                })
-            }
+            toggleUi = ToggleUi(options, selected, onSelect)
+            renderControls()
         }
 
         /**
-         * ‹ [text] ›, stepping with [onStep] (-1 back, 1 on) where [canGoBack] and [canGoForward]. With
-         * [after] it goes after what's already on the right (a [segment]) instead of replacing it.
-         * The arrows are described as "Previous" and "Next"; [days] is no longer used.
+         * ‹ [text] › arrows only (no modes to cycle), stepping with [onStep] (-1 back, 1 on) where
+         * [canGoBack] and [canGoForward]; [name] and [dates] are what styles with room for two lines show
+         * (by default [text] alone). With [after] it's kept beside the card's [segment]; otherwise that
+         * goes. [widest] sizes the corner label's slot so the arrows don't move. [days] is no longer used.
          * For days, weeks, months or years use [periodNav] rather than this.
          */
-        fun stepper(text: String, canGoBack: Boolean, canGoForward: Boolean, days: Int = 0, after: Boolean = false, onStep: (Int) -> Unit) {
-            if (!after) headerEnd.removeAllViews()
-            fun arrow(symbol: String, enabled: Boolean, by: Int, description: Int) = TextView(context, null, 0, R.style.TextLarge).apply {
-                this.text = symbol
-                textSize = Style.TEXT_TITLE
-                setTextColor(ink)
-                alpha = if (enabled) 0.8f else 0.2f
-                isEnabled = enabled
-                contentDescription = getString(description)
-                setPadding(10.dpToPx(), 0, 10.dpToPx(), 0)
-                setOnClickListener { onStep(by) }
-            }
-            headerEnd.addView(arrow("‹", canGoBack, -1, R.string.previous_period))
-            headerEnd.addView(textView(Style.TEXT_SMALL, 150).apply { this.text = text })
-            headerEnd.addView(arrow("›", canGoForward, 1, R.string.next_period))
+        fun stepper(text: String, canGoBack: Boolean, canGoForward: Boolean, days: Int = 0, after: Boolean = false, widest: List<String> = emptyList(),
+                    name: String = text, dates: String? = null, onStep: (Int) -> Unit) {
+            if (!after) toggleUi = null
+            periodUi = PeriodUi(text, name, dates, widest, arrows = true, canBack = canGoBack, canForward = canGoForward, onCycle = null, onStep = onStep)
+            renderControls()
         }
+
+        /** The corner's ‹ label › control, once [periodNav] or [stepper] has put it there */
+        internal var periodView: PeriodControl? = null
+
+        /** How many rows [topList] shows, kept across redraws of the card */
+        internal var topShown: Int? = null
 
         /**
          * A chip per option, each with its colour's dot. The [selected] one stands out and the rest fade;
@@ -590,11 +606,13 @@ abstract class CardPageFragment : Fragment() {
      * "Show more" under it that shows the next [batch]. Top lists start at [TOP_SHOWN].
      */
     internal fun Card.topList(count: Int, batch: Int = TOP_SHOWN, draw: (Int) -> Unit) {
-        var shown = batch
+        // Shown more before (the card redrawn for another period, say): still shown
+        var shown = maxOf(batch, topShown ?: batch)
         fun show() {
             draw(minOf(shown, count))
             showMore(count > shown) {
                 shown += batch
+                topShown = shown
                 show()
             }
         }
