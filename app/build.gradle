@@ -87,6 +87,9 @@ dependencies {
     // Maps (OpenStreetMap tiles, no Google key): places, ranges, routes
     implementation 'org.osmdroid:osmdroid-android:6.1.20'
 
+    // QR code for pairing the Mac (drawing only; no camera)
+    implementation 'com.google.zxing:core:3.5.3'
+
     testImplementation 'junit:junit:4.13.2'
     // The real org.json, as Android's is only stubs in unit tests
     testImplementation 'org.json:json:20240303'

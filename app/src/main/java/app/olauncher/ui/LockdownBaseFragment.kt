@@ -25,6 +25,7 @@ import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.LockdownSystem
 import app.olauncher.helper.Places
 import app.olauncher.helper.Social
+import app.olauncher.helper.dpToPx
 import app.olauncher.helper.isAccessServiceEnabled
 import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.showToast
@@ -929,15 +930,42 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             .show()
     }
 
+    /** A QR code the Mac app scans, with the server and code under it for typing; Copy copies the whole link */
     private fun showPairingCode() {
         val context = requireContext()
         val code = LockdownSync.key(context)
+        val url = LockdownSync.url(context)
+        val link = app.olauncher.helper.PairingLink.make(url, code)
+        val size = 200.dpToPx()
+        val column = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            addView(android.widget.ImageView(context).apply {
+                setImageBitmap(app.olauncher.helper.PairingLink.qr(link, size))
+                contentDescription = getString(R.string.lockdown_mac_code)
+            }, android.widget.LinearLayout.LayoutParams(size, size))
+            fun field(label: Int, value: String) {
+                addView(android.widget.TextView(context).apply {
+                    text = getString(label)
+                    alpha = 0.6f
+                    textSize = 13f
+                    setPadding(0, 14.dpToPx(), 0, 0)
+                }, android.widget.LinearLayout.LayoutParams(-1, -2))
+                addView(android.widget.TextView(context).apply {
+                    text = value
+                    textSize = 15f
+                    setTextIsSelectable(true)
+                }, android.widget.LinearLayout.LayoutParams(-1, -2))
+            }
+            field(R.string.lockdown_mac_url, url)
+            field(R.string.lockdown_mac_code, code)
+        }
         AppDialog(context)
             .setTitle(R.string.lockdown_mac_code)
-            .setMessage(code)
+            .setView(android.widget.ScrollView(context).apply { addView(LockdownGate.padded(context, column)) })
             .setNegativeButton(R.string.close, null)
             .setPositiveButton(R.string.copy) { _, _ ->
-                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(getString(R.string.lockdown_mac_code), code))
+                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(getString(R.string.lockdown_mac_code), link))
                 context.showToast(getString(R.string.copied))
             }
             .show()
