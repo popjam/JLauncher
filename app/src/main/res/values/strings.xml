@@ -878,6 +878,13 @@
     <string name="social_time_split">Time split</string>
     <string name="social_out_day">out</string>
     <string name="places_suggested">Suggested places</string>
+    <string name="places_tab_suggested">Suggested</string>
+    <string name="places_not_visited">Not visited yet</string>
+    <string name="places_no_suggestions">No suggestions</string>
+    <plurals name="places_days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
     <string name="places_add">Add place</string>
     <string name="places_add_map">On the map</string>
     <string name="places_add_wifi">By Wi-Fi</string>
