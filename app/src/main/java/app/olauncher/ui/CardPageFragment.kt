@@ -103,7 +103,7 @@ abstract class CardPageFragment : Fragment() {
     }
 
     private fun prefsOrder(name: String): List<String> =
-        requireContext().getSharedPreferences(Arrangement.PREFS, android.content.Context.MODE_PRIVATE).getString("$name.order", null)
+        requireContext().also { app.olauncher.helper.Arrangement.applyRenames(it) }.getSharedPreferences(Arrangement.PREFS, android.content.Context.MODE_PRIVATE).getString("$name.order", null)
             ?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
 
     /**
@@ -252,7 +252,7 @@ abstract class CardPageFragment : Fragment() {
 
     // --- Scroll memory: coming back to the page (from a stat or a day, swiped down or Back) finds it where it was ---
 
-    /** What the page's place is kept by among the stat pages, which keep them while they're open; null keeps its own */
+    /** What the page's place is kept by among its pager's pages ([ScrollKeeper]), which keep them while they're open; null keeps its own */
     internal open val scrollKey: String? get() = arguments?.getString(StatFragment.STAT_ID)
 
     private var ownScroll = 0
@@ -260,12 +260,12 @@ abstract class CardPageFragment : Fragment() {
 
     private var keptScroll: Int
         get() {
-            val pages = parentFragment as? StatFragment
+            val pages = parentFragment as? ScrollKeeper
             val key = scrollKey
             return if (pages != null && key != null) pages.scrolls[key] ?: 0 else ownScroll
         }
         set(value) {
-            val pages = parentFragment as? StatFragment
+            val pages = parentFragment as? ScrollKeeper
             val key = scrollKey
             if (pages != null && key != null) pages.scrolls[key] = value else ownScroll = value
         }

@@ -25,7 +25,10 @@ import java.time.ZoneId
  * graph opens for each kind's page, with that page's own arguments, so `openPage(R.id.placePageFragment,
  * PlacePageFragment.args(id))` opens the place's page among the others.
  */
-abstract class DetailPagerFragment : Fragment() {
+abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
+
+    /** Where each page (by key) was scrolled to when its view went, so coming back finds it there; kept while the pages are open */
+    override val scrolls = mutableMapOf<String, Int>()
 
     /** A new page of this kind, and the arguments that make it [key]'s */
     internal abstract fun newPage(): DetailPageFragment
@@ -53,6 +56,8 @@ abstract class DetailPagerFragment : Fragment() {
                 override fun createFragment(position: Int) = newPage().apply { arguments = args(keys[position]) }
             }
             setCurrentItem(keys.indexOf(opened).coerceAtLeast(0), false)
+            // The pages own their scrolling; the pager's own overscroll glow only gets in the way
+            (getChildAt(0) as? ViewGroup)?.overScrollMode = View.OVER_SCROLL_NEVER
             // Remembered, so coming back (from a day's page, say) returns to the page swiped to
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
@@ -107,4 +112,9 @@ class VibeProjectPagerFragment : DetailPagerFragment() {
         }
         return last
     }
+}
+
+/** A pager whose pages ([CardPageFragment]s) keep where they were scrolled to, by [CardPageFragment.scrollKey], while it's open */
+interface ScrollKeeper {
+    val scrolls: MutableMap<String, Int>
 }

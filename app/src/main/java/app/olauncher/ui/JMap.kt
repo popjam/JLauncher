@@ -85,7 +85,15 @@ class JMap private constructor(val view: MapView) {
         @SuppressLint("ClickableViewAccessibility")
         fun create(context: Context, lat: Double = -33.87, lon: Double = 151.21, zoom: Double = 15.0, interactive: Boolean = true): JMap {
             configure(context)
-            val map = MapView(context).apply {
+            // Not interactive: touches never reach the map, so a page swiping or scrolling over it takes
+            // them as it would over anything else; a tap is a click
+            val view = if (interactive) MapView(context) else object : MapView(context) {
+                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                    if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
+                    return true
+                }
+            }
+            val map = view.apply {
                 setTileSource(TileSourceFactory.MAPNIK)
                 setBackgroundColor(Color.BLACK)
                 overlayManager.tilesOverlay.setColorFilter(darkFilter)
@@ -106,11 +114,6 @@ class JMap private constructor(val view: MapView) {
                     setOnTouchListener { v, e ->
                         if (e.actionMasked == MotionEvent.ACTION_DOWN) v.parent?.requestDisallowInterceptTouchEvent(true)
                         false
-                    }
-                } else {
-                    setOnTouchListener { v, e ->
-                        if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
-                        true
                     }
                 }
             }

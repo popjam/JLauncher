@@ -12,10 +12,11 @@ import java.util.Locale
  * What a card's period choice can be. [DAY] is a calendar day; [WEEK], [MONTH] and [YEAR] are rolling
  * windows of 7, 30 and 365 days ending today; [ALL] is everything; [days] is a fixed window of any
  * number of days ([Span.DAYS]); [CALENDAR_WEEK] is a calendar week from the phone's first day of the
- * week (for the weekly spending limit, which runs by calendar weeks). [length] is the days in a window.
+ * week (for the weekly spending limit, which runs by calendar weeks); [CALENDAR_MONTH] is a calendar month
+ * (for the month calendars). [length] is the days in a window.
  */
 data class PeriodMode(val span: Span, val length: Int = 1) {
-    enum class Span { DAY, WEEK, MONTH, YEAR, ALL, DAYS, CALENDAR_WEEK }
+    enum class Span { DAY, WEEK, MONTH, YEAR, ALL, DAYS, CALENDAR_WEEK, CALENDAR_MONTH }
 
     /** For a window of days, how many; the same as [length] */
     val days: Int get() = length
@@ -30,6 +31,7 @@ data class PeriodMode(val span: Span, val length: Int = 1) {
         val YEAR = PeriodMode(Span.YEAR, 365)
         val ALL = PeriodMode(Span.ALL)
         val CALENDAR_WEEK = PeriodMode(Span.CALENDAR_WEEK, 7)
+        val CALENDAR_MONTH = PeriodMode(Span.CALENDAR_MONTH, 31)
 
         /** A window of [count] days, the latest ending today, stepping back [count] days at a time */
         fun days(count: Int) = PeriodMode(Span.DAYS, count.coerceAtLeast(1))
@@ -73,6 +75,7 @@ object PeriodMath {
             PeriodMode.Span.DAY -> today.minusDays(b).let { it to it.plusDays(1) }
             PeriodMode.Span.ALL -> minOf(first ?: today, today) to today.plusDays(1)
             PeriodMode.Span.CALENDAR_WEEK -> today.with(TemporalAdjusters.previousOrSame(weekStart)).minusWeeks(b).let { it to it.plusWeeks(1) }
+            PeriodMode.Span.CALENDAR_MONTH -> today.withDayOfMonth(1).minusMonths(b).let { it to it.plusMonths(1) }
             PeriodMode.Span.WEEK, PeriodMode.Span.MONTH, PeriodMode.Span.YEAR, PeriodMode.Span.DAYS -> {
                 val end = today.minusDays(mode.length * b)
                 end.minusDays(mode.length - 1L) to end.plusDays(1)
@@ -92,6 +95,7 @@ object PeriodMath {
             PeriodMode.Span.ALL -> 0L
             PeriodMode.Span.CALENDAR_WEEK -> ChronoUnit.WEEKS.between(
                 first.with(TemporalAdjusters.previousOrSame(weekStart)), today.with(TemporalAdjusters.previousOrSame(weekStart)))
+            PeriodMode.Span.CALENDAR_MONTH -> ChronoUnit.MONTHS.between(java.time.YearMonth.from(first), java.time.YearMonth.from(today))
             else -> ChronoUnit.DAYS.between(first, today) / mode.length
         }.toInt()
     }
@@ -106,7 +110,7 @@ object PeriodMath {
         if (back == 0) return when (mode.span) {
             PeriodMode.Span.DAY -> words.today
             PeriodMode.Span.WEEK -> words.week
-            PeriodMode.Span.MONTH -> words.month
+            PeriodMode.Span.MONTH, PeriodMode.Span.CALENDAR_MONTH -> words.month
             PeriodMode.Span.YEAR -> words.year
             PeriodMode.Span.ALL -> words.all
             PeriodMode.Span.CALENDAR_WEEK -> words.thisWeek
@@ -115,6 +119,7 @@ object PeriodMath {
         if (mode.span == PeriodMode.Span.ALL) return words.all
         val (start, endEx) = range(mode, back, today, weekStart)
         fun f(pattern: String, date: LocalDate) = date.format(DateTimeFormatter.ofPattern(pattern, locale))
+        if (mode.span == PeriodMode.Span.CALENDAR_MONTH) return f("MMM yyyy", start)
         if (mode.span == PeriodMode.Span.DAY) return f(if (start.year == today.year) "EEE d MMM" else "EEE d MMM yy", start)
         return rangeText(start, endEx.minusDays(1), today, withYears = mode.span == PeriodMode.Span.YEAR, locale = locale)
     }
@@ -127,7 +132,7 @@ object PeriodMath {
     fun name(mode: PeriodMode, back: Int, words: Words = Words()): String = when (mode.span) {
         PeriodMode.Span.DAY -> if (back == 0) words.today else words.day
         PeriodMode.Span.WEEK -> words.week
-        PeriodMode.Span.MONTH -> words.month
+        PeriodMode.Span.MONTH, PeriodMode.Span.CALENDAR_MONTH -> words.month
         PeriodMode.Span.YEAR -> words.year
         PeriodMode.Span.ALL -> words.all
         PeriodMode.Span.CALENDAR_WEEK -> if (back == 0) words.thisWeek else words.week
@@ -147,6 +152,7 @@ object PeriodMath {
             PeriodMode.Span.ALL -> first?.let { words.untilToday(f(minOf(it, today), it.year != today.year)) }
             PeriodMode.Span.DAY -> start.format(DateTimeFormatter.ofPattern(if (start.year == today.year) "EEE d MMM" else "EEE d MMM yy", locale))
             PeriodMode.Span.CALENDAR_WEEK -> rangeText(start, endEx.minusDays(1), today, locale = locale)
+            PeriodMode.Span.CALENDAR_MONTH -> start.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale))
             else -> if (back == 0) words.untilToday(f(start, mode.span == PeriodMode.Span.YEAR || start.year != today.year))
                 else label(mode, back, today, weekStart, words, locale)
         }
@@ -184,6 +190,25 @@ object PeriodMath {
         }
 
     private val samples = java.util.concurrent.ConcurrentHashMap<List<Any>, List<String>>()
+
+    /**
+     * Labels at least as wide as any a card with [modes] can actually show, back as far as [first]: every
+     * mode's present name and its stepped-back labels (at most about [cap] of each, evenly spread, plus
+     * the furthest). Sizes the slot its label sits in so the arrows never move, without making room for
+     * dates the card can't reach.
+     */
+    fun reachableSamples(modes: List<PeriodMode>, today: LocalDate, weekStart: DayOfWeek = DayOfWeek.MONDAY, first: LocalDate? = null,
+                         words: Words = Words(), locale: Locale = Locale.getDefault(), cap: Int = 400): List<String> =
+        samples.getOrPut(listOf("reachable", modes, today, weekStart, first ?: "", locale, cap, words.today, words.week, words.month, words.year,
+            words.all, words.thisWeek, modes.map { words.lastDays(it.length) })) {
+            val labels = modes.flatMap { mode ->
+                val furthest = furthestBack(mode, today, weekStart, first)
+                val step = furthest / cap.coerceAtLeast(1) + 1
+                ((0..furthest step step) + furthest).distinct().map { label(mode, it, today, weekStart, words, locale) }
+            }.distinct()
+            // The widest few of each length is all a slot needs
+            labels.sortedByDescending { it.length }.take(80) + modes.map { label(it, 0, today, weekStart, words, locale) }
+        }.distinct()
 
     /** [range] as [start, end) milliseconds in [zone], each end at the start of its day there */
     fun millis(range: Pair<LocalDate, LocalDate>, zone: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> =

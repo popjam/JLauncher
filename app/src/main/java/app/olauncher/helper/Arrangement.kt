@@ -154,5 +154,35 @@ object Arrangement {
 
     const val PREFS = "arrangement"
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /** Cards renamed since their place was saved: (list, old key, new key) */
+    private val RENAMED = listOf(Triple(statPage("MONEY"), "This month", "30 days"))
+
+    @Volatile private var renamesDone = false
+
+    /** A saved list [csv] with [old] as [new]; null when there's nothing to change */
+    fun renamedKey(csv: String?, old: String, new: String): String? {
+        val keys = csv?.split(',') ?: return null
+        if (old !in keys) return null
+        return keys.map { if (it == old) new else it }.distinct().joinToString(",")
+    }
+
+    /** Carries saved places and hidden cards over to cards' new names; does nothing after the first call */
+    fun applyRenames(context: Context) {
+        if (renamesDone) return
+        renamesDone = true
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val edit = prefs.edit()
+        var changed = false
+        RENAMED.forEach { (name, old, new) ->
+            listOf("$name.order", "$name.hidden").forEach { key ->
+                renamedKey(prefs.getString(key, null), old, new)?.let { edit.putString(key, it); changed = true }
+            }
+        }
+        if (changed) {
+            edit.apply()
+            BackupManager.requestSync(context)
+        }
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { applyRenames(context) }
 }

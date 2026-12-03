@@ -164,7 +164,7 @@ internal fun StatPageFragment.socialHomesCard(days: Map<LocalDate, Social.Day>) 
     val first = socialFirst()
     val mood = stats.firstOrNull { it.id == MoodStore.MOOD }
     fun draw() {
-        val shown = periodNav(card, listOf(PeriodMode.MONTH), first, redraw = ::draw)
+        val shown = periodNav(card, listOf(PeriodMode.CALENDAR_MONTH), first, redraw = ::draw)
         val today = LocalDate.now()
         val set = Places.nights(context)
         val dates = shown.days
@@ -590,7 +590,7 @@ internal fun StatPageFragment.socialStayInCard(days: Map<LocalDate, Social.Day>)
     card.keyItem(faint(200), getString(R.string.social_went_out), ring = true)
     card.describe = { key -> socialDayText(key as LocalDate, days.getValue(key)) }
     fun draw() {
-        val shown = periodNav(card, listOf(app.olauncher.helper.PeriodMode.MONTH), first = days.keys.minOrNull(), redraw = ::draw)
+        val shown = periodNav(card, listOf(app.olauncher.helper.PeriodMode.CALENDAR_MONTH), first = days.keys.minOrNull(), redraw = ::draw)
         val dates = shown.days
         // Today isn't over, so it's in no streak yet
         val past = dates.filter { it < today }

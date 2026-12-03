@@ -18,13 +18,13 @@ import app.olauncher.helper.allStats
  * (Supplements among them, where it sits in the list) and pulling down from the top to go back. The
  * pages either side are built ahead so the swipe stays smooth.
  */
-class StatFragment : Fragment(R.layout.fragment_stat) {
+class StatFragment : Fragment(R.layout.fragment_stat), ScrollKeeper {
 
     /** The stats in tab order, kept while the pages are open so swiping doesn't jump about */
     private var ids = emptyList<String>()
 
     /** Where each page (by stat id) was scrolled to when its view went, so coming back finds it there; kept while the pages are open */
-    internal val scrolls = mutableMapOf<String, Int>()
+    override val scrolls = mutableMapOf<String, Int>()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)

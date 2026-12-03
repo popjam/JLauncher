@@ -37,4 +37,14 @@ class ArrangementTest {
         assertEquals(listOf("b", "c", "a"), Arrangement.moved(listOf("a", "b", "c"), "a", null))
         assertEquals(listOf("b", "c", "a"), Arrangement.moved(listOf("a", "b", "c"), "a", "gone"))
     }
+
+    @Test
+    fun aRenamedCardKeepsItsPlace() {
+        assertEquals("Spent,30 days,Top shops", Arrangement.renamedKey("Spent,This month,Top shops", "This month", "30 days"))
+        assertEquals("30 days", Arrangement.renamedKey("This month", "This month", "30 days"))
+        // Nothing to change
+        assertEquals(null, Arrangement.renamedKey("Spent,Top shops", "This month", "30 days"))
+        assertEquals(null, Arrangement.renamedKey(null, "This month", "30 days"))
+        assertEquals("Spent,30 days", Arrangement.renamedKey("Spent,This month,30 days", "This month", "30 days"))
+    }
 }

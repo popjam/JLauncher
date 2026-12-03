@@ -229,7 +229,7 @@ internal fun StatPageFragment.devicePieCard() {
         val day = shown.start
         // "Today ‹ Mon 30 Nov ›", or "Day ‹ Sun 29 Nov ›" back in time
         card.cardTitle = if (shown.isPresent) title else getString(R.string.period_day)
-        card.relabel(day.format(DateTimeFormatter.ofPattern(if (day.year == LocalDate.now().year) "EEE d MMM" else "EEE d MMM yyyy", Locale.getDefault())))
+        card.relabel(day.format(DateTimeFormatter.ofPattern(if (day.year == LocalDate.now().year) "EEE d MMM" else "EEE d MMM yy", Locale.getDefault())))
         val split = sources.map { it to sourceMs(day, it.key) }
         val total = split.sumOf { it.second }
         val used = split.filter { it.second > 0 }

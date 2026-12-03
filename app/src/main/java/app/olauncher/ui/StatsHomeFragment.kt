@@ -294,9 +294,11 @@ class StatsHomeFragment : CardPageFragment() {
             stretchesBack = stretchesBack.coerceIn(0, furthest)
             val end = today.minusDays(GRID_DAYS.toLong() * stretchesBack)
             val start = end.minusDays(GRID_DAYS - 1L)
-            val format = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-            card.stepper(if (stretchesBack == 0) getString(R.string.last_days, GRID_DAYS) else getString(R.string.graph_month_range, start.format(format), end.format(format)),
-                (stretchesBack < furthest), (stretchesBack > 0), GRID_DAYS) { by ->
+            val grid = app.olauncher.helper.PeriodMode.days(GRID_DAYS)
+            val words = periodWords()
+            card.stepper(app.olauncher.helper.PeriodMath.label(grid, stretchesBack, today, words = words),
+                (stretchesBack < furthest), (stretchesBack > 0), GRID_DAYS,
+                widest = app.olauncher.helper.PeriodMath.reachableSamples(listOf(grid), today, first = first, words = words)) { by ->
                 stretchesBack -= by
                 draw(true)
             }
@@ -455,6 +457,8 @@ class StatsHomeFragment : CardPageFragment() {
             val mode = trendMode
             val weekly = mode == TREND_WEEKS
             val today = LocalDate.now()
+            // The year stepper is added again below when it's wanted
+            card.periodUi = null
             card.segment(listOf(R.string.graph_weeks, R.string.graph_months, R.string.graph_years), mode) {
                 trendMode = it
                 draw(true)

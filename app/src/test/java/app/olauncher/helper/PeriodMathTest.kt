@@ -180,4 +180,33 @@ class PeriodMathTest {
         assertEquals("31 Dec 26 – today", dates(PeriodMode.WEEK, 0, on = d(2027, 1, 6)))
         assertEquals("30 Nov–6 Dec", dates(PeriodMode.CALENDAR_WEEK, 0))
     }
+
+    @Test fun calendarMonthForTheMonthCalendars() {
+        assertEquals(d(2026, 12, 1) to d(2027, 1, 1), range(PeriodMode.CALENDAR_MONTH, 0))
+        assertEquals(d(2026, 11, 1) to d(2026, 12, 1), range(PeriodMode.CALENDAR_MONTH, 1))
+        assertEquals(d(2025, 12, 1) to d(2026, 1, 1), range(PeriodMode.CALENDAR_MONTH, 12))
+        // From the 31st, stepping back still lands on whole months
+        assertEquals(d(2026, 2, 1) to d(2026, 3, 1), range(PeriodMode.CALENDAR_MONTH, 1, on = d(2026, 3, 31)))
+        assertEquals("Month", label(PeriodMode.CALENDAR_MONTH, 0))
+        assertEquals("Nov 2026", label(PeriodMode.CALENDAR_MONTH, 1))
+        assertEquals("Dec 2025", label(PeriodMode.CALENDAR_MONTH, 12))
+        assertEquals(0, PeriodMath.furthestBack(PeriodMode.CALENDAR_MONTH, today, monday, d(2026, 12, 1)))
+        assertEquals(1, PeriodMath.furthestBack(PeriodMode.CALENDAR_MONTH, today, monday, d(2026, 11, 30)))
+        assertEquals(6, PeriodMath.furthestBack(PeriodMode.CALENDAR_MONTH, today, monday, d(2026, 6, 4)))
+        assertEquals(0, PeriodMath.furthestBack(PeriodMode.CALENDAR_MONTH, today, monday, null))
+    }
+
+    @Test fun reachableSamplesCoverOnlyWhatTheCardCanShow() {
+        val first = d(2026, 6, 4)
+        val modes = listOf(PeriodMode.DAY, PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL)
+        val samples = PeriodMath.reachableSamples(modes, today, monday, first, locale = en)
+        val widest = samples.maxOf { it.length }
+        for (mode in modes) {
+            val furthest = PeriodMath.furthestBack(mode, today, monday, first)
+            for (back in 0..furthest) assertTrue("$mode $back", label(mode, back).length <= widest)
+            assertTrue(label(mode, 0) in samples)
+        }
+        // A year can't step back here, so no year's dates make the slot wider
+        assertTrue(widest < PeriodMath.widestSamples(PeriodMode.YEAR, today, monday, locale = en).maxOf { it.length })
+    }
 }

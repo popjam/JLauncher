@@ -133,11 +133,22 @@ abstract class DetailPageFragment : CardPageFragment() {
     }
 
     // Pages either side of the one shown are built ahead; cards moved or hidden on that one meanwhile
-    // (the order is kept per kind of page) are put the same way here as it comes to the front
+    // (the order is kept per kind of page) are put the same way here as it comes to the front, and
+    // cards whose period mode was changed there are drawn again in it
     override fun onResume() {
         super.onResume()
-        if (cardList != null) arrangeCards()
+        if (cardList == null) return
+        val stale = stalePeriodKeys()
+        if (stale.isEmpty()) return arrangeCards()
+        stale.forEach { periodStates.remove(it) }
+        val y = pageScroll()?.scrollY ?: 0
+        rebuild()
+        if (y > 0) pageScroll()?.restoreScroll(y)
     }
+
+    /** Where the page was scrolled to is kept by its pager, by the page's key */
+    override val scrollKey: String?
+        get() = arguments?.let { args -> (parentFragment as? DetailPagerFragment)?.keyOf(args) }
 
     /** Empties the page and builds it again, e.g. after an edit on it */
     internal fun rebuild() {

@@ -50,6 +50,7 @@ object CardControls {
 
     fun set(context: Context, style: ControlStyle) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, style.name).apply()
+        app.olauncher.data.BackupManager.requestSync(context)
     }
 }
 

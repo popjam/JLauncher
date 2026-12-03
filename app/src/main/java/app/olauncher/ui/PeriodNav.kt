@@ -101,13 +101,14 @@ internal fun CardPageFragment.periodNav(
 
     val words = periodWords()
     val label = PeriodMath.label(mode, back, today, weekStart, words)
-    val samples = ordered.flatMap { PeriodMath.widestSamples(it, today, weekStart, words) }
+    val samples = PeriodMath.reachableSamples(ordered, today, weekStart, first, words)
 
     val cycle: (() -> Unit)? = if (ordered.size > 1) {
         {
             val next = PeriodMath.nextMode(ordered, mode)
             periodStates[key] = PeriodState(next, 0)
             prefs.edit().putString(prefsKey, next.span.name).apply()
+            app.olauncher.data.BackupManager.requestSync(context)
             redraw()
         }
     } else null
@@ -120,6 +121,15 @@ internal fun CardPageFragment.periodNav(
     val range = PeriodMath.range(mode, back, today, weekStart, first)
     val (startMs, endMs) = PeriodMath.millis(range, ZoneId.systemDefault())
     return PeriodShown(mode, range.first, range.second, startMs, endMs, back, label)
+}
+
+/** The keys of cards whose period mode here differs from the one last chosen for them (on another page of the kind) */
+internal fun CardPageFragment.stalePeriodKeys(): List<String> {
+    val prefs = requireContext().getSharedPreferences(PERIOD_PREFS, Context.MODE_PRIVATE)
+    return periodStates.filter { (key, state) ->
+        val saved = prefs.getString("$periodPage/$key", null)
+        saved != null && saved != state.mode.span.name && saved != PeriodMode.Span.DAYS.name
+    }.keys.toList()
 }
 
 /**
@@ -341,7 +351,7 @@ internal class CardHeaderRow(context: Context) : ViewGroup(context) {
 internal fun CardPageFragment.modeName(mode: PeriodMode): String = when (mode.span) {
     PeriodMode.Span.DAY -> getString(R.string.period_day)
     PeriodMode.Span.WEEK, PeriodMode.Span.CALENDAR_WEEK -> getString(R.string.period_week)
-    PeriodMode.Span.MONTH -> getString(R.string.period_month)
+    PeriodMode.Span.MONTH, PeriodMode.Span.CALENDAR_MONTH -> getString(R.string.period_month)
     PeriodMode.Span.YEAR -> getString(R.string.period_year)
     PeriodMode.Span.ALL -> getString(R.string.period_all)
     PeriodMode.Span.DAYS -> getString(R.string.period_days, mode.days)
