@@ -899,10 +899,14 @@
     <string name="places_time_there">Time there</string>
     <string name="places_visits_title">Visits</string>
     <string name="places_mood_there">Mood there</string>
-    <string name="places_money_nearby">Money nearby</string>
+    <string name="places_money_here">Money spent here</string>
+    <string name="places_avg_a_day">avg %1$s a day</string>
+    <string name="places_no_purchases">No purchases</string>
     <string name="places_share_of">%1$s of the time</string>
     <string name="places_usual_days">usual days</string>
     <string name="places_arrive">usually arrive</string>
+    <string name="places_leave">usually leave</string>
+    <string name="places_tile_visits">visits</string>
     <string name="places_average_stay">average stay</string>
     <string name="places_days_there">days there</string>
     <string name="places_other_days">other days</string>

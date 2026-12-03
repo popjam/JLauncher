@@ -295,6 +295,51 @@ object PlaceMath {
         return painted.filterIndexed { i, (_, p) -> i == 0 || painted[i - 1].second != p }
     }
 
+    /**
+     * Hours at a place on each day from [from] to [to] (both included, 0 on days not there), from its
+     * [stays] (start to end, as [joinStays] gives them), split at midnight in [zone]. The daily number
+     * a place's Trends, All time, How often and By weekday cards use.
+     */
+    fun dailyHours(stays: List<Pair<Long, Long>>, zone: ZoneId, from: LocalDate, to: LocalDate): Map<LocalDate, Double> {
+        val ms = LinkedHashMap<LocalDate, Long>()
+        var day = from
+        while (!day.isAfter(to)) { ms[day] = 0L; day = day.plusDays(1) }
+        stays.forEach { (start, end) -> split(start, end, zone) { date, part -> if (date in ms) ms[date] = ms.getValue(date) + part } }
+        return ms.mapValues { it.value / 3_600_000.0 }
+    }
+
+    /** The days any of [stays] touched, in [zone] */
+    fun daysThere(stays: List<Pair<Long, Long>>, zone: ZoneId): Set<LocalDate> {
+        val days = mutableSetOf<LocalDate>()
+        stays.forEach { (start, end) -> split(start, end, zone) { date, _ -> days += date } }
+        return days
+    }
+
+    /** A set of visits in short: how many, the usual arrival and leaving times (seconds after midnight) and the average length */
+    data class VisitSummary(val count: Int, val arrive: Int?, val leave: Int?, val averageMs: Long?)
+
+    /** [visits] (start to end) summed up, with times of day in [zone]; nulls when there are none */
+    fun summary(visits: List<Pair<Long, Long>>, zone: ZoneId): VisitSummary {
+        if (visits.isEmpty()) return VisitSummary(0, null, null, null)
+        fun clock(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalTime().toSecondOfDay()
+        return VisitSummary(visits.size, averageClock(visits.map { clock(it.first) }), averageClock(visits.map { clock(it.second) }),
+            visits.sumOf { it.second - it.first } / visits.size)
+    }
+
+    /** [cents] spread over [days], rounded; 0 with no days */
+    fun perDay(cents: Long, days: Int): Long = if (days <= 0) 0L else Math.round(cents.toDouble() / days)
+
+    /** [start] to [end] cut at each midnight in [zone]: each day with its milliseconds */
+    private inline fun split(start: Long, end: Long, zone: ZoneId, each: (LocalDate, Long) -> Unit) {
+        var at = start
+        while (at < end) {
+            val date = dayOf(at, zone)
+            val next = minOf(end, date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+            each(date, next - at)
+            at = next
+        }
+    }
+
     /** Days a place counted as gone to, for a day's time there */
     fun wentTo(ms: Long) = ms >= WENT_MS
 
