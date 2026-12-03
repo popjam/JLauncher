@@ -203,7 +203,11 @@ class MoodStore(context: Context) {
             cachedStamp = file.lastModified() to file.length()
             cachedPath = file.path
         }
-        if (sync) BackupManager.requestSync(appContext)
+        if (sync) {
+            BackupManager.requestSync(appContext)
+            // Notes and moods, to the Mac's journal
+            runCatching { app.olauncher.helper.JournalSync.changed(appContext) }
+        }
     }
 
     fun getDay(date: LocalDate): Day? = load().days[date.toString()]

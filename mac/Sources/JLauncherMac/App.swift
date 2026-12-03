@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             MainActor.assumeIsolated { (NSApp.delegate as? AppDelegate)?.updateIcon() }
         }
         Blocker.shared.start()
+        // Notes written here before it last quit and not yet sent
+        JournalModel.shared.restart()
         if !model.paired { Dialog.show { PairView() } }
     }
 
@@ -162,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let count = model.items.values.filter(\.blocked).count
         menu.addItem(action(count == 0 ? "Apps and websites…" : "Apps and websites · \(count)…") { Dialog.show(width: 520) { ItemsView() } })
         menu.addItem(RulesMenu.item())
+        menu.addItem(action("Journal") { JournalWindow.shared.show() })
         if !Blocker.accessibilityOn {
             menu.addItem(action("Allow Accessibility (needed for websites)…") { Blocker.askForAccessibility() })
         }

@@ -465,6 +465,59 @@ if let image = QRCodes.make(sampleLink) {
     eq(read.first.flatMap(PairingLink.read)?.key, sampleKey)
 } else { check(false, "QR code made") }
 
+// --- Journal (phone: JournalTextTest, JournalSyncTest) ---
+eq(JournalText.preview("One line.\n\nTwo lines."), "One line. Two lines.")
+do {
+    let preview = JournalText.preview(String(repeating: "word ", count: 100).trimmingCharacters(in: .whitespaces), max: 50)
+    check(preview.hasSuffix("word…") && preview.count <= 51, "cut at a word: \(preview)")
+}
+eq(JournalText.words("  Beach  DOG "), ["beach", "dog"])
+check(JournalText.matches("Took the dog to the beach", ["beach", "dog"]), "every word")
+check(!JournalText.matches("Took the dog out", ["beach", "dog"]), "not every word")
+do {
+    let snippet = JournalText.snippet(String(repeating: "a ", count: 200) + "the beach was cold " + String(repeating: "b ", count: 200), ["beach"], radius: 20)
+    check(snippet.hasPrefix("…") && snippet.hasSuffix("…") && snippet.contains("beach") && snippet.count < 60, "around the match: \(snippet)")
+    let near = JournalText.snippet(String(repeating: "x ", count: 100) + "dog and beach" + String(repeating: " y", count: 100), ["beach", "dog"], radius: 20)
+    eq(near.components(separatedBy: "dog and beach").count - 1, 1)
+    eq(near.filter { $0 == "…" }.count, 2)
+    let far = JournalText.snippet("dog " + String(repeating: "z ", count: 300) + "beach", ["dog", "beach"], radius: 10)
+    check(far.hasPrefix("dog") && far.hasSuffix("beach") && far.contains("…"), "far apart: \(far)")
+}
+eq(JournalText.snippet("Hello there.", ["nope"]), "Hello there.")
+eq(JournalText.matchRanges("Dog and dog cat", ["cat", "dog"]), [NSRange(location: 0, length: 3), NSRange(location: 8, length: 3), NSRange(location: 12, length: 3)])
+eq(JournalText.wordCount("It's a fine day, 2 dogs."), 6)
+eq(JournalText.wordCount(""), 0)
+do {
+    let notes = Journal.decode([
+        "2026-12-01": ["t": "Walked", "m": 1, "s": "A walk", "e": "x1"],
+        "2026-12-02": ["t": "  "],
+        "nope": ["t": "x"],
+        "2026-12-03": ["t": "Wrote", "m": 9],
+    ] as [String: Any])
+    eq(Set(notes.keys), ["2026-12-01", "2026-12-03"])
+    eq(notes["2026-12-01"], JournalNote(date: "2026-12-01", text: "Walked", mood: 1, summary: "A walk", edit: "x1"))
+    eq(notes["2026-12-03"]?.mood, 4)
+    check(Journal.decode(nil).isEmpty, "nothing")
+    let edit = JournalEdit(id: "x2", date: "2026-12-01", text: "Walked far", base: "Walked", at: 5)
+    check(!Journal.settled(edit, by: notes["2026-12-01"]), "not taken yet")
+    check(Journal.settled(edit, by: JournalNote(date: "2026-12-01", text: "Walked\n\nWalked far", edit: "x2")), "taken, kept beside")
+    check(Journal.settled(edit, by: JournalNote(date: "2026-12-01", text: "Walked far ")), "reads the same")
+    let shown = Journal.shown(notes, edits: ["2026-12-01": edit, "2026-12-03": JournalEdit(date: "2026-12-03", text: " ", base: "Wrote", at: 6),
+                                             "2026-12-04": JournalEdit(date: "2026-12-04", text: "New", base: "", at: 7)])
+    eq(shown["2026-12-01"]?.text, "Walked far")
+    eq(shown["2026-12-01"]?.mood, 1)
+    eq(shown["2026-12-01"]?.summary, nil)
+    check(shown["2026-12-03"] == nil, "cleared here")
+    eq(shown["2026-12-04"]?.text, "New")
+    eq(Journal.clean(" Went out.  Then\thome. \r\n\n\n\nNext "), "Went out. Then home.\n\nNext")
+    check(Journal.settled(JournalEdit(id: "x3", date: "2026-12-01", text: "Walked  far", base: "", at: 8), by: JournalNote(date: "2026-12-01", text: "Walked far")), "tidied by the phone")
+    eq(Journal.key(Journal.day("2026-03-29")!), "2026-03-29")
+    check(Journal.day("2026-3-29") == nil, "not a date")
+    let json = edit.json
+    eq(json["t"] as? String, "Walked far")
+    eq(json["b"] as? String, "Walked")
+}
+
 // `LockdownChecks live <dbUrl> <key>`: reads the phone's state and streams it briefly. Writes nothing.
 let args = CommandLine.arguments
 if args.count == 4, args[1] == "live" {

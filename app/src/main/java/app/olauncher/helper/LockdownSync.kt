@@ -30,6 +30,7 @@ import kotlin.concurrent.thread
  * - /lockdown/<key>/mac/commands is what the Mac asks for (start, add time, end, a break, a changed
  *   setting: see [RemoteSettings]), each once; the phone removes them as it does them. /mac/installed is the Mac's apps, to choose from here.
  *   /mac/alive is the Mac's heartbeats as spans, and /mac/heartbeat the latest ([MacHeartbeat]).
+ * - /lockdown/<key>/journal and /mac/journal are the journal on the Mac ([JournalSync]).
  *
  * Kept light on the battery: nothing stays connected. The phone sends its state only when it has
  * changed, and reads the Mac's side only when the phone is being used (unlocked, the home screen), at
@@ -39,6 +40,9 @@ object LockdownSync {
 
     private const val PREFS = "lockdown_sync"
     private const val READ_EVERY_MS = 60_000L
+
+    /** What [pull] reads of /lockdown/<key> */
+    private val PULLED = listOf("mac", "items", "tv")
 
     private fun store(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -401,14 +405,21 @@ object LockdownSync {
         if (!force && lastPull != 0L && now - lastPull < READ_EVERY_MS) return
         lastPull = now
         val app = context.applicationContext
-        val url = "${url(context)}/lockdown/${key(context)}.json"
+        val base = "${url(context)}/lockdown/${key(context)}"
         thread {
-            val text = runCatching { request(app, "GET", url, null) }.getOrNull() ?: return@thread
-            val root = runCatching { JSONObject(text) }.getOrNull() ?: return@thread
+            // Only the parts read here: the rest (the journal, the newsletter) can be large
+            val root = JSONObject()
+            for (part in PULLED) {
+                val text = runCatching { request(app, "GET", "$base/$part.json", null) }.getOrNull() ?: return@thread
+                runCatching { JSONObject(text) }.getOrNull()?.let { root.put(part, it) }
+            }
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 runCatching { apply(app, root) }
+                runCatching { JournalSync.take(app, root.optJSONObject("mac")) }
                 runCatching { onPulled?.invoke() }
             }
+            // Notes changed while the Mac was switched off, or before it was paired
+            JournalSync.send(app)
         }
     }
 
@@ -562,7 +573,7 @@ object LockdownSync {
         saveSeen(context, settingValues(prefs), changedAt(context) + (key to at))
     }
 
-    private fun request(context: Context, method: String, url: String, body: String?): String {
+    internal fun request(context: Context, method: String, url: String, body: String?): String {
         counted(context)
         val connection = URL(if (method == "PATCH") "$url?x-http-method-override=PATCH" else url).openConnection() as HttpURLConnection
         try {

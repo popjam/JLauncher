@@ -135,6 +135,7 @@ final class Model: ObservableObject {
             setPhone(value)
             takeItems(remote)
             connect()
+            JournalModel.shared.restart()
             return nil
         } catch {
             return "Couldn't reach the server: \(error)"
@@ -147,6 +148,7 @@ final class Model: ObservableObject {
         url = ""; key = ""; phone = nil; lastHeard = nil; syncError = nil
         setPending([])
         setNotApplied([])
+        JournalModel.shared.clear()
         for k in ["url", "key", "phone", "aliveSpans"] { defaults.removeObject(forKey: k) }
     }
 
@@ -169,6 +171,7 @@ final class Model: ObservableObject {
             }
         }
         connect()
+        JournalModel.shared.restart()
     }
 
     private func connect() {

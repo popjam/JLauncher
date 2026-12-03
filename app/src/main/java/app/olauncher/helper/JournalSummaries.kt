@@ -103,6 +103,7 @@ object JournalSummaries {
             ?: return false.also { if (made != null) lastError = "Summary too long (${Transcript.wordCount(made)} words)" }
         prefs(app).edit().putString(date.toString(), fingerprint(note) + "\n" + summary).apply()
         BackupManager.requestSync(app)
+        JournalSync.send(app)
         main.post { listeners.toList().forEach { it(date) } }
         return true
     }

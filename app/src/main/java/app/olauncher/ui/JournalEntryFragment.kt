@@ -28,6 +28,7 @@ import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.AiTidy
+import app.olauncher.helper.JournalSync
 import app.olauncher.helper.JournalText
 import app.olauncher.helper.Transcript
 import app.olauncher.helper.VoiceNotes
@@ -165,6 +166,7 @@ class JournalEntryFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         VoiceNotes.addListener(voiceAdded)
+        JournalSync.addListener(beforeMac, macTaken)
     }
 
     override fun onResume() {
@@ -187,6 +189,7 @@ class JournalEntryFragment : Fragment() {
     override fun onDestroyView() {
         handler.removeCallbacksAndMessages(null)
         VoiceNotes.removeListener(voiceAdded)
+        JournalSync.removeListener(beforeMac, macTaken)
         input.hideKeyboard()
         super.onDestroyView()
     }
@@ -224,6 +227,20 @@ class JournalEntryFragment : Fragment() {
             // Typed meanwhile and not yet saved: saved with the new words
             save()
             if (!typing) scroll.post { scroll.smoothScrollTo(0, content.height) }
+        }
+    }
+
+    /** Notes from the Mac about to go in: what's typed here is saved first, to go in with them */
+    private val beforeMac: () -> Unit = { if (view != null) save() }
+
+    /** Notes from the Mac went in: this one shown as it is now, the cursor kept where it was */
+    private val macTaken: (Set<LocalDate>) -> Unit = { dates ->
+        if (date in dates && view != null) {
+            val now = store.load().days[date.toString()]?.note.orEmpty()
+            val cursor = input.selectionEnd
+            saved = now
+            input.setText(now)
+            if (input.hasFocus() && cursor >= 0) input.setSelection(cursor.coerceAtMost(input.length()))
         }
     }
 

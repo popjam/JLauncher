@@ -26,6 +26,7 @@ import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.JournalSummaries
+import app.olauncher.helper.JournalSync
 import app.olauncher.helper.JournalText
 import app.olauncher.helper.Transcript
 import app.olauncher.helper.VoiceNotes
@@ -136,6 +137,7 @@ class JournalFragment : Fragment() {
         VoiceNotes.addListener(voiceAdded)
         VoiceNotes.addPendingListener(pendingChanged)
         JournalSummaries.addListener(summaryMade)
+        JournalSync.addListener(beforeMac, macTaken)
     }
 
     override fun onResume() {
@@ -164,6 +166,7 @@ class JournalFragment : Fragment() {
         VoiceNotes.removeListener(voiceAdded)
         VoiceNotes.removePendingListener(pendingChanged)
         JournalSummaries.removeListener(summaryMade)
+        JournalSync.removeListener(beforeMac, macTaken)
         search.hideKeyboard()
         super.onDestroyView()
     }
@@ -171,6 +174,8 @@ class JournalFragment : Fragment() {
     private val voiceAdded: (LocalDate, String) -> Unit = { _, _ -> if (view != null) refresh() }
     private val pendingChanged: () -> Unit = { if (view != null) fillPending(pending) }
     private val summaryMade: (LocalDate) -> Unit = { if (view != null) refresh() }
+    private val beforeMac: () -> Unit = {}
+    private val macTaken: (Set<LocalDate>) -> Unit = { if (view != null) refresh() }
 
     /** What a note shows in the list: its summary if it has one, otherwise its start */
     private fun gist(date: LocalDate, note: String, max: Int): String =
