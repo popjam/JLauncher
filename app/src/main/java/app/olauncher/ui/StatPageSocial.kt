@@ -14,7 +14,9 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.Arrangement
 import app.olauncher.helper.PeriodMode
+import app.olauncher.helper.PlaceList
 import app.olauncher.helper.PlaceMath
 import app.olauncher.helper.Places
 import app.olauncher.helper.Social
@@ -342,99 +344,116 @@ internal fun StatPageFragment.socialPlacesCard(days: Map<LocalDate, Social.Day>)
 }
 
 /**
- * Every place however it's found, by time there in the period chosen, the top few and "Show more".
- * Tapping one shows it on the map, its icon changes it, and holding one opens its page. "Add place"
- * under them, on the map or by Wi-Fi. Nothing without location: [socialHomesCard] asks for it.
+ * Places | Suggested. Places: every place however it's found, the most recently visited first, each with
+ * when that was; tapping one shows it on the map, its icon changes it, holding one opens its page, and
+ * "Add place" under them. Suggested: spots you've spent time at that aren't places yet, by their street,
+ * with Clear (not a place, for good) and Make a place. Both show five and "Show more". Nothing without
+ * location: [socialHomesCard] asks for it.
  */
 internal fun StatPageFragment.socialSpotsCard(days: Map<LocalDate, Social.Day>) {
     val context = requireContext()
     if (!Social.hasLocation(context)) return
-    val card = Card(getString(R.string.places_title_short))
+    forgetOldSuggestedCard()
     val places = Places.all(context)
-    val add = pillButton(context, ink, getString(R.string.places_add), null) { addPlace { if (_binding != null) render() } }
-    card.root.addView(add, card.root.indexOfChild(card.note) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-        gravity = Gravity.CENTER_HORIZONTAL
-        topMargin = 12.dpToPx()
-    })
-    fun draw() {
-        val shown = periodNav(card, listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL), socialFirst(), PeriodMode.MONTH, redraw = ::draw)
-        val inPeriod = days.filterKeys { it in shown }.values
-        val time = places.associate { p -> p.id to inPeriod.sumOf { d -> d.stretches.filter { it.place == p.id }.sumOf { it.ms } } }
-        val went = places.associate { p -> p.id to inPeriod.count { d -> PlaceMath.wentTo(d.stretches.filter { it.place == p.id }.sumOf { it.ms }) } }
-        val ordered = places.sortedByDescending { time.getValue(it.id) }
-        val list = card.body()
+    val zone = ZoneId.systemDefault()
+    val last = places.associate { p ->
+        p.id to PlaceList.lastVisit(days.values.flatMap { d -> d.stretches.filter { it.place == p.id }.map { it.start to it.end } })
+    }
+    val ordered = PlaceList.byRecent(places, { last[it.id] }, { it.name })
+    val today = LocalDate.now()
+    fun agoText(ms: Long?): String {
+        val date = ms?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() } ?: return getString(R.string.places_not_visited)
+        return when (val ago = PlaceList.ago(date, today)) {
+            PlaceList.Ago.Today -> getString(R.string.today)
+            PlaceList.Ago.Yesterday -> getString(R.string.yesterday)
+            is PlaceList.Ago.Days -> resources.getQuantityString(R.plurals.places_days_ago, ago.days, ago.days)
+            is PlaceList.Ago.On -> ago.date.format(DateTimeFormatter.ofPattern(if (ago.withYear) "d MMM yy" else "d MMM", Locale.getDefault()))
+        }
+    }
+    var add: View? = null
+    var lastPicked: Int? = null
+    toggleCard(getString(R.string.places_title_short), listOf(getString(R.string.places_title_short), getString(R.string.places_tab_suggested))) { card, picked ->
+        // Each list starts at its first five
+        if (lastPicked != null && lastPicked != picked) card.topShown = null
+        lastPicked = picked
         card.scene.isVisible = false
-        card.topList(ordered.size) { n ->
-            list.removeAllViews()
-            ordered.take(n).forEach { place ->
-                val kind = when {
-                    place.isHome -> getString(R.string.places_kind_home)
-                    place.isWork -> getString(R.string.work)
-                    else -> null
-                }
-                val days = went.getValue(place.id)
-                list.addView(placeRow(card, place, listOfNotNull(kind, duration(time.getValue(place.id)),
-                    resources.getQuantityString(R.plurals.day_count, days, days)).joinToString(" · ")) { showPlaceOnMap(place) })
+        card.note.isVisible = false
+        val button = add ?: pillButton(context, ink, getString(R.string.places_add), null) { addPlace { if (_binding != null) render() } }.also {
+            add = it
+            card.root.addView(it, card.root.indexOfChild(card.note) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = 12.dpToPx()
+            })
+        }
+        button.isVisible = picked == 0
+        val list = card.body()
+        if (picked == 0) {
+            card.topList(ordered.size) { n ->
+                list.removeAllViews()
+                ordered.take(n).forEach { place -> list.addView(placeRow(card, place, agoText(last[place.id])) { showPlaceOnMap(place) }) }
+            }
+        } else {
+            val suggestions = if (Places.enabled(context)) Places.suggestions(context) else emptyList()
+            if (suggestions.isEmpty()) {
+                card.showNote(getString(R.string.places_no_suggestions))
+            } else card.topList(suggestions.size) { n ->
+                list.removeAllViews()
+                suggestions.take(n).forEach { list.addView(suggestionRow(card, it)) }
             }
         }
     }
-    draw()
 }
 
-/**
- * Spots you've spent time at that aren't places yet: an hour or more there is enough. The top two
- * (more with "Show more"), by time, visits and how recent; each by its street, with Clear (not a place,
- * for good) and Make a place (the map, set there).
- */
-internal fun StatPageFragment.socialSuggestedCard() {
+/** A suggested place's row: its street (looked up once, off the main thread), visits and time there, Clear and Make a place */
+private fun StatPageFragment.suggestionRow(card: Card, s: Places.Suggestion): View {
     val context = requireContext()
-    if (!Social.hasLocation(context) || !Places.enabled(context)) return
-    val suggestions = Places.suggestions(context)
-    if (suggestions.isEmpty()) return
-    val card = Card(getString(R.string.places_suggested))
-    card.scene.isVisible = false
-    val list = card.body()
-    card.topList(suggestions.size, batch = 2) { n ->
-        list.removeAllViews()
-        suggestions.take(n).forEach { s ->
-            val title = card.textView(Style.TEXT_BODY, 255).apply { text = Places.knownNearName(context, s.lat, s.lon) ?: getString(R.string.places_new) }
-            fun chip(label: Int, onTap: () -> Unit) = card.textView(Style.TEXT_SMALL, 255).apply {
-                setText(label)
-                setBackgroundResource(R.drawable.bg_stat_chip)
-                setPadding(12.dpToPx(), 6.dpToPx(), 12.dpToPx(), 6.dpToPx())
-                setOnClickListener { onTap() }
-            }
-            list.addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                updatePadding(top = 8.dpToPx(), bottom = 8.dpToPx())
-                setBackgroundResource(android.R.drawable.list_selector_background)
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(title)
-                    addView(card.textView(Style.TEXT_SMALL, 140).apply {
-                        text = listOf(resources.getQuantityString(R.plurals.places_visits, s.visits, s.visits), duration(s.ms)).joinToString(" · ")
-                        updatePadding(top = 2.dpToPx())
-                    })
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(chip(R.string.clear) {
-                    Places.dismiss(context, s)
-                    if (_binding != null) render()
-                })
-                addView(chip(R.string.places_make) {
-                    PlaceMapFragment.openNew(this@socialSuggestedCard, s.lat, s.lon, Places.knownNearName(context, s.lat, s.lon).orEmpty(), s.nets)
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = 6.dpToPx() })
-                setOnClickListener {
-                    MapFragment.open(this@socialSuggestedCard, title.text.toString(), MapShapes(pins = listOf(MapShapes.Pin(s.lat, s.lon, stat.color, title.text.toString()))))
-                }
+    val title = card.textView(Style.TEXT_BODY, 255).apply { text = Places.knownNearName(context, s.lat, s.lon) ?: getString(R.string.places_new) }
+    fun chip(label: Int, onTap: () -> Unit) = card.textView(Style.TEXT_SMALL, 255).apply {
+        setText(label)
+        setBackgroundResource(R.drawable.bg_stat_chip)
+        setPadding(12.dpToPx(), 6.dpToPx(), 12.dpToPx(), 6.dpToPx())
+        setOnClickListener { onTap() }
+    }
+    val row = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        updatePadding(top = 8.dpToPx(), bottom = 8.dpToPx())
+        setBackgroundResource(android.R.drawable.list_selector_background)
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title)
+            addView(card.textView(Style.TEXT_SMALL, 140).apply {
+                text = listOf(resources.getQuantityString(R.plurals.places_visits, s.visits, s.visits), duration(s.ms)).joinToString(" · ")
+                updatePadding(top = 2.dpToPx())
             })
-            // The street from the address lookup, once, off the main thread
-            if (Places.knownNearName(context, s.lat, s.lon) == null) Thread {
-                val name = runCatching { Places.nearName(context, s.lat, s.lon) }.getOrNull() ?: return@Thread
-                title.post { if (isAdded) title.text = name }
-            }.start()
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(chip(R.string.clear) {
+            Places.dismiss(context, s)
+            if (_binding != null) render()
+        })
+        addView(chip(R.string.places_make) {
+            PlaceMapFragment.openNew(this@suggestionRow, s.lat, s.lon, Places.knownNearName(context, s.lat, s.lon).orEmpty(), s.nets)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = 6.dpToPx() })
+        setOnClickListener {
+            MapFragment.open(this@suggestionRow, title.text.toString(), MapShapes(pins = listOf(MapShapes.Pin(s.lat, s.lon, stat.color, title.text.toString()))))
         }
     }
+    if (Places.knownNearName(context, s.lat, s.lon) == null) Thread {
+        val name = runCatching { Places.nearName(context, s.lat, s.lon) }.getOrNull() ?: return@Thread
+        title.post { if (isAdded) title.text = name }
+    }.start()
+    return row
+}
+
+/** "Suggested places" is part of the Places card now: takes it out of the saved card order and hidden cards */
+private fun StatPageFragment.forgetOldSuggestedCard() {
+    val name = arrangeName ?: return
+    val prefs = requireContext().getSharedPreferences(Arrangement.PREFS, android.content.Context.MODE_PRIVATE)
+    val order = prefs.getString("$name.order", null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+    val hidden = Arrangement.hidden(requireContext(), name)
+    if (PlaceList.OLD_SUGGESTED !in order && PlaceList.OLD_SUGGESTED !in hidden) return
+    val (newOrder, newHidden) = PlaceList.withoutOldSuggested(order, hidden)
+    Arrangement.save(requireContext(), name, newOrder, newHidden)
 }
 
 /** Says the suggestions kept as [keys] aren't places: they're not suggested again */
@@ -501,7 +520,7 @@ internal fun StatPageFragment.socialTodayCard(days: Map<LocalDate, Social.Day>) 
     draw()
 }
 
-/** [SOCIAL_DAYS] days as a line each through the day: out, or at each place, or not known; ‹ › steps [SOCIAL_DAYS] days. */
+/** [SOCIAL_DAYS] days as a line each from 7am to midnight: out, or at each place, or not known; ‹ › steps [SOCIAL_DAYS] days. */
 internal fun StatPageFragment.socialTimelineCard(days: Map<LocalDate, Social.Day>) {
     if (days.isEmpty()) return
     val card = Card(getString(R.string.social_when_out))
@@ -522,11 +541,17 @@ internal fun StatPageFragment.socialTimelineCard(days: Map<LocalDate, Social.Day
             val row = s.dp(26f)
             val bar = s.dp(12f)
             var top = s.dp(16f)
-            fun x(date: LocalDate, ms: Long) = left + (ms - date.atStartOfDay(zone).toInstant().toEpochMilli()) / 86_400_000f * (s.width - left)
-            listOf(0, 6, 12, 18, 24).forEach { h ->
-                val hx = left + h / 24f * (s.width - left)
-                s.text(if (h == 24) "" else offsetClock(h * 60).replace(":00", ""), hx, s.sp(11f), faint(130), s.sp(11f),
-                    if (h == 0) Paint.Align.LEFT else Paint.Align.CENTER)
+            // 7am to midnight
+            fun from(date: LocalDate) = date.atTime(PlaceList.DAY_FROM_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+            fun to(date: LocalDate) = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            PlaceList.HOUR_LABELS.forEach { h ->
+                val hx = left + PlaceList.hourAt(h) * (s.width - left)
+                s.text(app.olauncher.helper.Formats.hour(requireContext(), h).replace(" ", ""), hx, s.sp(11f), faint(130), s.sp(11f),
+                    when (h) {
+                        PlaceList.HOUR_LABELS.first() -> Paint.Align.LEFT
+                        PlaceList.HOUR_LABELS.last() -> Paint.Align.RIGHT
+                        else -> Paint.Align.CENTER
+                    })
             }
             dates.reversed().forEach { date ->
                 val mid = top + row / 2
@@ -539,7 +564,9 @@ internal fun StatPageFragment.socialTimelineCard(days: Map<LocalDate, Social.Day
                         Social.OUT -> stat.color
                         else -> places[stretch.place]?.let { if (it.isHome) ColorUtils.setAlphaComponent(it.color, 120) else it.color } ?: stat.color
                     } ?: return@forEach
-                    s.rect(x(date, stretch.start), mid - bar / 2, maxOf(x(date, stretch.end), x(date, stretch.start) + s.dp(2f)), mid + bar / 2, color, s.dp(3f))
+                    val (a, b) = PlaceList.span(stretch.start, stretch.end, from(date), to(date)) ?: return@forEach
+                    val x0 = left + a * (s.width - left)
+                    s.rect(x0, mid - bar / 2, maxOf(left + b * (s.width - left), x0 + s.dp(2f)), mid + bar / 2, color, s.dp(3f))
                 }
                 s.target(date, RectF(0f, top, s.width, top + row))
                 top += row
@@ -589,13 +616,14 @@ internal fun StatPageFragment.socialStayInCard(days: Map<LocalDate, Social.Day>)
                 val day = days[date]
                 val known = day != null && date < today
                 val house = android.graphics.Path().apply {
-                    moveTo(x + cell * 0.5f, y + cell * 0.12f)
-                    lineTo(x + cell * 0.86f, y + cell * 0.44f)
-                    lineTo(x + cell * 0.78f, y + cell * 0.44f)
-                    lineTo(x + cell * 0.78f, y + cell * 0.86f)
-                    lineTo(x + cell * 0.22f, y + cell * 0.86f)
-                    lineTo(x + cell * 0.22f, y + cell * 0.44f)
-                    lineTo(x + cell * 0.14f, y + cell * 0.44f)
+                    // As wide as it's tall: a low roof over a square-ish front
+                    moveTo(x + cell * 0.5f, y + cell * 0.2f)
+                    lineTo(x + cell * 0.82f, y + cell * 0.46f)
+                    lineTo(x + cell * 0.74f, y + cell * 0.46f)
+                    lineTo(x + cell * 0.74f, y + cell * 0.84f)
+                    lineTo(x + cell * 0.26f, y + cell * 0.84f)
+                    lineTo(x + cell * 0.26f, y + cell * 0.46f)
+                    lineTo(x + cell * 0.18f, y + cell * 0.46f)
                     close()
                 }
                 val numberY = y + cell * 0.74f
