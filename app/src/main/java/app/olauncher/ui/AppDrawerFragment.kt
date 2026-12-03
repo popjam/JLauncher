@@ -286,10 +286,9 @@ class AppDrawerFragment : Fragment() {
         adapter.filter.filter(binding.search.query)
     }
 
-    /** Websites can be added when opening apps or picking one for a home slot, unless lockdown stops app changes */
+    /** Websites can be added when opening apps or picking one for a home slot, lockdown or not (the browser still blocks sites) */
     private fun canAddWebsite() =
-        (flag == Constants.FLAG_LAUNCH_APP || flag in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_HOME_APP_8) &&
-            adapter.longPressEnabled
+        flag == Constants.FLAG_LAUNCH_APP || flag in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_HOME_APP_8
 
     private fun initClickListeners() {
         binding.addWebsite.setOnClickListener {

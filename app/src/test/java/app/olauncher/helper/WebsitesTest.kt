@@ -11,6 +11,7 @@ class WebsitesTest {
         assertEquals("https://bbc.co.uk", Websites.addressFrom("bbc.co.uk"))
         assertEquals("https://bbc.co.uk/news?x=1", Websites.addressFrom("  bbc.co.uk/news?x=1 "))
         assertEquals("http://example.com", Websites.addressFrom("http://example.com"))
+        assertEquals("https://www.goosepipe.com", Websites.addressFrom("www.goosepipe.com"))
         assertEquals("HTTPS://x.com", Websites.addressFrom("HTTPS://x.com"))
         assertEquals("https://localhost.dev:8080/a", Websites.addressFrom("localhost.dev:8080/a"))
     }
