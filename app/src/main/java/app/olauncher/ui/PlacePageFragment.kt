@@ -39,6 +39,10 @@ class PlacePageFragment : DetailPageFragment() {
     companion object {
         const val ID = "id"
         fun args(id: Int) = bundleOf(ID to id)
+
+        /** The periods the Visits and Money spent here cards step through */
+        private val PERIODS = listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL)
+        private const val RECENT_PURCHASES = 3
     }
 
     private val placeId get() = requireArguments().getInt(ID)
@@ -133,35 +137,71 @@ class PlacePageFragment : DetailPageFragment() {
         draw()
     }
 
-    /** How many visits, the usual days, arrival and length, then each one newest first */
+    /**
+     * Visits in the period chosen: usual arrival and leaving times, average stay and how many, then the
+     * latest one, with Show more for the rest (newest first)
+     */
     private fun visitsCard(stays: List<Pair<Long, Long>>) {
         val visits = stays.filter { it.second - it.first >= PlaceMath.MIN_VISIT_MS }
         if (visits.isEmpty()) return
-        val card = Card(getString(R.string.places_visits_title))
-        card.subtitle(resources.getQuantityString(R.plurals.places_visits, visits.size, visits.size))
-        val starts = visits.map { Instant.ofEpochMilli(it.first).atZone(zone) }
-        val usualDays = PlaceMath.usualDays(visits, zone).joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
-        val arrive = LocalTime.ofSecondOfDay(PlaceMath.averageClock(starts.map { it.toLocalTime().toSecondOfDay() }).toLong())
-        tiles(card, null, listOf(
-            usualDays.ifEmpty { "–" } to getString(R.string.places_usual_days),
-            clock(arrive) to getString(R.string.places_arrive),
-            duration(visits.sumOf { it.second - it.first } / visits.size) to getString(R.string.places_average_stay),
-        ))
         val list = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
             updatePadding(top = 10.dpToPx())
         }
-        card.root.addView(list, card.root.indexOfChild(card.scene) + 1)
-        val newest = visits.reversed()
-        card.topList(newest.size) { n ->
-            list.removeAllViews()
-            newest.take(n).forEach { (start, end) ->
-                val from = Instant.ofEpochMilli(start).atZone(zone)
-                val to = Instant.ofEpochMilli(end).atZone(zone)
-                list.addView(row(dateText(from.toLocalDate()),
-                    "${clock(from.toLocalTime())} – ${clock(to.toLocalTime())}" + (if (to.toLocalDate() != from.toLocalDate()) " (${dateText(to.toLocalDate())})" else ""),
-                    duration(end - start)))
+        periodCard(getString(R.string.places_visits_title), PERIODS, PlaceMath.dayOf(visits.first().first, zone), PeriodMode.MONTH) { card, shown ->
+            if (list.parent == null) card.root.addView(list, card.root.indexOfChild(card.scene) + 1)
+            val inPeriod = visits.filter { it.first in shown }
+            val summary = PlaceMath.summary(inPeriod, zone)
+            fun time(seconds: Int?) = seconds?.let { clock(LocalTime.ofSecondOfDay(it.toLong())) } ?: "–"
+            tileGrid(card, listOf(
+                time(summary.arrive) to getString(R.string.places_arrive),
+                time(summary.leave) to getString(R.string.places_leave),
+                (summary.averageMs?.let { duration(it) } ?: "–") to getString(R.string.places_average_stay),
+                summary.count.toString() to getString(R.string.places_tile_visits),
+            ))
+            val newest = inPeriod.reversed()
+            latestThenMore(card, newest.size) { n ->
+                list.removeAllViews()
+                newest.take(n).forEach { (start, end) ->
+                    val from = Instant.ofEpochMilli(start).atZone(zone)
+                    val to = Instant.ofEpochMilli(end).atZone(zone)
+                    list.addView(row(dateText(from.toLocalDate()),
+                        "${clock(from.toLocalTime())} – ${clock(to.toLocalTime())}" + (if (to.toLocalDate() != from.toLocalDate()) " (${dateText(to.toLocalDate())})" else ""),
+                        duration(end - start)))
+                }
             }
+        }
+    }
+
+    /** [count] rows drawn by [draw] with how many to show: the first alone, then Show more adds [TOP_SHOWN] at a time (kept across redraws) */
+    private fun latestThenMore(card: Card, count: Int, draw: (Int) -> Unit) {
+        var shown = card.topShown ?: 1
+        fun show() {
+            draw(minOf(shown, count))
+            card.showMore(count > shown) {
+                shown += TOP_SHOWN
+                card.topShown = shown
+                show()
+            }
+        }
+        show()
+    }
+
+    /** Figures in tiles two to a row, a value over its label in each */
+    private fun tileGrid(card: Card, tiles: List<Pair<String, String>>) {
+        card.draw { s ->
+            val gap = s.dp(8f)
+            val tile = s.dp(64f)
+            val width = (s.width - gap) / 2
+            tiles.forEachIndexed { i, (value, label) ->
+                val x = (i % 2) * (width + gap)
+                val top = (i / 2) * (tile + gap)
+                s.rect(x, top, x + width, top + tile, faint(18), s.dp(14f))
+                s.text(value, x + width / 2, top + s.dp(30f), ink, s.sp(17f), bold = true)
+                s.text(label, x + width / 2, top + s.dp(50f), faint(150), s.sp(12f))
+            }
+            val rows = (tiles.size + 1) / 2
+            s.height = rows * tile + (rows - 1) * gap
         }
     }
 
@@ -210,20 +250,46 @@ class PlacePageFragment : DetailPageFragment() {
         ))
     }
 
-    /** Purchases made while you were there: the total, and each newest first */
+    /**
+     * Purchases made while you were there, in the period chosen: the total, its average a day over the
+     * days you were there, and the 3 newest, each opening its shop's page
+     */
     private fun moneyCard(stays: List<Pair<Long, Long>>) {
         if (stays.isEmpty()) return
         val purchases = runCatching { Spending.purchases(requireContext()) }.getOrDefault(emptyList())
             .filter { p -> stays.any { p.time in it.first until it.second } }.sortedByDescending { it.time }
         if (purchases.isEmpty()) return
-        val card = Card(getString(R.string.places_money_nearby))
-        card.headline(money(purchases.sumOf { it.cents }), resources.getQuantityString(R.plurals.restored_purchases, purchases.size, purchases.size))
-        card.scene.visibility = View.GONE
-        val list = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
-        card.root.addView(list, card.root.indexOfChild(card.scene) + 1)
-        card.topList(purchases.size) { n ->
+        val daysThere = PlaceMath.daysThere(stays, zone)
+        val context = requireContext()
+        val headline = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        periodCard(getString(R.string.places_money_here), PERIODS, PlaceMath.dayOf(stays.first().first, zone), PeriodMode.ALL) { card, shown ->
+            if (headline.parent == null) {
+                card.scene.visibility = View.GONE
+                card.root.addView(headline, card.root.indexOfChild(card.scene))
+                card.root.addView(list, card.root.indexOfChild(card.scene) + 1)
+            }
+            val inPeriod = purchases.filter { it.time in shown }
+            val total = inPeriod.sumOf { it.cents }
+            headline.removeAllViews()
+            headline.addView(TextView(context, null, 0, R.style.TextLarge).apply {
+                text = money(total)
+                textSize = Style.TEXT_FIGURE
+                setTextColor(ink)
+                gravity = Gravity.CENTER_HORIZONTAL
+                includeFontPadding = false
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            headline.addView(card.textView(Style.TEXT_SMALL, 150).apply {
+                text = if (inPeriod.isEmpty()) getString(R.string.places_no_purchases)
+                else getString(R.string.places_avg_a_day, money(PlaceMath.perDay(total, daysThere.count { it in shown })))
+                gravity = Gravity.CENTER_HORIZONTAL
+                updatePadding(top = 4.dpToPx(), bottom = 8.dpToPx())
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             list.removeAllViews()
-            purchases.take(n).forEach { p -> list.addView(row(p.merchant, dateText(p.date) + " · " + clock(Instant.ofEpochMilli(p.time).atZone(zone).toLocalTime()), money(p.cents))) }
+            inPeriod.take(RECENT_PURCHASES).forEach { p ->
+                val open: (() -> Unit)? = if (p.manual) null else ({ openPage(R.id.shopPageFragment, ShopPageFragment.args(p.brand)) })
+                list.addView(row(p.merchant, dateText(p.date) + " · " + clock(Instant.ofEpochMilli(p.time).atZone(zone).toLocalTime()), money(p.cents), open))
+            }
         }
     }
 
