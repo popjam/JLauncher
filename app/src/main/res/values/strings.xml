@@ -34,6 +34,7 @@
     <string name="home_layout_alignment">Alignment</string>
     <string name="okay">OK</string>
     <string name="auto_show_keyboard">Auto show keyboard</string>
+    <string name="open_single_match">Open single match</string>
     <string name="hide">Hide</string>
     <string name="rename">Rename</string>
     <string name="remove">Remove</string>
@@ -848,6 +849,7 @@
     <string name="info_double_tap">Double tap an empty part of home to lock the phone.</string>
     <string name="info_home_recents">Pressing home while already on home shows recent apps.</string>
     <string name="info_hidden_apps">Apps hidden from the app list. Tap one to open or unhide it.</string>
+    <string name="info_open_single_match">Opens an app as soon as it\'s the only one matching what you type. When off, tap it or press Enter.</string>
     <string name="info_keyboard">Opens the keyboard as soon as the app list opens, so you can type to find an app.</string>
     <string name="info_pause_length">How long the wait is before a paused app opens.</string>
     <string name="info_check_in">Asks how your day was, once a day, when you’re on home.</string>

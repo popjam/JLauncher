@@ -67,6 +67,8 @@ class AppDrawerAdapter(
     private val myUserHandle = android.os.Process.myUserHandle()
 
     var longPressEnabled: Boolean = true
+    /** Off: a single match waits for a tap or Enter */
+    var openSingleMatch: Boolean = true
     var appsList: MutableList<AppModel> = mutableListOf()
     var appFilteredList: MutableList<AppModel> = mutableListOf()
 
@@ -165,6 +167,7 @@ class AppDrawerAdapter(
         try {
             if (itemCount == 1
                 && autoLaunch
+                && openSingleMatch
                 && isBangSearch.not()
                 && flag == Constants.FLAG_LAUNCH_APP
                 && appFilteredList.isNotEmpty()

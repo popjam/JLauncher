@@ -34,6 +34,7 @@ class Prefs(context: Context) {
     private val PAUSE_SECONDS = "PAUSE_SECONDS"
     private val USE_FOR_ON = "USE_FOR_ON"
     private val AUTO_SHOW_KEYBOARD = "AUTO_SHOW_KEYBOARD"
+    private val OPEN_SINGLE_MATCH = "OPEN_SINGLE_MATCH"
     private val KEYBOARD_MESSAGE = "KEYBOARD_MESSAGE"
     private val DAILY_WALLPAPER = "DAILY_WALLPAPER"
     private val DAILY_WALLPAPER_URL = "DAILY_WALLPAPER_URL"
@@ -226,6 +227,11 @@ class Prefs(context: Context) {
     var autoShowKeyboard: Boolean
         get() = prefs.getBoolean(AUTO_SHOW_KEYBOARD, true)
         set(value) = prefs.edit { putBoolean(AUTO_SHOW_KEYBOARD, value).apply() }
+
+    /** The app list's search opens an app once it's the only match */
+    var openSingleMatch: Boolean
+        get() = prefs.getBoolean(OPEN_SINGLE_MATCH, true)
+        set(value) = prefs.edit { putBoolean(OPEN_SINGLE_MATCH, value).apply() }
 
     var keyboardMessageShown: Boolean
         get() = prefs.getBoolean(KEYBOARD_MESSAGE, false)

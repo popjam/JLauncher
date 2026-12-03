@@ -644,6 +644,10 @@ class SettingsFragment : LockdownBaseFragment() {
                 prefs.autoShowKeyboard = it
                 render()
             },
+            switch("singleMatch", getString(R.string.open_single_match), R.string.info_open_single_match, prefs.openSingleMatch) {
+                prefs.openSingleMatch = it
+                render()
+            },
         )
     }
 
