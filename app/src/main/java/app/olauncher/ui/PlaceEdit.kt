@@ -1,17 +1,13 @@
 package app.olauncher.ui
 
-import android.view.Gravity
-import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.GridLayout
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.data.Prefs
 import app.olauncher.helper.PlaceMath
 import app.olauncher.helper.Places
 import app.olauncher.helper.dpToPx
-import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
 
 // Making and changing places, from the Social page and a place's own page
@@ -78,42 +74,8 @@ internal fun Fragment.pickNetwork(except: Set<String>, onPick: (String) -> Unit)
 }
 
 /** A grid of every place icon in [place]'s colour; [onPick] gets the one tapped */
-internal fun Fragment.pickPlaceIcon(place: PlaceMath.Place, onPick: (String) -> Unit) {
-    val context = requireContext()
-    val ink = context.getColorFromAttr(R.attr.primaryColor)
-    val columns = 6
-    val cell = 48.dpToPx()
-    var dialog: androidx.appcompat.app.AlertDialog? = null
-    val grid = GridLayout(context).apply {
-        columnCount = columns
-        PlaceIcons.KEYS.forEach { key ->
-            addView(FrameLayout(context).apply {
-                contentDescription = key
-                if (key == place.icon) background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = Style.radiusSmall
-                    setStroke(1.dpToPx(), androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 120))
-                }
-                addView(View(context).apply { background = PlaceIcons.drawable(key, place.color, 26.dpToPx()) },
-                    FrameLayout.LayoutParams(26.dpToPx(), 26.dpToPx(), Gravity.CENTER))
-                setOnClickListener {
-                    onPick(key)
-                    dialog?.dismiss()
-                }
-            }, GridLayout.LayoutParams().apply {
-                width = cell
-                height = cell
-            })
-        }
-    }
-    dialog = AppDialog(context)
-        .setTitle(R.string.places_icon)
-        .setView(FrameLayout(context).apply {
-            setPadding(16.dpToPx(), 8.dpToPx(), 16.dpToPx(), 0)
-            addView(grid, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
-        })
-        .setNegativeButton(R.string.cancel, null)
-        .show()
-}
+internal fun Fragment.pickPlaceIcon(place: PlaceMath.Place, onPick: (String) -> Unit) =
+    pickIcon(getString(R.string.places_icon), place.icon, place.color, onPick)
 
 /** Changing where a place lockdown turns on at (or removing it) loosens lockdown, so it needs the unlock while lockdown is on */
 internal fun Fragment.placeChange(id: Int, change: () -> Unit) {

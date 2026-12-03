@@ -49,6 +49,12 @@ class PlacePageFragment : DetailPageFragment() {
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
     override val title: String get() = Places.place(requireContext(), placeId)?.name.orEmpty()
+    override val arrangeName get() = "page.place"
+    override val headerColor: Int? get() = Places.place(requireContext(), placeId)?.color ?: faint(60)
+    override val itemIcon: String? get() = Places.place(requireContext(), placeId)?.icon
+    override val onIconTap: (() -> Unit) get() = {
+        Places.place(requireContext(), placeId)?.let { place -> pickPlaceIcon(place) { Places.update(requireContext(), place.copy(icon = it)); rebuild() } }
+    }
 
     private var map: JMap? = null
 
@@ -58,14 +64,11 @@ class PlacePageFragment : DetailPageFragment() {
             findNavController().popBackStack()
             return
         }
-        // The header was made with the name it had when the page opened
-        ((cards.parent as? ViewGroup)?.getChildAt(0) as? ViewGroup)?.let { header ->
-            (header.getChildAt(header.childCount - 1) as? TextView)?.text = place.name
-        }
         val days = Social.days(context)
         val stays = PlaceMath.joinStays(days.values.flatMap { d -> d.stretches.filter { it.place == placeId }.map { it.start to it.end } })
         timeCard(place, days)
         visitsCard(stays)
+        hoursCards(place, days, stays)
         moodCard(days)
         moneyCard(stays)
         mapCard(place)
@@ -135,6 +138,15 @@ class PlacePageFragment : DetailPageFragment() {
             }
         }
         draw()
+    }
+
+    /** Trends, All time, How often and By weekday of the hours there each day, with the usual days */
+    private fun hoursCards(place: PlaceMath.Place, days: Map<LocalDate, Social.Day>, stays: List<Pair<Long, Long>>) {
+        val first = days.keys.minOrNull() ?: return
+        val hours = PlaceMath.dailyHours(stays, zone, first, LocalDate.now(zone)).mapValues { it.value.toFloat() }
+        val visits = stays.filter { it.second - it.first >= PlaceMath.MIN_VISIT_MS }
+        val usual = PlaceMath.usualDays(visits, zone).joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
+        dailyCards(DailySeries(hours, first, DailyUnit.HOURS, place.color), usual)
     }
 
     /**

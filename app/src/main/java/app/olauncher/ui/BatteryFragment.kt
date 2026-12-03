@@ -32,6 +32,9 @@ class BatteryFragment : CardPageFragment() {
     private lateinit var cardList: LinearLayout
     override val cards: LinearLayout get() = cardList
 
+    /** Its cards can be moved and hidden */
+    override val arrangeName = "page.battery"
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
         cardList = LinearLayout(context).apply {
@@ -76,6 +79,7 @@ class BatteryFragment : CardPageFragment() {
         chargingCard(samples)
         usesCard()
         ownCard(samples)
+        arrangeCards()
     }
 
     /** Whether JLauncher's own use shows for screen-off time only */
