@@ -438,6 +438,33 @@ eq(Heartbeat.add(beats, at: beat0 - 60_000), [[beat0 - 60_000, beat0 - 60_000]])
 eq(Heartbeat.decode([[NSNumber(value: 1), NSNumber(value: 2)], [NSNumber(value: 5)], "x", [NSNumber(value: 9), NSNumber(value: 4)]] as [Any]), [[1, 2]])
 eq(Heartbeat.decode(nil), [])
 
+// --- Pairing link (phone: PairingLinkTest) ---
+let sampleKey = "abcdefghijkmnpqrstuvwxyz23456789abcdefgh"
+let sampleURL = "https://example-default-rtdb.europe-west1.firebasedatabase.app"
+let sampleLink = PairingLink.make(url: sampleURL, key: sampleKey)
+eq(sampleLink, "jlauncher://pair?url=https%3A%2F%2Fexample-default-rtdb.europe-west1.firebasedatabase.app&key=" + sampleKey)
+eq(PairingLink.read(sampleLink)?.url, sampleURL)
+eq(PairingLink.read(sampleLink)?.key, sampleKey)
+let oddURL = "https://x.firebaseio.com/a b?c=1&d=2"
+eq(PairingLink.make(url: oddURL, key: "k"), "jlauncher://pair?url=https%3A%2F%2Fx.firebaseio.com%2Fa+b%3Fc%3D1%26d%3D2&key=k")
+eq(PairingLink.read(PairingLink.make(url: oddURL, key: "k"))?.url, oddURL)
+eq(PairingLink.read("  \n" + sampleLink + " \n")?.key, sampleKey)
+eq(PairingLink.read("jlauncher://pair?key=" + sampleKey + "&url=https%3A%2F%2Fa.firebaseio.com")?.url, "https://a.firebaseio.com")
+check(PairingLink.read(sampleURL) == nil, "a plain server isn't a link")
+check(PairingLink.read(sampleKey) == nil, "a plain key isn't a link")
+check(PairingLink.read("jlauncher://pair?url=https%3A%2F%2Fa.firebaseio.com") == nil, "no key")
+check(PairingLink.read("jlauncher://pair?key=abc") == nil, "no server")
+check(PairingLink.read("jlauncher://pair?url=&key=abc") == nil, "empty server")
+check(PairingLink.read("jlauncher://other?url=a&key=b") == nil, "other link")
+check(PairingLink.read("") == nil, "empty")
+
+// The scanner's decoding, on a generated QR code of a link
+if let image = QRCodes.make(sampleLink) {
+    let read = QRCodes.read(image)
+    eq(read, [sampleLink])
+    eq(read.first.flatMap(PairingLink.read)?.key, sampleKey)
+} else { check(false, "QR code made") }
+
 // `LockdownChecks live <dbUrl> <key>`: reads the phone's state and streams it briefly. Writes nothing.
 let args = CommandLine.arguments
 if args.count == 4, args[1] == "live" {

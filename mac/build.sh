@@ -29,6 +29,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSCameraUsageDescription</key><string>Scans the pairing QR code from the phone</string>
   <key>JLauncherRepo</key><string>$REPO</string>
   <key>JLauncherCommit</key><string>$COMMIT</string>
 </dict></plist>

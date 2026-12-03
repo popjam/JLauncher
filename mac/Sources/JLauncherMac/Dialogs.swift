@@ -59,29 +59,83 @@ struct PairView: View {
     @State private var key = ""
     @State private var error: String?
     @State private var busy = false
+    @State private var scanning = false
+    @StateObject private var scanner = Scanner()
 
     var body: some View {
         Card {
             Title(text: "Pair with phone")
             Line(text: "On the phone: Lockdown › Devices › Mac").padding(.bottom, 12)
-            BoxField(placeholder: "Server", text: $url).padding(.bottom, 8)
-            BoxField(placeholder: "Pairing code", text: $key, onSubmit: pair)
-            if let error { Line(text: error, color: Style.red).padding(.top, 10) }
-            BoxButton(title: busy ? "Checking…" : "Pair", enabled: !busy, action: pair).padding(.top, 18)
-            TextButton(title: "Cancel") { Dialog.close() }
+            if scanning {
+                CameraPreview(session: scanner.session)
+                    .frame(height: 250)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Style.edge, lineWidth: 1))
+                TextButton(title: "Cancel") { stopScanning() }
+            } else {
+                BoxButton(title: "Scan QR code", enabled: !busy, action: scan).padding(.bottom, 12)
+                BoxField(placeholder: "Server", text: $url).padding(.bottom, 8)
+                BoxField(placeholder: "Pairing code", text: $key, onSubmit: pair)
+                if let error { Line(text: error, color: Style.red).padding(.top, 10) }
+                BoxButton(title: busy ? "Checking…" : "Pair", enabled: !busy, action: pair).padding(.top, 18)
+                TextButton(title: "Cancel") { Dialog.close() }
+            }
         }
+        // The phone's Copy gives the whole link: pasted into either field, it fills both
+        .onChange(of: url) { _, new in takeLink(new) }
+        .onChange(of: key) { _, new in takeLink(new) }
+        .onDisappear { scanner.stop() }
+    }
+
+    private func takeLink(_ text: String) {
+        guard let link = PairingLink.read(text) else { return }
+        fill(link.url, link.key)
+    }
+
+    private func fill(_ newURL: String, _ newKey: String) {
+        url = newURL
+        key = newKey
+        if Firebase.validURL(newURL) && Firebase.validKey(newKey) { pair() } else if error != nil { error = nil; refit() }
+    }
+
+    /// After SwiftUI has laid out the change
+    private func refit() { DispatchQueue.main.async { Dialog.refit() } }
+
+    private func scan() {
+        error = nil
+        scanning = true
+        refit()
+        scanner.start(onLink: { u, k in
+            scanning = false
+            refit()
+            fill(u, k)
+        }, done: { problem in
+            guard let problem else { return }
+            scanning = false
+            error = problem == .denied ? "Camera access is off in System Settings › Privacy" : "No camera found"
+            refit()
+        })
+    }
+
+    private func stopScanning() {
+        scanner.stop()
+        scanning = false
+        refit()
     }
 
     private func pair() {
+        guard !busy else { return }
         let url = url.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Firebase.validURL(url) else { error = "Not a server address"; Dialog.refit(); return }
-        guard Firebase.validKey(key) else { error = "The pairing code is 40 letters and numbers"; Dialog.refit(); return }
+        guard Firebase.validURL(url) else { error = "Not a server address"; refit(); return }
+        guard Firebase.validKey(key) else { error = "The pairing code is 40 letters and numbers"; refit(); return }
+        error = nil
         busy = true
+        refit()
         Task {
             let problem = await Model.shared.pair(url: url, key: key)
             busy = false
-            if let problem { error = problem; Dialog.refit() } else { Dialog.close() }
+            if let problem { error = problem; refit() } else { Dialog.close() }
         }
     }
 }
