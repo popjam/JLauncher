@@ -41,6 +41,13 @@ class IssueCoverView(context: Context) : View(context) {
             if (value != null && value < 0f) startSweep() else stopSweep()
             invalidate()
         }
+    /** Picking issues: whether this one is picked (a filled tick) or not (an empty ring); null when not picking */
+    var ticked: Boolean? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     /** Always light: the cover is black whatever the page is */
     var ink = Style.PAPER_INK_DARK
     var accent = Style.accent(true)
@@ -200,6 +207,32 @@ class IssueCoverView(context: Context) : View(context) {
                 val y = (barY - size + barH).toInt()
                 icon.setBounds(x, y, x + size, y + size)
                 icon.draw(canvas)
+            }
+        }
+
+        // Picking: a ring in the top corner, filled with a tick when picked
+        ticked?.let { on ->
+            val r = 9.dpToPx().toFloat()
+            val cx = w - r - 5.dpToPx()
+            val cy = r + 5.dpToPx()
+            paint.textAlign = Paint.Align.CENTER
+            if (on) {
+                paint.style = Paint.Style.FILL
+                paint.color = accent
+                canvas.drawCircle(cx, cy, r, paint)
+                paint.color = 0xFF0B0B0B.toInt()
+                paint.typeface = Typeface.DEFAULT_BOLD
+                paint.textSize = r * 1.3f
+                canvas.drawText("✓", cx, cy + paint.textSize * 0.36f, paint)
+            } else {
+                paint.style = Paint.Style.FILL
+                paint.color = 0xAA0B0B0B.toInt()
+                canvas.drawCircle(cx, cy, r, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.5f * resources.displayMetrics.density
+                paint.color = ColorUtils.setAlphaComponent(ink, 200)
+                canvas.drawCircle(cx, cy, r - paint.strokeWidth / 2, paint)
+                paint.style = Paint.Style.FILL
             }
         }
     }

@@ -36,10 +36,6 @@ class NewsletterSettingsFragment : CardPageFragment() {
     companion object {
         const val PROFILE = "profile"
         const val SUBREDDIT = "subreddit"
-
-        /** Each profile's settings as last changed here, and when: shown over the PC's until it has caught up */
-        private val recent = mutableMapOf<String, Pair<Long, JSONObject>>()
-        private const val RECENT_MS = 60_000L
     }
 
     private lateinit var cardList: LinearLayout
@@ -87,33 +83,18 @@ class NewsletterSettingsFragment : CardPageFragment() {
     private var headerHolder: LinearLayout? = null
     private var scroll: ScrollView? = null
 
-    /** The subreddits: held to move, rename or remove them, or to pick several to remove */
-    private val subList = HoldList<String>(
-        onReorder = { order ->
-            settings?.let { s ->
-                val subs = NewsletterSync.subreddits(s)
-                val moved = order.mapNotNull { name -> subs.firstOrNull { it.name == name } }
-                // Only when the rows still match the subreddits, so nothing is lost or doubled
-                if (moved.size == subs.size && moved.toSet() == subs.toSet()) changed(NewsletterSync.withSubreddits(s, moved))
-            }
-        },
-        onRemove = { picked -> settings?.let { s -> removeSubreddits(s, NewsletterSync.subreddits(s), picked) } },
-    )
-
     override fun onResume() {
         super.onResume()
         load()
     }
 
     override fun onPause() {
-        subList.end()
         // Anything waiting goes now
         if (savePending) saveNow()
         super.onPause()
     }
 
-    private fun recentSettings(): JSONObject? =
-        recent[profile]?.takeIf { System.currentTimeMillis() - it.first < RECENT_MS }?.second
+    private fun recentSettings(): JSONObject? = NewsletterSync.recentSettings(profile)
 
     private fun load() {
         val context = requireContext().applicationContext
@@ -127,8 +108,6 @@ class NewsletterSettingsFragment : CardPageFragment() {
                 // A change made here lately wins over what the PC has, until it's caught up
                 if (fetched != null && !savePending) {
                     val next = recentSettings() ?: fetched
-                    // Picking or moving rows of what's been replaced would act on the wrong ones
-                    if (next.toString() != settings?.toString()) subList.end()
                     settings = next
                 }
                 render()
@@ -138,7 +117,7 @@ class NewsletterSettingsFragment : CardPageFragment() {
 
     private fun changed(next: JSONObject) {
         settings = next
-        recent[profile] = System.currentTimeMillis() to next
+        NewsletterSync.remember(profile, next)
         savePending = true
         handler.removeCallbacks(save)
         handler.postDelayed(save, 1_200L)
@@ -203,20 +182,7 @@ class NewsletterSettingsFragment : CardPageFragment() {
         items += section(R.string.newsletter_book, s, listOf(
             "epub" to Setting("title", Kind.TEXT),
         ))
-        val list = settingsList(items)
-        cardList.addView(list.view)
-        // The subreddits, each opening its own settings, held to move, rename or remove
-        val rows = subs.orEmpty().indices.mapNotNull { i -> list.rows["sub.$i"] }
-        (rows.firstOrNull()?.parent as? LinearLayout)?.let { subList.attach(it, scroll) }
-        subs.orEmpty().forEachIndexed { i, sub ->
-            val view = list.rows["sub.$i"] ?: return@forEachIndexed
-            subList.item(view, sub.name, label = sub.name, about = getString(R.string.info_newsletter_subreddit_item), onTap = {
-                findNavController().navigate(R.id.newsletterSettingsFragment, bundleOf(PROFILE to profile, SUBREDDIT to i))
-            }, actions = listOf(
-                HoldList.Action(getString(R.string.rename)) { askRename(s, subs.orEmpty(), i) },
-                HoldList.Action(getString(R.string.remove)) { removeSubreddits(s, subs.orEmpty(), setOf(sub.name)) },
-            ))
-        }
+        cardList.addView(settingsList(items).view)
     }
 
     // --- What both share ---
@@ -237,56 +203,13 @@ class NewsletterSettingsFragment : CardPageFragment() {
 
     // --- The profile ---
 
+    /** The subreddits are on their own list page (moved, set and removed there) */
     private fun subredditsSection(s: JSONObject, subs: List<NewsletterSync.Subreddit>): List<SettingItem> =
-        listOf(SettingLabel(getString(R.string.newsletter_subreddits_count, subs.size))) +
-            subs.mapIndexed { i, sub -> SettingRow("sub.$i", sub.name, getString(R.string.info_newsletter_subreddit_item), value = ownSummary(sub.own)) } +
-            SettingRow("add", getString(R.string.newsletter_add_subreddit), getString(R.string.info_newsletter_add_subreddit), faded = true) { askAdd(s, subs) }
-
-    /** Takes the subreddits named in [picked] off, keeping at least one */
-    private fun removeSubreddits(s: JSONObject, subs: List<NewsletterSync.Subreddit>, picked: Set<String>) {
-        val left = subs.filter { it.name !in picked }
-        if (left.isEmpty()) return requireContext().showToast(R.string.newsletter_keep_one)
-        if (left.size != subs.size) changed(NewsletterSync.withSubreddits(s, left))
-    }
-
-    /** Another subreddit in the place of the one at [index], keeping its own settings */
-    private fun askRename(s: JSONObject, subs: List<NewsletterSync.Subreddit>, index: Int) {
-        val field = field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, subs[index].name)
-        AppDialog(requireContext())
-            .setTitle(R.string.rename)
-            .setView(padded(field))
-            .setPositiveButton(R.string.save) { _, _ ->
-                val name = NewsletterSync.cleanName(field.text.toString())
-                    ?: return@setPositiveButton requireContext().showToast(R.string.newsletter_bad_name)
-                changed(NewsletterSync.withSubreddits(s, subs.mapIndexed { i, x -> if (i == index) NewsletterSync.Subreddit(name, x.own) else x }))
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
-
-    /** What a subreddit sets its own way, shortly: "controversial · day · 10" */
-    private fun ownSummary(own: JSONObject): String? {
-        val parts = listOfNotNull(own.optString("sort").ifEmpty { null }, own.optString("timeframe").ifEmpty { null },
-            if (own.has("postsPerSubreddit")) own.optInt("postsPerSubreddit").toString() else null)
-        val others = own.length() - listOf("sort", "timeframe", "postsPerSubreddit").count { own.has(it) }
-        return (parts + if (others > 0) listOf("+$others") else emptyList()).joinToString(" · ").ifEmpty { null }
-    }
-
-    private fun askAdd(s: JSONObject, subs: List<NewsletterSync.Subreddit>) {
-        val field = field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, "")
-        AppDialog(requireContext())
-            .setTitle(R.string.newsletter_add_subreddit)
-            .setView(padded(field))
-            .setPositiveButton(R.string.save) { _, _ ->
-                val name = NewsletterSync.cleanName(field.text.toString())
-                when {
-                    name == null -> requireContext().showToast(R.string.newsletter_bad_name)
-                    else -> changed(NewsletterSync.withSubreddits(s, subs + NewsletterSync.Subreddit(name, JSONObject())))
-                }
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
+        listOf(SettingLabel(getString(R.string.newsletter_subreddits_count, subs.size)),
+            SettingRow("subs", getString(R.string.nl_subreddits), getString(R.string.info_newsletter_subreddit_item),
+                value = subs.size.toString(), control = Control.Opens) {
+                Nav.open(this, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(profile, null))
+            })
 
     /** A group of settings under [title], each read from and written to [place]: "reddit", "defaults" or "epub" */
     private fun section(title: Int, s: JSONObject, settings: List<Pair<String, Setting>>): List<SettingItem> =

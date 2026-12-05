@@ -44,7 +44,8 @@ object ProjectRegistry {
     /** The upgraded projects. Placeholders until their pages are built: the generic page, a plain band */
     val upgraded: List<Project> = listOf(
         Project(NEWSLETTER, "Newsletter", aliases = setOf("Reddit-Newsletter"), vibeNames = setOf("Reddit-Newsletter"),
-            icon = StatIcons.NEWSPAPER, color = Style.Palette.TEAL),
+            icon = NewsletterArt.ICON, color = NewsletterArt.COLOR, banner = NewsletterArt.banner(NewsletterArt.COLOR),
+            page = { from -> NavRoute(R.id.newsletterFragment, NewsletterProjectPageFragment.args(), from.getString(R.string.newsletter)) }),
         Project(GOOSEPIPE, "Goosepipe", vibeNames = setOf("goosepipe"), color = Style.Palette.ORANGE),
         Project(JLAUNCHER, "JLauncher", aliases = setOf("olauncher"), vibeNames = setOf("JLauncher"), icon = StatIcons.PHONE, color = Style.Palette.BLUE),
         Project(MEOWFIA, "Meowfia", aliases = setOf("Mafia"), vibeNames = setOf("Meowfia", "Mafia"), color = Style.Palette.PURPLE),

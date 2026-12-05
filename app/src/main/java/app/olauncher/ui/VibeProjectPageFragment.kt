@@ -18,30 +18,37 @@ import java.util.Locale
  * One vibecoding project, held on Vibecoding's Projects card: its time over time with prompts, spend
  * and tokens, the days worked on it and the streak, when in the day, and its commits.
  */
-class VibeProjectPageFragment : DetailPageFragment() {
+open class VibeProjectPageFragment : DetailPageFragment() {
 
     companion object {
         const val PROJECT = "project"
         fun args(project: String) = bundleOf(PROJECT to project)
     }
 
-    private val project get() = requireArguments().getString(PROJECT).orEmpty()
+    internal val project get() = requireArguments().getString(PROJECT).orEmpty()
     override val title get() = project
     override val icon get() = StatIcons.CODE
     override val arrangeName = "page.vibeProject"
     override val parentRoute get() = Routes.list(this, ListPages.PROJECTS)
     override val settingsRoute get() = Routes.settings(this, Routes.SETTINGS_PROJECTS)
     override val headerColor: Int get() = color
-    override val itemIcon: String get() = ItemIcons.icon(requireContext(), ItemIcons.Kind.PROJECT, project)
-    override val onIconTap: () -> Unit get() = { pickItemIcon(ItemIcons.Kind.PROJECT, project) { if (view != null) refreshHeader() } }
+    override val itemIcon: String? get() = ItemIcons.icon(requireContext(), ItemIcons.Kind.PROJECT, project)
+    override val onIconTap: (() -> Unit)? get() = { pickItemIcon(ItemIcons.Kind.PROJECT, project) { if (view != null) refreshHeader() } }
 
     /** Vibecoding's own colour */
     private val color by lazy { vibecodingColor(requireContext()) }
     private val integers get() = NumberFormat.getIntegerInstance(Locale.getDefault())
 
+    /** The cards of a project's own, above its vibecoding ones (an upgraded project's page adds them); none here */
+    internal open fun ownCards() {}
+
     override fun render() {
+        ownCards()
         val days = VibeProjects.days(Vibecoding.days(requireContext()), project)
-        if (days.isEmpty()) return Card(getString(R.string.vibe_project_time)).showNote(getString(R.string.no_data))
+        if (days.isEmpty()) {
+            if (cards.childCount == 0) Card(getString(R.string.vibe_project_time)).showNote(getString(R.string.no_data))
+            return
+        }
         timeCard(days)
         daysCard(days)
         dailyCards(DailySeries(days.mapValues { it.value.minutes / 60f }, days.keys.min(), DailyUnit.HOURS, color))

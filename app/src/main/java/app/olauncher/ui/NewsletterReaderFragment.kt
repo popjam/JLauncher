@@ -52,6 +52,8 @@ class NewsletterReaderFragment : CardPageFragment() {
     companion object {
         const val FILE = "file"
         const val TITLE = "title"
+        /** Optional: the story (its page's path in the book) to open at; leaving it then goes back rather than to the contents */
+        const val PAGE = "page"
 
         private const val PREFS = "newsletter_reader"
         private const val HOST = "book.local"
@@ -83,6 +85,12 @@ class NewsletterReaderFragment : CardPageFragment() {
             edit.apply()
         }
 
+        /** The pages of [file] read so far, by their place in the book */
+        fun readPages(context: Context, file: String): Set<Int> = readOf(prefs(context), file)
+
+        /** The page [file] was left at, or null */
+        fun lastPage(context: Context, file: String): Int? = prefs(context).getString("pos_$file", null)?.substringBefore(':')?.toIntOrNull()
+
         private fun readOf(prefs: android.content.SharedPreferences, file: String) =
             prefs.getString("read_$file", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet()
 
@@ -95,6 +103,9 @@ class NewsletterReaderFragment : CardPageFragment() {
 
     private val file by lazy { requireArguments().getString(FILE).orEmpty() }
     private val title by lazy { requireArguments().getString(TITLE).orEmpty() }
+    /** The story to open at, until it has been */
+    private var startPage: String? = null
+    private val fromStory by lazy { requireArguments().getString(PAGE) != null }
     private val handler = Handler(Looper.getMainLooper())
 
     private var opened: Epub.Opened? = null
@@ -175,6 +186,11 @@ class NewsletterReaderFragment : CardPageFragment() {
         }
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) startPage = arguments?.getString(PAGE)
+    }
+
     override fun onResume() {
         super.onResume()
         if (opened == null) load() else if (current < 0) renderContents()
@@ -233,6 +249,13 @@ class NewsletterReaderFragment : CardPageFragment() {
         }.onFailure {
             local.delete()
             status = getString(R.string.newsletter_cant_open)
+        }
+        val story = startPage?.let { path -> opened?.book?.indexOf(path)?.takeIf { it >= 0 } }
+        startPage = null
+        if (story != null) {
+            // Where it was left in this story, if it was
+            val at = savedPosition()?.takeIf { it.first == story }?.second ?: 0f
+            return openPage(story, at)
         }
         renderContents()
     }
@@ -315,6 +338,8 @@ class NewsletterReaderFragment : CardPageFragment() {
     }
 
     private fun showContents() {
+        // Opened at a story from its list: leaving it goes back to the list
+        if (fromStory && current >= 0) return leave()
         savePosition()
         current = -1
         back.isEnabled = false
