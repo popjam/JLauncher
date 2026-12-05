@@ -39,12 +39,7 @@ class AppDialog(context: Context) : AlertDialog.Builder(context) {
         }
 
         /** Outlines the text boxes in [view] that still have the phone's underline; ones styled already are left */
-        fun boxFields(view: View) {
-            when (view) {
-                is EditText -> if (view.background !is GradientDrawable) box(view)
-                is ViewGroup -> (0 until view.childCount).forEach { boxFields(view.getChildAt(it)) }
-            }
-        }
+        fun boxFields(view: View) = Sheet.boxFields(view)
 
         /**
          * A button like the popups' own, for a popup that lays out its buttons itself: [boxed] for
@@ -85,13 +80,6 @@ class AppDialog(context: Context) : AlertDialog.Builder(context) {
         }
 
         /** [view] as an outlined box, like the check-in's thoughts */
-        fun box(view: android.widget.TextView) {
-            val context = view.context
-            view.setBackgroundResource(R.drawable.rounded_box)
-            view.setPadding(12.dpToPx(), 10.dpToPx(), 12.dpToPx(), 10.dpToPx())
-            view.setTextColor(context.getColorFromAttr(R.attr.primaryColor))
-            view.setHintTextColor(context.getColorFromAttr(R.attr.primaryColorTrans50))
-            (view.layoutParams as? ViewGroup.MarginLayoutParams)?.let { it.topMargin = maxOf(it.topMargin, 4.dpToPx()) }
-        }
+        fun box(view: android.widget.TextView) = Sheet.box(view)
     }
 }

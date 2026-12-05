@@ -306,8 +306,9 @@ internal fun Fragment.pickIcon(title: String, current: String?, color: Int, onPi
     val context = requireContext()
     val ink = context.getColorFromAttr(R.attr.primaryColor)
     val columns = 6
-    val cell = 48.dpToPx()
-    var dialog: androidx.appcompat.app.AlertDialog? = null
+    // Narrower on a small screen, so a row of six fits in the sheet
+    val cell = minOf(48.dpToPx(), (context.resources.displayMetrics.widthPixels - 72.dpToPx()) / columns)
+    var dialog: Sheet? = null
     val grid = GridLayout(context).apply {
         columnCount = columns
         PlaceIcons.KEYS.forEach { key ->
@@ -329,17 +330,14 @@ internal fun Fragment.pickIcon(title: String, current: String?, color: Int, onPi
             })
         }
     }
-    dialog = AppDialog(context)
+    dialog = Sheet(context)
+        .setMascot(Mascot.SETTINGS)
         .setTitle(title)
-        .setView(android.widget.ScrollView(context).apply {
-            addView(FrameLayout(context).apply {
-                setPadding(16.dpToPx(), 8.dpToPx(), 16.dpToPx(), 0)
-                addView(grid, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
-            })
+        .setView(FrameLayout(context).apply {
+            addView(grid, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         })
         .setNegativeButton(R.string.cancel, null)
         .show()
-        .also { AppDialog.fitScreen(it) }
 }
 
 /** The icon picker for a shop's, category's or project's icon; [onPicked] runs once a new one is kept */

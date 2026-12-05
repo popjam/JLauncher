@@ -1,29 +1,26 @@
 package app.olauncher.helper
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
-import android.graphics.Rect
+import android.content.DialogInterface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
-import android.view.WindowManager
-import android.widget.FrameLayout
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsAnimationCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.core.content.edit
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import app.olauncher.R
-import app.olauncher.ui.Style
 import app.olauncher.data.MoodStore
 import app.olauncher.data.Supplements
+import app.olauncher.ui.Mascot
 import app.olauncher.ui.PixelFaceView
+import app.olauncher.ui.Sheet
+import app.olauncher.ui.Style
 import app.olauncher.ui.SupplementDialog
-import android.graphics.drawable.GradientDrawable
-import android.view.Gravity
-import android.view.ViewGroup
 import java.time.LocalDate
 
 object MoodPrompt {
@@ -31,36 +28,41 @@ object MoodPrompt {
     private const val ADVANCE_DELAY_MS = 250L
 
     /**
-     * Fills a view_mood_prompt layout with the mood and each daily stat, one at a time. Tapping a face
-     * only selects it, then moves on to the next unanswered stat, so the thoughts box isn't skipped by
-     * accident. Confirm (enabled once every stat has a face) passes the faces by stat id and the note to
-     * [onResult]. Closing the prompt passes null for both. Answers already in [today] are filled in.
-     * The title is the shown stat's display text, if it has one. [onVoice], if given, records a voice
-     * note and hands its words to the function it's given, to add to the thoughts.
+     * The check-in, in a sheet at the bottom with the mascot showing the face picked: the mood and each
+     * daily stat, one at a time. Tapping a face only selects it, then moves on to the next unanswered
+     * stat, so the thoughts box isn't skipped by accident. Save (enabled once every stat has a face)
+     * passes the faces by stat id and the note to [onResult]. ✕, a tap outside or Back snooze it
+     * ([onSnooze]); whatever was typed is kept as a draft for next time ([draft]). Answers already in
+     * [today] are filled in. The title is the shown stat's display text, if it has one. [onVoice], if
+     * given, records a voice note and hands its words to the function it's given, to add to the thoughts.
      */
-    fun bind(
-        root: View,
+    fun show(
+        context: Context,
         data: MoodStore.Data,
         today: MoodStore.Day?,
         yesterday: Boolean = false,
         date: LocalDate? = null,
         onVoice: ((addText: (String) -> Unit) -> Unit)? = null,
-        onResult: (faces: Map<String, Int>?, note: String?) -> Unit,
-    ) {
-        val context = root.context
+        onSnooze: () -> Unit,
+        onResult: (faces: Map<String, Int>, note: String?) -> Unit,
+    ): Sheet {
+        val root = LayoutInflater.from(context).inflate(R.layout.view_mood_prompt, null)
+        val head = root.findViewById<View>(R.id.moodPromptHead)
+        val body = root.findViewById<View>(R.id.moodPromptBody)
+        (root as ViewGroup).removeAllViews()
+        lateinit var sheet: Sheet
         val names = context.resources.getStringArray(R.array.mood_names)
-        val row = root.findViewById<LinearLayout>(R.id.moodPromptFaces)
-        val labelRow = root.findViewById<LinearLayout>(R.id.moodPromptLabels)
-        val note = root.findViewById<EditText>(R.id.moodPromptNote)
-        val confirm = root.findViewById<View>(R.id.moodPromptConfirm)
-        val nav = root.findViewById<View>(R.id.moodPromptNav)
-        val label = root.findViewById<TextView>(R.id.moodPromptStat)
-        val prev = root.findViewById<View>(R.id.moodPromptPrev)
-        val next = root.findViewById<View>(R.id.moodPromptNext)
+        val row = body.findViewById<LinearLayout>(R.id.moodPromptFaces)
+        val labelRow = body.findViewById<LinearLayout>(R.id.moodPromptLabels)
+        val note = body.findViewById<EditText>(R.id.moodPromptNote)
+        val nav = body.findViewById<View>(R.id.moodPromptNav)
+        val label = body.findViewById<TextView>(R.id.moodPromptStat)
+        val prev = body.findViewById<View>(R.id.moodPromptPrev)
+        val next = body.findViewById<View>(R.id.moodPromptNext)
 
         val day = date ?: if (yesterday) LocalDate.now().minusDays(1) else LocalDate.now()
         val store = MoodStore(context)
-        val list = root.findViewById<LinearLayout>(R.id.moodPromptList)
+        val list = body.findViewById<LinearLayout>(R.id.moodPromptList)
         val answers = mutableMapOf<String, Int>()
         // The stats with faces, then supplements when any are being taken that day: whether anything changed
         val faceStats = context.dailyStats(data) + listOfNotNull(supplementStep(context).takeIf {
@@ -76,7 +78,7 @@ object MoodPrompt {
         var index = faceStats.indexOfFirst { it.id !in answers }.coerceAtLeast(0)
 
         val anyLabels = faceStats.any { it.labels.isNotEmpty() }
-        val title = root.findViewById<TextView>(R.id.moodPromptTitle)
+        val title = head.findViewById<TextView>(R.id.moodPromptTitle)
         fun multiple() = steps().size > 1
         val defaultTitle = context.getString(
             when {
@@ -174,8 +176,12 @@ object MoodPrompt {
                 it.alpha = 0.6f
             }
             val done = faceStats.all { it.id in answers }
-            confirm.isEnabled = done
-            confirm.alpha = if (done) 1f else 0.3f
+            sheet.getButton(DialogInterface.BUTTON_POSITIVE)?.let { confirm ->
+                confirm.isEnabled = done
+                confirm.alpha = if (done) 1f else 0.3f
+            }
+            // The mascot wears the face picked for the stat showing
+            sheet.setMascot(Mascot.CHECK_IN, selected?.takeIf { stat.id != MoodStore.SUPPLEMENTS } ?: MoodStore.NEUTRAL)
 
             val isList = stat.id == MoodStore.SUPPLEMENT_CHANGES
             row.isVisible = !isList
@@ -208,10 +214,12 @@ object MoodPrompt {
             if (anyLabels) bindFaceLabels(labelRow, stat.labels.ifEmpty { List(faces.size) { "" } }, alphas)
         }
 
-        fun finish(faces: Map<String, Int>?, text: String?) {
+        var saved = false
+        fun finish(faces: Map<String, Int>, text: String?) {
             advance?.let { row.removeCallbacks(it) }
-            note.clearFocus()
-            note.hideKeyboard()
+            saved = true
+            clearDraft(context)
+            sheet.dismiss()
             onResult(faces, text)
         }
 
@@ -235,9 +243,9 @@ object MoodPrompt {
         prev.setOnClickListener { val n = steps().size; index = (index - 1 + n) % n; render() }
         next.setOnClickListener { val n = steps().size; index = (index + 1) % n; render() }
 
-        // The day's note so far, so answering keeps it rather than replacing it
-        note.setText(today?.note.orEmpty())
-        val voice = root.findViewById<TextView>(R.id.moodPromptVoice)
+        // The day's note so far, so answering keeps it rather than replacing it; or what was typed before a snooze
+        note.setText(Draft.restore(today?.note, draftDate(context), draftText(context), day))
+        val voice = body.findViewById<TextView>(R.id.moodPromptVoice)
         voice.isVisible = onVoice != null
         val ink = note.currentTextColor
         voice.setCompoundDrawablesRelativeWithIntrinsicBounds(app.olauncher.ui.StatIcons.drawable(app.olauncher.ui.StatIcons.MIC, ink, 14.dpToPx()), null, null, null)
@@ -248,10 +256,53 @@ object MoodPrompt {
                 note.setSelection(note.text.length)
             }
         }
-        liftAboveKeyboard(root, note)
-        confirm.setOnClickListener { if (faceStats.all { it.id in answers }) finish(answers.toMap(), note.text?.toString()) }
-        root.findViewById<View>(R.id.moodPromptClose).setOnClickListener { finish(null, null) }
+        sheet = Sheet(context)
+            .setMascot(Mascot.CHECK_IN, MoodStore.NEUTRAL)
+            .setCustomTitle(head)
+            .setView(body)
+            .setPositiveButton(R.string.save, null)
+            .staysOnHome()
+            .setOnCancelListener { onSnooze() }
+            .setOnDismissListener {
+                advance?.let { row.removeCallbacks(it) }
+                // Snoozed or closed: what was typed comes back next time
+                if (!saved) saveDraft(context, day, note.text?.toString().orEmpty(), today?.note)
+            }
+            .show()
+        sheet.getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener {
+            if (faceStats.all { it.id in answers }) finish(answers.toMap(), note.text?.toString())
+        }
+        head.findViewById<View>(R.id.moodPromptClose).setOnClickListener { sheet.cancel() }
         render()
+        return sheet
+    }
+
+    // --- The draft kept over a snooze ---
+
+    private fun prefs(context: Context) = context.getSharedPreferences("mood_prompt", Context.MODE_PRIVATE)
+    private fun draftDate(context: Context) = prefs(context).getString("draft_date", null)
+    private fun draftText(context: Context) = prefs(context).getString("draft", null)
+
+    private fun saveDraft(context: Context, day: LocalDate, text: String, saved: String?) = prefs(context).edit {
+        if (Draft.worthKeeping(text, saved)) {
+            putString("draft_date", day.toString())
+            putString("draft", text)
+        } else {
+            remove("draft_date")
+            remove("draft")
+        }
+    }
+
+    private fun clearDraft(context: Context) = prefs(context).edit { remove("draft_date"); remove("draft") }
+
+    /** What the thoughts box starts with: the pure rules, for tests */
+    object Draft {
+        /** The draft when it was typed for [day], else the day's saved note */
+        fun restore(saved: String?, draftDate: String?, draft: String?, day: LocalDate): String =
+            if (draftDate == day.toString() && !draft.isNullOrBlank()) draft else saved.orEmpty()
+
+        /** Only text that differs from the saved note is worth keeping */
+        fun worthKeeping(text: String, saved: String?) = text.isNotBlank() && text.trim() != saved.orEmpty().trim()
     }
 
     private fun View.setPadding(px: Int) = setPadding(px, px, px, px)
@@ -265,83 +316,4 @@ object MoodPrompt {
         listOf(context.getString(R.string.supplement_checkin_same), context.getString(R.string.supplement_checkin_changed)),
         medicine = true, kind = StatKind.MEDICINE,
     )
-
-    /**
-     * While the keyboard is up for the thoughts box, the prompt slides up so the box (and Confirm, if
-     * there's room) sits just above it; on a small screen the title goes off the top rather than the box
-     * hiding behind the keyboard. Only the prompt moves, by translation, and it goes back as soon as
-     * the keyboard does, so nothing about its place is left changed. The window itself is told not to
-     * shift or resize, since the launcher's window can't resize and panning moved it unpredictably.
-     */
-    private fun liftAboveKeyboard(root: View, note: EditText) {
-        val box = (root as? FrameLayout)?.getChildAt(0) ?: return
-        val confirm = root.findViewById<View>(R.id.moodPromptConfirm)
-        val activity = root.context.activity()
-        val defaultMode = activity?.window?.attributes?.softInputMode
-        val frame = Rect()
-        val place = IntArray(2)
-        val gap = 12.dpToPx()
-
-        fun keyboardTop(): Int? {
-            val rootView = root.rootView
-            val insets = ViewCompat.getRootWindowInsets(rootView)
-            val ime = insets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
-            if (insets != null && insets.isVisible(WindowInsetsCompat.Type.ime()) && ime > 0) return rootView.height - ime
-            // Older phones without keyboard insets: the part of the window left showing
-            rootView.getWindowVisibleDisplayFrame(frame)
-            rootView.getLocationOnScreen(place)
-            val covered = place[1] + rootView.height - frame.bottom
-            return if (covered > rootView.height / 5) frame.bottom - place[1] else null
-        }
-
-        fun place() {
-            if (!root.isShown) return
-            val top = if (note.hasFocus()) keyboardTop() else null
-            val target = if (top == null) 0f else {
-                box.getLocationInWindow(place)
-                val boxTop = place[1] - box.translationY
-                fun bottomOf(view: View): Float {
-                    view.getLocationInWindow(place)
-                    return place[1] - box.translationY + view.height
-                }
-                val statusBar = ViewCompat.getRootWindowInsets(root)?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
-                // All of it, down to Confirm, if that fits under the status bar; else just the box
-                val withConfirm = top - gap - bottomOf(confirm)
-                val shift = if (boxTop + withConfirm >= statusBar) withConfirm else top - gap - bottomOf(note)
-                shift.coerceAtMost(0f)
-            }
-            if (box.translationY != target) box.animate().translationY(target).setDuration(150).start()
-        }
-
-        note.setOnFocusChangeListener { _, focused ->
-            activity?.window?.let { window ->
-                if (focused) window.setSoftInputMode((defaultMode ?: 0) and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE.inv() and
-                    WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv() or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING or
-                    WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED)
-                else if (defaultMode != null) window.setSoftInputMode(defaultMode)
-            }
-            root.post { place() }
-        }
-        // Once per prompt view, however many times it's bound
-        if (root.getTag(R.id.moodPromptNote) == null) {
-            root.setTag(R.id.moodPromptNote, true)
-            root.viewTreeObserver.addOnGlobalLayoutListener { place() }
-            ViewCompat.setWindowInsetsAnimationCallback(root, object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
-                override fun onProgress(insets: WindowInsetsCompat, running: List<WindowInsetsAnimationCompat>) = insets
-                override fun onEnd(animation: WindowInsetsAnimationCompat) = place()
-            })
-            ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-                view.post { place() }
-                insets
-            }
-        }
-        box.translationY = 0f
-        place()
-    }
-
-    private tailrec fun Context.activity(): Activity? = when (this) {
-        is Activity -> this
-        is ContextWrapper -> baseContext.activity()
-        else -> null
-    }
 }

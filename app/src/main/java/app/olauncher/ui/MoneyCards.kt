@@ -1,6 +1,5 @@
 package app.olauncher.ui
 
-import android.app.DatePickerDialog
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -13,9 +12,8 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import android.content.DialogInterface
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
@@ -148,7 +146,7 @@ internal fun CardPageFragment.purchaseActions(purchase: Spending.Purchase, here:
 internal fun CardPageFragment.askPeriod(merchant: String, cents: Long, current: Subscriptions.Period?, redraw: () -> Unit) {
     val context = requireContext()
     val periods = Subscriptions.Period.values()
-    AppDialog(context)
+    Sheet(context)
         .setTitle(getString(R.string.subscription_how_often, merchant))
         .setSingleChoiceItems(periods.map { getString(periodName(it)) }.toTypedArray(), current?.ordinal ?: Subscriptions.Period.MONTHLY.ordinal) { dialog, which ->
             Subscriptions.mark(context, merchant, cents, periods[which])
@@ -221,7 +219,7 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
     var refund = false
     var category: String? = null
     var date = LocalDate.now()
-    fun box(view: TextView) = view.apply { AppDialog.box(this) }
+    fun box(view: TextView) = view.apply { Sheet.box(this) }
     val amount = EditText(context).apply {
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         hint = getString(R.string.money_amount)
@@ -264,28 +262,25 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
         categoryField.alpha = if (category == null) 0.6f else 1f
     }
     categoryField.setOnClickListener {
-        PopupMenu(context, categoryField).apply {
-            menu.add(0, 0, 0, getString(R.string.none))
-            categories.forEachIndexed { i, name -> menu.add(0, i + 1, i + 1, name) }
-            setOnMenuItemClickListener { item ->
-                category = if (item.itemId == 0) null else categories[item.itemId - 1]
+        val names = listOf(getString(R.string.none)) + categories
+        Sheet(context)
+            .setTitle(R.string.money_category)
+            .setSingleChoiceItems(names.toTypedArray(), category?.let { categories.indexOf(it) + 1 } ?: 0) { sheet, which ->
+                category = if (which == 0) null else categories[which - 1]
                 drawCategory()
-                true
+                sheet.dismiss()
             }
-        }.show()
+            .show()
     }
     drawCategory()
     val dateField = box(TextView(context, null, 0, R.style.TextSmall).apply { textSize = Style.TEXT_BODY })
     fun drawDate() { dateField.text = if (date == LocalDate.now()) getString(R.string.today) else dateText(date) }
     dateField.setOnClickListener {
-        DatePickerDialog(context, { _, y, m, d -> date = LocalDate.of(y, m + 1, d); drawDate() }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
-            datePicker.maxDate = System.currentTimeMillis()
-        }.show()
+        Sheet.pickDate(context, getString(R.string.money_day), date, max = LocalDate.now()) { date = it; drawDate() }
     }
     drawDate()
     val form = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -297,7 +292,7 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
             addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
         }
     }
-    AppDialog.boxFields(form)
+    Sheet.boxFields(form)
     // Centred in its row, a top margin alone would push its box's bottom edge out of the row
     (amount.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin = 0
 
@@ -317,21 +312,18 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
         if (isAdded) redraw()
         return true
     }
-    val dialog = AppDialog(context)
+    // The sheet stands on the keyboard, its buttons always above it
+    val dialog = Sheet(context)
+        .setMascot(Mascot.SETTINGS)
         .setTitle(R.string.money_add)
         .setView(form)
+        .showKeyboard()
         .setPositiveButton(R.string.save, null)
         .setNeutralButton(R.string.money_add_another, null)
         .setNegativeButton(R.string.cancel, null)
         .show()
-    dialog.window?.apply {
-        setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        // Near the top, as the keyboard is always up: centred, the text keyboard covered Add another and Save
-        setGravity(Gravity.TOP)
-        attributes = attributes.apply { y = 40.dpToPx() }
-    }
-    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (save()) dialog.dismiss() }
-    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+    dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener { if (save()) dialog.dismiss() }
+    dialog.getButton(DialogInterface.BUTTON_NEUTRAL)?.setOnClickListener {
         if (save()) {
             amount.text.clear()
             title.text.clear()
@@ -340,7 +332,6 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
             amount.requestFocus()
         }
     }
-    amount.requestFocus()
 }
 
 // --- A shop's or a category's page ---

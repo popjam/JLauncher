@@ -252,9 +252,10 @@ class NewsletterSettingsFragment : CardPageFragment() {
     /** Another subreddit in the place of the one at [index], keeping its own settings */
     private fun askRename(s: JSONObject, subs: List<NewsletterSync.Subreddit>, index: Int) {
         val field = field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, subs[index].name)
-        AppDialog(requireContext())
+        Sheet(requireContext())
             .setTitle(R.string.rename)
-            .setView(padded(field))
+            .setView(field)
+            .showKeyboard()
             .setPositiveButton(R.string.save) { _, _ ->
                 val name = NewsletterSync.cleanName(field.text.toString())
                     ?: return@setPositiveButton requireContext().showToast(R.string.newsletter_bad_name)
@@ -274,9 +275,10 @@ class NewsletterSettingsFragment : CardPageFragment() {
 
     private fun askAdd(s: JSONObject, subs: List<NewsletterSync.Subreddit>) {
         val field = field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, "")
-        AppDialog(requireContext())
+        Sheet(requireContext())
             .setTitle(R.string.newsletter_add_subreddit)
-            .setView(padded(field))
+            .setView(field)
+            .showKeyboard()
             .setPositiveButton(R.string.save) { _, _ ->
                 val name = NewsletterSync.cleanName(field.text.toString())
                 when {
@@ -369,9 +371,11 @@ class NewsletterSettingsFragment : CardPageFragment() {
                 val number = setting.kind == Kind.INT
                 val field = field(if (number) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
                     current?.toString().orEmpty())
-                val dialog = AppDialog(context)
+                val dialog = Sheet(context)
+                    .setMascot(Mascot.SETTINGS)
                     .setTitle(label(setting.key))
-                    .setView(padded(field))
+                    .setView(field)
+                    .showKeyboard()
                     .setPositiveButton(R.string.save) { _, _ ->
                         val text = field.text.toString().trim()
                         if (number) text.toIntOrNull()?.takeIf { it in 0..1000 }?.let(onPicked) ?: context.showToast(R.string.newsletter_bad_number)
@@ -385,7 +389,8 @@ class NewsletterSettingsFragment : CardPageFragment() {
     }
 
     private fun choose(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
-        AppDialog(requireContext())
+        Sheet(requireContext())
+            .setMascot(Mascot.SETTINGS)
             .setTitle(title)
             .setSingleChoiceItems(options.toTypedArray(), selected) { dialog, which ->
                 dialog.dismiss()
@@ -466,9 +471,5 @@ class NewsletterSettingsFragment : CardPageFragment() {
         isSingleLine = true
     }
 
-    private fun padded(view: View) = FrameLayout(requireContext()).apply {
-        setPadding(20.dpToPx(), 8.dpToPx(), 20.dpToPx(), 0)
-        addView(view)
-    }
 
 }

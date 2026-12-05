@@ -8,7 +8,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import android.content.DialogInterface
 import androidx.fragment.app.Fragment
 import app.olauncher.helper.Formats
 import app.olauncher.R
@@ -74,7 +74,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
         val challenge = Lockdown.challenge(prefs)
         when (challenge.type) {
             Challenge.Type.NONE -> confirmEnd(end)
-            Challenge.Type.NEVER -> AppDialog(context).setTitle(R.string.lockdown_cant_end).setPositiveButton(R.string.okay, null).show()
+            Challenge.Type.NEVER -> Sheet(context).setMascot(Mascot.RESTRICTIVE).setTitle(R.string.lockdown_cant_end).setPositiveButton(R.string.okay, null).show()
             Challenge.Type.PASSWORD -> if (prefs.isLockdownPasswordSet) requirePassword(end) else confirmEnd(end)
             Challenge.Type.WAIT -> if (Lockdown.waitState(context, prefs) is Lockdown.WaitState.Ready) end() else askWait()
             else -> run(challenge, context.getString(R.string.lockdown_end_title)) { end() }
@@ -95,7 +95,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
     }
 
     private fun confirmEnd(end: () -> Unit) {
-        AppDialog(context)
+        Sheet(context)
             .setTitle(R.string.lockdown_end_title)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.lockdown_end_now) { _, _ -> end() }
@@ -164,35 +164,40 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
             gravity = android.view.Gravity.CENTER
         }
         var left = seconds
-        val dialog = AppDialog(context)
+        lateinit var tick: Runnable
+        val dialog = Sheet(context)
+            .setMascot(Mascot.RESTRICTIVE)
             .setTitle(title)
             .setMessage(R.string.lockdown_hold_message)
-            .setView(padded(context, text))
+            .setView(text)
+            .setCancelable(false)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.okay) { _, _ -> onPass() }
-            .create()
-        val tick = object : Runnable {
+            .setOnDismissListener { main.removeCallbacks(tick) }
+            .show()
+        tick = object : Runnable {
             override fun run() {
                 if (!dialog.isShowing) return
                 text.text = clockText(left * 1000L)
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = left <= 0
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.apply {
+                    isEnabled = left <= 0
+                    alpha = if (left <= 0) 1f else 0.35f
+                }
                 if (left > 0) {
                     left--
                     main.postDelayed(this, 1000)
                 }
             }
         }
-        dialog.setOnShowListener { tick.run() }
-        dialog.setOnDismissListener { main.removeCallbacks(tick) }
+        tick.run()
         // Leaving the screen starts it again
         dialog.window?.decorView?.viewTreeObserver?.addOnWindowFocusChangeListener { focused -> if (!focused && left > 0) left = seconds }
-        dialog.show()
     }
 
     /** A button tapped [count] times */
     private fun taps(count: Int, title: String, onPass: () -> Unit) {
         var done = 0
-        lateinit var dialog: AlertDialog
+        lateinit var dialog: Sheet
         val counter = TextView(context, null, 0, R.style.TextLarge).apply {
             textSize = Style.TEXT_TITLE
             gravity = android.view.Gravity.CENTER
@@ -218,12 +223,10 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER_HORIZONTAL
-            setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 8.dpToPx())
             addView(counter)
             addView(button, LinearLayout.LayoutParams(140.dpToPx(), 140.dpToPx()).apply { topMargin = 16.dpToPx() })
         }
-        dialog = AppDialog(context).setTitle(title).setView(box).setNegativeButton(R.string.cancel, null).create()
-        dialog.show()
+        dialog = Sheet(context).setMascot(Mascot.RESTRICTIVE).setTitle(title).setView(box).setCancelable(false).setNegativeButton(R.string.cancel, null).show()
     }
 
     /** Each of [texts] typed out in turn, exactly, with pasting turned off */
@@ -254,32 +257,31 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
         }
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
             addView(shown)
             addView(progress)
             addView(input)
         }
         show()
-        val dialog = AppDialog(context)
+        val dialog = Sheet(context)
+            .setMascot(Mascot.RESTRICTIVE)
             .setTitle(title)
             .setView(box)
+            .setCancelable(false)
+            .showKeyboard()
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.okay, null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (!Challenge.matches(input.text.toString(), texts[index], ignoreSpaces)) {
-                    context.showToast(context.getString(R.string.lockdown_not_matching))
-                    return@setOnClickListener
-                }
-                index++
-                if (index >= texts.size) {
-                    dialog.dismiss()
-                    onPass()
-                } else show()
+            .show()
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener {
+            if (!Challenge.matches(input.text.toString(), texts[index], ignoreSpaces)) {
+                context.showToast(context.getString(R.string.lockdown_not_matching))
+                return@setOnClickListener
             }
+            index++
+            if (index >= texts.size) {
+                dialog.dismiss()
+                onPass()
+            } else show()
         }
-        dialog.show()
     }
 
     /** Takes paste out of the text box's menus */
@@ -301,7 +303,8 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
         val prefs = prefs
         val waitMs = Lockdown.challenge(prefs).amount * 60_000L
         when (val state = Lockdown.waitState(context, prefs)) {
-            is Lockdown.WaitState.Waiting -> AppDialog(context)
+            is Lockdown.WaitState.Waiting -> Sheet(context)
+                .setMascot(Mascot.RESTRICTIVE)
                 .setTitle(context.getString(R.string.lockdown_unlocks_in, Formats.duration(state.msLeft)))
                 .setPositiveButton(R.string.okay, null)
                 .setNegativeButton(R.string.lockdown_stop_waiting) { _, _ ->
@@ -309,7 +312,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
                     onChanged()
                 }
                 .show()
-            else -> AppDialog(context)
+            else -> Sheet(context)
                 .setTitle(R.string.lockdown_wait_title)
                 .setMessage(context.getString(R.string.lockdown_wait_message, Formats.duration(waitMs), Formats.duration(Lockdown.READY_MS)))
                 .setNegativeButton(R.string.cancel, null)
@@ -338,7 +341,8 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
     /** Sets a new password, after warning what losing it means; [onSet] once it's saved */
     fun setNewPassword(warn: Boolean, onSet: () -> Unit) {
         if (warn) {
-            AppDialog(context)
+            Sheet(context)
+                .setMascot(Mascot.WARNING)
                 .setTitle(R.string.catastrophic_warning)
                 .setMessage(R.string.lockdown_password_warning)
                 .setPositiveButton(R.string.next) { _, _ -> setNewPassword(false, onSet) }
@@ -385,13 +389,14 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
         }
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
             addView(input)
             addView(show)
         }
-        val builder = AppDialog(context)
+        val builder = Sheet(context)
+            .setMascot(if (generate != null) Mascot.SETTINGS else Mascot.RESTRICTIVE)
             .setTitle(title)
             .setView(box)
+            .showKeyboard()
             .setPositiveButton(R.string.okay) { _, _ -> onEntered(input.text.toString()) }
             .setNegativeButton(R.string.cancel, null)
         if (generate != null) builder.setNeutralButton(R.string.generate_password) { _, _ -> generatePassword(generate) }
@@ -403,7 +408,8 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
         val chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#\$%^&*"
         val random = java.security.SecureRandom()
         val password = (1..32).map { chars[random.nextInt(chars.length)] }.joinToString("")
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.WARNING)
             .setTitle(R.string.catastrophic_warning)
             .setMessage(context.getString(R.string.generated_password_warning, password))
             .setPositiveButton(R.string.save) { _, _ -> savePassword(password, onSet) }
@@ -419,11 +425,12 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
         val ways = mutableListOf<Pair<String, () -> Unit>>()
         if (prefs.recoveryTap500) ways += context.getString(R.string.recovery_tap_500) to { context.showToast(context.getString(R.string.recovery_tap_500_info)) }
         if (prefs.recoveryClue) ways += context.getString(R.string.recovery_clue) to {
-            AppDialog(context).setTitle(R.string.recovery_clue).setMessage(prefs.recoveryClueText).setPositiveButton(R.string.okay, null).show()
+            Sheet(context).setMascot(Mascot.SETTINGS).setTitle(R.string.recovery_clue).setMessage(prefs.recoveryClueText).setPositiveButton(R.string.okay, null).show()
         }
         if (prefs.recoveryEssay) ways += context.getString(R.string.recovery_essay) to { essay() }
         if (ways.isEmpty()) return context.showToast(context.getString(R.string.no_recovery_methods))
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.RESTRICTIVE)
             .setTitle(R.string.recover_password)
             .setItems(ways.map { it.first }.toTypedArray()) { _, which -> ways[which].second() }
             .setNegativeButton(R.string.cancel, null)
@@ -442,9 +449,12 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
                 override fun onDestroyActionMode(mode: android.view.ActionMode?) {}
             }
         }
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.RESTRICTIVE)
             .setTitle(R.string.recovery_essay)
-            .setView(padded(context, input))
+            .setView(input)
+            .setCancelable(false)
+            .showKeyboard()
             .setPositiveButton(R.string.okay) { _, _ ->
                 val text = input.text.toString()
                 if (text.length >= 500) showPassword() else context.showToast(context.getString(R.string.essay_too_short, text.length))
@@ -455,13 +465,14 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
 
     fun showPassword() {
         val password = prefs.lockdownPasswordPlaintext.ifEmpty { return }
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.your_password_is)
-            .setView(padded(context, TextView(context).apply {
+            .setView(TextView(context).apply {
                 text = password
                 textSize = Style.TEXT_TITLE
                 setTextIsSelectable(true)
-            }))
+            })
             .setPositiveButton(R.string.okay, null)
             .show()
     }

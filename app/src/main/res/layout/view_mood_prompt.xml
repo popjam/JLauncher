@@ -1,73 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- The check-in's content, shown in a Sheet (MoodPrompt.show): moodPromptHead goes beside the mascot
+     as the sheet's title, moodPromptBody is the sheet's view; Save is the sheet's own button. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/moodPromptLayout"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="?attr/dialogShadeColor"
-    android:clickable="true"
-    android:clipToPadding="false"
-    android:focusable="true"
-    android:padding="32dp">
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/moodPromptHead"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <ImageView
+            android:id="@+id/moodPromptClose"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical"
+            android:alpha="0.5"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/close"
+            android:padding="6dp"
+            android:src="@drawable/ic_close" />
+
+        <!-- Fixed height, shrinking long text to fit, so each stat's display text leaves the faces in place -->
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/moodPromptTitle"
+            style="@style/TextLarge"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginEnd="36dp"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:maxLines="2"
+            android:shadowRadius="0"
+            android:text="@string/how_are_you_feeling"
+            android:textColor="?attr/primaryColor"
+            android:textSize="@dimen/size_title"
+            android:textStyle="bold"
+            app:autoSizeMaxTextSize="20sp"
+            app:autoSizeMinTextSize="13sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform" />
+    </FrameLayout>
 
     <LinearLayout
+        android:id="@+id/moodPromptBody"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:background="@drawable/rounded_rectangle_dark"
-        android:elevation="8dp"
-        android:orientation="vertical"
-        android:outlineAmbientShadowColor="@color/colorPrimaryDark"
-        android:outlineSpotShadowColor="@color/colorPrimaryDark"
-        android:paddingVertical="24dp"
-        android:paddingStart="24dp"
-        android:paddingEnd="16dp"
-        tools:targetApi="p">
+        android:orientation="vertical">
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <ImageView
-                android:id="@+id/moodPromptClose"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="end|center_vertical"
-                android:alpha="0.5"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/close"
-                android:padding="6dp"
-                android:src="@drawable/ic_close" />
-
-            <!-- Fixed height, shrinking long text to fit, so each stat's display text leaves the faces in place -->
-            <androidx.appcompat.widget.AppCompatTextView
-                android:id="@+id/moodPromptTitle"
-                style="@style/TextLarge"
-                android:layout_width="match_parent"
-                android:layout_height="64dp"
-                android:layout_gravity="center_vertical"
-                android:layout_marginEnd="48dp"
-                android:gravity="center_vertical"
-                android:includeFontPadding="false"
-                android:maxLines="3"
-                android:text="@string/how_are_you_feeling"
-                android:textColor="?attr/primaryColor"
-                android:textSize="@dimen/size_large"
-                app:autoSizeMaxTextSize="24sp"
-                app:autoSizeMinTextSize="14sp"
-                app:autoSizeStepGranularity="1sp"
-                app:autoSizeTextType="uniform" />
-        </FrameLayout>
-
-        <!-- One stat at a time, so the prompt is the same height however many stats there are.
+        <!-- One stat at a time, so the sheet is the same height however many stats there are.
              Hidden when the mood is the only one. -->
         <LinearLayout
             android:id="@+id/moodPromptNav"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:layout_marginEnd="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">
@@ -79,6 +70,7 @@
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/previous_stat"
                 android:paddingHorizontal="12dp"
+                android:shadowRadius="0"
                 android:text="‹"
                 android:textColor="?attr/primaryColor" />
 
@@ -95,6 +87,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:ellipsize="end"
+                    android:shadowRadius="0"
                     android:singleLine="true"
                     android:textColor="?attr/primaryColor"
                     tools:text="Sleep 2/4" />
@@ -107,6 +100,7 @@
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/next_stat"
                 android:paddingHorizontal="12dp"
+                android:shadowRadius="0"
                 android:text="›"
                 android:textColor="?attr/primaryColor" />
         </LinearLayout>
@@ -115,17 +109,15 @@
             android:id="@+id/moodPromptFaces"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal" />
 
         <!-- Labels under the faces. Shown (blank if need be) for every stat when any daily stat has
-             them, so moving between stats doesn't change the prompt's height. -->
+             them, so moving between stats doesn't change the sheet's height. -->
         <LinearLayout
             android:id="@+id/moodPromptLabels"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
             android:orientation="horizontal"
             android:visibility="gone" />
 
@@ -135,7 +127,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:layout_marginEnd="8dp"
             android:orientation="vertical"
             android:visibility="gone" />
 
@@ -144,7 +135,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:layout_marginEnd="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -154,6 +144,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:alpha="0.7"
+                android:shadowRadius="0"
                 android:text="@string/note_hint"
                 android:textColor="?attr/primaryColor"
                 android:textSize="@dimen/size_body" />
@@ -168,6 +159,7 @@
                 android:gravity="center_vertical"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="6dp"
+                android:shadowRadius="0"
                 android:text="@string/voice_note_button"
                 android:textColor="?attr/primaryColor"
                 android:textSize="@dimen/size_small"
@@ -180,7 +172,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:layout_marginEnd="8dp"
             android:background="@drawable/rounded_box"
             android:gravity="top|start"
             android:hint="@string/note_hint"
@@ -193,21 +184,6 @@
             android:textColor="?attr/primaryColor"
             android:textColorHint="?attr/primaryColorTrans50"
             android:textSize="@dimen/size_body" />
-
-        <TextView
-            android:id="@+id/moodPromptConfirm"
-            style="@style/TextSmall"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:layout_marginTop="16dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/rounded_box"
-            android:paddingHorizontal="24dp"
-            android:paddingVertical="10dp"
-            android:text="@string/save"
-            android:textColor="?attr/primaryColor" />
-
     </LinearLayout>
 
-</FrameLayout>
+</LinearLayout>

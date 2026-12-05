@@ -1,6 +1,5 @@
 package app.olauncher.ui
 
-import android.app.DatePickerDialog
 import android.content.Context
 import android.graphics.Typeface
 import android.text.Editable
@@ -12,9 +11,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import android.content.DialogInterface
 import androidx.core.view.isVisible
 import app.olauncher.R
 import app.olauncher.data.MoodStore
@@ -23,7 +21,6 @@ import app.olauncher.data.Supplements
 import app.olauncher.helper.dpToPx
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -50,7 +47,6 @@ object SupplementDialog {
 
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
         }
         fun label(text: Int) = TextView(context).apply {
             setText(text)
@@ -100,7 +96,7 @@ object SupplementDialog {
         val days = FlowLayout(context)
         val dateText = TextView(context).apply {
             textSize = Style.TEXT_BODY
-        }.also { AppDialog.box(it) }
+        }.also { Sheet.box(it) }
 
         box.addView(column(R.string.supplement_name, name))
         box.addView(pair(column(R.string.supplement_amount, amount), column(R.string.supplement_unit, unit)))
@@ -111,17 +107,14 @@ object SupplementDialog {
         box.addView(label(if (editing) R.string.supplement_changes_from else R.string.supplement_starts))
         box.addView(dateText)
 
+        // Stop (or Start again) and Delete, for one there already; Cancel and Save are the sheet's
         val buttons = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 16.dpToPx(), 0, 12.dpToPx())
+            setPadding(0, 16.dpToPx(), 0, 0)
         }
         box.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        val dialog = AppDialog(context)
-            .setTitle(supplement?.name ?: context.getString(R.string.supplement_new))
-            .setView(ScrollView(context).apply { addView(box) })
-            .create()
+        var dialog: Sheet? = null
 
         fun currentCycle() = if (kind == Supplement.Kind.DAYS || kind == Supplement.Kind.WEEKS)
             (cycleOn.text.toString().toIntOrNull() ?: 0) to (cycleOff.text.toString().toIntOrNull() ?: -1) else 1 to 0
@@ -135,9 +128,9 @@ object SupplementDialog {
         }
         fun amountValue() = amount.text.toString().replace(',', '.').toFloatOrNull()?.takeIf { it > 0f && it.isFinite() && it < 1e7f }
 
-        lateinit var save: TextView
         lateinit var startAgain: TextView
         fun refresh() {
+            val save = dialog?.getButton(DialogInterface.BUTTON_POSITIVE) ?: return
             val ok = name.text.isNotBlank() && amountValue() != null && schedule().isValid
             // A stopped one's Save keeps only a new name or unit: a new amount or schedule is Start again
             val saves = ok && (!stopped || (amountValue() == current.amount && schedule() == current.schedule))
@@ -200,17 +193,13 @@ object SupplementDialog {
             else from.format(DateTimeFormatter.ofPattern(if (from.year == today.year) "EEE d MMM" else "EEE d MMM yyyy", Locale.getDefault()))
         }
         dateText.setOnClickListener {
-            DatePickerDialog(context, { _, y, m, d -> from = LocalDate.of(y, m + 1, d); drawDate() }, from.year, from.monthValue - 1, from.dayOfMonth).apply {
-                fun millis(date: LocalDate) = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                datePicker.maxDate = millis(today) + 1
-                earliest?.let { datePicker.minDate = millis(minOf(it, today)) }
-            }.show()
+            Sheet.pickDate(context, context.getString(if (editing) R.string.supplement_changes_from else R.string.supplement_starts), from,
+                min = earliest?.let { minOf(it, today) } ?: today.minusYears(5), max = today) { from = it; drawDate() }
         }
 
-        // The popups' own buttons, laid out here since there are up to four
-        fun button(text: Int, color: Int? = null, boxed: Boolean = false, onTap: () -> Unit) = AppDialog.button(context, text, boxed, color, onTap)
+        fun button(text: Int, color: Int? = null, onTap: () -> Unit) = pillButton(context, color ?: dateText.currentTextColor, context.getString(text), null, onTap)
         fun finish() {
-            dialog.dismiss()
+            dialog?.dismiss()
             onDone()
         }
         if (supplement != null) {
@@ -226,16 +215,16 @@ object SupplementDialog {
             }
             buttons.addView(startAgain)
             buttons.addView(button(R.string.action_delete, Style.DANGER_SOFT) {
-                AppDialog.confirmDelete(context, context.getString(R.string.delete_what, supplement.name), context.getString(R.string.supplement_delete_detail)) {
+                Sheet.confirmDelete(context, context.getString(R.string.delete_what, supplement.name), context.getString(R.string.supplement_delete_detail)) {
                     store.deleteSupplement(supplement.id)
                     finish()
                 }
             })
         }
-        buttons.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        buttons.addView(button(R.string.cancel) { dialog.dismiss() })
-        save = button(R.string.save, boxed = true) {
-            val value = amountValue() ?: return@button
+        (buttons.getChildAt(1)?.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = 8.dpToPx()
+        buttons.isVisible = supplement != null
+        fun save() {
+            val value = amountValue() ?: return
             if (supplement == null) {
                 store.addSupplement(name.text.toString(), unit.text.toString(), value, schedule(), from)
                 store.markSupplementsChanged(from)
@@ -243,20 +232,25 @@ object SupplementDialog {
                 val renamed = it.copy(name = cleanName(name, it.name), unit = MoodStore.sanitizeUnit(unit.text.toString()))
                 if (stopped) renamed else Supplements.change(renamed, from, value, schedule())
             }
-            finish()
+            onDone()
         }
-        buttons.addView(save)
 
         val watcher = object : TextWatcher {
             override fun afterTextChanged(s: Editable?) = refresh()
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         }
+        dialog = Sheet(context)
+            .setMascot(Mascot.SETTINGS)
+            .setTitle(supplement?.name ?: context.getString(R.string.supplement_new))
+            .setView(box)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.save) { _, _ -> save() }
+            .show()
         drawSchedule()
         drawDate()
         listOf(name, amount, cycleOn, cycleOff).forEach { it.addTextChangedListener(watcher) }
         refresh()
-        dialog.show()
     }
 
     /** A new amount for [supplement] from [day], asked on its own (from the check-in) */
@@ -271,7 +265,6 @@ object SupplementDialog {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
             addView(field, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (supplement.unit.isNotEmpty()) addView(TextView(context).apply {
                 text = supplement.unit
@@ -280,9 +273,11 @@ object SupplementDialog {
             })
         }
         fun value() = field.text.toString().replace(',', '.').toFloatOrNull()?.takeIf { it > 0f && it.isFinite() && it < 1e7f }
-        val dialog = AppDialog(context)
+        val dialog = Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(context.getString(R.string.supplement_amount_title, supplement.name))
             .setView(box)
+            .showKeyboard()
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.save) { _, _ ->
                 val value = value() ?: return@setPositiveButton
@@ -291,9 +286,9 @@ object SupplementDialog {
             }
             .show()
         // Save only with a real amount
-        val save = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val save = dialog.getButton(DialogInterface.BUTTON_POSITIVE) ?: return
         field.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) { save.isEnabled = value() != null }
+            override fun afterTextChanged(s: Editable?) { save.isEnabled = value() != null; save.alpha = if (save.isEnabled) 1f else 0.35f }
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         })

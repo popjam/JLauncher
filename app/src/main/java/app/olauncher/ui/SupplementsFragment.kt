@@ -16,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.updatePadding
 import androidx.navigation.fragment.findNavController
@@ -163,7 +162,7 @@ class SupplementsFragment : CardPageFragment() {
         if (doomed.isEmpty()) return
         val title = if (doomed.size == 1) getString(R.string.delete_what, doomed.first().name)
         else resources.getQuantityString(R.plurals.supplements_delete_n, doomed.size, doomed.size)
-        AppDialog.confirmDelete(requireContext(), title, getString(if (doomed.size == 1) R.string.supplement_delete_detail else R.string.supplements_delete_n_detail)) {
+        Sheet.confirmDelete(requireContext(), title, getString(if (doomed.size == 1) R.string.supplement_delete_detail else R.string.supplements_delete_n_detail)) {
             doomed.forEach { store.deleteSupplement(it.id) }
             if (view != null) render()
         }
@@ -510,7 +509,8 @@ class SupplementsFragment : CardPageFragment() {
             text = stat.name + " ▾"
             setPadding(8.dpToPx(), 4.dpToPx(), 0, 4.dpToPx())
             setOnClickListener {
-                AppDialog(requireContext())
+                Sheet(requireContext())
+                    .setTitle(R.string.supplement_by_amount)
                     .setItems(choices.map { it.name }.toTypedArray()) { _, i ->
                         amountStat = choices[i].id
                         render()

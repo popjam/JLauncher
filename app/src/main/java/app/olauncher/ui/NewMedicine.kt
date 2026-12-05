@@ -5,7 +5,7 @@ import android.text.InputType
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import android.content.DialogInterface
 import app.olauncher.R
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.dpToPx
@@ -19,7 +19,7 @@ object NewMedicine {
 
     /** [onNewStat] opens a new stat's settings page (Settings › Stats › New stat) */
     fun pick(context: Context, store: MoodStore, onNewStat: (() -> Unit)? = null, onDone: () -> Unit) {
-        AppDialog(context)
+        Sheet(context)
             .setTitle(R.string.new_stat)
             .setItems(arrayOf(context.getString(R.string.new_kind_stat), context.getString(R.string.new_kind_medicine))) { _, which ->
                 if (which == 0) onNewStat?.invoke() else show(context, store, onDone)
@@ -39,7 +39,6 @@ object NewMedicine {
         }
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
             addView(name)
             addView(doses)
             addView(TextView(context).apply {
@@ -49,9 +48,10 @@ object NewMedicine {
                 setPadding(4.dpToPx(), 6.dpToPx(), 4.dpToPx(), 0)
             })
         }
-        val dialog = AppDialog(context)
+        val dialog = Sheet(context)
             .setTitle(R.string.new_kind_medicine)
             .setView(box)
+            .showKeyboard()
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.save) { _, _ ->
                 val title = name.text.toString().trim()
@@ -62,10 +62,11 @@ object NewMedicine {
             }
             .show()
         // Add only once there's a name
-        val add = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        add.isEnabled = false
+        val add = dialog.getButton(DialogInterface.BUTTON_POSITIVE) ?: return
+        fun enable(on: Boolean) { add.isEnabled = on; add.alpha = if (on) 1f else 0.35f }
+        enable(false)
         name.addTextChangedListener(object : android.text.TextWatcher {
-            override fun afterTextChanged(s: android.text.Editable?) { add.isEnabled = !s.isNullOrBlank() }
+            override fun afterTextChanged(s: android.text.Editable?) = enable(!s.isNullOrBlank())
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         })

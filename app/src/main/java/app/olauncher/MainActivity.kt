@@ -91,8 +91,6 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         // if you want other system/activity level handling
                     }
-                } else {
-                    binding.messageLayout.visibility = View.GONE
                 }
             }
         }
@@ -192,9 +190,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initClickListeners() {
-        binding.ivClose.setOnClickListener {
-            binding.messageLayout.visibility = View.GONE
-        }
     }
 
     private fun initObservers(viewModel: MainViewModel) {
@@ -237,14 +232,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMessageDialog(title: Int, message: Int, action: Int, clickListener: () -> Unit) {
-        binding.tvTitle.text = getString(title)
-        binding.tvMessage.text = getString(message)
-        binding.tvAction.text = getString(action)
-        binding.tvAction.setOnClickListener {
-            clickListener()
-            binding.messageLayout.visibility = View.GONE
-        }
-        binding.messageLayout.visibility = View.VISIBLE
+        app.olauncher.ui.Sheet(this)
+            .setMascot(app.olauncher.ui.Mascot.SETTINGS)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(action) { _, _ -> clickListener() }
+            .show()
     }
 
     private fun checkForMessages() {
@@ -261,7 +254,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun backToHomeScreen() {
         if (viewModel.isPrivateSpaceToggling || viewModel.isPickingFile) return
-        binding.messageLayout.visibility = View.GONE
         if (navController.currentDestination?.id != R.id.mainFragment)
             navController.popBackStack(R.id.mainFragment, false)
     }

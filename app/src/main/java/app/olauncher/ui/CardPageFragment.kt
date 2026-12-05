@@ -144,13 +144,13 @@ abstract class CardPageFragment : Fragment() {
             setPadding(16.dpToPx(), 20.dpToPx(), 16.dpToPx(), 8.dpToPx())
             setOnClickListener {
                 val picked = BooleanArray(hidden.size)
-                AppDialog(context)
+                Sheet(context)
+                    .setMascot(Mascot.SETTINGS)
                     .setTitle(R.string.hidden_cards_title)
                     .setMultiChoiceItems(hidden.map { cardLabel(it) }.toTypedArray(), picked) { _, i, on -> picked[i] = on }
                     .setNegativeButton(R.string.cancel, null)
                     .setPositiveButton(R.string.save) { _, _ -> unhideCards(hidden.filterIndexed { i, _ -> picked[i] }.toSet()) }
                     .show()
-                    .let { AppDialog.fitScreen(it) }
             }
         }
         cards.addView(footer)

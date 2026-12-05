@@ -15,7 +15,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
@@ -1415,7 +1414,8 @@ class StatsHomeFragment : CardPageFragment() {
         compareRoot = card.root
         fun pick(onPick: (String) -> Unit) {
             val options = comparables
-            AppDialog(requireContext())
+            Sheet(requireContext())
+                .setTitle(R.string.compare_two)
                 .setItems(options.map { it.name }.toTypedArray()) { _, i -> onPick(options[i].key) }
                 .show()
         }
