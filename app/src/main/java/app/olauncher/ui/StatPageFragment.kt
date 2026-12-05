@@ -81,6 +81,10 @@ class StatPageFragment : CardPageFragment() {
     override val arrangeName: String?
         get() = if (::stat.isInitialized) app.olauncher.helper.Arrangement.statPage(stat.kind.name) else null
 
+    /** A stat page's parent is the Stats list (its pager does the pull); holding its header opens the stat's settings */
+    override val parentRoute get() = Routes.list(this, ListPages.STATS)
+    override val settingsRoute get() = if (::stat.isInitialized) Routes.statSettings(this, stat.id) else null
+
     override fun iconOfLabel(label: String): String? = stats.firstOrNull { it.name == label }?.let { StatIcons.forStat(it) }
 
     /** The page's stat counted in something real (hours, dollars) rather than faces, by day; null for faces */
@@ -101,6 +105,8 @@ class StatPageFragment : CardPageFragment() {
         super.onViewCreated(view, savedInstanceState)
         moodStore = MoodStore(requireContext())
         binding.back.setOnClickListener { findNavController().popBackStack() }
+        // Holding the band: the stat's settings
+        holdForSettings(binding.header)
         binding.editStat.setOnClickListener {
             StatEditor.show(requireContext(), moodStore, stat.id) { id ->
                 if (_binding == null) return@show

@@ -60,11 +60,11 @@
         android:label="StatFragment"
         tools:layout="@layout/fragment_stat" />
 
+    <!-- The list pages side by side (ListCarouselFragment, ListPages): Stats first by default -->
     <fragment
         android:id="@+id/statListFragment"
-        android:name="app.olauncher.ui.StatListFragment"
-        android:label="StatListFragment"
-        tools:layout="@layout/fragment_stat_list">
+        android:name="app.olauncher.ui.ListCarouselFragment"
+        android:label="StatListFragment">
         <action
             android:id="@+id/action_statListFragment_to_statFragment"
             app:destination="@id/statFragment"

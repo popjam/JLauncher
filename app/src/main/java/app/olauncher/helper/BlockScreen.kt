@@ -13,7 +13,9 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.ui.Mascot
 import app.olauncher.ui.PixelFaceView
+import app.olauncher.ui.Sheet
 
 /**
  * Lockdown's sheet, shown by the accessibility service over whatever is on screen: a card at the
@@ -24,10 +26,11 @@ object BlockScreen {
 
     /**
      * The whole overlay: [shade] over the screen and the card at the bottom. [mood] picks the face
-     * (the sad red one for blocks).
+     * ([BLOCKED]: the restrictive mascot; [WARNING]: the worried one). A tap on the shade closes it
+     * like Close, unless [dismissable] is false (something that must be finished first).
      */
     fun view(context: Context, title: String, lines: List<String>, mood: Int, shade: Int, actions: List<Pair<String, () -> Unit>> = emptyList(),
-             onClose: () -> Unit): View {
+             dismissable: Boolean = true, onClose: () -> Unit): View {
         val ink = Color.WHITE
         fun faint(alpha: Int) = ColorUtils.setAlphaComponent(ink, alpha)
         val card = LinearLayout(context).apply {
@@ -43,7 +46,13 @@ object BlockScreen {
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(PixelFaceView(context).apply { this.mood = mood }, LinearLayout.LayoutParams(36.dpToPx(), 36.dpToPx()).apply {
+                addView(PixelFaceView(context).apply {
+                    when (mood) {
+                        BLOCKED -> Mascot.RESTRICTIVE.showOn(this, darkPage = true)
+                        WARNING -> Mascot.WARNING.showOn(this, darkPage = true)
+                        else -> this.mood = mood
+                    }
+                }, LinearLayout.LayoutParams(Sheet.FACE.dpToPx(), Sheet.FACE.dpToPx()).apply {
                     marginEnd = 14.dpToPx()
                 })
                 addView(TextView(context, null, 0, R.style.TextLarge).apply {
@@ -83,10 +92,20 @@ object BlockScreen {
         }
         return FrameLayout(context).apply {
             setBackgroundColor(shade)
-            // Nothing under the sheet can be tapped
+            // Nothing under the sheet can be tapped; a tap on the shade closes it, as on every sheet
             isClickable = true
+            if (dismissable) setOnClickListener { onClose() }
+            // The gap is above the navigation bar, which the overlay covers (overlays may get no insets: then the bar's usual height)
+            val navBar = context.resources.getIdentifier("navigation_bar_height", "dimen", "android").takeIf { it != 0 }
+                ?.let { context.resources.getDimensionPixelSize(it) } ?: 0
+            setPadding(0, 0, 0, navBar)
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
+                val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, navBar))
+                insets
+            }
             addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
-                setMargins(12.dpToPx(), 0, 12.dpToPx(), 40.dpToPx())
+                setMargins(12.dpToPx(), 0, 12.dpToPx(), Sheet.GAP.dpToPx())
             })
         }
     }

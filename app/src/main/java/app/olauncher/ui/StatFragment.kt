@@ -31,7 +31,11 @@ class StatFragment : Fragment(R.layout.fragment_stat), ScrollKeeper {
         // Hidden stats aren't swiped to, unless it's the one opened
         if (ids.isEmpty()) ids = app.olauncher.helper.HiddenItems.visiblePages(pageIds(requireContext()),
             app.olauncher.helper.Arrangement.hidden(requireContext(), app.olauncher.helper.Arrangement.STATS_LIST), requireArguments().getString(STAT_ID))
-        view.findViewById<PullDismissLayout>(R.id.pull).onDismiss = { if (isAdded) findNavController().popBackStack() }
+        view.findViewById<PullDismissLayout>(R.id.pull).apply {
+            onDismiss = { if (isAdded) findNavController().popBackStack() }
+            // Pulling up from the bottom of any stat page: the Stats list
+            pullUpTo(this@StatFragment, Routes.list(this@StatFragment, ListPages.STATS))
+        }
         val pager = view.findViewById<ViewPager2>(R.id.statPager)
         pager.offscreenPageLimit = 1
         pager.adapter = object : FragmentStateAdapter(this) {

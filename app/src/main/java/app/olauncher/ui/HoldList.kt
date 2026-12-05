@@ -69,7 +69,14 @@ class HoldList<K : Any>(
 
     /** Whether the list is in select mode */
     var selecting = false
-        private set
+        private set(value) {
+            if (field == value) return
+            field = value
+            onSelecting?.invoke(value)
+        }
+
+    /** Told when select mode starts and ends (a list page locks its swipes meanwhile) */
+    var onSelecting: ((Boolean) -> Unit)? = null
 
     /** Starts (again) with [list], which holds the rows about to be given to [item]; [scroll] scrolls near its edges while dragging */
     fun attach(list: LinearLayout, scroll: ScrollView?) {
@@ -133,20 +140,20 @@ class HoldList<K : Any>(
     private fun showMenu(row: View, key: K, label: String?, about: String?, actions: List<Action>) {
         val all = actions + listOfNotNull(if (onRemove != null && key !in unselectable) Action(row.context.getString(R.string.select)) { select(key) } else null)
         if (all.isEmpty()) return
-        val dialog = AppDialog(row.context)
-        if (label != null && about != null) dialog.setCustomTitle(menuTitle(dialog.context, label, about))
-        else if (label != null) dialog.setTitle(label)
-        dialog.setItems(all.map { it.label }.toTypedArray()) { _, which -> all[which].run() }.show()
+        val sheet = Sheet(row.context)
+        if (label != null && about != null) sheet.setCustomTitle(menuTitle(row.context, label, about))
+        else if (label != null) sheet.setTitle(label)
+        sheet.setItems(all.map { it.label }.toTypedArray()) { _, which -> all[which].run() }.show()
     }
 
     private fun menuTitle(context: android.content.Context, label: String, about: String) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(24.dpToPx(), 20.dpToPx(), 24.dpToPx(), 4.dpToPx())
-        val text = context.getColorFromAttr(android.R.attr.textColorPrimary)
+        val text = context.getColorFromAttr(R.attr.primaryColor)
         addView(TextView(context, null, 0, R.style.TextSmall).apply {
             this.text = label
             textSize = Style.TEXT_TITLE
             setTextColor(text)
+            setTypeface(typeface, Typeface.BOLD)
         })
         addView(TextView(context, null, 0, R.style.TextSmall).apply {
             this.text = about

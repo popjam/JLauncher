@@ -53,6 +53,8 @@ class HoldToDrag(
     }
 
     private var lifted = false
+    /** Moved past the slop before lifting: a swipe, so letting go isn't a tap */
+    private var swiped = false
     private var session: DragSession? = null
     private var downX = 0f
     private var downY = 0f
@@ -67,6 +69,7 @@ class HoldToDrag(
                 downX = event.rawX
                 downY = event.rawY
                 lifted = false
+                swiped = false
                 longHeld = false
                 session = null
                 // Just before the view's own long press, so that's cancelled rather than done
@@ -75,7 +78,10 @@ class HoldToDrag(
             MotionEvent.ACTION_MOVE -> {
                 val moved = hypot(event.rawX - downX, event.rawY - downY) > slop
                 if (!lifted) {
-                    if (moved) v.removeCallbacks(lift)
+                    if (moved) {
+                        v.removeCallbacks(lift)
+                        swiped = true
+                    }
                 } else {
                     if (longHeld) return true
                     if (session == null && moved) {
@@ -110,7 +116,14 @@ class HoldToDrag(
         }
         if (lifted) return true
         val used = then?.onTouch(v, event) ?: false
-        if (!used) v.onTouchEvent(event)
+        if (!used) {
+            // A sideways swipe nothing else took (a locked pager) ends the view's press as a cancel, not a tap
+            if (swiped && event.actionMasked == MotionEvent.ACTION_UP) {
+                val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                v.onTouchEvent(cancel)
+                cancel.recycle()
+            } else v.onTouchEvent(event)
+        }
         return true
     }
 

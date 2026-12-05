@@ -165,6 +165,8 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent?) {
         if (openLockdownIfAsked(intent)) return super.onNewIntent(intent)
         val alreadyHome = navController.currentDestination?.id == R.id.mainFragment
+        // The Home button closes popups too
+        if (!viewModel.isPrivateSpaceToggling && !viewModel.isPickingFile) app.olauncher.ui.Sheet.dismissAll()
         backToHomeScreen()
         if (alreadyHome && isResumed && prefs.homeButtonShowRecents)
             viewModel.showRecentApps.call()

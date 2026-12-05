@@ -32,53 +32,29 @@ import java.time.LocalDate
 import java.util.Locale
 
 /**
- * The stats' front page, opened from the face on the home screen: Overview (every stat together) at
+ * The stats' front page, the first list page ([ListPageFragment]): Overview (every stat together) at
  * the top, then every stat in its order with its icon and today's value, and a way to add one. Tapping
  * a stat opens its page; holding one and dragging moves it, holding and letting go offers Edit, Remove
- * and Select. Pulling down closes it.
+ * and Select. Holding the title opens Settings › Stats.
  */
-class StatListFragment : Fragment(R.layout.fragment_stat_list) {
+class StatListFragment : ListPageFragment() {
 
-    private lateinit var rows: LinearLayout
-    private lateinit var scroll: ScrollView
     private var stats = emptyList<StatInfo>()
 
+    override val title: String get() = getString(R.string.stats_title)
+    override val titleIcon: String get() = StatIcons.MOOD
+    override val settingsRoute: NavRoute get() = Routes.settings(this, SettingsFragment.STATS)
+
     /** The stats and Supplements: moved by holding and dragging, and removed one or several at a time */
-    private val statList = HoldList<String>(
+    private val statList = holdList<String>(
         onReorder = { ids -> if (view != null) MoodStore(requireContext()).setOrder(Arrangement.merge(rowIds(requireContext()), ids)) },
         onRemove = { ids -> deleteStats(ids) },
     )
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        rows = view.findViewById(R.id.statRows)
-        scroll = view.findViewById(R.id.statScroll)
-        (view as? PullDismissLayout)?.apply {
-            onDismiss = { if (isAdded) findNavController().popBackStack() }
-            // Opened by a sideways swipe on Home: swiping back the other way returns there
-            sideDismiss = arguments?.getInt(app.olauncher.helper.SwipeTargets.SWIPE_BACK) ?: 0
-        }
-        scrollPending = true
-    }
-
-    /** Where the list was scrolled to when its view went (into a stat), to come back to */
-    private var keptScroll = 0
-    private var scrollPending = false
-
-    override fun onDestroyView() {
-        keptScroll = scroll.scrollY
-        super.onDestroyView()
-    }
-
     override fun onResume() {
-        super.onResume()
         Tracking.restartIfStopped(requireContext())
-        // Stats can change on their pages (renamed, recoloured, deleted) or today's values move on
-        build()
-        if (scrollPending) {
-            scrollPending = false
-            scroll.restoreScroll(keptScroll)
-        }
+        // Stats can change on their pages (renamed, recoloured, deleted) or today's values move on; built by the base
+        super.onResume()
     }
 
     /** Hides the row [id] (a stat, Supplements or Projects) from the list and the stat pages; Settings › Hidden brings it back */
@@ -86,11 +62,6 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
         val context = requireContext()
         Arrangement.setHidden(context, Arrangement.STATS_LIST, Arrangement.hidden(context, Arrangement.STATS_LIST) + id)
         if (view != null) build()
-    }
-
-    override fun onPause() {
-        statList.end()
-        super.onPause()
     }
 
     /** Edits a stat in its form */
@@ -111,7 +82,12 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
         }
     }
 
-    private fun build() {
+    override fun render() = fill()
+
+    /** Builds the page again: the title and every row */
+    private fun build() = rebuild()
+
+    private fun fill() {
         val context = requireContext()
         val store = MoodStore(context)
         val data = store.load()
@@ -139,20 +115,20 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             setMargins(20.dpToPx(), 0, 20.dpToPx(), 12.dpToPx())
         })
-        rows.addView(row(getString(R.string.stats_home), StatIcons.HOME, context.getColorFromAttr(R.attr.primaryColor), null, home = true) {
-            findNavController().navigate(R.id.action_statListFragment_to_statsHomeFragment)
+        rows.addView(line(getString(R.string.stats_home), StatIcons.HOME, context.getColorFromAttr(R.attr.primaryColor), null, home = true) {
+            Nav.open(this, R.id.statsHomeFragment)
         })
-        rows.addView(row(getString(R.string.journal), StatIcons.BOOK, context.getColorFromAttr(R.attr.primaryColor),
+        rows.addView(line(getString(R.string.journal), StatIcons.BOOK, context.getColorFromAttr(R.attr.primaryColor),
             data.days.values.count { !it.note.isNullOrBlank() }.takeIf { it > 0 }?.toString()) {
-            findNavController().navigate(R.id.action_statListFragment_to_journalFragment)
+            Nav.open(this, R.id.journalFragment)
         })
-        rows.addView(row(getString(R.string.battery), StatIcons.BATTERY, context.getColorFromAttr(R.attr.primaryColor),
+        rows.addView(line(getString(R.string.battery), StatIcons.BATTERY, context.getColorFromAttr(R.attr.primaryColor),
             app.olauncher.helper.Battery.samples(context).lastOrNull()?.let { "${it.level}%" }) {
-            findNavController().navigate(R.id.batteryFragment)
+            Nav.open(this, R.id.batteryFragment)
         })
         val values = todayValues(data)
         statList.attach(rows, scroll)
-        fun open(id: String) = findNavController().navigate(R.id.action_statListFragment_to_statFragment, bundleOf(StatFragment.STAT_ID to id))
+        fun open(id: String) = Nav.open(this, R.id.statFragment, bundleOf(StatFragment.STAT_ID to id))
         // In the stat pages' order: Supplements sits among the stats where it was dragged to, at the top until
         // then; Projects too, last until it's moved
         val hidden = Arrangement.hidden(context, Arrangement.STATS_LIST)
@@ -160,7 +136,7 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
         val hide = { id: String -> HoldList.Action(getString(R.string.hide)) { hideRow(id) } }
         ids.forEach { id ->
             if (id == MoodStore.PROJECTS) {
-                val row = row(getString(R.string.projects), StatIcons.FOLDER, PROJECTS_COLOR, null) {}
+                val row = line(getString(R.string.projects), StatIcons.FOLDER, PROJECTS_COLOR, null) {}
                 rows.addView(row)
                 statList.item(row, id, label = getString(R.string.projects), selectable = false, actions = listOf(hide(id)), onTap = {
                     findNavController().navigate(R.id.action_statListFragment_to_projectsFragment)
@@ -168,14 +144,14 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
                 return@forEach
             }
             if (id == MoodStore.SUPPLEMENTS) {
-                val row = row(getString(R.string.supplements), StatIcons.TABLET, MoodStore.SUPPLEMENTS_COLOR,
+                val row = line(getString(R.string.supplements), StatIcons.TABLET, MoodStore.SUPPLEMENTS_COLOR,
                     data.supplements.takeIf { it.isNotEmpty() }?.let { getString(R.string.supplements_today, app.olauncher.data.Supplements.takenCount(it, LocalDate.now())) }) {}
                 rows.addView(row)
                 statList.item(row, id, label = getString(R.string.supplements), selectable = false, actions = listOf(hide(id)), onTap = { open(id) })
                 return@forEach
             }
             val stat = stats.firstOrNull { it.id == id } ?: return@forEach
-            val row = row(stat.name, StatIcons.forStat(stat), stat.color, values[stat.id]) {}
+            val row = line(stat.name, StatIcons.forStat(stat), stat.color, values[stat.id]) {}
             rows.addView(row)
             // Mood and Screen time can be edited but not removed; stats filled in by the app neither
             val builtIn = id == MoodStore.MOOD || id == MoodStore.USAGE
@@ -186,18 +162,18 @@ class StatListFragment : Fragment(R.layout.fragment_stat_list) {
                 if (own) HoldList.Action(getString(R.string.remove)) { deleteStats(setOf(id)) } else null,
             ))
         }
-        rows.addView(row(getString(R.string.stats_settings), StatIcons.GEAR, context.getColorFromAttr(R.attr.primaryColor),
+        rows.addView(line(getString(R.string.stats_settings), StatIcons.GEAR, context.getColorFromAttr(R.attr.primaryColor),
             problems.size.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.tracking_problems, it, it) }, faded = true) {
             // Labelled Settings, so Settings' list of categories; the warning above opens Tracking itself
             findNavController().navigate(R.id.action_global_settingsFragment)
         })
-        rows.addView(row(getString(R.string.new_stat), ADD, context.getColorFromAttr(R.attr.primaryColor), null, faded = true) {
+        rows.addView(line(getString(R.string.new_stat), ADD, context.getColorFromAttr(R.attr.primaryColor), null, faded = true) {
             NewMedicine.pick(context, store) { if (view != null) build() }
         })
     }
 
     /** A row: the icon in its colour, the name, and today's value on the right. */
-    private fun row(name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false, onTap: () -> Unit): View =
+    private fun line(name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false, onTap: () -> Unit): View =
         statRow(requireContext(), name, icon, color, value, home, faded, onTap)
 
     /** Each stat's today in a few words: a time or amount where it has one, else its face's name. */

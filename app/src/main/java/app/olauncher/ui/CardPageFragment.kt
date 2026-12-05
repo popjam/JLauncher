@@ -183,12 +183,31 @@ abstract class CardPageFragment : Fragment() {
 
     /** The day page for [date], from wherever a day was held */
     internal open fun openDay(date: LocalDate) {
-        runCatching { findNavController().navigate(R.id.action_global_dayFragment, DayFragment.args(date)) }
+        Nav.open(this, R.id.dayFragment, DayFragment.args(date))
     }
 
     /** A stat's page, from wherever it was held */
     internal fun openStat(id: String) {
-        runCatching { findNavController().navigate(R.id.action_global_statFragment, androidx.core.os.bundleOf(StatFragment.STAT_ID to id)) }
+        Nav.open(this, R.id.statFragment, androidx.core.os.bundleOf(StatFragment.STAT_ID to id))
+    }
+
+    /**
+     * Where pulling up from the bottom of this page goes: its parent list ([Routes.list]), or null for
+     * none (day pages, Home pages). Read by the page's [PullDismissLayout] (or its pager's).
+     */
+    internal open val parentRoute: NavRoute? get() = null
+
+    /** Where holding the page's header goes: its settings page ([Routes.settings], [Routes.statSettings]); null for none */
+    internal open val settingsRoute: NavRoute? get() = null
+
+    /** Makes holding [header] open [settingsRoute] (read when held, so it follows the page) */
+    internal fun holdForSettings(header: View) {
+        header.setOnLongClickListener {
+            val route = settingsRoute ?: return@setOnLongClickListener false
+            header.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            Nav.open(this, route)
+            true
+        }
     }
 
     /** The theme's ink, looked up each time so a page kept under another follows a change of theme */

@@ -51,6 +51,8 @@ class PlacePageFragment : DetailPageFragment() {
 
     override val title: String get() = Places.place(requireContext(), placeId)?.name.orEmpty()
     override val arrangeName get() = "page.place"
+    override val parentRoute get() = Routes.list(this, ListPages.PLACES)
+    override val settingsRoute get() = Routes.settings(this, SettingsFragment.PLACES)
     override val headerColor: Int? get() = Places.place(requireContext(), placeId)?.color ?: faint(60)
     override val itemIcon: String? get() = Places.place(requireContext(), placeId)?.icon
     override val onIconTap: (() -> Unit) get() = {

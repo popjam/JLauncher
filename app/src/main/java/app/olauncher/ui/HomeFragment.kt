@@ -1317,7 +1317,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     private fun openMoodTracker() {
         try {
-            findNavController().navigate(R.id.action_mainFragment_to_statListFragment)
+            // The face opens the Stats list, whichever list is first
+            findNavController().navigate(R.id.action_mainFragment_to_statListFragment, bundleOf(ListCarouselFragment.LIST to ListPages.STATS))
         } catch (e: Exception) {
             e.printStackTrace()
         }

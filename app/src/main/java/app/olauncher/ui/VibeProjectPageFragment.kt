@@ -29,6 +29,8 @@ class VibeProjectPageFragment : DetailPageFragment() {
     override val title get() = project
     override val icon get() = StatIcons.CODE
     override val arrangeName = "page.vibeProject"
+    override val parentRoute get() = Routes.list(this, ListPages.PROJECTS)
+    override val settingsRoute get() = Routes.settings(this, Routes.SETTINGS_PROJECTS)
     override val headerColor: Int get() = color
     override val itemIcon: String get() = ItemIcons.icon(requireContext(), ItemIcons.Kind.PROJECT, project)
     override val onIconTap: () -> Unit get() = { pickItemIcon(ItemIcons.Kind.PROJECT, project) { if (view != null) refreshHeader() } }

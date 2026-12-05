@@ -1,6 +1,5 @@
 package app.olauncher.ui
 
-import android.app.TimePickerDialog
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -13,7 +12,6 @@ import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.text.InputType
-import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -696,7 +694,7 @@ class SettingsFragment : LockdownBaseFragment() {
                 render()
             },
             row("time", getString(R.string.prompt_time), R.string.info_check_in_time, value = time(data.promptMinutes), level = 1, enabled = on) {
-                pickTime(data.promptMinutes) { moodStore.setPromptTimes(promptMinutes = it) }
+                pickTime(getString(R.string.prompt_time), data.promptMinutes) { moodStore.setPromptTimes(promptMinutes = it) }
             },
             row("asks", getString(R.string.check_in_asks), R.string.info_check_in_asks, value = resources.getQuantityString(R.plurals.stat_count, asks, asks),
                 level = 1, enabled = on) { pickCheckInStats() },
@@ -706,7 +704,7 @@ class SettingsFragment : LockdownBaseFragment() {
             },
             row("until", getString(R.string.ask_missed_day_until), R.string.info_missed_until, value = time(data.catchUpMinutes), level = 2,
                 enabled = on && data.catchUpEnabled) {
-                pickTime(data.catchUpMinutes) { moodStore.setPromptTimes(catchUpMinutes = it) }
+                pickTime(getString(R.string.ask_missed_day_until), data.catchUpMinutes) { moodStore.setPromptTimes(catchUpMinutes = it) }
             },
         )
     }
@@ -727,11 +725,11 @@ class SettingsFragment : LockdownBaseFragment() {
             .let { AppDialog.fitScreen(it) }
     }
 
-    private fun pickTime(minutes: Int, onPicked: (Int) -> Unit) {
-        TimePickerDialog(requireContext(), { _, hour, minute ->
-            onPicked(hour * 60 + minute)
-            render()
-        }, minutes / 60, minutes % 60, DateFormat.is24HourFormat(requireContext())).show()
+    private fun pickTime(title: String, minutes: Int, onPicked: (Int) -> Unit) {
+        Sheet.pickTime(requireContext(), title, minutes) {
+            onPicked(it)
+            if (view != null) render()
+        }
     }
 
     // --- Money ---

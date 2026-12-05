@@ -20,16 +20,11 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 
 /**
- * Pushes the page [destination] (a `<fragment>` in nav_graph.xml) with [args], fading in like the stat
- * pages. Does nothing if navigation is busy (a double tap) or the page isn't in the graph.
+ * Opens the page [destination] (a `<fragment>` in nav_graph.xml) with [args] by [Nav.open]'s rule: back
+ * to it if it's already on the back stack, else pushed, fading in like the stat pages. Does nothing if
+ * navigation is busy (a double tap) or the page isn't in the graph.
  */
-internal fun Fragment.openPage(destination: Int, args: Bundle? = null) {
-    val options = NavOptions.Builder()
-        .setEnterAnim(R.anim.fade_enter).setExitAnim(R.anim.fade_exit)
-        .setPopEnterAnim(R.anim.fade_enter).setPopExitAnim(R.anim.fade_exit)
-        .build()
-    runCatching { findNavController().navigate(destination, args, options) }
-}
+internal fun Fragment.openPage(destination: Int, args: Bundle? = null) = Nav.open(this, destination, args)
 
 /**
  * A page about one thing held on another page: a shop, a category, a place, an app. Its cards are built
@@ -123,6 +118,8 @@ abstract class DetailPageFragment : CardPageFragment() {
         return PullDismissLayout(context).apply {
             addView(page)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            // Pulling up from the bottom: the page's list
+            pullUpTo(this@DetailPageFragment, parentRoute)
         }
     }
 
@@ -165,7 +162,9 @@ abstract class DetailPageFragment : CardPageFragment() {
         val context = requireContext()
         slot.removeAllViews()
         val color = headerColor
-        slot.addView(if (color == null) pageHeader(context, icon, title) { findNavController().popBackStack() } else bandHeader(color))
+        val header = if (color == null) pageHeader(context, icon, title) { findNavController().popBackStack() } else bandHeader(color)
+        holdForSettings(header)
+        slot.addView(header)
     }
 
     /** Back, the icon and the title on a band of [color], like a stat page's header; tapping the icon does [onIconTap] */

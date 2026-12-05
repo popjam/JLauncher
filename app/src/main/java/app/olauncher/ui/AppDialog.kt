@@ -11,6 +11,8 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 
 /**
+ * Being replaced by [Sheet], the app's one popup (same builder calls): use [Sheet] for anything new.
+ *
  * A popup in the app's style (the AppDialog theme does the frame, title and buttons): text boxes in
  * what it shows are outlined boxes like the check-in's, not underlined.
  */
@@ -79,12 +81,7 @@ class AppDialog(context: Context) : AlertDialog.Builder(context) {
          * without asking.
          */
         fun confirmDelete(context: Context, title: String, detail: String, onDelete: () -> Unit) {
-            AppDialog(context)
-                .setTitle(title)
-                .setMessage(detail)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.action_delete) { _, _ -> onDelete() }
-                .show()
+            Sheet.confirmDelete(context, title, detail, onDelete)
         }
 
         /** [view] as an outlined box, like the check-in's thoughts */

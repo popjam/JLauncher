@@ -11,7 +11,10 @@ import app.olauncher.R
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.dpToPx
 
-/** One-colour 16x16 pixel face. [mood] is 0 (happy) to 4 (sad); the mouth and colour change with it. */
+/**
+ * One-colour 16x16 pixel face. [mood] is 0 (happy) to 4 (sad); the mouth and colour change with it.
+ * Set [look] instead for one of the mascot's looks in popups ([Mascot]): its own eyes, brows and mouth.
+ */
 class PixelFaceView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -33,6 +36,17 @@ class PixelFaceView @JvmOverloads constructor(
             paint.color = value
             invalidate()
         }
+
+    /** The mascot's look: drawn instead of [mood]'s face when set */
+    var look: Look? = null
+        set(value) {
+            field = value
+            if (value != null) paint.color = value.color
+            invalidate()
+        }
+
+    /** A face of its own: [features] (eyes, brows, mouth) as a 16x16 grid of '#'s inside the outline, in [color] */
+    class Look(val features: List<String>, val color: Int)
 
     init {
         mood = MoodStore.NEUTRAL
@@ -57,6 +71,12 @@ class PixelFaceView @JvmOverloads constructor(
             left + x * cell, top + y * cell, left + (x + 1) * cell, top + (y + 1) * cell, paint
         )
 
+        val look = look
+        if (look != null) {
+            RING.forEachIndexed { y, row -> row.forEachIndexed { x, c -> if (c == '#') dot(x, y) } }
+            look.features.forEachIndexed { y, row -> row.forEachIndexed { x, c -> if (c == '#') dot(x, y) } }
+            return
+        }
         OUTLINE.forEachIndexed { y, row ->
             row.forEachIndexed { x, c -> if (c == '#') dot(x, y) }
         }
@@ -84,6 +104,9 @@ class PixelFaceView @JvmOverloads constructor(
             "...##......##...",
             ".....######.....",
         )
+
+        /** The outline without the eyes, for [look]s, which draw their own */
+        private val RING = OUTLINE.mapIndexed { y, row -> if (y == 6 || y == 7) row.replaceRange(5, 6, ".").replaceRange(10, 11, ".") else row }
 
         // Row -> columns, per mood: smile, small smile, straight, small frown, frown
         private val MOUTHS = listOf(

@@ -32,12 +32,10 @@ internal fun Fragment.askPlaceName(title: String, start: String, onSave: (String
         setSingleLine()
         setSelection(text.length)
     }
-    AppDialog(context)
+    Sheet(context)
         .setTitle(title)
-        .setView(FrameLayout(context).apply {
-            setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
-            addView(input)
-        })
+        .setView(input)
+        .showKeyboard()
         .setNegativeButton(R.string.cancel, null)
         .setPositiveButton(R.string.save) { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onSave) }
         .show()

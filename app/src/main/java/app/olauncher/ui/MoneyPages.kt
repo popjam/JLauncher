@@ -24,6 +24,8 @@ class ShopPageFragment : DetailPageFragment() {
     override val title get() = shop
     override val icon get() = StatIcons.MONEY
     override val arrangeName get() = "page.shop"
+    override val parentRoute get() = Routes.list(this, ListPages.SHOPS)
+    override val settingsRoute get() = Routes.settings(this, SettingsFragment.MONEY)
     override val headerColor: Int get() = moneyGoldColor
     override val itemIcon: String get() = ItemIcons.icon(requireContext(), ItemIcons.Kind.SHOP, shop)
     override val onIconTap: () -> Unit get() = { pickItemIcon(ItemIcons.Kind.SHOP, shop) { if (view != null) refreshHeader() } }
@@ -112,6 +114,8 @@ class CategoryPageFragment : DetailPageFragment() {
     override val title get() = category
     override val icon get() = StatIcons.MONEY
     override val arrangeName get() = "page.category"
+    override val parentRoute get() = Routes.list(this, ListPages.CATEGORIES)
+    override val settingsRoute get() = Routes.settings(this, SettingsFragment.MONEY)
     override val headerColor: Int get() = moneyGoldColor
     override val itemIcon: String get() = ItemIcons.icon(requireContext(), ItemIcons.Kind.CATEGORY, category)
     override val onIconTap: () -> Unit get() = { pickItemIcon(ItemIcons.Kind.CATEGORY, category) { if (view != null) refreshHeader() } }
