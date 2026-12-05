@@ -70,8 +70,8 @@ object ProjectArt {
 
     // --- Banners: each draws over the band already filled with the project's colour ---
 
-    /** How strongly something at [x] shows: none over the left third, where the header's text is, full from about halfway */
-    private fun fade(x: Float, r: Rect): Float = ((x - r.left - r.width() * 0.34f) / (r.width() * 0.26f)).coerceIn(0f, 1f)
+    /** How strongly something at [x] shows: none over the left half, where the header's text is, full from two thirds */
+    private fun fade(x: Float, r: Rect): Float = ((x - r.left - r.width() * 0.5f) / (r.width() * 0.18f)).coerceIn(0f, 1f)
 
     private fun shade(color: Int, toWhite: Boolean, amount: Float) = ColorUtils.blendARGB(color, if (toWhite) Color.WHITE else Color.BLACK, amount)
 
@@ -90,7 +90,7 @@ object ProjectArt {
         // A few columns of type from the right edge leftwards
         var right = r.right - cell * 2
         var column = 0
-        while (right > r.left + r.width() * 0.3f) {
+        while (right > r.left + r.width() * 0.45f) {
             val width = 10
             val left = right - width * cell
             val strength = fade(left, r)

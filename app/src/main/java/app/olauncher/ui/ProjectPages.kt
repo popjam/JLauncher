@@ -44,6 +44,9 @@ internal fun CardPageFragment.linkCard(title: String, external: Boolean, onTap: 
     (card.root.getChildAt(0).layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin = 0
     card.root.updatePadding(bottom = 16.dpToPx())
     card.headerEnd.addView(card.textView(Style.TEXT_BODY, 170).apply { text = if (external) "↗" else "›" })
+    // Only a link: tapping anywhere opens it (its title isn't a handle to move it by)
+    card.titleView.setOnTouchListener(null)
+    card.titleView.isClickable = false
     card.root.setOnClickListener { onTap() }
     return card
 }
@@ -395,9 +398,12 @@ class JLauncherPageFragment : VibeProjectPageFragment() {
         val list = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
         card.addBody(list)
         val format = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
-        card.topList(days.size, batch = 4) { n ->
+        // A dozen commits at a time, whole days
+        val counts = days.runningFold(0) { sum, day -> sum + day.second.size }.drop(1)
+        card.topList(counts.last(), batch = 12) { n ->
             list.removeAllViews()
-            days.take(n).forEachIndexed { i, (date, subjects) ->
+            val shown = (counts.indexOfFirst { it >= n }.takeIf { it >= 0 } ?: days.lastIndex) + 1
+            days.take(shown).forEachIndexed { i, (date, subjects) ->
                 list.addView(card.textView(Style.TEXT_SMALL, 150).apply {
                     text = if (date.year == LocalDate.now().year) date.format(format) else date.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.getDefault()))
                     setTypeface(typeface, Typeface.BOLD)
