@@ -86,53 +86,61 @@ internal class DeviceButton(val label: String, val on: Boolean, val onTap: () ->
 /** What [settingsList] made: the list, and each row's view by its key */
 internal class RenderedList(val view: LinearLayout, val rows: Map<String, View>)
 
-/** The groups of rows (between labels) the list is made of, each split by thin lines */
+/**
+ * The page's groups of rows as bubbles, like a card page's cards: each label ([SettingLabel]) starts a
+ * bubble headed by it, rows before the first label go in one without a heading. Rows in a bubble are
+ * split by thin lines.
+ */
 internal fun CardPageFragment.settingsList(items: List<SettingItem>): RenderedList {
     val context = requireContext()
     val rows = linkedMapOf<String, View>()
-    val list = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        updatePadding(left = 20.dpToPx(), right = 20.dpToPx())
-    }
-    var group: LinearLayout? = null
-    items.forEach { item ->
-        when (item) {
-            is SettingLabel -> {
-                group = null
-                list.addView(settingLabel(item.text))
-            }
-            else -> {
-                val into = group ?: LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    dividerDrawable = rowDivider()
-                    showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-                    list.addView(this)
-                    group = this
+    val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    app.olauncher.helper.SettingsPages.groups(items) { (it as? SettingLabel)?.text }.forEach { (label, groupItems) ->
+        val bubble = settingsBubble(label)
+        list.addView(bubble)
+        if (groupItems.isEmpty()) return@forEach
+        val into = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            dividerDrawable = rowDivider()
+            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+        }
+        bubble.addView(into)
+        groupItems.forEach { item ->
+            when (item) {
+                is SettingRow -> settingRowView(item).also { into.addView(it); rows[item.key] = it }
+                is SettingView -> {
+                    (item.view.parent as? ViewGroup)?.removeView(item.view)
+                    into.addView(item.view)
+                    item.key?.let { rows[it] = item.view }
                 }
-                when (item) {
-                    is SettingRow -> settingRowView(item).also { into.addView(it); rows[item.key] = it }
-                    is SettingView -> {
-                        (item.view.parent as? ViewGroup)?.removeView(item.view)
-                        into.addView(item.view)
-                        item.key?.let { rows[it] = item.view }
-                    }
-                    else -> {}
-                }
+                else -> {}
             }
         }
     }
     return RenderedList(list, rows)
 }
 
-/** A group's label: small, letter-spaced capitals, muted */
+/** A settings bubble: a card page's card, headed by [title] if any, for rows to go in */
+internal fun CardPageFragment.settingsBubble(title: String?): LinearLayout {
+    val context = requireContext()
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundResource(R.drawable.rounded_rect_shade_color)
+        setPadding(12.dpToPx(), if (title.isNullOrEmpty()) 6.dpToPx() else 14.dpToPx(), 12.dpToPx(), 6.dpToPx())
+        if (!title.isNullOrEmpty()) addView(settingLabel(title))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(12.dpToPx(), 12.dpToPx(), 12.dpToPx(), 0)
+        }
+    }
+}
+
+/** A bubble's heading, as a card's title */
 internal fun CardPageFragment.settingLabel(text: String) = TextView(requireContext(), null, 0, R.style.TextSmall).apply {
     this.text = text
-    textSize = Style.TEXT_SMALL - 1
-    isAllCaps = true
-    letterSpacing = 0.12f
-    setTextColor(faint(140))
+    textSize = Style.TEXT_BODY
+    setTextColor(ink)
     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    setPadding(4.dpToPx(), 26.dpToPx(), 4.dpToPx(), 6.dpToPx())
+    setPadding(4.dpToPx(), 0, 4.dpToPx(), 4.dpToPx())
 }
 
 /** A [SettingRow] as a view: across, so a [HoldList] can put its tick first */

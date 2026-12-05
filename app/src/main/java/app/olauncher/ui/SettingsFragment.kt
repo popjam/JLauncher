@@ -44,9 +44,11 @@ import app.olauncher.helper.Spending
 import app.olauncher.helper.SwipeTargets
 import app.olauncher.helper.Tracking
 import app.olauncher.helper.Weather
+import app.olauncher.helper.allStats
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.isAccessServiceEnabled
 import app.olauncher.helper.isOlauncherDefault
 import app.olauncher.helper.isTablet
@@ -86,14 +88,19 @@ class SettingsFragment : LockdownBaseFragment() {
         const val TRACKING = "tracking"
         const val STATS = "stats"
         const val NOTES = "notes"
+        /** No longer a category: the Newsletter's settings are on its project page */
         const val NEWSLETTER = "newsletter"
         const val BACKUP = "backup"
         const val ABOUT = "about"
+        const val LISTS = Routes.SETTINGS_LISTS
+        const val PEOPLE = Routes.SETTINGS_PEOPLE
+        const val PROJECTS = Routes.SETTINGS_PROJECTS
 
         /** Apps' list of hidden apps */
         const val HIDDEN_APPS = "hiddenApps"
 
-        val CATEGORIES = listOf(LOCKDOWN, HOME, GESTURES, APPS, CHECK_IN, MONEY, PLACES, TRACKING, STATS, NOTES, NEWSLETTER, BACKUP, ABOUT)
+        /** In the Settings list's order, which is also the order swiping goes through them */
+        val CATEGORIES = listOf(LOCKDOWN, HOME, GESTURES, APPS, CHECK_IN, LISTS, STATS, PLACES, PEOPLE, PROJECTS, MONEY, TRACKING, NOTES, BACKUP, ABOUT)
 
         /** Which setting asked for the accessibility service, to turn on once it's allowed */
         const val ASKED_FOR_LOCK = "lock"
@@ -105,6 +112,106 @@ class SettingsFragment : LockdownBaseFragment() {
 
     /** The page shown; null for the list of categories */
     private val page: String? get() = (arguments?.getString(PAGE) ?: arguments?.getString(OPEN))?.takeIf { it in CATEGORIES || it == HIDDEN_APPS }
+
+    /** On Stats: the stat whose own page this is ([Routes.STAT]; [StatSettingsPage.NEW] for a new one), else null */
+    private val statId: String? get() = arguments?.getString(Routes.STAT)?.takeIf { page == STATS && it.isNotEmpty() }
+
+    /** A stat's own page, when [statId] is set */
+    private val statPage by lazy { StatSettingsPage(this) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Opened at a page by OPEN: kept as PAGE, so going back to it finds it ([Nav])
+        arguments?.getString(OPEN)?.let { open ->
+            arguments?.remove(OPEN)
+            if (arguments?.getString(PAGE) == null) arguments?.putString(PAGE, open)
+        }
+    }
+
+    override fun onPause() {
+        if (statId != null) statPage.flush()
+        super.onPause()
+    }
+
+    // --- Swiping between categories, or between stats on a stat's page; pulling up goes one level up ---
+
+    override val parentRoute: NavRoute?
+        get() = when {
+            page == null || page == HIDDEN_APPS -> null
+            statId != null -> Routes.settings(this, STATS)
+            else -> NavRoute(R.id.settingsFragment, Bundle(), getString(R.string.settings))
+        }
+
+    override fun swipes() = page != null && page != HIDDEN_APPS
+
+    override fun swipe(direction: Int): Boolean {
+        val context = context ?: return false
+        val args = arguments ?: return false
+        statId?.let { id ->
+            if (id == StatSettingsPage.NEW) return false
+            val next = app.olauncher.helper.SettingsPages.neighbour(StatFragment.pageIds(context), id, direction) ?: return false
+            statPage.forget()
+            args.putString(Routes.STAT, next)
+        } ?: run {
+            val next = app.olauncher.helper.SettingsPages.neighbour(CATEGORIES, page, direction) ?: return false
+            if (next == LOCKDOWN) {
+                // Lockdown's page is its own: it takes this one's place
+                return replaceWith(R.id.lockdownFragment, Bundle())
+            }
+            args.putString(PAGE, next)
+            args.remove(HIGHLIGHT)
+        }
+        scrollView()?.scrollTo(0, 0)
+        render()
+        return true
+    }
+
+    /** Shows the stat [id]'s own page here (a new stat once it's added) */
+    internal fun showStat(id: String) {
+        arguments?.putString(Routes.STAT, id)
+        view?.findFocus()?.let { it.clearFocus(); it.hideKeyboard() }
+        scrollView()?.scrollTo(0, 0)
+        render()
+    }
+
+    /** The stat this page was about is gone: back to Stats' page (the one below, if that's where it came from) */
+    internal fun statDeleted() {
+        val nav = findNavController()
+        val below = nav.previousBackStackEntry
+        if (below?.destination?.id == R.id.settingsFragment && below.arguments?.getString(PAGE) == STATS && below.arguments?.getString(Routes.STAT) == null) {
+            nav.popBackStack()
+            return
+        }
+        arguments?.remove(Routes.STAT)
+        render()
+    }
+
+    /** The category list's grey icon for [key] */
+    private fun categoryIcon(key: String) = when (key) {
+        LOCKDOWN -> StatIcons.LOCK
+        HOME -> StatIcons.HOME
+        GESTURES -> SettingsIcons.GESTURES
+        APPS -> SettingsIcons.APPS
+        CHECK_IN -> SettingsIcons.CHECK_IN
+        LISTS -> SettingsIcons.LISTS
+        STATS -> StatIcons.MOOD
+        PLACES -> SettingsIcons.PLACES
+        PEOPLE -> SettingsIcons.PEOPLE
+        PROJECTS -> StatIcons.FOLDER
+        MONEY -> StatIcons.MONEY
+        TRACKING -> SettingsIcons.TRACKING
+        NOTES -> SettingsIcons.NOTES
+        BACKUP -> SettingsIcons.BACKUP
+        else -> SettingsIcons.ABOUT
+    }
+
+    override fun listTitle() = page == null
+
+    override fun headerBand(): Int? = when {
+        page == null || page == HIDDEN_APPS -> null
+        statId != null -> statPage.color(statId!!) ?: SettingsIcons.band(darkPage)
+        else -> SettingsIcons.band(darkPage)
+    }
 
     // --- Things picked or allowed elsewhere ---
 
@@ -172,7 +279,7 @@ class SettingsFragment : LockdownBaseFragment() {
             return
         }
         // Don't silently overwrite either side: ask which to keep
-        AppDialog(requireContext())
+        Sheet(requireContext())
             .setTitle(R.string.backup_folder)
             .setMessage(getString(R.string.backup_found_message) + savedAt(existing))
             .setCancelable(false)
@@ -199,9 +306,14 @@ class SettingsFragment : LockdownBaseFragment() {
 
     // --- The page ---
 
-    override fun title() = page?.let { pageTitle(it) } ?: getString(R.string.settings)
+    override fun title() = statId?.let { statPage.title(it) } ?: page?.let { pageTitle(it) } ?: getString(R.string.settings)
 
-    override fun icon() = if (page == null) StatIcons.GEAR else null
+    override fun icon() = when {
+        page == null -> StatIcons.GEAR
+        page == HIDDEN_APPS -> null
+        statId != null -> statPage.icon(statId!!)
+        else -> categoryIcon(page!!)
+    }
 
     /** On the list of categories: the search box and the hint under it */
     override fun top(): View? {
@@ -242,11 +354,12 @@ class SettingsFragment : LockdownBaseFragment() {
         showRestoreSummary()
     }
 
-    override val holdLists: List<HoldList<*>> get() = super.holdLists + hiddenList
+    override val holdLists: List<HoldList<*>> get() = super.holdLists + hiddenList + listOrder
 
     override fun build() {
+        statId?.let { return show(statPage.rows(it)) }
         when (val shown = page) {
-            null -> if (query.isBlank()) show(categoryRows()) else show(searchRows())
+            null -> if (query.isBlank()) categoryList() else show(searchRows())
             else -> show(pageRows(shown))
         }
     }
@@ -262,8 +375,10 @@ class SettingsFragment : LockdownBaseFragment() {
         TRACKING -> R.string.tracking
         STATS -> R.string.stats_title
         NOTES -> R.string.settings_notes
-        NEWSLETTER -> R.string.newsletter
         BACKUP -> R.string.backup
+        LISTS -> R.string.settings_lists
+        PEOPLE -> R.string.settings_people
+        PROJECTS -> R.string.settings_projects
         HIDDEN_APPS -> R.string.hidden_apps
         else -> R.string.about
     })
@@ -279,8 +394,10 @@ class SettingsFragment : LockdownBaseFragment() {
         TRACKING -> R.string.info_page_tracking
         STATS -> R.string.info_page_stats
         NOTES -> R.string.info_page_notes
-        NEWSLETTER -> R.string.info_page_newsletter
         BACKUP -> R.string.info_page_backup
+        LISTS -> R.string.info_page_lists
+        PEOPLE -> R.string.info_page_people
+        PROJECTS -> R.string.info_page_projects
         else -> R.string.info_page_about
     }
 
@@ -290,28 +407,46 @@ class SettingsFragment : LockdownBaseFragment() {
         APPS -> appsRows()
         HIDDEN_APPS -> hiddenAppsRows()
         CHECK_IN -> checkInRows()
-        MONEY -> moneyRows()
-        PLACES -> placesRows()
+        MONEY -> moneyRows() + hiddenRows(ListPages.SHOPS, R.string.hidden_shops_list) + hiddenRows(ListPages.CATEGORIES, R.string.hidden_categories_list)
+        PLACES -> placesRows() + hiddenRows(ListPages.PLACES, R.string.hidden_places)
         TRACKING -> trackingRows()
-        STATS -> statsRows()
+        STATS -> statsRows() + eachStatRows() + hiddenRows(ListPages.STATS, R.string.hidden_stats)
         NOTES -> notesRows()
-        NEWSLETTER -> newsletterRows()
         BACKUP -> backupRows()
+        LISTS -> listsRows()
+        PEOPLE -> hiddenRows(ListPages.PEOPLE, R.string.hidden_people)
+        PROJECTS -> hiddenRows(ListPages.PROJECTS, R.string.hidden_projects)
         ABOUT -> aboutRows()
         else -> lockdownRows()
     }
 
-    /** Each category, opening its page; nothing on the right but › */
-    private fun categoryRows() = Rows(CATEGORIES.map { key ->
-        row("category.$key", pageTitle(key), pageAbout(key), control = Control.Opens) { openPage(key) }
-    })
+    /** Each category as a list page's row: its grey icon, its name, a value where it says something; held to explain it */
+    private fun categoryList() {
+        val context = requireContext()
+        val grey = SettingsIcons.grey(darkPage)
+        cards.addView(View(context), LinearLayout.LayoutParams(1, 8.dpToPx()))
+        CATEGORIES.forEach { key ->
+            cards.addView(StatListFragment.statRow(context, pageTitle(key), categoryIcon(key), grey, categoryValue(key)) { openPage(key) }.apply {
+                setOnLongClickListener { explainSetting(this, pageTitle(key), getString(pageAbout(key))); true }
+            })
+        }
+    }
+
+    /** What a category's row says on its right, where there's something short worth saying */
+    private fun categoryValue(key: String): String? {
+        val context = requireContext()
+        return when (key) {
+            TRACKING -> Tracking.problems(context).size.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.tracking_problems, it, it) }
+            LISTS -> ListPages.order(context).size.toString()
+            ABOUT -> BuildConfig.VERSION_NAME
+            else -> null
+        }
+    }
 
     /** A category's page, lighting up the row [highlight] if given; Lockdown's is a page of its own */
     private fun openPage(key: String, highlight: String? = null) {
-        runCatching {
-            if (key == LOCKDOWN) findNavController().navigate(R.id.lockdownFragment, bundleOf(HIGHLIGHT to highlight))
-            else findNavController().navigate(R.id.settingsFragment, bundleOf(PAGE to key, HIGHLIGHT to highlight))
-        }
+        if (key == LOCKDOWN) Nav.open(this, R.id.lockdownFragment, bundleOf(HIGHLIGHT to highlight))
+        else Nav.open(this, R.id.settingsFragment, bundleOf(PAGE to key, HIGHLIGHT to highlight))
     }
 
     /** Builds this page again from scratch, with the theme and text size as they are now, without leaving it */
@@ -610,7 +745,8 @@ class SettingsFragment : LockdownBaseFragment() {
      * ([ASKED_FOR_LOCK] or [ASKED_FOR_RECENTS]) so that one, and only that one, turns on once it's allowed
      */
     private fun askAccessibility(forWhat: String) {
-        AppDialog(requireContext())
+        Sheet(requireContext())
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.accessibility)
             .setMessage(R.string.accessibility_disclosure)
             .setNegativeButton(R.string.cancel, null)
@@ -713,7 +849,8 @@ class SettingsFragment : LockdownBaseFragment() {
     private fun pickCheckInStats() {
         val stats = moodStore.load().stats.filter { it.id != MoodStore.USAGE }
         val asked = stats.map { it.daily }.toBooleanArray()
-        AppDialog(requireContext())
+        Sheet(requireContext())
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.check_in_asks)
             .setMultiChoiceItems(stats.map { it.name }.toTypedArray(), asked) { _, i, on -> asked[i] = on }
             .setNegativeButton(R.string.cancel, null)
@@ -722,7 +859,6 @@ class SettingsFragment : LockdownBaseFragment() {
                 render()
             }
             .show()
-            .let { AppDialog.fitScreen(it) }
     }
 
     private fun pickTime(title: String, minutes: Int, onPicked: (Int) -> Unit) {
@@ -764,12 +900,11 @@ class SettingsFragment : LockdownBaseFragment() {
             if (current > 0) setText(if (current % 100 == 0L) (current / 100).toString() else String.format(Locale.US, "%.2f", current / 100.0))
             setSelection(text.length)
         }
-        AppDialog(context)
+        Sheet(context)
             .setTitle(R.string.week_limit)
-            .setView(FrameLayout(context).apply {
-                setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
-                addView(input)
-            })
+            .setMascot(Mascot.SETTINGS)
+            .setView(input)
+            .showKeyboard()
             .setPositiveButton(R.string.save) { _, _ ->
                 val dollars = input.text.toString().replace("$", "").replace(",", "").trim().toDoubleOrNull()
                 if (dollars != null && dollars > 0) Spending.setWeekLimitCents(context, Math.round(dollars * 100))
@@ -782,8 +917,6 @@ class SettingsFragment : LockdownBaseFragment() {
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
-            .window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        input.requestFocus()
     }
 
     /** Each category set by hand: change it or put it back to automatic */
@@ -791,14 +924,16 @@ class SettingsFragment : LockdownBaseFragment() {
         val context = requireContext()
         val rules = Spending.groupRules(context).entries.toList()
         if (rules.isEmpty()) {
-            AppDialog(context).setMessage(R.string.settings_essentials_how).setPositiveButton(R.string.okay, null).show()
+            Sheet(context).setMascot(Mascot.SETTINGS).setMessage(R.string.settings_essentials_how).setPositiveButton(R.string.okay, null).show()
             return
         }
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.settings_essentials)
             .setItems(rules.map { (group, essential) -> group + " · " + getString(if (essential) R.string.essential else R.string.settings_not_essential) }.toTypedArray()) { _, i ->
                 val (group, essential) = rules[i]
-                AppDialog(context)
+                Sheet(context)
+                    .setMascot(Mascot.SETTINGS)
                     .setTitle(group)
                     .setItems(arrayOf(getString(if (essential) R.string.essential_not_group else R.string.essential_group, group),
                         getString(R.string.essential_reset_group, group))) { _, which ->
@@ -830,7 +965,8 @@ class SettingsFragment : LockdownBaseFragment() {
                 render()
             },
             row("delete", getString(R.string.places_delete), R.string.info_places_delete, level = 1, enabled = on, danger = true) {
-                AppDialog(context)
+                Sheet(context)
+                    .setMascot(Mascot.WARNING).setDestructive()
                     .setTitle(R.string.places_delete_title)
                     .setMessage(R.string.places_delete_ask)
                     .setNegativeButton(R.string.cancel, null)
@@ -904,7 +1040,8 @@ class SettingsFragment : LockdownBaseFragment() {
 
     private fun askReport() {
         val spans = listOf(30, 90, 180)
-        AppDialog(requireContext())
+        Sheet(requireContext())
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.report_make)
             .setItems(spans.map { getString(R.string.last_days, it) }.toTypedArray()) { _, i ->
                 reportDays = spans[i]
@@ -935,7 +1072,7 @@ class SettingsFragment : LockdownBaseFragment() {
         val context = requireContext().applicationContext
         val count = app.olauncher.helper.JournalSummaries.toRedo(context).size
         if (count == 0) return android.widget.Toast.makeText(context, R.string.journal_summarise_none, android.widget.Toast.LENGTH_SHORT).show()
-        AppDialog(requireContext())
+        Sheet(requireContext())
             .setMessage(resources.getQuantityString(R.plurals.journal_summarise_ask, count, count))
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.journal_summarise) { _, _ ->
@@ -948,7 +1085,8 @@ class SettingsFragment : LockdownBaseFragment() {
                         context.resources.getQuantityString(R.plurals.journal_summarised, made, made), android.widget.Toast.LENGTH_LONG).show()
                     // A dialog, so the reason can be read in full
                     val text = context.resources.getQuantityString(R.plurals.journal_summarise_failed, failed, failed)
-                    if (isAdded) AppDialog(requireContext())
+                    if (isAdded) Sheet(requireContext())
+                        .setMascot(Mascot.WARNING)
                         .setTitle(text)
                         .setMessage(why ?: "")
                         .setPositiveButton(R.string.okay, null)
@@ -968,13 +1106,12 @@ class SettingsFragment : LockdownBaseFragment() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(app.olauncher.helper.AiTidy.key(context).orEmpty())
         }
-        val builder = AppDialog(context)
+        val builder = Sheet(context)
             .setTitle(R.string.voice_tidy)
             .setMessage(R.string.info_voice_tidy)
-            .setView(FrameLayout(context).apply {
-                setPadding(20.dpToPx(), 0, 20.dpToPx(), 0)
-                addView(input)
-            })
+            .setMascot(Mascot.SETTINGS)
+            .setView(input)
+            .showKeyboard()
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.save) { _, _ ->
                 app.olauncher.helper.AiTidy.setKey(context, input.text?.toString())
@@ -987,20 +1124,75 @@ class SettingsFragment : LockdownBaseFragment() {
         builder.show()
     }
 
-    // --- Newsletter ---
+    // --- Lists: the list pages' order and which are on; each list's hidden rows ---
 
-    /** Each newsletter's settings page, and how issues are read */
-    private fun newsletterRows(): Rows {
+    /** The list pages, in their order: held and dragged to move, switched to turn one off (not Stats) */
+    private val listOrder = HoldList<String>(onReorder = { order ->
         val context = requireContext()
-        return Rows(app.olauncher.helper.NewsletterSync.PROFILES.map { profile ->
-            row("profile.$profile", getString(if (profile == app.olauncher.helper.NewsletterSync.WEEKLY) R.string.newsletter_weekly else R.string.newsletter_daily),
-                R.string.info_newsletter_profile, control = Control.Opens) {
-                findNavController().navigate(R.id.newsletterSettingsFragment, bundleOf(NewsletterSettingsFragment.PROFILE to profile))
+        ListPages.save(context, order, ListPages.arranged(context).second)
+        render()
+    })
+
+    private fun listsRows(): Rows {
+        val context = requireContext()
+        val (order, off) = ListPages.arranged(context)
+        val rows = order.map { id ->
+            val title = ListPages.entry(id)?.title?.let { getString(it) } ?: id
+            id to if (id == ListPages.STATS) switch("list.$id", title, R.string.info_list_stats, true, enabled = false) {}
+            else switch("list.$id", title, R.string.info_list_entry, id !in off) { on ->
+                ListPages.save(context, ListPages.arranged(context).first, if (on) off - id else off + id)
+                render()
             }
-        } + segment("reader", getString(R.string.newsletter_reader_mode), R.string.info_newsletter_reader,
-            listOf(getString(R.string.newsletter_scrolling), getString(R.string.newsletter_pages)), if (NewsletterReaderFragment.paged(context)) 1 else 0) {
-            NewsletterReaderFragment.setPaged(context, it == 1)
-            render()
+        }
+        return Rows(listOf(SettingLabel(getString(R.string.lists_order))) + rows.map { it.second }) { views ->
+            views.listHolding(rows.first().second.key)?.let { listOrder.attach(it, scrollView()) }
+            rows.forEach { (id, row) ->
+                val view = views[row.key] ?: return@forEach
+                val control = row.control as? Control.Switch
+                listOrder.item(view, id, label = row.title, selectable = false, about = row.about,
+                    onTap = { if (row.enabled) control?.onChange?.invoke(!control.on) })
+            }
+        }
+    }
+
+    /** A list page's hidden rows, each switched back on here; None when there are none */
+    private fun hiddenRows(listId: String, title: Int): Rows {
+        val context = requireContext()
+        val name = app.olauncher.helper.SettingsPages.listArrangement(listId)
+        val hidden = Arrangement.hidden(context, name)
+        // The stats list's in its order, without stats that are gone
+        val keys = if (listId == ListPages.STATS) StatListFragment.rowIds(context).filter { it in hidden } else hidden.sorted()
+        return Rows(listOf(SettingLabel(getString(title))) + if (keys.isEmpty()) listOf(noneRow("hidden.$listId.none")) else keys.map { key ->
+            switch("hidden.$listId.$key", hiddenLabel(listId, key), R.string.info_hidden_row, false) {
+                Arrangement.setHidden(context, name, Arrangement.hidden(context, name) - key)
+                render()
+            }
+        })
+    }
+
+    /** What a hidden row of list [listId] kept as [key] is called */
+    private fun hiddenLabel(listId: String, key: String): String {
+        val context = requireContext()
+        return when (listId) {
+            ListPages.STATS -> when (key) {
+                MoodStore.SUPPLEMENTS -> getString(R.string.supplements)
+                MoodStore.PROJECTS -> getString(R.string.projects)
+                else -> context.allStats(moodStore.load()).firstOrNull { it.id == key }?.name ?: key
+            }
+            ListPages.PLACES -> Places.all(context).firstOrNull { it.id.toString() == key }?.name ?: key
+            else -> key
+        }
+    }
+
+    /** Each stat, opening its own page, and New stat */
+    private fun eachStatRows(): Rows {
+        val context = requireContext()
+        val stats = context.allStats(moodStore.load())
+        return Rows(listOf(SettingLabel(getString(R.string.settings_each_stat))) + StatFragment.pageIds(context).mapNotNull { id ->
+            val name = if (id == MoodStore.SUPPLEMENTS) getString(R.string.supplements) else stats.firstOrNull { it.id == id }?.name ?: return@mapNotNull null
+            row("stat.$id", name, R.string.info_each_stat, control = Control.Opens) { Nav.open(this, Routes.statSettings(this, id)) }
+        } + row("newStat", getString(R.string.new_stat), R.string.info_new_stat, faded = true) {
+            Nav.open(this, Routes.statSettings(this, StatSettingsPage.NEW))
         })
     }
 
@@ -1016,7 +1208,8 @@ class SettingsFragment : LockdownBaseFragment() {
                 else -> folderName(folder)
             }) {
                 if (folder.isEmpty()) return@row pickFolder()
-                AppDialog(context)
+                Sheet(context)
+                    .setMascot(Mascot.SETTINGS)
                     .setTitle(R.string.backup_folder)
                     .setItems(arrayOf(getString(R.string.change_folder), getString(R.string.turn_off))) { _, which ->
                         if (which == 0) pickFolder() else {
@@ -1077,7 +1270,8 @@ class SettingsFragment : LockdownBaseFragment() {
 
     /** A backup's been picked to import: it replaces everything, so that's asked first */
     private fun confirmImport(backup: JSONObject) {
-        AppDialog(requireContext())
+        Sheet(requireContext())
+            .setMascot(Mascot.WARNING).setDestructive()
             .setTitle(R.string.import_backup_ask)
             .setMessage(getString(R.string.import_backup_message) + savedAt(backup))
             .setNegativeButton(R.string.cancel, null)
@@ -1102,7 +1296,8 @@ class SettingsFragment : LockdownBaseFragment() {
 
     private fun showRestoreSummary() {
         val summary = BackupManager.takeRestoreSummary(requireContext()) ?: return
-        AppDialog(requireContext())
+        Sheet(requireContext())
+            .setMascot(Mascot.SUCCESS)
             .setTitle(R.string.backup_restored)
             .setMessage(summary + "\n\n" + getString(R.string.restored_note))
             .setPositiveButton(R.string.okay, null)

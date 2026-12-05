@@ -1,7 +1,6 @@
 package app.olauncher.ui
 
 import android.Manifest
-import android.app.TimePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,7 +8,6 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.text.InputType
-import android.text.format.DateFormat
 import android.widget.EditText
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.os.bundleOf
@@ -245,7 +243,8 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     private fun toggleManual() {
         val context = requireContext()
         val until = Lockdown.activeUntil(context, prefs)
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.WARNING)
             .setTitle(until?.let { getString(R.string.lockdown_keep_on_after, LockdownGate.time(context, it)) } ?: getString(R.string.lockdown_keep_on))
             .setMessage(R.string.lockdown_keep_on_message)
             .setNegativeButton(R.string.cancel, null)
@@ -263,7 +262,8 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val minutes = listOf(15, 30, 60, 120, 240, 480, 1440)
         val names = minutes.map { (if (running) "+" else "") + Formats.duration(it * 60_000L) } + getString(R.string.lockdown_until_a_time) +
             listOfNotNull(getString(R.string.lockdown_until_off).takeIf { !running })
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(if (running) getString(R.string.lockdown_add_time) else getString(R.string.lockdown_start_title))
             .setItems(names.toTypedArray()) { _, which ->
                 if (which < minutes.size) {
@@ -280,12 +280,14 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
                     return@setItems render()
                 }
                 val now = java.time.LocalTime.now()
-                TimePickerDialog(context, { _, hour, minute ->
+                Sheet.pickTime(context, getString(R.string.lockdown_until_a_time), ((now.hour + 1) % 24) * 60) { picked ->
+                    val hour = picked / 60
+                    val minute = picked % 60
                     val at = LocalDate.now().atTime(hour, minute).let { if (it.isAfter(LocalDateTime.now())) it else it.plusDays(1) }
                     val total = java.time.Duration.between(LocalDateTime.now(), at).toMillis()
                     val left = Lockdown.activeUntil(context, prefs)?.let { it - System.currentTimeMillis() } ?: 0L
                     if (total <= left) context.showToast(getString(R.string.lockdown_cant_shorten)) else confirmLockFor(total)
-                }, (now.hour + 1) % 24, 0, DateFormat.is24HourFormat(context)).show()
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -294,7 +296,8 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     /** Asks before locking for [totalMs] from now, since it can't be undone */
     private fun confirmLockFor(totalMs: Long) {
         val context = requireContext()
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.WARNING)
             .setTitle(getString(R.string.lockdown_lock_until_ask, LockdownGate.time(context, System.currentTimeMillis() + totalMs)))
             .setMessage(R.string.lockdown_lock_until_message)
             .setNegativeButton(R.string.cancel, null)
@@ -462,7 +465,8 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val context = requireContext()
         val others = knownPlaces().filter { it.first !in prefs.lockdownPlaces }
         if (others.isEmpty()) return context.showToast(getString(R.string.lockdown_no_places))
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.lockdown_at_places)
             .setItems(others.map { it.second }.toTypedArray()) { _, which ->
                 val id = others[which].first
@@ -485,26 +489,27 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val context = requireContext()
         val days = java.time.DayOfWeek.values()
         val ticked = days.map { initial.on(it) }.toBooleanArray()
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.lockdown_schedule_days)
             .setMultiChoiceItems(days.map { it.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()) }.toTypedArray(), ticked) { _, i, on -> ticked[i] = on }
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.next) { _, _ ->
                 val bits = ticked.foldIndexed(0) { i, acc, on -> if (on) acc or (1 shl i) else acc }
                 if (bits == 0) return@setPositiveButton context.showToast(getString(R.string.lockdown_choose_a_day))
-                val is24 = DateFormat.is24HourFormat(context)
-                TimePickerDialog(context, { _, startHour, startMinute ->
-                    TimePickerDialog(context, { _, endHour, endMinute ->
-                        onPicked(Lockdown.Schedule(bits, startHour * 60 + startMinute, endHour * 60 + endMinute))
-                    }, initial.end / 60, initial.end % 60, is24).apply { setTitle(R.string.lockdown_schedule_ends) }.show()
-                }, initial.start / 60, initial.start % 60, is24).apply { setTitle(R.string.lockdown_schedule_starts) }.show()
+                Sheet.pickTime(context, getString(R.string.lockdown_schedule_starts), initial.start) { start ->
+                    Sheet.pickTime(context, getString(R.string.lockdown_schedule_ends), initial.end) { end ->
+                        onPicked(Lockdown.Schedule(bits, start, end))
+                    }
+                }
             }
             .show()
     }
 
     /** Something that turns lockdown on straight away is asked about first */
     internal fun confirmStartsNow(save: () -> Unit) {
-        AppDialog(requireContext())
+        Sheet(requireContext())
+            .setMascot(Mascot.WARNING)
             .setTitle(R.string.lockdown_starts_now)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.save) { _, _ -> save() }
@@ -566,9 +571,9 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val start = amounts.indexOf(old?.minutes ?: 180)
         choose(getString(R.string.lockdown_trigger_amount), amounts.map { minutesName(it) }, start, suggested = true) { a ->
             val until = old?.until ?: (6 * 60)
-            TimePickerDialog(context, { _, hour, minute ->
-                val trigger = Lockdown.Trigger(amounts[a], hour * 60 + minute)
-                if (trigger == old) return@TimePickerDialog
+            Sheet.pickTime(context, getString(R.string.lockdown_trigger_until), until) { picked ->
+                val trigger = Lockdown.Trigger(amounts[a], picked)
+                if (trigger == old) return@pickTime
                 val save = {
                     val others = Lockdown.triggers(prefs).filter { it != old && it.key != trigger.key }
                     prefs.lockdownTriggers = Lockdown.formatTriggers(others + trigger)
@@ -582,7 +587,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
                     now && !Lockdown.isOn(context, prefs) -> confirmStartsNow(save)
                     else -> save()
                 }
-            }, until / 60, until % 60, DateFormat.is24HourFormat(context)).apply { setTitle(R.string.lockdown_trigger_until) }.show()
+            }
         }
     }
 
@@ -800,9 +805,11 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             return render()
         }
         val input = EditText(requireContext()).apply { hint = getString(R.string.recovery_clue) }
-        AppDialog(requireContext())
+        Sheet(requireContext())
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.recovery_clue)
-            .setView(LockdownGate.padded(requireContext(), input))
+            .setView(input)
+            .showKeyboard()
             .setPositiveButton(R.string.save) { _, _ ->
                 val clue = input.text.toString().trim()
                 if (clue.isNotEmpty()) {
@@ -860,7 +867,8 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     internal fun greyscaleSetup() {
         val context = requireContext()
         val command = LockdownSystem.grantCommand(context)
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.lockdown_greyscale)
             .setMessage(getString(R.string.lockdown_greyscale_setup) + "\n\n" + command)
             .setNegativeButton(R.string.lockdown_copy) { _, _ ->
@@ -898,7 +906,8 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val context = requireContext()
         if (!LockdownSync.linked(context)) return askServer(device)
         if (!Lockdown.paired(context, device)) return gate.setDeviceOn(device, true)
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(if (device == Lockdown.Device.TV) R.string.lockdown_tv else R.string.lockdown_mac)
             .setItems(arrayOf(getString(R.string.lockdown_mac_code), getString(R.string.turn_off))) { _, which ->
                 if (which == 0) showPairingCode() else gate.setDeviceOn(device, false)
@@ -916,9 +925,11 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.lockdown_mac_url)
-            .setView(LockdownGate.padded(context, input))
+            .setView(input)
+            .showKeyboard()
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.save) { _, _ ->
                 val url = input.text.toString().trim()
@@ -960,9 +971,10 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             field(R.string.lockdown_mac_url, url)
             field(R.string.lockdown_mac_code, code)
         }
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.lockdown_mac_code)
-            .setView(android.widget.ScrollView(context).apply { addView(LockdownGate.padded(context, column)) })
+            .setView(column)
             .setNegativeButton(R.string.close, null)
             .setPositiveButton(R.string.copy) { _, _ ->
                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(getString(R.string.lockdown_mac_code), link))
@@ -1044,9 +1056,11 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             maxLines = 6
         }
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(R.string.challenge_the_phrase)
-            .setView(LockdownGate.padded(context, input))
+            .setView(input)
+            .showKeyboard()
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.save) { _, _ ->
                 val phrase = input.text.toString().trim().replace(Regex("\\s+"), " ")

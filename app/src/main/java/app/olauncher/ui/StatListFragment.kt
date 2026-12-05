@@ -64,8 +64,8 @@ class StatListFragment : ListPageFragment() {
         if (view != null) build()
     }
 
-    /** Edits a stat in its form */
-    private fun edit(id: String) = StatEditor.show(requireContext(), MoodStore(requireContext()), id) { if (view != null) build() }
+    /** A stat's settings page (Settings › Stats › the stat) */
+    private fun edit(id: String) = Nav.open(this, Routes.statSettings(this, id))
 
     /** Deletes the stats [ids] and all their history, after asking once */
     private fun deleteStats(ids: Set<String>) {
@@ -157,7 +157,7 @@ class StatListFragment : ListPageFragment() {
             val builtIn = id == MoodStore.MOOD || id == MoodStore.USAGE
             val own = data.stat(id) != null
             statList.item(row, id, label = stat.name, selectable = own, onTap = { open(id) }, actions = listOfNotNull(
-                if (builtIn || own) HoldList.Action(getString(R.string.edit)) { edit(id) } else null,
+                if (builtIn || own) HoldList.Action(getString(R.string.settings)) { edit(id) } else null,
                 hide(id),
                 if (own) HoldList.Action(getString(R.string.remove)) { deleteStats(setOf(id)) } else null,
             ))
@@ -168,7 +168,7 @@ class StatListFragment : ListPageFragment() {
             findNavController().navigate(R.id.action_global_settingsFragment)
         })
         rows.addView(line(getString(R.string.new_stat), ADD, context.getColorFromAttr(R.attr.primaryColor), null, faded = true) {
-            NewMedicine.pick(context, store) { if (view != null) build() }
+            NewMedicine.pick(context, store, onNewStat = { Nav.open(this, Routes.statSettings(this, StatSettingsPage.NEW)) }) { if (view != null) build() }
         })
     }
 

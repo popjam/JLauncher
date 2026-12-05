@@ -107,13 +107,6 @@ class StatPageFragment : CardPageFragment() {
         binding.back.setOnClickListener { findNavController().popBackStack() }
         // Holding the band: the stat's settings
         holdForSettings(binding.header)
-        binding.editStat.setOnClickListener {
-            StatEditor.show(requireContext(), moodStore, stat.id) { id ->
-                if (_binding == null) return@show
-                // Deleted
-                if (id == null) findNavController().popBackStack() else render()
-            }
-        }
     }
 
     // Built on start, which the pages either side of the open one reach too, so they're ready before
@@ -337,7 +330,7 @@ class StatPageFragment : CardPageFragment() {
         if (fixable != null) card.chipRow(listOf(getString(R.string.tracking_fix) to Style.WARNING), null) { fixable.fix?.invoke(context) }
     }
 
-    /** The stat's name and icon on a band of its colour, with back and Edit on it */
+    /** The stat's name and icon on a band of its colour, with back on it; holding it opens the stat's settings */
     internal fun renderHeader() {
         val color = stat.themeColor
         val onColor = if (ColorUtils.calculateLuminance(color) > 0.45) Style.INK_ON_LIGHT else android.graphics.Color.WHITE
@@ -349,11 +342,6 @@ class StatPageFragment : CardPageFragment() {
         binding.statName.setTextColor(onColor)
         binding.statIcon.background = StatIcons.drawable(StatIcons.forStat(stat), onColor, 26.dpToPx())
         binding.back.setTextColor(onColor)
-        binding.editStat.setTextColor(onColor)
-        binding.editStat.background = GradientDrawable().apply {
-            cornerRadius = Style.radiusLarge
-            setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(onColor, 110))
-        }
     }
 
     /**

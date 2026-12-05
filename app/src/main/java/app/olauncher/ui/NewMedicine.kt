@@ -17,11 +17,12 @@ import app.olauncher.helper.dpToPx
  */
 object NewMedicine {
 
-    fun pick(context: Context, store: MoodStore, onDone: () -> Unit) {
+    /** [onNewStat] opens a new stat's settings page (Settings › Stats › New stat) */
+    fun pick(context: Context, store: MoodStore, onNewStat: (() -> Unit)? = null, onDone: () -> Unit) {
         AppDialog(context)
             .setTitle(R.string.new_stat)
             .setItems(arrayOf(context.getString(R.string.new_kind_stat), context.getString(R.string.new_kind_medicine))) { _, which ->
-                if (which == 0) StatEditor.show(context, store, null) { onDone() } else show(context, store, onDone)
+                if (which == 0) onNewStat?.invoke() else show(context, store, onDone)
             }
             .show()
     }
