@@ -887,9 +887,9 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     private fun deviceValue(device: Lockdown.Device): String {
         val context = requireContext()
         if (!Lockdown.paired(context, device)) return getString(R.string.off)
-        // Stopped during lockdown (see MacWatch)
+        // Stopped during lockdown (see MacWatch); short, so the time fits on a small screen
         if (device == Lockdown.Device.MAC) MacWatch.offlineSince(context)?.let {
-            return getString(R.string.on) + " · " + getString(R.string.mac_offline_since, LockdownGate.time(context, it))
+            return getString(R.string.mac_offline_row, LockdownGate.time(context, it))
         }
         val seen =Lockdown.lastSeen(context, device)?.let { getString(R.string.lockdown_seen, LockdownGate.time(context, it)) }
         return listOfNotNull(getString(R.string.on), seen).joinToString(" · ")
