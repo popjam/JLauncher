@@ -7,13 +7,10 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.TextView
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.updatePadding
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
-import app.olauncher.helper.getColorFromAttr
 
 // The one settings row, used by Settings, Lockdown and the Newsletter pages, and the sections they go in.
 
@@ -91,37 +88,14 @@ internal fun View.valueColor(color: Int) {
     ((this as? ViewGroup)?.let { it.getChildAt(it.childCount - 1) } as? TextView)?.setTextColor(color)
 }
 
-/** What a setting does, in a small card under [anchor]; one at a time, gone when the page pauses */
+/** What a setting does, in a settings sheet (the grey mascot) over the page; tapping outside or OK closes it */
+@Suppress("UNUSED_PARAMETER")
 internal fun CardPageFragment.explainSetting(anchor: View, title: String, text: String) {
-    infoPopup?.dismiss()
-    val context = requireContext()
-    val box = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        background = GradientDrawable().apply {
-            cornerRadius = Style.radiusSmall
-            // Solid, so the rows under it don't show through
-            setColor(ColorUtils.setAlphaComponent(context.getColorFromAttr(R.attr.primaryShadeDarkColor), 255))
-            setStroke(1.dpToPx(), faint(60))
-        }
-        setPadding(16.dpToPx(), 12.dpToPx(), 16.dpToPx(), 14.dpToPx())
-        addView(TextView(context, null, 0, R.style.TextSmall).apply {
-            this.text = title
-            textSize = Style.TEXT_BODY
-            setTextColor(ink)
-            setTypeface(typeface, Typeface.BOLD)
-        })
-        addView(TextView(context, null, 0, R.style.TextSmall).apply {
-            this.text = text
-            textSize = Style.TEXT_BODY
-            setTextColor(ink)
-            alpha = 0.8f
-            setLineSpacing(0f, 1.15f)
-            updatePadding(top = 4.dpToPx())
-        })
-    }
-    infoPopup = PopupWindow(box, anchor.width.coerceAtLeast(200.dpToPx()), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-        isOutsideTouchable = true
-        elevation = 8.dpToPx().toFloat()
-        showAsDropDown(anchor, 0, 4.dpToPx())
-    }
+    anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+    Sheet(requireContext())
+        .setMascot(Mascot.SETTINGS)
+        .setTitle(title)
+        .setMessage(text)
+        .setPositiveButton(R.string.okay, null)
+        .show()
 }

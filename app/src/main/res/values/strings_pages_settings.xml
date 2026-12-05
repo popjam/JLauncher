@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings pages for the Pages update: the Lists, People and Projects categories, each list's hidden
+     rows, and a stat's own settings page (what the stat editor was). Wording is redone later. -->
+<resources>
+    <string name="settings_lists">Lists</string>
+    <string name="settings_people">People</string>
+    <string name="settings_projects">Projects</string>
+    <string name="info_page_lists">The list pages you swipe through from Home: their order, and which are on.</string>
+    <string name="info_page_people">The People list: people hidden from it.</string>
+    <string name="info_page_projects">The Projects list: projects hidden from it.</string>
+
+    <string name="info_list_entry">On: swiped through from Home in this order. Hold and drag to move it.</string>
+    <string name="info_list_stats">The Stats list is always on. Hold and drag to move it.</string>
+
+    <string name="hidden_stats">Hidden stats</string>
+    <string name="hidden_places">Hidden places</string>
+    <string name="hidden_people">Hidden people</string>
+    <string name="hidden_projects">Hidden projects</string>
+    <string name="hidden_shops_list">Hidden shops</string>
+    <string name="hidden_categories_list">Hidden categories</string>
+    <string name="info_hidden_row">Hidden from its list. Turn it on to show it again.</string>
+
+    <string name="settings_each_stat">Each stat</string>
+    <string name="info_each_stat">This stat\'s settings: name, colour, check-in, faces and labels.</string>
+    <string name="info_new_stat">Make a new stat to rate each day.</string>
+
+    <string name="stat_settings_new">New stat</string>
+    <string name="stat_in_list">In the Stats list</string>
+    <string name="info_stat_in_list">Off hides it from the Stats list and its pages are skipped when swiping.</string>
+    <string name="info_stat_colour">The stat\'s colour on its page, charts and calendars.</string>
+    <string name="info_stat_daily">Asks for this stat in the daily check-in.</string>
+    <string name="info_stat_scale">How many faces it\'s rated with. Set when the stat is made.</string>
+    <string name="stat_labels">Face labels</string>
+    <string name="info_stat_labels">A word for each face, shown under it in the check-in and on the stat\'s page.</string>
+    <string name="stat_summary_sentences">Summary sentences</string>
+    <string name="stat_hidden_cards">Hidden cards</string>
+    <string name="info_hidden_card">Hidden from this kind of stat\'s page. Turn it on to show it again.</string>
+    <string name="stat_delete">Delete stat</string>
+    <string name="info_stat_delete">Deletes the stat and all its history.</string>
+    <string name="stat_faces">Faces</string>
+</resources>

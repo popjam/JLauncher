@@ -388,7 +388,8 @@ class LockdownPageFragment : LockdownBaseFragment() {
         val days = java.time.DayOfWeek.values()
         val rows = listOf(getString(R.string.lockdown_every_day) + " · " + daysName(values, name)) +
             days.map { it.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()) + " · " + name(values[it.value - 1]) }
-        AppDialog(requireContext())
+        Sheet(requireContext())
+            .setMascot(Mascot.SETTINGS)
             .setTitle(title)
             .setItems(rows.toTypedArray()) { _, which ->
                 val day = if (which == 0) null else days[which - 1]
@@ -414,7 +415,8 @@ class LockdownPageFragment : LockdownBaseFragment() {
             getString(R.string.lockdown_blocked_in) + " · " + getString(if (inLockdown) R.string.yes else R.string.no),
         )
         val again = { if (isAdded) { render(); appSheet(pkg) } }
-        AppDialog(context)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
             .setTitle(appLabel(pkg) + " · " + Formats.duration(Limits.usedToday(context, pkg)))
             .setItems(options.toTypedArray()) { _, which ->
                 when (which) {

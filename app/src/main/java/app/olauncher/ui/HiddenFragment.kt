@@ -17,8 +17,11 @@ import app.olauncher.helper.allStats
 import app.olauncher.helper.dpToPx
 
 /**
- * Settings › Hidden: the stats list's hidden rows, then the hidden cards under the page they're on, each
- * looking as it does when shown. Tapping or holding one offers Restore; Restore all at the bottom.
+ * Settings › Hidden: hidden cards with no settings page of their own to come back from (Overview's, and
+ * place, shop, category, app and project pages'), under the page they're on, each looking as it does
+ * when shown. Tapping or holding one offers Restore; Restore all at the bottom. Hidden stats are in
+ * Settings › Stats, a stat page's hidden cards on that stat's settings page, a list's hidden rows on
+ * the list's settings page.
  */
 class HiddenFragment : DetailPageFragment() {
 
@@ -39,20 +42,8 @@ class HiddenFragment : DetailPageFragment() {
         val rowIds = StatListFragment.rowIds(context, data)
         items.attach(cards, pageScroll())
 
-        val sections = HiddenItems.sections(all[Arrangement.STATS_LIST].orEmpty(), rowIds)
-            .mapNotNull { id -> section(id, stats)?.let { id to it } }
-        if (sections.isNotEmpty()) {
-            heading(getString(R.string.stats_title), null, null)
-            sections.forEach { (id, look) ->
-                val row = StatListFragment.statRow(context, look.name, look.icon, look.color, null) {}
-                cards.addView(row)
-                items.item(row, "$SECTION$id", label = look.name, selectable = false, actions = listOf(
-                    HoldList.Action(getString(R.string.restore)) { restore(Arrangement.STATS_LIST, id) }))
-            }
-        }
-
         val kinds = rowIds.mapNotNull { id -> if (id == MoodStore.SUPPLEMENTS) SUPPLEMENTS_KIND else stats.firstOrNull { it.id == id }?.kind?.name }.distinct()
-        val groups = HiddenItems.cardGroups(all, kinds, Arrangement.STATS_HOME_CARDS)
+        val groups = shownGroups(all, kinds)
         groups.forEach { group ->
             val (name, icon, color) = pageLook(group.name, stats)
             heading(name, icon, color)
@@ -66,7 +57,7 @@ class HiddenFragment : DetailPageFragment() {
             }
         }
 
-        if (sections.isEmpty() && groups.isEmpty()) {
+        if (groups.isEmpty()) {
             cards.addView(text(getString(R.string.nothing_hidden), 150).apply {
                 gravity = Gravity.CENTER
                 updatePadding(top = 40.dpToPx(), bottom = 40.dpToPx())
@@ -90,9 +81,14 @@ class HiddenFragment : DetailPageFragment() {
 
     private fun restoreAll() {
         val context = context ?: return
-        Arrangement.allHidden(context).keys.filter { it != Arrangement.HOME }.forEach { Arrangement.setHidden(context, it, emptySet()) }
+        shownGroups(Arrangement.allHidden(context), emptyList()).forEach { Arrangement.setHidden(context, it.name, emptySet()) }
         if (view != null) rebuild()
     }
+
+    /** The pages whose hidden cards are here: not stat pages' (their stat's settings page has them), nor list rows */
+    private fun shownGroups(all: Map<String, Set<String>>, kinds: List<String>) =
+        HiddenItems.cardGroups(all, kinds, Arrangement.STATS_HOME_CARDS)
+            .filter { !it.name.startsWith(Arrangement.statPage("")) && !it.name.startsWith("list.") }
 
     private class Look(val name: String, val icon: String, val color: Int)
 

@@ -61,16 +61,6 @@
                     android:textSize="@dimen/size_large"
                     android:textStyle="bold"
                     tools:text="Anxiety" />
-
-                <TextView
-                    android:id="@+id/editStat"
-                    style="@style/TextSmall"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="6dp"
-                    android:text="@string/edit"
-                    android:textSize="@dimen/size_small" />
             </LinearLayout>
 
             <!-- A card per view of the stat, built for the kind of stat it is -->
