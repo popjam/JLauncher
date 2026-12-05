@@ -318,6 +318,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
             wheel.knobColor = d.color
         }
         wheel.setColor(d.hsv[0], d.hsv[1])
+        scrollFriendly(wheel)
         wheel.onChange = { hue, saturation ->
             d.hsv[0] = hue
             d.hsv[1] = saturation
@@ -353,6 +354,49 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
             addView(brightness, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 12.dpToPx() })
+        }
+    }
+
+    /**
+     * On a long page the wheel mustn't grab a scroll that starts on it: it takes the finger only once it
+     * moves sideways, stays still a moment, or taps; a drag up or down scrolls the page instead.
+     */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun scrollFriendly(wheel: ColorWheelView) {
+        val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        var x0 = 0f
+        var y0 = 0f
+        var t0 = 0L
+        var taking = false
+        fun take(view: View, event: android.view.MotionEvent) {
+            taking = true
+            val down = android.view.MotionEvent.obtain(event).apply { action = android.view.MotionEvent.ACTION_DOWN }
+            view.onTouchEvent(down)
+            down.recycle()
+        }
+        wheel.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    x0 = event.x
+                    y0 = event.y
+                    t0 = event.eventTime
+                    taking = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (!taking) {
+                        val dx = Math.abs(event.x - x0)
+                        val dy = Math.abs(event.y - y0)
+                        if (dx > slop && dx > dy || event.eventTime - t0 > 200 && dy < slop) take(view, event)
+                    }
+                    if (taking) view.onTouchEvent(event) else true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (!taking) take(view, event)
+                    view.onTouchEvent(event)
+                }
+                else -> if (taking) view.onTouchEvent(event) else true
+            }
         }
     }
 
