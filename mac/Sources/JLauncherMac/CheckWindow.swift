@@ -21,6 +21,7 @@ final class CheckWindow {
         if showing && self.date == date { window?.makeKeyAndOrderFront(nil); return }
         close()
         self.date = date
+        CheckDraft.current = drafts[date] ?? ""
         StatsModel.shared.start()
         let model = StatsModel.shared
         let cal = Stats.calendar(defs.check)
