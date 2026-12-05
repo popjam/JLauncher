@@ -95,7 +95,8 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
 
     override fun onResume() {
         super.onResume()
-        if (snapshot == null) snapshot = NewsletterSync.cached(requireContext())
+        // What any newsletter page last read (a settings change reads it again)
+        NewsletterSync.cached(requireContext())?.let { snapshot = it }
         refresh(force = false)
     }
 
@@ -204,8 +205,10 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
                 rows.add(line(getString(R.string.nl_running_other, profileName(status?.profile.orEmpty()))))
                 rows.add(row(getString(R.string.newsletter_stop), null, faded = true) { askStop() })
             }
-            else -> rows.add(row(getString(R.string.nl_run_now), snap?.profiles?.get(profile)?.let { describe(it) },
-                faded = snap?.profiles?.get(profile) == null) { askRun(profile) })
+            else -> {
+                val settings = NewsletterSync.settingsOf(context, profile, snap)
+                rows.add(row(getString(R.string.nl_run_now), settings?.let { describe(it) }, faded = settings == null) { askRun(profile) })
+            }
         }
         lastRunText(status)?.let { rows.add(line(it)) }
         pcAwayText(snap)?.let { rows.add(line(it)) }

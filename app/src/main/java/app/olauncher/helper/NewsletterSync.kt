@@ -206,9 +206,9 @@ object NewsletterSync {
 
     /** Each profile's settings as last changed on this phone, and when */
     private val recent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, JSONObject>>()
-    private const val RECENT_MS = 60_000L
+    private const val RECENT_MS = 10 * 60_000L
 
-    /** [profile]'s settings changed here in the last minute, which win over the PC's until it has caught up */
+    /** [profile]'s settings changed here in the last 10 minutes, which win over the PC's until it has caught up */
     fun recentSettings(profile: String): JSONObject? =
         recent[profile]?.takeIf { System.currentTimeMillis() - it.first < RECENT_MS }?.second
 
@@ -226,6 +226,8 @@ object NewsletterSync {
         val app = context.applicationContext
         kotlin.concurrent.thread {
             if (runCatching { saveSettings(app, profile, settings) }.isFailure) android.os.Handler(android.os.Looper.getMainLooper()).post(failed)
+            // Read again, so pages opened later start from the change
+            else runCatching { fetch(app) }
         }
     }
 

@@ -95,15 +95,19 @@ object NewsletterSubredditSheet {
         fill()
         sheet = Sheet(context).setMascot(Mascot.SETTINGS).setCustomTitle(title).setView(body)
             .setNegativeButton(R.string.remove) { _, _ ->
-                Sheet.confirmDelete(context, context.getString(R.string.nl_remove_ask, "r/$name"), context.getString(R.string.nl_future,
-                    profileName(context, profile))) {
-                    val (s, list) = current() ?: return@confirmDelete
-                    if (list.size <= 1) return@confirmDelete context.showToast(R.string.newsletter_keep_one)
-                    NewsletterSync.change(context, profile, NewsletterSync.withSubreddits(s, list.filterIndexed { i, _ -> i != index })) {
-                        context.showToast(R.string.newsletter_cant_reach)
+                Sheet(context).setMascot(Mascot.WARNING).setTitle(context.getString(R.string.nl_remove_ask, "r/$name"))
+                    .setMessage(context.getString(R.string.nl_future, profileName(context, profile)))
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.remove) { _, _ ->
+                        val (s, list) = current() ?: return@setPositiveButton
+                        if (list.size <= 1) return@setPositiveButton context.showToast(R.string.newsletter_keep_one)
+                        NewsletterSync.change(context, profile, NewsletterSync.withSubreddits(s, list.filterIndexed { i, _ -> i != index })) {
+                            context.showToast(R.string.newsletter_cant_reach)
+                        }
+                        changed()
                     }
-                    changed()
-                }
+                    .setDestructive()
+                    .show()
             }
             .setPositiveButton(R.string.okay, null)
             .show()
