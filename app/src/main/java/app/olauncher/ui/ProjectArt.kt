@@ -70,8 +70,8 @@ object ProjectArt {
 
     // --- Banners: each draws over the band already filled with the project's colour ---
 
-    /** How strongly something at [x] shows: none over the left half, where the header's text is, full from two thirds */
-    private fun fade(x: Float, r: Rect): Float = ((x - r.left - r.width() * 0.5f) / (r.width() * 0.18f)).coerceIn(0f, 1f)
+    /** How strongly something at [x] shows: faint at the left of the space it has (after the header's text), full from a third of the way in */
+    private fun fade(x: Float, r: Rect): Float = ((x - r.left) / (r.width() * 0.33f)).coerceIn(0.15f, 1f)
 
     private fun shade(color: Int, toWhite: Boolean, amount: Float) = ColorUtils.blendARGB(color, if (toWhite) Color.WHITE else Color.BLACK, amount)
 
@@ -90,7 +90,7 @@ object ProjectArt {
         // A few columns of type from the right edge leftwards
         var right = r.right - cell * 2
         var column = 0
-        while (right > r.left + r.width() * 0.45f) {
+        while (right - 10 * cell >= r.left) {
             val width = 10
             val left = right - width * cell
             val strength = fade(left, r)
@@ -129,9 +129,8 @@ object ProjectArt {
         val y = gooseTop + cell * 8
         var x = gooseLeft + cell * 2
         var n = 0
-        while (x > r.left) {
+        while (x >= r.left) {
             val strength = fade(x, r)
-            if (strength <= 0f) break
             val bend = n % 14 in 9..10
             val top = if (bend) y - cell * 3 else y
             canvas.drawRect(x, top, x + cell, y + cell * 2, paint.with(pipe, strength))
@@ -159,9 +158,8 @@ object ProjectArt {
         val top = r.top + (r.height() - rows * size - (rows - 1) * gap) / 2
         var x = r.right - cell * 2 - size
         var column = 0
-        while (x > r.left) {
+        while (x >= r.left) {
             val strength = fade(x, r)
-            if (strength <= 0f) break
             for (row in 0 until rows) {
                 val y = top + row * (size + gap)
                 val c = shades[(column * 2 + row * 3) % shades.size]
@@ -182,9 +180,8 @@ object ProjectArt {
         val light = shade(color, true, 0.45f)
         var x = r.right - cell * 2 - size
         var n = 0
-        while (x > r.left) {
+        while (x >= r.left) {
             val strength = fade(x, r)
-            if (strength <= 0f) break
             // Every other cat sits a little lower
             StatIcons.draw(canvas, CAT, x, top + (if (n % 2 == 1) cell else -cell), size, ColorUtils.setAlphaComponent(if (n % 3 == 1) light else dark, (255 * strength).toInt()), paint)
             x -= size + cell * 3
@@ -192,10 +189,22 @@ object ProjectArt {
         }
     }
 
-    /** The band behind a header: [color] in rounded corners of [radius], with [banner] drawn over it */
+    /**
+     * The band behind a header: [color] in rounded corners of [radius], with [banner] drawn over it,
+     * right of [clearUntil] (the end of the header's text, set once it's laid out)
+     */
     class BannerDrawable(private val color: Int, private val radius: Float, private val banner: (Canvas, Rect) -> Unit) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = this@BannerDrawable.color }
         private val clip = Path()
+        private val space = Rect()
+
+        var clearUntil = 0
+            set(value) {
+                if (field != value) {
+                    field = value
+                    invalidateSelf()
+                }
+            }
 
         override fun draw(canvas: Canvas) {
             val r = bounds
@@ -205,7 +214,12 @@ object ProjectArt {
             canvas.save()
             canvas.clipPath(clip)
             canvas.drawRect(r, paint)
-            banner(canvas, r)
+            // Nothing drawn until the header's text is laid out, so it never shows through it
+            space.set(maxOf(r.left, clearUntil), r.top, r.right, r.bottom)
+            if (clearUntil > 0 && space.width() > 0) {
+                canvas.clipRect(space)
+                banner(canvas, space)
+            }
             canvas.restore()
         }
 
