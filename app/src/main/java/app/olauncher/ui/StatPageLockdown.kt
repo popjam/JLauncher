@@ -16,6 +16,7 @@ import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownLog
 import app.olauncher.helper.LockdownStats
 import app.olauncher.helper.MacHeartbeat
+import app.olauncher.helper.MacWatch
 import app.olauncher.helper.PeriodMode
 import app.olauncher.helper.dpToPx
 import java.time.LocalDate
@@ -165,6 +166,7 @@ private fun StatPageFragment.lockdownTimeCard(days: Map<LocalDate, LockdownLog.D
         if (week.isEmpty()) getString(R.string.lockdown_locked_today) else getString(R.string.lockdown_locked_caption, Formats.duration((week.average() * 3_600_000L).toLong())))
     card.colorHeadline(stat.faceColor(context, LockdownStats.faceFor(todayMs)))
     val alive = MacHeartbeat.spans(context)
+    val stopped = MacWatch.log(context)
     val is24 = Formats.is24(context)
     val breaksOn = log.groupBy { Lockdown.localTime(it.start, zone).toLocalDate() }
     card.describe = { key ->
@@ -186,7 +188,11 @@ private fun StatPageFragment.lockdownTimeCard(days: Map<LocalDate, LockdownLog.D
                 MacHeartbeat.gaps(alive, start, end).sumOf { (s, e) -> e - s }.takeIf { it > 0 }
                     ?.let { ms -> getString(R.string.stat_label, getString(R.string.lockdown_mac_gaps), Formats.duration(ms)) }
             },
-        ).joinToString("\n")
+        ).plus(stopped.filter { it.start < end && (it.open || it.end > start) }.map { o ->
+            // The Mac stopped during lockdown (MacWatch)
+            getString(R.string.mac_stopped_row, if (o.open) LockdownGate.time(context, o.start)
+                else Formats.timeRange(Lockdown.localTime(o.start, zone).toLocalTime(), Lockdown.localTime(o.end, zone).toLocalTime(), is24))
+        }).joinToString("\n")
     }
     fun draw() {
         val shown = periodNav(card, listOf(PeriodMode.days(14)), days.keys.minOrNull(), redraw = ::draw)

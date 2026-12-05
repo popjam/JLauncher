@@ -57,14 +57,27 @@ final class Model: ObservableObject {
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             Task { @MainActor in Model.shared.tick() }
         }
-        // The heartbeat, so the phone knows the Mac was connected
-        Timer.scheduledTimer(withTimeInterval: Heartbeat.every, repeats: true) { _ in
-            Task { @MainActor in Model.shared.beat() }
-        }
+        // The heartbeat is sent from tick: every minute during lockdown, so the phone soon notices if this stops
         // After sleep the streams can be left hanging on a dead connection
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in Model.shared.syncNow() }
         }
+        // Going to sleep or shutting down: said, so the phone doesn't take the silence for the app being stopped
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in Model.shared.sayAsleep("sleep") }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in Model.shared.sayAsleep("off") }
+        }
+        // Stopped some other way than quitting last time, during lockdown: the phone is told
+        var left = defaults.data(forKey: "runNote").flatMap { try? JSONDecoder().decode(RunNote.self, from: $0) }
+        // Replaced by an update (it says so before it runs)
+        if Date().ms - Ms(defaults.integer(forKey: "updatingAt")) < 30 * 60_000 { left = nil }
+        defaults.removeObject(forKey: "updatingAt")
+        if let report = RunNote.report(left: left, now: Date().ms), let data = try? JSONSerialization.data(withJSONObject: report) {
+            defaults.set(data, forKey: "uncleanReport")
+        }
+        defaults.removeObject(forKey: "runNote")
         if paired { connect() }
     }
 
@@ -99,6 +112,9 @@ final class Model: ObservableObject {
 
     private func tick() {
         now = Date()
+        // Lockdown turning on ends what was free to undo in Apps and websites
+        ItemsSession.lockdown(on: status.on || phone?.phoneOn == true)
+        if paired && now.timeIntervalSince(lastBeat) >= Heartbeat.interval(locked: status.on) { beat() }
         let left = pending.filter { !$0.applied(by: phone) && !$0.expired(now: now.ms) }
         if left.count != pending.count {
             // A changed setting the phone never took goes back to the phone's value, and is said so
@@ -136,6 +152,7 @@ final class Model: ObservableObject {
             takeItems(remote)
             connect()
             JournalModel.shared.restart()
+            StatsModel.shared.restart()
             return nil
         } catch {
             return "Couldn't reach the server: \(error)"
@@ -149,7 +166,8 @@ final class Model: ObservableObject {
         setPending([])
         setNotApplied([])
         JournalModel.shared.clear()
-        for k in ["url", "key", "phone", "aliveSpans"] { defaults.removeObject(forKey: k) }
+        StatsModel.shared.clear()
+        for k in ["url", "key", "phone", "aliveSpans", "runNote", "uncleanReport"] { defaults.removeObject(forKey: k) }
     }
 
     // --- Sync ---
@@ -172,6 +190,7 @@ final class Model: ObservableObject {
         }
         connect()
         JournalModel.shared.restart()
+        StatsModel.shared.restart()
     }
 
     private func connect() {
@@ -198,11 +217,17 @@ final class Model: ObservableObject {
     /// is kept, so time offline or asleep shows as a gap.
     func beat() {
         guard paired else { return }
+        lastBeat = Date()
         let base = firebase
-        let spans = Heartbeat.add(Heartbeat.decode(defaults.array(forKey: "aliveSpans")), at: Date().ms)
+        let at = Date().ms
+        let spans = Heartbeat.add(Heartbeat.decode(defaults.array(forKey: "aliveSpans")), at: at)
+        // Kept while running and removed on quitting: one left at launch means the app was stopped
+        if let note = try? JSONEncoder().encode(RunNote(lastBeat: at, locked: status.on)) { defaults.set(note, forKey: "runNote") }
+        sendUncleanReport()
         Task { [weak self] in
             do {
-                try await base.patch("mac", ["heartbeat": spans.last?[1] ?? 0, "alive": spans])
+                // A heartbeat after a sleep also says it's awake again
+                try await base.patch("mac", ["heartbeat": spans.last?[1] ?? 0, "alive": spans, "sleep": NSNull()])
                 await MainActor.run {
                     guard let self, self.key == base.key else { return }
                     self.defaults.set(spans, forKey: "aliveSpans")
@@ -210,6 +235,35 @@ final class Model: ObservableObject {
             } catch {
                 await MainActor.run { self?.syncError = (error as? Firebase.HTTPError)?.description ?? "Offline" }
             }
+        }
+    }
+
+    /// When the last heartbeat was tried
+    private var lastBeat = Date.distantPast
+
+    /// Quitting properly: nothing to report next time
+    func quitting() { defaults.removeObject(forKey: "runNote") }
+
+    /// Going to sleep ("sleep") or shutting down ("off"): the phone sees it isn't stopped
+    func sayAsleep(_ kind: String) {
+        if kind == "off" { quitting() }
+        guard paired else { return }
+        let base = firebase
+        Task { try? await base.patch("mac", ["sleep": ["at": Date().ms, "kind": kind]]) }
+    }
+
+    /// An update is about to replace the app: its stopping isn't reported
+    func updating() { defaults.set(Int(Date().ms), forKey: "updatingAt") }
+
+    /// Tells the phone the app was stopped during lockdown last time (removed once it's sent)
+    private func sendUncleanReport() {
+        guard let data = defaults.data(forKey: "uncleanReport"),
+              let report = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        let base = firebase
+        let box = UnsafeValue(report)
+        Task { [weak self] in
+            guard (try? await base.post("mac/events", box.value as Any)) != nil else { return }
+            await MainActor.run { self?.defaults.removeObject(forKey: "uncleanReport") }
         }
     }
 

@@ -23,6 +23,7 @@ import app.olauncher.helper.Limits
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.LockdownSystem
+import app.olauncher.helper.MacWatch
 import app.olauncher.helper.Places
 import app.olauncher.helper.Social
 import app.olauncher.helper.dpToPx
@@ -886,7 +887,11 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     private fun deviceValue(device: Lockdown.Device): String {
         val context = requireContext()
         if (!Lockdown.paired(context, device)) return getString(R.string.off)
-        val seen = Lockdown.lastSeen(context, device)?.let { getString(R.string.lockdown_seen, LockdownGate.time(context, it)) }
+        // Stopped during lockdown (see MacWatch)
+        if (device == Lockdown.Device.MAC) MacWatch.offlineSince(context)?.let {
+            return getString(R.string.on) + " · " + getString(R.string.mac_offline_since, LockdownGate.time(context, it))
+        }
+        val seen =Lockdown.lastSeen(context, device)?.let { getString(R.string.lockdown_seen, LockdownGate.time(context, it)) }
         return listOfNotNull(getString(R.string.on), seen).joinToString(" · ")
     }
 

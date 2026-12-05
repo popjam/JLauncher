@@ -132,6 +132,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (prefs.showStatusBar) showStatusBar()
         else hideStatusBar()
         showMoodPromptIfDue()
+        // The check done on the Mac: the prompt here goes
+        app.olauncher.helper.StatsSync.onTaken = { if (_binding != null && isResumed) showMoodPromptIfDue() }
         scheduleMidnightRefresh()
         if (viewModel.moveHomeWidgets) {
             viewModel.moveHomeWidgets = false
@@ -146,6 +148,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         handler.removeCallbacks(midnightRefresh)
         handler.removeCallbacks(moodPromptCheck)
         handler.removeCallbacks(lockdownTick)
+        app.olauncher.helper.StatsSync.onTaken = null
         super.onPause()
     }
 

@@ -416,10 +416,13 @@ object LockdownSync {
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 runCatching { apply(app, root) }
                 runCatching { JournalSync.take(app, root.optJSONObject("mac")) }
+                runCatching { StatsSync.take(app, root.optJSONObject("mac")) }
+                runCatching { MacWatch.check(app, root.optJSONObject("mac")) }
                 runCatching { onPulled?.invoke() }
             }
             // Notes changed while the Mac was switched off, or before it was paired
             JournalSync.send(app)
+            StatsSync.send(app)
         }
     }
 

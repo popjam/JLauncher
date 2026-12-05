@@ -1,3 +1,4 @@
+#if canImport(Vision)
 import CoreImage
 import CoreVideo
 import Vision
@@ -31,3 +32,4 @@ public enum QRCodes {
         return CIContext().createCGImage(framed, from: framed.extent)
     }
 }
+#endif

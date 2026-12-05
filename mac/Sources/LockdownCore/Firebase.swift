@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Firebase Realtime Database over its plain REST API (no SDK, no auth): reads, writes and the
 /// live event stream.
@@ -76,6 +79,10 @@ public struct Firebase: Sendable {
         var request = URLRequest(url: url(path))
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 90 // Firebase sends keep-alive every 30s
+        #if canImport(FoundationNetworking)
+        // No streaming in Linux Foundation (only the checks run there)
+        throw HTTPError(code: 501)
+        #else
         let (bytes, response) = try await URLSession.shared.bytes(for: request)
         try Self.check(response)
         var tree = EventTree()
@@ -98,6 +105,7 @@ public struct Firebase: Sendable {
                 }
             }
         }
+        #endif
     }
 }
 

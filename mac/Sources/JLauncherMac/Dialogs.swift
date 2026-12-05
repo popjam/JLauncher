@@ -329,18 +329,39 @@ struct WaitView: View {
 
 // --- What's blocked ---
 
-/// The one list: each app and site, blocked on every device where it can be. Adding is done at once;
-/// taking anything off during lockdown needs what ending early needs.
+/// One opening of Apps and websites, from the menu until it's closed: what was made stricter in it
+/// (free to undo while lockdown hasn't turned on since), and what was blocked when it opened. It lasts
+/// while the window is shown again after an unlock; the next opening from the menu starts a new one.
+@MainActor
+enum ItemsSession {
+    private(set) static var fresh = FreshBlocks(lockdownOn: false)
+    static var firstBlocked: Set<String>?
+
+    /// Opens Apps and websites from the menu: a new opening
+    static func open() {
+        fresh = FreshBlocks(lockdownOn: Model.shared.status.on || Model.shared.phone?.phoneOn == true)
+        firstBlocked = Set(Model.shared.items.values.filter(\.blocked).map(\.id))
+        show()
+    }
+
+    /// Shows the window again in the same opening (after an unlock)
+    static func show() { Dialog.show(width: 520) { ItemsView() } }
+
+    static func changed(_ key: String, from old: BlockItems.State, to new: BlockItems.State) { fresh.changed(key, from: old, to: new) }
+
+    static func lockdown(on: Bool) { fresh.lockdown(on: on) }
+}
+
 /// Apps and websites: every site on the list and every app on the Mac and the phone, each with a button
 /// for each device, filled where it's blocked. Blocking is done straight away; unblocking during lockdown
-/// needs the unlock, unless it was blocked since the window opened.
+/// goes through Loosening (the unlock, then 5 minutes' grace), unless it was blocked in this opening of
+/// the window and lockdown hasn't turned on since (ItemsSession).
 struct ItemsView: View {
     @ObservedObject private var model = Model.shared
     @State private var search = ""
     /// What was blocked when the window opened, which goes first; kept so rows don't move while they're changed
-    @State private var firstBlocked: Set<String>?
+    private var firstBlocked: Set<String>? { ItemsSession.firstBlocked }
     private let macApps = InstalledApps.list()
-    private static var blockedHere = Set<String>()
 
     private struct Row: Identifiable {
         let id: String
@@ -431,7 +452,7 @@ struct ItemsView: View {
         }
         .onAppear {
             model.loadPhoneApps()
-            if firstBlocked == nil { firstBlocked = Set(model.items.values.filter(\.blocked).map(\.id)) }
+            if ItemsSession.firstBlocked == nil { ItemsSession.firstBlocked = Set(model.items.values.filter(\.blocked).map(\.id)) }
         }
     }
 
@@ -445,46 +466,32 @@ struct ItemsView: View {
         setState(row, device, state(row, device) == .hard ? .on : .hard)
     }
 
-    /// Anything stricter is done straight away; anything looser during lockdown needs the unlock, unless it
-    /// was made that strict here
+    /// Anything stricter is done straight away; anything looser goes through Loosening (as on the phone),
+    /// unless it undoes what was made stricter in this opening of the window since lockdown last turned on
     private func setState(_ row: Row, _ device: BlockDevice, _ new: BlockItems.State) {
         let old = state(row, device)
         guard old != new else { return }
-        let key = row.id + ":" + device.rawValue
+        let key = FreshBlocks.key(row.id, device.rawValue)
         let change = {
             Model.shared.setState(kind: row.kind, name: row.name, device: device, state: new, pkg: row.pkg, bundle: row.bundle, tvName: row.tvName)
-            if old == .off && new != .off { Self.blockedHere.insert(key) }
-            if new == .hard && old != .hard { Self.blockedHere.insert(key + ":hard") }
-            if new == .off { Self.blockedHere.remove(key); Self.blockedHere.remove(key + ":hard") }
-            if new == .on { Self.blockedHere.remove(key + ":hard") }
+            ItemsSession.changed(key, from: old, to: new)
         }
-        let freeHere: Bool
-        switch new {
-        case .off: freeHere = Self.blockedHere.contains(key)
-        case .on: freeHere = Self.blockedHere.contains(key + ":hard")
-        case .hard: freeHere = true
-        }
-        // Loosening during lockdown; not at all while a timer runs on any device
-        guard BlockItems.loosens(old, new), !freeHere, Model.shared.status.on || Model.shared.phone?.phoneOn == true else { return change() }
-        if let until = Lockdown.lockedUntil(Model.shared.state, now: Date().ms) {
-            return Dialog.show {
-                Card {
-                    Title(text: "Locked until \(Format.time(until))")
-                    BoxButton(title: "OK") { Dialog.show(width: 520) { ItemsView() } }
-                }
-            }
-        }
+        guard LoosenRule.needsGate(old: old, new: new, freeHere: ItemsSession.fresh.free(key, to: new)) else { return change() }
         let title = new == .off ? "Unblock \(row.name) on the \(device.rawValue)?" : "Make \(row.name) not hardcore on the \(device.rawValue)?"
-        Unlocking.run(title: title, action: new == .off ? "Unblock" : "OK") {
+        Loosening.run(title: title, action: new == .off ? "Unblock" : "OK", after: { ItemsSession.show() }) {
             change()
-            Dialog.show(width: 520) { ItemsView() }
         }
     }
 
     private func addSite() {
         guard let host = Sites.host(search) else { return }
+        let id = BlockItem.id(.site, host)
+        let before = BlockDevice.allCases.map { BlockItems.state(model.items[id], $0) }
         model.block(kind: .site, name: host, on: true)
-        for device in BlockDevice.allCases { Self.blockedHere.insert(BlockItem.id(.site, host) + ":" + device.rawValue) }
+        for (device, old) in zip(BlockDevice.allCases, before) {
+            ItemsSession.changed(FreshBlocks.key(id, device.rawValue), from: old, to: BlockItems.state(model.items[id], device))
+        }
+        if ItemsSession.firstBlocked != nil { ItemsSession.firstBlocked?.insert(id) }
         search = ""
     }
 }

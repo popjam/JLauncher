@@ -76,6 +76,15 @@ public enum Journal {
         return all
     }
 
+    /// `current` with `added` at the end, a blank line between (as the phone adds a check's note);
+    /// nil when there's nothing to add
+    public static func appended(_ current: String, _ added: String) -> String? {
+        let a = added.trimmingCharacters(in: .whitespacesAndNewlines)
+        if a.isEmpty { return nil }
+        let c = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        return c.isEmpty ? a : c + "\n\n" + a
+    }
+
     static func isDate(_ s: String) -> Bool { day(s) != nil }
 
     private static let parser: DateFormatter = {

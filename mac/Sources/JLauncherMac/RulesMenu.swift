@@ -193,29 +193,35 @@ enum RulesMenu {
     }
 }
 
-/// Loosening, as on the phone: nothing needed while lockdown is off; refused while a timer runs on any
-/// device; otherwise what unlocking needs, after which loosening stays open for 5 minutes.
+/// Loosening, as on the phone (LoosenRule): nothing needed while lockdown is off; refused while a timer
+/// runs on any device; otherwise what unlocking needs, after which loosening stays open for 5 minutes.
+/// `after` runs once it's done or refused (to show a window again); `title` and `action` name the unlock.
 @MainActor
 enum Loosening {
     private static var graceUntil: Ms = 0
 
-    static func run(_ then: @escaping () -> Void) {
+    static func run(title: String = "Loosen lockdown", action: String = "Continue", after: (() -> Void)? = nil, _ then: @escaping () -> Void) {
         let model = Model.shared
         let now = Date().ms
-        guard model.status.on || model.phone?.phoneOn == true else { return then() }
-        if now < graceUntil { return then() }
-        if let until = Lockdown.lockedUntil(model.state, now: now) {
-            return Dialog.show {
+        let rule = LoosenRule.decide(lockdownOn: model.status.on || model.phone?.phoneOn == true, now: now, graceUntil: graceUntil,
+                                     lockedUntil: Lockdown.lockedUntil(model.state, now: now), challengeNothing: model.challenge.type == .nothing)
+        switch rule {
+        case .free:
+            then()
+            after?()
+        case .locked(let until):
+            Dialog.show {
                 Card {
                     Title(text: "Locked until \(Format.time(until))")
-                    BoxButton(title: "OK") { Dialog.close() }
+                    BoxButton(title: "OK") { if let after { after() } else { Dialog.close() } }
                 }
             }
-        }
-        if model.challenge.type == .nothing { return then() }
-        Unlocking.run(title: "Loosen lockdown", action: "Continue") {
-            graceUntil = Date().ms + 5 * 60_000
-            then()
+        case .unlock:
+            Unlocking.run(title: title, action: action) {
+                graceUntil = Date().ms + LoosenRule.grace
+                then()
+                after?()
+            }
         }
     }
 }
