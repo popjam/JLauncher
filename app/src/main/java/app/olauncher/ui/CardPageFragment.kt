@@ -254,17 +254,7 @@ abstract class CardPageFragment : Fragment() {
         return list
     }
 
-    /** The card [explainSetting] shows, one at a time */
-    internal var infoPopup: android.widget.PopupWindow? = null
-
-    override fun onPause() {
-        infoPopup?.dismiss()
-        super.onPause()
-    }
-
     override fun onDestroyView() {
-        infoPopup?.dismiss()
-        infoPopup = null
         runCatching { pageScroll()?.scrollY }.getOrNull()?.let { keptScroll = it }
         super.onDestroyView()
     }

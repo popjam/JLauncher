@@ -209,7 +209,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
 
         if (isNew) {
             items += SettingLabel("")
-            val add = AppDialog.button(context, R.string.add, boxed = true) { add(d) }
+            val add = Sheet.pillButton(context, R.string.add, boxed = true) { add(d) }
             val ok = MoodStore.sanitizeName(d.name).isNotEmpty()
             add.isEnabled = ok
             add.alpha = if (ok) 1f else 0.4f
@@ -297,7 +297,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
         setHintTextColor(page.faint(110))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         setText(text)
-        AppDialog.box(this)
+        Sheet.box(this)
         setPadding(12.dpToPx(), 10.dpToPx(), 12.dpToPx(), 10.dpToPx())
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}

@@ -479,12 +479,6 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
 
     companion object {
 
-        /** [view] with a dialog's margins, for a dialog's own view */
-        fun padded(context: Context, view: View) = FrameLayout(context).apply {
-            setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
-            addView(view)
-        }
-
         /** A time of day, with the day when it isn't today */
         fun time(context: Context, epochMs: Long): String {
             val at = Lockdown.localTime(epochMs)

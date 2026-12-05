@@ -40,7 +40,7 @@ import java.util.Locale
  * [setCancelable] false); with the keyboard up, the first tap outside only closes the keyboard. The
  * card sits right above the keyboard and scrolls inside when taller than 75% of the room left.
  *
- * Built like [AppDialog] (an AlertDialog builder), so moving a popup over is mostly renaming it:
+ * Built like an AlertDialog builder, so moving a popup over is mostly renaming it:
  * ```
  * Sheet(context)
  *     .setMascot(Mascot.WARNING)
@@ -499,6 +499,18 @@ class Sheet(val context: Context) : DialogInterface {
         const val GAP = 12
         private const val SHORT = 14
         private const val MAX_SHARE = 0.75f
+
+        /**
+         * A button styled like the sheets' own, for a page or sheet body that lays out its buttons itself:
+         * [boxed] for the main one (Save, Add), plain for the rest; [color] for one that deletes.
+         */
+        fun pillButton(context: Context, text: Int, boxed: Boolean = false, color: Int? = null, onTap: () -> Unit): android.widget.Button =
+            android.widget.Button(context, null, 0, if (boxed) R.style.AppDialogButton_Boxed else R.style.AppDialogButton).apply {
+                setText(text)
+                stateListAnimator = null
+                if (color != null) setTextColor(color)
+                setOnClickListener { onTap() }
+            }
 
         /**
          * Asks before deleting something whose history or typed text would be lost: [title] ("Delete
