@@ -1176,11 +1176,10 @@ class SettingsFragment : LockdownBaseFragment() {
         return when (listId) {
             ListPages.STATS -> when (key) {
                 MoodStore.SUPPLEMENTS -> getString(R.string.supplements)
-                MoodStore.PROJECTS -> getString(R.string.projects)
                 else -> context.allStats(moodStore.load()).firstOrNull { it.id == key }?.name ?: key
             }
             ListPages.PLACES -> Places.all(context).firstOrNull { it.id.toString() == key }?.name ?: key
-            else -> key
+            else -> ListSources.hiddenRows(context, listId).firstOrNull { it.first == key }?.second ?: key
         }
     }
 
