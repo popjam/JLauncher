@@ -64,8 +64,10 @@ enum Updater {
         posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0)
         let argv = args.map { strdup($0) } + [nil]
         defer { argv.forEach { free($0) } }
+        let envp = ProcessInfo.processInfo.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer { envp.forEach { free($0) } }
         var pid: pid_t = 0
-        let result = posix_spawn(&pid, args[0], &files, &attr, argv, _NSGetEnviron().pointee)
+        let result = posix_spawn(&pid, args[0], &files, &attr, argv, envp)
         return result == 0 ? pid : nil
     }
 
