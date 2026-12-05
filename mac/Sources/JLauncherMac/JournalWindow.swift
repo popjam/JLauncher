@@ -13,7 +13,7 @@ final class JournalWindow: NSObject, NSWindowDelegate {
 
     private var watchingQuit = false
 
-    /// Opens the journal, at Sat Dec  5 13:59:11 AUSEDT 2026's note when given (written there if it has none yet)
+    /// Opens the journal, at `date`'s note when given (written there if it has none yet)
     func show(date: String? = nil) {
         if let date { nav.open(date) }
         if !watchingQuit {

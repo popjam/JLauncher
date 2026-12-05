@@ -125,7 +125,7 @@ final class StatsModel: ObservableObject {
     }
 
     /// Reads the definitions and the last two days once (for the check, without a window open)
-    private func fetch() async {
+    func fetch() async {
         let model = Model.shared
         guard model.paired else { return }
         let base = model.firebase
