@@ -13,7 +13,6 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import app.olauncher.R
 import app.olauncher.data.MoodStore
-import app.olauncher.helper.ItemIcons
 import app.olauncher.helper.Sleep
 import app.olauncher.helper.Vibecoding
 import app.olauncher.helper.dpToPx
@@ -79,19 +78,25 @@ internal fun StatPageFragment.vibeProjectsCard(days: Map<LocalDate, Vibecoding.D
     val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     card.root.addView(list, card.root.indexOfChild(card.scene))
     val first = days.filterValues { it.projects.isNotEmpty() }.keys.minOrNull()
+    // Each project's time ever, which decides whether it has a page
+    val totals = days.values.flatMap { it.projects.entries }.groupBy({ it.key }, { it.value.minutes.toLong() }).mapValues { it.value.sum() * 60_000L }
     fun draw() {
         val shown = periodNav(card, SPAN_MODES, first, default = PeriodMode.WEEK, redraw = ::draw)
         val recent = days.filterKeys { it in shown }.values
         val all = recent.flatMap { it.projects.entries }.groupBy({ it.key }, { it.value })
             .mapValues { (_, p) -> p.reduce(Vibecoding.Project::plus) }
             .entries.sortedByDescending { it.value.minutes }
-        card.topList(all.size) { n -> fillProjects(card, list, all.take(n)) }
+        card.topList(all.size) { n -> fillProjects(card, list, all.take(n), totals) }
     }
     draw()
 }
 
-/** The projects' rows in [list]: name, prompts, a bar as long as the time and the time; "No data" for none. Held, a project's page. */
-private fun StatPageFragment.fillProjects(card: Card, list: LinearLayout, projects: List<Map.Entry<String, Vibecoding.Project>>) {
+/**
+ * The projects' rows in [list]: icon, name, prompts, a bar as long as the time and the time; "No data"
+ * for none. Held, a project's page: an upgraded one's, or the generic one for a project with enough
+ * time ([totals], ever); others have none, and a faint folder.
+ */
+private fun StatPageFragment.fillProjects(card: Card, list: LinearLayout, projects: List<Map.Entry<String, Vibecoding.Project>>, totals: Map<String, Long>) {
         val context = requireContext()
         list.removeAllViews()
         if (projects.isEmpty()) {
@@ -104,12 +109,13 @@ private fun StatPageFragment.fillProjects(card: Card, list: LinearLayout, projec
         }
         val most = projects.first().value.minutes.coerceAtLeast(1).toFloat()
         projects.forEach { (name, project) ->
+            val page = ProjectRegistry.find(name, totals[name] ?: 0L)
             list.addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 updatePadding(top = 6.dpToPx(), bottom = 6.dpToPx())
                 addView(View(context).apply {
-                    background = PlaceIcons.drawable(ItemIcons.icon(context, ItemIcons.Kind.PROJECT, name), stat.color, 20.dpToPx())
+                    background = StatIcons.drawable(page?.icon ?: StatIcons.FOLDER, page?.color ?: card.page.faint(90), 20.dpToPx())
                 }, LinearLayout.LayoutParams(20.dpToPx(), 20.dpToPx()).apply { marginEnd = 12.dpToPx() })
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
@@ -134,11 +140,13 @@ private fun StatPageFragment.fillProjects(card: Card, list: LinearLayout, projec
                     text = duration(project.minutes * 60_000L)
                     gravity = Gravity.END
                 }, LinearLayout.LayoutParams(64.dpToPx(), ViewGroup.LayoutParams.WRAP_CONTENT))
-                setBackgroundResource(android.R.drawable.list_selector_background)
-                setOnLongClickListener {
-                    performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    openPage(R.id.vibeProjectPageFragment, VibeProjectPageFragment.args(name))
-                    true
+                if (page != null) {
+                    setBackgroundResource(android.R.drawable.list_selector_background)
+                    setOnLongClickListener {
+                        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        Nav.open(this@fillProjects, ProjectRegistry.route(this@fillProjects, page))
+                        true
+                    }
                 }
             })
         }

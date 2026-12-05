@@ -32,6 +32,9 @@ abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
 
     /** A new page of this kind, and the arguments that make it [key]'s */
     internal abstract fun newPage(): DetailPageFragment
+
+    /** A new page for [key]; pages of one kind by default (projects make each its own kind) */
+    internal open fun newPage(key: String): DetailPageFragment = newPage()
     internal abstract fun args(key: String): Bundle
 
     /** The key of the page [args] (the arguments it was opened with) asks for */
@@ -53,7 +56,7 @@ abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
             offscreenPageLimit = 1
             adapter = object : FragmentStateAdapter(this@DetailPagerFragment) {
                 override fun getItemCount() = keys.size
-                override fun createFragment(position: Int) = newPage().apply { arguments = args(keys[position]) }
+                override fun createFragment(position: Int) = newPage(keys[position]).apply { arguments = args(keys[position]) }
             }
             setCurrentItem(keys.indexOf(opened).coerceAtLeast(0), false)
             // The pages own their scrolling; the pager's own overscroll glow only gets in the way
@@ -101,16 +104,16 @@ class CategoryPagerFragment : DetailPagerFragment() {
 
 class VibeProjectPagerFragment : DetailPagerFragment() {
     override fun newPage() = VibeProjectPageFragment()
+    override fun newPage(key: String): DetailPageFragment = ProjectRegistry.newPage(key)
     override fun args(key: String) = VibeProjectPageFragment.args(key)
     override fun keyOf(args: Bundle) = args.getString(VibeProjectPageFragment.PROJECT).orEmpty()
+
+    /** The projects with pages ([ProjectRegistry.all]), and the one opened even if it has too little time for one */
     override fun lastActive(context: Context): Map<String, Long> {
         val zone = ZoneId.systemDefault()
-        val last = HashMap<String, Long>()
-        Vibecoding.days(context).forEach { (date, day) ->
-            val at = date.atStartOfDay(zone).toInstant().toEpochMilli()
-            day.projects.forEach { (name, p) -> if (VibeProjects.worked(p)) last[name] = maxOf(last[name] ?: Long.MIN_VALUE, at) }
+        return ProjectRegistry.all(context).associate { p ->
+            p.project.name to (p.lastWorked?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: Long.MIN_VALUE)
         }
-        return last
     }
 }
 

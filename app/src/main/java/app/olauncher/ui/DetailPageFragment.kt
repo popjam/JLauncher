@@ -81,6 +81,9 @@ abstract class DetailPageFragment : CardPageFragment() {
      */
     internal open val headerColor: Int? = null
 
+    /** Draws the band behind the header over [headerColor] (a project's pixel banner); null for the plain band */
+    internal open val headerBanner: ((android.graphics.Canvas, android.graphics.Rect) -> Unit)? = null
+
     /** The header's icon from the place icon set ([PlaceIcons]), drawn instead of [icon] */
     internal open val itemIcon: String? = null
 
@@ -175,7 +178,7 @@ abstract class DetailPageFragment : CardPageFragment() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(4.dpToPx(), 14.dpToPx(), 14.dpToPx(), 14.dpToPx())
-            background = GradientDrawable().apply {
+            background = headerBanner?.let { ProjectArt.BannerDrawable(color, Style.radiusLarge, it) } ?: GradientDrawable().apply {
                 cornerRadius = Style.radiusLarge
                 setColor(color)
             }

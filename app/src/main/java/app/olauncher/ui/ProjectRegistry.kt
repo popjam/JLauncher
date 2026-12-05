@@ -41,13 +41,21 @@ object ProjectRegistry {
     const val JLAUNCHER = "jlauncher"
     const val MEOWFIA = "meowfia"
 
-    /** The upgraded projects. Placeholders until their pages are built: the generic page, a plain band */
+    /** The project pages, one destination for every project; the pager makes each project's own kind ([newPage]) */
+    private fun ownPage(name: String): (Fragment) -> NavRoute = { NavRoute(R.id.vibeProjectPageFragment, VibeProjectPageFragment.args(name), name) }
+
+    private fun aliases(name: String) = ProjectNames.ALIASES[name].orEmpty().toSet()
+
+    /** The upgraded projects, each with its own page, icon and banner */
     val upgraded: List<Project> = listOf(
-        Project(NEWSLETTER, "Newsletter", aliases = setOf("Reddit-Newsletter"), vibeNames = setOf("Reddit-Newsletter"),
-            icon = StatIcons.NEWSPAPER, color = Style.Palette.TEAL),
-        Project(GOOSEPIPE, "Goosepipe", vibeNames = setOf("goosepipe"), color = Style.Palette.ORANGE),
-        Project(JLAUNCHER, "JLauncher", aliases = setOf("olauncher"), vibeNames = setOf("JLauncher"), icon = StatIcons.PHONE, color = Style.Palette.BLUE),
-        Project(MEOWFIA, "Meowfia", aliases = setOf("Mafia"), vibeNames = setOf("Meowfia", "Mafia"), color = Style.Palette.PURPLE),
+        Project(NEWSLETTER, "Newsletter", aliases = aliases("Newsletter"), vibeNames = setOf("Newsletter"),
+            icon = StatIcons.NEWSPAPER, color = Style.Palette.CORAL, banner = ProjectArt.newsletter(Style.Palette.CORAL), page = ownPage("Newsletter")),
+        Project(GOOSEPIPE, "Goosepipe", aliases = aliases("Goosepipe"), vibeNames = setOf("Goosepipe"),
+            icon = ProjectArt.GOOSEPIPE, color = Style.Palette.SKY, banner = ProjectArt.goosepipe(Style.Palette.SKY), page = ownPage("Goosepipe")),
+        Project(JLAUNCHER, "JLauncher", aliases = aliases("JLauncher"), vibeNames = setOf("JLauncher"),
+            icon = ProjectArt.LAUNCHER, color = Style.Palette.TEAL, banner = ProjectArt.jlauncher(Style.Palette.TEAL), page = ownPage("JLauncher")),
+        Project(MEOWFIA, "Meowfia", aliases = aliases("Meowfia"), vibeNames = setOf("Meowfia"),
+            icon = ProjectArt.CAT, color = Style.Palette.MAGENTA, banner = ProjectArt.meowfia(Style.Palette.MAGENTA), page = ownPage("Meowfia")),
     )
 
     /** The upgraded project [name] (any of its names) means, or null */
@@ -60,10 +68,47 @@ object ProjectRegistry {
         return Project(name, name, vibeNames = setOf(name), color = palette[Math.floorMod(name.lowercase().hashCode(), palette.size)])
     }
 
+    /** The project [name] stands for on a project page: an upgraded one, else a generic one */
+    fun named(name: String): Project = upgraded(name) ?: generic(name)
+
     /** The project [name] means: an upgraded one, else a generic one if it has [totalMs] enough time, else null (it leads nowhere) */
     fun find(name: String, totalMs: Long): Project? = upgraded(name) ?: name.takeIf { ProjectNames.generic(it, totalMs) }?.let { generic(it) }
 
-    /** The way to [project]'s page from [from]: its own, else the generic page for its first vibecoding name */
+    /** The way to [project]'s page from [from]: its own, else the generic page for its name */
     fun route(from: Fragment, project: Project): NavRoute =
-        project.page?.invoke(from) ?: NavRoute(R.id.vibeProjectPageFragment, VibeProjectPageFragment.args(project.vibeNames.firstOrNull() ?: project.name), project.name)
+        project.page?.invoke(from) ?: NavRoute(R.id.vibeProjectPageFragment, VibeProjectPageFragment.args(project.name), project.name)
+
+    /** A page for the project [name]: the upgraded ones' own kinds, else the generic page */
+    fun newPage(name: String): VibeProjectPageFragment = when (upgraded(name)?.id) {
+        GOOSEPIPE -> GoosepipePageFragment()
+        JLAUNCHER -> JLauncherPageFragment()
+        MEOWFIA -> MeowfiaPageFragment()
+        NEWSLETTER -> NewsletterProjectPageFragment()
+        else -> VibeProjectPageFragment()
+    }
+
+    /** A project on the Projects list: its vibecoding time in all and the last day it was worked on (null: never) */
+    class Listed(val project: Project, val totalMs: Long, val lastWorked: java.time.LocalDate?)
+
+    /**
+     * Every project with a page: the upgraded ones (always) and each other vibecoding project with
+     * enough time, most recently worked on first (never worked on last, in the registry's order).
+     */
+    fun all(context: android.content.Context): List<Listed> {
+        val days = app.olauncher.helper.Vibecoding.days(context)
+        val minutes = HashMap<String, Long>()
+        val last = HashMap<String, java.time.LocalDate>()
+        days.forEach { (date, day) ->
+            day.projects.forEach { (name, p) ->
+                if (!app.olauncher.helper.VibeProjects.worked(p)) return@forEach
+                minutes[name] = (minutes[name] ?: 0L) + p.minutes
+                if (last[name]?.let { it < date } != false) last[name] = date
+            }
+        }
+        val listed = upgraded.map { p -> Listed(p, (minutes[p.name] ?: 0L) * 60_000L, last[p.name]) } +
+            minutes.keys.filter { upgraded(it) == null }.mapNotNull { name ->
+                find(name, minutes.getValue(name) * 60_000L)?.let { Listed(it, minutes.getValue(name) * 60_000L, last[name]) }
+            }
+        return listed.sortedWith(compareByDescending<Listed> { it.lastWorked ?: java.time.LocalDate.MIN })
+    }
 }

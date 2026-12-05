@@ -79,6 +79,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         navController = this.findNavController(R.id.nav_host_fragment)
+        // Pages opened a day, for JLauncher's project page (a counter, nothing more)
+        navController.addOnDestinationChangedListener { _, destination, _ -> if (destination.id != R.id.mainFragment) app.olauncher.helper.OwnUse.pageOpened(this) }
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         if (prefs.dailyWallpaper) viewModel.cancelWallpaperWorker()
 

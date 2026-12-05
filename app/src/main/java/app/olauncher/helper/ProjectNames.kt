@@ -13,6 +13,24 @@ object ProjectNames {
     /** Folder names that are never a project of their own */
     val EXCLUDED = setOf("scratch", "other", "temp", "tmp")
 
+    /**
+     * Older vibecoding names (before the collector named projects after their git repository) and the
+     * repos' own names, by the project they mean. Sub-folders a session ran in (`ui`, `values`, a sim
+     * run's `sessions`) were recorded as projects of their own; these put them back together.
+     */
+    val ALIASES: Map<String, List<String>> = mapOf(
+        "Newsletter" to listOf("Reddit-Newsletter", "reddit_newsletter"),
+        "Goosepipe" to listOf("goosepipe"),
+        "JLauncher" to listOf("olauncher", "mac", "ui", "values", "main", "src", "app"),
+        "Meowfia" to listOf("Mafia", "meowfia", "sessions", "site", "sim"),
+    )
+
+    private val byAlias: Map<String, String> =
+        ALIASES.flatMap { (name, aliases) -> (aliases + name).map { norm(it) to name } }.toMap()
+
+    /** The name [name] is recorded under from now on: the project an alias means, else [name] as it is */
+    fun canonical(name: String): String = byAlias[norm(name)] ?: name.trim()
+
     /** The names a project answers to, for [match] */
     class Names(val id: String, val names: Set<String>)
 
