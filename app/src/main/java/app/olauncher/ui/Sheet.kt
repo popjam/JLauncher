@@ -469,7 +469,14 @@ class Sheet(val context: Context) : DialogInterface {
                     fixed = (head?.measuredHeight ?: 0) + (foot?.measuredHeight ?: 0)
                 }
             }
-            val bodyMax = (cap - fixed).coerceAtLeast(minOf(48.dpToPx(), room - padding - fixed)).coerceAtLeast(0)
+            var bodyMax = (cap - fixed).coerceAtLeast(minOf(48.dpToPx(), room - padding - fixed)).coerceAtLeast(0)
+            // A body only a little over its share (the check-in on a small screen) is shown whole rather than cut off at
+            // its last line, while the sheet still fits in [TIGHT_SHARE]
+            body?.let { b ->
+                b.measure(inner, wrap)
+                val want = b.measuredHeight
+                if (want > bodyMax && want - bodyMax <= SPILL.dpToPx() && fixed + want + padding <= room * TIGHT_SHARE) bodyMax = want
+            }
             body?.measure(inner, MeasureSpec.makeMeasureSpec(bodyMax, MeasureSpec.AT_MOST))
             // Never taller than the room above the keyboard, so the top never goes off the screen
             val total = minOf(fixed + (body?.measuredHeight ?: 0) + padding, room)
@@ -541,6 +548,8 @@ class Sheet(val context: Context) : DialogInterface {
         /** The share of the room a sheet may take when the body would get less than [ROOMY] dp at [MAX_SHARE] */
         private const val TIGHT_SHARE = 0.95f
         private const val ROOMY = 140
+        /** How far (dp) a body may go over its share to be shown whole */
+        private const val SPILL = 48
 
         /**
          * A button styled like the sheets' own, for a page or sheet body that lays out its buttons itself:

@@ -158,20 +158,24 @@ class IssueCoverView(context: Context) : View(context) {
         paint.letterSpacing = 0f
 
         // The day, large, with the month above and the weekday below
-        paint.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-        paint.textSize = (w * 0.36f).coerceAtMost(46f * resources.displayMetrics.scaledDensity)
-        paint.color = text
-        // On a short cover the weekday is lifted so it keeps clear of the time at the foot
+        // On a short cover (a small screen) the weekday keeps clear of the time at the foot and the month of the
+        // rule under the label: the day is set smaller to make the room
         val small = 11f * resources.displayMetrics.scaledDensity
         val footTop = h - pad - 2.dpToPx() - 6.dpToPx() - 9.5f * resources.displayMetrics.scaledDensity
         val dayBase = minOf(h * 0.6f, footTop - 8.dpToPx() - small - 6.dpToPx())
+        val monthLowest = top + 6.dpToPx() + 1 + 5.dpToPx() + small * 0.75f
+        val daySize = (w * 0.36f).coerceAtMost(46f * resources.displayMetrics.scaledDensity)
+            .coerceAtMost((dayBase - monthLowest - 5.dpToPx()) / 0.72f)
+        paint.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        paint.textSize = daySize
+        paint.color = text
         canvas.drawText(day, middle, dayBase, paint)
         paint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        paint.textSize = 11f * resources.displayMetrics.scaledDensity
+        paint.textSize = small
         paint.letterSpacing = 0.12f
         paint.color = ColorUtils.setAlphaComponent(text, 190)
-        canvas.drawText(month, middle, dayBase - w * 0.36f - 2.dpToPx(), paint)
-        canvas.drawText(weekday, middle, dayBase + paint.textSize + 6.dpToPx(), paint)
+        canvas.drawText(month, middle, maxOf(monthLowest, dayBase - daySize - 2.dpToPx()), paint)
+        canvas.drawText(weekday, middle, dayBase + small + 6.dpToPx(), paint)
         paint.letterSpacing = 0f
 
         // The foot: download progress, how far it's been read, or an arrow down for one still on Drive
