@@ -100,12 +100,15 @@ class DayPageFragment : CardPageFragment() {
         super.onResume()
         // Cards moved on another day meanwhile are put the same way
         if (store.lastSaved() != renderedAt) render() else arrangeCards()
+        showWhereMap()
     }
 
     /** When the stats it was drawn from were saved */
     private var renderedAt = -1L
 
     override fun onDestroyView() {
+        whereMap = null
+        whereHolder = null
         app.olauncher.helper.VoiceNotes.removeListener(voiceAdded)
         super.onDestroyView()
     }
@@ -128,6 +131,7 @@ class DayPageFragment : CardPageFragment() {
         screenCard(day)
         sleepCard()
         placesCard()
+        whereCard()
         dayPeopleCard(date)
         moneyCard()
         musicCard()
@@ -353,6 +357,78 @@ class DayPageFragment : CardPageFragment() {
         totals.forEach { (place, ms) -> card.keyItem(color(place), "${name(place)} · ${duration(ms)}") }
     }
 
+    // --- Where you went: the day's route on a map, with the places' ranges ---
+
+    /** The map, made the first time the page shows (a day only built beside the one showing loads no tiles) */
+    private var whereMap: JMap? = null
+    /** Where the map goes in the card, and what it draws */
+    private var whereHolder: FrameLayout? = null
+    private var whereRoute: List<Pair<Double, Double>> = emptyList()
+    private var whereBubbles: List<Pair<app.olauncher.helper.DayMapMath.Bubble, Int>> = emptyList()
+
+    /**
+     * While Record routes is on, the day's route on a map, and each place with a location as its range.
+     * Tapping the map opens it full screen; holding a place's range opens that place's page.
+     */
+    private fun whereCard() {
+        whereHolder = null
+        val context = requireContext()
+        if (!app.olauncher.helper.Routes.recording(context)) return
+        val route = app.olauncher.helper.DayMapMath.route(app.olauncher.helper.Routes.fixes(context), date, ZoneId.systemDefault())
+        if (route.isEmpty()) return
+        whereRoute = route
+        whereBubbles = if (!app.olauncher.helper.Routes.placesOnDayMap(context)) emptyList()
+        else app.olauncher.helper.Places.all(context).mapNotNull { p ->
+            val lat = p.lat ?: return@mapNotNull null
+            val lon = p.lon ?: return@mapNotNull null
+            app.olauncher.helper.DayMapMath.Bubble(p.id, lat, lon, p.range) to p.color
+        }
+        val card = Card(getString(R.string.day_where), icon = StatIcons.STEPS, iconColor = faint(200))
+        card.scene.visibility = View.GONE
+        val holder = FrameLayout(context).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = 12f * resources.displayMetrics.density
+                setColor(faint(16))
+            }
+            clipToOutline = true
+            contentDescription = getString(R.string.day_where)
+        }
+        card.root.addView(holder, card.root.indexOfChild(card.scene), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 200.dpToPx()).apply { topMargin = 4.dpToPx() })
+        whereHolder = holder
+        if (isResumed) showWhereMap()
+    }
+
+    /** Puts the map in the card (making it the first time) and draws the day on it */
+    private fun showWhereMap() {
+        val holder = whereHolder ?: return
+        val context = context ?: return
+        val map = whereMap ?: JMap.create(context, interactive = false).bind(viewLifecycleOwner).also { whereMap = it }
+        if (map.view.parent === holder) return
+        (map.view.parent as? ViewGroup)?.removeView(map.view)
+        map.view.overlays.clear()
+        whereBubbles.forEach { (b, color) -> map.range(b.lat, b.lon, b.metres, color) }
+        // The route over the ranges, the pins over both
+        map.line(whereRoute, ROUTE_COLOR, 3f).also { line -> map.view.overlays.remove(line); map.view.overlays.add(line) }
+        whereRoute.first().let { map.pin(it.first, it.second, faint(220)) }
+        if (whereRoute.size > 1) whereRoute.last().let { map.pin(it.first, it.second, ROUTE_COLOR) }
+        map.fit(whereRoute, 24)
+        map.view.setOnClickListener {
+            MapFragment.open(this, getString(R.string.day_where) + " · " + title.text, MapShapes(
+                circles = whereBubbles.map { (b, color) -> MapShapes.Circle(b.lat, b.lon, b.metres, color) },
+                lines = listOf(MapShapes.Line(whereRoute, ROUTE_COLOR))))
+        }
+        map.onHold = { at ->
+            // A finger's width around each centre counts, however small the range is drawn
+            val perMetre = map.view.projection.metersToPixels(1f, at.latitude, map.view.zoomLevelDouble).toDouble()
+            val touch = if (perMetre > 0) 24.dpToPx() / perMetre else 0.0
+            val bubble = app.olauncher.helper.DayMapMath.bubbleAt(whereBubbles.map { it.first }, at.latitude, at.longitude, touch)
+            if (bubble != null) Nav.open(this, R.id.placePageFragment, PlacePageFragment.args(bubble.id))
+            bubble != null
+        }
+        holder.addView(map.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
     /** What was bought, with what counts towards Money spent */
     private fun moneyCard() {
         val purchases = Spending.purchases(requireContext()).filter { it.date == date }
@@ -430,3 +506,6 @@ class DayPageFragment : CardPageFragment() {
         card.root.addView(list, card.root.indexOfChild(card.scene))
     }
 }
+
+/** The colour of the route on a day's map */
+private val ROUTE_COLOR get() = Style.Palette.SKY

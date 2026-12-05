@@ -18,12 +18,18 @@ object Routes {
     private const val RECORD = "record"
     private const val LAST = "last"
     private const val TRIMMED = "trimmed"
+    private const val DAY_PLACES = "dayPlaces"
     private const val FILE = "routes/fixes.csv"
     private val LOCK = Any()
 
     fun recording(context: Context) = prefs(context).getBoolean(RECORD, false)
 
     fun setRecording(context: Context, on: Boolean) = prefs(context).edit().putBoolean(RECORD, on).apply()
+
+    /** Whether day pages' route map draws every place's range too (Settings › Places) */
+    fun placesOnDayMap(context: Context) = prefs(context).getBoolean(DAY_PLACES, true)
+
+    fun setPlacesOnDayMap(context: Context, on: Boolean) = prefs(context).edit().putBoolean(DAY_PLACES, on).apply()
 
     /** A fix Places got: kept if recording, fresh and newer than the last one kept */
     fun record(context: Context, location: Location?) {
@@ -50,13 +56,23 @@ object Routes {
         }
     }
 
-    /** Every fix kept, oldest first */
+    /** Every fix kept, oldest first; read again only when the file has changed (each day page asks) */
     fun fixes(context: Context): List<RouteMath.Fix> = synchronized(LOCK) {
-        runCatching { read(file(context)) }.getOrDefault(emptyList())
+        val file = file(context)
+        val stamp = file.lastModified() to file.length()
+        if (stamp == readStamp) return cached
+        runCatching { read(file) }.getOrDefault(emptyList()).also {
+            cached = it
+            readStamp = stamp
+        }
     }
+
+    private var cached: List<RouteMath.Fix> = emptyList()
+    private var readStamp: Pair<Long, Long>? = null
 
     fun delete(context: Context) = synchronized(LOCK) {
         file(context).delete()
+        readStamp = null
         prefs(context).edit().remove(LAST).apply()
     }
 
