@@ -195,7 +195,7 @@ enum RulesMenu {
 
 /// Loosening, as on the phone (LoosenRule): nothing needed while lockdown is off; refused while a timer
 /// runs on any device; otherwise what unlocking needs, after which loosening stays open for 5 minutes.
-/// `after` runs once it's done or refused (to show a window again); `title` and `action` name the unlock.
+/// `after` runs after an unlock or a refusal was shown (to show the window under it again); `title` and `action` name the unlock.
 @MainActor
 enum Loosening {
     private static var graceUntil: Ms = 0
@@ -207,8 +207,8 @@ enum Loosening {
                                      lockedUntil: Lockdown.lockedUntil(model.state, now: now), challengeNothing: model.challenge.type == .nothing)
         switch rule {
         case .free:
+            // Nothing was shown over the window, so it isn't shown again
             then()
-            after?()
         case .locked(let until):
             Dialog.show {
                 Card {
