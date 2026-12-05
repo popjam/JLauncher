@@ -90,10 +90,10 @@ class HoldList<K : Any>(
      * Makes [row] one of the list's items, kept as [key]: [onTap] for a tap (null opens the menu when
      * [tapOpensMenu], else nothing), [actions] in its menu, titled [label]. A row that isn't
      * [selectable] (one that can't be removed) still moves, but its menu has no Select and select mode
-     * passes it by.
+     * passes it by. [onHold], if given, is what holding and letting go does instead of the menu.
      */
     fun item(row: View, key: K, label: String? = null, actions: List<Action> = emptyList(), selectable: Boolean = true, about: String? = null,
-             onTap: (() -> Unit)? = null) {
+             onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null) {
         keys[row] = key
         if (!selectable) unselectable.add(key) else unselectable.remove(key)
         fun menu() = showMenu(row, key, label, about, actions)
@@ -107,7 +107,7 @@ class HoldList<K : Any>(
         }
         row.setOnLongClickListener(null)
         // Rows span the list, so they lift without growing: growing from the middle moved them sideways
-        row.setOnTouchListener(HoldToDrag(onHold = { if (selecting) { if (selectable) toggle(key) } else menu() }, liftScale = 1f) { _, x, y ->
+        row.setOnTouchListener(HoldToDrag(onHold = { if (selecting) { if (selectable) toggle(key) } else onHold?.invoke() ?: menu() }, liftScale = 1f) { _, x, y ->
             if (onReorder != null && !selecting) drag(row, x, y) else null
         })
         if (selecting && selectable) tick(row, key in selected)

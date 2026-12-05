@@ -17,7 +17,8 @@ import java.net.URL
  * - profiles/<name>: each profile's settings (never the email or Reddit logins, which stay on the PC),
  *   and under [SHARED] what both share (images, the source, the book's look);
  * - issues: the issues on Drive, newest first;
- * - bridge: when the PC was last heard from.
+ * - bridge: when the PC was last heard from;
+ * - schedule/<profile>: when the PC runs it by itself ([NewsletterSchedule]).
  *
  * Nothing stays connected: the page reads it when it's opened, and every few seconds while a run is
  * going and the page is showing.
@@ -87,6 +88,8 @@ object NewsletterSync {
         val profiles: Map<String, JSONObject>,
         val issues: List<Issue>,
         val pcSeen: Long,
+        /** Each profile's schedule, by profile (a profile with none set isn't there) */
+        val schedules: Map<String, NewsletterSchedule> = emptyMap(),
     )
 
     // --- Reading what's there ---
@@ -111,7 +114,10 @@ object NewsletterSync {
         val profiles = root.optJSONObject("profiles")?.let { p ->
             p.keys().asSequence().mapNotNull { name -> p.optJSONObject(name)?.optJSONObject("settings")?.let { name to it } }.toMap()
         } ?: emptyMap()
-        return Snapshot(status, profiles, issues(root.opt("issues")), root.optJSONObject("bridge")?.optLong("seen", 0L) ?: 0L)
+        val schedules = root.optJSONObject("schedule")?.let { p ->
+            p.keys().asSequence().mapNotNull { name -> p.optJSONObject(name)?.let { name to NewsletterSchedule.parse(it) } }.toMap()
+        } ?: emptyMap()
+        return Snapshot(status, profiles, issues(root.opt("issues")), root.optJSONObject("bridge")?.optLong("seen", 0L) ?: 0L, schedules)
     }
 
     /** Firebase gives a list back as an object when it has gaps */
@@ -196,6 +202,35 @@ object NewsletterSync {
     private const val PREFS = "newsletter_sync"
     private const val LAST_KEY = "last"
 
+    // --- Settings changed here, before the PC has them back ---
+
+    /** Each profile's settings as last changed on this phone, and when */
+    private val recent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, JSONObject>>()
+    private const val RECENT_MS = 10 * 60_000L
+
+    /** [profile]'s settings changed here in the last 10 minutes, which win over the PC's until it has caught up */
+    fun recentSettings(profile: String): JSONObject? =
+        recent[profile]?.takeIf { System.currentTimeMillis() - it.first < RECENT_MS }?.second
+
+    fun remember(profile: String, settings: JSONObject) {
+        recent[profile] = System.currentTimeMillis() to settings
+    }
+
+    /** [profile]'s settings as best known: changed here lately, else from [snapshot] (or the last fetch) */
+    fun settingsOf(context: Context, profile: String, snapshot: Snapshot? = null): JSONObject? =
+        recentSettings(profile) ?: (snapshot ?: cached(context))?.profiles?.get(profile)
+
+    /** Changes [profile]'s settings: kept here at once, sent to the PC in the background; [failed] on the main thread if it can't be */
+    fun change(context: Context, profile: String, settings: JSONObject, failed: () -> Unit = {}) {
+        remember(profile, settings)
+        val app = context.applicationContext
+        kotlin.concurrent.thread {
+            if (runCatching { saveSettings(app, profile, settings) }.isFailure) android.os.Handler(android.os.Looper.getMainLooper()).post(failed)
+            // Read again, so pages opened later start from the change
+            else runCatching { fetch(app) }
+        }
+    }
+
     // --- A line for the newsletter's row in Projects ---
 
     /** Where the newsletter's at, in short: a run's progress, or how the last one went */
@@ -231,6 +266,30 @@ object NewsletterSync {
 
     fun run(context: Context, profile: String) = send(context, JSONObject().put("type", "run").put("profile", profile))
 
+    // --- Scheduling (read by the PC; see [NewsletterSchedule]) ---
+
+    /** Sets [profile]'s repeat (off, daily or weekly, its day and time), keeping its one-offs */
+    fun saveRepeat(context: Context, profile: String, schedule: NewsletterSchedule) {
+        val base = base(context) ?: error("Not paired")
+        request("PATCH", "$base/schedule/$profile.json", schedule.repeatJson(System.currentTimeMillis()).toString())
+    }
+
+    /** Adds a one-off run of [profile] at [at] (epoch ms); returns its id */
+    fun addOnce(context: Context, profile: String, at: Long): String {
+        val base = base(context) ?: error("Not paired")
+        val reply = request("POST", "$base/schedule/$profile/once.json", at.toString())
+        return runCatching { JSONObject(reply).optString("name") }.getOrDefault("").ifEmpty { error("No id") }
+    }
+
+    fun removeOnce(context: Context, profile: String, id: String) {
+        val base = base(context) ?: error("Not paired")
+        request("DELETE", "$base/schedule/$profile/once/$id.json", null)
+    }
+
+    /** Asks the PC to delete [files] (issues) from the Drive folder; it lists the issues again after */
+    fun deleteIssues(context: Context, files: Collection<String>) =
+        send(context, JSONObject().put("type", "delete").put("files", JSONArray(files.toList())))
+
     fun stop(context: Context) = send(context, JSONObject().put("type", "stop"))
 
     fun saveSettings(context: Context, profile: String, settings: JSONObject) {
@@ -246,9 +305,11 @@ object NewsletterSync {
     }
 
     private fun request(method: String, url: String, body: String?): String {
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val connection = URL(if (method == "PATCH") "$url?x-http-method-override=PATCH" else url).openConnection() as HttpURLConnection
         try {
-            connection.requestMethod = method
+            // HttpURLConnection has no PATCH; Firebase takes it this way
+            connection.requestMethod = if (method == "PATCH") "POST" else method
+            if (method == "PATCH") connection.setRequestProperty("X-HTTP-Method-Override", "PATCH")
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000
             if (body != null) {

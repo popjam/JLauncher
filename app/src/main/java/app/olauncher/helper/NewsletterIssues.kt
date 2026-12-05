@@ -31,6 +31,21 @@ object NewsletterIssues {
     /** Takes the issue off the phone; it stays on Drive */
     fun remove(context: Context, file: String) {
         cached(context, file).delete()
+        File(dir(context), NewsletterContents.sidecarName(file)).delete()
+    }
+
+    /**
+     * Deletes the issue [file] (and its contents JSON) from the Drive folder, if the folder was picked
+     * with leave to change it; false if it couldn't (the PC deletes it too when asked). Off the main thread.
+     */
+    fun deleteFromDrive(context: Context, file: String): Boolean {
+        val tree = DeviceTime.folder(context).takeIf { it.isNotEmpty() }?.let(Uri::parse) ?: return false
+        val folder = child(context, tree, DocumentsContract.getTreeDocumentId(tree), FOLDER) ?: return false
+        child(context, tree, folder.first, NewsletterContents.sidecarName(file))?.let { (id, _) ->
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) }
+        }
+        val (docId, _) = child(context, tree, folder.first, file) ?: return true
+        return runCatching { DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, docId)) }.getOrDefault(false)
     }
 
     /**
@@ -95,6 +110,13 @@ object NewsletterIssues {
             part.delete()
             return false
         }
+        // The list of what's in it, when the PC wrote one (small; older issues have none)
+        child(context, tree, folder.first, NewsletterContents.sidecarName(file))?.let { (id, _) ->
+            val json = File(dir(context), NewsletterContents.sidecarName(file))
+            runCatching {
+                resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id))?.use { input -> json.outputStream().use { input.copyTo(it) } }
+            }.onFailure { json.delete() }
+        }
         trim(context, keep = file)
         return true
     }
@@ -116,6 +138,6 @@ object NewsletterIssues {
     /** Removes all but the last few issues, never [keep] */
     private fun trim(context: Context, keep: String) {
         dir(context).listFiles { f -> f.name.endsWith(".epub") }?.sortedByDescending { it.lastModified() }
-            ?.filter { it.name != keep }?.drop(KEEP - 1)?.forEach { it.delete() }
+            ?.filter { it.name != keep }?.drop(KEEP - 1)?.forEach { remove(context, it.name) }
     }
 }

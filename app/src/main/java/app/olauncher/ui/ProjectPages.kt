@@ -483,14 +483,3 @@ class JLauncherPageFragment : VibeProjectPageFragment() {
         private var lastRead = 0L
     }
 }
-
-/**
- * Newsletter, until its own page is built: a way to its issues (the Newsletter page), then its
- * vibecoding cards
- */
-class NewsletterProjectPageFragment : VibeProjectPageFragment() {
-    override val arrangeName = "page.project.newsletter"
-    override fun ownCards() {
-        linkCard(getString(R.string.project_issues), external = false) { Nav.open(this, R.id.newsletterFragment) }
-    }
-}
