@@ -300,7 +300,7 @@ class NewsletterFragment : CardPageFragment() {
                 render()
             } else null,
         )
-        AppDialog(context)
+        Sheet(context)
             .setTitle("${profileName(issue.profile)} · ${issueDate(issue.date)}")
             .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
             .show()
@@ -399,7 +399,7 @@ class NewsletterFragment : CardPageFragment() {
     }
 
     private fun askRun(profile: String) {
-        AppDialog(requireContext())
+        Sheet(requireContext())
             .setTitle(getString(R.string.newsletter_send_ask, profileName(profile).lowercase(Locale.getDefault())))
             .setPositiveButton(R.string.newsletter_send) { _, _ -> send { NewsletterSync.run(it, profile) } }
             .setNegativeButton(R.string.cancel, null)
@@ -407,7 +407,8 @@ class NewsletterFragment : CardPageFragment() {
     }
 
     private fun askStop() {
-        AppDialog(requireContext())
+        Sheet(requireContext())
+            .setMascot(Mascot.WARNING)
             .setTitle(R.string.newsletter_stop_ask)
             .setPositiveButton(R.string.newsletter_stop) { _, _ -> send { NewsletterSync.stop(it) } }
             .setNegativeButton(R.string.cancel, null)

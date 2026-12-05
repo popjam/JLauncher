@@ -1,25 +1,20 @@
 package app.olauncher.ui
 
 import android.Manifest
-import android.app.Dialog
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
-import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -95,15 +90,17 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
     val pause = roundButton(ui, StatIcons.PAUSE, ui.getString(R.string.voice_pause), ink, filled = true, sizeDp = 72)
     val done = roundButton(ui, StatIcons.CHECK, ui.getString(R.string.save), ink, filled = false, sizeDp = 54)
 
-    val card = sheetCard(ui).apply {
+    // Beside the mascot: the red dot and Recording (or Paused)
+    val head = LinearLayout(ui).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(dot, LinearLayout.LayoutParams(12.dpToPx(), 12.dpToPx()).apply { marginEnd = 8.dpToPx() })
+        addView(status)
+    }
+    val card = LinearLayout(ui).apply {
+        orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        addView(LinearLayout(ui).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            addView(dot, LinearLayout.LayoutParams(12.dpToPx(), 12.dpToPx()).apply { marginEnd = 8.dpToPx() })
-            addView(status)
-        })
-        addView(timer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
+        addView(timer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(bars, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx()).apply { topMargin = 18.dpToPx() })
         addView(LinearLayout(ui).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -112,8 +109,11 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 14.dpToPx() })
     }
 
-    val dialog = AppDialog.custom(ui, card, cancelable = false).apply {
-    }
+    val dialog = Sheet(ui)
+        .setMascot(Mascot.SETTINGS)
+        .setCustomTitle(head)
+        .setView(card)
+        .setCancelable(false)
 
     fun showState() {
         val paused = Dictation.recorder?.paused == true
@@ -175,7 +175,7 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
         if (recorder.recordedMs < KEEP_WITHOUT_ASKING_MS) return@setOnClickListener Dictation.cancel(context)
         recorder.paused = true
         showState()
-        AppDialog.confirmDelete(ui, ui.getString(R.string.voice_discard_ask), ui.getString(R.string.voice_discard_detail)) { Dictation.cancel(context) }
+        Sheet.confirmDelete(ui, ui.getString(R.string.voice_discard_ask), ui.getString(R.string.voice_discard_detail)) { Dictation.cancel(context) }
     }
     pause.setOnClickListener { Dictation.togglePause() }
     done.setOnClickListener { Dictation.done(context) }
@@ -258,12 +258,6 @@ private class LevelBars(context: Context, private val ink: Int) : View(context) 
 
 private fun clockOf(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
 
-/** What the voice popup shows, inside the popups' frame ([AppDialog.custom]) */
-private fun sheetCard(context: Context) = LinearLayout(context).apply {
-    orientation = LinearLayout.VERTICAL
-    setPadding(24.dpToPx(), 22.dpToPx(), 24.dpToPx(), 20.dpToPx())
-}
-
 /**
  * Recordings that couldn't be written out, one row each, into [into] (hidden when there are none):
  * each can be tried again or thrown away.
@@ -319,7 +313,7 @@ private fun Fragment.pendingRow(ui: Context, ink: Int, file: File, faint: (Int) 
             setBackgroundResource(android.R.drawable.list_selector_background)
             contentDescription = ui.getString(R.string.voice_discard)
             setOnClickListener {
-                AppDialog.confirmDelete(ui, ui.getString(R.string.voice_discard_ask), ui.getString(R.string.voice_discard_detail)) { VoiceNotes.delete(file) }
+                Sheet.confirmDelete(ui, ui.getString(R.string.voice_discard_ask), ui.getString(R.string.voice_discard_detail)) { VoiceNotes.delete(file) }
             }
         }, LinearLayout.LayoutParams(40.dpToPx(), 40.dpToPx()))
     }

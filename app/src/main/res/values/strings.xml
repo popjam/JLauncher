@@ -1123,10 +1123,14 @@
     <string name="tutorial_skip">Skip</string>
     <string name="tutorial_home_title">Just your apps</string>
     <string name="tutorial_home">Tap a name to open it. Swipe up for every app, and type to find one.\n\nHold an app to rename it, or drag it onto Hide to hide it.</string>
-    <string name="tutorial_stats_title">Swipe left for stats</string>
-    <string name="tutorial_stats">A quick check-in each evening, and stats that fill themselves in: screen time, sleep, places and more.\n\nHold any day to see all of it.</string>
-    <string name="tutorial_settings_title">Hold home for settings</string>
-    <string name="tutorial_settings">Everything can be changed there. Hold any setting to see what it does.</string>
+    <string name="tutorial_lists_title">Swipe for your lists</string>
+    <string name="tutorial_lists">Swipe sideways from Home for your lists: Stats, Places, People and more. Swipe left and right to go from one list to the next.\n\nTap a row to open it. Hold a row for its options, or hold and drag it to move it.</string>
+    <string name="tutorial_hold_title">Hold for its own page</string>
+    <string name="tutorial_hold">Hold a day, a place, a shop or any other point on a page to open its own page.</string>
+    <string name="tutorial_moving_title">Back, up and Home</string>
+    <string name="tutorial_moving">Swipe down from the top of a page to go back. At the end of a page, swipe up for its list.\n\nThe Home button always goes Home.</string>
+    <string name="tutorial_settings_title">Hold for settings</string>
+    <string name="tutorial_settings">Hold Home for settings. Hold a page\'s header for that page\'s settings.\n\nHold any setting to see what it does.</string>
     <string name="new_kind_stat">Something to rate</string>
     <string name="new_kind_medicine">A medicine</string>
     <string name="medicine_name_hint">Name</string>
@@ -1651,6 +1655,7 @@
     <string name="money_refund">Refund</string>
     <string name="money_title">Title</string>
     <string name="money_category">Category</string>
+    <string name="money_day">Day</string>
     <string name="money_before_key">Period before</string>
     <string name="money_week_before">%1$s the 7 days before</string>
     <string name="money_month_before">%1$s the 30 days before</string>

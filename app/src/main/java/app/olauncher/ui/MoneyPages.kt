@@ -71,7 +71,7 @@ class ShopPageFragment : DetailPageFragment() {
             .entries.sortedByDescending { (_, list) -> list.sumOf { it.cents } }.map { it.key }
         if (others.isEmpty()) return
         val picked = BooleanArray(others.size)
-        AppDialog(context)
+        Sheet(context)
             .setTitle(getString(R.string.money_merge_title, shop))
             .setMultiChoiceItems(others.toTypedArray(), picked) { _, i, on -> picked[i] = on }
             .setNegativeButton(R.string.cancel, null)
@@ -83,7 +83,6 @@ class ShopPageFragment : DetailPageFragment() {
                 if (view != null) rebuild()
             }
             .show()
-            .let { AppDialog.fitScreen(it) }
     }
 
     /** Each of its names a shop of its own again; this page goes, as the shop it was is no more */

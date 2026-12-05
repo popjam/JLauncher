@@ -251,14 +251,14 @@ class AppPageFragment : DetailPageFragment() {
             .filterKeys { it != app }.entries.sortedByDescending { it.value }.map { it.key }
         if (others.isEmpty()) return
         val picked = BooleanArray(others.size)
-        AppDialog(context)
+        Sheet(context)
             .setTitle(R.string.app_combine)
             .setMultiChoiceItems(others.toTypedArray(), picked) { _, i, on -> picked[i] = on }
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.next) { _, _ ->
                 val names = listOf(app) + others.filterIndexed { i, _ -> picked[i] }
                 if (names.size < 2) return@setPositiveButton
-                AppDialog(context)
+                Sheet(context)
                     .setTitle(R.string.app_shown_name)
                     .setItems(names.toTypedArray()) { _, i ->
                         AppGroups.setManual(context, AppGroups.combine(manual, names, names[i]))
@@ -268,7 +268,6 @@ class AppPageFragment : DetailPageFragment() {
                     .show()
             }
             .show()
-            .let { AppDialog.fitScreen(it) }
     }
 
     /** The page again, for the app under [name] */

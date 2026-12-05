@@ -1,72 +1,81 @@
 package app.olauncher.ui
 
 import android.app.Activity
+import android.content.DialogInterface
+import android.graphics.Typeface
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 
 /**
- * A three-page look round on first open: home, the stats, and settings. Skippable at any point, and
- * shown again from Settings. An [AppDialog] like every other popup.
+ * A short look round on first open, told by the mascot (happy) in one sheet whose pages turn: Home,
+ * the lists, holding for a page, moving back and up, and settings. Skippable at any point, and shown
+ * again from Settings.
  */
 object Tutorial {
 
-    private val PAGES = listOf(
+    val PAGES = listOf(
         R.string.tutorial_home_title to R.string.tutorial_home,
-        R.string.tutorial_stats_title to R.string.tutorial_stats,
+        R.string.tutorial_lists_title to R.string.tutorial_lists,
+        R.string.tutorial_hold_title to R.string.tutorial_hold,
+        R.string.tutorial_moving_title to R.string.tutorial_moving,
         R.string.tutorial_settings_title to R.string.tutorial_settings,
     )
 
     fun show(activity: Activity) {
         val ink = activity.getColorFromAttr(R.attr.primaryColor)
         var page = 0
-        val step = TextView(activity, null, 0, R.style.TextSmall).apply {
-            textSize = Style.TEXT_SMALL
+        val title = TextView(activity, null, 0, R.style.TextLarge).apply {
+            textSize = Style.TEXT_TITLE
             setTextColor(ink)
-            alpha = 0.5f
+            setTypeface(typeface, Typeface.BOLD)
+            setShadowLayer(0f, 0f, 0f, 0)
         }
         val body = TextView(activity, null, 0, R.style.TextSmall).apply {
             textSize = Style.TEXT_BODY
             setTextColor(ink)
-            alpha = 0.85f
-            setLineSpacing(0f, 1.25f)
-            setPadding(0, 8.dpToPx(), 0, 0)
+            alpha = 0.75f
+            setShadowLayer(0f, 0f, 0f, 0)
+            setLineSpacing(0f, 1.2f)
+        }
+        val step = TextView(activity, null, 0, R.style.TextSmall).apply {
+            textSize = Style.TEXT_SMALL
+            setTextColor(ink)
+            alpha = 0.5f
+            setShadowLayer(0f, 0f, 0f, 0)
+            setPadding(0, 12.dpToPx(), 0, 0)
         }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24.dpToPx(), 4.dpToPx(), 24.dpToPx(), 4.dpToPx())
-            addView(step)
             addView(body)
+            addView(step)
         }
-        val dialog = AppDialog(activity)
-            .setTitle(PAGES[0].first)
+        val sheet = Sheet(activity)
+            .setMascot(Mascot.SUCCESS)
+            .setCustomTitle(title)
             .setView(content)
             .setNegativeButton(R.string.tutorial_skip, null)
             .setPositiveButton(R.string.next, null)
-            .create()
-        dialog.setOnShowListener {
-            val next = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            val skip = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-            fun draw() {
-                step.text = activity.getString(R.string.n_of, page + 1, PAGES.size)
-                dialog.setTitle(PAGES[page].first)
-                body.setText(PAGES[page].second)
-                next.setText(if (page == PAGES.lastIndex) R.string.okay else R.string.next)
-                skip.visibility = if (page == PAGES.lastIndex) View.INVISIBLE else View.VISIBLE
-            }
-            // Next turns the page rather than closing, until the last
-            next.setOnClickListener {
-                if (page == PAGES.lastIndex) dialog.dismiss() else {
-                    page++
-                    draw()
-                }
-            }
-            draw()
+            .show()
+        val next = sheet.getButton(DialogInterface.BUTTON_POSITIVE)
+        val skip = sheet.getButton(DialogInterface.BUTTON_NEGATIVE)
+        fun draw() {
+            title.setText(PAGES[page].first)
+            body.setText(PAGES[page].second)
+            step.text = activity.getString(R.string.n_of, page + 1, PAGES.size)
+            next?.setText(if (page == PAGES.lastIndex) R.string.okay else R.string.next)
+            skip?.visibility = if (page == PAGES.lastIndex) View.GONE else View.VISIBLE
         }
-        dialog.show()
+        // Next turns the page rather than closing, until the last
+        next?.setOnClickListener {
+            if (page == PAGES.lastIndex) sheet.dismiss() else {
+                page++
+                draw()
+            }
+        }
+        draw()
     }
 }

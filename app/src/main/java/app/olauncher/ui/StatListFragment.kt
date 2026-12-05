@@ -76,7 +76,7 @@ class StatListFragment : ListPageFragment() {
         if (doomed.isEmpty()) return
         val title = if (doomed.size == 1) getString(R.string.delete_what, doomed.first().name)
         else resources.getQuantityString(R.plurals.stats_delete_n, doomed.size, doomed.size)
-        AppDialog.confirmDelete(context, title, getString(if (doomed.size == 1) R.string.stat_delete_detail else R.string.stats_delete_n_detail)) {
+        Sheet.confirmDelete(context, title, getString(if (doomed.size == 1) R.string.stat_delete_detail else R.string.stats_delete_n_detail)) {
             doomed.forEach { store.deleteStat(it.id) }
             if (view != null) build()
         }

@@ -155,7 +155,7 @@ class JournalFragment : Fragment() {
         if (dates.isEmpty()) return
         val title = if (dates.size == 1) getString(R.string.note_delete_title) else resources.getQuantityString(R.plurals.notes_delete_n, dates.size, dates.size)
         val detail = if (dates.size == 1) getString(R.string.note_delete_detail, dateText(dates.first())) else getString(R.string.notes_delete_n_detail)
-        AppDialog.confirmDelete(requireContext(), title, detail) {
+        Sheet.confirmDelete(requireContext(), title, detail) {
             dates.forEach { store.setNote(it, null) }
             if (view != null) refresh()
         }

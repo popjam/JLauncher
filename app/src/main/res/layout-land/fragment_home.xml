@@ -288,10 +288,4 @@
         android:layout_marginBottom="24dp"
         android:orientation="horizontal"
         android:visibility="gone" />
-
-    <!-- Daily mood prompt, used when the accessibility service can't show it over other apps -->
-    <include
-        android:id="@+id/moodPrompt"
-        layout="@layout/view_mood_prompt"
-        android:visibility="gone" />
 </FrameLayout>

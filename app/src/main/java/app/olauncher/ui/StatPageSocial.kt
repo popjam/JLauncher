@@ -231,7 +231,7 @@ private fun StatPageFragment.pickNight(date: LocalDate, now: Int?) {
     val context = requireContext()
     val places = Places.all(context)
     val names = places.map { it.name } + getString(R.string.places_night_none) + getString(R.string.places_night_tracked)
-    AppDialog(context)
+    Sheet(context)
         .setTitle(getString(R.string.places_night_of, dateText(date)))
         .setSingleChoiceItems(names.toTypedArray(), places.indexOfFirst { it.id == now }) { dialog, which ->
             Places.setNight(context, date, when (which) {

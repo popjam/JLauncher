@@ -73,6 +73,9 @@ class Sheet(val context: Context) : DialogInterface {
     private var destructive = false
     private var onDismiss: DialogInterface.OnDismissListener? = null
     private var onCancel: DialogInterface.OnCancelListener? = null
+    private var faded: BooleanArray? = null
+    private var staysOnHome = false
+    private var faceView: PixelFaceView? = null
 
     private class Button(val which: Int, val text: CharSequence, val onTap: DialogInterface.OnClickListener?)
 
@@ -88,13 +91,21 @@ class Sheet(val context: Context) : DialogInterface {
     private val darkPage = ColorUtils.calculateLuminance(ink) > 0.5
     private val cardColor = if (darkPage) Color.BLACK else Color.WHITE
 
-    fun setMascot(mascot: Mascot, face: Int = MoodStore.NEUTRAL) = apply { this.mascot = mascot; this.face = face }
+    /** The mascot's look; called once shown, it changes the face showing (the check-in follows the face picked) */
+    fun setMascot(mascot: Mascot, face: Int = MoodStore.NEUTRAL) = apply {
+        this.mascot = mascot
+        this.face = face
+        faceView?.let { mascot.showOn(it, darkPage, face) }
+    }
     fun setTitle(title: CharSequence?) = apply { this.title = title }
     fun setTitle(title: Int) = apply { this.title = context.getString(title) }
     fun setCustomTitle(view: View?) = apply { customTitle = view }
     fun setMessage(message: CharSequence?) = apply { this.message = message }
     fun setMessage(message: Int) = apply { this.message = context.getString(message) }
-    fun setView(view: View?) = apply { this.view = view?.also { AppDialog.boxFields(it) } }
+    fun setView(view: View?) = apply { this.view = view?.also { boxFields(it) } }
+
+    /** Items of the list drawn faint (e.g. locked by lockdown); they can still be tapped */
+    fun setFadedItems(faded: BooleanArray?) = apply { this.faded = faded }
 
     /** A list of choices; tapping one runs [onTap] with its index and closes */
     fun setItems(items: Array<out CharSequence>, onTap: DialogInterface.OnClickListener?) = apply { this.items = items; onItem = onTap }
@@ -136,6 +147,9 @@ class Sheet(val context: Context) : DialogInterface {
     /** Focuses the first text box and opens the keyboard when shown */
     fun showKeyboard(on: Boolean = true) = apply { keyboard = on }
 
+    /** The Home button leaves it open (the check-in, which belongs to Home) */
+    fun staysOnHome() = apply { staysOnHome = true }
+
     fun setOnDismissListener(listener: DialogInterface.OnDismissListener?) = apply { onDismiss = listener }
     fun setOnCancelListener(listener: DialogInterface.OnCancelListener?) = apply { onCancel = listener }
 
@@ -143,6 +157,9 @@ class Sheet(val context: Context) : DialogInterface {
     fun getButton(which: Int): TextView? = buttonViews[which]
 
     val isShowing: Boolean get() = dialog?.isShowing == true
+
+    /** The sheet's window once shown */
+    val window: android.view.Window? get() = dialog?.window
 
     override fun cancel() {
         if (closing || dialog == null) return
@@ -268,7 +285,7 @@ class Sheet(val context: Context) : DialogInterface {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(PixelFaceView(context).also { mascot.showOn(it, darkPage, face) }, LinearLayout.LayoutParams(FACE.dpToPx(), FACE.dpToPx()).apply {
+            addView(PixelFaceView(context).also { mascot.showOn(it, darkPage, face); faceView = it }, LinearLayout.LayoutParams(FACE.dpToPx(), FACE.dpToPx()).apply {
                 marginEnd = 14.dpToPx()
             })
             addView(customTitle?.also { strip(it) } ?: TextView(context, null, 0, R.style.TextLarge).apply {
@@ -307,7 +324,7 @@ class Sheet(val context: Context) : DialogInterface {
         view?.let { v ->
             (v.parent as? ViewGroup)?.removeView(v)
             column.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = if (column.childCount > 0 || title != null) 12.dpToPx() else 0
+                topMargin = if (column.childCount > 0 || title != null || customTitle != null) 12.dpToPx() else 0
             })
         }
         if (column.childCount == 0) return null
@@ -341,6 +358,7 @@ class Sheet(val context: Context) : DialogInterface {
                 setTextColor(ink)
                 setShadowLayer(0f, 0f, 0f, 0)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (faded?.getOrNull(i) == true) alpha = 0.4f
             setOnClickListener {
                 val c = checked
                 when {
@@ -452,10 +470,28 @@ class Sheet(val context: Context) : DialogInterface {
         private val shown = mutableSetOf<Sheet>()
 
         /** Closes every sheet that can be closed, as a tap outside would (the Home button) */
-        fun dismissAll() = shown.toList().filter { it.cancelable }.forEach { sheet ->
+        fun dismissAll() = shown.toList().filter { it.cancelable && !it.staysOnHome }.forEach { sheet ->
             sheet.onCancel?.onCancel(sheet)
             sheet.closing = true
             sheet.dialog?.let { sheet.finish(it) }
+        }
+
+        /** Outlines the text boxes in [view] that still have the phone's underline; ones styled already are left */
+        fun boxFields(view: View) {
+            when (view) {
+                is EditText -> if (view.background !is GradientDrawable) box(view)
+                is ViewGroup -> (0 until view.childCount).forEach { boxFields(view.getChildAt(it)) }
+            }
+        }
+
+        /** [view] as an outlined box, like the check-in's thoughts */
+        fun box(view: TextView) {
+            val context = view.context
+            view.setBackgroundResource(R.drawable.rounded_box)
+            view.setPadding(12.dpToPx(), 10.dpToPx(), 12.dpToPx(), 10.dpToPx())
+            view.setTextColor(context.getColorFromAttr(R.attr.primaryColor))
+            view.setHintTextColor(context.getColorFromAttr(R.attr.primaryColorTrans50))
+            (view.layoutParams as? ViewGroup.MarginLayoutParams)?.let { it.topMargin = maxOf(it.topMargin, 4.dpToPx()) }
         }
 
         /** Face size, gap under the card, and the most a side-by-side button's label can say */

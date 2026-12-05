@@ -44,7 +44,7 @@ internal fun Fragment.askPlaceName(title: String, start: String, onSave: (String
 /** "Add place": on the map (a pin dropped and its range dragged) or by a Wi-Fi network */
 internal fun Fragment.addPlace(onAdded: () -> Unit) {
     val context = requireContext()
-    AppDialog(context)
+    Sheet(context)
         .setTitle(R.string.places_add)
         .setItems(arrayOf(getString(R.string.places_add_map), getString(R.string.places_add_wifi))) { _, which ->
             if (which == 0) PlaceMapFragment.openNew(this)
@@ -64,7 +64,7 @@ internal fun Fragment.pickNetwork(except: Set<String>, onPick: (String) -> Unit)
     val context = requireContext()
     val networks = Places.seenSsids(context).filter { it !in except }
     if (networks.isEmpty()) return context.showToast(getString(R.string.places_no_networks))
-    AppDialog(context)
+    Sheet(context)
         .setTitle(R.string.places_wifi)
         .setItems(networks.toTypedArray()) { _, which -> onPick(networks[which]) }
         .setNegativeButton(R.string.cancel, null)
@@ -83,7 +83,7 @@ internal fun Fragment.placeChange(id: Int, change: () -> Unit) {
 /** Removes [place] after asking; its time counts as out again */
 internal fun Fragment.removePlace(place: PlaceMath.Place, onRemoved: () -> Unit) {
     val context = requireContext()
-    AppDialog.confirmDelete(context, getString(R.string.delete_what, place.name), getString(if (place.isHome) R.string.places_delete_home_detail else R.string.places_delete_detail)) {
+    Sheet.confirmDelete(context, getString(R.string.delete_what, place.name), getString(if (place.isHome) R.string.places_delete_home_detail else R.string.places_delete_detail)) {
         placeChange(place.id) {
             Places.remove(context, place.id)
             onRemoved()

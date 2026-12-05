@@ -279,14 +279,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 else context.uninstall(pkg)
             }.takeIf { !isShortcut && pkg.isNotEmpty() && !context.isSystemApp(pkg, user) },
         )
-        val adapter = object : android.widget.ArrayAdapter<String>(context, androidx.appcompat.R.layout.select_dialog_item_material,
-            android.R.id.text1, options.map { getString(it.label) }) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                super.getView(position, convertView, parent).apply { alpha = if (options[position].locked) 0.4f else 1f }
-        }
-        AppDialog(context)
+        Sheet(context)
             .setTitle(name)
-            .setAdapter(adapter) { _, which ->
+            .setFadedItems(options.map { it.locked }.toBooleanArray())
+            .setItems(options.map { getString(it.label) }.toTypedArray()) { _, which ->
                 val option = options[which]
                 if (option.locked) LockdownGate.locked(context, LockdownGate.lockedMessage(context)) else option.run()
             }
@@ -301,9 +297,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             setSelectAllOnFocus(true)
             isSingleLine = true
         }
-        AppDialog(context)
+        Sheet(context)
             .setTitle(R.string.rename)
-            .setView(LockdownGate.padded(context, input))
+            .setView(input)
+            .showKeyboard()
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.okay) { _, _ ->
                 val text = input.text.toString().trim()
@@ -1328,7 +1325,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (_binding != null) showMoodPromptIfDue()
     }
 
-    /** The day the shown mood prompt asks about */
+    /** The check-in sheet showing, and the day it asks about */
+    private var moodPrompt: Sheet? = null
     private var moodPromptDate: LocalDate? = null
 
     /**
@@ -1343,25 +1341,37 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val next = moodStore.nextPrompt(now)
         if (next == null || next.at > now) {
             // E.g. today's mood was set from the mood tracker instead
-            binding.moodPrompt.root.visibility = View.GONE
-            moodPromptDate = null
+            closeMoodPrompt()
             // Midnight is covered by midnightRefresh
             if (next != null) handler.postDelayed(moodPromptCheck, Duration.between(now, next.at).toMillis() + 1000)
             return
         }
         // Already showing: rebinding would wipe anything typed before leaving and coming back
-        if (binding.moodPrompt.root.visibility == View.VISIBLE && moodPromptDate == next.date) return
+        if (moodPrompt?.isShowing == true && moodPromptDate == next.date) return
+        closeMoodPrompt()
         val data = moodStore.load()
         val date = next.date
         moodPromptDate = date
-        MoodPrompt.bind(binding.moodPrompt.root, data, data.days[date.toString()], yesterday = date < now.toLocalDate(), date = date,
-            onVoice = { addText -> recordVoiceNote(date, onText = { text -> if (_binding != null) addText(text) }) }) { faces, note ->
+        lateinit var sheet: Sheet
+        sheet = MoodPrompt.show(requireContext(), data, data.days[date.toString()], yesterday = date < now.toLocalDate(), date = date,
+            onVoice = { addText -> recordVoiceNote(date, onText = { text -> if (sheet.isShowing) addText(text) }) },
+            onSnooze = {
+                moodStore.answerPrompt(date, null)
+                moodPrompt = null
+                if (_binding != null) showMoodPromptIfDue()
+            }) { faces, note ->
             moodStore.answerPrompt(date, faces, note)
-            binding.moodPrompt.root.visibility = View.GONE
-            moodPromptDate = null
-            showMoodPromptIfDue()
+            moodPrompt = null
+            if (_binding != null) showMoodPromptIfDue()
         }
-        binding.moodPrompt.root.visibility = View.VISIBLE
+        moodPrompt = sheet
+    }
+
+    /** Takes the check-in away without snoozing it (what was typed is kept for next time) */
+    private fun closeMoodPrompt() {
+        moodPrompt?.dismiss()
+        moodPrompt = null
+        moodPromptDate = null
     }
 
     private fun populateHomeScreen(appCountUpdated: Boolean) {
@@ -1864,6 +1874,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     override fun onDestroyView() {
         super.onDestroyView()
+        closeMoodPrompt()
         widgetReflow?.end()
         widgetReflow = null
         widgetMover = null
