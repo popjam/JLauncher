@@ -26,22 +26,47 @@ enum Updater {
         }
         running = true
         FileManager.default.createFile(atPath: log, contents: nil)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        // A login shell, so git and swift are found as in Terminal
-        process.arguments = ["-l", script]
-        if let handle = FileHandle(forWritingAtPath: log) {
-            process.standardOutput = handle
-            process.standardError = handle
-        }
-        process.terminationHandler = { p in
-            let status = p.terminationStatus
-            Task { @MainActor in finished(status) }
-        }
-        do { try process.run() } catch {
+        // Its stopping while it's replaced isn't reported to the phone
+        Model.shared.updating()
+        // A login shell, so git and swift are found as in Terminal. In a process group of its own: build.sh
+        // stops the LaunchAgent, and launchd then stops everything in this copy's group, which would
+        // stop the update half way.
+        guard let pid = spawn(["/bin/zsh", "-l", script], log: log) else {
             running = false
-            Dialog.show { message("Update failed", error.localizedDescription) }
+            return Dialog.show { message("Update failed", "Couldn't start update.sh") }
         }
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        source.setEventHandler {
+            var status: Int32 = 0
+            waitpid(pid, &status, 0)
+            source.cancel()
+            let code = (status & 0x7f) == 0 ? (status >> 8) & 0xff : 1
+            MainActor.assumeIsolated { finished(code) }
+        }
+        source.resume()
+        watch = source
+    }
+
+    private static var watch: DispatchSourceProcess?
+
+    /// Starts `args` with its output going to `log`, in a new process group
+    private static func spawn(_ args: [String], log: String) -> pid_t? {
+        var attr: posix_spawnattr_t?
+        posix_spawnattr_init(&attr)
+        defer { posix_spawnattr_destroy(&attr) }
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP))
+        posix_spawnattr_setpgroup(&attr, 0)
+        var files: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&files)
+        defer { posix_spawn_file_actions_destroy(&files) }
+        posix_spawn_file_actions_addopen(&files, 1, log, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+        posix_spawn_file_actions_adddup2(&files, 1, 2)
+        posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0)
+        let argv = args.map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        var pid: pid_t = 0
+        let result = posix_spawn(&pid, args[0], &files, &attr, argv, _NSGetEnviron().pointee)
+        return result == 0 ? pid : nil
     }
 
     /// Only reached when this copy wasn't replaced: already up to date, or something went wrong

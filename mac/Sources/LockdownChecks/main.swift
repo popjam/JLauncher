@@ -458,12 +458,14 @@ check(PairingLink.read("jlauncher://pair?url=&key=abc") == nil, "empty server")
 check(PairingLink.read("jlauncher://other?url=a&key=b") == nil, "other link")
 check(PairingLink.read("") == nil, "empty")
 
-// The scanner's decoding, on a generated QR code of a link
+// The scanner's decoding, on a generated QR code of a link (needs Vision: on the Mac only)
+#if canImport(Vision)
 if let image = QRCodes.make(sampleLink) {
     let read = QRCodes.read(image)
     eq(read, [sampleLink])
     eq(read.first.flatMap(PairingLink.read)?.key, sampleKey)
 } else { check(false, "QR code made") }
+#endif
 
 // --- Journal (phone: JournalTextTest, JournalSyncTest) ---
 eq(JournalText.preview("One line.\n\nTwo lines."), "One line. Two lines.")
@@ -516,6 +518,157 @@ do {
     let json = edit.json
     eq(json["t"] as? String, "Walked far")
     eq(json["b"] as? String, "Walked")
+}
+
+// --- Stats on the Mac (phone: StatsSyncTest) ---
+do {
+    let defsJSON: [String: Any] = [
+        "stats": [
+            ["id": "mood", "name": "Mood", "color": "#FFC107", "grid": "..X..\n.X.X.", "faces": [4, 3, 2, 1, 0], "labels": [], "daily": true, "invert": false, "medicine": false, "q": ""],
+            ["id": "s1", "name": "Energy", "color": "#1565C0", "grid": "X", "faces": [0, 2, 4], "labels": ["High", "", "Low"], "daily": true, "invert": true, "medicine": false, "q": "Energy?"],
+            ["id": "s2", "name": "Coffee", "color": "#6D4C41", "grid": "X", "faces": [4, 0], "labels": [], "daily": false, "invert": false, "medicine": true, "q": ""],
+            ["name": "no id"],
+        ],
+        "check": ["on": true, "at": 1260, "catchUp": true, "catchUpUntil": 720, "today": "2026-12-04", "zone": "Australia/Sydney", "supNames": ["Same", "Changed"]],
+    ]
+    let defs = StatDefs.decode(defsJSON)!
+    eq(defs.stats.map(\.id), ["mood", "s1", "s2"])
+    eq(defs.daily.map(\.id), ["mood", "s1"])
+    eq(defs.stats[0].grid, ["..X..", ".X.X."])
+    eq(defs.stats[1].faces, [0, 2, 4])
+    eq(defs.stats[1].labels, ["High", "", "Low"])
+    check(defs.stats[1].invert && defs.stats[2].medicine, "flags")
+    eq(defs.check.at, 1260)
+    eq(defs.check.zone, "Australia/Sydney")
+    check(StatDefs.decode(["nothing": 1]) == nil, "not defs")
+    let rgb = defs.stats[1].rgb
+    check(abs(rgb.0 - 0x15 / 255.0) < 0.001 && abs(rgb.2 - 0xC0 / 255.0) < 0.001, "colour")
+
+    let days = Stats.decodeDays([
+        "2026-12-03": ["m": 1, "v": ["s1": 2, "bad": 9], "c": true, "at": 5],
+        "2026-12-04": ["m": -1, "v": [:], "c": false, "sq": true],
+        "nope": ["m": 1],
+    ])
+    eq(days.keys.sorted(), ["2026-12-03", "2026-12-04"])
+    eq(days["2026-12-03"]?.mood, 1)
+    eq(days["2026-12-03"]?.values, ["s1": 2])
+    check(days["2026-12-03"]?.done == true, "done")
+    eq(days["2026-12-04"]?.mood, nil)
+    check(days["2026-12-04"]?.supAsked == true && days["2026-12-04"]?.supChanged == nil, "supplements asked")
+
+    // Faces set here show over the phone's until it has them
+    let edit = StatEdit(date: "2026-12-04", stat: "s1", face: 0, at: 10)
+    let clear = StatEdit(date: "2026-12-03", stat: "mood", face: -1, at: 11)
+    let shown = Stats.shown(days, edits: [edit, clear], checks: [])
+    eq(shown["2026-12-04"]?.values["s1"], 0)
+    eq(shown["2026-12-03"]?.mood, nil)
+    check(!Stats.settled(edit, by: days["2026-12-04"]), "not taken yet")
+    var taken = days["2026-12-04"]!; taken.values["s1"] = 0
+    check(Stats.settled(edit, by: taken), "taken")
+    check(Stats.settled(clear, by: StatDay(date: "2026-12-03")), "cleared")
+    eq(edit.json["face"] as? Int, 0)
+
+    // The check: steps, result, due
+    let steps = Stats.steps(defs, day: days["2026-12-04"])
+    eq(steps.map(\.id), ["mood", "s1", "supplements"])
+    eq(steps.last?.labels, ["Same", "Changed"])
+    eq(Stats.steps(defs, day: days["2026-12-03"]).map(\.id), ["mood", "s1"])
+    check(Stats.result(steps, answers: ["mood": 1, "s1": 2], date: "2026-12-04", note: "", at: 1) == nil, "needs every step")
+    let done = Stats.result(steps, answers: ["mood": 1, "s1": 2, "supplements": 0], date: "2026-12-04", note: "Walked", at: 1)!
+    eq(done.mood, 1)
+    eq(done.values, ["s1": 2])
+    eq(done.supChanged, true)
+    eq(done.json["sc"] as? Bool, true)
+    eq(done.json["note"] as? String, "Walked")
+    eq(Stats.result(steps, answers: ["mood": 1, "s1": 2, "supplements": 4], date: "d", note: "", at: 1)?.supChanged, false)
+    let afterCheck = Stats.shown(days, edits: [], checks: [done])["2026-12-04"]!
+    check(afterCheck.done && afterCheck.mood == 1, "a check done here shows as done")
+    check(!Stats.settled(done, by: days["2026-12-04"]), "phone hasn't it")
+    check(Stats.settled(done, by: afterCheck), "phone has it")
+
+    var rules = defs.check
+    rules.zone = "UTC"
+    func utc(_ s: String) -> Date {
+        let f = DateFormatter(); f.timeZone = TimeZone(identifier: "UTC"); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f.date(from: s)!
+    }
+    var doneDays: Set<String> = ["2026-12-03"]
+    eq(Stats.checkDue(rules, done: { doneDays.contains($0) }, now: utc("2026-12-04 20:59")), String?.none)
+    eq(Stats.checkDue(rules, done: { doneDays.contains($0) }, now: utc("2026-12-04 21:00")), "2026-12-04")
+    // Yesterday missed: asked until the catch-up time
+    doneDays = []
+    eq(Stats.checkDue(rules, done: { doneDays.contains($0) }, now: utc("2026-12-04 11:59")), "2026-12-03")
+    eq(Stats.checkDue(rules, done: { doneDays.contains($0) }, now: utc("2026-12-04 12:00")), nil)
+    eq(Stats.checkDue(rules, done: { doneDays.contains($0) }, now: utc("2026-12-04 22:00")), "2026-12-04")
+    eq(Stats.checkDue(rules, done: { _ in false }, now: utc("2026-12-04 22:00"), snoozedUntil: utc("2026-12-04 22:30")), nil)
+    rules.catchUp = false
+    eq(Stats.checkDue(rules, done: { _ in false }, now: utc("2026-12-04 08:00")), nil)
+    rules.on = false
+    eq(Stats.checkDue(rules, done: { _ in false }, now: utc("2026-12-04 22:00")), nil)
+    // The phone's date, not the Mac's: 23:30 UTC is already the 5th in Sydney
+    rules.on = true; rules.zone = "Australia/Sydney"
+    eq(Stats.checkDue(rules, done: { $0 == "2026-12-04" }, now: utc("2026-12-04 23:30")), String?.none)
+    eq(Stats.key(utc("2026-12-04 23:30"), Stats.calendar(rules)), "2026-12-05")
+
+    eq(Stats.add("2026-12-31", days: 1), "2027-01-01")
+    eq(Stats.add("2026-03-01", days: -1), "2026-02-28")
+    eq(Stats.dayList(days, today: "2026-12-05"), ["2026-12-03", "2026-12-04", "2026-12-05"])
+    eq(Stats.dayList([:], today: "2026-12-05"), ["2026-12-05"])
+}
+
+// --- Journal: adding to today on the Mac ---
+eq(Journal.appended("Walked", " Read a book "), "Walked\n\nRead a book")
+eq(Journal.appended("", "First"), "First")
+eq(Journal.appended("Walked", "  "), String?.none)
+
+// --- Apps and websites: what was made stricter here (phone: LockdownPageFragment.setState) ---
+do {
+    var fresh = FreshBlocks(lockdownOn: false)
+    let key = FreshBlocks.key("s_reddit,com", "Mac")
+    check(!fresh.free(key, to: .off), "not blocked here")
+    fresh.changed(key, from: .off, to: .on)
+    check(fresh.free(key, to: .off), "blocked here: free to undo")
+    check(fresh.free(key, to: .hard), "stricter is always free")
+    fresh.changed(key, from: .on, to: .hard)
+    check(fresh.free(key, to: .on), "made hardcore here")
+    fresh.changed(key, from: .hard, to: .on)
+    check(!fresh.free(key, to: .on) && fresh.free(key, to: .off), "back to blocked")
+    // Lockdown turning on ends it: blocked before it, not free once it's on
+    fresh.lockdown(on: false)
+    check(fresh.free(key, to: .off), "still off")
+    fresh.lockdown(on: true)
+    check(!fresh.free(key, to: .off), "lockdown turned on")
+    fresh.changed(key, from: .off, to: .on)
+    fresh.lockdown(on: true)
+    check(fresh.free(key, to: .off), "blocked during lockdown: free to undo")
+    var started = FreshBlocks(lockdownOn: true)
+    started.changed("a", from: .off, to: .on)
+    started.lockdown(on: true)
+    check(started.free("a", to: .off), "opened during lockdown")
+
+    check(!LoosenRule.needsGate(old: .off, new: .on, freeHere: false), "stricter")
+    check(LoosenRule.needsGate(old: .on, new: .off, freeHere: false), "looser")
+    check(!LoosenRule.needsGate(old: .on, new: .off, freeHere: true), "made here")
+    eq(LoosenRule.decide(lockdownOn: false, now: 10, graceUntil: 0, lockedUntil: 99, challengeNothing: false), .free)
+    eq(LoosenRule.decide(lockdownOn: true, now: 10, graceUntil: 20, lockedUntil: 99, challengeNothing: false), .free)
+    eq(LoosenRule.decide(lockdownOn: true, now: 30, graceUntil: 20, lockedUntil: 99, challengeNothing: false), .locked(until: 99))
+    eq(LoosenRule.decide(lockdownOn: true, now: 30, graceUntil: 20, lockedUntil: nil, challengeNothing: false), .unlock)
+    eq(LoosenRule.decide(lockdownOn: true, now: 30, graceUntil: 20, lockedUntil: nil, challengeNothing: true), .free)
+}
+
+// --- Stopped during lockdown (phone: MacWatchTest) ---
+do {
+    eq(Heartbeat.interval(locked: true), 60)
+    eq(Heartbeat.interval(locked: false), Heartbeat.every)
+    check(RunNote.report(left: nil, now: 100) == nil, "quit properly")
+    check(RunNote.report(left: RunNote(lastBeat: 50, locked: false), now: 100) == nil, "not in lockdown")
+    let r = RunNote.report(left: RunNote(lastBeat: 50, locked: true), now: 100, id: "x")!
+    eq(r["type"] as? String, "unclean")
+    eq(r["since"] as? Ms, 50)
+    eq(r["at"] as? Ms, 100)
+    eq(r["id"] as? String, "x")
+    let data = try! JSONEncoder().encode(RunNote(lastBeat: 7, locked: true))
+    eq(try? JSONDecoder().decode(RunNote.self, from: data), RunNote(lastBeat: 7, locked: true))
 }
 
 // `LockdownChecks live <dbUrl> <key>`: reads the phone's state and streams it briefly. Writes nothing.

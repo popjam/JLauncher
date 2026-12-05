@@ -13,7 +13,9 @@ final class JournalWindow: NSObject, NSWindowDelegate {
 
     private var watchingQuit = false
 
-    func show() {
+    /// Opens the journal, at Sat Dec  5 13:59:11 AUSEDT 2026's note when given (written there if it has none yet)
+    func show(date: String? = nil) {
+        if let date { nav.open(date) }
         if !watchingQuit {
             watchingQuit = true
             // Quitting with a note open: what was typed is saved first (and sent when it next opens)
@@ -181,6 +183,7 @@ struct JournalListView: View {
     @ObservedObject var nav: JournalNav
     @ObservedObject var journal: JournalModel
     @State private var search = ""
+    @State private var adding = ""
     @State private var limit = Self.page
     @FocusState private var searchFocused: Bool
 
@@ -200,6 +203,7 @@ struct JournalListView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 Text("Journal").font(Style.title(26)).foregroundStyle(.white).padding(.bottom, 16)
                 todayCard(notes[today], today)
+                addField(notes[today], today).padding(.top, 10)
                 searchField.padding(.top, 20)
                 Text(countText(all: written.count, found: shown.count, searching: !words.isEmpty))
                     .font(.system(size: 12)).foregroundStyle(.white.opacity(0.55))
@@ -280,6 +284,20 @@ struct JournalListView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    /// A line added to the end of today's note (or starting it), sent at Return
+    private func addField(_ note: JournalNote?, _ today: String) -> some View {
+        TextField("", text: $adding, prompt: Text("Add to today").foregroundColor(.white.opacity(0.43)), axis: .vertical)
+            .textFieldStyle(.plain).font(.system(size: 15)).foregroundStyle(.white)
+            .lineLimit(1...6)
+            .padding(.horizontal, 16).padding(.vertical, 11)
+            .background(RoundedRectangle(cornerRadius: 22).strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+            .onSubmit {
+                let current = note?.text ?? ""
+                if let text = Journal.appended(current, adding) { journal.save(today, text, base: current) }
+                adding = ""
+            }
     }
 
     private func remove(_ date: String) {
@@ -374,6 +392,8 @@ struct JournalEntryView: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
                 Spacer()
+                // The day's page (its stats), as on the phone
+                Pill(title: "Day") { DaysWindow.shared.show(date: date) }
                 arrow("chevron.left", to: at > 0 ? all[at - 1] : nil).keyboardShortcut("[", modifiers: .command)
                 arrow("chevron.right", to: at + 1 < all.count ? all[at + 1] : nil).keyboardShortcut("]", modifiers: .command)
             }

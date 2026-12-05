@@ -207,6 +207,8 @@ class MoodStore(context: Context) {
             BackupManager.requestSync(appContext)
             // Notes and moods, to the Mac's journal
             runCatching { app.olauncher.helper.JournalSync.changed(appContext) }
+            // The days and stats, to the Mac's Days window and daily check
+            runCatching { app.olauncher.helper.StatsSync.changed(appContext) }
         }
     }
 
@@ -412,11 +414,13 @@ class MoodStore(context: Context) {
 
         val yesterday = today.minusDays(1)
         val catchUpEnd = today.atStartOfDay().plusMinutes(data.catchUpMinutes.toLong())
-        if (data.catchUpEnabled && !data.isComplete(yesterday)) {
+        // A day checked on the Mac isn't asked again here
+        val onMac = runCatching { app.olauncher.helper.StatsSync.checkedOnMac(appContext) }.getOrDefault(emptySet())
+        if (data.catchUpEnabled && !data.isComplete(yesterday) && yesterday !in onMac) {
             val at = due(today.atStartOfDay())
             if (at < catchUpEnd && now < catchUpEnd) return PromptDue(yesterday, at)
         }
-        if (data.isComplete(today)) return null
+        if (data.isComplete(today) || today in onMac) return null
         return PromptDue(today, due(today.atStartOfDay().plusMinutes(data.promptMinutes.toLong())))
     }
 

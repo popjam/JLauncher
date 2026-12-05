@@ -9,6 +9,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model = Model.shared
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Opened by hand or by an update: the LaunchAgent's copy takes over (see KeepAlive)
+        guard KeepAlive.launch() else {
+            KeepAlive.exiting = true
+            return NSApp.terminate(nil)
+        }
         NSApp.mainMenu = Self.mainMenu()
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         menu = NSMenu()
@@ -20,8 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             MainActor.assumeIsolated { (NSApp.delegate as? AppDelegate)?.updateIcon() }
         }
         Blocker.shared.start()
-        // Notes written here before it last quit and not yet sent
+        // Notes and stats written here before it last quit and not yet sent
         JournalModel.shared.restart()
+        StatsModel.shared.restart()
         if !model.paired { Dialog.show { PairView() } }
     }
 
@@ -49,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Quitting while lockdown is on needs the unlock.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if quitting || !model.status.on { return .terminateNow }
+        if quitting || KeepAlive.exiting || !model.status.on { return .terminateNow }
         Unlocking.run(title: "Quit during lockdown?", action: "Quit") { [weak self] in
             self?.quitting = true
             NSApp.terminate(nil)
@@ -57,6 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return .terminateCancel
     }
     private var quitting = false
+
+    /// Quit properly: nothing to report when it next starts
+    func applicationWillTerminate(_ notification: Notification) {
+        model.quitting()
+    }
 
     private func updateIcon() {
         let status = model.status
@@ -162,18 +173,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         let count = model.items.values.filter(\.blocked).count
-        menu.addItem(action(count == 0 ? "Apps and websites…" : "Apps and websites · \(count)…") { Dialog.show(width: 520) { ItemsView() } })
+        menu.addItem(action(count == 0 ? "Apps and websites…" : "Apps and websites · \(count)…") { ItemsSession.open() })
         menu.addItem(RulesMenu.item())
+        menu.addItem(action("Days") { DaysWindow.shared.show() })
         menu.addItem(action("Journal") { JournalWindow.shared.show() })
+        menu.addItem(action("Daily check") {
+            let stats = StatsModel.shared
+            if let defs = stats.defs { CheckWindow.shared.show(date: stats.checkDate(), defs: defs) } else { DaysWindow.shared.show() }
+        })
+        let ask = action("Ask for the daily check on this Mac") { StatsModel.shared.setAskHere(!StatsModel.shared.askHere) }
+        ask.state = StatsModel.shared.askHere ? .on : .off
+        ask.toolTip = "Asks at the phone's check-in time; done here, the phone doesn't ask again that day"
+        menu.addItem(ask)
         if !Blocker.accessibilityOn {
             menu.addItem(action("Allow Accessibility (needed for websites)…") { Blocker.askForAccessibility() })
         }
-        let login = action("Open at login") {
-            let service = SMAppService.mainApp
-            if service.status == .enabled { try? service.unregister() } else { try? service.register() }
+        if KeepAlive.wanted {
+            KeepAlive.menuItems().forEach(menu.addItem)
+        } else {
+            let login = action("Open at login") {
+                let service = SMAppService.mainApp
+                if service.status == .enabled { try? service.unregister() } else { try? service.register() }
+            }
+            login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+            menu.addItem(login)
+            KeepAlive.menuItems().forEach(menu.addItem)
         }
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        menu.addItem(login)
         menu.addItem(action("Unpair…") { [model] in
             if model.status.on { Unlocking.run(title: "Unpair during lockdown?", action: "Unpair") { model.unpair() } }
             else { model.unpair() }
