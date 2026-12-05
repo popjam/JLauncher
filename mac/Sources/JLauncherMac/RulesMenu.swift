@@ -14,10 +14,10 @@ enum RulesMenu {
         let waiting = model.waitingKeys
         func title(_ name: String, _ keys: [String]) -> String { keys.contains(where: waiting.contains) ? name + " · waiting for phone" : name }
         return Menus.submenu("Rules", items: [
-            Menus.submenu(title("Turns on", [LockdownSettings.schedules]), items: turnsOn(state)),
-            Menus.submenu(title("Screen time", [LockdownSettings.triggers]), items: screenTime(state)),
+            Menus.submenu(title("When it turns on", [LockdownSettings.schedules]), items: turnsOn(state)),
+            Menus.submenu(title("After screen time", [LockdownSettings.triggers]), items: screenTime(state)),
             Menus.submenu(title("Breaks", [LockdownSettings.breaks]), items: breaks(state)),
-            Menus.submenu(title("Unlock", [LockdownSettings.challenge, LockdownSettings.phrase]), items: unlock(state)),
+            Menus.submenu(title("Ending early", [LockdownSettings.challenge, LockdownSettings.phrase]), items: unlock(state)),
         ])
     }
 
@@ -49,7 +49,7 @@ enum RulesMenu {
 
     private static func turnsOn(_ s: PhoneState) -> [NSMenuItem] {
         guard s.rulesKnown else { return [Menus.label("Needs the latest JLauncher on the phone")] }
-        var items = [Menus.label("Schedule")]
+        var items = [Menus.label("Schedules")]
         for schedule in s.schedules {
             items.append(Menus.submenu(Names.schedule(schedule), items: [
                 Menus.action("Edit…") {
@@ -124,9 +124,9 @@ enum RulesMenu {
         }
         var items: [NSMenuItem] = []
         if on { items.append(Menus.label("Pool · \(s.breakPool / 60_000)m")) }
-        items.append(ticks("Earn", [0, 1, 2, 3, 5, 10, 15, 20, 30], c.minutes) { $0.minutes = $1 })
-        items.append(ticks("Every", [15, 30, 45, 60, 90, 120, 180, 240], c.every, enabled: on, suffix: " of lockdown") { $0.every = $1 })
-        items.append(ticks("Cap", [0, 10, 15, 20, 30, 45, 60, 120], c.cap, enabled: on) { $0.cap = $1 })
+        items.append(ticks("Earn break time", [0, 1, 2, 3, 5, 10, 15, 20, 30], c.minutes) { $0.minutes = $1 })
+        items.append(ticks("Earned every", [15, 30, 45, 60, 90, 120, 180, 240], c.every, enabled: on, suffix: " of lockdown") { $0.every = $1 })
+        items.append(ticks("Pool limit", [0, 10, 15, 20, 30, 45, 60, 120], c.cap, enabled: on) { $0.cap = $1 })
         items.append(Menus.action("Reset at midnight", enabled: on, ticked: c.reset) { save { $0.reset.toggle() } })
         let types: [Challenge.Kind] = [.nothing, .hold, .taps, .phrase, .random] + (s.passwordSet || c.challenge.type == .password ? [.password] : [])
         let needs = challengeMenu("Break needs", current: c.challenge, types: types, phrase: s.phrase) { picked in save { $0.challenge = picked } }
@@ -168,7 +168,7 @@ enum RulesMenu {
 
     private static func unlock(_ s: PhoneState) -> [NSMenuItem] {
         let types: [Challenge.Kind] = [.nothing, .hold, .taps, .phrase, .random] + (s.passwordSet || s.challenge.type == .password ? [.password] : []) + [.wait, .never]
-        var items = [challengeMenu("Unlock needs", current: s.challenge, types: types, phrase: s.phrase) { picked in
+        var items = [challengeMenu("Ending early needs", current: s.challenge, types: types, phrase: s.phrase) { picked in
             change(LockdownSettings.challenge, picked.encoded)
         }]
         if s.challenge.type == .phrase { items.append(Menus.action("Phrase…") { Dialog.show(width: 440) { PhraseView() } }) }
@@ -200,7 +200,7 @@ enum RulesMenu {
 enum Loosening {
     private static var graceUntil: Ms = 0
 
-    static func run(title: String = "Loosen lockdown", action: String = "Continue", after: (() -> Void)? = nil, _ then: @escaping () -> Void) {
+    static func run(title: String = "Change lockdown rule", action: String = "Continue", after: (() -> Void)? = nil, _ then: @escaping () -> Void) {
         let model = Model.shared
         let now = Date().ms
         let rule = LoosenRule.decide(lockdownOn: model.status.on || model.phone?.phoneOn == true, now: now, graceUntil: graceUntil,
@@ -419,7 +419,7 @@ struct UntilTimeView: View {
         Card {
             Title(text: "Until a time")
             FieldRow(label: "Until") { TimeField(minutes: $minutes) }
-            Line(text: tooSoon ? "Lockdown already runs past then" : "It can’t be turned off before then",
+            Line(text: tooSoon ? "Lockdown already runs past then" : "Until then, lockdown rules can’t be made less strict. Ending early still follows your Ending early setting.",
                  color: tooSoon ? Style.red : Style.faint).padding(.top, 4)
             BoxButton(title: "Lock until \(Format.time(target))", enabled: !tooSoon) {
                 Dialog.close()

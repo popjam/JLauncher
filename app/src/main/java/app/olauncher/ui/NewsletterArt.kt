@@ -1,13 +1,7 @@
 package app.olauncher.ui
 
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Rect
-import androidx.core.graphics.ColorUtils
-
 /**
- * The newsletter's pictures: its project colour and header banner (a stack of newspapers and lines of
- * newsprint in pixel squares, busiest on the right so the header's text stays clear), and each
+ * The newsletter's pictures: its project colour and icon (its header banner is ProjectArt's), and each
  * subreddit's pixel icon and colour in its issues' lists.
  */
 object NewsletterArt {
@@ -17,74 +11,6 @@ object NewsletterArt {
 
     /** The Newsletter project's icon: a folded newspaper */
     val ICON = StatIcons.NEWSPAPER
-
-    /** The header band's picture over [color]: columns of headline and text lines, then a folded paper at the end */
-    fun banner(color: Int): (Canvas, Rect) -> Unit = { canvas, r ->
-        val paint = Paint()
-        val cell = r.height() / 14f
-        val dark = ColorUtils.blendARGB(color, android.graphics.Color.BLACK, 0.34f)
-        val light = ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.45f)
-        // How strongly a cell at x shows: nothing over the left third, full on the right
-        fun strength(x: Float) = ((x - r.left - r.width() * 0.4f) / (r.width() * 0.3f)).coerceIn(0f, 1f)
-        fun cell(cx: Float, cy: Float, c: Int, w: Float = cell, h: Float = cell) {
-            val s = strength(cx)
-            if (s <= 0f) return
-            paint.color = ColorUtils.setAlphaComponent(c, ((c ushr 24) * s).toInt())
-            canvas.drawRect(cx, cy, cx + w, cy + h, paint)
-        }
-        // The folded paper at the right: a page with a headline bar, a picture and text lines
-        val paperW = 12 * cell
-        val paperLeft = r.right - cell * 2 - paperW
-        val paperTop = r.top + cell * 2
-        cell(paperLeft, paperTop, light, paperW, cell * 10)
-        cell(paperLeft + cell, paperTop + cell, dark, cell * 10, cell * 2)
-        cell(paperLeft + cell, paperTop + cell * 4, dark, cell * 4, cell * 4)
-        for (line in 0 until 4) cell(paperLeft + cell * 6, paperTop + cell * (4 + line), dark, cell * (if (line % 2 == 0) 5 else 4), cell * 0.6f)
-        cell(paperLeft + cell, paperTop + cell * 9, dark, cell * 10, cell * 0.6f)
-        // The fold's shadow down its left edge
-        cell(paperLeft - cell, paperTop + cell, dark, cell, cell * 10)
-        // Columns of newsprint to its left, fading out towards the title
-        val lengths = intArrayOf(6, 8, 5, 7, 8, 4, 7, 6)
-        var right = paperLeft - cell * 3
-        var column = 0
-        while (right > r.left + r.width() * 0.35f) {
-            val width = 7
-            val left = right - width * cell
-            val top = r.top + cell * 2
-            cell(left, top, dark, cell * width, cell * 1.5f)
-            for (line in 0 until 5) {
-                val length = lengths[(line + column * 3) % lengths.size].coerceAtMost(width)
-                cell(left, top + cell * (3 + line * 1.6f), light, cell * length, cell * 0.7f)
-            }
-            right = left - cell * 2
-            column++
-        }
-    }
-
-    /** The band behind a header: [color] in rounded corners of [radius], with [banner] drawn over it */
-    class BannerDrawable(private val color: Int, private val radius: Float, private val banner: (Canvas, Rect) -> Unit) : android.graphics.drawable.Drawable() {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val clip = android.graphics.Path()
-        private val box = android.graphics.RectF()
-
-        override fun draw(canvas: Canvas) {
-            val r = bounds
-            box.set(r)
-            paint.color = color
-            canvas.drawRoundRect(box, radius, radius, paint)
-            clip.reset()
-            clip.addRoundRect(box, radius, radius, android.graphics.Path.Direction.CW)
-            canvas.save()
-            canvas.clipPath(clip)
-            banner(canvas, r)
-            canvas.restore()
-        }
-
-        override fun setAlpha(alpha: Int) {}
-        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
-    }
 
     // --- Subreddits ---
 

@@ -25,7 +25,7 @@
         <item quantity="one">Delete %1$d issue?</item>
         <item quantity="other">Delete %1$d issues?</item>
     </plurals>
-    <string name="nl_delete_detail">From this phone and from Drive</string>
+    <string name="nl_delete_detail">From this phone and Google Drive</string>
     <string name="nl_subreddits">Subreddits</string>
     <string name="nl_profile_settings">%1$s settings</string>
     <string name="nl_shared_settings">Shared settings</string>
@@ -33,12 +33,37 @@
     <string name="nl_not_in_profile">Not in this newsletter\'s subreddits now</string>
     <string name="nl_remove_ask">Remove %1$s?</string>
     <string name="nl_more_settings">More settings</string>
-    <string name="nl_stories">Stories</string>
-    <string name="nl_period">Period</string>
-    <string name="nl_no_settings">The PC\'s settings aren\'t here yet</string>
+    <string name="nl_stories">Posts</string>
+    <string name="nl_period">Time period</string>
+    <string name="nl_no_settings">Settings haven\'t synced from the PC yet</string>
     <string name="nl_story_value">↑%1$s · %2$s</string>
-    <string name="info_nl_profile_settings">Posts, comments and the book\'s title for this newsletter.</string>
-    <string name="info_nl_shared_settings">Images, where posts are read from and the book\'s look, for both newsletters.</string>
-    <string name="info_nl_repeat">Runs the newsletter on the PC by itself. If the PC is asleep, it runs when it wakes within 2 hours.</string>
-    <string name="info_nl_once">Runs the newsletter on the PC once at this time.</string>
+    <string name="info_nl_profile_settings">Subreddits, post filters, comments and book title for this newsletter.</string>
+    <string name="info_nl_shared_settings">Image handling, Reddit source and book layout settings shared by both newsletters.</string>
+    <string name="info_nl_repeat">Automatically builds and sends the newsletter on your PC. If the PC is asleep, it runs if woken within 2 hours.</string>
+    <string name="info_nl_once">Schedules a one-off newsletter run on your PC at this time.</string>
+    <!-- Display labels for the newsletter's choice settings (stored values stay the JSON keys) -->
+    <string name="nl_choice_hot">Hot</string>
+    <string name="nl_choice_new">New</string>
+    <string name="nl_choice_top">Top</string>
+    <string name="nl_choice_rising">Rising</string>
+    <string name="nl_choice_controversial">Controversial</string>
+    <string name="nl_choice_hour">Past hour</string>
+    <string name="nl_choice_day">Past day</string>
+    <string name="nl_choice_week">Past week</string>
+    <string name="nl_choice_month">Past month</string>
+    <string name="nl_choice_year">Past year</string>
+    <string name="nl_choice_all_time">All time</string>
+    <string name="nl_choice_all">All</string>
+    <string name="nl_choice_lead_image">Lead image</string>
+    <string name="nl_choice_none">None</string>
+    <string name="nl_choice_threaded">Threaded</string>
+    <string name="nl_choice_nested">Nested</string>
+    <string name="nl_choice_html">HTML</string>
+    <string name="nl_choice_web_pages">Web pages</string>
+    <string name="nl_choice_rss">RSS</string>
+    <string name="nl_choice_json">JSON</string>
+    <string name="nl_choice_auto">Automatic</string>
+    <string name="nl_choice_normal">Normal</string>
+    <string name="nl_choice_high">High</string>
+    <string name="nl_choice_maximum">Maximum</string>
 </resources>

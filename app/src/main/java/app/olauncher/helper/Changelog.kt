@@ -20,7 +20,8 @@ object Changelog {
             if (tab <= 0) return@forEach
             val date = runCatching { LocalDate.parse(line.substring(0, tab).trim()) }.getOrNull() ?: return@forEach
             val subject = line.substring(tab + 1).trim()
-            if (subject.isNotEmpty()) byDay.getOrPut(date) { mutableListOf() }.add(subject)
+            // The same subject twice on one day (committed on two branches) shows once
+            if (subject.isNotEmpty()) byDay.getOrPut(date) { mutableListOf() }.let { if (subject !in it) it.add(subject) }
         }
         return byDay.entries.sortedByDescending { it.key }.map { it.key to it.value.toList() }
     }

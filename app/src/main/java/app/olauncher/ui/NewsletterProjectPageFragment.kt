@@ -182,7 +182,7 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         }
         val context = requireContext()
         if (!NewsletterSync.paired(context)) {
-            card.rowsSection(listOf(line(getString(R.string.newsletter_needs_pairing)),
+            card.rowsList(listOf(line(getString(R.string.newsletter_needs_pairing)),
                 row(getString(R.string.lockdown), null) { Nav.open(this, R.id.lockdownFragment) }))
             return card
         }
@@ -211,7 +211,7 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
             fastUntil = 0L
             refresh(force = true)
         })
-        card.rowsSection(rows)
+        card.rowsList(rows)
         return card
     }
 
@@ -322,7 +322,7 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         val card = Card(getString(R.string.nl_schedule), at)
         val context = requireContext()
         if (!NewsletterSync.paired(context)) {
-            card.rowsSection(listOf(line(getString(R.string.newsletter_needs_pairing))))
+            card.rowsList(listOf(line(getString(R.string.newsletter_needs_pairing))))
             return card
         }
         val s = schedule()
@@ -345,7 +345,7 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         }
         rows.add(row(getString(R.string.nl_add_run), null, faded = true) { addOnce() })
         s.next(now)?.let { rows.add(line(getString(R.string.nl_next_run) + " · " + dateTimeText(it))) }
-        card.rowsSection(rows)
+        card.rowsList(rows)
         return card
     }
 
@@ -457,7 +457,7 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         val card = Card(getString(R.string.nl_shelf), at)
         val all = issues()
         if (all.isEmpty()) {
-            card.rowsSection(listOf(line(getString(if (failed) R.string.newsletter_cant_reach else R.string.newsletter_no_issues))))
+            card.rowsList(listOf(line(getString(if (failed) R.string.newsletter_cant_reach else R.string.newsletter_no_issues))))
             return card
         }
         val shown = if (shelfOpen || all.size <= SHELF_SHOWN) all else all.take(SHELF_SHOWN)
@@ -583,9 +583,20 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         selecting = true
         picked.clear()
         picked.add(first)
-        (view as? PullDismissLayout)?.locked = true
+        selectLock(true)
         showBar()
         tickCovers()
+    }
+
+    /** While selecting covers nothing else moves the page: its own pull, and the pager of projects around it */
+    private fun selectLock(on: Boolean) {
+        (view as? PullDismissLayout)?.locked = on
+        var parent = view?.parent
+        while (parent != null) {
+            if (parent is androidx.viewpager2.widget.ViewPager2) parent.isUserInputEnabled = !on
+            if (parent is PullDismissLayout) parent.locked = on
+            parent = parent.parent
+        }
     }
 
     private fun toggle(file: String) {
@@ -599,7 +610,7 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         if (!selecting) return
         selecting = false
         picked.clear()
-        (view as? PullDismissLayout)?.locked = false
+        selectLock(false)
         (bar?.parent as? ViewGroup)?.removeView(bar)
         bar = null
         tickCovers()
@@ -678,9 +689,24 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         val settings = NewsletterSync.settingsOf(requireContext(), profile, snapshot)
         val subs = settings?.let { NewsletterSync.subreddits(it) }.orEmpty()
         val open = { Nav.open(this, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(profile, null)) }
+        // The card is the way in: its count beside the title, the icons (or why there are none) under it
+        if (settings != null) card.subtitle(subs.size.toString())
+        card.root.setOnClickListener { open() }
         if (subs.isNotEmpty()) card.addBody(iconStrip(subs.map { it.name }).apply { setOnClickListener { open() } })
-        card.rowsSection(listOf(row(getString(R.string.nl_subreddits), if (settings == null) null else subs.size.toString(), faded = settings == null) { open() }))
+        else card.rowsList(listOf(line(getString(R.string.nl_no_settings))))
         return card
+    }
+
+    /** [rows] in the card's body, split by thin lines, like the other outlined cards; returns their list */
+    private fun Card.rowsList(rows: List<View?>): LinearLayout {
+        val list = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            dividerDrawable = rowDivider()
+            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+        }
+        rows.filterNotNull().forEach { list.addView(it) }
+        addBody(list)
+        return list
     }
 
     /** The first subreddits' icons in a row, as many as fit */
@@ -711,7 +737,7 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         val context = requireContext()
         val card = Card(getString(R.string.settings), at)
         val known = snapshot?.profiles.orEmpty()
-        card.rowsSection(listOf(
+        card.rowsList(listOf(
             settingRow(getString(R.string.nl_profile_settings, profileName(profile)), null, about = getString(R.string.info_nl_profile_settings),
                 faded = profile !in known) {
                 Nav.open(this, R.id.newsletterSettingsFragment, bundleOf(NewsletterSettingsFragment.PROFILE to profile))

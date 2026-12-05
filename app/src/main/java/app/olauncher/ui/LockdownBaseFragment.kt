@@ -11,7 +11,6 @@ import android.text.InputType
 import android.widget.EditText
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.os.bundleOf
-import androidx.navigation.fragment.findNavController
 import app.olauncher.helper.Formats
 import app.olauncher.R
 import app.olauncher.helper.BlockItems
@@ -90,13 +89,13 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     /** One of Lockdown's lists ([LockdownPageFragment]), lighting up [highlight] if given */
     internal fun open(page: String, pkg: String? = null, highlight: String? = null) {
         runCatching {
-            findNavController().navigate(R.id.lockdownPageFragment, bundleOf(LockdownPageFragment.PAGE to page, LockdownPageFragment.PKG to pkg, HIGHLIGHT to highlight))
+            Nav.open(this, R.id.lockdownPageFragment, bundleOf(LockdownPageFragment.PAGE to page, LockdownPageFragment.PKG to pkg, HIGHLIGHT to highlight))
         }
     }
 
     /** One of Lockdown's sections as a page, lighting up [highlight] if given */
     internal fun openSection(section: String, highlight: String? = null) {
-        runCatching { findNavController().navigate(R.id.lockdownFragment, bundleOf(LockdownFragment.SECTION to section, HIGHLIGHT to highlight)) }
+        Nav.open(this, R.id.lockdownFragment, bundleOf(LockdownFragment.SECTION to section, HIGHLIGHT to highlight))
     }
 
     internal fun sectionTitle(section: String) = getString(when (section) {
@@ -185,7 +184,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             },
             SettingLabel(getString(R.string.lockdown_getting_out)),
             sectionRow(UNLOCK), sectionRow(BREAKS), sectionRow(SECRET),
-            SettingLabel(getString(R.string.lockdown_all_day)),
+            SettingLabel(getString(R.string.lockdown_always_active)),
             row("limits", getString(R.string.lockdown_app_limits), R.string.info_app_limits, control = Control.Opens,
                 value = if (limits == 0) getString(R.string.off) else resources.getQuantityString(R.plurals.lockdown_apps_count, limits, limits)) {
                 open(LockdownPageFragment.LIMITS)
@@ -237,7 +236,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     }
 
     internal fun openSetup() {
-        runCatching { findNavController().navigate(R.id.lockdownSetupFragment) }
+        Nav.open(this, R.id.lockdownSetupFragment)
     }
 
     /** Turning it on while a timer, schedule, place or screen time has it on keeps it on past their end, so that's asked first */
@@ -895,9 +894,9 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     private fun deviceValue(device: Lockdown.Device): String {
         val context = requireContext()
         if (!Lockdown.paired(context, device)) return getString(R.string.off)
-        // Stopped during lockdown (see MacWatch); short, so the time fits on a small screen
+        // Stopped during lockdown (see MacWatch)
         if (device == Lockdown.Device.MAC) MacWatch.offlineSince(context)?.let {
-            return getString(R.string.mac_offline_row, LockdownGate.time(context, it))
+            return getString(R.string.mac_offline_since, LockdownGate.time(context, it))
         }
         val seen =Lockdown.lastSeen(context, device)?.let { getString(R.string.lockdown_seen, LockdownGate.time(context, it)) }
         return listOfNotNull(getString(R.string.on), seen).joinToString(" · ")

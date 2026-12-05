@@ -46,10 +46,15 @@ object Nav {
     )
 
     /** Arguments that never make two pages different (which way a swipe came from, a row to light up) */
-    private val ignored = setOf(SwipeTargets.SWIPE_BACK, SettingsBaseFragment.HIGHLIGHT, SupplementsFragment.SELECTED)
+    private val ignored = setOf(SwipeTargets.SWIPE_BACK, SettingsBaseFragment.HIGHLIGHT, SupplementsFragment.SELECTED, NewsletterStoriesFragment.ORDER)
 
     /** [destination]'s key in [args] */
     fun keyOf(destination: Int, args: Bundle?): String {
+        // A settings page is the same page whether it was asked for by OPEN or PAGE
+        if (destination == R.id.settingsFragment) {
+            val page = args?.getString(SettingsFragment.PAGE) ?: args?.getString(SettingsFragment.OPEN) ?: return ""
+            return page + "/" + args?.getString(Routes.STAT).orEmpty()
+        }
         keyArgs[destination]?.let { name ->
             @Suppress("DEPRECATION") return args?.get(name)?.toString().orEmpty()
         }

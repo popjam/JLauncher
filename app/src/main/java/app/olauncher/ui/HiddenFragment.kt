@@ -85,10 +85,6 @@ class HiddenFragment : DetailPageFragment() {
         if (view != null) rebuild()
     }
 
-    /** The pages whose hidden cards are here: not stat pages' (their stat's settings page has them), nor list rows */
-    private fun shownGroups(all: Map<String, Set<String>>, kinds: List<String>) =
-        HiddenItems.cardGroups(all, kinds, Arrangement.STATS_HOME_CARDS)
-            .filter { !it.name.startsWith(Arrangement.statPage("")) && !it.name.startsWith("list.") }
 
     private class Look(val name: String, val icon: String, val color: Int)
 
@@ -138,6 +134,17 @@ class HiddenFragment : DetailPageFragment() {
     }
 
     companion object {
+
+        /**
+         * The pages whose hidden cards are here: not stat pages' or Supplements' (their stat's settings
+         * page has them), nor list rows
+         */
+        fun shownGroups(all: Map<String, Set<String>>, kinds: List<String> = emptyList()) =
+            HiddenItems.cardGroups(all, kinds, Arrangement.STATS_HOME_CARDS)
+                .filter { !it.name.startsWith(Arrangement.statPage("")) && !it.name.startsWith("list.") && it.name != Arrangement.SUPPLEMENTS_PAGE }
+
+        /** How many hidden cards this page shows (Settings › Home screen › Hidden cards' count) */
+        fun count(context: android.content.Context) = shownGroups(Arrangement.allHidden(context)).sumOf { it.keys.size }
         private const val SECTION = "section:"
         private const val SEP = "\u0000"
         private const val SUPPLEMENTS_KIND = "SUPPLEMENTS"

@@ -195,7 +195,7 @@ abstract class DetailPageFragment : CardPageFragment() {
                 contentDescription = getString(R.string.back)
                 setOnClickListener { findNavController().popBackStack() }
             })
-            val drawable = itemIcon?.let { PlaceIcons.drawable(it, onColor, 26.dpToPx()) } ?: icon?.let { StatIcons.drawable(it, onColor, 26.dpToPx()) }
+            val drawable = itemIcon?.let { PlaceIcons.drawable(it, onColor, 26.dpToPx()) } ?: icon?.let { StatIcons.drawable(it, onColor, 26.dpToPx(), liftDark = false) }
             if (drawable != null) addView(FrameLayout(context).apply {
                 contentDescription = getString(R.string.places_icon)
                 addView(View(context).apply { background = drawable }, FrameLayout.LayoutParams(26.dpToPx(), 26.dpToPx(), Gravity.CENTER))

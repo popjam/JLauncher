@@ -169,7 +169,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
         // Check-in
         if (custom) {
             items += SettingLabel(context.getString(R.string.stat_daily_check))
-            items += page.switch("daily", context.getString(R.string.stat_daily), R.string.info_stat_daily, d.daily) { d.daily = it; changedNow(d) }
+            items += page.switch("daily", context.getString(R.string.stat_include_daily), R.string.info_stat_daily, d.daily) { d.daily = it; changedNow(d) }
             items += page.switch("medicine", context.getString(R.string.stat_medicine), R.string.stat_medicine_hint, d.medicine) { d.medicine = it; changedNow(d) }
             items += page.switch("nextDay", context.getString(R.string.stat_next_day), R.string.stat_next_day_hint, d.nextDay, level = 1, enabled = d.medicine) {
                 d.nextDay = it

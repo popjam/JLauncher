@@ -212,7 +212,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
                 setOnClickListener { findNavController().popBackStack() }
             })
             icon()?.let { icon ->
-                addView(View(context).apply { background = StatIcons.drawable(icon, onColor, 26.dpToPx()) },
+                addView(View(context).apply { background = StatIcons.drawable(icon, onColor, 26.dpToPx(), liftDark = false) },
                     LinearLayout.LayoutParams(26.dpToPx(), 26.dpToPx()).apply { marginEnd = 12.dpToPx() })
             }
             addView(TextView(context, null, 0, R.style.TextLarge).apply {

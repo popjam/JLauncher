@@ -75,6 +75,7 @@ class Sheet(val context: Context) : DialogInterface {
     private var onCancel: DialogInterface.OnCancelListener? = null
     private var faded: BooleanArray? = null
     private var staysOnHome = false
+    private var wasImeUp = false
     private var faceView: PixelFaceView? = null
 
     private class Button(val which: Int, val text: CharSequence, val onTap: DialogInterface.OnClickListener?)
@@ -219,6 +220,10 @@ class Sheet(val context: Context) : DialogInterface {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            // Keyboard closed: the body scrolls back to its top, so nothing is left cut in half under the title
+            val imeUp = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (wasImeUp && !imeUp) (card.body as? ScrollView)?.let { s -> s.post { s.smoothScrollTo(0, 0) } }
+            wasImeUp = imeUp
             WindowInsetsCompat.CONSUMED
         }
         dialog.setContentView(root)
@@ -442,18 +447,52 @@ class Sheet(val context: Context) : DialogInterface {
             listOfNotNull(head, body, foot).forEach { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
         }
 
+        /** Stacked buttons laid side by side because there's little room (a small screen with the keyboard up) */
+        private var compactFoot = false
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val inner = MeasureSpec.makeMeasureSpec(width - paddingLeft - paddingRight, MeasureSpec.EXACTLY)
             val room = MeasureSpec.getSize(heightMeasureSpec)
-            val cap = (room * MAX_SHARE).toInt() - paddingTop - paddingBottom
+            val padding = paddingTop + paddingBottom
             val wrap = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             head?.measure(inner, wrap)
+            setCompactFoot(false)
             foot?.measure(inner, wrap)
-            val fixed = (head?.measuredHeight ?: 0) + (foot?.measuredHeight ?: 0)
-            body?.measure(inner, MeasureSpec.makeMeasureSpec((cap - fixed).coerceAtLeast(48.dpToPx()), MeasureSpec.AT_MOST))
-            val total = fixed + (body?.measuredHeight ?: 0) + paddingTop + paddingBottom
+            var fixed = (head?.measuredHeight ?: 0) + (foot?.measuredHeight ?: 0)
+            var cap = (room * MAX_SHARE).toInt() - padding
+            // Too little room for the body: let the card use nearly all of it, with stacked buttons side by side
+            if (cap - fixed < ROOMY.dpToPx()) {
+                cap = (room * TIGHT_SHARE).toInt() - padding
+                if (setCompactFoot(true)) {
+                    foot?.measure(inner, wrap)
+                    fixed = (head?.measuredHeight ?: 0) + (foot?.measuredHeight ?: 0)
+                }
+            }
+            val bodyMax = (cap - fixed).coerceAtLeast(minOf(48.dpToPx(), room - padding - fixed)).coerceAtLeast(0)
+            body?.measure(inner, MeasureSpec.makeMeasureSpec(bodyMax, MeasureSpec.AT_MOST))
+            // Never taller than the room above the keyboard, so the top never goes off the screen
+            val total = minOf(fixed + (body?.measuredHeight ?: 0) + padding, room)
             setMeasuredDimension(width, total)
+        }
+
+        /** Lays three or more stacked buttons in a row ([compact]) or back one under another; true when that changed */
+        private fun setCompactFoot(compact: Boolean): Boolean {
+            val row = foot as? LinearLayout ?: return false
+            if (compact == compactFoot) return false
+            if (compact && (row.orientation != LinearLayout.VERTICAL || row.childCount < 3)) return false
+            compactFoot = compact
+            row.orientation = if (compact) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            for (i in 0 until row.childCount) {
+                val button = row.getChildAt(i)
+                button.layoutParams = if (compact) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (i > 0) marginStart = 8.dpToPx()
+                } else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (i > 0) topMargin = 8.dpToPx()
+                }
+                button.setPadding(if (compact) 4.dpToPx() else 12.dpToPx(), button.paddingTop, if (compact) 4.dpToPx() else 12.dpToPx(), button.paddingBottom)
+            }
+            return true
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -499,6 +538,9 @@ class Sheet(val context: Context) : DialogInterface {
         const val GAP = 12
         private const val SHORT = 14
         private const val MAX_SHARE = 0.75f
+        /** The share of the room a sheet may take when the body would get less than [ROOMY] dp at [MAX_SHARE] */
+        private const val TIGHT_SHARE = 0.95f
+        private const val ROOMY = 140
 
         /**
          * A button styled like the sheets' own, for a page or sheet body that lays out its buttons itself:
@@ -552,7 +594,8 @@ class Sheet(val context: Context) : DialogInterface {
                      onPicked: (LocalDate) -> Unit): Sheet {
             val years = (min.year..max.year).toList()
             val months = java.time.Month.values().map { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
-            val day = WheelPicker(context, (1..31).map { it.toString() }, date.dayOfMonth - 1)
+            fun days(length: Int) = (1..length).map { it.toString() }
+            val day = WheelPicker(context, days(date.lengthOfMonth()), date.dayOfMonth - 1)
             lateinit var month: WheelPicker
             lateinit var year: WheelPicker
             fun picked(): LocalDate {
@@ -561,9 +604,10 @@ class Sheet(val context: Context) : DialogInterface {
                 val length = java.time.YearMonth.of(y, m).lengthOfMonth()
                 return LocalDate.of(y, m, (day.selected + 1).coerceAtMost(length)).coerceIn(min, max)
             }
-            // A month with fewer days pulls the day back to its last
+            // The day wheel has the picked month's days: a shorter month pulls the day back to its last
             val clamp: (Int) -> Unit = { _ ->
                 val length = java.time.YearMonth.of(years.getOrElse(year.selected) { date.year }, month.selected + 1).lengthOfMonth()
+                if (day.values.size != length) day.values = days(length)
                 if (day.selected >= length) day.select(length - 1)
             }
             month = WheelPicker(context, months, date.monthValue - 1, onChange = clamp)

@@ -14,7 +14,6 @@ import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
 import androidx.core.view.updatePadding
-import androidx.navigation.fragment.findNavController
 import app.olauncher.helper.ItemIcons
 import app.olauncher.helper.MoneyMath
 import app.olauncher.helper.PeriodMode
@@ -239,7 +238,7 @@ internal fun StatPageFragment.weekLimitCard() {
 /** The weekly limit, carry-over and showing it on home are set in Settings: opens it at the Money section */
 internal fun androidx.fragment.app.Fragment.openMoneySettings() {
     runCatching {
-        findNavController().navigate(R.id.action_global_settingsFragment, bundleOf(SettingsFragment.OPEN to SettingsFragment.MONEY))
+        Nav.open(this, R.id.settingsFragment, bundleOf(SettingsFragment.PAGE to SettingsFragment.MONEY))
     }
 }
 

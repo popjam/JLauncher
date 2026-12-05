@@ -327,7 +327,7 @@ private class StillMapView(context: Context) : MapView(context) {
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(hold)
-                if (!held) performClick()
+                if (!held && !moved) performClick()
             }
             MotionEvent.ACTION_CANCEL -> removeCallbacks(hold)
         }

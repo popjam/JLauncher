@@ -70,7 +70,7 @@ class JournalEntriesFragment : Fragment() {
  * page's place, so going back and forth between the two never piles up pages to go back through.
  */
 fun Fragment.openNote(date: LocalDate, query: String = "", fromDay: Boolean = false) {
-    findNavController().navigate(R.id.journalEntryFragment, JournalEntriesFragment.args(date, query), navOptions {
+    Nav.open(this, R.id.journalEntryFragment, JournalEntriesFragment.args(date, query), navOptions {
         anim {
             enter = R.anim.fade_enter
             exit = R.anim.fade_exit
@@ -83,7 +83,7 @@ fun Fragment.openNote(date: LocalDate, query: String = "", fromDay: Boolean = fa
 
 /** Opens [date]'s page from its note, in the note's place (see [openNote]) */
 fun Fragment.openDayFromNote(date: LocalDate) {
-    findNavController().navigate(R.id.dayFragment, DayFragment.args(date), navOptions {
+    Nav.open(this, R.id.dayFragment, DayFragment.args(date), navOptions {
         anim {
             enter = R.anim.fade_enter
             exit = R.anim.fade_exit

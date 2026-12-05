@@ -4,7 +4,6 @@
     <string name="mac_watch_channel">Mac during lockdown</string>
     <string name="mac_stopped_title">Mac stopped during lockdown</string>
     <string name="mac_offline_since">Offline since %1$s</string>
-    <string name="mac_offline_row">Offline %1$s</string>
     <string name="mac_was_stopped">The Mac app was stopped and started again</string>
     <string name="mac_stopped_row">Mac stopped %1$s</string>
 </resources>

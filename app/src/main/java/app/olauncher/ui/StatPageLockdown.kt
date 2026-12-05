@@ -43,7 +43,7 @@ internal fun StatPageFragment.lockdownCards() {
 }
 
 private fun StatPageFragment.openLockdown() {
-    runCatching { androidx.navigation.fragment.NavHostFragment.findNavController(this).navigate(R.id.lockdownFragment) }
+    Nav.open(this, R.id.lockdownFragment)
 }
 
 /** At the top: on or off and until when, on each device; what it blocks; and the way to its settings */
@@ -115,10 +115,8 @@ private fun StatPageFragment.lockdownNowCard() {
             addView(card.textView(Style.TEXT_BODY, 190).apply { this.text = text })
             updatePadding(top = 3.dpToPx(), bottom = 3.dpToPx())
             setOnClickListener {
-                runCatching {
-                    androidx.navigation.fragment.NavHostFragment.findNavController(this@lockdownNowCard).navigate(R.id.lockdownPageFragment,
+                Nav.open(this@lockdownNowCard, R.id.lockdownPageFragment,
                         androidx.core.os.bundleOf(LockdownPageFragment.PAGE to LockdownPageFragment.BLOCKS))
-                }
             }
         })
     }

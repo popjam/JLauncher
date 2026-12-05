@@ -340,7 +340,7 @@ class StatPageFragment : CardPageFragment() {
         }
         binding.statName.text = stat.name
         binding.statName.setTextColor(onColor)
-        binding.statIcon.background = StatIcons.drawable(StatIcons.forStat(stat), onColor, 26.dpToPx())
+        binding.statIcon.background = StatIcons.drawable(StatIcons.forStat(stat), onColor, 26.dpToPx(), liftDark = false)
         binding.back.setTextColor(onColor)
     }
 

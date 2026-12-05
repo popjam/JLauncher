@@ -129,7 +129,7 @@ class NewsletterSubredditsFragment : ListPageFragment() {
             val view = row(name, NewsletterArt.icon(name), NewsletterArt.color(name), value, faded = readHere == count && !reading)
             rows.addView(view)
             subs.item(view, sub.name, label = name, onHold = { NewsletterSubredditSheet.show(this, profile, name) { if (this.view != null) rebuild() } }, onTap = {
-                Nav.open(this, R.id.newsletterStoriesFragment, NewsletterStoriesFragment.args(profile, issue, sub.name))
+                Nav.open(this, R.id.newsletterStoriesFragment, NewsletterStoriesFragment.args(profile, issue, sub.name, order))
             })
         }
     }

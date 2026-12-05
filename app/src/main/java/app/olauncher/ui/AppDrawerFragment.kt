@@ -183,7 +183,7 @@ class AppDrawerFragment : Fragment() {
                     binding.search.hideKeyboard()
                     prefs.firstHide = false
                     viewModel.showDialog.postValue(Constants.Dialog.HIDDEN)
-                    findNavController().navigate(R.id.action_appListFragment_to_settingsFragment2)
+                    Nav.open(this@AppDrawerFragment, R.id.settingsFragment)
                 }
                 viewModel.getAppList()
                 viewModel.getHiddenApps()

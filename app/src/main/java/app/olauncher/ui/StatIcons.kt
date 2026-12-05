@@ -48,17 +48,18 @@ object StatIcons {
         }
     }
 
-    fun drawable(icon: String, color: Int, sizePx: Int): Drawable = PixelIconDrawable(icon, color, sizePx)
+    /** [liftDark] false for an icon on a light background (a light header band), where black must stay black */
+    fun drawable(icon: String, color: Int, sizePx: Int, liftDark: Boolean = true): Drawable = PixelIconDrawable(icon, color, sizePx, liftDark)
 
     /**
      * Draws [icon] [size] wide with its top left at [left], [top], each pixel a square of the grid,
      * through [paint] in [color].
      */
-    fun draw(canvas: Canvas, icon: String, left: Float, top: Float, size: Float, color: Int, paint: Paint) {
+    fun draw(canvas: Canvas, icon: String, left: Float, top: Float, size: Float, color: Int, paint: Paint, liftDark: Boolean = true) {
         val cell = size / SIZE
         paint.style = Paint.Style.FILL
         // A stat as dark as near-black would vanish on the dark background, so it's lifted a little
-        paint.color = if (androidx.core.graphics.ColorUtils.calculateLuminance(color) < 0.05)
+        paint.color = if (liftDark && androidx.core.graphics.ColorUtils.calculateLuminance(color) < 0.05)
             androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.35f) else color
         val rows = icon.lines()
         rows.forEachIndexed { y, row ->
@@ -69,12 +70,13 @@ object StatIcons {
         }
     }
 
-    private class PixelIconDrawable(private val icon: String, private val color: Int, private val sizePx: Int) : Drawable() {
+    private class PixelIconDrawable(private val icon: String, private val color: Int, private val sizePx: Int,
+                                    private val liftDark: Boolean) : Drawable() {
         private val paint = Paint()
         override fun draw(canvas: Canvas) {
             val b = bounds
             val size = minOf(b.width(), b.height()).toFloat()
-            draw(canvas, icon, b.left + (b.width() - size) / 2, b.top + (b.height() - size) / 2, size, color, paint)
+            draw(canvas, icon, b.left + (b.width() - size) / 2, b.top + (b.height() - size) / 2, size, color, paint, liftDark)
         }
 
         override fun getIntrinsicWidth() = sizePx

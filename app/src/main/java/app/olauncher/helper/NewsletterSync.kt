@@ -46,6 +46,35 @@ object NewsletterSync {
     val IMAGE_PRESETS = listOf("default", "aggressive", "extreme")
     val ARTICLE_IMAGES = listOf("all", "top", "none")
 
+    /** How choice [value] of setting [key] reads; the stored value stays the JSON key */
+    fun choiceLabel(context: Context, key: String, value: String): String {
+        val res = when (value) {
+            "hot" -> app.olauncher.R.string.nl_choice_hot
+            "new" -> app.olauncher.R.string.nl_choice_new
+            "top" -> if (key == "articleImages") app.olauncher.R.string.nl_choice_lead_image else app.olauncher.R.string.nl_choice_top
+            "rising" -> app.olauncher.R.string.nl_choice_rising
+            "controversial" -> app.olauncher.R.string.nl_choice_controversial
+            "hour" -> app.olauncher.R.string.nl_choice_hour
+            "day" -> app.olauncher.R.string.nl_choice_day
+            "week" -> app.olauncher.R.string.nl_choice_week
+            "month" -> app.olauncher.R.string.nl_choice_month
+            "year" -> app.olauncher.R.string.nl_choice_year
+            "all" -> if (key == "timeframe") app.olauncher.R.string.nl_choice_all_time else app.olauncher.R.string.nl_choice_all
+            "threaded" -> app.olauncher.R.string.nl_choice_threaded
+            "nested" -> app.olauncher.R.string.nl_choice_nested
+            "html" -> if (key == "sourceMode") app.olauncher.R.string.nl_choice_web_pages else app.olauncher.R.string.nl_choice_html
+            "rss" -> app.olauncher.R.string.nl_choice_rss
+            "json" -> app.olauncher.R.string.nl_choice_json
+            "auto" -> app.olauncher.R.string.nl_choice_auto
+            "default" -> app.olauncher.R.string.nl_choice_normal
+            "aggressive" -> app.olauncher.R.string.nl_choice_high
+            "extreme" -> app.olauncher.R.string.nl_choice_maximum
+            "none" -> app.olauncher.R.string.nl_choice_none
+            else -> return value
+        }
+        return context.getString(res)
+    }
+
     /** The settings every subreddit has, which one subreddit can set its own way */
     val SUBREDDIT_SETTINGS = listOf(
         Setting("postsPerSubreddit", Kind.INT),

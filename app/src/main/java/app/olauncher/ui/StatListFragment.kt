@@ -12,7 +12,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
-import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.helper.Tracking
 import app.olauncher.data.MoodStore
@@ -111,7 +110,7 @@ class StatListFragment : ListPageFragment() {
                 setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(Style.WARNING, 48))
             }
             setPadding(16.dpToPx(), 12.dpToPx(), 16.dpToPx(), 12.dpToPx())
-            setOnClickListener { findNavController().navigate(R.id.action_global_settingsFragment, bundleOf(SettingsFragment.OPEN to SettingsFragment.TRACKING)) }
+            setOnClickListener { Nav.open(this@StatListFragment, R.id.settingsFragment, bundleOf(SettingsFragment.PAGE to SettingsFragment.TRACKING)) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             setMargins(20.dpToPx(), 0, 20.dpToPx(), 12.dpToPx())
         })
@@ -139,7 +138,8 @@ class StatListFragment : ListPageFragment() {
                 val row = line(getString(R.string.supplements), StatIcons.TABLET, MoodStore.SUPPLEMENTS_COLOR,
                     data.supplements.takeIf { it.isNotEmpty() }?.let { getString(R.string.supplements_today, app.olauncher.data.Supplements.takenCount(it, LocalDate.now())) }) {}
                 rows.addView(row)
-                statList.item(row, id, label = getString(R.string.supplements), selectable = false, actions = listOf(hide(id)), onTap = { open(id) })
+                statList.item(row, id, label = getString(R.string.supplements), selectable = false,
+                    actions = listOf(HoldList.Action(getString(R.string.settings)) { edit(id) }, hide(id)), onTap = { open(id) })
                 return@forEach
             }
             val stat = stats.firstOrNull { it.id == id } ?: return@forEach
@@ -157,7 +157,7 @@ class StatListFragment : ListPageFragment() {
         rows.addView(line(getString(R.string.stats_settings), StatIcons.GEAR, context.getColorFromAttr(R.attr.primaryColor),
             problems.size.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.tracking_problems, it, it) }, faded = true) {
             // Labelled Settings, so Settings' list of categories; the warning above opens Tracking itself
-            findNavController().navigate(R.id.action_global_settingsFragment)
+            Nav.open(this@StatListFragment, R.id.settingsFragment)
         })
         rows.addView(line(getString(R.string.new_stat), ADD, context.getColorFromAttr(R.attr.primaryColor), null, faded = true) {
             NewMedicine.pick(context, store, onNewStat = { Nav.open(this, Routes.statSettings(this, StatSettingsPage.NEW)) }) { if (view != null) build() }

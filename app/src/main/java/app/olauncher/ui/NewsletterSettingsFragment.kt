@@ -11,7 +11,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import androidx.core.os.bundleOf
 import androidx.core.view.updatePadding
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
@@ -262,7 +261,8 @@ class NewsletterSettingsFragment : CardPageFragment() {
                 else SettingRow(key, title, about, control = Control.Segment(listOf(default, getString(R.string.on), getString(R.string.off)),
                     when (current) { true -> 1; false -> 2; else -> 0 }) { onPicked(if (it == 0) null else it == 1) })
             Kind.CHOICE -> {
-                val options = (if (allowDefault) listOf(default) else emptyList()) + setting.choices
+                val options = (if (allowDefault) listOf(default) else emptyList()) +
+                    setting.choices.map { NewsletterSync.choiceLabel(requireContext(), key, it) }
                 val at = setting.choices.indexOf(current as? String)
                 val selected = if (allowDefault) at + 1 else at
                 fun pick(which: Int) = onPicked(setting.choices.getOrNull(if (allowDefault) which - 1 else which))
@@ -352,6 +352,7 @@ class NewsletterSettingsFragment : CardPageFragment() {
     private fun shown(setting: Setting, value: Any?): String = when {
         value == null || value == JSONObject.NULL -> getString(R.string.none)
         setting.kind == Kind.BOOL -> getString(if (value == true) R.string.on else R.string.off)
+        setting.kind == Kind.CHOICE -> NewsletterSync.choiceLabel(requireContext(), setting.key, value.toString())
         else -> value.toString()
     }
 

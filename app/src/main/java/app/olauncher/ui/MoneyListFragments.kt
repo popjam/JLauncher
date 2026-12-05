@@ -13,7 +13,6 @@ class ShopListFragment : ListPageFragment() {
 
     override val title: String get() = getString(R.string.list_shops)
     override val titleIcon: String get() = ListIcons.BAG
-    override val titleIconColor: Int get() = moneyGoldColor
     override val settingsRoute: NavRoute get() = Routes.settings(this, SettingsFragment.MONEY)
     override val arrangeName: String get() = ListSources.arrangeName(ListPages.SHOPS)
 
@@ -52,7 +51,6 @@ class CategoryListFragment : ListPageFragment() {
 
     override val title: String get() = getString(R.string.list_categories)
     override val titleIcon: String get() = ListIcons.TAG
-    override val titleIconColor: Int get() = moneyGoldColor
     override val settingsRoute: NavRoute get() = Routes.settings(this, SettingsFragment.MONEY)
     override val arrangeName: String get() = ListSources.arrangeName(ListPages.CATEGORIES)
 

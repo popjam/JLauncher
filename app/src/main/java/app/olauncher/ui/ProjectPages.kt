@@ -233,6 +233,9 @@ class MeowfiaPageFragment : WebProjectPageFragment() {
         cardsBody = null
         toggleCard(getString(R.string.project_roles), listOf(getString(R.string.project_roles), getString(R.string.project_flowers))) { card, picked ->
             shownFlowers = picked == 1
+            // The title names what's shown
+            val title = getString(if (shownFlowers) R.string.project_flowers else R.string.project_roles)
+            if (card.cardTitle != title) card.cardTitle = title
             card.topShown = null
             cardsCard = card
             if (cardsBody == null) cardsBody = card.body()
@@ -313,6 +316,7 @@ class MeowfiaPageFragment : WebProjectPageFragment() {
             gravity = Gravity.CENTER_HORIZONTAL
             addView(TextView(context, null, 0, R.style.TextLarge).apply {
                 text = "${health.met}"
+                gravity = Gravity.CENTER
                 textSize = Style.TEXT_FIGURE
                 setTextColor(ink)
                 includeFontPadding = false

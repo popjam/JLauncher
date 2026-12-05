@@ -164,8 +164,8 @@ enum KeepAlive {
     static func menuItems() -> [NSMenuItem] {
         var items: [NSMenuItem] = []
         let on = wanted && FileManager.default.fileExists(atPath: plistURL.path)
-        let item = Menus.action("Open at login, restart if stopped", ticked: on) { on ? turnOff() : turnOn() }
-        item.toolTip = "Starts at login and starts again within seconds if it's quit any other way than from this menu"
+        let item = Menus.action("Open at login and keep running", ticked: on) { on ? turnOff() : turnOn() }
+        item.toolTip = "Starts at login and restarts automatically within seconds if closed outside this menu."
         items.append(item)
         if on && needsApproval {
             items.append(Menus.action("Allow in Login Items…") { SMAppService.openSystemSettingsLoginItems() })
@@ -186,7 +186,7 @@ enum KeepAlive {
 
     /// Off loosens, so during lockdown it needs the unlock
     private static func turnOff() {
-        Loosening.run(title: "Stop restarting during lockdown?", action: "Turn off") {
+        Loosening.run(title: "Turn off automatic restart during lockdown?", action: "Turn off") {
             UserDefaults.standard.set(true, forKey: "keepAliveOff")
             // Still opens at login, as a plain login item
             try? SMAppService.mainApp.register()

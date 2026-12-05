@@ -1609,7 +1609,7 @@ class StatsHomeFragment : CardPageFragment() {
                     alpha = if (on) 1f else 0.35f
                     setOnClickListener { setHidden(if (on) data.hiddenInGraph + stat.id else data.hiddenInGraph - stat.id) }
                     setOnLongClickListener {
-                        findNavController().navigate(R.id.action_statsHomeFragment_to_statFragment, bundleOf(StatFragment.STAT_ID to stat.id))
+                        Nav.open(this@StatsHomeFragment, R.id.statFragment, bundleOf(StatFragment.STAT_ID to stat.id))
                         true
                     }
                 })

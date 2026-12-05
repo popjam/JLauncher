@@ -70,16 +70,17 @@ object NewsletterSubredditSheet {
             val (s, list) = current() ?: return
             val own = list[index].own
             val defaults = s.optJSONObject("reddit")?.optJSONObject("defaults") ?: JSONObject()
+            fun label(key: String, value: Any?) = value?.toString()?.let { NewsletterSync.choiceLabel(context, key, it) }
             fun shown(key: String): String {
                 val value = own.opt(key)
-                return if (value == null) context.getString(R.string.newsletter_as_default, defaults.opt(key)?.toString() ?: "–") else value.toString()
+                return if (value == null) context.getString(R.string.newsletter_as_default, label(key, defaults.opt(key)) ?: "–") else label(key, value)!!
             }
             val sort = (own.opt("sort") ?: defaults.opt("sort"))?.toString()
             body.addView(row(context, context.getString(R.string.newsletter_set_sort), shown("sort")) {
-                choose(context, context.getString(R.string.newsletter_set_sort), NewsletterSync.SORTS, own.optString("sort").ifEmpty { null }) { set("sort", it); fill() }
+                choose(context, context.getString(R.string.newsletter_set_sort), "sort", NewsletterSync.SORTS, own.optString("sort").ifEmpty { null }) { set("sort", it); fill() }
             })
             if (sort == "top" || sort == "controversial") body.addView(row(context, context.getString(R.string.nl_period), shown("timeframe")) {
-                choose(context, context.getString(R.string.nl_period), NewsletterSync.TIMEFRAMES, own.optString("timeframe").ifEmpty { null }) { set("timeframe", it); fill() }
+                choose(context, context.getString(R.string.nl_period), "timeframe", NewsletterSync.TIMEFRAMES, own.optString("timeframe").ifEmpty { null }) { set("timeframe", it); fill() }
             })
             body.addView(row(context, context.getString(R.string.nl_stories), shown("postsPerSubreddit")) {
                 number(context, context.getString(R.string.nl_stories), own.opt("postsPerSubreddit")) { set("postsPerSubreddit", it); fill() }
@@ -183,8 +184,8 @@ object NewsletterSubredditSheet {
     }
 
     /** A choice of [options] with Default first; [picked] gets the option, or null for the default */
-    private fun choose(context: Context, title: String, options: List<String>, current: String?, picked: (String?) -> Unit) {
-        val all = listOf(context.getString(R.string.newsletter_default)) + options
+    private fun choose(context: Context, title: String, key: String, options: List<String>, current: String?, picked: (String?) -> Unit) {
+        val all = listOf(context.getString(R.string.newsletter_default)) + options.map { NewsletterSync.choiceLabel(context, key, it) }
         Sheet(context).setMascot(Mascot.SETTINGS).setTitle(title)
             .setSingleChoiceItems(all.toTypedArray(), if (current == null) 0 else options.indexOf(current) + 1) { d, i ->
                 d.dismiss()

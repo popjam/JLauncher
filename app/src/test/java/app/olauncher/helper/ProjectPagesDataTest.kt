@@ -161,6 +161,13 @@ class ProjectPagesDataTest {
         assertTrue(Changelog.parse("").isEmpty())
     }
 
+    @Test
+    fun sameSubjectTwiceOnADayShowsOnce() {
+        val days = Changelog.parse("2026-12-05\tPages foundation\n2026-12-05\tJournal on the Mac\n2026-12-05\tPages foundation\n2026-12-04\tPages foundation\n")
+        assertEquals(listOf("Pages foundation", "Journal on the Mac"), days[0].second)
+        assertEquals(listOf("Pages foundation"), days[1].second)
+    }
+
     // --- Your use ---
 
     @Test

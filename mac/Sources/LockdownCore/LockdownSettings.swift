@@ -149,10 +149,10 @@ public enum LockdownSettings {
     /// The section a setting is shown in, for "Not applied"
     public static func name(_ key: String) -> String {
         switch key {
-        case schedules: return "Schedule"
-        case triggers: return "Lock after"
+        case schedules: return "Schedules"
+        case triggers: return "After screen time"
         case breaks: return "Breaks"
-        case challenge: return "Unlock needs"
+        case challenge: return "Ending early needs"
         case phrase: return "Phrase"
         default: return key
         }

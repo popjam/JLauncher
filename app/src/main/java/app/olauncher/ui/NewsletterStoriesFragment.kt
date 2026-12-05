@@ -36,7 +36,10 @@ class NewsletterStoriesFragment : Fragment() {
         /** The subreddit shown (its name as the issue has it) */
         const val SUB = "sub"
 
-        fun args(profile: String, file: String, sub: String) = bundleOf(PROFILE to profile, FILE to file, SUB to sub)
+        /** Argument: the subreddits in the order the list shows them (dragged there), which the swipes follow */
+        const val ORDER = "order"
+        fun args(profile: String, file: String, sub: String, order: List<String> = emptyList()) =
+            bundleOf(PROFILE to profile, FILE to file, SUB to sub, ORDER to ArrayList(order))
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -52,8 +55,11 @@ class NewsletterStoriesFragment : Fragment() {
         val args = requireArguments()
         val local = NewsletterIssues.cached(requireContext(), args.getString(FILE).orEmpty())
         thread {
-            val subs = NewsletterContents.load(local).orEmpty()
-            handler.post { if (this.view != null) show(subs.map { it.name }) }
+            val subs = NewsletterContents.load(local).orEmpty().map { it.name }
+            // In the list's order (as dragged), the issue's own for any it doesn't name
+            val order = args.getStringArrayList(ORDER).orEmpty().map { it.lowercase() }
+            val names = subs.sortedBy { name -> order.indexOf(name.lowercase()).let { if (it < 0) Int.MAX_VALUE else it } }
+            handler.post { if (this.view != null) show(names) }
         }
     }
 

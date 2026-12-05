@@ -145,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if !model.state.manual {
             lengths += [.separator(), action("Until turned off…") { Dialog.show { KeepOnView() } }]
         }
-        menu.addItem(submenu(add ? "Add time" : "Start", items: lengths))
+        menu.addItem(submenu(add ? "Add time" : "Start lockdown", items: lengths))
         if status.on && Lockdown.endable(model.state, now: Date().ms) {
             menu.addItem(action(endTitle(status)) { [model] in
                 Unlocking.run(title: status.why == .manual ? "Turn off lockdown?" : "End lockdown now?", action: "End now") {
@@ -177,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(RulesMenu.item())
         menu.addItem(action("Days") { DaysWindow.shared.show() })
         menu.addItem(action("Journal") { JournalWindow.shared.show() })
-        menu.addItem(action("Daily check") {
+        menu.addItem(action("Daily check-in") {
             let stats = StatsModel.shared
             Task {
                 // Not read yet (nothing kept from before): read now
@@ -185,12 +185,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if let defs = stats.defs { CheckWindow.shared.show(date: stats.checkDate(), defs: defs) } else { DaysWindow.shared.show() }
             }
         })
-        let ask = action("Ask for the daily check on this Mac") { StatsModel.shared.setAskHere(!StatsModel.shared.askHere) }
+        let ask = action("Ask for daily check-in on this Mac") { StatsModel.shared.setAskHere(!StatsModel.shared.askHere) }
         ask.state = StatsModel.shared.askHere ? .on : .off
-        ask.toolTip = "Asks at the phone's check-in time; done here, the phone doesn't ask again that day"
+        ask.toolTip = "Prompts at your phone's check-in time. If completed here, your phone won't ask again that day."
         menu.addItem(ask)
         if !Blocker.accessibilityOn {
-            menu.addItem(action("Allow Accessibility (needed for websites)…") { Blocker.askForAccessibility() })
+            menu.addItem(action("Allow Accessibility (for blocking websites)…") { Blocker.askForAccessibility() })
         }
         if KeepAlive.wanted {
             KeepAlive.menuItems().forEach(menu.addItem)

@@ -148,7 +148,11 @@ class IssueCoverView(context: Context) : View(context) {
         paint.textAlign = Paint.Align.CENTER
         paint.color = ColorUtils.setAlphaComponent(text, 200)
         val top = pad + paint.textSize
-        canvas.drawText(kind, middle, top, paint)
+        // While picking, the ring takes the top right corner: the label keeps clear of it, smaller if it must
+        val kindRight = if (ticked != null) minOf(right, w - 2 * RING.dpToPx() - 12.dpToPx()) else right
+        val kindWidth = paint.measureText(kind)
+        if (kindWidth > kindRight - left && kindWidth > 0f) paint.textSize *= ((kindRight - left) / kindWidth).coerceAtLeast(0.6f)
+        canvas.drawText(kind, (left + kindRight) / 2, top, paint)
         paint.color = ColorUtils.setAlphaComponent(text, 60)
         canvas.drawRect(left, top + 6.dpToPx(), right, top + 6.dpToPx() + 1, paint)
         paint.letterSpacing = 0f
@@ -157,7 +161,10 @@ class IssueCoverView(context: Context) : View(context) {
         paint.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         paint.textSize = (w * 0.36f).coerceAtMost(46f * resources.displayMetrics.scaledDensity)
         paint.color = text
-        val dayBase = h * 0.6f
+        // On a short cover the weekday is lifted so it keeps clear of the time at the foot
+        val small = 11f * resources.displayMetrics.scaledDensity
+        val footTop = h - pad - 2.dpToPx() - 6.dpToPx() - 9.5f * resources.displayMetrics.scaledDensity
+        val dayBase = minOf(h * 0.6f, footTop - 8.dpToPx() - small - 6.dpToPx())
         canvas.drawText(day, middle, dayBase, paint)
         paint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         paint.textSize = 11f * resources.displayMetrics.scaledDensity
@@ -212,7 +219,7 @@ class IssueCoverView(context: Context) : View(context) {
 
         // Picking: a ring in the top corner, filled with a tick when picked
         ticked?.let { on ->
-            val r = 9.dpToPx().toFloat()
+            val r = RING.dpToPx().toFloat()
             val cx = w - r - 5.dpToPx()
             val cy = r + 5.dpToPx()
             paint.textAlign = Paint.Align.CENTER
@@ -238,6 +245,9 @@ class IssueCoverView(context: Context) : View(context) {
     }
 
     companion object {
+        /** The picking ring's radius, dp */
+        private const val RING = 9
+
         /** An arrow down to a line: still to download */
         private val ARROW = listOf(
             "...........",

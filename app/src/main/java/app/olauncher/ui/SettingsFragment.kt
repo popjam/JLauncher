@@ -586,9 +586,9 @@ class SettingsFragment : LockdownBaseFragment() {
             },
             // Hidden stats and cards, each restored on its own (or all at once)
             row("hidden", getString(R.string.hidden_title), R.string.info_hidden,
-                value = Arrangement.allHidden(context).filterKeys { it != Arrangement.HOME }.values.sumOf { it.size }.takeIf { it > 0 }?.toString(),
+                value = HiddenFragment.count(context).takeIf { it > 0 }?.toString(),
                 control = Control.Opens) {
-                runCatching { findNavController().navigate(R.id.hiddenFragment) }
+                Nav.open(this, R.id.hiddenFragment)
             },
         )
     }
@@ -709,7 +709,7 @@ class SettingsFragment : LockdownBaseFragment() {
                 2 -> {
                     SwipeTargets.set(context, left, SwipeTargets.Target.APP)
                     viewModel.getAppList(true)
-                    findNavController().navigate(R.id.appListFragment,
+                    Nav.open(this, R.id.appListFragment,
                         bundleOf(Constants.Key.FLAG to if (left) Constants.FLAG_SET_SWIPE_LEFT_APP else Constants.FLAG_SET_SWIPE_RIGHT_APP))
                 }
             }
@@ -978,6 +978,10 @@ class SettingsFragment : LockdownBaseFragment() {
                     .setPositiveButton(R.string.action_delete) { _, _ -> Places.deleteHistory(context); app.olauncher.helper.Routes.delete(context); render() }
                     .show()
             },
+            row("homes", getString(R.string.homes_and_work), R.string.info_homes, control = Control.Opens,
+                value = Places.all(context).filter { it.tag != null }.joinToString(", ") { it.name }.ifEmpty { getString(R.string.none) }) {
+                AutoStats.id(context, AutoStats.SOCIAL)?.let { id -> Nav.open(this, R.id.statFragment, bundleOf(StatFragment.STAT_ID to id)) }
+            },
         )
     }
 
@@ -1006,7 +1010,6 @@ class SettingsFragment : LockdownBaseFragment() {
         val context = requireContext()
         val newOnHome = StatsHomeFragment.showsNewStats(context)
         val days = listOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.SUNDAY, java.time.DayOfWeek.SATURDAY)
-        val places = Places.all(context)
         val goals = listOf(5_000, 6_000, 8_000, 10_000, 12_000, 15_000)
         return Rows(
             segment("weekStarts", getString(R.string.week_starts), R.string.info_week_starts,
@@ -1029,10 +1032,6 @@ class SettingsFragment : LockdownBaseFragment() {
             switch("newOnHome", getString(R.string.settings_new_on_home), R.string.info_new_on_home, newOnHome) {
                 StatsHomeFragment.setShowsNewStats(context, it)
                 render()
-            },
-            row("homes", getString(R.string.homes_and_work), R.string.info_homes, control = Control.Opens,
-                value = places.filter { it.tag != null }.joinToString(", ") { it.name }.ifEmpty { getString(R.string.none) }) {
-                AutoStats.id(context, AutoStats.SOCIAL)?.let { id -> runCatching { findNavController().navigate(R.id.statFragment, bundleOf(StatFragment.STAT_ID to id)) } }
             },
             row("report", getString(R.string.report_make), R.string.info_report) { askReport() },
             if (app.olauncher.helper.DeviceTime.updated(context, app.olauncher.helper.DeviceTime.Device.MAC) > 0)

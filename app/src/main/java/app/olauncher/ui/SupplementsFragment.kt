@@ -82,7 +82,8 @@ class SupplementsFragment : CardPageFragment() {
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             updatePadding(top = 48.dpToPx())
-            addView(pageHeader(context, StatIcons.TABLET, getString(R.string.supplements)) { findNavController().popBackStack() })
+            addView(pageHeader(context, StatIcons.TABLET, getString(R.string.supplements)) { findNavController().popBackStack() }
+                .also { holdForSettings(it) })
             addView(cardList)
         }
         val page = FrameLayout(context).apply {
@@ -99,8 +100,15 @@ class SupplementsFragment : CardPageFragment() {
         return PullDismissLayout(context).apply {
             addView(page)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            pullUpTo(this@SupplementsFragment, parentRoute)
         }
     }
+
+    /** Pulling up from the bottom: the Stats list */
+    override val parentRoute get() = Routes.list(this, ListPages.STATS)
+
+    /** Holding the header: Settings › Stats › Supplements */
+    override val settingsRoute get() = Routes.statSettings(this, MoodStore.SUPPLEMENTS)
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)

@@ -24,12 +24,14 @@ Every page is one of two building blocks; build new pages from them, not by hand
   icon, rows from `StatListFragment.statRow` (pixel icon, name, value on the right), `HoldList` for hold-drag reorder,
   the hold menu (Hide, Delete, Select) and select mode; order and hidden rows in `Arrangement` (`arrangeName`). The
   list pages sit side by side in `ListCarouselFragment` (nav id `statListFragment`); register one in `ui/ListPages.kt`.
-- **Card page**: `ui/CardPageFragment` (stat pages; `DetailPageFragment` pages: place, shop, category, project, app):
+- **Card page**: `ui/CardPageFragment` (stat pages; `DetailPageFragment` pages: place, shop, category, project, app,
+  person):
   coloured band header, bubble cards (`Card`), hold-drag a card's title to move or hide it.
 
 Behaviours (keep them on every page):
-- Swipe down from the top = back. Home button = Home (it also closes open sheets).
-- Swipe left/right = next/previous thing (list pages in the carousel, sibling card pages in their pager). Opened by a
+- Swipe down from the top = back. Home button = Home (it also closes open sheets, except the check-in).
+- Swipe left/right = next/previous thing (list pages in the carousel, sibling card pages in their pager, settings
+  category pages). Opened by a
   swipe on Home, the lists run away from Home and swiping back past the first list returns Home.
 - Tap a row = its page. Hold a row = its options sheet. Hold-drag = reorder (rows and cards).
 - Hold a data point (a day, a stat, a place, a shop...) = its own page.

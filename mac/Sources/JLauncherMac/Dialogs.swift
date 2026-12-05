@@ -226,7 +226,7 @@ struct HoldView: View {
     var body: some View {
         Card {
             Title(text: title)
-            Line(text: "Keep this open. Leaving starts it again.")
+            Line(text: "Keep this window open. Leaving resets the countdown.")
             Text(Format.clock(Ms(left) * 1000)).font(.system(size: 40, weight: .light)).foregroundStyle(.white)
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
             BoxButton(title: "Next", enabled: left <= 0) { Dialog.close(); then() }
@@ -477,7 +477,7 @@ struct ItemsView: View {
             ItemsSession.changed(key, from: old, to: new)
         }
         guard LoosenRule.needsGate(old: old, new: new, freeHere: ItemsSession.fresh.free(key, to: new)) else { return change() }
-        let title = new == .off ? "Unblock \(row.name) on the \(device.rawValue)?" : "Make \(row.name) not hardcore on the \(device.rawValue)?"
+        let title = new == .off ? "Unblock \(row.name) on the \(device.rawValue)?" : "Allow \(row.name) on breaks on \(device.rawValue)?"
         Loosening.run(title: title, action: new == .off ? "Unblock" : "OK", after: { ItemsSession.show() }) {
             change()
         }
@@ -533,14 +533,14 @@ struct DevicePill: View {
             .onLongPressGesture(minimumDuration: 0.5) { if usable { hold() } }
             .contextMenu {
                 if usable {
-                    Toggle("Hardcore", isOn: Binding(get: { state == .hard }, set: { _ in hold() }))
+                    Toggle("Block on breaks", isOn: Binding(get: { state == .hard }, set: { _ in hold() }))
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel(label + (state == .hard ? ", hardcore" : state == .on ? ", blocked" : ""))
+            .accessibilityLabel(label + (state == .hard ? ", blocked on breaks" : state == .on ? ", blocked" : ""))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if usable { tap() } }
-            .accessibilityAction(named: "Hardcore") { if usable { hold() } }
+            .accessibilityAction(named: "Block on breaks") { if usable { hold() } }
     }
 }
 
