@@ -179,7 +179,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(action("Journal") { JournalWindow.shared.show() })
         menu.addItem(action("Daily check") {
             let stats = StatsModel.shared
-            if let defs = stats.defs { CheckWindow.shared.show(date: stats.checkDate(), defs: defs) } else { DaysWindow.shared.show() }
+            Task {
+                // Not read yet (nothing kept from before): read now
+                if stats.defs == nil { await stats.fetch() }
+                if let defs = stats.defs { CheckWindow.shared.show(date: stats.checkDate(), defs: defs) } else { DaysWindow.shared.show() }
+            }
         })
         let ask = action("Ask for the daily check on this Mac") { StatsModel.shared.setAskHere(!StatsModel.shared.askHere) }
         ask.state = StatsModel.shared.askHere ? .on : .off

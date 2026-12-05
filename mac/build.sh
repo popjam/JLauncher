@@ -8,33 +8,18 @@ swift run -q LockdownChecks
 swift build -c release --product JLauncherMac
 APP="$HOME/Applications/JLauncher Lockdown.app"
 # The LaunchAgent that keeps the app running (see KeepAlive.swift). It's stopped before the app is
-# replaced, or KeepAlive would start a half-copied app; the new app registers it again when it opens.
-LABEL="com.popjam.jlauncher.mac.agent"
+# replaced, or KeepAlive would start a half-copied app; the new app loads it again when it opens.
+LABEL="com.popjam.jlauncher.mac.keepalive"
 WAS_AGENT=""
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null && WAS_AGENT=1
+# The SMAppService agent of builds before (the app removes its registration when it opens)
+launchctl bootout "gui/$(id -u)/com.popjam.jlauncher.mac.agent" 2>/dev/null && WAS_AGENT=1
 # A running copy is replaced. -9, since during lockdown it ignores a plain kill; -a, since run by the
 # app's Update the app is this script's ancestor, which pkill otherwise leaves alone
 pkill -9 -a -x JLauncherMac 2>/dev/null || true
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Library/LaunchAgents"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/JLauncherMac "$APP/Contents/MacOS/JLauncherMac"
-# Started at login and again whenever it stops other than by quitting from its menu (exit 0).
-# JL_AGENT tells the app it's the agent's copy.
-cat > "$APP/Contents/Library/LaunchAgents/$LABEL.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>$LABEL</string>
-  <key>BundleProgram</key><string>Contents/MacOS/JLauncherMac</string>
-  <key>AssociatedBundleIdentifiers</key><array><string>com.popjam.jlauncher.mac</string></array>
-  <key>EnvironmentVariables</key><dict><key>JL_AGENT</key><string>1</string></dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>ThrottleInterval</key><integer>5</integer>
-  <key>ProcessType</key><string>Interactive</string>
-  <key>LimitLoadToSessionType</key><string>Aqua</string>
-</dict></plist>
-PLIST
 # Where it was built from and which version, for the app's Update item
 REPO="${HERE:h}"
 COMMIT=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)
@@ -105,6 +90,6 @@ fi
 [[ "$IDENTITY" == "-" ]] && codesign --force --sign - --identifier com.popjam.jlauncher.mac "$APP"
 echo "Built $APP (signed: $IDENTITY)"
 [[ "$IDENTITY" == "-" ]] && echo "Warning: signed ad hoc, so Accessibility must be allowed again after every build"
-# Opening it registers the agent again (and hands over to the agent's copy)
+# Opening it loads the agent again (and hands over to the agent's copy)
 [[ "$1" == "--open" || -n "$WAS_AGENT" ]] && open "$APP"
 true

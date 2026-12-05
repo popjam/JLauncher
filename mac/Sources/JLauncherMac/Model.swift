@@ -114,7 +114,9 @@ final class Model: ObservableObject {
         now = Date()
         // Lockdown turning on ends what was free to undo in Apps and websites
         ItemsSession.lockdown(on: status.on || phone?.phoneOn == true)
-        if paired && now.timeIntervalSince(lastBeat) >= Heartbeat.interval(locked: status.on) { beat() }
+        // Also as soon as lockdown turns on or off, so the note says so: a kill in the first minute of a
+        // lockdown is reported too
+        if paired && (now.timeIntervalSince(lastBeat) >= Heartbeat.interval(locked: status.on) || beatLocked != status.on) { beat() }
         let left = pending.filter { !$0.applied(by: phone) && !$0.expired(now: now.ms) }
         if left.count != pending.count {
             // A changed setting the phone never took goes back to the phone's value, and is said so
@@ -218,6 +220,7 @@ final class Model: ObservableObject {
     func beat() {
         guard paired else { return }
         lastBeat = Date()
+        beatLocked = status.on
         let base = firebase
         let at = Date().ms
         let spans = Heartbeat.add(Heartbeat.decode(defaults.array(forKey: "aliveSpans")), at: at)
@@ -240,6 +243,8 @@ final class Model: ObservableObject {
 
     /// When the last heartbeat was tried
     private var lastBeat = Date.distantPast
+    /// Whether lockdown was on at the last heartbeat
+    private var beatLocked: Bool?
 
     /// Quitting properly: nothing to report next time
     func quitting() { defaults.removeObject(forKey: "runNote") }
