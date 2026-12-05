@@ -60,4 +60,19 @@ class DayMapMathTest {
         assertNull(DayMapMath.bubbleAt(listOf(home, cafe, gym), -33.80, 151.0))
         assertNull(DayMapMath.bubbleAt(emptyList(), -33.9113, 151.1552))
     }
+
+    @Test
+    fun aTinyBubbleCanBeHeldNearItsCentre() {
+        // About 330 m from the gym's centre: outside its 100 m, inside a 500 m touch reach
+        assertNull(DayMapMath.bubbleAt(listOf(gym), -33.953, 151.20))
+        assertEquals(3, DayMapMath.bubbleAt(listOf(gym), -33.953, 151.20, touch = 500.0)?.id)
+    }
+
+    @Test
+    fun ofTwoTheSameSizeTheNearestCentreWins() {
+        val a = DayMapMath.Bubble(10, -33.9113, 151.1552, 150.0)
+        val b = DayMapMath.Bubble(11, -33.9120, 151.1552, 150.0)
+        assertEquals(11, DayMapMath.bubbleAt(listOf(a, b), -33.9118, 151.1552)?.id)
+        assertEquals(10, DayMapMath.bubbleAt(listOf(a, b), -33.9114, 151.1552)?.id)
+    }
 }

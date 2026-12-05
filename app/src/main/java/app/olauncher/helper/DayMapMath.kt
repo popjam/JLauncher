@@ -19,7 +19,13 @@ object DayMapMath {
         return RouteMath.thin(RouteMath.route(fixes.filter { it.time in start until end }), max)
     }
 
-    /** The bubble [lat], [lon] is inside; where several overlap, the smallest. Null when it's in none */
-    fun bubbleAt(bubbles: List<Bubble>, lat: Double, lon: Double): Bubble? =
-        bubbles.filter { PlaceMath.distance(it.lat, it.lon, lat, lon) <= it.metres }.minByOrNull { it.metres }
+    /**
+     * The bubble [lat], [lon] is inside; where several overlap, the smallest. Each counts as at least [touch]
+     * metres across from its centre, so one drawn tiny can still be held; of the same size, the one whose
+     * centre is nearest. Null when it's in none
+     */
+    fun bubbleAt(bubbles: List<Bubble>, lat: Double, lon: Double, touch: Double = 0.0): Bubble? =
+        bubbles.map { it to PlaceMath.distance(it.lat, it.lon, lat, lon) }
+            .filter { (b, d) -> d <= maxOf(b.metres, touch) }
+            .minWithOrNull(compareBy<Pair<Bubble, Double>> { it.first.metres }.thenBy { it.second })?.first
 }

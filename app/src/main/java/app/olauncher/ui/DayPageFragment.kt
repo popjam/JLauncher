@@ -419,7 +419,10 @@ class DayPageFragment : CardPageFragment() {
                 lines = listOf(MapShapes.Line(whereRoute, ROUTE_COLOR))))
         }
         map.onHold = { at ->
-            val bubble = app.olauncher.helper.DayMapMath.bubbleAt(whereBubbles.map { it.first }, at.latitude, at.longitude)
+            // A finger's width around each centre counts, however small the range is drawn
+            val perMetre = map.view.projection.metersToPixels(1f, at.latitude, map.view.zoomLevelDouble).toDouble()
+            val touch = if (perMetre > 0) 24.dpToPx() / perMetre else 0.0
+            val bubble = app.olauncher.helper.DayMapMath.bubbleAt(whereBubbles.map { it.first }, at.latitude, at.longitude, touch)
             if (bubble != null) Nav.open(this, R.id.placePageFragment, PlacePageFragment.args(bubble.id))
             bubble != null
         }

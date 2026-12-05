@@ -832,6 +832,7 @@ class SettingsFragment : LockdownBaseFragment() {
             switch("dayPlaces", getString(R.string.routes_day_places), R.string.info_routes_day_places, app.olauncher.helper.Routes.placesOnDayMap(context),
                 level = 2, enabled = on && app.olauncher.helper.Routes.recording(context)) {
                 app.olauncher.helper.Routes.setPlacesOnDayMap(context, it)
+                render()
             },
             row("delete", getString(R.string.places_delete), R.string.info_places_delete, level = 1, enabled = on, danger = true) {
                 AppDialog(context)
