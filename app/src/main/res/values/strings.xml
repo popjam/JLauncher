@@ -212,6 +212,8 @@
     <string name="routes_off">Off</string>
     <string name="routes_record">Record routes</string>
     <string name="routes_none">No route</string>
+    <string name="day_where">Where you went</string>
+    <string name="routes_day_places">Places on day maps</string>
     <string name="social_and_mood">Mood vs time out</string>
     <string name="social_under_1">Under 1h</string>
     <string name="social_1_3">1–3h</string>
@@ -858,6 +860,7 @@
     <string name="info_missed_until">How late in the morning it still asks about yesterday.</string>
     <string name="info_homes">Your places, known by their Wi-Fi or where they are, and which are homes and work. Tap to change them.</string>
     <string name="info_places">Finds places you spend time at, using rough location and nearby Wi-Fi. No GPS.</string>
+    <string name="info_routes_day_places">Draws the range of each place on the Where you went map on day pages. Hold one to open the place.</string>
     <string name="info_routes">Keeps every location Places already checks (no extra checks), for the Routes card on Social. Kept for 400 days.</string>
     <string name="info_places_today">How many times it checked where you are today.</string>
     <string name="info_places_delete">Forgets every visit. Named places, and the time already counted at them, stay.</string>

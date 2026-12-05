@@ -85,14 +85,7 @@ class JMap private constructor(val view: MapView) {
         @SuppressLint("ClickableViewAccessibility")
         fun create(context: Context, lat: Double = -33.87, lon: Double = 151.21, zoom: Double = 15.0, interactive: Boolean = true): JMap {
             configure(context)
-            // Not interactive: touches never reach the map, so a page swiping or scrolling over it takes
-            // them as it would over anything else; a tap is a click
-            val view = if (interactive) MapView(context) else object : MapView(context) {
-                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-                    if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
-                    return true
-                }
-            }
+            val view = if (interactive) MapView(context) else StillMapView(context)
             val map = view.apply {
                 setTileSource(TileSourceFactory.MAPNIK)
                 setBackgroundColor(Color.BLACK)
@@ -127,6 +120,14 @@ class JMap private constructor(val view: MapView) {
                 .onFailure { context.showToast(R.string.places_no_map) }
         }
     }
+
+    /**
+     * On a map made without `interactive`: what holding a point on it does, given where on the map that is;
+     * true when it took the hold (then letting go isn't a tap). Holding never reaches the page under it.
+     */
+    var onHold: ((GeoPoint) -> Boolean)?
+        get() = (view as? StillMapView)?.onHold
+        set(value) { (view as? StillMapView)?.onHold = value }
 
     /**
      * Pauses and stops tile loading with [owner] (a fragment's viewLifecycleOwner), and is only torn down
@@ -287,6 +288,50 @@ class JMap private constructor(val view: MapView) {
             }
             return false
         }
+    }
+}
+
+/**
+ * A map that can't be moved: touches never reach the map, so a page swiping or scrolling over it takes them
+ * as it would over anything else. A tap is a click; a hold still in one spot is [onHold].
+ */
+private class StillMapView(context: Context) : MapView(context) {
+    var onHold: ((GeoPoint) -> Boolean)? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var held = false
+    private var moved = false
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    private val hold = Runnable {
+        val then = onHold ?: return@Runnable
+        if (!isAttachedToWindow) return@Runnable
+        val at = projection.fromPixels(downX.toInt(), downY.toInt()) as GeoPoint
+        if (then(at)) {
+            held = true
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                held = false
+                moved = false
+                if (onHold != null) postDelayed(hold, android.view.ViewConfiguration.getLongPressTimeout().toLong())
+            }
+            MotionEvent.ACTION_MOVE -> if (!moved && hypot(event.x - downX, event.y - downY) > slop) {
+                moved = true
+                removeCallbacks(hold)
+            }
+            MotionEvent.ACTION_UP -> {
+                removeCallbacks(hold)
+                if (!held) performClick()
+            }
+            MotionEvent.ACTION_CANCEL -> removeCallbacks(hold)
+        }
+        return true
     }
 }
 
