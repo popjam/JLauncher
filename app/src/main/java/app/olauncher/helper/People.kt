@@ -35,6 +35,8 @@ object People {
     class Day(
         val calls: Int, val talkMs: Long, val missed: Int, val received: Int, val sent: Int, val people: Int,
         val from: Map<String, Int> = emptyMap(), val talkedWith: Map<String, Long> = emptyMap(),
+        /** Calls answered or made, by who (as [talkedWith] names them) */
+        val callsWith: Map<String, Int> = emptyMap(),
     ) {
         val messages get() = received + sent
     }
@@ -180,7 +182,7 @@ object People {
 
     // --- Calls, from the call log ---
 
-    private class Calls(val count: Int, val ms: Long, val missed: Int, val who: Set<String>, val byName: Map<String, Long>)
+    private class Calls(val count: Int, val ms: Long, val missed: Int, val who: Set<String>, val byName: Map<String, Long>, val countByName: Map<String, Int>)
 
     private fun calls(context: Context, from: LocalDate): Map<LocalDate, Calls> {
         if (!hasCallLog(context)) return emptyMap()
@@ -203,7 +205,8 @@ object People {
             val talked = list.filter { (row, _) -> row.second.second > 0 && row.second.first in setOf(CallLog.Calls.INCOMING_TYPE, CallLog.Calls.OUTGOING_TYPE) }
             Calls(talked.size, talked.sumOf { it.first.second.second }, list.count { it.first.second.first == CallLog.Calls.MISSED_TYPE },
                 talked.map { it.first.third }.toSet(),
-                talked.groupBy({ it.second }, { it.first.second.second }).mapValues { (_, ms) -> ms.sum() })
+                talked.groupBy({ it.second }, { it.first.second.second }).mapValues { (_, ms) -> ms.sum() },
+                talked.groupingBy { it.second }.eachCount())
         }
     }
 
@@ -221,7 +224,7 @@ object People {
             val who = (m?.optJSONArray("who")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()) + c?.who.orEmpty()
             val from = m?.optJSONObject("from")?.let { f -> mergeNames(f.keys().asSequence().associateWith { f.optInt(it) }) }.orEmpty()
             Day(c?.count ?: 0, c?.ms ?: 0L, c?.missed ?: 0, m?.optInt("in") ?: 0, m?.optInt("out") ?: 0, who.toSet().size,
-                from, c?.byName.orEmpty())
+                from, c?.byName.orEmpty(), c?.countByName.orEmpty())
         }
     }
 

@@ -42,6 +42,7 @@ object Nav {
         R.id.vibeProjectPageFragment to VibeProjectPageFragment.PROJECT,
         R.id.appPageFragment to AppPageFragment.APP,
         R.id.statListFragment to ListCarouselFragment.LIST,
+        R.id.personPageFragment to PersonPageFragment.PERSON,
     )
 
     /** Arguments that never make two pages different (which way a swipe came from, a row to light up) */

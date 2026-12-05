@@ -33,7 +33,7 @@ import kotlin.math.roundToLong
 // and colours those pages (and the lists they're opened from) show them with.
 
 /** What a page's number a day counts */
-internal enum class DailyUnit { HOURS, DOLLARS }
+internal enum class DailyUnit { HOURS, DOLLARS, COUNT }
 
 /**
  * One number a day ([values]: hours there, dollars spent, hours worked on it), counted from [first]
@@ -45,6 +45,7 @@ internal class DailySeries(val values: Map<LocalDate, Float>, val first: LocalDa
     fun full(value: Float): String = when (unit) {
         DailyUnit.HOURS -> Formats.duration((value * 3_600_000L).roundToLong())
         DailyUnit.DOLLARS -> money(value)
+        DailyUnit.COUNT -> countText(value)
     }
 
     /** Short, for a chart: "1.2h", "40m", "$12" */
@@ -53,7 +54,12 @@ internal class DailySeries(val values: Map<LocalDate, Float>, val first: LocalDa
         // Cents only under $10, and not on whole dollars (an axis's $5)
         DailyUnit.DOLLARS -> if (value > 0f && value < 10f && (value * 100).roundToInt() % 100 != 0) String.format(Locale.getDefault(), "$%.2f", value)
             else "$" + value.roundToInt()
+        DailyUnit.COUNT -> countText(value)
     }
+
+    /** A count: whole, or with one decimal for an average under 10 */
+    private fun countText(value: Float): String =
+        if (value != value.roundToInt().toFloat() && value < 10f) String.format(Locale.getDefault(), "%.1f", value) else value.roundToInt().toString()
 
     private fun money(value: Float): String {
         val cents = (value * 100).roundToLong()
@@ -249,7 +255,11 @@ internal fun calendarDots(days: List<LocalDate>, width: Float, minCell: Float, m
 internal fun CardPageFragment.dailyWeekdayCard(series: DailySeries, usualDays: String? = null) {
     val today = LocalDate.now()
     val card = Card(getString(R.string.stat_by_weekday))
-    card.subtitle(getString(if (series.unit == DailyUnit.HOURS) R.string.average_hours else R.string.average_spent))
+    card.subtitle(getString(when (series.unit) {
+        DailyUnit.HOURS -> R.string.average_hours
+        DailyUnit.DOLLARS -> R.string.average_spent
+        DailyUnit.COUNT -> R.string.average_contacts
+    }))
     if (java.time.temporal.ChronoUnit.DAYS.between(series.first, today) < 6) return card.showNote(getString(R.string.needs_more_days))
     val averages = DetailMath.weekdayAverages(series.values, series.first, today, Week.first)
     val order = (0 until 7).map { Week.first.plus(it.toLong()) }

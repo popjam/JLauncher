@@ -230,6 +230,7 @@ internal fun StatPageFragment.peopleMessagesCard(days: Map<LocalDate, People.Day
                 listOf(name, resources.getQuantityString(R.plurals.people_messages, count, count),
                     getString(R.string.stat_label, getString(R.string.share_of), "${(count * 100f / counts.values.sum()).roundToInt()}%")).joinToString("\n")
             }
+            card.opens = { key -> top.getOrNull(key as Int)?.let { openPerson(it.key) } }
             horizontalBars(card, top.map { Triple(it.key, it.value, stat.themeColor) }) { it.toString() }
         }
     }
@@ -256,6 +257,7 @@ internal fun StatPageFragment.peopleCallsCard(days: Map<LocalDate, People.Day>) 
                 val (name, ms) = top[key as Int]
                 listOf(name, getString(R.string.stat_label, getString(R.string.time), duration(ms))).joinToString("\n")
             }
+            card.opens = { key -> top.getOrNull(key as Int)?.let { openPerson(it.key) } }
             // In whole minutes, at least one for a call that happened
             horizontalBars(card, top.map { Triple(it.key, ((it.value + 59_999) / 60_000).toInt(), stat.themeColor) }) { duration(it * 60_000L) }
         }

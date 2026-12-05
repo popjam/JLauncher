@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The list pages (Places, People, Projects, Shops, Categories) and the person page -->
+<resources>
+    <string name="list_people">People</string>
+    <string name="list_shops">Shops</string>
+    <string name="list_categories">Categories</string>
+    <string name="list_no_places">No places</string>
+    <string name="list_no_people">No people</string>
+    <string name="list_no_projects">No projects</string>
+    <string name="list_no_purchases">No purchases</string>
+    <plurals name="list_days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+
+    <string name="average_contacts">average contacts</string>
+    <string name="person_last">Last in touch</string>
+    <string name="person_contact">Messages and calls</string>
+    <string name="person_messages">messages</string>
+    <string name="person_calls">calls</string>
+    <string name="person_on_calls">on calls</string>
+    <string name="person_days">days in touch</string>
+    <string name="person_mood">Mood</string>
+    <string name="person_mood_with">days in touch</string>
+    <string name="person_mood_without">other days</string>
+    <string name="person_none">No messages or calls</string>
+    <string name="day_people">People</string>
+</resources>

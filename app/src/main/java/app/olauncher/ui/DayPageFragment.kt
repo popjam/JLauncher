@@ -128,6 +128,7 @@ class DayPageFragment : CardPageFragment() {
         screenCard(day)
         sleepCard()
         placesCard()
+        dayPeopleCard(date)
         moneyCard()
         musicCard()
         moreCard()

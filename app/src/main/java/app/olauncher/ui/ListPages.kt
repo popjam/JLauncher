@@ -29,6 +29,11 @@ object ListPages {
     /** The lists built so far, by id. Lists groups: add yours here. */
     private val entries: Map<String, Entry> = listOf(
         Entry(STATS, R.string.stats_title) { StatListFragment() },
+        Entry(PLACES, R.string.places_title_short) { PlaceListFragment() },
+        Entry(PEOPLE, R.string.list_people) { PeopleListFragment() },
+        Entry(PROJECTS, R.string.projects) { ProjectListFragment() },
+        Entry(SHOPS, R.string.list_shops) { ShopListFragment() },
+        Entry(CATEGORIES, R.string.list_categories) { CategoryListFragment() },
     ).associateBy { it.id }
 
     fun entry(id: String): Entry? = entries[id]
