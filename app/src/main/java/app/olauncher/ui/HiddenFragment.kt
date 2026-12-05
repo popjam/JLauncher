@@ -51,6 +51,19 @@ class HiddenFragment : DetailPageFragment() {
             }
         }
 
+        // The list pages' hidden rows, until each list's settings page shows its own
+        val listRows = ListPages.DEFAULT_ORDER.filter { it != ListPages.STATS && ListPages.entry(it) != null }
+            .map { list -> list to ListSources.hiddenRows(context, list) }.filter { it.second.isNotEmpty() }
+        listRows.forEach { (list, hiddenRows) ->
+            heading(getString(ListPages.entry(list)!!.title), null, null)
+            hiddenRows.forEach { (key, name) ->
+                val row = StatListFragment.statRow(context, name, StatIcons.DIAMOND, faint(160), null) {}
+                cards.addView(row)
+                items.item(row, "${ListSources.arrangeName(list)}$SEP$key", label = name, selectable = false, actions = listOf(
+                    HoldList.Action(getString(R.string.restore)) { restore(ListSources.arrangeName(list), key) }))
+            }
+        }
+
         val kinds = rowIds.mapNotNull { id -> if (id == MoodStore.SUPPLEMENTS) SUPPLEMENTS_KIND else stats.firstOrNull { it.id == id }?.kind?.name }.distinct()
         val groups = HiddenItems.cardGroups(all, kinds, Arrangement.STATS_HOME_CARDS)
         groups.forEach { group ->
@@ -66,7 +79,7 @@ class HiddenFragment : DetailPageFragment() {
             }
         }
 
-        if (sections.isEmpty() && groups.isEmpty()) {
+        if (sections.isEmpty() && groups.isEmpty() && listRows.isEmpty()) {
             cards.addView(text(getString(R.string.nothing_hidden), 150).apply {
                 gravity = Gravity.CENTER
                 updatePadding(top = 40.dpToPx(), bottom = 40.dpToPx())

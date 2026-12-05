@@ -153,6 +153,10 @@
         android:id="@+id/vibeProjectPageFragment"
         android:name="app.olauncher.ui.VibeProjectPagerFragment"
         android:label="VibeProjectPageFragment" />
+    <fragment
+        android:id="@+id/personPageFragment"
+        android:name="app.olauncher.ui.PersonPagerFragment"
+        android:label="PersonPageFragment" />
 
     <!-- Every stat together, at the top of the stat list -->
     <fragment

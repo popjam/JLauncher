@@ -19,12 +19,16 @@ object HiddenItems {
             name.startsWith(prefix) -> pageKinds.indexOf(name.removePrefix(prefix)).let { if (it < 0) 10_000 else 1 + it }
             else -> 20_000
         }
-        return hidden.filterKeys { it != Arrangement.HOME && it != Arrangement.STATS_LIST }
+        // The list pages' hidden rows (list.places, …) are rows, shown by their lists' names
+        return hidden.filterKeys { it != Arrangement.HOME && it != Arrangement.STATS_LIST && !it.startsWith(LIST_PREFIX) }
             .map { (name, keys) ->
                 Group(name, if (name == Arrangement.STATS_HOME) keys.sortedBy { overviewOrder.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } } else keys.toList())
             }
             .sortedWith(compareBy<Group>({ rank(it.name) }, { it.name }))
     }
+
+    /** How the list pages' hidden rows are kept in [Arrangement]: `list.places` and so on */
+    const val LIST_PREFIX = "list."
 
     /** The stats list's hidden rows, in the list's order ([ids], every row's id) */
     fun sections(hidden: Set<String>, ids: List<String>): List<String> = ids.filter { it in hidden }
