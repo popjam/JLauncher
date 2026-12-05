@@ -1144,7 +1144,7 @@ class SettingsFragment : LockdownBaseFragment() {
                 render()
             }
         }
-        return Rows(listOf(SettingLabel(getString(R.string.lists_order))) + rows.map { it.second }) { views ->
+        return Rows(rows.map { it.second }) { views ->
             views.listHolding(rows.first().second.key)?.let { listOrder.attach(it, scrollView()) }
             rows.forEach { (id, row) ->
                 val view = views[row.key] ?: return@forEach

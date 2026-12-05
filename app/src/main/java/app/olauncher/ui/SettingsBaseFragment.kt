@@ -113,6 +113,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
                 scroll = this
             })
         }
+        keepAboveKeyboard(scroll!!)
         val swiping = SideSwipeLayout(context).apply {
             addView(page)
             locked = { holdLists.any { it.selecting } }
@@ -124,6 +125,30 @@ abstract class SettingsBaseFragment : CardPageFragment() {
             addView(swiping)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
             pull = this
+        }
+    }
+
+    /**
+     * While the keyboard's up the page can scroll past it (room under the list as tall as the keyboard),
+     * and the box being typed in is scrolled up into view once, when the keyboard's height changes, so
+     * nothing moves while typing.
+     */
+    private fun keepAboveKeyboard(scroll: ScrollView) {
+        scroll.clipToPadding = false
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
+            val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom
+            if (view.paddingBottom != ime) {
+                view.updatePadding(bottom = ime)
+                if (ime > 0) view.post {
+                    val focused = view.findFocus() ?: return@post
+                    val box = android.graphics.Rect(0, 0, focused.width, focused.height)
+                    scroll.offsetDescendantRectToMyCoords(focused, box)
+                    // Where the keyboard's top is, in the scroll view; the box goes a little above it
+                    val visibleBottom = scroll.scrollY + scroll.height - ime - 24.dpToPx()
+                    if (box.bottom > visibleBottom) scroll.smoothScrollBy(0, box.bottom - visibleBottom)
+                }
+            }
+            insets
         }
     }
 

@@ -9,7 +9,6 @@
     <string name="info_page_people">The People list: people hidden from it.</string>
     <string name="info_page_projects">The Projects list: projects hidden from it.</string>
 
-    <string name="lists_order">Lists</string>
     <string name="info_list_entry">On: swiped through from Home in this order. Hold and drag to move it.</string>
     <string name="info_list_stats">The Stats list is always on. Hold and drag to move it.</string>
 
