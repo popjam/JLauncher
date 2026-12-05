@@ -90,5 +90,41 @@ class DaysTest(unittest.TestCase):
         self.assertEqual(day["first"], "09:00")
 
 
+class ProjectNameTest(unittest.TestCase):
+    """Sessions are named after their git repository, from any subfolder or worktree of it."""
+
+    def setUp(self):
+        import shutil
+        import subprocess
+        import tempfile
+        if shutil.which("git") is None:
+            self.skipTest("needs git")
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        repo = os.path.join(self.root, "MyRepo")
+        os.makedirs(os.path.join(repo, "app", "src", "ui"))
+        run = lambda *a: subprocess.run(["git", "-C", repo] + list(a), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        run("init", "-q")
+        run("-c", "user.email=t@x", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "start")
+        run("worktree", "add", "-q", os.path.join(self.root, "wt", "feature"))
+        self.repo = repo
+        v._REPO_NAMES.clear()
+
+    def test_subfolder_and_worktree_are_the_repo(self):
+        self.assertEqual(v.project_name(os.path.join(self.repo, "app", "src", "ui")), "MyRepo")
+        self.assertEqual(v.project_name(self.repo), "MyRepo")
+        self.assertEqual(v.project_name(os.path.join(self.root, "wt", "feature")), "MyRepo")
+
+    def test_outside_a_repo_is_the_folder(self):
+        plain = os.path.join(self.root, "notes")
+        os.makedirs(plain)
+        self.assertEqual(v.project_name(plain), "notes")
+        self.assertEqual(v.project_name("/no/such/place/site"), "site")
+
+    def test_scratch_and_none(self):
+        self.assertEqual(v.project_name("C:/Users/me/.t3/scratch/2026-11-09-hi"), "Scratch")
+        self.assertEqual(v.project_name(None), "Other")
+
+
 if __name__ == "__main__":
     unittest.main()

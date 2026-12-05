@@ -135,14 +135,6 @@ class StatListFragment : ListPageFragment() {
         val ids = rowIds(context, data).filter { it !in hidden }
         val hide = { id: String -> HoldList.Action(getString(R.string.hide)) { hideRow(id) } }
         ids.forEach { id ->
-            if (id == MoodStore.PROJECTS) {
-                val row = line(getString(R.string.projects), StatIcons.FOLDER, PROJECTS_COLOR, null) {}
-                rows.addView(row)
-                statList.item(row, id, label = getString(R.string.projects), selectable = false, actions = listOf(hide(id)), onTap = {
-                    findNavController().navigate(R.id.action_statListFragment_to_projectsFragment)
-                })
-                return@forEach
-            }
             if (id == MoodStore.SUPPLEMENTS) {
                 val row = line(getString(R.string.supplements), StatIcons.TABLET, MoodStore.SUPPLEMENTS_COLOR,
                     data.supplements.takeIf { it.isNotEmpty() }?.let { getString(R.string.supplements_today, app.olauncher.data.Supplements.takenCount(it, LocalDate.now())) }) {}
@@ -209,9 +201,6 @@ class StatListFragment : ListPageFragment() {
          */
         fun rowIds(context: Context, data: MoodStore.Data = MoodStore(context).load()): List<String> {
             val ids = StatFragment.pageIds(context).toMutableList()
-            val projectsAt = data.order.indexOf(MoodStore.PROJECTS).takeIf { it >= 0 }
-                ?.let { at -> ids.count { data.order.indexOf(it) in 0 until at } } ?: ids.size
-            ids.add(projectsAt.coerceIn(0, ids.size), MoodStore.PROJECTS)
             return ids
         }
 
@@ -246,9 +235,6 @@ class StatListFragment : ListPageFragment() {
                 setOnClickListener { onTap() }
             }
         }
-
-        /** Projects' folder, in the stats' colours */
-        val PROJECTS_COLOR = Style.Palette.GOLD
 
         private val ADD = StatIcons.run {
             listOf(

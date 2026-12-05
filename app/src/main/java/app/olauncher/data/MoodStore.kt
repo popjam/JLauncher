@@ -344,10 +344,10 @@ class MoodStore(context: Context) {
         }
     }
 
-    /** Supplements' and Projects' rows keep their places when [ids] leaves them out. */
+    /** Supplements' row keeps its place when [ids] leaves it out. */
     fun setOrder(ids: List<String>) = update { data ->
         val order = ids.toMutableList()
-        for (kept in listOf(SUPPLEMENTS, PROJECTS)) {
+        for (kept in listOf(SUPPLEMENTS)) {
             val place = data.order.indexOf(kept)
             if (kept !in order && place >= 0) order.add(place.coerceAtMost(order.size), kept)
         }
@@ -760,8 +760,6 @@ class MoodStore(context: Context) {
         /** The check-in's supplements question and the list after "Changed": steps, never stats */
         const val SUPPLEMENTS = "supplements"
 
-        /** The Projects row in the stats list: not a stat, but kept in their order so it can be moved among them */
-        const val PROJECTS = "projects"
         const val SUPPLEMENT_CHANGES = "supplementChanges"
         /** Supplements' colour in the stats list and the check-in */
         const val SUPPLEMENTS_COLOR = Style.Palette.TEAL_DEEP

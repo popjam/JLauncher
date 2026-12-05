@@ -5,7 +5,6 @@ import android.graphics.RectF
 import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
 import app.olauncher.R
-import app.olauncher.helper.ItemIcons
 import app.olauncher.helper.PeriodMode
 import app.olauncher.helper.VibeProjects
 import app.olauncher.helper.Vibecoding
@@ -15,33 +14,48 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * One vibecoding project, held on Vibecoding's Projects card: its time over time with prompts, spend
- * and tokens, the days worked on it and the streak, when in the day, and its commits.
+ * A project's page: its own cards first (the upgraded projects' pages are subclasses that add them,
+ * [ownCards]), then its vibecoding: its time over time with prompts, spend and tokens, the days worked
+ * on it and the streak, when in the day, and its commits. The header is the project's icon and name on
+ * its colour, or on its banner ([ProjectRegistry]).
  */
-class VibeProjectPageFragment : DetailPageFragment() {
+open class VibeProjectPageFragment : DetailPageFragment() {
 
     companion object {
         const val PROJECT = "project"
         fun args(project: String) = bundleOf(PROJECT to project)
     }
 
-    private val project get() = requireArguments().getString(PROJECT).orEmpty()
-    override val title get() = project
-    override val icon get() = StatIcons.CODE
+    /** The project's name, as vibecoding records it ([app.olauncher.helper.ProjectNames.canonical]) */
+    internal val name get() = requireArguments().getString(PROJECT).orEmpty()
+    internal val project: Project get() = ProjectRegistry.named(name)
+    override val title get() = project.name
+    override val icon get() = project.icon
     override val arrangeName = "page.vibeProject"
     override val parentRoute get() = Routes.list(this, ListPages.PROJECTS)
     override val settingsRoute get() = Routes.settings(this, Routes.SETTINGS_PROJECTS)
-    override val headerColor: Int get() = color
-    override val itemIcon: String get() = ItemIcons.icon(requireContext(), ItemIcons.Kind.PROJECT, project)
-    override val onIconTap: () -> Unit get() = { pickItemIcon(ItemIcons.Kind.PROJECT, project) { if (view != null) refreshHeader() } }
+    override val headerColor: Int get() = project.color
+    override val headerBanner get() = project.banner
 
-    /** Vibecoding's own colour */
-    private val color by lazy { vibecodingColor(requireContext()) }
-    private val integers get() = NumberFormat.getIntegerInstance(Locale.getDefault())
+    /** The project's colour, for its bars */
+    internal val color get() = project.color
+    internal val integers get() = NumberFormat.getIntegerInstance(Locale.getDefault())
+
+    /** The cards of the project's own, above its vibecoding ones; none on the generic page */
+    internal open fun ownCards() {}
 
     override fun render() {
-        val days = VibeProjects.days(Vibecoding.days(requireContext()), project)
-        if (days.isEmpty()) return Card(getString(R.string.vibe_project_time)).showNote(getString(R.string.no_data))
+        ownCards()
+        vibeCards()
+    }
+
+    /** The vibecoding cards, or (with no cards of its own either) a note that there's nothing yet */
+    internal fun vibeCards() {
+        val days = VibeProjects.days(Vibecoding.days(requireContext()), project.name)
+        if (days.isEmpty()) {
+            if (cards.childCount == 0) Card(getString(R.string.vibe_project_time)).showNote(getString(R.string.no_data))
+            return
+        }
         timeCard(days)
         daysCard(days)
         dailyCards(DailySeries(days.mapValues { it.value.minutes / 60f }, days.keys.min(), DailyUnit.HOURS, color))
@@ -147,7 +161,7 @@ class VibeProjectPageFragment : DetailPageFragment() {
     }
 
     /** A card's headline, set again each time its period changes */
-    private inner class HeadlineSlot(private val card: Card) {
+    internal inner class HeadlineSlot(private val card: Card) {
         private var view: android.view.View? = null
         fun set(figure: String, caption: String) {
             view?.let { card.root.removeView(it) }
@@ -161,7 +175,7 @@ class VibeProjectPageFragment : DetailPageFragment() {
      * A bar per bucket (a day, or a month), labelled under it, with [tiles] under the bars if given.
      * A day's bar held opens that day.
      */
-    private fun bars(card: Card, buckets: List<Pair<LocalDate, LocalDate>>, values: List<Float>, tiles: List<Pair<String, String>>? = null, text: (Int) -> String) {
+    internal fun bars(card: Card, buckets: List<Pair<LocalDate, LocalDate>>, values: List<Float>, tiles: List<Pair<String, String>>? = null, text: (Int) -> String) {
         val daily = buckets.all { it.second == it.first.plusDays(1) }
         val keys = buckets.map { if (daily) it.first else it }
         card.describe = { key -> text(keys.indexOf(key)) }
@@ -208,11 +222,11 @@ class VibeProjectPageFragment : DetailPageFragment() {
     }
 
     /** "Tue 3 Nov" for a day's bar, "Nov 2026" for a month's (or the part of it shown) */
-    private fun bucketText(bucket: Pair<LocalDate, LocalDate>): String =
+    internal fun bucketText(bucket: Pair<LocalDate, LocalDate>): String =
         if (bucket.second == bucket.first.plusDays(1)) dateText(bucket.first)
         else bucket.first.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
 
-    private fun dayText(date: LocalDate): String =
+    internal fun dayText(date: LocalDate): String =
         date.format(DateTimeFormatter.ofPattern(if (date.year == LocalDate.now().year) "d MMM" else "d MMM yyyy", Locale.getDefault()))
 
     private fun hourClock(hour: Int) = clock(java.time.LocalTime.of(hour % 24, 0))

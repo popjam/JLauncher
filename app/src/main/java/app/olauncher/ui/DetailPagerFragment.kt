@@ -27,6 +27,9 @@ abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
 
     /** A new page of this kind, and the arguments that make it [key]'s */
     internal abstract fun newPage(): DetailPageFragment
+
+    /** A new page for [key]; pages of one kind by default (projects make each its own kind) */
+    internal open fun newPage(key: String): DetailPageFragment = newPage()
     internal abstract fun args(key: String): Bundle
 
     /** The key of the page [args] (the arguments it was opened with) asks for */
@@ -58,7 +61,7 @@ abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
             offscreenPageLimit = 1
             adapter = object : FragmentStateAdapter(this@DetailPagerFragment) {
                 override fun getItemCount() = keys.size
-                override fun createFragment(position: Int) = newPage().apply { arguments = args(keys[position]) }
+                override fun createFragment(position: Int) = newPage(keys[position]).apply { arguments = args(keys[position]) }
             }
             setCurrentItem(keys.indexOf(opened).coerceAtLeast(0), false)
             // The pages own their scrolling; the pager's own overscroll glow only gets in the way
@@ -104,17 +107,18 @@ class CategoryPagerFragment : DetailPagerFragment() {
 class VibeProjectPagerFragment : DetailPagerFragment() {
     override val listId = ListPages.PROJECTS
     override fun newPage() = VibeProjectPageFragment()
+    override fun newPage(key: String): DetailPageFragment = ProjectRegistry.newPage(key)
     override fun args(key: String) = VibeProjectPageFragment.args(key)
     override fun keyOf(args: Bundle) = args.getString(VibeProjectPageFragment.PROJECT).orEmpty()
 
     private var projects: Map<String, Project> = emptyMap()
 
+    /** Every project shares the one project page destination (keyed by name); [newPage] makes the upgraded ones their own kind */
     override fun listKeys(context: Context): List<String> =
         ListSources.projects(context).map { it.project }.also { list -> projects = list.associateBy { it.id } }.map { it.id }
 
-    override fun listKeyOf(pageKey: String): String = ProjectRegistry.upgraded(pageKey)?.id ?: pageKey
-    override fun pageKeyOf(listKey: String): String? =
-        projects[listKey]?.takeIf { !it.hasCustomPage }?.let { it.vibeNames.firstOrNull() ?: it.name }
+    override fun listKeyOf(pageKey: String): String = ProjectRegistry.named(pageKey).id
+    override fun pageKeyOf(listKey: String): String? = projects[listKey]?.name
 }
 
 /** A pager whose pages ([CardPageFragment]s) keep where they were scrolled to, by [CardPageFragment.scrollKey], while it's open */

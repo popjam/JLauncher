@@ -95,7 +95,6 @@ class HiddenFragment : DetailPageFragment() {
     /** How the stats list shows row [id]; null for a stat that's gone */
     private fun section(id: String, stats: List<StatInfo>): Look? = when (id) {
         MoodStore.SUPPLEMENTS -> Look(getString(R.string.supplements), StatIcons.TABLET, MoodStore.SUPPLEMENTS_COLOR)
-        MoodStore.PROJECTS -> Look(getString(R.string.projects), StatIcons.FOLDER, StatListFragment.PROJECTS_COLOR)
         else -> stats.firstOrNull { it.id == id }?.let { Look(it.name, StatIcons.forStat(it), it.color) }
     }
 

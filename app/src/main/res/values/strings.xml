@@ -1682,4 +1682,31 @@
         <item quantity="one">spent · %1$d purchase</item>
         <item quantity="other">spent · %1$d purchases</item>
     </plurals>
+
+    <!-- Project pages -->
+    <string name="project_updates">Updates</string>
+    <string name="project_refresh">Refresh</string>
+    <string name="project_loading">Loading…</string>
+    <string name="project_load_failed">Couldn\'t load</string>
+    <string name="project_retry">Retry</string>
+    <string name="project_done">Done</string>
+    <string name="project_tasks">%1$d of %2$d tasks</string>
+    <string name="project_play">Play</string>
+    <string name="project_open_meowfia">Open Meowfia</string>
+    <string name="project_roles">Roles</string>
+    <string name="project_flowers">Flowers</string>
+    <string name="project_flower">Flower</string>
+    <string name="project_lab">Lab</string>
+    <string name="project_lab_met">of %1$d measures in range</string>
+    <string name="project_lab_games">%1$d games · %2$d rounds</string>
+    <string name="project_lab_target">Target %1$s</string>
+    <string name="project_changes">Changes</string>
+    <string name="project_your_use">Your use</string>
+    <string name="project_your_use_caption">time in JLauncher</string>
+    <string name="project_tile_pages">Pages opened</string>
+    <string name="project_tile_checkins">Check-ins</string>
+    <string name="project_tile_journal">Journal entries</string>
+    <string name="project_use_more">%1$d days tracked · %2$s words written</string>
+    <string name="project_pages_day">%1$d pages opened</string>
+    <string name="project_issues">Issues</string>
 </resources>

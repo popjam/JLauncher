@@ -95,3 +95,43 @@ dependencies {
     testImplementation 'org.json:json:20240303'
 
 }
+
+// JLauncher's change log for its project page: the latest commits' dates and subjects (date, a tab,
+// the subject; newest first), written into an asset at build time; an empty list when git isn't there
+abstract class ChangelogTask extends DefaultTask {
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @Internal
+    abstract DirectoryProperty getRepoDir()
+
+    ChangelogTask() {
+        // The history moves with every commit, and reading it takes a moment
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    void write() {
+        def text = ''
+        try {
+            def process = new ProcessBuilder('git', '-C', repoDir.get().asFile.absolutePath, 'log', '-200', '--no-merges',
+                '--date=short', '--format=%ad%x09%s').redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            def out = process.inputStream.getText('UTF-8')
+            if (process.waitFor() == 0) text = out
+        } catch (Exception ignored) {
+        }
+        def dir = outputDir.get().asFile
+        dir.mkdirs()
+        new File(dir, 'changelog.txt').setText(text, 'UTF-8')
+    }
+}
+
+def writeChangelog = tasks.register('writeChangelog', ChangelogTask) {
+    repoDir.set(rootProject.layout.projectDirectory)
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(writeChangelog, { it.outputDir })
+    }
+}

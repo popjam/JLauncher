@@ -46,6 +46,25 @@ object Vibecoding {
         }
     }
 
+    /**
+     * Two folders' days that are one project's (an old sub-folder name and the repo's, say): time added
+     * together; their commits joined, a commit both list counted once (without both lists, added up).
+     */
+    internal fun merge(a: Project, b: Project): Project {
+        // No commits at all is an empty list, so the other folder's hashes are kept
+        val mine = a.commitList ?: emptyMap<String, Pair<Int, Int>>().takeIf { a.commits == 0 }
+        val theirs = b.commitList ?: emptyMap<String, Pair<Int, Int>>().takeIf { b.commits == 0 }
+        if (mine == null || theirs == null) return a + b
+        val both = mine + theirs
+        return Project(a.minutes + b.minutes, a.prompts + b.prompts, a.tokens + b.tokens, a.cost + b.cost,
+            IntArray(24) { a.hours[it] + b.hours[it] }, both.size, both.values.sumOf { it.first }, both.values.sumOf { it.second },
+            both.takeIf { a.commitList != null || b.commitList != null })
+    }
+
+    /** [projects] by the name each is recorded under now ([ProjectNames.canonical]), aliases put together */
+    internal fun canonical(projects: Map<String, Project>): Map<String, Project> =
+        projects.entries.groupBy({ ProjectNames.canonical(it.key) }, { it.value }).mapValues { (_, list) -> list.reduce(::merge) }
+
     class Day(
         val minutes: Int, val prompts: Int, val tokens: Long, val cost: Double,
         val first: String?, val last: String?, val hours: IntArray, val projects: Map<String, Project>,
@@ -133,7 +152,7 @@ object Vibecoding {
                         IntArray(24) { i -> h?.optInt(i) ?: 0 }, it.optInt("commits"), it.optInt("added"), it.optInt("removed"), list)
                 }
             }
-        }.orEmpty()
+        }.orEmpty().let(::canonical)
         date to Day(
             day.optInt("minutes"), day.optInt("prompts"), day.optLong("tokens"), day.optDouble("cost", 0.0),
             day.optString("first").ifEmpty { null }, day.optString("last").ifEmpty { null },

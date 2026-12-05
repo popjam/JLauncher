@@ -81,6 +81,9 @@ abstract class DetailPageFragment : CardPageFragment() {
      */
     internal open val headerColor: Int? = null
 
+    /** Draws the band behind the header over [headerColor] (a project's pixel banner); null for the plain band */
+    internal open val headerBanner: ((android.graphics.Canvas, android.graphics.Rect) -> Unit)? = null
+
     /** The header's icon from the place icon set ([PlaceIcons]), drawn instead of [icon] */
     internal open val itemIcon: String? = null
 
@@ -175,7 +178,8 @@ abstract class DetailPageFragment : CardPageFragment() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(4.dpToPx(), 14.dpToPx(), 14.dpToPx(), 14.dpToPx())
-            background = GradientDrawable().apply {
+            val banner = headerBanner?.let { ProjectArt.BannerDrawable(color, Style.radiusLarge, it) }
+            background = banner ?: GradientDrawable().apply {
                 cornerRadius = Style.radiusLarge
                 setColor(color)
             }
@@ -213,6 +217,11 @@ abstract class DetailPageFragment : CardPageFragment() {
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 isSingleLine = true
                 ellipsize = android.text.TextUtils.TruncateAt.END
+                // A banner keeps clear of the title
+                if (banner != null) addOnLayoutChangeListener { v, left, _, _, _, _, _, _, _ ->
+                    val text = (v as TextView).layout?.getLineWidth(0) ?: 0f
+                    banner.clearUntil = left + v.paddingLeft + text.toInt() + 12.dpToPx()
+                }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
     }

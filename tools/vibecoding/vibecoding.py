@@ -8,6 +8,9 @@ Your time is worked out from the prompts you sent: each one counts from PROMPT_B
 (writing it) to PROMPT_AFTER after (reading what comes back), and the whole gap to your next prompt
 counts if that's within JOIN. Prompts in threads running side by side aren't counted twice.
 
+A project is named after the git repository the session ran in (so a session in a subfolder or a
+worktree counts for the repo), else after its folder.
+
 Per project and day it also writes tokens, cost, time by hour, and the commits and lines added and
 removed in the project's git repo (at the sessions' folder) by your git identity.
 
@@ -29,7 +32,7 @@ PROMPT_BEFORE = 3 * 60
 PROMPT_AFTER = 5 * 60
 JOIN = 15 * 60
 DAYS = 60
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 GIT_TIMEOUT = 60
 
 
@@ -40,9 +43,24 @@ def parse_time(stamp):
         return None
 
 
+_REPO_NAMES = {}
+
+
+def repo_name(cwd):
+    """The name of the git repository [cwd] is in: its main checkout's folder, the same for every
+    subfolder and worktree of it; None when it isn't in one (or the folder is gone). Looked up once per
+    folder."""
+    if cwd not in _REPO_NAMES:
+        folder = local_folder(cwd)
+        repo = repo_of(folder) if folder else None
+        _REPO_NAMES[cwd] = repo[1] if repo else None
+    return _REPO_NAMES[cwd]
+
+
 def project_name(cwd):
-    """The project folder's name. T3 Code's scratch threads and the Codex app's chat folders
-    (Documents/Codex/<date>/<chat> or Documents/Codex/<date>-<chat>) all count as Scratch."""
+    """The project: the name of the git repository the session's folder is in, else the folder's own
+    name. T3 Code's scratch threads and the Codex app's chat folders (Documents/Codex/<date>/<chat> or
+    Documents/Codex/<date>-<chat>) all count as Scratch."""
     if not cwd:
         return "Other"
     parts = [p for p in re.split(r"[\\/]+", cwd) if p]
@@ -52,7 +70,7 @@ def project_name(cwd):
     for i in range(len(lower) - 2):
         if lower[i:i + 2] == ["documents", "codex"] and re.match(r"\d{4}-\d{2}-\d{2}", parts[i + 2]):
             return "Scratch"
-    return parts[-1] if parts else "Other"
+    return repo_name(cwd) or (parts[-1] if parts else "Other")
 
 
 def is_prompt_text(text):
