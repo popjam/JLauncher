@@ -75,6 +75,7 @@ internal object DataLists {
     const val SNAPSHOT = "snapshot"
     const val MEOWFIA_ROLES = "meowfia.roles"
     const val JLAUNCHER_CHANGES = "jlauncher.changes"
+    const val MEOWFIA_LAB = "meowfia.lab"
 
     /**
      * What a list shows. [load] runs off the main thread and gives the rows (all of them, in order);
@@ -104,6 +105,7 @@ internal object DataLists {
         SuggestedPlaces.SOURCE to SuggestedPlaces.source(),
         PlaceLists.VISITS to PlaceLists.visitsSource(),
         PlaceLists.PURCHASES to PlaceLists.purchasesSource(),
+        MEOWFIA_LAB to labSource(),
     )
 
     fun source(id: String?): Source? = id?.let { sources[it] }

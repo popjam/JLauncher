@@ -7,7 +7,7 @@
     <string name="settings_projects">Projects</string>
     <string name="info_page_lists">Which list pages you can swipe to from the home screen, and their order.</string>
     <string name="info_page_people">People hidden from the People list page.</string>
-    <string name="info_page_projects">Projects hidden from the Projects list page.</string>
+    <string name="info_page_projects">Settings for each project and projects hidden from the Projects list page.</string>
 
     <string name="info_list_entry">When on, this list page is included when swiping from the home screen. Hold and drag to reorder.</string>
     <string name="info_list_stats">The Stats list page is always enabled. Hold and drag to change its position.</string>

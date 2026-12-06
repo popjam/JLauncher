@@ -31,7 +31,7 @@ object SettingsLinks {
         },
         SettingsFragment.PLACES to { f, item -> if (item == null) Routes.list(f, ListPages.PLACES) else ItemSettingsPage.pageOf(SettingsFragment.PLACES, item) },
         SettingsFragment.PEOPLE to { f, item -> if (item == null) Routes.list(f, ListPages.PEOPLE) else ItemSettingsPage.pageOf(SettingsFragment.PEOPLE, item) },
-        SettingsFragment.PROJECTS to { f, item -> if (item == null) Routes.list(f, ListPages.PROJECTS) else null },
+        SettingsFragment.PROJECTS to { f, item -> if (item == null) Routes.list(f, ListPages.PROJECTS) else ProjectSettingsPage.pageRoute(f, item) },
         SettingsFragment.MONEY to { f, item -> if (item == null) Routes.list(f, ListPages.SHOPS) else ItemSettingsPage.pageOf(SettingsFragment.MONEY, item) },
         SettingsFragment.APPS to { _, item -> item?.let { ItemSettingsPage.pageOf(SettingsFragment.APPS, it) } },
         SettingsFragment.LISTS to { f, _ -> Routes.list(f, ListPages.STATS) },
@@ -43,6 +43,7 @@ object SettingsLinks {
         SettingsFragment.PLACES to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.PLACES, item) },
         SettingsFragment.PEOPLE to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.PEOPLE, item) },
         SettingsFragment.MONEY to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.MONEY, item) },
+        SettingsFragment.PROJECTS to { c, item -> ProjectSettingsPage.siblings(c, item) },
     )
 
     /** The real page Settings › [page] (› [item]) is the settings of; null for none */

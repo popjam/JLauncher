@@ -35,6 +35,27 @@ internal fun projectRolesSource() = DataLists.Source(
     },
 )
 
+/**
+ * Meowfia's lab: every measure, in range (a tick, green) or not, with its value; tapping one shows what
+ * it measures and its target
+ */
+internal fun labSource() = DataLists.Source(
+    title = { context, _ -> context.getString(R.string.project_lab) },
+    icon = { _, _ -> ProjectArt.CAT },
+    load = { context, _ ->
+        MeowfiaData.health(WebCache.cached(context, MeowfiaPageFragment.HEALTH).text)?.measures.orEmpty().mapIndexed { i, m ->
+            val target = MeowfiaData.target(m)
+            DataRow("$i:${m.label}", m.label, if (m.met) StatIcons.CHECK else StatIcons.CROSS, if (m.met) Style.Palette.GREEN else Style.Palette.GREY,
+                value = m.value?.let { MeowfiaData.format(it, m.unit) } ?: "–", onTap = { f ->
+                    Sheet(f.requireContext()).setMascot(Mascot.SETTINGS).setTitle(m.label)
+                        .setMessage(listOfNotNull(m.definition.takeIf { it.isNotBlank() },
+                            target.takeIf { it.isNotEmpty() }?.let { f.getString(R.string.project_lab_target, it) }).joinToString("\n\n"))
+                        .setPositiveButton(android.R.string.ok, null).show()
+                })
+        }
+    },
+)
+
 /** JLauncher's changes: a heading per day, then its commits; tapping one shows it whole */
 internal fun changesSource() = DataLists.Source(
     title = { context, _ -> context.getString(R.string.project_changes) },

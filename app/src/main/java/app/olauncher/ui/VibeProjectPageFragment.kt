@@ -33,7 +33,8 @@ open class VibeProjectPageFragment : DetailPageFragment() {
     override val icon get() = project.icon
     override val arrangeName = "page.vibeProject"
     override val parentRoute get() = Routes.list(this, ListPages.PROJECTS)
-    override val settingsRoute get() = Routes.settings(this, Routes.SETTINGS_PROJECTS)
+    /** Holding the header: this project's own settings, Settings › Projects › the project */
+    override val settingsRoute get() = Routes.itemSettings(this, SettingsFragment.PROJECTS, project.id)
     override val headerColor: Int get() = project.color
     override val headerBanner get() = project.banner
 

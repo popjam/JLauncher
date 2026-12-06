@@ -15,6 +15,12 @@ object GoosepipeUpdates {
     const val API_URL = "https://api.github.com/repos/popjam/goosepipe/contents/updates.json?ref=progress"
     const val RAW_URL = "https://raw.githubusercontent.com/popjam/goosepipe/progress/updates.json"
 
+    /** Where the file is kept in [WebCache] (the goosepipe page and the Projects list share it) */
+    const val CACHE_KEY = "goosepipe_updates"
+
+    /** Where to fetch it from, in order */
+    val sources: List<WebCache.Source> get() = listOf(WebCache.Source(API_URL, ::fromApi), WebCache.Source(RAW_URL, ::fromRaw))
+
     class Update(
         val name: String, val done: Int, val total: Int, val percent: Int,
         val phase: String?, val step: String?, val updated: String?,
