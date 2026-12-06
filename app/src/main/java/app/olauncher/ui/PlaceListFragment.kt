@@ -17,14 +17,15 @@ class PlaceListFragment : ListPageFragment() {
 
     private var keys = emptyList<String>()
 
-    /** What the rows show, read off the main thread: the places, most recent first, and when each was last visited */
-    private data class Data(val keys: List<String>, val places: Map<String, app.olauncher.helper.PlaceMath.Place>, val last: Map<Int, Long>)
+    /** What the rows show, read off the main thread: the places, most recent first, and when each was last visited ("2 days ago") */
+    private data class Data(val keys: List<String>, val places: Map<String, app.olauncher.helper.PlaceMath.Place>, val last: Map<Int, String>)
 
     override val loadsOffMain = true
 
     override fun load(context: android.content.Context): Any {
         val last = ListSources.placeLastVisits(context)
-        return Data(ListSources.placeKeys(context, last), Places.all(context).associateBy { it.id.toString() }, last)
+        return Data(ListSources.placeKeys(context, last), Places.all(context).associateBy { it.id.toString() },
+            last.mapValues { ListSources.agoText(context, ListSources.dateOf(it.value)) })
     }
 
     private val places = holdList<String>(
@@ -44,7 +45,7 @@ class PlaceListFragment : ListPageFragment() {
         if (shown.isEmpty()) rows.addView(emptyRow(getString(R.string.list_no_places)))
         shown.forEach { key ->
             val place = byId[key] ?: return@forEach
-            val row = placeIconRow(place.name, place.icon, place.color, last[place.id]?.let { ListSources.agoText(context, ListSources.dateOf(it)) })
+            val row = placeIconRow(place.name, place.icon, place.color, last[place.id])
             rows.addView(row)
             places.item(row, key, label = place.name, onTap = { openPlace(place.id) }, actions = listOf(
                 HoldList.Action(getString(R.string.hide)) { hideItem(key) },

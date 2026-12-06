@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A page's ViewPager2 of siblings: with an id its pages and place are kept while a page opened from it is on top,
+         so coming back reuses the pages already built instead of building them all again -->
+    <item name="siblingPager" type="id" />
+</resources>

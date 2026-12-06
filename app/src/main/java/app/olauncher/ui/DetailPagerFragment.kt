@@ -57,6 +57,8 @@ abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
                 .mapNotNull { if (it == openedInList) opened else pageKeyOf(it) }.distinct()
         }.getOrDefault(emptyList()).ifEmpty { listOf(opened) }.also { order = it }
         return ViewPager2(context).apply {
+            // With an id its pages are kept while a page opened from it is on top, and reused coming back
+            id = R.id.siblingPager
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             offscreenPageLimit = 1
             adapter = object : FragmentStateAdapter(this@DetailPagerFragment) {
