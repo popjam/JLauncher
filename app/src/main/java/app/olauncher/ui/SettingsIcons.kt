@@ -63,6 +63,18 @@ object SettingsIcons {
         "XX.XXXXXXXX",
         "XX.XXXXXXXX",
     )
+    /** Settings › Cards: a card with a title tab and a line under it */
+    val CARDS = icon(
+        ".XXXX......",
+        ".X..X......",
+        "XXXXXXXXXXX",
+        "X.........X",
+        "X.XXXXXXX.X",
+        "X.........X",
+        "X.XXXX....X",
+        "X.........X",
+        "XXXXXXXXXXX",
+    )
     val PLACES = icon(
         "...XXXXX...",
         "..XXXXXXX..",

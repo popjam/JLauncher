@@ -81,6 +81,9 @@ abstract class DetailPageFragment : CardPageFragment() {
      */
     internal open val headerColor: Int? = null
 
+    /** Cards' buttons are in the header's colour */
+    override val pageColor: Int? get() = headerColor
+
     /** Draws the band behind the header over [headerColor] (a project's pixel banner); null for the plain band */
     internal open val headerBanner: ((android.graphics.Canvas, android.graphics.Rect) -> Unit)? = null
 

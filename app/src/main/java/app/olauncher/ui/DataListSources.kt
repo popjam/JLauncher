@@ -1,0 +1,57 @@
+package app.olauncher.ui
+
+import android.content.Context
+import androidx.fragment.app.Fragment
+import app.olauncher.R
+import app.olauncher.helper.Changelog
+import app.olauncher.helper.MeowfiaData
+import app.olauncher.helper.WebCache
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// The data lists ([DataLists]) of the project pages' cards
+
+/** Meowfia's roles (key `roles`) and flowers (`flowers`), swiped between; tapping one shows its whole text */
+internal fun projectRolesSource() = DataLists.Source(
+    title = { context, key -> context.getString(if (key == "flowers") R.string.project_flowers else R.string.project_roles) },
+    icon = { _, _ -> ProjectArt.CAT },
+    siblings = { _, _ -> listOf("roles", "flowers") },
+    load = { context, key ->
+        val flowers = key == "flowers"
+        MeowfiaData.cards(WebCache.cached(context, MeowfiaPageFragment.CARDS).text).filter { it.flower == flowers }.map { c ->
+            val color = when {
+                c.flower -> Style.Palette.LAVENDER
+                c.meowfia -> Style.Palette.RED
+                else -> Style.Palette.GREEN
+            }
+            DataRow(c.name, c.name, StatIcons.DIAMOND, color, value = if (c.flower) c.group else c.team, onTap = { f ->
+                val kind = if (c.flower) listOfNotNull(f.getString(R.string.project_flower), c.group) else listOfNotNull(c.team)
+                Sheet(f.requireContext()).setMascot(Mascot.SETTINGS).setTitle(c.name)
+                    .setMessage((kind.joinToString(" · ").takeIf { it.isNotEmpty() }?.let { "$it\n\n" } ?: "") + c.text)
+                    .setPositiveButton(android.R.string.ok, null).show()
+            })
+        }
+    },
+)
+
+/** JLauncher's changes: a heading per day, then its commits; tapping one shows it whole */
+internal fun changesSource() = DataLists.Source(
+    title = { context, _ -> context.getString(R.string.project_changes) },
+    icon = { _, _ -> ProjectArt.LAUNCHER },
+    load = { context, _ -> changeRows(context) },
+)
+
+private fun changeRows(context: Context): List<DataRow> {
+    val thisYear = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
+    val otherYear = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.getDefault())
+    return Changelog.read(context).flatMap { (date, subjects) ->
+        val day = date.format(if (date.year == LocalDate.now().year) thisYear else otherYear)
+        listOf(DataRow("day:$date", day, section = true)) + subjects.mapIndexed { i, s ->
+            DataRow("$date#$i", s, StatIcons.CHECK, onTap = { f: Fragment ->
+                Sheet(f.requireContext()).setMascot(Mascot.SETTINGS).setTitle(day).setMessage(s)
+                    .setPositiveButton(android.R.string.ok, null).show()
+            })
+        }
+    }
+}

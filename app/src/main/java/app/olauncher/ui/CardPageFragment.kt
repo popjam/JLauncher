@@ -210,6 +210,15 @@ abstract class CardPageFragment : Fragment() {
         }
     }
 
+    /**
+     * The page's own colour (a stat's, a place's, a project's): what its cards' buttons ([Card.button])
+     * are filled with. Null for none: they're then in the app's accent.
+     */
+    internal open val pageColor: Int? get() = null
+
+    /** [pageColor], or the accent */
+    internal fun cardColor(): Int = pageColor ?: Style.accent(darkPage)
+
     /** The theme's ink, looked up each time so a page kept under another follows a change of theme */
     internal val ink get() = requireContext().getColorFromAttr(R.attr.primaryColor)
     internal fun faint(alpha: Int) = ColorUtils.setAlphaComponent(ink, alpha)
@@ -224,6 +233,7 @@ abstract class CardPageFragment : Fragment() {
 
     /** A card as a settings section: a solid panel, so the wallpaper doesn't show through, its name a heading over its rows */
     internal fun Card.panel() {
+        titleLook(TitleStyle.PLAIN)
         scene.visibility = View.GONE
         root.background = GradientDrawable().apply {
             cornerRadius = Style.radiusLarge
@@ -327,10 +337,155 @@ abstract class CardPageFragment : Fragment() {
         }
         val titleView = textView(Style.TEXT_BODY, 255).apply {
             this.text = title
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
             if (icon != null) {
                 setCompoundDrawablesRelativeWithIntrinsicBounds(StatIcons.drawable(icon, iconColor ?: ink, 15.dpToPx()), null, null, null)
                 compoundDrawablePadding = 8.dpToPx()
             }
+        }
+
+        /** The title's row (the title and anything on its right) */
+        val headerRow = CardHeaderRow(context)
+
+        /** Whether the title has a line under it (Settings › Cards › Title style: Divider) */
+        internal var dividerTitle = false
+            private set
+
+        /**
+         * Draws the title in [style] (Settings › Cards unless given) at the size picked there: Divider, a
+         * line under it; Plain, the title alone; Tag, in a grey tab out of the top-left of the bubble.
+         * Cards that aren't cards (a settings section, a link) call it with [TitleStyle.PLAIN].
+         */
+        fun titleLook(style: TitleStyle = CardLook.titleStyle(context)) {
+            titleView.textSize = CardLook.titleSize(context).sp
+            titleView.setTypeface(Typeface.DEFAULT_BOLD)
+            val cardRoot = root as? CardRoot
+            val params = headerRow.layoutParams as? LinearLayout.LayoutParams
+            dividerTitle = style == TitleStyle.DIVIDER
+            headerRow.divider = if (dividerTitle) faint(31) else null
+            headerRow.tabbed = style == TitleStyle.TAG
+            if (style == TitleStyle.TAG) {
+                root.setPadding(root.paddingLeft, 0, root.paddingRight, root.paddingBottom)
+                titleView.setPadding(10.dpToPx(), 4.dpToPx(), 10.dpToPx(), 4.dpToPx())
+                params?.leftMargin = CardLook.tabInset - root.paddingLeft
+                cardRoot?.titleTab = titleView
+            } else {
+                root.setPadding(root.paddingLeft, if (dividerTitle) 14.dpToPx() else 16.dpToPx(), root.paddingRight, root.paddingBottom)
+                titleView.setPadding(0, 0, 0, 0)
+                params?.leftMargin = 0
+                cardRoot?.titleTab = null
+            }
+            params?.bottomMargin = if (dividerTitle) 10.dpToPx() else if (style == TitleStyle.TAG) 12.dpToPx() else 14.dpToPx()
+            headerRow.requestLayout()
+        }
+
+        /** What fills a shorter toggle state's room ([CardFill]): spread evenly unless set */
+        var fill: CardFill
+            get() = (root as? CardRoot)?.fill ?: CardFill.SPREAD
+            set(value) {
+                (root as? CardRoot)?.fill = value
+            }
+
+        /** What gets the room with [CardFill.STRETCH] or [CardFill.ROWS]: the drawing unless set (a map, a list's body) */
+        var grow: View?
+            get() = (root as? CardRoot)?.grow
+            set(value) {
+                (root as? CardRoot)?.grow = value
+            }
+
+        /**
+         * The card's toggle states, to measure each when it's drawn: how many, and how to show the
+         * [count] -th; [restore] puts back the one picked. Set by [segment], [toggleCard] and [periodNav].
+         */
+        internal var states: CardStates? = null
+
+        /** Off for a card whose toggles do more than redraw it (load, post): it's then only held at the tallest seen */
+        var premeasure = true
+
+        private var fitted = false
+        private var fitting = false
+        private var fitScheduled = false
+
+        /** The card has toggles: it keeps one height across them, measured before it's first drawn */
+        internal fun holdHeight() {
+            (root as? CardRoot)?.holds = true
+            if (fitted || fitScheduled || fitting) return
+            fitScheduled = true
+            root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (root.width == 0) return true
+                    root.viewTreeObserver.removeOnPreDrawListener(this)
+                    fitScheduled = false
+                    fitStates()
+                    // Drawn again at the held height, so the first frame is already right
+                    return false
+                }
+            })
+        }
+
+        /** The card's data changed (drawn again in place): measures its states again */
+        fun refit() {
+            (root as? CardRoot)?.held = 0
+            fitted = false
+            holdHeight()
+        }
+
+        /** Shows each state off screen, measures it at the card's width, and holds the card at the tallest */
+        private fun fitStates() {
+            val cardRoot = root as? CardRoot ?: return
+            val st = states
+            fitted = true
+            val width = root.width
+            if (st == null || st.count < 2 || !premeasure || width == 0 || !isAdded) return
+            val heights = mutableListOf<Int>()
+            fitting = true
+            cardRoot.measuring = true
+            val spec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+            val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            try {
+                for (i in 0 until st.count) {
+                    st.show(i)
+                    root.measure(spec, free)
+                    heights += cardRoot.natural
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("Card", "Couldn't measure ${cardTitle}'s states", e)
+            } finally {
+                runCatching { st.restore() }
+                cardRoot.measuring = false
+                fitting = false
+            }
+            cardRoot.held = app.olauncher.helper.CardFit.held(heights, if (cardRoot.heldWidth == width) cardRoot.held else 0)
+            cardRoot.heldWidth = width
+            root.requestLayout()
+        }
+
+        /** Where the bottom tags go (Tags style), under everything */
+        internal var tagRow: LinearLayout? = null
+
+        /**
+         * The standard card button: filled in the page's colour ([pageColor]) with text that reads on it;
+         * [secondary] outlines it instead. Put one or more on the card with [buttons].
+         */
+        fun button(text: String, secondary: Boolean = false, color: Int = page.cardColor(), onTap: () -> Unit): TextView =
+            cardButton(context, color, text, secondary, onTap)
+
+        /** [button] with [secondary] on: outlined in the page's colour, for the less important action */
+        fun secondaryButton(text: String, color: Int = page.cardColor(), onTap: () -> Unit): TextView =
+            button(text, secondary = true, color = color, onTap = onTap)
+
+        /**
+         * Puts [buttons] ([button]s) in a row at the card's bottom, sharing its width (three to a row), kept
+         * at the bottom when a shorter toggle state spreads; returns the row.
+         */
+        fun buttons(vararg buttons: View): View {
+            val row = cardButtonRow(context, buttons.toList())
+            root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = 14.dpToPx()
+            })
+            (root as? CardRoot)?.anchored?.add(row)
+            return row
         }
         /** The card's title; set it rather than [titleView]'s text, which Title-style controls add to */
         var cardTitle: String = title
@@ -385,12 +540,17 @@ abstract class CardPageFragment : Fragment() {
                 cardKeys[root] = arrangeKey
                 titleView.setOnTouchListener(HoldToDrag(onHold = {}) { _, x, y -> dragCard(root, x, y) })
             }
-            root.addView(CardHeaderRow(context).apply {
+            root.addView(headerRow.apply {
                 addView(titleView)
                 addView(headerEnd)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = 14.dpToPx()
             })
+            titleLook()
+            (root as? CardRoot)?.let {
+                it.grow = scene
+                it.transient = details
+            }
             root.addView(scene)
             root.addView(note)
             root.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -497,6 +657,8 @@ abstract class CardPageFragment : Fragment() {
         /** [segment] with its options as text */
         fun segmentText(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
             toggleUi = ToggleUi(options, selected, onSelect)
+            // Each option is measured once, so the card keeps the tallest one's height
+            states = CardStates(options.size, show = { onSelect(it) }, restore = { onSelect(selected) })
             renderControls()
         }
 
@@ -582,8 +744,9 @@ abstract class CardPageFragment : Fragment() {
         private var moreButton: TextView? = null
 
         /**
-         * A "Show more" button under a list cut off at a few, while [visible]; tapping it does [onTap],
-         * which shows the next batch and calls this again. As the Journal does.
+         * A "Show more" button under a list cut off at a few, while [visible]; tapping it does [onTap].
+         * Kept at the card's bottom. A card never grows to show more: [onTap] should open a list page
+         * (use the [showMore] that takes a route, or [topList] with `more`).
          */
         fun showMore(visible: Boolean, onTap: () -> Unit) {
             val button = moreButton ?: pillButton(context, ink, getString(R.string.journal_more), null) {}.also {
@@ -592,10 +755,17 @@ abstract class CardPageFragment : Fragment() {
                     gravity = Gravity.CENTER_HORIZONTAL
                     topMargin = 12.dpToPx()
                 })
+                (root as? CardRoot)?.anchored?.add(it)
             }
             button.isVisible = visible
             button.setOnClickListener { onTap() }
         }
+
+        /** "Show more" opening [route] (a list page with all of it: [DataLists.route], [Routes.list]); hidden when null */
+        fun showMore(route: NavRoute?) = showMore(route != null) { Nav.open(this@CardPageFragment, route) }
+
+        /** The last view given to [addBody], which a [CardFill.ROWS] list grows by default */
+        internal var lastBody: View? = null
 
         /** A short note on what's missing (a permission, say) with a Fix button doing [fix], in place of the drawing */
         fun needs(text: String, fix: () -> Unit) {
@@ -607,14 +777,26 @@ abstract class CardPageFragment : Fragment() {
         fun addBody(view: android.view.View) {
             scene.isVisible = false
             root.addView(view, root.indexOfChild(scene), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            lastBody = view
         }
     }
 
     /**
      * A list cut off at [batch] of its [count] rows, drawn by [draw] with how many to show, and a
-     * "Show more" under it that shows the next [batch]. Top lists start at [TOP_SHOWN].
+     * "Show more" under it. With [more] (the standard) Show more opens the list page it gives (all the
+     * rows: [DataLists.route], or a list like [Routes.list]) and the card never grows; without it (old
+     * cards not converted yet) it shows the next [batch]. Top lists start at [TOP_SHOWN].
+     *
+     * A shorter list in another toggle state keeps the card's height with blank rows under it ([CardFill.ROWS]).
      */
-    internal fun Card.topList(count: Int, batch: Int = TOP_SHOWN, draw: (Int) -> Unit) {
+    internal fun Card.topList(count: Int, batch: Int = TOP_SHOWN, more: (() -> NavRoute?)? = null, draw: (Int) -> Unit) {
+        if (fill == CardFill.SPREAD) fill = CardFill.ROWS
+        if (more != null) {
+            draw(minOf(batch, count))
+            grow = if (scene.isVisible) scene else lastBody ?: scene
+            showMore(if (count > batch) more() else null)
+            return
+        }
         // Shown more before (the card redrawn for another period, say): still shown
         var shown = maxOf(batch, topShown ?: batch)
         fun show() {
@@ -626,6 +808,7 @@ abstract class CardPageFragment : Fragment() {
             }
         }
         show()
+        grow = if (scene.isVisible) scene else lastBody ?: scene
     }
 
     /** Three (or so) figures side by side under [caption] */
@@ -655,6 +838,9 @@ abstract class CardPageFragment : Fragment() {
     internal fun horizontalBars(card: Card, rows: List<Triple<String, Int, Int>>, icons: List<String?>? = null, iconColor: Int? = null, countText: (Int) -> String) {
         val most = rows.maxOfOrNull { it.second } ?: 0
         if (most == 0) return card.showNote(getString(R.string.no_data))
+        // A shorter list in another state keeps the longest one's rows: empty ones under it
+        if (card.fill == CardFill.SPREAD) card.fill = CardFill.ROWS
+        card.grow = card.scene
         card.draw { s ->
             val nameSize = s.sp(13f)
             val textPaint = TextPaint().apply { textSize = nameSize }
@@ -677,6 +863,13 @@ abstract class CardPageFragment : Fragment() {
                 s.target(i, RectF(0f, y, s.width, y + rowHeight))
             }
             s.height = rows.size * rowHeight
+            // Room held for a longer list: empty data points (a faint stub where each bar would start)
+            val blanks = app.olauncher.helper.CardFit.placeholderRows(s.room, rowHeight, rows.size)
+            (0 until blanks).forEach { b ->
+                val y = (rows.size + b) * rowHeight
+                s.rect(left, y + s.dp(11f), left + s.dp(3f), y + s.dp(13f), faint(40), s.dp(1f))
+            }
+            s.height = maxOf(s.height, s.room)
         }
     }
 
@@ -691,6 +884,9 @@ abstract class CardPageFragment : Fragment() {
         return indices
     }
 }
+
+/** A card's toggle states, to measure each: how many, how to show the n-th, and how to put back the one picked */
+internal class CardStates(val count: Int, val show: (Int) -> Unit, val restore: () -> Unit)
 
 /** How many rows a top list (top apps, artists, shops…) shows before "Show more" */
 internal const val TOP_SHOWN = 5

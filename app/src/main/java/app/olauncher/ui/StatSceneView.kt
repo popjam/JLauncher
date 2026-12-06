@@ -32,6 +32,13 @@ class StatSceneView @JvmOverloads constructor(
     /** Shapes are drawn in the order added. Sizes are in pixels; [dp] and [sp] convert. */
     class Scene(val context: Context, val width: Float) {
         var height = 0f
+
+        /**
+         * The height the card holds for the scene (a taller toggle state's), 0 when only its own: a
+         * builder can grow into it (a chart's plot, a list's empty rows, see CardFit); one that doesn't is
+         * centred in it.
+         */
+        var room = 0f
         internal val shapes = mutableListOf<(Canvas, Paint) -> Unit>()
         internal val targets = mutableListOf<Target>()
 
@@ -185,7 +192,7 @@ class StatSceneView @JvmOverloads constructor(
     private var held = false
     private val hold = Runnable {
         val x = downX - paddingLeft
-        val y = downY - paddingTop
+        val y = downY - paddingTop - (scene?.let(::offsetY) ?: 0f)
         val key = scene?.let { s -> s.hit?.invoke(x, y) ?: s.targets.firstOrNull { it.area.contains(x, y) }?.key } ?: return@Runnable
         held = true
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
@@ -210,15 +217,23 @@ class StatSceneView @JvmOverloads constructor(
     fun setScene(keepPicked: Boolean = false, build: (Scene) -> Unit) {
         builder = build
         scene = null
+        naturalHeight = null
         if (!keepPicked) picked = null
         requestLayout()
         invalidate()
     }
 
-    private fun sceneFor(width: Int): Scene? {
+    /** The scene's own height (without room) at a width, kept so a held card doesn't build it twice a measure */
+    private var naturalHeight: Pair<Int, Float>? = null
+
+    /** The room the scene was last given (see [Scene.room]) */
+    private var room = 0f
+
+    private fun sceneFor(width: Int, room: Float = this.room): Scene? {
         val build = builder ?: return null
-        scene?.takeIf { it.width == width.toFloat() }?.let { return it }
+        scene?.takeIf { it.width == width.toFloat() && it.room == room }?.let { return it }
         return Scene(context, width.toFloat()).also {
+            it.room = room
             build(it)
             scene = it
         }
@@ -226,14 +241,24 @@ class StatSceneView @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = sceneFor(width - paddingLeft - paddingRight)?.height ?: 0f
+        val inner = width - paddingLeft - paddingRight
+        // Held taller than it is (a card keeping one height across toggles): the scene's told, and may grow
+        room = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY)
+            (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom - 1).toFloat().coerceAtLeast(0f) else 0f
+        val natural = naturalHeight?.takeIf { it.first == inner }?.second
+            ?: (sceneFor(inner, 0f)?.height ?: 0f).also { naturalHeight = inner to it }
+        if (room <= natural) room = 0f
+        val height = sceneFor(inner)?.height ?: 0f
         setMeasuredDimension(width, resolveSize(height.toInt() + paddingTop + paddingBottom + 1, heightMeasureSpec))
     }
+
+    /** How far down the scene's drawn: centred in room it didn't grow into */
+    private fun offsetY(scene: Scene): Float = ((height - paddingTop - paddingBottom - 1) - scene.height).coerceAtLeast(0f) / 2
 
     override fun onDraw(canvas: Canvas) {
         val scene = sceneFor(width - paddingLeft - paddingRight) ?: return
         canvas.save()
-        canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
+        canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat() + offsetY(scene))
         scene.shapes.forEach { it(canvas, paint) }
         scene.targets.firstOrNull { it.key == picked }?.let {
             val half = pickPaint.strokeWidth / 2
@@ -262,7 +287,7 @@ class StatSceneView @JvmOverloads constructor(
                 if (held) return true
                 if (hypot(event.x - downX, event.y - downY) > touchSlop) return true
                 val x = event.x - paddingLeft
-                val y = event.y - paddingTop
+                val y = event.y - paddingTop - (scene?.let(::offsetY) ?: 0f)
                 val hit = customHit?.invoke(x, y) ?: targets.firstOrNull { it.area.contains(x, y) }?.key
                 // Tapping the picked one again, or nothing, lets go
                 picked = if (hit == picked) null else hit

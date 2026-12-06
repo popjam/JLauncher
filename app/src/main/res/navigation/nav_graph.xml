@@ -147,6 +147,10 @@
         android:name="app.olauncher.ui.VibeProjectPagerFragment"
         android:label="VibeProjectPageFragment" />
     <fragment
+        android:id="@+id/dataListFragment"
+        android:name="app.olauncher.ui.DataListFragment"
+        android:label="DataListFragment" />
+    <fragment
         android:id="@+id/personPageFragment"
         android:name="app.olauncher.ui.PersonPagerFragment"
         android:label="PersonPageFragment" />

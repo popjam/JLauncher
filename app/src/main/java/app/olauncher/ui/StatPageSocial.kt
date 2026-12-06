@@ -388,7 +388,8 @@ internal fun StatPageFragment.socialSpotsCard(days: Map<LocalDate, Social.Day>) 
         button.isVisible = picked == 0
         val list = card.body()
         if (picked == 0) {
-            card.topList(ordered.size) { n ->
+            // All of them: the Places list
+            card.topList(ordered.size, more = { Routes.list(this, ListPages.PLACES) }) { n ->
                 list.removeAllViews()
                 ordered.take(n).forEach { place -> list.addView(placeRow(card, place, agoText(last[place.id])) { showPlaceOnMap(place) }) }
             }

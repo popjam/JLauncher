@@ -40,6 +40,7 @@ import kotlin.concurrent.thread
  */
 internal fun CardPageFragment.linkCard(title: String, external: Boolean, onTap: () -> Unit): CardPageFragment.Card {
     val card = Card(title)
+    card.titleLook(TitleStyle.PLAIN)
     card.scene.isVisible = false
     (card.root.getChildAt(0).layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin = 0
     card.root.updatePadding(bottom = 16.dpToPx())
@@ -266,7 +267,7 @@ class MeowfiaPageFragment : WebProjectPageFragment() {
         val body = cardsBody ?: return
         val all = MeowfiaData.cards(entry.text).filter { it.flower == shownFlowers }
         if (all.isEmpty()) return waiting(body, card, CARDS) { loadAll(true) }
-        card.topList(all.size, batch = 8) { n ->
+        card.topList(all.size, more = { DataLists.route(requireContext(), DataLists.MEOWFIA_ROLES, if (shownFlowers) "flowers" else "roles") }) { n ->
             body.removeAllViews()
             all.take(n).forEach { c -> body.addView(cardRow(card, c)) }
         }
@@ -378,7 +379,7 @@ class MeowfiaPageFragment : WebProjectPageFragment() {
     }
 
     companion object {
-        private const val CARDS = "meowfia_cards"
+        internal const val CARDS = "meowfia_cards"
         private const val HEALTH = "meowfia_health"
         private const val HEALTH_MS = 3 * 60 * 60_000L
     }
@@ -404,7 +405,7 @@ class JLauncherPageFragment : VibeProjectPageFragment() {
         val format = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
         // A dozen commits at a time, whole days
         val counts = days.runningFold(0) { sum, day -> sum + day.second.size }.drop(1)
-        card.topList(counts.last(), batch = 12) { n ->
+        card.topList(counts.last(), batch = 8, more = { DataLists.route(requireContext(), DataLists.JLAUNCHER_CHANGES) }) { n ->
             list.removeAllViews()
             val shown = (counts.indexOfFirst { it >= n }.takeIf { it >= 0 } ?: days.lastIndex) + 1
             days.take(shown).forEachIndexed { i, (date, subjects) ->

@@ -64,6 +64,9 @@ class StatPageFragment : CardPageFragment() {
     internal var stats = emptyList<StatInfo>()
     internal lateinit var stat: StatInfo
 
+    /** Cards' buttons are in the stat's colour */
+    override val pageColor: Int? get() = if (::stat.isInitialized) stat.themeColor else null
+
     /** Every day with something saved, oldest first */
     internal var dates = emptyList<LocalDate>()
 
