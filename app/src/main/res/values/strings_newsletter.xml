@@ -38,7 +38,7 @@
     <string name="nl_no_settings">Settings haven\'t synced from the PC yet</string>
     <string name="nl_story_value">↑%1$s · %2$s</string>
     <string name="info_nl_profile_settings">Subreddits, post filters, comments and book title for this newsletter.</string>
-    <string name="info_nl_shared_settings">Image handling, Reddit source and book layout settings shared by both newsletters.</string>
+    <string name="info_nl_shared_settings">Image handling, Reddit source and book layout settings shared across newsletters.</string>
     <string name="info_nl_repeat">Automatically builds and sends the newsletter on your PC. If the PC is asleep, it runs if woken within 2 hours.</string>
     <string name="info_nl_once">Schedules a one-off newsletter run on your PC at this time.</string>
     <!-- Display labels for the newsletter's choice settings (stored values stay the JSON keys) -->
@@ -73,7 +73,7 @@
     <string name="nl_sent_to_kindle">Sent to Kindle</string>
     <string name="nl_waiting_drive">Waiting for Google Drive on the PC</string>
     <string name="newsletter_last_waiting_drive">Last run %1$s · waiting for Google Drive on the PC</string>
-    <string name="newsletter_last_made">Last run %1$s · made %2$s</string>
+    <string name="newsletter_last_made">Last run %1$s · finished %2$s</string>
     <string name="nl_custom_step">%1$d / 3</string>
     <string name="nl_custom_search">Search or add subreddit</string>
     <string name="nl_custom_add_sub">Add r/%1$s</string>
@@ -84,6 +84,7 @@
     <string name="nl_custom_summary_title">Summary</string>
     <string name="nl_custom_email_kindle">Send to Kindle</string>
     <string name="info_nl_custom_email">Emails the finished issue to your Kindle.</string>
+    <string name="info_nl_custom_subreddits">Subreddits included in this custom run.</string>
     <string name="nl_custom_select_one">Select at least one subreddit</string>
     <string name="info_newsletter_drive_folder">Folder on Google Drive where newsletter issues are stored.</string>
 </resources>

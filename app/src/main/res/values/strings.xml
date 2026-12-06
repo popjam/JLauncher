@@ -1166,7 +1166,7 @@
     <string name="info_card_controls">Where card toggles appear: in the corner, at the bottom, in a bar under the title, inside the title, or as bottom tags.</string>
     <string name="card_controls_tags">Tags</string>
     <string name="settings_cards">Cards</string>
-    <string name="info_page_cards">Card titles, toggle placement and button style across pages.</string>
+    <string name="info_page_cards">Card titles and toggle placement across pages.</string>
     <string name="card_title_style">Title style</string>
     <string name="info_card_title_style">How card titles are drawn: with a divider line, plain text, or a top tab.</string>
     <string name="card_title_divider">Divider</string>
@@ -1179,8 +1179,8 @@
     <string name="card_title_large">Large</string>
     <string name="card_tags_layout">Tag layout</string>
     <string name="info_card_tags_layout">Whether bottom toggle tags are joined into one tab or drawn as separate tabs.</string>
-    <string name="card_tags_one">One tag</string>
-    <string name="card_tags_separate">Separate tags</string>
+    <string name="card_tags_one">One</string>
+    <string name="card_tags_separate">Separate</string>
     <string name="card_mockup_title">Example</string>
     <string name="card_mockup_action">Action</string>
     <string name="list_empty">Nothing here</string>
@@ -1212,7 +1212,7 @@
     <string name="info_use_for_lengths">Durations offered when opening an app set to Use for a set time.</string>
     <string name="money_left_on_home">Show on home screen</string>
     <string name="step_goal">Step goal</string>
-    <string name="info_step_goal">Daily step target shown on the Steps stat page.</string>
+    <string name="info_step_goal">Daily step target shown on the Exercise stat page.</string>
     <string name="battery">Battery</string>
     <string name="battery_now">Now</string>
     <string name="battery_waiting">No readings yet</string>
