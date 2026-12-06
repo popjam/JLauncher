@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import app.olauncher.R
 import app.olauncher.helper.PeriodMode
 import app.olauncher.helper.dpToPx
+import app.olauncher.helper.getColorFromAttr
 import java.time.LocalDate
 
 // Settings › Cards: how cards look on every page, with a live example card pinned at the top and the
@@ -50,11 +51,11 @@ internal fun SettingsFragment.cardsRows(): SettingsBaseFragment.Rows {
         },
         // Only while toggles are tags
         if (tags) chips("cardTags", R.string.card_tags_layout, R.string.info_card_tags_layout,
-            TagMode.entries.map { Chip(getString(it.label), tagsPicture(it)) }, tagMode.ordinal, level = 1) {
+            TagMode.entries.map { Chip(getString(it.label), tagsPicture(it)) }, tagMode.ordinal) {
             CardLook.setTagMode(context, TagMode.entries[it])
         } else null,
         if (tags) segment("cardTagSize", getString(R.string.card_tags_size), R.string.info_card_tags_size,
-            TagSize.entries.map { getString(it.label) }, CardLook.tagSize(context).ordinal, level = 1) {
+            TagSize.entries.map { getString(it.label) }, CardLook.tagSize(context).ordinal) {
             CardLook.setTagSize(context, TagSize.entries[it])
             render()
         } else null,
@@ -110,7 +111,7 @@ private fun titlePicture(style: TitleStyle) = picture {
 }
 
 private fun sidePicture(side: TitleSide) = picture {
-    val b = body(top = 6 * d, bottom = 5 * d)
+    val b = body(top = 4 * d, bottom = 4 * d)
     val left = side == TitleSide.LEFT
     tabAbove(b, if (left) b.left + 5 * d else b.right - 19 * d, 14 * d)
     tabBelow(b, if (left) b.right - 17 * d else b.left + 5 * d, 12 * d)
@@ -210,7 +211,8 @@ internal fun SettingsFragment.cardMockup() {
         addView(View(context).apply { setBackgroundColor(faint(30)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1.dpToPx()))
     }
     cards.addView(pinned, 0)
-    val panel = Style.panel(darkPage)
+    // The page's colour, opaque (the theme's shade is see-through), so what scrolls under the example is hidden
+    val panel = androidx.core.graphics.ColorUtils.setAlphaComponent(requireContext().getColorFromAttr(R.attr.primaryShadeDarkColor), 255)
     fun pin(y: Int) {
         val top = cards.top + pinned.top
         val by = maxOf(0, y - top)

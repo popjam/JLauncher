@@ -333,7 +333,9 @@ private fun CardPageFragment.Card.renderTags(toggle: ToggleUi?, period: PeriodUi
     period?.let { p ->
         fun arrow(symbol: String, description: Int) = option(symbol, true, null).apply {
             textSize = size.arrowSp
-            setPadding(6.dpToPx(), 0, 6.dpToPx(), 0)
+            // ‹ › sit low in the font: lift them to the label's middle
+            includeFontPadding = false
+            setPadding(6.dpToPx(), 0, 6.dpToPx(), (if (size == TagSize.LARGE) 3 else 2).dpToPx())
             contentDescription = context.getString(description)
         }
         val back = arrow("‹", R.string.previous_period)
@@ -442,6 +444,31 @@ internal class TagRow(context: Context) : LinearLayout(context) {
                 val kid = getChildAt(i)
                 if (kid in fixed) continue
                 (kid.layoutParams as LayoutParams).width = widths[w++]
+            }
+        } else if (childCount > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            // Too wide for the bubble's flat edge (a long period label on a small screen): the widest tag that
+            // isn't an arrow gives up the overflow and its label ellipsizes, rather than running into the corner
+            val total = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            var used = 0
+            var widest: View? = null
+            for (i in 0 until childCount) {
+                val kid = getChildAt(i)
+                kid.measure(free, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec), MeasureSpec.AT_MOST))
+                used += kid.measuredWidth + (kid.layoutParams as LayoutParams).marginStart
+                if (kid !in fixed && (widest == null || kid.measuredWidth > widest.measuredWidth)) widest = kid
+            }
+            val over = used - total
+            if (over > 0 && widest != null) {
+                (widest.layoutParams as LayoutParams).width = maxOf(0, widest.measuredWidth - over)
+                (widest as? ViewGroup)?.let { tab ->
+                    for (i in 0 until tab.childCount) {
+                        val label = tab.getChildAt(i)
+                        if (label is TextView && label.layoutParams.width > 0) {
+                            (label.layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f }
+                        }
+                    }
+                }
             }
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
