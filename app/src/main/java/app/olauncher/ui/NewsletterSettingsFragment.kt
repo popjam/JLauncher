@@ -220,7 +220,7 @@ class NewsletterSettingsFragment : CardPageFragment() {
     /** The Custom run's subreddits, each tapped for its own settings ([NewsletterSubredditSheet]); "Custom" on those with some */
     private fun overridesSection(subs: List<NewsletterSync.Subreddit>): List<SettingItem> =
         listOf(SettingLabel(getString(R.string.nl_custom_overrides))) + subs.map { sub ->
-            SettingRow("own.${sub.name}", "r/${sub.name}", getString(R.string.info_newsletter_subreddit_item),
+            SettingRow("own.${sub.name}", "r/${sub.name}", getString(R.string.info_newsletter_own),
                 value = if (sub.own.length() > 0) getString(R.string.nl_custom_overridden) else null, control = Control.Opens) {
                 NewsletterSubredditSheet.show(this, NewsletterSync.CUSTOM, sub.name) { refreshStep() }
             }

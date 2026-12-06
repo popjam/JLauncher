@@ -384,7 +384,7 @@ class NewsletterCustomSummaryFragment : CardPageFragment() {
         val toSettings = { wizard?.goTo(1); Unit }
         val items = listOf(
             SettingLabel(getString(R.string.nl_custom_summary_title)),
-            SettingRow("subs", getString(R.string.nl_subreddits), getString(R.string.info_nl_profile_settings),
+            SettingRow("subs", getString(R.string.nl_subreddits), getString(R.string.info_nl_custom_subreddits),
                 value = setup.ticked.size.toString()) { wizard?.goTo(0) },
             SettingRow("posts", getString(R.string.nl_stories), getString(R.string.info_nl_posts), value = number("postsPerSubreddit"), onTap = toSettings),
             SettingRow("sort", getString(R.string.newsletter_set_sort), getString(R.string.info_nl_sort), value = sortText.ifEmpty { null }, onTap = toSettings),
