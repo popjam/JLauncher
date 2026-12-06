@@ -232,11 +232,16 @@ class StatSceneView @JvmOverloads constructor(
     private fun sceneFor(width: Int, room: Float = this.room): Scene? {
         val build = builder ?: return null
         scene?.takeIf { it.width == width.toFloat() && it.room == room }?.let { return it }
-        return Scene(context, width.toFloat()).also {
-            it.room = room
-            build(it)
-            scene = it
+        val next = Scene(context, width.toFloat()).also { it.room = room }
+        // A card's drawing reads its page (requireContext, getString): drawn again while the page is closing
+        // (its exit fade), that page is gone, so keep showing what was drawn last
+        try {
+            build(next)
+        } catch (e: IllegalStateException) {
+            return scene
         }
+        scene = next
+        return next
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
