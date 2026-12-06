@@ -192,7 +192,7 @@
 
     <fragment
         android:id="@+id/settingsFragment"
-        android:name="app.olauncher.ui.SettingsFragment"
+        android:name="app.olauncher.ui.SettingsPagerFragment"
         android:label="SettingsFragment">
         <action
             android:id="@+id/action_settingsFragment_to_appListFragment"

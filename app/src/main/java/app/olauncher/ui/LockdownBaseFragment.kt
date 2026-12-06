@@ -44,6 +44,9 @@ import java.util.Locale
  */
 abstract class LockdownBaseFragment : SettingsBaseFragment() {
 
+    /** Lockdown's own pages (its lists, its setup) pull up to Lockdown */
+    override val parentRoute: NavRoute? get() = Routes.settings(this, SettingsFragment.LOCKDOWN)
+
     companion object {
         const val BLOCKS = "blocks"
         const val SCHEDULES = "schedules"

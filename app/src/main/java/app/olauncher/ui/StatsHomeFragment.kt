@@ -158,8 +158,12 @@ class StatsHomeFragment : CardPageFragment() {
             onDismiss = { if (isAdded) findNavController().popBackStack() }
             // Opened by a sideways swipe on Home: swiping back the other way returns there
             sideDismiss = arguments?.getInt(app.olauncher.helper.SwipeTargets.SWIPE_BACK) ?: 0
+            pullUpTo(this@StatsHomeFragment) { parentRoute }
         }
     }
+
+    /** Pulling up: the Stats list, where Overview is the first row */
+    override val parentRoute: NavRoute? get() = Routes.list(this, ListPages.STATS) ?: Routes.home()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)

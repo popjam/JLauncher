@@ -2,6 +2,7 @@ package app.olauncher.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -10,18 +11,21 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import app.olauncher.helper.getColorFromAttr
+import androidx.fragment.app.Fragment
+import app.olauncher.helper.PullGesture
 import kotlin.math.abs
 
 /**
- * Pulling down on a page already scrolled to its top drags it down after the finger, fading; let go
- * far or fast enough and it slides away and [onDismiss] runs, otherwise it springs back. Only vertical
- * pulls are taken, so sideways swipes (between stat pages) and taps still reach what's inside.
+ * The pulls every page has. Pulling down on a page at its top drags it down after the finger, fading;
+ * let go far or fast enough and it slides away and [onDismiss] runs (back), otherwise it springs back.
+ * Pulling up on a page at its bottom is the mirror: the page follows the finger up and [onPullUp] runs
+ * (the page's parent, by [Nav.open]). Same distance and fling rules both ways ([PullGesture]).
  *
- * The mirror, when [onPullUp] is set: pushing up on a page that can't scroll further down drags it up,
- * with "↑ [pullUpLabel]" showing at the bottom; let go past the same threshold and [onPullUp] runs (the
- * page's parent list, by [Nav.open]). A page short enough to be at its top and bottom at once does both.
- * [locked] stops every pull (a list in select mode).
+ * The pulls watch the whole gesture, so a finger scrolling a page to its end carries straight on into
+ * the pull without lifting. Only clearly vertical drags pull; sideways swipes (between pages) and taps
+ * reach what's inside, and anything inside with a drag of its own (a slider, a map, a row being moved)
+ * keeps its gesture. A page short enough to be at its top and bottom at once does both. [locked] stops
+ * every pull (a list in select mode).
  */
 class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context, attrs) {
 
@@ -33,263 +37,220 @@ class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: Attri
     /** Dragging sideways dismisses too: 1 to the right, -1 to the left, 0 not at all */
     var sideDismiss = 0
 
-    /** What pulling up from the bottom does (opens the parent list); null for nothing */
+    /** What pulling up from the bottom does (opens the parent); null for nothing */
     var onPullUp: (() -> Unit)? = null
-
-    /** Where pulling up goes, shown at the bottom while pulling ("Places") */
-    var pullUpLabel: String? = null
 
     /** No pulls at all while set */
     var locked = false
 
     /** Sets pulling up to open [route] from [from] (nothing when null) */
-    fun pullUpTo(from: androidx.fragment.app.Fragment, route: NavRoute?) {
-        pullUpLabel = route?.label
+    fun pullUpTo(from: Fragment, route: NavRoute?) {
         onPullUp = route?.let { r -> { if (from.isAdded) Nav.open(from, r) } }
     }
 
-    private var upward = false
-    private var atBottom = false
-
-    /** When anything in the window last scrolled: a pull up only starts from a page that's been still at its end a moment */
-    private var lastScroll = 0L
-    private val scrolled = android.view.ViewTreeObserver.OnScrollChangedListener { lastScroll = android.os.SystemClock.uptimeMillis() }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        viewTreeObserver.addOnScrollChangedListener(scrolled)
+    /** Sets pulling up to open what [route] gives when it happens (a pager's parent follows the page shown) */
+    fun pullUpTo(from: Fragment, route: () -> NavRoute?) {
+        onPullUp = { if (from.isAdded) Nav.open(from, route()) }
     }
 
-    override fun onDetachedFromWindow() {
-        viewTreeObserver.removeOnScrollChangedListener(scrolled)
-        super.onDetachedFromWindow()
-    }
-    private var cue: android.widget.TextView? = null
-
-    private var sideways = false
-
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private val minFling = ViewConfiguration.get(context).scaledMinimumFlingVelocity * 4
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val minFling = ViewConfiguration.get(context).scaledMinimumFlingVelocity * 4f
     private val threshold = 110 * resources.displayMetrics.density
+
     private var downX = 0f
     private var downY = 0f
-    private var atTop = false
-    private var dragging = false
+    private var lastY = 0f
+    private var startX = 0f
+    private var startY = 0f
+    private var x = 0f
+    private var y = 0f
+
+    /** The pull under way: [PullGesture.DOWN], [PullGesture.UP], or [SIDE]; [PullGesture.NONE] while none */
+    private var pulling = PullGesture.NONE
+
+    /** Something inside took this gesture for a drag of its own: no pull until the finger lifts */
+    private var claimed = false
+    private var tracking = false
     private var velocity: VelocityTracker? = null
     private var dismissing = false
 
     private val content: View? get() = if (childCount > 0) getChildAt(0) else null
 
-    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+    override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+        // A scrolling page taking the touch still lets the pulls take over at its end; anything else keeps it
+        if (disallowIntercept && tracking && pulling == PullGesture.NONE &&
+            !PullGesture.scrollerClaim(x - downX, y - downY, touchSlop, scrollsVerticallyAt(this, downX, downY))) claimed = true
+        super.requestDisallowInterceptTouchEvent(disallowIntercept)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (dismissing) return true
-        if (locked) return false
+        if (pulling != PullGesture.NONE) return drag(event)
+        x = event.x
+        y = event.y
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x
                 downY = event.y
-                dragging = false
-                sideways = false
-                upward = false
-                atTop = !canScrollUpAt(this, event.x, event.y)
-                // Not while flicking down to the end: only once the page has rested there
-                atBottom = onPullUp != null && android.os.SystemClock.uptimeMillis() - lastScroll > SETTLE_MS && !canScrollDownAt(this, event.x, event.y)
+                lastY = event.y
+                claimed = false
+                tracking = true
                 velocity?.recycle()
                 velocity = VelocityTracker.obtain().apply { addMovement(event) }
             }
-            MotionEvent.ACTION_MOVE -> {
+            MotionEvent.ACTION_MOVE -> if (tracking) {
                 velocity?.addMovement(event)
-                val dy = event.y - downY
-                val dx = event.x - downX
-                if (sideDismiss != 0 && dx * sideDismiss > touchSlop && abs(dx) > abs(dy) * 1.6f &&
-                    !canScrollSidewaysAt(this, event.x, event.y, -sideDismiss)) {
-                    dragging = true
-                    sideways = true
-                    downX = event.x
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    return true
+                val step = event.y - lastY
+                lastY = event.y
+                if (!locked && !claimed && event.pointerCount == 1) {
+                    val way = startWay(event, step)
+                    if (way != PullGesture.NONE) {
+                        begin(way, event)
+                        return true
+                    }
                 }
-                if (pullDown && atTop && dy > touchSlop && dy > abs(dx) * 1.6f) {
-                    dragging = true
-                    // Starts from where the pull was recognised, so the page doesn't jump
-                    downY = event.y
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    return true
-                }
-                if (atBottom && -dy > touchSlop && -dy > abs(dx) * 1.6f) {
-                    dragging = true
-                    upward = true
-                    downY = event.y
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    showCue()
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
-    /** The "↑ Places" under the page while it's pulled up */
-    private fun showCue() {
-        val label = pullUpLabel ?: return
-        val text = cue ?: android.widget.TextView(context, null, 0, app.olauncher.R.style.TextSmall).apply {
-            textSize = Style.TEXT_BODY
-            setTextColor(context.getColorFromAttr(app.olauncher.R.attr.primaryColor))
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, 0, 0, (40 * resources.displayMetrics.density).toInt())
-            addView(this, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM))
-            cue = this
-        }
-        text.text = "↑ " + label
-        text.alpha = 0f
-        text.visibility = VISIBLE
-    }
-
-    private fun hideCue() {
-        cue?.visibility = GONE
-    }
-
-    /** Pulled up: the page follows the finger up, fading, and the cue shows more the further it goes */
-    private fun upTouch(event: MotionEvent, view: View): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> {
-                val dy = (event.y - downY).coerceAtMost(0f)
-                view.translationY = dy * 0.75f
-                view.alpha = 1f - (-view.translationY / (height * 0.9f)).coerceIn(0f, 0.7f)
-                cue?.alpha = (-view.translationY / threshold).coerceIn(0f, 1f)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                upward = false
-                // Only a pull past the threshold: a flick at the end (flicking down to reach it) mustn't leave the page
-                if (event.actionMasked == MotionEvent.ACTION_UP && -view.translationY > threshold) {
-                    dismissing = true
-                    view.animate().translationY(-height * 0.25f).alpha(0f).setDuration(160)
-                        .setInterpolator(DecelerateInterpolator()).withEndAction {
-                            hideCue()
-                            onPullUp?.invoke()
-                            // Still showing after the page change (it went nowhere): put it back. Done
-                            // after the change's fade, so the page doesn't flash back as it goes
-                            postDelayed({
-                                dismissing = false
-                                view.translationY = 0f
-                                view.alpha = 1f
-                            }, 400)
-                        }.start()
+                tracking = false
+                velocity?.recycle()
+                velocity = null
+            }
+        }
+        val handled = super.dispatchTouchEvent(event)
+        // Kept for the rest of the gesture even when nothing inside wanted it, so a pull can still start
+        return handled || event.actionMasked == MotionEvent.ACTION_DOWN
+    }
+
+    /** Which pull the finger at [event], last moving by [step], starts now, if any */
+    private fun startWay(event: MotionEvent, step: Float): Int {
+        val dx = event.x - downX
+        val dy = event.y - downY
+        if (sideDismiss != 0 && dx * sideDismiss > touchSlop && abs(dx) > abs(dy) * PullGesture.STEEP &&
+            !canScrollSidewaysAt(this, event.x, event.y, -sideDismiss)) return SIDE
+        val upOn = onPullUp != null
+        if (!pullDown && !upOn) return PullGesture.NONE
+        return PullGesture.start(dx, dy, step, touchSlop,
+            canScrollUp = pullDown && dy > 0 && canScrollAt(this, event.x, event.y, -1),
+            canScrollDown = upOn && dy < 0 && canScrollAt(this, event.x, event.y, 1),
+            downOn = pullDown, upOn = upOn)
+    }
+
+    /** Takes the gesture over from what's inside, the pull starting from where the finger is now (so the page doesn't jump) */
+    private fun begin(way: Int, event: MotionEvent) {
+        pulling = way
+        startX = event.x
+        startY = event.y
+        parent?.requestDisallowInterceptTouchEvent(true)
+        val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+    }
+
+    /** The page following the finger during a pull, and what happens when it's let go */
+    private fun drag(event: MotionEvent): Boolean {
+        velocity?.addMovement(event)
+        val view = content ?: return true.also { if (event.actionMasked != MotionEvent.ACTION_MOVE) pulling = PullGesture.NONE }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> when (pulling) {
+                SIDE -> {
+                    val dx = ((event.x - startX) * sideDismiss).coerceAtLeast(0f)
+                    view.translationX = dx * sideDismiss
+                    view.alpha = 1f - (dx / (width * 1.2f)).coerceIn(0f, 0.6f)
+                }
+                else -> {
+                    // Some give, so it feels held back a little
+                    val moved = ((event.y - startY) * pulling).coerceAtLeast(0f) * 0.75f
+                    view.translationY = moved * pulling
+                    view.alpha = 1f - (moved / (height * 0.9f)).coerceIn(0f, 0.7f)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                velocity?.computeCurrentVelocity(1000)
+                val way = pulling
+                pulling = PullGesture.NONE
+                tracking = false
+                val up = event.actionMasked == MotionEvent.ACTION_UP
+                if (way == SIDE) {
+                    val speed = (velocity?.xVelocity ?: 0f) * sideDismiss
+                    val moved = view.translationX * sideDismiss
+                    if (up && (moved > width / 3f || speed > minFling && moved > touchSlop)) leave(view, 0f, width.toFloat() * sideDismiss, 140, onDismiss)
+                    else settle(view)
                 } else {
-                    hideCue()
-                    view.animate().translationY(0f).alpha(1f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
+                    val speed = (velocity?.yVelocity ?: 0f) * way
+                    val moved = view.translationY * way
+                    val action = if (way == PullGesture.DOWN) onDismiss else onPullUp
+                    if (up && PullGesture.counts(moved, speed, threshold, touchSlop, minFling)) {
+                        if (way == PullGesture.DOWN) leave(view, height.toFloat(), 0f, 180, action)
+                        else leave(view, -height * 0.25f, 0f, 160, action)
+                    } else settle(view)
                 }
                 velocity?.recycle()
                 velocity = null
             }
         }
         return true
+    }
+
+    /** Slides the page off by ([toY], [toX]) and runs [then]; if the page is still here afterwards (it went nowhere) it comes back */
+    private fun leave(view: View, toY: Float, toX: Float, ms: Long, then: (() -> Unit)?) {
+        dismissing = true
+        view.animate().translationY(toY).translationX(toX).alpha(0f).setDuration(ms).setInterpolator(DecelerateInterpolator()).withEndAction {
+            then?.invoke()
+            // Put back after the page change's fade, so the page doesn't flash back as it goes
+            postDelayed({
+                dismissing = false
+                view.translationX = 0f
+                view.translationY = 0f
+                view.alpha = 1f
+            }, 400)
+        }.start()
+    }
+
+    private fun settle(view: View) {
+        view.animate().translationY(0f).translationX(0f).alpha(1f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!dragging) return super.onTouchEvent(event)
-        velocity?.addMovement(event)
-        val view = content ?: return true
-        if (sideways) return sideTouch(event, view)
-        if (upward) return upTouch(event, view)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> {
-                val dy = (event.y - downY).coerceAtLeast(0f)
-                // Some give, so it feels held back a little
-                view.translationY = dy * 0.75f
-                view.alpha = 1f - (view.translationY / (height * 0.9f)).coerceIn(0f, 0.7f)
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                velocity?.computeCurrentVelocity(1000)
-                val speed = velocity?.yVelocity ?: 0f
-                dragging = false
-                if (event.actionMasked == MotionEvent.ACTION_UP && (view.translationY > threshold || speed > minFling && view.translationY > touchSlop)) {
-                    dismissing = true
-                    view.animate().translationY(height.toFloat()).alpha(0f).setDuration(180)
-                        .setInterpolator(DecelerateInterpolator()).withEndAction { onDismiss?.invoke() }.start()
-                } else {
-                    view.animate().translationY(0f).alpha(1f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
-                }
-                velocity?.recycle()
-                velocity = null
-            }
-        }
-        return true
-    }
+    override fun onTouchEvent(event: MotionEvent): Boolean = super.onTouchEvent(event)
 
-    /** Like a pull down, but sideways in [sideDismiss]'s direction, following the finger exactly */
-    private fun sideTouch(event: MotionEvent, view: View): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> {
-                val dx = ((event.x - downX) * sideDismiss).coerceAtLeast(0f)
-                view.translationX = dx * sideDismiss
-                view.alpha = 1f - (dx / (width * 1.2f)).coerceIn(0f, 0.6f)
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                velocity?.computeCurrentVelocity(1000)
-                val speed = (velocity?.xVelocity ?: 0f) * sideDismiss
-                val moved = view.translationX * sideDismiss
-                dragging = false
-                sideways = false
-                if (event.actionMasked == MotionEvent.ACTION_UP && (moved > width / 3f || speed > minFling && moved > touchSlop)) {
-                    dismissing = true
-                    view.animate().translationX(width.toFloat() * sideDismiss).alpha(0f).setDuration(140)
-                        .setInterpolator(DecelerateInterpolator()).withEndAction { onDismiss?.invoke() }.start()
-                } else {
-                    view.animate().translationX(0f).alpha(1f).setDuration(180).setInterpolator(DecelerateInterpolator()).start()
-                }
-                velocity?.recycle()
-                velocity = null
-            }
-        }
-        return true
-    }
-
-    /** Whether something under ([x], [y]) can still scroll sideways in [direction] (1 = towards the right). */
-    private fun canScrollSidewaysAt(group: ViewGroup, x: Float, y: Float, direction: Int): Boolean {
-        for (i in group.childCount - 1 downTo 0) {
-            val child = group.getChildAt(i)
-            if (child.visibility != VISIBLE) continue
-            val cx = x - child.left + group.scrollX - child.translationX
-            val cy = y - child.top + group.scrollY - child.translationY
-            if (cx < 0 || cy < 0 || cx > child.width || cy > child.height) continue
-            if (child.canScrollHorizontally(direction)) return true
-            if (child is ViewGroup && canScrollSidewaysAt(child, cx, cy, direction)) return true
-        }
-        return false
+    override fun onDetachedFromWindow() {
+        velocity?.recycle()
+        velocity = null
+        pulling = PullGesture.NONE
+        tracking = false
+        super.onDetachedFromWindow()
     }
 
     private companion object {
-        /** How long a page must have been still at its end before a pull up counts */
-        const val SETTLE_MS = 600L
+        /** A sideways pull ([sideDismiss]) */
+        const val SIDE = 2
     }
 
-    /** Whether something scrollable under ([x], [y]) in [group]'s coordinates can still scroll down. */
-    private fun canScrollDownAt(group: ViewGroup, x: Float, y: Float): Boolean {
+    /** The children of [group] under ([x], [y]), with the point in each one's coordinates */
+    private inline fun under(group: ViewGroup, x: Float, y: Float, check: (View, Float, Float) -> Boolean): Boolean {
         for (i in group.childCount - 1 downTo 0) {
             val child = group.getChildAt(i)
             if (child.visibility != VISIBLE) continue
             val cx = x - child.left + group.scrollX - child.translationX
             val cy = y - child.top + group.scrollY - child.translationY
             if (cx < 0 || cy < 0 || cx > child.width || cy > child.height) continue
-            if (child.canScrollVertically(1)) return true
-            if (child is ViewGroup && canScrollDownAt(child, cx, cy)) return true
+            if (check(child, cx, cy)) return true
         }
         return false
     }
 
-    /** Whether something scrollable under ([x], [y]) in [group]'s coordinates can still scroll up. */
-    private fun canScrollUpAt(group: ViewGroup, x: Float, y: Float): Boolean {
-        for (i in group.childCount - 1 downTo 0) {
-            val child = group.getChildAt(i)
-            if (child.visibility != VISIBLE) continue
-            val cx = x - child.left + group.scrollX - child.translationX
-            val cy = y - child.top + group.scrollY - child.translationY
-            if (cx < 0 || cy < 0 || cx > child.width || cy > child.height) continue
-            if (child.canScrollVertically(-1)) return true
-            if (child is ViewGroup && canScrollUpAt(child, cx, cy)) return true
-        }
-        return false
+    /** Whether something under ([x], [y]) can still scroll vertically in [direction] (1 = towards the bottom) */
+    private fun canScrollAt(group: ViewGroup, x: Float, y: Float, direction: Int): Boolean = under(group, x, y) { child, cx, cy ->
+        child.canScrollVertically(direction) || child is ViewGroup && canScrollAt(child, cx, cy, direction)
+    }
+
+    /** Whether something under ([x], [y]) scrolls vertically at all */
+    private fun scrollsVerticallyAt(group: ViewGroup, x: Float, y: Float): Boolean = under(group, x, y) { child, cx, cy ->
+        child.canScrollVertically(1) || child.canScrollVertically(-1) || child is ViewGroup && scrollsVerticallyAt(child, cx, cy)
+    }
+
+    /** Whether something under ([x], [y]) can still scroll sideways in [direction] (1 = towards the right) */
+    private fun canScrollSidewaysAt(group: ViewGroup, x: Float, y: Float, direction: Int): Boolean = under(group, x, y) { child, cx, cy ->
+        child.canScrollHorizontally(direction) || child is ViewGroup && canScrollSidewaysAt(child, cx, cy, direction)
     }
 }

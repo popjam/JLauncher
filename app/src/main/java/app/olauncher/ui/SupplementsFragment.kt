@@ -116,8 +116,9 @@ class SupplementsFragment : CardPageFragment() {
         outState.putString(MONTH, month.toString())
     }
 
-    override fun onResume() {
-        super.onResume()
+    // Built on start, which it reaches beside the stat page shown too, so it's ready before it's swiped to
+    override fun onStart() {
+        super.onStart()
         render()
         restoreScroll()
     }

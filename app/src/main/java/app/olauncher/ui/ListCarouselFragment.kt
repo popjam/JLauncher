@@ -66,6 +66,8 @@ class ListCarouselFragment : Fragment() {
             onDismiss = { if (isAdded) findNavController().popBackStack() }
             // Swiping back past the first list returns Home
             sideDismiss = swipeBack
+            // The lists have no parent of their own: pulling up goes Home
+            pullUpTo(this@ListCarouselFragment, Routes.home())
         }
     }
 

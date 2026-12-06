@@ -16,6 +16,13 @@ class PeopleListFragment : ListPageFragment() {
 
     private var keys = emptyList<String>()
 
+    /** What the rows show, read off the main thread: each person's name and last day in touch, most recent first */
+    private data class Row(val key: String, val name: String, val last: java.time.LocalDate)
+
+    override val loadsOffMain = true
+
+    override fun load(context: android.content.Context): Any = ListSources.people(context).map { Row(it.key, it.name, it.last) }
+
     private val people = holdList<String>(
         onReorder = { shown -> saveOrder(shown, keys) },
         onRemove = { picked -> hideAll(ListPages.PEOPLE, picked) },
@@ -24,7 +31,7 @@ class PeopleListFragment : ListPageFragment() {
 
     override fun render() {
         val context = requireContext()
-        val all = ListSources.people(context)
+        @Suppress("UNCHECKED_CAST") val all = loaded as? List<Row> ?: return
         keys = all.map { it.key }
         val byKey = all.associateBy { it.key }
         people.attach(rows, scroll)

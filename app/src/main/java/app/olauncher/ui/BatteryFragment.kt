@@ -59,8 +59,12 @@ class BatteryFragment : CardPageFragment() {
         return PullDismissLayout(context).apply {
             addView(page)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            pullUpTo(this@BatteryFragment) { parentRoute }
         }
     }
+
+    /** Pulling up: the Stats list, where Battery is a row */
+    override val parentRoute: NavRoute? get() = Routes.list(this, ListPages.STATS) ?: Routes.home()
 
     override fun onResume() {
         super.onResume()

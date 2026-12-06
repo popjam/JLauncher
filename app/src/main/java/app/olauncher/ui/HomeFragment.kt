@@ -506,7 +506,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     }
 
     private fun openLockdown() {
-        runCatching { findNavController().navigate(R.id.lockdownFragment) }
+        runCatching { findNavController().navigate(R.id.settingsFragment, androidx.core.os.bundleOf(SettingsFragment.PAGE to SettingsFragment.LOCKDOWN)) }
     }
 
     /** Asks for and starts breaks from the home screen */

@@ -48,6 +48,11 @@ class DayFragment : Fragment() {
         return PullDismissLayout(context).apply {
             addView(pager)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            // Pulling up: the Days list at the day shown ([Routes.days])
+            pullUpTo(this@DayFragment) {
+                val shown = arguments?.getString(DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+                Routes.days(this@DayFragment, shown)
+            }
         }
     }
 

@@ -14,8 +14,8 @@ import app.olauncher.helper.NavStack
 import app.olauncher.helper.SwipeTargets
 
 /**
- * A page to jump to: its nav graph [destination] with [args], and [label], the name the swipe-up cue
- * shows ("↑ Places"). Made by [Routes].
+ * A page to jump to: its nav graph [destination] with [args], and [label], its name (not shown on
+ * screen; kept for logs and tests). Made by [Routes].
  */
 class NavRoute(val destination: Int, val args: Bundle = Bundle(), val label: String = "")
 
@@ -46,14 +46,19 @@ object Nav {
     )
 
     /** Arguments that never make two pages different (which way a swipe came from, a row to light up) */
-    private val ignored = setOf(SwipeTargets.SWIPE_BACK, SettingsBaseFragment.HIGHLIGHT, SupplementsFragment.SELECTED, NewsletterStoriesFragment.ORDER)
+    private val ignored = setOf(SwipeTargets.SWIPE_BACK, SettingsBaseFragment.HIGHLIGHT, SupplementsFragment.SELECTED, NewsletterStoriesFragment.ORDER,
+        Routes.FOCUS, LockdownFragment.LOCK_FOR)
+
+    /** Destinations there's only ever one of: whatever their arguments, asking for one goes back to it */
+    private val single = setOf(R.id.mainFragment)
 
     /** [destination]'s key in [args] */
     fun keyOf(destination: Int, args: Bundle?): String {
+        if (destination in single) return ""
         // A settings page is the same page whether it was asked for by OPEN or PAGE
         if (destination == R.id.settingsFragment) {
             val page = args?.getString(SettingsFragment.PAGE) ?: args?.getString(SettingsFragment.OPEN) ?: return ""
-            return page + "/" + args?.getString(Routes.STAT).orEmpty()
+            return page + "/" + args?.getString(Routes.ITEM).orEmpty()
         }
         keyArgs[destination]?.let { name ->
             @Suppress("DEPRECATION") return args?.get(name)?.toString().orEmpty()
@@ -110,36 +115,70 @@ object Nav {
 }
 
 /**
- * Where pages lead: the list pages (in the [ListCarouselFragment]) and the settings pages. Pages say
- * where they swipe up to ([CardPageFragment.parentRoute]) and where holding their header goes
- * ([CardPageFragment.settingsRoute]) with these.
+ * Where pages lead: Home, the list pages (in the [ListCarouselFragment]), the stat and day pages and the
+ * settings pages. Pages say where they swipe up to ([CardPageFragment.parentRoute],
+ * [ListPageFragment.parentRoute]), where holding their header goes ([CardPageFragment.settingsRoute]) and,
+ * for a settings page, the real page it's the settings of ([CardPageFragment.pageRoute]) with these.
  */
 object Routes {
 
-    /** Argument for the per-stat settings page (Settings › Stats › stat), built by the settings pages */
-    const val STAT = "stat"
+    /**
+     * Argument: the one thing a settings page is about (Settings › Stats › Steps: the stat's id; a place's
+     * id on Settings › Places › Beach house...). Part of the page's key, so each thing's page is its own.
+     */
+    const val ITEM = "item"
+
+    /** The per-stat settings page's [ITEM] (Settings › Stats › stat) */
+    const val STAT = ITEM
+
+    /** Argument: a row to bring into view on the page opened (the day on the Days list); not part of its key */
+    const val FOCUS = "focus"
 
     /** Settings pages added by this update (the settings pages register them) */
     const val SETTINGS_PEOPLE = "people"
     const val SETTINGS_PROJECTS = "projects"
     const val SETTINGS_LISTS = "lists"
 
+    /** Home: the parent of pages that have no other */
+    fun home(): NavRoute = NavRoute(R.id.mainFragment, Bundle(), "Home")
+
     /** The list page [id] ([ListPages]); null when that list isn't there (not built yet, or turned off) */
-    fun list(from: Fragment, id: String): NavRoute? {
+    fun list(from: Fragment, id: String, focus: String? = null): NavRoute? {
         val context = from.context ?: return null
         if (id !in ListPages.order(context)) return null
         val entry = ListPages.entry(id) ?: return null
-        return NavRoute(R.id.statListFragment, bundleOf(ListCarouselFragment.LIST to id), context.getString(entry.title))
+        val args = bundleOf(ListCarouselFragment.LIST to id)
+        if (focus != null) args.putString(FOCUS, focus)
+        return NavRoute(R.id.statListFragment, args, context.getString(entry.title))
     }
 
-    /** Settings › [page] (a [SettingsFragment] page key, or one of the SETTINGS_ keys above) */
+    /** A stat's page (Supplements' too, by its id) */
+    fun stat(id: String): NavRoute = NavRoute(R.id.statFragment, bundleOf(StatFragment.STAT_ID to id), id)
+
+    /**
+     * Where a day's page swipes up to: the Days list on that day's row ([FOCUS]) once the list is there
+     * ([ListPages.DAYS]); until then the Stats list, else Home.
+     */
+    fun days(from: Fragment, date: java.time.LocalDate): NavRoute =
+        list(from, ListPages.DAYS, date.toString()) ?: list(from, ListPages.STATS) ?: home()
+
+    /** Settings › [page] (a [SettingsFragment] page key, or one of the SETTINGS_ keys above); Lockdown's too */
     fun settings(from: Fragment, page: String): NavRoute {
         val label = from.context?.getString(R.string.settings).orEmpty()
-        return if (page == SettingsFragment.LOCKDOWN) NavRoute(R.id.lockdownFragment, Bundle(), label)
-        else NavRoute(R.id.settingsFragment, bundleOf(SettingsFragment.PAGE to page), label)
+        return NavRoute(R.id.settingsFragment, bundleOf(SettingsFragment.PAGE to page), label)
     }
 
-    /** A stat's own settings page: Settings › Stats, told which stat ([STAT]) */
-    fun statSettings(from: Fragment, statId: String): NavRoute =
-        settings(from, SettingsFragment.STATS).also { it.args.putString(STAT, statId) }
+    /** The Settings list (every category) */
+    fun settingsList(from: Fragment): NavRoute =
+        NavRoute(R.id.settingsFragment, Bundle(), from.context?.getString(R.string.settings).orEmpty())
+
+    /**
+     * One thing's own settings page: Settings › [page] › [item] (a stat, a place, a shop...). What it shows
+     * is built by [SettingsFragment] for that page; swiping goes through the [SettingsLinks.siblings].
+     */
+    fun itemSettings(from: Fragment, page: String, item: String): NavRoute =
+        settings(from, page).also { it.args.putString(ITEM, item) }
+
+    /** A stat's own settings page: Settings › Stats › the stat */
+    fun statSettings(from: Fragment, statId: String): NavRoute = itemSettings(from, SettingsFragment.STATS, statId)
 }

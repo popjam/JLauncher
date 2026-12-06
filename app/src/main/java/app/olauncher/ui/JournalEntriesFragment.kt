@@ -54,6 +54,8 @@ class JournalEntriesFragment : Fragment() {
         return PullDismissLayout(context).apply {
             addView(pager)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            // Pulling up: the Journal
+            pullUpTo(this@JournalEntriesFragment, NavRoute(R.id.journalFragment))
         }
     }
 

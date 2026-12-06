@@ -20,6 +20,9 @@ object ListPages {
     const val SHOPS = "shops"
     const val CATEGORIES = "categories"
 
+    /** The Days list (group `days` builds it): the parent of the day pages ([Routes.days]) once it has an [Entry] */
+    const val DAYS = "days"
+
     /** The default order, and every list there will be */
     val DEFAULT_ORDER = listOf(STATS, PLACES, PEOPLE, PROJECTS, SHOPS, CATEGORIES)
 

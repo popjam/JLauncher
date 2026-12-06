@@ -28,16 +28,11 @@ class LockdownFragment : LockdownBaseFragment() {
     override fun title() = section?.let { sectionTitle(it) } ?: getString(R.string.lockdown)
     override fun icon() = if (section == null) StatIcons.LOCK else null
 
-    // As a Settings category: on the grey band, swiped to the categories beside it, pulled up to the Settings list
+    // As a Settings category (in the SettingsPagerFragment, among the others): on the grey band, pulled up
+    // to the Settings list; a section's page pulls up to Lockdown
     override fun headerBand() = if (section == null) SettingsIcons.band(darkPage) else null
-    override fun swipes() = section == null
-    override fun swipe(direction: Int): Boolean {
-        val next = app.olauncher.helper.SettingsPages.neighbour(SettingsFragment.CATEGORIES, SettingsFragment.LOCKDOWN, direction) ?: return false
-        return replaceWith(R.id.settingsFragment, androidx.core.os.bundleOf(SettingsFragment.PAGE to next))
-    }
-    override val parentRoute: NavRoute?
-        get() = if (section == null) NavRoute(R.id.settingsFragment, android.os.Bundle(), getString(R.string.settings))
-        else NavRoute(R.id.lockdownFragment, android.os.Bundle(), getString(R.string.lockdown))
+    override val parentRoute: NavRoute
+        get() = if (section == null) Routes.settingsList(this) else Routes.settings(this, SettingsFragment.LOCKDOWN)
 
     override fun onResume() {
         super.onResume()

@@ -18,6 +18,10 @@ class ShopListFragment : ListPageFragment() {
 
     private var keys = emptyList<String>()
 
+    override val loadsOffMain = true
+
+    override fun load(context: android.content.Context): Any = Bought(runCatching { Spending.purchases(context) }.getOrDefault(emptyList()))
+
     private val shops = holdList<String>(
         onReorder = { shown -> saveOrder(shown, keys) },
         onRemove = { picked -> hideAll(ListPages.SHOPS, picked) },
@@ -26,7 +30,7 @@ class ShopListFragment : ListPageFragment() {
 
     override fun render() {
         val context = requireContext()
-        val purchases = runCatching { Spending.purchases(context) }.getOrDefault(emptyList())
+        val purchases = (loaded as? Bought)?.purchases ?: return
         keys = ListSources.shopKeys(purchases)
         val month = ListSources.thisMonth(purchases) { it.brand }
         shops.attach(rows, scroll)
@@ -56,6 +60,10 @@ class CategoryListFragment : ListPageFragment() {
 
     private var keys = emptyList<String>()
 
+    override val loadsOffMain = true
+
+    override fun load(context: android.content.Context): Any = Bought(runCatching { Spending.purchases(context) }.getOrDefault(emptyList()))
+
     private val categories = holdList<String>(
         onReorder = { shown -> saveOrder(shown, keys) },
         onRemove = { picked -> hideAll(ListPages.CATEGORIES, picked) },
@@ -64,7 +72,7 @@ class CategoryListFragment : ListPageFragment() {
 
     override fun render() {
         val context = requireContext()
-        val purchases = runCatching { Spending.purchases(context) }.getOrDefault(emptyList())
+        val purchases = (loaded as? Bought)?.purchases ?: return
         keys = ListSources.categoryKeys(context, purchases)
         val month = ListSources.thisMonth(purchases) { ListSources.categoryOf(context, it) }
         categories.attach(rows, scroll)
@@ -99,4 +107,11 @@ internal fun Fragment.mergeShops(shop: String, all: List<Spending.Purchase>, onM
             onMerged()
         }
         .show()
+}
+
+/** The purchases a money list shows, read off the main thread; the same when every purchase's shop, category, amount and time are */
+internal class Bought(val purchases: List<Spending.Purchase>) {
+    private val shown = purchases.map { listOf(it.brand, it.category, it.cents, it.time, it.merchant) }
+    override fun equals(other: Any?) = other is Bought && other.shown == shown
+    override fun hashCode() = shown.hashCode()
 }

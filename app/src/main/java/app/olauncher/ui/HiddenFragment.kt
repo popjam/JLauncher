@@ -27,6 +27,9 @@ class HiddenFragment : DetailPageFragment() {
 
     override val title get() = getString(R.string.hidden_title)
 
+    /** Pulling up: Settings › Home, where it's opened from */
+    override val parentRoute get() = Routes.settings(this, SettingsFragment.HOME)
+
     private val items = HoldList<String>(tapOpensMenu = true)
 
     override fun onPause() {

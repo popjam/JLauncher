@@ -1,0 +1,60 @@
+package app.olauncher.ui
+
+import android.content.Context
+import androidx.fragment.app.Fragment
+import app.olauncher.helper.PageParents
+
+/**
+ * How settings pages tie to the real pages they're the settings of, in one place.
+ *
+ * Holding a page's header opens its own settings ([CardPageFragment.settingsRoute], e.g.
+ * `Routes.itemSettings(this, SettingsFragment.PLACES, id)`); holding that settings page's header goes back
+ * to the page ([CardPageFragment.pageRoute], which [SettingsFragment] reads from [pages] here). Both go
+ * through [Nav.open], so the page underneath is popped back to rather than pushed again.
+ *
+ * To give a kind of thing its own settings pages (Settings › Places › Beach house):
+ * 1. its page: `override val settingsRoute get() = Routes.itemSettings(this, SettingsFragment.PLACES, id.toString())`
+ * 2. here, in [pages]: the page for an item (`item != null -> NavRoute(R.id.placePageFragment, PlacePageFragment.args(item.toInt()))`)
+ * 3. here, in [siblings]: the items in their pages' order, for swiping (`SettingsFragment.PLACES to { c, _ -> ListSources.placeKeys(c) }`)
+ * 4. in [SettingsFragment]: the rows of an item's page (as `statId` / [StatSettingsPage] do for stats).
+ */
+object SettingsLinks {
+
+    /** Each settings page's real page: the category's list page (no item), or the item's own page */
+    private val pages: Map<String, (Fragment, String?) -> NavRoute?> = mapOf(
+        SettingsFragment.STATS to { f, item ->
+            when (item) {
+                null -> Routes.list(f, ListPages.STATS)
+                StatSettingsPage.NEW -> null
+                else -> Routes.stat(item)
+            }
+        },
+        SettingsFragment.PLACES to { f, item -> if (item == null) Routes.list(f, ListPages.PLACES) else null },
+        SettingsFragment.PEOPLE to { f, item -> if (item == null) Routes.list(f, ListPages.PEOPLE) else null },
+        SettingsFragment.PROJECTS to { f, item -> if (item == null) Routes.list(f, ListPages.PROJECTS) else null },
+        SettingsFragment.MONEY to { f, item -> if (item == null) Routes.list(f, ListPages.SHOPS) else null },
+        SettingsFragment.LISTS to { f, _ -> Routes.list(f, ListPages.STATS) },
+    )
+
+    /** Things whose settings pages are swiped through side by side: every item of the kind, in its pages' order */
+    private val siblings: Map<String, (Context, String) -> List<String>> = mapOf(
+        SettingsFragment.STATS to { c, _ -> StatFragment.pageIds(c) },
+    )
+
+    /** The real page Settings › [page] (› [item]) is the settings of; null for none */
+    fun page(from: Fragment, page: String?, item: String?): NavRoute? = page?.let { pages[it]?.invoke(from, item) }
+
+    /** The items whose settings pages are swiped through with [item]'s (always holding [item]) */
+    fun siblings(context: Context, page: String, item: String): List<String> {
+        if (item == StatSettingsPage.NEW) return listOf(item)
+        val all = runCatching { siblings[page]?.invoke(context, item) }.getOrNull().orEmpty()
+        return if (item in all) all else listOf(item)
+    }
+
+    /** Where Settings › [page] (› [item]) swipes up to ([PageParents.settings]) */
+    fun parent(from: Fragment, page: String?, item: String?): NavRoute = when (val up = PageParents.settings(page, item)) {
+        PageParents.HOME -> Routes.home()
+        PageParents.SETTINGS_LIST -> Routes.settingsList(from)
+        else -> Routes.settings(from, up)
+    }
+}

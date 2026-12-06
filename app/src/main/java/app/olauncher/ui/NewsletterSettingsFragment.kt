@@ -76,8 +76,13 @@ class NewsletterSettingsFragment : CardPageFragment() {
         return PullDismissLayout(context).apply {
             addView(page)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            pullUpTo(this@NewsletterSettingsFragment) { parentRoute }
         }
     }
+
+    /** Pulling up, and holding the header: the Newsletter's page these are the settings of */
+    override val parentRoute: NavRoute get() = ProjectRegistry.route(this, ProjectRegistry.named("Newsletter"))
+    override val pageRoute: NavRoute get() = parentRoute
 
     private var headerHolder: LinearLayout? = null
     private var scroll: ScrollView? = null
@@ -147,7 +152,7 @@ class NewsletterSettingsFragment : CardPageFragment() {
             profile == NewsletterSync.SHARED -> getString(R.string.newsletter_shared)
             else -> getString(R.string.newsletter_daily)
         }
-        headerHolder?.addView(pageHeader(context, StatIcons.BOOK, title) { findNavController().popBackStack() })
+        headerHolder?.addView(pageHeader(context, StatIcons.BOOK, title) { findNavController().popBackStack() }.also { holdForSettings(it) })
         cardList.removeAllViews()
         if (s == null) return
         if (subIndex >= 0) {

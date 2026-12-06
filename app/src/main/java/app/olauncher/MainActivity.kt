@@ -180,7 +180,8 @@ class MainActivity : AppCompatActivity() {
         intent.removeExtra(app.olauncher.helper.LockdownSystem.EXTRA_OPEN)
         if (navController.currentDestination?.id != R.id.mainFragment) navController.popBackStack(R.id.mainFragment, false)
         runCatching {
-            navController.navigate(R.id.lockdownFragment, androidx.core.os.bundleOf(app.olauncher.ui.LockdownFragment.LOCK_FOR to lockFor))
+            navController.navigate(R.id.settingsFragment, androidx.core.os.bundleOf(app.olauncher.ui.SettingsFragment.PAGE to app.olauncher.ui.SettingsFragment.LOCKDOWN,
+                app.olauncher.ui.LockdownFragment.LOCK_FOR to lockFor))
         }
         return true
     }

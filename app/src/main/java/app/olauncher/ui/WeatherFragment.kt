@@ -42,6 +42,8 @@ class WeatherFragment : Fragment() {
         return PullDismissLayout(requireContext()).apply {
             addView(binding.root)
             onDismiss = { if (isAdded) androidx.navigation.fragment.NavHostFragment.findNavController(this@WeatherFragment).popBackStack() }
+            // Pulling up: Home, where the weather is (it has no list)
+            pullUpTo(this@WeatherFragment, Routes.home())
         }
     }
 

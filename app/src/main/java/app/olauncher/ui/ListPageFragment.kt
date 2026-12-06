@@ -21,8 +21,14 @@ import app.olauncher.helper.getColorFromAttr
  * The standard list page (the Stats list is one): a title header with the list's pixel icon (holding it
  * opens [settingsRoute]), then a row per thing — pixel icon, name, a value on the right ([row]) — that
  * can be held and dragged to move, held and let go for its menu (Hide, Delete, Select…), with
- * [HoldList]. Pulling down goes back; pulling up from the bottom opens [parentRoute] if there is one.
- * Inside the [ListCarouselFragment] the carousel does the pulls and the swipes to the next list.
+ * [HoldList]. Pulling down goes back; pulling up from the bottom opens [parentRoute] (Home when nothing
+ * else fits). Inside the [ListCarouselFragment] the carousel does the pulls and the swipes to the next list.
+ *
+ * The page is drawn when it starts, which the pages either side of the one shown in a pager reach too,
+ * so a list swiped to is already there. A list whose rows need slow reading (files, purchases, visits)
+ * does it off the main thread: set [loadsOffMain], read everything in [load] (no views, no fragment
+ * state) and draw from [loaded] in [render]. What was read is kept per list while the app runs, so the
+ * page draws at once with it next time, and again if the fresh read differs.
  *
  * To make one:
  * ```
@@ -44,8 +50,25 @@ import app.olauncher.helper.getColorFromAttr
  * }
  * ```
  * then add it to [ListPages] to swipe to it among the lists.
+ *
+ * Reading off the main thread (as [PlaceListFragment] does):
+ * ```
+ *     override val loadsOffMain = true
+ *     private data class Data(val keys: List<String>, val names: Map<String, String>)
+ *     override fun load(context: Context) = Data(ListSources.placeKeys(context), ...)
+ *     override fun render() { val data = loaded as? Data ?: return; ... }
+ * ```
  */
 abstract class ListPageFragment : Fragment() {
+
+    private companion object {
+        /** Each list's last read ([load]), by [cacheKey], so it draws at once next time */
+        val cache = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+        /** One thread reads every list's data, in turn */
+        val worker: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+    }
 
     /** The header's title, and its icon (a [StatIcons] grid) in [titleIconColor] (the ink when null) */
     internal abstract val title: String
@@ -55,8 +78,21 @@ abstract class ListPageFragment : Fragment() {
     /** Where holding the title goes: the list's settings page */
     internal open val settingsRoute: NavRoute? get() = null
 
-    /** Where pulling up from the bottom goes, when the page is on its own (not in the carousel) */
-    internal open val parentRoute: NavRoute? get() = null
+    /** For a list that is a settings page: the real page it's the settings of, where holding its title goes back to */
+    internal open val pageRoute: NavRoute? get() = null
+
+    /** Where pulling up from the bottom goes, when the page is on its own (in the carousel, the carousel's: Home) */
+    internal open val parentRoute: NavRoute? get() = Routes.home()
+
+    /** Whether the rows' data is read by [load] off the main thread (see the class's notes) */
+    internal open val loadsOffMain: Boolean = false
+
+    /** Reads what the rows show, off the main thread, when [loadsOffMain]; compared with equals, so a data class */
+    internal open fun load(context: android.content.Context): Any? = null
+
+    /** What [load] read last (kept from an earlier visit until a fresh read is in); null before any */
+    internal var loaded: Any? = null
+        private set
 
     /** The [Arrangement] name the rows' order and hidden ones are kept under ([ordered], [saveOrder], [hideItem]) */
     internal open val arrangeName: String? = null
@@ -127,7 +163,7 @@ abstract class ListPageFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         // In the carousel, the carousel's own pull layout does it
         _pull?.pullDown = !inCarousel
-        if (!inCarousel) _pull?.pullUpTo(this, parentRoute)
+        if (!inCarousel) _pull?.pullUpTo(this) { parentRoute }
         scrollPending = true
     }
 
@@ -135,12 +171,43 @@ abstract class ListPageFragment : Fragment() {
     private var keptScroll = 0
     private var scrollPending = false
 
-    override fun onResume() {
-        super.onResume()
-        rebuild()
-        if (scrollPending) {
+    /** Drawn on start, so a list beside the one shown is ready before it's swiped to */
+    override fun onStart() {
+        super.onStart()
+        if (loadsOffMain && loaded == null) loaded = cache[cacheKey]
+        draw()
+        if (scrollPending && (!loadsOffMain || loaded != null)) {
             scrollPending = false
             scroll.restoreScroll(keptScroll)
+        }
+        if (loadsOffMain) reload()
+    }
+
+    /** What this list's last read is kept under: the kind of list and what it's of */
+    private val cacheKey: String
+        get() = javaClass.name + "?" + (arguments?.let { a -> @Suppress("DEPRECATION") a.keySet().sorted().joinToString("&") { "$it=${a.get(it)}" } }.orEmpty())
+
+    /** Which read is the latest: an older one finishing late is dropped */
+    private var reads = 0
+
+    /** Reads the rows' data again off the main thread, and draws them again if it changed */
+    private fun reload() {
+        val context = context?.applicationContext ?: return
+        val key = cacheKey
+        val asked = ++reads
+        worker.execute {
+            val data = runCatching { load(context) }.getOrNull() ?: return@execute
+            main.post {
+                if (asked != reads || _rows == null) return@post
+                cache[key] = data
+                if (data == loaded) return@post
+                loaded = data
+                draw()
+                if (scrollPending) {
+                    scrollPending = false
+                    _scroll?.restoreScroll(keptScroll)
+                }
+            }
         }
     }
 
@@ -158,8 +225,14 @@ abstract class ListPageFragment : Fragment() {
         super.onDestroyView()
     }
 
-    /** Draws the header and the rows again */
+    /** Draws the header and the rows again (and again once they're read afresh, for a list that [loadsOffMain] and changed) */
     internal fun rebuild() {
+        draw()
+        if (loadsOffMain && _rows != null) reload()
+    }
+
+    /** Draws the header and the rows from what's read now */
+    private fun draw() {
         val list = _rows ?: return
         (header as? FrameLayout)?.let { slot ->
             slot.removeAllViews()
@@ -189,7 +262,7 @@ abstract class ListPageFragment : Fragment() {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = 16.dpToPx()
             }
-            settingsRoute?.let { route ->
+            (settingsRoute ?: pageRoute)?.let { route ->
                 contentDescription = title
                 setOnLongClickListener {
                     performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
