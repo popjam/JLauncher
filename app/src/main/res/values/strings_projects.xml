@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Polish update, group projects: each project's settings page (Settings › Projects › project) and the
-     Projects list's hints. Texts marked placeholder are waiting for the wording pass. -->
+     Projects list's hints. -->
 <resources>
     <string name="info_project_settings">Settings for this project.</string>
-    <string name="info_project_newsletter">Settings for Daily, Weekly and Shared newsletters, reader mode and Google Drive.</string>
-    <!-- placeholder -->
+    <string name="info_project_newsletter">Daily, Weekly and shared newsletter settings, reader mode and Google Drive.</string>
     <string name="project_in_list">Show in Projects list</string>
-    <!-- placeholder -->
     <string name="info_project_in_list">When off, this project is hidden from the Projects list page and skipped when swiping between project pages.</string>
-    <!-- placeholder -->
-    <string name="info_project_hidden_card">Currently hidden from this project\'s page. Turn on to show it again.</string>
+    <string name="info_project_hidden_card">Turn on to show this card on this project\'s page again.</string>
 
     <string name="proj_hint_percent">%1$d%%</string>
     <string name="proj_hint_days_ago">%1$dd ago</string>
