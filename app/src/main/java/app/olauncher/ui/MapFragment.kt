@@ -152,7 +152,7 @@ class MapFragment : Fragment() {
 }
 
 /** The height of a full-screen map's top bar under the status bar: more than a finger's, to grab and swipe down */
-private const val BAR_DP = 60
+private const val BAR_DP = 64
 
 /**
  * A full-screen map's top bar: a back arrow ([BAR_DP] square) and [title], over the map's top edge and

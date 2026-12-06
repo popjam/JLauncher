@@ -62,7 +62,7 @@ internal object PlaceLists {
                 val to = Instant.ofEpochMilli(end).atZone(zone)
                 val times = Formats.timeRange(context, from.toLocalTime(), to.toLocalTime()) +
                     (if (to.toLocalDate() != from.toLocalDate()) " (" + day(to.toLocalDate()) + ")" else "")
-                DataRow("$start", day(from.toLocalDate()) + " · " + times, StatIcons.SOCIAL, color, value = Formats.duration(end - start),
+                DataRow("$start", day(from.toLocalDate()) + " · " + times, ListIcons.PIN, color, value = Formats.duration(end - start), wrap = true,
                     open = NavRoute(R.id.dayFragment, DayFragment.args(from.toLocalDate())))
             }
         },
@@ -79,7 +79,7 @@ internal object PlaceLists {
             val k = parse(key)
             if (k == null) emptyList() else purchasesThere(context, stays(context, k.id)).filter { it.time in k.start until k.end }.map { p ->
                 DataRow(p.key + "@" + p.time, p.merchant + " · " + day(p.date), ItemIcons.icon(context, ItemIcons.Kind.SHOP, p.brand), moneyGoldColor,
-                    value = money(p.cents), placeIcon = true,
+                    value = money(p.cents), placeIcon = true, wrap = true,
                     open = if (p.manual) null else NavRoute(R.id.shopPageFragment, ShopPageFragment.args(p.brand)))
             }
         },

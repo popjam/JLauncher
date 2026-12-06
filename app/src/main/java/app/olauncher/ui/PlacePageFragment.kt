@@ -314,9 +314,13 @@ class PlacePageFragment : DetailPageFragment() {
         map.fit(app.olauncher.helper.MapMath.edges(own), 24)
         map.view.setOnClickListener { showPlaceOnMap(place) }
         card.addMap(map, 180)
-        card.buttons(
-            card.button(getString(R.string.places_open_map)) { showPlaceOnMap(place) },
-            card.secondaryButton(getString(R.string.open_in_google_maps)) { JMap.openInGoogleMaps(context, lat, lon, place.name) },
-        )
+        val open = card.button(getString(R.string.places_open_map)) { showPlaceOnMap(place) }
+        val google = card.secondaryButton(getString(R.string.open_in_google_maps)) { JMap.openInGoogleMaps(context, lat, lon, place.name) }
+        // Side by side where both labels fit, else one over the other (the Jelly Star's 320 dp)
+        if (resources.configuration.screenWidthDp >= 400) card.buttons(open, google)
+        else {
+            card.buttons(open)
+            card.buttons(google).apply { (layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = 8.dpToPx() }
+        }
     }
 }
