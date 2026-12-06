@@ -253,9 +253,9 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
         }
     }
 
-    /** The day's step goal, picked from a few */
+    /** The day's step goal, picked from a few (and the one set, if it's another) */
     private fun stepGoalRow(): SettingRow {
-        val goals = listOf(5_000, 6_000, 8_000, 10_000, 12_000, 15_000)
+        val goals = (listOf(5_000, 6_000, 8_000, 10_000, 12_000, 15_000) + Steps.goal(context)).distinct().sorted()
         fun steps(n: Int) = String.format(java.util.Locale.getDefault(), "%,d", n)
         return page.row(StatSettings.STEP_GOAL, context.getString(R.string.step_goal), R.string.info_step_goal, value = steps(Steps.goal(context))) {
             page.choose(context.getString(R.string.step_goal), goals.map { steps(it) }, goals.indexOf(Steps.goal(context))) {
