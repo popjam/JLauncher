@@ -106,6 +106,7 @@ internal object DataLists {
         PlaceLists.VISITS to PlaceLists.visitsSource(),
         PlaceLists.PURCHASES to PlaceLists.purchasesSource(),
         MEOWFIA_LAB to labSource(),
+        NewsletterIssueList.SOURCE to NewsletterIssueList.source(),
     )
 
     fun source(id: String?): Source? = id?.let { sources[it] }

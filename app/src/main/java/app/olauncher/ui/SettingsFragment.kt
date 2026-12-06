@@ -131,6 +131,9 @@ class SettingsFragment : LockdownBaseFragment() {
     /** A project's own page, when [projectId] is set */
     private val projectPage by lazy { ProjectSettingsPage(this) }
 
+    /** Settings › Projects › Newsletter's own rows (made with the fragment: it registers a folder picker) */
+    private val newsletterPage = NewsletterSettingsPage(this)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Opened at a page by OPEN: kept as PAGE, so going back to it finds it ([Nav])
@@ -355,7 +358,10 @@ class SettingsFragment : LockdownBaseFragment() {
     override fun build() {
         statId?.let { return show(statPage.rows(it)) }
         itemKey?.let { return show(itemPage.rows(page!!, it)) }
-        projectId?.let { return show(projectPage.rows(it)) }
+        projectId?.let { id ->
+            val own = if (ProjectRegistry.named(id).id == ProjectRegistry.NEWSLETTER) newsletterPage.rows() else SettingsBaseFragment.Rows()
+            return show(own + projectPage.rows(id))
+        }
         when (val shown = page) {
             null -> if (query.isBlank()) categoryList() else show(searchRows())
             CARDS -> {

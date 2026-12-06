@@ -22,6 +22,8 @@ import app.olauncher.helper.DeviceTime
 import app.olauncher.helper.Formats
 import app.olauncher.helper.NewsletterIssues
 import app.olauncher.helper.NewsletterSchedule
+import app.olauncher.helper.NewsletterShelf
+import app.olauncher.helper.NewsletterShelf.CardKind
 import app.olauncher.helper.NewsletterSync
 import app.olauncher.helper.NewsletterSync.Status
 import app.olauncher.helper.dpToPx
@@ -38,14 +40,15 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
- * The Newsletter project's page (the Reddit newsletter the PC makes), in bubbles: Run (Daily | Weekly,
- * which every bubble follows; run now or stop, and how far a run has got), Schedule (repeat and
- * one-off runs, done by the PC's bridge), Shelf (the issues as covers: tap to open, hold to pick some
- * to delete), Subreddits (the profile's list, to change future runs) and Settings; then its
- * vibecoding cards.
+ * The Newsletter project's page (the Reddit newsletter the PC makes), in bubbles: Run (how a run is
+ * going or the last one went, and buttons to run Daily, Weekly or a Custom run), Schedule (repeat and
+ * one-off runs, done by the PC's bridge), Shelf (the newest issues as books: tap to open, hold to pick
+ * some to delete, Show more for all of them) and Subreddits (the profile's list, to change future
+ * runs); then its vibecoding cards. Schedule, Shelf and Subreddits each have their own Daily / Weekly
+ * (/ Custom) toggle. Its settings are in Settings › Projects › Newsletter (hold the header).
  *
- * The database is read when the page shows (at most every 2 minutes, or with Refresh), every few
- * seconds while a run goes, and for a while after asking the PC for something.
+ * The database is read when the page shows (at most every 30 seconds), every few seconds while a run
+ * goes, and for a while after asking the PC for something.
  */
 class NewsletterProjectPageFragment : VibeProjectPageFragment() {
 
@@ -54,16 +57,45 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         const val VIBE_NAME = "Newsletter"
         fun args() = bundleOf(PROJECT to VIBE_NAME)
 
-        private const val PREFS = "newsletter_library"
-        private const val SHELF_SHOWN = 6
-        private const val COLUMNS = 3
-        private const val REFRESH_MS = 2 * 60_000L
+        internal const val PREFS = "newsletter_library"
+        private const val REFRESH_MS = 30_000L
 
         /** When the database was last read, by any newsletter page */
         private var lastFetch = 0L
+
+        /** When the PC was last asked for something from another page (the Custom run): the page then looks often for a while */
+        private var askedAt = 0L
+
+        fun asked() {
+            askedAt = System.currentTimeMillis()
+        }
+
+        /** "Daily", "Weekly", "Custom" */
+        fun profileName(context: android.content.Context, profile: String?) = when (profile) {
+            NewsletterSync.DAILY -> context.getString(R.string.newsletter_daily)
+            NewsletterSync.WEEKLY -> context.getString(R.string.newsletter_weekly)
+            NewsletterSync.CUSTOM -> context.getString(R.string.newsletter_custom)
+            NewsletterSync.SHARED -> context.getString(R.string.newsletter_shared)
+            null -> ""
+            else -> profile.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+        }
+
+        /** Issues deleted on the phone that the database may still list for a while */
+        internal fun deleted(context: android.content.Context): Set<String> =
+            context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getStringSet("deleted", emptySet()).orEmpty()
+
+        internal fun setDeleted(context: android.content.Context, files: Set<String>) =
+            context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putStringSet("deleted", files).apply()
+
+        /** [profile]'s issues on the shelf, newest first ([NewsletterShelf.issues]) */
+        internal fun issues(context: android.content.Context, profile: String, snapshot: NewsletterSync.Snapshot? = NewsletterSync.cached(context)) =
+            NewsletterShelf.issues(snapshot?.issues.orEmpty(), NewsletterIssues.downloaded(context), deleted(context), profile)
     }
 
     override val arrangeName = "page.project.newsletter"
+
+    /** Holding the header: Settings › Projects › Newsletter */
+    override val settingsRoute get() = Routes.itemSettings(this, SettingsFragment.PROJECTS, ProjectRegistry.NEWSLETTER)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Opened as the Newsletter page (no project named): it's the newsletter's
@@ -73,10 +105,10 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
 
     private val prefs by lazy { requireContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE) }
 
-    /** The profile every bubble shows: Daily or Weekly */
-    private var profile: String
-        get() = prefs.getString("profile", NewsletterSync.DAILY).takeIf { it in NewsletterSync.PROFILES } ?: NewsletterSync.DAILY
-        set(value) = prefs.edit().putString("profile", value).apply()
+    /** The profile [card] is on: each card has its own toggle */
+    private fun profileOf(card: CardKind) = NewsletterShelf.profileOf(card, prefs.getString(NewsletterShelf.prefKey(card), null))
+
+    private fun setProfile(card: CardKind, profile: String) = prefs.edit().putString(NewsletterShelf.prefKey(card), profile).apply()
 
     private var snapshot: NewsletterSync.Snapshot? = null
     private var failed = false
@@ -91,7 +123,11 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         super.onResume()
         // What any newsletter page last read (a settings change reads it again)
         NewsletterSync.cached(requireContext())?.let { snapshot = it }
-        refresh(force = false)
+        val now = System.currentTimeMillis()
+        if (now - askedAt < 45_000L) {
+            fastUntil = askedAt + 45_000L
+            handler.postDelayed(poll, 3_000L)
+        } else refresh(force = false)
     }
 
     override fun onPause() {
@@ -127,15 +163,14 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
     /** Each of this page's own cards, by name, to draw one again in its place */
     private val own = mutableMapOf<String, View>()
 
+    private val builders: List<Pair<String, (Int) -> Card>>
+        get() = listOf("run" to ::runCard, "schedule" to ::scheduleCard, "shelf" to ::shelfCard, "subreddits" to ::subredditsCard)
+
     override fun ownCards() {
         own.clear()
         covers.clear()
         if (snapshot == null) snapshot = NewsletterSync.cached(requireContext())
-        place("run") { runCard(it) }
-        place("schedule") { scheduleCard(it) }
-        place("shelf") { shelfCard(it) }
-        place("subreddits") { subredditsCard(it) }
-        place("settings") { settingsCard(it) }
+        builders.forEach { (key, build) -> place(key, build) }
     }
 
     /** Draws the card [key] with [build] where it was (or at the end), replacing it */
@@ -151,8 +186,7 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         if (view == null || own.isEmpty()) return
         val y = pageScroll()?.scrollY ?: 0
         covers.clear()
-        listOf("run" to ::runCard, "schedule" to ::scheduleCard, "shelf" to ::shelfCard, "subreddits" to ::subredditsCard,
-            "settings" to ::settingsCard).forEach { (key, build) -> place(key) { build(it) } }
+        builders.forEach { (key, build) -> place(key, build) }
         arrangeCards()
         pageScroll()?.let { s -> s.post { s.scrollTo(0, y) } }
         if (NewsletterIssues.downloads.isNotEmpty()) {
@@ -161,28 +195,40 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         }
     }
 
-    private val accent get() = Style.accent(darkPage)
+    /** Draws just the card [key] again in its place */
+    private fun redrawCard(key: String) {
+        if (view == null) return
+        builders.firstOrNull { it.first == key }?.let { (k, build) -> place(k, build) }
+    }
 
-    private fun profileName(profile: String) = when (profile) {
-        NewsletterSync.DAILY -> getString(R.string.newsletter_daily)
-        NewsletterSync.WEEKLY -> getString(R.string.newsletter_weekly)
-        NewsletterSync.SHARED -> getString(R.string.newsletter_shared)
-        else -> profile.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+    /**
+     * A card with its own Daily / Weekly (/ Custom) toggle ([kind]): [fill] draws its [body] for the
+     * profile picked, now and after each change; only this card changes.
+     */
+    private fun profileCard(title: String, at: Int, kind: CardKind, fill: (Card, LinearLayout, String) -> Unit): Card {
+        val card = Card(title, at)
+        val body = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
+        card.addBody(body)
+        fun draw() {
+            if (!isAdded) return
+            val profile = profileOf(kind)
+            card.segmentText(kind.options.map { profileName(requireContext(), it) }, kind.options.indexOf(profile)) { picked ->
+                setProfile(kind, kind.options[picked])
+                if (kind == CardKind.SHELF) endSelect()
+                draw()
+            }
+            body.removeAllViews()
+            fill(card, body, profile)
+        }
+        draw()
+        return card
     }
 
     // --- Run ---
 
     private fun runCard(at: Int): Card {
-        val card = Card(getString(R.string.newsletter_run), at)
-        // Its toggle redraws other cards later: held at the tallest seen rather than measured ahead
-        card.premeasure = false
-        val profiles = NewsletterSync.PROFILES
-        card.segmentText(profiles.map { profileName(it) }, profiles.indexOf(profile)) { picked ->
-            profile = profiles[picked]
-            endSelect()
-            handler.post { redrawOwn() }
-        }
         val context = requireContext()
+        val card = Card(getString(R.string.newsletter_run), at)
         if (!NewsletterSync.paired(context)) {
             card.rowsList(listOf(line(getString(R.string.newsletter_needs_pairing)),
                 row(getString(R.string.lockdown), null) { Nav.open(this, Routes.settings(this, SettingsFragment.LOCKDOWN)) }))
@@ -192,28 +238,17 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         val status = snap?.status
         val running = status?.running == true
         val rows = mutableListOf<View?>()
-        when {
-            running && status?.profile == profile -> {
-                rows.add(progressView(status))
-                rows.add(row(getString(R.string.newsletter_stop), null) { askStop() })
-            }
-            running -> {
-                rows.add(line(getString(R.string.nl_running_other, profileName(status?.profile.orEmpty()))))
-                rows.add(row(getString(R.string.newsletter_stop), null, faded = true) { askStop() })
-            }
-            else -> {
-                val settings = NewsletterSync.settingsOf(context, profile, snap)
-                rows.add(row(getString(R.string.nl_run_now), settings?.let { describe(it) }, faded = settings == null) { askRun(profile) })
-            }
-        }
+        if (running && status != null) rows.add(progressView(status))
         lastRunText(status)?.let { rows.add(line(it)) }
         pcAwayText(snap)?.let { rows.add(line(it)) }
         if (failed) rows.add(line(getString(R.string.newsletter_cant_reach)))
-        rows.add(row(getString(R.string.nl_refresh), null, faded = true) {
-            fastUntil = 0L
-            refresh(force = true)
-        })
-        card.rowsList(rows)
+        if (rows.isNotEmpty()) card.rowsList(rows)
+        if (running) card.buttons(card.secondaryButton(getString(R.string.newsletter_stop)) { askStop() })
+        else card.buttons(
+            card.button(getString(R.string.newsletter_daily)) { askRun(NewsletterSync.DAILY) },
+            card.button(getString(R.string.newsletter_weekly)) { askRun(NewsletterSync.WEEKLY) },
+            card.button(getString(R.string.newsletter_custom)) { Nav.open(this, NewsletterCustomRunFragment.route(context)) },
+        )
         return card
     }
 
@@ -241,11 +276,12 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
             orientation = LinearLayout.HORIZONTAL
             weightSum = 100f
             background = GradientDrawable().apply { setColor(faint(40)); cornerRadius = radius }
-            addView(View(context).apply { background = GradientDrawable().apply { setColor(accent); cornerRadius = radius } },
+            addView(View(context).apply { background = GradientDrawable().apply { setColor(cardColor()); cornerRadius = radius } },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, percent.coerceIn(0, 100).toFloat()))
         }
     }
 
+    /** "Daily · r/news · 3 of 20 · 4m" */
     private fun progressText(status: Status): String {
         val where = NewsletterSync.fetching(status)?.let { (name, n, of) -> getString(R.string.newsletter_fetching, name, n, of) }
             ?: when (status.stage) {
@@ -254,15 +290,21 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
                 else -> getString(R.string.newsletter_stage_starting)
             }
         val minutes = if (status.startedAt > 0) ((System.currentTimeMillis() - status.startedAt) / 60_000L).coerceAtLeast(0) else 0
-        return getString(R.string.newsletter_progress, where, Formats.minutes(minutes.toInt()))
+        val text = getString(R.string.newsletter_progress, where, Formats.minutes(minutes.toInt()))
+        return if (status.profile != null) "${profileName(requireContext(), status.profile)} · $text" else text
     }
 
     private fun lastRunText(status: Status?): String? {
         if (status == null || status.running || status.profile == null) return null
-        val name = profileName(status.profile).lowercase(Locale.getDefault())
+        val name = profileName(requireContext(), status.profile).lowercase(Locale.getDefault())
         val at = if (status.finishedAt > 0) whenText(status.finishedAt) else ""
         return when (status.state) {
-            "sent" -> getString(R.string.newsletter_last_sent, name, at)
+            // Made, but the PC's Google Drive hasn't taken it yet (emailed or not)
+            "sent" -> when {
+                status.waitingForDrive -> getString(R.string.newsletter_last_waiting_drive, name)
+                status.emailed -> getString(R.string.newsletter_last_sent, name, at)
+                else -> getString(R.string.newsletter_last_made, name, at)
+            }
             "failed" -> getString(R.string.newsletter_last_failed, name, at) + (status.message?.let { "\n$it" } ?: "")
             "stopped" -> getString(R.string.newsletter_last_stopped, name, at)
             "expired" -> getString(R.string.newsletter_last_expired, name)
@@ -277,8 +319,11 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
     }
 
     private fun askRun(profile: String) {
-        Sheet(requireContext())
-            .setTitle(getString(R.string.newsletter_send_ask, profileName(profile).lowercase(Locale.getDefault())))
+        val context = requireContext()
+        val settings = NewsletterSync.settingsOf(context, profile, snapshot)
+        Sheet(context)
+            .setTitle(getString(R.string.newsletter_send_ask, profileName(context, profile).lowercase(Locale.getDefault())))
+            .apply { settings?.let { setMessage(describe(it)) } }
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.newsletter_send) { _, _ -> send { NewsletterSync.run(it, profile) } }
             .show()
@@ -313,42 +358,52 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         val sort = defaults?.optString("sort").orEmpty()
         val timeframe = defaults?.optString("timeframe").orEmpty()
         val subs = resources.getQuantityString(R.plurals.newsletter_subreddits, count, count)
-        return if (sort == "top" || sort == "controversial") "$subs · $sort · $timeframe" else if (sort.isNotEmpty()) "$subs · $sort" else subs
+        val context = requireContext()
+        return when {
+            sort == "top" || sort == "controversial" -> "$subs · ${NewsletterSync.choiceLabel(context, "sort", sort)} · ${NewsletterSync.choiceLabel(context, "timeframe", timeframe)}"
+            sort.isNotEmpty() -> "$subs · ${NewsletterSync.choiceLabel(context, "sort", sort)}"
+            else -> subs
+        }
     }
 
     // --- Schedule ---
 
-    private fun schedule(): NewsletterSchedule = snapshot?.schedules?.get(profile) ?: NewsletterSchedule()
+    private fun schedule(profile: String): NewsletterSchedule = snapshot?.schedules?.get(profile) ?: NewsletterSchedule()
 
     private fun scheduleCard(at: Int): Card {
-        val card = Card(getString(R.string.nl_schedule), at)
         val context = requireContext()
         if (!NewsletterSync.paired(context)) {
+            val card = Card(getString(R.string.nl_schedule), at)
             card.rowsList(listOf(line(getString(R.string.newsletter_needs_pairing))))
             return card
         }
-        val s = schedule()
+        val card = profileCard(getString(R.string.nl_schedule), at, CardKind.SCHEDULE) { _, body, profile -> fillSchedule(body, profile) }
+        card.buttons(card.secondaryButton(getString(R.string.nl_add_run)) { addOnce(profileOf(CardKind.SCHEDULE)) })
+        return card
+    }
+
+    private fun fillSchedule(body: LinearLayout, profile: String) {
+        val context = requireContext()
+        val s = schedule(profile)
         val now = NewsletterSchedule.now()
         val rows = mutableListOf<View?>()
-        rows.add(settingRow(getString(R.string.nl_repeat), repeatName(s.repeat), about = getString(R.string.info_nl_repeat)) { pickRepeat(s) })
+        rows.add(settingRow(getString(R.string.nl_repeat), repeatName(s.repeat), about = getString(R.string.info_nl_repeat)) { pickRepeat(profile, s) })
         if (s.repeat == NewsletterSchedule.Repeat.WEEKLY) rows.add(settingRow(getString(R.string.nl_day), dayName(s.weekday), level = 1) {
             val days = DayOfWeek.values().toList()
             Sheet(context).setMascot(Mascot.SETTINGS).setTitle(getString(R.string.nl_day))
                 .setSingleChoiceItems(days.map { dayName(it) }.toTypedArray(), days.indexOf(s.weekday)) { d, i ->
                     d.dismiss()
-                    saveRepeat(s.copy(weekday = days[i]))
+                    saveRepeat(profile, s.copy(weekday = days[i]))
                 }.show()
         })
         if (s.repeat != NewsletterSchedule.Repeat.OFF) rows.add(settingRow(getString(R.string.nl_time), clock(s.time), level = 1) {
-            Sheet.pickTime(context, getString(R.string.nl_time), s.minutes) { saveRepeat(s.copy(minutes = it)) }
+            Sheet.pickTime(context, getString(R.string.nl_time), s.minutes) { saveRepeat(profile, s.copy(minutes = it)) }
         })
         s.upcoming(now).forEach { (id, time) ->
-            rows.add(settingRow(getString(R.string.nl_run_once), dateTimeText(time), about = getString(R.string.info_nl_once)) { askRemoveOnce(id, time) })
+            rows.add(settingRow(getString(R.string.nl_run_once), dateTimeText(time), about = getString(R.string.info_nl_once)) { askRemoveOnce(profile, id, time) })
         }
-        rows.add(row(getString(R.string.nl_add_run), null, faded = true) { addOnce() })
         s.next(now)?.let { rows.add(line(getString(R.string.nl_next_run) + " · " + dateTimeText(it))) }
-        card.rowsList(rows)
-        return card
+        body.addView(rowsView(rows))
     }
 
     private fun repeatName(repeat: NewsletterSchedule.Repeat) = getString(when (repeat) {
@@ -359,30 +414,28 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
 
     private fun dayName(day: DayOfWeek) = day.getDisplayName(TextStyle.FULL, Locale.getDefault())
 
-    private fun pickRepeat(s: NewsletterSchedule) {
+    private fun pickRepeat(profile: String, s: NewsletterSchedule) {
         val options = NewsletterSchedule.Repeat.values().toList()
         Sheet(requireContext()).setMascot(Mascot.SETTINGS).setTitle(getString(R.string.nl_repeat))
             .setSingleChoiceItems(options.map { repeatName(it) }.toTypedArray(), options.indexOf(s.repeat)) { d, i ->
                 d.dismiss()
-                saveRepeat(s.copy(repeat = options[i]))
+                saveRepeat(profile, s.copy(repeat = options[i]))
             }.show()
     }
 
     /** Shows [next] at once and writes it; on failure says so and reads the database again */
-    private fun saveRepeat(next: NewsletterSchedule) {
-        val profile = profile
+    private fun saveRepeat(profile: String, next: NewsletterSchedule) {
         updateSchedule(profile) { next.copy(once = it.once) }
         write({ NewsletterSync.saveRepeat(it, profile, next) })
     }
 
-    private fun addOnce() {
+    private fun addOnce(profile: String) {
         val context = requireContext()
         val soon = ZonedDateTime.now().plusMinutes(10)
         Sheet.pickDate(context, getString(R.string.nl_run_on), soon.toLocalDate(), min = LocalDate.now(), max = LocalDate.now().plusYears(1)) { date ->
             Sheet.pickTime(context, getString(R.string.nl_run_at), soon.hour * 60 + soon.minute) { minutes ->
                 val time = date.atTime(minutes / 60, minutes % 60).atZone(ZoneId.systemDefault())
                 if (!time.isAfter(ZonedDateTime.now())) return@pickTime context.showToast(R.string.nl_in_past)
-                val profile = profile
                 val at = time.toInstant().toEpochMilli()
                 val temp = "new-$at"
                 updateSchedule(profile) { it.copy(once = it.once + (temp to at)) }
@@ -394,14 +447,13 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         }
     }
 
-    private fun askRemoveOnce(id: String, time: ZonedDateTime) {
+    private fun askRemoveOnce(profile: String, id: String, time: ZonedDateTime) {
         Sheet(requireContext())
             .setMascot(Mascot.WARNING)
             .setTitle(R.string.nl_remove_run)
             .setMessage(dateTimeText(time))
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.remove) { _, _ ->
-                val profile = profile
                 updateSchedule(profile) { it.copy(once = it.once - id) }
                 if (!id.startsWith("new-")) write({ NewsletterSync.removeOnce(it, profile, id) })
             }
@@ -409,12 +461,12 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
             .show()
     }
 
-    /** Changes the page's copy of [profile]'s schedule (until the database is read again) */
+    /** Changes the page's copy of [profile]'s schedule (until the database is read again), drawing the Schedule card again */
     private fun updateSchedule(profile: String, redraw: Boolean = true, change: (NewsletterSchedule) -> NewsletterSchedule) {
         val snap = snapshot ?: NewsletterSync.Snapshot(null, emptyMap(), emptyList(), 0L)
         val next = change(snap.schedules[profile] ?: NewsletterSchedule())
         snapshot = NewsletterSync.Snapshot(snap.status, snap.profiles, snap.issues, snap.pcSeen, snap.schedules + (profile to next))
-        if (redraw) redrawOwn()
+        if (redraw) redrawCard("schedule")
     }
 
     /** Writes something to the database off the main thread; on failure says so and reads it again */
@@ -430,87 +482,58 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
 
     // --- Shelf ---
 
-    /** Issues deleted here that the database may still list for a while */
-    private var deleted: Set<String>
-        get() = prefs.getStringSet("deleted", emptySet()).orEmpty()
-        set(value) = prefs.edit().putStringSet("deleted", value).apply()
-
     /** Once the PC no longer lists an issue deleted here, it needn't be remembered */
     private fun forgetDeleted() {
+        val context = context ?: return
         val listed = snapshot?.issues?.map { it.file }?.toSet() ?: return
-        val still = deleted.filter { it in listed }.toSet()
-        if (still != deleted) deleted = still
+        val gone = deleted(context)
+        val still = gone.filter { it in listed }.toSet()
+        if (still != gone) setDeleted(context, still)
     }
 
-    /** The profile's issues: Drive's list and any on the phone it doesn't have, newest first, without those deleted here */
-    private fun issues(): List<NewsletterSync.Issue> {
-        val onDrive = snapshot?.issues.orEmpty()
-        val onPhone = NewsletterIssues.downloaded(requireContext()).filter { phone -> onDrive.none { it.file == phone.file } }
-        val gone = deleted
-        return (onDrive + onPhone).filter { it.profile == profile && it.file !in gone }.sortedByDescending { it.date }
-    }
-
-    private var shelfOpen = false
     private val covers = mutableMapOf<String, IssueCoverView>()
     private val picked = linkedSetOf<String>()
     private var selecting = false
 
-    private fun shelfCard(at: Int): Card {
-        val card = Card(getString(R.string.nl_shelf), at)
-        val all = issues()
-        if (all.isEmpty()) {
-            card.rowsList(listOf(line(getString(if (failed) R.string.newsletter_cant_reach else R.string.newsletter_no_issues))))
-            return card
-        }
-        val shown = if (shelfOpen || all.size <= SHELF_SHOWN) all else all.take(SHELF_SHOWN)
-        card.addBody(shelf(shown))
-        if (all.size > SHELF_SHOWN) card.addBody(row(getString(if (shelfOpen) R.string.nl_show_less else R.string.nl_show_more),
-            if (shelfOpen) null else (all.size - SHELF_SHOWN).toString(), faded = true) {
-            shelfOpen = !shelfOpen
-            redrawOwn()
-        })
-        return card
+    private fun shelfCard(at: Int): Card = profileCard(getString(R.string.nl_shelf), at, CardKind.SHELF) { card, body, profile ->
+        val all = issues(requireContext(), profile, snapshot)
+        val (shown, more) = NewsletterShelf.shelf(all)
+        covers.clear()
+        if (shown.isEmpty()) {
+            body.addView(line(getString(if (failed) R.string.newsletter_cant_reach else R.string.newsletter_no_issues)).apply { gravity = Gravity.CENTER })
+        } else body.addView(shelf(shown))
+        card.showMore(if (more) DataLists.route(requireContext(), NewsletterIssueList.SOURCE, profile) else null)
     }
 
-    /** The covers, three to a shelf, each shelf a ledge under its row */
+    /** The newest books standing on a shelf, three to the shelf */
     private fun shelf(issues: List<NewsletterSync.Issue>): View {
         val context = requireContext()
-        val gap = 12.dpToPx()
+        val gap = 10.dpToPx()
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            issues.chunked(COLUMNS).forEachIndexed { r, rowIssues ->
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(gap / 2, 0, gap / 2, 0)
-                    (0 until COLUMNS).forEach { c ->
-                        val issue = rowIssues.getOrNull(c)
-                        val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (c > 0) marginStart = gap }
-                        if (issue == null) addView(View(context), params) else addView(cover(issue), params)
-                    }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (r > 0) topMargin = gap })
-                // The ledge the row stands on
-                addView(View(context).apply {
-                    background = GradientDrawable().apply { setColor(faint(60)); cornerRadius = 2.dpToPx().toFloat() }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 4.dpToPx()))
-            }
+            setPadding(0, 4.dpToPx(), 0, 6.dpToPx())
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(gap, 0, gap, 0)
+                (0 until NewsletterShelf.SHOWN).forEach { c ->
+                    val issue = issues.getOrNull(c)
+                    val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (c > 0) marginStart = gap }
+                    // An empty place keeps the books the same size
+                    if (issue == null) addView(View(context), params) else addView(cover(issue), params)
+                }
+            })
+            addView(View(context).apply { background = IssueCoverView.shelfDrawable(context, darkPage) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, IssueCoverView.SHELF_DP.dpToPx()))
         }
     }
 
     private fun cover(issue: NewsletterSync.Issue): View {
         val context = requireContext()
-        val date = parseDate(issue.date)
         val view = IssueCoverView(context).apply {
-            kind = profileName(issue.profile).uppercase(Locale.getDefault())
-            day = date?.dayOfMonth?.toString() ?: "?"
-            month = date?.format(DateTimeFormatter.ofPattern("MMM", Locale.getDefault()))?.uppercase(Locale.getDefault()).orEmpty()
-            weekday = date?.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())).orEmpty()
-            time = issue.date.substringAfter(' ', "")
-            downloaded = NewsletterIssues.isDownloaded(context, issue.file)
-            read = NewsletterReaderFragment.readFraction(context, issue.file)
-            finished = NewsletterReaderFragment.finished(context, issue.file)
+            shelved = true
+            fillFrom(context, issue)
             progress = NewsletterIssues.downloads[issue.file]
             ticked = if (selecting) issue.file in picked else null
-            contentDescription = "${profileName(issue.profile)} ${issueDate(issue.date)}"
             setOnClickListener { if (selecting) toggle(issue.file) else openIssue(issue) }
             setOnLongClickListener {
                 performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
@@ -669,47 +692,42 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
 
     private fun askDelete(files: List<String>) {
         if (files.isEmpty()) return
-        Sheet.confirmDelete(requireContext(), resources.getQuantityString(R.plurals.nl_delete_issues, files.size, files.size),
-            getString(R.string.nl_delete_detail)) {
-            val context = requireContext().applicationContext
-            files.forEach { NewsletterIssues.remove(context, it) }
-            deleted = deleted + files
+        NewsletterIssueList.confirmDelete(requireContext(), files) {
             endSelect()
-            redrawOwn()
-            thread {
-                files.forEach { runCatching { NewsletterIssues.deleteFromDrive(context, it) } }
-                // The PC deletes them too (whether or not the phone could), and lists the issues again
-                if (NewsletterSync.paired(context)) runCatching { NewsletterSync.deleteIssues(context, files) }
-            }
+            redrawCard("shelf")
         }
     }
 
     // --- Subreddits ---
 
     private fun subredditsCard(at: Int): Card {
-        val card = Card(getString(R.string.nl_subreddits), at)
-        val settings = NewsletterSync.settingsOf(requireContext(), profile, snapshot)
-        val subs = settings?.let { NewsletterSync.subreddits(it) }.orEmpty()
-        val open = { Nav.open(this, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(profile, null)) }
-        // The card is the way in: its count beside the title, the icons (or why there are none) under it
-        if (settings != null) card.subtitle(subs.size.toString())
-        card.root.setOnClickListener { open() }
-        if (subs.isNotEmpty()) card.addBody(iconStrip(subs.map { it.name }).apply { setOnClickListener { open() } })
-        else card.rowsList(listOf(line(getString(R.string.nl_no_settings))))
+        val card = profileCard(getString(R.string.nl_subreddits), at, CardKind.SUBREDDITS) { _, body, profile ->
+            val settings = NewsletterSync.settingsOf(requireContext(), profile, snapshot)
+            val subs = settings?.let { NewsletterSync.subreddits(it) }.orEmpty()
+            val open = { Nav.open(this, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(profile, null)) }
+            // The icons (or why there are none), and how many, under the title; tapped for the list
+            if (subs.isNotEmpty()) {
+                body.addView(iconStrip(subs.map { it.name }).apply { setOnClickListener { open() } })
+                body.addView(line(resources.getQuantityString(R.plurals.newsletter_subreddits, subs.size, subs.size)).apply {
+                    setPadding(4.dpToPx(), 0, 4.dpToPx(), 4.dpToPx())
+                    setOnClickListener { open() }
+                })
+            } else body.addView(line(getString(R.string.nl_no_settings)))
+        }
+        card.root.setOnClickListener { Nav.open(this, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(profileOf(CardKind.SUBREDDITS), null)) }
         return card
     }
 
-    /** [rows] in the card's body, split by thin lines, like the other outlined cards; returns their list */
-    private fun Card.rowsList(rows: List<View?>): LinearLayout {
-        val list = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            dividerDrawable = rowDivider()
-            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-        }
-        rows.filterNotNull().forEach { list.addView(it) }
-        addBody(list)
-        return list
+    /** [rows] split by thin lines, like the other outlined cards */
+    private fun rowsView(rows: List<View?>): LinearLayout = LinearLayout(requireContext()).apply {
+        orientation = LinearLayout.VERTICAL
+        dividerDrawable = rowDivider()
+        showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+        rows.filterNotNull().forEach { addView(it) }
     }
+
+    /** [rows] in the card's body, split by thin lines; returns their list */
+    private fun Card.rowsList(rows: List<View?>): LinearLayout = rowsView(rows).also { addBody(it) }
 
     /** The first subreddits' icons in a row, as many as fit */
     private fun iconStrip(names: List<String>): View {
@@ -725,42 +743,12 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
             }
         }.apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(4.dpToPx(), 0, 4.dpToPx(), 8.dpToPx())
+            setPadding(4.dpToPx(), 4.dpToPx(), 4.dpToPx(), 8.dpToPx())
             names.take(24).forEach { name ->
                 addView(View(context).apply { background = StatIcons.drawable(NewsletterArt.icon(name), NewsletterArt.color(name), size) },
                     LinearLayout.LayoutParams(size, size).apply { marginEnd = gap })
             }
         }
-    }
-
-    // --- Settings ---
-
-    private fun settingsCard(at: Int): Card {
-        val context = requireContext()
-        val card = Card(getString(R.string.settings), at)
-        val known = snapshot?.profiles.orEmpty()
-        card.rowsList(listOf(
-            settingRow(getString(R.string.nl_profile_settings, profileName(profile)), null, about = getString(R.string.info_nl_profile_settings),
-                faded = profile !in known) {
-                Nav.open(this, R.id.newsletterSettingsFragment, bundleOf(NewsletterSettingsFragment.PROFILE to profile))
-            },
-            settingRow(getString(R.string.nl_shared_settings), null, about = getString(R.string.info_nl_shared_settings),
-                faded = NewsletterSync.SHARED !in known) {
-                Nav.open(this, R.id.newsletterSettingsFragment, bundleOf(NewsletterSettingsFragment.PROFILE to NewsletterSync.SHARED))
-            },
-            settingRow(getString(R.string.newsletter_reader_mode), getString(
-                if (NewsletterReaderFragment.paged(context)) R.string.newsletter_pages else R.string.newsletter_scrolling),
-                about = getString(R.string.info_newsletter_reader)) {
-                NewsletterReaderFragment.setPaged(context, !NewsletterReaderFragment.paged(context))
-                redrawOwn()
-            },
-            settingRow(getString(R.string.newsletter_drive_folder),
-                getString(if (NewsletterIssues.hasFolder(context)) R.string.newsletter_folder_set else R.string.newsletter_folder_none)) {
-                afterFolder = null
-                pickFolder.launch(null)
-            },
-        ))
-        return card
     }
 
     // --- Pieces ---
@@ -777,11 +765,6 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         val day = if (local.toLocalDate() == LocalDate.now()) getString(R.string.today) else dateText(local.toLocalDate())
         return "$day, ${clock(local.toLocalTime())}"
     }
-
-    private fun parseDate(date: String): LocalDate? = runCatching { LocalDate.parse(date.take(10)) }.getOrNull()
-
-    private fun issueDate(date: String): String =
-        parseDate(date)?.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())) ?: date
 
     private fun small(text: String, alpha: Int) = TextView(requireContext(), null, 0, R.style.TextSmall).apply {
         this.text = text

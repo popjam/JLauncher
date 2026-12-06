@@ -75,6 +75,9 @@ abstract class ListPageFragment : Fragment() {
     internal abstract val titleIcon: String
     internal open val titleIconColor: Int? = null
 
+    /** Small text at the header's right end (a wizard's "1 / 3"), if any */
+    internal open val headerEnd: String? get() = null
+
     /** Where holding the title goes: the list's settings page */
     internal open val settingsRoute: NavRoute? get() = null
 
@@ -259,6 +262,15 @@ abstract class ListPageFragment : Fragment() {
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            headerEnd?.let { end ->
+                addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                    text = end
+                    textSize = Style.TEXT_BODY
+                    setTextColor(ink)
+                    alpha = 0.6f
+                    setPadding(12.dpToPx(), 0, 0, 0)
+                })
+            }
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = 16.dpToPx()
             }

@@ -1570,7 +1570,7 @@
     <string name="newsletter_stage_book">Making the book</string>
     <string name="newsletter_stage_send">Sending to Kindle</string>
     <string name="newsletter_progress">%1$s · %2$s</string>
-    <string name="newsletter_last_sent">Last run %1$s · sent %2$s</string>
+    <string name="newsletter_last_sent">Last run %1$s · Sent to Kindle %2$s</string>
     <string name="newsletter_last_failed">Last run %1$s · failed %2$s</string>
     <string name="newsletter_last_stopped">Last run %1$s · stopped %2$s</string>
     <string name="newsletter_last_expired">Last run %1$s · not started, the PC was away</string>

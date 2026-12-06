@@ -261,6 +261,12 @@
         android:name="app.olauncher.ui.NewsletterReaderFragment"
         android:label="NewsletterReaderFragment" />
 
+    <!-- The Custom run: subreddits, settings, summary and Run -->
+    <fragment
+        android:id="@+id/newsletterCustomRunFragment"
+        android:name="app.olauncher.ui.NewsletterCustomRunFragment"
+        android:label="NewsletterCustomRunFragment" />
+
     <!-- Wellness pause before opening an app; always shown over the home screen -->
     <fragment
         android:id="@+id/pauseFragment"

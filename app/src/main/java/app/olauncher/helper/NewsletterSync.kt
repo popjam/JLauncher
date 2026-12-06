@@ -28,6 +28,10 @@ object NewsletterSync {
     const val DAILY = "daily"
     const val WEEKLY = "weekly"
     val PROFILES = listOf(DAILY, WEEKLY)
+    /** A one-off run with settings picked for it on the phone (the Custom run); never kept as a profile */
+    const val CUSTOM = "custom"
+    /** Every kind of issue on the shelf, in its order */
+    val SHELVES = listOf(DAILY, WEEKLY, CUSTOM)
     /** The settings both newsletters share; changed like a profile's, but never run */
     const val SHARED = "shared"
 
@@ -105,6 +109,10 @@ object NewsletterSync {
         val finishedAt: Long,
         val message: String?,
         val issue: String?,
+        /** The run is done but its issue waits on the PC for Google Drive (not running there) to copy it */
+        val waitingForDrive: Boolean = false,
+        /** A finished run was emailed to the Kindle (false: made without emailing it) */
+        val emailed: Boolean = true,
     ) {
         val running get() = state == "running"
     }
@@ -138,6 +146,8 @@ object NewsletterSync {
                 finishedAt = s.optLong("finishedAt", 0L),
                 message = s.str("message"),
                 issue = s.str("issue"),
+                waitingForDrive = s.optBoolean("waitingForDrive", false),
+                emailed = s.optBoolean("emailed", true),
             )
         }
         val profiles = root.optJSONObject("profiles")?.let { p ->
@@ -294,6 +304,9 @@ object NewsletterSync {
     }
 
     fun run(context: Context, profile: String) = send(context, JSONObject().put("type", "run").put("profile", profile))
+
+    /** Asks the PC for a Custom run: [request] as [NewsletterCustom.request] makes it */
+    fun runCustom(context: Context, request: JSONObject) = send(context, JSONObject(request.toString()))
 
     // --- Scheduling (read by the PC; see [NewsletterSchedule]) ---
 

@@ -14,6 +14,7 @@ import android.widget.ScrollView
 import androidx.core.view.updatePadding
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
+import app.olauncher.helper.NewsletterCustom
 import app.olauncher.helper.NewsletterSync
 import app.olauncher.helper.NewsletterSync.Kind
 import app.olauncher.helper.NewsletterSync.Setting
@@ -29,18 +30,25 @@ import kotlin.concurrent.thread
  * the book's look. With [SUBREDDIT], one subreddit's own settings. Each change
  * goes to the PC, which writes it into the profile's file there; the email and Reddit logins never
  * leave the PC.
+ *
+ * For [NewsletterSync.CUSTOM], the Custom run's settings ([NewsletterCustom], kept on the phone, never
+ * sent until the run), with its subreddits' own settings at the bottom; with [STEP] it's the Custom run
+ * wizard's step 2 ([NewsletterCustomRunFragment]).
  */
 class NewsletterSettingsFragment : CardPageFragment() {
 
     companion object {
         const val PROFILE = "profile"
         const val SUBREDDIT = "subreddit"
+        /** Argument: shown as a wizard's step, "2 / 3" at the header's end */
+        const val STEP = "step"
     }
 
     private lateinit var cardList: LinearLayout
     override val cards: LinearLayout get() = cardList
 
     private val profile by lazy { requireArguments().getString(PROFILE) ?: NewsletterSync.DAILY }
+    private val custom get() = profile == NewsletterSync.CUSTOM
     private var subIndex = -1
 
     private var settings: JSONObject? = null
@@ -80,9 +88,10 @@ class NewsletterSettingsFragment : CardPageFragment() {
         }
     }
 
-    /** Pulling up, and holding the header: the Newsletter's page these are the settings of */
-    override val parentRoute: NavRoute get() = ProjectRegistry.route(this, ProjectRegistry.named("Newsletter"))
-    override val pageRoute: NavRoute get() = parentRoute
+    /** Pulling up: Settings › Projects › Newsletter (the Custom run's: the Newsletter page); holding the header: the Newsletter page */
+    override val parentRoute: NavRoute
+        get() = if (custom) pageRoute else Routes.itemSettings(this, SettingsFragment.PROJECTS, ProjectRegistry.NEWSLETTER)
+    override val pageRoute: NavRoute get() = ProjectRegistry.route(this, ProjectRegistry.named(NewsletterProjectPageFragment.VIBE_NAME))
 
     private var headerHolder: LinearLayout? = null
     private var scroll: ScrollView? = null
@@ -100,8 +109,17 @@ class NewsletterSettingsFragment : CardPageFragment() {
 
     private fun recentSettings(): JSONObject? = NewsletterSync.recentSettings(profile)
 
+    /** Reads the settings again and draws the page (the wizard calls it when its step is shown) */
+    internal fun refreshStep() {
+        if (!isAdded) return
+        if (custom) settings = NewsletterCustom.current(requireContext()).settings
+        render()
+    }
+
     private fun load() {
         val context = requireContext().applicationContext
+        // The Custom run's are on the phone
+        if (custom) return refreshStep()
         if (settings == null) settings = recentSettings()
         render()
         thread {
@@ -121,6 +139,10 @@ class NewsletterSettingsFragment : CardPageFragment() {
 
     private fun changed(next: JSONObject) {
         settings = next
+        if (custom) {
+            NewsletterCustom.save(requireContext(), NewsletterCustom.current(requireContext()).withSettings(next))
+            return render()
+        }
         NewsletterSync.remember(profile, next)
         savePending = true
         handler.removeCallbacks(save)
@@ -131,6 +153,7 @@ class NewsletterSettingsFragment : CardPageFragment() {
     private fun saveNow() {
         handler.removeCallbacks(save)
         savePending = false
+        if (custom) return
         val s = settings ?: return
         val context = context?.applicationContext ?: return
         thread {
@@ -148,11 +171,15 @@ class NewsletterSettingsFragment : CardPageFragment() {
         headerHolder?.removeAllViews()
         val title = when {
             subIndex >= 0 -> sub?.let { "r/${it.name}" } ?: ""
+            custom -> getString(R.string.nl_custom_settings_title)
             profile == NewsletterSync.WEEKLY -> getString(R.string.newsletter_weekly)
             profile == NewsletterSync.SHARED -> getString(R.string.newsletter_shared)
             else -> getString(R.string.newsletter_daily)
         }
-        headerHolder?.addView(pageHeader(context, StatIcons.BOOK, title) { findNavController().popBackStack() }.also { holdForSettings(it) })
+        headerHolder?.addView(pageHeader(context, StatIcons.BOOK, title) { findNavController().popBackStack() }.also { header ->
+            holdForSettings(header)
+            arguments?.getString(STEP)?.let { step -> (header as? LinearLayout)?.addView(stepText(step)) }
+        })
         cardList.removeAllViews()
         if (s == null) return
         if (subIndex >= 0) {
@@ -163,7 +190,7 @@ class NewsletterSettingsFragment : CardPageFragment() {
             cardList.addView(settingsList(sharedPage(s)).view)
             return
         }
-        val items = subredditsSection(s, subs.orEmpty()).toMutableList()
+        val items = (if (custom) mutableListOf() else subredditsSection(s, subs.orEmpty()).toMutableList())
         items += section(R.string.newsletter_posts, s, listOf(
             "defaults" to Setting("postsPerSubreddit", Kind.INT),
             "defaults" to Setting("sort", Kind.CHOICE, NewsletterSync.SORTS),
@@ -186,7 +213,25 @@ class NewsletterSettingsFragment : CardPageFragment() {
         items += section(R.string.newsletter_book, s, listOf(
             "epub" to Setting("title", Kind.TEXT),
         ))
+        if (custom) items += overridesSection(subs.orEmpty())
         cardList.addView(settingsList(items).view)
+    }
+
+    /** The Custom run's subreddits, each tapped for its own settings ([NewsletterSubredditSheet]); "Custom" on those with some */
+    private fun overridesSection(subs: List<NewsletterSync.Subreddit>): List<SettingItem> =
+        listOf(SettingLabel(getString(R.string.nl_custom_overrides))) + subs.map { sub ->
+            SettingRow("own.${sub.name}", "r/${sub.name}", getString(R.string.info_newsletter_subreddit_item),
+                value = if (sub.own.length() > 0) getString(R.string.nl_custom_overridden) else null, control = Control.Opens) {
+                NewsletterSubredditSheet.show(this, NewsletterSync.CUSTOM, sub.name) { refreshStep() }
+            }
+        }
+
+    private fun stepText(step: String) = android.widget.TextView(requireContext(), null, 0, R.style.TextSmall).apply {
+        text = step
+        textSize = Style.TEXT_BODY
+        setTextColor(ink)
+        alpha = 0.6f
+        setPadding(12.dpToPx(), 0, 0, 0)
     }
 
     // --- What both share ---

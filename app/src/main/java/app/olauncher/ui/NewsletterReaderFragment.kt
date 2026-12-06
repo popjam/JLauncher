@@ -54,6 +54,12 @@ class NewsletterReaderFragment : CardPageFragment() {
         const val TITLE = "title"
         /** Optional: the story (its page's path in the book) to open at; leaving it then goes back rather than to the contents */
         const val PAGE = "page"
+        /**
+         * With [PAGE]: the issue's profile, and the subreddit of the story being read, kept current as it's
+         * read on, so leaving goes to that subreddit's stories even after reading into another's
+         */
+        const val PROFILE = "profile"
+        const val SUB = "sub"
 
         private const val PREFS = "newsletter_reader"
         private const val HOST = "book.local"
@@ -105,7 +111,9 @@ class NewsletterReaderFragment : CardPageFragment() {
     private val title by lazy { requireArguments().getString(TITLE).orEmpty() }
     /** The story to open at, until it has been */
     private var startPage: String? = null
-    private val fromStory by lazy { requireArguments().getString(PAGE) != null }
+    private var fromStory = false
+    /** Each story's subreddit, by its page's path ([NewsletterContents]), once read */
+    private var subOfPath: Map<String, String> = emptyMap()
     private val handler = Handler(Looper.getMainLooper())
 
     private var opened: Epub.Opened? = null
@@ -188,6 +196,7 @@ class NewsletterReaderFragment : CardPageFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        fromStory = arguments?.getString(PAGE) != null
         if (savedInstanceState == null) startPage = arguments?.getString(PAGE)
     }
 
@@ -232,14 +241,36 @@ class NewsletterReaderFragment : CardPageFragment() {
         handler.post(downloadTick)
     }
 
-    /** Leaves the issue, keeping where it was */
+    /**
+     * Leaves the issue, keeping where it was. Opened at a story, it goes to the stories of the subreddit
+     * being read now (the one it came from, or another read on into), through [Nav.open] so the stories
+     * pager underneath is gone back to at that subreddit.
+     */
     private fun leave() {
         if (!isAdded) return
         savePosition()
+        val args = arguments
+        val sub = args?.getString(SUB)
+        if (fromStory && sub != null) {
+            Nav.open(this, R.id.newsletterStoriesFragment, androidx.core.os.bundleOf(
+                NewsletterStoriesFragment.PROFILE to args.getString(PROFILE).orEmpty(),
+                NewsletterStoriesFragment.FILE to file,
+                NewsletterStoriesFragment.SUB to sub,
+            ))
+            return
+        }
         findNavController().popBackStack()
     }
 
     private fun open(local: java.io.File) {
+        if (fromStory) thread {
+            val subs = app.olauncher.helper.NewsletterContents.load(local).orEmpty()
+            val map = subs.flatMap { sub -> sub.stories.map { it.path to sub.name } }.toMap()
+            handler.post {
+                subOfPath = map
+                keepArgs()
+            }
+        }
         val book = runCatching { Epub.Opened(local) }
         book.onSuccess {
             opened = it
@@ -358,12 +389,21 @@ class NewsletterReaderFragment : CardPageFragment() {
         page = 0
         pages = 1
         prefs.edit().putString("read_$file", (readSet() + index).joinToString(",")).apply()
+        keepArgs()
         back.isEnabled = true
         contentsView.isVisible = false
         readerView.isVisible = true
         buildReader()
         web?.loadUrl("https://$HOST/${book.pages[index].path}")
         updateBars()
+    }
+
+    /** Keeps [PAGE] and [SUB] on the story being read */
+    private fun keepArgs() {
+        if (!fromStory) return
+        val path = opened?.book?.pages?.getOrNull(current)?.path ?: return
+        arguments?.putString(PAGE, path)
+        subOfPath[path]?.let { arguments?.putString(SUB, it) }
     }
 
     private val bg get() = if (dark) android.graphics.Color.BLACK else Style.PAPER_LIGHT
