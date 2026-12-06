@@ -138,6 +138,12 @@ class StatListFragment : ListPageFragment() {
         rows.addView(line(getString(R.string.stats_home), StatIcons.HOME, context.getColorFromAttr(R.attr.primaryColor), null, home = true) {
             Nav.open(this, R.id.statsHomeFragment)
         })
+        // Today's day page (its parent is the Days list, which has every day)
+        val today = LocalDate.now()
+        rows.addView(line(getString(R.string.period_day), DayIcons.CALENDAR, context.getColorFromAttr(R.attr.primaryColor),
+            today.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))) {
+            Nav.open(this, R.id.dayFragment, DayFragment.args(LocalDate.now()))
+        })
         rows.addView(line(getString(R.string.journal), StatIcons.BOOK, context.getColorFromAttr(R.attr.primaryColor),
             data.notes.takeIf { it > 0 }?.toString()) {
             Nav.open(this, R.id.journalFragment)

@@ -339,6 +339,7 @@
     <string name="porn_not">Didn’t</string>
     <string name="week_of">Week of %1$s</string>
     <string name="days">Days</string>
+    <string name="day_open_journal">Open journal</string>
     <string name="sleep_phone">Phone in bed</string>
     <string name="sleep_late_avg">late, usually</string>
     <string name="sleep_late_nights">nights 30m+ late</string>

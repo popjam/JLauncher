@@ -41,7 +41,7 @@ import java.util.Locale
  * Every note written, newest first, each with that day's mood face and the start of the note, and a
  * search across them that shows the parts around what was searched for. Today's note is at the top.
  * Tapping a note opens it on a page of its own ([JournalEntryFragment]) to read or write at length;
- * holding one offers Remove and Select. Holding today's records a voice note.
+ * holding one (or today's) opens that day's page.
  */
 class JournalFragment : Fragment() {
 
@@ -58,8 +58,8 @@ class JournalFragment : Fragment() {
 
     private lateinit var scroll: ScrollView
 
-    /** The notes listed, removed one or several at a time */
-    private val noteList = HoldList<LocalDate>(onRemove = { deleteNotes(it) })
+    /** The notes listed: tap opens one, hold opens its day */
+    private val noteList = HoldList<LocalDate>()
 
     private val handler = Handler(Looper.getMainLooper())
     private val ink get() = requireContext().getColorFromAttr(R.attr.primaryColor)
@@ -152,17 +152,6 @@ class JournalFragment : Fragment() {
         super.onPause()
     }
 
-    /** Deletes the notes of [dates], after asking once, as what was written is lost */
-    private fun deleteNotes(dates: Set<LocalDate>) {
-        if (dates.isEmpty()) return
-        val title = if (dates.size == 1) getString(R.string.note_delete_title) else resources.getQuantityString(R.plurals.notes_delete_n, dates.size, dates.size)
-        val detail = if (dates.size == 1) getString(R.string.note_delete_detail, dateText(dates.first())) else getString(R.string.notes_delete_n_detail)
-        Sheet.confirmDelete(requireContext(), title, detail) {
-            dates.forEach { store.setNote(it, null) }
-            if (view != null) refresh()
-        }
-    }
-
     override fun onDestroyView() {
         handler.removeCallbacksAndMessages(null)
         VoiceNotes.removeListener(voiceAdded)
@@ -197,6 +186,12 @@ class JournalFragment : Fragment() {
         }.sortedByDescending { it.first }
     }
 
+    /** The day page of [date] */
+    private fun openDay(date: LocalDate) {
+        search.hideKeyboard()
+        Nav.open(this, R.id.dayFragment, DayFragment.args(date))
+    }
+
     private fun open(date: LocalDate, query: String = "") {
         search.hideKeyboard()
         openNote(date, query)
@@ -219,9 +214,10 @@ class JournalFragment : Fragment() {
             setPadding(16.dpToPx(), 14.dpToPx(), 16.dpToPx(), 12.dpToPx())
             isClickable = true
             setOnClickListener { open(date) }
-            // Holding it records, like the note box on the day's page
+            // Holding it opens today's day page (its Record button records)
             setOnLongClickListener {
-                recordVoiceNote(date)
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                openDay(date)
                 true
             }
             addView(LinearLayout(context).apply {
@@ -313,10 +309,8 @@ class JournalFragment : Fragment() {
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             }
             list.addView(row)
-            // Tapping opens it; holding offers Remove and Select
-            noteList.item(row, date, label = dateText(date), onTap = { open(date, query) }, actions = listOf(
-                HoldList.Action(getString(R.string.remove)) { deleteNotes(setOf(date)) },
-            ))
+            // Tapping opens it; holding opens that day's page
+            noteList.item(row, date, label = dateText(date), onTap = { open(date, query) }, onHold = { openDay(date) })
         }
         // A long journal comes a page at a time
         if (shown.size > limit) list.addView(pillButton(context, ink, getString(R.string.journal_more), null) {
