@@ -60,7 +60,7 @@ abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
             // With an id its pages are kept while a page opened from it is on top, and reused coming back
             id = R.id.siblingPager
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
-            offscreenPageLimit = 1
+            neighboursAfterFirstFrame()
             adapter = object : FragmentStateAdapter(this@DetailPagerFragment) {
                 override fun getItemCount() = keys.size
                 override fun createFragment(position: Int) = newPage(keys[position]).apply { arguments = args(keys[position]) }

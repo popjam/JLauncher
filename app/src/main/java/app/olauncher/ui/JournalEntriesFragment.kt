@@ -35,7 +35,7 @@ class JournalEntriesFragment : Fragment() {
             // With an id its pages are kept while a page opened from it is on top, and reused coming back
             id = R.id.siblingPager
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
-            offscreenPageLimit = 1
+            neighboursAfterFirstFrame()
             adapter = object : FragmentStateAdapter(this@JournalEntriesFragment) {
                 override fun getItemCount() = dates.size
                 // The search that opened it is marked on its own page only

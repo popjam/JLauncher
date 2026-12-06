@@ -117,11 +117,13 @@ internal fun CardPageFragment.periodNav(
         periodStates[key] = PeriodState(mode, (back - by).coerceIn(0, furthest))
         redraw()
     }
-    // Each mode's measured once (at the present), so the card keeps the tallest one's height
+    // Each mode's measured at the present (before the card's first drawn) and one step back (once the page
+    // is idle: a past day or week can be taller than today), so the card keeps the tallest one's height
     if (card.toggleUi == null) {
         val now = PeriodState(mode, back)
-        card.states = CardStates(ordered.size, show = { i ->
-            periodStates[key] = PeriodState(ordered[i], 0)
+        card.states = CardStates(ordered.size, later = ordered.size, show = { i ->
+            val m = ordered[i % ordered.size]
+            periodStates[key] = PeriodState(m, if (i < ordered.size) 0 else minOf(1, PeriodMath.furthestBack(m, today, weekStart, first)))
             redraw()
         }, restore = {
             periodStates[key] = now

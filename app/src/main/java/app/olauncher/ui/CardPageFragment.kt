@@ -418,7 +418,18 @@ abstract class CardPageFragment : Fragment() {
         private var fitting = false
         private var fitScheduled = false
 
-        /** The card has toggles: it keeps one height across them, measured before it's first drawn */
+        /** Whether [CardStates.later] states have been measured too */
+        private var fittedAll = false
+
+        /** Whether the height held came from an earlier visit ([CardHeights]), not measured here yet */
+        private var heldFromCache = false
+
+        /**
+         * The card has toggles: it keeps one height across them. A card on screen as the page opens is
+         * measured before it's first drawn (or takes the height it had last time and is measured again
+         * once the page is idle); a card off screen (further down, or on a page beside this one) is
+         * measured when the main thread is idle, one card at a time, so opening a page draws at once.
+         */
         internal fun holdHeight() {
             (root as? CardRoot)?.holds = true
             if (fitted || fitScheduled || fitting) return
@@ -428,25 +439,62 @@ abstract class CardPageFragment : Fragment() {
                     if (root.width == 0) return true
                     root.viewTreeObserver.removeOnPreDrawListener(this)
                     fitScheduled = false
-                    fitStates()
-                    // Drawn again at the held height, so the first frame is already right
-                    return false
+                    val cardRoot = root as? CardRoot ?: return true
+                    val st = states
+                    if (st == null || st.count < 2 || !premeasure) {
+                        fitted = true
+                        return true
+                    }
+                    val key = heightKey(st.count)
+                    val known = CardHeights.get(key)
+                    if (known != null && cardRoot.held == 0) {
+                        // As tall as last time at once; checked again when idle
+                        cardRoot.held = known
+                        cardRoot.heldWidth = root.width
+                        heldFromCache = true
+                        fitLater()
+                        root.requestLayout()
+                        return false
+                    }
+                    if (root.getGlobalVisibleRect(android.graphics.Rect())) {
+                        fitStates(all = false)
+                        if (st.later > 0) fitLater()
+                        // Drawn again at the held height, so the first frame is already right
+                        return false
+                    }
+                    fitLater()
+                    return true
                 }
             })
+        }
+
+        /** What this card's held height is kept by between visits: the page (kind and what it's of), the card, its width and states */
+        private fun heightKey(count: Int): String {
+            val page = this@CardPageFragment
+            val args = page.arguments?.let { a -> @Suppress("DEPRECATION") a.keySet().sorted().joinToString("&") { "$it=${a.get(it)}" } }.orEmpty()
+            return "${page.javaClass.name}?$args/$cardTitle/${root.width}/$count"
+        }
+
+        /** Measures the card's states when the main thread is next idle (one card per idle moment) */
+        private fun fitLater() {
+            IdleWork.add { if (!fittedAll && !fitting && isAdded && root.isAttachedToWindow) fitStates() }
         }
 
         /** The card's data changed (drawn again in place): measures its states again */
         fun refit() {
             (root as? CardRoot)?.held = 0
             fitted = false
+            fittedAll = false
+            heldFromCache = false
             holdHeight()
         }
 
         /** Shows each state off screen, measures it at the card's width, and holds the card at the tallest */
-        private fun fitStates() {
+        private fun fitStates(all: Boolean = true) {
             val cardRoot = root as? CardRoot ?: return
             val st = states
             fitted = true
+            if (all) fittedAll = true
             val width = root.width
             if (st == null || st.count < 2 || !premeasure || width == 0 || !isAdded) return
             val heights = mutableListOf<Int>()
@@ -455,7 +503,7 @@ abstract class CardPageFragment : Fragment() {
             val spec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
             val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             try {
-                for (i in 0 until st.count) {
+                for (i in 0 until st.count + if (all) st.later else 0) {
                     st.show(i)
                     root.measure(spec, free)
                     heights += cardRoot.natural
@@ -467,8 +515,12 @@ abstract class CardPageFragment : Fragment() {
                 cardRoot.measuring = false
                 fitting = false
             }
-            cardRoot.held = app.olauncher.helper.CardFit.held(heights, if (cardRoot.heldWidth == width) cardRoot.held else 0)
+            // A height from an earlier visit is only a first guess: measured now, it may be less
+            val before = if (cardRoot.heldWidth == width && !heldFromCache) cardRoot.held else 0
+            heldFromCache = false
+            cardRoot.held = app.olauncher.helper.CardFit.held(heights, before)
             cardRoot.heldWidth = width
+            if (heights.size == st.count + st.later) CardHeights.put(heightKey(st.count), cardRoot.held)
             root.requestLayout()
         }
 
@@ -917,7 +969,47 @@ abstract class CardPageFragment : Fragment() {
 }
 
 /** A card's toggle states, to measure each: how many, how to show the n-th, and how to put back the one picked */
-internal class CardStates(val count: Int, val show: (Int) -> Unit, val restore: () -> Unit)
+/** Cards' held heights from earlier visits ([CardPageFragment.Card.holdHeight]), so a page opened again is drawn at its heights at once */
+internal object CardHeights {
+    private val heights = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 400
+    }
+    fun get(key: String): Int? = heights[key]
+    fun put(key: String, height: Int) { heights[key] = height }
+}
+
+/**
+ * Small jobs run on the main thread when it's idle, one per idle moment, so work that can wait (measuring
+ * cards off screen) never holds up a frame.
+ */
+internal object IdleWork {
+    private val jobs = ArrayDeque<() -> Unit>()
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var armed = false
+
+    fun add(job: () -> Unit) {
+        jobs.addLast(job)
+        arm()
+    }
+
+    private fun arm() {
+        if (armed || jobs.isEmpty()) return
+        armed = true
+        android.os.Looper.getMainLooper().queue.addIdleHandler {
+            armed = false
+            jobs.removeFirstOrNull()?.let { runCatching(it).onFailure { e -> android.util.Log.w("IdleWork", "job failed", e) } }
+            // The next job waits for the next idle moment (a frame can come in between)
+            if (jobs.isNotEmpty()) handler.post { arm() }
+            false
+        }
+    }
+}
+
+/**
+ * A card's toggle states to measure: [count] of them before its first draw, then [later] more (shown as
+ * count until count + later) once the page is idle; [show] the i-th, [restore] the one picked.
+ */
+internal class CardStates(val count: Int, val show: (Int) -> Unit, val restore: () -> Unit, val later: Int = 0)
 
 /** How many rows a top list (top apps, artists, shops…) shows before "Show more" */
 internal const val TOP_SHOWN = 5

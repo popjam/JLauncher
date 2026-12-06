@@ -61,13 +61,31 @@ import app.olauncher.helper.getColorFromAttr
  */
 abstract class ListPageFragment : Fragment() {
 
-    private companion object {
+    internal companion object {
         /** Each list's last read ([load]), by [cacheKey], so it draws at once next time */
-        val cache = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        private val cache = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
         /** One thread reads every list's data, in turn */
-        val worker: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
-        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        private val worker: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
+        private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+        /** When the lists were last warmed ([warm]), so Home coming back often doesn't read them each time */
+        @Volatile private var warmedAt = 0L
+
+        /**
+         * Reads [pages] (lists not yet shown, as the carousel makes them) into the cache off the main thread,
+         * so swiping to them draws their rows at once. Called by Home when it's idle; at most every 20 s.
+         */
+        fun warm(context: android.content.Context, pages: List<ListPageFragment>) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (warmedAt != 0L && now - warmedAt < 20_000) return
+            warmedAt = now
+            val app = context.applicationContext
+            pages.filter { it.loadsOffMain }.forEach { page ->
+                val key = page.cacheKey
+                worker.execute { runCatching { page.load(app) }.getOrNull()?.let { cache[key] = it } }
+            }
+        }
     }
 
     /** The header's title, and its icon (a [StatIcons] grid) in [titleIconColor] (the ink when null) */

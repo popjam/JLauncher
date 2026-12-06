@@ -238,7 +238,7 @@ class StatListFragment : ListPageFragment() {
                     onTap: () -> Unit): View {
             val ripple = TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
             val ink = context.getColorFromAttr(R.attr.primaryColor)
-            return LinearLayout(context).apply {
+            return FlatRow(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(24.dpToPx(), (if (home) 16 else 13).dpToPx(), 24.dpToPx(), (if (home) 16 else 13).dpToPx())
@@ -253,7 +253,7 @@ class StatListFragment : ListPageFragment() {
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                if (value != null) addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                if (value != null) addView(FlatTextView(context, R.style.TextSmall).apply {
                     text = value
                     textSize = Style.TEXT_BODY
                     setTextColor(ink)

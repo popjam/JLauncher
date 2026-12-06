@@ -180,7 +180,7 @@ class DataListFragment : Fragment() {
         val keys = source?.siblings?.invoke(context, key)?.takeIf { key in it } ?: listOf(key)
         return ViewPager2(context).apply {
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
-            offscreenPageLimit = 1
+            neighboursAfterFirstFrame()
             adapter = object : FragmentStateAdapter(this@DataListFragment) {
                 override fun getItemCount() = keys.size
                 override fun createFragment(position: Int): Fragment = DataListPageFragment.of(id, keys[position])
