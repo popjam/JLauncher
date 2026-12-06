@@ -456,7 +456,15 @@ internal fun CardPageFragment.moneyListCard(purchases: List<Spending.Purchase>, 
 /** Bars for [rows] (name, cents) as dollars, each with its [kind]'s icon, holding one doing [open] with its name */
 internal fun CardPageFragment.moneyBars(card: Card, rows: List<Pair<String, Long>>, color: Int, kind: ItemIcons.Kind, describe: (Int) -> String, open: (String) -> Unit) {
     val context = requireContext()
-    card.topList(rows.size) { n ->
+    card.topList(rows.size, more = card.moreList("${kind.key}/${periodStates[card.cardTitle]}", StatIcons.MONEY, moneyGoldColor) {
+        rows.map { (name, cents) ->
+            DataRow(name, name, ItemIcons.icon(context, kind, name), color, "$" + (cents / 100), placeIcon = true, open = when (kind) {
+                ItemIcons.Kind.SHOP -> NavRoute(R.id.shopPageFragment, ShopPageFragment.args(name))
+                ItemIcons.Kind.CATEGORY -> NavRoute(R.id.categoryPageFragment, CategoryPageFragment.args(name))
+                else -> null
+            })
+        }
+    }) { n ->
         val shown = rows.take(n)
         card.describe = { key -> describe(key as Int) }
         card.opens = { key -> shown.getOrNull(key as Int)?.let { open(it.first) } }

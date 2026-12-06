@@ -120,7 +120,10 @@ internal fun CardPageFragment.dayPeopleCard(date: LocalDate) {
     val names = PeopleList.names(days)
     val sorted = one.sortedWith(compareByDescending<Pair<String, PeopleList.Contact>> { it.second.total }.thenBy { it.first })
     val card = Card(getString(R.string.day_people), icon = StatIcons.CHAT, iconColor = faint(200))
-    card.topList(sorted.size) { n ->
+    card.topList(sorted.size, more = card.moreList(date.toString(), StatIcons.CHAT) {
+        sorted.map { (key, c) -> DataRow(key, names[key] ?: key, StatIcons.CHAT, ListSources.personColor(key), c.total.toString(),
+            open = NavRoute(R.id.personPageFragment, PersonPageFragment.args(key))) }
+    }) { n ->
         val top = sorted.take(n)
         card.describe = { i ->
             val (key, c) = top[i as Int]

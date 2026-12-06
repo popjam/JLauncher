@@ -223,7 +223,10 @@ internal fun StatPageFragment.peopleMessagesCard(days: Map<LocalDate, People.Day
         val counts = peopleDays(card, days, ::draw).flatMap { it.from.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, n) -> n.sum() }
         val all = counts.entries.sortedByDescending { it.value }
         if (all.isEmpty()) return card.showNote(getString(R.string.no_data))
-        card.topList(all.size) { n ->
+        card.topList(all.size, more = card.moreList("messages/${periodStates[card.cardTitle]}", StatIcons.CHAT, stat.themeColor) {
+            all.map { (name, count) -> DataRow(name, name, StatIcons.CHAT, stat.themeColor, resources.getQuantityString(R.plurals.people_messages, count, count),
+                onTap = { f -> f.openPerson(name) }) }
+        }) { n ->
             val top = all.take(n)
             card.describe = { key ->
                 val (name, count) = top[key as Int]
@@ -251,7 +254,9 @@ internal fun StatPageFragment.peopleCallsCard(days: Map<LocalDate, People.Day>) 
         val byName = span.flatMap { it.talkedWith.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, ms) -> ms.sum() }
         val all = byName.entries.sortedByDescending { it.value }
         if (all.isEmpty()) return card.showNote(getString(R.string.people_calls_none))
-        card.topList(all.size) { n ->
+        card.topList(all.size, more = card.moreList("calls/${periodStates[card.cardTitle]}", StatIcons.PHONE, stat.themeColor) {
+            all.map { (name, ms) -> DataRow(name, name, StatIcons.PHONE, stat.themeColor, duration(ms), onTap = { f -> f.openPerson(name) }) }
+        }) { n ->
             val top = all.take(n)
             card.describe = { key ->
                 val (name, ms) = top[key as Int]

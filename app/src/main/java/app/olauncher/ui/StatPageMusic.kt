@@ -184,7 +184,9 @@ internal fun StatPageFragment.musicArtistsCard() {
     val card = Card(getString(R.string.music_top_artists))
     card.subtitle(getString(R.string.last_days, MUSIC_DAYS))
     val mood = stats.firstOrNull { it.id == MoodStore.MOOD }
-    card.topList(totals.size) { n ->
+    card.topList(totals.size, more = card.moreList("artists", StatIcons.MUSIC) {
+        totals.map { (artist, ms) -> DataRow(artist, artist, StatIcons.MUSIC, null, duration(ms)) }
+    }) { n ->
         val top = totals.take(n)
         card.describe = { key ->
             val (artist, ms) = top[key as Int]
@@ -214,7 +216,12 @@ internal fun StatPageFragment.musicTracksCard() {
     card.scene.isVisible = false
     val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     card.root.addView(list, card.root.indexOfChild(card.scene))
-    card.topList(all.size) { n ->
+    card.topList(all.size, more = card.moreList("tracks", StatIcons.MUSIC) {
+        all.map { (key, count) ->
+            val (title, artist) = Music.splitTrack(key)
+            DataRow(key, if (artist.isNotEmpty()) "$title · $artist" else title, StatIcons.MUSIC, null, resources.getQuantityString(R.plurals.music_plays, count, count))
+        }
+    }) { n ->
     list.removeAllViews()
     all.take(n).forEachIndexed { i, (key, count) ->
         val (title, artist) = Music.splitTrack(key)
@@ -264,7 +271,9 @@ internal fun StatPageFragment.musicNewCard() {
     if (found.isEmpty()) return
     val card = Card(getString(R.string.music_new))
     card.subtitle(resources.getQuantityString(R.plurals.music_new_count, found.size, found.size))
-    card.topList(found.size) { n ->
+    card.topList(found.size, more = card.moreList("new", StatIcons.MUSIC) {
+        found.map { (artist, ms) -> DataRow(artist, artist, StatIcons.MUSIC, null, duration(ms)) }
+    }) { n ->
         val top = found.take(n)
         card.describe = { key ->
             val (artist, ms) = top[key as Int]

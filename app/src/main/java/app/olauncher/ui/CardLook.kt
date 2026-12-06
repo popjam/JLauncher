@@ -102,6 +102,8 @@ internal fun cardButton(context: Context, color: Int, text: String, secondary: B
         isSingleLine = true
         ellipsize = android.text.TextUtils.TruncateAt.END
         minHeight = 42.dpToPx()
+        // A fill of its own: no text shadow
+        setShadowLayer(0f, 0f, 0f, 0)
         setPadding(14.dpToPx(), 8.dpToPx(), 14.dpToPx(), 8.dpToPx())
         val shape = GradientDrawable().apply {
             cornerRadius = Style.radiusSmall

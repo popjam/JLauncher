@@ -767,6 +767,16 @@ abstract class CardPageFragment : Fragment() {
         /** The last view given to [addBody], which a [CardFill.ROWS] list grows by default */
         internal var lastBody: View? = null
 
+        /** Where a list on the card is: the drawing, else the last [addBody] view, else the tallest part of its body */
+        internal fun listBody(): View? {
+            if (scene.isVisible) return scene
+            lastBody?.takeIf { it.isVisible && it.parent === root }?.let { return it }
+            val cardRoot = root as? CardRoot
+            return (1 until root.childCount).map { root.getChildAt(it) }
+                .filter { it.isVisible && it !== cardRoot?.bar && it !== cardRoot?.footer && it !== note && it !== details && it !== key && it !== chips && cardRoot?.anchored?.contains(it) != true }
+                .maxByOrNull { (it as? ViewGroup)?.childCount ?: 0 }
+        }
+
         /** A short note on what's missing (a permission, say) with a Fix button doing [fix], in place of the drawing */
         fun needs(text: String, fix: () -> Unit) {
             showNote(text)
@@ -793,7 +803,7 @@ abstract class CardPageFragment : Fragment() {
         if (fill == CardFill.SPREAD) fill = CardFill.ROWS
         if (more != null) {
             draw(minOf(batch, count))
-            grow = if (scene.isVisible) scene else lastBody ?: scene
+            grow = listBody()
             showMore(if (count > batch) more() else null)
             return
         }
@@ -808,7 +818,17 @@ abstract class CardPageFragment : Fragment() {
             }
         }
         show()
-        grow = if (scene.isVisible) scene else lastBody ?: scene
+        grow = listBody()
+    }
+
+    /**
+     * Show more for a card whose list is worked out on the card (this period's top apps): [rows] (all of
+     * them) on a list page of their own ([DataLists.snapshot]) titled as the card, [id] telling this card's
+     * lists apart (the period shown). Pass it as [topList]'s more.
+     */
+    internal fun Card.moreList(id: String, icon: String = StatIcons.DIAMOND, iconColor: Int? = null, rows: () -> List<DataRow>): () -> NavRoute? = {
+        val page = (arguments?.keySet()?.sorted()?.joinToString(",") { "$it=${@Suppress("DEPRECATION") arguments?.get(it)}" }).orEmpty()
+        DataLists.snapshot(requireContext(), "${javaClass.simpleName}/$page/$cardTitle/$id", cardTitle, icon, rows(), iconColor)
     }
 
     /** Three (or so) figures side by side under [caption] */
