@@ -11,6 +11,7 @@ import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.DayRange
 import app.olauncher.helper.getColorFromAttr
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -25,8 +26,8 @@ class DayFragment : Fragment() {
         val context = requireContext()
         val today = LocalDate.now()
         val opened = arguments?.getString(DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.coerceAtMost(today) ?: today
-        val earliest = MoodStore(context).load().days.keys.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.minOrNull()
-        val first = minOf(earliest ?: opened, opened, today.minusDays(MIN_DAYS_BACK))
+        val earliest = DayRange.earliest(MoodStore(context).load().days.keys, today)
+        val first = DayRange.first(earliest, today, opened)
         val count = ChronoUnit.DAYS.between(first, today).toInt() + 1
         val pager = ViewPager2(context).apply {
             // With an id its pages are kept while a page opened from it is on top, and reused coming back
@@ -60,7 +61,6 @@ class DayFragment : Fragment() {
 
     companion object {
         const val DATE = "date"
-        private const val MIN_DAYS_BACK = 30L
 
         fun args(date: LocalDate) = bundleOf(DATE to date.toString())
     }

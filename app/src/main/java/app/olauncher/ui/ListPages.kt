@@ -6,7 +6,7 @@ import app.olauncher.R
 import app.olauncher.helper.ListOrder
 
 /**
- * The list pages swiped through side by side in the [ListCarouselFragment] (Stats, Places, People,
+ * The list pages swiped through side by side in the [ListCarouselFragment] (Stats, Days, Places, People,
  * Projects, Shops, Categories), in the order set in Settings (list order). To add one, write its
  * [ListPageFragment] and add an [Entry] to [entries] below — one line; the carousel, [Routes.list]
  * (swipe up from its card pages) and the list order setting pick it up.
@@ -20,11 +20,11 @@ object ListPages {
     const val SHOPS = "shops"
     const val CATEGORIES = "categories"
 
-    /** The Days list (group `days` builds it): the parent of the day pages ([Routes.days]) once it has an [Entry] */
+    /** The Days list ([DayListFragment]): the parent of the day pages ([Routes.days]) */
     const val DAYS = "days"
 
     /** The default order, and every list there will be */
-    val DEFAULT_ORDER = listOf(STATS, PLACES, PEOPLE, PROJECTS, SHOPS, CATEGORIES)
+    val DEFAULT_ORDER = listOf(STATS, DAYS, PLACES, PEOPLE, PROJECTS, SHOPS, CATEGORIES)
 
     /** One list page: its [id], [title] (string) and the [create] that makes its page */
     class Entry(val id: String, val title: Int, val create: () -> ListPageFragment)
@@ -32,6 +32,7 @@ object ListPages {
     /** The lists built so far, by id. Lists groups: add yours here. */
     private val entries: Map<String, Entry> = listOf(
         Entry(STATS, R.string.stats_title) { StatListFragment() },
+        Entry(DAYS, R.string.days) { DayListFragment() },
         Entry(PLACES, R.string.places_title_short) { PlaceListFragment() },
         Entry(PEOPLE, R.string.list_people) { PeopleListFragment() },
         Entry(PROJECTS, R.string.projects) { ProjectListFragment() },
