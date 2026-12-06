@@ -101,6 +101,7 @@ internal object DataLists {
         ),
         MEOWFIA_ROLES to projectRolesSource(),
         JLAUNCHER_CHANGES to changesSource(),
+        NewsletterIssueList.SOURCE to NewsletterIssueList.source(),
     )
 
     fun source(id: String?): Source? = id?.let { sources[it] }

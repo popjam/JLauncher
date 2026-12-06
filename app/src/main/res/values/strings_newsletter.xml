@@ -66,4 +66,24 @@
     <string name="nl_choice_normal">Normal</string>
     <string name="nl_choice_high">High</string>
     <string name="nl_choice_maximum">Maximum</string>
+
+    <!-- Polish update: Run buttons, the shelf's lists, Google Drive waits, the Custom run -->
+    <string name="newsletter_custom">Custom</string>
+    <string name="nl_issues_title">%1$s issues</string>
+    <string name="nl_sent_to_kindle">Sent to Kindle</string>
+    <string name="nl_waiting_drive">Waiting for Google Drive on the PC</string>
+    <string name="newsletter_last_waiting_drive">Last run %1$s · waiting for Google Drive on the PC</string>
+    <string name="newsletter_last_made">Last run %1$s · made %2$s</string>
+    <string name="nl_custom_step">%1$d / 3</string>
+    <string name="nl_custom_search">Search or add subreddit</string>
+    <string name="nl_custom_add_sub">Add r/%1$s</string>
+    <string name="nl_custom_settings_title">Run settings</string>
+    <string name="nl_custom_overrides">Subreddit overrides</string>
+    <string name="nl_custom_overridden">Custom</string>
+    <string name="nl_custom_run_title">Custom run</string>
+    <string name="nl_custom_summary_title">Summary</string>
+    <string name="nl_custom_email_kindle">Send to Kindle</string>
+    <string name="info_nl_custom_email">Emails the finished issue to your Kindle.</string>
+    <string name="nl_custom_select_one">Select at least one subreddit</string>
+    <string name="info_newsletter_drive_folder">Folder on Google Drive where newsletter issues are stored.</string>
 </resources>

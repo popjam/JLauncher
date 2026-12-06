@@ -147,6 +147,8 @@ class NewsletterStoryListFragment : ListPageFragment() {
                     NewsletterReaderFragment.FILE to file,
                     NewsletterReaderFragment.TITLE to heading,
                     NewsletterReaderFragment.PAGE to story.path,
+                    NewsletterReaderFragment.PROFILE to profile,
+                    NewsletterReaderFragment.SUB to subreddit.name,
                 ))
             })
         }

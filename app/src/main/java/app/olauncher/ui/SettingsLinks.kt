@@ -31,7 +31,9 @@ object SettingsLinks {
         },
         SettingsFragment.PLACES to { f, item -> if (item == null) Routes.list(f, ListPages.PLACES) else null },
         SettingsFragment.PEOPLE to { f, item -> if (item == null) Routes.list(f, ListPages.PEOPLE) else null },
-        SettingsFragment.PROJECTS to { f, item -> if (item == null) Routes.list(f, ListPages.PROJECTS) else null },
+        SettingsFragment.PROJECTS to { f, item ->
+            if (item == null) Routes.list(f, ListPages.PROJECTS) else ProjectRegistry.route(f, ProjectRegistry.named(item))
+        },
         SettingsFragment.MONEY to { f, item -> if (item == null) Routes.list(f, ListPages.SHOPS) else null },
         SettingsFragment.LISTS to { f, _ -> Routes.list(f, ListPages.STATS) },
     )

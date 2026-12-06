@@ -14,6 +14,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import app.olauncher.R
+import app.olauncher.helper.NewsletterCustom
 import app.olauncher.helper.NewsletterSync
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
@@ -30,17 +31,35 @@ object NewsletterSubredditSheet {
     fun profileName(context: Context, profile: String) = context.getString(when (profile) {
         NewsletterSync.WEEKLY -> R.string.newsletter_weekly
         NewsletterSync.SHARED -> R.string.newsletter_shared
+        NewsletterSync.CUSTOM -> R.string.newsletter_custom
         else -> R.string.newsletter_daily
     })
 
-    /** Opens it for [name] in [profile]'s settings; [changed] after each change (to draw the list again) */
+    /**
+     * Where a sheet's settings come from and go: a profile's on the PC ([NewsletterSync.settingsOf],
+     * [NewsletterSync.change]), or the Custom run's on the phone ([NewsletterCustom])
+     */
+    private class Store(val get: () -> JSONObject?, val set: (JSONObject) -> Unit, val under: String)
+
+    private fun store(context: Context, profile: String): Store =
+        if (profile == NewsletterSync.CUSTOM) Store(
+            get = { NewsletterCustom.current(context).settings },
+            set = { next -> NewsletterCustom.save(context, NewsletterCustom.current(context).withSettings(next)) },
+            under = context.getString(R.string.nl_custom_run_title),
+        ) else Store(
+            get = { NewsletterSync.settingsOf(context, profile) },
+            set = { next -> NewsletterSync.change(context, profile, next) { context.showToast(R.string.newsletter_cant_reach) } },
+            under = context.getString(R.string.nl_future, profileName(context, profile)),
+        )
+
+    /** Opens it for [name] in [profile]'s settings (or the Custom run's); [changed] after each change (to draw the list again) */
     fun show(from: Fragment, profile: String, name: String, changed: () -> Unit) {
         val context = from.requireContext()
-        val settings = NewsletterSync.settingsOf(context, profile)
+        val store = store(context, profile)
+        val settings = store.get()
         val subs = settings?.let { NewsletterSync.subreddits(it) }
         val index = subs?.indexOfFirst { it.name.equals(name, ignoreCase = true) } ?: -1
-        val title = titleView(context, "r/${subs?.getOrNull(index)?.name ?: name}",
-            context.getString(R.string.nl_future, profileName(context, profile)))
+        val title = titleView(context, "r/${subs?.getOrNull(index)?.name ?: name}", store.under)
         if (settings == null || subs == null || index < 0) {
             Sheet(context).setMascot(Mascot.SETTINGS).setCustomTitle(title)
                 .setMessage(if (settings == null) R.string.nl_no_settings else R.string.nl_not_in_profile)
@@ -52,7 +71,7 @@ object NewsletterSubredditSheet {
 
         // The settings as they are now (changed here or not), the subreddit at [index]
         fun current(): Pair<JSONObject, List<NewsletterSync.Subreddit>>? {
-            val s = NewsletterSync.settingsOf(context, profile) ?: return null
+            val s = store.get() ?: return null
             val list = NewsletterSync.subreddits(s)
             return if (index in list.indices && list[index].name.equals(name, ignoreCase = true)) s to list else null
         }
@@ -60,8 +79,7 @@ object NewsletterSubredditSheet {
         fun set(key: String, value: Any?) {
             val (s, list) = current() ?: return
             val own = JSONObject(list[index].own.toString()).apply { if (value == null) remove(key) else put(key, value) }
-            val next = NewsletterSync.withSubreddits(s, list.mapIndexed { i, x -> if (i == index) NewsletterSync.Subreddit(x.name, own) else x })
-            NewsletterSync.change(context, profile, next) { context.showToast(R.string.newsletter_cant_reach) }
+            store.set(NewsletterSync.withSubreddits(s, list.mapIndexed { i, x -> if (i == index) NewsletterSync.Subreddit(x.name, own) else x }))
             changed()
         }
 
@@ -97,14 +115,12 @@ object NewsletterSubredditSheet {
         sheet = Sheet(context).setMascot(Mascot.SETTINGS).setCustomTitle(title).setView(body)
             .setNegativeButton(R.string.remove) { _, _ ->
                 Sheet(context).setMascot(Mascot.WARNING).setTitle(context.getString(R.string.nl_remove_ask, "r/$name"))
-                    .setMessage(context.getString(R.string.nl_future, profileName(context, profile)))
+                    .setMessage(store.under)
                     .setNegativeButton(R.string.cancel, null)
                     .setPositiveButton(R.string.remove) { _, _ ->
                         val (s, list) = current() ?: return@setPositiveButton
                         if (list.size <= 1) return@setPositiveButton context.showToast(R.string.newsletter_keep_one)
-                        NewsletterSync.change(context, profile, NewsletterSync.withSubreddits(s, list.filterIndexed { i, _ -> i != index })) {
-                            context.showToast(R.string.newsletter_cant_reach)
-                        }
+                        store.set(NewsletterSync.withSubreddits(s, list.filterIndexed { i, _ -> i != index }))
                         changed()
                     }
                     .setDestructive()

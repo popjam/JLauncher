@@ -43,6 +43,8 @@ object Nav {
         R.id.appPageFragment to AppPageFragment.APP,
         R.id.statListFragment to ListCarouselFragment.LIST,
         R.id.personPageFragment to PersonPageFragment.PERSON,
+        // An issue's stories pager is the same page whichever subreddit it shows (the reader goes back to it at another)
+        R.id.newsletterStoriesFragment to NewsletterStoriesFragment.FILE,
     )
 
     /** Arguments that never make two pages different (which way a swipe came from, a row to light up) */
