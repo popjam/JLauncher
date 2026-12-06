@@ -164,6 +164,8 @@ internal fun mapTopBar(fragment: Fragment, title: String): LinearLayout {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(0xCC000000.toInt())
+        // Takes its touches, so they never reach the map under it: a drag here is the page's pull, not a pan
+        isClickable = true
         minimumHeight = BAR_DP.dpToPx()
         setPadding(0, 0, 12.dpToPx(), 0)
         addView(TextView(context, null, 0, R.style.TextLarge).apply {

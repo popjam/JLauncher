@@ -146,6 +146,7 @@ class PlaceMapFragment : Fragment() {
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(0xCC000000.toInt())
             setPadding(20.dpToPx(), 12.dpToPx(), 16.dpToPx(), 12.dpToPx())
+            isClickable = true
             // Bubble size and its value: tapped for the wheel, the bubble following it as it turns
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
