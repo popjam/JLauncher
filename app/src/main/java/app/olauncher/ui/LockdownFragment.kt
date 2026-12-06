@@ -34,6 +34,10 @@ class LockdownFragment : LockdownBaseFragment() {
     override val parentRoute: NavRoute
         get() = if (section == null) Routes.settingsList(this) else Routes.settings(this, SettingsFragment.LOCKDOWN)
 
+    /** Holding the header of Lockdown's page: the Lockdown stat's page, whose settings these are */
+    override val pageRoute: NavRoute?
+        get() = if (section == null) SettingsLinks.page(this, SettingsFragment.LOCKDOWN, null) else null
+
     override fun onResume() {
         super.onResume()
         // Shows what the Mac changed as soon as it's read

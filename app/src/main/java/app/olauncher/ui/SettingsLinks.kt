@@ -2,7 +2,9 @@ package app.olauncher.ui
 
 import android.content.Context
 import androidx.fragment.app.Fragment
+import app.olauncher.helper.AutoStats
 import app.olauncher.helper.PageParents
+import app.olauncher.helper.StatSettings
 
 /**
  * How settings pages tie to the real pages they're the settings of, in one place.
@@ -34,11 +36,14 @@ object SettingsLinks {
         SettingsFragment.PROJECTS to { f, item -> if (item == null) Routes.list(f, ListPages.PROJECTS) else null },
         SettingsFragment.MONEY to { f, item -> if (item == null) Routes.list(f, ListPages.SHOPS) else null },
         SettingsFragment.LISTS to { f, _ -> Routes.list(f, ListPages.STATS) },
+        // Lockdown's settings are the Lockdown stat's
+        SettingsFragment.LOCKDOWN to { f, _ -> f.context?.let { AutoStats.id(it, AutoStats.LOCKDOWN) }?.let { Routes.stat(it) } },
     )
 
     /** Things whose settings pages are swiped through side by side: every item of the kind, in its pages' order */
     private val siblings: Map<String, (Context, String) -> List<String>> = mapOf(
-        SettingsFragment.STATS to { c, _ -> StatFragment.pageIds(c) },
+        // Not the Lockdown stat's: its settings are Lockdown's
+        SettingsFragment.STATS to { c, _ -> StatSettings.swiped(StatFragment.pageIds(c), AutoStats.keyed(c, AutoStats.LOCKDOWN)) },
     )
 
     /** The real page Settings › [page] (› [item]) is the settings of; null for none */

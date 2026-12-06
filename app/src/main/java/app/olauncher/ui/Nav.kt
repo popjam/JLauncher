@@ -179,6 +179,11 @@ object Routes {
     fun itemSettings(from: Fragment, page: String, item: String): NavRoute =
         settings(from, page).also { it.args.putString(ITEM, item) }
 
-    /** A stat's own settings page: Settings › Stats › the stat */
-    fun statSettings(from: Fragment, statId: String): NavRoute = itemSettings(from, SettingsFragment.STATS, statId)
+    /** A stat's own settings page: Settings › Stats › the stat (the Lockdown stat's is Settings › Lockdown) */
+    fun statSettings(from: Fragment, statId: String): NavRoute {
+        // The Lockdown stat's settings are Lockdown's own
+        val lockdown = from.context?.let { app.olauncher.helper.AutoStats.keyed(it, app.olauncher.helper.AutoStats.LOCKDOWN) }
+        if (app.olauncher.helper.StatSettings.isLockdown(statId, lockdown)) return settings(from, SettingsFragment.LOCKDOWN)
+        return itemSettings(from, SettingsFragment.STATS, statId)
+    }
 }
