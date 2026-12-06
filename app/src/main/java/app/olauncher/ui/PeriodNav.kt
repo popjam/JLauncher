@@ -329,6 +329,20 @@ internal class CardHeaderRow(context: Context) : ViewGroup(context) {
             invalidate()
         }
 
+    /** Title side Right (Settings › Cards): the title on the right, what was on its right on the left */
+    var swapped = false
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    /** Lays [v] out at [left] (from the left, or mirrored from the right when [swapped]) */
+    private fun place(v: View, left: Int, top: Int, width: Int) {
+        val x = if (swapped) width - left - v.measuredWidth else left
+        v.layout(x, top, x + v.measuredWidth, top + v.measuredHeight)
+    }
+
     private val dividerGap get() = if (divider != null) 9.dpToPx() else 0
     private val tabGap = 12.dpToPx()
     private val linePaint = android.graphics.Paint()
@@ -371,23 +385,15 @@ internal class CardHeaderRow(context: Context) : ViewGroup(context) {
         val title = getChildAt(0)
         val end = getChildAt(1)
         if (tabbed) {
-            title.layout(0, 0, title.measuredWidth, title.measuredHeight)
-            if (end != null && end.visibility != GONE) {
-                val top = title.measuredHeight + tabGap
-                end.layout(width - end.measuredWidth, top, width, top + end.measuredHeight)
-            }
+            place(title, 0, 0, width)
+            if (end != null && end.visibility != GONE) place(end, width - end.measuredWidth, title.measuredHeight + tabGap, width)
         } else if (stacked) {
-            title.layout(0, 0, title.measuredWidth, title.measuredHeight)
-            val top = title.measuredHeight + gap
-            end.layout(width - end.measuredWidth, top, width, top + end.measuredHeight)
+            place(title, 0, 0, width)
+            place(end, width - end.measuredWidth, title.measuredHeight + gap, width)
         } else {
             val height = b - t - dividerGap
-            val titleTop = (height - title.measuredHeight) / 2
-            title.layout(0, titleTop, title.measuredWidth, titleTop + title.measuredHeight)
-            if (end != null && end.visibility != GONE) {
-                val endTop = (height - end.measuredHeight) / 2
-                end.layout(width - end.measuredWidth, endTop, width, endTop + end.measuredHeight)
-            }
+            place(title, 0, (height - title.measuredHeight) / 2, width)
+            if (end != null && end.visibility != GONE) place(end, width - end.measuredWidth, (height - end.measuredHeight) / 2, width)
         }
     }
 

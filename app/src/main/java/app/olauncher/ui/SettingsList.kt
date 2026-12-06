@@ -70,6 +70,12 @@ internal sealed class Control {
     /** Two or three short choices side by side, the [selected] one filled */
     class Segment(val options: List<String>, val selected: Int, val onPick: (Int) -> Unit) : Control()
 
+    /**
+     * Choices shown as small pictures with a label under each ([Chip]), [columns] to a row, under the
+     * row's title; the [selected] one outlined and tinted in the accent
+     */
+    class Chips(val chips: List<Chip>, val selected: Int, val columns: Int, val onPick: (Int) -> Unit) : Control()
+
     /** Four or five choices: the [selected] one in the accent, a tap moves to the next */
     class Cycle(val options: List<String>, val selected: Int, val onPick: (Int) -> Unit) : Control()
 
@@ -79,6 +85,12 @@ internal sealed class Control {
      */
     class Devices(val buttons: List<DeviceButton?>) : Control()
 }
+
+/**
+ * One of [Control.Chips]' choices: its [label], and [draw], which draws its picture in the rect given
+ * (the picture's part that shows the choice in the first colour, the rest's outline in the second)
+ */
+internal class Chip(val label: String, val draw: (android.graphics.Canvas, android.graphics.RectF, Int, Int) -> Unit)
 
 /** One of [Control.Devices]' buttons */
 internal class DeviceButton(val label: String, val on: Boolean, val onTap: () -> Unit)
@@ -120,27 +132,30 @@ internal fun CardPageFragment.settingsList(items: List<SettingItem>): RenderedLi
     return RenderedList(list, rows)
 }
 
-/** A settings bubble: a card page's card, headed by [title] if any, for rows to go in */
+/**
+ * A settings bubble: a real card ([CardPageFragment.Card]), so it follows Settings › Cards (title style,
+ * size and side) like every page's cards, headed by [title] if any, for rows to go in ([addView] puts
+ * them in the card's body). Not moved by holding its title; without a title it's the bubble alone.
+ */
 internal fun CardPageFragment.settingsBubble(title: String?): LinearLayout {
-    val context = requireContext()
-    return LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.rounded_rect_shade_color)
-        setPadding(12.dpToPx(), if (title.isNullOrEmpty()) 6.dpToPx() else 14.dpToPx(), 12.dpToPx(), 6.dpToPx())
-        if (!title.isNullOrEmpty()) addView(settingLabel(title))
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(12.dpToPx(), 12.dpToPx(), 12.dpToPx(), 0)
-        }
+    val card = Card(title.orEmpty())
+    // Laid out by the caller, not in the page's card column, and never dragged
+    cards.removeView(card.root)
+    cardKeys.remove(card.root)
+    card.titleView.setOnTouchListener(null)
+    card.scene.visibility = View.GONE
+    val root = card.root
+    root.setPadding(root.paddingLeft, if (title.isNullOrEmpty()) 6.dpToPx() else root.paddingTop, root.paddingRight, 6.dpToPx())
+    if (title.isNullOrEmpty()) card.headerRow.visibility = View.GONE
+    else (card.headerRow.layoutParams as? LinearLayout.LayoutParams)?.let {
+        // The first row's own top padding sits it under the header
+        it.bottomMargin = if (card.dividerTitle) 2.dpToPx() else 4.dpToPx()
+        card.headerRow.layoutParams = it
     }
-}
-
-/** A bubble's heading, as a card's title */
-internal fun CardPageFragment.settingLabel(text: String) = TextView(requireContext(), null, 0, R.style.TextSmall).apply {
-    this.text = text
-    textSize = Style.TEXT_BODY
-    setTextColor(ink)
-    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    setPadding(4.dpToPx(), 0, 4.dpToPx(), 4.dpToPx())
+    root.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        setMargins(12.dpToPx(), 12.dpToPx(), 12.dpToPx(), 0)
+    }
+    return root
 }
 
 /** A [SettingRow] as a view: across, so a [HoldList] can put its tick first */
@@ -149,10 +164,10 @@ internal fun CardPageFragment.settingRowView(row: SettingRow): LinearLayout {
     val accent = Style.accent(darkPage)
     val active = row.enabled && !row.locked
     val about = if (row.locked) getString(R.string.info_locked_by_lockdown) else row.about
+    if (row.control is Control.Chips) return chipsRow(row, row.control, active, about)
     return LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(4.dpToPx(), 0, 4.dpToPx(), 0)
         minimumHeight = 48.dpToPx()
         setBackgroundResource(android.R.drawable.list_selector_background)
         val tap: (() -> Unit)? = when {
@@ -233,6 +248,78 @@ internal fun CardPageFragment.settingRowView(row: SettingRow): LinearLayout {
                 })
             }
         }
+    }
+}
+
+/** A [Control.Chips] row: its title, then the chips in a grid of equal columns (a short last row doesn't stretch) */
+private fun CardPageFragment.chipsRow(row: SettingRow, control: Control.Chips, active: Boolean, about: String): LinearLayout {
+    val context = requireContext()
+    val accent = Style.accent(darkPage)
+    val dim = if (active) 1f else 0.4f
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, 13.dpToPx(), 0, 13.dpToPx())
+        setOnLongClickListener { explainSetting(this, row.title, about); true }
+        addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            text = row.title
+            textSize = Style.TEXT_BODY
+            setTextColor(ink)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            alpha = dim
+            setOnLongClickListener { explainSetting(this, row.title, about); true }
+        })
+        control.chips.chunked(control.columns).forEachIndexed { r, chunk ->
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                (0 until control.columns).forEach { c ->
+                    val i = r * control.columns + c
+                    val chip = chunk.getOrNull(c)
+                    val view = if (chip == null) View(context) else chipView(chip, i == control.selected, accent).apply {
+                        alpha = dim
+                        if (active) setOnClickListener { if (i != control.selected) control.onPick(i) }
+                        setOnLongClickListener { explainSetting(this, row.title, about); true }
+                    }
+                    addView(view, LinearLayout.LayoutParams(0, 54.dpToPx(), 1f).apply { if (c > 0) marginStart = 8.dpToPx() })
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = 8.dpToPx()
+            })
+        }
+    }
+}
+
+/** A chip: its picture (a mini card) over its label, outlined; picked, outlined and tinted in the accent */
+private fun CardPageFragment.chipView(chip: Chip, selected: Boolean, accent: Int): View {
+    val context = requireContext()
+    val ink = ink
+    val outline = faint(140)
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        background = GradientDrawable().apply {
+            cornerRadius = 12.dpToPx().toFloat()
+            if (selected) {
+                setStroke(2.dpToPx(), accent)
+                setColor(ColorUtils.setAlphaComponent(accent, 36))
+            } else setStroke(1.dpToPx(), faint(55))
+        }
+        contentDescription = chip.label + if (selected) ", " + getString(R.string.on) else ""
+        addView(object : View(context) {
+            private val box = android.graphics.RectF()
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                box.set(1f, 1f, width - 1f, height - 1f)
+                chip.draw(canvas, box, if (selected) accent else ink, outline)
+            }
+        }, LinearLayout.LayoutParams(44.dpToPx(), 28.dpToPx()))
+        addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            text = chip.label
+            textSize = 11.5f
+            isSingleLine = true
+            gravity = Gravity.CENTER
+            setTextColor(if (selected) ink else faint(170))
+            if (selected) setTypeface(typeface, Typeface.BOLD)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 4.dpToPx() })
     }
 }
 

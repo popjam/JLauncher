@@ -517,6 +517,7 @@ class SettingsFragment : LockdownBaseFragment() {
                 control is Control.Switch -> base.copy(control = Control.Opens, value = onOff(control.on), onTap = { f.open(row.key) })
                 control is Control.Segment -> base.copy(control = Control.Opens, value = control.options.getOrNull(control.selected), onTap = { f.open(row.key) })
                 control is Control.Cycle -> base.copy(control = Control.Opens, value = control.options.getOrNull(control.selected), onTap = { f.open(row.key) })
+                control is Control.Chips -> base.copy(control = Control.Opens, value = control.chips.getOrNull(control.selected)?.label, onTap = { f.open(row.key) })
                 else -> base.copy(control = Control.Opens, enabled = true, onTap = { f.open(row.key) })
             }
         })
