@@ -1,11 +1,25 @@
 package app.olauncher.ui
 
+import android.content.Context
 import app.olauncher.R
+import app.olauncher.helper.GoosepipeUpdates
+import app.olauncher.helper.NewsletterSync
+import app.olauncher.helper.ProjectHints
+import app.olauncher.helper.WebCache
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.concurrent.thread
 
 /**
  * The Projects list page: the project registry's projects ([ListSources.projects]: the upgraded ones
- * and vibecoding projects with enough time) with their icons in their colours and the last day worked
- * on, most recent first until rows are dragged. Tap opens the project's page; the hold menu has Hide.
+ * and vibecoding projects with enough time) with their icons in their colours, most recent first until
+ * rows are dragged. Tap opens the project's page; the hold menu has Hide.
+ *
+ * Each row's value ([ProjectHints]): goosepipe's running update closest to done ("88%") or when the last
+ * one finished; the Newsletter's run being made or when its last issue was made; any other project, when
+ * it was last worked on. goosepipe's and the Newsletter's come from what's kept from the web, fetched
+ * again only while this list is on screen ([onResume]) and no more than every few minutes.
  */
 class ProjectListFragment : ListPageFragment() {
 
@@ -19,13 +33,26 @@ class ProjectListFragment : ListPageFragment() {
     override val loadsOffMain = true
 
     /** Read off the main thread; compared by what the rows show, so an unchanged list isn't drawn twice */
-    private class Rows(val list: List<ListSources.ProjectRow>) {
-        private val shown = list.map { listOf(it.project.id, it.project.name, it.project.icon, it.project.color, it.last) }
+    private class Rows(val list: List<ListSources.ProjectRow>, val hints: Map<String, ProjectHints.Hint>) {
+        private val shown = list.map { listOf(it.project.id, it.project.name, it.project.icon, it.project.color, hints[it.project.id]) }
         override fun equals(other: Any?) = other is Rows && other.shown == shown
         override fun hashCode() = shown.hashCode()
     }
 
-    override fun load(context: android.content.Context): Any = Rows(ListSources.projects(context))
+    override fun load(context: Context): Any {
+        val list = ListSources.projects(context)
+        return Rows(list, list.mapNotNull { row -> hint(context, row)?.let { row.project.id to it } }.toMap())
+    }
+
+    /** A row's hint from what's kept: goosepipe's and the Newsletter's own, else when it was last worked on */
+    private fun hint(context: Context, row: ListSources.ProjectRow): ProjectHints.Hint? {
+        val own = when (row.project.id) {
+            ProjectRegistry.GOOSEPIPE -> ProjectHints.goosepipe(GoosepipeUpdates.parse(WebCache.cached(context, GoosepipeUpdates.CACHE_KEY).text))
+            ProjectRegistry.NEWSLETTER -> NewsletterSync.cached(context)?.let { ProjectHints.newsletter(it.status, it.issues) }
+            else -> null
+        }
+        return own ?: row.last?.let { ProjectHints.Hint.Ago(it) }
+    }
 
     private val projects = holdList<String>(
         onReorder = { shown -> saveOrder(shown, keys) },
@@ -34,21 +61,67 @@ class ProjectListFragment : ListPageFragment() {
     )
 
     override fun render() {
-        val context = requireContext()
-        val all = (loaded as? Rows)?.list ?: return
+        val data = loaded as? Rows ?: return
+        val all = data.list
         keys = all.map { it.project.id }
         val byId = all.associateBy { it.project.id }
         projects.attach(rows, scroll)
         val shown = ordered(keys)
         if (shown.isEmpty()) rows.addView(emptyRow(getString(R.string.list_no_projects)))
+        val today = LocalDate.now()
         shown.forEach { key ->
             val item = byId[key] ?: return@forEach
             val project = item.project
-            val row = row(project.name, project.icon, project.color, item.last?.let { ListSources.agoText(context, it) })
+            val row = row(project.name, project.icon, project.color, data.hints[key]?.let { hintText(it, today) })
             rows.addView(row)
             projects.item(row, key, label = project.name, onTap = { Nav.open(this, ProjectRegistry.route(this, project)) }, actions = listOf(
                 HoldList.Action(getString(R.string.hide)) { hideItem(key) },
             ))
         }
+    }
+
+    /** "88%", "Today", "Yesterday", "3d ago", "14 Nov" */
+    private fun hintText(hint: ProjectHints.Hint, today: LocalDate): String = when (val text = ProjectHints.text(hint, today)) {
+        is ProjectHints.Text.Percent -> getString(R.string.proj_hint_percent, text.percent)
+        ProjectHints.Text.Today -> getString(R.string.today)
+        ProjectHints.Text.Yesterday -> getString(R.string.yesterday)
+        is ProjectHints.Text.DaysAgo -> getString(R.string.proj_hint_days_ago, text.days)
+        is ProjectHints.Text.Date -> text.date.format(DateTimeFormatter.ofPattern(if (text.withYear) "d MMM yyyy" else "d MMM", Locale.getDefault()))
+    }
+
+    /** On screen (not when built beside the list shown): goosepipe's updates and the Newsletter's status fetched again if due */
+    override fun onResume() {
+        super.onResume()
+        refreshHints()
+    }
+
+    private fun refreshHints() {
+        val now = System.currentTimeMillis()
+        val goosepipe = WebCache.due(WebCache.cached(requireContext(), GoosepipeUpdates.CACHE_KEY).fetchedAt, now, HINT_MS)
+        val newsletter = NewsletterSync.paired(requireContext()) && WebCache.due(newsletterAt, now, HINT_MS)
+        if (!goosepipe && !newsletter || fetching) return
+        fetching = true
+        if (newsletter) newsletterAt = now
+        val app = requireContext().applicationContext
+        val view = view ?: return run { fetching = false }
+        thread(name = "project-hints") {
+            val before = load(app)
+            if (goosepipe) WebCache.fetch(app, GoosepipeUpdates.CACHE_KEY, GoosepipeUpdates.sources, minMs = HINT_MS)
+            if (newsletter) runCatching { NewsletterSync.fetch(app) }
+            val changed = load(app) != before
+            view.post {
+                fetching = false
+                if (changed && isResumed && this.view != null) rebuild()
+            }
+        }
+    }
+
+    companion object {
+        /** goosepipe's updates and the Newsletter's status are fetched for the list no more often than this */
+        private const val HINT_MS = 5 * 60_000L
+
+        /** When the Newsletter's status was last fetched for the list */
+        private var newsletterAt = 0L
+        private var fetching = false
     }
 }

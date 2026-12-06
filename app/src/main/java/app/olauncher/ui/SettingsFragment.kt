@@ -121,6 +121,12 @@ class SettingsFragment : LockdownBaseFragment() {
     /** A stat's own page, when [statId] is set */
     private val statPage by lazy { StatSettingsPage(this) }
 
+    /** On Projects: the project whose own page this is ([Routes.ITEM], its [Project.id]), else null */
+    private val projectId: String? get() = arguments?.getString(Routes.ITEM)?.takeIf { page == PROJECTS && it.isNotEmpty() }
+
+    /** A project's own page, when [projectId] is set */
+    private val projectPage by lazy { ProjectSettingsPage(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Opened at a page by OPEN: kept as PAGE, so going back to it finds it ([Nav])
@@ -191,6 +197,7 @@ class SettingsFragment : LockdownBaseFragment() {
     override fun headerBand(): Int? = when {
         page == null || page == HIDDEN_APPS -> null
         statId != null -> statPage.color(statId!!) ?: SettingsIcons.band(darkPage)
+        projectId != null -> projectPage.color(projectId!!)
         else -> SettingsIcons.band(darkPage)
     }
 
@@ -287,12 +294,13 @@ class SettingsFragment : LockdownBaseFragment() {
 
     // --- The page ---
 
-    override fun title() = statId?.let { statPage.title(it) } ?: page?.let { pageTitle(it) } ?: getString(R.string.settings)
+    override fun title() = statId?.let { statPage.title(it) } ?: projectId?.let { projectPage.title(it) } ?: page?.let { pageTitle(it) } ?: getString(R.string.settings)
 
     override fun icon() = when {
         page == null -> StatIcons.GEAR
         page == HIDDEN_APPS -> null
         statId != null -> statPage.icon(statId!!)
+        projectId != null -> projectPage.icon(projectId!!)
         else -> categoryIcon(page!!)
     }
 
@@ -339,6 +347,7 @@ class SettingsFragment : LockdownBaseFragment() {
 
     override fun build() {
         statId?.let { return show(statPage.rows(it)) }
+        projectId?.let { return show(projectPage.rows(it)) }
         when (val shown = page) {
             null -> if (query.isBlank()) categoryList() else show(searchRows())
             CARDS -> {
@@ -403,7 +412,7 @@ class SettingsFragment : LockdownBaseFragment() {
         LISTS -> listsRows()
         CARDS -> cardsRows()
         PEOPLE -> hiddenRows(ListPages.PEOPLE, R.string.hidden_people)
-        PROJECTS -> hiddenRows(ListPages.PROJECTS, R.string.hidden_projects)
+        PROJECTS -> projectPage.eachProjectRows() + hiddenRows(ListPages.PROJECTS, R.string.hidden_projects)
         ABOUT -> aboutRows()
         else -> lockdownRows()
     }

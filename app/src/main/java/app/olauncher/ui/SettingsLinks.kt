@@ -31,7 +31,7 @@ object SettingsLinks {
         },
         SettingsFragment.PLACES to { f, item -> if (item == null) Routes.list(f, ListPages.PLACES) else null },
         SettingsFragment.PEOPLE to { f, item -> if (item == null) Routes.list(f, ListPages.PEOPLE) else null },
-        SettingsFragment.PROJECTS to { f, item -> if (item == null) Routes.list(f, ListPages.PROJECTS) else null },
+        SettingsFragment.PROJECTS to { f, item -> if (item == null) Routes.list(f, ListPages.PROJECTS) else ProjectSettingsPage.pageRoute(f, item) },
         SettingsFragment.MONEY to { f, item -> if (item == null) Routes.list(f, ListPages.SHOPS) else null },
         SettingsFragment.LISTS to { f, _ -> Routes.list(f, ListPages.STATS) },
     )
@@ -39,6 +39,7 @@ object SettingsLinks {
     /** Things whose settings pages are swiped through side by side: every item of the kind, in its pages' order */
     private val siblings: Map<String, (Context, String) -> List<String>> = mapOf(
         SettingsFragment.STATS to { c, _ -> StatFragment.pageIds(c) },
+        SettingsFragment.PROJECTS to { c, item -> ProjectSettingsPage.siblings(c, item) },
     )
 
     /** The real page Settings › [page] (› [item]) is the settings of; null for none */

@@ -107,18 +107,16 @@ abstract class WebProjectPageFragment : VibeProjectPageFragment() {
             gravity = Gravity.CENTER
             updatePadding(top = 16.dpToPx(), bottom = 16.dpToPx())
         })
-        if (!isLoading(key)) body.addView(pillButton(requireContext(), ink, getString(R.string.project_retry), null) { retry() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        if (!isLoading(key)) body.addView(card.button(getString(R.string.project_retry)) { retry() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8.dpToPx() })
     }
 
     /** A vertical list to put under a card's title */
     internal fun Card.body(): LinearLayout = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }.also { addBody(it) }
 
-    /** A Refresh button in [card]'s header */
+    /** A Refresh button (outlined, the less important action) at [card]'s bottom */
     internal fun refreshButton(card: Card, onTap: () -> Unit) {
-        card.headerEnd.addView(pillButton(requireContext(), ink, getString(R.string.project_refresh), null) { onTap() }.apply {
-            setPadding(12.dpToPx(), 6.dpToPx(), 12.dpToPx(), 6.dpToPx())
-        })
+        card.buttons(card.secondaryButton(getString(R.string.project_refresh)) { onTap() })
     }
 
     /** Every web card's fetch, when the page comes on screen */
@@ -137,16 +135,13 @@ class GoosepipePageFragment : WebProjectPageFragment() {
     private var card: Card? = null
     private var body: LinearLayout? = null
 
-    private val sources = listOf(
-        WebCache.Source(GoosepipeUpdates.API_URL, GoosepipeUpdates::fromApi),
-        WebCache.Source(GoosepipeUpdates.RAW_URL, GoosepipeUpdates::fromRaw),
-    )
+    private val sources = GoosepipeUpdates.sources
 
     override fun ownCards() {
         linkCard("goosepipe.com", external = true) { openUrl(GoosepipeUpdates.SITE) }
         val card = Card(getString(R.string.project_updates)).also { card = it }
-        refreshButton(card) { loadAll(true) }
         body = card.body()
+        refreshButton(card) { loadAll(true) }
         fill(WebCache.cached(requireContext(), KEY))
     }
 
@@ -203,7 +198,7 @@ class GoosepipePageFragment : WebProjectPageFragment() {
     }
 
     companion object {
-        private const val KEY = "goosepipe_updates"
+        private const val KEY = GoosepipeUpdates.CACHE_KEY
     }
 }
 
@@ -227,9 +222,9 @@ class MeowfiaPageFragment : WebProjectPageFragment() {
         if (launch != null) {
             val play = Card(getString(R.string.project_play))
             play.scene.isVisible = false
-            play.addBody(pillButton(context, ink, getString(R.string.project_open_meowfia), ProjectArt.CAT) {
+            play.buttons(play.button(getString(R.string.project_open_meowfia)) {
                 runCatching { startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }.apply { setPadding(16.dpToPx(), 10.dpToPx(), 16.dpToPx(), 10.dpToPx()) })
+            })
         }
         cardsBody = null
         toggleCard(getString(R.string.project_roles), listOf(getString(R.string.project_roles), getString(R.string.project_flowers))) { card, picked ->
@@ -249,9 +244,9 @@ class MeowfiaPageFragment : WebProjectPageFragment() {
     }
 
     override fun loadAll(force: Boolean) {
-        load(CARDS, cardSources, force) { fillCards(it) }
+        load(CARDS, cardSources, force) { fillCards(it); cardsCard?.refit() }
         // The health file is large: fetched no more than every few hours unless asked
-        load(HEALTH, healthSources, force, minMs = HEALTH_MS) { fillLab(it) }
+        load(HEALTH, healthSources, force, minMs = HEALTH_MS) { fillLab(it); labCard?.refit() }
         if (isLoading(CARDS)) fillCards(WebCache.cached(requireContext(), CARDS))
         if (isLoading(HEALTH)) fillLab(WebCache.cached(requireContext(), HEALTH))
     }
@@ -330,7 +325,7 @@ class MeowfiaPageFragment : WebProjectPageFragment() {
         })
         val rows = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
         body.addView(rows)
-        card.topList(health.measures.size, batch = 6) { n ->
+        card.topList(health.measures.size, batch = LAB_SHOWN, more = { DataLists.route(requireContext(), DataLists.MEOWFIA_LAB) }) { n ->
             rows.removeAllViews()
             health.measures.take(n).forEach { m -> rows.addView(measureRow(card, m)) }
         }
@@ -380,7 +375,9 @@ class MeowfiaPageFragment : WebProjectPageFragment() {
 
     companion object {
         internal const val CARDS = "meowfia_cards"
-        private const val HEALTH = "meowfia_health"
+        internal const val HEALTH = "meowfia_health"
+        /** The lab's measures shown on its card; Show more lists them all */
+        private const val LAB_SHOWN = 6
         private const val HEALTH_MS = 3 * 60 * 60_000L
     }
 }
