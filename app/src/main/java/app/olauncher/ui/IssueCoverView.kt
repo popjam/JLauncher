@@ -213,7 +213,7 @@ class IssueCoverView(context: Context) : View(context) {
         val small = 10.5f * sp
         val footTop = h - pad - 4.dpToPx() - 6.dpToPx() - 9f * sp
         val dayBase = minOf(h * 0.62f, footTop - 6.dpToPx() - small - 5.dpToPx())
-        val monthLowest = top + 4.dpToPx() + small * 0.75f
+        val monthLowest = top + 6.dpToPx() + small * 0.75f
         val daySize = (w * 0.36f).coerceAtMost(46f * sp)
             .coerceAtMost((dayBase - monthLowest - 5.dpToPx()) / 0.72f)
         paint.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
