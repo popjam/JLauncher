@@ -403,12 +403,17 @@ class JLauncherPageFragment : VibeProjectPageFragment() {
         val list = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
         card.addBody(list)
         val format = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
-        // A dozen commits at a time, whole days
+        // The latest few commits; Show more lists them all
         val counts = days.runningFold(0) { sum, day -> sum + day.second.size }.drop(1)
-        card.topList(counts.last(), batch = 8, more = { DataLists.route(requireContext(), DataLists.JLAUNCHER_CHANGES) }) { n ->
+        card.topList(counts.last(), batch = 6, more = { DataLists.route(requireContext(), DataLists.JLAUNCHER_CHANGES) }) { n ->
             list.removeAllViews()
-            val shown = (counts.indexOfFirst { it >= n }.takeIf { it >= 0 } ?: days.lastIndex) + 1
-            days.take(shown).forEachIndexed { i, (date, subjects) ->
+            // The latest n commits, a busy day cut short (the rest are on the list page)
+            var left = n
+            for ((i, day) in days.withIndex()) {
+                if (left <= 0) break
+                val (date, all) = day
+                val subjects = all.take(left)
+                left -= subjects.size
                 list.addView(card.textView(Style.TEXT_SMALL, 150).apply {
                     text = if (date.year == LocalDate.now().year) date.format(format) else date.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.getDefault()))
                     setTypeface(typeface, Typeface.BOLD)

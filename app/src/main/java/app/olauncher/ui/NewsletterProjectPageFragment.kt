@@ -174,6 +174,8 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
 
     private fun runCard(at: Int): Card {
         val card = Card(getString(R.string.newsletter_run), at)
+        // Its toggle redraws other cards later: held at the tallest seen rather than measured ahead
+        card.premeasure = false
         val profiles = NewsletterSync.PROFILES
         card.segmentText(profiles.map { profileName(it) }, profiles.indexOf(profile)) { picked ->
             profile = profiles[picked]

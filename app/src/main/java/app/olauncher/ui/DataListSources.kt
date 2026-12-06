@@ -48,7 +48,7 @@ private fun changeRows(context: Context): List<DataRow> {
     return Changelog.read(context).flatMap { (date, subjects) ->
         val day = date.format(if (date.year == LocalDate.now().year) thisYear else otherYear)
         listOf(DataRow("day:$date", day, section = true)) + subjects.mapIndexed { i, s ->
-            DataRow("$date#$i", s, StatIcons.CHECK, onTap = { f: Fragment ->
+            DataRow("$date#$i", s, StatIcons.CHECK, wrap = true, onTap = { f: Fragment ->
                 Sheet(f.requireContext()).setMascot(Mascot.SETTINGS).setTitle(day).setMessage(s)
                     .setPositiveButton(android.R.string.ok, null).show()
             })

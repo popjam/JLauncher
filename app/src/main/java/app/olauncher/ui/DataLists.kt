@@ -34,6 +34,8 @@ internal class DataRow(
     val onTap: ((Fragment) -> Unit)? = null,
     val actions: List<DataAction> = emptyList(),
     val section: Boolean = false,
+    /** Long text (a commit's subject): wraps onto a few lines at body size instead of being cut off */
+    val wrap: Boolean = false,
 )
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -263,6 +265,11 @@ class DataListPageFragment : ListPageFragment() {
             }
             val color = r.color ?: ink
             val row = if (r.placeIcon) placeIconRow(r.name, r.icon, color, r.value) else row(r.name, r.icon, color, r.value)
+            if (r.wrap) ((row as? ViewGroup)?.getChildAt(1) as? TextView)?.apply {
+                isSingleLine = false
+                maxLines = 4
+                textSize = Style.TEXT_BODY
+            }
             this.rows.addView(row)
             val tap: (() -> Unit)? = when {
                 r.open != null -> ({ Nav.open(this, r.open) })
