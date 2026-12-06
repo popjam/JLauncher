@@ -149,12 +149,16 @@ internal fun CardPageFragment.Card.renderControls() {
             headerEnd.isVisible = true
             toggle?.let { t ->
                 t.options.forEachIndexed { i, option ->
-                    headerEnd.addView(textView(Style.TEXT_SMALL, if (i == t.selected) 255 else 120).apply {
+                    val view = textView(Style.TEXT_SMALL, if (i == t.selected) 255 else 120).apply {
                         text = option
+                        isSingleLine = true
+                        gravity = Gravity.CENTER
                         if (i == t.selected) setTypeface(null, Typeface.BOLD)
                         setPadding(8.dpToPx(), 4.dpToPx(), if (i == t.options.lastIndex && period == null) 0 else 2.dpToPx(), 4.dpToPx())
                         setOnClickListener { if (i != t.selected) act { t.onSelect(i) } }
-                    })
+                    }
+                    // As wide as when it's picked (bold), so picking never moves the others
+                    headerEnd.addView(view, LinearLayout.LayoutParams(fixedWidth(view, "corner$i", listOf(option)), ViewGroup.LayoutParams.WRAP_CONTENT))
                 }
             }
             period?.let { p ->
@@ -261,79 +265,187 @@ private fun CardPageFragment.Card.ensureFooter(): LinearLayout = controlFooter ?
     root.clipToPadding = false
 }
 
-/** Tags style: grey tabs along the bubble's bottom edge, to the right, picked in Settings › Cards as one tab or several */
+/**
+ * Tags style: grey tabs along the bubble's bottom edge, on the side away from the title (Settings › Cards):
+ * One tab holding every option (a period one ‹ Week › tab), Separate tabs per option with a period as
+ * ‹ | Week | › (the picked tab in the bubble's own colour), or Spread, those tabs across the whole bottom
+ * edge; Normal or Large. No tag ever changes width or place when a toggle is pressed or a period
+ * stepped: each label sits in a slot fitting every label it can show ([fixedWidth]), Spread's tabs share
+ * the edge evenly, and hidden arrows (All) keep their room.
+ */
 private fun CardPageFragment.Card.renderTags(toggle: ToggleUi?, period: PeriodUi?, ink: Int, act: (() -> Unit) -> Unit) {
-    val row = ensureTagRow()
+    val size = CardLook.tagSize(context)
+    val row = ensureTagRow(size)
     row.isVisible = true
-    val separate = CardLook.tagMode(context) == TagMode.SEPARATE
+    val mode = CardLook.tagMode(context)
+    val spread = mode == TagMode.SPREAD
+    val split = mode != TagMode.ONE
+    row.spread = spread
     val many = (toggle?.options?.size ?: 0) >= 4
-    val pad = (if (many) 7 else 8).dpToPx()
+    val pad = (if (many) 7 else size.padDp).dpToPx()
+    val innerPad = size.innerPadDp.dpToPx()
+    val textSp = if (many) size.manyTextSp else size.textSp
+    row.gap = (if (many) 4 else 6).dpToPx()
     val tabs = mutableListOf<View>()
     val picked = mutableSetOf<View>()
+    val fixed = mutableSetOf<View>()
     fun tab(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+        gravity = Gravity.CENTER
         setPadding(pad, 0, pad, 0)
     }
-    fun option(text: String, on: Boolean, onTap: (() -> Unit)?) = textView(13f, if (on) 255 else 140).apply {
+    fun option(text: String, on: Boolean, onTap: (() -> Unit)?) = textView(textSp, if (on) 255 else 140).apply {
         this.text = text
         isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
         gravity = Gravity.CENTER
         if (on) setTypeface(null, Typeface.BOLD)
-        setPadding(4.dpToPx(), 0, 4.dpToPx(), 0)
+        setPadding(innerPad, 0, innerPad, 0)
         if (onTap != null) setOnClickListener { onTap() }
     }
-    fun add(view: View) {
-        row.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-            if (tabs.isNotEmpty()) marginStart = (if (many) 4 else 6).dpToPx()
+    // A label as wide as the widest it can show (centred in it), so pressing or stepping never resizes it;
+    // in a Spread tab the tab's width is fixed already and the label fills it
+    fun slot(view: TextView, key: String, labels: List<String>) = LinearLayout.LayoutParams(
+        if (spread && split) ViewGroup.LayoutParams.MATCH_PARENT else fixedWidth(view, key, labels), ViewGroup.LayoutParams.MATCH_PARENT)
+    fun add(view: View, width: Int = ViewGroup.LayoutParams.WRAP_CONTENT) {
+        row.addView(view, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            if (tabs.isNotEmpty()) marginStart = row.gap
         })
         tabs += view
     }
     toggle?.let { t ->
-        if (separate) t.options.forEachIndexed { i, o ->
+        if (split) t.options.forEachIndexed { i, o ->
             val on = i == t.selected
-            add(tab().apply { addView(option(o, on) { if (!on) act { t.onSelect(i) } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
-                .also { if (on) picked += it })
+            add(tab().apply {
+                val view = option(o, on) { if (!on) act { t.onSelect(i) } }
+                addView(view, slot(view, "option$i", listOf(o)))
+            }.also { if (on) picked += it })
         } else add(tab().apply {
             t.options.forEachIndexed { i, o ->
                 val on = i == t.selected
-                addView(option(o, on) { if (!on) act { t.onSelect(i) } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                val view = option(o, on) { if (!on) act { t.onSelect(i) } }
+                addView(view, slot(view, "option$i", listOf(o)).apply {
                     if (i > 0) marginStart = 4.dpToPx()
                 })
             }
         })
     }
-    // A period is always one ‹ Month › tag
     period?.let { p ->
-        add(tab().apply {
-            val back = option("‹", true, null).apply { textSize = 18f; setPadding(6.dpToPx(), 0, 6.dpToPx(), 0); contentDescription = context.getString(R.string.previous_period) }
-            val next = option("›", true, null).apply { textSize = 18f; setPadding(6.dpToPx(), 0, 6.dpToPx(), 0); contentDescription = context.getString(R.string.next_period) }
+        fun arrow(symbol: String, description: Int) = option(symbol, true, null).apply {
+            textSize = size.arrowSp
+            setPadding(6.dpToPx(), 0, 6.dpToPx(), 0)
+            contentDescription = context.getString(description)
+        }
+        val back = arrow("‹", R.string.previous_period)
+        val next = arrow("›", R.string.next_period)
+        val label = option(p.label, true, p.onCycle?.let { c -> { act(c) } }).apply { setTypeface(null, Typeface.BOLD) }
+        val labelParams = slot(label, "period", p.widest + p.label)
+        fun wrap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        if (split) {
+            // [‹] [Week] [›]: the arrows' own tags (a fixed width) take the taps; the label's is the picked one
+            val arrowWidth = (if (spread) size.spreadArrowWidthDp else size.arrowWidthDp).dpToPx()
+            fun arrowTab(arrow: TextView) = tab().apply {
+                setPadding(0, 0, 0, 0)
+                addView(arrow, wrap())
+                contentDescription = arrow.contentDescription
+                arrow.isClickable = false
+                arrow.isFocusable = false
+            }
+            val backTab = arrowTab(back)
+            val nextTab = arrowTab(next)
+            add(backTab, arrowWidth)
+            add(tab().apply { addView(label, labelParams) }.also { picked += it })
+            add(nextTab, arrowWidth)
+            setArrows(backTab, nextTab, p, act)
+            fixed += backTab
+            fixed += nextTab
+        } else add(tab().apply {
             setArrows(back, next, p, act)
-            addView(back, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(option(p.label, true, p.onCycle?.let { c -> { act(c) } }).apply { setTypeface(null, Typeface.BOLD) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(next, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(back, wrap())
+            addView(label, labelParams)
+            addView(next, wrap())
         })
     }
+    row.fixed = fixed
     (root as? CardRoot)?.let {
         it.pickedTags = picked
         it.tags = tabs
     }
 }
 
-/** The bottom tags' row: last in the card, its top the bubble's bottom edge, the tags at its right */
-private fun CardPageFragment.Card.ensureTagRow(): LinearLayout = tagRow ?: LinearLayout(context).apply {
-    orientation = LinearLayout.HORIZONTAL
-    gravity = Gravity.END
-    tagRow = this
-    root.updatePaddingBottom(0)
-    root.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardLook.tagHeight).apply {
-        topMargin = 14.dpToPx()
-        // Clear of the bubble's round corners
-        rightMargin = CardLook.tabInset - root.paddingRight
-        leftMargin = CardLook.tabInset - root.paddingLeft
-    })
-    (root as? CardRoot)?.footer = this
+/**
+ * The width (px) of a toggle label's slot: the widest of [labels] in [view]'s text drawn bold, with its
+ * padding, and never less than this card's slot [key] has been (so stepping to a longer label once
+ * keeps the slot from shrinking back). Kept per card in [CardPageFragment.Card.slots].
+ */
+internal fun CardPageFragment.Card.fixedWidth(view: TextView, key: String, labels: List<String>): Int {
+    val paint = android.text.TextPaint(view.paint).apply { typeface = Typeface.create(view.typeface, Typeface.BOLD) }
+    val width = app.olauncher.helper.TagFit.widest(labels, view.paddingLeft + view.paddingRight + 1.dpToPx(),
+        slots["$key@${view.textSize}"] ?: 0) { paint.measureText(it) }
+    slots["$key@${view.textSize}"] = width
+    return width
+}
+
+/** The bottom tags' row: last in the card, its top the bubble's bottom edge, the tags on the side away from the title */
+private fun CardPageFragment.Card.ensureTagRow(size: TagSize): TagRow {
+    val row = tagRow ?: TagRow(context).apply {
+        tagRow = this
+        root.updatePaddingBottom(0)
+        root.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardLook.tagHeight(context)).apply {
+            topMargin = 14.dpToPx()
+            // Clear of the bubble's round corners
+            rightMargin = CardLook.tabInset - root.paddingRight
+            leftMargin = CardLook.tabInset - root.paddingLeft
+        })
+        (root as? CardRoot)?.footer = this
+    }
+    row.gravity = if (CardLook.swapped(context)) Gravity.START else Gravity.END
+    val params = row.layoutParams as LinearLayout.LayoutParams
+    val height = size.heightDp.dpToPx()
+    if (params.height != height) {
+        params.height = height
+        row.layoutParams = params
+    }
+    return row
+}
+
+/**
+ * The bottom tags' row. Packed, the tags keep their own widths at one side; [spread], they split the
+ * whole width evenly ([app.olauncher.helper.TagFit.spread]) with [gap] between, except [fixed] ones
+ * (arrow tags), which keep their set width while the rest share what's left.
+ */
+internal class TagRow(context: Context) : LinearLayout(context) {
+    var spread = false
+    var gap = 0
+    var fixed: Set<View> = emptySet()
+
+    init {
+        orientation = HORIZONTAL
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (spread && childCount > 0) {
+            val total = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            var fixedWidth = 0
+            var fixedCount = 0
+            for (i in 0 until childCount) {
+                val kid = getChildAt(i)
+                if (kid in fixed) {
+                    fixedWidth += (kid.layoutParams as LayoutParams).width
+                    fixedCount++
+                }
+            }
+            val shared = childCount - fixedCount
+            val widths = app.olauncher.helper.TagFit.spread(total - fixedWidth - gap * fixedCount, shared, gap)
+            var w = 0
+            for (i in 0 until childCount) {
+                val kid = getChildAt(i)
+                if (kid in fixed) continue
+                (kid.layoutParams as LayoutParams).width = widths[w++]
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
 }
 
 private fun View.updatePaddingBottom(bottom: Int) = setPadding(paddingLeft, paddingTop, paddingRight, bottom)
@@ -355,7 +467,7 @@ private fun setArrows(back: View, next: View, p: PeriodUi, act: (() -> Unit) -> 
     listOf(Triple(back, p.canBack, -1), Triple(next, p.canForward, 1)).forEach { (view, can, by) ->
         view.visibility = if (p.arrows) View.VISIBLE else View.INVISIBLE
         view.isEnabled = p.arrows && can
-        view.alpha = if (can) 0.85f else 0.2f
+        view.alpha = if (can) 0.85f else 0.22f
         view.setOnClickListener { act { p.onStep(by) } }
     }
 }
@@ -647,6 +759,7 @@ internal class CardRoot(context: Context) : LinearLayout(context) {
         val w = width.toFloat()
         val radius = Style.radiusLarge
         val tabR = CardLook.tabRadius
+        val tagR = if (tags.isEmpty()) tabR else CardLook.tagRadius(context)
         val title = titleTab?.takeIf { it.isShown || it.visibility == VISIBLE }?.let(::rectOf)
         val tagRects = tags.filter { it.visibility == VISIBLE && it.parent != null }.map { it to rectOf(it) }
         val top = title?.bottom ?: 0f
@@ -665,8 +778,8 @@ internal class CardRoot(context: Context) : LinearLayout(context) {
         }
         tagRects.forEach { (view, t) ->
             tabs += android.graphics.Path().apply {
-                addRoundRect(android.graphics.RectF(t.left, bottom - tabR, t.right, t.bottom),
-                    floatArrayOf(0f, 0f, 0f, 0f, tabR, tabR, tabR, tabR), android.graphics.Path.Direction.CW)
+                addRoundRect(android.graphics.RectF(t.left, bottom - tagR, t.right, t.bottom),
+                    floatArrayOf(0f, 0f, 0f, 0f, tagR, tagR, tagR, tagR), android.graphics.Path.Direction.CW)
             } to (view in pickedTags)
         }
         val outline = android.graphics.Path(body)

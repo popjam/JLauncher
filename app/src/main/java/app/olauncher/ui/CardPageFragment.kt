@@ -242,20 +242,9 @@ abstract class CardPageFragment : Fragment() {
     /** The solid colour behind each section and the search boxes */
     internal val panelColor get() = Style.panel(darkPage)
 
-    /** A card as a settings section: a solid panel, so the wallpaper doesn't show through, its name a heading over its rows */
+    /** A card as a settings section: the same card look as every page's (Settings › Cards), its name the title over its rows */
     internal fun Card.panel() {
-        titleLook(TitleStyle.PLAIN)
         scene.visibility = View.GONE
-        root.background = GradientDrawable().apply {
-            cornerRadius = Style.radiusLarge
-            setColor(panelColor)
-        }
-        // A large heading, and room between one section and the next
-        titleView.textSize = Style.TEXT_TITLE
-        titleView.isAllCaps = false
-        titleView.letterSpacing = 0.01f
-        titleView.setTypeface(Typeface.DEFAULT_BOLD)
-        titleView.setTextColor(Style.accent(darkPage))
         (root.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
             it.topMargin = 24.dpToPx()
             root.layoutParams = it
@@ -334,6 +323,49 @@ abstract class CardPageFragment : Fragment() {
         else -> money(cents)
     }
 
+    // --- One rhythm down the page: with bottom tags on some cards, the others get extra room below them ---
+
+    private var spacedCards: LinearLayout? = null
+
+    /** Keeps [cards]' gaps even before each frame ([app.olauncher.helper.TagFit.extraBelow]); once per view */
+    private fun watchSpacing() {
+        val column = cards
+        if (spacedCards === column) return
+        spacedCards = column
+        column.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (spacedCards !== column || !column.isAttachedToWindow) {
+                    if (column.viewTreeObserver.isAlive) column.viewTreeObserver.removeOnPreDrawListener(this)
+                    return true
+                }
+                // Drawn again with the new gaps, so no frame shows the old ones
+                return !spaceCards(column)
+            }
+        })
+    }
+
+    /** Sets each card's room below it; true if any changed */
+    private fun spaceCards(column: LinearLayout): Boolean {
+        var pageHasTags = false
+        for (i in 0 until column.childCount) {
+            val card = column.getChildAt(i) as? CardRoot ?: continue
+            if (card.visibility == View.VISIBLE && card.tags.isNotEmpty()) { pageHasTags = true; break }
+        }
+        val gap = if (pageHasTags) CardLook.tagSize(column.context).gapBelowDp.dpToPx() else 0
+        var changed = false
+        for (i in 0 until column.childCount) {
+            val card = column.getChildAt(i) as? CardRoot ?: continue
+            val params = card.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
+            val below = app.olauncher.helper.TagFit.extraBelow(pageHasTags, card.tags.isNotEmpty(), gap)
+            if (params.bottomMargin != below) {
+                params.bottomMargin = below
+                card.layoutParams = params
+                changed = true
+            }
+        }
+        return changed
+    }
+
     /** A card with its title, anything on the right of it, its drawing, a key, and the tapped point's details. */
     internal inner class Card(title: String, at: Int = -1, icon: String? = null, iconColor: Int? = null) {
         val context = requireContext()
@@ -376,15 +408,21 @@ abstract class CardPageFragment : Fragment() {
             dividerTitle = style == TitleStyle.DIVIDER
             headerRow.divider = if (dividerTitle) faint(31) else null
             headerRow.tabbed = style == TitleStyle.TAG
+            // Title side Right moves a Tag title (Divider and Plain titles stay on the left)
+            val swapped = style == TitleStyle.TAG && CardLook.swapped(context)
+            headerRow.swapped = swapped
             if (style == TitleStyle.TAG) {
                 root.setPadding(root.paddingLeft, 0, root.paddingRight, root.paddingBottom)
                 titleView.setPadding(10.dpToPx(), 4.dpToPx(), 10.dpToPx(), 4.dpToPx())
-                params?.leftMargin = CardLook.tabInset - root.paddingLeft
+                // The tab's in from the bubble's side, clear of its round corner
+                params?.leftMargin = if (swapped) 0 else CardLook.tabInset - root.paddingLeft
+                params?.rightMargin = if (swapped) CardLook.tabInset - root.paddingRight else 0
                 cardRoot?.titleTab = titleView
             } else {
                 root.setPadding(root.paddingLeft, if (dividerTitle) 14.dpToPx() else 16.dpToPx(), root.paddingRight, root.paddingBottom)
                 titleView.setPadding(0, 0, 0, 0)
                 params?.leftMargin = 0
+                params?.rightMargin = 0
                 cardRoot?.titleTab = null
             }
             params?.bottomMargin = if (dividerTitle) 10.dpToPx() else if (style == TitleStyle.TAG) 12.dpToPx() else 14.dpToPx()
@@ -473,7 +511,10 @@ abstract class CardPageFragment : Fragment() {
         }
 
         /** Where the bottom tags go (Tags style), under everything */
-        internal var tagRow: LinearLayout? = null
+        internal var tagRow: TagRow? = null
+
+        /** Each toggle label slot's width so far (px), so slots only grow ([fixedWidth]) */
+        internal val slots = mutableMapOf<String, Int>()
 
         /**
          * The standard card button: filled in the page's colour ([pageColor]) with text that reads on it;
@@ -581,6 +622,7 @@ abstract class CardPageFragment : Fragment() {
             // Before the hidden cards' line, if it's there
             val end = footer?.let { cards.indexOfChild(it) }?.takeIf { it >= 0 }
             if (at >= 0) cards.addView(root, at, params) else if (end != null) cards.addView(root, end, params) else cards.addView(root, params)
+            watchSpacing()
         }
 
         fun textView(size: Float, alpha: Int) = TextView(context, null, 0, R.style.TextSmall).apply {

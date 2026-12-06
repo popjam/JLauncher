@@ -33,10 +33,31 @@ enum class TitleSize(val label: Int, val sp: Float) {
     LARGE(R.string.card_title_large, 19f),
 }
 
-/** [ControlStyle.TAGS]: every option in [ONE] tab, or a tab per option ([SEPARATE]) */
+/**
+ * [ControlStyle.TAGS]: every option in [ONE] tab (a period one `‹ Week ›` tab), a tab per option and
+ * `‹` `Week` `›` as three tabs ([SEPARATE]), or those tabs spread evenly across the bottom edge ([SPREAD])
+ */
 enum class TagMode(val label: Int) {
     ONE(R.string.card_tags_one),
     SEPARATE(R.string.card_tags_separate),
+    SPREAD(R.string.card_tags_spread),
+}
+
+/** Which side a card's title is on; the toggles take the other ([CardLook.titleSide]) */
+enum class TitleSide(val label: Int) {
+    LEFT(R.string.card_side_left),
+    RIGHT(R.string.card_side_right),
+}
+
+/**
+ * How big bottom tags are: [NORMAL], or [LARGE] for bigger tap targets and text. Text sizes are for
+ * 1–3 options / 4 or more; [padDp] is a tab's side padding (1–3 options) and [innerPadDp] each label's,
+ * [arrowWidthDp] a separate arrow tag's width (Separate) and [spreadArrowWidthDp] its width when Spread.
+ */
+enum class TagSize(val label: Int, val heightDp: Int, val radiusDp: Int, val textSp: Float, val manyTextSp: Float, val arrowSp: Float,
+                   val padDp: Int, val innerPadDp: Int, val arrowWidthDp: Int, val spreadArrowWidthDp: Int, val gapBelowDp: Int) {
+    NORMAL(R.string.card_title_normal, 34, 10, 13f, 12.5f, 18f, 8, 4, 36, 44, 16),
+    LARGE(R.string.card_title_large, 44, 12, 15f, 14f, 22f, 10, 5, 44, 50, 20),
 }
 
 /**
@@ -49,6 +70,8 @@ object CardLook {
     private const val TITLE = "title"
     private const val SIZE = "titleSize"
     private const val TAGS = "tags"
+    private const val SIDE = "titleSide"
+    private const val TAG_SIZE = "tagSize"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -69,17 +92,29 @@ object CardLook {
     fun tagMode(context: Context): TagMode = read(context, TAGS, TagMode.ONE)
     fun setTagMode(context: Context, mode: TagMode) = write(context, TAGS, mode)
 
+    fun titleSide(context: Context): TitleSide = read(context, SIDE, TitleSide.LEFT)
+    fun setTitleSide(context: Context, side: TitleSide) = write(context, SIDE, side)
+
+    /** Title on the right, toggles on the left */
+    fun swapped(context: Context): Boolean = titleSide(context) == TitleSide.RIGHT
+
+    fun tagSize(context: Context): TagSize = read(context, TAG_SIZE, TagSize.NORMAL)
+    fun setTagSize(context: Context, size: TagSize) = write(context, TAG_SIZE, size)
+
     /** The tabs' grey: 8% ink over the bubble's own colour */
     fun tabColor(ink: Int): Int = ColorUtils.setAlphaComponent(ink, 20)
 
     /** How far tabs (the title's, the bottom tags) keep in from the bubble's sides, clear of its round corners */
     val tabInset get() = 22.dpToPx()
 
-    /** The round of a tab's outer corners */
+    /** The round of a tab's outer corners (the title tab's; bottom tags' follow their size) */
     val tabRadius get() = 10.dpToPx().toFloat()
 
-    /** How tall a bottom tag is */
-    val tagHeight get() = 34.dpToPx()
+    /** The round of a bottom tag's outer corners */
+    fun tagRadius(context: Context) = tagSize(context).radiusDp.dpToPx().toFloat()
+
+    /** How tall a bottom tag is, at the size picked */
+    fun tagHeight(context: Context) = tagSize(context).heightDp.dpToPx()
 }
 
 // --- Buttons on cards ---
