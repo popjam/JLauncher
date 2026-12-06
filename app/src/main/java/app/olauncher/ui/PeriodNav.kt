@@ -117,6 +117,17 @@ internal fun CardPageFragment.periodNav(
         periodStates[key] = PeriodState(mode, (back - by).coerceIn(0, furthest))
         redraw()
     }
+    // Each mode's measured once (at the present), so the card keeps the tallest one's height
+    if (card.toggleUi == null) {
+        val now = PeriodState(mode, back)
+        card.states = CardStates(ordered.size, show = { i ->
+            periodStates[key] = PeriodState(ordered[i], 0)
+            redraw()
+        }, restore = {
+            periodStates[key] = now
+            redraw()
+        })
+    }
     card.renderControls()
     val range = PeriodMath.range(mode, back, today, weekStart, first)
     val (startMs, endMs) = PeriodMath.millis(range, ZoneId.systemDefault())
@@ -302,6 +313,26 @@ internal class CardHeaderRow(context: Context) : ViewGroup(context) {
     private val gap = 4.dpToPx()
     private var stacked = false
 
+    /** Title style Tag: the title's a tab at the top-left (the card draws it) and what's on its right goes under it, inside the bubble */
+    var tabbed = false
+        set(value) {
+            field = value
+            requestLayout()
+        }
+
+    /** Title style Divider: a line this colour under the title, 8dp below it */
+    var divider: Int? = null
+        set(value) {
+            field = value
+            setWillNotDraw(value == null)
+            requestLayout()
+            invalidate()
+        }
+
+    private val dividerGap get() = if (divider != null) 9.dpToPx() else 0
+    private val tabGap = 12.dpToPx()
+    private val linePaint = android.graphics.Paint()
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val title = getChildAt(0)
@@ -313,6 +344,14 @@ internal class CardHeaderRow(context: Context) : ViewGroup(context) {
             end.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), unspecified)
             endWidth = end.measuredWidth
             endHeight = end.measuredHeight
+            if (endWidth == 0) endHeight = 0
+        }
+        if (tabbed) {
+            // The tab is as wide as its title, up to the row
+            title.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), unspecified)
+            val height = title.measuredHeight + if (endHeight > 0) tabGap + endHeight else 0
+            setMeasuredDimension(width, resolveSize(height, heightMeasureSpec))
+            return
         }
         // The title's width on one line
         title.measure(unspecified, unspecified)
@@ -324,19 +363,25 @@ internal class CardHeaderRow(context: Context) : ViewGroup(context) {
             title.measure(MeasureSpec.makeMeasureSpec(width - endWidth, MeasureSpec.EXACTLY), unspecified)
             maxOf(title.measuredHeight, endHeight)
         }
-        setMeasuredDimension(width, resolveSize(height, heightMeasureSpec))
+        setMeasuredDimension(width, resolveSize(height + dividerGap, heightMeasureSpec))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val width = r - l
         val title = getChildAt(0)
         val end = getChildAt(1)
-        if (stacked) {
+        if (tabbed) {
+            title.layout(0, 0, title.measuredWidth, title.measuredHeight)
+            if (end != null && end.visibility != GONE) {
+                val top = title.measuredHeight + tabGap
+                end.layout(width - end.measuredWidth, top, width, top + end.measuredHeight)
+            }
+        } else if (stacked) {
             title.layout(0, 0, title.measuredWidth, title.measuredHeight)
             val top = title.measuredHeight + gap
             end.layout(width - end.measuredWidth, top, width, top + end.measuredHeight)
         } else {
-            val height = b - t
+            val height = b - t - dividerGap
             val titleTop = (height - title.measuredHeight) / 2
             title.layout(0, titleTop, title.measuredWidth, titleTop + title.measuredHeight)
             if (end != null && end.visibility != GONE) {
@@ -344,6 +389,14 @@ internal class CardHeaderRow(context: Context) : ViewGroup(context) {
                 end.layout(width - end.measuredWidth, endTop, width, endTop + end.measuredHeight)
             }
         }
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val color = divider ?: return
+        if (tabbed) return
+        linePaint.color = color
+        canvas.drawRect(0f, (height - 1.dpToPx()).toFloat(), width.toFloat(), height.toFloat(), linePaint)
     }
 }
 

@@ -20,6 +20,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
+import app.olauncher.helper.getColorFromAttr
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -31,12 +32,15 @@ import kotlin.math.roundToInt
  * - [BAR]: a rounded bar under the title, big ‹ › at its ends, the period and its dates between;
  *   plain choices as a segmented control there.
  * - [TITLE]: the title is the toggle, `Apps · Week`; tapping it changes; the card body's edges step.
+ * - [TAGS]: grey tabs hanging off the bubble's bottom-right edge: one tab holding every option, or a tab
+ *   per option ([CardLook.tagMode]); a period is always one `‹ Month ›` tab.
  */
 enum class ControlStyle(val label: Int) {
     CORNER(R.string.card_controls_corner),
     FOOTER(R.string.card_controls_footer),
     BAR(R.string.card_controls_bar),
     TITLE(R.string.card_controls_title),
+    TAGS(R.string.card_controls_tags),
 }
 
 /** The [ControlStyle] picked in Settings (Corner unless changed) */
@@ -134,7 +138,11 @@ internal fun CardPageFragment.Card.renderControls() {
     headerEnd.removeAllViews()
     controlBar?.let { it.removeAllViews(); it.isVisible = false }
     controlFooter?.let { it.removeAllViews(); it.isVisible = false }
+    tagRow?.let { it.removeAllViews(); it.isVisible = false }
+    (root as? CardRoot)?.tags = emptyList()
     if (toggle == null && period == null) return
+    // A card with toggles keeps one height across them
+    holdHeight()
 
     when (style) {
         ControlStyle.CORNER -> {
@@ -175,6 +183,7 @@ internal fun CardPageFragment.Card.renderControls() {
             if (toggle != null && period != null) footer.addView(hairline(ink), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1.dpToPx()))
             period?.let { footer.addView(footerPeriod(it, ink, ::act), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 48.dpToPx())) }
         }
+        ControlStyle.TAGS -> renderTags(toggle, period, ink, ::act)
         ControlStyle.TITLE -> {
             val value: String?
             val tap: (() -> Unit)?
@@ -221,11 +230,14 @@ internal fun CardPageFragment.Card.renderControls() {
 private fun CardPageFragment.Card.ensureBar(): LinearLayout = controlBar ?: LinearLayout(context).apply {
     orientation = LinearLayout.VERTICAL
     controlBar = this
+    (root as? CardRoot)?.bar = this
     // Right under the header
     root.addView(this, 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 }
 
-private fun setBarMargins(bar: View, top: Int, bottom: Int) {
+private fun CardPageFragment.Card.setBarMargins(bar: View, top: Int, bottom: Int) {
+    // Under a divider the header ends in its own gap
+    @Suppress("NAME_SHADOWING") val top = if (dividerTitle) 0 else top
     val params = bar.layoutParams as LinearLayout.LayoutParams
     if (params.topMargin != top || params.bottomMargin != bottom) {
         params.topMargin = top
@@ -248,6 +260,83 @@ private fun CardPageFragment.Card.ensureFooter(): LinearLayout = controlFooter ?
     // It's drawn over the card's padding
     root.clipToPadding = false
 }
+
+/** Tags style: grey tabs along the bubble's bottom edge, to the right, picked in Settings › Cards as one tab or several */
+private fun CardPageFragment.Card.renderTags(toggle: ToggleUi?, period: PeriodUi?, ink: Int, act: (() -> Unit) -> Unit) {
+    val row = ensureTagRow()
+    row.isVisible = true
+    val separate = CardLook.tagMode(context) == TagMode.SEPARATE
+    val many = (toggle?.options?.size ?: 0) >= 4
+    val pad = (if (many) 7 else 8).dpToPx()
+    val tabs = mutableListOf<View>()
+    val picked = mutableSetOf<View>()
+    fun tab(): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(pad, 0, pad, 0)
+    }
+    fun option(text: String, on: Boolean, onTap: (() -> Unit)?) = textView(13f, if (on) 255 else 140).apply {
+        this.text = text
+        isSingleLine = true
+        gravity = Gravity.CENTER
+        if (on) setTypeface(null, Typeface.BOLD)
+        setPadding(4.dpToPx(), 0, 4.dpToPx(), 0)
+        if (onTap != null) setOnClickListener { onTap() }
+    }
+    fun add(view: View) {
+        row.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            if (tabs.isNotEmpty()) marginStart = (if (many) 4 else 6).dpToPx()
+        })
+        tabs += view
+    }
+    toggle?.let { t ->
+        if (separate) t.options.forEachIndexed { i, o ->
+            val on = i == t.selected
+            add(tab().apply { addView(option(o, on) { if (!on) act { t.onSelect(i) } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
+                .also { if (on) picked += it })
+        } else add(tab().apply {
+            t.options.forEachIndexed { i, o ->
+                val on = i == t.selected
+                addView(option(o, on) { if (!on) act { t.onSelect(i) } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                    if (i > 0) marginStart = 4.dpToPx()
+                })
+            }
+        })
+    }
+    // A period is always one ‹ Month › tag
+    period?.let { p ->
+        add(tab().apply {
+            val back = option("‹", true, null).apply { textSize = 18f; setPadding(6.dpToPx(), 0, 6.dpToPx(), 0); contentDescription = context.getString(R.string.previous_period) }
+            val next = option("›", true, null).apply { textSize = 18f; setPadding(6.dpToPx(), 0, 6.dpToPx(), 0); contentDescription = context.getString(R.string.next_period) }
+            setArrows(back, next, p, act)
+            addView(back, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(option(p.label, true, p.onCycle?.let { c -> { act(c) } }).apply { setTypeface(null, Typeface.BOLD) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(next, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        })
+    }
+    (root as? CardRoot)?.let {
+        it.pickedTags = picked
+        it.tags = tabs
+    }
+}
+
+/** The bottom tags' row: last in the card, its top the bubble's bottom edge, the tags at its right */
+private fun CardPageFragment.Card.ensureTagRow(): LinearLayout = tagRow ?: LinearLayout(context).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.END
+    tagRow = this
+    root.updatePaddingBottom(0)
+    root.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardLook.tagHeight).apply {
+        topMargin = 14.dpToPx()
+        // Clear of the bubble's round corners
+        rightMargin = CardLook.tabInset - root.paddingRight
+        leftMargin = CardLook.tabInset - root.paddingLeft
+    })
+    (root as? CardRoot)?.footer = this
+}
+
+private fun View.updatePaddingBottom(bottom: Int) = setPadding(paddingLeft, paddingTop, paddingRight, bottom)
 
 private fun hairline(context: Context, ink: Int) = View(context).apply { setBackgroundColor(ColorUtils.setAlphaComponent(ink, 40)) }
 private fun CardPageFragment.Card.hairline(ink: Int) = hairline(context, ink)
@@ -387,15 +476,37 @@ private class DottedUnderline(private val color: Int) : ReplacementSpan() {
     }
 }
 
+
+/**
+ * What a card in a shorter toggle state does with the room its held height leaves ([CardRoot.held]):
+ * - [SPREAD] (the default): its parts are spaced evenly down the card, not all the gap at the bottom.
+ * - [STRETCH]: the [CardRoot.grow] view (a chart's [StatSceneView], a map) gets the room; a scene reads
+ *   it as [StatSceneView.Scene.room] and grows into it (a builder that doesn't is centred in it).
+ * - [ROWS]: as [STRETCH], for lists: the list keeps its rows at the top and the room under them is blank
+ *   rows of the same height (a scene list draws them as empty data points, as [CardPageFragment.horizontalBars]).
+ */
+enum class CardFill { SPREAD, STRETCH, ROWS }
+
 /**
  * A card's outer layout: a column that keeps its control footer (once there is one) last, whatever's
  * added later, and in Title style takes taps on the left and right edges of its body (under the header)
  * to step the period, with faint ‹ › there while they can.
+ *
+ * It also holds the card at one height across its toggle states: once a card has toggles ([holds]), it
+ * never gets shorter than [held] (the tallest state, measured by [CardPageFragment.Card] when it's
+ * drawn, and any taller one seen since), and a shorter state fills the room as [fill] says. The picked
+ * point's details ([transient]) come and go on top of that.
+ *
+ * With a Tag title ([titleTab]) or bottom Tags ([tags]) it draws the bubble itself: the body with grey
+ * tabs joined to its top-left and bottom-right edges, one outline round them all.
  */
 internal class CardRoot(context: Context) : LinearLayout(context) {
 
-    /** The control footer, kept last */
+    /** The control footer (or the bottom tags' row), kept last */
     var footer: View? = null
+
+    /** Under the header and staying with it at the top (a bar of controls) */
+    var bar: View? = null
 
     /** Title style's tap strips: which way each can go, and what a tap does (-1 back, 1 on) */
     class Edges(val canBack: Boolean, val canForward: Boolean, val ink: Int, val onStep: (Int) -> Unit)
@@ -403,9 +514,174 @@ internal class CardRoot(context: Context) : LinearLayout(context) {
     var edges: Edges? = null
         set(value) {
             field = value
-            setWillNotDraw(value == null && background == null)
+            updateWillNotDraw()
             invalidate()
         }
+
+    // --- One height across toggle states ---
+
+    /** Whether the card holds its height (it has toggles) */
+    var holds = false
+
+    /** The height held (px, at [heldWidth]); 0 until measured */
+    var held = 0
+    var heldWidth = 0
+
+    var fill = CardFill.SPREAD
+
+    /** What gets the room with [CardFill.STRETCH] and [CardFill.ROWS] */
+    var grow: View? = null
+
+    /** Shown over and above the held height (the picked point's details) */
+    var transient: View? = null
+
+    /** Parts that stay at the bottom when the room's spread (a Show more, the card's buttons) */
+    val anchored = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
+
+    /** While each state is measured off screen: nothing's held */
+    var measuring = false
+
+    /** The card's own height at the last measure, without the room or [transient] */
+    var natural = 0
+        private set
+
+    private var spreadExtra = 0
+
+    private fun outer(v: View): Int {
+        if (v.visibility == GONE) return 0
+        val p = v.layoutParams as? MarginLayoutParams
+        return v.measuredHeight + (p?.topMargin ?: 0) + (p?.bottomMargin ?: 0)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        spreadExtra = 0
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val width = measuredWidth
+        val extraTransient = transient?.takeIf { it.parent === this }?.let(::outer) ?: 0
+        natural = measuredHeight - extraTransient
+        if (measuring || !holds) return
+        if (width != heldWidth) {
+            heldWidth = width
+            held = 0
+        }
+        held = app.olauncher.helper.CardFit.held(listOf(natural), held)
+        val extra = held - natural
+        if (extra <= 0) return
+        val g = grow?.takeIf { fill != CardFill.SPREAD && it.visibility != GONE && it.parent === this }
+        if (g != null) {
+            g.measure(MeasureSpec.makeMeasureSpec(g.measuredWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(g.measuredHeight + extra, MeasureSpec.EXACTLY))
+        } else spreadExtra = extra
+        setMeasuredDimension(width, measuredHeight + extra)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val extra = spreadExtra
+        if (extra <= 0) return
+        val header = getChildAt(0)
+        val children = (0 until childCount).map(::getChildAt).filter { it.visibility != GONE }
+        val bottom = children.filter { it === footer || it in anchored }
+        val body = children.filter { it !== header && it !== bar && it !in bottom }
+        val offsets = app.olauncher.helper.CardFit.spread(extra, body.size)
+        body.forEachIndexed { i, v -> v.offsetTopAndBottom(offsets[i]) }
+        bottom.forEach { it.offsetTopAndBottom(extra) }
+    }
+
+    // --- Tag title and bottom tags ---
+
+    /** The title, when it's drawn in a tab out of the bubble's top */
+    var titleTab: View? = null
+        set(value) {
+            field = value
+            updateWillNotDraw()
+            invalidate()
+        }
+
+    /** The bottom tags, and which of them stand out as picked (Separate tags: in the bubble's own colour) */
+    var tags: List<View> = emptyList()
+        set(value) {
+            field = value
+            updateWillNotDraw()
+            invalidate()
+        }
+    var pickedTags: Set<View> = emptySet()
+
+    /** Whether the bubble is drawn here rather than by the background */
+    private val shaped get() = titleTab != null || tags.isNotEmpty()
+
+    private var plainBackground: android.graphics.drawable.Drawable? = null
+
+    private fun updateWillNotDraw() {
+        if (shaped && background != null) {
+            plainBackground = background
+            background = null
+        } else if (!shaped && background == null && plainBackground != null) {
+            background = plainBackground
+            plainBackground = null
+        }
+        setWillNotDraw(edges == null && !shaped)
+    }
+
+    private val bubbleColor = context.getColorFromAttr(R.attr.primaryShadeDarkColor)
+    private val strokeColor = context.getColorFromAttr(R.attr.primaryColorTrans50)
+    private val ink = context.getColorFromAttr(R.attr.primaryColor)
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 0.5f * context.resources.displayMetrics.density
+    }
+
+    private fun rectOf(v: View): android.graphics.RectF {
+        val r = android.graphics.Rect(0, 0, v.width, v.height)
+        offsetDescendantRectToMyCoords(v, r)
+        return android.graphics.RectF(r)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (shaped) drawBubble(canvas)
+        super.onDraw(canvas)
+    }
+
+    private fun drawBubble(canvas: Canvas) {
+        val w = width.toFloat()
+        val radius = Style.radiusLarge
+        val tabR = CardLook.tabRadius
+        val title = titleTab?.takeIf { it.isShown || it.visibility == VISIBLE }?.let(::rectOf)
+        val tagRects = tags.filter { it.visibility == VISIBLE && it.parent != null }.map { it to rectOf(it) }
+        val top = title?.bottom ?: 0f
+        val bottom = tagRects.minOfOrNull { it.second.top } ?: height.toFloat()
+        if (bottom <= top) return
+        val body = android.graphics.Path().apply {
+            addRoundRect(android.graphics.RectF(0f, top, w, bottom), radius, radius, android.graphics.Path.Direction.CW)
+        }
+        // Tabs overlap the body by a corner's worth, so their union with it is one smooth outline
+        val tabs = mutableListOf<Pair<android.graphics.Path, Boolean>>()
+        title?.let { t ->
+            tabs += android.graphics.Path().apply {
+                addRoundRect(android.graphics.RectF(t.left, t.top, t.right, top + tabR),
+                    floatArrayOf(tabR, tabR, tabR, tabR, 0f, 0f, 0f, 0f), android.graphics.Path.Direction.CW)
+            } to false
+        }
+        tagRects.forEach { (view, t) ->
+            tabs += android.graphics.Path().apply {
+                addRoundRect(android.graphics.RectF(t.left, bottom - tabR, t.right, t.bottom),
+                    floatArrayOf(0f, 0f, 0f, 0f, tabR, tabR, tabR, tabR), android.graphics.Path.Direction.CW)
+            } to (view in pickedTags)
+        }
+        val outline = android.graphics.Path(body)
+        tabs.forEach { (path, _) -> outline.op(path, android.graphics.Path.Op.UNION) }
+        fillPaint.color = bubbleColor
+        canvas.drawPath(outline, fillPaint)
+        tabs.forEach { (path, picked) ->
+            if (picked) return@forEach
+            val outside = android.graphics.Path(path).apply { op(body, android.graphics.Path.Op.DIFFERENCE) }
+            fillPaint.color = CardLook.tabColor(ink)
+            canvas.drawPath(outside, fillPaint)
+        }
+        strokePaint.color = strokeColor
+        canvas.drawPath(outline, strokePaint)
+    }
 
     override fun addView(child: View, index: Int, params: ViewGroup.LayoutParams) {
         val last = footer
@@ -478,3 +754,4 @@ internal class CardRoot(context: Context) : LinearLayout(context) {
         if (e.canForward) canvas.drawText("›", width - inset, y, arrowPaint)
     }
 }
+

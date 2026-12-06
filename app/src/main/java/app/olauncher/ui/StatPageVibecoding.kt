@@ -86,7 +86,12 @@ internal fun StatPageFragment.vibeProjectsCard(days: Map<LocalDate, Vibecoding.D
         val all = recent.flatMap { it.projects.entries }.groupBy({ it.key }, { it.value })
             .mapValues { (_, p) -> p.reduce(Vibecoding.Project::plus) }
             .entries.sortedByDescending { it.value.minutes }
-        card.topList(all.size) { n -> fillProjects(card, list, all.take(n), totals) }
+        card.topList(all.size, more = card.moreList("${shown.mode}/${shown.back}", StatIcons.CODE) {
+            all.map { (name, p) ->
+                val page = ProjectRegistry.find(name, totals[name] ?: 0L)
+                DataRow(name, name, page?.icon ?: StatIcons.FOLDER, page?.color, duration(p.minutes * 60_000L))
+            }
+        }) { n -> fillProjects(card, list, all.take(n), totals) }
     }
     draw()
 }

@@ -345,4 +345,7 @@ internal fun CardPageFragment.Card.addMap(map: JMap, height: Int = 200) {
     }
     root.addView(map.view, root.indexOfChild(scene), android.widget.LinearLayout.LayoutParams(
         android.view.ViewGroup.LayoutParams.MATCH_PARENT, height.dpToPx()).apply { topMargin = 4.dpToPx() })
+    // A map stretches into the room a taller toggle state leaves
+    fill = CardFill.STRETCH
+    grow = map.view
 }

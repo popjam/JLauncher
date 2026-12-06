@@ -288,7 +288,12 @@ internal fun StatPageFragment.appsCard() {
             Triple(app, sources.map { it.color to (byDevice[it.key] ?: 0L) }, byDevice.values.sum())
         }.filter { it.third >= 60_000L }.sortedByDescending { it.third }
         if (all.isEmpty()) return card.showNote(getString(R.string.apps_none))
-        card.topList(all.size) { n ->
+        card.topList(all.size, more = card.moreList("${shown.mode}/${shown.back}", StatIcons.PHONE) {
+            all.map { (app, parts, ms) ->
+                DataRow(app, app, sources[parts.indices.maxBy { parts[it].second }].icon, null, duration(ms),
+                    open = NavRoute(R.id.appPageFragment, AppPageFragment.args(app)))
+            }
+        }) { n ->
             val top = all.take(n)
             card.describe = { key ->
                 val (app, parts, ms) = top[key as Int]

@@ -95,12 +95,14 @@ class SettingsFragment : LockdownBaseFragment() {
         const val LISTS = Routes.SETTINGS_LISTS
         const val PEOPLE = Routes.SETTINGS_PEOPLE
         const val PROJECTS = Routes.SETTINGS_PROJECTS
+        /** How cards look on every page ([CardLook], [CardControls]) */
+        const val CARDS = "cards"
 
         /** Apps' list of hidden apps */
         const val HIDDEN_APPS = "hiddenApps"
 
         /** In the Settings list's order, which is also the order swiping goes through them */
-        val CATEGORIES = listOf(LOCKDOWN, HOME, GESTURES, APPS, CHECK_IN, LISTS, STATS, PLACES, PEOPLE, PROJECTS, MONEY, TRACKING, NOTES, BACKUP, ABOUT)
+        val CATEGORIES = listOf(LOCKDOWN, HOME, GESTURES, APPS, CHECK_IN, LISTS, CARDS, STATS, PLACES, PEOPLE, PROJECTS, MONEY, TRACKING, NOTES, BACKUP, ABOUT)
 
         /** Which setting asked for the accessibility service, to turn on once it's allowed */
         const val ASKED_FOR_LOCK = "lock"
@@ -194,6 +196,7 @@ class SettingsFragment : LockdownBaseFragment() {
         APPS -> SettingsIcons.APPS
         CHECK_IN -> SettingsIcons.CHECK_IN
         LISTS -> SettingsIcons.LISTS
+        CARDS -> SettingsIcons.CARDS
         STATS -> StatIcons.MOOD
         PLACES -> SettingsIcons.PLACES
         PEOPLE -> SettingsIcons.PEOPLE
@@ -360,6 +363,10 @@ class SettingsFragment : LockdownBaseFragment() {
         statId?.let { return show(statPage.rows(it)) }
         when (val shown = page) {
             null -> if (query.isBlank()) categoryList() else show(searchRows())
+            CARDS -> {
+                cardMockup()
+                show(pageRows(shown))
+            }
             else -> show(pageRows(shown))
         }
     }
@@ -377,6 +384,7 @@ class SettingsFragment : LockdownBaseFragment() {
         NOTES -> R.string.settings_notes
         BACKUP -> R.string.backup
         LISTS -> R.string.settings_lists
+        CARDS -> R.string.settings_cards
         PEOPLE -> R.string.settings_people
         PROJECTS -> R.string.settings_projects
         HIDDEN_APPS -> R.string.hidden_apps
@@ -396,6 +404,7 @@ class SettingsFragment : LockdownBaseFragment() {
         NOTES -> R.string.info_page_notes
         BACKUP -> R.string.info_page_backup
         LISTS -> R.string.info_page_lists
+        CARDS -> R.string.info_page_cards
         PEOPLE -> R.string.info_page_people
         PROJECTS -> R.string.info_page_projects
         else -> R.string.info_page_about
@@ -414,6 +423,7 @@ class SettingsFragment : LockdownBaseFragment() {
         NOTES -> notesRows()
         BACKUP -> backupRows()
         LISTS -> listsRows()
+        CARDS -> cardsRows()
         PEOPLE -> hiddenRows(ListPages.PEOPLE, R.string.hidden_people)
         PROJECTS -> hiddenRows(ListPages.PROJECTS, R.string.hidden_projects)
         ABOUT -> aboutRows()
@@ -1015,11 +1025,6 @@ class SettingsFragment : LockdownBaseFragment() {
             segment("weekStarts", getString(R.string.week_starts), R.string.info_week_starts,
                 days.map { it.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault()) }, days.indexOf(app.olauncher.helper.Week.first)) {
                 app.olauncher.helper.Week.set(context, days[it])
-                render()
-            },
-            cycle("cardControls", getString(R.string.card_controls), R.string.info_card_controls,
-                ControlStyle.entries.map { getString(it.label) }, CardControls.style(context).ordinal) {
-                CardControls.set(context, ControlStyle.entries[it])
                 render()
             },
             if (app.olauncher.helper.Steps.hasSensor(context)) row("stepGoal", getString(R.string.step_goal), R.string.info_step_goal,
