@@ -25,6 +25,9 @@ object AutoStats {
     fun keyOf(context: Context, id: String): String? =
         prefs(context).all.entries.firstOrNull { it.value == id }?.key
 
+    /** The id [key]'s stat was given, without looking whether it's still there (cheap: no stats file read). */
+    fun keyed(context: Context, key: String): String? = prefs(context).getString(key, null)
+
     /** The stat's id, or null if it hasn't been added or was deleted. */
     fun id(context: Context, key: String, data: MoodStore.Data = MoodStore(context).load()): String? =
         prefs(context).getString(key, null)?.takeIf { data.stat(it) != null }

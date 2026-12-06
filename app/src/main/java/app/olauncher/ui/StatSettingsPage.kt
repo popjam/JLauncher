@@ -20,13 +20,19 @@ import androidx.core.view.updatePadding
 import app.olauncher.R
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.Arrangement
+import app.olauncher.helper.DeviceTime
+import app.olauncher.helper.StatInfo
+import app.olauncher.helper.StatSettings
+import app.olauncher.helper.Steps
 import app.olauncher.helper.allStats
 import app.olauncher.helper.dpToPx
 
 /**
  * A stat's own settings page, Settings › Stats › the stat (what the stat editor was): its name and
  * question, colour, check-in options, faces (invert, scale, labels, summary sentences), whether it's in
- * the Stats list, its page's hidden cards, and Delete. Changes are saved as they're made (text a moment
+ * the Stats list, its page's hidden cards, and Delete; first, any setting that belongs to it alone ([ownRows]:
+ * the step goal on Exercise's, the Mac's VLC time on Libido's). The Lockdown stat has none of this: its
+ * settings are Lockdown's ([Routes.statSettings] goes there). Changes are saved as they're made (text a moment
  * after typing stops, and when the page goes). [NEW] is a stat being made: nothing's saved until Add.
  */
 internal class StatSettingsPage(private val page: SettingsFragment) {
@@ -161,6 +167,8 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
             if (!isNew) changedLater(d)
         }, "question")
 
+        if (!isNew) stat(id)?.let { items += ownRows(it) }
+
         // Colour
         items += SettingLabel("")
         items += page.row("colour", context.getString(R.string.stat_colour), R.string.info_stat_colour)
@@ -224,6 +232,37 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
             page.row("delete", context.getString(R.string.stat_delete), R.string.info_stat_delete, danger = true) { delete(id) },
         )
         return rows
+    }
+
+    /**
+     * The settings that belong to [stat] alone ([StatSettings.ownKeys]), kept under their old keys and prefs:
+     * the step goal (was in Settings › Stats) and the Mac's VLC time as porn (was in Settings › Stats)
+     */
+    fun ownRows(stat: StatInfo): List<SettingItem> {
+        val steps = Steps.hasSensor(context) || Steps.days(context).isNotEmpty()
+        val mac = DeviceTime.updated(context, DeviceTime.Device.MAC) > 0
+        return StatSettings.ownKeys(stat.kind, steps, mac).map { key ->
+            when (key) {
+                StatSettings.STEP_GOAL -> stepGoalRow()
+                else -> page.switch(StatSettings.PORN_FROM_MAC, context.getString(R.string.porn_from_mac), R.string.info_porn_from_mac,
+                    DeviceTime.pornOn(context)) {
+                    DeviceTime.setPornOn(context, it)
+                    page.render()
+                }
+            }
+        }
+    }
+
+    /** The day's step goal, picked from a few (and the one set, if it's another) */
+    private fun stepGoalRow(): SettingRow {
+        val goals = (listOf(5_000, 6_000, 8_000, 10_000, 12_000, 15_000) + Steps.goal(context)).distinct().sorted()
+        fun steps(n: Int) = String.format(java.util.Locale.getDefault(), "%,d", n)
+        return page.row(StatSettings.STEP_GOAL, context.getString(R.string.step_goal), R.string.info_step_goal, value = steps(Steps.goal(context))) {
+            page.choose(context.getString(R.string.step_goal), goals.map { steps(it) }, goals.indexOf(Steps.goal(context))) {
+                Steps.setGoal(context, goals[it])
+                page.render()
+            }
+        }
     }
 
     /** Whether it's shown in the Stats list */

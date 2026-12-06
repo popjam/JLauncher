@@ -9,7 +9,7 @@
     <string name="info_page_money">Weekly spending limit, essential spending rules and hidden shops or categories.</string>
     <string name="info_page_places">Automatic place detection, home and work places, route recording and stored location history.</string>
     <string name="info_page_tracking">Status of permissions, sync and background tracking, with quick fixes if anything stops.</string>
-    <string name="info_page_stats">Week start day, card controls, goals, individual stats and appointment reports.</string>
+    <string name="info_page_stats">Week start day, individual stats and appointment reports.</string>
     <string name="info_page_notes">Cleaning up and summarising journal notes with Claude.</string>
     <string name="info_page_backup">Automatic backup folder, plus manual export and import.</string>
     <string name="info_page_about">Default launcher setting, tutorial, app info, version, updates and error reports.</string>

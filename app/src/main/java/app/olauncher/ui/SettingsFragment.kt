@@ -425,7 +425,7 @@ class SettingsFragment : LockdownBaseFragment() {
         BACKUP -> backupRows()
         LISTS -> listsRows()
         CARDS -> cardsRows()
-        PEOPLE -> hiddenRows(ListPages.PEOPLE, R.string.hidden_people)
+        PEOPLE -> peopleRows() + hiddenRows(ListPages.PEOPLE, R.string.hidden_people)
         PROJECTS -> projectPage.eachProjectRows() + hiddenRows(ListPages.PROJECTS, R.string.hidden_projects)
         ABOUT -> aboutRows()
         else -> lockdownRows()
@@ -490,6 +490,12 @@ class SettingsFragment : LockdownBaseFragment() {
             open(LockdownPageFragment.LIMITS, highlight = it)
         }
         CATEGORIES.filter { it != LOCKDOWN }.forEach { key -> add(pageRows(key), pageTitle(key)) { openPage(key, it) } }
+        // Settings kept on one stat's own page (the step goal on Exercise's)
+        requireContext().allStats(moodStore.load()).forEach { stat ->
+            add(Rows(statPage.ownRows(stat)), pageTitle(STATS) + " › " + stat.name) { key ->
+                Nav.open(this, Routes.statSettings(this, stat.id).also { it.args.putString(HIGHLIGHT, key) })
+            }
+        }
         return found
     }
 
@@ -997,21 +1003,29 @@ class SettingsFragment : LockdownBaseFragment() {
 
     // --- Tracking ---
 
-    /** Each thing tracking needs, OK or to fix, then counting calls */
+    /** Each thing tracking needs, OK or to fix */
     private fun trackingRows(): Rows {
         val context = requireContext()
-        val calls = People.hasCallLog(context)
         return Rows(Tracking.items(context).mapIndexed { i, item ->
             SettingRow("item.$i", item.title, item.detail, onTap = item.fix?.let { fix -> { fix(context) } },
                 value = getString(if (item.ok) R.string.tracking_ok else if (item.fix != null) R.string.tracking_fix else R.string.tracking_check),
                 valueColor = if (item.ok) null else Style.WARNING)
-        } + listOf(
+        })
+    }
+
+    // --- People ---
+
+    /** Counting calls (moved here from Tracking; it fills People's calls) */
+    private fun peopleRows(): Rows {
+        val context = requireContext()
+        val calls = People.hasCallLog(context)
+        return Rows(
             // On: tapping goes to app info to take the permission back, which lockdown may block
             switch("calls", getString(R.string.people_count_calls), R.string.info_calls, calls, locked = calls && systemPagesLocked()) {
                 if (calls) openAppInfo(context, Process.myUserHandle(), BuildConfig.APPLICATION_ID)
                 else askCallLog.launch(android.Manifest.permission.READ_CALL_LOG)
             },
-        ))
+        )
     }
 
     // --- Stats ---
@@ -1020,30 +1034,17 @@ class SettingsFragment : LockdownBaseFragment() {
         val context = requireContext()
         val newOnHome = StatsHomeFragment.showsNewStats(context)
         val days = listOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.SUNDAY, java.time.DayOfWeek.SATURDAY)
-        val goals = listOf(5_000, 6_000, 8_000, 10_000, 12_000, 15_000)
         return Rows(
             segment("weekStarts", getString(R.string.week_starts), R.string.info_week_starts,
                 days.map { it.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault()) }, days.indexOf(app.olauncher.helper.Week.first)) {
                 app.olauncher.helper.Week.set(context, days[it])
                 render()
             },
-            if (app.olauncher.helper.Steps.hasSensor(context)) row("stepGoal", getString(R.string.step_goal), R.string.info_step_goal,
-                value = String.format(Locale.getDefault(), "%,d", app.olauncher.helper.Steps.goal(context))) {
-                choose(getString(R.string.step_goal), goals.map { String.format(Locale.getDefault(), "%,d", it) }, goals.indexOf(app.olauncher.helper.Steps.goal(context))) {
-                    app.olauncher.helper.Steps.setGoal(context, goals[it])
-                    render()
-                }
-            } else null,
             switch("newOnHome", getString(R.string.settings_new_on_home), R.string.info_new_on_home, newOnHome) {
                 StatsHomeFragment.setShowsNewStats(context, it)
                 render()
             },
             row("report", getString(R.string.report_make), R.string.info_report) { askReport() },
-            if (app.olauncher.helper.DeviceTime.updated(context, app.olauncher.helper.DeviceTime.Device.MAC) > 0)
-                switch("pornFromMac", getString(R.string.porn_from_mac), R.string.info_porn_from_mac, app.olauncher.helper.DeviceTime.pornOn(context)) {
-                    app.olauncher.helper.DeviceTime.setPornOn(context, it)
-                    render()
-                } else null,
         )
     }
 
