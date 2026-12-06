@@ -114,6 +114,6 @@ class DayListFragment : ListPageFragment() {
     private fun openDay(date: LocalDate) = Nav.open(this, R.id.dayFragment, DayFragment.args(date))
 
     private companion object {
-        const val PULSE_MS = 350L
+        const val PULSE_MS = 600L
     }
 }
