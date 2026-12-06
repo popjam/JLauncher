@@ -133,7 +133,10 @@ object People {
     }
 
     /** The same name however it's written: case and spaces aside, so Mum on WhatsApp and Mum by text count together */
-    fun nameKey(name: String) = name.trim().replace(Regex("\\s+"), " ").lowercase()
+    fun nameKey(name: String) = name.trim().replace(SPACES, " ").lowercase()
+
+    /** Compiled once: [nameKey] runs for every name of every day when people are counted */
+    private val SPACES = Regex("\\s+")
 
     /** Names to go by, adding up spellings of the same name under the one used most */
     fun mergeNames(counts: Map<String, Int>): Map<String, Int> =

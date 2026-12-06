@@ -45,7 +45,7 @@ class ListCarouselFragment : Fragment() {
             // With an id its pages are kept while a page opened from it is on top, and reused coming back
             id = R.id.siblingPager
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
-            offscreenPageLimit = 1
+            neighboursAfterFirstFrame()
             adapter = object : FragmentStateAdapter(this@ListCarouselFragment) {
                 override fun getItemCount() = ids.size
                 override fun createFragment(position: Int): Fragment = ListPages.entry(ids[position])!!.create()

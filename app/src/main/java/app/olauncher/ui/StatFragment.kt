@@ -37,7 +37,7 @@ class StatFragment : Fragment(R.layout.fragment_stat), ScrollKeeper {
             pullUpTo(this@StatFragment, Routes.list(this@StatFragment, ListPages.STATS))
         }
         val pager = view.findViewById<ViewPager2>(R.id.statPager)
-        pager.offscreenPageLimit = 1
+        pager.neighboursAfterFirstFrame()
         pager.adapter = object : FragmentStateAdapter(this) {
             override fun getItemCount() = ids.size
             override fun createFragment(position: Int): Fragment =

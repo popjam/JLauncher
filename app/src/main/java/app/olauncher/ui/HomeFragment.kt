@@ -135,10 +135,26 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         // The check done on the Mac: the prompt here goes
         app.olauncher.helper.StatsSync.onTaken = { if (_binding != null && isResumed) showMoodPromptIfDue() }
         scheduleMidnightRefresh()
+        warmLists()
         if (viewModel.moveHomeWidgets) {
             viewModel.moveHomeWidgets = false
             // Once the widgets have been laid out
             handler.postDelayed({ if (_binding != null) startMovingWidgets() }, 400)
+        }
+    }
+
+    /**
+     * Once Home is drawn and idle, reads the lists a swipe from Home opens first (the first two of the
+     * carousel, either way round) off the main thread, so they show with their rows straight away.
+     */
+    private fun warmLists() {
+        android.os.Looper.myQueue().addIdleHandler {
+            val context = context ?: return@addIdleHandler false
+            if (!isResumed) return@addIdleHandler false
+            val order = ListPages.order(context)
+            val first = (order.take(2) + order.takeLast(1)).distinct()
+            ListPageFragment.warm(context, first.mapNotNull { ListPages.entry(it)?.create() })
+            false
         }
     }
 

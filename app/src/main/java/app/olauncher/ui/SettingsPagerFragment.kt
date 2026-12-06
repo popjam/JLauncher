@@ -53,7 +53,7 @@ class SettingsPagerFragment : Fragment() {
             // With an id its pages are kept while a page opened from it is on top, and reused coming back
             id = R.id.siblingPager
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
-            offscreenPageLimit = 1
+            neighboursAfterFirstFrame()
             adapter = Pages()
             (getChildAt(0) as? ViewGroup)?.overScrollMode = View.OVER_SCROLL_NEVER
             setCurrentItem(start, false)
