@@ -185,7 +185,7 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         val context = requireContext()
         if (!NewsletterSync.paired(context)) {
             card.rowsList(listOf(line(getString(R.string.newsletter_needs_pairing)),
-                row(getString(R.string.lockdown), null) { Nav.open(this, R.id.lockdownFragment) }))
+                row(getString(R.string.lockdown), null) { Nav.open(this, Routes.settings(this, SettingsFragment.LOCKDOWN)) }))
             return card
         }
         val snap = snapshot

@@ -83,20 +83,41 @@ class StatListFragment : ListPageFragment() {
 
     override fun render() = fill()
 
+    override val loadsOffMain = true
+
+    /** What the rows show, read off the main thread ([load]); the same when everything shown is */
+    private class Data(
+        val stats: List<StatInfo>, val values: Map<String, String>, val problems: List<String>, val notes: Int, val battery: String?,
+        val ids: List<String>, val own: Set<String>, val supplements: String?,
+    ) {
+        private val shown = listOf(stats.map { listOf(it.id, it.name, it.color, StatIcons.forStat(it)) }, values, problems, notes, battery, ids, own, supplements)
+        override fun equals(other: Any?) = other is Data && other.shown == shown
+        override fun hashCode() = shown.hashCode()
+    }
+
+    override fun load(context: Context): Any {
+        val data = MoodStore(context).load()
+        val stats = context.allStats(data)
+        return Data(stats, todayValues(context, stats, data), Tracking.problems(context).map { it.title },
+            data.days.values.count { !it.note.isNullOrBlank() }, app.olauncher.helper.Battery.samples(context).lastOrNull()?.let { "${it.level}%" },
+            rowIds(context, data), stats.filter { data.stat(it.id) != null }.map { it.id }.toSet(),
+            data.supplements.takeIf { it.isNotEmpty() }?.let { context.getString(R.string.supplements_today, app.olauncher.data.Supplements.takenCount(it, LocalDate.now())) })
+    }
+
     /** Builds the page again: the title and every row */
     private fun build() = rebuild()
 
     private fun fill() {
         val context = requireContext()
         val store = MoodStore(context)
-        val data = store.load()
-        stats = context.allStats(data)
+        val data = loaded as? Data ?: return
+        stats = data.stats
         rows.removeAllViews()
         // What's stopped filling stats in, if anything
-        val problems = Tracking.problems(context)
+        val problems = data.problems
         if (problems.isNotEmpty()) rows.addView(TextView(context, null, 0, R.style.TextSmall).apply {
             // One short line; Settings says what's wrong with each
-            text = resources.getQuantityString(R.plurals.tracking_need_look, problems.size, problems.map { it.title }.let { names ->
+            text = resources.getQuantityString(R.plurals.tracking_need_look, problems.size, problems.let { names ->
                 if (names.size < 2) names.joinToString() else getString(R.string.list_and, names.dropLast(1).joinToString(", "), names.last())
             })
             setCompoundDrawablesRelativeWithIntrinsicBounds(StatIcons.drawable(StatIcons.WARNING, Style.WARNING, 16.dpToPx()), null, null, null)
@@ -118,25 +139,25 @@ class StatListFragment : ListPageFragment() {
             Nav.open(this, R.id.statsHomeFragment)
         })
         rows.addView(line(getString(R.string.journal), StatIcons.BOOK, context.getColorFromAttr(R.attr.primaryColor),
-            data.days.values.count { !it.note.isNullOrBlank() }.takeIf { it > 0 }?.toString()) {
+            data.notes.takeIf { it > 0 }?.toString()) {
             Nav.open(this, R.id.journalFragment)
         })
         rows.addView(line(getString(R.string.battery), StatIcons.BATTERY, context.getColorFromAttr(R.attr.primaryColor),
-            app.olauncher.helper.Battery.samples(context).lastOrNull()?.let { "${it.level}%" }) {
+            data.battery) {
             Nav.open(this, R.id.batteryFragment)
         })
-        val values = todayValues(data)
+        val values = data.values
         statList.attach(rows, scroll)
         fun open(id: String) = Nav.open(this, R.id.statFragment, bundleOf(StatFragment.STAT_ID to id))
         // In the stat pages' order: Supplements sits among the stats where it was dragged to, at the top until
         // then; Projects too, last until it's moved
         val hidden = Arrangement.hidden(context, Arrangement.STATS_LIST)
-        val ids = rowIds(context, data).filter { it !in hidden }
+        val ids = data.ids.filter { it !in hidden }
         val hide = { id: String -> HoldList.Action(getString(R.string.hide)) { hideRow(id) } }
         ids.forEach { id ->
             if (id == MoodStore.SUPPLEMENTS) {
                 val row = line(getString(R.string.supplements), StatIcons.TABLET, MoodStore.SUPPLEMENTS_COLOR,
-                    data.supplements.takeIf { it.isNotEmpty() }?.let { getString(R.string.supplements_today, app.olauncher.data.Supplements.takenCount(it, LocalDate.now())) }) {}
+                    data.supplements) {}
                 rows.addView(row)
                 statList.item(row, id, label = getString(R.string.supplements), selectable = false,
                     actions = listOf(HoldList.Action(getString(R.string.settings)) { edit(id) }, hide(id)), onTap = { open(id) })
@@ -147,7 +168,7 @@ class StatListFragment : ListPageFragment() {
             rows.addView(row)
             // Mood and Screen time can be edited but not removed; stats filled in by the app neither
             val builtIn = id == MoodStore.MOOD || id == MoodStore.USAGE
-            val own = data.stat(id) != null
+            val own = id in data.own
             statList.item(row, id, label = stat.name, selectable = own, onTap = { open(id) }, actions = listOfNotNull(
                 if (builtIn || own) HoldList.Action(getString(R.string.settings)) { edit(id) } else null,
                 hide(id),
@@ -169,20 +190,22 @@ class StatListFragment : ListPageFragment() {
         statRow(requireContext(), name, icon, color, value, home, faded, onTap)
 
     /** Each stat's today in a few words: a time or amount where it has one, else its face's name. */
-    private fun todayValues(data: MoodStore.Data): Map<String, String> {
-        val context = requireContext()
+    private fun todayValues(context: Context, stats: List<StatInfo>, data: MoodStore.Data): Map<String, String> {
         val today = LocalDate.now()
         val day = data.days[today.toString()]
         val values = mutableMapOf<String, String>()
         stats.forEach { stat ->
             val text = context.statAmount(stat, today, day)
-                ?: day?.face(stat.id)?.let { faceName(stat, it) }
+                ?: day?.face(stat.id)?.let { faceName(context, stat, it) }
             if (text != null) values[stat.id] = text
         }
         return values
     }
 
-    private fun faceName(stat: StatInfo, face: Int): String? {
+    private fun faceName(context: Context, stat: StatInfo, face: Int): String? {
+        val resources = context.resources
+        fun getString(id: Int) = context.getString(id)
+        fun getString(id: Int, vararg args: Any) = context.getString(id, *args)
         val place = stat.faces.indexOf(face)
         stat.labels.getOrNull(place)?.takeIf { it.isNotEmpty() }?.let { return it }
         return when {

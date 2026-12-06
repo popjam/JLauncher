@@ -125,7 +125,7 @@ abstract class DetailPageFragment : CardPageFragment() {
             addView(page)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
             // Pulling up from the bottom: the page's list
-            pullUpTo(this@DetailPageFragment, parentRoute)
+            pullUpTo(this@DetailPageFragment) { parentRoute }
         }
     }
 

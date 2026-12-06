@@ -54,6 +54,12 @@ class StatFragment : Fragment(R.layout.fragment_stat), ScrollKeeper {
             val start = ids.indexOf(requireArguments().getString(STAT_ID)).coerceAtLeast(0)
             pager.setCurrentItem(start, false)
         }
+        // Kept as the stat swiped to, so [Nav] knows which is showing (its settings page's header comes back to it)
+        pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                ids.getOrNull(position)?.let { arguments?.putString(STAT_ID, it) }
+            }
+        })
     }
 
     companion object {

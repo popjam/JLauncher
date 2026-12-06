@@ -43,7 +43,7 @@ internal fun StatPageFragment.lockdownCards() {
 }
 
 private fun StatPageFragment.openLockdown() {
-    Nav.open(this, R.id.lockdownFragment)
+    Nav.open(this, Routes.settings(this, SettingsFragment.LOCKDOWN))
 }
 
 /** At the top: on or off and until when, on each device; what it blocks; and the way to its settings */

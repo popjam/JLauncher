@@ -135,43 +135,20 @@ class SettingsFragment : LockdownBaseFragment() {
         super.onPause()
     }
 
-    // --- Swiping between categories, or between stats on a stat's page; pulling up goes one level up ---
+    // --- Up a level, and to the real page: swiping between pages is done by the SettingsPagerFragment around this one ---
 
-    override val parentRoute: NavRoute?
-        get() = when {
-            page == null || page == HIDDEN_APPS -> null
-            statId != null -> Routes.settings(this, STATS)
-            else -> NavRoute(R.id.settingsFragment, Bundle(), getString(R.string.settings))
-        }
+    /** The Settings list goes Home, a category to the Settings list, a stat's page to Settings › Stats ([SettingsLinks.parent]) */
+    override val parentRoute: NavRoute get() = SettingsLinks.parent(this, page, arguments?.getString(Routes.ITEM)?.takeIf { page != null && it.isNotEmpty() })
 
-    override fun swipes() = page != null && page != HIDDEN_APPS
-
-    override fun swipe(direction: Int): Boolean {
-        val context = context ?: return false
-        val args = arguments ?: return false
-        statId?.let { id ->
-            if (id == StatSettingsPage.NEW) return false
-            val next = app.olauncher.helper.SettingsPages.neighbour(StatFragment.pageIds(context), id, direction) ?: return false
-            statPage.forget()
-            args.putString(Routes.STAT, next)
-        } ?: run {
-            val next = app.olauncher.helper.SettingsPages.neighbour(CATEGORIES, page, direction) ?: return false
-            if (next == LOCKDOWN) {
-                // Lockdown's page is its own: it takes this one's place
-                return replaceWith(R.id.lockdownFragment, Bundle())
-            }
-            args.putString(PAGE, next)
-            args.remove(HIGHLIGHT)
-        }
-        scrollView()?.scrollTo(0, 0)
-        render()
-        return true
-    }
+    /** Holding the header: the page these are the settings of (Settings › Stats › Steps → Steps' page) */
+    override val pageRoute: NavRoute? get() = SettingsLinks.page(this, page, arguments?.getString(Routes.ITEM)?.takeIf { it.isNotEmpty() })
 
     /** Shows the stat [id]'s own page here (a new stat once it's added) */
     internal fun showStat(id: String) {
-        arguments?.putString(Routes.STAT, id)
         view?.findFocus()?.let { it.clearFocus(); it.hideKeyboard() }
+        // In the pager, it swipes through the stats from here on
+        settingsPager?.let { return it.show(STATS, id) }
+        arguments?.putString(Routes.STAT, id)
         scrollView()?.scrollTo(0, 0)
         render()
     }
@@ -184,6 +161,7 @@ class SettingsFragment : LockdownBaseFragment() {
             nav.popBackStack()
             return
         }
+        settingsPager?.let { return it.show(STATS, null) }
         arguments?.remove(Routes.STAT)
         render()
     }
@@ -453,10 +431,9 @@ class SettingsFragment : LockdownBaseFragment() {
         }
     }
 
-    /** A category's page, lighting up the row [highlight] if given; Lockdown's is a page of its own */
+    /** A category's page (Lockdown's too), lighting up the row [highlight] if given */
     private fun openPage(key: String, highlight: String? = null) {
-        if (key == LOCKDOWN) Nav.open(this, R.id.lockdownFragment, bundleOf(HIGHLIGHT to highlight))
-        else Nav.open(this, R.id.settingsFragment, bundleOf(PAGE to key, HIGHLIGHT to highlight))
+        Nav.open(this, R.id.settingsFragment, bundleOf(PAGE to key, HIGHLIGHT to highlight))
     }
 
     /** Builds this page again from scratch, with the theme and text size as they are now, without leaving it */

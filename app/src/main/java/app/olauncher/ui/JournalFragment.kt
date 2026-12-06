@@ -129,6 +129,8 @@ class JournalFragment : Fragment() {
         return PullDismissLayout(context).apply {
             addView(page)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            // Pulling up: the Stats list, where the Journal is a row
+            pullUpTo(this@JournalFragment) { Routes.list(this@JournalFragment, ListPages.STATS) ?: Routes.home() }
         }
     }
 

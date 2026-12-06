@@ -192,18 +192,25 @@ abstract class CardPageFragment : Fragment() {
     }
 
     /**
-     * Where pulling up from the bottom of this page goes: its parent list ([Routes.list]), or null for
-     * none (day pages, Home pages). Read by the page's [PullDismissLayout] (or its pager's).
+     * Where pulling up from the bottom of this page goes: its parent (its list, [Routes.list]; Settings'
+     * category for a settings page). Every page has one: Home when nothing else fits. Read by the page's
+     * [PullDismissLayout] (or its pager's).
      */
-    internal open val parentRoute: NavRoute? get() = null
+    internal open val parentRoute: NavRoute? get() = Routes.home()
 
-    /** Where holding the page's header goes: its settings page ([Routes.settings], [Routes.statSettings]); null for none */
+    /** Where holding the page's header goes: its own settings page ([Routes.itemSettings], [Routes.statSettings]); null for none */
     internal open val settingsRoute: NavRoute? get() = null
 
-    /** Makes holding [header] open [settingsRoute] (read when held, so it follows the page) */
+    /**
+     * For a settings page: the real page it's the settings of, where holding its header goes back to (the
+     * inverse of [settingsRoute]; see [SettingsLinks]). Null for none.
+     */
+    internal open val pageRoute: NavRoute? get() = null
+
+    /** Makes holding [header] open [settingsRoute], or [pageRoute] on a settings page (read when held, so it follows the page) */
     internal fun holdForSettings(header: View) {
         header.setOnLongClickListener {
-            val route = settingsRoute ?: return@setOnLongClickListener false
+            val route = settingsRoute ?: pageRoute ?: return@setOnLongClickListener false
             header.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             Nav.open(this, route)
             true

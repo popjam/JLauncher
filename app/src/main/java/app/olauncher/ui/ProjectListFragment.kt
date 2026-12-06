@@ -16,6 +16,17 @@ class ProjectListFragment : ListPageFragment() {
 
     private var keys = emptyList<String>()
 
+    override val loadsOffMain = true
+
+    /** Read off the main thread; compared by what the rows show, so an unchanged list isn't drawn twice */
+    private class Rows(val list: List<ListSources.ProjectRow>) {
+        private val shown = list.map { listOf(it.project.id, it.project.name, it.project.icon, it.project.color, it.last) }
+        override fun equals(other: Any?) = other is Rows && other.shown == shown
+        override fun hashCode() = shown.hashCode()
+    }
+
+    override fun load(context: android.content.Context): Any = Rows(ListSources.projects(context))
+
     private val projects = holdList<String>(
         onReorder = { shown -> saveOrder(shown, keys) },
         onRemove = { picked -> hideAll(ListPages.PROJECTS, picked) },
@@ -24,7 +35,7 @@ class ProjectListFragment : ListPageFragment() {
 
     override fun render() {
         val context = requireContext()
-        val all = ListSources.projects(context)
+        val all = (loaded as? Rows)?.list ?: return
         keys = all.map { it.project.id }
         val byId = all.associateBy { it.project.id }
         projects.attach(rows, scroll)

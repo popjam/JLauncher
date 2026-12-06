@@ -21,9 +21,13 @@ import app.olauncher.helper.getColorFromAttr
 
 /**
  * A settings page: ‹ and its title, anything [top] adds (a search box), then the list [build] makes
- * with [show], over the wallpaper. Pulling down from the top, ‹ and back all close it. [render]
- * builds it again whenever something changes; with [HIGHLIGHT] in its arguments the row with that key
- * is scrolled to and lit up once, as search opens it.
+ * with [show], over the wallpaper. Pulling down from the top, ‹ and back all close it; pulling up opens
+ * [parentRoute]. [render] builds it again whenever something changes (and when it starts, so a page
+ * beside the one shown in its [SettingsPagerFragment] is ready before it's swiped to); with [HIGHLIGHT]
+ * in its arguments the row with that key is scrolled to and lit up once, as search opens it.
+ *
+ * Holding the header goes to [pageRoute], the real page these are the settings of (Settings › Stats ›
+ * Steps → the Steps page), when there is one ([SettingsLinks]).
  */
 abstract class SettingsBaseFragment : CardPageFragment() {
 
@@ -65,27 +69,12 @@ abstract class SettingsBaseFragment : CardPageFragment() {
     /** A list page's title (the list of categories): its icon and name, no ‹ */
     internal open fun listTitle(): Boolean = false
 
-    /** Whether swiping sideways goes to the page beside this one ([swipe]) */
-    internal open fun swipes(): Boolean = false
-
-    /** Goes to the page [direction] away (1 = next, -1 = previous), building this one again for it; false when there's none */
-    internal open fun swipe(direction: Int): Boolean = false
-
-    /** Swaps this page for [destination] (a category with a page of its own, swiped to), so they don't pile up */
-    internal fun replaceWith(destination: Int, args: Bundle): Boolean {
-        val nav = runCatching { findNavController() }.getOrNull() ?: return false
-        val here = nav.currentDestination?.id ?: return false
-        return runCatching {
-            nav.navigate(destination, args, androidx.navigation.NavOptions.Builder().setPopUpTo(here, true)
-                .setEnterAnim(R.anim.fade_enter).setExitAnim(R.anim.fade_exit)
-                .setPopEnterAnim(R.anim.fade_enter).setPopExitAnim(R.anim.fade_exit).build())
-        }.isSuccess
-    }
+    /** The pager this page is one of (swiped to the pages beside it), if it's in one */
+    internal val settingsPager: SettingsPagerFragment? get() = parentFragment as? SettingsPagerFragment
 
     private var headerSlot: FrameLayout? = null
     private var topSlot: FrameLayout? = null
     private var pull: PullDismissLayout? = null
-    private var side: SideSwipeLayout? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
@@ -114,16 +103,13 @@ abstract class SettingsBaseFragment : CardPageFragment() {
             })
         }
         keepAboveKeyboard(scroll!!)
-        val swiping = SideSwipeLayout(context).apply {
-            addView(page)
-            locked = { holdLists.any { it.selecting } }
-        }
-        side = swiping
         // The top part is made once: a search box keeps its focus and keyboard while the list under it changes
         top()?.let { topViews.addView(it) }
         return PullDismissLayout(context).apply {
-            addView(swiping)
+            addView(page)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            // Pulling up: one level up (the Settings list from a category, a category from one thing's page)
+            pullUpTo(this@SettingsBaseFragment) { parentRoute }
             pull = this
         }
     }
@@ -229,8 +215,9 @@ abstract class SettingsBaseFragment : CardPageFragment() {
     /** The page's scrolling, for lists that scroll while dragging */
     internal fun scrollView(): ScrollView? = scroll
 
-    override fun onResume() {
-        super.onResume()
+    /** Built on start, which the pages either side of the one shown reach too, so they're ready before they're swiped to */
+    override fun onStart() {
+        super.onStart()
         render()
     }
 
@@ -245,7 +232,6 @@ abstract class SettingsBaseFragment : CardPageFragment() {
         headerSlot = null
         topSlot = null
         pull = null
-        side = null
         main.removeCallbacksAndMessages(null)
         super.onDestroyView()
     }
@@ -259,9 +245,6 @@ abstract class SettingsBaseFragment : CardPageFragment() {
             slot.removeAllViews()
             slot.addView(header())
         }
-        // Pulling up: one level up (the Settings list from a category, a list's settings from one of its things)
-        pull?.pullUpTo(this, parentRoute)
-        side?.onSwipe = if (swipes()) { direction -> swipe(direction) } else null
         cards.removeAllViews()
         shown.clear()
         build()

@@ -29,6 +29,8 @@ class DayFragment : Fragment() {
         val first = minOf(earliest ?: opened, opened, today.minusDays(MIN_DAYS_BACK))
         val count = ChronoUnit.DAYS.between(first, today).toInt() + 1
         val pager = ViewPager2(context).apply {
+            // With an id its pages are kept while a page opened from it is on top, and reused coming back
+            id = R.id.siblingPager
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             offscreenPageLimit = 1
             adapter = object : FragmentStateAdapter(this@DayFragment) {
@@ -48,6 +50,11 @@ class DayFragment : Fragment() {
         return PullDismissLayout(context).apply {
             addView(pager)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            // Pulling up: the Days list at the day shown ([Routes.days])
+            pullUpTo(this@DayFragment) {
+                val shown = arguments?.getString(DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+                Routes.days(this@DayFragment, shown)
+            }
         }
     }
 

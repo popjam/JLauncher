@@ -51,6 +51,9 @@ class AppPageFragment : DetailPageFragment() {
     override val icon get() = StatIcons.SCREEN
     override val arrangeName get() = "page.app"
 
+    /** Pulling up: Screen time's page, where the apps are */
+    override val parentRoute get() = Routes.stat(MoodStore.USAGE)
+
     /** By device key, then day: the app's time in ms */
     private var mine: Map<String, Map<LocalDate, Long>> = emptyMap()
     private var sources: List<Source> = emptyList()
