@@ -35,10 +35,15 @@ object PullGesture {
     /**
      * Whether a pull let go at [offset] (how far the page moved the pull's way, ≥ 0) with [velocity]
      * (px/s the pull's way) counts: past [threshold], or flung faster than [minFling] once it moved
-     * more than [slop]. The same for both ways.
+     * more than [slop]. The same for both ways. A pull [continued] from a scroll that reached the end
+     * in the same gesture only counts past [threshold]: a quick flick to get to the end of a page
+     * mustn't also leave it.
      */
-    fun counts(offset: Float, velocity: Float, threshold: Float, slop: Float, minFling: Float): Boolean =
-        offset > threshold || velocity > minFling && offset > slop
+    fun counts(offset: Float, velocity: Float, threshold: Float, slop: Float, minFling: Float, continued: Boolean = false): Boolean =
+        offset > threshold || !continued && velocity > minFling && offset > slop
+
+    /** Whether a pull starting [moved] px from where the finger went down carries on from a scroll ([counts]) */
+    fun continued(moved: Float, slop: Float): Boolean = kotlin.math.abs(moved) > slop * 3
 
     /**
      * Whether something inside taking the touch ([android.view.ViewParent.requestDisallowInterceptTouchEvent])

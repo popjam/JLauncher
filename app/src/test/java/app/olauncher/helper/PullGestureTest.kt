@@ -57,6 +57,16 @@ class PullGestureTest {
         assertFalse(PullGesture.counts(40f, -900f, threshold, slop, minFling))
     }
 
+    @Test fun aFlickThatOnlyReachedTheEndDoesntLeave() {
+        val threshold = 300f
+        val minFling = 400f
+        // Carried on from a scroll: only the distance counts
+        assertFalse(PullGesture.counts(40f, 900f, threshold, slop, minFling, continued = true))
+        assertTrue(PullGesture.counts(301f, 900f, threshold, slop, minFling, continued = true))
+        assertTrue(PullGesture.continued(-300f, slop))
+        assertFalse(PullGesture.continued(-20f, slop))
+    }
+
     @Test fun scrollingPagesLetThePullsTakeOverOthersKeepTheGesture() {
         assertTrue(PullGesture.scrollerClaim(2f, 20f, slop, verticalScroller = true))
         // A sideways swipe, a hold (no move), a drag on something that doesn't scroll

@@ -74,6 +74,9 @@ class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: Attri
     private var velocity: VelocityTracker? = null
     private var dismissing = false
 
+    /** The pull under way carried on from a scroll in the same gesture (only its distance counts, not a flick) */
+    private var continued = false
+
     private val content: View? get() = if (childCount > 0) getChildAt(0) else null
 
     override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
@@ -138,6 +141,7 @@ class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: Attri
     /** Takes the gesture over from what's inside, the pull starting from where the finger is now (so the page doesn't jump) */
     private fun begin(way: Int, event: MotionEvent) {
         pulling = way
+        continued = PullGesture.continued(event.y - downY, touchSlop)
         startX = event.x
         startY = event.y
         parent?.requestDisallowInterceptTouchEvent(true)
@@ -179,7 +183,7 @@ class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: Attri
                     val speed = (velocity?.yVelocity ?: 0f) * way
                     val moved = view.translationY * way
                     val action = if (way == PullGesture.DOWN) onDismiss else onPullUp
-                    if (up && PullGesture.counts(moved, speed, threshold, touchSlop, minFling)) {
+                    if (up && PullGesture.counts(moved, speed, threshold, touchSlop, minFling, continued)) {
                         if (way == PullGesture.DOWN) leave(view, height.toFloat(), 0f, 180, action)
                         else leave(view, -height * 0.25f, 0f, 160, action)
                     } else settle(view)
