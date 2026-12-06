@@ -121,6 +121,10 @@ class SettingsFragment : LockdownBaseFragment() {
     /** A stat's own page, when [statId] is set */
     private val statPage by lazy { StatSettingsPage(this) }
 
+    /** On Places, Money, People or Apps: the thing whose own page this is ([Routes.ITEM], [ItemSettingsPage]), else null */
+    private val itemKey: String? get() = arguments?.getString(Routes.ITEM)?.takeIf { page in ItemSettingsPage.KINDS && it.isNotEmpty() }
+    private val itemPage by lazy { ItemSettingsPage(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Opened at a page by OPEN: kept as PAGE, so going back to it finds it ([Nav])
@@ -191,6 +195,7 @@ class SettingsFragment : LockdownBaseFragment() {
     override fun headerBand(): Int? = when {
         page == null || page == HIDDEN_APPS -> null
         statId != null -> statPage.color(statId!!) ?: SettingsIcons.band(darkPage)
+        itemKey != null -> itemPage.color(page!!, itemKey!!) ?: SettingsIcons.band(darkPage)
         else -> SettingsIcons.band(darkPage)
     }
 
@@ -287,12 +292,13 @@ class SettingsFragment : LockdownBaseFragment() {
 
     // --- The page ---
 
-    override fun title() = statId?.let { statPage.title(it) } ?: page?.let { pageTitle(it) } ?: getString(R.string.settings)
+    override fun title() = statId?.let { statPage.title(it) } ?: itemKey?.let { itemPage.title(page!!, it) } ?: page?.let { pageTitle(it) } ?: getString(R.string.settings)
 
     override fun icon() = when {
         page == null -> StatIcons.GEAR
         page == HIDDEN_APPS -> null
         statId != null -> statPage.icon(statId!!)
+        itemKey != null -> itemPage.icon(page!!)
         else -> categoryIcon(page!!)
     }
 
@@ -339,6 +345,7 @@ class SettingsFragment : LockdownBaseFragment() {
 
     override fun build() {
         statId?.let { return show(statPage.rows(it)) }
+        itemKey?.let { return show(itemPage.rows(page!!, it)) }
         when (val shown = page) {
             null -> if (query.isBlank()) categoryList() else show(searchRows())
             CARDS -> {

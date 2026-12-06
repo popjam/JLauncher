@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Polish update, group places: maps, routes, suggested places and each place's/thing's own settings (wording from .dev/polish/WORDING.md) -->
+<resources>
+    <!-- Suggested place page -->
+    <string name="places_suggested_single">Suggested place</string>
+    <string name="places_near">Near %1$s</string>
+    <string name="places_last_visit">Last visit</string>
+    <string name="places_avg_stay">Average stay</string>
+
+    <!-- Bubble size -->
+    <string name="places_bubble_size">Bubble size</string>
+    <string name="places_km">%1$s km</string>
+    <string name="info_place_bubble_size">Diameter of this place\'s area on the map, from 10 m to 5 km.</string>
+
+    <!-- One thing's own settings -->
+    <string name="info_item_name">Display name shown on lists and cards.</string>
+    <string name="info_item_rename">Changes the display name for this item.</string>
+    <string name="info_item_colour">Accent colour used for this page and its charts.</string>
+    <string name="info_item_icon">Pixel icon shown for this item.</string>
+    <string name="info_place_shuffle">Picks a new random icon and colour.</string>
+    <string name="info_place_map">Moves this place\'s centre and adjusts its bubble size on the map.</string>
+    <string name="info_place_wifi">Wi-Fi networks that count as being at this place.</string>
+    <string name="info_place_add_wifi">Adds a Wi-Fi network to detect this place.</string>
+    <string name="info_place_kind">Marks this place as Home, Work or Other.</string>
+    <string name="item_show_in_list">Show in list</string>
+    <string name="info_item_show_in_list">When off, this item is hidden from its list page.</string>
+    <string name="info_item_hidden_cards">Cards hidden from this page. Turn on to show them again.</string>
+    <string name="info_item_names">Other names merged into this item.</string>
+    <string name="info_money_merge">Combines another shop or category into this one.</string>
+    <string name="info_item_split">Separates merged names back into their own items.</string>
+    <string name="info_app_combine">Combines another app\'s usage into this one.</string>
+    <string name="info_place_remove">Deletes this place while keeping recorded location history.</string>
+</resources>

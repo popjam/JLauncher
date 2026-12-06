@@ -354,8 +354,9 @@ object PlaceMath {
     const val MIN_TOTAL_MS = 60 * 60_000L
     const val SCORE_HALF_DAYS = 30.0
     const val DEFAULT_RANGE_M = 150.0
-    const val MIN_RANGE_M = 50.0
-    const val MAX_RANGE_M = 2000.0
+    /** A range (radius) of 5 m to 2.5 km: bubbles 10 m to 5 km across ([MapMath.SIZES]) */
+    const val MIN_RANGE_M = 5.0
+    const val MAX_RANGE_M = 2500.0
     const val FIRST_ID = 10
     const val WORK_ID = 2
     const val MIN_NIGHT_MS = 2 * 60 * 60_000L

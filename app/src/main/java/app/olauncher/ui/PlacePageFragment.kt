@@ -33,7 +33,8 @@ import kotlin.math.roundToInt
 
 /**
  * One place (held anywhere on Social): time there over time, its visits, mood on days there, money
- * spent while there, a map, and its settings (name, icon, colour, range, Wi-Fi, home or work, remove).
+ * spent while there and a map. Its settings (name, icon, colour, bubble size, Wi-Fi, home or work,
+ * remove) are its own settings page, Settings › Places › the place ([PlaceSettings]): hold the header.
  */
 class PlacePageFragment : DetailPageFragment() {
 
@@ -44,6 +45,7 @@ class PlacePageFragment : DetailPageFragment() {
         /** The periods the Visits and Money spent here cards step through */
         private val PERIODS = listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL)
         private const val RECENT_PURCHASES = 3
+        private const val RECENT_VISITS = 3
     }
 
     private val placeId get() = requireArguments().getInt(ID)
@@ -52,7 +54,7 @@ class PlacePageFragment : DetailPageFragment() {
     override val title: String get() = Places.place(requireContext(), placeId)?.name.orEmpty()
     override val arrangeName get() = "page.place"
     override val parentRoute get() = Routes.list(this, ListPages.PLACES)
-    override val settingsRoute get() = Routes.settings(this, SettingsFragment.PLACES)
+    override val settingsRoute get() = Routes.itemSettings(this, SettingsFragment.PLACES, placeId.toString())
     override val headerColor: Int? get() = Places.place(requireContext(), placeId)?.color ?: faint(60)
     override val itemIcon: String? get() = Places.place(requireContext(), placeId)?.icon
     override val onIconTap: (() -> Unit) get() = {
@@ -75,7 +77,6 @@ class PlacePageFragment : DetailPageFragment() {
         moodCard(days)
         moneyCard(stays)
         mapCard(place)
-        editCard(place)
     }
 
     override fun onDestroyView() {
@@ -175,31 +176,17 @@ class PlacePageFragment : DetailPageFragment() {
                 summary.count.toString() to getString(R.string.places_tile_visits),
             ))
             val newest = inPeriod.reversed()
-            latestThenMore(card, newest.size) { n ->
+            card.topList(newest.size, batch = RECENT_VISITS, more = { DataLists.route(requireContext(), PlaceLists.VISITS, PlaceLists.key(placeId, shown.startMillis, shown.endMillis)) }) { n ->
                 list.removeAllViews()
                 newest.take(n).forEach { (start, end) ->
                     val from = Instant.ofEpochMilli(start).atZone(zone)
                     val to = Instant.ofEpochMilli(end).atZone(zone)
                     list.addView(row(dateText(from.toLocalDate()),
                         "${clock(from.toLocalTime())} – ${clock(to.toLocalTime())}" + (if (to.toLocalDate() != from.toLocalDate()) " (${dateText(to.toLocalDate())})" else ""),
-                        duration(end - start)))
+                        duration(end - start)) { openDay(from.toLocalDate()) })
                 }
             }
         }
-    }
-
-    /** [count] rows drawn by [draw] with how many to show: the first alone, then Show more adds [TOP_SHOWN] at a time (kept across redraws) */
-    private fun latestThenMore(card: Card, count: Int, draw: (Int) -> Unit) {
-        var shown = card.topShown ?: 1
-        fun show() {
-            draw(minOf(shown, count))
-            card.showMore(count > shown) {
-                shown += TOP_SHOWN
-                card.topShown = shown
-                show()
-            }
-        }
-        show()
     }
 
     /** Figures in tiles two to a row, a value over its label in each */
@@ -273,8 +260,7 @@ class PlacePageFragment : DetailPageFragment() {
      */
     private fun moneyCard(stays: List<Pair<Long, Long>>) {
         if (stays.isEmpty()) return
-        val purchases = runCatching { Spending.purchases(requireContext()) }.getOrDefault(emptyList())
-            .filter { p -> stays.any { p.time in it.first until it.second } }.sortedByDescending { it.time }
+        val purchases = PlaceLists.purchasesThere(requireContext(), stays)
         if (purchases.isEmpty()) return
         val daysThere = PlaceMath.daysThere(stays, zone)
         val context = requireContext()
@@ -308,92 +294,29 @@ class PlacePageFragment : DetailPageFragment() {
                 list.addView(row(p.merchant, dateText(p.date) + " · " + clock(Instant.ofEpochMilli(p.time).atZone(zone).toLocalTime()), money(p.cents),
                     PlaceIcons.drawable(ItemIcons.icon(requireContext(), ItemIcons.Kind.SHOP, p.brand), moneyGoldColor, 18.dpToPx()), open))
             }
+            card.showMore(if (inPeriod.size > RECENT_PURCHASES) DataLists.route(context, PlaceLists.PURCHASES, PlaceLists.key(placeId, shown.startMillis, shown.endMillis)) else null)
         }
     }
 
-    /** A small map of it, opening the full map; and Google Maps */
+    /** A small map of it among the other places' bubbles, opening the full map (or Google Maps); holding a bubble opens that place */
     private fun mapCard(place: PlaceMath.Place) {
         val context = requireContext()
         val (lat, lon) = Places.whereIs(context, place) ?: return
         val card = Card(getString(R.string.places_map))
         val map = JMap.create(context, lat, lon, 15.0, interactive = false).also { this.map = it }
         map.bind(viewLifecycleOwner)
-        if (place.hasLocation) map.range(lat, lon, place.range, place.color)
+        map.places(context)
+        // Its own bubble even while places aren't shown on maps
+        if (place.hasLocation && map.bubbles.none { it.id == place.id }) map.range(lat, lon, place.range, place.color)
         map.pin(lat, lon, place.color, place.name)
-        map.fit(map.everything(), 24)
+        map.holdOpensPlaces(this)
+        val own = app.olauncher.helper.DayMapMath.Bubble(place.id, lat, lon, if (place.hasLocation) place.range else 0.0)
+        map.fit(app.olauncher.helper.MapMath.edges(own), 24)
         map.view.setOnClickListener { showPlaceOnMap(place) }
         card.addMap(map, 180)
-        card.chipRow(listOf(getString(R.string.places_open_map) to place.color, getString(R.string.open_in_google_maps) to faint(160)), null) { i ->
-            if (i == 0) showPlaceOnMap(place) else JMap.openInGoogleMaps(context, lat, lon, place.name)
-        }
-    }
-
-    /** Its name, icon, colour, range, Wi-Fi, home or work, and remove */
-    private fun editCard(place: PlaceMath.Place) {
-        val context = requireContext()
-        val card = Card(getString(R.string.edit))
-        card.scene.visibility = View.GONE
-        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        card.root.addView(list, card.root.indexOfChild(card.scene) + 1)
-        fun save(changed: PlaceMath.Place) {
-            Places.update(context, changed)
-            rebuild()
-        }
-        list.addView(row(getString(R.string.places_name), null, place.name) {
-            askPlaceName(getString(R.string.rename), place.name) { save(place.copy(name = it)) }
-        })
-        list.addView(row(getString(R.string.places_icon), null, null) { pickPlaceIcon(place) { save(place.copy(icon = it)) } }.apply {
-            (this as LinearLayout).addView(View(context).apply { background = PlaceIcons.drawable(place.icon, place.color, 22.dpToPx()) },
-                LinearLayout.LayoutParams(22.dpToPx(), 22.dpToPx()))
-        })
-        list.addView(row(getString(R.string.places_color), null, getString(R.string.places_shuffle)) {
-            Places.shuffleColor(context, place.id)
-            rebuild()
-        }.apply {
-            (this as LinearLayout).addView(View(context).apply {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(place.color)
-                }
-            }, 1, LinearLayout.LayoutParams(14.dpToPx(), 14.dpToPx()).apply { marginEnd = 10.dpToPx() })
-        })
-        list.addView(row(getString(R.string.places_range), null,
-            if (place.hasLocation) getString(R.string.places_metres, place.range.roundToInt()) else getString(R.string.places_set_on_map)) {
-            PlaceMapFragment.openFor(this, place)
-        })
-        // Wi-Fi: each network, tapped to take it off, then one to add
-        place.ssids.sorted().forEach { ssid ->
-            list.addView(row(getString(R.string.places_wifi), ssid, getString(R.string.remove)) {
-                placeChange(place.id) { save(place.copy(ssids = place.ssids - ssid)) }
-            })
-        }
-        list.addView(row(getString(R.string.places_add_network), null, null) {
-            pickNetwork(Places.all(context).flatMap { it.ssids }.toSet()) { ssid -> save(place.copy(ssids = place.ssids + ssid)) }
-        })
-        // Home, work or neither
-        val kinds = listOf(null, PlaceMath.Tag.HOME, PlaceMath.Tag.WORK)
-        val kindRow = row(getString(R.string.places_kind), null, null) as LinearLayout
-        kinds.forEachIndexed { i, tag ->
-            kindRow.addView(TextView(context, null, 0, R.style.TextSmall).apply {
-                text = getString(listOf(R.string.places_kind_other, R.string.places_kind_home, R.string.work)[i])
-                textSize = Style.TEXT_SMALL
-                setTextColor(faint(if (tag == place.tag) 255 else 120))
-                if (tag == place.tag) setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(10.dpToPx(), 6.dpToPx(), if (i == kinds.lastIndex) 0 else 2.dpToPx(), 6.dpToPx())
-                setOnClickListener {
-                    if (tag == place.tag) return@setOnClickListener
-                    placeChange(place.id) {
-                        save(place.copy(tag = tag))
-                        if (tag == PlaceMath.Tag.WORK) runCatching { Social.refresh(context) }
-                    }
-                }
-            })
-        }
-        list.addView(kindRow)
-        list.addView(row(getString(R.string.places_remove), null, null) {
-            removePlace(place) { if (isAdded) findNavController().popBackStack() }
-        }.apply {
-            ((this as LinearLayout).getChildAt(0) as LinearLayout).getChildAt(0).let { (it as TextView).setTextColor(Style.WARNING) }
-        })
+        card.buttons(
+            card.button(getString(R.string.places_open_map)) { showPlaceOnMap(place) },
+            card.secondaryButton(getString(R.string.open_in_google_maps)) { JMap.openInGoogleMaps(context, lat, lon, place.name) },
+        )
     }
 }

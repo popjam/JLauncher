@@ -214,7 +214,7 @@
     <string name="routes_record">Record routes</string>
     <string name="routes_none">No route</string>
     <string name="day_where">Where you went</string>
-    <string name="routes_day_places">Places on day maps</string>
+    <string name="routes_day_places">Places on maps</string>
     <string name="social_and_mood">Mood vs time out</string>
     <string name="social_under_1">Under 1h</string>
     <string name="social_1_3">1–3h</string>
@@ -861,7 +861,7 @@
     <string name="info_missed_until">The latest time in the morning JLauncher still asks about a missed check-in from yesterday.</string>
     <string name="info_homes">Places tagged as home or work for location and social stats. Tap to view and edit them on the Social page.</string>
     <string name="info_places">Automatically detects places you spend time at using coarse location and nearby Wi-Fi, without GPS.</string>
-    <string name="info_routes_day_places">Shows each place\'s boundary on the day map. Hold a place on the map to open it.</string>
+    <string name="info_routes_day_places">Shows place bubbles on maps. Hold a bubble to open its place.</string>
     <string name="info_routes">Saves the location points Places already checks so routes appear on the Social page, without extra battery use. History is kept for 400 days.</string>
     <string name="info_places_today">Number of location checks recorded today.</string>
     <string name="info_places_delete">Deletes all recorded visits and routes. Named places and their totals are kept.</string>

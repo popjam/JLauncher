@@ -177,7 +177,61 @@ class JMap private constructor(val view: MapView) {
         return range
     }
 
-    /** A line through [points] (lat to lon) in [color], [width] dp wide */
+    /** The places drawn by [places], for [placeAt] */
+    var bubbles: List<app.olauncher.helper.DayMapMath.Bubble> = emptyList()
+        private set
+    private val bubbleRanges = mutableListOf<Range>()
+
+    /**
+     * Every place with a location as its translucent bubble (its range, in its colour), under everything
+     * else on the map; [except] is left out (a place being moved). Nothing while Places on maps is off.
+     * Calling it again draws them afresh.
+     */
+    fun places(context: Context, except: Int? = null): JMap {
+        bubbleRanges.forEach { view.overlays.remove(it) }
+        bubbleRanges.clear()
+        val places = if (app.olauncher.helper.Routes.placesOnDayMap(context)) app.olauncher.helper.Places.all(context) else emptyList()
+        val drawn = places.filter { it.id != except }.mapNotNull { p ->
+            val lat = p.lat ?: return@mapNotNull null
+            val lon = p.lon ?: return@mapNotNull null
+            app.olauncher.helper.DayMapMath.Bubble(p.id, lat, lon, p.range) to p.color
+        }
+        bubbles = drawn.map { it.first }
+        drawn.forEachIndexed { i, (b, color) ->
+            val range = Range(GeoPoint(b.lat, b.lon), b.metres, color, 0.0, Double.MAX_VALUE, null)
+            bubbleRanges += range
+            view.overlays.add(i, range)
+        }
+        view.invalidate()
+        return this
+    }
+
+    /** The place bubble at [at] (the smallest where they overlap); a finger's width around each centre counts, however small it's drawn */
+    fun placeAt(at: GeoPoint): app.olauncher.helper.DayMapMath.Bubble? {
+        val perMetre = view.projection.metersToPixels(1f, at.latitude, view.zoomLevelDouble).toDouble()
+        val touch = if (perMetre > 0) 24.dpToPx() / perMetre else 0.0
+        return app.olauncher.helper.DayMapMath.bubbleAt(bubbles, at.latitude, at.longitude, touch)
+    }
+
+    /**
+     * Holding a place's bubble opens its page from [from]. On a map that can be moved, a hold that isn't
+     * on a bubble goes to [otherwise] (a map that moves a pin, say).
+     */
+    fun holdOpensPlaces(from: androidx.fragment.app.Fragment, otherwise: ((GeoPoint) -> Boolean)? = null): JMap {
+        fun open(at: GeoPoint): Boolean {
+            val bubble = placeAt(at) ?: return otherwise?.invoke(at) ?: false
+            if (from.isAdded) Nav.open(from, R.id.placePageFragment, PlacePageFragment.args(bubble.id))
+            return true
+        }
+        if (view is StillMapView) onHold = ::open
+        else view.overlays.add(0, org.osmdroid.views.overlay.MapEventsOverlay(object : org.osmdroid.events.MapEventsReceiver {
+            override fun singleTapConfirmedHelper(p: GeoPoint) = false
+            override fun longPressHelper(p: GeoPoint): Boolean = open(p).also { if (it) view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
+        }))
+        return this
+    }
+
+    /** A line through [points] (lat to lon) in [color], [width] dp wide, over the place bubbles */
     fun line(points: List<Pair<Double, Double>>, color: Int, width: Float = 4f): Polyline {
         val line = Polyline(view).apply {
             setPoints(points.map { GeoPoint(it.first, it.second) })
@@ -188,7 +242,7 @@ class JMap private constructor(val view: MapView) {
             outlinePaint.isAntiAlias = true
             infoWindow = null
         }
-        view.overlays.add(0, line)
+        view.overlays.add(view.overlays.indexOfFirst { it is Range && it in bubbleRanges }.let { if (it < 0) 0 else view.overlays.indexOfLast { o -> o in bubbleRanges } + 1 }, line)
         view.invalidate()
         return line
     }
