@@ -2,9 +2,11 @@ package app.olauncher.ui
 
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.data.Prefs
+import app.olauncher.helper.MapMath
 import app.olauncher.helper.PlaceMath
 import app.olauncher.helper.Places
 import app.olauncher.helper.dpToPx
@@ -15,13 +17,49 @@ import app.olauncher.helper.showToast
 /** Opens [id]'s page */
 internal fun Fragment.openPlace(id: Int) = openPage(R.id.placePageFragment, PlacePageFragment.args(id))
 
-/** The in-app map at [place] with its range; its page when where it is isn't known */
+/** The in-app map at [place], its bubble among the others (drawn alone when places aren't shown on maps); its page when where it is isn't known */
 internal fun Fragment.showPlaceOnMap(place: PlaceMath.Place) {
     val (lat, lon) = Places.whereIs(requireContext(), place) ?: return openPlace(place.id)
     MapFragment.open(this, place.name, MapShapes(
         pins = listOf(MapShapes.Pin(lat, lon, place.color, place.name)),
-        circles = if (place.hasLocation) listOf(MapShapes.Circle(lat, lon, place.range, place.color)) else emptyList(),
-    ))
+        circles = if (place.hasLocation && !app.olauncher.helper.Routes.placesOnDayMap(requireContext())) listOf(MapShapes.Circle(lat, lon, place.range, place.color)) else emptyList(),
+    ), place = place.id)
+}
+
+/** A bubble size (a diameter in metres) as text: "40 m", "1.25 km" */
+internal fun Fragment.bubbleSizeText(diameter: Int): String = MapMath.sizeText(diameter).let { (metres, text) ->
+    if (metres) getString(R.string.places_metres, text.toInt()) else getString(R.string.places_km, text)
+}
+
+/** [radius]'s bubble size as text (the nearest wheel stop) */
+internal fun Fragment.bubbleSizeOf(radius: Double): String = bubbleSizeText(MapMath.SIZES[MapMath.nearestSize(MapMath.diameter(radius))])
+
+/**
+ * Picks a place's bubble size on a wheel, 10 m to 5 km across ([MapMath.SIZES]), starting at [radius]'s;
+ * [onTurn] gets each radius the wheel stops on (to show it on a map as it turns), [onPicked] the one
+ * picked (or the first again on Cancel, through [onTurn]).
+ */
+internal fun Fragment.pickBubbleSize(radius: Double, onTurn: ((Double) -> Unit)? = null, onPicked: (Double) -> Unit) {
+    val context = requireContext()
+    val start = MapMath.nearestSize(MapMath.diameter(radius))
+    val wheel = WheelPicker(context, MapMath.SIZES.map { bubbleSizeText(it) }, start) { i ->
+        onTurn?.invoke(MapMath.radius(MapMath.SIZES[i].toDouble()))
+    }
+    var picked = false
+    Sheet(context)
+        .setMascot(Mascot.SETTINGS)
+        .setTitle(R.string.places_bubble_size)
+        .setView(LinearLayout(context).apply {
+            gravity = android.view.Gravity.CENTER
+            addView(wheel, LinearLayout.LayoutParams(160.dpToPx(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        })
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(R.string.okay) { _, _ ->
+            picked = true
+            onPicked(MapMath.radius(MapMath.SIZES[wheel.selected].toDouble()))
+        }
+        .setOnDismissListener { if (!picked) onTurn?.invoke(radius) }
+        .show()
 }
 
 /** Asks for a name, starting from [start]; [onSave] gets it when it isn't blank */

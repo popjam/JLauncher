@@ -29,16 +29,20 @@ object SettingsLinks {
                 else -> Routes.stat(item)
             }
         },
-        SettingsFragment.PLACES to { f, item -> if (item == null) Routes.list(f, ListPages.PLACES) else null },
-        SettingsFragment.PEOPLE to { f, item -> if (item == null) Routes.list(f, ListPages.PEOPLE) else null },
+        SettingsFragment.PLACES to { f, item -> if (item == null) Routes.list(f, ListPages.PLACES) else ItemSettingsPage.pageOf(SettingsFragment.PLACES, item) },
+        SettingsFragment.PEOPLE to { f, item -> if (item == null) Routes.list(f, ListPages.PEOPLE) else ItemSettingsPage.pageOf(SettingsFragment.PEOPLE, item) },
         SettingsFragment.PROJECTS to { f, item -> if (item == null) Routes.list(f, ListPages.PROJECTS) else null },
-        SettingsFragment.MONEY to { f, item -> if (item == null) Routes.list(f, ListPages.SHOPS) else null },
+        SettingsFragment.MONEY to { f, item -> if (item == null) Routes.list(f, ListPages.SHOPS) else ItemSettingsPage.pageOf(SettingsFragment.MONEY, item) },
+        SettingsFragment.APPS to { _, item -> item?.let { ItemSettingsPage.pageOf(SettingsFragment.APPS, it) } },
         SettingsFragment.LISTS to { f, _ -> Routes.list(f, ListPages.STATS) },
     )
 
     /** Things whose settings pages are swiped through side by side: every item of the kind, in its pages' order */
     private val siblings: Map<String, (Context, String) -> List<String>> = mapOf(
         SettingsFragment.STATS to { c, _ -> StatFragment.pageIds(c) },
+        SettingsFragment.PLACES to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.PLACES, item) },
+        SettingsFragment.PEOPLE to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.PEOPLE, item) },
+        SettingsFragment.MONEY to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.MONEY, item) },
     )
 
     /** The real page Settings › [page] (› [item]) is the settings of; null for none */

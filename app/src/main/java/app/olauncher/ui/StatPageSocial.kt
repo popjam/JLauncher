@@ -397,7 +397,7 @@ internal fun StatPageFragment.socialSpotsCard(days: Map<LocalDate, Social.Day>) 
             val suggestions = if (Places.enabled(context)) Places.suggestions(context) else emptyList()
             if (suggestions.isEmpty()) {
                 card.showNote(getString(R.string.places_no_suggestions))
-            } else card.topList(suggestions.size) { n ->
+            } else card.topList(suggestions.size, more = { DataLists.route(context, SuggestedPlaces.SOURCE) }) { n ->
                 list.removeAllViews()
                 suggestions.take(n).forEach { list.addView(suggestionRow(card, it)) }
             }
@@ -405,43 +405,42 @@ internal fun StatPageFragment.socialSpotsCard(days: Map<LocalDate, Social.Day>) 
     }
 }
 
-/** A suggested place's row: its street (looked up once, off the main thread), visits and time there, Clear and Make a place */
+/**
+ * A suggested place's row: its street (looked up once, off the main thread), visits and time there.
+ * Tapping opens its page (map, Make a place, Clear); holding offers Make a place and Clear.
+ */
 private fun StatPageFragment.suggestionRow(card: Card, s: Places.Suggestion): View {
     val context = requireContext()
-    val title = card.textView(Style.TEXT_BODY, 255).apply { text = Places.knownNearName(context, s.lat, s.lon) ?: getString(R.string.places_new) }
-    fun chip(label: Int, onTap: () -> Unit) = card.textView(Style.TEXT_SMALL, 255).apply {
-        setText(label)
-        setBackgroundResource(R.drawable.bg_stat_chip)
-        setPadding(12.dpToPx(), 6.dpToPx(), 12.dpToPx(), 6.dpToPx())
-        setOnClickListener { onTap() }
-    }
+    val title = card.textView(Style.TEXT_BODY, 255).apply { text = SuggestedPlaces.name(context, s) }
     val row = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+        orientation = LinearLayout.VERTICAL
         updatePadding(top = 8.dpToPx(), bottom = 8.dpToPx())
         setBackgroundResource(android.R.drawable.list_selector_background)
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(title)
-            addView(card.textView(Style.TEXT_SMALL, 140).apply {
-                text = listOf(resources.getQuantityString(R.plurals.places_visits, s.visits, s.visits), duration(s.ms)).joinToString(" · ")
-                updatePadding(top = 2.dpToPx())
-            })
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(chip(R.string.clear) {
-            Places.dismiss(context, s)
-            if (_binding != null) render()
+        addView(title)
+        addView(card.textView(Style.TEXT_SMALL, 140).apply {
+            text = listOf(resources.getQuantityString(R.plurals.places_visits, s.visits, s.visits), duration(s.ms)).joinToString(" · ")
+            updatePadding(top = 2.dpToPx())
         })
-        addView(chip(R.string.places_make) {
-            PlaceMapFragment.openNew(this@suggestionRow, s.lat, s.lon, Places.knownNearName(context, s.lat, s.lon).orEmpty(), s.nets)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = 6.dpToPx() })
-        setOnClickListener {
-            MapFragment.open(this@suggestionRow, title.text.toString(), MapShapes(pins = listOf(MapShapes.Pin(s.lat, s.lon, stat.color, title.text.toString()))))
+        setOnClickListener { Nav.open(this@suggestionRow, SuggestedPlaces.route(s)) }
+        setOnLongClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            Sheet(context)
+                .setTitle(title.text)
+                .setItems(arrayOf(getString(R.string.places_make), getString(R.string.clear))) { _, which ->
+                    if (which == 0) SuggestedPlaces.make(this@suggestionRow, s)
+                    else {
+                        Places.dismiss(context, s)
+                        if (_binding != null) render()
+                    }
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+            true
         }
     }
     if (Places.knownNearName(context, s.lat, s.lon) == null) Thread {
-        val name = runCatching { Places.nearName(context, s.lat, s.lon) }.getOrNull() ?: return@Thread
-        title.post { if (isAdded) title.text = name }
+        runCatching { Places.nearName(context, s.lat, s.lon) }.getOrNull() ?: return@Thread
+        title.post { if (isAdded) title.text = SuggestedPlaces.name(context, s) }
     }.start()
     return row
 }
@@ -664,9 +663,10 @@ internal fun StatPageFragment.socialStayInCard(days: Map<LocalDate, Social.Day>)
 }
 
 /**
- * Where you went: the day's recorded route on a small map (fix to fix), with arrows stepping days, or
- * every day at once (each its own colour, older ones fainter). Tapping the map opens it full screen.
- * While nothing's recorded and recording is off, a button to turn it on.
+ * Where you went: every route recorded in the period chosen (Day, Week, Month or Year, stepped back with
+ * the arrows) on a small map over the places' bubbles: one day's in the stat's colour with its start and
+ * end, several days each in its own colour, older ones fainter. Tapping the map opens it full screen;
+ * holding a place's bubble opens its page. While nothing's recorded and recording is off, a button to turn it on.
  */
 internal fun StatPageFragment.socialRoutesCard() {
     val context = requireContext()
@@ -676,45 +676,47 @@ internal fun StatPageFragment.socialRoutesCard() {
         .mapValues { app.olauncher.helper.RouteMath.route(it.value) }.filterValues { it.isNotEmpty() }
     if (byDay.isEmpty() && !app.olauncher.helper.Routes.recording(context)) {
         card.showNote(getString(R.string.routes_off))
-        card.chipRow(listOf(getString(R.string.routes_record) to ink), null) {
+        card.buttons(card.button(getString(R.string.routes_record)) {
             app.olauncher.helper.Routes.setRecording(context, true)
             render()
-        }
+        })
         return
     }
     // Six, so the same weekday doesn't get the same colour every week
     val colors = listOf(Style.Palette.BLUE, Style.Palette.CORAL, Style.Palette.LIME, Style.Palette.PURPLE, Style.Palette.AMBER, Style.Palette.CYAN)
     val map = JMap.create(context, interactive = false).bind(viewLifecycleOwner)
     card.addMap(map, 220)
+    map.holdOpensPlaces(this)
     var lines: List<MapShapes.Line> = emptyList()
     var label = ""
     map.view.setOnClickListener {
         if (lines.isNotEmpty()) MapFragment.open(this, getString(R.string.routes) + " · " + label, MapShapes(lines = lines))
     }
+    val modes = listOf(app.olauncher.helper.PeriodMode.DAY, app.olauncher.helper.PeriodMode.WEEK, app.olauncher.helper.PeriodMode.MONTH, app.olauncher.helper.PeriodMode.YEAR)
     fun draw() {
-        val shown = periodNav(card, listOf(app.olauncher.helper.PeriodMode.DAY, app.olauncher.helper.PeriodMode.ALL),
-            first = byDay.keys.firstOrNull(), redraw = ::draw)
+        val shown = periodNav(card, modes, first = byDay.keys.firstOrNull(), default = app.olauncher.helper.PeriodMode.WEEK, redraw = ::draw)
         label = shown.label
-        val all = shown.mode.span == app.olauncher.helper.PeriodMode.Span.ALL
-        val showing = byDay.filterKeys { it in shown }.entries.sortedByDescending { it.key }
+        val oneDay = shown.mode.span == app.olauncher.helper.PeriodMode.Span.DAY
         // Keeps the map (and the full map's arguments) to a size it can draw
-        val each = maxOf(2, ROUTE_POINTS / maxOf(1, showing.size))
+        val showing = app.olauncher.helper.MapMath.routesIn(byDay, shown.start, shown.end, ROUTE_POINTS)
         lines = showing.mapIndexed { rank, (date, points) ->
-            val color = if (all) ColorUtils.setAlphaComponent(app.olauncher.helper.RouteMath.colorOf(date, colors),
-                app.olauncher.helper.RouteMath.fade(rank, showing.size)) else stat.color
-            MapShapes.Line(app.olauncher.helper.RouteMath.thin(points, each), color)
+            val color = if (oneDay) stat.color else ColorUtils.setAlphaComponent(app.olauncher.helper.RouteMath.colorOf(date, colors),
+                app.olauncher.helper.RouteMath.fade(rank, showing.size))
+            MapShapes.Line(points, color)
         }
         map.view.overlays.clear()
+        map.places(context)
         // Each line goes under the ones drawn before it, so the newest day ends up on top
         lines.forEach { map.line(it.points, it.color, 3f) }
-        if (!all) lines.firstOrNull()?.points?.let { points ->
+        if (oneDay) lines.firstOrNull()?.points?.let { points ->
             map.pin(points.first().first, points.first().second, faint(220))
             if (points.size > 1) map.pin(points.last().first, points.last().second, stat.color)
         }
         map.view.invalidate()
-        map.view.isVisible = lines.isNotEmpty()
         if (lines.isEmpty()) card.showNote(getString(R.string.routes_none)) else card.note.isVisible = false
-        map.fit(lines.flatMap { it.points }, 24)
+        val points = lines.flatMap { it.points }
+        // Nothing that period: the places, where it's been before
+        map.fit(app.olauncher.helper.MapMath.fitPoints(points, map.bubbles).ifEmpty { byDay.values.lastOrNull().orEmpty() }, 24)
     }
     draw()
 }

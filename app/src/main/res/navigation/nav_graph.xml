@@ -129,6 +129,10 @@
         android:name="app.olauncher.ui.PlacePagerFragment"
         android:label="PlacePageFragment" />
     <fragment
+        android:id="@+id/suggestedPlaceFragment"
+        android:name="app.olauncher.ui.SuggestedPlacePagerFragment"
+        android:label="SuggestedPlaceFragment" />
+    <fragment
         android:id="@+id/placeMapFragment"
         android:name="app.olauncher.ui.PlaceMapFragment"
         android:label="PlaceMapFragment" />

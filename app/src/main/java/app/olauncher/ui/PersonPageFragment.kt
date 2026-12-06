@@ -36,7 +36,7 @@ class PersonPageFragment : DetailPageFragment() {
     override val arrangeName get() = "page.person"
     override val headerColor: Int get() = ListSources.personColor(key)
     override val parentRoute get() = Routes.list(this, ListPages.PEOPLE)
-    override val settingsRoute get() = Routes.settings(this, Routes.SETTINGS_PEOPLE)
+    override val settingsRoute get() = Routes.itemSettings(this, Routes.SETTINGS_PEOPLE, key)
 
     override fun render() {
         val days = ListSources.peopleDays(requireContext())

@@ -22,12 +22,13 @@ import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
-import kotlin.math.roundToInt
 
 /**
- * Where a place is, on a full-screen map: its pin (tap the map to move it, or hold and drag it) and its
- * range (drag the circle's edge, [PlaceMath.MIN_RANGE_M] to [PlaceMath.MAX_RANGE_M]), with the metres
- * shown and Save. For a place that exists ([ID]) Save keeps them; for a new one it asks for a name first.
+ * Where a place is, on a full-screen map among the other places' bubbles: its pin (tap the map to move
+ * it, or hold and drag it) and its bubble (drag the circle's edge, or tap Bubble size for the wheel:
+ * 10 m to 5 km across), and Save. For a place that exists ([ID]) Save keeps them; for a new one it asks
+ * for a name first. Holding another place's bubble opens its page; swiping down from the top bar goes
+ * back, up to the place's page (or the Places list).
  */
 class PlaceMapFragment : Fragment() {
 
@@ -48,7 +49,7 @@ class PlaceMapFragment : Fragment() {
                 RANGE to PlaceMath.DEFAULT_RANGE_M, NAME to name, NETS to nets.toTypedArray()))
         }
 
-        /** Moves [place] or sets its range; starts where it was learned to be when it had no location */
+        /** Moves [place] or sets its bubble size; starts where it was learned to be when it had no location */
         fun openFor(from: Fragment, place: PlaceMath.Place) {
             val context = from.requireContext()
             val (lat, lon) = Places.whereIs(context, place) ?: Places.lastKnown(context) ?: (-33.87 to 151.21)
@@ -78,18 +79,19 @@ class PlaceMapFragment : Fragment() {
         var lon = args.getDouble(LON)
         var metres = args.getDouble(RANGE, PlaceMath.DEFAULT_RANGE_M)
         val map = JMap.create(context, lat, lon, 16.0).also { this.map = it }
+        map.places(context, except = existing?.id)
 
-        val metresText = TextView(context, null, 0, R.style.TextSmall).apply {
+        val sizeText = TextView(context, null, 0, R.style.TextSmall).apply {
             textSize = Style.TEXT_BODY
             setTextColor(android.graphics.Color.WHITE)
         }
-        fun showMetres() {
-            metresText.text = getString(R.string.places_metres, metres.roundToInt())
+        fun showSize() {
+            sizeText.text = bubbleSizeOf(metres)
         }
-        showMetres()
+        showSize()
         val range = map.range(lat, lon, metres, color, PlaceMath.MIN_RANGE_M, PlaceMath.MAX_RANGE_M) { m, _ ->
             metres = m
-            showMetres()
+            showSize()
         }
         val pin = map.pin(lat, lon, color, args.getString(NAME).orEmpty())
         fun moveTo(point: GeoPoint) {
@@ -105,7 +107,7 @@ class PlaceMapFragment : Fragment() {
             override fun onMarkerDragEnd(marker: Marker) = moveTo(marker.position)
             override fun onMarkerDragStart(marker: Marker) {}
         })
-        // Under the range and pin, so dragging those comes first
+        // Under the range and pin, so dragging those comes first; a hold on another place opens it
         map.view.overlays.add(0, MapEventsOverlay(object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
                 moveTo(p)
@@ -114,7 +116,9 @@ class PlaceMapFragment : Fragment() {
 
             override fun longPressHelper(p: GeoPoint) = false
         }))
-        map.fit(map.everything())
+        map.holdOpensPlaces(this)
+        // Its own bubble (the others are there but don't zoom it out)
+        map.fit(app.olauncher.helper.MapMath.edges(app.olauncher.helper.DayMapMath.Bubble(-1, lat, lon, metres)))
 
         fun save() {
             if (existing != null) {
@@ -136,33 +140,32 @@ class PlaceMapFragment : Fragment() {
             textSize = size
             setTextColor(android.graphics.Color.WHITE)
         }
-        val top = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0xCC000000.toInt())
-            setPadding(4.dpToPx(), 8.dpToPx(), 12.dpToPx(), 8.dpToPx())
-            addView(TextView(context, null, 0, R.style.TextLarge).apply {
-                text = "‹"
-                textSize = Style.TEXT_TITLE
-                setTextColor(android.graphics.Color.WHITE)
-                contentDescription = getString(R.string.back)
-                setPadding(12.dpToPx(), 0, 12.dpToPx(), 0)
-                setOnClickListener { findNavController().popBackStack() }
-            })
-            addView(barText(existing?.name ?: getString(R.string.places_add), Style.TEXT_BODY).apply { isSingleLine = true },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        ViewCompat.setOnApplyWindowInsetsListener(top) { v, insets ->
-            v.updatePadding(top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top + 8.dpToPx())
-            insets
-        }
+        val top = mapTopBar(this, existing?.name ?: getString(R.string.places_add))
         val bottom = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(0xCC000000.toInt())
             setPadding(20.dpToPx(), 12.dpToPx(), 16.dpToPx(), 12.dpToPx())
-            addView(barText(getString(R.string.places_range), Style.TEXT_SMALL).apply { alpha = 0.6f; setPadding(0, 0, 10.dpToPx(), 0) })
-            addView(metresText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            isClickable = true
+            // Bubble size and its value: tapped for the wheel, the bubble following it as it turns
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = 44.dpToPx()
+                addView(barText(getString(R.string.places_bubble_size), Style.TEXT_SMALL).apply { alpha = 0.6f; setPadding(0, 0, 10.dpToPx(), 0) })
+                addView(sizeText)
+                setOnClickListener {
+                    pickBubbleSize(metres, onTurn = { m ->
+                        range.metres = m
+                        metres = range.metres
+                        showSize()
+                    }) { m ->
+                        range.metres = m
+                        metres = range.metres
+                        showSize()
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(barText(getString(R.string.save), Style.TEXT_BODY).apply {
                 setBackgroundResource(R.drawable.bg_stat_chip)
                 setPadding(20.dpToPx(), 8.dpToPx(), 20.dpToPx(), 8.dpToPx())
@@ -173,12 +176,15 @@ class PlaceMapFragment : Fragment() {
             v.updatePadding(bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom + 12.dpToPx())
             insets
         }
-        return FrameLayout(context).apply {
+        val page = FrameLayout(context).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
             isClickable = true
             addView(map.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(top, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
             addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        }
+        return mapPage(this, page) {
+            if (existing != null) NavRoute(R.id.placePageFragment, PlacePageFragment.args(existing.id)) else Routes.list(this, ListPages.PLACES)
         }
     }
 }

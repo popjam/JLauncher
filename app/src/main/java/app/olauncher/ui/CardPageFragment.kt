@@ -227,7 +227,11 @@ abstract class CardPageFragment : Fragment() {
     internal fun cardColor(): Int = pageColor ?: Style.accent(darkPage)
 
     /** The theme's ink, looked up each time so a page kept under another follows a change of theme */
-    internal val ink get() = requireContext().getColorFromAttr(R.attr.primaryColor)
+    internal val ink: Int
+        get() = context?.getColorFromAttr(R.attr.primaryColor)?.also { lastInk = it } ?: lastInk
+
+    /** The ink last looked up: a card still drawn while its page goes (swiped past, popped) has no context left */
+    private var lastInk: Int = android.graphics.Color.WHITE
     internal fun faint(alpha: Int) = ColorUtils.setAlphaComponent(ink, alpha)
 
     // --- The settings look: solid sections headed in coloured capitals, rows split by thin lines ---

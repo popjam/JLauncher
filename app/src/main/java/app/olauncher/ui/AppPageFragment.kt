@@ -54,6 +54,9 @@ class AppPageFragment : DetailPageFragment() {
     /** Pulling up: Screen time's page, where the apps are */
     override val parentRoute get() = Routes.stat(MoodStore.USAGE)
 
+    /** Holding the header: its own settings (the names it goes by, Combine with…, Split) */
+    override val settingsRoute get() = Routes.itemSettings(this, SettingsFragment.APPS, app)
+
     /** By device key, then day: the app's time in ms */
     private var mine: Map<String, Map<LocalDate, Long>> = emptyMap()
     private var sources: List<Source> = emptyList()
@@ -73,7 +76,6 @@ class AppPageFragment : DetailPageFragment() {
             hoursCard(first, members)
         }
         opensCard(members)
-        namesCard(members, totals, manual)
     }
 
     private fun ms(source: Source, date: LocalDate) = mine[source.key]?.get(date) ?: 0L
@@ -210,77 +212,6 @@ class AppPageFragment : DetailPageFragment() {
         draw()
     }
 
-    /** The names the app goes by on each device, and the buttons to combine it with others or split it */
-    private fun namesCard(members: List<String>, totals: Map<String, Long>, manual: Map<String, String>) {
-        val card = Card(getString(R.string.app_names))
-        val usage = AppGroups.usage(requireContext(), NOT_APPS)
-        val shown = members.ifEmpty { listOf(app) }
-        card.draw { s ->
-            val row = s.dp(28f)
-            shown.forEachIndexed { i, name ->
-                val y = i * row
-                s.text(name, 0f, y + s.dp(17f), faint(220), s.sp(13.5f), Paint.Align.LEFT)
-                // The devices it's on, at the right
-                var x = s.width
-                sources.reversed().filter { src -> usage[src.key].orEmpty().values.any { (it[name] ?: 0L) > 0 } }.forEach { src ->
-                    x -= s.dp(22f)
-                    s.icon(src.icon, x, y + s.dp(5f), s.dp(16f), src.color)
-                }
-            }
-            s.height = shown.size * row
-        }
-        val buttons = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        buttons.addView(pillButton(requireContext(), ink, getString(R.string.app_combine), null) { combine(totals, manual) })
-        if (AppGroups.isCombined(manual, app)) {
-            buttons.addView(pillButton(requireContext(), ink, getString(R.string.app_split), null) {
-                AppGroups.setManual(requireContext(), AppGroups.split(manual, app))
-                val still = AppGroups.members(totals, AppGroups.manual(requireContext()), app)
-                if (still.isEmpty()) findNavController().popBackStack() else rebuild()
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = 10.dpToPx() })
-        }
-        card.root.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = 14.dpToPx()
-        })
-    }
-
-    /** Picks apps to combine with this one, then the name they're shown under */
-    private fun combine(totals: Map<String, Long>, manual: Map<String, String>) {
-        val context = requireContext()
-        val resolved = AppGroups.resolve(totals, manual)
-        val others = resolved.entries.groupBy({ it.value }, { totals[it.key] ?: 0L }).mapValues { it.value.sum() }
-            .filterKeys { it != app }.entries.sortedByDescending { it.value }.map { it.key }
-        if (others.isEmpty()) return
-        val picked = BooleanArray(others.size)
-        Sheet(context)
-            .setTitle(R.string.app_combine)
-            .setMultiChoiceItems(others.toTypedArray(), picked) { _, i, on -> picked[i] = on }
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.next) { _, _ ->
-                val names = listOf(app) + others.filterIndexed { i, _ -> picked[i] }
-                if (names.size < 2) return@setPositiveButton
-                Sheet(context)
-                    .setTitle(R.string.app_shown_name)
-                    .setItems(names.toTypedArray()) { _, i ->
-                        AppGroups.setManual(context, AppGroups.combine(manual, names, names[i]))
-                        reopen(names[i])
-                    }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
-            }
-            .show()
-    }
-
-    /** The page again, for the app under [name] */
-    private fun reopen(name: String) {
-        if (!isAdded) return
-        if (name == app) return rebuild()
-        val nav = findNavController()
-        nav.popBackStack()
-        runCatching { nav.navigate(R.id.appPageFragment, args(name)) }
-    }
 }
 
 /** The phone, the Mac and the TV, in shades of Screen time's [color] (as on its page) */
