@@ -205,10 +205,16 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
      * A card with its own Daily / Weekly (/ Custom) toggle ([kind]): [fill] draws its [body] for the
      * profile picked, now and after each change; only this card changes.
      */
-    private fun profileCard(title: String, at: Int, kind: CardKind, fill: (Card, LinearLayout, String) -> Unit): Card {
+    private fun profileCard(title: String, at: Int, kind: CardKind, premeasure: Boolean = true, fill: (Card, LinearLayout, String) -> Unit): Card {
         val card = Card(title, at)
+        card.premeasure = premeasure
         val body = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
         card.addBody(body)
+        fun show(profile: String) {
+            if (!isAdded) return
+            body.removeAllViews()
+            fill(card, body, profile)
+        }
         fun draw() {
             if (!isAdded) return
             val profile = profileOf(kind)
@@ -217,8 +223,9 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
                 if (kind == CardKind.SHELF) endSelect()
                 draw()
             }
-            body.removeAllViews()
-            fill(card, body, profile)
+            // Pre-measuring only redraws the body — never writes prefs or cancels Shelf selection
+            card.states = CardStates(kind.options.size, show = { show(kind.options[it]) }, restore = { show(profileOf(kind)) })
+            show(profile)
         }
         draw()
         return card
@@ -495,7 +502,7 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
     private val picked = linkedSetOf<String>()
     private var selecting = false
 
-    private fun shelfCard(at: Int): Card = profileCard(getString(R.string.nl_shelf), at, CardKind.SHELF) { card, body, profile ->
+    private fun shelfCard(at: Int): Card = profileCard(getString(R.string.nl_shelf), at, CardKind.SHELF, premeasure = false) { card, body, profile ->
         val all = issues(requireContext(), profile, snapshot)
         val (shown, more) = NewsletterShelf.shelf(all)
         covers.clear()

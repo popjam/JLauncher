@@ -48,6 +48,7 @@ object SettingsLinks {
         SettingsFragment.PLACES to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.PLACES, item) },
         SettingsFragment.PEOPLE to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.PEOPLE, item) },
         SettingsFragment.MONEY to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.MONEY, item) },
+        SettingsFragment.APPS to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.APPS, item) },
         SettingsFragment.PROJECTS to { c, item -> ProjectSettingsPage.siblings(c, item) },
     )
 

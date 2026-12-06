@@ -60,6 +60,15 @@ internal class ItemSettingsPage(private val page: SettingsFragment) {
                         ?: categoryOf(item)?.let { c -> order(ListPages.CATEGORIES, ListSources.categoryKeys(context, purchases), c).map { category(it) } }
                         ?: listOf(item)
                 }
+                SettingsFragment.APPS -> {
+                    val usage = AppGroups.usage(context, NOT_APPS)
+                    val totals = AppGroups.totals(usage)
+                    val resolved = AppGroups.resolve(totals, AppGroups.manual(context))
+                    val apps = resolved.entries.groupBy({ it.value }, { totals[it.key] ?: 0L })
+                        .mapValues { it.value.sum() }.filterValues { it >= 60_000L }
+                        .entries.sortedByDescending { it.value }.map { it.key }
+                    if (item in apps) apps else listOf(item) + apps
+                }
                 else -> listOf(item)
             }
         }
