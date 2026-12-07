@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Massage project page (James Massage) -->
+    <string name="massage_site" translatable="false">jamesmassage.com.au</string>
+    <string name="massage_appointments">Appointments</string>
+    <string name="massage_appointment">Appointment</string>
+    <string name="massage_upcoming">Upcoming</string>
+    <string name="massage_no_appointments">No appointments.</string>
+    <string name="massage_free">Free slots</string>
+    <string name="massage_no_free">No free slots.</string>
+    <string name="massage_new_booking">New booking</string>
+    <string name="massage_add_slots">Add slots</string>
+    <string name="massage_clients">Clients</string>
+    <string name="massage_no_clients">No clients.</string>
+    <string name="massage_takings">Takings</string>
+    <string name="massage_tile_bookings">Bookings</string>
+    <string name="massage_tile_new">New clients</string>
+    <string name="massage_tile_average">Average</string>
+    <string name="massage_tile_visits">Visits</string>
+    <string name="massage_spent">Spent</string>
+
+    <string name="massage_sign_in">Sign in</string>
+    <string name="massage_sign_out">Sign out</string>
+    <string name="massage_email">Email</string>
+    <string name="massage_password">Password</string>
+    <string name="massage_wrong">Wrong email or password.</string>
+    <string name="massage_offline">Couldn\'t reach the site.</string>
+    <string name="massage_expired">Signed out. Sign in again.</string>
+    <string name="massage_account">Account</string>
+    <string name="info_massage_account">Your owner login for jamesmassage.com.au. The phone keeps the session, not the password. Signing out removes the appointments and clients kept on the phone.</string>
+
+    <string name="massage_details">Details</string>
+    <string name="massage_date">Date</string>
+    <string name="massage_time">Time</string>
+    <string name="massage_treatment">Massage</string>
+    <string name="massage_price">Price</string>
+    <string name="massage_voucher">Voucher</string>
+    <string name="massage_voucher_value">%1$s (−%2$d%%)</string>
+    <string name="massage_reference">Reference</string>
+    <string name="massage_status">Status</string>
+    <string name="massage_cancelled">Cancelled</string>
+    <string name="massage_booked">Booked</string>
+
+    <string name="massage_client">Client</string>
+    <string name="massage_profile">Profile</string>
+    <string name="massage_name">Name</string>
+    <string name="massage_phone">Phone</string>
+    <string name="massage_client_since">Client since</string>
+    <string name="massage_client_page">Client page</string>
+    <string name="massage_call">Call</string>
+    <string name="massage_text">Text</string>
+
+    <string name="massage_intake">Intake notes</string>
+    <string name="massage_focus">Focus areas</string>
+    <string name="massage_session_notes">Session notes</string>
+    <string name="massage_client_notes">Client notes</string>
+    <string name="massage_no_notes">No notes.</string>
+    <string name="massage_edit">Edit</string>
+    <string name="massage_not_saved">Couldn\'t save.</string>
+
+    <plurals name="massage_visits">
+        <item quantity="one">%d visit</item>
+        <item quantity="other">%d visits</item>
+    </plurals>
+    <plurals name="massage_bookings">
+        <item quantity="one">%d booking</item>
+        <item quantity="other">%d bookings</item>
+    </plurals>
+</resources>

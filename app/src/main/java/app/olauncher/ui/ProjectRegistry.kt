@@ -40,6 +40,7 @@ object ProjectRegistry {
     const val GOOSEPIPE = "goosepipe"
     const val JLAUNCHER = "jlauncher"
     const val MEOWFIA = "meowfia"
+    const val MASSAGE = "massage"
 
     /** The project pages, one destination for every project; the pager makes each project's own kind ([newPage]) */
     private fun ownPage(name: String): (Fragment) -> NavRoute = { NavRoute(R.id.vibeProjectPageFragment, VibeProjectPageFragment.args(name), name) }
@@ -56,6 +57,8 @@ object ProjectRegistry {
             icon = ProjectArt.LAUNCHER, color = Style.Palette.TEAL, banner = ProjectArt.jlauncher(Style.Palette.TEAL), page = ownPage("JLauncher")),
         Project(MEOWFIA, "Meowfia", aliases = aliases("Meowfia"), vibeNames = setOf("Meowfia"),
             icon = ProjectArt.CAT, color = Style.Palette.MAGENTA, banner = ProjectArt.meowfia(Style.Palette.MAGENTA), page = ownPage("Meowfia")),
+        Project(MASSAGE, "Massage", aliases = aliases("Massage"), vibeNames = setOf("Massage"),
+            icon = ProjectArt.STONES, color = ProjectArt.MASSAGE_BLUE, banner = ProjectArt.massage(ProjectArt.MASSAGE_BLUE), page = ownPage("Massage")),
     )
 
     /** The upgraded project [name] (any of its names) means, or null */
@@ -84,6 +87,7 @@ object ProjectRegistry {
         JLAUNCHER -> JLauncherPageFragment()
         MEOWFIA -> MeowfiaPageFragment()
         NEWSLETTER -> NewsletterProjectPageFragment()
+        MASSAGE -> MassagePageFragment()
         else -> VibeProjectPageFragment()
     }
 

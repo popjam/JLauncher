@@ -65,6 +65,24 @@ object ProjectArt {
         "..XXXXXXX..",
     )
 
+    /** Three zen stones stacked, smallest on top */
+    val STONES = icon(
+        "....XXX....",
+        "...XXXXX...",
+        "...........",
+        "..XXXXXXX..",
+        ".XXXXXXXXX.",
+        "..XXXXXXX..",
+        "...........",
+        ".XXXXXXXXX.",
+        "XXXXXXXXXXX",
+        "XXXXXXXXXXX",
+        ".XXXXXXXXX.",
+    )
+
+    /** James Massage's light blue (the site's background) */
+    const val MASSAGE_BLUE = 0xFFA8CFEB.toInt()
+
     /** The goose's beak and feet in the logo */
     private const val BEAK = 0xFFE5482A.toInt()
 
@@ -167,6 +185,43 @@ object ProjectArt {
             }
             x -= size + gap
             column++
+        }
+    }
+
+    /** Raked sand (pixel lines across) with cairns of zen stones standing on it, in shades of the blue */
+    fun massage(color: Int): (Canvas, Rect) -> Unit = { canvas, r ->
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val cell = r.height() / 14f
+        val rake = shade(color, true, 0.35f)
+        val stones = listOf(shade(color, false, 0.45f), shade(color, false, 0.3f), shade(color, true, 0.55f), shade(color, false, 0.18f))
+        // Raked lines along the bottom half
+        var y = r.top + cell * 8
+        while (y < r.bottom - cell) {
+            var x = r.left.toFloat()
+            while (x < r.right) {
+                canvas.drawRect(x, y, x + cell, y + cell * 0.5f, paint.with(rake, fade(x, r) * 0.7f))
+                x += cell
+            }
+            y += cell * 2
+        }
+        // Cairns from the right edge leftwards, of 3, 2 and 4 stones
+        val heights = intArrayOf(3, 2, 4, 2, 3)
+        var right = r.right - cell * 2
+        var n = 0
+        while (right - cell * 7 >= r.left) {
+            val count = heights[n % heights.size]
+            var width = cell * 7
+            var bottom = r.top + cell * 11
+            val centre = right - cell * 3.5f
+            val strength = fade(centre, r)
+            for (i in 0 until count) {
+                val h = cell * 2.2f
+                canvas.drawOval(RectF(centre - width / 2, bottom - h, centre + width / 2, bottom), paint.with(stones[(n + i) % stones.size], strength))
+                bottom -= h - cell * 0.2f
+                width -= cell * 1.4f
+            }
+            right -= cell * 10
+            n++
         }
     }
 

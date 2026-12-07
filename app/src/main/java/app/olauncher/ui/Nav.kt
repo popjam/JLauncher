@@ -43,6 +43,8 @@ object Nav {
         R.id.appPageFragment to AppPageFragment.APP,
         R.id.statListFragment to ListCarouselFragment.LIST,
         R.id.personPageFragment to PersonPageFragment.PERSON,
+        R.id.massageAppointmentFragment to MassageAppointmentPageFragment.APPOINTMENT,
+        R.id.massageClientFragment to MassageClientPageFragment.CLIENT,
         // An issue's stories pager is the same page whichever subreddit it shows (the reader goes back to it at another)
         R.id.newsletterStoriesFragment to NewsletterStoriesFragment.FILE,
     )

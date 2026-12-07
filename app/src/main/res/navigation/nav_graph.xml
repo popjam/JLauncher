@@ -147,6 +147,14 @@
         android:name="app.olauncher.ui.HiddenFragment"
         android:label="HiddenFragment" />
     <fragment
+        android:id="@+id/massageAppointmentFragment"
+        android:name="app.olauncher.ui.MassageAppointmentPagerFragment"
+        android:label="MassageAppointmentPagerFragment" />
+    <fragment
+        android:id="@+id/massageClientFragment"
+        android:name="app.olauncher.ui.MassageClientPagerFragment"
+        android:label="MassageClientPagerFragment" />
+    <fragment
         android:id="@+id/vibeProjectPageFragment"
         android:name="app.olauncher.ui.VibeProjectPagerFragment"
         android:label="VibeProjectPageFragment" />

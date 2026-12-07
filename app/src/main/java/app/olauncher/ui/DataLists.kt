@@ -107,7 +107,7 @@ internal object DataLists {
         PlaceLists.PURCHASES to PlaceLists.purchasesSource(),
         MEOWFIA_LAB to labSource(),
         NewsletterIssueList.SOURCE to NewsletterIssueList.source(),
-    )
+    ).apply { putAll(MassageLists.sources()) }
 
     fun source(id: String?): Source? = id?.let { sources[it] }
 

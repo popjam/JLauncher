@@ -23,6 +23,7 @@ object ProjectNames {
         "Goosepipe" to listOf("goosepipe"),
         "JLauncher" to listOf("olauncher", "mac", "ui", "values", "main", "src", "app"),
         "Meowfia" to listOf("Mafia", "meowfia", "sessions", "site", "sim"),
+        "Massage" to listOf("james-massage", "James Massage"),
     )
 
     private val byAlias: Map<String, String> =

@@ -26,7 +26,9 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
          * Each project's own settings, by project id ([ProjectRegistry]); projects not here only have the
          * common ones (in the Projects list, hidden cards).
          */
-        val own: Map<String, (SettingsFragment) -> SettingsBaseFragment.Rows> = mapOf()
+        val own: Map<String, (SettingsFragment) -> SettingsBaseFragment.Rows> = mapOf(
+            ProjectRegistry.MASSAGE to ::massageSettingsRows,
+        )
 
         /** The projects in the Projects list's order (hidden ones too), for Settings › Projects */
         fun ids(context: Context): List<String> {
