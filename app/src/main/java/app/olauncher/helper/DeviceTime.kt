@@ -47,9 +47,19 @@ object DeviceTime {
         prefs(context).edit().putString(FOLDER_KEY, treeUri.toString()).putLong(LAST_KEY, 0).apply()
     }
 
+    /** The last [days] read for each device, with the stored text it came from */
+    private val parsed = HashMap<Device, Pair<String, Map<LocalDate, Day>>>()
+
+    /**
+     * The device's days. Parsed once per stored text: lockdown asks for today's Mac and TV time every few seconds
+     * (on the main thread), and parsing a year of days each time was most of that work.
+     */
     fun days(context: Context, device: Device): Map<LocalDate, Day> = synchronized(LOCK) {
         val json = prefs(context).getString(device.key, null) ?: return emptyMap()
-        return runCatching { parse(JSONObject(json)) }.getOrDefault(emptyMap())
+        parsed[device]?.takeIf { it.first == json }?.let { return it.second }
+        val days = runCatching { parse(JSONObject(json)) }.getOrDefault(emptyMap())
+        parsed[device] = json to days
+        return days
     }
 
     /** When the device last wrote its file, or 0 */

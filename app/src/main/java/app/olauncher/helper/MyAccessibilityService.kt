@@ -90,7 +90,9 @@ class MyAccessibilityService : AccessibilityService() {
                         showBlock(appLabel(pkg), block, pkg)
                     } else warnIfLow(pkg, prefs)
                 }
-                if (blockView == null) checkSite()
+                // Looking through every window for a browser's address bar is slow (and on the main thread):
+                // only when the app in front may be a browser
+                if (blockView == null && foregroundPackage.let { it == null || isBrowser(it) }) checkSite()
                 LockdownSystem.sync(service)
             }
             main.postDelayed(this, RECHECK_MS)

@@ -134,9 +134,13 @@ class BatteryWatcher(private val context: Context) {
             if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_SCREEN_OFF) Workload.screenChanged(context)
             // Also here, for when the accessibility service (which does the same) isn't on
             if (intent.action == Intent.ACTION_SCREEN_OFF) runCatching { if (Lockdown.screenOff(context)) LockdownSystem.sync(context) }
-            runCatching { Workload.track(context, Workload.BATTERY) { Battery.record(context) } }
+            // Off the main thread: the battery's broadcast comes every few seconds, and the first reading parses
+            // two weeks of samples
+            background.execute { runCatching { Workload.track(context, Workload.BATTERY) { Battery.record(context) } } }
         }
     }
+
+    private val background = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     fun start() {
         runCatching {
@@ -148,11 +152,12 @@ class BatteryWatcher(private val context: Context) {
                 addAction(Intent.ACTION_SCREEN_OFF)
             }
             ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            Battery.record(context)
+            background.execute { runCatching { Battery.record(context) } }
         }
     }
 
     fun stop() {
         runCatching { context.unregisterReceiver(receiver) }
+        background.shutdown()
     }
 }
