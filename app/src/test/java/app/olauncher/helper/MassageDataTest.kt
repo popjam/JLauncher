@@ -74,6 +74,47 @@ class MassageDataTest {
         assertEquals(listOf("a2", "a1"), MassageData.ofClient(MassageData.appointments(appointments), "c1").map { it.id })
     }
 
+    @Test fun totalsCountCancelledInPeriod() {
+        val all = MassageData.appointments(appointments)
+        assertEquals(1, MassageData.totals(all, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1)).cancelled)
+        assertEquals(0, MassageData.totals(all, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 1)).cancelled)
+    }
+
+    @Test fun vouchersAndTheirUse() {
+        val vouchers = MassageData.vouchers("""[
+            {"code":"TEN","percent_off":10,"active":true,"expires_at":null,"max_uses":null,"max_uses_per_client":1,"treatment":"remedial","note":""},
+            {"code":"OLD","percent_off":20,"active":false,"expires_at":"2026-01-01T00:00:00+00:00","max_uses":5,"note":null}
+        ]""")
+        assertEquals(listOf("OLD", "TEN"), vouchers.map { it.code })
+        val ten = vouchers[1]
+        assertEquals(null, ten.maxUses)
+        assertEquals(1, ten.maxUsesPerClient)
+        assertEquals("remedial", ten.treatment)
+        assertTrue(vouchers[0].expired(Instant.parse("2026-12-05T00:00:00Z")))
+        // a2 used TEN: $120 down to $108
+        val withOriginal = appointments.replace("\"price\":108,", "\"price\":108,\"original_price\":120,")
+        val use = MassageData.voucherUse(MassageData.appointments(withOriginal), "ten")
+        assertEquals(1, use.uses)
+        assertEquals(12.0, use.saved, 0.0)
+    }
+
+    @Test fun slotsKnowTheirWeeklyRun() {
+        val slots = MassageData.slots("""[{"id":"s1","starts_at":"2026-12-09T22:00:00+00:00","ends_at":"2026-12-09T23:00:00+00:00"},
+            {"id":"s2","starts_at":"2026-12-10T22:00:00+00:00","ends_at":"2026-12-10T23:00:00+00:00"}]""",
+            """[{"id":"s2","series_id":"run1"}]""")
+        assertEquals(listOf(null, "run1"), slots.map { it.seriesId })
+    }
+
+    @Test fun searchByNamePhoneOrEmail() {
+        val clients = MassageData.clients("""[{"id":"c1","name":"Alex Example","email":"alex@example.com","phone":"+61400111222"},
+            {"id":"c2","name":"Sam Other","email":"sam@example.com","phone":"+61499000000"}]""")
+        assertEquals(listOf("c1"), MassageData.search(clients, "alex").map { it.id })
+        assertEquals(listOf("c2"), MassageData.search(clients, "SAM@").map { it.id })
+        assertEquals(listOf("c1"), MassageData.search(clients, "0400 111").map { it.id })
+        assertEquals(listOf("c1", "c2"), MassageData.search(clients, "  ").map { it.id })
+        assertTrue(MassageData.search(clients, "zz").isEmpty())
+    }
+
     @Test fun moneyAndPhone() {
         assertEquals("$120", MassageData.money(120.0))
         assertEquals("$97.50", MassageData.money(97.5))

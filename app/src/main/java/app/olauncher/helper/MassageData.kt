@@ -37,6 +37,8 @@ object MassageData {
         val treatment: String,
         /** What the client pays (after any voucher) */
         val price: Double,
+        /** The price before any voucher */
+        val originalPrice: Double,
         val discountCode: String?,
         val discountPercent: Int,
         /** What the client wrote when booking */
@@ -54,7 +56,8 @@ object MassageData {
         val minutes: Long get() = java.time.Duration.between(start, end).toMinutes()
     }
 
-    class Slot(val id: String, val start: Instant, val end: Instant) {
+    /** An open time; [seriesId] when it was added as one of a weekly run (known only signed in) */
+    class Slot(val id: String, val start: Instant, val end: Instant, val seriesId: String? = null) {
         val day: LocalDate get() = start.atZone(ZONE).toLocalDate()
     }
 
@@ -80,6 +83,7 @@ object MassageData {
                 clientName = o.optJSONObject("clients")?.text("name").orEmpty(),
                 treatment = o.text("treatment"),
                 price = o.optDouble("price", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                originalPrice = o.optDouble("original_price", Double.NaN).takeIf { !it.isNaN() } ?: o.optDouble("price", 0.0).takeIf { !it.isNaN() } ?: 0.0,
                 discountCode = o.text("discount_code").takeIf { it.isNotEmpty() },
                 discountPercent = o.optInt("discount_percent", 0),
                 intake = o.text("intake_notes"),
@@ -102,14 +106,69 @@ object MassageData {
         }.sortedWith(compareBy<Client> { it.name.lowercase(Locale.ROOT) }.thenBy { it.id })
     }
 
-    /** The open times in [json], earliest first */
-    fun slots(json: String?): List<Slot> {
+    /** The open times in [json], earliest first, with their weekly run from [series] (rows of id and series_id) */
+    fun slots(json: String?, series: String? = null): List<Slot> {
+        val runs = array(series)?.let { rows ->
+            (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { it.text("id") to it.text("series_id") } }
+                .filter { it.second.isNotEmpty() }.toMap()
+        }.orEmpty()
         val rows = array(json) ?: return emptyList()
         return (0 until rows.length()).mapNotNull { i ->
             val o = rows.optJSONObject(i) ?: return@mapNotNull null
             val start = time(o.text("starts_at")) ?: return@mapNotNull null
-            Slot(o.text("id"), start, time(o.text("ends_at")) ?: start.plusSeconds(3600))
+            val id = o.text("id")
+            Slot(id, start, time(o.text("ends_at")) ?: start.plusSeconds(3600), runs[id])
         }.sortedBy { it.start }
+    }
+
+    /** A discount code clients can enter when booking */
+    class Voucher(
+        val code: String,
+        val percentOff: Int,
+        val active: Boolean,
+        val expires: Instant?,
+        /** Uses allowed in all (null: no limit) */
+        val maxUses: Int?,
+        /** Uses allowed per person (null: no limit) */
+        val maxUsesPerClient: Int?,
+        /** `relaxation` or `remedial` only (null: either) */
+        val treatment: String?,
+        val note: String,
+    ) {
+        fun expired(now: Instant) = expires != null && expires <= now
+    }
+
+    /** The vouchers in [json], by code */
+    fun vouchers(json: String?): List<Voucher> {
+        val rows = array(json) ?: return emptyList()
+        fun JSONObject.count(name: String): Int? = if (isNull(name) || !has(name)) null else optInt(name)
+        return (0 until rows.length()).mapNotNull { i ->
+            val o = rows.optJSONObject(i) ?: return@mapNotNull null
+            val code = o.text("code").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            Voucher(code, o.optInt("percent_off"), o.optBoolean("active", true), time(o.text("expires_at")),
+                o.count("max_uses"), o.count("max_uses_per_client"), o.text("treatment").takeIf { it.isNotEmpty() }, o.text("note"))
+        }.sortedBy { it.code }
+    }
+
+    /** How often a voucher was used (booked, not cancelled) and what it took off */
+    class VoucherUse(val uses: Int, val saved: Double)
+
+    fun voucherUse(all: List<Appointment>, code: String): VoucherUse {
+        val used = all.filter { !it.cancelled && it.discountCode.equals(code, ignoreCase = true) }
+        return VoucherUse(used.size, used.sumOf { (it.originalPrice - it.price).coerceAtLeast(0.0) })
+    }
+
+    /** The clients whose name, phone or email has [query] in it (a phone matched by its digits) */
+    fun search(clients: List<Client>, query: String): List<Client> {
+        val q = query.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) return clients
+        // A number: its digits, with 04… also found as +614… (how the site keeps numbers)
+        val digits = q.filter { it.isDigit() }.takeIf { it.length >= 3 && q.all { ch -> ch.isDigit() || ch == ' ' || ch == '+' } }
+        val numbers = listOfNotNull(digits, digits?.takeIf { it.startsWith("0") }?.let { "61" + it.drop(1) })
+        return clients.filter { c ->
+            c.name.lowercase(Locale.ROOT).contains(q) || c.email.lowercase(Locale.ROOT).contains(q) ||
+                numbers.any { dialable(c.phone).contains(it) }
+        }
     }
 
     /** Booked appointments not over yet, soonest first */
@@ -128,15 +187,16 @@ object MassageData {
     fun visits(all: List<Appointment>, clientId: String, now: Instant): List<Appointment> =
         all.filter { it.clientId == clientId && !it.cancelled && it.start <= now }
 
-    /** Bookings in a period: how many, what they paid and how many were a client's first */
-    class Totals(val bookings: Int, val takings: Double, val newClients: Int)
+    /** Bookings in a period: how many, what they paid, how many were a client's first and how many were cancelled */
+    class Totals(val bookings: Int, val takings: Double, val newClients: Int, val cancelled: Int)
 
     /** The booked (not cancelled) appointments on days from [from] up to (not including) [until] */
     fun totals(all: List<Appointment>, from: LocalDate, until: LocalDate): Totals {
         val booked = all.filter { !it.cancelled }
         val inPeriod = booked.filter { it.day >= from && it.day < until }
         val firsts = booked.groupBy { it.clientId }.values.mapNotNull { list -> list.minByOrNull { it.start } }
-        return Totals(inPeriod.size, inPeriod.sumOf { it.price }, firsts.count { it.day >= from && it.day < until })
+        val cancelled = all.count { it.cancelled && it.day >= from && it.day < until }
+        return Totals(inPeriod.size, inPeriod.sumOf { it.price }, firsts.count { it.day >= from && it.day < until }, cancelled)
     }
 
     /** What booked appointments paid, by day */

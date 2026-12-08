@@ -28,12 +28,18 @@ object MassageSync {
     private const val APPOINTMENTS = "appointments"
     private const val CLIENTS = "clients"
     private const val SLOTS = "slots"
+    private const val SERIES = "series"
+    private const val VOUCHERS = "vouchers"
+
+    /** What's kept only while signed in */
+    private val PRIVATE = listOf(APPOINTMENTS, CLIENTS, SERIES, VOUCHERS)
 
     /** Everything kept, parsed */
     class Snapshot(
         val appointments: List<MassageData.Appointment>,
         val clients: List<MassageData.Client>,
         val slots: List<MassageData.Slot>,
+        val vouchers: List<MassageData.Voucher>,
         /** When appointments and clients were last fetched (0: never) */
         val fetchedAt: Long,
     ) {
@@ -70,7 +76,7 @@ object MassageSync {
         val access = prefs(context).getString("access", null)
         if (access != null) runCatching { call("POST", "/auth/v1/logout", "{}", access) }
         prefs(context).edit().clear().apply()
-        listOf(APPOINTMENTS, CLIENTS).forEach { file(context, it).delete() }
+        PRIVATE.forEach { file(context, it).delete() }
         memo = null
     }
 
@@ -115,13 +121,14 @@ object MassageSync {
     /** What's kept, parsed (once per fetch) */
     fun cached(context: Context): Snapshot {
         val at = prefs(context).getLong("at", 0)
-        val stamp = listOf(at, prefs(context).getLong("slotsAt", 0), file(context, APPOINTMENTS).lastModified(), file(context, CLIENTS).lastModified(),
-            file(context, APPOINTMENTS).length(), file(context, CLIENTS).length()).joinToString("/")
+        val stamp = (listOf(at, prefs(context).getLong("slotsAt", 0)) + (PRIVATE + SLOTS).flatMap { listOf(file(context, it).lastModified(), file(context, it).length()) })
+            .joinToString("/")
         memo?.takeIf { it.first == stamp }?.let { return it.second }
         val snapshot = Snapshot(
             MassageData.appointments(read(context, APPOINTMENTS)),
             MassageData.clients(read(context, CLIENTS)),
-            MassageData.slots(read(context, SLOTS)),
+            MassageData.slots(read(context, SLOTS), read(context, SERIES)),
+            MassageData.vouchers(read(context, VOUCHERS)),
             at,
         )
         memo = stamp to snapshot
@@ -148,9 +155,15 @@ object MassageSync {
             val appointments = all(context, "/rest/v1/appointments?select=" +
                 enc("*,slots(starts_at,ends_at),clients(name)") + "&order=created_at,id")
             val clients = all(context, "/rest/v1/clients?select=*&order=name,id")
+            // Which open times were added as a weekly run, so removing one can take the later weeks too
+            val series = all(context, "/rest/v1/slots?select=id,series_id&active=eq.true&series_id=not.is.null&starts_at=gt." +
+                enc(java.time.Instant.ofEpochMilli(now).toString()) + "&order=starts_at,id")
+            val vouchers = all(context, "/rest/v1/discount_codes?select=*&order=code")
             if (appointments != null && clients != null) {
                 write(context, APPOINTMENTS, appointments)
                 write(context, CLIENTS, clients)
+                series?.let { write(context, SERIES, it) }
+                vouchers?.let { write(context, VOUCHERS, it) }
                 prefs.edit().putLong("at", now).apply()
             }
         }
@@ -187,6 +200,41 @@ object MassageSync {
         }
         return true
     }
+
+    enum class Done { OK, OVERLAP, FAILED }
+
+    /** Calls one of the site's owner functions; then fetches everything again so the pages show the change */
+    private fun rpc(context: Context, name: String, args: JSONObject): Done {
+        val reply = authed(context, "POST", "/rest/v1/rpc/$name", args.toString()) ?: return Done.FAILED
+        val done = when {
+            reply.code in 200..299 -> Done.OK
+            // The exclusion constraint: the time overlaps another
+            reply.body.contains("23P01") -> Done.OVERLAP
+            else -> Done.FAILED
+        }
+        if (done == Done.OK) fetch(context, force = true)
+        return done
+    }
+
+    /** Cancels an appointment; [reopen] makes its time free to book again */
+    fun cancel(context: Context, id: String, reopen: Boolean) =
+        rpc(context, "cancel_appointment", JSONObject().put("p_id", id).put("p_reopen", reopen))
+
+    /** Opens an hour at [time] on [date] (Melbourne), and at the same time for [weeks] weeks in all */
+    fun addSlots(context: Context, date: java.time.LocalDate, time: java.time.LocalTime, weeks: Int) =
+        rpc(context, "add_slots", JSONObject().put("p_date", date.toString())
+            .put("p_time", String.format(java.util.Locale.ROOT, "%02d:%02d", time.hour, time.minute)).put("p_weeks", weeks))
+
+    /** Removes an open time, or ([series]) it and the later weeks of its run that aren't booked */
+    fun removeSlots(context: Context, id: String, series: Boolean) =
+        rpc(context, "remove_slots", JSONObject().put("p_slot_id", id).put("p_series", series))
+
+    /** Turns a voucher on or off, keeping the rest of it */
+    fun setVoucherActive(context: Context, v: MassageData.Voucher, active: Boolean) =
+        rpc(context, "save_voucher", JSONObject().put("p_code", v.code).put("p_percent_off", v.percentOff).put("p_active", active)
+            .put("p_expires_at", v.expires?.toString() ?: JSONObject.NULL)
+            .put("p_max_uses", v.maxUses ?: JSONObject.NULL).put("p_max_uses_per_client", v.maxUsesPerClient ?: JSONObject.NULL)
+            .put("p_treatment", v.treatment ?: JSONObject.NULL).put("p_note", v.note).put("p_is_new", false))
 
     // --- HTTP ---
 

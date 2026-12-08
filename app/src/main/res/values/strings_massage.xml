@@ -58,6 +58,53 @@
     <string name="massage_edit">Edit</string>
     <string name="massage_not_saved">Couldn\'t save.</string>
 
+    <string name="massage_cancel">Cancel appointment</string>
+    <string name="massage_cancel_title">Cancel this appointment?</string>
+    <string name="massage_cancel_reopen">Cancel and reopen the time</string>
+    <string name="massage_cancel_close">Cancel and keep the time closed</string>
+    <string name="massage_back">Back</string>
+    <string name="massage_failed">Couldn\'t do that. Try again.</string>
+    <string name="massage_overlap">That time overlaps another. Nothing was added.</string>
+
+    <string name="massage_slot_date">Date</string>
+    <string name="massage_slot_time">Start time</string>
+    <string name="massage_repeat">Repeat</string>
+    <string name="massage_repeat_once">Just this day</string>
+    <string name="massage_remove">Remove</string>
+    <string name="massage_remove_series">Remove this and later weeks</string>
+
+    <string name="massage_vouchers">Vouchers</string>
+    <string name="massage_no_vouchers">No vouchers.</string>
+    <string name="massage_voucher_off">Off</string>
+    <string name="massage_voucher_expired">Expired</string>
+    <string name="massage_percent_off">%d%% off</string>
+    <string name="massage_uses">Used</string>
+    <string name="massage_saved">Discounted</string>
+    <string name="massage_limit">Limit</string>
+    <string name="massage_limit_per_person">Per person</string>
+    <string name="massage_expires">Expires</string>
+    <string name="massage_only">Only for</string>
+    <string name="massage_note">Note</string>
+    <string name="massage_turn_on">Turn on</string>
+    <string name="massage_turn_off">Turn off</string>
+    <string name="massage_close">Close</string>
+
+    <string name="massage_search">Search</string>
+    <string name="massage_search_hint">Name, phone or email</string>
+    <string name="massage_no_match">No matches.</string>
+
+    <plurals name="massage_repeat_weeks">
+        <item quantity="one">Weekly for %d week</item>
+        <item quantity="other">Weekly for %d weeks</item>
+    </plurals>
+    <plurals name="massage_times_used">
+        <item quantity="one">used %d time</item>
+        <item quantity="other">used %d times</item>
+    </plurals>
+    <plurals name="massage_cancelled_count">
+        <item quantity="one">%d cancelled</item>
+        <item quantity="other">%d cancelled</item>
+    </plurals>
     <plurals name="massage_visits">
         <item quantity="one">%d visit</item>
         <item quantity="other">%d visits</item>
