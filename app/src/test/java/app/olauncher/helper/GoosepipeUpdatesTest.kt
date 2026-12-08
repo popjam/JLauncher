@@ -1,0 +1,31 @@
+package app.olauncher.helper
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GoosepipeUpdatesTest {
+
+    private val file = """
+        {"updates": [
+          {"name": "A", "done": 3, "built": 2, "total": 10, "percent": 41, "phase": "build", "step": "Wiring", "updated": "2026-12-08T03:28:07Z",
+           "lanes": [{"name": "Main", "step": "Coordinating", "state": "working", "at": "2026-12-08T03:03:26Z"},
+                     {"name": "Device", "step": null, "state": "stuck", "at": null}, {"step": "no name"}]},
+          {"name": "B", "done": 4, "total": 4, "phase": null, "step": null}
+        ]}
+    """.trimIndent()
+
+    @Test
+    fun readsTasksBuiltAndLanes() {
+        val (a, b) = GoosepipeUpdates.parse(file)
+        assertEquals(41, a.percent)
+        assertEquals(2, a.built)
+        assertEquals(listOf("Main", "Device"), a.lanes.map { it.name })
+        assertEquals("working", a.lanes[0].state)
+        assertNull(a.lanes[1].step)
+        assertTrue(b.finished)
+        assertEquals(0, b.built)
+        assertTrue(b.lanes.isEmpty())
+    }
+}
