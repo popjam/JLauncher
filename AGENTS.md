@@ -30,6 +30,26 @@ Every page is one of two building blocks; build new pages from them, not by hand
 - **Settings page**: `ui/SettingsBaseFragment` (categories and one thing's settings, side by side in
   `SettingsPagerFragment`, the nav graph's `settingsFragment`).
 
+Projects are a file system of list pages, not card pages: Projects list → a project's folder list (Massage: Appointments,
+Availability, Clients, Vouchers, Takings, Website) → sub-folders where needed (Appointments: Upcoming, Past, Cancelled) →
+the items. Only a single item (one client, one appointment, one voucher) or a chart (Takings, Your use) opens a card page.
+Every folder row has a pixel icon and a short live hint on the right (Appointments "Thu 2pm", Clients "42"); no second
+line, no overview page. Folders swipe left/right to their sibling folders, swipe up to their parent, and holding a
+folder's title opens that folder's own settings (Settings › Projects › Massage › Clients), or the project's when the
+folder has none. Projects have no vibecoding cards.
+
+Lists:
+- Anything that is itself a list of data (vouchers, Goosepipe updates, a newsletter's issues, a client's appointments)
+  opens as a list page of that data, never as a card.
+- Folder lists and fixed lists are hand-ordered (hold-drag). Data lists (clients, appointments) keep their natural order
+  (name, date); holding a row gives its options sheet, no drag.
+- Action rows ("+ Add place", "+ New voucher", "Add free times", "Sign in") are pinned at the top of their list, in a
+  fixed order: a normal row with a + pixel icon in the page's colour, no hint; they can't be dragged, hidden or selected.
+- Data lists can show a search box at the top (above the action rows). It turns on by itself when the list has more than
+  ~20 rows (two screens); each list can turn it on or off, and the automatic switch can be turned off globally. The search
+  box looks like a row: pixel magnifier where the icon goes, the typed text where the name goes, a thin line in the page's
+  colour underneath, no box. Settings search uses the same look.
+
 Behaviours (keep them on every page):
 - Swipe down from the top = back. Home button = Home (it also closes open sheets, except the check-in).
 - Swipe left/right = next/previous thing, always a `ViewPager2` of the siblings (list carousel, card page pagers,
