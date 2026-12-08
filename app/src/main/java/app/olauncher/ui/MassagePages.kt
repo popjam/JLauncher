@@ -618,15 +618,17 @@ class MassageVoucherPageFragment : MassageItemPage() {
             text = getString(R.string.massage_treatment)
             updatePadding(top = 10.dpToPx(), bottom = 2.dpToPx())
         })
+        // One button showing the choice (three side by side don't fit a small screen)
         val types = listOf(null, "relaxation", "remedial")
-        val typeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        types.forEach { t ->
-            val label = t?.let { MassageData.treatmentName(it) } ?: getString(R.string.massage_type_all)
-            val chosen = f.treatment == t
-            typeRow.addView(if (chosen) card.button(label) { } else card.secondaryButton(label) { update { copy(it, treatment = t) }; rebuild() },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (t != null) marginStart = 6.dpToPx() })
-        }
-        body.addView(typeRow)
+        val typeLabels = types.map { t -> t?.let { MassageData.treatmentName(it) } ?: getString(R.string.massage_type_all) }
+        body.addView(card.secondaryButton(typeLabels[types.indexOf(f.treatment).coerceAtLeast(0)]) {
+            var picked = types.indexOf(f.treatment).coerceAtLeast(0)
+            Sheet(context).setMascot(Mascot.SETTINGS).setTitle(R.string.massage_treatment)
+                .setSingleChoiceItems(typeLabels.toTypedArray(), picked) { _, i -> picked = i }
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.okay) { _, _ -> update { copy(it, treatment = types[picked]) }; rebuild() }
+                .show()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Expires: the last day it can be used, or none
         body.addView(card.textView(Style.TEXT_SMALL, 150).apply {
