@@ -1,0 +1,251 @@
+package app.olauncher.ui
+
+import android.content.Context
+import androidx.fragment.app.Fragment
+import app.olauncher.R
+import app.olauncher.helper.Arrangement
+import app.olauncher.helper.FolderPaths
+import app.olauncher.helper.ListSearch
+
+/**
+ * One folder in a project's tree ([ProjectFolders]): its [name] (the last part of its [path], and the
+ * key its row is kept under in its parent's order), [title] and pixel [icon] in [color] (null: the
+ * project's), and what it is ([kind]):
+ * - [Kind.Children]: a list of child folders (hand-ordered: hold-drag, Hide);
+ * - [Kind.Data]: a list page of an existing [DataLists] source and key (natural order, search);
+ * - [Kind.Page]: a card page (Takings, Your use);
+ * - [Kind.Link]: something done on a tap (open a site, the game).
+ *
+ * [hint] is the short live text on the right of its row ("Thu 2pm", "42"); it runs off the main
+ * thread, so read only what's cached. [actions] are the rows pinned at the top of its list page
+ * ("Add voucher", "Sign in"). [settings] are the folder's own settings rows on Settings › Projects ›
+ * the folder (Clients' Sort); a [Kind.Data] folder always has a page there, with the Search row.
+ */
+internal class Folder(
+    val name: String,
+    val title: (Context) -> String,
+    val icon: String,
+    val kind: Kind,
+    val color: Int? = null,
+    val hint: ((Context) -> String?)? = null,
+    val actions: (Context) -> List<ListAction> = { emptyList() },
+    val settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null,
+) {
+    sealed class Kind {
+        class Children(val children: List<Folder>) : Kind()
+        class Data(val sourceId: String, val key: String = "") : Kind()
+        class Page(val route: (Fragment) -> NavRoute?) : Kind()
+        class Link(val open: (Fragment) -> Unit) : Kind()
+    }
+
+    /** Where it is: `massage/appointments/upcoming`; set when its project is registered */
+    lateinit var path: String
+        internal set
+
+    /** Whether it's a list page (swiped to among its siblings) rather than a card page or a link */
+    val isList get() = kind is Kind.Children || kind is Kind.Data
+
+    val children: List<Folder> get() = (kind as? Kind.Children)?.children.orEmpty()
+}
+
+/**
+ * Projects as a file system: each project ([ProjectRegistry]) is a tree of [Folder]s, opened as list
+ * pages of the [DataLists.FOLDER] source keyed by path. The Projects list opens a project's root
+ * (`DataLists.route(context, DataLists.FOLDER, "massage")`); its rows are its children, and so on down
+ * to the items, which open card pages.
+ *
+ * - Siblings (swiping left and right): the parent's list children ([Kind.Children], [Kind.Data]) in
+ *   the parent's arranged order, without hidden ones; projects swipe through the Projects list's order.
+ * - Parent (swiping up): the parent folder; a project's is the Projects list.
+ * - Settings (holding the title): Settings › Projects › the path ([ProjectSettingsPage]), or the
+ *   project's for a plain folder with nothing to set ([FolderPaths.settingsOf]).
+ *
+ * A project's tree is registered with [register] (the trees are built in each project's own file,
+ * e.g. [massageFolders]). See `.dev/folders/API.md`.
+ */
+internal object ProjectFolders {
+
+    private val roots = LinkedHashMap<String, Folder>()
+    private val byPath = HashMap<String, Folder>()
+
+    /** Adds (or replaces) a project's tree; [root]'s name is the project's id */
+    fun register(root: Folder) {
+        synchronized(this) {
+            byPath.keys.filter { FolderPaths.project(it) == root.name }.forEach { byPath.remove(it) }
+            roots[root.name] = root
+            fun walk(folder: Folder, path: String) {
+                folder.path = path
+                byPath[path] = folder
+                folder.children.forEach { walk(it, FolderPaths.child(path, it.name)) }
+            }
+            walk(root, root.name)
+        }
+    }
+
+    private var registered = false
+
+    /** The trees of the built-in projects, registered the first time any is asked for */
+    private fun ensure() {
+        if (registered) return
+        synchronized(this) {
+            if (registered) return
+            registered = true
+            listOf(massageFolders(), newsletterFolders(), goosepipeFolders(), jlauncherFolders(), meowfiaFolders()).forEach { register(it) }
+        }
+    }
+
+    fun find(path: String?): Folder? {
+        if (path == null) return null
+        ensure()
+        return byPath[path]
+    }
+
+    /** The project [path] is in */
+    fun project(path: String): Project? = ProjectRegistry.upgraded.firstOrNull { it.id == FolderPaths.project(path) }
+
+    /** The page of folder [path] (a project's root too) */
+    fun route(context: Context, path: String): NavRoute = DataLists.route(context, DataLists.FOLDER, path)
+
+    /** Where a folder's order and hidden children are kept */
+    fun arrangeName(path: String) = "folder.$path"
+
+    fun color(path: String): Int = find(path)?.color ?: project(path)?.color ?: Style.Palette.GOLD
+
+    /** [folder]'s children in their arranged order (hidden ones included) */
+    fun ordered(context: Context, folder: Folder): List<Folder> {
+        val byName = folder.children.associateBy { it.name }
+        return Arrangement.order(context, arrangeName(folder.path), folder.children.map { it.name }).mapNotNull { byName[it] }
+    }
+
+    /** The names of [folder]'s hidden children */
+    fun hidden(context: Context, folder: Folder): Set<String> =
+        Arrangement.hidden(context, arrangeName(folder.path)).filterTo(HashSet()) { name -> folder.children.any { it.name == name } }
+
+    /** The paths swiped between from [path] */
+    fun siblings(context: Context, path: String): List<String> {
+        val parentPath = FolderPaths.parent(path)
+        if (parentPath == null) {
+            val natural = ListSources.projects(context).map { it.project.id }
+            return ListSources.pagerOrder(context, ListPages.PROJECTS, natural, path).filter { find(it) != null }.ifEmpty { listOf(path) }
+        }
+        val parent = find(parentPath) ?: return listOf(path)
+        val order = Arrangement.order(context, arrangeName(parentPath), parent.children.map { it.name })
+        val lists = parent.children.filter { it.isList }.mapTo(HashSet()) { it.name }
+        return FolderPaths.siblings(parentPath, order, hidden(context, parent), lists, path)
+    }
+
+    /** Where pulling up from [path] goes: its parent folder, or for a project the Projects list */
+    fun parentRoute(from: Fragment, path: String): NavRoute? {
+        val context = from.context ?: return null
+        return FolderPaths.parent(path)?.let { route(context, it) } ?: Routes.list(from, ListPages.PROJECTS) ?: Routes.home()
+    }
+
+    /** The settings page (a path) for [path]: its own, or its project's ([FolderPaths.settingsOf]) */
+    fun settingsPath(context: Context, path: String): String {
+        val folder = find(path) ?: return FolderPaths.project(path)
+        val kind = when {
+            FolderPaths.isProject(path) -> FolderPaths.Kind.PROJECT
+            folder.kind is Folder.Kind.Data -> FolderPaths.Kind.DATA
+            else -> FolderPaths.Kind.FOLDER
+        }
+        return FolderPaths.settingsOf(path, kind, folder.settings != null, folder.children.isNotEmpty() && hidden(context, folder).isNotEmpty())
+    }
+
+    fun settingsRoute(from: Fragment, path: String): NavRoute? {
+        val context = from.context ?: return null
+        return Routes.itemSettings(from, SettingsFragment.PROJECTS, settingsPath(context, path))
+    }
+
+    /** Whether [path] has a settings page of its own (rather than its project's) */
+    fun hasOwnSettings(context: Context, path: String) = settingsPath(context, path) == path
+
+    /** The list a [Kind.Data] folder shows, as a source and key */
+    private fun data(path: String): Folder.Kind.Data? = find(path)?.kind as? Folder.Kind.Data
+
+    /** The search setting's list for [path]: the real list it shows (so a list reached two ways shares it) */
+    fun searchId(path: String): String? = data(path)?.let { DataLists.searchId(it.sourceId, it.key) }
+
+    /** The [DataLists.FOLDER] source: a folder's rows are its children; a data folder's, its list's */
+    fun source() = DataLists.Source(
+        title = { context, path -> find(path)?.title?.invoke(context) ?: project(path)?.name.orEmpty() },
+        icon = { _, path -> find(path)?.icon ?: project(path)?.icon ?: StatIcons.FOLDER },
+        iconColor = { _, path -> color(path) },
+        siblings = { context, path -> siblings(context, path) },
+        parent = { f, path -> parentRoute(f, path) },
+        settings = { f, path -> settingsRoute(f, path) },
+        arrangeName = { path -> find(path)?.takeIf { it.kind is Folder.Kind.Children }?.let { arrangeName(path) } },
+        actions = { context, path ->
+            val folder = find(path)
+            val own = folder?.actions?.invoke(context).orEmpty()
+            val list = data(path)?.let { d -> DataLists.source(d.sourceId)?.actions?.invoke(context, d.key) }.orEmpty()
+            own + list
+        },
+        searchable = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.searchable?.invoke(d.key) } ?: false },
+        searchId = { path -> searchId(path) },
+        load = { context, path ->
+            val folder = find(path)
+            when (val kind = folder?.kind) {
+                is Folder.Kind.Data -> DataLists.source(kind.sourceId)?.load?.invoke(context, kind.key).orEmpty()
+                is Folder.Kind.Children -> kind.children.map { child -> childRow(context, child) }
+                else -> emptyList()
+            }
+        },
+    )
+
+    /** A child's row: its icon in its colour, its title and its hint; tapped, its page (or what it does) */
+    private fun childRow(context: Context, child: Folder): DataRow {
+        val hint = child.hint?.let { h -> runCatching { h(context) }.getOrNull() }
+        val color = color(child.path)
+        val title = child.title(context)
+        return when (val kind = child.kind) {
+            is Folder.Kind.Children, is Folder.Kind.Data -> DataRow(child.name, title, child.icon, color, hint, open = route(context, child.path))
+            is Folder.Kind.Page -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> Nav.open(f, kind.route(f)) })
+            is Folder.Kind.Link -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> kind.open(f) })
+        }
+    }
+
+    // --- Building trees ---
+
+    fun folder(name: String, title: Int, icon: String, children: List<Folder>, hint: ((Context) -> String?)? = null,
+               actions: (Context) -> List<ListAction> = { emptyList() }, settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Children(children), hint = hint, actions = actions, settings = settings)
+
+    fun data(name: String, title: Int, icon: String, sourceId: String, key: String = "", hint: ((Context) -> String?)? = null,
+             actions: (Context) -> List<ListAction> = { emptyList() }, settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Data(sourceId, key), hint = hint, actions = actions, settings = settings)
+
+    fun page(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, route: (Fragment) -> NavRoute?) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Page(route), hint = hint)
+
+    fun link(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, open: (Fragment) -> Unit) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Link(open), hint = hint)
+
+    /** A project's root: its name and icon from the registry */
+    fun root(projectId: String, children: List<Folder>, hint: ((Context) -> String?)? = null, actions: (Context) -> List<ListAction> = { emptyList() },
+             settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null): Folder {
+        val project = ProjectRegistry.upgraded.first { it.id == projectId }
+        return Folder(projectId, { project.name }, project.icon, Folder.Kind.Children(children), hint = hint, actions = actions, settings = settings)
+    }
+
+    /** A website row: opens [url] in the browser */
+    fun website(url: String, title: Int = R.string.folder_website) = link("website", title, FolderIcons.GLOBE) { f -> f.openLink(url) }
+
+    /** Search › Auto / On / Off for the list [searchId], on a settings page */
+    fun searchRow(page: SettingsBaseFragment, searchId: String): SettingItem {
+        val context = page.requireContext()
+        val modes = listOf(ListSearch.Mode.AUTO, ListSearch.Mode.ON, ListSearch.Mode.OFF)
+        val labels = listOf(R.string.search_auto, R.string.on, R.string.off).map { context.getString(it) }
+        return page.segment("search.$searchId", context.getString(R.string.search), R.string.info_list_search, labels,
+            modes.indexOf(ListSearch.mode(context, searchId))) { i ->
+            ListSearch.setMode(context, searchId, modes[i])
+            page.render()
+        }
+    }
+}
+
+/** Opens [url] in the browser */
+internal fun Fragment.openLink(url: String) {
+    runCatching {
+        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}

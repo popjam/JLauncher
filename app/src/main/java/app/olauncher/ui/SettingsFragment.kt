@@ -128,6 +128,17 @@ class SettingsFragment : LockdownBaseFragment() {
     /** On Projects: the project whose own page this is ([Routes.ITEM], its [Project.id]), else null */
     private val projectId: String? get() = arguments?.getString(Routes.ITEM)?.takeIf { page == PROJECTS && it.isNotEmpty() }
 
+    /** On Lists: the data list whose own page this is (its [DataLists.searchId]: Settings › Lists › Clients), else null */
+    private val listItem: String? get() = arguments?.getString(Routes.ITEM)?.takeIf { page == LISTS && it.isNotEmpty() }
+
+    /** A data list's title, icon and colour, for its own page */
+    private fun listSource(item: String) = DataLists.fromSearchId(item).let { (id, key) -> Triple(DataLists.source(id), id, key) }
+
+    private fun listTitle(item: String): String {
+        val (source, _, key) = listSource(item)
+        return source?.title?.invoke(requireContext(), key)?.takeIf { it.isNotBlank() } ?: getString(R.string.list_settings_lists)
+    }
+
     /** A project's own page, when [projectId] is set */
     private val projectPage by lazy { ProjectSettingsPage(this) }
 
@@ -206,6 +217,7 @@ class SettingsFragment : LockdownBaseFragment() {
         statId != null -> statPage.color(statId!!) ?: SettingsIcons.band(darkPage)
         itemKey != null -> itemPage.color(page!!, itemKey!!) ?: SettingsIcons.band(darkPage)
         projectId != null -> projectPage.color(projectId!!)
+        listItem != null -> listSource(listItem!!).let { (source, _, key) -> source?.iconColor?.invoke(requireContext(), key) } ?: SettingsIcons.band(darkPage)
         else -> SettingsIcons.band(darkPage)
     }
 
@@ -303,7 +315,7 @@ class SettingsFragment : LockdownBaseFragment() {
     // --- The page ---
 
     override fun title() = statId?.let { statPage.title(it) } ?: itemKey?.let { itemPage.title(page!!, it) }
-        ?: projectId?.let { projectPage.title(it) } ?: page?.let { pageTitle(it) } ?: getString(R.string.settings)
+        ?: projectId?.let { projectPage.title(it) } ?: listItem?.let { listTitle(it) } ?: page?.let { pageTitle(it) } ?: getString(R.string.settings)
 
     override fun icon() = when {
         page == null -> StatIcons.GEAR
@@ -311,6 +323,7 @@ class SettingsFragment : LockdownBaseFragment() {
         statId != null -> statPage.icon(statId!!)
         itemKey != null -> itemPage.icon(page!!)
         projectId != null -> projectPage.icon(projectId!!)
+        listItem != null -> listSource(listItem!!).let { (source, _, key) -> source?.icon?.invoke(requireContext(), key) } ?: SettingsIcons.LISTS
         else -> categoryIcon(page!!)
     }
 
@@ -362,6 +375,7 @@ class SettingsFragment : LockdownBaseFragment() {
             val own = if (ProjectRegistry.named(id).id == ProjectRegistry.NEWSLETTER) newsletterPage.rows() else SettingsBaseFragment.Rows()
             return show(own + projectPage.rows(id))
         }
+        listItem?.let { return show(Rows(ProjectFolders.searchRow(this, it))) }
         when (val shown = page) {
             null -> if (query.isBlank()) categoryList() else show(searchRows())
             CARDS -> {
@@ -1155,6 +1169,13 @@ class SettingsFragment : LockdownBaseFragment() {
                 render()
             }
         }
+        val auto = Rows(
+            SettingLabel(getString(R.string.search)),
+            switch("autoSearch", getString(R.string.auto_search), R.string.info_auto_search, app.olauncher.helper.ListSearch.autoOn(context)) { on ->
+                app.olauncher.helper.ListSearch.setAutoOn(context, on)
+                render()
+            },
+        )
         return Rows(rows.map { it.second }) { views ->
             views.listHolding(rows.first().second.key)?.let { listOrder.attach(it, scrollView()) }
             rows.forEach { (id, row) ->
@@ -1163,7 +1184,7 @@ class SettingsFragment : LockdownBaseFragment() {
                 listOrder.item(view, id, label = row.title, selectable = false, about = row.about,
                     onTap = { if (row.enabled) control?.onChange?.invoke(!control.on) })
             }
-        }
+        } + auto
     }
 
     /** A list page's hidden rows, each switched back on here; None when there are none */

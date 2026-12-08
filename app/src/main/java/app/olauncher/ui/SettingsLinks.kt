@@ -36,7 +36,11 @@ object SettingsLinks {
         SettingsFragment.PROJECTS to { f, item -> if (item == null) Routes.list(f, ListPages.PROJECTS) else ProjectSettingsPage.pageRoute(f, item) },
         SettingsFragment.MONEY to { f, item -> if (item == null) Routes.list(f, ListPages.SHOPS) else ItemSettingsPage.pageOf(SettingsFragment.MONEY, item) },
         SettingsFragment.APPS to { _, item -> item?.let { ItemSettingsPage.pageOf(SettingsFragment.APPS, it) } },
-        SettingsFragment.LISTS to { f, _ -> Routes.list(f, ListPages.STATS) },
+        // Settings › Lists › a list (its Search): that list
+        SettingsFragment.LISTS to { f, item ->
+            if (item == null) Routes.list(f, ListPages.STATS)
+            else DataLists.fromSearchId(item).let { (id, key) -> if (id == DataLists.SNAPSHOT) null else f.context?.let { DataLists.route(it, id, key) } }
+        },
         // Lockdown's settings are the Lockdown stat's
         SettingsFragment.LOCKDOWN to { f, _ -> f.context?.let { AutoStats.id(it, AutoStats.LOCKDOWN) }?.let { Routes.stat(it) } },
     )

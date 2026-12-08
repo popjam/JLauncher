@@ -147,6 +147,7 @@ abstract class ListPageFragment : Fragment() {
     private fun selectLock(on: Boolean) {
         _pull?.locked = on
         (parentFragment as? ListCarouselFragment)?.lock(on)
+        (parentFragment as? DataListFragment)?.lock(on)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {

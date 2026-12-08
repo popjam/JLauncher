@@ -78,8 +78,7 @@ object ProjectRegistry {
     fun find(name: String, totalMs: Long): Project? = upgraded(name) ?: name.takeIf { ProjectNames.generic(it, totalMs) }?.let { generic(it) }
 
     /** The way to [project]'s page from [from]: its own, else the generic page for its name */
-    fun route(from: Fragment, project: Project): NavRoute =
-        project.page?.invoke(from) ?: NavRoute(R.id.vibeProjectPageFragment, VibeProjectPageFragment.args(project.name), project.name)
+    fun route(from: Fragment, project: Project): NavRoute = ProjectFolders.route(from.requireContext(), project.id)
 
     /** A page for the project [name]: the upgraded ones' own kinds, else the generic page */
     fun newPage(name: String): VibeProjectPageFragment = when (upgraded(name)?.id) {

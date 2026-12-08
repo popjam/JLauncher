@@ -4,12 +4,20 @@ import android.content.Context
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
+import app.olauncher.helper.FolderPaths
 
 /**
- * A project's own settings page, Settings › Projects › the project ([Routes.ITEM] = its
- * [Project.id]): what's the project's own first ([own]), then whether it's in the Projects list and
- * its page's hidden cards. Holding a project page's header opens it, holding its header goes back to
- * the project page, and it swipes through the projects in the Projects list's order ([siblings]).
+ * Settings › Projects › a project or one of its folders ([Routes.ITEM] = the folder's path:
+ * `massage`, `massage/clients`, [ProjectFolders]).
+ *
+ * - A project: what's the project's own first ([own]), then whether it's in the Projects list, then
+ *   its hidden folders (each turned back on here).
+ * - A folder: its own rows ([Folder.settings]: Clients' Sort), the Search row for a list of data,
+ *   and its hidden children.
+ *
+ * Holding a folder page's title opens it ([ProjectFolders.settingsRoute]), holding its header goes back
+ * to the folder ([pageRoute]), and it swipes through its sibling folders that have settings pages of
+ * their own ([siblings]); projects swipe through the Projects list's order.
  *
  * A project with settings of its own adds them to [own], by its id:
  * ```
@@ -17,14 +25,14 @@ import app.olauncher.helper.Arrangement
  * ```
  * where the builder returns [SettingsBaseFragment.Rows] made with the page's row helpers
  * (`page.row(...)`, `page.switch(...)`, `SettingLabel(...)`); call `page.render()` after a change
- * to draw the page again. Those settings then come off the project's page (no Settings card there).
+ * to draw the page again. A folder's own rows go in its [Folder.settings] instead.
  */
 internal class ProjectSettingsPage(private val page: SettingsFragment) {
 
     companion object {
         /**
          * Each project's own settings, by project id ([ProjectRegistry]); projects not here only have the
-         * common ones (in the Projects list, hidden cards).
+         * common ones (in the Projects list, hidden folders).
          */
         val own: Map<String, (SettingsFragment) -> SettingsBaseFragment.Rows> = mapOf(
             ProjectRegistry.MASSAGE to ::massageSettingsRows,
@@ -36,54 +44,68 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
             return ListSources.ordered(context, ListPages.PROJECTS, natural)
         }
 
-        /** The projects whose settings pages are swiped through: the project pages' order (without hidden ones but [opened]) */
+        /**
+         * The pages swiped through from [opened]: the projects in the Projects list's order (without hidden
+         * ones but [opened]); for a folder, its sibling folders with settings pages of their own
+         */
         fun siblings(context: Context, opened: String): List<String> {
-            val natural = ListSources.projects(context).map { it.project.id }
-            return ListSources.pagerOrder(context, ListPages.PROJECTS, natural, opened)
+            if (FolderPaths.isProject(opened)) {
+                val natural = ListSources.projects(context).map { it.project.id }
+                return ListSources.pagerOrder(context, ListPages.PROJECTS, natural, opened)
+            }
+            return ProjectFolders.siblings(context, opened).filter { it == opened || ProjectFolders.hasOwnSettings(context, it) }
         }
 
-        /** The project page Settings › Projects › [id] is the settings of */
-        fun pageRoute(from: Fragment, id: String): NavRoute = ProjectRegistry.route(from, ProjectRegistry.named(id))
-
-        /** Where the cards of [project]'s page are arranged (its order and hidden cards) */
-        fun arrangeName(project: Project): String =
-            if (ProjectRegistry.upgraded(project.id) != null) "page.project.${project.id}" else "page.vibeProject"
+        /** The folder page Settings › Projects › [path] is the settings of */
+        fun pageRoute(from: Fragment, path: String): NavRoute? = from.context?.let { ProjectFolders.route(it, path) }
     }
 
     private val context: Context get() = page.requireContext()
 
-    fun project(id: String): Project = ProjectRegistry.named(id)
+    private fun project(path: String): Project? = ProjectFolders.project(path)
 
-    fun title(id: String) = project(id).name
-    fun icon(id: String) = project(id).icon
-    fun color(id: String) = project(id).color
+    fun title(path: String): String = ProjectFolders.find(path)?.title?.invoke(context) ?: project(path)?.name ?: path
+    fun icon(path: String): String = ProjectFolders.find(path)?.icon ?: project(path)?.icon ?: StatIcons.FOLDER
+    fun color(path: String): Int = ProjectFolders.color(path)
 
-    fun rows(id: String): SettingsBaseFragment.Rows {
-        val project = project(id)
-        val ownRows = own[project.id]?.invoke(page) ?: SettingsBaseFragment.Rows()
-        return ownRows + listRows(project) + hiddenCards(arrangeName(project))
+    fun rows(path: String): SettingsBaseFragment.Rows {
+        val folder = ProjectFolders.find(path)
+        if (FolderPaths.isProject(path)) {
+            val ownRows = own[path]?.invoke(page) ?: SettingsBaseFragment.Rows()
+            val folderRows = folder?.settings?.invoke(page) ?: SettingsBaseFragment.Rows()
+            return ownRows + folderRows + listRows(path) + hiddenFolders(folder)
+        }
+        folder ?: return SettingsBaseFragment.Rows()
+        val ownRows = folder.settings?.invoke(page) ?: SettingsBaseFragment.Rows()
+        val search = ProjectFolders.searchId(path)?.takeIf { DataLists.source(DataLists.FOLDER)?.searchable?.invoke(path) == true }
+            ?.let { SettingsBaseFragment.Rows(ProjectFolders.searchRow(page, it)) }
+            ?: SettingsBaseFragment.Rows()
+        return ownRows + search + hiddenFolders(folder)
     }
 
     /** Whether it's in the Projects list */
-    private fun listRows(project: Project): SettingsBaseFragment.Rows {
+    private fun listRows(id: String): SettingsBaseFragment.Rows {
         val name = ListSources.arrangeName(ListPages.PROJECTS)
         val hidden = Arrangement.hidden(context, name)
         return SettingsBaseFragment.Rows(
             SettingLabel(context.getString(R.string.projects)),
-            page.switch("inList", context.getString(R.string.project_in_list), R.string.info_project_in_list, project.id !in hidden) { on ->
-                Arrangement.setHidden(context, name, if (on) hidden - project.id else hidden + project.id)
+            page.switch("inList", context.getString(R.string.project_in_list), R.string.info_project_in_list, id !in hidden) { on ->
+                Arrangement.setHidden(context, name, if (on) hidden - id else hidden + id)
                 page.render()
             },
         )
     }
 
-    /** The project page's hidden cards, each turned back on here */
-    private fun hiddenCards(name: String): SettingsBaseFragment.Rows {
-        val hidden = Arrangement.hidden(context, name).sorted()
+    /** The folder's hidden children, each turned back on here */
+    private fun hiddenFolders(folder: Folder?): SettingsBaseFragment.Rows {
+        folder ?: return SettingsBaseFragment.Rows()
+        val hidden = ProjectFolders.hidden(context, folder)
         if (hidden.isEmpty()) return SettingsBaseFragment.Rows()
-        return SettingsBaseFragment.Rows(listOf(SettingLabel(context.getString(R.string.stat_hidden_cards))) + hidden.map { key ->
-            page.switch("card:$key", key.substringBefore('#'), R.string.info_project_hidden_card, false) {
-                Arrangement.setHidden(context, name, Arrangement.hidden(context, name) - key)
+        val name = ProjectFolders.arrangeName(folder.path)
+        val shown = ProjectFolders.ordered(context, folder).filter { it.name in hidden }
+        return SettingsBaseFragment.Rows(listOf(SettingLabel(context.getString(R.string.folder_hidden))) + shown.map { child ->
+            page.switch("folder:${child.path}", child.title(context), R.string.info_folder_hidden, false) {
+                Arrangement.setHidden(context, name, Arrangement.hidden(context, name) - child.name)
                 page.render()
             }
         })
@@ -91,8 +113,8 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
 
     /** Settings › Projects: a row per project opening its settings page */
     fun eachProjectRows(): SettingsBaseFragment.Rows {
-        val rows = ids(context).map { id ->
-            val project = project(id)
+        val rows = ids(context).mapNotNull { id ->
+            val project = project(id) ?: return@mapNotNull null
             page.row("project.$id", project.name, if (id == ProjectRegistry.NEWSLETTER) R.string.info_project_newsletter else R.string.info_project_settings,
                 control = Control.Opens) { Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, id)) }
         }

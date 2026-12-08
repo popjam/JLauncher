@@ -98,32 +98,11 @@ internal object ListSources {
 
     // --- Projects ---
 
-    /** A project on the Projects list, with the last day worked on it (null: none recorded) */
-    class ProjectRow(val project: Project, val last: LocalDate?)
+    /** A project on the Projects list */
+    class ProjectRow(val project: Project)
 
-    /** The registry's upgraded projects and every vibecoding project with enough time, most recently worked on first */
-    fun projects(context: Context): List<ProjectRow> {
-        val days = runCatching { Vibecoding.days(context) }.getOrDefault(emptyMap())
-        val totals = HashMap<String, Long>()
-        val lastByName = HashMap<String, LocalDate>()
-        days.forEach { (date, day) ->
-            day.projects.forEach { (name, p) ->
-                totals[name] = (totals[name] ?: 0L) + p.minutes * 60_000L
-                if (VibeProjects.worked(p)) lastByName[name] = maxOf(lastByName[name] ?: date, date)
-            }
-        }
-        val found = LinkedHashMap<String, Project>()
-        ProjectRegistry.upgraded.forEach { found[it.id] = it }
-        val last = HashMap<String, LocalDate>()
-        totals.forEach { (name, ms) ->
-            val project = ProjectRegistry.find(name, ms) ?: return@forEach
-            found.putIfAbsent(project.id, project)
-            lastByName[name]?.let { d -> last[project.id] = maxOf(last[project.id] ?: d, d) }
-        }
-        val epoch = { d: LocalDate? -> d?.toEpochDay() ?: Long.MIN_VALUE }
-        val order = ListRows.recentFirst(found.keys.associateWith { epoch(last[it]) })
-        return order.map { ProjectRow(found.getValue(it), last[it]) }
-    }
+    /** The built-in projects, in the registry's order (the list is hand-ordered from there) */
+    fun projects(@Suppress("UNUSED_PARAMETER") context: Context): List<ProjectRow> = ProjectRegistry.upgraded.map { ProjectRow(it) }
 
     // --- Values ---
 

@@ -7,12 +7,15 @@ import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import app.olauncher.R
+import app.olauncher.helper.Arrangement
+import app.olauncher.helper.ListSearch
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import java.util.concurrent.Executors
@@ -36,10 +39,19 @@ internal class DataRow(
     val section: Boolean = false,
     /** Long text (a commit's subject): wraps onto a few lines at body size instead of being cut off */
     val wrap: Boolean = false,
+    /** What the list's search box matches against (a client's name, phone and email); null: [name] */
+    val searchText: String? = null,
 )
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
 internal class DataAction(val label: String, val run: (Fragment) -> Boolean)
+
+/**
+ * An action row pinned at the top of a list ("Add place", "Sign in"): a normal row with [icon] (the +
+ * by default) in the page's colour and no hint; it can't be dragged, hidden or selected. [onTap] gets
+ * the list page.
+ */
+internal class ListAction(val label: String, val icon: String = ADD_ICON, val onTap: (Fragment) -> Unit)
 
 /**
  * "Show more" lists: the standard list page ([ListPageFragment] look: title header, a row per thing,
@@ -76,12 +88,23 @@ internal object DataLists {
     const val MEOWFIA_ROLES = "meowfia.roles"
     const val JLAUNCHER_CHANGES = "jlauncher.changes"
     const val MEOWFIA_LAB = "meowfia.lab"
+    /** The project folders ([ProjectFolders]); the key is a folder's path (`massage/clients`) */
+    const val FOLDER = "folder"
 
     /**
      * What a list shows. [load] runs off the main thread and gives the rows (all of them, in order);
      * [title] and [icon] head the page; [siblings] are the keys swiped between (in order, [key] among
      * them); [parent] is where pulling up from the bottom goes (the card page it came from is under it
-     * anyway, so null pulls up to nothing), [settings] where holding the title goes.
+     * anyway, so null pulls up to nothing), [settings] where holding the title goes (null: Settings ›
+     * Lists › this list, its Search setting, for a [searchable] list).
+     *
+     * - [arrangeName]: for a hand-ordered list (folders), the [app.olauncher.helper.Arrangement] its
+     *   order and hidden rows are kept under; its rows can then be hold-dragged and hidden. Null (data
+     *   lists): the rows keep [load]'s order and holding one gives its [DataRow.actions].
+     * - [actions]: the rows pinned at the top ("Add voucher"), in order; run on the main thread.
+     * - [searchable]: whether the list can show a search box ([app.olauncher.helper.ListSearch]); rows
+     *   match on [DataRow.searchText].
+     * - [searchId]: the list the search setting is kept for (null: [DataLists.searchId] of its own id and key).
      */
     class Source(
         val title: (Context, String) -> String,
@@ -90,8 +113,26 @@ internal object DataLists {
         val siblings: (Context, String) -> List<String> = { _, key -> listOf(key) },
         val parent: ((Fragment, String) -> NavRoute?)? = null,
         val settings: ((Fragment, String) -> NavRoute?)? = null,
+        val arrangeName: (String) -> String? = { null },
+        val actions: (Context, String) -> List<ListAction> = { _, _ -> emptyList() },
+        val searchable: (String) -> Boolean = { true },
+        val searchId: ((String) -> String?)? = null,
         val load: (Context, String) -> List<DataRow>,
     )
+
+    /**
+     * The id search settings are kept by for list [key] of source [id]: `massage.clients`,
+     * `newsletter.issues/daily`; a card's snapshot by the card (`snapshot/screen.apps`), not its period
+     */
+    fun searchId(id: String, key: String): String = when {
+        key.isEmpty() -> id
+        id == SNAPSHOT -> "$id/${key.substringBefore('/')}"
+        else -> "$id/$key"
+    }
+
+    /** The source and key a [searchId] stands for (a snapshot's own period is gone: its card's name) */
+    fun fromSearchId(searchId: String): Pair<String, String> =
+        if ('/' in searchId) searchId.substringBefore('/') to searchId.substringAfter('/') else searchId to ""
 
     private val sources: MutableMap<String, Source> = mutableMapOf(
         SNAPSHOT to Source(
@@ -107,6 +148,7 @@ internal object DataLists {
         PlaceLists.PURCHASES to PlaceLists.purchasesSource(),
         MEOWFIA_LAB to labSource(),
         NewsletterIssueList.SOURCE to NewsletterIssueList.source(),
+        FOLDER to ProjectFolders.source(),
     ).apply { putAll(MassageLists.sources()) }
 
     fun source(id: String?): Source? = id?.let { sources[it] }
@@ -207,7 +249,13 @@ class DataListFragment : Fragment() {
     }
 }
 
-/** One data list in a [DataListFragment]: the standard list page, its rows loaded off the main thread */
+/**
+ * One data list in a [DataListFragment]: the standard list page, its rows loaded off the main thread.
+ * Drawn in order: the search box (when the list is [DataLists.Source.searchable] and [ListSearch]
+ * says so), the source's pinned action rows, then the rows. A hand-ordered list (a folder, with
+ * [DataLists.Source.arrangeName]) can be hold-dragged and its rows hidden; a data list keeps its
+ * order and holding a row gives its options.
+ */
 class DataListPageFragment : ListPageFragment() {
 
     companion object {
@@ -216,25 +264,48 @@ class DataListPageFragment : ListPageFragment() {
         }
     }
 
-    private val sourceId get() = arguments?.getString(DataLists.SOURCE).orEmpty()
-    private val key get() = arguments?.getString(DataLists.KEY).orEmpty()
+    internal val sourceId get() = arguments?.getString(DataLists.SOURCE).orEmpty()
+    internal val key get() = arguments?.getString(DataLists.KEY).orEmpty()
     private val source get() = DataLists.source(sourceId)
 
     override val title: String get() = source?.title?.invoke(requireContext(), key).orEmpty()
     override val titleIcon: String get() = source?.icon?.invoke(requireContext(), key) ?: StatIcons.DIAMOND
     override val titleIconColor: Int? get() = source?.iconColor?.invoke(requireContext(), key)
     override val parentRoute: NavRoute? get() = source?.parent?.invoke(this, key)
-    override val settingsRoute: NavRoute? get() = source?.settings?.invoke(this, key)
+    override val arrangeName: String? get() = source?.arrangeName?.invoke(key)
+
+    /** The source's settings, else (a list that can search) Settings › Lists › this list */
+    override val settingsRoute: NavRoute?
+        get() = source?.settings?.invoke(this, key) ?: searchId.takeIf { searchable }?.let { Routes.itemSettings(this, SettingsFragment.LISTS, it) }
+
+    private val searchable get() = source?.searchable?.invoke(key) == true
+    private val searchId get() = source?.searchId?.invoke(key) ?: DataLists.searchId(sourceId, key)
 
     private var rowsLoaded: List<DataRow>? = null
     private var loading = false
     private val items = holdList<String>()
+    private val arranged = holdList<String>(
+        onReorder = { shown -> saveOrder(shown, rowsLoaded.orEmpty().map { it.key }) },
+        onRemove = { picked -> hideKeys(picked) },
+        removeLabel = R.string.hide,
+    )
+
+    /** What's typed in the search box; kept while the page is rebuilt */
+    private var query = ""
+    private var searchBox: SearchBox? = null
+    private var body: LinearLayout? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         // Loaded now, even offscreen, so a swipe to it finds it ready
         rowsLoaded = DataLists.cached(sourceId, key)
         reload()
+    }
+
+    override fun onDestroyView() {
+        searchBox = null
+        body = null
+        super.onDestroyView()
     }
 
     /** Loads the rows again (after an action changed them) and draws them */
@@ -244,22 +315,67 @@ class DataListPageFragment : ListPageFragment() {
         DataLists.load(requireContext(), sourceId, key) { rows ->
             loading = false
             rowsLoaded = rows
-            if (view != null) rebuild()
+            if (view == null) return@load
+            // Typing goes on in the box while the rows under it change
+            val typing = searchBox?.input?.hasFocus() == true
+            rebuild()
+            if (typing) searchBox?.input?.requestFocus()
         }
+    }
+
+    private fun hideKeys(keys: Set<String>) {
+        val name = arrangeName ?: return
+        val context = context ?: return
+        Arrangement.setHidden(context, name, Arrangement.hidden(context, name) + keys)
+        if (view != null) rebuild()
     }
 
     override fun render() {
         val context = requireContext()
         val rows = rowsLoaded ?: return
-        items.attach(this.rows, scroll)
+        val ink = context.getColorFromAttr(R.attr.primaryColor)
+        val color = titleIconColor ?: ink
+        val count = rows.count { !it.section }
+        if (searchable && ListSearch.shows(ListSearch.mode(context, searchId), ListSearch.autoOn(context), count)) {
+            val box = searchBox ?: SearchBox(context, getString(R.string.search_hint), color, onText = { text ->
+                if (text != query) {
+                    query = text
+                    body?.let { drawRows(it) }
+                }
+            }).also { it.setText(query); searchBox = it }
+            (box.parent as? ViewGroup)?.removeView(box)
+            this.rows.addView(box)
+        } else {
+            searchBox = null
+            query = ""
+        }
+        source?.actions?.invoke(context, key).orEmpty().forEach { action ->
+            this.rows.addView(row(action.label, action.icon, color, null, faded = true) { action.onTap(this) })
+        }
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        this.rows.addView(list)
+        body = list
+        drawRows(list)
+    }
+
+    /** The rows (in their arranged order, without hidden ones, matching what's typed) into [list] */
+    private fun drawRows(list: LinearLayout) {
+        val context = requireContext()
+        val all = rowsLoaded ?: return
+        list.removeAllViews()
+        val hand = arrangeName != null
+        val hold = if (hand) arranged else items
+        hold.attach(list, scroll)
+        val inOrder = if (hand) all.associateBy { it.key }.let { byKey -> ordered(all.map { it.key }).mapNotNull { byKey[it] } } else all
+        val rows = ListSearch.filter(inOrder, query, { it.section }) { it.searchText ?: it.name }
         if (rows.isEmpty()) {
-            this.rows.addView(emptyRow(getString(R.string.list_empty)))
+            list.addView(emptyRow(getString(if (query.isBlank()) R.string.list_empty else R.string.list_no_match)))
             return
         }
         val ink = context.getColorFromAttr(R.attr.primaryColor)
         rows.forEach { r ->
             if (r.section) {
-                this.rows.addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                list.addView(TextView(context, null, 0, R.style.TextSmall).apply {
                     text = r.name
                     textSize = Style.TEXT_SMALL
                     setTextColor(ink)
@@ -276,17 +392,22 @@ class DataListPageFragment : ListPageFragment() {
                 maxLines = 4
                 textSize = Style.TEXT_BODY
             }
-            this.rows.addView(row)
+            list.addView(row)
             val tap: (() -> Unit)? = when {
                 r.open != null -> ({ Nav.open(this, r.open) })
                 r.onTap != null -> ({ r.onTap.invoke(this) })
                 else -> null
             }
-            items.item(row, r.key, label = r.name, selectable = false,
-                actions = r.actions.map { a -> HoldList.Action(a.label) { if (a.run(this)) reload() } },
-                // Nothing to offer: holding does nothing rather than show an empty menu
-                onHold = if (r.actions.isEmpty()) ({}) else null,
-                onTap = tap)
+            val actions = r.actions.map { a -> HoldList.Action(a.label) { if (a.run(this)) reload() } }
+            if (hand) {
+                hold.item(row, r.key, label = r.name, onTap = tap,
+                    actions = actions + HoldList.Action(getString(R.string.hide)) { hideItem(r.key) })
+            } else {
+                hold.item(row, r.key, label = r.name, selectable = false, actions = actions,
+                    // Nothing to offer: holding does nothing rather than show an empty menu
+                    onHold = if (r.actions.isEmpty()) ({}) else null,
+                    onTap = tap)
+            }
         }
     }
 }

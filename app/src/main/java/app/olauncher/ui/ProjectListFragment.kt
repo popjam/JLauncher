@@ -12,14 +12,15 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
- * The Projects list page: the project registry's projects ([ListSources.projects]: the upgraded ones
- * and vibecoding projects with enough time) with their icons in their colours, most recent first until
- * rows are dragged. Tap opens the project's page; the hold menu has Hide.
+ * The Projects list page: the built-in projects ([ListSources.projects]) with their icons in their
+ * colours, hand-ordered (hold-drag). Tap opens the project's folder page ([ProjectFolders]); the hold
+ * menu has Hide.
  *
- * Each row's value ([ProjectHints]): goosepipe's running update closest to done ("88%") or when the last
- * one finished; the Newsletter's run being made or when its last issue was made; any other project, when
- * it was last worked on. goosepipe's and the Newsletter's come from what's kept from the web, fetched
- * again only while this list is on screen ([onResume]) and no more than every few minutes.
+ * Each row's value: goosepipe's running update closest to done ("88%") or when the last one
+ * finished; the Newsletter's run being made or when its last issue was made ([ProjectHints]); any other
+ * project, its root folder's hint (Massage's next appointment, JLauncher's last change). goosepipe's
+ * and the Newsletter's come from what's kept from the web, fetched again only while this list is on
+ * screen ([onResume]) and no more than every few minutes.
  */
 class ProjectListFragment : ListPageFragment() {
 
@@ -33,7 +34,7 @@ class ProjectListFragment : ListPageFragment() {
     override val loadsOffMain = true
 
     /** Read off the main thread; compared by what the rows show, so an unchanged list isn't drawn twice */
-    private class Rows(val list: List<ListSources.ProjectRow>, val hints: Map<String, ProjectHints.Hint>) {
+    private class Rows(val list: List<ListSources.ProjectRow>, val hints: Map<String, String>) {
         private val shown = list.map { listOf(it.project.id, it.project.name, it.project.icon, it.project.color, hints[it.project.id]) }
         override fun equals(other: Any?) = other is Rows && other.shown == shown
         override fun hashCode() = shown.hashCode()
@@ -44,14 +45,15 @@ class ProjectListFragment : ListPageFragment() {
         return Rows(list, list.mapNotNull { row -> hint(context, row)?.let { row.project.id to it } }.toMap())
     }
 
-    /** A row's hint from what's kept: goosepipe's and the Newsletter's own, else when it was last worked on */
-    private fun hint(context: Context, row: ListSources.ProjectRow): ProjectHints.Hint? {
+    /** A row's hint from what's kept: goosepipe's and the Newsletter's own, else its root folder's */
+    private fun hint(context: Context, row: ListSources.ProjectRow): String? {
         val own = when (row.project.id) {
             ProjectRegistry.GOOSEPIPE -> ProjectHints.goosepipe(GoosepipeUpdates.parse(WebCache.cached(context, GoosepipeUpdates.CACHE_KEY).text))
             ProjectRegistry.NEWSLETTER -> NewsletterSync.cached(context)?.let { ProjectHints.newsletter(it.status, it.issues) }
             else -> null
         }
-        return own ?: row.last?.let { ProjectHints.Hint.Ago(it) }
+        if (own != null) return hintText(context, own, LocalDate.now())
+        return ProjectFolders.find(row.project.id)?.hint?.let { runCatching { it(context) }.getOrNull() }
     }
 
     private val projects = holdList<String>(
@@ -68,24 +70,23 @@ class ProjectListFragment : ListPageFragment() {
         projects.attach(rows, scroll)
         val shown = ordered(keys)
         if (shown.isEmpty()) rows.addView(emptyRow(getString(R.string.list_no_projects)))
-        val today = LocalDate.now()
         shown.forEach { key ->
             val item = byId[key] ?: return@forEach
             val project = item.project
-            val row = row(project.name, project.icon, project.color, data.hints[key]?.let { hintText(it, today) })
+            val row = row(project.name, project.icon, project.color, data.hints[key])
             rows.addView(row)
-            projects.item(row, key, label = project.name, onTap = { Nav.open(this, ProjectRegistry.route(this, project)) }, actions = listOf(
+            projects.item(row, key, label = project.name, onTap = { Nav.open(this, ProjectFolders.route(requireContext(), project.id)) }, actions = listOf(
                 HoldList.Action(getString(R.string.hide)) { hideItem(key) },
             ))
         }
     }
 
     /** "88%", "Today", "Yesterday", "3d ago", "14 Nov" */
-    private fun hintText(hint: ProjectHints.Hint, today: LocalDate): String = when (val text = ProjectHints.text(hint, today)) {
-        is ProjectHints.Text.Percent -> getString(R.string.proj_hint_percent, text.percent)
-        ProjectHints.Text.Today -> getString(R.string.today)
-        ProjectHints.Text.Yesterday -> getString(R.string.yesterday)
-        is ProjectHints.Text.DaysAgo -> getString(R.string.proj_hint_days_ago, text.days)
+    private fun hintText(context: Context, hint: ProjectHints.Hint, today: LocalDate): String = when (val text = ProjectHints.text(hint, today)) {
+        is ProjectHints.Text.Percent -> context.getString(R.string.proj_hint_percent, text.percent)
+        ProjectHints.Text.Today -> context.getString(R.string.today)
+        ProjectHints.Text.Yesterday -> context.getString(R.string.yesterday)
+        is ProjectHints.Text.DaysAgo -> context.getString(R.string.proj_hint_days_ago, text.days)
         is ProjectHints.Text.Date -> text.date.format(DateTimeFormatter.ofPattern(if (text.withYear) "d MMM yyyy" else "d MMM", Locale.getDefault()))
     }
 

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Project folders -->
+    <string name="folder_website">Website</string>
+    <string name="folder_past">Past</string>
+    <string name="folder_cancelled">Cancelled</string>
+    <string name="folder_availability">Availability</string>
+    <string name="folder_issues">Issues</string>
+    <string name="folder_daily">Daily</string>
+    <string name="folder_weekly">Weekly</string>
+    <string name="folder_custom">Custom</string>
+    <string name="folder_subreddits">Subreddits</string>
+    <string name="folder_run">Run</string>
+    <string name="folder_schedule">Schedule</string>
+    <string name="info_folder_hidden">Shows this folder again in its list.</string>
+    <string name="folder_hidden">Hidden folders</string>
+
+    <!-- List search -->
+    <string name="search_auto">Auto</string>
+    <string name="search_hint">Search</string>
+    <string name="info_list_search">Auto shows a search box when the list has more than 20 rows. On always shows it; Off never does.</string>
+    <string name="auto_search">Auto search</string>
+    <string name="info_auto_search">Long lists show a search box by themselves. Turned off, lists set to Auto show none.</string>
+    <string name="list_settings_lists">Lists</string>
+    <string name="list_no_match">No matches</string>
+
+    <!-- Action rows -->
+    <string name="action_add_stat">Add stat</string>
+    <string name="action_add_place">Add place</string>
+    <string name="action_add_subreddit">Add subreddit</string>
+</resources>

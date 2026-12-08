@@ -337,43 +337,10 @@ abstract class SettingsBaseFragment : CardPageFragment() {
 
     // --- A box to search or add ---
 
+    /** The row-style search box ([SearchBox]) at the top of a settings page */
     internal fun box(context: Context, hint: Int, onText: (String) -> Unit, onDone: ((String) -> Unit)? = null) =
-        EditText(context, null, 0, R.style.TextSmall).apply {
-            this.hint = getString(hint)
-            textSize = Style.TEXT_BODY
-            setTextColor(ink)
-            setHintTextColor(faint(110))
-            isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or if (onDone != null) InputType.TYPE_TEXT_VARIATION_URI else InputType.TYPE_TEXT_VARIATION_FILTER
-            imeOptions = if (onDone != null) android.view.inputmethod.EditorInfo.IME_ACTION_DONE else android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-            background = GradientDrawable().apply {
-                cornerRadius = Style.radiusLarge
-                // Solid, so it reads over a light wallpaper
-                setColor(panelColor)
-            }
-            setPadding(18.dpToPx(), 11.dpToPx(), 18.dpToPx(), 11.dpToPx())
-            // Built without the usual text box style, so it has to be told it can take focus from a tap
-            isFocusable = true
-            isFocusableInTouchMode = true
-            isCursorVisible = true
-            setOnClickListener {
-                requestFocus()
-                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(this, 0)
-            }
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: android.text.Editable?) = onText(s?.toString().orEmpty())
-            })
-            setOnEditorActionListener { view, _, _ ->
-                onDone?.invoke(this.text.toString())
-                view.clearFocus()
-                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(view.windowToken, 0)
-                true
-            }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(16.dpToPx(), 0, 16.dpToPx(), 4.dpToPx())
-            }
+        SearchBox(context, getString(hint), null, onText, onDone).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
     /** A line of small text among rows */
