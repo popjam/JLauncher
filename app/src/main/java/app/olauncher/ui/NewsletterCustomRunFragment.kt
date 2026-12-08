@@ -159,15 +159,15 @@ class NewsletterCustomRunFragment : Fragment() {
                     updateButton()
                     return@post
                 }
-                NewsletterProjectPageFragment.asked()
-                if (isAdded) Nav.open(this, ProjectRegistry.route(this, ProjectRegistry.named(NewsletterProjectPageFragment.VIBE_NAME)))
+                NewsletterPageFragment.asked()
+                if (isAdded) Nav.open(this, NewsletterRunPageFragment.route(requireContext()))
             }
         }
     }
 }
 
 /** The Custom run's way back: the Newsletter page */
-private fun Fragment.newsletterRoute() = ProjectRegistry.route(this, ProjectRegistry.named(NewsletterProjectPageFragment.VIBE_NAME))
+private fun Fragment.newsletterRoute() = NewsletterRunPageFragment.route(requireContext())
 
 /**
  * The Custom run's step 1: every subreddit in Daily and Weekly (and any added), ticked to be in the run

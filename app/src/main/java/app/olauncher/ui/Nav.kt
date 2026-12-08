@@ -39,7 +39,7 @@ object Nav {
         R.id.placePageFragment to PlacePageFragment.ID,
         R.id.shopPageFragment to ShopPageFragment.SHOP,
         R.id.categoryPageFragment to CategoryPageFragment.CATEGORY,
-        R.id.vibeProjectPageFragment to VibeProjectPageFragment.PROJECT,
+        R.id.goosepipeUpdateFragment to GoosepipeUpdatePageFragment.UPDATE,
         R.id.appPageFragment to AppPageFragment.APP,
         R.id.statListFragment to ListCarouselFragment.LIST,
         R.id.personPageFragment to PersonPageFragment.PERSON,

@@ -21,18 +21,18 @@ internal object NewsletterIssueList {
     const val SOURCE = "newsletter.issues"
 
     fun source() = DataLists.Source(
-        title = { context, key -> context.getString(R.string.nl_issues_title, NewsletterProjectPageFragment.profileName(context, key)) },
+        title = { context, key -> context.getString(R.string.nl_issues_title, NewsletterPageFragment.profileName(context, key)) },
         icon = { _, _ -> StatIcons.BOOK },
         iconColor = { _, _ -> NewsletterArt.COLOR },
         siblings = { _, _ -> NewsletterSync.SHELVES },
-        parent = { f, _ -> ProjectRegistry.route(f, ProjectRegistry.named(NewsletterProjectPageFragment.VIBE_NAME)) },
+        parent = { f, key -> f.context?.let { ProjectFolders.route(it, "newsletter/issues/$key") } },
         settings = { f, _ -> Routes.itemSettings(f, SettingsFragment.PROJECTS, ProjectRegistry.NEWSLETTER) },
         load = { context, key -> rows(context, key) },
     )
 
     private fun rows(context: Context, profile: String): List<DataRow> {
         val days = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
-        return NewsletterProjectPageFragment.issues(context, profile).map { issue ->
+        return NewsletterPageFragment.issues(context, profile).map { issue ->
             val date = runCatching { LocalDate.parse(issue.date.take(10)) }.getOrNull()
             val onPhone = NewsletterIssues.isDownloaded(context, issue.file)
             DataRow(
@@ -75,7 +75,7 @@ internal object NewsletterIssueList {
             context.getString(R.string.nl_delete_detail)) {
             val app = context.applicationContext
             files.forEach { NewsletterIssues.remove(app, it) }
-            NewsletterProjectPageFragment.setDeleted(app, NewsletterProjectPageFragment.deleted(app) + files)
+            NewsletterPageFragment.setDeleted(app, NewsletterPageFragment.deleted(app) + files)
             done()
             thread {
                 files.forEach { runCatching { NewsletterIssues.deleteFromDrive(app, it) } }

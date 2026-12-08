@@ -21,13 +21,4 @@ class ProjectNamesTest {
         assertNull(ProjectNames.match("goosepipe", projects))
         assertNull(ProjectNames.match("", projects))
     }
-
-    @Test
-    fun genericNeedsTwoHoursAndARealName() {
-        val twoHours = 2 * 60 * 60 * 1000L
-        assertTrue(ProjectNames.generic("Budget", twoHours))
-        assertFalse(ProjectNames.generic("Budget", twoHours - 1))
-        assertFalse(ProjectNames.generic("Scratch", twoHours * 10))
-        assertFalse(ProjectNames.generic("tmp", twoHours * 10))
-    }
 }

@@ -28,4 +28,18 @@
     <string name="action_add_stat">Add stat</string>
     <string name="action_add_place">Add place</string>
     <string name="action_add_subreddit">Add subreddit</string>
+
+    <!-- Goosepipe update page -->
+    <string name="gp_progress">Progress</string>
+    <string name="gp_built">%1$d built</string>
+    <string name="gp_phase">Phase</string>
+    <string name="gp_step">Step</string>
+    <string name="gp_updated">Updated</string>
+    <string name="gp_lanes">Lanes</string>
+    <string name="gp_working">Working</string>
+    <string name="gp_waiting">Waiting</string>
+    <string name="gp_stuck">Stuck</string>
+    <string name="gp_failed">Failed</string>
+    <string name="gp_minutes_ago">%1$dm ago</string>
+    <string name="gp_hours_ago">%1$dh ago</string>
 </resources>

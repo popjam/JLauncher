@@ -40,18 +40,23 @@ class PlaceListFragment : ListPageFragment() {
         val last = data.last
         keys = data.keys
         val byId = data.places
-        places.attach(rows, scroll)
+        // Pinned at the top, outside the dragged rows
+        rows.addView(row(getString(R.string.action_add_place), ADD_ICON, context.getColorFromAttr(R.attr.primaryColor), null, faded = true) {
+            addPlace { if (view != null) rebuild() }
+        })
+        val list = android.widget.LinearLayout(context).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        rows.addView(list)
+        places.attach(list, scroll)
         val shown = ordered(keys)
-        if (shown.isEmpty()) rows.addView(emptyRow(getString(R.string.list_no_places)))
+        if (shown.isEmpty()) list.addView(emptyRow(getString(R.string.list_no_places)))
         shown.forEach { key ->
             val place = byId[key] ?: return@forEach
             val row = placeIconRow(place.name, place.icon, place.color, last[place.id])
-            rows.addView(row)
+            list.addView(row)
             places.item(row, key, label = place.name, onTap = { openPlace(place.id) }, actions = listOf(
                 HoldList.Action(getString(R.string.hide)) { hideItem(key) },
                 HoldList.Action(getString(R.string.action_delete)) { removePlace(place) { if (view != null) rebuild() } },
             ))
         }
-        rows.addView(row(getString(R.string.places_add), ADD_ICON, context.getColorFromAttr(R.attr.primaryColor), null, faded = true) { addPlace { if (view != null) rebuild() } })
     }
 }

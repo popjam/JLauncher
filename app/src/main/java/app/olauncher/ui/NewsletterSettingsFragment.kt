@@ -91,7 +91,7 @@ class NewsletterSettingsFragment : CardPageFragment() {
     /** Pulling up: Settings › Projects › Newsletter (the Custom run's: the Newsletter page); holding the header: the Newsletter page */
     override val parentRoute: NavRoute
         get() = if (custom) pageRoute else Routes.itemSettings(this, SettingsFragment.PROJECTS, ProjectRegistry.NEWSLETTER)
-    override val pageRoute: NavRoute get() = ProjectRegistry.route(this, ProjectRegistry.named(NewsletterProjectPageFragment.VIBE_NAME))
+    override val pageRoute: NavRoute get() = ProjectFolders.route(requireContext(), ProjectRegistry.NEWSLETTER)
 
     private var headerHolder: LinearLayout? = null
     private var scroll: ScrollView? = null

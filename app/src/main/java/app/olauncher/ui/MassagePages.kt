@@ -37,7 +37,7 @@ import kotlin.concurrent.thread
 internal object MassageRoutes {
     fun appointment(id: String) = NavRoute(R.id.massageAppointmentFragment, MassageAppointmentPageFragment.args(id), "appointment")
     fun client(id: String) = NavRoute(R.id.massageClientFragment, MassageClientPageFragment.args(id), "client")
-    fun project(from: Fragment) = ProjectRegistry.route(from, ProjectRegistry.named("Massage"))
+    fun project(from: Fragment) = ProjectFolders.route(from.requireContext(), ProjectRegistry.MASSAGE)
 
     /** "Tue 9 Dec" (with the year when it's not this one) */
     fun day(date: LocalDate): String =
@@ -345,7 +345,7 @@ private object MassageViews {
  * booking, the clients and the takings, from the site's database ([MassageSync]); signed out, a Sign in
  * card instead of the private ones. Then the project's vibecoding.
  */
-class MassagePageFragment : VibeProjectPageFragment() {
+class MassagePageFragment : ProjectCardPageFragment() { override val projectId = ProjectRegistry.MASSAGE
 
     override val arrangeName = "page.project.massage"
 

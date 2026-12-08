@@ -242,7 +242,6 @@ class StatPageFragment : CardPageFragment() {
                 val all = Vibecoding.days(context)
                 val days = all.filterValues { it.hasTime }
                 vibeTodayCard(days)
-                vibeProjectsCard(all)
                 vibeHoursCard(days)
                 vibeYouCard(days)
                 vibeCostCard(days)

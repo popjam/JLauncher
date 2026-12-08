@@ -113,7 +113,11 @@ class StatListFragment : ListPageFragment() {
         val data = loaded as? Data ?: return
         stats = data.stats
         rows.removeAllViews()
-        // What's stopped filling stats in, if anything
+        // The action row, pinned at the top
+        rows.addView(line(getString(R.string.action_add_stat), ADD, context.getColorFromAttr(R.attr.primaryColor), null, faded = true) {
+            NewMedicine.pick(context, store, onNewStat = { Nav.open(this, Routes.statSettings(this, StatSettingsPage.NEW)) }) { if (view != null) build() }
+        })
+        // What's stopped filling stats in, if anything: a status under the actions
         val problems = data.problems
         if (problems.isNotEmpty()) rows.addView(TextView(context, null, 0, R.style.TextSmall).apply {
             // One short line; Settings says what's wrong with each
@@ -185,9 +189,6 @@ class StatListFragment : ListPageFragment() {
             problems.size.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.tracking_problems, it, it) }, faded = true) {
             // Labelled Settings, so Settings' list of categories; the warning above opens Tracking itself
             Nav.open(this@StatListFragment, R.id.settingsFragment)
-        })
-        rows.addView(line(getString(R.string.new_stat), ADD, context.getColorFromAttr(R.attr.primaryColor), null, faded = true) {
-            NewMedicine.pick(context, store, onNewStat = { Nav.open(this, Routes.statSettings(this, StatSettingsPage.NEW)) }) { if (view != null) build() }
         })
     }
 

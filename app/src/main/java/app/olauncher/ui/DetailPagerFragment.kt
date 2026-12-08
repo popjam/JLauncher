@@ -102,27 +102,6 @@ class CategoryPagerFragment : DetailPagerFragment() {
     override fun listKeys(context: Context) = ListSources.categoryKeys(context, Spending.purchases(context))
 }
 
-/**
- * The generic project pages, in the Projects list's order: the list's keys are project ids, the pages'
- * the vibecoding name each shows; projects with a page of their own aren't among them.
- */
-class VibeProjectPagerFragment : DetailPagerFragment() {
-    override val listId = ListPages.PROJECTS
-    override fun newPage() = VibeProjectPageFragment()
-    override fun newPage(key: String): DetailPageFragment = ProjectRegistry.newPage(key)
-    override fun args(key: String) = VibeProjectPageFragment.args(key)
-    override fun keyOf(args: Bundle) = args.getString(VibeProjectPageFragment.PROJECT).orEmpty()
-
-    private var projects: Map<String, Project> = emptyMap()
-
-    /** Every project shares the one project page destination (keyed by name); [newPage] makes the upgraded ones their own kind */
-    override fun listKeys(context: Context): List<String> =
-        ListSources.projects(context).map { it.project }.also { list -> projects = list.associateBy { it.id } }.map { it.id }
-
-    override fun listKeyOf(pageKey: String): String = ProjectRegistry.named(pageKey).id
-    override fun pageKeyOf(listKey: String): String? = projects[listKey]?.name
-}
-
 /** A pager whose pages ([CardPageFragment]s) keep where they were scrolled to, by [CardPageFragment.scrollKey], while it's open */
 interface ScrollKeeper {
     val scrolls: MutableMap<String, Int>

@@ -40,22 +40,21 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
- * The Newsletter project's page (the Reddit newsletter the PC makes), in bubbles: Run (how a run is
- * going or the last one went, and buttons to run Daily, Weekly or a Custom run), Schedule (repeat and
- * one-off runs, done by the PC's bridge), Shelf (the newest issues as books: tap to open, hold to pick
- * some to delete, Show more for all of them) and Subreddits (the profile's list, to change future
- * runs); then its vibecoding cards. Schedule, Shelf and Subreddits each have their own Daily / Weekly
- * (/ Custom) toggle. Its settings are in Settings › Projects › Newsletter (hold the header).
+ * The Newsletter's card pages (the Reddit newsletter the PC makes), in its folders: Run
+ * ([NewsletterRunPageFragment]: how a run is going or the last one went, and buttons to run Daily,
+ * Weekly or a Custom run) and Schedule ([NewsletterSchedulePageFragment]: repeat and one-off runs,
+ * done by the PC's bridge, with its own Daily / Weekly toggle). The issues and subreddits are folders
+ * of their own (Newsletter › Issues, › Subreddits). Its settings are in Settings › Projects ›
+ * Newsletter (hold the header).
  *
  * The database is read when the page shows (at most every 30 seconds), every few seconds while a run
  * goes, and for a while after asking the PC for something.
  */
-class NewsletterProjectPageFragment : VibeProjectPageFragment() {
+abstract class NewsletterPageFragment : ProjectCardPageFragment() {
 
     companion object {
         /** The newsletter project's name ([ProjectRegistry]; vibecoding's "Reddit-Newsletter" is one of its aliases) */
         const val VIBE_NAME = "Newsletter"
-        fun args() = bundleOf(PROJECT to VIBE_NAME)
 
         internal const val PREFS = "newsletter_library"
         private const val REFRESH_MS = 30_000L
@@ -92,16 +91,10 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
             NewsletterShelf.issues(snapshot?.issues.orEmpty(), NewsletterIssues.downloaded(context), deleted(context), profile)
     }
 
-    override val arrangeName = "page.project.newsletter"
+    override val projectId = ProjectRegistry.NEWSLETTER
 
-    /** Holding the header: Settings › Projects › Newsletter */
-    override val settingsRoute get() = Routes.itemSettings(this, SettingsFragment.PROJECTS, ProjectRegistry.NEWSLETTER)
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        // Opened as the Newsletter page (no project named): it's the newsletter's
-        if (arguments?.containsKey(PROJECT) != true) arguments = (arguments ?: Bundle()).apply { putString(PROJECT, VIBE_NAME) }
-        super.onCreate(savedInstanceState)
-    }
+    /** The cards this page shows, by name ("run", "schedule") */
+    internal abstract val shownCards: List<String>
 
     private val prefs by lazy { requireContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE) }
 
@@ -132,8 +125,6 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
 
     override fun onPause() {
         handler.removeCallbacks(poll)
-        handler.removeCallbacks(downloadTick)
-        endSelect()
         super.onPause()
     }
 
@@ -164,11 +155,10 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
     private val own = mutableMapOf<String, View>()
 
     private val builders: List<Pair<String, (Int) -> Card>>
-        get() = listOf("run" to ::runCard, "schedule" to ::scheduleCard, "shelf" to ::shelfCard, "subreddits" to ::subredditsCard)
+        get() = listOf("run" to ::runCard, "schedule" to ::scheduleCard).filter { it.first in shownCards }
 
-    override fun ownCards() {
+    override fun render() {
         own.clear()
-        covers.clear()
         if (snapshot == null) snapshot = NewsletterSync.cached(requireContext())
         builders.forEach { (key, build) -> place(key, build) }
     }
@@ -181,18 +171,13 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         own[key] = build(at).root
     }
 
-    /** Draws this page's own cards again (after reading the database, or a change), the vibecoding ones staying */
+    /** Draws this page's cards again (after reading the database, or a change) */
     private fun redrawOwn() {
         if (view == null || own.isEmpty()) return
         val y = pageScroll()?.scrollY ?: 0
-        covers.clear()
         builders.forEach { (key, build) -> place(key, build) }
         arrangeCards()
         pageScroll()?.let { s -> s.post { s.scrollTo(0, y) } }
-        if (NewsletterIssues.downloads.isNotEmpty()) {
-            handler.removeCallbacks(downloadTick)
-            handler.post(downloadTick)
-        }
     }
 
     /** Draws just the card [key] again in its place */
@@ -220,7 +205,6 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
             val profile = profileOf(kind)
             card.segmentText(kind.options.map { profileName(requireContext(), it) }, kind.options.indexOf(profile)) { picked ->
                 setProfile(kind, kind.options[picked])
-                if (kind == CardKind.SHELF) endSelect()
                 draw()
             }
             // Pre-measuring only redraws the body — never writes prefs or cancels Shelf selection
@@ -487,8 +471,6 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         }
     }
 
-    // --- Shelf ---
-
     /** Once the PC no longer lists an issue deleted here, it needn't be remembered */
     private fun forgetDeleted() {
         val context = context ?: return
@@ -496,233 +478,6 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
         val gone = deleted(context)
         val still = gone.filter { it in listed }.toSet()
         if (still != gone) setDeleted(context, still)
-    }
-
-    private val covers = mutableMapOf<String, IssueCoverView>()
-    private val picked = linkedSetOf<String>()
-    private var selecting = false
-
-    private fun shelfCard(at: Int): Card = profileCard(getString(R.string.nl_shelf), at, CardKind.SHELF, premeasure = false) { card, body, profile ->
-        val all = issues(requireContext(), profile, snapshot)
-        val (shown, more) = NewsletterShelf.shelf(all)
-        covers.clear()
-        if (shown.isEmpty()) {
-            body.addView(line(getString(if (failed) R.string.newsletter_cant_reach else R.string.newsletter_no_issues)).apply { gravity = Gravity.CENTER })
-        } else body.addView(shelf(shown))
-        card.showMore(if (more) DataLists.route(requireContext(), NewsletterIssueList.SOURCE, profile) else null)
-    }
-
-    /** The newest books standing on a shelf, three to the shelf */
-    private fun shelf(issues: List<NewsletterSync.Issue>): View {
-        val context = requireContext()
-        val gap = 10.dpToPx()
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 4.dpToPx(), 0, 6.dpToPx())
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(gap, 0, gap, 0)
-                (0 until NewsletterShelf.SHOWN).forEach { c ->
-                    val issue = issues.getOrNull(c)
-                    val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (c > 0) marginStart = gap }
-                    // An empty place keeps the books the same size
-                    if (issue == null) addView(View(context), params) else addView(cover(issue), params)
-                }
-            })
-            addView(View(context).apply { background = IssueCoverView.shelfDrawable(context, darkPage) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, IssueCoverView.SHELF_DP.dpToPx()))
-        }
-    }
-
-    private fun cover(issue: NewsletterSync.Issue): View {
-        val context = requireContext()
-        val view = IssueCoverView(context).apply {
-            shelved = true
-            fillFrom(context, issue)
-            progress = NewsletterIssues.downloads[issue.file]
-            ticked = if (selecting) issue.file in picked else null
-            setOnClickListener { if (selecting) toggle(issue.file) else openIssue(issue) }
-            setOnLongClickListener {
-                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                if (selecting) toggle(issue.file) else startSelect(issue.file)
-                true
-            }
-        }
-        covers[issue.file] = view
-        return view
-    }
-
-    /** Downloads under way move their covers' bars */
-    private val downloadTick = object : Runnable {
-        override fun run() {
-            if (!isAdded) return
-            covers.forEach { (file, cover) -> NewsletterIssues.downloads[file]?.let { if (cover.progress != it) cover.progress = it } }
-            if (NewsletterIssues.downloads.isNotEmpty()) handler.postDelayed(this, 150L)
-        }
-    }
-
-    /** The issue to open once the Drive folder has been picked */
-    private var afterFolder: NewsletterSync.Issue? = null
-    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        val context = requireContext().applicationContext
-        // Write too, so issues deleted here go from Drive as well
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-            .onFailure { runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
-        DeviceTime.setFolder(context, uri)
-        afterFolder?.let { download(it) }
-        afterFolder = null
-        if (isResumed) redrawOwn()
-    }
-
-    /** Opens [issue]'s subreddit list, downloading it first if it's only on Drive */
-    private fun openIssue(issue: NewsletterSync.Issue) {
-        val context = requireContext()
-        if (NewsletterIssues.isDownloaded(context, issue.file)) {
-            Nav.open(this, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(issue.profile, issue.file))
-            return
-        }
-        if (NewsletterIssues.downloads.containsKey(issue.file)) return
-        download(issue)
-    }
-
-    private fun download(issue: NewsletterSync.Issue) {
-        val context = requireContext()
-        if (!NewsletterIssues.hasFolder(context)) {
-            afterFolder = issue
-            context.showToast(R.string.newsletter_pick_folder)
-            pickFolder.launch(null)
-            return
-        }
-        NewsletterIssues.download(context, issue.file, issue.size) { ok ->
-            if (!isResumed) return@download
-            if (ok) openIssue(issue) else {
-                context.showToast(R.string.newsletter_not_on_drive)
-                redrawOwn()
-            }
-        }
-        covers[issue.file]?.progress = -1f
-        handler.removeCallbacks(downloadTick)
-        handler.post(downloadTick)
-    }
-
-    // --- Picking issues to delete ---
-
-    private var bar: View? = null
-    private var barCount: TextView? = null
-
-    private fun startSelect(first: String) {
-        selecting = true
-        picked.clear()
-        picked.add(first)
-        selectLock(true)
-        showBar()
-        tickCovers()
-    }
-
-    /** While selecting covers nothing else moves the page: its own pull, and the pager of projects around it */
-    private fun selectLock(on: Boolean) {
-        (view as? PullDismissLayout)?.locked = on
-        var parent = view?.parent
-        while (parent != null) {
-            if (parent is androidx.viewpager2.widget.ViewPager2) parent.isUserInputEnabled = !on
-            if (parent is PullDismissLayout) parent.locked = on
-            parent = parent.parent
-        }
-    }
-
-    private fun toggle(file: String) {
-        if (!picked.add(file)) picked.remove(file)
-        if (picked.isEmpty()) return endSelect()
-        tickCovers()
-        updateBar()
-    }
-
-    private fun endSelect() {
-        if (!selecting) return
-        selecting = false
-        picked.clear()
-        selectLock(false)
-        (bar?.parent as? ViewGroup)?.removeView(bar)
-        bar = null
-        tickCovers()
-    }
-
-    private fun tickCovers() = covers.forEach { (file, cover) -> cover.ticked = if (selecting) file in picked else null }
-
-    /** "2 selected   Delete   ✕" at the top of the screen, like a list's select bar */
-    private fun showBar() {
-        val activity = activity as? Activity ?: return
-        val root = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
-        (bar?.parent as? ViewGroup)?.removeView(bar)
-        val context = requireContext()
-        fun action(text: String, onTap: () -> Unit) = TextView(context, null, 0, R.style.TextSmall).apply {
-            this.text = text
-            textSize = Style.TEXT_BODY
-            setTextColor(ink)
-            gravity = Gravity.CENTER
-            setPadding(14.dpToPx(), 10.dpToPx(), 14.dpToPx(), 10.dpToPx())
-            setBackgroundResource(android.R.drawable.list_selector_background)
-            setOnClickListener { onTap() }
-        }
-        val label = TextView(context, null, 0, R.style.TextSmall).apply {
-            textSize = Style.TEXT_BODY
-            setTextColor(ink)
-            setTypeface(typeface, Typeface.BOLD)
-        }
-        barCount = label
-        val view = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = Style.radiusLarge
-                setColor(Style.panel(darkPage))
-                setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(ink, 60))
-            }
-            elevation = 8.dpToPx().toFloat()
-            setPadding(18.dpToPx(), 2.dpToPx(), 4.dpToPx(), 2.dpToPx())
-            isClickable = true
-            addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(action(getString(R.string.action_delete)) { askDelete(picked.toList()) })
-            addView(action("✕") { endSelect() }.apply { contentDescription = getString(R.string.cancel) })
-        }
-        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
-            setMargins(12.dpToPx(), 40.dpToPx(), 12.dpToPx(), 0)
-        })
-        bar = view
-        updateBar()
-    }
-
-    private fun updateBar() {
-        barCount?.text = getString(R.string.n_selected, picked.size)
-    }
-
-    private fun askDelete(files: List<String>) {
-        if (files.isEmpty()) return
-        NewsletterIssueList.confirmDelete(requireContext(), files) {
-            endSelect()
-            redrawCard("shelf")
-        }
-    }
-
-    // --- Subreddits ---
-
-    private fun subredditsCard(at: Int): Card {
-        val card = profileCard(getString(R.string.nl_subreddits), at, CardKind.SUBREDDITS) { _, body, profile ->
-            val settings = NewsletterSync.settingsOf(requireContext(), profile, snapshot)
-            val subs = settings?.let { NewsletterSync.subreddits(it) }.orEmpty()
-            val open = { Nav.open(this, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(profile, null)) }
-            // The icons (or why there are none), and how many, under the title; tapped for the list
-            if (subs.isNotEmpty()) {
-                body.addView(iconStrip(subs.map { it.name }).apply { setOnClickListener { open() } })
-                body.addView(line(resources.getQuantityString(R.plurals.newsletter_subreddits, subs.size, subs.size)).apply {
-                    setPadding(4.dpToPx(), 0, 4.dpToPx(), 4.dpToPx())
-                    setOnClickListener { open() }
-                })
-            } else body.addView(line(getString(R.string.nl_no_settings)))
-        }
-        card.root.setOnClickListener { Nav.open(this, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(profileOf(CardKind.SUBREDDITS), null)) }
-        return card
     }
 
     /** [rows] split by thin lines, like the other outlined cards */
@@ -735,28 +490,6 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
 
     /** [rows] in the card's body, split by thin lines; returns their list */
     private fun Card.rowsList(rows: List<View?>): LinearLayout = rowsView(rows).also { addBody(it) }
-
-    /** The first subreddits' icons in a row, as many as fit */
-    private fun iconStrip(names: List<String>): View {
-        val context = requireContext()
-        val size = 22.dpToPx()
-        val gap = 10.dpToPx()
-        return object : LinearLayout(context) {
-            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-                // Only whole icons: as many as the width takes
-                val fits = ((MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight + gap) / (size + gap)).coerceAtLeast(0)
-                for (i in 0 until childCount) getChildAt(i).visibility = if (i < fits) View.VISIBLE else View.GONE
-                super.onMeasure(widthSpec, heightSpec)
-            }
-        }.apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(4.dpToPx(), 4.dpToPx(), 4.dpToPx(), 8.dpToPx())
-            names.take(24).forEach { name ->
-                addView(View(context).apply { background = StatIcons.drawable(NewsletterArt.icon(name), NewsletterArt.color(name), size) },
-                    LinearLayout.LayoutParams(size, size).apply { marginEnd = gap })
-            }
-        }
-    }
 
     // --- Pieces ---
 
@@ -788,4 +521,26 @@ class NewsletterProjectPageFragment : VibeProjectPageFragment() {
 
     private fun row(title: String, value: String?, faded: Boolean = false, onTap: () -> Unit): View =
         settingRow(title, value, faded = faded, onTap = onTap)
+}
+
+/** Newsletter › Run: how a run is going or the last one went, and Daily / Weekly / Custom to start one */
+class NewsletterRunPageFragment : NewsletterPageFragment() {
+    override val title get() = getString(R.string.folder_run)
+    override val arrangeName = "page.newsletter.run"
+    override val shownCards = listOf("run")
+
+    companion object {
+        fun route(context: android.content.Context) = NavRoute(R.id.newsletterRunFragment, Bundle(), context.getString(R.string.folder_run))
+    }
+}
+
+/** Newsletter › Schedule: each profile's repeat and one-off runs */
+class NewsletterSchedulePageFragment : NewsletterPageFragment() {
+    override val title get() = getString(R.string.folder_schedule)
+    override val arrangeName = "page.newsletter.schedule"
+    override val shownCards = listOf("schedule")
+
+    companion object {
+        fun route(context: android.content.Context) = NavRoute(R.id.newsletterScheduleFragment, Bundle(), context.getString(R.string.folder_schedule))
+    }
 }

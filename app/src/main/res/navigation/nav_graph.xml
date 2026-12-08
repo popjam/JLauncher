@@ -155,10 +155,6 @@
         android:name="app.olauncher.ui.MassageClientPagerFragment"
         android:label="MassageClientPagerFragment" />
     <fragment
-        android:id="@+id/vibeProjectPageFragment"
-        android:name="app.olauncher.ui.VibeProjectPagerFragment"
-        android:label="VibeProjectPageFragment" />
-    <fragment
         android:id="@+id/dataListFragment"
         android:name="app.olauncher.ui.DataListFragment"
         android:label="DataListFragment" />
@@ -318,4 +314,21 @@
         app:popExitAnim="@anim/fade_exit"
         app:popUpTo="@id/mainFragment" />
 
+    <!-- Project folders' card pages -->
+    <fragment
+        android:id="@+id/newsletterRunFragment"
+        android:name="app.olauncher.ui.NewsletterRunPageFragment"
+        android:label="NewsletterRunPageFragment" />
+    <fragment
+        android:id="@+id/newsletterScheduleFragment"
+        android:name="app.olauncher.ui.NewsletterSchedulePageFragment"
+        android:label="NewsletterSchedulePageFragment" />
+    <fragment
+        android:id="@+id/jlauncherUseFragment"
+        android:name="app.olauncher.ui.JLauncherUsePageFragment"
+        android:label="JLauncherUsePageFragment" />
+    <fragment
+        android:id="@+id/goosepipeUpdateFragment"
+        android:name="app.olauncher.ui.GoosepipeUpdatePagerFragment"
+        android:label="GoosepipeUpdatePagerFragment" />
 </navigation>

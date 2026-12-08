@@ -10,16 +10,17 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// The data lists ([DataLists]) of the project pages' cards
+// The data lists ([DataLists]) of the Meowfia and JLauncher folders
 
 /** Meowfia's roles (key `roles`) and flowers (`flowers`), swiped between; tapping one shows its whole text */
 internal fun projectRolesSource() = DataLists.Source(
     title = { context, key -> context.getString(if (key == "flowers") R.string.project_flowers else R.string.project_roles) },
     icon = { _, _ -> ProjectArt.CAT },
     siblings = { _, _ -> listOf("roles", "flowers") },
+    parent = { f, key -> f.context?.let { ProjectFolders.route(it, "meowfia/$key") } },
     load = { context, key ->
         val flowers = key == "flowers"
-        MeowfiaData.cards(WebCache.cached(context, MeowfiaPageFragment.CARDS).text).filter { it.flower == flowers }.map { c ->
+        MeowfiaWeb.cards(context, fetch = true).filter { it.flower == flowers }.map { c ->
             val color = when {
                 c.flower -> Style.Palette.LAVENDER
                 c.meowfia -> Style.Palette.RED
@@ -42,8 +43,9 @@ internal fun projectRolesSource() = DataLists.Source(
 internal fun labSource() = DataLists.Source(
     title = { context, _ -> context.getString(R.string.project_lab) },
     icon = { _, _ -> ProjectArt.CAT },
+    parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "meowfia/lab") } },
     load = { context, _ ->
-        MeowfiaData.health(WebCache.cached(context, MeowfiaPageFragment.HEALTH).text)?.measures.orEmpty().mapIndexed { i, m ->
+        MeowfiaWeb.health(context, fetch = true)?.measures.orEmpty().mapIndexed { i, m ->
             val target = MeowfiaData.target(m)
             DataRow("$i:${m.label}", m.label, if (m.met) StatIcons.CHECK else StatIcons.CROSS, if (m.met) Style.Palette.GREEN else Style.Palette.GREY,
                 value = m.value?.let { MeowfiaData.format(it, m.unit) } ?: "–", onTap = { f ->
@@ -60,6 +62,7 @@ internal fun labSource() = DataLists.Source(
 internal fun changesSource() = DataLists.Source(
     title = { context, _ -> context.getString(R.string.project_changes) },
     icon = { _, _ -> ProjectArt.LAUNCHER },
+    parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "jlauncher/changes") } },
     load = { context, _ -> changeRows(context) },
 )
 

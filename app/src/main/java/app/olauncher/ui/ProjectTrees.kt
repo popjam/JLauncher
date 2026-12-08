@@ -1,38 +1,205 @@
 package app.olauncher.ui
 
+import android.content.Context
+import android.content.Intent
+import androidx.fragment.app.Fragment
 import app.olauncher.R
+import app.olauncher.helper.Changelog
+import app.olauncher.helper.Formats
 import app.olauncher.helper.GoosepipeUpdates
 import app.olauncher.helper.MeowfiaData
+import app.olauncher.helper.NewsletterSchedule
+import app.olauncher.helper.NewsletterSync
+import app.olauncher.helper.OwnUse
+import app.olauncher.helper.ProjectHints
+import app.olauncher.helper.WebCache
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-// The folder trees of Newsletter, Goosepipe, JLauncher and Meowfia ([ProjectFolders]); Massage's is in MassageFolders.kt
+// The folder trees of Newsletter, Goosepipe, JLauncher and Meowfia ([ProjectFolders]), their lists'
+// sources and their rows' hints. Massage's tree is in MassageFolders.kt.
+
+/** "88%", "Today", "Yesterday", "3d ago", "14 Nov": a project hint ([ProjectHints]) as text */
+internal fun projectHintText(context: Context, hint: ProjectHints.Hint, today: LocalDate = LocalDate.now()): String =
+    when (val text = ProjectHints.text(hint, today)) {
+        is ProjectHints.Text.Percent -> context.getString(R.string.proj_hint_percent, text.percent)
+        ProjectHints.Text.Today -> context.getString(R.string.today)
+        ProjectHints.Text.Yesterday -> context.getString(R.string.yesterday)
+        is ProjectHints.Text.DaysAgo -> context.getString(R.string.proj_hint_days_ago, text.days)
+        is ProjectHints.Text.Date -> text.date.format(DateTimeFormatter.ofPattern(if (text.withYear) "d MMM yyyy" else "d MMM", Locale.getDefault()))
+    }
+
+/** What's kept from the web under [key], fetched again first if it's due (lists read off the main thread) */
+private fun fresh(context: Context, key: String, sources: List<WebCache.Source>, minMs: Long = WebCache.MIN_MS): WebCache.Entry =
+    runCatching { WebCache.fetch(context, key, sources, false, minMs) }.getOrElse { WebCache.cached(context, key) }
+
+// --- Newsletter ---
+
+internal object NewsletterLists {
+    /** A profile's subreddits (key: the profile), in the order its runs use; dragged to change it */
+    const val SUBREDDITS = "newsletter.subreddits"
+
+    fun subredditsSource() = DataLists.Source(
+        title = { context, key -> NewsletterPageFragment.profileName(context, key) },
+        icon = { _, _ -> FolderIcons.BUBBLES },
+        iconColor = { _, _ -> NewsletterArt.COLOR },
+        parent = { f, key -> f.context?.let { ProjectFolders.route(it, "newsletter/subreddits/$key") } },
+        actions = { context, key ->
+            if (NewsletterSync.settingsOf(context, key, NewsletterSync.cached(context)) == null) emptyList()
+            else listOf(ListAction(context.getString(R.string.action_add_subreddit)) { f ->
+                NewsletterSubredditSheet.add(f, key) { (f as? DataListPageFragment)?.reload() }
+            })
+        },
+        reorder = { context, key, keys ->
+            val settings = NewsletterSync.settingsOf(context, key, NewsletterSync.cached(context))
+            if (settings != null) {
+                val list = NewsletterSync.subreddits(settings)
+                val next = app.olauncher.helper.NewsletterContents.reorder(list, keys) { it.name }
+                if (next.map { it.name } != list.map { it.name }) NewsletterSync.change(context, key, NewsletterSync.withSubreddits(settings, next)) {}
+            }
+        },
+        load = { context, key ->
+            val settings = NewsletterSync.settingsOf(context, key, NewsletterSync.cached(context))
+            settings?.let { NewsletterSync.subreddits(it) }.orEmpty().map { sub ->
+                val open: (Fragment) -> Unit = { f -> NewsletterSubredditSheet.show(f, key, sub.name) { (f as? DataListPageFragment)?.reload() } }
+                DataRow(sub.name, sub.name, NewsletterArt.icon(sub.name), NewsletterArt.color(sub.name), onTap = open, onHold = open)
+            }
+        },
+    )
+
+    fun issueCount(context: Context, profile: String): Int = NewsletterPageFragment.issues(context, profile).size
+
+    fun subredditCount(context: Context, profile: String): Int? =
+        NewsletterSync.settingsOf(context, profile, NewsletterSync.cached(context))?.let { NewsletterSync.subreddits(it).size }
+
+    /** "Sat 6 Dec": the newest issue's day */
+    fun latestIssue(context: Context): String? {
+        val newest = NewsletterSync.cached(context)?.issues.orEmpty().maxByOrNull { it.date }?.date ?: return null
+        val date = runCatching { LocalDate.parse(newest.take(10)) }.getOrNull() ?: return null
+        return ListSources.agoText(context, date)
+    }
+
+    /** "Thu 7:00": the next run on any profile's schedule */
+    fun nextRun(context: Context): String? {
+        val now = NewsletterSchedule.now()
+        val next = NewsletterSync.cached(context)?.schedules?.values.orEmpty().mapNotNull { it.next(now) }.minOrNull() ?: return null
+        val local = next.withZoneSameInstant(ZoneId.systemDefault())
+        val day = if (local.toLocalDate() == LocalDate.now()) context.getString(R.string.today)
+            else local.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault()))
+        return "$day ${Formats.time(context, local.toLocalTime())}"
+    }
+
+    /** The run going ("42%") or when the last issue was made */
+    fun runState(context: Context): String? =
+        NewsletterSync.cached(context)?.let { ProjectHints.newsletter(it.status, it.issues) }?.let { projectHintText(context, it) }
+}
 
 internal fun newsletterFolders(): Folder = with(ProjectFolders) {
+    fun issues(profile: String, title: Int, icon: String) =
+        data(profile, title, icon, NewsletterIssueList.SOURCE, profile, hint = { c -> NewsletterLists.issueCount(c, profile).toString() })
+    fun subreddits(profile: String, title: Int, icon: String) =
+        data(profile, title, icon, NewsletterLists.SUBREDDITS, profile, hint = { c -> NewsletterLists.subredditCount(c, profile)?.toString() })
     root(ProjectRegistry.NEWSLETTER, children = listOf(
-        folder("issues", R.string.folder_issues, StatIcons.NEWSPAPER, children = listOf(
-            data("daily", R.string.folder_daily, FolderIcons.DAILY, NewsletterIssueList.SOURCE, "daily"),
-            data("weekly", R.string.folder_weekly, FolderIcons.WEEKLY, NewsletterIssueList.SOURCE, "weekly"),
-            data("custom", R.string.folder_custom, FolderIcons.SLIDERS, NewsletterIssueList.SOURCE, "custom"),
+        folder("issues", R.string.folder_issues, StatIcons.NEWSPAPER, hint = NewsletterLists::latestIssue, children = listOf(
+            issues(NewsletterSync.DAILY, R.string.folder_daily, FolderIcons.DAILY),
+            issues(NewsletterSync.WEEKLY, R.string.folder_weekly, FolderIcons.WEEKLY),
+            issues(NewsletterSync.CUSTOM, R.string.folder_custom, FolderIcons.SLIDERS),
         )),
+        folder("subreddits", R.string.folder_subreddits, FolderIcons.BUBBLES, hint = { c -> NewsletterLists.subredditCount(c, NewsletterSync.DAILY)?.toString() },
+            children = listOf(
+                subreddits(NewsletterSync.DAILY, R.string.folder_daily, FolderIcons.DAILY),
+                subreddits(NewsletterSync.WEEKLY, R.string.folder_weekly, FolderIcons.WEEKLY),
+            )),
+        page("run", R.string.folder_run, FolderIcons.PLAY, hint = NewsletterLists::runState) { f -> NewsletterRunPageFragment.route(f.requireContext()) },
+        page("schedule", R.string.folder_schedule, FolderIcons.CLOCK, hint = NewsletterLists::nextRun) { f -> NewsletterSchedulePageFragment.route(f.requireContext()) },
     ))
+}
+
+// --- Goosepipe ---
+
+internal object GoosepipeLists {
+    const val UPDATES = "goosepipe.updates"
+
+    fun updates(context: Context): List<GoosepipeUpdates.Update> = GoosepipeUpdates.parse(WebCache.cached(context, GoosepipeUpdates.CACHE_KEY).text)
+
+    /** The updates as the site lists them (newest first), each with its percent or Done; tapped, its page */
+    fun source() = DataLists.Source(
+        title = { context, _ -> context.getString(R.string.project_updates) },
+        icon = { _, _ -> FolderIcons.PROGRESS },
+        iconColor = { _, _ -> Style.Palette.SKY },
+        parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "goosepipe/updates") } },
+        load = { context, _ ->
+            val entry = fresh(context, GoosepipeUpdates.CACHE_KEY, GoosepipeUpdates.sources)
+            GoosepipeUpdates.parse(entry.text).map { u ->
+                DataRow(u.name, u.name, if (u.finished) StatIcons.CHECK else FolderIcons.PROGRESS, if (u.finished) Style.Palette.GREY else Style.Palette.SKY,
+                    value = if (u.finished) context.getString(R.string.project_done) else context.getString(R.string.proj_hint_percent, u.percent),
+                    open = GoosepipeUpdatePageFragment.route(u.name))
+            }
+        },
+    )
+
+    fun hint(context: Context): String? = ProjectHints.goosepipe(updates(context))?.let { projectHintText(context, it) }
 }
 
 internal fun goosepipeFolders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.GOOSEPIPE, children = listOf(
+        data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = GoosepipeLists::hint),
         website(GoosepipeUpdates.SITE),
     ))
 }
 
+// --- JLauncher ---
+
+/** "Today", "3d ago": when JLauncher last changed */
+private fun lastChange(context: Context): String? = Changelog.read(context).firstOrNull()?.first?.let { ListSources.agoText(context, it) }
+
 internal fun jlauncherFolders(): Folder = with(ProjectFolders) {
-    root(ProjectRegistry.JLAUNCHER, children = listOf(
-        data("changes", R.string.project_changes, FolderIcons.LIST, DataLists.JLAUNCHER_CHANGES),
+    root(ProjectRegistry.JLAUNCHER, hint = ::lastChange, children = listOf(
+        data("changes", R.string.project_changes, FolderIcons.LIST, DataLists.JLAUNCHER_CHANGES, hint = ::lastChange),
+        page("use", R.string.project_your_use, FolderIcons.CHART, hint = { c -> OwnUse.time(c)[LocalDate.now()]?.let { Formats.duration(it) } }) { f ->
+            JLauncherUsePageFragment.route(f.requireContext())
+        },
     ))
+}
+
+// --- Meowfia ---
+
+/** What Meowfia's lists read from goosepipe.com/meowfia, kept in [WebCache] */
+internal object MeowfiaWeb {
+    const val CARDS = "meowfia_cards"
+    const val HEALTH = "meowfia_health"
+
+    /** The health file is large: fetched no more than every few hours */
+    const val HEALTH_MS = 3 * 60 * 60_000L
+
+    val cardSources = listOf(WebCache.Source(MeowfiaData.CARDS_URL) { it.takeIf(MeowfiaData::isCards) })
+    val healthSources = listOf(WebCache.Source(MeowfiaData.HEALTH_URL, MeowfiaData::healthSummary))
+
+    fun cards(context: Context, fetch: Boolean): List<MeowfiaData.Card> =
+        MeowfiaData.cards((if (fetch) fresh(context, CARDS, cardSources) else WebCache.cached(context, CARDS)).text)
+
+    fun health(context: Context, fetch: Boolean): MeowfiaData.Health? =
+        MeowfiaData.health((if (fetch) fresh(context, HEALTH, healthSources, HEALTH_MS) else WebCache.cached(context, HEALTH)).text)
+
+    /** Opens the game, or its site when it isn't on the phone */
+    fun play(from: Fragment) {
+        val launch = from.requireContext().packageManager.getLaunchIntentForPackage(MeowfiaData.PACKAGE)
+        if (launch == null) return from.openLink(MeowfiaData.SITE)
+        runCatching { from.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
 }
 
 internal fun meowfiaFolders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.MEOWFIA, children = listOf(
-        data("roles", R.string.project_roles, FolderIcons.CARDS, DataLists.MEOWFIA_ROLES, "roles"),
-        data("flowers", R.string.project_flowers, FolderIcons.FLOWER, DataLists.MEOWFIA_ROLES, "flowers"),
-        data("lab", R.string.project_lab, FolderIcons.FLASK, DataLists.MEOWFIA_LAB),
+        link("play", R.string.project_play, FolderIcons.PLAY) { f -> MeowfiaWeb.play(f) },
+        data("roles", R.string.project_roles, FolderIcons.CARDS, DataLists.MEOWFIA_ROLES, "roles",
+            hint = { c -> MeowfiaWeb.cards(c, false).count { !it.flower }.takeIf { it > 0 }?.toString() }),
+        data("flowers", R.string.project_flowers, FolderIcons.FLOWER, DataLists.MEOWFIA_ROLES, "flowers",
+            hint = { c -> MeowfiaWeb.cards(c, false).count { it.flower }.takeIf { it > 0 }?.toString() }),
+        data("lab", R.string.project_lab, FolderIcons.FLASK, DataLists.MEOWFIA_LAB,
+            hint = { c -> MeowfiaWeb.health(c, false)?.let { "${it.met}/${it.measures.size}" } }),
         website(MeowfiaData.SITE),
     ))
 }

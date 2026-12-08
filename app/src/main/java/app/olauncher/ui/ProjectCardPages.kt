@@ -1,0 +1,239 @@
+package app.olauncher.ui
+
+import android.content.Context
+import android.graphics.Typeface
+import android.os.Bundle
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import androidx.core.os.bundleOf
+import androidx.core.view.updatePadding
+import app.olauncher.R
+import app.olauncher.data.MoodStore
+import app.olauncher.helper.GoosepipeUpdates
+import app.olauncher.helper.OwnUse
+import app.olauncher.helper.PeriodMode
+import app.olauncher.helper.Transcript
+import app.olauncher.helper.VibeProjects
+import app.olauncher.helper.WebCache
+import app.olauncher.helper.dpToPx
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.concurrent.thread
+
+// The small card pages in the JLauncher and Goosepipe folders
+
+/**
+ * JLauncher › Your use: time in JLauncher a day (a bar each), with pages opened, check-ins and journal
+ * entries in the period, and the days tracked and words written
+ */
+class JLauncherUsePageFragment : ProjectCardPageFragment() {
+
+    companion object {
+        fun route(context: Context) = NavRoute(R.id.jlauncherUseFragment, Bundle(), context.getString(R.string.project_your_use))
+
+        /** When the time was last read, so a page opened again soon after doesn't read it again at once */
+        private var lastRead = 0L
+    }
+
+    override val projectId = ProjectRegistry.JLAUNCHER
+    override val title get() = getString(R.string.project_your_use)
+    override val icon get() = FolderIcons.CHART
+    override val arrangeName = "page.jlauncher.use"
+
+    private var redrawUse: (() -> Unit)? = null
+
+    override fun ownCards() {
+        val context = requireContext()
+        val opens = OwnUse.opens(context)
+        val days = MoodStore(context).load().days.mapNotNull { (key, day) -> runCatching { LocalDate.parse(key) }.getOrNull()?.let { it to day } }.toMap()
+        val first = (OwnUse.time(context).keys + opens.keys + days.keys).minOrNull() ?: LocalDate.now()
+        val card = Card(getString(R.string.project_your_use))
+        val headline = HeadlineSlot(card)
+        fun draw() {
+            val shown = periodNav(card, listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL), first,
+                default = PeriodMode.WEEK, redraw = ::draw)
+            val inPeriod = { d: LocalDate -> d in shown }
+            val time = OwnUse.time(context)
+            val totalMs = time.filterKeys(inPeriod).values.sum()
+            val pages = opens.filterKeys(inPeriod).values.sum()
+            val shownDays = days.filterKeys(inPeriod).values
+            val checkIns = shownDays.count { it.mood != null }
+            val notes = shownDays.mapNotNull { it.note?.takeIf { n -> n.isNotBlank() } }
+            val tracked = shownDays.count { it.mood != null || it.values.isNotEmpty() || !it.note.isNullOrBlank() }
+            headline.set(duration(totalMs), listOf(getString(R.string.project_your_use_caption),
+                getString(R.string.project_use_more, tracked, integers.format(notes.sumOf { Transcript.wordCount(it) }))).joinToString(" · "))
+            val buckets = VibeProjects.buckets(shown.start, shown.end)
+            val sums = buckets.map { (from, to) -> time.filterKeys { it >= from && it < to }.values.sum() }
+            val pageSums = buckets.map { (from, to) -> opens.filterKeys { it >= from && it < to }.values.sum() }
+            bars(card, buckets, sums.map { it / 60_000f }, tiles = listOf(
+                integers.format(pages) to getString(R.string.project_tile_pages),
+                integers.format(checkIns) to getString(R.string.project_tile_checkins),
+                integers.format(notes.size) to getString(R.string.project_tile_journal),
+            )) { i -> listOf(bucketText(buckets[i]), duration(sums[i]), getString(R.string.project_pages_day, pageSums[i])).joinToString(" · ") }
+        }
+        draw()
+        redrawUse = ::draw
+    }
+
+    // Today's time read again while the page is on screen (and any day not read since it ended), then the card drawn again
+    override fun onResume() {
+        super.onResume()
+        val now = System.currentTimeMillis()
+        if (!WebCache.due(lastRead, now)) return
+        lastRead = now
+        val view = view ?: return
+        val app = requireContext().applicationContext
+        val before = OwnUse.time(app)
+        thread(name = "own-use") {
+            OwnUse.refreshTime(app)
+            view.post { if (isAdded && this.view != null && OwnUse.time(app) != before) redrawUse?.invoke() }
+        }
+    }
+
+    override fun onDestroyView() {
+        redrawUse = null
+        super.onDestroyView()
+    }
+}
+
+/**
+ * One Goosepipe update (Goosepipe › Updates › an update), as goosepipe.com/updates shows it: how far
+ * along (the bar, tasks done and built), the phase and step now, and each worker's lane. Swiped
+ * through the updates in the list's order ([GoosepipeUpdatePagerFragment]).
+ */
+class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
+
+    companion object {
+        const val UPDATE = "goosepipeUpdate"
+        fun args(name: String) = bundleOf(UPDATE to name)
+        fun route(name: String) = NavRoute(R.id.goosepipeUpdateFragment, args(name), name)
+
+        /** When the updates were last fetched for these pages */
+        private var lastFetch = 0L
+    }
+
+    override val projectId = ProjectRegistry.GOOSEPIPE
+    override val folderPath = "goosepipe/updates"
+    private val name get() = requireArguments().getString(UPDATE).orEmpty()
+    private val update get() = GoosepipeLists.updates(requireContext()).firstOrNull { it.name == name }
+    override val title get() = name
+    override val icon get() = FolderIcons.PROGRESS
+    override val arrangeName = "page.goosepipe.update"
+    override val scrollKey: String? get() = name
+
+    override fun ownCards() {
+        val u = update ?: return run { Card(getString(R.string.project_updates)).showNote(getString(R.string.project_loading)) }
+        val card = Card(getString(R.string.gp_progress))
+        card.headline(if (u.finished) getString(R.string.project_done) else getString(R.string.proj_hint_percent, u.percent),
+            listOfNotNull(
+                u.total.takeIf { it > 0 }?.let { getString(R.string.project_tasks, u.done, it) },
+                u.built.takeIf { it > 0 }?.let { getString(R.string.gp_built, it) },
+            ).joinToString(" · "))
+        val body = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
+        card.addBody(body)
+        body.addView(PercentBar(requireContext(), color, faint(30), u.percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 6.dpToPx()).apply {
+            topMargin = 4.dpToPx()
+            bottomMargin = 12.dpToPx()
+        })
+        u.phase?.let { fact(card, body, getString(R.string.gp_phase), it.replaceFirstChar { c -> c.titlecase() }) }
+        if (!u.finished) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
+        u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), ago(it)) } }
+
+        if (u.lanes.isNotEmpty()) {
+            val lanes = Card(getString(R.string.gp_lanes))
+            val list = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
+            lanes.addBody(list)
+            u.lanes.forEachIndexed { i, lane -> list.addView(laneRow(lanes, lane, i == 0)) }
+        }
+    }
+
+    /** A label on the left, its value on the right */
+    private fun fact(card: Card, list: LinearLayout, label: String, value: String) {
+        list.addView(LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            updatePadding(top = 6.dpToPx(), bottom = 6.dpToPx())
+            addView(card.textView(Style.TEXT_SMALL, 150).apply { text = label }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f))
+            addView(card.textView(Style.TEXT_SMALL, 255).apply {
+                text = value
+                gravity = Gravity.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 5f))
+        })
+    }
+
+    /** A worker: its name and state, and what it's doing under them */
+    private fun laneRow(card: Card, lane: GoosepipeUpdates.Lane, first: Boolean) = LinearLayout(requireContext()).apply {
+        orientation = LinearLayout.VERTICAL
+        updatePadding(top = if (first) 0 else 12.dpToPx())
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(card.textView(Style.TEXT_BODY, 255).apply {
+                text = lane.name
+                setTypeface(typeface, Typeface.BOLD)
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            lane.state?.let { state ->
+                addView(card.textView(Style.TEXT_SMALL, 200).apply {
+                    text = stateName(state)
+                    updatePadding(left = 12.dpToPx())
+                    when (state) {
+                        "stuck", "failed" -> setTextColor(Style.Palette.RED)
+                        "done" -> setTextColor(Style.Palette.GREEN)
+                    }
+                })
+            }
+        })
+        lane.step?.let { step ->
+            addView(card.textView(Style.TEXT_SMALL, 170).apply {
+                text = step
+                updatePadding(top = 3.dpToPx())
+            })
+        }
+    }
+
+    private fun stateName(state: String) = when (state) {
+        "working" -> getString(R.string.gp_working)
+        "waiting" -> getString(R.string.gp_waiting)
+        "stuck" -> getString(R.string.gp_stuck)
+        "failed" -> getString(R.string.gp_failed)
+        "done" -> getString(R.string.project_done)
+        else -> state
+    }
+
+    /** "5m ago", "3h ago", or the day */
+    private fun ago(at: Instant): String {
+        val minutes = ((System.currentTimeMillis() - at.toEpochMilli()) / 60_000L).coerceAtLeast(0)
+        return when {
+            minutes < 60 -> getString(R.string.gp_minutes_ago, minutes)
+            minutes < 24 * 60 -> getString(R.string.gp_hours_ago, minutes / 60)
+            else -> ListSources.agoText(requireContext(), ListSources.dateOf(at.toEpochMilli()))
+        }
+    }
+
+    // Fetched again while on screen (not when built beside the page shown), at most every couple of minutes
+    override fun onResume() {
+        super.onResume()
+        val now = System.currentTimeMillis()
+        if (!WebCache.due(lastFetch, now)) return
+        lastFetch = now
+        val view = view ?: return
+        val app = requireContext().applicationContext
+        val before = WebCache.cached(app, GoosepipeUpdates.CACHE_KEY).text
+        thread(name = "goosepipe-update") {
+            val after = runCatching { WebCache.fetch(app, GoosepipeUpdates.CACHE_KEY, GoosepipeUpdates.sources) }.getOrNull()?.text
+            view.post { if (isAdded && this.view != null && after != null && after != before) rebuild() }
+        }
+    }
+}
+
+/** The Goosepipe updates side by side in the Updates list's order, swiped through */
+class GoosepipeUpdatePagerFragment : DetailPagerFragment() {
+    override val listId = GoosepipeLists.UPDATES
+    override fun newPage() = GoosepipeUpdatePageFragment()
+    override fun args(key: String) = GoosepipeUpdatePageFragment.args(key)
+    override fun keyOf(args: Bundle) = args.getString(GoosepipeUpdatePageFragment.UPDATE).orEmpty()
+    override fun listKeys(context: Context) = GoosepipeLists.updates(context).map { it.name }
+}

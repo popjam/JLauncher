@@ -7,9 +7,6 @@ package app.olauncher.helper
  */
 object ProjectNames {
 
-    /** A project gets a page of its own (the generic one) from this much vibecoding time in all */
-    const val MIN_GENERIC_MS = 2 * 60 * 60 * 1000L
-
     /** Folder names that are never a project of their own */
     val EXCLUDED = setOf("scratch", "other", "temp", "tmp")
 
@@ -47,6 +44,4 @@ object ProjectNames {
     /** Whether [name] is a working folder rather than a project */
     fun excluded(name: String) = norm(name) in EXCLUDED || norm(name).isEmpty()
 
-    /** Whether a project that isn't one of the registry's gets the generic page: not excluded, and [totalMs] of time at least */
-    fun generic(name: String, totalMs: Long) = !excluded(name) && totalMs >= MIN_GENERIC_MS
 }

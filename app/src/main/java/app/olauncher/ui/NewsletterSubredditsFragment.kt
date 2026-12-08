@@ -54,7 +54,7 @@ class NewsletterSubredditsFragment : ListPageFragment() {
     override val titleIcon = NewsletterArt.ICON
     override val titleIconColor: Int = NewsletterArt.COLOR
     override val parentRoute: NavRoute
-        get() = ProjectRegistry.route(this, ProjectRegistry.named(NewsletterProjectPageFragment.VIBE_NAME))
+        get() = ProjectFolders.route(requireContext(), if (file != null) "newsletter/issues/$profile" else "newsletter/subreddits/$profile")
     override val settingsRoute: NavRoute
         get() = NavRoute(R.id.newsletterSettingsFragment, bundleOf(NewsletterSettingsFragment.PROFILE to profile),
             getString(R.string.nl_profile_settings, NewsletterSubredditSheet.profileName(requireContext(), profile)))
@@ -89,19 +89,20 @@ class NewsletterSubredditsFragment : ListPageFragment() {
     }
 
     override fun render() {
-        subs.attach(rows, scroll)
         val context = requireContext()
-        if (file != null) renderIssue() else renderProfile()
-        val ink = context.getColorFromAttr(R.attr.primaryColor)
-        val add = row(getString(R.string.newsletter_add_subreddit), NewsletterArt.ADD, ink, null, faded = true) {
+        // Pinned at the top, outside the dragged rows
+        rows.addView(row(getString(R.string.action_add_subreddit), ADD_ICON, NewsletterArt.COLOR, null, faded = true) {
             NewsletterSubredditSheet.add(this, profile) { if (view != null) rebuild() }
-        }
-        rows.addView(add)
+        })
+        val list = android.widget.LinearLayout(context).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        rows.addView(list)
+        subs.attach(list, scroll)
+        if (file != null) renderIssue(list) else renderProfile(list)
         if (file == null && NewsletterSync.settingsOf(context, profile) == null) rows.addView(note(getString(R.string.nl_no_settings)))
     }
 
     /** The issue's subreddits: stories in each (read ones counted off), tapped for its stories */
-    private fun renderIssue() {
+    private fun renderIssue(rows: android.widget.LinearLayout) {
         val context = requireContext()
         val issue = file ?: return
         val list = contents
@@ -135,7 +136,7 @@ class NewsletterSubredditsFragment : ListPageFragment() {
     }
 
     /** The profile's subreddits, tapped or held for their settings */
-    private fun renderProfile() {
+    private fun renderProfile(rows: android.widget.LinearLayout) {
         val settings = NewsletterSync.settingsOf(requireContext(), profile) ?: return
         NewsletterSync.subreddits(settings).forEach { sub ->
             val view = row(sub.name, NewsletterArt.icon(sub.name), NewsletterArt.color(sub.name), ownSummary(sub.own))

@@ -41,6 +41,8 @@ internal class DataRow(
     val wrap: Boolean = false,
     /** What the list's search box matches against (a client's name, phone and email); null: [name] */
     val searchText: String? = null,
+    /** What holding it and letting go does, instead of a menu of [actions] */
+    val onHold: ((Fragment) -> Unit)? = null,
 )
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -105,6 +107,8 @@ internal object DataLists {
      * - [searchable]: whether the list can show a search box ([app.olauncher.helper.ListSearch]); rows
      *   match on [DataRow.searchText].
      * - [searchId]: the list the search setting is kept for (null: [DataLists.searchId] of its own id and key).
+     * - [reorder]: for a data list whose order is the thing's own (a newsletter profile's subreddits): its
+     *   rows can be hold-dragged, and this saves the keys' new order (no Hide).
      */
     class Source(
         val title: (Context, String) -> String,
@@ -117,6 +121,7 @@ internal object DataLists {
         val actions: (Context, String) -> List<ListAction> = { _, _ -> emptyList() },
         val searchable: (String) -> Boolean = { true },
         val searchId: ((String) -> String?)? = null,
+        val reorder: ((Context, String, List<String>) -> Unit)? = null,
         val load: (Context, String) -> List<DataRow>,
     )
 
@@ -149,6 +154,8 @@ internal object DataLists {
         MEOWFIA_LAB to labSource(),
         NewsletterIssueList.SOURCE to NewsletterIssueList.source(),
         FOLDER to ProjectFolders.source(),
+        GoosepipeLists.UPDATES to GoosepipeLists.source(),
+        NewsletterLists.SUBREDDITS to NewsletterLists.subredditsSource(),
     ).apply { putAll(MassageLists.sources()) }
 
     fun source(id: String?): Source? = id?.let { sources[it] }
@@ -284,6 +291,13 @@ class DataListPageFragment : ListPageFragment() {
     private var rowsLoaded: List<DataRow>? = null
     private var loading = false
     private val items = holdList<String>()
+    private val dragged = holdList<String>(onReorder = { keys ->
+        val context = context ?: return@holdList
+        source?.reorder?.invoke(context.applicationContext, key, keys)
+        // Kept in the order dropped until read again
+        val byKey = rowsLoaded.orEmpty().associateBy { it.key }
+        rowsLoaded = keys.mapNotNull { byKey[it] } + rowsLoaded.orEmpty().filter { it.key !in keys }
+    })
     private val arranged = holdList<String>(
         onReorder = { shown -> saveOrder(shown, rowsLoaded.orEmpty().map { it.key }) },
         onRemove = { picked -> hideKeys(picked) },
@@ -364,7 +378,12 @@ class DataListPageFragment : ListPageFragment() {
         val all = rowsLoaded ?: return
         list.removeAllViews()
         val hand = arrangeName != null
-        val hold = if (hand) arranged else items
+        val ownOrder = !hand && source?.reorder != null && query.isBlank()
+        val hold = when {
+            hand -> arranged
+            ownOrder -> dragged
+            else -> items
+        }
         hold.attach(list, scroll)
         val inOrder = if (hand) all.associateBy { it.key }.let { byKey -> ordered(all.map { it.key }).mapNotNull { byKey[it] } } else all
         val rows = ListSearch.filter(inOrder, query, { it.section }) { it.searchText ?: it.name }
@@ -405,7 +424,7 @@ class DataListPageFragment : ListPageFragment() {
             } else {
                 hold.item(row, r.key, label = r.name, selectable = false, actions = actions,
                     // Nothing to offer: holding does nothing rather than show an empty menu
-                    onHold = if (r.actions.isEmpty()) ({}) else null,
+                    onHold = r.onHold?.let { h -> { h(this) } } ?: if (r.actions.isEmpty()) ({}) else null,
                     onTap = tap)
             }
         }

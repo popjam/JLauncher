@@ -76,7 +76,7 @@ class IssueCoverView(context: Context) : View(context) {
     /** Shows [issue]: its kind, date, whether it's on the phone and how far it's been read */
     fun fillFrom(context: Context, issue: NewsletterSync.Issue) {
         val date = runCatching { LocalDate.parse(issue.date.take(10)) }.getOrNull()
-        kind = NewsletterProjectPageFragment.profileName(context, issue.profile).uppercase(Locale.getDefault())
+        kind = NewsletterPageFragment.profileName(context, issue.profile).uppercase(Locale.getDefault())
         day = date?.dayOfMonth?.toString() ?: "?"
         month = date?.format(DateTimeFormatter.ofPattern("MMM", Locale.getDefault()))?.uppercase(Locale.getDefault()).orEmpty()
         weekday = date?.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())).orEmpty()
@@ -84,7 +84,7 @@ class IssueCoverView(context: Context) : View(context) {
         downloaded = NewsletterIssues.isDownloaded(context, issue.file)
         read = NewsletterReaderFragment.readFraction(context, issue.file)
         finished = NewsletterReaderFragment.finished(context, issue.file)
-        contentDescription = "${NewsletterProjectPageFragment.profileName(context, issue.profile)} " +
+        contentDescription = "${NewsletterPageFragment.profileName(context, issue.profile)} " +
             (date?.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())) ?: issue.date)
     }
 

@@ -372,7 +372,7 @@ class SettingsFragment : LockdownBaseFragment() {
         statId?.let { return show(statPage.rows(it)) }
         itemKey?.let { return show(itemPage.rows(page!!, it)) }
         projectId?.let { id ->
-            val own = if (ProjectRegistry.named(id).id == ProjectRegistry.NEWSLETTER) newsletterPage.rows() else SettingsBaseFragment.Rows()
+            val own = if (id == ProjectRegistry.NEWSLETTER) newsletterPage.rows() else SettingsBaseFragment.Rows()
             return show(own + projectPage.rows(id))
         }
         listItem?.let { return show(Rows(ProjectFolders.searchRow(this, it))) }
