@@ -204,8 +204,12 @@ object MassageSync {
     enum class Done { OK, OVERLAP, FAILED }
 
     /** Calls one of the site's owner functions; then fetches everything again so the pages show the change */
-    private fun rpc(context: Context, name: String, args: JSONObject): Done {
-        val reply = authed(context, "POST", "/rest/v1/rpc/$name", args.toString()) ?: return Done.FAILED
+    private fun rpc(context: Context, call: MassageData.Call): Done = done(context, send(context, call))
+
+    private fun send(context: Context, call: MassageData.Call): Reply? = authed(context, "POST", call.path, call.body.toString())
+
+    private fun done(context: Context, reply: Reply?): Done {
+        reply ?: return Done.FAILED
         val done = when {
             reply.code in 200..299 -> Done.OK
             // The exclusion constraint: the time overlaps another
@@ -216,25 +220,60 @@ object MassageSync {
         return done
     }
 
-    /** Cancels an appointment; [reopen] makes its time free to book again */
-    fun cancel(context: Context, id: String, reopen: Boolean) =
-        rpc(context, "cancel_appointment", JSONObject().put("p_id", id).put("p_reopen", reopen))
+    /**
+     * Removes the Google Calendar event(s) of an appointment or of all a client's appointments (the site's
+     * calendar-cleanup function); false if any may remain. Never stops the cancel or delete it goes with.
+     */
+    fun cleanupCalendar(context: Context, appointmentId: String? = null, clientId: String? = null): Boolean {
+        val reply = send(context, MassageData.calendarCleanupCall(appointmentId, clientId)) ?: return false
+        return reply.code in 200..299
+    }
+
+    /** What an owner action did: [calendarCleaned] false when a Google Calendar event may be left behind */
+    class Outcome(val done: Done, val calendarCleaned: Boolean = true)
+
+    /** Cancels an appointment ([reopen] makes its time free to book again), then removes its calendar event */
+    fun cancel(context: Context, id: String, reopen: Boolean): Outcome {
+        val reply = send(context, MassageData.cancelCall(id, reopen))
+        if (reply == null || reply.code !in 200..299) return Outcome(done(context, reply))
+        val cleaned = cleanupCalendar(context, appointmentId = id)
+        return Outcome(done(context, reply), cleaned)
+    }
+
+    /**
+     * Deletes a client and their appointments ([reopen]: their booked times to come are free again).
+     * Their calendar events are removed first, while the appointments still exist.
+     */
+    fun deleteClient(context: Context, id: String, reopen: Boolean): Outcome {
+        val cleaned = cleanupCalendar(context, clientId = id)
+        return Outcome(rpc(context, MassageData.deleteClientCall(id, reopen)), cleaned)
+    }
 
     /** Opens an hour at [time] on [date] (Melbourne), and at the same time for [weeks] weeks in all */
     fun addSlots(context: Context, date: java.time.LocalDate, time: java.time.LocalTime, weeks: Int) =
-        rpc(context, "add_slots", JSONObject().put("p_date", date.toString())
-            .put("p_time", String.format(java.util.Locale.ROOT, "%02d:%02d", time.hour, time.minute)).put("p_weeks", weeks))
+        rpc(context, MassageData.Call("/rest/v1/rpc/add_slots", JSONObject().put("p_date", date.toString())
+            .put("p_time", String.format(java.util.Locale.ROOT, "%02d:%02d", time.hour, time.minute)).put("p_weeks", weeks)))
 
     /** Removes an open time, or ([series]) it and the later weeks of its run that aren't booked */
     fun removeSlots(context: Context, id: String, series: Boolean) =
-        rpc(context, "remove_slots", JSONObject().put("p_slot_id", id).put("p_series", series))
+        rpc(context, MassageData.Call("/rest/v1/rpc/remove_slots", JSONObject().put("p_slot_id", id).put("p_series", series)))
+
+    /** Creates ([isNew]) or changes a voucher; null when saved, else the message saying why not */
+    fun saveVoucher(context: Context, v: MassageData.Voucher, isNew: Boolean): String? {
+        val reply = send(context, MassageData.saveVoucherCall(v, isNew))
+        if (reply != null && reply.code in 200..299) {
+            fetch(context, force = true)
+            return null
+        }
+        return MassageData.voucherError(reply?.code ?: 0, reply?.body.orEmpty())
+    }
 
     /** Turns a voucher on or off, keeping the rest of it */
     fun setVoucherActive(context: Context, v: MassageData.Voucher, active: Boolean) =
-        rpc(context, "save_voucher", JSONObject().put("p_code", v.code).put("p_percent_off", v.percentOff).put("p_active", active)
-            .put("p_expires_at", v.expires?.toString() ?: JSONObject.NULL)
-            .put("p_max_uses", v.maxUses ?: JSONObject.NULL).put("p_max_uses_per_client", v.maxUsesPerClient ?: JSONObject.NULL)
-            .put("p_treatment", v.treatment ?: JSONObject.NULL).put("p_note", v.note).put("p_is_new", false))
+        rpc(context, MassageData.saveVoucherCall(MassageData.Voucher(v.code, v.percentOff, active, v.expires, v.maxUses,
+            v.maxUsesPerClient, v.treatment, v.note), isNew = false))
+
+    fun deleteVoucher(context: Context, code: String) = rpc(context, MassageData.deleteVoucherCall(code))
 
     // --- HTTP ---
 

@@ -212,4 +212,163 @@ object MassageData {
 
     /** "+61400111222" or "0400 111 222" as a number to dial */
     fun dialable(phone: String): String = phone.filter { it.isDigit() || it == '+' }
+
+    // --- Past and cancelled appointments ---
+
+    /** Booked appointments that have ended, latest first */
+    fun past(all: List<Appointment>, now: Instant): List<Appointment> =
+        all.filter { !it.cancelled && it.end <= now }.sortedWith(compareByDescending<Appointment> { it.start }.thenBy { it.id })
+
+    /** Cancelled appointments, latest first */
+    fun cancelled(all: List<Appointment>): List<Appointment> =
+        all.filter { it.cancelled }.sortedWith(compareByDescending<Appointment> { it.start }.thenBy { it.id })
+
+    /** Which of Appointments' lists [a] is in */
+    enum class Bucket(val key: String) { UPCOMING("upcoming"), PAST("past"), CANCELLED("cancelled") }
+
+    fun bucket(a: Appointment, now: Instant): Bucket = when {
+        a.cancelled -> Bucket.CANCELLED
+        a.end <= now -> Bucket.PAST
+        else -> Bucket.UPCOMING
+    }
+
+    /** [bucket]'s appointments in the order its list shows them */
+    fun inBucket(all: List<Appointment>, bucket: Bucket, now: Instant): List<Appointment> = when (bucket) {
+        Bucket.UPCOMING -> upcoming(all, now)
+        Bucket.PAST -> past(all, now)
+        Bucket.CANCELLED -> cancelled(all)
+    }
+
+    /** Clients by name, or ([byLastVisit]) the most recently seen first, never-seen last by name */
+    fun sortClients(clients: List<Client>, all: List<Appointment>, byLastVisit: Boolean, now: Instant): List<Client> {
+        val byName = clients.sortedWith(compareBy<Client> { it.name.lowercase(Locale.ROOT) }.thenBy { it.id })
+        if (!byLastVisit) return byName
+        val last = all.filter { !it.cancelled && it.start <= now }.groupBy { it.clientId }.mapValues { (_, l) -> l.maxOf { it.start } }
+        return byName.sortedWith(compareByDescending<Client> { last[it.id] ?: Instant.MIN })
+    }
+
+    /** Vouchers clients can use now: on, not expired and not used up */
+    fun usable(v: Voucher, all: List<Appointment>, now: Instant): Boolean =
+        v.active && !v.expired(now) && (v.maxUses == null || voucherUse(all, v.code).uses < v.maxUses)
+
+    /** "Active", "Paused", "Expired" or "Used up", as the site's admin shows it */
+    fun voucherStatus(v: Voucher, all: List<Appointment>, now: Instant): String = when {
+        !v.active -> "Paused"
+        v.expired(now) -> "Expired"
+        v.maxUses != null && voucherUse(all, v.code).uses >= v.maxUses -> "Used up"
+        else -> "Active"
+    }
+
+    // --- Voucher form (the same rules and messages as the site's admin, src/data.ts saveVoucher) ---
+
+    /** The voucher form as typed: empty counts mean no limit, an empty expiry means none */
+    class VoucherForm(
+        val code: String,
+        val percent: String,
+        val active: Boolean = true,
+        /** The last day it can be used (Melbourne); it runs out at the end of that day */
+        val expires: LocalDate? = null,
+        val maxUses: String = "",
+        val perPerson: String = "",
+        /** `relaxation`, `remedial` or null for either */
+        val treatment: String? = null,
+        val note: String = "",
+    )
+
+    /** A voucher's code as saved: trimmed, upper case */
+    fun normalCode(code: String) = code.trim().uppercase(Locale.ROOT)
+
+    /** The voucher [form] describes, or the message saying what to fix */
+    fun checkVoucher(form: VoucherForm): Pair<Voucher?, String?> {
+        val code = normalCode(form.code)
+        if (code.isEmpty() || code.length > 40 || code.any { it.isWhitespace() })
+            return null to "Enter a voucher code up to 40 characters without spaces."
+        val percent = form.percent.trim().toIntOrNull()
+        if (percent == null || percent !in 1..100) return null to "Discount percentage must be between 1 and 100."
+        val maxUses = form.maxUses.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull() ?: 0 }
+        if (maxUses != null && maxUses < 1) return null to "Total uses must be at least 1."
+        val perPerson = form.perPerson.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull() ?: 0 }
+        if (perPerson != null && perPerson < 1) return null to "Uses per person must be at least 1."
+        if (form.treatment != null && form.treatment !in listOf("relaxation", "remedial")) return null to "Invalid massage type."
+        val note = form.note.trim()
+        if (note.length > 500) return null to "Note must be 500 characters or fewer."
+        return Voucher(code, percent, form.active, form.expires?.let { endOfDay(it) }, maxUses, perPerson, form.treatment, note) to null
+    }
+
+    /** The form showing [v], to edit it */
+    fun voucherForm(v: Voucher) = VoucherForm(v.code, v.percentOff.toString(), v.active, expiryDay(v.expires),
+        v.maxUses?.toString().orEmpty(), v.maxUsesPerClient?.toString().orEmpty(), v.treatment, v.note)
+
+    /** When a voucher lasting through [day] runs out: the start of the next day in Melbourne */
+    fun endOfDay(day: LocalDate): Instant = day.plusDays(1).atStartOfDay(ZONE).toInstant()
+
+    /** The last day a voucher running out at [expires] can be used */
+    fun expiryDay(expires: Instant?): LocalDate? = expires?.minusSeconds(1)?.atZone(ZONE)?.toLocalDate()
+
+    private const val CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    /** A new voucher code like the site's Generate button makes: "JM-" and 6 letters or digits, no look-alikes */
+    fun generateCode(random: java.util.Random = java.security.SecureRandom()): String {
+        val bytes = ByteArray(6).also { random.nextBytes(it) }
+        return "JM-" + bytes.joinToString("") { CODE_CHARS[(it.toInt() and 0xff) % CODE_CHARS.length].toString() }
+    }
+
+    // --- Google Calendar link (the site's src/domain.ts googleCalendar, with the client's name) ---
+
+    private val STAMP = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss", Locale.ROOT)
+
+    private fun calendarEnc(text: String) = java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+        .replace("%21", "!").replace("%27", "'").replace("%28", "(").replace("%29", ")").replace("%7E", "~")
+
+    /** The calendar.google.com link that adds [a] to a calendar, the same as the site's admin builds */
+    fun calendarUrl(a: Appointment): String {
+        val treatment = treatmentName(a.treatment)
+        val name = a.clientName.trim()
+        val text = if (name.isNotEmpty()) "$name - $treatment massage" else "James Massage - $treatment"
+        val priceLine = if (a.price == 0.0) "Nothing to pay." else "Pay ${money(a.price)} AUD in person."
+        val details = if (name.isNotEmpty()) "Client: $name. 60-minute $treatment massage. $priceLine Reference: ${a.reference}."
+            else "60-minute appointment. $priceLine Booking reference: ${a.reference}."
+        val dates = STAMP.format(a.start.atZone(ZONE)) + "/" + STAMP.format(a.end.atZone(ZONE))
+        return "https://calendar.google.com/calendar/render?action=TEMPLATE" +
+            "&text=${calendarEnc(text)}&dates=$dates&ctz=${ZONE.id}" +
+            "&location=${calendarEnc("To be provided")}&details=${calendarEnc(details)}"
+    }
+
+    // --- Owner calls: what's sent (path and JSON body), built here so it's tested ---
+
+    class Call(val path: String, val body: JSONObject)
+
+    fun saveVoucherCall(v: Voucher, isNew: Boolean) = Call("/rest/v1/rpc/save_voucher", JSONObject()
+        .put("p_code", v.code).put("p_percent_off", v.percentOff).put("p_active", v.active)
+        .put("p_expires_at", v.expires?.toString() ?: JSONObject.NULL)
+        .put("p_max_uses", v.maxUses ?: JSONObject.NULL).put("p_max_uses_per_client", v.maxUsesPerClient ?: JSONObject.NULL)
+        .put("p_treatment", v.treatment ?: JSONObject.NULL).put("p_note", v.note).put("p_is_new", isNew))
+
+    fun deleteVoucherCall(code: String) = Call("/rest/v1/rpc/delete_voucher", JSONObject().put("p_code", normalCode(code)))
+
+    fun deleteClientCall(clientId: String, reopen: Boolean) =
+        Call("/rest/v1/rpc/delete_client", JSONObject().put("p_client_id", clientId).put("p_reopen", reopen))
+
+    fun cancelCall(appointmentId: String, reopen: Boolean) =
+        Call("/rest/v1/rpc/cancel_appointment", JSONObject().put("p_id", appointmentId).put("p_reopen", reopen))
+
+    /** The site's calendar-cleanup function: removes the Google events of one appointment or of all a client's */
+    fun calendarCleanupCall(appointmentId: String? = null, clientId: String? = null): Call {
+        require((appointmentId == null) != (clientId == null)) { "one of appointmentId or clientId" }
+        return Call("/functions/v1/calendar-cleanup",
+            if (appointmentId != null) JSONObject().put("appointmentId", appointmentId) else JSONObject().put("clientId", clientId))
+    }
+
+    /** The error message a failed save_voucher reply carries, like the site shows */
+    fun voucherError(code: Int, body: String): String {
+        val o = runCatching { JSONObject(body) }.getOrNull()
+        val sqlCode = o?.optString("code").orEmpty()
+        val message = o?.optString("message").orEmpty()
+        return when {
+            sqlCode == "23505" -> "A voucher with that code already exists."
+            sqlCode == "22023" && message.isNotEmpty() -> message
+            code == 0 -> "Couldn’t save voucher. Check the connection and retry."
+            else -> "Couldn’t save voucher. Please retry."
+        }
+    }
 }

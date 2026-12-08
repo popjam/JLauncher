@@ -96,14 +96,18 @@ internal fun Fragment.massageSignIn(done: () -> Unit) {
 }
 
 /** Runs an owner [action] on the site off the main thread; says if it failed, then runs [after] (on the main thread) */
-private fun Fragment.massageAction(action: (Context) -> MassageSync.Done, after: () -> Unit) {
+private fun Fragment.massageAction(action: (Context) -> MassageSync.Done, after: () -> Unit) =
+    massageOutcome({ MassageSync.Outcome(action(it)) }, after)
+
+/** Runs an owner action off the main thread; toasts a failure, or a calendar event that couldn't be removed */
+internal fun Fragment.massageOutcome(action: (Context) -> MassageSync.Outcome, after: () -> Unit) {
     val app = requireContext().applicationContext
     val main = android.os.Handler(android.os.Looper.getMainLooper())
     thread(name = "massage-action") {
-        val done = action(app)
+        val outcome = action(app)
         main.post {
-            when (done) {
-                MassageSync.Done.OK -> Unit
+            when (outcome.done) {
+                MassageSync.Done.OK -> if (!outcome.calendarCleaned) app.showToast(app.getString(R.string.massage_calendar_left))
                 MassageSync.Done.OVERLAP -> app.showToast(app.getString(R.string.massage_overlap))
                 MassageSync.Done.FAILED -> app.showToast(app.getString(R.string.massage_failed))
             }
@@ -539,7 +543,7 @@ class MassageAppointmentPageFragment : MassageItemPage() {
                 card.buttons(card.secondaryButton(getString(R.string.massage_cancel)) {
                     Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.massage_cancel_title)
                         .setItems(arrayOf(getString(R.string.massage_cancel_reopen), getString(R.string.massage_cancel_close))) { _, i ->
-                            massageAction({ MassageSync.cancel(it, a.id, reopen = i == 0) }) { rebuild() }
+                            massageOutcome({ MassageSync.cancel(it, a.id, reopen = i == 0) }) { rebuild() }
                         }
                         .setNegativeButton(R.string.massage_back, null)
                         .show()

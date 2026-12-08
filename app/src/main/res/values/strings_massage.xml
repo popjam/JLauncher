@@ -65,6 +65,7 @@
     <string name="massage_back">Back</string>
     <string name="massage_failed">Couldn\'t do that. Try again.</string>
     <string name="massage_overlap">That time overlaps another. Nothing was added.</string>
+    <string name="massage_calendar_left">Couldn\'t remove the Google Calendar event.</string>
 
     <string name="massage_slot_date">Date</string>
     <string name="massage_slot_time">Start time</string>
