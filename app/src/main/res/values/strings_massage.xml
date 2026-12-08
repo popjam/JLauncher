@@ -94,6 +94,59 @@
     <string name="massage_search_hint">Name, phone or email</string>
     <string name="massage_no_match">No matches.</string>
 
+    <!-- Folders, actions and folder settings -->
+    <string name="massage_add_times">Add times</string>
+    <string name="massage_add_voucher">Add voucher</string>
+    <string name="massage_today">Today</string>
+    <string name="massage_sort">Sort</string>
+    <string name="massage_sort_name">Name</string>
+    <string name="massage_sort_last_visit">Last visit</string>
+    <string name="info_massage_sort">The order of the Clients list.</string>
+    <string name="massage_default_repeat">Default repeat</string>
+    <string name="info_massage_default_repeat">What Add times picks first: one day, or weekly for a number of weeks.</string>
+    <string name="massage_default_discount">Default discount</string>
+    <string name="info_massage_default_discount">The discount a new voucher starts with.</string>
+    <string name="massage_percent">%d%%</string>
+    <string name="massage_add">Add</string>
+
+    <!-- Appointment and client pages -->
+    <string name="massage_add_calendar">Add to Calendar</string>
+    <string name="massage_delete_client">Delete client</string>
+    <string name="massage_delete_title">Delete %s?</string>
+    <string name="massage_delete_client_profile">This permanently deletes this client profile.</string>
+    <string name="massage_reopen_booked">Reopen booked times</string>
+
+    <!-- Voucher page -->
+    <string name="massage_new_voucher">New voucher</string>
+    <string name="massage_code">Code</string>
+    <string name="massage_generate">Generate</string>
+    <string name="massage_discount">Discount (%)</string>
+    <string name="massage_type_all">All</string>
+    <string name="massage_total_uses">Total uses</string>
+    <string name="massage_uses_per_person">Uses per person</string>
+    <string name="massage_unlimited">Unlimited</string>
+    <string name="massage_optional">Optional</string>
+    <string name="massage_no_expiry">None</string>
+    <string name="massage_change_date">Change date</string>
+    <string name="massage_pause">Pause</string>
+    <string name="massage_activate">Activate</string>
+    <string name="massage_delete">Delete</string>
+    <string name="massage_create_voucher">Create voucher</string>
+    <string name="massage_save_voucher">Save voucher</string>
+    <string name="massage_saving">Saving…</string>
+    <string name="massage_delete_voucher_detail">Past bookings that used this voucher will stay unchanged.</string>
+    <string name="massage_voucher_paused">Paused</string>
+    <string name="massage_voucher_used_up">Used up</string>
+    <string name="massage_voucher_active">Active</string>
+
+    <plurals name="massage_delete_client_detail">
+        <item quantity="one">This permanently deletes this client and their %d appointment.</item>
+        <item quantity="other">This permanently deletes this client and their %d appointments.</item>
+    </plurals>
+    <plurals name="massage_weeks">
+        <item quantity="one">%d week</item>
+        <item quantity="other">%d weeks</item>
+    </plurals>
     <plurals name="massage_repeat_weeks">
         <item quantity="one">Weekly for %d week</item>
         <item quantity="other">Weekly for %d weeks</item>

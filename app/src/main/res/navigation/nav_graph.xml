@@ -155,6 +155,19 @@
         android:name="app.olauncher.ui.MassageClientPagerFragment"
         android:label="MassageClientPagerFragment" />
     <fragment
+        android:id="@+id/massageVoucherFragment"
+        android:name="app.olauncher.ui.MassageVoucherPagerFragment"
+        android:label="MassageVoucherPagerFragment" />
+    <!-- Add voucher: the voucher page's form, empty, outside the vouchers' pager -->
+    <fragment
+        android:id="@+id/massageNewVoucherFragment"
+        android:name="app.olauncher.ui.MassageVoucherPageFragment"
+        android:label="MassageVoucherPageFragment" />
+    <fragment
+        android:id="@+id/massageTakingsFragment"
+        android:name="app.olauncher.ui.MassageTakingsPageFragment"
+        android:label="MassageTakingsPageFragment" />
+    <fragment
         android:id="@+id/dataListFragment"
         android:name="app.olauncher.ui.DataListFragment"
         android:label="DataListFragment" />
