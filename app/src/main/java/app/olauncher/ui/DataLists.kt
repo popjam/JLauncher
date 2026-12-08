@@ -196,6 +196,19 @@ internal object DataLists {
 
     fun cached(id: String, key: String): List<DataRow>? = cache[id to key]
 
+    /** The list pages started now (shown, or built beside the one shown), so fresh data reaches them */
+    private val started = java.util.Collections.newSetFromMap(java.util.WeakHashMap<DataListPageFragment, Boolean>())
+
+    internal fun started(page: DataListPageFragment, on: Boolean) {
+        if (on) started.add(page) else started.remove(page)
+    }
+
+    /** Data behind the lists was fetched afresh (from any thread): the pages started now load again */
+    fun changed() = main.post { started.toList().filter { it.isAdded && it.view != null }.forEach { it.reload() } }
+
+    /** What's typed in each list's search box ([searchId]), kept while the app runs so coming back finds it */
+    internal val queries = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     /** Loads list [key] of [id] and hands its rows to [done] on the main thread (cached first, if it is) */
     fun load(context: Context, id: String, key: String, done: (List<DataRow>) -> Unit) {
         val app = context.applicationContext
@@ -304,8 +317,12 @@ class DataListPageFragment : ListPageFragment() {
         removeLabel = R.string.hide,
     )
 
-    /** What's typed in the search box; kept while the page is rebuilt */
-    private var query = ""
+    /** What's typed in the search box; kept while the page is rebuilt, and per list while the app runs */
+    private var query: String
+        get() = DataLists.queries[searchId].orEmpty()
+        set(value) {
+            if (value.isEmpty()) DataLists.queries.remove(searchId) else DataLists.queries[searchId] = value
+        }
     private var searchBox: SearchBox? = null
     private var body: LinearLayout? = null
 
@@ -314,6 +331,16 @@ class DataListPageFragment : ListPageFragment() {
         // Loaded now, even offscreen, so a swipe to it finds it ready
         rowsLoaded = DataLists.cached(sourceId, key)
         reload()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        DataLists.started(this, true)
+    }
+
+    override fun onStop() {
+        DataLists.started(this, false)
+        super.onStop()
     }
 
     override fun onDestroyView() {

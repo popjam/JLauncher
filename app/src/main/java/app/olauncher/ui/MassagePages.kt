@@ -818,7 +818,11 @@ internal object MassageLists {
     /** Fetches afresh in the background when it's been a while (the list shows what's kept meanwhile) */
     private fun refresh(context: Context) {
         if (!MassageSync.due(context)) return
-        thread(name = "massage-refresh") { MassageSync.fetch(context) }
+        thread(name = "massage-refresh") {
+            val before = MassageSync.cached(context).fetchedAt
+            // The lists on screen show what came in
+            if (MassageSync.fetch(context).fetchedAt != before) DataLists.changed()
+        }
     }
 
     private fun data(context: Context) = MassageSync.cached(context).also { refresh(context) }
