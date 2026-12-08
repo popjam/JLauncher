@@ -43,8 +43,8 @@ Lists:
   opens as a list page of that data, never as a card.
 - Folder lists and fixed lists are hand-ordered (hold-drag). Data lists (clients, appointments) keep their natural order
   (name, date); holding a row gives its options sheet, no drag.
-- Action rows ("+ Add place", "+ New voucher", "Add free times", "Sign in") are pinned at the top of their list, in a
-  fixed order: a normal row with a + pixel icon in the page's colour, no hint; they can't be dragged, hidden or selected.
+- Action rows ("Add place", "Add voucher", "Add times", "Sign in") are pinned at the top of their list, in a
+  fixed order: a normal row with a + pixel icon (or the action's own, e.g. Sign in) in the page's colour, no hint; they can't be dragged, hidden or selected.
 - Data lists can show a search box at the top (above the action rows). It turns on by itself when the list has more than
   ~20 rows (two screens); each list can turn it on or off, and the automatic switch can be turned off globally. The search
   box looks like a row: pixel magnifier where the icon goes, the typed text where the name goes, a thin line in the page's
