@@ -281,9 +281,18 @@ suspend fun getPrivateSpaceApps(
     }
 }
 
-fun getUserHandleFromString(context: Context, userHandleString: String): UserHandle {
+/** The phone's profiles, asked of the system at most every few seconds (Home asks once for each of its apps) */
+@Volatile private var profilesCache: Pair<Long, List<UserHandle>>? = null
+
+private fun userProfiles(context: Context): List<UserHandle> {
+    val now = android.os.SystemClock.elapsedRealtime()
+    profilesCache?.let { (at, profiles) -> if (now - at < 10_000) return profiles }
     val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
-    for (userHandle in userManager.userProfiles) {
+    return userManager.userProfiles.also { profilesCache = now to it }
+}
+
+fun getUserHandleFromString(context: Context, userHandleString: String): UserHandle {
+    for (userHandle in userProfiles(context)) {
         if (userHandle.toString() == userHandleString) {
             return userHandle
         }

@@ -34,6 +34,14 @@ object LockdownSystem {
     const val EXTRA_LOCK_FOR = "lockFor"
 
     fun sync(context: Context) {
+        syncState(context)
+        runCatching { MyAccessibilityService.refreshBreakBubble() }
+    }
+
+    /** One sync at a time, whichever thread asks */
+    private val SYNC_LOCK = Any()
+
+    private fun syncState(context: Context) = synchronized(SYNC_LOCK) {
         val prefs = Prefs(context)
         runCatching { Lockdown.checkTriggers(context, prefs) }
         runCatching { Lockdown.trackRun(context, prefs) }
@@ -43,7 +51,24 @@ object LockdownSystem {
         runCatching { syncNotification(context, prefs) }
         runCatching { TileService.requestListeningState(context, ComponentName(context, LockdownTileService::class.java)) }
         runCatching { LockdownSync.push(context) }
-        runCatching { MyAccessibilityService.refreshBreakBubble() }
+    }
+
+    private val background = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var queued = false
+
+    /**
+     * [sync] off the main thread, for screens that only want things brought in line (coming back to the app,
+     * a Lockdown page drawn); several asks while one waits make one sync. The break bubble is redrawn on the main thread.
+     */
+    fun syncLater(context: Context) {
+        if (queued) return
+        queued = true
+        val appContext = context.applicationContext
+        background.execute {
+            queued = false
+            syncState(appContext)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { MyAccessibilityService.refreshBreakBubble() } }
+        }
     }
 
     // --- Grayscale ---

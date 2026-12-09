@@ -154,7 +154,15 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             val order = ListPages.order(context)
             val first = (order.take(2) + order.takeLast(1)).distinct()
             ListPageFragment.warm(context, first.mapNotNull { ListPages.entry(it)?.create() })
+            // The recorded routes, which Social's page and the day pages read, so they're read here and not on opening
+            val appContext = context.applicationContext
+            Thread { runCatching { app.olauncher.helper.Routes.fixes(appContext) } }.start()
             false
+        }
+        // The drawer's rows, one each time the main thread is idle, so Home never waits on them
+        android.os.Looper.myQueue().addIdleHandler {
+            val activity = activity ?: return@addIdleHandler false
+            isResumed && AppDrawerAdapter.warmOne(activity)
         }
     }
 

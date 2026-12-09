@@ -146,7 +146,7 @@ class MainActivity : AppCompatActivity() {
         // Backs up the day's usage, which doesn't trigger a backup itself
         BackupManager.syncIfStale(this)
         app.olauncher.helper.Limits.refresh(this)
-        app.olauncher.helper.LockdownSystem.sync(this)
+        app.olauncher.helper.LockdownSystem.syncLater(this)
     }
 
     override fun onStop() {

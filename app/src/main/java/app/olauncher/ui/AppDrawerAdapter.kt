@@ -43,6 +43,37 @@ class AppDrawerAdapter(
         const val VIEW_TYPE_APP = 0
         const val VIEW_TYPE_PRIVATE_HEADER = 1
 
+        /** App rows a screen of the drawer needs, and a few for scrolling */
+        private const val READY_ROWS = 16
+
+        /**
+         * Rows made ahead by [warmOne] while Home is idle (rows bind everything they show, so any drawer can
+         * use them), so opening the drawer doesn't build its rows. Main thread only.
+         */
+        private val ready = ArrayDeque<ViewHolder>()
+        private var readyOwner: java.lang.ref.WeakReference<android.content.Context>? = null
+
+        /** Drops rows made for another activity (a theme change recreates it) */
+        private fun readyFor(context: android.content.Context): ArrayDeque<ViewHolder> {
+            var owner = context
+            while (owner !is android.app.Activity && owner is android.content.ContextWrapper) owner = owner.baseContext
+            if (readyOwner?.get() !== owner) {
+                ready.clear()
+                readyOwner = java.lang.ref.WeakReference(owner)
+            }
+            return ready
+        }
+
+        /** Makes one more ready row; false once there are enough */
+        fun warmOne(context: android.content.Context): Boolean {
+            val rows = readyFor(context)
+            if (rows.size >= READY_ROWS) return false
+            rows += ViewHolder(AdapterAppDrawerBinding.inflate(LayoutInflater.from(context), RecyclerView(context).apply { layoutManager = androidx.recyclerview.widget.LinearLayoutManager(context) }, false))
+            return true
+        }
+
+        private fun takeReady(context: android.content.Context): ViewHolder? = readyFor(context).removeFirstOrNull()
+
         val DIFF_CALLBACK = object : DiffUtil.ItemCallback<AppModel>() {
             override fun areItemsTheSame(oldItem: AppModel, newItem: AppModel): Boolean = when {
                 oldItem is AppModel.App && newItem is AppModel.App ->
@@ -89,7 +120,7 @@ class AppDrawerAdapter(
                 )
             )
 
-            else -> ViewHolder(
+            else -> takeReady(parent.context) ?: ViewHolder(
                 AdapterAppDrawerBinding.inflate(
                     LayoutInflater.from(parent.context),
                     parent,

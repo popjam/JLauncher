@@ -87,7 +87,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         }
     }
 
-    override fun afterRender() = LockdownSystem.sync(requireContext())
+    override fun afterRender() = LockdownSystem.syncLater(requireContext())
 
     /** One of Lockdown's lists ([LockdownPageFragment]), lighting up [highlight] if given */
     internal fun open(page: String, pkg: String? = null, highlight: String? = null) {

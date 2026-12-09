@@ -116,8 +116,8 @@ class StatPageFragment : CardPageFragment() {
     // they're swiped to. Only rebuilt on coming to the front if another page changed a card's choice.
     override fun onStart() {
         super.onStart()
+        // The scroll is put back once the last card is built
         render()
-        restoreScroll()
     }
 
     override fun onResume() {
@@ -189,81 +189,84 @@ class StatPageFragment : CardPageFragment() {
         socialShownState = null
         val context = requireContext()
         usageShownOn = context.appUsagePermissionGranted()
+        // Built a few cards at a time: the first ones straight away, the rest a few a frame, so no frame holds the whole page
+        val steps = mutableListOf<() -> Unit>()
+        fun step(build: () -> Unit) { steps += build }
         // Each kind's own cards come first, then the ones every stat gets
         when (stat.kind) {
             StatKind.SCREEN -> {
                 readDevicesOnce()
-                devicePieCard()
-                screenDaysCard()
-                appsCard()
-                pickupsCard(PhoneHabits.days(context))
-                if (DeviceTime.Device.values().none { DeviceTime.days(context, it).isNotEmpty() }) macSetupCard()
-                screenDailyCard()
+                step { devicePieCard() }
+                step { screenDaysCard() }
+                step { appsCard() }
+                step { pickupsCard(PhoneHabits.days(context)) }
+                step { if (DeviceTime.Device.values().none { DeviceTime.days(context, it).isNotEmpty() }) macSetupCard() }
+                step { screenDailyCard() }
             }
             StatKind.SLEEP -> {
                 val nights = Sleep.nights(context)
-                sleepCard(nights)
-                sleepTimesCard(nights)
-                sleepPhoneCard(nights)
-                sleepMoodCard(nights)
-                dailyCard()
+                step { sleepCard(nights) }
+                step { sleepTimesCard(nights) }
+                step { sleepPhoneCard(nights) }
+                step { sleepMoodCard(nights) }
+                step { dailyCard() }
             }
             StatKind.MONEY -> {
-                spendingCard()
-                weekLimitCard()
-                moneyCalendarCard()
-                moneyMonthCard()
-                subscriptionsCard()
-                moneyCategoriesCard(essential = false)
-                moneyShopsCard()
-                moneyCategoriesCard(essential = true)
+                step { spendingCard() }
+                step { weekLimitCard() }
+                step { moneyCalendarCard() }
+                step { moneyMonthCard() }
+                step { subscriptionsCard() }
+                step { moneyCategoriesCard(essential = false) }
+                step { moneyShopsCard() }
+                step { moneyCategoriesCard(essential = true) }
             }
-            StatKind.COFFEE -> cupsCard()
+            StatKind.COFFEE -> step { cupsCard() }
             StatKind.EXERCISE -> {
-                workoutsCard(R.string.workouts, StatIcons.DUMBBELL)
-                stepsCard()
+                step { workoutsCard(R.string.workouts, StatIcons.DUMBBELL) }
+                step { stepsCard() }
             }
             StatKind.MEDITATION -> {
-                streakCard()
-                dailyCard()
+                step { streakCard() }
+                step { dailyCard() }
             }
             // Without notification access only the listening card says so; the rest show what's been kept, or hide
             StatKind.MUSIC -> {
-                musicCard()
-                musicDaysCard()
-                musicHoursCard()
-                musicArtistsCard()
-                musicTracksCard()
-                musicNewCard()
-                musicMoodCard()
-                musicAppsCard()
+                step { musicCard() }
+                step { musicDaysCard() }
+                step { musicHoursCard() }
+                step { musicArtistsCard() }
+                step { musicTracksCard() }
+                step { musicNewCard() }
+                step { musicMoodCard() }
+                step { musicAppsCard() }
             }
             StatKind.VIBECODING -> {
                 val all = Vibecoding.days(context)
                 val days = all.filterValues { it.hasTime }
-                vibeTodayCard(days)
-                vibeHoursCard(days)
-                vibeYouCard(days)
-                vibeCostCard(days)
+                step { vibeTodayCard(days) }
+                step { vibeHoursCard(days) }
+                step { vibeYouCard(days) }
+                step { vibeCostCard(days) }
             }
             StatKind.SOCIAL -> {
                 val days = Social.days(context)
-                socialTodayCard(days)
-                socialHomesCard(days)
-                socialPlacesCard(days)
-                socialSpotsCard(days)
-                socialTimelineCard(days)
-                socialStayInCard(days)
-                socialRoutesCard()
-                socialMoodCard(days)
-                dailyCard()
+                step { socialTodayCard(days) }
+                step { socialHomesCard(days) }
+                step { socialPlacesCard(days) }
+                step { socialSpotsCard(days) }
+                step { socialTimelineCard(days) }
+                step { socialStayInCard(days) }
+                step { socialRoutesCard() }
+                step { socialMoodCard(days) }
+                step { dailyCard() }
             }
             StatKind.WEATHER -> {
                 val days = app.olauncher.helper.WeatherHistory.days(context)
-                weatherTodayCard(days)
-                weatherMoodCard(days)
-                daylightMoodCard(days)
-                dailyCard()
+                step { weatherTodayCard(days) }
+                step { weatherMoodCard(days) }
+                step { daylightMoodCard(days) }
+                step { dailyCard() }
             }
             StatKind.PEOPLE -> {
                 val days = app.olauncher.helper.People.days(context)
@@ -276,40 +279,52 @@ class StatPageFragment : CardPageFragment() {
                         _binding?.root?.post { if (_binding != null) render() }
                     }.start()
                 }
-                peopleTodayCard(days)
-                peopleMessagesCard(days)
-                peopleCallsCard(days)
-                peopleMoodCard(days)
-                dailyCard()
+                step { peopleTodayCard(days) }
+                step { peopleMessagesCard(days) }
+                step { peopleCallsCard(days) }
+                step { peopleMoodCard(days) }
+                step { dailyCard() }
             }
-            StatKind.LOCKDOWN -> lockdownCards()
+            StatKind.LOCKDOWN -> step { lockdownCards() }
             StatKind.LIBIDO -> {
-                if (app.olauncher.helper.DeviceTime.pornOn(context)) pornCard()
-                dailyCard()
+                step { if (app.olauncher.helper.DeviceTime.pornOn(context)) pornCard() }
+                step { dailyCard() }
             }
-            StatKind.MEDICINE -> takenCard()
+            StatKind.MEDICINE -> step { takenCard() }
             StatKind.WORK -> {
-                workCard()
-                workoutsCard(R.string.work_days, StatIcons.BRIEFCASE)
+                step { workCard() }
+                step { workoutsCard(R.string.work_days, StatIcons.BRIEFCASE) }
             }
-            else -> dailyCard()
+            else -> step { dailyCard() }
         }
-        // The cards every stat has, over time, follow once the page is showing, so it opens straight away
+        // The cards every stat has, over time, follow
+        step { trendCard() }
+        step { overTimeCard() }
+        when {
+            stat.kind == StatKind.MONEY || stat.kind == StatKind.MUSIC || stat.kind == StatKind.WORK || unit != null -> {}
+            stat.medicine -> step { doseCard() }
+            else -> step { howOftenCard() }
+        }
+        if (!stat.medicine || unit != null || stat.kind == StatKind.EXERCISE) step { weekdayCard() }
+        // Set against the medicines, or on a medicine's page every stat set against it; not for things counted like Coffee
+        if (stat.isMedicine || !stat.medicine) step { takenVsNotCard() }
         val generation = ++renderGeneration
-        binding.cards.post {
-            if (_binding == null || generation != renderGeneration) return@post
-            trendCard()
-            overTimeCard()
-            when {
-                stat.kind == StatKind.MONEY || stat.kind == StatKind.MUSIC || stat.kind == StatKind.WORK || unit != null -> {}
-                stat.medicine -> doseCard()
-                else -> howOftenCard()
+        steps.take(CARDS_AT_ONCE).forEach { it() }
+        val rest = steps.drop(CARDS_AT_ONCE)
+        fun next(i: Int) {
+            binding.cards.post {
+                if (_binding == null || generation != renderGeneration) return@post
+                if (i < rest.size) {
+                    // A few a frame: each frame lays the column out again, so one a frame costs more in all
+                    rest.subList(i, minOf(i + CARDS_A_FRAME, rest.size)).forEach { it() }
+                    next(i + CARDS_A_FRAME)
+                } else {
+                    arrangeCards()
+                    restoreScroll()
+                }
             }
-            if (!stat.medicine || unit != null || stat.kind == StatKind.EXERCISE) weekdayCard()
-            // Set against the medicines, or on a medicine's page every stat set against it; not for things counted like Coffee
-            if (stat.isMedicine || !stat.medicine) takenVsNotCard()
-            arrangeCards()
         }
+        next(0)
     }
 
     /** People's switch to messages has been started from this page, so it's only tried once */
@@ -1133,6 +1148,9 @@ class StatPageFragment : CardPageFragment() {
     }
 
     companion object {
+        /** Cards built in the frame a stat page starts; the rest follow [CARDS_A_FRAME] a frame */
+        internal const val CARDS_AT_ONCE = 2
+        internal const val CARDS_A_FRAME = 3
         internal const val DAILY_DAYS = 18
         internal const val AVERAGE_DAYS = 7L
         internal const val RECENT_DAYS = 30
