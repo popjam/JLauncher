@@ -112,16 +112,33 @@ class StatPageFragment : CardPageFragment() {
         holdForSettings(binding.header)
     }
 
+    /** Started and not yet built since: the open page builds on resume, the pages either side just after its first frame */
+    private var buildPending = false
+
     // Built on start, which the pages either side of the open one reach too, so they're ready before
-    // they're swiped to. Only rebuilt on coming to the front if another page changed a card's choice.
+    // they're swiped to; they wait for the frame after the open page's, so opening only builds that one.
+    // Only rebuilt on coming to the front if another page changed a card's choice.
     override fun onStart() {
         super.onStart()
+        buildPending = true
         // The scroll is put back once the last card is built
+        binding.root.post { buildIfPending() }
+    }
+
+    private fun buildIfPending() {
+        if (_binding == null || !buildPending) return
+        buildPending = false
         render()
+    }
+
+    override fun onStop() {
+        buildPending = false
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
+        if (buildPending) return buildIfPending()
         // Also after coming back from turning on notification access for Money spent
         // And after usage access, for Pickups and Sleep
         if (renderedWith != choices || (spendingShownOn != null && spendingShownOn != Spending.isEnabled(requireContext())) ||
