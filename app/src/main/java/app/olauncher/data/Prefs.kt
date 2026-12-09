@@ -421,7 +421,7 @@ class Prefs(context: Context) {
 
     /** The phone's apps that can't be opened while lockdown is on: their phone switches in [lockdownItems] */
     var lockdownBlockedApps: Set<String>
-        get() = BlockItems.phoneApps(BlockItems.matched(lockdownItems))
+        get() = lockdownView().phoneApps
         set(value) {
             val now = System.currentTimeMillis()
             var items = lockdownItems
@@ -471,6 +471,13 @@ class Prefs(context: Context) {
             return items
         }
         set(value) = prefs.edit { putString(LOCKDOWN_ITEMS, BlockItems.encode(value)) }
+
+    /** [lockdownItems] with what the phone blocks worked out, kept while the list is unchanged */
+    fun lockdownView(): BlockItems.View {
+        val text = prefs.getString(LOCKDOWN_ITEMS, null)
+        if (text != null && prefs.getBoolean(LOCKDOWN_ITEMS_PER_DEVICE, false)) return BlockItems.view(text)
+        return BlockItems.View(lockdownItems)
+    }
 
     /** When lockdown turns on by itself, as written by [app.olauncher.helper.Lockdown.formatSchedules] */
     var lockdownSchedules: String
@@ -529,7 +536,7 @@ class Prefs(context: Context) {
         set(value) = prefs.edit { putStringSet(LOCKDOWN_ESSENTIALS, value.toSet()) }
 
     /** The phone's apps blocked even on breaks (hardcore) */
-    val lockdownHardApps: Set<String> get() = BlockItems.phoneHardApps(BlockItems.matched(lockdownItems))
+    val lockdownHardApps: Set<String> get() = lockdownView().phoneHardApps
 
     /** New phone apps start blocked: ones first installed after [lockdownBlockNewSince] */
     var lockdownBlockNew: Boolean
@@ -552,7 +559,7 @@ class Prefs(context: Context) {
 
     /** Websites blocked during lockdown, as hosts ("reddit.com") */
     var lockdownSites: Set<String>
-        get() = BlockItems.phoneSites(BlockItems.matched(lockdownItems))
+        get() = lockdownView().phoneSites
         set(value) {
             val now = System.currentTimeMillis()
             var items = lockdownItems
@@ -1205,6 +1212,16 @@ class Prefs(context: Context) {
                 else -> editor.remove(key)
             }
         }
+    }
+
+    /** Empties [slot] on [page] when it still holds [packageName] (its app was uninstalled); true when it did */
+    fun clearHomeSlotApp(page: Int, slot: Int, packageName: String): Boolean {
+        if (prefs.getString(slotKey("APP_PACKAGE_$slot", page), "") != packageName) return false
+        prefs.edit {
+            putString(slotKey("APP_NAME_$slot", page), "")
+            putString(slotKey("APP_PACKAGE_$slot", page), "")
+        }
+        return true
     }
 
     fun isHomeSlotEmpty(page: Int, slot: Int) = (homeSlot(page, slot)["APP_NAME"] as? String).isNullOrEmpty()

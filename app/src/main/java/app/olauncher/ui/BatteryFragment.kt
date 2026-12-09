@@ -68,8 +68,9 @@ class BatteryFragment : CardPageFragment() {
 
     override fun onResume() {
         super.onResume()
-        runCatching { Battery.record(requireContext()) }
         render()
+        // A new reading (off the main thread) draws the page again
+        Battery.recordLater(requireContext()) { if (isResumed) render() }
     }
 
     private val green = Style.Palette.GREEN

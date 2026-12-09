@@ -138,11 +138,40 @@ object BlockItems {
 
     fun encode(items: Map<String, Item>): String = JSONObject().apply { items.forEach { (id, item) -> put(id, item.json()) } }.toString()
 
-    /** A list from its JSON. Copies of one app kept under different keys (from before [key] knew they're the same) become one. */
-    fun decode(text: String?): Map<String, Item> = runCatching {
-        val o = JSONObject(text ?: return emptyMap())
-        o.keys().asSequence().sorted().mapNotNull { id -> o.optJSONObject(id)?.let(::fromJson) }
-            .fold(emptyMap<String, Item>()) { out, item -> out + (item.id to (out[item.id]?.let { merge(it, item) } ?: item)) }
+    /**
+     * A list from its JSON. Copies of one app kept under different keys (from before [key] knew they're the same) become one.
+     * The last list read is kept, by the string it came from, as it's read on every app opened and every page drawn.
+     */
+    fun decode(text: String?): Map<String, Item> = if (text == null) emptyMap() else view(text).items
+
+    /** A list read from [text], with what the phone reads of it worked out once (see [decode]) */
+    class View(val items: Map<String, Item>) {
+        val matched: Map<String, Item> by lazy { matched(items) }
+        val phoneApps: Set<String> by lazy { phoneApps(matched) }
+        val phoneHardApps: Set<String> by lazy { phoneHardApps(matched) }
+        val phoneSites: Set<String> by lazy { phoneSites(matched) }
+    }
+
+    private class Cached(val text: String, val view: View)
+
+    @Volatile private var cached: Cached? = null
+
+    /** [text] read, from the last read when it's the very same string */
+    fun view(text: String): View {
+        cached?.let { if (it.text === text) return it.view }
+        return View(decodeFresh(text)).also { cached = Cached(text, it) }
+    }
+
+    /** A list from its JSON, read afresh (one pass: each item's key is worked out once) */
+    internal fun decodeFresh(text: String): Map<String, Item> = runCatching {
+        val o = JSONObject(text)
+        val out = LinkedHashMap<String, Item>()
+        o.keys().asSequence().sorted().forEach { key ->
+            val item = o.optJSONObject(key)?.let(::fromJson) ?: return@forEach
+            val id = item.id
+            out[id] = out[id]?.let { merge(it, item) } ?: item
+        }
+        out as Map<String, Item>
     }.getOrDefault(emptyMap())
 
     /** Only the items kept under their own key: what the database really has at each item's key */

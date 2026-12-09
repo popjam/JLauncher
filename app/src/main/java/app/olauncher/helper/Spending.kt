@@ -46,7 +46,8 @@ object Spending {
         val manualCategory: String? = null,
         val brandName: String? = null,
     ) {
-        val date: LocalDate get() = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate()
+        /** Worked out once: it's read for every purchase each time a page groups them by day */
+        val date: LocalDate by lazy(LazyThreadSafetyMode.PUBLICATION) { Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate() }
 
         /** Added by hand rather than read from a notification */
         val manual: Boolean get() = source == MANUAL
@@ -68,9 +69,9 @@ object Spending {
         val group: String get() = category ?: merchant
 
         /** Whether it reads like a need (groceries, health) by its words alone */
-        val usuallyEssential: Boolean get() {
+        val usuallyEssential: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
             val words = listOfNotNull(category, merchant).joinToString(" ").lowercase()
-            return ESSENTIAL.any { it in words }
+            ESSENTIAL.any { it in words }
         }
 
         /** Spent on needs, so left out of Money spent's total: as marked, else as its group is, else by its words */
@@ -148,6 +149,9 @@ object Spending {
         val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
     }
+
+    /** Whether the purchases have been read into memory, so reading them again is quick */
+    fun isLoaded(): Boolean = parsedJson != null
 
     /** Newest first, from the last [KEEP_DAYS] days. */
     fun purchases(context: Context): List<Purchase> = synchronized(LOCK) {

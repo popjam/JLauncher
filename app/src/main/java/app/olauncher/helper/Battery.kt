@@ -23,23 +23,45 @@ object Battery {
     /** A charge: plugged in at [fromLevel], unplugged (or still charging) at [toLevel] */
     class Charge(val start: Long, val end: Long, val fromLevel: Int, val toLevel: Int)
 
-    /** Notes the battery now, if anything's changed since the last reading */
-    fun record(context: Context) = synchronized(LOCK) {
-        val intent = ContextCompat.registerReceiver(context, null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED) ?: return
+    /**
+     * Notes the battery now, if anything's changed since the last reading; [batteryIntent] is an
+     * ACTION_BATTERY_CHANGED broadcast already in hand, so the sticky one needn't be fetched again.
+     * True when a reading was written.
+     */
+    fun record(context: Context, batteryIntent: Intent? = null): Boolean = synchronized(LOCK) {
+        val intent = batteryIntent?.takeIf { it.action == Intent.ACTION_BATTERY_CHANGED }
+            ?: ContextCompat.registerReceiver(context, null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+            ?: return false
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-        if (level < 0 || scale <= 0) return
+        if (level < 0 || scale <= 0) return false
         val percent = level * 100 / scale
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
         val screenOn = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == true
         val samples = samples(context)
         val last = samples.lastOrNull()
-        if (last != null && last.level == percent && last.charging == charging && last.screenOn == screenOn) return
+        if (last != null && last.level == percent && last.charging == charging && last.screenOn == screenOn) return false
         val now = System.currentTimeMillis()
         val cutoff = now - KEEP_DAYS * DAY_MS
         save(context, samples.filter { it.time >= cutoff } + Sample(now, percent, charging, screenOn))
+        true
     }
+
+    /**
+     * [record] on a background thread (the first reading parses two weeks of samples); [onWritten] runs
+     * on the main thread when a new reading was written.
+     */
+    fun recordLater(context: Context, intent: Intent? = null, onWritten: (() -> Unit)? = null) {
+        val appContext = context.applicationContext
+        background.execute {
+            val written = runCatching { record(appContext, intent) }.getOrDefault(false)
+            if (written && onWritten != null) main.post { runCatching { onWritten() } }
+        }
+    }
+
+    private val background = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "battery").apply { isDaemon = true } }
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     fun samples(context: Context): List<Sample> {
         val json = prefs(context).getString(KEY, null) ?: return emptyList()
@@ -53,13 +75,17 @@ object Battery {
         }
     }
 
-    private var parsedJson: String? = null
-    private var parsed: List<Sample> = emptyList()
+    @Volatile private var parsedJson: String? = null
+    @Volatile private var parsed: List<Sample> = emptyList()
 
     private fun save(context: Context, samples: List<Sample>) {
         val array = JSONArray()
         samples.forEach { array.put(JSONArray().put(it.time).put(it.level).put(if (it.charging) 1 else 0).put(if (it.screenOn) 1 else 0)) }
-        prefs(context).edit().putString(KEY, array.toString()).apply()
+        val json = array.toString()
+        // The cache first, so the next read doesn't parse the string just written
+        parsed = samples
+        parsedJson = json
+        prefs(context).edit().putString(KEY, json).apply()
     }
 
     /** Each time it was charged, oldest first */
@@ -133,10 +159,10 @@ class BatteryWatcher(private val context: Context) {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_SCREEN_OFF) Workload.screenChanged(context)
             // Also here, for when the accessibility service (which does the same) isn't on
-            if (intent.action == Intent.ACTION_SCREEN_OFF) runCatching { if (Lockdown.screenOff(context)) LockdownSystem.sync(context) }
+            if (intent.action == Intent.ACTION_SCREEN_OFF) runCatching { if (Lockdown.screenOff(context)) LockdownSystem.syncLater(context) }
             // Off the main thread: the battery's broadcast comes every few seconds, and the first reading parses
             // two weeks of samples
-            background.execute { runCatching { Workload.track(context, Workload.BATTERY) { Battery.record(context) } } }
+            background.execute { runCatching { Workload.track(context, Workload.BATTERY) { Battery.record(context, intent) } } }
         }
     }
 

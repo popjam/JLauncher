@@ -9,6 +9,9 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.os.Looper
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -116,8 +119,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     /** Keeps the battery in the date line current while home shows */
     private val batteryChanged = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: android.content.Intent) {
-            if (_binding != null) populateDateTime()
-            runCatching { app.olauncher.helper.Battery.record(context) }
+            // The sticky broadcast lands just after onResume, which has drawn the same line: skip it when
+            // the level hasn't changed
+            if (_binding != null) populateDateTime(intent)
+            app.olauncher.helper.Battery.recordLater(context, intent)
         }
     }
 
@@ -128,6 +133,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         }
         populateHomeScreen(false)
+        verifyHomeAppsLater()
         viewModel.isOlauncherDefault()
         if (prefs.showStatusBar) showStatusBar()
         else hideStatusBar()
@@ -356,6 +362,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
         viewModel.refreshHome.observe(viewLifecycleOwner) {
             populateHomeScreen(it)
+            if (it) verifyHomeAppsLater(force = true)
         }
         viewModel.isOlauncherDefault.observe(viewLifecycleOwner, Observer {
             if (binding.firstRunTips.isVisible) return@Observer
@@ -959,21 +966,30 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         binding.homeApp8.gravity = horizontalGravity
     }
 
-    private fun populateDateTime() {
+    /** The battery level the date line last showed, so a battery broadcast with the same level draws nothing */
+    private var shownBattery = -1
+    private var shownDateLine: String? = null
+
+    /** [batteryIntent]: an ACTION_BATTERY_CHANGED broadcast, read for the level instead of asking BatteryManager */
+    private fun populateDateTime(batteryIntent: android.content.Intent? = null) {
+        val battery = if (prefs.showStatusBar) -1 else batteryIntent?.let {
+            val level = it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = it.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            if (level < 0 || scale <= 0) null else level * 100 / scale
+        } ?: (requireContext().getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
+            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val dateFormat = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
+        var dateText = dateFormat.format(Date())
+        if (batteryIntent != null && battery == shownBattery && dateText == shownDateLine) return
+        shownBattery = battery
+        shownDateLine = dateText
+
         binding.dateTimeLayout.isVisible = prefs.dateTimeVisibility != Constants.DateTime.OFF
         binding.clock.isVisible = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
         binding.date.isVisible = Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)
 
-//        var dateText = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date())
-        val dateFormat = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
-        var dateText = dateFormat.format(Date())
-
-        if (!prefs.showStatusBar) {
-            val battery = (requireContext().getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
-                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-            if (battery > 0)
-                dateText = getString(R.string.day_battery, dateText, battery)
-        }
+        if (battery > 0)
+            dateText = getString(R.string.day_battery, dateText, battery)
         binding.date.text = dateText.replace(".,", ",")
     }
 
@@ -1035,9 +1051,27 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     }
 
     /** What's left to spend this week, in pixel dollars, and the days until the week starts again */
+    /**
+     * The week's money left. Read here when the purchases are in memory already (no flicker); the first
+     * time, read off the main thread and shown when ready.
+     */
     private fun populateMoney() {
         val context = requireContext()
-        val week = Spending.thisWeek(context)?.takeIf { Spending.showOnHome(context) }
+        if (Spending.isLoaded()) {
+            showMoney(Spending.thisWeek(context)?.takeIf { Spending.showOnHome(context) })
+            return
+        }
+        val appContext = context.applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val week = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { Spending.thisWeek(appContext)?.takeIf { Spending.showOnHome(appContext) } }.getOrNull()
+            }
+            if (_binding != null) showMoney(week)
+        }
+    }
+
+    private fun showMoney(week: Pair<Long, Long>?) {
+        val context = requireContext()
         binding.moneyWidget.isVisible = week != null
         week ?: return
         val (allowance, left) = week
@@ -1364,6 +1398,14 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     private fun showMoodPromptIfDue() {
         handler.removeCallbacks(moodPromptCheck)
         val moodStore = MoodStore(requireContext())
+        // The first time, the stats are read off the main thread, then this runs again
+        if (!moodStore.isLoaded()) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { moodStore.load() } }
+                if (_binding != null && isResumed && moodStore.isLoaded()) showMoodPromptIfDue()
+            }
+            return
+        }
         val now = LocalDateTime.now()
         val next = moodStore.nextPrompt(now)
         if (next == null || next.at > now) {
@@ -1418,61 +1460,41 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (homeAppsNum == 0) return
 
         binding.homeApp1.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp1, prefs.appName1, prefs.appPackage1, prefs.appUser1, prefs.isShortcut1, prefs.shortcutId1)) {
-            prefs.appName1 = ""
-            prefs.appPackage1 = ""
-        }
+        setHomeAppText(binding.homeApp1, prefs.appName1, prefs.appPackage1, prefs.appUser1, prefs.isShortcut1, prefs.shortcutId1)
         if (homeAppsNum == 1) return
 
         binding.homeApp2.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp2, prefs.appName2, prefs.appPackage2, prefs.appUser2, prefs.isShortcut2, prefs.shortcutId2)) {
-            prefs.appName2 = ""
-            prefs.appPackage2 = ""
-        }
+        setHomeAppText(binding.homeApp2, prefs.appName2, prefs.appPackage2, prefs.appUser2, prefs.isShortcut2, prefs.shortcutId2)
         if (homeAppsNum == 2) return
 
         binding.homeApp3.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp3, prefs.appName3, prefs.appPackage3, prefs.appUser3, prefs.isShortcut3, prefs.shortcutId3)) {
-            prefs.appName3 = ""
-            prefs.appPackage3 = ""
-        }
+        setHomeAppText(binding.homeApp3, prefs.appName3, prefs.appPackage3, prefs.appUser3, prefs.isShortcut3, prefs.shortcutId3)
         if (homeAppsNum == 3) return
 
         binding.homeApp4.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp4, prefs.appName4, prefs.appPackage4, prefs.appUser4, prefs.isShortcut4, prefs.shortcutId4)) {
-            prefs.appName4 = ""
-            prefs.appPackage4 = ""
-        }
+        setHomeAppText(binding.homeApp4, prefs.appName4, prefs.appPackage4, prefs.appUser4, prefs.isShortcut4, prefs.shortcutId4)
         if (homeAppsNum == 4) return
 
         binding.homeApp5.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp5, prefs.appName5, prefs.appPackage5, prefs.appUser5, prefs.isShortcut5, prefs.shortcutId5)) {
-            prefs.appName5 = ""
-            prefs.appPackage5 = ""
-        }
+        setHomeAppText(binding.homeApp5, prefs.appName5, prefs.appPackage5, prefs.appUser5, prefs.isShortcut5, prefs.shortcutId5)
         if (homeAppsNum == 5) return
 
         binding.homeApp6.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp6, prefs.appName6, prefs.appPackage6, prefs.appUser6, prefs.isShortcut6, prefs.shortcutId6)) {
-            prefs.appName6 = ""
-            prefs.appPackage6 = ""
-        }
+        setHomeAppText(binding.homeApp6, prefs.appName6, prefs.appPackage6, prefs.appUser6, prefs.isShortcut6, prefs.shortcutId6)
         if (homeAppsNum == 6) return
 
         binding.homeApp7.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp7, prefs.appName7, prefs.appPackage7, prefs.appUser7, prefs.isShortcut7, prefs.shortcutId7)) {
-            prefs.appName7 = ""
-            prefs.appPackage7 = ""
-        }
+        setHomeAppText(binding.homeApp7, prefs.appName7, prefs.appPackage7, prefs.appUser7, prefs.isShortcut7, prefs.shortcutId7)
         if (homeAppsNum == 7) return
 
         binding.homeApp8.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp8, prefs.appName8, prefs.appPackage8, prefs.appUser8, prefs.isShortcut8, prefs.shortcutId8)) {
-            prefs.appName8 = ""
-            prefs.appPackage8 = ""
-        }
+        setHomeAppText(binding.homeApp8, prefs.appName8, prefs.appPackage8, prefs.appUser8, prefs.isShortcut8, prefs.shortcutId8)
     }
 
+    /**
+     * Shows a home app's saved name straight away; whether it's still installed is checked off the main
+     * thread ([verifyHomeAppsLater]), which clears the slot only once the app or shortcut is really gone.
+     */
     private fun setHomeAppText(
         textView: TextView,
         appName: String,
@@ -1480,58 +1502,85 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         userString: String,
         isShortcut: Boolean,
         shortcutId: String?,
-    ): Boolean {
+    ) {
         // An app that can't be opened now (lockdown or a strict limit) is faded with a lock by its name;
         // tapping it still shows why
         val locked = packageName.isNotEmpty() && !isShortcut && Lockdown.blockFor(requireContext(), packageName, opening = false, prefs)?.gentle == false
         textView.alpha = if (locked) 0.4f else 1f
         if (locked) {
             val size = (textView.textSize * 0.8f).toInt()
-            val lock = StatIcons.drawable(StatIcons.LOCK, textView.currentTextColor, size).apply { setBounds(0, 0, size, size) }
+            val lock = homeLock(textView.currentTextColor, size)
             if (prefs.homeAlignment == Gravity.END) textView.setCompoundDrawablesRelative(null, null, lock, null)
             else textView.setCompoundDrawablesRelative(lock, null, null, null)
             textView.compoundDrawablePadding = (size * 0.6f).toInt()
         } else textView.setCompoundDrawablesRelative(null, null, null, null)
-        // Get user handle for the app/shortcut
-        val userHandle = getUserHandleFromString(requireContext(), userString)
+        textView.text = if (packageName.isEmpty()) "" else appName
+    }
 
-        // If it's a shortcut, verify it still exists
+    /** The lock by a locked home app's name, made once per colour and size */
+    private var homeLockDrawable: android.graphics.drawable.Drawable? = null
+    private var homeLockKey = 0L
+
+    private fun homeLock(color: Int, size: Int): android.graphics.drawable.Drawable {
+        val key = (color.toLong() shl 32) or size.toLong()
+        homeLockDrawable?.takeIf { homeLockKey == key }?.let { return it }
+        return StatIcons.drawable(StatIcons.LOCK, color, size).apply { setBounds(0, 0, size, size) }
+            .also { homeLockDrawable = it; homeLockKey = key }
+    }
+
+    /**
+     * Checks off the main thread that the apps and shortcuts on the shown home page are still there, at
+     * most once a minute per page unless [force]d (the app list changed); a slot is cleared only when the
+     * check finds its app gone.
+     */
+    private fun verifyHomeAppsLater(force: Boolean = false) {
+        val page = prefs.homePage
+        val now = android.os.SystemClock.elapsedRealtime()
+        val last = homeAppsChecked[page]
+        if (!force && last != null && now - last < HOME_APPS_CHECK_MS) return
+        homeAppsChecked[page] = now
+        val context = requireContext().applicationContext
+        val count = prefs.homeAppsNum.coerceIn(0, 8)
+        val slots = (1..count).map { it to prefs.homeSlot(page, it) }
+        homeAppsCheck.execute {
+            val gone = slots.filter { (_, values) ->
+                val packageName = values["APP_PACKAGE"] as? String ?: ""
+                packageName.isNotEmpty() && runCatching {
+                    !homeAppExists(context, packageName, values["APP_USER"] as? String ?: "",
+                        values["IS_SHORTCUT"] as? Boolean ?: false, values["SHORTCUT_ID"] as? String)
+                }.getOrDefault(false)
+            }
+            if (gone.isEmpty()) return@execute
+            handler.post {
+                // Only what's still there unchanged since the check
+                val cleared = gone.count { (slot, values) -> prefs.clearHomeSlotApp(page, slot, values["APP_PACKAGE"] as String) }
+                if (cleared > 0 && _binding != null && prefs.homePage == page) {
+                    hideHomeApps()
+                    populateHomeApps()
+                }
+            }
+        }
+    }
+
+    private val homeAppsChecked = HashMap<Int, Long>()
+
+    private fun homeAppExists(context: Context, packageName: String, userString: String, isShortcut: Boolean, shortcutId: String?): Boolean {
         if (isShortcut) {
-            val launcherApps = requireContext().getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
-
-            // Query for the specific shortcut
+            val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
             val query = LauncherApps.ShortcutQuery().apply {
                 setPackage(packageName)
                 setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
             }
-
-            try {
-                val shortcuts = launcherApps.getShortcuts(query, userHandle)
-                // Check if our shortcut still exists
-                if (shortcuts?.any { it.id == shortcutId } == true) {
-                    textView.text = appName
-                    return true
-                }
-                textView.text = ""
-                return false
+            return try {
+                launcherApps.getShortcuts(query, getUserHandleFromString(context, userString))?.any { it.id == shortcutId } == true
             } catch (e: Exception) {
                 // Can't check right now (e.g. not the default launcher, or the profile is locked); keep it
-                e.printStackTrace()
-                textView.text = appName
-                return true
+                true
             }
         }
-
-        // Regular app check. Apps mid-update or in a paused profile have no launchable activity for a
-        // moment but are still installed, so only clear the slot once the app is really gone.
-        if (isPackageInstalled(requireContext(), packageName, userString)
-            || isPackageStillInstalled(requireContext(), packageName, userString)
-        ) {
-            textView.text = appName
-            return true
-        }
-        textView.text = ""
-        return false
+        // Apps mid-update or in a paused profile have no launchable activity for a moment but are still
+        // installed, so only clear the slot once the app is really gone.
+        return isPackageInstalled(context, packageName, userString) || isPackageStillInstalled(context, packageName, userString)
     }
 
     private fun hideHomeApps() {
@@ -1842,6 +1891,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         hideHomeApps()
         populatePageIndicator()
         populateHomeApps()
+        verifyHomeAppsLater()
     }
 
     private fun populatePageIndicator() {
@@ -1911,6 +1961,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     }
 
     private companion object {
+        const val HOME_APPS_CHECK_MS = 60_000L
+        /** One thread for the home apps' installed checks, so they never pile up */
+        val homeAppsCheck: java.util.concurrent.ExecutorService =
+            java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "home-apps").apply { isDaemon = true } }
         /** Drop places: off the home screen, and the clock's top and bottom */
         const val HIDE = "hide"
         /** How near the side of the screen a dragged app turns the page, and how long it's held there first */

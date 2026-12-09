@@ -97,7 +97,15 @@ object Limits {
             "$pkg:$days" + if (rule.gentle) ":g" else ""
         }
 
-    fun rules(prefs: Prefs) = parseRules(prefs.appLimits)
+    /** Every app's rules, kept while the saved string is the very same one */
+    fun rules(prefs: Prefs): Map<String, Rule> = cachedRules(prefs.appLimits)
+
+    fun cachedRules(text: String): Map<String, Rule> {
+        rulesCache?.let { if (it.first === text) return it.second }
+        return parseRules(text).also { rulesCache = text to it }
+    }
+
+    @Volatile private var rulesCache: Pair<String, Map<String, Rule>>? = null
 
     fun rule(prefs: Prefs, pkg: String) = rules(prefs)[pkg] ?: Rule()
 

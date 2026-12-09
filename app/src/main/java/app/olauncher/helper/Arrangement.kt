@@ -37,24 +37,51 @@ object Arrangement {
      * home screen's width and height. Null while they sit by the clock.
      */
     fun widgetsAt(context: Context): Pair<Float, Float>? {
+        // Kept, as Home reads it on every layout pass
+        homeCache?.let { return it.widgetsAt }
+        return homeLayout(context).widgetsAt
+    }
+
+    /** Home's clock and widget places, read once and dropped whenever the saved arrangement changes */
+    private class HomeLayout(val clockAtBottom: Boolean, val widgetsAt: Pair<Float, Float>?)
+
+    @Volatile private var homeCache: HomeLayout? = null
+    private var watching = false
+    /** Kept here: the preferences only hold listeners weakly */
+    private val dropCache = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> homeCache = null }
+
+    private fun homeLayout(context: Context): HomeLayout {
         val prefs = prefs(context)
-        if (!prefs.contains("$HOME.widgetsX")) return null
-        return prefs.getFloat("$HOME.widgetsX", 0f) to prefs.getFloat("$HOME.widgetsY", 0f)
+        synchronized(this) {
+            if (!watching) {
+                watching = true
+                prefs.registerOnSharedPreferenceChangeListener(dropCache)
+            }
+        }
+        val at = if (!prefs.contains("$HOME.widgetsX")) null else prefs.getFloat("$HOME.widgetsX", 0f) to prefs.getFloat("$HOME.widgetsY", 0f)
+        return HomeLayout(prefs.getBoolean("$HOME.clockBottom", false), at).also { homeCache = it }
     }
 
     fun setWidgetsAt(context: Context, at: Pair<Float, Float>?) {
+        homeCache = null
         prefs(context).edit().apply {
             if (at == null) remove("$HOME.widgetsX").remove("$HOME.widgetsY")
             else putFloat("$HOME.widgetsX", at.first).putFloat("$HOME.widgetsY", at.second)
         }.apply()
+        homeCache = null
         BackupManager.requestSync(context)
     }
 
     /** The clock at the bottom of the home screen rather than the top */
-    fun clockAtBottom(context: Context) = prefs(context).getBoolean("$HOME.clockBottom", false)
+    fun clockAtBottom(context: Context): Boolean {
+        homeCache?.let { return it.clockAtBottom }
+        return homeLayout(context).clockAtBottom
+    }
 
     fun setClockAtBottom(context: Context, bottom: Boolean) {
+        homeCache = null
         prefs(context).edit().putBoolean("$HOME.clockBottom", bottom).apply()
+        homeCache = null
         BackupManager.requestSync(context)
     }
 

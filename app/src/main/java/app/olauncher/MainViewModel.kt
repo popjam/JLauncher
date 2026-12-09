@@ -45,6 +45,7 @@ import app.olauncher.helper.usageStats.EventLogWrapper
 import app.olauncher.helper.usageStats.SimpleUsageStat
 import app.olauncher.data.MoodStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -463,8 +464,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Asks the system off the main thread; posts only when the answer changed */
     fun isOlauncherDefault() {
-        isOlauncherDefault.value = isOlauncherDefault(appContext)
+        viewModelScope.launch {
+            val value = withContext(Dispatchers.IO) { runCatching { isOlauncherDefault(appContext) }.getOrNull() } ?: return@launch
+            if (isOlauncherDefault.value != value) isOlauncherDefault.value = value
+        }
     }
 
     /** The old daily wallpaper download is gone; stops it where it was still scheduled */
@@ -628,17 +633,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Private Space's state and apps, read off the main thread; each posts only when it changed */
     fun getPrivateSpaceAppList() {
         viewModelScope.launch {
-            val handle = getPrivateSpaceUserHandle(appContext)
-            privateSpaceAvailable.value = handle != null
-            if (handle != null) {
-                privateSpaceLocked.value = isPrivateSpaceLocked(appContext, handle)
-                privateSpaceApps.value = getPrivateSpaceApps(appContext, prefs)
-            } else {
-                privateSpaceLocked.value = true
-                privateSpaceApps.value = emptyList()
+            val (available, locked) = withContext(Dispatchers.IO) {
+                val handle = runCatching { getPrivateSpaceUserHandle(appContext) }.getOrNull()
+                (handle != null) to (handle == null || runCatching { isPrivateSpaceLocked(appContext, handle) }.getOrDefault(true))
             }
+            val apps = if (available) getPrivateSpaceApps(appContext, prefs) else emptyList()
+            if (privateSpaceAvailable.value != available) privateSpaceAvailable.value = available
+            if (privateSpaceLocked.value != locked) privateSpaceLocked.value = locked
+            if (privateSpaceApps.value != apps) privateSpaceApps.value = apps
         }
     }
 

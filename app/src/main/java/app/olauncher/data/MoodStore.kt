@@ -165,6 +165,9 @@ class MoodStore(context: Context) {
         return data
     }
 
+    /** Whether the stats have been read into memory already, so [load] needn't go to the disk for them */
+    fun isLoaded(): Boolean = cached != null && cachedPath == file.path
+
     /** Like [load], but null when there's a file that can't be read and no good copy, so nothing is saved over it */
     private fun loadForWrite(): Data? = loadChecked().first
 

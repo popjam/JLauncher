@@ -267,9 +267,12 @@ object Lockdown {
         else -> WaitState.None
     }
 
-    private fun boot(context: Context) = runCatching {
+    /** The boot count can't change while this process runs, so it's read once */
+    private fun boot(context: Context): Int = cachedBoot ?: runCatching {
         Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT)
-    }.getOrDefault(-1)
+    }.getOrDefault(-1).also { if (it >= 0) cachedBoot = it }
+
+    @Volatile private var cachedBoot: Int? = null
 
     // --- The devices ---
 
@@ -521,9 +524,19 @@ object Lockdown {
         "com.android.permissioncontroller", "com.android.emergency", "com.google.android.apps.safetyhub", "com.android.intentresolver",
     )
 
-    private fun defaultDialer(context: Context) = runCatching {
-        (context.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager).defaultDialerPackage
-    }.getOrNull()
+    /** The phone app, asked of the system at most once a minute (it's checked for every app opened) */
+    private fun defaultDialer(context: Context): String? {
+        val now = android.os.SystemClock.elapsedRealtime()
+        dialer?.let { (at, pkg) -> if (now - at < DIALER_TTL_MS) return pkg }
+        val pkg = runCatching {
+            (context.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager).defaultDialerPackage
+        }.getOrNull()
+        dialer = now to pkg
+        return pkg
+    }
+
+    @Volatile private var dialer: Pair<Long, String?>? = null
+    private const val DIALER_TTL_MS = 60_000L
 
     /** Why an app or site can't be used now */
     enum class Reason { BLOCKED, NOT_ALLOWED, TIME_LIMIT, OPENS_LIMIT }
@@ -596,7 +609,7 @@ object Lockdown {
         if (isActive(context, prefs)) {
             if (has(prefs.lockdownSites) || has(sitesOf(prefs.lockdownBlockedApps))) return Block(Reason.BLOCKED, activeUntil(context, prefs))
         } else if (hardActive(context, prefs)) {
-            val items = BlockItems.matched(prefs.lockdownItems)
+            val items = prefs.lockdownView().matched
             if (has(BlockItems.phoneHardSites(items)) || has(sitesOf(BlockItems.phoneHardApps(items)))) return Block(Reason.BLOCKED, activeUntil(context, prefs))
         }
         return null
