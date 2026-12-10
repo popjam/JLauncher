@@ -59,34 +59,22 @@ object StatIcons {
         drawIn(canvas, icon, left, top, size, if (liftDark) lifted(color) else color, paint)
     }
 
-    /** [draw] in [color] as it is (already lifted if it should be): one path, made once for each icon and size */
+    /**
+     * [draw] in [color] as it is (already lifted if it should be): a rectangle for each row's run of squares,
+     * a hair over a cell so neighbouring squares meet without seams. Rectangles, not one path: the renderer
+     * draws rectangles directly, where a path is rasterised and uploaded as a texture.
+     */
     private fun drawIn(canvas: Canvas, icon: String, left: Float, top: Float, size: Float, color: Int, paint: Paint) {
         paint.style = Paint.Style.FILL
         paint.color = color
-        val sized = paths.getOrPut(icon) { java.util.concurrent.ConcurrentHashMap() }
-        val path = sized[size] ?: if (sized.size < MAX_SIZES) runsPath(icon, size / SIZE, 0.5f).also { sized[size] = it } else null
-        canvas.save()
-        canvas.translate(left, top)
-        if (path != null) canvas.drawPath(path, paint)
-        else {
-            // Drawn at many sizes (an animation): the grid's path, scaled
-            val cell = size / SIZE
-            canvas.scale(cell, cell)
-            canvas.drawPath(gridPaths.getOrPut(icon) { runsPath(icon, 1f, 0f) }, paint)
+        val cell = size / SIZE
+        val r = packedRuns.getOrPut(icon) { runs(icon).flatMap { (y, from, to) -> listOf(y, from, to) }.toIntArray() }
+        var i = 0
+        while (i < r.size) {
+            val y = r[i]; val from = r[i + 1]; val to = r[i + 2]
+            canvas.drawRect(left + from * cell, top + y * cell, left + to * cell + 0.5f, top + (y + 1) * cell + 0.5f, paint)
+            i += 3
         }
-        canvas.restore()
-    }
-
-    /**
-     * The icon's squares as one path, each row's runs of squares [cell] px each from the top left, a
-     * [hair] over at the right and bottom so neighbouring squares meet without seams
-     */
-    internal fun runsPath(icon: String, cell: Float, hair: Float): android.graphics.Path {
-        val path = android.graphics.Path()
-        runs(icon).forEach { (y, from, to) ->
-            path.addRect(from * cell, y * cell, to * cell + hair, (y + 1) * cell + hair, android.graphics.Path.Direction.CW)
-        }
-        return path
     }
 
     /** Each row's runs of filled squares: (row, first column, column after the last) */
@@ -104,10 +92,8 @@ object StatIcons {
         return out
     }
 
-    /** Paths by icon and size in px, and by icon in grid squares */
-    private val paths = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<Float, android.graphics.Path>>()
-    private val gridPaths = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Path>()
-    private const val MAX_SIZES = 8
+    /** Each icon's [runs], flattened (row, first column, column after the last, ...) */
+    private val packedRuns = java.util.concurrent.ConcurrentHashMap<String, IntArray>()
 
     /** A stat as dark as near-black would vanish on the dark background, so it's lifted a little (the last answer kept) */
     private fun lifted(color: Int): Int {

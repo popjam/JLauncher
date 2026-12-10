@@ -329,9 +329,8 @@ class StatPageFragment : CardPageFragment() {
         steps.take(CARDS_AT_ONCE).forEach { it() }
         val rest = steps.drop(CARDS_AT_ONCE)
         fun next(i: Int) {
-            // On the next frames, so each batch is laid out and drawn in a frame of its own
-            android.view.Choreographer.getInstance().postFrameCallback {
-                if (_binding == null || generation != renderGeneration) return@postFrameCallback
+            binding.cards.post {
+                if (_binding == null || generation != renderGeneration) return@post
                 if (i < rest.size) {
                     // A few a frame: each frame lays the column out again, so one a frame costs more in all
                     rest.subList(i, minOf(i + CARDS_A_FRAME, rest.size)).forEach { it() }

@@ -792,26 +792,7 @@ internal class CardRoot(context: Context) : LinearLayout(context) {
         val top = title?.bottom ?: 0f
         val bottom = tagRects.minOfOrNull { it.second.top } ?: height.toFloat()
         if (bottom <= top) return
-        // The shapes only change with the card's size, its tabs and which tags are picked
-        val key = listOf(w, height, radius, tabR, tagR, title, tagRects.map { (view, r) -> r to (view in pickedTags) })
-        val outline = if (key == bubbleKey) bubbleOutline!! else buildBubble(w, top, bottom, radius, tabR, tagR, title, tagRects).also { bubbleKey = key }
-        fillPaint.color = bubbleColor
-        canvas.drawPath(outline, fillPaint)
-        if (bubbleOutsides.isNotEmpty()) {
-            fillPaint.color = CardLook.tabColor(ink)
-            bubbleOutsides.forEach { canvas.drawPath(it, fillPaint) }
-        }
-        strokePaint.color = strokeColor
-        canvas.drawPath(outline, strokePaint)
-    }
-
-    /** The last bubble's outline and the unpicked tabs' parts outside its body, and what they were made for */
-    private var bubbleKey: List<Any?>? = null
-    private var bubbleOutline: android.graphics.Path? = null
-    private var bubbleOutsides: List<android.graphics.Path> = emptyList()
-
-    private fun buildBubble(w: Float, top: Float, bottom: Float, radius: Float, tabR: Float, tagR: Float, title: android.graphics.RectF?,
-                            tagRects: List<Pair<View, android.graphics.RectF>>): android.graphics.Path {
+        // Made afresh on each draw: keeping the paths measured slower when scrolling (Dec 2026)
         val body = android.graphics.Path().apply {
             addRoundRect(android.graphics.RectF(0f, top, w, bottom), radius, radius, android.graphics.Path.Direction.CW)
         }
@@ -831,9 +812,16 @@ internal class CardRoot(context: Context) : LinearLayout(context) {
         }
         val outline = android.graphics.Path(body)
         tabs.forEach { (path, _) -> outline.op(path, android.graphics.Path.Op.UNION) }
-        bubbleOutsides = tabs.filter { !it.second }.map { (path, _) -> android.graphics.Path(path).apply { op(body, android.graphics.Path.Op.DIFFERENCE) } }
-        bubbleOutline = outline
-        return outline
+        fillPaint.color = bubbleColor
+        canvas.drawPath(outline, fillPaint)
+        tabs.forEach { (path, picked) ->
+            if (picked) return@forEach
+            val outside = android.graphics.Path(path).apply { op(body, android.graphics.Path.Op.DIFFERENCE) }
+            fillPaint.color = CardLook.tabColor(ink)
+            canvas.drawPath(outside, fillPaint)
+        }
+        strokePaint.color = strokeColor
+        canvas.drawPath(outline, strokePaint)
     }
 
     override fun addView(child: View, index: Int, params: ViewGroup.LayoutParams) {
