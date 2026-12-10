@@ -303,6 +303,9 @@ internal fun StatPageFragment.musicMoodCard() {
     }), minDays = MIN_TAKEN_DAYS)
 }
 
+/** Players' names on the phone, looked up once (empty: not installed) */
+private val appLabels = java.util.concurrent.ConcurrentHashMap<String, String>()
+
 /** Which apps the listening came from over the last [MUSIC_DAYS] days */
 internal fun StatPageFragment.musicAppsCard() {
     val apps = recentMusic().values.flatMap { it.apps.entries }.groupBy({ it.key }, { it.value })
@@ -311,7 +314,9 @@ internal fun StatPageFragment.musicAppsCard() {
     val context = requireContext()
     val total = apps.sumOf { it.value }.toFloat()
     val names = apps.map { (pkg, _) ->
-        runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+        appLabels.getOrPut(pkg) {
+            runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull().orEmpty()
+        }.ifEmpty { null }
             ?: KNOWN_PLAYERS[pkg]
             ?: pkg.split('.').let { parts -> parts.getOrNull(parts.size - 2) ?: parts.last() }.replaceFirstChar { it.uppercase() }
     }

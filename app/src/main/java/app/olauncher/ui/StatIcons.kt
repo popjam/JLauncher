@@ -56,27 +56,79 @@ object StatIcons {
      * through [paint] in [color].
      */
     fun draw(canvas: Canvas, icon: String, left: Float, top: Float, size: Float, color: Int, paint: Paint, liftDark: Boolean = true) {
-        val cell = size / SIZE
-        paint.style = Paint.Style.FILL
-        // A stat as dark as near-black would vanish on the dark background, so it's lifted a little
-        paint.color = if (liftDark && androidx.core.graphics.ColorUtils.calculateLuminance(color) < 0.05)
-            androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.35f) else color
-        val rows = icon.lines()
-        rows.forEachIndexed { y, row ->
-            row.forEachIndexed { x, c ->
-                // A hair over a cell, so neighbouring squares meet without seams
-                if (c == 'X') canvas.drawRect(left + x * cell, top + y * cell, left + (x + 1) * cell + 0.5f, top + (y + 1) * cell + 0.5f, paint)
-            }
-        }
+        drawIn(canvas, icon, left, top, size, if (liftDark) lifted(color) else color, paint)
     }
 
+    /** [draw] in [color] as it is (already lifted if it should be): one path, made once for each icon and size */
+    private fun drawIn(canvas: Canvas, icon: String, left: Float, top: Float, size: Float, color: Int, paint: Paint) {
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        val sized = paths.getOrPut(icon) { java.util.concurrent.ConcurrentHashMap() }
+        val path = sized[size] ?: if (sized.size < MAX_SIZES) runsPath(icon, size / SIZE, 0.5f).also { sized[size] = it } else null
+        canvas.save()
+        canvas.translate(left, top)
+        if (path != null) canvas.drawPath(path, paint)
+        else {
+            // Drawn at many sizes (an animation): the grid's path, scaled
+            val cell = size / SIZE
+            canvas.scale(cell, cell)
+            canvas.drawPath(gridPaths.getOrPut(icon) { runsPath(icon, 1f, 0f) }, paint)
+        }
+        canvas.restore()
+    }
+
+    /**
+     * The icon's squares as one path, each row's runs of squares [cell] px each from the top left, a
+     * [hair] over at the right and bottom so neighbouring squares meet without seams
+     */
+    internal fun runsPath(icon: String, cell: Float, hair: Float): android.graphics.Path {
+        val path = android.graphics.Path()
+        runs(icon).forEach { (y, from, to) ->
+            path.addRect(from * cell, y * cell, to * cell + hair, (y + 1) * cell + hair, android.graphics.Path.Direction.CW)
+        }
+        return path
+    }
+
+    /** Each row's runs of filled squares: (row, first column, column after the last) */
+    internal fun runs(icon: String): List<Triple<Int, Int, Int>> {
+        val out = mutableListOf<Triple<Int, Int, Int>>()
+        icon.lines().forEachIndexed { y, row ->
+            var x = 0
+            while (x < row.length) {
+                if (row[x] != 'X') { x++; continue }
+                val from = x
+                while (x < row.length && row[x] == 'X') x++
+                out += Triple(y, from, x)
+            }
+        }
+        return out
+    }
+
+    /** Paths by icon and size in px, and by icon in grid squares */
+    private val paths = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<Float, android.graphics.Path>>()
+    private val gridPaths = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Path>()
+    private const val MAX_SIZES = 8
+
+    /** A stat as dark as near-black would vanish on the dark background, so it's lifted a little (the last answer kept) */
+    private fun lifted(color: Int): Int {
+        lastLift?.let { if (it.first == color) return it.second }
+        val out = if (androidx.core.graphics.ColorUtils.calculateLuminance(color) < 0.05)
+            androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.35f) else color
+        lastLift = color to out
+        return out
+    }
+
+    @Volatile private var lastLift: Pair<Int, Int>? = null
+
     private class PixelIconDrawable(private val icon: String, private val color: Int, private val sizePx: Int,
-                                    private val liftDark: Boolean) : Drawable() {
+                                    liftDark: Boolean) : Drawable() {
         private val paint = Paint()
+        /** Worked out once, not on every frame */
+        private val drawColor = if (liftDark) lifted(color) else color
         override fun draw(canvas: Canvas) {
             val b = bounds
             val size = minOf(b.width(), b.height()).toFloat()
-            draw(canvas, icon, b.left + (b.width() - size) / 2, b.top + (b.height() - size) / 2, size, color, paint, liftDark)
+            drawIn(canvas, icon, b.left + (b.width() - size) / 2, b.top + (b.height() - size) / 2, size, drawColor, paint)
         }
 
         override fun getIntrinsicWidth() = sizePx

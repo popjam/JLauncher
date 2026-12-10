@@ -226,9 +226,30 @@ abstract class CardPageFragment : Fragment() {
     /** [pageColor], or the accent */
     internal fun cardColor(): Int = pageColor ?: Style.accent(darkPage)
 
-    /** The theme's ink, looked up each time so a page kept under another follows a change of theme */
+    /**
+     * The theme's ink: looked up once for each time the page's view is made (and after a configuration
+     * change), so a page kept under another still follows a change of theme
+     */
     internal val ink: Int
-        get() = context?.getColorFromAttr(R.attr.primaryColor)?.also { lastInk = it } ?: lastInk
+        get() {
+            val root = view
+            if (root != null && root === inkView) return lastInk
+            val looked = context?.getColorFromAttr(R.attr.primaryColor) ?: return lastInk
+            if (looked != lastInk || darkInk == null) darkInk = ColorUtils.calculateLuminance(looked) > 0.5
+            lastInk = looked
+            inkView = root
+            return looked
+        }
+
+    /** The view [lastInk] was looked up for */
+    private var inkView: View? = null
+    /** Whether [lastInk] is light (text on a dark page) */
+    private var darkInk: Boolean? = null
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        inkView = null
+        super.onConfigurationChanged(newConfig)
+    }
 
     /** The ink last looked up: a card still drawn while its page goes (swiped past, popped) has no context left */
     private var lastInk: Int = android.graphics.Color.WHITE
@@ -237,7 +258,7 @@ abstract class CardPageFragment : Fragment() {
     // --- The settings look: solid sections headed in coloured capitals, rows split by thin lines ---
 
     /** Whether the page is light text on dark */
-    internal val darkPage get() = ColorUtils.calculateLuminance(ink) > 0.5
+    internal val darkPage: Boolean get() = ink.let { darkInk ?: (ColorUtils.calculateLuminance(it) > 0.5) }
 
     /** The solid colour behind each section and the search boxes */
     internal val panelColor get() = Style.panel(darkPage)

@@ -25,10 +25,18 @@ object PullGesture {
      * able to scroll further that way ([canScrollUp] / [canScrollDown]: content above / below).
      */
     fun start(dx: Float, dy: Float, stepDy: Float, slop: Float, canScrollUp: Boolean, canScrollDown: Boolean,
-              downOn: Boolean, upOn: Boolean): Int {
+              downOn: Boolean, upOn: Boolean): Int =
+        start(dx, dy, stepDy, slop, { canScrollUp }, { canScrollDown }, downOn, upOn)
+
+    /**
+     * [start], asking what's under the finger ([canScrollUp] / [canScrollDown], a walk through the views)
+     * only once the drag is past the slop, steep enough and moving that way: not on every move.
+     */
+    inline fun start(dx: Float, dy: Float, stepDy: Float, slop: Float, canScrollUp: () -> Boolean, canScrollDown: () -> Boolean,
+                     downOn: Boolean, upOn: Boolean): Int {
         if (abs(dy) <= slop || abs(dy) <= abs(dx) * STEEP) return NONE
-        if (downOn && dy > 0 && stepDy > 0 && !canScrollUp) return DOWN
-        if (upOn && dy < 0 && stepDy < 0 && !canScrollDown) return UP
+        if (downOn && dy > 0 && stepDy > 0 && !canScrollUp()) return DOWN
+        if (upOn && dy < 0 && stepDy < 0 && !canScrollDown()) return UP
         return NONE
     }
 

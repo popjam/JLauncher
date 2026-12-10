@@ -221,7 +221,8 @@ class StatPageFragment : CardPageFragment() {
                 step { screenDailyCard() }
             }
             StatKind.SLEEP -> {
-                val nights = Sleep.nights(context)
+                // Read when the first card is built, not before
+                val nights by lazy { Sleep.nights(context) }
                 step { sleepCard(nights) }
                 step { sleepTimesCard(nights) }
                 step { sleepPhoneCard(nights) }
@@ -259,15 +260,14 @@ class StatPageFragment : CardPageFragment() {
                 step { musicAppsCard() }
             }
             StatKind.VIBECODING -> {
-                val all = Vibecoding.days(context)
-                val days = all.filterValues { it.hasTime }
+                val days by lazy { Vibecoding.days(context).filterValues { it.hasTime } }
                 step { vibeTodayCard(days) }
                 step { vibeHoursCard(days) }
                 step { vibeYouCard(days) }
                 step { vibeCostCard(days) }
             }
             StatKind.SOCIAL -> {
-                val days = Social.days(context)
+                val days by lazy { Social.days(context) }
                 step { socialTodayCard(days) }
                 step { socialHomesCard(days) }
                 step { socialPlacesCard(days) }
@@ -279,14 +279,14 @@ class StatPageFragment : CardPageFragment() {
                 step { dailyCard() }
             }
             StatKind.WEATHER -> {
-                val days = app.olauncher.helper.WeatherHistory.days(context)
+                val days by lazy { app.olauncher.helper.WeatherHistory.days(context) }
                 step { weatherTodayCard(days) }
                 step { weatherMoodCard(days) }
                 step { daylightMoodCard(days) }
                 step { dailyCard() }
             }
             StatKind.PEOPLE -> {
-                val days = app.olauncher.helper.People.days(context)
+                val days by lazy { app.olauncher.helper.People.days(context) }
                 // Straight after the update to messages: regrade the days and relabel the faces, then show them
                 if (!peopleUpgraded && app.olauncher.helper.People.needsUpgrade(context)) {
                     peopleUpgraded = true
@@ -302,7 +302,7 @@ class StatPageFragment : CardPageFragment() {
                 step { peopleMoodCard(days) }
                 step { dailyCard() }
             }
-            StatKind.LOCKDOWN -> step { lockdownCards() }
+            StatKind.LOCKDOWN -> lockdownCards().forEach { step(it) }
             StatKind.LIBIDO -> {
                 step { if (app.olauncher.helper.DeviceTime.pornOn(context)) pornCard() }
                 step { dailyCard() }
@@ -329,8 +329,9 @@ class StatPageFragment : CardPageFragment() {
         steps.take(CARDS_AT_ONCE).forEach { it() }
         val rest = steps.drop(CARDS_AT_ONCE)
         fun next(i: Int) {
-            binding.cards.post {
-                if (_binding == null || generation != renderGeneration) return@post
+            // On the next frames, so each batch is laid out and drawn in a frame of its own
+            android.view.Choreographer.getInstance().postFrameCallback {
+                if (_binding == null || generation != renderGeneration) return@postFrameCallback
                 if (i < rest.size) {
                     // A few a frame: each frame lays the column out again, so one a frame costs more in all
                     rest.subList(i, minOf(i + CARDS_A_FRAME, rest.size)).forEach { it() }

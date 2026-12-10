@@ -132,9 +132,10 @@ class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: Attri
             !canScrollSidewaysAt(this, event.x, event.y, -sideDismiss)) return SIDE
         val upOn = onPullUp != null
         if (!pullDown && !upOn) return PullGesture.NONE
+        // What's under the finger is only looked through once the drag could be a pull
         return PullGesture.start(dx, dy, step, touchSlop,
-            canScrollUp = pullDown && dy > 0 && canScrollAt(this, event.x, event.y, -1),
-            canScrollDown = upOn && dy < 0 && canScrollAt(this, event.x, event.y, 1),
+            canScrollUp = { canScrollAt(this, event.x, event.y, -1) },
+            canScrollDown = { canScrollAt(this, event.x, event.y, 1) },
             downOn = pullDown, upOn = upOn)
     }
 

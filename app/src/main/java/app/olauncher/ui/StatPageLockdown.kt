@@ -27,19 +27,21 @@ import java.util.Locale
 // Lockdown's stat page: time locked each day, what's on now and what it blocks, the longest stretches,
 // breaks, each device, whole days in lockdown, and blocked attempts
 
-/** All of Lockdown's cards */
-internal fun StatPageFragment.lockdownCards() {
-    val prefs = Prefs(requireContext())
-    val days = LockdownLog.days(prefs)
-    val log = Breaks.trim(Lockdown.breakLog(prefs), System.currentTimeMillis(), Breaks.LOG_KEEP_MS)
-    val total = LockdownStats.totalDays(days, MacHeartbeat.spans(requireContext()), LocalDate.now())
-    lockdownTimeCard(days, log, total)
-    lockdownNowCard()
-    lockdownLongestCard(days)
-    lockdownBreaksCard(days, log)
-    lockdownDevicesCard(days)
-    lockdownTotalCard(days, total)
-    lockdownBlockedCard()
+/** All of Lockdown's cards, one step each so the page builds a few a frame; what they read is read by the first */
+internal fun StatPageFragment.lockdownCards(): List<() -> Unit> {
+    val prefs by lazy { Prefs(requireContext()) }
+    val days by lazy { LockdownLog.days(prefs) }
+    val log by lazy { Breaks.trim(Lockdown.breakLog(prefs), System.currentTimeMillis(), Breaks.LOG_KEEP_MS) }
+    val total by lazy { LockdownStats.totalDays(days, MacHeartbeat.spans(requireContext()), LocalDate.now()) }
+    return listOf(
+        { lockdownTimeCard(days, log, total) },
+        { lockdownNowCard() },
+        { lockdownLongestCard(days) },
+        { lockdownBreaksCard(days, log) },
+        { lockdownDevicesCard(days) },
+        { lockdownTotalCard(days, total) },
+        { lockdownBlockedCard() },
+    )
 }
 
 private fun StatPageFragment.openLockdown() {

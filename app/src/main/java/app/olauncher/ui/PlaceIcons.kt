@@ -90,11 +90,17 @@ object PlaceIcons {
             style = Paint.Style.FILL
             this.color = this@IconDrawable.color
         }
+        private val glyph = path(key)
 
         override fun draw(canvas: Canvas) {
             val b = bounds
             val size = minOf(b.width(), b.height()).toFloat()
-            canvas.drawPath(path(key, b.left + (b.width() - size) / 2, b.top + (b.height() - size) / 2, size), paint)
+            // The kept 24 by 24 glyph, scaled: no path made for each frame
+            canvas.save()
+            canvas.translate(b.left + (b.width() - size) / 2, b.top + (b.height() - size) / 2)
+            canvas.scale(size / 24f, size / 24f)
+            canvas.drawPath(glyph, paint)
+            canvas.restore()
         }
 
         override fun getIntrinsicWidth() = sizePx

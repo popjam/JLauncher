@@ -29,7 +29,26 @@ object Tracking {
         val fix: ((Context) -> Unit)? = null,
     )
 
+    /** Everything checked, kept a few seconds: each stat page asks, and pages either side are built together */
     fun items(context: Context): List<Item> {
+        val now = android.os.SystemClock.elapsedRealtime()
+        cached?.let { (at, items) -> if (now - at < KEEP_MS) return items }
+        return check(context).also { cached = now to it }
+    }
+
+    @Volatile private var cached: Pair<Long, List<Item>>? = null
+    private const val KEEP_MS = 10_000L
+
+    /** Checks again next time (coming back to a page, perhaps from the system's settings) */
+    fun invalidate() {
+        cached = null
+    }
+
+    /** The stats anything here holds up: others have nothing to check */
+    private val TRACKED = setOf(StatKind.SCREEN, StatKind.SLEEP, StatKind.MONEY, StatKind.MUSIC, StatKind.SOCIAL, StatKind.WORK,
+        StatKind.EXERCISE, StatKind.LIBIDO, StatKind.VIBECODING)
+
+    private fun check(context: Context): List<Item> {
         val list = mutableListOf<Item>()
         val now = System.currentTimeMillis()
         fun ago(time: Long): String {
@@ -137,19 +156,23 @@ object Tracking {
                 context.getString(if (failing) R.string.tracking_backup_failing else R.string.tracking_backup_ok), emptySet())
         }
 
-        // Since when each problem's been seen
+        // Since when each problem's been seen; written only when that changes
         val edit = prefs.edit()
+        var changed = false
         val dated = list.map { item ->
             val key = SINCE + item.key
             if (item.ok) {
-                edit.remove(key)
+                if (prefs.contains(key)) {
+                    edit.remove(key)
+                    changed = true
+                }
                 item
             } else {
-                val since = item.since ?: prefs.getLong(key, 0L).takeIf { it > 0 } ?: now.also { edit.putLong(key, it) }
+                val since = item.since ?: prefs.getLong(key, 0L).takeIf { it > 0 } ?: now.also { edit.putLong(key, it); changed = true }
                 Item(item.key, item.title, item.ok, item.detail, item.affects, since, item.fix)
             }
         }
-        edit.apply()
+        if (changed) edit.apply()
         return dated
     }
 
@@ -157,7 +180,8 @@ object Tracking {
     fun problems(context: Context) = items(context).filter { !it.ok }
 
     /** The problems holding up a stat of [kind] */
-    fun problemsFor(context: Context, kind: StatKind) = problems(context).filter { kind in it.affects }
+    fun problemsFor(context: Context, kind: StatKind): List<Item> =
+        if (kind !in TRACKED) emptyList() else problems(context).filter { kind in it.affects }
 
     /** Asks Android to start the notification listener again, after it's been stopped */
     fun restartListener(context: Context) {
@@ -170,9 +194,15 @@ object Tracking {
         return Spending.isEnabled(context) && prefs.getLong(DISCONNECTED, 0L) <= prefs.getLong(CONNECTED, 0L) && prefs.getLong(CONNECTED, 0L) > 0
     }
 
-    fun listenerConnected(context: Context) = prefs(context).edit().putLong(CONNECTED, System.currentTimeMillis()).apply()
+    fun listenerConnected(context: Context) {
+        prefs(context).edit().putLong(CONNECTED, System.currentTimeMillis()).apply()
+        invalidate()
+    }
 
-    fun listenerDisconnected(context: Context) = prefs(context).edit().putLong(DISCONNECTED, System.currentTimeMillis()).apply()
+    fun listenerDisconnected(context: Context) {
+        prefs(context).edit().putLong(DISCONNECTED, System.currentTimeMillis()).apply()
+        invalidate()
+    }
 
     /** When the app opens: if the listener's been stopped while access is on, it's asked to start again */
     fun restartIfStopped(context: Context) {

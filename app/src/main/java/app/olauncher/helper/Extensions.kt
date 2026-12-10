@@ -124,14 +124,29 @@ fun Context.isPackageInstalled(packageName: String, userHandle: UserHandle = and
     return activityInfo.isNotEmpty()
 }
 
+/** Usage access, asked of the system at most every few seconds (every stat page asks, its neighbours with it) */
 @RequiresApi(Build.VERSION_CODES.Q)
 fun Context.appUsagePermissionGranted(): Boolean {
+    val now = android.os.SystemClock.elapsedRealtime()
+    UsageAccess.last?.let { (at, granted) -> if (now - at < UsageAccess.KEEP_MS) return granted }
     val appOpsManager = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-    return appOpsManager.unsafeCheckOpNoThrow(
+    val granted = appOpsManager.unsafeCheckOpNoThrow(
         "android:get_usage_stats",
         android.os.Process.myUid(),
         packageName
     ) == AppOpsManager.MODE_ALLOWED
+    UsageAccess.last = now to granted
+    return granted
+}
+
+/** The last answer to [appUsagePermissionGranted]; dropped when JLauncher comes back to the front */
+object UsageAccess {
+    @Volatile internal var last: Pair<Long, Boolean>? = null
+    internal const val KEEP_MS = 5_000L
+
+    fun invalidate() {
+        last = null
+    }
 }
 
 

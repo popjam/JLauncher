@@ -73,13 +73,34 @@ object CardLook {
     private const val SIDE = "titleSide"
     private const val TAG_SIZE = "tagSize"
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /** Each choice as last read: cards read them on every layout and draw. Dropped when the prefs change (a restore too). */
+    @PublishedApi internal val cache = java.util.concurrent.ConcurrentHashMap<String, Enum<*>>()
+    private var watching = false
+    private val dropCache = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null) cache.clear() else cache.remove(key)
+    }
 
-    private inline fun <reified E : Enum<E>> read(context: Context, key: String, default: E): E =
-        prefs(context).getString(key, null)?.let { name -> enumValues<E>().firstOrNull { it.name == name } } ?: default
+    @PublishedApi internal fun prefs(context: Context): android.content.SharedPreferences =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { prefs ->
+            if (!watching) synchronized(this) {
+                if (!watching) {
+                    watching = true
+                    prefs.registerOnSharedPreferenceChangeListener(dropCache)
+                }
+            }
+        }
 
-    private fun write(context: Context, key: String, value: Enum<*>) {
+    /** The choice kept under [key] in Settings › Cards' prefs, from memory after the first read */
+    inline fun <reified E : Enum<E>> read(context: Context, key: String, default: E): E {
+        (cache[key] as? E)?.let { return it }
+        val value = prefs(context).getString(key, null)?.let { name -> enumValues<E>().firstOrNull { it.name == name } } ?: default
+        cache[key] = value
+        return value
+    }
+
+    fun write(context: Context, key: String, value: Enum<*>) {
         prefs(context).edit().putString(key, value.name).apply()
+        cache[key] = value
         app.olauncher.data.BackupManager.requestSync(context)
     }
 

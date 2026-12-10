@@ -139,6 +139,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Back from the system's settings, perhaps: permissions and what's tracked are asked again
+        app.olauncher.helper.UsageAccess.invalidate()
+        app.olauncher.helper.Tracking.invalidate()
         isResumed = true
         viewModel.isPrivateSpaceToggling = false
         viewModel.isPickingFile = false

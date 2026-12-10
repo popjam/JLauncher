@@ -45,17 +45,12 @@ enum class ControlStyle(val label: Int) {
 
 /** The [ControlStyle] picked in Settings (Corner unless changed) */
 object CardControls {
-    private const val PREFS = "card_controls"
     private const val KEY = "style"
 
-    fun style(context: Context): ControlStyle =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-            ?.let { name -> ControlStyle.entries.firstOrNull { it.name == name } } ?: ControlStyle.CORNER
+    /** Kept in memory with Settings › Cards' other choices (same prefs) */
+    fun style(context: Context): ControlStyle = CardLook.read(context, KEY, ControlStyle.CORNER)
 
-    fun set(context: Context, style: ControlStyle) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, style.name).apply()
-        app.olauncher.data.BackupManager.requestSync(context)
-    }
+    fun set(context: Context, style: ControlStyle) = CardLook.write(context, KEY, style)
 }
 
 /**
@@ -596,6 +591,12 @@ private fun CardPageFragment.Card.footerToggle(t: ToggleUi, ink: Int, pick: (Int
 
 /** A dotted line under text that can be tapped (Title style's choice) */
 private class DottedUnderline(private val color: Int) : ReplacementSpan() {
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 0f
+        this.color = this@DottedUnderline.color
+    }
+
     override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
         fm?.let { paint.getFontMetricsInt(it) }
         return paint.measureText(text, start, end).roundToInt()
@@ -604,11 +605,10 @@ private class DottedUnderline(private val color: Int) : ReplacementSpan() {
     override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
         canvas.drawText(text, start, end, x, y.toFloat(), paint)
         val stroke = paint.textSize / 11f
-        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = stroke
-            this.color = this@DottedUnderline.color
-            pathEffect = DashPathEffect(floatArrayOf(stroke * 1.2f, stroke * 1.6f), 0f)
+        // One paint, its dashes made again only when the text size changes
+        if (stroke != line.strokeWidth) {
+            line.strokeWidth = stroke
+            line.pathEffect = DashPathEffect(floatArrayOf(stroke * 1.2f, stroke * 1.6f), 0f)
         }
         val lineY = y + paint.descent() * 0.6f
         canvas.drawLine(x, lineY, x + paint.measureText(text, start, end), lineY, line)
@@ -792,6 +792,26 @@ internal class CardRoot(context: Context) : LinearLayout(context) {
         val top = title?.bottom ?: 0f
         val bottom = tagRects.minOfOrNull { it.second.top } ?: height.toFloat()
         if (bottom <= top) return
+        // The shapes only change with the card's size, its tabs and which tags are picked
+        val key = listOf(w, height, radius, tabR, tagR, title, tagRects.map { (view, r) -> r to (view in pickedTags) })
+        val outline = if (key == bubbleKey) bubbleOutline!! else buildBubble(w, top, bottom, radius, tabR, tagR, title, tagRects).also { bubbleKey = key }
+        fillPaint.color = bubbleColor
+        canvas.drawPath(outline, fillPaint)
+        if (bubbleOutsides.isNotEmpty()) {
+            fillPaint.color = CardLook.tabColor(ink)
+            bubbleOutsides.forEach { canvas.drawPath(it, fillPaint) }
+        }
+        strokePaint.color = strokeColor
+        canvas.drawPath(outline, strokePaint)
+    }
+
+    /** The last bubble's outline and the unpicked tabs' parts outside its body, and what they were made for */
+    private var bubbleKey: List<Any?>? = null
+    private var bubbleOutline: android.graphics.Path? = null
+    private var bubbleOutsides: List<android.graphics.Path> = emptyList()
+
+    private fun buildBubble(w: Float, top: Float, bottom: Float, radius: Float, tabR: Float, tagR: Float, title: android.graphics.RectF?,
+                            tagRects: List<Pair<View, android.graphics.RectF>>): android.graphics.Path {
         val body = android.graphics.Path().apply {
             addRoundRect(android.graphics.RectF(0f, top, w, bottom), radius, radius, android.graphics.Path.Direction.CW)
         }
@@ -811,16 +831,9 @@ internal class CardRoot(context: Context) : LinearLayout(context) {
         }
         val outline = android.graphics.Path(body)
         tabs.forEach { (path, _) -> outline.op(path, android.graphics.Path.Op.UNION) }
-        fillPaint.color = bubbleColor
-        canvas.drawPath(outline, fillPaint)
-        tabs.forEach { (path, picked) ->
-            if (picked) return@forEach
-            val outside = android.graphics.Path(path).apply { op(body, android.graphics.Path.Op.DIFFERENCE) }
-            fillPaint.color = CardLook.tabColor(ink)
-            canvas.drawPath(outside, fillPaint)
-        }
-        strokePaint.color = strokeColor
-        canvas.drawPath(outline, strokePaint)
+        bubbleOutsides = tabs.filter { !it.second }.map { (path, _) -> android.graphics.Path(path).apply { op(body, android.graphics.Path.Op.DIFFERENCE) } }
+        bubbleOutline = outline
+        return outline
     }
 
     override fun addView(child: View, index: Int, params: ViewGroup.LayoutParams) {

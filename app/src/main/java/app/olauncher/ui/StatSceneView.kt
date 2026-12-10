@@ -166,7 +166,13 @@ class StatSceneView @JvmOverloads constructor(
                 paint.isFakeBoldText = false
             }
 
-        fun textWidth(text: String, size: Float): Float = Paint().apply { textSize = size }.measureText(text)
+        fun textWidth(text: String, size: Float): Float {
+            measurePaint.textSize = size
+            return measurePaint.measureText(text)
+        }
+
+        /** One paint for measuring text, not one each time */
+        private val measurePaint = Paint()
 
         /** One of [StatIcons]' icons, [size] square with its top left at [left], [top] */
         fun icon(icon: String, left: Float, top: Float, size: Float, color: Int) =
