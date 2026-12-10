@@ -271,6 +271,9 @@ class AppDrawerFragment : Fragment() {
         }
     }
 
+    /** The list last handed to the adapter, so the same list from another observer isn't submitted again */
+    private var submittedList: List<AppModel>? = null
+
     private fun updateCombinedAppList() {
         val apps = currentAppList ?: return
         val combined = apps.toMutableList()
@@ -282,8 +285,12 @@ class AppDrawerFragment : Fragment() {
             }
         }
 
+        if (combined == submittedList) return
+        submittedList = combined.toList()
         adapter.setAppList(combined)
-        adapter.filter.filter(binding.search.query)
+        // The whole list is already shown; only a typed search needs filtering
+        val query = binding.search.query
+        if (!query.isNullOrBlank()) adapter.filter.filter(query)
     }
 
     /** Websites can be added when opening apps or picking one for a home slot, lockdown or not (the browser still blocks sites) */

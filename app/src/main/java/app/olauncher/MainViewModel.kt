@@ -56,6 +56,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private const val USAGE_HISTORY_DAYS = 7
 
+/** How long a list of apps read for the drawer counts as fresh */
+private const val APP_LIST_FRESH_MS = 5_000L
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext by lazy { application.applicationContext }
     private val prefs = Prefs(appContext)
@@ -451,11 +454,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** [includeLocked]: picking an app for home lists every app, locked ones too (they stay locked there) */
     fun getAppList(includeHiddenApps: Boolean = false, includeLocked: Boolean = false) {
+        appListFetched = android.os.SystemClock.elapsedRealtime()
+        appListHidden = includeHiddenApps
         viewModelScope.launch {
-            appList.value = getAppsList(appContext, prefs, includeRegularApps = true, includeHiddenApps)
+            val list = getAppsList(appContext, prefs, includeRegularApps = true, includeHiddenApps)
+            // The drawer shows the last list at once; it's only drawn again when something changed
+            if (list != appList.value) appList.value = list
         }
         getPrivateSpaceAppList()
     }
+
+    /**
+     * For opening the drawer: the list already read is shown straight away, and read again (off the main
+     * thread) unless it was read moments ago the same way.
+     */
+    fun refreshAppList(includeHiddenApps: Boolean = false) {
+        val fresh = appList.value != null && appListHidden == includeHiddenApps &&
+            android.os.SystemClock.elapsedRealtime() - appListFetched < APP_LIST_FRESH_MS
+        if (!fresh) getAppList(includeHiddenApps)
+    }
+
+    private var appListFetched = 0L
+    private var appListHidden = false
 
     fun getHiddenApps() {
         viewModelScope.launch {
