@@ -24,7 +24,8 @@ class ProjectPagesDataTest {
         assertEquals("Newsletter", ProjectNames.canonical("Reddit-Newsletter"))
         assertEquals("Goosepipe", ProjectNames.canonical("goosepipe"))
         // Anything else stays as it is
-        assertEquals("tama", ProjectNames.canonical("tama"))
+        assertEquals("Tama", ProjectNames.canonical("tama"))
+        assertEquals("scratch-pad", ProjectNames.canonical("scratch-pad"))
         assertEquals("Scratch", ProjectNames.canonical("Scratch"))
     }
 
@@ -39,9 +40,9 @@ class ProjectPagesDataTest {
             "Mafia" to project(60),
             "meowfia" to project(30, mapOf("aaa" to (10 to 2))),
             "sessions" to project(10, mapOf("aaa" to (10 to 2), "bbb" to (5 to 0))),
-            "tama" to project(20),
+            "scratch-pad" to project(20),
         ))
-        assertEquals(setOf("Meowfia", "tama"), merged.keys)
+        assertEquals(setOf("Meowfia", "scratch-pad"), merged.keys)
         val m = merged.getValue("Meowfia")
         assertEquals(100, m.minutes)
         assertEquals(100, m.hours[20])
