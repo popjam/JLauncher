@@ -13,6 +13,8 @@ list(FILTER TAMA_CORE_SOURCES EXCLUDE REGEX ".*/desktop_bridge\\.cpp$")
 file(GLOB_RECURSE TAMA_HEADERS CONFIGURE_DEPENDS "${TAMA_DIR}/core/*.h" "${TAMA_DIR}/resources/*.h")
 
 add_library(tama SHARED ${TAMA_CORE_SOURCES} "${TAMA_DIR}/embed/bridge.cpp" tama_jni.cpp)
+# tama_jni.cpp checks its buffers against the core's sizes (tama_core.h)
+target_include_directories(tama PRIVATE "${TAMA_DIR}/core")
 set_target_properties(tama PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
     CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 # Small and fast in every variant (the debug build too: the game loop runs every frame)

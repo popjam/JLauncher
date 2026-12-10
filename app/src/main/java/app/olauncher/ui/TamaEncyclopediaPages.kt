@@ -261,7 +261,7 @@ class TamaEncyclopediaPageFragment : ProjectCardPageFragment() {
 
     private fun renderGame(p: TamaEncyclopediaData.Page) {
         val context = requireContext()
-        val record = p.bit.takeIf { it >= 0 }?.let { bit ->
+        val record = p.bit.takeIf { p.implemented && it >= 0 }?.let { bit ->
             runCatching { TamaEncyclopedia.gameRecordProvider?.invoke(context, bit) }.getOrNull()
         }
 
@@ -269,7 +269,8 @@ class TamaEncyclopediaPageFragment : ProjectCardPageFragment() {
         val statusCard = Card(getString(R.string.tama_enc_status))
         val statusBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         statusCard.addBody(statusBody)
-        statusBody.addView(twoColRow(statusCard, getString(R.string.tama_enc_status), p.status))
+        // The card's title already says Status: the first line is just the value
+        statusBody.addView(bodyText(statusCard, p.status, topDp = 7, bottomDp = 7, alpha = 250))
         if (record != null) {
             statusBody.addView(divider())
             statusBody.addView(twoColRow(

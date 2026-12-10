@@ -1,6 +1,8 @@
 package app.olauncher.ui
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Drawable
@@ -34,8 +36,31 @@ internal object TamaEncyclopedia {
     @Volatile
     private var cachedData: TamaEncyclopediaData.Encyclopedia? = null
 
-    private val bitmaps = object : LruCache<String, Bitmap>(6 * 1024) {
+    /** Decoded 1-bit PNGs, in KB (about 2 MB); emptied when the launcher goes out of sight */
+    private const val BITMAP_CACHE_KB = 2 * 1024
+
+    private val bitmaps = object : LruCache<String, Bitmap>(BITMAP_CACHE_KB) {
         override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+    }
+
+    @Volatile
+    private var trimWatched = false
+
+    /** Empties [bitmaps] once the UI is hidden or memory runs low (registered on the first decode) */
+    private fun watchTrim(context: Context) {
+        if (trimWatched) return
+        synchronized(this) {
+            if (trimWatched) return
+            trimWatched = true
+            context.applicationContext.registerComponentCallbacks(object : ComponentCallbacks2 {
+                override fun onTrimMemory(level: Int) {
+                    if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) bitmaps.evictAll()
+                }
+                override fun onConfigurationChanged(newConfig: Configuration) {}
+                @Deprecated("Deprecated in Java")
+                override fun onLowMemory() = bitmaps.evictAll()
+            })
+        }
     }
 
     init {
@@ -63,6 +88,7 @@ internal object TamaEncyclopedia {
     fun bitmap(context: Context, relPath: String?): Bitmap? {
         if (relPath.isNullOrEmpty()) return null
         bitmaps.get(relPath)?.let { return it }
+        watchTrim(context)
         val opts = BitmapFactory.Options().apply { inScaled = false }
         val decoded = runCatching {
             context.applicationContext.assets.open("$ASSET_DIR/$relPath").use { BitmapFactory.decodeStream(it, null, opts) }

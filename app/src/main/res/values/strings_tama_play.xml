@@ -27,6 +27,7 @@
     <string name="tama_reset_confirm">Confirm</string>
     <string name="tama_import_failed">Not a Tama save</string>
     <string name="tama_export_failed">Couldn\'t export</string>
+    <string name="tama_save_failed">Couldn\'t save</string>
     <string name="tama_stage">Stage</string>
     <string name="tama_age">Age</string>
     <string name="tama_paused">Paused</string>

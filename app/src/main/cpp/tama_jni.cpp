@@ -1,5 +1,6 @@
 // JNI for app.olauncher.tama.TamaNative: each call takes one lock and calls Tama's host adapter
 // (~/tama/embed/bridge.cpp). Arrays are copied in and out; nothing here keeps a Java reference.
+#include "tama_core.h"
 #include <jni.h>
 #include <mutex>
 #include <stdint.h>
@@ -48,6 +49,7 @@ std::mutex lock;
 constexpr int MAX_FRAME_BYTES = 4096;
 constexpr int MAX_INFO = 64;
 constexpr int MAX_RECORDS = 64;
+static_assert(tama::GAME_RECORDS <= MAX_RECORDS, "MAX_RECORDS is too small for the core's game records");
 uint8_t shown[MAX_FRAME_BYTES]; // the frame last handed out, to tell whether a new one differs
 bool shown_valid = false;
 
@@ -59,6 +61,10 @@ int put_save(JNIEnv* env, jbyteArray data) {
     env->GetByteArrayRegion(data, 0, size, reinterpret_cast<jbyte*>(tama_host_save_buffer()));
     return size;
 }
+
+// The adapter's Info enum (INFO_COUNT) is private to bridge.cpp, so its size is checked here before any
+// call writes that many values into a MAX_INFO buffer.
+bool info_fits() { return tama_host_info_count() <= MAX_INFO; }
 
 void put_info(JNIEnv* env, const double* info, const uint16_t* records, jdoubleArray info_out, jintArray records_out) {
     const int n = tama_host_info_count();
@@ -188,7 +194,7 @@ TAMA_JNI(jboolean, check)(JNIEnv* env, jobject, jbyteArray data, jdoubleArray ou
     GUARD;
     const int size = put_save(env, data);
     double values[2] = {0, 0};
-    if (size < 0 || !tama_host_save_check(size, &values[0], &values[1]))
+    if (env->GetArrayLength(out) < 2 || size < 0 || !tama_host_save_check(size, &values[0], &values[1]))
         return false;
     env->SetDoubleArrayRegion(out, 0, 2, values);
     return true;
@@ -211,6 +217,8 @@ TAMA_JNI(jint, recordCount)(JNIEnv*, jobject) { return tama_host_record_count();
 TAMA_JNI(void, info)(JNIEnv* env, jobject, jdoubleArray info_out, jintArray records_out) {
     double info[MAX_INFO];
     uint16_t records[MAX_RECORDS];
+    if (!info_fits())
+        return;
     {
         GUARD;
         tama_host_info(info, records);
@@ -222,6 +230,8 @@ TAMA_JNI(jboolean, inspect)(JNIEnv* env, jobject, jbyteArray data, jdouble now_m
                             jintArray records_out) {
     double info[MAX_INFO];
     uint16_t records[MAX_RECORDS];
+    if (!info_fits())
+        return false;
     {
         GUARD;
         const int size = put_save(env, data);

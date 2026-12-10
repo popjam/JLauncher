@@ -1750,7 +1750,6 @@
     <string name="tama_enc_daily_care">Daily care</string>
     <string name="tama_enc_discover">Discover</string>
     <string name="tama_enc_around_town">Around town</string>
-    <string name="tama_enc_screens">Screenshots</string>
     <string name="tama_enc_animations">Animations</string>
     <string name="tama_enc_profile">Profile</string>
     <string name="tama_enc_evolution">Evolution</string>
@@ -1761,7 +1760,6 @@
     <string name="tama_enc_how_to_play">How to play</string>
     <string name="tama_enc_points">Points</string>
     <string name="tama_enc_status">Status</string>
-    <string name="tama_enc_unlock">Unlock</string>
     <string name="tama_enc_unlocked">Unlocked</string>
     <string name="tama_enc_locked">Locked</string>
     <string name="tama_enc_best_score">Best score</string>
@@ -1769,6 +1767,6 @@
     <string name="tama_enc_related">Related</string>
     <string name="tama_enc_stakes">This game is played directly for your points. Your points become chips at the start, and each hand updates your total straight away. At the end, a bag shows what you won or a boot shows what you lost.</string>
     <string name="tama_enc_blank_traits">Blank traits are not assigned yet.</string>
-    <string name="tama_enc_not_available">Not available</string>
+    <string name="tama_enc_not_available">Not available yet</string>
     <string name="tama_enc_counter">%1$d / %2$d</string>
 </resources>

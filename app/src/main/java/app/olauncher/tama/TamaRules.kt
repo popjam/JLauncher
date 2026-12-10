@@ -61,4 +61,11 @@ object TamaRules {
     /** The slot a save with [sequence] goes in, as the desktop does: odd sequences in A, even in B */
     fun slot(sequence: Long): Int = if (sequence % 2 == 1L) 0 else 1
 
+    /**
+     * The sequence for a pet that replaces the live one (reset, import): above the live pet's [current], the
+     * newest readable save on disk ([onDisk]) and an [imported] save's, so no older slot wins on the next load
+     */
+    fun nextSequence(current: Long, onDisk: Long?, imported: Long?): Long =
+        maxOf(current, onDisk ?: 0L, imported ?: 0L) + 1
+
 }

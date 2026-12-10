@@ -86,14 +86,18 @@ object TamaSession {
     private const val AUTOSAVE_SECONDS = 30.0
     private const val BACKUP_GAP_MS = 15 * 60_000L
 
+    // Written on the main thread, read by [snapshot] off it
+    @Volatile
     var loaded = false
         private set
+    @Volatile
     var blocked: Block? = null
         private set
     private var sequence = 0L
     private var sinceSave = 0.0
 
     /** When the page stopped (wall clock, ms), for the time away; 0 while it's showing */
+    @Volatile
     private var stoppedAt = 0L
     private var lastBackupRequest = 0L
 
@@ -166,6 +170,7 @@ object TamaSession {
         if (!TamaSaves.write(context, bytes, next)) return false
         sequence = next
         refresh()
+        inspected = null
         return true
     }
 
@@ -178,27 +183,42 @@ object TamaSession {
         requestBackup(context)
     }
 
-    /** Reset: a new egg, keeping all-time game records and the sound setting; both slots written */
-    fun reset(context: Context) {
+    /** What [reset] and [import] did */
+    enum class Result { OK, NOT_A_SAVE, NOT_SAVED }
+
+    /**
+     * Reset: a new egg, keeping all-time game records and the sound setting; both slots written.
+     * [Result.NOT_SAVED] when they couldn't be (the egg is still played, and saved again as usual).
+     */
+    fun reset(context: Context): Result {
         newPet(keepPlayer = loaded && blocked == null)
-        blocked = null
-        loaded = true
-        save(context)
-        save(context)
-        requestBackup(context, force = true)
+        return writeNewPet(context, null)
     }
 
-    /** Import: [bytes] become the live pet (caught up to now) and are written to both slots; false when they don't load */
-    fun import(context: Context, bytes: ByteArray): Boolean {
-        val stamp = TamaSaves.stamp(bytes) ?: return false
-        if (TamaNative.load(bytes, now().toDouble()) != TamaNative.LOAD_OK) return false
+    /** Import: [bytes] become the live pet (caught up to now) and are written to both slots */
+    fun import(context: Context, bytes: ByteArray): Result {
+        val stamp = TamaSaves.stamp(bytes) ?: return Result.NOT_A_SAVE
+        if (TamaNative.load(bytes, now().toDouble()) != TamaNative.LOAD_OK) return Result.NOT_A_SAVE
+        return writeNewPet(context, stamp.sequence)
+    }
+
+    /**
+     * The live pet replaced: written to both slots with a sequence above every save on disk (a slot left
+     * from a blocked load included), so neither slot can bring back the pet before
+     */
+    private fun writeNewPet(context: Context, imported: Long?): Result {
         blocked = null
         loaded = true
-        sequence = maxOf(sequence, stamp.sequence)
-        save(context)
-        save(context)
+        stoppedAt = 0
+        sinceSave = 0.0
+        val next = TamaRules.nextSequence(sequence, TamaSaves.read(context).newest?.stamp?.sequence, imported)
+        sequence = next
+        val bytes = TamaNative.encode(now().toDouble(), next.toDouble())
+        val written = bytes != null && TamaSaves.writeBoth(context, bytes)
+        refresh()
+        inspected = null
         requestBackup(context, force = true)
-        return true
+        return if (written) Result.OK else Result.NOT_SAVED
     }
 
     /** The live pet as a `.tama` file's bytes (null when blocked) */
@@ -225,7 +245,9 @@ object TamaSession {
      * there's no readable pet
      */
     fun snapshot(context: Context): TamaSnapshot? {
-        if (loaded) return if (blocked == null) live else null
+        // The live pet while Play is showing; once it has stopped, the save it left, caught up to now
+        if (loaded && blocked != null) return null
+        if (loaded && stoppedAt == 0L) return live
         // Read again when a slot changes or a minute has passed (the pet's needs move with time)
         val key = TamaSaves.version(context)
         inspected?.let { (k, at, snap) -> if (k == key && now() - at < INSPECT_MS) return snap }
@@ -265,7 +287,10 @@ object TamaSession {
         if (!TamaSaves.writeBoth(context, bytes)) return false
         // The live pet (if any) is replaced by the restored one the next time Play shows
         loaded = false
+        blocked = null
+        stoppedAt = 0
         live = null
+        inspected = null
         true
     }.getOrDefault(false)
 }

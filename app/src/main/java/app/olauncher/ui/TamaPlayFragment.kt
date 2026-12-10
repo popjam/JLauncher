@@ -25,6 +25,8 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.fragment.findNavController
@@ -126,6 +128,14 @@ class TamaPlayFragment : Fragment() {
                 height = 0
             })
             swipeArea.minimumHeight = 44.dpToPx()
+        }
+        // The window draws under the bars (FLAG_LAYOUT_NO_LIMITS): the band clears the status bar and the
+        // drawer handle stays above the navigation bar
+        ViewCompat.setOnApplyWindowInsetsListener(page) { v, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top
+            val bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            v.setPadding(v.paddingLeft, top, v.paddingRight, bottom)
+            insets
         }
         applyTheme(theme)
         return PullDismissLayout(context).apply {
@@ -243,6 +253,8 @@ class TamaPlayFragment : Fragment() {
         TamaNative.inputClear()
         buttons?.clear()
         buzzer.stop()
+        // frame() turns it back on when a minigame is still showing
+        keepAwake(false)
     }
 
     /** One frame of real time: the game moves on, sound follows it, the screen redraws if it changed */
@@ -315,10 +327,12 @@ class TamaPlayFragment : Fragment() {
         val context = context ?: return@registerForActivityResult
         uri ?: return@registerForActivityResult
         val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-        if (bytes == null || !TamaSession.import(context, bytes)) {
+        val result = if (bytes == null) TamaSession.Result.NOT_A_SAVE else TamaSession.import(context, bytes)
+        if (result == TamaSession.Result.NOT_A_SAVE) {
             context.showToast(getString(R.string.tama_import_failed))
             return@registerForActivityResult
         }
+        if (result == TamaSession.Result.NOT_SAVED) context.showToast(getString(R.string.tama_save_failed))
         afterNewPet()
     }
 
@@ -354,6 +368,7 @@ class TamaPlayFragment : Fragment() {
     private inner class DrawerContent(context: Context) : LinearLayout(context) {
         private val skips = ArrayList<View>()
         private var settingsButton: View? = null
+        private var exportButton: View? = null
         private val stats = GridLayout(context).apply { columnCount = 2 }
         private var resetArmed = false
         private val ink = context.getColorFromAttr(R.attr.primaryColor)
@@ -378,7 +393,9 @@ class TamaPlayFragment : Fragment() {
             addView(switchRow(R.string.tama_vibrate, TamaOptions.vibrate(context)) { on -> TamaOptions.setVibrate(context, on) })
             addView(themeRow())
             val files = LinearLayout(context).apply { orientation = HORIZONTAL }
-            files.addView(Sheet.pillButton(context, R.string.tama_export) { export() }.tight(), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            exportButton = Sheet.pillButton(context, R.string.tama_export) { export() }.tight().also {
+                files.addView(it, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            }
             files.addView(Sheet.pillButton(context, R.string.tama_import) { import() }.tight(), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             val reset = Sheet.pillButton(context, R.string.tama_reset, color = Style.DANGER_SOFT) {}.tight()
             reset.setOnClickListener { reset(reset as TextView) }
@@ -386,6 +403,11 @@ class TamaPlayFragment : Fragment() {
             addView(files)
             addView(stats, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })
             refresh()
+        }
+
+        private fun View.enable(on: Boolean) {
+            isEnabled = on
+            alpha = if (on) 1f else 0.4f
         }
 
         /** One line with narrow side padding, so four buttons fit across a 3-inch screen */
@@ -436,17 +458,20 @@ class TamaPlayFragment : Fragment() {
             }
         }
 
-        /** Time skip and Settings need the pet at home: not during an activity, the identity setup or a block */
+        /**
+         * Time skip and Settings need the pet at home: not during an activity, the identity setup or a block;
+         * Settings also not once the life has ended. Export needs a readable pet.
+         */
         fun refresh() {
             val info = DoubleArray(TamaNative.infoCount())
             val records = IntArray(TamaNative.recordCount())
             val blocked = TamaSession.blocked != null
             if (!blocked) TamaNative.info(info, records)
             val busy = blocked || info[TamaNative.INFO_ACTIVITY] != 0.0 || info[TamaNative.INFO_SETUP] != 0.0
-            (skips + listOfNotNull(settingsButton)).forEach {
-                it.isEnabled = !busy
-                it.alpha = if (busy) 0.4f else 1f
-            }
+            val ended = info[TamaNative.INFO_ENDED] != 0.0
+            skips.forEach { it.enable(!busy) }
+            settingsButton?.enable(!busy && !ended)
+            exportButton?.enable(!blocked)
             stats.removeAllViews()
             if (blocked) return
             val pairs = ArrayList<Pair<String, String>>()
@@ -507,7 +532,7 @@ class TamaPlayFragment : Fragment() {
             }
             resetArmed = false
             button.setText(R.string.tama_reset)
-            TamaSession.reset(context)
+            if (TamaSession.reset(context) == TamaSession.Result.NOT_SAVED) context.showToast(context.getString(R.string.tama_save_failed))
             afterNewPet()
         }
     }

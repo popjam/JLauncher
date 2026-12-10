@@ -55,6 +55,18 @@ class TamaRulesTest {
     }
 
     @Test
+    fun replacedPetOutranksEverySave() {
+        // A fresh session (sequence 0) after a blocked load: the slot on disk still counts
+        assertEquals(8, TamaRules.nextSequence(0, 7, null))
+        // An import with a higher sequence than anything here
+        assertEquals(21, TamaRules.nextSequence(5, 6, 20))
+        // The live pet ahead of the disk (a save that failed to write)
+        assertEquals(10, TamaRules.nextSequence(9, 4, 2))
+        // Nothing on disk, nothing imported
+        assertEquals(1, TamaRules.nextSequence(0, null, null))
+    }
+
+    @Test
     fun slotsAlternate() {
         assertEquals(0, TamaRules.slot(1))
         assertEquals(1, TamaRules.slot(2))
