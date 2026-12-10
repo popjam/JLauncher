@@ -191,6 +191,7 @@ class TamaEncyclopediaPageFragment : ProjectCardPageFragment() {
                     cell.addView(animCard.textView(Style.TEXT_SMALL, 235).apply {
                         text = anim.label
                         setTypeface(typeface, Typeface.BOLD)
+                        gravity = Gravity.CENTER
                         updatePadding(top = 6.dpToPx())
                     })
                     cell.addView(animCard.textView(Style.TEXT_SMALL, 145).apply {

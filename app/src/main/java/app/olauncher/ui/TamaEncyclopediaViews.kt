@@ -403,7 +403,7 @@ internal class TamaScreenshotStrip(
                 val root = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = MarginLayoutParams(tileW, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        marginEnd = 10.dpToPx()
+                        marginEnd = 14.dpToPx()
                     }
                 }
                 return Holder(root)
