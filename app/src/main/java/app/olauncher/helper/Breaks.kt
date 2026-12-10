@@ -139,6 +139,26 @@ object Breaks {
         return p.copy(at = now, earning = earningNow)
     }
 
+    /** How long a pool that's only moved on in time goes unsaved */
+    const val POOL_SAVE_MS = 60_000L
+
+    /**
+     * What to save after [before] was brought up to [after], or null when nothing needs saving: a change to
+     * what's banked or whether it's earning is saved at once, time alone at most every [POOL_SAVE_MS]
+     * (credit is worked out from the time saved, so none is lost). With breaks off, the pool is saved once
+     * with no time (so turning them on later earns from then); unless it has something in it that empties
+     * at midnight.
+     */
+    fun toSave(config: Config, before: Pool, after: Pool): Pool? {
+        if (!config.on && !(config.reset && (after.banked > 0L || after.progress > 0L))) {
+            val idle = after.copy(at = 0L)
+            return idle.takeIf { it != before }
+        }
+        val changed = after.banked != before.banked || after.earning != before.earning || after.progress < before.progress ||
+            before.at <= 0L || after.at - before.at >= POOL_SAVE_MS
+        return after.takeIf { changed }
+    }
+
     /** [pool] with [ms] more lockdown counted: each [Config.every] adds [Config.minutes], up to the cap */
     fun credit(config: Config, pool: Pool, ms: Long): Pool {
         if (!config.on || ms <= 0L) return pool

@@ -99,18 +99,22 @@ object Subscriptions {
 
     // --- Marks ---
 
-    fun marks(context: Context): Map<String, Mark> {
-        val json = runCatching { JSONObject(prefs(context).getString(MARKS, null) ?: "{}") }.getOrNull() ?: return emptyMap()
-        return json.keys().asSequence().mapNotNull { merchant ->
+    fun marks(context: Context): Map<String, Mark> = marksCache.get(prefs(context).getString(MARKS, null) ?: "{}") { text ->
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: return@get emptyMap()
+        json.keys().asSequence().mapNotNull { merchant ->
             val o = json.optJSONObject(merchant) ?: return@mapNotNull null
             val period = runCatching { Period.valueOf(o.getString("period")) }.getOrNull() ?: return@mapNotNull null
             merchant to Mark(period, o.getLong("cents"))
         }.toMap()
     }
 
-    fun dismissed(context: Context): Set<String> =
-        runCatching { org.json.JSONArray(prefs(context).getString(DISMISSED, null) ?: "[]") }.getOrNull()
-            ?.let { a -> List(a.length()) { a.getString(it) }.toSet() }.orEmpty()
+    fun dismissed(context: Context): Set<String> = dismissedCache.get(prefs(context).getString(DISMISSED, null) ?: "[]") { text ->
+        runCatching { org.json.JSONArray(text) }.getOrNull()?.let { a -> List(a.length()) { a.getString(it) }.toSet() }.orEmpty()
+    }
+
+    /** Read once for each time they're saved */
+    private val marksCache = ParsedCache<Map<String, Mark>>()
+    private val dismissedCache = ParsedCache<Set<String>>()
 
     /** [merchant] charges about [cents] every [period] */
     fun mark(context: Context, merchant: String, cents: Long, period: Period) {

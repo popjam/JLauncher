@@ -189,7 +189,7 @@ object Spending {
 
     /** After restoring a backup from before the names were fixed: its rules and marks are moved over too */
     fun redoNameMigration(context: Context) {
-        prefs(context).edit().remove(NAMES_FIXED).commit()
+        prefs(context).edit().remove(NAMES_FIXED).apply()
         namesMigrated = false
     }
 
@@ -220,7 +220,7 @@ object Spending {
                 edit.putString(Subscriptions.DISMISSED, JSONArray(dismissed).toString())
             }
         }
-        edit.commit()
+        edit.apply()
     }
 
     // --- Shops: names put together by hand, and kept apart ---
@@ -249,7 +249,7 @@ object Spending {
             merges.keys.filter { merges[it] in moving }.forEach { merges[it] = into }
             moving.filter { it != into }.forEach { merges[it] = into }
             prefs.edit().putString(MERGES, JSONObject(merges as Map<*, *>).toString())
-                .putString(APART, JSONArray(apart(prefs.getString(APART, null)) - moving).toString()).commit()
+                .putString(APART, JSONArray(apart(prefs.getString(APART, null)) - moving).toString()).apply()
         }
         app.olauncher.data.BackupManager.requestSync(context)
     }
@@ -261,7 +261,7 @@ object Spending {
             val set = names.toSet()
             val merges = merges(prefs.getString(MERGES, null)).filter { (name, into) -> name !in set && into !in set }
             prefs.edit().putString(MERGES, JSONObject(merges as Map<*, *>).toString())
-                .putString(APART, JSONArray(apart(prefs.getString(APART, null)) + set).toString()).commit()
+                .putString(APART, JSONArray(apart(prefs.getString(APART, null)) + set).toString()).apply()
         }
         app.olauncher.data.BackupManager.requestSync(context)
     }
@@ -280,7 +280,7 @@ object Spending {
         val cutoff = System.currentTimeMillis() - KEEP_DAYS * DAY_MS
         val array = JSONArray()
         list.filter { it.time >= cutoff }.forEach { array.put(JSONObject().put("key", it.key).put("time", it.time).put("cents", it.cents)) }
-        prefs(context).edit().putString(DELETED, array.toString()).commit()
+        prefs(context).edit().putString(DELETED, array.toString()).apply()
     }
 
     /** Whether a notification for [cents] (kept as [key], at [time], from [source]) is one deleted before */
@@ -346,7 +346,7 @@ object Spending {
         synchronized(LOCK) {
             val rules = groupRules(prefs(context).getString(GROUP_RULES, null)).toMutableMap()
             if (essential == null) rules.remove(group) else rules[group] = essential
-            prefs(context).edit().putString(GROUP_RULES, JSONObject(rules as Map<*, *>).toString()).commit()
+            prefs(context).edit().putString(GROUP_RULES, JSONObject(rules as Map<*, *>).toString()).apply()
         }
         purchases(context).filter { it.group == group }.map { it.date }.distinct().forEach { apply(context, it) }
         app.olauncher.data.BackupManager.requestSync(context)
@@ -479,8 +479,8 @@ object Spending {
             it.manualCategory?.let { category -> entry.put("category", category) }
             array.put(entry)
         }
-        // Written straight away, so the totals worked out next read it
-        prefs(context).edit().putString(KEY, array.toString()).commit()
+        // In memory at once (so the totals worked out next read it), on disk soon after
+        prefs(context).edit().putString(KEY, array.toString()).apply()
     }
 
     /** The most to spend a week (from the day weeks start on, leaving out essentials), or 0 for none */

@@ -591,7 +591,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         Lockdown.addTime(context, prefs.lockdownWidgetMinutes * 60_000L, prefs)
         buzz(context)
         Lockdown.timedEnd(context, prefs)?.let { context.showToast(getString(R.string.lockdown_locked_until, LockdownGate.time(context, it))) }
-        app.olauncher.helper.LockdownSystem.sync(context)
+        app.olauncher.helper.LockdownSystem.syncLater(context)
         populateLockdownWidget()
     }
 

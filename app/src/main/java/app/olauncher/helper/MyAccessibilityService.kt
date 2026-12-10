@@ -60,7 +60,7 @@ class MyAccessibilityService : AccessibilityService() {
     private val screenOff = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = CrashLog.guard {
             if (Lockdown.screenOff(context)) {
-                LockdownSystem.sync(context)
+                LockdownSystem.syncLater(context)
                 breakBubble.refresh()
             }
         }
@@ -92,8 +92,8 @@ class MyAccessibilityService : AccessibilityService() {
                 }
                 // Looking through every window for a browser's address bar is slow (and on the main thread):
                 // only when the app in front may be a browser
-                if (blockView == null && foregroundPackage.let { it == null || isBrowser(it) }) checkSite()
-                LockdownSystem.sync(service)
+                if (blockView == null && browserInFront()) checkSite()
+                LockdownSystem.syncLater(service)
             }
             main.postDelayed(this, RECHECK_MS)
         }
@@ -366,18 +366,31 @@ class MyAccessibilityService : AccessibilityService() {
     }
 
     /** Apps that open web links, read now and then, so a browser installed later is covered */
-    private var browsers: Set<String> = emptySet()
+    @Volatile private var browsers: Set<String> = emptySet()
     private var browsersRead = 0L
+
+    /**
+     * Whether the app in front may be a browser: the one last seen, or when that's not known, the active
+     * window's app (looking through every window is slow, and on the main thread)
+     */
+    private fun browserInFront(): Boolean {
+        val pkg = foregroundPackage ?: runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return false
+        return isBrowser(pkg)
+    }
 
     private fun isBrowser(pkg: String): Boolean {
         if (pkg in BROWSERS) return true
         val now = android.os.SystemClock.elapsedRealtime()
         if (browsersRead == 0L || now - browsersRead > 10 * 60_000L) {
             browsersRead = now
-            browsers = runCatching {
-                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com"))
-                packageManager.queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_ALL).map { it.activityInfo.packageName }.toSet()
-            }.getOrDefault(emptySet())
+            // Read off the main thread; until then, the last list read
+            val pm = packageManager
+            Thread {
+                runCatching {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com"))
+                    pm.queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_ALL).map { it.activityInfo.packageName }.toSet()
+                }.getOrNull()?.let { browsers = it }
+            }.start()
         }
         return pkg in browsers
     }

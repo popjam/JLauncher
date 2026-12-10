@@ -218,7 +218,8 @@ object People {
     /** Each day since counting began: calls, time talking, messages, and how many people */
     fun days(context: Context): Map<LocalDate, Day> {
         val since = since(context) ?: return emptyMap()
-        val counts = prefs(context).getString(MESSAGES, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+        // The messages read once for each time they're saved (only read here, never changed)
+        val counts = prefs(context).getString(MESSAGES, null)?.let { text -> messagesCache.get(text) { runCatching { JSONObject(it) }.getOrNull() } } ?: JSONObject()
         val calls = calls(context, since)
         val today = LocalDate.now()
         return generateSequence(since) { it.plusDays(1) }.takeWhile { it <= today }.associateWith { date ->
@@ -230,6 +231,8 @@ object People {
                 from, c?.byName.orEmpty(), c?.countByName.orEmpty())
         }
     }
+
+    private val messagesCache = ParsedCache<JSONObject?>()
 
     /** Adds the People stat once there's something to count, and fills in its days by the messages */
     fun refresh(context: Context, force: Boolean = false) {

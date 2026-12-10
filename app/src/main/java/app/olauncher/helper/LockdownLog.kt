@@ -25,7 +25,16 @@ object LockdownLog {
             .apply { if (devices != 0) put("v", devices) }
     }
 
-    fun decode(text: String?): Map<LocalDate, Day> = runCatching {
+    /** The log read from its string, kept while that's the very same string (it's read on every tick) */
+    fun decode(text: String?): Map<LocalDate, Day> {
+        if (text == null) return emptyMap()
+        cached?.let { if (it.first === text) return it.second }
+        return decodeFresh(text).also { cached = text to it }
+    }
+
+    @Volatile private var cached: Pair<String, Map<LocalDate, Day>>? = null
+
+    private fun decodeFresh(text: String?): Map<LocalDate, Day> = runCatching {
         val o = JSONObject(text ?: return emptyMap())
         o.keys().asSequence().mapNotNull { key ->
             val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
@@ -108,10 +117,16 @@ object LockdownLog {
         val gap = now - lastAt
         val counted = if (gap <= GAP_MS) state else State(state.phone && lastCode and 1 != 0, state.mac && lastCode and 2 != 0, state.onBreak && lastCode and 4 != 0, state.tv && lastCode and 8 != 0, state.paired)
         val zone = ZoneId.systemDefault()
-        val days = credit(decode(prefs.lockdownLog), Lockdown.localTime(lastAt, zone), Lockdown.localTime(now, zone), counted)
+        val text = prefs.lockdownLog
+        val before = decode(text)
+        val days = credit(before, Lockdown.localTime(lastAt, zone), Lockdown.localTime(now, zone), counted)
         val cutoff = LocalDate.now().minusDays(400)
         val kept = days.filterKeys { it > cutoff }
-        prefs.lockdownLog = encode(kept)
+        // Nothing credited (all off, or only the time moved on): nothing written
+        if (kept == before) return
+        val encoded = encode(kept)
+        cached = encoded to kept
+        prefs.lockdownLog = encoded
         LockdownStats.update(context, kept)
     }
 

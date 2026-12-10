@@ -735,8 +735,11 @@ object Lockdown {
             // A break that ran out since the last look: lockdown from its end on earns, if it's still on
             if (on && until in (before.at + 1)..now) prefs.lockdownBreakPool = before.copy(at = until, earning = true).encode()
         }
-        val pool = Breaks.accrue(breaks(prefs), pool(prefs), now, on && !onBreak(prefs), prefs.lockdownOnSince)
-        prefs.lockdownBreakPool = pool.encode()
+        val config = breaks(prefs)
+        val saved = pool(prefs)
+        val pool = Breaks.accrue(config, saved, now, on && !onBreak(prefs), prefs.lockdownOnSince)
+        // Not every tick: a new time alone is saved at most once a minute
+        Breaks.toSave(config, saved, pool)?.let { prefs.lockdownBreakPool = it.encode() }
         return pool
     }
 

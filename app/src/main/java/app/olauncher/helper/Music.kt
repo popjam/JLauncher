@@ -56,8 +56,8 @@ object Music {
         return parsedDays
     }
 
-    private var parsedJson: String? = null
-    private var parsedDays: Map<LocalDate, Day> = emptyMap()
+    @Volatile private var parsedJson: String? = null
+    @Volatile private var parsedDays: Map<LocalDate, Day> = emptyMap()
 
     /**
      * Adds [ms] of listening to [artist] and [title], counted on the day it ended, and updates that day's
@@ -112,13 +112,17 @@ object Music {
         val stat = data.stat(id) ?: return
         val played = days(context)
         val today = LocalDate.now()
+        val none = rowOf(stat).first()
+        val quiet = mutableMapOf<LocalDate, Int>()
         for (daysAgo in 1..QUIET_DAYS_BACK) {
             val date = today.minusDays(daysAgo.toLong())
             // The first day may have had music before the listener started
             if (date <= since) break
             if (played.containsKey(date) || data.days[date.toString()]?.values?.containsKey(id) == true) continue
-            store.setFace(date, id, rowOf(stat).first())
+            quiet[date] = none
         }
+        // One save for them all
+        store.setFaces(id, quiet)
     }
 
     /** When the listener first ran, so earlier days aren't marked as none */
@@ -160,7 +164,11 @@ object Music {
             if (day.hours.size == 24) entry.put("hours", org.json.JSONArray(day.hours))
             json.put(date.toString(), entry)
         }
-        prefs(context).edit().putString(KEY, json.toString()).apply()
+        val text = json.toString()
+        // Kept, so the next read doesn't parse what was just written
+        parsedDays = days
+        parsedJson = text
+        prefs(context).edit().putString(KEY, text).apply()
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -170,6 +178,8 @@ object Music {
     private val LABELS = listOf("None", "Under 30m", "30m–1h", "1–2h", "2h+")
 
     private val LOCK = Any()
+    /** Where listening is saved from, one at a time, off the main thread */
+    internal val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "music").apply { isDaemon = true } }
     private const val PREFS = "music"
     private const val KEY = "days"
     private const val SINCE_KEY = "since"
@@ -208,7 +218,11 @@ class MusicTracker(private val context: Context, private val listener: Component
             trackMs += now - since
             val play = !counted && trackMs >= Music.PLAY_MS
             if (play) counted = true
-            Music.add(context, now, now - since, artist, title, controller.packageName, play)
+            val artist = artist
+            val title = title
+            val app = controller.packageName
+            // Saving a year of listening and the day's face: off the main thread, in order
+            Music.writer.execute { runCatching { Music.add(context, now, now - since, artist, title, app, play) } }
             playingSince = now
         }
 

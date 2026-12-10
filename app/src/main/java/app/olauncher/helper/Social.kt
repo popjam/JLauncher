@@ -326,9 +326,10 @@ object Social {
         runCatching { Places.schedule(context) }
         val store = MoodStore(context)
         val today = LocalDate.now()
-        days(context).filterKeys { it > today.minusDays(DAYS_BACK) }.forEach { (date, day) ->
-            if (date == today || day.trackedMs >= MIN_TRACKED_MS) store.setFace(date, id, faceFor(day.outMs))
-        }
+        // One save for every day that changed
+        store.setFaces(id, days(context).filterKeys { it > today.minusDays(DAYS_BACK) }
+            .filter { (date, day) -> date == today || day.trackedMs >= MIN_TRACKED_MS }
+            .mapValues { (_, day) -> faceFor(day.outMs) })
         runCatching { refreshWork(context) }.onFailure { it.printStackTrace() }
     }
 
@@ -347,13 +348,9 @@ object Social {
         val stat = store.load().stat(id) ?: return
         val faces = MoodStore.facesFor(stat.scale).let { if (stat.inverted) it.reversed() else it }
         val today = LocalDate.now()
-        days(context).filterKeys { it > today.minusDays(WORK_DAYS_BACK) && it >= since }.forEach { (date, day) ->
-            when (workedOn(day, date == today)) {
-                true -> store.setFace(date, id, faces.last())
-                false -> store.setFace(date, id, faces.first())
-                null -> {}
-            }
-        }
+        store.setFaces(id, days(context).filterKeys { it > today.minusDays(WORK_DAYS_BACK) && it >= since }
+            .mapNotNull { (date, day) -> workedOn(day, date == today)?.let { worked -> date to if (worked) faces.last() else faces.first() } }
+            .toMap())
     }
 
     /**

@@ -79,7 +79,7 @@ object Places {
 
     /** After restoring a backup from before the one list: made again from the restored homes, work and named places */
     fun redoMigration(context: Context) = synchronized(LOCK) {
-        prefs(context).edit().remove(ALL).commit()
+        prefs(context).edit().remove(ALL).apply()
         parsedJson = null
         parsedPlaces = emptyList()
         all(context)

@@ -70,17 +70,23 @@ object AppHabits {
     }
 
     fun days(context: Context): Map<LocalDate, Map<String, Day>> = synchronized(LOCK) {
-        val json = runCatching { JSONObject(prefs(context).getString(KEY, null) ?: return emptyMap()) }.getOrNull() ?: return emptyMap()
-        return json.keys().asSequence().mapNotNull { key ->
-            val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
-            val apps = json.getJSONObject(key)
-            date to apps.keys().asSequence().associateWith { app ->
-                val o = apps.getJSONObject(app)
-                val hours = o.optString("h").split(",").map { it.toIntOrNull() ?: 0 }
-                Day(o.optInt("o"), IntArray(24) { hours.getOrElse(it) { 0 } })
-            }
-        }.toMap()
+        val text = prefs(context).getString(KEY, null) ?: return emptyMap()
+        // Read once for each time it's saved
+        return cache.get(text) { saved ->
+            val json = runCatching { JSONObject(saved) }.getOrNull() ?: return@get emptyMap()
+            json.keys().asSequence().mapNotNull { key ->
+                val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
+                val apps = json.getJSONObject(key)
+                date to apps.keys().asSequence().associateWith { app ->
+                    val o = apps.getJSONObject(app)
+                    val hours = o.optString("h").split(",").map { it.toIntOrNull() ?: 0 }
+                    Day(o.optInt("o"), IntArray(24) { hours.getOrElse(it) { 0 } })
+                }
+            }.toMap()
+        }
     }
+
+    private val cache = ParsedCache<Map<LocalDate, Map<String, Day>>>()
 
     /** Saves days read again, by app name; each keeps its [KEEP_APPS] most used. */
     fun save(context: Context, read: Map<LocalDate, Map<String, Day>>) = synchronized(LOCK) {

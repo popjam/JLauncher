@@ -12,13 +12,17 @@ object PhoneApps {
 
     fun days(context: Context): Map<LocalDate, Map<String, Long>> = synchronized(LOCK) {
         val json = prefs(context).getString(KEY, null) ?: return emptyMap()
-        val days = runCatching { JSONObject(json) }.getOrNull() ?: return emptyMap()
-        return days.keys().asSequence().mapNotNull { key ->
-            val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
-            val apps = days.getJSONObject(key)
-            date to apps.keys().asSequence().associateWith { apps.getLong(it) }
-        }.toMap()
+        return cache.get(json) { text ->
+            val days = runCatching { JSONObject(text) }.getOrNull() ?: return@get emptyMap()
+            days.keys().asSequence().mapNotNull { key ->
+                val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
+                val apps = days.getJSONObject(key)
+                date to apps.keys().asSequence().associateWith { apps.getLong(it) }
+            }.toMap()
+        }
     }
+
+    private val cache = ParsedCache<Map<LocalDate, Map<String, Long>>>()
 
     fun save(context: Context, date: LocalDate, apps: Map<String, Long>) = synchronized(LOCK) {
         val all = days(context).toMutableMap()
@@ -28,7 +32,9 @@ object PhoneApps {
         all.forEach { (day, map) ->
             json.put(day.toString(), JSONObject().apply { map.forEach { (app, ms) -> put(app, ms) } })
         }
-        prefs(context).edit().putString(KEY, json.toString()).apply()
+        val text = json.toString()
+        cache.put(text, all.toMap())
+        prefs(context).edit().putString(KEY, text).apply()
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

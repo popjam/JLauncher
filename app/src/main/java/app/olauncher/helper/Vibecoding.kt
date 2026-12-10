@@ -76,10 +76,15 @@ object Vibecoding {
     /** The days with time prompting, for the stat (days with only commits are for projects' pages) */
     fun timeDays(context: Context): Map<LocalDate, Day> = days(context).filterValues { it.hasTime }
 
+    /** Each machine's days, read once for each time they're saved */
+    private val caches by lazy { DEVICES.associateWith { ParsedCache<Map<LocalDate, Day>?>() } }
+
     /** Both machines' days, added together */
     fun days(context: Context): Map<LocalDate, Day> {
         val prefs = prefs(context)
-        val perDevice = DEVICES.map { device -> prefs.getString(device, null)?.let { runCatching { parse(JSONObject(it)) }.getOrNull() }.orEmpty() }
+        val perDevice = DEVICES.map { device ->
+            prefs.getString(device, null)?.let { text -> caches.getValue(device).get(text) { runCatching { parse(JSONObject(it)) }.getOrNull() } }.orEmpty()
+        }
         val dates = perDevice.flatMap { it.keys }.toSet()
         return dates.associateWith { date -> perDevice.mapNotNull { it[date] }.reduce(::add) }
     }

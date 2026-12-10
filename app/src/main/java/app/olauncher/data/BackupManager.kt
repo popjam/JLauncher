@@ -58,6 +58,20 @@ object BackupManager {
         "LAUNCHER_RECREATE_TIMESTAMP",
     )
 
+    /**
+     * Backed up, but changing too often (every lockdown tick) to write the backup each time: picked up by
+     * the next other change or the daily sync
+     */
+    val QUIET_KEYS = setOf(
+        "LOCKDOWN_BREAK_POOL",
+        "LOCKDOWN_ON_SINCE",
+        "LOCKDOWN_LOG",
+        "LOCKDOWN_BLOCKED_DAYS",
+    )
+
+    /** Whether a change to [key] writes the backup soon after */
+    fun syncsOnChange(key: String?) = key !in EXCLUDED_KEYS && key !in QUIET_KEYS
+
     private val io = Executors.newSingleThreadScheduledExecutor()
     private var pendingSync: ScheduledFuture<*>? = null
     @Volatile
@@ -324,7 +338,7 @@ object BackupManager {
         if (settingsListener != null) return
         val appContext = context.applicationContext
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key !in EXCLUDED_KEYS) requestSync(appContext)
+            if (syncsOnChange(key)) requestSync(appContext)
         }
         settingsListener = listener
         prefs(appContext).registerOnSharedPreferenceChangeListener(listener)

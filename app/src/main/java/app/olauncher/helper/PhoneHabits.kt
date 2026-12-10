@@ -21,14 +21,19 @@ object PhoneHabits {
 
     fun days(context: Context): Map<LocalDate, Day> = synchronized(LOCK) {
         val json = prefs(context).getString(KEY, null) ?: return emptyMap()
-        val days = runCatching { JSONObject(json) }.getOrNull() ?: return emptyMap()
-        return days.keys().asSequence().mapNotNull { key ->
-            val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
-            val day = days.getJSONObject(key)
-            date to Day(day.getInt("pickups"), day.getLong("doomMs"), day.optInt("doomSessions"), day.optString("doomApp").ifEmpty { null },
-                ScreenSpans.decode(day.optString("spans")))
-        }.toMap()
+        // Read once for each time it's saved
+        return cache.get(json) { text ->
+            val days = runCatching { JSONObject(text) }.getOrNull() ?: return@get emptyMap()
+            days.keys().asSequence().mapNotNull { key ->
+                val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
+                val day = days.getJSONObject(key)
+                date to Day(day.getInt("pickups"), day.getLong("doomMs"), day.optInt("doomSessions"), day.optString("doomApp").ifEmpty { null },
+                    ScreenSpans.decode(day.optString("spans")))
+            }.toMap()
+        }
     }
+
+    private val cache = ParsedCache<Map<LocalDate, Day>>()
 
     /** Reads today and the last [DAYS_BACK] days, at most every [REFRESH_MS]; on a background thread. */
     fun refresh(context: Context) {
