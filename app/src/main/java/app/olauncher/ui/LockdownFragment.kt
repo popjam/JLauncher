@@ -40,9 +40,17 @@ class LockdownFragment : LockdownBaseFragment() {
 
     override fun onResume() {
         super.onResume()
-        // Shows what the Mac changed as soon as it's read
-        LockdownSync.onPulled = { if (isAdded && holdLists.none { it.selecting }) render() }
-        LockdownSync.pull(requireContext(), force = true)
+        // Shows what the Mac changed as soon as it's read: drawn again only when reading it changed something
+        val context = requireContext()
+        pulledChanges = false
+        watchedPrefs = listOf(context.getSharedPreferences(app.olauncher.data.Prefs.FILE_NAME, 0),
+            context.getSharedPreferences(LockdownSync.PREFS, android.content.Context.MODE_PRIVATE))
+            .onEach { it.registerOnSharedPreferenceChangeListener(noteChange) }
+        LockdownSync.onPulled = {
+            if (pulledChanges && isAdded && holdLists.none { it.selecting }) render()
+            pulledChanges = false
+        }
+        LockdownSync.pull(context, force = true)
         if (section == null) {
             if (arguments?.getBoolean(LOCK_FOR) == true) {
                 arguments?.remove(LOCK_FOR)
@@ -59,9 +67,16 @@ class LockdownFragment : LockdownBaseFragment() {
         main.postDelayed(refresh, 15_000)
     }
 
+    /** Whether a setting changed since the last read of the Mac's side (it's taken in on the main thread) */
+    private var pulledChanges = false
+    private val noteChange = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> pulledChanges = true }
+    private var watchedPrefs: List<android.content.SharedPreferences> = emptyList()
+
     override fun onPause() {
         main.removeCallbacks(refresh)
         LockdownSync.onPulled = null
+        watchedPrefs.forEach { it.unregisterOnSharedPreferenceChangeListener(noteChange) }
+        watchedPrefs = emptyList()
         super.onPause()
     }
 

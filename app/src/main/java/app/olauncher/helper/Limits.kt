@@ -112,7 +112,8 @@ object Limits {
     /** How many installed apps have a limit, a pause or a choice of time */
     fun appsWithRules(context: android.content.Context, prefs: Prefs): Int {
         AppPause.migrateIfNeeded(prefs)
-        return (rules(prefs).filterValues { !it.isEmpty }.keys + prefs.pausedApps + prefs.useForApps).count { context.isPackageInstalled(it) }
+        val installed = InstalledApps.packages(context)
+        return (rules(prefs).filterValues { !it.isEmpty }.keys + prefs.pausedApps + prefs.useForApps).count { it in installed }
     }
 
     fun setRule(prefs: Prefs, pkg: String, rule: Rule) {

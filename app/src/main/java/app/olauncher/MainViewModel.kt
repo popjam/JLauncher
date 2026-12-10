@@ -454,6 +454,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** [includeLocked]: picking an app for home lists every app, locked ones too (they stay locked there) */
     fun getAppList(includeHiddenApps: Boolean = false, includeLocked: Boolean = false) {
+        app.olauncher.helper.InstalledApps.invalidate()
         appListFetched = android.os.SystemClock.elapsedRealtime()
         appListHidden = includeHiddenApps
         viewModelScope.launch {

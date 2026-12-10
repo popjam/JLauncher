@@ -43,6 +43,9 @@ abstract class SettingsBaseFragment : CardPageFragment() {
 
     /** Where the page was scrolled to, kept while a page opened from it is on top */
     private var savedScroll = -1
+
+    /** Coming back to a page scrolled down: it's built whole, so the scroll can be put back */
+    internal val restoringScroll get() = savedScroll >= 0
     internal val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** The page's lists whose select mode ends when it pauses */
@@ -215,10 +218,33 @@ abstract class SettingsBaseFragment : CardPageFragment() {
     /** The page's scrolling, for lists that scroll while dragging */
     internal fun scrollView(): ScrollView? = scroll
 
-    /** Built on start, which the pages either side of the one shown reach too, so they're ready before they're swiped to */
+    /** Started and not yet built since: the open page builds on resume, the pages either side just after its first frame */
+    private var buildPending = false
+
+    /**
+     * Built on start, which the pages either side of the one shown reach too, so they're ready before
+     * they're swiped to; they wait for the frame after the open page's, so opening only builds that one.
+     */
     override fun onStart() {
         super.onStart()
+        buildPending = true
+        view?.post { buildIfPending() }
+    }
+
+    private fun buildIfPending() {
+        if (!buildPending || view == null) return
+        buildPending = false
         render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        buildIfPending()
+    }
+
+    override fun onStop() {
+        buildPending = false
+        super.onStop()
     }
 
     override fun onPause() {
@@ -241,6 +267,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
 
     internal fun render() {
         if (!isAdded || view == null) return
+        buildPending = false
         headerSlot?.let { slot ->
             slot.removeAllViews()
             slot.addView(header())

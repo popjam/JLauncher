@@ -88,18 +88,29 @@ class DayPageFragment : CardPageFragment() {
         }
     }
 
-    /** Drawn as soon as it's made, so a day swiped to (built beside the one showing) is already there */
+    /** Made and not yet drawn: the open day draws on resume, the days either side just after its first frame */
+    private var buildPending = false
+
+    /** Drawn soon after it's made, so a day swiped to (built beside the one showing) is already there */
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         app.olauncher.helper.VoiceNotes.addListener(voiceAdded)
+        buildPending = true
+        view.post { buildIfPending() }
+    }
+
+    private fun buildIfPending() {
+        if (!buildPending || view == null) return
+        buildPending = false
         render()
     }
 
     /** Drawn again on coming back only if the stats changed meanwhile (on a stat's page, say) */
     override fun onResume() {
         super.onResume()
+        if (buildPending) buildIfPending()
         // Cards moved on another day meanwhile are put the same way
-        if (store.lastSaved() != renderedAt) render() else arrangeCards()
+        else if (store.lastSaved() != renderedAt) render() else arrangeCards()
         showWhereMap()
     }
 
@@ -114,6 +125,7 @@ class DayPageFragment : CardPageFragment() {
     }
 
     private fun render() {
+        buildPending = false
         renderedAt = store.lastSaved()
         val data = store.load()
         val stats = requireContext().allStats(data)

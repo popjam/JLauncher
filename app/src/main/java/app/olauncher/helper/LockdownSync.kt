@@ -38,7 +38,7 @@ import kotlin.concurrent.thread
  */
 object LockdownSync {
 
-    private const val PREFS = "lockdown_sync"
+    const val PREFS = "lockdown_sync"
     private const val READ_EVERY_MS = 60_000L
 
     /** What [pull] reads of /lockdown/<key> */

@@ -123,6 +123,21 @@ internal fun CardPageFragment.blockColumnsHeader(): View {
 internal sealed class RowIcon {
     class Image(val drawable: Drawable) : RowIcon()
     class Letter(val text: String) : RowIcon()
+    /** An app's icon still being read: its place, filled in by [setRowIcon] */
+    object Blank : RowIcon()
+}
+
+/** Puts [drawable] where [row]'s icon goes (a row made by [blockRow]), in place of what was there */
+internal fun setRowIcon(row: View, drawable: Drawable) {
+    val layout = row as? LinearLayout ?: return
+    val old = layout.getChildAt(0) ?: return
+    if (old is ImageView) return old.setImageDrawable(drawable)
+    val params = old.layoutParams
+    layout.removeViewAt(0)
+    layout.addView(ImageView(row.context).apply {
+        setImageDrawable(drawable)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+    }, 0, params)
 }
 
 /** An Apps and websites row: icon, name, a line under it, and the device buttons */
@@ -143,6 +158,7 @@ internal fun CardPageFragment.blockRow(icon: RowIcon, name: String, note: String
                 setImageDrawable(icon.drawable)
                 scaleType = ImageView.ScaleType.FIT_CENTER
             }
+            RowIcon.Blank -> ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
             is RowIcon.Letter -> TextView(context, null, 0, R.style.TextSmall).apply {
                 text = icon.text
                 gravity = Gravity.CENTER

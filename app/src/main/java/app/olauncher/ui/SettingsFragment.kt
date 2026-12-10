@@ -333,7 +333,7 @@ class SettingsFragment : LockdownBaseFragment() {
         val context = requireContext()
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(box(context, R.string.settings_search_hint, { query = it; render() }).apply { setText(query) })
+            addView(box(context, R.string.settings_search_hint, { query = it; searchFromIndex() }).apply { setText(query) })
             addView(TextView(context, null, 0, R.style.TextSmall).apply {
                 setText(R.string.settings_hold_hint)
                 textSize = Style.TEXT_SMALL
@@ -348,22 +348,42 @@ class SettingsFragment : LockdownBaseFragment() {
         return super.onCreateView(inflater, container, savedInstanceState)
     }
 
+    /** Only Apps and Hidden apps show the hidden apps */
+    private val showsHiddenApps get() = page == HIDDEN_APPS || page == APPS
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        viewModel.hiddenApps.observe(viewLifecycleOwner) {
-            hiddenAppModels = it.orEmpty()
+        if (showsHiddenApps) viewModel.hiddenApps.observe(viewLifecycleOwner) {
+            val apps = it.orEmpty()
+            if (apps == hiddenAppModels) return@observe
+            hiddenAppModels = apps
             render()
         }
+        // About's row for the default launcher
+        if (page == ABOUT) viewModel.isOlauncherDefault.observe(viewLifecycleOwner) { if (it != shownDefault) render() }
     }
+
+    /** Whether About last showed JLauncher as the default launcher */
+    private var shownDefault: Boolean? = null
 
     override fun onResume() {
         if (page == null || page == ABOUT) checkUpdate()
-        viewModel.getHiddenApps()
+        if (showsHiddenApps) viewModel.getHiddenApps()
         // Permissions and services may have changed in the system's settings
-        viewModel.isOlauncherDefault()
+        if (page == ABOUT) viewModel.isOlauncherDefault()
         finishAccessibilityAsk(requireContext(), Prefs(requireContext()))
         super.onResume()
         showRestoreSummary()
+    }
+
+    /** Only Lockdown's page (and search results, which can flip its switches) change lockdown */
+    override fun afterRender() {
+        if (page == LOCKDOWN || (page == null && query.isNotBlank())) super.afterRender()
+    }
+
+    override fun onDestroyView() {
+        searchIndex = null
+        super.onDestroyView()
     }
 
     override val holdLists: List<HoldList<*>> get() = super.holdLists + hiddenList + listOrder
@@ -493,6 +513,20 @@ class SettingsFragment : LockdownBaseFragment() {
     /** A setting found by search: its row, the page it's on ("Lockdown › Screen time"), and how to open that page at it */
     private class Found(val row: SettingRow, val path: String, val open: (String) -> Unit)
 
+    /**
+     * Every setting, kept while typing a search so each letter only filters; built again by anything else
+     * that draws the page (a switch flipped in the results, coming back to it)
+     */
+    private var searchIndex: List<Found>? = null
+    private var typing = false
+
+    private fun searchFromIndex() {
+        typing = true
+        try { render() } finally { typing = false }
+    }
+
+    private fun index(): List<Found> = (if (typing) searchIndex else null) ?: everything().also { searchIndex = it }
+
     /** Every setting on every page, Lockdown's included */
     private fun everything(): List<Found> {
         val found = mutableListOf<Found>()
@@ -520,7 +554,7 @@ class SettingsFragment : LockdownBaseFragment() {
     private fun searchRows(): Rows {
         val words = query.trim().lowercase(Locale.getDefault()).split(Regex("\\s+")).filter { it.isNotEmpty() }
         fun matches(text: String) = text.lowercase(Locale.getDefault()).let { t -> words.all { it in t } }
-        val found = everything().filter { matches(it.row.title + "\n" + it.row.about + "\n" + it.path) }
+        val found = index().filter { matches(it.row.title + "\n" + it.row.about + "\n" + it.path) }
         if (found.isEmpty()) return Rows(SettingView(note(getString(R.string.settings_search_none, query.trim())).apply { gravity = Gravity.CENTER }))
         return Rows(found.mapIndexed { i, f ->
             val row = f.row
@@ -1337,10 +1371,14 @@ class SettingsFragment : LockdownBaseFragment() {
 
     // --- About ---
 
+    /** Whether JLauncher is the default launcher: as last read off the main thread, else asked now */
+    private fun isDefault(context: android.content.Context): Boolean =
+        (viewModel.isOlauncherDefault.value ?: isOlauncherDefault(context)).also { shownDefault = it }
+
     private fun aboutRows(): Rows {
         val context = requireContext()
         return Rows(
-            row("launcher", getString(if (isOlauncherDefault(context)) R.string.change_default_launcher else R.string.set_as_default_launcher), R.string.info_default,
+            row("launcher", getString(if (isDefault(context)) R.string.change_default_launcher else R.string.set_as_default_launcher), R.string.info_default,
                 locked = Lockdown.isLocked(context, Lockdown.Lock.LAUNCHER, prefs)) { viewModel.resetLauncherLiveData.call() },
             row("tutorial", getString(R.string.tutorial), R.string.info_tutorial) { Tutorial.show(requireActivity()) },
             row("appInfo", getString(R.string.app_info), R.string.info_app_info, locked = systemPagesLocked()) {
