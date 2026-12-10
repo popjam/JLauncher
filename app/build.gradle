@@ -60,6 +60,8 @@ android {
     namespace 'app.olauncher'
 }
 
+apply from: "tama-native.gradle"
+
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar"])
     coreLibraryDesugaring libs.desugar.jdk.libs

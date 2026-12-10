@@ -89,6 +89,8 @@ object BackupManager {
         put("extras", JSONObject().apply {
             EXTRA_PREFS.forEach { name -> put(name, settingsToJson(context.getSharedPreferences(name, 0))) }
         })
+        // Tama's pet: the newest readable save
+        app.olauncher.tama.TamaSession.backup(context)?.let { put("tama", it) }
     }
 
     /**
@@ -131,6 +133,8 @@ object BackupManager {
             redoMigrations(context, extras)
         }
         app.olauncher.helper.AutoStats.afterRestore(context)
+        // Tama's pet comes back only when it's newer than the phone's
+        backup.optJSONObject("tama")?.let { app.olauncher.tama.TamaSession.restore(context, it) }
         return days
     }
 

@@ -34,6 +34,7 @@ object ProjectRegistry {
     const val JLAUNCHER = "jlauncher"
     const val MEOWFIA = "meowfia"
     const val MASSAGE = "massage"
+    const val TAMA = "tama"
 
     private fun aliases(name: String) = ProjectNames.ALIASES[name].orEmpty().toSet()
 
@@ -49,6 +50,8 @@ object ProjectRegistry {
             icon = ProjectArt.CAT, color = Style.Palette.MAGENTA, banner = ProjectArt.meowfia(Style.Palette.MAGENTA)),
         Project(MASSAGE, "Massage", aliases = aliases("Massage"), vibeNames = setOf("Massage"),
             icon = ProjectArt.STONES, color = ProjectArt.MASSAGE_BLUE, banner = ProjectArt.massage(ProjectArt.MASSAGE_BLUE)),
+        Project(TAMA, "Tama", aliases = aliases("Tama"), vibeNames = setOf("Tama"),
+            icon = ProjectArt.EGG, color = app.olauncher.tama.TamaColors.OLIVE, banner = ProjectArt.tama(app.olauncher.tama.TamaColors.OLIVE)),
     )
 
     /** The project [name] (any of its names, or its id) means, or null */

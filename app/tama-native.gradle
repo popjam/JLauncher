@@ -1,0 +1,29 @@
+// Tama's core, built with the NDK from the sibling checkout (tama.dir in local.properties, default ../tama)
+// into libtama.so (src/main/cpp). Applied from build.gradle. Install the pinned NDK and CMake with
+// `sdkmanager "ndk;28.2.13676358" "cmake;3.31.6"`.
+def tamaNativeProps = new Properties()
+def tamaNativePropsFile = rootProject.file('local.properties')
+if (tamaNativePropsFile.isFile()) tamaNativePropsFile.withInputStream { tamaNativeProps.load(it) }
+def tamaNativeDir = rootProject.file(tamaNativeProps.getProperty('tama.dir', '../tama')).canonicalPath
+
+android {
+    ndkVersion '28.2.13676358'
+    defaultConfig {
+        ndk {
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+        externalNativeBuild {
+            cmake {
+                // Two compile jobs at a time (WSL's memory is shared with Gradle and the emulator)
+                arguments "-DTAMA_DIR=${tamaNativeDir}", '-DANDROID_STL=c++_static',
+                    '-DCMAKE_JOB_POOLS=compile=2', '-DCMAKE_JOB_POOL_COMPILE=compile'
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.31.6'
+        }
+    }
+}

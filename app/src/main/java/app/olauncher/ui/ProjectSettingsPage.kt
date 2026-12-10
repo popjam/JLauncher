@@ -36,6 +36,7 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
          */
         val own: Map<String, (SettingsFragment) -> SettingsBaseFragment.Rows> = mapOf(
             ProjectRegistry.MASSAGE to ::massageSettingsRows,
+            ProjectRegistry.TAMA to ::tamaSettingsRows,
         )
 
         /** The projects in the Projects list's order (hidden ones too), for Settings › Projects */
@@ -115,7 +116,11 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
     fun eachProjectRows(): SettingsBaseFragment.Rows {
         val rows = ids(context).mapNotNull { id ->
             val project = project(id) ?: return@mapNotNull null
-            page.row("project.$id", project.name, if (id == ProjectRegistry.NEWSLETTER) R.string.info_project_newsletter else R.string.info_project_settings,
+            page.row("project.$id", project.name, when (id) {
+                ProjectRegistry.NEWSLETTER -> R.string.info_project_newsletter
+                ProjectRegistry.TAMA -> R.string.info_project_tama
+                else -> R.string.info_project_settings
+            },
                 control = Control.Opens) { Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, id)) }
         }
         return SettingsBaseFragment.Rows(listOf(SettingLabel(context.getString(R.string.projects))) + rows)

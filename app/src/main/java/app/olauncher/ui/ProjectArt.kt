@@ -80,6 +80,21 @@ object ProjectArt {
         ".XXXXXXXXX.",
     )
 
+    /** A pet's egg, with a shine and a spot */
+    val EGG = icon(
+        "....XXX....",
+        "...XXXXX...",
+        "..XX.XXXX..",
+        "..X.XXXXX..",
+        ".XXXXXXXXX.",
+        ".XXXXXX.XX.",
+        ".XXXXX...X.",
+        ".XXXXXX.XX.",
+        ".XXXXXXXXX.",
+        "..XXXXXXX..",
+        "...XXXXX...",
+    )
+
     /** James Massage's light blue (the site's background) */
     const val MASSAGE_BLUE = 0xFFA8CFEB.toInt()
 
@@ -239,6 +254,24 @@ object ProjectArt {
             val strength = fade(x, r)
             // Every other cat sits a little lower
             StatIcons.draw(canvas, CAT, x, top + (if (n % 2 == 1) cell else -cell), size, ColorUtils.setAlphaComponent(if (n % 3 == 1) light else dark, (255 * strength).toInt()), paint)
+            x -= size + cell * 3
+            n++
+        }
+    }
+
+    /** A row of eggs on the olive band, some dark, some light, every other one tilted lower */
+    fun tama(color: Int): (Canvas, Rect) -> Unit = { canvas, r ->
+        val paint = Paint()
+        val cell = r.height() / 16f
+        val size = 11 * cell
+        val top = r.top + (r.height() - size) / 2
+        val dark = shade(color, false, 0.4f)
+        val light = shade(color, true, 0.45f)
+        var x = r.right - cell * 2 - size
+        var n = 0
+        while (x >= r.left) {
+            val strength = fade(x, r)
+            StatIcons.draw(canvas, EGG, x, top + (if (n % 2 == 1) cell else -cell), size, ColorUtils.setAlphaComponent(if (n % 3 == 1) light else dark, (255 * strength).toInt()), paint)
             x -= size + cell * 3
             n++
         }

@@ -344,6 +344,11 @@
         android:id="@+id/goosepipeUpdateFragment"
         android:name="app.olauncher.ui.GoosepipeUpdatePagerFragment"
         android:label="GoosepipeUpdatePagerFragment" />
+    <!-- Tama's Play page: the game (TamaPlayFragment.route) -->
+    <fragment
+        android:id="@+id/tamaPlayFragment"
+        android:name="app.olauncher.ui.TamaPlayFragment"
+        android:label="TamaPlayFragment" />
     <fragment
         android:id="@+id/tamaEncyclopediaPageFragment"
         android:name="app.olauncher.ui.TamaEncyclopediaPagerFragment"

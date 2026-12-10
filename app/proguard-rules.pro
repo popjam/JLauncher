@@ -33,3 +33,5 @@
 -dontwarn java.beans.Transient
 -dontwarn java.lang.reflect.AnnotatedParameterizedType
 -dontwarn java.lang.reflect.AnnotatedType
+# Tama's core is called through JNI: TamaNative's native methods keep their class and names
+-keep class app.olauncher.tama.TamaNative { native <methods>; }

@@ -156,7 +156,9 @@ class MainActivity : AppCompatActivity() {
         isResumed = false
         // Leaving JLauncher ends the few minutes the lockdown password was good for
         app.olauncher.helper.Lockdown.endGrace()
-        backToHomeScreen()
+        // The screen turning off keeps the page shown (a game left mid-play, say); leaving JLauncher goes Home
+        val power = getSystemService(android.os.PowerManager::class.java)
+        if (power?.isInteractive != false) backToHomeScreen()
         super.onStop()
     }
 

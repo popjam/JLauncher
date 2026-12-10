@@ -92,7 +92,7 @@ internal object ProjectFolders {
         synchronized(this) {
             if (registered) return
             registered = true
-            listOf(massageFolders(), newsletterFolders(), goosepipeFolders(), jlauncherFolders(), meowfiaFolders()).forEach { register(it) }
+            listOf(massageFolders(), newsletterFolders(), goosepipeFolders(), jlauncherFolders(), meowfiaFolders(), tamaFolders()).forEach { register(it) }
         }
     }
 
