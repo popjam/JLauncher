@@ -24,7 +24,7 @@
     <string name="tama_export">Export</string>
     <string name="tama_import">Import</string>
     <string name="tama_reset">Reset</string>
-    <string name="tama_reset_confirm">Tap again to reset</string>
+    <string name="tama_reset_confirm">Confirm</string>
     <string name="tama_import_failed">Not a Tama save</string>
     <string name="tama_export_failed">Couldn\'t export</string>
     <string name="tama_stage">Stage</string>

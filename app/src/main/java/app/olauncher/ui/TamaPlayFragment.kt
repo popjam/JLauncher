@@ -362,11 +362,11 @@ class TamaPlayFragment : Fragment() {
             orientation = VERTICAL
             val row = LinearLayout(context).apply { orientation = HORIZONTAL }
             listOf(R.string.tama_skip_10m to SKIP_10M, R.string.tama_skip_1h to SKIP_1H, R.string.tama_skip_1d to SKIP_1D).forEach { (label, seconds) ->
-                val b = Sheet.pillButton(context, label) { skip(seconds) }
+                val b = Sheet.pillButton(context, label) { skip(seconds) }.tight()
                 skips += b
                 row.addView(b, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             }
-            settingsButton = Sheet.pillButton(context, R.string.tama_settings, boxed = true) { openGameSettings() }.also {
+            settingsButton = Sheet.pillButton(context, R.string.tama_settings, boxed = true) { openGameSettings() }.tight().also {
                 row.addView(it, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.4f))
             }
             addView(row)
@@ -378,14 +378,22 @@ class TamaPlayFragment : Fragment() {
             addView(switchRow(R.string.tama_vibrate, TamaOptions.vibrate(context)) { on -> TamaOptions.setVibrate(context, on) })
             addView(themeRow())
             val files = LinearLayout(context).apply { orientation = HORIZONTAL }
-            files.addView(Sheet.pillButton(context, R.string.tama_export) { export() }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            files.addView(Sheet.pillButton(context, R.string.tama_import) { import() }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            val reset = Sheet.pillButton(context, R.string.tama_reset, color = Style.DANGER_SOFT) {}
+            files.addView(Sheet.pillButton(context, R.string.tama_export) { export() }.tight(), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            files.addView(Sheet.pillButton(context, R.string.tama_import) { import() }.tight(), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            val reset = Sheet.pillButton(context, R.string.tama_reset, color = Style.DANGER_SOFT) {}.tight()
             reset.setOnClickListener { reset(reset as TextView) }
             files.addView(reset, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.3f))
             addView(files)
             addView(stats, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })
             refresh()
+        }
+
+        /** One line with narrow side padding, so four buttons fit across a 3-inch screen */
+        private fun android.widget.Button.tight() = apply {
+            isSingleLine = true
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(2.dpToPx(), paddingTop, 2.dpToPx(), paddingBottom)
         }
 
         private fun switchRow(label: Int, on: Boolean, onChange: (Boolean) -> Unit) = LinearLayout(context).apply {
