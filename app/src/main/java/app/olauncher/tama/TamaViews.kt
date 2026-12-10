@@ -156,7 +156,7 @@ class TamaButtonsView(context: Context) : View(context) {
         for (b in 0 until COUNT) {
             val cx = cell * b + cell / 2
             val held = down and (1 shl b) != 0
-            // Paper's rings are white with thin black edges, so they show on any page
+            // Paper's and Sharp's rings take the screen's light colour with thin dark edges, so they show on any page
             val body = if (theme.ringOutlined) theme.off else theme.ring
             val outer = radius + stroke / 2
             if (held) {

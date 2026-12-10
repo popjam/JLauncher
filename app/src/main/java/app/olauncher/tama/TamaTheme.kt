@@ -9,8 +9,9 @@ import app.olauncher.data.Prefs
 
 /**
  * The Tama screen's themes: each a pair of colours for the LCD's [off] and [on] pixels, plus the colour of
- * the Play page's button [ring]s ([ringOutlined]: drawn as an outline round the ring too, for Paper). [edge]:
- * whether the screen shows its edge against the page (not for JLauncher's black themes).
+ * the Play page's button [ring]s ([ringOutlined]: the ring takes [off] with a thin [ring] outline, for Paper
+ * and Sharp, whose dark rings wouldn't show on a black page). [edge]: whether the screen shows its edge
+ * against the page (not for JLauncher's black themes).
  *
  * Everything drawn from the game (the Play page's screen, the encyclopedia's screenshots, sprites and icons)
  * is a 1-bit image coloured with the current theme at display time: [colors] for packed bits, [filter] for a
@@ -21,7 +22,7 @@ enum class TamaTheme(val key: String, val label: String, val off: Int, val on: I
     JLAUNCHER("jlauncher", "JLauncher", 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), edge = false),
     JLAUNCHER_DIM("jlauncher_dim", "JLauncher dim", 0xFF000000.toInt(), 0xFF9E9E9E.toInt(), 0xFF9E9E9E.toInt(), edge = false),
     PAPER("paper", "Paper", 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFF000000.toInt(), ringOutlined = true),
-    SHARP("sharp", "Sharp", 0xFFC9CCC8.toInt(), 0xFF111111.toInt(), 0xFF111111.toInt());
+    SHARP("sharp", "Sharp", 0xFFC9CCC8.toInt(), 0xFF111111.toInt(), 0xFF111111.toInt(), ringOutlined = true);
 
     /**
      * A colour filter turning a black-and-white image into this theme: black becomes [on], white [off] (greys
