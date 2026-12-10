@@ -1741,4 +1741,34 @@
     <string name="project_use_more">%1$d days tracked · %2$s words written</string>
     <string name="project_pages_day">%1$d pages opened</string>
     <string name="project_issues">Issues</string>
+
+    <!-- Tama encyclopedia -->
+    <string name="tama_encyclopedia">Encyclopedia</string>
+    <string name="tama_enc_games">Games</string>
+    <string name="tama_enc_characters">Characters</string>
+    <string name="tama_enc_start_here">Start here</string>
+    <string name="tama_enc_daily_care">Daily care</string>
+    <string name="tama_enc_discover">Discover</string>
+    <string name="tama_enc_around_town">Around town</string>
+    <string name="tama_enc_screens">Screenshots</string>
+    <string name="tama_enc_animations">Animations</string>
+    <string name="tama_enc_profile">Profile</string>
+    <string name="tama_enc_evolution">Evolution</string>
+    <string name="tama_enc_evolves_from">Evolves from</string>
+    <string name="tama_enc_evolves_to">Evolves to</string>
+    <string name="tama_enc_other_characters">Characters outside the evolution tree</string>
+    <string name="tama_enc_controls">Controls</string>
+    <string name="tama_enc_how_to_play">How to play</string>
+    <string name="tama_enc_points">Points</string>
+    <string name="tama_enc_status">Status</string>
+    <string name="tama_enc_unlock">Unlock</string>
+    <string name="tama_enc_unlocked">Unlocked</string>
+    <string name="tama_enc_locked">Locked</string>
+    <string name="tama_enc_best_score">Best score</string>
+    <string name="tama_enc_pet_state">This pet</string>
+    <string name="tama_enc_related">Related</string>
+    <string name="tama_enc_stakes">This game is played directly for your points. Your points become chips at the start, and each hand updates your total straight away. At the end, a bag shows what you won or a boot shows what you lost.</string>
+    <string name="tama_enc_blank_traits">Blank traits are not assigned yet.</string>
+    <string name="tama_enc_not_available">Not available</string>
+    <string name="tama_enc_counter">%1$d / %2$d</string>
 </resources>

@@ -43,6 +43,8 @@ internal class DataRow(
     val searchText: String? = null,
     /** What holding it and letting go does, instead of a menu of [actions] */
     val onHold: ((Fragment) -> Unit)? = null,
+    /** Optional custom icon drawable (e.g. a themed 1-bit game sprite), drawn in place of [icon] */
+    val iconDrawable: ((Context) -> android.graphics.drawable.Drawable?)? = null,
 )
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -120,6 +122,8 @@ internal object DataLists {
         val arrangeName: (String) -> String? = { null },
         val actions: (Context, String) -> List<ListAction> = { _, _ -> emptyList() },
         val searchable: (String) -> Boolean = { true },
+        val searchAlways: (String) -> Boolean = { false },
+        val searchRows: ((Context, String, String) -> List<DataRow>?)? = null,
         val searchId: ((String) -> String?)? = null,
         val reorder: ((Context, String, List<String>) -> Unit)? = null,
         val load: (Context, String) -> List<DataRow>,
@@ -156,6 +160,7 @@ internal object DataLists {
         FOLDER to ProjectFolders.source(),
         GoosepipeLists.UPDATES to GoosepipeLists.source(),
         NewsletterLists.SUBREDDITS to NewsletterLists.subredditsSource(),
+        TamaEncyclopedia.SOURCE to TamaEncyclopedia.dataSource(),
     ).apply { putAll(MassageLists.sources()) }
 
     fun source(id: String?): Source? = id?.let { sources[it] }
@@ -377,7 +382,8 @@ class DataListPageFragment : ListPageFragment() {
         val ink = context.getColorFromAttr(R.attr.primaryColor)
         val color = titleIconColor ?: ink
         val count = rows.count { !it.section }
-        if (searchable && ListSearch.shows(ListSearch.mode(context, searchId), ListSearch.autoOn(context), count)) {
+        val alwaysSearch = source?.searchAlways?.invoke(key) == true
+        if (alwaysSearch || (searchable && ListSearch.shows(ListSearch.mode(context, searchId), ListSearch.autoOn(context), count))) {
             val box = searchBox ?: SearchBox(context, getString(R.string.search_hint), color, onText = { text ->
                 if (text != query) {
                     query = text
@@ -404,8 +410,10 @@ class DataListPageFragment : ListPageFragment() {
         val context = requireContext()
         val all = rowsLoaded ?: return
         list.removeAllViews()
-        val hand = arrangeName != null
-        val ownOrder = !hand && source?.reorder != null && query.isBlank()
+        val customResults = if (query.isNotBlank()) source?.searchRows?.invoke(context, key, query) else null
+        val customSearch = customResults != null
+        val hand = arrangeName != null && !customSearch
+        val ownOrder = !hand && !customSearch && source?.reorder != null && query.isBlank()
         val hold = when {
             hand -> arranged
             ownOrder -> dragged
@@ -413,7 +421,7 @@ class DataListPageFragment : ListPageFragment() {
         }
         hold.attach(list, scroll)
         val inOrder = if (hand) all.associateBy { it.key }.let { byKey -> ordered(all.map { it.key }).mapNotNull { byKey[it] } } else all
-        val rows = ListSearch.filter(inOrder, query, { it.section }) { it.searchText ?: it.name }
+        val rows = customResults ?: ListSearch.filter(inOrder, query, { it.section }) { it.searchText ?: it.name }
         if (rows.isEmpty()) {
             list.addView(emptyRow(getString(if (query.isBlank()) R.string.list_empty else R.string.list_no_match)))
             return
@@ -433,6 +441,9 @@ class DataListPageFragment : ListPageFragment() {
             }
             val color = r.color ?: ink
             val row = if (r.placeIcon) placeIconRow(r.name, r.icon, color, r.value) else row(r.name, r.icon, color, r.value)
+            r.iconDrawable?.invoke(context)?.let { drawable ->
+                (row as? ViewGroup)?.getChildAt(0)?.background = drawable
+            }
             if (r.wrap) ((row as? ViewGroup)?.getChildAt(1) as? TextView)?.apply {
                 isSingleLine = false
                 maxLines = 4

@@ -344,4 +344,12 @@
         android:id="@+id/goosepipeUpdateFragment"
         android:name="app.olauncher.ui.GoosepipeUpdatePagerFragment"
         android:label="GoosepipeUpdatePagerFragment" />
+    <fragment
+        android:id="@+id/tamaEncyclopediaPageFragment"
+        android:name="app.olauncher.ui.TamaEncyclopediaPagerFragment"
+        android:label="TamaEncyclopediaPagerFragment" />
+    <fragment
+        android:id="@+id/tamaViewerFragment"
+        android:name="app.olauncher.ui.TamaViewerFragment"
+        android:label="TamaViewerFragment" />
 </navigation>

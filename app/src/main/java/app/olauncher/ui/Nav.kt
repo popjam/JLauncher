@@ -47,6 +47,8 @@ object Nav {
         R.id.massageClientFragment to MassageClientPageFragment.CLIENT,
         // An issue's stories pager is the same page whichever subreddit it shows (the reader goes back to it at another)
         R.id.newsletterStoriesFragment to NewsletterStoriesFragment.FILE,
+        R.id.tamaEncyclopediaPageFragment to TamaEncyclopediaPageFragment.SLUG,
+        R.id.tamaViewerFragment to TamaViewerFragment.SLUG,
     )
 
     /** Arguments that never make two pages different (which way a swipe came from, a row to light up) */

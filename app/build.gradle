@@ -130,8 +130,53 @@ def writeChangelog = tasks.register('writeChangelog', ChangelogTask) {
     repoDir.set(rootProject.layout.projectDirectory)
 }
 
+// Tama's encyclopedia: structured JSON + deduplicated 1-bit PNGs generated from the sibling checkout
+// (tama.dir in local.properties, default ../tama). Cached by revision inside export_app.py.
+abstract class TamaEncyclopediaTask extends DefaultTask {
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @Internal
+    abstract DirectoryProperty getTamaDir()
+
+    TamaEncyclopediaTask() {
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    void generate() {
+        def tama = tamaDir.get().asFile
+        def script = new File(tama, 'encyclopedia/export_app.py')
+        def dest = new File(outputDir.get().asFile, 'tama_encyclopedia')
+        dest.mkdirs()
+        if (!script.isFile()) {
+            logger.warn("Tama encyclopedia exporter not found at ${script}; bundling empty directory")
+            return
+        }
+        def process = new ProcessBuilder('python3', script.absolutePath, dest.absolutePath)
+            .directory(tama)
+            .redirectErrorStream(true)
+            .start()
+        def out = process.inputStream.getText('UTF-8')
+        def code = process.waitFor()
+        if (code != 0) {
+            throw new GradleException("export_app.py failed (exit ${code}):\n${out}")
+        }
+    }
+}
+
+def tamaProps = new Properties()
+def tamaPropsFile = rootProject.file('local.properties')
+if (tamaPropsFile.isFile()) {
+    tamaPropsFile.withInputStream { tamaProps.load(it) }
+}
+def exportTamaEncyclopedia = tasks.register('exportTamaEncyclopedia', TamaEncyclopediaTask) {
+    tamaDir.set(rootProject.file(tamaProps.getProperty('tama.dir', '../tama')))
+}
+
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(writeChangelog, { it.outputDir })
+        variant.sources.assets?.addGeneratedSourceDirectory(exportTamaEncyclopedia, { it.outputDir })
     }
 }

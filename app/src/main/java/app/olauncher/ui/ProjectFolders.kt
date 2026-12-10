@@ -30,6 +30,8 @@ internal class Folder(
     val hint: ((Context) -> String?)? = null,
     val actions: (Context) -> List<ListAction> = { emptyList() },
     val settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null,
+    /** Cross-tree search rows for a folder whose search box is always shown (e.g. Tama Encyclopedia) */
+    val searchRows: ((Context, String) -> List<DataRow>)? = null,
 ) {
     sealed class Kind {
         class Children(val children: List<Folder>) : Kind()
@@ -180,7 +182,9 @@ internal object ProjectFolders {
             val list = data(path)?.let { d -> DataLists.source(d.sourceId)?.actions?.invoke(context, d.key) }.orEmpty()
             own + list
         },
-        searchable = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.searchable?.invoke(d.key) } ?: false },
+        searchable = { path -> find(path)?.searchRows != null || (data(path)?.let { d -> DataLists.source(d.sourceId)?.searchable?.invoke(d.key) } ?: false) },
+        searchAlways = { path -> find(path)?.searchRows != null },
+        searchRows = { context, path, query -> find(path)?.searchRows?.invoke(context, query) },
         searchId = { path -> searchId(path) },
         load = { context, path ->
             val folder = find(path)
@@ -207,8 +211,9 @@ internal object ProjectFolders {
     // --- Building trees ---
 
     fun folder(name: String, title: Int, icon: String, children: List<Folder>, hint: ((Context) -> String?)? = null,
-               actions: (Context) -> List<ListAction> = { emptyList() }, settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null) =
-        Folder(name, { it.getString(title) }, icon, Folder.Kind.Children(children), hint = hint, actions = actions, settings = settings)
+               actions: (Context) -> List<ListAction> = { emptyList() }, settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null,
+               searchRows: ((Context, String) -> List<DataRow>)? = null) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Children(children), hint = hint, actions = actions, settings = settings, searchRows = searchRows)
 
     fun data(name: String, title: Int, icon: String, sourceId: String, key: String = "", hint: ((Context) -> String?)? = null,
              actions: (Context) -> List<ListAction> = { emptyList() }, settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null) =
