@@ -357,12 +357,12 @@ TAMA_JNI(jstring, drainEvents)(JNIEnv* env, jobject) {
         char line[64];
         for (int i = 0; i < ring_count; i++) {
             const Event& e = ring[(ring_start + i) % EVENT_RING];
-            snprintf(line, sizeof line, %.0ft%.1ft, e.wall_ms, e.pet_seconds);
+            snprintf(line, sizeof line, "%.0f\t%.1f\t", e.wall_ms, e.pet_seconds);
             out += line;
             out += e.category;
             out += '\t';
             out += e.name;
-            snprintf(line, sizeof line, t%dn, e.value);
+            snprintf(line, sizeof line, "\t%d\n", e.value);
             out += line;
         }
         ring_start = ring_count = 0;
@@ -603,7 +603,10 @@ TAMA_JNI(void, petFields)(JNIEnv* env, jobject, jdoubleArray out) {
         v[PF_NEXT_STAGE] = s.life.ended ? -1 : tama::lifecycle_remaining(s, c);
         v[PF_GAMES_UNLOCKED] = s.life.ended ? 0 : bits(s.life.unlocked_games & tama::game_bits());
         v[PF_GAMES_TOTAL] = bits(tama::game_bits());
-        v[PF_STATUS] = s.life.ended ? STATUS_ENDED : s.pet.sleeping ? STATUS_SLEEPING : s.care.sick ? STATUS_SICK : STATUS_HEALTHY;
+        v[PF_STATUS] = s.life.ended      ? STATUS_ENDED
+                       : s.pet.sleeping ? STATUS_SLEEPING
+                       : s.care.sick    ? STATUS_SICK
+                                        : STATUS_HEALTHY;
         v[PF_LAMP_ON] = s.care.lamp_off ? 0 : 1;
         v[PF_PAUSED] = s.paused ? 1 : 0;
         v[PF_ENDED] = s.life.ended ? 1 : 0;
@@ -746,7 +749,7 @@ TAMA_JNI(jstring, petName)(JNIEnv* env, jobject) {
 TAMA_JNI(jstring, formName)(JNIEnv* env, jobject) {
     GUARD;
     const auto* form = tama::character_definition(tama_host_state()->care.form_id);
-    return env->NewStringUTF(form ? form->name : );
+    return env->NewStringUTF(form ? form->name : "");
 }
 TAMA_JNI(jint, nameLength)(JNIEnv*, jobject) { return tama::NAME_LENGTH; }
 // Sets the name: 1..NAME_LENGTH of A-Z, 0-9, space, _ or - (the app upper-cases it first).
@@ -783,7 +786,7 @@ struct Field {
     size_t stride;
 };
 #define FIELD(layer, type, path) {#path, layer, type, offsetof(tama::State, path), 1, 0}
-#define ARRAY(layer, type, path, n) {#path, layer, type, offsetof(tama::State, path), n, sizeof(tama::State{}.path[0])}
+#define ARRAY(layer, type, path, n) {#path, layer, type, offsetof(tama::State, path), n, sizeof(((tama::State*)nullptr)->path[0])}
 const Field fields[] = {
     FIELD(L_PLAYER, T_U32, player.sound),
     ARRAY(L_PLAYER, T_U16, player.records, tama::GAME_RECORDS),
@@ -878,34 +881,34 @@ void print(const tama::State& s, const Field& f, int i, std::string& out) {
         double v;
         memcpy(&v, p, sizeof v);
         if (v == floor(v) && fabs(v) < 1e15)
-            snprintf(text, sizeof text, %.0f, v);
+            snprintf(text, sizeof text, "%.0f", v);
         else
-            snprintf(text, sizeof text, %.3f, v);
+            snprintf(text, sizeof text, "%.3f", v);
         break;
     }
     case T_U32: {
         uint32_t v;
         memcpy(&v, p, sizeof v);
-        snprintf(text, sizeof text, %u, v);
+        snprintf(text, sizeof text, "%u", v);
         break;
     }
     case T_I32: {
         int32_t v;
         memcpy(&v, p, sizeof v);
-        snprintf(text, sizeof text, %d, v);
+        snprintf(text, sizeof text, "%d", v);
         break;
     }
     case T_U16: {
         uint16_t v;
         memcpy(&v, p, sizeof v);
-        snprintf(text, sizeof text, %u, unsigned(v));
+        snprintf(text, sizeof text, "%u", unsigned(v));
         break;
     }
     default: {
         char name[tama::NAME_LENGTH + 1];
         memcpy(name, p, tama::NAME_LENGTH);
         name[tama::NAME_LENGTH] = 0;
-        snprintf(text, sizeof text, "%s", name);
+        snprintf(text, sizeof text, "\"%s\"", name);
     }
     }
     out += text;
@@ -928,9 +931,6 @@ bool differs(const tama::State& base, size_t base_size, const Field& f, int i) {
         memcpy(p, &v, sizeof v);
         break;
     }
-    case T_U16:
-        p[0] ^= 1;
-        break;
     case T_TEXT:
         p[0] = p[0] == 'Q' ? 'R' : 'Q';
         break;
@@ -964,16 +964,16 @@ TAMA_JNI(jstring, internals)(JNIEnv* env, jobject) {
         for (int n = 0; n < FIELD_COUNT; n++) {
             const Field& f = fields[n];
             for (int i = 0; i < f.count; i++, k++) {
-                snprintf(line, sizeof line, %dt, f.layer);
+                snprintf(line, sizeof line, "%d\t", f.layer);
                 out += line;
                 out += f.path;
                 if (f.count > 1) {
-                    snprintf(line, sizeof line, [%d], i);
+                    snprintf(line, sizeof line, "[%d]", i);
                     out += line;
                 }
                 out += '\t';
                 print(s, f, i, out);
-                out += k < int(sizeof saved_flags) && saved_flags[k] ? t1n : t0n;
+                out += k < int(sizeof saved_flags) && saved_flags[k] ? "\t1\n" : "\t0\n";
             }
         }
     }

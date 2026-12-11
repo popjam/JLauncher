@@ -24,7 +24,6 @@ internal class TamaRunner(private val context: () -> Context?, private val activ
     var onFrame: (() -> Unit)? = null
 
     private val bits by lazy { ByteArray(TamaNative.frameBytes()) }
-    private val buzzer = TamaBuzzer()
     private var running = false
     private var lastFrame = 0L
     private var keepingAwake = false
@@ -49,6 +48,7 @@ internal class TamaRunner(private val context: () -> Context?, private val activ
         if (running || TamaSession.blocked != null) return
         running = true
         lastFrame = 0L
+        TamaBuzzer.pageStarted()
         Choreographer.getInstance().postFrameCallback(loop)
     }
 
@@ -57,15 +57,14 @@ internal class TamaRunner(private val context: () -> Context?, private val activ
         running = false
         Choreographer.getInstance().removeFrameCallback(loop)
         TamaNative.inputClear()
-        buzzer.stop()
+        TamaBuzzer.pageStopped()
         // frame() turns it back on when a minigame is still showing
         keepAwake(false)
     }
 
-    /** The page stopped: its sound tracks are let go */
+    /** The page stopped (the shared sound player is kept for the next page) */
     fun release() {
         stop()
-        buzzer.release()
     }
 
     /** One frame of real time: the game moves on, sound follows it, the screen redraws if it changed */
@@ -74,7 +73,7 @@ internal class TamaRunner(private val context: () -> Context?, private val activ
         val flags = TamaNative.step(seconds, true)
         if (flags and TamaNative.STEP_SAVE != 0) TamaSession.save(context)
         TamaSession.tick(context, seconds)
-        buzzer.update(true)
+        TamaBuzzer.update(true)
         keepAwake(flags and TamaNative.STEP_KEEP_AWAKE != 0)
         elapsed += seconds
         renderNow()
@@ -86,7 +85,7 @@ internal class TamaRunner(private val context: () -> Context?, private val activ
         val context = context() ?: return
         if (!running) return
         val flags = TamaNative.buttons(down)
-        buzzer.update(true)
+        TamaBuzzer.update(true)
         if (flags and TamaNative.STEP_SAVE != 0) TamaSession.save(context)
         renderNow()
     }

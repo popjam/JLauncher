@@ -118,7 +118,7 @@ abstract class TamaToolPage : TamaLivePageFragment() {
     protected val ink get() = requireContext().getColorFromAttr(R.attr.primaryColor)
 
     private val hold = holdList<String>(onReorder = { keys -> saveOrder(keys, items().map { it.key }) },
-        onRemove = { keys -> keys.forEach { hideItem(it) } }.takeIf { canHide }, removeLabel = R.string.hide)
+        onRemove = { keys: Set<String> -> keys.forEach { hideItem(it) } }.takeIf { canHide }, removeLabel = R.string.hide)
 
     /** The rows drawn and their hint views, by key, to change in place */
     private val drawn = LinkedHashMap<String, Pair<View, TextView?>>()
