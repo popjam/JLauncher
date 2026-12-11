@@ -312,20 +312,6 @@ abstract class TamaToolPage : TamaLivePageFragment() {
                 else -> DAY.format(at)
             }
         }
-
-        /** "2d 4h", "3h 15m", "12m 30s" */
-        fun duration(seconds: Double): String {
-            val total = seconds.toLong().coerceAtLeast(0)
-            val d = total / 86_400
-            val h = (total % 86_400) / 3600
-            val m = (total % 3600) / 60
-            val s = total % 60
-            return when {
-                d > 0 -> "${d}d ${h}h"
-                h > 0 -> "${h}h ${m}m"
-                else -> "${m}m ${s}s"
-            }
-        }
     }
 }
 

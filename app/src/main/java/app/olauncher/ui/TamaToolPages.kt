@@ -23,6 +23,7 @@ import app.olauncher.tama.TamaRules
 import app.olauncher.tama.TamaSession
 import app.olauncher.tama.TamaSnapshots
 import app.olauncher.tama.TamaTheme
+import app.olauncher.tama.TamaTimeText
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -261,13 +262,13 @@ class TamaStatsFragment : TamaToolPage() {
         out += Item("generation", getString(R.string.tama_stat_generation), icon, f[TamaNative.PET_GENERATION].toLong().toString()) {
             editNumber(getString(R.string.tama_stat_generation), f[TamaNative.PET_GENERATION], 1.0, 4294967295.0) { TamaNative.setPetField(TamaNative.PET_GENERATION, it) }
         }
-        out += Item("stage_age", getString(R.string.tama_stat_stage_age), icon, TamaToolPage.duration(f[TamaNative.PET_STAGE_AGE])) { editAge(f[TamaNative.PET_STAGE_AGE]) }
+        out += Item("stage_age", getString(R.string.tama_stat_stage_age), icon, TamaTimeText.duration(f[TamaNative.PET_STAGE_AGE])) { editAge(f[TamaNative.PET_STAGE_AGE]) }
         stats.filter { it.first in known }.forEach { (id, label) -> out += statItem(id, label) }
         out += fixed("care_mistakes", R.string.tama_stat_care_mistakes, f[TamaNative.PET_CARE_MISSES].toLong().toString())
         out += fixed("meals", R.string.tama_stat_meals, f[TamaNative.PET_MEALS].toLong().toString())
         out += fixed("snacks", R.string.tama_stat_snacks, f[TamaNative.PET_SNACKS].toLong().toString())
         out += fixed("next_stage", R.string.tama_stat_next_stage,
-            if (ended || f[TamaNative.PET_NEXT_STAGE] < 0) getString(R.string.tama_next_ended) else TamaToolPage.duration(f[TamaNative.PET_NEXT_STAGE]))
+            if (ended || f[TamaNative.PET_NEXT_STAGE] < 0) getString(R.string.tama_next_ended) else TamaTimeText.duration(f[TamaNative.PET_NEXT_STAGE]))
         out += fixed("games", R.string.tama_stat_games, "${f[TamaNative.PET_GAMES_UNLOCKED].toLong()}/${f[TamaNative.PET_GAMES_TOTAL].toLong()}")
         val statuses = listOf(R.string.tama_status_healthy, R.string.tama_status_sleeping, R.string.tama_status_sick).map { getString(it) }
         val status = f[TamaNative.PET_STATUS].toInt()
@@ -332,25 +333,13 @@ class TamaStatsFragment : TamaToolPage() {
     }
 
     private fun editAge(current: Double) {
-        askText(getString(R.string.tama_stat_stage_age), TamaToolPage.duration(current), number = false) { text ->
-            val seconds = parseAge(text) ?: return@askText getString(R.string.tama_bad_age)
+        askText(getString(R.string.tama_stat_stage_age), TamaTimeText.duration(current), number = false) { text ->
+            val seconds = TamaTimeText.parse(text) ?: return@askText getString(R.string.tama_bad_age)
             if (set(getString(R.string.tama_stat_stage_age), seconds.toInt()) { TamaNative.setPetField(TamaNative.PET_STAGE_AGE, seconds) }) null
             else getString(R.string.tama_bad_age)
         }
     }
 
-    companion object {
-        /** "2d 3h 10m", "45m 5s" or plain seconds; null when it isn't one */
-        fun parseAge(text: String): Double? {
-            val t = text.trim().lowercase(Locale.ROOT)
-            t.toDoubleOrNull()?.let { return it.takeIf { v -> v >= 0 } }
-            val part = Regex("(\\d+(?:\\.\\d+)?)\\s*([dhms])")
-            if (t.isEmpty() || part.replace(t, "").isNotBlank()) return null
-            return part.findAll(t).sumOf { m ->
-                m.groupValues[1].toDouble() * when (m.groupValues[2]) { "d" -> 86_400.0; "h" -> 3600.0; "m" -> 60.0; else -> 1.0 }
-            }
-        }
-    }
 }
 
 // --- Internals ---
@@ -480,7 +469,7 @@ class TamaSavesFragment : TamaToolPage() {
         rows.addView(list)
         held.attach(list, scroll)
         TamaSnapshots.list(context).forEach { snap ->
-            val row = row(snap.name, TamaToolIcons.TOOLS_SAVES, ink, TamaToolPage.duration(snap.ageSeconds))
+            val row = row(snap.name, TamaToolIcons.TOOLS_SAVES, ink, TamaTimeText.duration(snap.ageSeconds))
             thumbnail(snap.id)?.let { (row as? ViewGroup)?.getChildAt(0)?.apply {
                 background = it
                 layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { width = THUMB_W_DP.dpToPx(); height = THUMB_H_DP.dpToPx() }
@@ -679,7 +668,7 @@ class TamaLogFragment : TamaToolPage() {
     private fun details(event: TamaLog.Event) {
         val lines = listOf(
             getString(R.string.tama_log_time) to TamaToolPage.whenText(event.wallMs, withTime = true),
-            getString(R.string.tama_log_pet_time) to TamaToolPage.duration(event.petSeconds),
+            getString(R.string.tama_log_pet_time) to TamaTimeText.duration(event.petSeconds),
             getString(R.string.tama_log_category) to event.category,
             getString(R.string.tama_log_detail) to event.value.toString(),
         ).joinToString("\n") { (k, v) -> "$k: $v" }
