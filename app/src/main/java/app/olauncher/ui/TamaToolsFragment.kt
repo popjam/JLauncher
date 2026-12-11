@@ -267,7 +267,9 @@ abstract class TamaToolPage : TamaLivePageFragment() {
 
     /** Play: beside Tools, or jumped to from deeper */
     internal fun toPlay() {
-        if ((parentFragment as? DataListFragment)?.show(TamaPlayFragment.PATH) != true) Nav.open(this, ProjectFolders.route(requireContext(), TamaPlayFragment.PATH))
+        // The swipe pager holds this page's siblings: Play is one of them only on the Tools page itself
+        val sibling = path.substringBeforeLast('/') == TamaPlayFragment.PATH.substringBeforeLast('/')
+        if (!sibling || (parentFragment as? DataListFragment)?.show(TamaPlayFragment.PATH) != true) Nav.open(this, ProjectFolders.route(requireContext(), TamaPlayFragment.PATH))
     }
 
     /** Opens one of the folders below this page */
