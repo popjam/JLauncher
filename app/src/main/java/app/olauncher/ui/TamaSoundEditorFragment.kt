@@ -206,8 +206,13 @@ class TamaSoundEditorFragment : Fragment(), TamaPianoRoll.Listener {
     private fun togglePlay() {
         val c = context ?: return
         if (TamaEditorAudio.playing) { TamaEditorAudio.stop(); roll?.playhead = -1; drawHeader(); return }
-        TamaEditorAudio.play(c, sound, loop) { drawHeader() }
-        main.postDelayed({ drawHeader(); main.post(playheadTick) }, 60)
+        TamaEditorAudio.play(
+            c,
+            sound,
+            loop,
+            onStart = { if (isAdded) { drawHeader(); main.removeCallbacks(playheadTick); main.post(playheadTick) } },
+            onEnd = { if (isAdded) { roll?.playhead = -1; drawHeader() } },
+        )
     }
 
     // ---------------------------------------------------------------- notes

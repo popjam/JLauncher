@@ -32,8 +32,8 @@ object TamaEditorAudio {
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
-    /** Plays [sound] ([loop]: over and over until [stop]); [onEnd] runs on the main thread when it ends by itself */
-    fun play(context: Context, sound: TamaEditData.Sound, loop: Boolean = false, onEnd: (() -> Unit)? = null) {
+    /** Plays [sound] ([loop]: over and over until [stop]); [onStart] runs when audio starts, [onEnd] when it ends by itself */
+    fun play(context: Context, sound: TamaEditData.Sound, loop: Boolean = false, onStart: (() -> Unit)? = null, onEnd: (() -> Unit)? = null) {
         stop()
         val values = sound.coreValues()
         val asked = ++serial
@@ -48,6 +48,7 @@ object TamaEditorAudio {
                 looping = loop
                 startedAt = SystemClock.uptimeMillis()
                 lengthMs = (samples.size * 1000L / RATE).toInt()
+                onStart?.invoke()
                 if (!loop) main.postDelayed({ if (asked == serial) { stop(); onEnd?.invoke() } }, lengthMs + 50L)
             }
         }
