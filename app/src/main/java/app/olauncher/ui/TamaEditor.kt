@@ -170,7 +170,7 @@ internal object TamaEditor {
         val clip = TamaEdits.clip(c, name)
         val first = clip?.frames?.firstOrNull()?.let { TamaEdits.sprite(c, it.sprite) }
         return DataRow("clip:$name", label, TamaEditorIcons.ANIMATIONS_FOLDER,
-            value = clip?.let { c.getString(R.string.tama_ed_frames, it.frames.size) },
+            value = clip?.let { c.resources.getQuantityString(R.plurals.tama_ed_frames, it.frames.size, it.frames.size) },
             open = TamaSpriteEditorFragment.route(Kind.CLIP, name),
             iconDrawable = first?.let { s -> { ctx -> drawable(ctx, s) } },
             actions = holdActions(c, Kind.CLIP, name))

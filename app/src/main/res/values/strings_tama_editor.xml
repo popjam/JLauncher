@@ -35,7 +35,10 @@
     <string name="tama_ed_kind_new_sound">New sound</string>
     <string name="tama_ed_kind_deleted">Deleted</string>
     <string name="tama_ed_size">%1$d×%2$d</string>
-    <string name="tama_ed_frames">%d frames</string>
+    <plurals name="tama_ed_frames">
+        <item quantity="one">%d frame</item>
+        <item quantity="other">%d frames</item>
+    </plurals>
     <string name="tama_ed_name_taken">Name taken</string>
     <string name="tama_ed_name_invalid">a–z, 0–9, _ and .</string>
     <string name="tama_ed_sound_name_invalid">a–z, 0–9 and _</string>
