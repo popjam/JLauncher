@@ -2,8 +2,7 @@ package app.olauncher.ui
 
 /**
  * Every Tama Tools row's pixel icon (11×11 grids in [StatIcons] style), in one place: the pages look their
- * rows' icons up here by key. Subjects are in `.dev/tama-tools/WORDING.md` §4. Rows marked "placeholder"
- * point at an existing generic icon until their own one is drawn; give each its own grid here.
+ * rows' icons up here by key. Subjects are in `.dev/tama-tools/WORDING.md` §4.
  * Snapshot rows (Saves) show their thumbnail instead; popup choices and Internals fields have none.
  */
 internal object TamaToolIcons {
@@ -59,41 +58,288 @@ internal object TamaToolIcons {
     val TOOLS_TIME = FolderIcons.CLOCK
     val TOOLS_ACTIONS = StatIcons.BOLT
     val TOOLS_STATS = FolderIcons.CHART
-    val TOOLS_SAVES = StatIcons.FOLDER // placeholder: floppy disk
+    /** Square floppy disk with top shutter and bottom label notch */
+    val TOOLS_SAVES = icon(
+        "XXXXXXXXX..",
+        "X.X..XX.XX.",
+        "X.X..XX..XX",
+        "X.XXXXX...X",
+        "X.........X",
+        "X.XXXXXXX.X",
+        "X.X.....X.X",
+        "X.X.....X.X",
+        "X.X.....X.X",
+        "X.X.....X.X",
+        "XXXXXXXXXXX",
+    )
     val TOOLS_DISPLAY = PALETTE
     val TOOLS_GAME_SETTINGS = StatIcons.GEAR
     val TOOLS_LOG = FolderIcons.LIST
 
     // --- Time ---
     val TIME_PAUSE = StatIcons.PAUSE
-    val TIME_SPEED = FolderIcons.PLAY // placeholder: double chevrons »
-    val TIME_10M = FolderIcons.CLOCK // placeholder: clock with the top-right quarter filled
-    val TIME_1H = FolderIcons.HISTORY // placeholder: hourglass
+    /** Double right-pointing chevrons (») */
+    val TIME_SPEED = icon(
+        "...........",
+        "XX...XX....",
+        ".XX...XX...",
+        "..XX...XX..",
+        "...XX...XX.",
+        "....XX...XX",
+        "...XX...XX.",
+        "..XX...XX..",
+        ".XX...XX...",
+        "XX...XX....",
+        "...........",
+    )
+    /** Clock face with the top-right quarter wedge filled solid */
+    val TIME_10M = icon(
+        "...XXXXX...",
+        "..X..XXXX..",
+        ".X...XXXXX.",
+        "X....XXXXXX",
+        "X....XXXXXX",
+        "X....XXXXXX",
+        "X.........X",
+        ".X.......X.",
+        "..X.....X..",
+        "...XXXXX...",
+        "...........",
+    )
+    /** Hourglass with flat caps and sand pooled in the lower bulb */
+    val TIME_1H = icon(
+        ".XXXXXXXXX.",
+        "..X.....X..",
+        "..X.....X..",
+        "...X...X...",
+        "....XXX....",
+        ".....X.....",
+        "....X.X....",
+        "...XXXXX...",
+        "..XXXXXXX..",
+        "..XXXXXXX..",
+        ".XXXXXXXXX.",
+    )
     val TIME_1D = FolderIcons.CALENDAR
 
     // --- Actions ---
-    val ACTION_MEAL = StatIcons.COFFEE // placeholder: rice bowl with chopsticks
-    val ACTION_SNACK = StatIcons.CAPSULE // placeholder: wrapped sweet
-    val ACTION_CLEAN = StatIcons.RAIN // placeholder: broom
-    val ACTION_MEDICINE = StatIcons.TABLET // placeholder: medical cross
+    /** Rounded rice bowl with two chopsticks angled up-right */
+    val ACTION_MEAL = icon(
+        ".......X..X",
+        "......X..X.",
+        ".....X..X..",
+        "....X..X...",
+        "...X..X....",
+        "XXXXXXXXXXX",
+        "XXXXXXXXXXX",
+        ".XXXXXXXXX.",
+        "..XXXXXXX..",
+        "...XXXXX...",
+        "...........",
+    )
+    /** Wrapped sweet: oval centre with flared twisted ends */
+    val ACTION_SNACK = icon(
+        "...........",
+        "...........",
+        "....XXX....",
+        "X..XXXXX..X",
+        "XX.XXXXX.XX",
+        ".XXXXXXXXX.",
+        "XX.XXXXX.XX",
+        "X..XXXXX..X",
+        "....XXX....",
+        "...........",
+        "...........",
+    )
+    /** Diagonal broom handle with flared bristles at bottom-left */
+    val ACTION_CLEAN = icon(
+        ".........X.",
+        "........XX.",
+        ".......XX..",
+        "......XX...",
+        ".....XX....",
+        "...XXXX....",
+        "..XXXXXX...",
+        ".XXXXXXXX..",
+        ".XXXXX.XX..",
+        "XXXX.XX....",
+        "XX..X......",
+    )
+    /** Bold hollow-edged medical cross */
+    val ACTION_MEDICINE = icon(
+        "...XXXXX...",
+        "...X...X...",
+        "...X...X...",
+        "XXXX...XXXX",
+        "X.........X",
+        "X.........X",
+        "X.........X",
+        "XXXX...XXXX",
+        "...X...X...",
+        "...X...X...",
+        "...XXXXX...",
+    )
     val ACTION_LAMP = StatIcons.BULB
-    val ACTION_PAT = StatIcons.SOCIAL // placeholder: open hand
-    val ACTION_HUNGRY = StatIcons.FLAME // placeholder: fork
-    val ACTION_UNHAPPY = StatIcons.MOOD // placeholder: frowning face
+    /** Open hand palm with fingers spread upward */
+    val ACTION_PAT = icon(
+        "....X.X....",
+        "..X.X.X....",
+        "..X.X.X.X..",
+        "..X.X.X.X..",
+        "..X.X.X.X..",
+        "..XXXXXXX..",
+        "X.XXXXXXX..",
+        "XXXXXXXXX..",
+        ".XXXXXXXX..",
+        "..XXXXXXX..",
+        "...XXXXX...",
+    )
+    /** Upright 3-prong fork */
+    val ACTION_HUNGRY = icon(
+        "..X..X..X..",
+        "..X..X..X..",
+        "..X..X..X..",
+        "..X..X..X..",
+        "..XXXXXXX..",
+        "...XXXXX...",
+        ".....X.....",
+        "....XXX....",
+        "....XXX....",
+        "....XXX....",
+        "....XXX....",
+    )
+    /** Pixel face with two eyes and a downward frown */
+    val ACTION_UNHAPPY = icon(
+        "...XXXXX...",
+        "..X.....X..",
+        ".X.......X.",
+        "X..X...X..X",
+        "X.........X",
+        "X.........X",
+        "X...XXX...X",
+        "X..X...X..X",
+        ".X.X...X.X.",
+        "..X.....X..",
+        "...XXXXX...",
+    )
     val ACTION_TIRED = StatIcons.SLEEP
-    val ACTION_SICK = StatIcons.WARNING // placeholder: skull
-    val ACTION_POO = StatIcons.DIAMOND // placeholder: coiled swirl
-    val ACTION_EVOLVE = FolderIcons.PROGRESS // placeholder: two stacked up chevrons
-    val ACTION_RANDOM = FolderIcons.CARDS // placeholder: die showing five
+    /** Rounded skull with two dark eye sockets and narrow jaw */
+    val ACTION_SICK = icon(
+        "..XXXXXXX..",
+        ".XXXXXXXXX.",
+        "XXXXXXXXXXX",
+        "XX..XXX..XX",
+        "XX..XXX..XX",
+        "XXXXXXXXXXX",
+        ".XXXX.XXXX.",
+        "..XXXXXXX..",
+        "..X.X.X.X..",
+        "..X.X.X.X..",
+        "...........",
+    )
+    /** Three-tier coiled swirl tapering to a pointed top */
+    val ACTION_POO = icon(
+        ".....XX....",
+        "....XX.....",
+        "...XXXXX...",
+        "..XXXXXXX..",
+        "..X.....X..",
+        ".XXXXXXXXX.",
+        ".XXXXXXXXX.",
+        ".X.......X.",
+        "XXXXXXXXXXX",
+        "XXXXXXXXXXX",
+        ".XXXXXXXXX.",
+    )
+    /** Two stacked upward chevrons (level-up) */
+    val ACTION_EVOLVE = icon(
+        ".....X.....",
+        "....XXX....",
+        "...XX.XX...",
+        "..XX...XX..",
+        ".XX.....XX.",
+        ".....X.....",
+        "....XXX....",
+        "...XX.XX...",
+        "..XX...XX..",
+        ".XX.....XX.",
+        "...........",
+    )
+    /** Square die showing five pips */
+    val ACTION_RANDOM = icon(
+        ".XXXXXXXXX.",
+        "XXXXXXXXXXX",
+        "XX.XXXXX.XX",
+        "XXXXXXXXXXX",
+        "XXXXXXXXXXX",
+        "XXXXX.XXXXX",
+        "XXXXXXXXXXX",
+        "XXXXXXXXXXX",
+        "XX.XXXXX.XX",
+        "XXXXXXXXXXX",
+        ".XXXXXXXXX.",
+    )
     val ACTION_RESTORE = StatIcons.HEART
-    val ACTION_NEW_EGG = FolderIcons.FLOWER // placeholder: cracked egg
+    /** Upright oval egg with a horizontal zigzag crack across the middle */
+    val ACTION_NEW_EGG = icon(
+        "....XXX....",
+        "...XXXXX...",
+        "..XXXXXXX..",
+        ".XXXXXXXXX.",
+        ".XX.XXX.XX.",
+        ".X.X.X.X.X.",
+        "..XXX.XXX..",
+        ".XXXXXXXXX.",
+        ".XXXXXXXXX.",
+        "..XXXXXXX..",
+        "...XXXXX...",
+    )
     val ACTION_UNLOCK = StatIcons.UNLOCK
 
     // --- Display ---
     val DISPLAY_THEME = PALETTE
-    val DISPLAY_DETAILED = StatIcons.SCREEN // placeholder: 2×2 grid of squares
-    val DISPLAY_VIBRATE = StatIcons.PHONE_SMALL // placeholder: phone with vibration arcs
-    val DISPLAY_FLOATING = StatIcons.TV // placeholder: picture-in-picture frame
+    /** 2×2 grid of four crisp squares */
+    val DISPLAY_DETAILED = icon(
+        "...........",
+        ".XXXX.XXXX.",
+        ".XXXX.XXXX.",
+        ".XXXX.XXXX.",
+        ".XXXX.XXXX.",
+        "...........",
+        ".XXXX.XXXX.",
+        ".XXXX.XXXX.",
+        ".XXXX.XXXX.",
+        ".XXXX.XXXX.",
+        "...........",
+    )
+    /** Upright phone rectangle flanked by vertical vibration arcs */
+    val DISPLAY_VIBRATE = icon(
+        "...XXXXX...",
+        "...X...X...",
+        ".X.X...X.X.",
+        "X..X...X..X",
+        "X..X...X..X",
+        "X..X...X..X",
+        "X..X...X..X",
+        "X..X...X..X",
+        ".X.XXXXX.X.",
+        "...XX.XX...",
+        "...XXXXX...",
+    )
+    /** Rectangular frame with a smaller solid rectangle tucked in its top-right corner */
+    val DISPLAY_FLOATING = icon(
+        "...........",
+        "XXXXXXXXXXX",
+        "X.........X",
+        "X....XXXX.X",
+        "X....XXXX.X",
+        "X....XXXX.X",
+        "X.........X",
+        "X.........X",
+        "X.........X",
+        "XXXXXXXXXXX",
+        "...........",
+    )
 
     // --- Saves ---
     val SAVES_SAVE_NOW = ADD_ICON
@@ -102,6 +348,32 @@ internal object TamaToolIcons {
     val SAVES_RESET = StatIcons.LOOP
 
     // --- Log ---
-    val LOG_FILTER = FolderIcons.SEARCH // placeholder: funnel
-    val LOG_EVENT = FolderIcons.LIST // placeholder: an event row
+    /** Wide-top funnel tapering to a narrow vertical spout at bottom */
+    val LOG_FILTER = icon(
+        "...........",
+        "XXXXXXXXXXX",
+        "XXXXXXXXXXX",
+        ".XXXXXXXXX.",
+        "..XXXXXXX..",
+        "...XXXXX...",
+        "....XXX....",
+        "....XXX....",
+        "....XXX....",
+        "....XX.....",
+        "....X......",
+    )
+    /** Single log entry: ring bullet beside two short lines */
+    val LOG_EVENT = icon(
+        "...........",
+        "...........",
+        ".XXX.......",
+        "X...X.XXXXX",
+        "X.X.X......",
+        "X...X.XXXX.",
+        ".XXX.......",
+        "...........",
+        "...........",
+        "...........",
+        "...........",
+    )
 }
