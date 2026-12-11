@@ -47,6 +47,8 @@ internal class DataRow(
     val iconDrawable: ((Context) -> android.graphics.drawable.Drawable?)? = null,
     /** What tapping its [value] (the right part of the row) does instead of opening it: a folder hint's jump ([Folder.hintTarget]) */
     val hintTap: ((Fragment) -> Unit)? = null,
+    /** What tapping its icon does instead of opening it (a sound row's icon plays the sound) */
+    val iconTap: ((Fragment) -> Unit)? = null,
 )
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -486,7 +488,7 @@ class DataListPageFragment : ListPageFragment() {
                 hold.item(row, r.key, label = r.name, selectable = false, actions = actions,
                     // Nothing to offer: holding does nothing rather than show an empty menu
                     onHold = r.onHold?.let { h -> { h(this) } } ?: if (r.actions.isEmpty()) ({}) else null,
-                    onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } })
+                    onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, onIconTap = r.iconTap?.let { h -> { h(this) } })
             }
         }
     }

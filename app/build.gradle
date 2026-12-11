@@ -176,8 +176,46 @@ def exportTamaEncyclopedia = tasks.register('exportTamaEncyclopedia', TamaEncycl
     tamaDir.set(rootProject.file(tamaProps.getProperty('tama.dir', '../tama')))
 }
 
+// Tama's sprites, animations and sounds for the Editor (tama_editor/editor.json), from the same checkout
+abstract class TamaEditorTask extends DefaultTask {
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @Internal
+    abstract DirectoryProperty getTamaDir()
+
+    @Internal
+    abstract RegularFileProperty getScript()
+
+    TamaEditorTask() {
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    void generate() {
+        def tama = tamaDir.get().asFile
+        def out = outputDir.get().asFile
+        out.mkdirs()
+        if (!new File(tama, 'resources/sprites/sprites.json').isFile()) {
+            logger.warn("Tama resources not found at ${tama}; the Editor will be empty")
+            return
+        }
+        def process = new ProcessBuilder('python3', script.get().asFile.absolutePath, tama.absolutePath, out.absolutePath)
+            .redirectErrorStream(true)
+            .start()
+        def text = process.inputStream.getText('UTF-8')
+        if (process.waitFor() != 0) throw new GradleException("tama_editor_export.py failed:\n${text}")
+    }
+}
+
+def exportTamaEditor = tasks.register('exportTamaEditor', TamaEditorTask) {
+    tamaDir.set(rootProject.file(tamaProps.getProperty('tama.dir', '../tama')))
+    script.set(project.file('tama_editor_export.py'))
+}
+
 androidComponents {
     onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(exportTamaEditor, { it.outputDir })
         variant.sources.assets?.addGeneratedSourceDirectory(writeChangelog, { it.outputDir })
         variant.sources.assets?.addGeneratedSourceDirectory(exportTamaEncyclopedia, { it.outputDir })
     }

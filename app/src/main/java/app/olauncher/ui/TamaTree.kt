@@ -8,7 +8,7 @@ import app.olauncher.tama.TamaRules
 import app.olauncher.tama.TamaSession
 import app.olauncher.tama.TamaTheme
 
-// Tama's folder tree ([ProjectFolders]): Play (the game), Tools and the Encyclopedia ([TamaEncyclopedia]), swiped
+// Tama's folder tree ([ProjectFolders]): Play (the game), Tools, the Editor ([TamaEditor]) and the Encyclopedia ([TamaEncyclopedia]), swiped
 // between side by side, plus Settings › Projects › Tama.
 // Play's hint is also Tama's on the Projects list.
 
@@ -32,6 +32,7 @@ internal fun tamaHint(context: Context): String? {
 }
 
 internal fun tamaFolders(): Folder = with(ProjectFolders) {
+    DataLists.register(TamaEditor.SOURCE, TamaEditor.source())
     // The encyclopedia's game pages show the phone pet's unlocks and best scores
     TamaEncyclopedia.gameRecordProvider = { context, bit ->
         TamaSession.snapshot(context)?.let { TamaEncyclopedia.GameRecord(it.unlocked(bit), it.best(bit)) }
@@ -39,6 +40,7 @@ internal fun tamaFolders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.TAMA, hint = ::tamaProjectHint, hintTarget = { HintTarget("tama/play") }, children = listOf(
         custom("play", R.string.tama_play, FolderIcons.PLAY, hint = ::tamaHint) { TamaPlayFragment() },
         custom("tools", R.string.tama_tools, FolderIcons.SLIDERS, children = tamaToolFolders()) { TamaToolsFragment() },
+        TamaEditor.folder(),
         TamaEncyclopedia.folder(),
     ))
 }

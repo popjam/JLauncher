@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.Choreographer
 import android.view.WindowManager
 import app.olauncher.tama.TamaBuzzer
+import app.olauncher.tama.TamaEdits
 import app.olauncher.tama.TamaNative
 import app.olauncher.tama.TamaOptions
 import app.olauncher.tama.TamaScreenView
@@ -46,6 +47,8 @@ internal class TamaRunner(private val context: () -> Context?, private val activ
 
     fun start() {
         if (running || TamaSession.blocked != null) return
+        // The Editor's edits show on the pet (once per process; nothing to read when there are none)
+        context()?.let { TamaEdits.apply(it) }
         running = true
         lastFrame = 0L
         TamaBuzzer.pageStarted()

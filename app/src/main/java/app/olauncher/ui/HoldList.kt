@@ -92,10 +92,11 @@ class HoldList<K : Any>(
      * [selectable] (one that can't be removed) still moves, but its menu has no Select and select mode
      * passes it by. [onHold], if given, is what holding and letting go does instead of the menu.
      * [onHintTap], if given, is what a tap on the right [HINT_SHARE] of the row (where its hint is) does
-     * instead of [onTap]; the row looks the same.
+     * instead of [onTap]; the row looks the same. [onIconTap], likewise, for a tap on the row's icon (its
+     * left [ICON_DP]: a sound row's icon plays it).
      */
     fun item(row: View, key: K, label: String? = null, actions: List<Action> = emptyList(), selectable: Boolean = true, about: String? = null,
-             onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null, onHintTap: (() -> Unit)? = null) {
+             onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null, onHintTap: (() -> Unit)? = null, onIconTap: (() -> Unit)? = null) {
         keys[row] = key
         if (!selectable) unselectable.add(key) else unselectable.remove(key)
         fun menu() = showMenu(row, key, label, about, actions)
@@ -106,6 +107,7 @@ class HoldList<K : Any>(
             when {
                 selecting -> if (selectable) toggle(key)
                 onHintTap != null && row.width > 0 && downX >= row.width * (1 - HINT_SHARE) -> onHintTap()
+                onIconTap != null && downX <= ICON_DP * row.resources.displayMetrics.density -> onIconTap()
                 onTap != null -> onTap()
                 tapOpensMenu -> menu()
             }
@@ -284,5 +286,8 @@ class HoldList<K : Any>(
     companion object {
         /** How much of a row, from the right, is its hint's tap target ([item]'s onHintTap) */
         const val HINT_SHARE = 0.4f
+
+        /** How much of a row, from the left, is its icon's tap target ([item]'s onIconTap): its padding and icon */
+        const val ICON_DP = 64f
     }
 }

@@ -357,4 +357,13 @@
         android:id="@+id/tamaViewerFragment"
         android:name="app.olauncher.ui.TamaViewerFragment"
         android:label="TamaViewerFragment" />
+    <!-- Tama > Editor: the sprite and sound editors, opened from the Editor's browsers -->
+    <fragment
+        android:id="@+id/tamaSpriteEditorFragment"
+        android:name="app.olauncher.ui.TamaSpriteEditorFragment"
+        android:label="TamaSpriteEditorFragment" />
+    <fragment
+        android:id="@+id/tamaSoundEditorFragment"
+        android:name="app.olauncher.ui.TamaSoundEditorFragment"
+        android:label="TamaSoundEditorFragment" />
 </navigation>
