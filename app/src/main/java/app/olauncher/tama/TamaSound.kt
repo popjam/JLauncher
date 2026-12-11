@@ -56,6 +56,15 @@ class TamaBuzzer {
         /** [sound]'s samples: rendered already, or now */
         fun samples(sound: Int): ShortArray = rendered[sound] ?: render(sound).also { rendered[sound] = it }
 
+        /** How often each sound has changed (the Editor's overrides), so a buzzer's kept tracks are made again */
+        private val changes = ConcurrentHashMap<Int, Int>()
+
+        /** [sound]'s notes changed (an Editor edit or revert): it is rendered again the next time it plays */
+        fun forget(sound: Int) {
+            changes.merge(sound, 1, Int::plus)
+            rendered.remove(sound)
+        }
+
         /**
          * Where a sound [frames] long, started [sinceStartMs] ago, stops when the core says it's over: as far as
          * the core got, plus the ring. The track is behind the core by its output latency, so stopping at once
@@ -146,7 +155,7 @@ class TamaBuzzer {
     private var stopAt = -1
 
     /** Each cached sound's tracks (made as needed) and which plays next; least recently used first */
-    private class Voices(val tracks: Array<AudioTrack?>, val frames: Int, var next: Int = 0)
+    private class Voices(val tracks: Array<AudioTrack?>, val frames: Int, var next: Int = 0, val change: Int = 0)
     private val voices = object : LinkedHashMap<Int, Voices>(CACHED, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Voices>): Boolean {
             if (size <= CACHED) return false
@@ -166,10 +175,15 @@ class TamaBuzzer {
 
     /** The next of [sound]'s tracks to play, made if needed */
     private fun nextTrack(sound: Int): Pair<AudioTrack, Int>? {
+        val change = changes[sound] ?: 0
+        voices[sound]?.takeIf { it.change != change }?.let { old ->
+            old.tracks.forEach { t -> if (t != null && t !== playing) runCatching { t.release() } }
+            voices.remove(sound)
+        }
         val v = voices[sound] ?: run {
             val samples = samples(sound)
             if (samples.isEmpty()) return null
-            Voices(arrayOfNulls(VOICES), samples.size).also { voices[sound] = it }
+            Voices(arrayOfNulls(VOICES), samples.size, change = change).also { voices[sound] = it }
         }
         val i = v.next
         v.next = (i + 1) % VOICES
