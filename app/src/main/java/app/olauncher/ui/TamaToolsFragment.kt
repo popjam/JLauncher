@@ -86,9 +86,6 @@ class TamaToolsFragment : TamaLivePageFragment() {
     companion object {
         const val PATH = "tama/tools"
 
-        /** The list page's own space above the title (ListPageFragment) */
-        private const val LIST_TOP_DP = 48
-
         private const val SKIP_10M = 10 * 60.0
         private const val SKIP_1H = 60 * 60.0
         private const val SKIP_1D = 24 * 60 * 60.0
@@ -199,17 +196,13 @@ class TamaToolsFragment : TamaLivePageFragment() {
     }
 
     /**
-     * Room for the small screen: under the last row when it's at the bottom (so the rows scroll clear of
-     * it), above the title when it's at the top
+     * The small screen floats over the page and moves nothing; in a bottom corner the rows get room to
+     * scroll clear of it
      */
     private fun fitRows() {
         val list = view?.let { rows } ?: return
-        val content = list.parent as? ViewGroup ?: return
         val mini = mini?.takeIf { it.visibility == View.VISIBLE }
-        val top = mini != null && mini.corner and TamaOptions.CORNER_BOTTOM == 0
-        val contentTop = if (top) maxOf(LIST_TOP_DP.dpToPx(), mini!!.bottomEdge + 8.dpToPx()) else LIST_TOP_DP.dpToPx()
-        if (content.paddingTop != contentTop) content.setPadding(content.paddingLeft, contentTop, content.paddingRight, content.paddingBottom)
-        val bottom = if (mini != null && !top) mini.height + 12.dpToPx() else 0
+        val bottom = if (mini != null && mini.corner and TamaOptions.CORNER_BOTTOM != 0) mini.height + 12.dpToPx() else 0
         if (list.paddingBottom != bottom) list.setPadding(0, 0, 0, bottom)
     }
 

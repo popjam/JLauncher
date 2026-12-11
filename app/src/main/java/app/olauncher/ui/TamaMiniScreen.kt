@@ -65,9 +65,6 @@ internal class TamaMiniScreen(context: Context) : FrameLayout(context) {
         }
     }
 
-    /** Where its bottom edge sits in its corner */
-    val bottomEdge: Int get() = (target(corner).second + height).toInt()
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // About a third of the page across, at most MAX_WIDTH_DP
         val page = (parent as? View)?.width?.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
