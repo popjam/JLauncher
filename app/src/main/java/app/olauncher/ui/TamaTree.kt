@@ -36,9 +36,9 @@ internal fun tamaFolders(): Folder = with(ProjectFolders) {
     TamaEncyclopedia.gameRecordProvider = { context, bit ->
         TamaSession.snapshot(context)?.let { TamaEncyclopedia.GameRecord(it.unlocked(bit), it.best(bit)) }
     }
-    root(ProjectRegistry.TAMA, hint = ::tamaHint, hintTarget = { HintTarget("tama/play") }, children = listOf(
+    root(ProjectRegistry.TAMA, hint = ::tamaProjectHint, hintTarget = { HintTarget("tama/play") }, children = listOf(
         custom("play", R.string.tama_play, FolderIcons.PLAY, hint = ::tamaHint) { TamaPlayFragment() },
-        custom("tools", R.string.tama_tools, FolderIcons.SLIDERS) { TamaToolsFragment() },
+        custom("tools", R.string.tama_tools, FolderIcons.SLIDERS, children = tamaToolFolders()) { TamaToolsFragment() },
         TamaEncyclopedia.folder(),
     ))
 }

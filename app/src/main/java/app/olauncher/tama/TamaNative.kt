@@ -75,4 +75,108 @@ object TamaNative {
     external fun stageName(stage: Int): String
     external fun ageSeconds(): Double
     external fun openSettings(): Boolean
+
+    // --- Tools (tama_jni.cpp): speed, pause, the simulator's pet controls, stat edits, the state viewer, the event log ---
+
+    /** The pet's clock runs this many times real time while a page steps it (not during games, setup or a pause) */
+    external fun setSpeed(speed: Double)
+    external fun paused(): Boolean
+    external fun setPaused(on: Boolean)
+
+    // Actions (Tools > Actions), in the order of the page
+    const val ACT_MEAL = 0
+    const val ACT_SNACK = 1
+    const val ACT_CLEAN = 2
+    const val ACT_MEDICINE = 3
+    const val ACT_LAMP = 4
+    const val ACT_PAT = 5
+    const val ACT_HUNGRY = 6
+    const val ACT_UNHAPPY = 7
+    const val ACT_TIRED = 8
+    const val ACT_SICK = 9
+    const val ACT_POO = 10
+    const val ACT_EVOLVE = 11
+    const val ACT_RANDOM = 12
+    const val ACT_RESTORE = 13
+    const val ACT_NEW_EGG = 14
+    const val ACT_UNLOCK = 15
+
+    // Why an action can't be done (0: it can)
+    const val REASON_OK = 0
+    const val REASON_SETUP = 1
+    const val REASON_BUSY = 2
+    const val REASON_ENDED = 3
+    const val REASON_NOT_HATCHED = 4
+    const val REASON_ASLEEP = 5
+    const val REASON_CLEANING = 6
+    const val REASON_ALREADY_CLEAN = 7
+    const val REASON_NOT_SICK = 8
+    const val REASON_CARE_FIRST = 9
+    const val REASON_TOO_TIRED = 10
+    const val REASON_SICK = 11
+    const val REASON_NEEDS_CARE = 12
+    const val REASON_COOLDOWN = 13
+    const val REASON_ALREADY_HUNGRY = 14
+    const val REASON_ALREADY_UNHAPPY = 15
+    const val REASON_ALREADY_TIRED = 16
+    const val REASON_ALREADY_SICK = 17
+    const val REASON_MAX_POO = 18
+    const val REASON_FINAL_STAGE = 19
+    const val REASON_NONE_LEFT = 20
+    const val REASON_ALL_UNLOCKED = 21
+    const val REASON_NOT_NOW = 22
+
+    external fun actionCount(): Int
+    /** Each action's reason (0: it would work now), tried on a copy of the pet */
+    external fun actionReasons(out: IntArray)
+    /** Does an action on the live pet: 0 when done, else why not */
+    external fun action(action: Int): Int
+
+    // Pet fields (petFields / setPetField)
+    const val PET_STAGE = 0
+    const val PET_ID = 1
+    const val PET_GENERATION = 2
+    const val PET_STAGE_AGE = 3
+    const val PET_CARE_MISSES = 4
+    const val PET_MEALS = 5
+    const val PET_SNACKS = 6
+    const val PET_NEXT_STAGE = 7
+    const val PET_GAMES_UNLOCKED = 8
+    const val PET_GAMES_TOTAL = 9
+    const val PET_STATUS = 10
+    const val PET_LAMP_ON = 11
+    const val PET_PAUSED = 12
+    const val PET_ENDED = 13
+    const val PET_ELAPSED = 14
+    const val PET_POINTS = 15
+
+    const val STATUS_HEALTHY = 0
+    const val STATUS_SLEEPING = 1
+    const val STATUS_SICK = 2
+    const val STATUS_ENDED = 3
+
+    external fun petFieldCount(): Int
+    external fun petFields(out: DoubleArray)
+    /** Stage, generation, stage age or status; false when the value isn't allowed */
+    external fun setPetField(field: Int, value: Double): Boolean
+
+    /** The stat table (resources/stats): an index's id, an id's range, value and setting it */
+    external fun statId(i: Int): Int
+    external fun statRange(id: Int, out: DoubleArray)
+    external fun statById(id: Int): Double
+    external fun setStat(id: Int, value: Double): Boolean
+
+    external fun petName(): String
+    external fun formName(): String
+    external fun nameLength(): Int
+    /** 1..[nameLength] of A-Z, 0-9, space, _ or -; false otherwise */
+    external fun setName(name: String): Boolean
+
+    /** Every State field, one a line: layer, path, value, saved (1/0), separated by tabs */
+    external fun internals(): String
+    external fun stateBytes(): Int
+    external fun saveBytes(): Int
+
+    /** The live pet's core events since the last call, one a line: wall ms, pet seconds, category, name, value (tabs) */
+    external fun drainEvents(): String
 }

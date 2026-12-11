@@ -109,6 +109,9 @@ object TamaSession {
 
     private fun now() = System.currentTimeMillis()
 
+    /** How long no page has run the pet (ms; 0 while one does): a Tools page tells a new visit by it */
+    fun idleMs(): Long = if (stoppedAt > 0) now() - stoppedAt else 0L
+
     /** How many pages hold the live pet (Play, Tools, Stats): two for a moment while one hands over to the other */
     private var holders = 0
 
@@ -138,6 +141,7 @@ object TamaSession {
             if (away > 0) TamaNative.away(away)
         }
         stoppedAt = 0
+        TamaNative.setSpeed(TamaOptions.speed(context).toDouble())
         TamaNative.invalidateFrame()
     }
 
@@ -186,6 +190,7 @@ object TamaSession {
         sequence = next
         refresh()
         inspected = null
+        TamaLog.drain(context)
         return true
     }
 
@@ -219,6 +224,16 @@ object TamaSession {
     fun import(context: Context, bytes: ByteArray): Result {
         val stamp = TamaSaves.stamp(bytes) ?: return Result.NOT_A_SAVE
         if (TamaNative.load(bytes, now().toDouble()) != TamaNative.LOAD_OK) return Result.NOT_A_SAVE
+        return writeNewPet(context, stamp.sequence)
+    }
+
+    /**
+     * Load a snapshot (Tools › Saves): [bytes] become the live pet exactly as they were (no time passes
+     * between the snapshot and now) and are written to both slots
+     */
+    fun loadSnapshot(context: Context, bytes: ByteArray): Result {
+        val stamp = TamaSaves.stamp(bytes) ?: return Result.NOT_A_SAVE
+        if (TamaNative.load(bytes, stamp.timestampMs.toDouble()) != TamaNative.LOAD_OK) return Result.NOT_A_SAVE
         return writeNewPet(context, stamp.sequence)
     }
 

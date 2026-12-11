@@ -45,8 +45,11 @@ internal class Folder(
         class Data(val sourceId: String, val key: String = "") : Kind()
         class Page(val route: (Fragment) -> NavRoute?) : Kind()
         class Link(val open: (Fragment) -> Unit) : Kind()
-        /** A page of its own in the siblings' pager: [make] builds it (its path is in its [DataLists.KEY] argument) */
-        class Custom(val make: () -> Fragment) : Kind()
+        /**
+         * A page of its own in the siblings' pager: [make] builds it (its path is in its [DataLists.KEY] argument).
+         * Its [children] (Tama's Tools pages) are pages below it, swiped between, that it lists itself.
+         */
+        class Custom(val make: () -> Fragment, val children: List<Folder> = emptyList()) : Kind()
     }
 
     /** Where it is: `massage/appointments/upcoming`; set when its project is registered */
@@ -56,7 +59,11 @@ internal class Folder(
     /** Whether it's swiped to among its siblings (a list page or a custom page) rather than a card page or a link */
     val isList get() = kind is Kind.Children || kind is Kind.Data || kind is Kind.Custom
 
-    val children: List<Folder> get() = (kind as? Kind.Children)?.children.orEmpty()
+    val children: List<Folder> get() = when (kind) {
+        is Kind.Children -> kind.children
+        is Kind.Custom -> kind.children
+        else -> emptyList()
+    }
 }
 
 /**
@@ -267,8 +274,8 @@ internal object ProjectFolders {
 
     /** A page of its own ([make]), swiped to among its list siblings */
     fun custom(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, hintTarget: ((Context) -> HintTarget?)? = null,
-               make: () -> Fragment) =
-        Folder(name, { it.getString(title) }, icon, Folder.Kind.Custom(make), hint = hint, hintTarget = hintTarget)
+               children: List<Folder> = emptyList(), make: () -> Fragment) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Custom(make, children), hint = hint, hintTarget = hintTarget)
 
     /** The custom page for folder [path] in a siblings' pager, if it is one */
     fun customPage(path: String): Fragment? = (find(path)?.kind as? Folder.Kind.Custom)?.make?.invoke()?.apply {

@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tama › Tools and its pages (Time, Actions, Stats, Internals, Saves, Display, Log). Wording: .dev/tama-tools/WORDING.md -->
+<resources>
+    <!-- Tools -->
+    <string name="tama_tools_time">Time</string>
+    <string name="tama_tools_actions">Actions</string>
+    <string name="tama_tools_saves">Saves</string>
+    <string name="tama_tools_display">Display</string>
+    <string name="tama_tools_game_settings">Game settings</string>
+    <string name="tama_tools_log">Log</string>
+    <string name="tama_internals">Internals</string>
+
+    <!-- Time -->
+    <string name="tama_pause">Pause</string>
+    <string name="tama_speed">Speed</string>
+    <string name="tama_speed_value">%1$d×</string>
+    <string name="tama_plus_10m">+10 min</string>
+    <string name="tama_plus_1h">+1 hour</string>
+    <string name="tama_plus_1d">+1 day</string>
+
+    <!-- Actions -->
+    <string name="tama_act_meal">Meal</string>
+    <string name="tama_act_snack">Snack</string>
+    <string name="tama_act_clean">Clean</string>
+    <string name="tama_act_medicine">Medicine</string>
+    <string name="tama_act_lamp">Lamp</string>
+    <string name="tama_act_pat">Pat</string>
+    <string name="tama_act_hungry">Make hungry</string>
+    <string name="tama_act_unhappy">Make unhappy</string>
+    <string name="tama_act_tired">Make tired</string>
+    <string name="tama_act_sick">Make sick</string>
+    <string name="tama_act_poo">Add poo</string>
+    <string name="tama_act_evolve">Evolve</string>
+    <string name="tama_act_random">Random character</string>
+    <string name="tama_act_restore">Restore</string>
+    <string name="tama_act_new_egg">New egg</string>
+    <string name="tama_act_unlock">Unlock games</string>
+    <string name="tama_done">Done</string>
+    <string name="tama_new_egg_confirm">Start new egg?</string>
+
+    <!-- Greyed-row reasons -->
+    <string name="tama_why_save_error">Save error</string>
+    <string name="tama_why_setup">In setup</string>
+    <string name="tama_why_busy">Busy</string>
+    <string name="tama_why_ended">Life ended</string>
+    <string name="tama_why_not_hatched">Not hatched</string>
+    <string name="tama_why_asleep">Asleep</string>
+    <string name="tama_why_cleaning">Cleaning</string>
+    <string name="tama_why_already_clean">Already clean</string>
+    <string name="tama_why_not_sick">Not sick</string>
+    <string name="tama_why_care_first">Care first</string>
+    <string name="tama_why_too_tired">Too tired</string>
+    <string name="tama_why_sick">Sick</string>
+    <string name="tama_why_needs_care">Needs care</string>
+    <string name="tama_why_cooldown">Cooldown</string>
+    <string name="tama_why_already_hungry">Already hungry</string>
+    <string name="tama_why_already_unhappy">Already unhappy</string>
+    <string name="tama_why_already_tired">Already tired</string>
+    <string name="tama_why_already_sick">Already sick</string>
+    <string name="tama_why_max_poo">Max poo</string>
+    <string name="tama_why_final_stage">Final stage</string>
+    <string name="tama_why_none_left">None left</string>
+    <string name="tama_why_all_unlocked">All unlocked</string>
+    <string name="tama_why_not_now">Not now</string>
+
+    <!-- Stats -->
+    <string name="tama_stat_name">Name</string>
+    <string name="tama_stat_form">Form</string>
+    <string name="tama_stat_pet_id">Pet ID</string>
+    <string name="tama_stat_generation">Generation</string>
+    <string name="tama_stat_stage_age">Stage age</string>
+    <string name="tama_stat_hunger">Hunger</string>
+    <string name="tama_stat_happiness">Happiness</string>
+    <string name="tama_stat_energy">Energy</string>
+    <string name="tama_stat_weight">Weight</string>
+    <string name="tama_stat_training">Training</string>
+    <string name="tama_stat_points">Points</string>
+    <string name="tama_stat_brains">Brains</string>
+    <string name="tama_stat_style">Style</string>
+    <string name="tama_stat_kindness">Kindness</string>
+    <string name="tama_stat_stress">Stress</string>
+    <string name="tama_stat_lives">Lives</string>
+    <string name="tama_stat_rep">Rep</string>
+    <string name="tama_stat_karma">Karma</string>
+    <string name="tama_stat_fitness">Fitness</string>
+    <string name="tama_stat_charm">Charm</string>
+    <string name="tama_stat_care_mistakes">Care mistakes</string>
+    <string name="tama_stat_meals">Meals</string>
+    <string name="tama_stat_snacks">Snacks</string>
+    <string name="tama_stat_next_stage">Next stage</string>
+    <string name="tama_stat_games">Games</string>
+    <string name="tama_stat_status">Status</string>
+    <string name="tama_status_healthy">Healthy</string>
+    <string name="tama_status_sleeping">Sleeping</string>
+    <string name="tama_status_sick">Sick</string>
+    <string name="tama_next_ended">Ended</string>
+    <string name="tama_bad_number">Enter a number</string>
+    <string name="tama_bad_range">Range %1$s–%2$s</string>
+    <string name="tama_bad_name">1–%1$d letters</string>
+    <string name="tama_bad_age">Use e.g. 2d 3h 10m</string>
+
+    <!-- Internals -->
+    <string name="tama_ram">RAM</string>
+    <string name="tama_save_size">Save</string>
+    <string name="tama_bytes">%1$d bytes</string>
+    <string name="tama_show">Show</string>
+    <string name="tama_show_value">Show: %1$s</string>
+    <string name="tama_show_all">All</string>
+    <string name="tama_show_saved">Saved</string>
+    <string name="tama_show_not_saved">Not saved</string>
+    <string name="tama_layer_player">Player</string>
+    <string name="tama_layer_life">Life</string>
+    <string name="tama_layer_clock">Clock</string>
+    <string name="tama_layer_now">Now</string>
+
+    <!-- Saves -->
+    <string name="tama_save_now">Save now</string>
+    <string name="tama_load">Load</string>
+    <string name="tama_delete">Delete</string>
+    <string name="tama_rename_snapshot">Rename snapshot</string>
+    <string name="tama_load_confirm">Load snapshot?</string>
+    <string name="tama_delete_confirm">Delete snapshot?</string>
+    <string name="tama_import_confirm">Import save?</string>
+    <string name="tama_before_load">Before load</string>
+    <string name="tama_before_import">Before import</string>
+    <string name="tama_before_reset">Before reset</string>
+    <string name="tama_before_new_egg">Before new egg</string>
+
+    <!-- Log -->
+    <string name="tama_log_care">Care</string>
+    <string name="tama_log_games">Games</string>
+    <string name="tama_log_health">Health</string>
+    <string name="tama_log_life">Life</string>
+    <string name="tama_log_empty">No events</string>
+    <string name="tama_log_time">Time</string>
+    <string name="tama_log_pet_time">Pet time</string>
+    <string name="tama_log_category">Category</string>
+    <string name="tama_log_detail">Detail</string>
+    <string name="tama_close">Close</string>
+</resources>

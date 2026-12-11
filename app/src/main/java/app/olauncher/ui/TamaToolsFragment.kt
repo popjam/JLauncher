@@ -1,29 +1,32 @@
 package app.olauncher.ui
 
-import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.ViewModelProvider
-import app.olauncher.MainViewModel
+import android.widget.FrameLayout
+import android.widget.TextView
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
-import app.olauncher.helper.showToast
+import app.olauncher.tama.TamaLog
 import app.olauncher.tama.TamaNative
 import app.olauncher.tama.TamaOptions
 import app.olauncher.tama.TamaRules
 import app.olauncher.tama.TamaSession
+import app.olauncher.tama.TamaSnapshots
 import app.olauncher.tama.TamaTheme
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 
 /**
- * A list page that keeps Tama running (Tools, one of Tama's top-level pages, and Stats): while it's the
- * page shown (resumed) it holds the pet ([TamaSession.start]) and a [TamaRunner] steps it with its sound,
- * as Play does, so the pet lives on while it's open.
+ * A list page that keeps Tama running (Tools and its pages): while it's the page shown (resumed) it holds the
+ * pet ([TamaSession.start]) and a [TamaRunner] steps it with its sound, as Play does, so the pet lives on while
+ * it's open.
  */
 abstract class TamaLivePageFragment : ListPageFragment() {
 
@@ -77,87 +80,141 @@ abstract class TamaLivePageFragment : ListPageFragment() {
 }
 
 /**
- * Tama's Tools, a top-level page between Play and the Encyclopedia: time skips, the screen's theme and
- * switches, the pet's stats, export, import and reset, and the game's own Settings. Its folder path is in
- * its [DataLists.KEY] argument.
+ * Tools and each of its pages (Time, Actions, Stats, Internals, Saves, Display, Log): a folder of Tama's tree
+ * ([tamaToolFolders]) whose path is in its [DataLists.KEY] argument, with the small game screen floating over
+ * it ([TamaMiniScreen]) while Floating screen is on, until it's dropped on the ✕ (back at the next visit).
+ *
+ * A fixed list ([items]) is drawn with [HoldList] in its arranged order, and its hints follow the pet in place
+ * every few frames ([tick]); a row's hint can flash "Done" ([flash]).
  */
-class TamaToolsFragment : TamaLivePageFragment() {
+abstract class TamaToolPage : TamaLivePageFragment() {
 
-    companion object {
-        const val PATH = "tama/tools"
+    /** One row of a fixed list: [hint] on the right; a row that's not [enabled] is greyed with its reason as the hint */
+    internal class Item(
+        val key: String,
+        val name: String,
+        val icon: String,
+        val hint: String? = null,
+        val enabled: Boolean = true,
+        val actions: List<HoldList.Action> = emptyList(),
+        val onTap: (() -> Unit)? = null,
+    )
 
-        private const val SKIP_10M = 10 * 60.0
-        private const val SKIP_1H = 60 * 60.0
-        private const val SKIP_1D = 24 * 60 * 60.0
+    internal abstract val defaultPath: String
+    internal val path get() = arguments?.getString(DataLists.KEY) ?: defaultPath
+    private val folder get() = ProjectFolders.find(path)
 
-        private fun icon(vararg rows: String) = rows.joinToString("\n")
-
-        private val PALETTE = icon(
-            "...XXXXX...",
-            ".XX.....XX.",
-            "X..XX.....X",
-            "X..XX..XX.X",
-            "X......XX.X",
-            "X.XX......X",
-            "X.XX...XXX.",
-            "X.....X....",
-            ".X....X....",
-            "..XX...X...",
-            "....XXX....",
-        )
-        private val EXPORT = icon(
-            ".....X.....",
-            "....XXX....",
-            "...XXXXX...",
-            ".....X.....",
-            ".....X.....",
-            ".....X.....",
-            "X....X....X",
-            "X.........X",
-            "X.........X",
-            "XXXXXXXXXXX",
-            "...........",
-        )
-        private val IMPORT = icon(
-            ".....X.....",
-            ".....X.....",
-            ".....X.....",
-            "...XXXXX...",
-            "....XXX....",
-            ".....X.....",
-            "X.........X",
-            "X.........X",
-            "X.........X",
-            "XXXXXXXXXXX",
-            "...........",
-        )
-    }
-
-    private lateinit var viewModel: MainViewModel
-
-    override val title get() = getString(R.string.tama_tools)
-    override val titleIcon = FolderIcons.SLIDERS
-    private val path get() = arguments?.getString(DataLists.KEY) ?: PATH
+    override val title: String get() = folder?.title?.invoke(requireContext()).orEmpty()
+    override val titleIcon: String get() = folder?.icon ?: FolderIcons.SLIDERS
     override val parentRoute: NavRoute? get() = ProjectFolders.parentRoute(this, path)
+    override val arrangeName: String? get() = ProjectFolders.arrangeName(path)
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        viewModel = ViewModelProvider(requireActivity())[MainViewModel::class.java]
+    /** The rows, for a fixed-list page (others draw [render] themselves) */
+    internal open fun items(): List<Item> = emptyList()
+
+    /** Hides a row (Tools only: its rows come back in Settings) */
+    internal open val canHide = false
+
+    protected val ink get() = requireContext().getColorFromAttr(R.attr.primaryColor)
+
+    private val hold = holdList<String>(onReorder = { keys -> saveOrder(keys, items().map { it.key }) },
+        onRemove = { keys -> keys.forEach { hideItem(it) } }.takeIf { canHide }, removeLabel = R.string.hide)
+
+    /** The rows drawn and their hint views, by key, to change in place */
+    private val drawn = LinkedHashMap<String, Pair<View, TextView?>>()
+    private var drawnState = emptyMap<String, Boolean>()
+
+    /** Rows whose hint shows "Done" until a time (elapsed ms) */
+    private val flashes = HashMap<String, Long>()
+
+    override fun render() {
+        val all = items()
+        if (all.isEmpty()) return
+        val byKey = all.associateBy { it.key }
+        drawn.clear()
+        hold.attach(rows, scroll)
+        ordered(all.map { it.key }).mapNotNull { byKey[it] }.forEach { item ->
+            val row = row(item.name, item.icon, ink, hintOf(item) ?: "", faded = !item.enabled)
+            rows.addView(row)
+            val hint = (row as? ViewGroup)?.let { it.getChildAt(it.childCount - 1) as? TextView }
+            drawn[item.key] = row to hint
+            val actions = item.actions + listOfNotNull(if (canHide) HoldList.Action(getString(R.string.hide)) { hideItem(item.key) } else null)
+            hold.item(row, item.key, label = item.name, actions = actions, selectable = canHide,
+                onHold = if (actions.isEmpty()) ({}) else null,
+                onTap = { tap(item.key) })
+        }
+        drawnState = all.associate { it.key to it.enabled }
     }
 
-    // --- The small live screen, shown when Tools was swiped to from Play ---
+    /** The row's tap, read afresh (its state may have changed since it was drawn) */
+    private fun tap(key: String) {
+        val item = items().firstOrNull { it.key == key } ?: return
+        if (item.enabled) item.onTap?.invoke()
+    }
+
+    private fun hintOf(item: Item): String? =
+        if ((flashes[item.key] ?: 0L) > SystemClock.elapsedRealtime()) getString(R.string.tama_done) else item.hint
+
+    /** Shows "Done" in place of [key]'s hint for a second */
+    internal fun flash(key: String) {
+        flashes[key] = SystemClock.elapsedRealtime() + FLASH_MS
+        tick()
+        view?.postDelayed({ if (view != null) tick() }, FLASH_MS + 50)
+    }
+
+    /** The hints and greying again, in place; drawn again when the rows themselves changed */
+    internal open fun tick() {
+        if (view == null) return
+        val all = items()
+        if (all.map { it.key }.toSet() != drawnState.keys) return rebuild()
+        all.forEach { item ->
+            val (row, hint) = drawn[item.key] ?: return@forEach
+            val text = hintOf(item) ?: ""
+            if (hint != null && hint.text.toString() != text) hint.text = text
+            val alpha = if (item.enabled) 1f else FADED
+            if (row.alpha != alpha) row.alpha = alpha
+        }
+        drawnState = all.associate { it.key to it.enabled }
+    }
+
+    // --- Following the pet ---
+
+    private var frames = 0
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        runner.onFrame = {
+            if (++frames >= REFRESH_FRAMES) {
+                frames = 0
+                tick()
+            }
+        }
+    }
+
+    /** Something was done to the pet here: saved, shown on the small screen, the rows follow */
+    internal fun changed() {
+        TamaSession.save(requireContext())
+        runner.redraw()
+        tick()
+    }
+
+    // --- The small live screen ---
 
     private var mini: TamaMiniScreen? = null
     private val themeListener: (TamaTheme) -> Unit = { theme -> view?.post { mini?.screen?.theme = theme } }
 
-    override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val root = super.onCreateView(inflater, container, savedInstanceState)
-        val page = (root as ViewGroup).getChildAt(0) as android.widget.FrameLayout
+        val page = (root as ViewGroup).getChildAt(0) as FrameLayout
         val mini = TamaMiniScreen(requireContext()).also { this.mini = it }
         mini.visibility = View.GONE
-        page.addView(mini, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        page.addView(mini, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         mini.onTap = { toPlay() }
         mini.onPlaced = { fitRows() }
+        mini.onDismiss = {
+            miniDismissed = true
+            showMini()
+        }
         return root
     }
 
@@ -168,9 +225,10 @@ class TamaToolsFragment : TamaLivePageFragment() {
     }
 
     override fun onResume() {
+        // Back after a while with no Tama page running the pet: a new visit, so the small screen is back
+        if (TamaSession.idleMs() > NEW_VISIT_MS) miniDismissed = false
         super.onResume()
-        // After the pager has noted the swipe that brought this page in
-        view?.post { if (isResumed) showMini() }
+        showMini()
     }
 
     override fun onStop() {
@@ -180,25 +238,26 @@ class TamaToolsFragment : TamaLivePageFragment() {
 
     override fun onDestroyView() {
         runner.screen = null
+        runner.onFrame = null
         mini = null
+        drawn.clear()
         super.onDestroyView()
     }
 
-    /** The small screen shows only when this visit came by a swipe from Play */
-    private fun showMini() {
+    /** The small screen shows while Floating screen is on and it hasn't been dropped on the ✕ this visit */
+    internal fun showMini() {
         val mini = mini ?: return
-        val fromPlay = (parentFragment as? DataListFragment)?.cameFrom == TamaPlayFragment.PATH
-        val on = fromPlay && TamaOptions.mini(requireContext()) && TamaSession.blocked == null
+        val on = TamaOptions.mini(requireContext()) && !miniDismissed && TamaSession.blocked == null
         mini.visibility = if (on) View.VISIBLE else View.GONE
         runner.screen = if (on) mini.screen else null
         if (on) runner.redraw()
         fitRows()
     }
 
-    /**
-     * The small screen floats over the page and moves nothing; in a bottom corner the rows get room to
-     * scroll clear of it
-     */
+    /** Holds the small screen at the top while a sheet covers the bottom */
+    internal fun liftMini(on: Boolean) = mini?.lift(on)
+
+    /** The small screen floats over the page and moves nothing; in a bottom corner the rows get room to scroll clear of it */
     private fun fitRows() {
         val list = view?.let { rows } ?: return
         val mini = mini?.takeIf { it.visibility == View.VISIBLE }
@@ -206,197 +265,121 @@ class TamaToolsFragment : TamaLivePageFragment() {
         if (list.paddingBottom != bottom) list.setPadding(0, 0, 0, bottom)
     }
 
-
-    /** Back to Play, beside this page */
-    private fun toPlay() {
+    /** Play: beside Tools, or jumped to from deeper */
+    internal fun toPlay() {
         if ((parentFragment as? DataListFragment)?.show(TamaPlayFragment.PATH) != true) Nav.open(this, ProjectFolders.route(requireContext(), TamaPlayFragment.PATH))
     }
 
-    private val exportFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val context = context?.applicationContext ?: return@registerForActivityResult
-        uri ?: return@registerForActivityResult
-        val bytes = TamaSession.export()
-        val written = bytes != null && runCatching {
-            context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } != null
-        }.getOrDefault(false)
-        if (!written) context.showToast(getString(R.string.tama_export_failed))
-    }
+    /** Opens one of the folders below this page */
+    internal fun openChild(name: String) = Nav.open(this, ProjectFolders.route(requireContext(), "$path/$name"))
 
-    private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val context = context ?: return@registerForActivityResult
-        uri ?: return@registerForActivityResult
-        val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-        val result = if (bytes == null) TamaSession.Result.NOT_A_SAVE else TamaSession.import(context, bytes)
-        if (result == TamaSession.Result.NOT_A_SAVE) {
-            context.showToast(getString(R.string.tama_import_failed))
-            return@registerForActivityResult
-        }
-        if (result == TamaSession.Result.NOT_SAVED) context.showToast(getString(R.string.tama_save_failed))
-        afterNewPet()
-    }
+    internal fun onOff(on: Boolean) = getString(if (on) R.string.on else R.string.off)
 
-    /**
-     * Time skip and Settings need the pet at home: not during an activity, the identity setup or a block;
-     * Settings also not once the life has ended. Export needs a readable pet.
-     */
-    override fun render() {
-        val context = requireContext()
-        val ink = context.getColorFromAttr(R.attr.primaryColor)
+    /** The pet's state as a greyed row's reason, when it's one every row shares (no pet, setup, an activity) */
+    internal fun busyReason(endedToo: Boolean = false): String? {
+        if (TamaSession.blocked != null) return getString(R.string.tama_why_save_error)
         val info = info()
-        val blocked = TamaSession.blocked != null
-        val busy = blocked || info[TamaNative.INFO_ACTIVITY] != 0.0 || info[TamaNative.INFO_SETUP] != 0.0
-        val ended = info[TamaNative.INFO_ENDED] != 0.0
-        fun add(name: Int, icon: String, value: String? = null, enabled: Boolean = true, onTap: () -> Unit) {
-            rows.addView(row(getString(name), icon, ink, value, faded = !enabled) { if (enabled) onTap() })
+        return when {
+            info[TamaNative.INFO_SETUP] != 0.0 -> getString(R.string.tama_why_setup)
+            info[TamaNative.INFO_ACTIVITY] != 0.0 -> getString(R.string.tama_why_busy)
+            endedToo && info[TamaNative.INFO_ENDED] != 0.0 -> getString(R.string.tama_why_ended)
+            else -> null
         }
-        add(R.string.tama_skip_10m, FolderIcons.CLOCK, enabled = !busy) { skip(SKIP_10M) }
-        add(R.string.tama_skip_1h, FolderIcons.CLOCK, enabled = !busy) { skip(SKIP_1H) }
-        add(R.string.tama_skip_1d, FolderIcons.CALENDAR, enabled = !busy) { skip(SKIP_1D) }
-        add(R.string.tama_theme, PALETTE, TamaTheme.current(context).label) { pickTheme() }
-        add(R.string.tama_detailed, StatIcons.SCREEN, onOff(TamaOptions.detailed(context))) {
-            TamaOptions.setDetailed(context, !TamaOptions.detailed(context))
-            runner.redraw()
-            rebuild()
-        }
-        add(R.string.tama_vibrate, StatIcons.PHONE_SMALL, onOff(TamaOptions.vibrate(context))) {
-            TamaOptions.setVibrate(context, !TamaOptions.vibrate(context))
-            rebuild()
-        }
-        add(R.string.tama_mini, StatIcons.TV, onOff(TamaOptions.mini(context))) {
-            TamaOptions.setMini(context, !TamaOptions.mini(context))
-            showMini()
-            rebuild()
-        }
-        add(R.string.tama_stats, FolderIcons.CHART, enabled = !blocked) { Nav.open(this, TamaStatsFragment.route(context)) }
-        add(R.string.tama_export, EXPORT, enabled = !blocked) { export() }
-        add(R.string.tama_import, IMPORT) { import() }
-        add(R.string.tama_reset, StatIcons.LOOP) { confirmReset() }
-        add(R.string.tama_settings, StatIcons.GEAR, enabled = !busy && !ended) { openGameSettings() }
     }
 
-    private fun onOff(on: Boolean) = getString(if (on) R.string.on else R.string.off)
+    internal companion object {
+        /** How often the rows follow the pet (frames) */
+        const val REFRESH_FRAMES = 15
+        const val FLASH_MS = 1000L
+        const val FADED = 0.6f
 
-    /** Skips the pet's clock on; the small screen shows the result at once */
-    private fun skip(seconds: Double) {
-        val context = requireContext()
-        if (TamaNative.advance(seconds, true)) TamaSession.save(context)
-        // The small screen shows the result at once
-        runner.redraw()
-        rebuild()
-    }
+        /** No Tama page ran the pet for this long: the next Tools page is a new visit */
+        const val NEW_VISIT_MS = 2000L
 
-    private fun pickTheme() {
-        val context = requireContext()
-        val themes = TamaTheme.entries
-        Sheet(context)
-            .setMascot(Mascot.SETTINGS)
-            .setTitle(R.string.tama_theme)
-            .setSingleChoiceItems(themes.map { it.label }.toTypedArray(), themes.indexOf(TamaTheme.current(context))) { dialog, i ->
-                TamaTheme.choose(context, themes[i])
-                dialog.dismiss()
-                if (view != null) rebuild()
+        /** Dropped on the ✕: hidden until the next visit */
+        var miniDismissed = false
+
+        private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.UK)
+        private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
+        private val DAY_TIME = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.UK)
+
+        /** "14:02" today, else "11 Dec" (or "11 Dec 14:02" with [withTime]) */
+        fun whenText(ms: Long, withTime: Boolean): String {
+            val at = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+            return when {
+                at.toLocalDate() == LocalDate.now() -> TIME.format(at)
+                withTime -> DAY_TIME.format(at)
+                else -> DAY.format(at)
             }
-            .show()
-    }
+        }
 
-    /** The game's own Settings menu, shown on Play (swiped to beside this page) */
-    private fun openGameSettings() {
-        TamaNative.openSettings()
-        TamaSession.save(requireContext())
-        toPlay()
-    }
-
-    private fun export() {
-        viewModel.isPickingFile = true
-        pickingFile = true
-        exportFile.launch("tama-${LocalDate.now()}.tama")
-    }
-
-    private fun import() {
-        viewModel.isPickingFile = true
-        pickingFile = true
-        importFile.launch(arrayOf("*/*"))
-    }
-
-    private fun confirmReset() {
-        val context = requireContext()
-        Sheet(context)
-            .setMascot(Mascot.WARNING)
-            .setTitle(R.string.tama_reset_confirm)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.tama_reset) { _, _ ->
-                if (TamaSession.reset(context) == TamaSession.Result.NOT_SAVED) context.showToast(context.getString(R.string.tama_save_failed))
-                if (view != null) afterNewPet()
+        /** "2d 4h", "3h 15m", "12m 30s" */
+        fun duration(seconds: Double): String {
+            val total = seconds.toLong().coerceAtLeast(0)
+            val d = total / 86_400
+            val h = (total % 86_400) / 3600
+            val m = (total % 3600) / 60
+            val s = total % 60
+            return when {
+                d > 0 -> "${d}d ${h}h"
+                h > 0 -> "${h}h ${m}m"
+                else -> "${m}m ${s}s"
             }
-            .setDestructive()
-            .show()
+        }
     }
 }
 
-/** The pet's stats (from the core), its stage, age and whether it's paused; they follow the running pet */
-class TamaStatsFragment : TamaLivePageFragment() {
+/**
+ * Tama's Tools, a top-level page between Play and the Editor: Time, Actions, Stats, Saves, Display, Game settings
+ * and Log, its folders ([tamaToolFolders]), in the order dragged to.
+ */
+class TamaToolsFragment : TamaToolPage() {
 
     companion object {
-        fun route(context: Context): NavRoute = NavRoute(R.id.tamaStatsFragment, Bundle(), context.getString(R.string.tama_stats))
-
-        /** How often the values are read again (frames) */
-        private const val REFRESH_FRAMES = 15
+        const val PATH = "tama/tools"
     }
 
-    override val title get() = getString(R.string.tama_stats)
-    override val titleIcon = FolderIcons.CHART
-    override val parentRoute: NavRoute? get() = ProjectFolders.route(requireContext(), TamaToolsFragment.PATH)
+    override val defaultPath = PATH
+    override val canHide get() = true
 
-    private val values = ArrayList<android.widget.TextView?>()
-    private var frames = 0
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        runner.onFrame = {
-            if (++frames >= REFRESH_FRAMES) {
-                frames = 0
-                refresh()
+    override fun items(): List<Item> {
+        val context = requireContext()
+        val folder = ProjectFolders.find(path) ?: return emptyList()
+        val blocked = TamaSession.blocked != null
+        val fields = DoubleArray(TamaNative.petFieldCount())
+        if (!blocked) TamaNative.petFields(fields)
+        return folder.children.map { child ->
+            val name = child.title(context)
+            when (child.name) {
+                "time" -> Item(child.name, name, child.icon, timeHint()) { openChild(child.name) }
+                "stats" -> Item(child.name, name, child.icon, if (blocked) null else stageHint(fields), enabled = !blocked,
+                    actions = listOf(HoldList.Action(getString(R.string.tama_internals)) { openChild("stats/internals") })) { openChild(child.name) }
+                "saves" -> Item(child.name, name, child.icon, TamaSnapshots.list(context).size.takeIf { it > 0 }?.toString()) { openChild(child.name) }
+                "display" -> Item(child.name, name, child.icon, TamaTheme.current(context).label) { openChild(child.name) }
+                "game" -> {
+                    val why = busyReason(endedToo = true)
+                    Item(child.name, name, child.icon, why, enabled = why == null) { openGameSettings() }
+                }
+                "log" -> Item(child.name, name, child.icon, TamaLog.events(context).lastOrNull()?.let { whenText(it.wallMs, withTime = false) }) { openChild(child.name) }
+                "actions" -> Item(child.name, name, child.icon, enabled = !blocked) { openChild(child.name) }
+                else -> Item(child.name, name, child.icon) { openChild(child.name) }
             }
         }
     }
 
-    private fun lines(): List<Pair<String, String>> {
-        if (TamaSession.blocked != null) return emptyList()
-        val info = info()
-        val out = ArrayList<Pair<String, String>>()
-        for (i in 0 until TamaNative.statCount()) out += TamaRules.label(TamaNative.statLabel(i)) to number(TamaNative.statValue(i))
-        out += getString(R.string.tama_stage) to TamaRules.label(TamaNative.stage())
-        out += getString(R.string.tama_age) to age(TamaNative.ageSeconds())
-        out += getString(R.string.tama_paused) to getString(if (info[TamaNative.INFO_PAUSED] != 0.0) R.string.tama_yes else R.string.tama_no)
-        return out
+    private fun timeHint(): String {
+        if (TamaSession.blocked == null && TamaNative.paused()) return getString(R.string.tama_hint_paused)
+        return getString(R.string.tama_speed_value, TamaOptions.speed(requireContext()))
     }
 
-    override fun render() {
-        val ink = requireContext().getColorFromAttr(R.attr.primaryColor)
-        values.clear()
-        lines().forEach { (label, value) ->
-            val row = row(label, FolderIcons.CHART, ink, value)
-            rows.addView(row)
-            values += ((row as? ViewGroup)?.let { it.getChildAt(it.childCount - 1) } as? android.widget.TextView)
-        }
-    }
+    private fun stageHint(fields: DoubleArray): String =
+        if (fields[TamaNative.PET_ENDED] != 0.0) getString(R.string.tama_hint_ended)
+        else TamaRules.label(TamaNative.stageName(fields[TamaNative.PET_STAGE].toInt()))
 
-    /** The values again, in place */
-    private fun refresh() {
-        if (view == null) return
-        val now = lines()
-        if (now.size != values.size) return rebuild()
-        now.forEachIndexed { i, (_, value) -> values[i]?.let { if (it.text != value) it.text = value } }
-    }
-
-    private fun number(value: Double): String =
-        if (value == Math.floor(value) && abs(value) < 1e9) value.toLong().toString() else String.format(Locale.getDefault(), "%.1f", value)
-
-    private fun age(seconds: Double): String {
-        val total = seconds.toLong()
-        val days = total / 86_400
-        val hours = (total % 86_400) / 3600
-        val minutes = (total % 3600) / 60
-        return if (days > 0) "${days}d ${hours}h" else "${hours}h ${minutes}m"
+    /** The game's own Settings menu, shown on Play (swiped to beside this page) */
+    internal fun openGameSettings() {
+        TamaNative.openSettings()
+        TamaSession.save(requireContext())
+        toPlay()
     }
 }

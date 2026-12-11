@@ -18,7 +18,7 @@ object TamaOptions {
     fun detailed(context: Context) = prefs(context).getBoolean(DETAILED, false)
     fun setDetailed(context: Context, on: Boolean) = prefs(context).edit().putBoolean(DETAILED, on).apply()
 
-    /** Tools' small game screen, shown when Tools was reached from Play (on until turned off) */
+    /** The small game screen floating over the Tools pages (on until turned off) */
     fun mini(context: Context) = prefs(context).getBoolean(MINI, true)
     fun setMini(context: Context, on: Boolean) = prefs(context).edit().putBoolean(MINI, on).apply()
 
@@ -26,8 +26,17 @@ object TamaOptions {
     fun miniCorner(context: Context) = prefs(context).getInt(MINI_CORNER, CORNER_RIGHT or CORNER_BOTTOM)
     fun setMiniCorner(context: Context, corner: Int) = prefs(context).edit().putInt(MINI_CORNER, corner).apply()
 
+    /** Tools › Time › Speed: the pet's clock runs this many times real time while a Tama page runs it */
+    val SPEEDS = listOf(1, 10, 60, 600, 3600)
+    fun speed(context: Context) = prefs(context).getInt(SPEED, 1).takeIf { it in SPEEDS } ?: 1
+    fun setSpeed(context: Context, speed: Int) {
+        prefs(context).edit().putInt(SPEED, speed).apply()
+        TamaNative.setSpeed(speed.toDouble())
+    }
+
     const val CORNER_RIGHT = 1
     const val CORNER_BOTTOM = 2
     private const val MINI = "TAMA_MINI_SCREEN"
     private const val MINI_CORNER = "TAMA_MINI_CORNER"
+    private const val SPEED = "TAMA_SPEED"
 }
