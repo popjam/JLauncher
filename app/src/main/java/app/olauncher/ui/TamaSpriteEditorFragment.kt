@@ -107,6 +107,7 @@ class TamaSpriteEditorFragment : Fragment(), TamaSpriteCanvas.Listener {
     private var redoView: View? = null
     private var tabsBar: LinearLayout? = null
     private var pager: ViewPager2? = null
+    private var normalPanel: View? = null
     private var selectionBar: View? = null
     private val pages = arrayOfNulls<FrameLayout>(3)
     private val main = Handler(Looper.getMainLooper())
@@ -187,16 +188,20 @@ class TamaSpriteEditorFragment : Fragment(), TamaSpriteCanvas.Listener {
         iv.scale = c.resources.displayMetrics.widthPixels / app.olauncher.tama.TamaNative.width().toFloat().coerceAtLeast(1f)
         canvasBox.addView(iv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(canvasBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        column.addView(tabs(c, ink).also { tabsBar = it })
-        val bottom = FrameLayout(c)
-        val vp = ViewPager2(c).also { pager = it }
-        vp.adapter = PagesAdapter()
-        vp.offscreenPageLimit = 2
-        vp.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageSelected(position: Int) = highlightTab(position)
-        })
-        bottom.addView(vp, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        column.addView(bottom, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bottomHeight(c)))
+        val bottomBox = FrameLayout(c)
+        val normal = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(tabs(c, ink).also { tabsBar = it })
+            val vp = ViewPager2(c).also { pager = it }
+            vp.adapter = PagesAdapter()
+            vp.offscreenPageLimit = 2
+            vp.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                override fun onPageSelected(position: Int) = highlightTab(position)
+            })
+            addView(vp, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bottomHeight(c)))
+        }.also { normalPanel = it }
+        bottomBox.addView(normal, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(bottomBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return PullDismissLayout(c).apply {
             addView(column)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
@@ -231,7 +236,7 @@ class TamaSpriteEditorFragment : Fragment(), TamaSpriteCanvas.Listener {
 
     override fun onDestroyView() {
         main.removeCallbacksAndMessages(null)
-        canvas = null; inset = null; titleView = null; undoView = null; redoView = null; tabsBar = null; pager = null; selectionBar = null
+        canvas = null; inset = null; titleView = null; undoView = null; redoView = null; tabsBar = null; pager = null; normalPanel = null; selectionBar = null
         pages.fill(null)
         super.onDestroyView()
     }
@@ -578,13 +583,13 @@ class TamaSpriteEditorFragment : Fragment(), TamaSpriteCanvas.Listener {
         canvas?.floatY = floatY
         canvas?.invalidate()
         if (active == (selectionBar != null)) return
-        val bottom = pager?.parent as? FrameLayout ?: return
+        val bottomBox = normalPanel?.parent as? FrameLayout ?: return
         if (active) {
             val c = requireContext()
             val ink = c.getColorFromAttr(R.attr.primaryColor)
             val bar = LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundColor(c.getColorFromAttr(R.attr.primaryShadeDarkColor))
+                gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
                 setPadding(8.dpToPx(), 4.dpToPx(), 8.dpToPx(), 0)
             }
@@ -605,12 +610,12 @@ class TamaSpriteEditorFragment : Fragment(), TamaSpriteCanvas.Listener {
                 bar.addView(row)
             }
             selectionBar = bar
-            bottom.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            tabsBar?.alpha = 0.3f
+            normalPanel?.visibility = View.INVISIBLE
+            bottomBox.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         } else {
-            bottom.removeView(selectionBar)
+            bottomBox.removeView(selectionBar)
             selectionBar = null
-            tabsBar?.alpha = 1f
+            normalPanel?.visibility = View.VISIBLE
         }
     }
 
