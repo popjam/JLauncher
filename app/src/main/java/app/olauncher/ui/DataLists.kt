@@ -238,6 +238,11 @@ class DataListFragment : Fragment() {
 
     private var pager: ViewPager2? = null
 
+    /** The sibling shown now, and the one swiped from to reach it (null: opened straight onto it) */
+    private var shown: String? = null
+    internal var cameFrom: String? = null
+        private set
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
         val args = arguments ?: Bundle().also { arguments = it }
@@ -255,9 +260,15 @@ class DataListFragment : Fragment() {
             }
             (getChildAt(0) as? ViewGroup)?.overScrollMode = View.OVER_SCROLL_NEVER
             setCurrentItem(keys.indexOf(key).coerceAtLeast(0), false)
+            shown = key
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
-                    keys.getOrNull(position)?.let { arguments?.putString(DataLists.KEY, it) }
+                    val now = keys.getOrNull(position) ?: return
+                    arguments?.putString(DataLists.KEY, now)
+                    if (now != shown) {
+                        cameFrom = shown
+                        shown = now
+                    }
                 }
             })
             pager = this

@@ -17,4 +17,17 @@ object TamaOptions {
     /** The menu icons drawn in detail (render_detailed) instead of the device's own */
     fun detailed(context: Context) = prefs(context).getBoolean(DETAILED, false)
     fun setDetailed(context: Context, on: Boolean) = prefs(context).edit().putBoolean(DETAILED, on).apply()
+
+    /** Tools' small game screen, shown when Tools was reached from Play (on until turned off) */
+    fun mini(context: Context) = prefs(context).getBoolean(MINI, true)
+    fun setMini(context: Context, on: Boolean) = prefs(context).edit().putBoolean(MINI, on).apply()
+
+    /** Tools' small game screen's corner: bit 0 right, bit 1 bottom (bottom right until moved) */
+    fun miniCorner(context: Context) = prefs(context).getInt(MINI_CORNER, CORNER_RIGHT or CORNER_BOTTOM)
+    fun setMiniCorner(context: Context, corner: Int) = prefs(context).edit().putInt(MINI_CORNER, corner).apply()
+
+    const val CORNER_RIGHT = 1
+    const val CORNER_BOTTOM = 2
+    private const val MINI = "TAMA_MINI_SCREEN"
+    private const val MINI_CORNER = "TAMA_MINI_CORNER"
 }

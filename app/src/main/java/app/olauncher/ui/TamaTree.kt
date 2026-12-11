@@ -62,5 +62,9 @@ internal fun tamaSettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows
             TamaOptions.setDetailed(context, on)
             page.render()
         },
+        page.switch("tama.mini", context.getString(R.string.tama_mini), R.string.info_tama_mini, TamaOptions.mini(context)) { on ->
+            TamaOptions.setMini(context, on)
+            page.render()
+        },
     )
 }

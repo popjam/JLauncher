@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import app.olauncher.MainViewModel
 import app.olauncher.R
+import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
 import app.olauncher.tama.TamaNative
@@ -62,6 +63,7 @@ abstract class TamaLivePageFragment : ListPageFragment() {
     /** A new or loaded pet: the rows show it, and it runs */
     internal fun afterNewPet() {
         if (TamaSession.blocked == null && isResumed) runner.start()
+        runner.redraw()
         rebuild()
         DataLists.changed()
     }
@@ -83,6 +85,9 @@ class TamaToolsFragment : TamaLivePageFragment() {
 
     companion object {
         const val PATH = "tama/tools"
+
+        /** The list page's own space above the title (ListPageFragment) */
+        private const val LIST_TOP_DP = 48
 
         private const val SKIP_10M = 10 * 60.0
         private const val SKIP_1H = 60 * 60.0
@@ -143,6 +148,77 @@ class TamaToolsFragment : TamaLivePageFragment() {
         viewModel = ViewModelProvider(requireActivity())[MainViewModel::class.java]
     }
 
+    // --- The small live screen, shown when Tools was swiped to from Play ---
+
+    private var mini: TamaMiniScreen? = null
+    private val themeListener: (TamaTheme) -> Unit = { theme -> view?.post { mini?.screen?.theme = theme } }
+
+    override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        val root = super.onCreateView(inflater, container, savedInstanceState)
+        val page = (root as ViewGroup).getChildAt(0) as android.widget.FrameLayout
+        val mini = TamaMiniScreen(requireContext()).also { this.mini = it }
+        mini.visibility = View.GONE
+        page.addView(mini, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        mini.onTap = { toPlay() }
+        mini.onPlaced = { fitRows() }
+        return root
+    }
+
+    override fun onStart() {
+        super.onStart()
+        TamaTheme.watch(themeListener)
+        mini?.screen?.theme = TamaTheme.current(requireContext())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // After the pager has noted the swipe that brought this page in
+        view?.post { if (isResumed) showMini() }
+    }
+
+    override fun onStop() {
+        TamaTheme.unwatch(themeListener)
+        super.onStop()
+    }
+
+    override fun onDestroyView() {
+        runner.screen = null
+        mini = null
+        super.onDestroyView()
+    }
+
+    /** The small screen shows only when this visit came by a swipe from Play */
+    private fun showMini() {
+        val mini = mini ?: return
+        val fromPlay = (parentFragment as? DataListFragment)?.cameFrom == TamaPlayFragment.PATH
+        val on = fromPlay && TamaOptions.mini(requireContext()) && TamaSession.blocked == null
+        mini.visibility = if (on) View.VISIBLE else View.GONE
+        runner.screen = if (on) mini.screen else null
+        if (on) runner.redraw()
+        fitRows()
+    }
+
+    /**
+     * Room for the small screen: under the last row when it's at the bottom (so the rows scroll clear of
+     * it), above the title when it's at the top
+     */
+    private fun fitRows() {
+        val list = view?.let { rows } ?: return
+        val content = list.parent as? ViewGroup ?: return
+        val mini = mini?.takeIf { it.visibility == View.VISIBLE }
+        val top = mini != null && mini.corner and TamaOptions.CORNER_BOTTOM == 0
+        val contentTop = if (top) maxOf(LIST_TOP_DP.dpToPx(), mini!!.bottomEdge + 8.dpToPx()) else LIST_TOP_DP.dpToPx()
+        if (content.paddingTop != contentTop) content.setPadding(content.paddingLeft, contentTop, content.paddingRight, content.paddingBottom)
+        val bottom = if (mini != null && !top) mini.height + 12.dpToPx() else 0
+        if (list.paddingBottom != bottom) list.setPadding(0, 0, 0, bottom)
+    }
+
+
+    /** Back to Play, beside this page */
+    private fun toPlay() {
+        if ((parentFragment as? DataListFragment)?.show(TamaPlayFragment.PATH) != true) Nav.open(this, ProjectFolders.route(requireContext(), TamaPlayFragment.PATH))
+    }
+
     private val exportFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val context = context?.applicationContext ?: return@registerForActivityResult
         uri ?: return@registerForActivityResult
@@ -186,10 +262,16 @@ class TamaToolsFragment : TamaLivePageFragment() {
         add(R.string.tama_theme, PALETTE, TamaTheme.current(context).label) { pickTheme() }
         add(R.string.tama_detailed, StatIcons.SCREEN, onOff(TamaOptions.detailed(context))) {
             TamaOptions.setDetailed(context, !TamaOptions.detailed(context))
+            runner.redraw()
             rebuild()
         }
         add(R.string.tama_vibrate, StatIcons.PHONE_SMALL, onOff(TamaOptions.vibrate(context))) {
             TamaOptions.setVibrate(context, !TamaOptions.vibrate(context))
+            rebuild()
+        }
+        add(R.string.tama_mini, StatIcons.TV, onOff(TamaOptions.mini(context))) {
+            TamaOptions.setMini(context, !TamaOptions.mini(context))
+            showMini()
             rebuild()
         }
         add(R.string.tama_stats, FolderIcons.CHART, enabled = !blocked) { Nav.open(this, TamaStatsFragment.route(context)) }
@@ -205,7 +287,8 @@ class TamaToolsFragment : TamaLivePageFragment() {
     private fun skip(seconds: Double) {
         val context = requireContext()
         if (TamaNative.advance(seconds, true)) TamaSession.save(context)
-        TamaNative.invalidateFrame()
+        // The small screen shows the result at once
+        runner.redraw()
         rebuild()
     }
 
@@ -227,7 +310,7 @@ class TamaToolsFragment : TamaLivePageFragment() {
     private fun openGameSettings() {
         TamaNative.openSettings()
         TamaSession.save(requireContext())
-        if ((parentFragment as? DataListFragment)?.show(TamaPlayFragment.PATH) != true) Nav.open(this, ProjectFolders.route(requireContext(), TamaPlayFragment.PATH))
+        toPlay()
     }
 
     private fun export() {
