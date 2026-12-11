@@ -257,7 +257,8 @@ class DataListFragment : Fragment() {
         return ViewPager2(context).apply {
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             neighboursAfterFirstFrame()
-            adapter = object : FragmentStateAdapter(this@DataListFragment) {
+            // Tied to the view: when this page goes under another its pages are removed, not left running unseen
+            adapter = object : FragmentStateAdapter(childFragmentManager, viewLifecycleOwner.lifecycle) {
                 override fun getItemCount() = keys.size
                 override fun createFragment(position: Int): Fragment =
                     (if (id == DataLists.FOLDER) ProjectFolders.customPage(keys[position]) else null) ?: DataListPageFragment.of(id, keys[position])
@@ -294,7 +295,12 @@ class DataListFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        // The pages go with the view; the next view makes them again (the key argument keeps the one shown).
+        // Left in place, each return here added another copy, resumed with this page though nothing showed it.
+        pager?.adapter = null
         pager = null
+        val pages = childFragmentManager.fragments
+        if (pages.isNotEmpty()) childFragmentManager.beginTransaction().apply { pages.forEach { remove(it) } }.commitNowAllowingStateLoss()
         super.onDestroyView()
     }
 }

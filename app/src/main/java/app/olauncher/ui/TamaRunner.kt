@@ -2,6 +2,7 @@ package app.olauncher.ui
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import android.view.Choreographer
 import android.view.WindowManager
 import app.olauncher.tama.TamaBuzzer
@@ -47,6 +48,13 @@ internal class TamaRunner(private val context: () -> Context?, private val activ
 
     fun start() {
         if (running || TamaSession.blocked != null) return
+        // One loop steps the pet: two would run it at double speed, and the second's screen would miss frames
+        // (a render hands out each new frame once). A page starting before the last one paused takes over.
+        active?.takeIf { it !== this }?.let {
+            Log.w(TAG, "a second runner started while one was running; stopping the first")
+            it.stop()
+        }
+        active = this
         // The Editor's edits show on the pet (once per process; nothing to read when there are none)
         context()?.let { TamaEdits.apply(it) }
         running = true
@@ -57,6 +65,7 @@ internal class TamaRunner(private val context: () -> Context?, private val activ
 
     /** Stops the loop and the sound and lets go of every button; the screen may sleep again */
     fun stop() {
+        if (active === this) active = null
         running = false
         Choreographer.getInstance().removeFrameCallback(loop)
         TamaNative.inputClear()
@@ -116,5 +125,9 @@ internal class TamaRunner(private val context: () -> Context?, private val activ
     private companion object {
         /** Seconds of UI time shown (the detailed icons' flicker), carried from page to page */
         var elapsed = 0.0
+
+        /** The runner stepping the pet now */
+        var active: TamaRunner? = null
+        const val TAG = "TamaRunner"
     }
 }
