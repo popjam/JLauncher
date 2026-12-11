@@ -32,6 +32,18 @@ object FolderPaths {
             .map { if (parent == null) it else child(parent, it) }
     }
 
+    /**
+     * The folder pages opened, in turn, to go from [from] down to [to] by hand: each path below [from]
+     * down to [to] itself (from the Projects list, [from] null: from [to]'s project down). Empty when
+     * [to] is [from]; when [to] isn't under [from], the whole way down from its project.
+     */
+    fun between(from: String?, to: String): List<String> {
+        val parts = to.split('/')
+        val all = parts.indices.map { parts.subList(0, it + 1).joinToString("/") }
+        if (from == null || !(to == from || to.startsWith("$from/"))) return all
+        return all.filter { it.length > from.length }
+    }
+
     /** What a folder is, for [settingsOf] */
     enum class Kind { PROJECT, DATA, FOLDER }
 

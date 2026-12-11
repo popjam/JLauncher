@@ -91,6 +91,18 @@ internal object NewsletterLists {
         return "$day ${Formats.time(context, local.toLocalTime())}"
     }
 
+    /** Where the Issues hint (the newest issue) leads: that issue, from its profile's list */
+    fun latestIssueTarget(context: Context): HintTarget? {
+        val issue = NewsletterSync.cached(context)?.issues.orEmpty().maxByOrNull { it.date } ?: return null
+        val path = "newsletter/issues/${issue.profile}".takeIf { ProjectFolders.find(it) != null } ?: "newsletter/issues"
+        return HintTarget(path, open = { f -> NewsletterIssueList.open(f, issue) })
+    }
+
+    /** Where the Projects row's hint leads: the run while one is being made (its percent), else the newest issue */
+    fun projectTarget(context: Context): HintTarget? =
+        if (NewsletterSync.cached(context)?.status?.running == true) HintTarget(ProjectRegistry.NEWSLETTER, NewsletterRunPageFragment.route(context))
+        else latestIssueTarget(context)
+
     /** The run going ("42%") or when the last issue was made */
     fun runState(context: Context): String? =
         NewsletterSync.cached(context)?.let { ProjectHints.newsletter(it.status, it.issues) }?.let { projectHintText(context, it) }
@@ -101,8 +113,8 @@ internal fun newsletterFolders(): Folder = with(ProjectFolders) {
         data(profile, title, icon, NewsletterIssueList.SOURCE, profile, hint = { c -> NewsletterLists.issueCount(c, profile).toString() })
     fun subreddits(profile: String, title: Int, icon: String) =
         data(profile, title, icon, NewsletterLists.SUBREDDITS, profile, hint = { c -> NewsletterLists.subredditCount(c, profile)?.toString() })
-    root(ProjectRegistry.NEWSLETTER, children = listOf(
-        folder("issues", R.string.folder_issues, StatIcons.NEWSPAPER, hint = NewsletterLists::latestIssue, children = listOf(
+    root(ProjectRegistry.NEWSLETTER, hintTarget = NewsletterLists::projectTarget, children = listOf(
+        folder("issues", R.string.folder_issues, StatIcons.NEWSPAPER, hint = NewsletterLists::latestIssue, hintTarget = NewsletterLists::latestIssueTarget, children = listOf(
             issues(NewsletterSync.DAILY, R.string.folder_daily, FolderIcons.DAILY),
             issues(NewsletterSync.WEEKLY, R.string.folder_weekly, FolderIcons.WEEKLY),
             issues(NewsletterSync.CUSTOM, R.string.folder_custom, FolderIcons.SLIDERS),
@@ -141,11 +153,15 @@ internal object GoosepipeLists {
     )
 
     fun hint(context: Context): String? = ProjectHints.goosepipe(updates(context))?.let { projectHintText(context, it) }
+
+    /** Where the hint leads: the update it's about ([ProjectHints.goosepipeUpdate]) */
+    fun target(context: Context): HintTarget? =
+        ProjectHints.goosepipeUpdate(updates(context))?.let { HintTarget("goosepipe/updates", GoosepipeUpdatePageFragment.route(it.name)) }
 }
 
 internal fun goosepipeFolders(): Folder = with(ProjectFolders) {
-    root(ProjectRegistry.GOOSEPIPE, children = listOf(
-        data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = GoosepipeLists::hint),
+    root(ProjectRegistry.GOOSEPIPE, hintTarget = GoosepipeLists::target, children = listOf(
+        data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = GoosepipeLists::hint, hintTarget = GoosepipeLists::target),
         website(GoosepipeUpdates.SITE),
     ))
 }
@@ -155,9 +171,16 @@ internal fun goosepipeFolders(): Folder = with(ProjectFolders) {
 /** "Today", "3d ago": when JLauncher last changed */
 private fun lastChange(context: Context): String? = Changelog.read(context).firstOrNull()?.first?.let { ListSources.agoText(context, it) }
 
+/** Where the last change's hint leads: its sheet, over Changes */
+private fun lastChangeTarget(context: Context): HintTarget? {
+    val (date, subjects) = Changelog.read(context).firstOrNull() ?: return null
+    val subject = subjects.firstOrNull() ?: return null
+    return HintTarget("jlauncher/changes", open = { f -> changeSheet(f.requireContext(), changeDay(date), subject) })
+}
+
 internal fun jlauncherFolders(): Folder = with(ProjectFolders) {
-    root(ProjectRegistry.JLAUNCHER, hint = ::lastChange, children = listOf(
-        data("changes", R.string.project_changes, FolderIcons.LIST, DataLists.JLAUNCHER_CHANGES, hint = ::lastChange),
+    root(ProjectRegistry.JLAUNCHER, hint = ::lastChange, hintTarget = ::lastChangeTarget, children = listOf(
+        data("changes", R.string.project_changes, FolderIcons.LIST, DataLists.JLAUNCHER_CHANGES, hint = ::lastChange, hintTarget = ::lastChangeTarget),
         page("use", R.string.project_your_use, FolderIcons.CHART, hint = { c -> OwnUse.time(c)[LocalDate.now()]?.let { Formats.duration(it) } }) { f ->
             JLauncherUsePageFragment.route(f.requireContext())
         },
@@ -191,15 +214,17 @@ internal object MeowfiaWeb {
     }
 }
 
+/** "7/12": the Lab's measures met, of all; also Meowfia's hint on the Projects list */
+private fun labHint(context: Context): String? = MeowfiaWeb.health(context, false)?.let { "${it.met}/${it.measures.size}" }
+
 internal fun meowfiaFolders(): Folder = with(ProjectFolders) {
-    root(ProjectRegistry.MEOWFIA, children = listOf(
+    root(ProjectRegistry.MEOWFIA, hint = ::labHint, hintTarget = { HintTarget("meowfia/lab") }, children = listOf(
         link("play", R.string.project_play, FolderIcons.PLAY) { f -> MeowfiaWeb.play(f) },
         data("roles", R.string.project_roles, FolderIcons.CARDS, DataLists.MEOWFIA_ROLES, "roles",
             hint = { c -> MeowfiaWeb.cards(c, false).count { !it.flower }.takeIf { it > 0 }?.toString() }),
         data("flowers", R.string.project_flowers, FolderIcons.FLOWER, DataLists.MEOWFIA_ROLES, "flowers",
             hint = { c -> MeowfiaWeb.cards(c, false).count { it.flower }.takeIf { it > 0 }?.toString() }),
-        data("lab", R.string.project_lab, FolderIcons.FLASK, DataLists.MEOWFIA_LAB,
-            hint = { c -> MeowfiaWeb.health(c, false)?.let { "${it.met}/${it.measures.size}" } }),
+        data("lab", R.string.project_lab, FolderIcons.FLASK, DataLists.MEOWFIA_LAB, hint = ::labHint),
         website(MeowfiaData.SITE),
     ))
 }

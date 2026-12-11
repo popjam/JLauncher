@@ -52,4 +52,19 @@ class FolderPathsTest {
         assertEquals("massage/appointments", FolderPaths.settingsOf("massage/appointments", FolderPaths.Kind.FOLDER, ownRows = false, hiddenChildren = true))
         assertEquals("newsletter/issues", FolderPaths.settingsOf("newsletter/issues", FolderPaths.Kind.FOLDER, ownRows = true, hiddenChildren = false))
     }
+
+    @Test
+    fun hintJumpsOpenEachFolderOnTheWayDown() {
+        // From the Projects list: the project, then each folder down to the target
+        assertEquals(listOf("massage", "massage/appointments", "massage/appointments/upcoming"),
+            FolderPaths.between(null, "massage/appointments/upcoming"))
+        assertEquals(listOf("tama", "tama/play"), FolderPaths.between(null, "tama/play"))
+        // From a folder page: only the folders below it
+        assertEquals(listOf("massage/appointments", "massage/appointments/upcoming"),
+            FolderPaths.between("massage", "massage/appointments/upcoming"))
+        assertEquals(listOf("goosepipe/updates"), FolderPaths.between("goosepipe", "goosepipe/updates"))
+        assertEquals(emptyList<String>(), FolderPaths.between("goosepipe/updates", "goosepipe/updates"))
+        // A name that only starts the same isn't below it
+        assertEquals(listOf("mass", "mass/age"), FolderPaths.between("massage", "mass/age"))
+    }
 }

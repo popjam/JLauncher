@@ -59,6 +59,9 @@ Behaviours (keep them on every page):
   `id = R.id.siblingPager` so its pages are reused coming back. Opened by a swipe on Home, the lists run away from
   Home and swiping back past the first list returns Home.
 - Tap a row = its page. Hold a row = its options sheet. Hold-drag = reorder (rows and cards).
+- Tap a row's hint (the right ~40% of the row, no visual change) = the one item the hint is about, opened through each
+  page on the way so Back unwinds it a level at a time (Projects › Goosepipe "88%" → that update). Folders declare it
+  with `hintTarget` (`.dev/folders/API.md`); count hints ("42") have none.
 - Hold a data point (a day, a stat, a place, a shop...) = its own page.
 - Hold the header (card page band / list page title) = the settings page of exactly that thing (this place, this
   stat), not its parent's; hold that settings page's header = back to the thing's page (popped if it's underneath).

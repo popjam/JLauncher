@@ -32,6 +32,16 @@ class ProjectHintsTest {
     }
 
     @Test
+    fun goosepipeHintOpensTheUpdateItIsAbout() {
+        val running = listOf(update(29), update(100, "2026-12-05T07:28:00Z"), update(88), update(3))
+        assertEquals("u88", ProjectHints.goosepipeUpdate(running, sydney)?.name)
+        val first = GoosepipeUpdates.Update("first", 0, 0, 100, null, null, "2026-12-01T10:00:00Z")
+        val last = GoosepipeUpdates.Update("last", 0, 0, 100, null, null, "2026-12-03T20:00:00Z")
+        assertEquals("last", ProjectHints.goosepipeUpdate(listOf(first, last, update(100, null)), sydney)?.name)
+        assertNull(ProjectHints.goosepipeUpdate(listOf(update(100, null)), sydney))
+    }
+
+    @Test
     fun goosepipeWithNothingKnownHasNoHint() {
         assertNull(ProjectHints.goosepipe(emptyList(), sydney))
         assertNull(ProjectHints.goosepipe(listOf(update(100, null)), sydney))

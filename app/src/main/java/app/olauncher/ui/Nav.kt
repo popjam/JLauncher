@@ -86,6 +86,27 @@ object Nav {
         runCatching { open(nav, from.navHost(), destination, args, options) }
     }
 
+    /**
+     * Opens [routes] one after another, each by the rule above, as if each had been tapped in turn, so
+     * Back unwinds them one at a time (a hint's jump: Projects › Goosepipe › Updates › the update). Only
+     * the last page fades in; the ones under it are made when Back reaches them. [then] gets the page
+     * landed on once it's there (to show a sheet over it, say).
+     */
+    fun openAll(from: Fragment, routes: List<NavRoute>, then: ((Fragment) -> Unit)? = null) {
+        val nav = runCatching { from.findNavController() }.getOrNull() ?: return
+        val host = from.navHost()
+        runCatching {
+            routes.forEachIndexed { i, r -> open(nav, host, r.destination, r.args, if (i == routes.lastIndex) FADE else STILL) }
+        }
+        if (then == null || host == null) return
+        runCatching {
+            val manager = host.childFragmentManager
+            manager.executePendingTransactions()
+            val top = nav.currentBackStackEntry?.id?.let { manager.findFragmentByTag(it) } ?: return
+            then(top)
+        }
+    }
+
     private fun open(nav: NavController, host: NavHostFragment?, destination: Int, args: Bundle?, options: NavOptions?) {
         val entries = nav.currentBackStack.value.filter { it.destination !is NavGraph }
         val pages = entries.map { NavStack.Page(it.destination.id, keyOf(it.destination.id, currentArgs(host, it))) }
@@ -112,6 +133,11 @@ object Nav {
         }
         return null
     }
+
+    /** Pages pushed under the one shown ([openAll]): no animation going in, the usual fade going back */
+    private val STILL: NavOptions = NavOptions.Builder()
+        .setPopEnterAnim(R.anim.fade_enter).setPopExitAnim(R.anim.fade_exit)
+        .build()
 
     /** How pages fade in and out */
     val FADE: NavOptions = NavOptions.Builder()

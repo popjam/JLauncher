@@ -37,9 +37,17 @@ object ProjectHints {
      * none running, the day the last finished one last changed; null with neither.
      */
     fun goosepipe(updates: List<GoosepipeUpdates.Update>, zone: ZoneId = ZoneId.systemDefault()): Hint? {
-        updates.filter { !it.finished }.maxByOrNull { it.percent }?.let { return Hint.Percent(it.percent) }
-        return updates.filter { it.finished }.mapNotNull { day(it.updated, zone) }.maxOrNull()?.let { Hint.Ago(it) }
+        val update = goosepipeUpdate(updates, zone) ?: return null
+        return if (!update.finished) Hint.Percent(update.percent) else day(update.updated, zone)?.let { Hint.Ago(it) }
     }
+
+    /**
+     * The update goosepipe's hint is about (what tapping the hint opens): the running one closest to
+     * done, else the finished one that last changed; null with neither.
+     */
+    fun goosepipeUpdate(updates: List<GoosepipeUpdates.Update>, zone: ZoneId = ZoneId.systemDefault()): GoosepipeUpdates.Update? =
+        updates.filter { !it.finished }.maxByOrNull { it.percent }
+            ?: updates.filter { it.finished }.mapNotNull { u -> day(u.updated, zone)?.let { u to it } }.maxByOrNull { it.second }?.first
 
     /**
      * The Newsletter: while a run is being made, its percent; otherwise the day the newest issue was made

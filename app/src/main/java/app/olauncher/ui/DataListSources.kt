@@ -72,10 +72,16 @@ private fun changeRows(context: Context): List<DataRow> {
     return Changelog.read(context).flatMap { (date, subjects) ->
         val day = date.format(if (date.year == LocalDate.now().year) thisYear else otherYear)
         listOf(DataRow("day:$date", day, section = true)) + subjects.mapIndexed { i, s ->
-            DataRow("$date#$i", s, StatIcons.CHECK, wrap = true, onTap = { f: Fragment ->
-                Sheet(f.requireContext()).setMascot(Mascot.SETTINGS).setTitle(day).setMessage(s)
-                    .setPositiveButton(android.R.string.ok, null).show()
-            })
+            DataRow("$date#$i", s, StatIcons.CHECK, wrap = true, onTap = { f: Fragment -> changeSheet(f.requireContext(), day, s) })
         }
     }
 }
+
+/** A change's sheet: its day ([changeDay]) and what changed */
+internal fun changeSheet(context: Context, day: String, subject: String) {
+    Sheet(context).setMascot(Mascot.SETTINGS).setTitle(day).setMessage(subject).setPositiveButton(android.R.string.ok, null).show()
+}
+
+/** "Thu 11 Dec" (with the year when it isn't this year): a change's day as Changes shows it */
+internal fun changeDay(date: LocalDate): String =
+    date.format(DateTimeFormatter.ofPattern(if (date.year == LocalDate.now().year) "EEE d MMM" else "EEE d MMM yyyy", Locale.getDefault()))

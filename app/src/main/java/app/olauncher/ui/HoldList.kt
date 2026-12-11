@@ -91,23 +91,32 @@ class HoldList<K : Any>(
      * [tapOpensMenu], else nothing), [actions] in its menu, titled [label]. A row that isn't
      * [selectable] (one that can't be removed) still moves, but its menu has no Select and select mode
      * passes it by. [onHold], if given, is what holding and letting go does instead of the menu.
+     * [onHintTap], if given, is what a tap on the right [HINT_SHARE] of the row (where its hint is) does
+     * instead of [onTap]; the row looks the same.
      */
     fun item(row: View, key: K, label: String? = null, actions: List<Action> = emptyList(), selectable: Boolean = true, about: String? = null,
-             onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null) {
+             onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null, onHintTap: (() -> Unit)? = null) {
         keys[row] = key
         if (!selectable) unselectable.add(key) else unselectable.remove(key)
         fun menu() = showMenu(row, key, label, about, actions)
         row.isClickable = true
+        // Where the finger went down, to tell a tap on the hint from one on the rest of the row
+        var downX = 0f
         row.setOnClickListener {
             when {
                 selecting -> if (selectable) toggle(key)
+                onHintTap != null && row.width > 0 && downX >= row.width * (1 - HINT_SHARE) -> onHintTap()
                 onTap != null -> onTap()
                 tapOpensMenu -> menu()
             }
         }
         row.setOnLongClickListener(null)
         // Rows span the list, so they lift without growing: growing from the middle moved them sideways
-        row.setOnTouchListener(HoldToDrag(onHold = { if (selecting) { if (selectable) toggle(key) } else onHold?.invoke() ?: menu() }, liftScale = 1f) { _, x, y ->
+        val down = View.OnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) downX = event.x
+            false
+        }
+        row.setOnTouchListener(HoldToDrag(then = down, onHold = { if (selecting) { if (selectable) toggle(key) } else onHold?.invoke() ?: menu() }, liftScale = 1f) { _, x, y ->
             if (onReorder != null && !selecting) drag(row, x, y) else null
         })
         if (selecting && selectable) tick(row, key in selected)
@@ -270,5 +279,10 @@ class HoldList<K : Any>(
         return DragSession(row, x, y, onMove = { _, fingerY -> drag.move(fingerY) }, onEnd = { drag.stop(); dragging = null }, onCancel = { drag.restore() }) {
             onReorder?.invoke(rows().mapNotNull { keyOf(it) })
         }.also { dragging = it }
+    }
+
+    companion object {
+        /** How much of a row, from the right, is its hint's tap target ([item]'s onHintTap) */
+        const val HINT_SHARE = 0.4f
     }
 }

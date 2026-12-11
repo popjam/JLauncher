@@ -16,6 +16,9 @@ import kotlin.concurrent.thread
  * colours, hand-ordered (hold-drag). Tap opens the project's folder page ([ProjectFolders]); the hold
  * menu has Hide.
  *
+ * Tapping a row's hint (its right part) jumps to what the hint is about, through the folders on the
+ * way ([Folder.hintTarget] of the project's root, [ProjectFolders.openHint]).
+ *
  * Each row's value: goosepipe's running update closest to done ("88%") or when the last one
  * finished; the Newsletter's run being made or when its last issue was made ([ProjectHints]); any other
  * project, its root folder's hint (Massage's next appointment, JLauncher's last change). goosepipe's
@@ -34,7 +37,7 @@ class ProjectListFragment : ListPageFragment() {
     override val loadsOffMain = true
 
     /** Read off the main thread; compared by what the rows show, so an unchanged list isn't drawn twice */
-    private class Rows(val list: List<ListSources.ProjectRow>, val hints: Map<String, String>) {
+    private class Rows(val list: List<ListSources.ProjectRow>, val hints: Map<String, String>, val hintTaps: Map<String, (androidx.fragment.app.Fragment) -> Unit>) {
         private val shown = list.map { listOf(it.project.id, it.project.name, it.project.icon, it.project.color, hints[it.project.id]) }
         override fun equals(other: Any?) = other is Rows && other.shown == shown
         override fun hashCode() = shown.hashCode()
@@ -42,7 +45,12 @@ class ProjectListFragment : ListPageFragment() {
 
     override fun load(context: Context): Any {
         val list = ListSources.projects(context)
-        return Rows(list, list.mapNotNull { row -> hint(context, row)?.let { row.project.id to it } }.toMap())
+        val hints = list.mapNotNull { row -> hint(context, row)?.let { row.project.id to it } }.toMap()
+        val taps = list.mapNotNull { row ->
+            val root = ProjectFolders.find(row.project.id) ?: return@mapNotNull null
+            ProjectFolders.hintTap(context, root, hints[row.project.id])?.let { row.project.id to it }
+        }.toMap()
+        return Rows(list, hints, taps)
     }
 
     /** A row's hint from what's kept: goosepipe's and the Newsletter's own, else its root folder's */
@@ -75,7 +83,8 @@ class ProjectListFragment : ListPageFragment() {
             val project = item.project
             val row = row(project.name, project.icon, project.color, data.hints[key])
             rows.addView(row)
-            projects.item(row, key, label = project.name, onTap = { Nav.open(this, ProjectFolders.route(requireContext(), project.id)) }, actions = listOf(
+            projects.item(row, key, label = project.name, onTap = { Nav.open(this, ProjectFolders.route(requireContext(), project.id)) },
+                onHintTap = data.hintTaps[key]?.let { tap -> { tap(this) } }, actions = listOf(
                 HoldList.Action(getString(R.string.hide)) { hideItem(key) },
             ))
         }

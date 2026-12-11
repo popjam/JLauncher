@@ -21,6 +21,11 @@ import app.olauncher.helper.ListSearch
  * thread, so read only what's cached. [actions] are the rows pinned at the top of its list page
  * ("Add voucher", "Sign in"). [settings] are the folder's own settings rows on Settings › Projects ›
  * the folder (Clients' Sort); a [Kind.Data] folder always has a page there, with the Search row.
+ *
+ * [hintTarget], for a hint about one item (Updates "88%", Appointments "Thu 2pm"), says where
+ * that item is ([HintTarget]): tapping the hint (the right part of the row) jumps there, through each
+ * folder on the way, so Back unwinds it a level at a time. Like [hint] it runs off the main thread.
+ * Hints that are only a count (Clients "42") have none, and their rows open the folder as usual.
  */
 internal class Folder(
     val name: String,
@@ -33,6 +38,7 @@ internal class Folder(
     val settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null,
     /** Cross-tree search rows for a folder whose search box is always shown (e.g. Tama Encyclopedia) */
     val searchRows: ((Context, String) -> List<DataRow>)? = null,
+    val hintTarget: ((Context) -> HintTarget?)? = null,
 ) {
     sealed class Kind {
         class Children(val children: List<Folder>) : Kind()
@@ -52,6 +58,14 @@ internal class Folder(
 
     val children: List<Folder> get() = (kind as? Kind.Children)?.children.orEmpty()
 }
+
+/**
+ * Where a folder row's hint leads ([Folder.hintTarget]): folder [path] (anywhere below the row's own
+ * folder, or the folder itself), then [route] (the item's card page) if there is one, else [open] run
+ * on [path]'s page (a sheet over the list, an issue that may need downloading first). With neither,
+ * [path]'s page itself is the item (Meowfia's Lab, Tama's Play).
+ */
+internal class HintTarget(val path: String, val route: NavRoute? = null, val open: ((Fragment) -> Unit)? = null)
 
 /**
  * Projects as a file system: each project ([ProjectRegistry]) is a tree of [Folder]s, opened as list
@@ -107,6 +121,17 @@ internal object ProjectFolders {
 
     /** The project [path] is in */
     fun project(path: String): Project? = ProjectRegistry.upgraded.firstOrNull { it.id == FolderPaths.project(path) }
+
+    /**
+     * Jumps to [target] from [from], a page showing folder [fromPath] (null: the Projects list): each
+     * folder page on the way down is opened in turn ([FolderPaths.between]), then the item, as if each
+     * row had been tapped ([Nav.openAll]).
+     */
+    fun openHint(from: Fragment, fromPath: String?, target: HintTarget) {
+        val context = from.context ?: return
+        val routes = FolderPaths.between(fromPath, target.path).map { route(context, it) } + listOfNotNull(target.route)
+        Nav.openAll(from, routes, target.open.takeIf { target.route == null })
+    }
 
     /** The page of folder [path] (a project's root too) */
     fun route(context: Context, path: String): NavRoute = DataLists.route(context, DataLists.FOLDER, path)
@@ -204,44 +229,62 @@ internal object ProjectFolders {
         val hint = child.hint?.let { h -> runCatching { h(context) }.getOrNull() }
         val color = color(child.path)
         val title = child.title(context)
+        val hintTap = hintTap(context, child, hint)
         return when (val kind = child.kind) {
-            is Folder.Kind.Children, is Folder.Kind.Data, is Folder.Kind.Custom -> DataRow(child.name, title, child.icon, color, hint, open = route(context, child.path))
-            is Folder.Kind.Page -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> Nav.open(f, kind.route(f)) })
-            is Folder.Kind.Link -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> kind.open(f) })
+            is Folder.Kind.Children, is Folder.Kind.Data, is Folder.Kind.Custom -> DataRow(child.name, title, child.icon, color, hint, open = route(context, child.path), hintTap = hintTap)
+            is Folder.Kind.Page -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> Nav.open(f, kind.route(f)) }, hintTap = hintTap)
+            is Folder.Kind.Link -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> kind.open(f) }, hintTap = hintTap)
         }
+    }
+
+    /**
+     * What tapping [folder]'s [hint] does, from the page of its parent: jump to its [Folder.hintTarget].
+     * Null (the row's own tap) without a hint shown or a target. Reads cached data: call off the main thread.
+     */
+    fun hintTap(context: Context, folder: Folder, hint: String?): ((Fragment) -> Unit)? {
+        if (hint == null) return null
+        val target = folder.hintTarget?.let { t -> runCatching { t(context) }.getOrNull() } ?: return null
+        val fromPath = FolderPaths.parent(folder.path)
+        return { f -> openHint(f, fromPath, target) }
     }
 
     // --- Building trees ---
 
     fun folder(name: String, title: Int, icon: String, children: List<Folder>, hint: ((Context) -> String?)? = null,
                actions: (Context) -> List<ListAction> = { emptyList() }, settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null,
-               searchRows: ((Context, String) -> List<DataRow>)? = null) =
-        Folder(name, { it.getString(title) }, icon, Folder.Kind.Children(children), hint = hint, actions = actions, settings = settings, searchRows = searchRows)
+               searchRows: ((Context, String) -> List<DataRow>)? = null, hintTarget: ((Context) -> HintTarget?)? = null) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Children(children), hint = hint, actions = actions, settings = settings, searchRows = searchRows,
+            hintTarget = hintTarget)
 
     fun data(name: String, title: Int, icon: String, sourceId: String, key: String = "", hint: ((Context) -> String?)? = null,
-             actions: (Context) -> List<ListAction> = { emptyList() }, settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null) =
-        Folder(name, { it.getString(title) }, icon, Folder.Kind.Data(sourceId, key), hint = hint, actions = actions, settings = settings)
+             actions: (Context) -> List<ListAction> = { emptyList() }, settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null,
+             hintTarget: ((Context) -> HintTarget?)? = null) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Data(sourceId, key), hint = hint, actions = actions, settings = settings, hintTarget = hintTarget)
 
-    fun page(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, route: (Fragment) -> NavRoute?) =
-        Folder(name, { it.getString(title) }, icon, Folder.Kind.Page(route), hint = hint)
+    fun page(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, hintTarget: ((Context) -> HintTarget?)? = null,
+             route: (Fragment) -> NavRoute?) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Page(route), hint = hint, hintTarget = hintTarget)
 
     /** A page of its own ([make]), swiped to among its list siblings */
-    fun custom(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, make: () -> Fragment) =
-        Folder(name, { it.getString(title) }, icon, Folder.Kind.Custom(make), hint = hint)
+    fun custom(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, hintTarget: ((Context) -> HintTarget?)? = null,
+               make: () -> Fragment) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Custom(make), hint = hint, hintTarget = hintTarget)
 
     /** The custom page for folder [path] in a siblings' pager, if it is one */
     fun customPage(path: String): Fragment? = (find(path)?.kind as? Folder.Kind.Custom)?.make?.invoke()?.apply {
         arguments = (arguments ?: android.os.Bundle()).apply { putString(DataLists.KEY, path) }
     }
 
-    fun link(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, open: (Fragment) -> Unit) =
-        Folder(name, { it.getString(title) }, icon, Folder.Kind.Link(open), hint = hint)
+    fun link(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, hintTarget: ((Context) -> HintTarget?)? = null,
+             open: (Fragment) -> Unit) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Link(open), hint = hint, hintTarget = hintTarget)
 
-    /** A project's root: its name and icon from the registry */
+    /** A project's root: its name and icon from the registry. Its [hint] and [hintTarget] are the Projects list row's. */
     fun root(projectId: String, children: List<Folder>, hint: ((Context) -> String?)? = null, actions: (Context) -> List<ListAction> = { emptyList() },
-             settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null): Folder {
+             settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null, hintTarget: ((Context) -> HintTarget?)? = null): Folder {
         val project = ProjectRegistry.upgraded.first { it.id == projectId }
-        return Folder(projectId, { project.name }, project.icon, Folder.Kind.Children(children), hint = hint, actions = actions, settings = settings)
+        return Folder(projectId, { project.name }, project.icon, Folder.Kind.Children(children), hint = hint, actions = actions, settings = settings,
+            hintTarget = hintTarget)
     }
 
     /** A website row: opens [url] in the browser */

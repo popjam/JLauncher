@@ -48,6 +48,13 @@ private object MassageHints {
         return MassageRoutes.shortWhen(context, next.start)
     }
 
+    /** Where the next appointment's hint leads: its card, from Appointments › Upcoming */
+    fun nextTarget(context: Context): HintTarget? {
+        if (!MassageSync.signedIn(context)) return null
+        val next = MassageData.upcoming(data(context).appointments, Instant.now()).firstOrNull() ?: return null
+        return HintTarget("massage/appointments/upcoming", MassageRoutes.appointment(next.id))
+    }
+
     fun count(context: Context, bucket: MassageData.Bucket): String? =
         if (!MassageSync.signedIn(context) && data(context).fetchedAt == 0L) null
         else MassageData.inBucket(data(context).appointments, bucket, Instant.now()).size.toString()
@@ -78,8 +85,8 @@ private fun ownerAction(context: Context, label: Int, onTap: (androidx.fragment.
     massageSignInAction(context).ifEmpty { listOf(ListAction(context.getString(label), onTap = onTap)) }
 
 internal fun massageFolders(): Folder = with(ProjectFolders) {
-    root(ProjectRegistry.MASSAGE, hint = MassageHints::next, actions = ::massageSignInAction, children = listOf(
-        folder("appointments", R.string.massage_appointments, FolderIcons.CALENDAR, hint = MassageHints::next,
+    root(ProjectRegistry.MASSAGE, hint = MassageHints::next, hintTarget = MassageHints::nextTarget, actions = ::massageSignInAction, children = listOf(
+        folder("appointments", R.string.massage_appointments, FolderIcons.CALENDAR, hint = MassageHints::next, hintTarget = MassageHints::nextTarget,
             actions = ::massageSignInAction, children = listOf(
                 data("upcoming", R.string.massage_upcoming, FolderIcons.CALENDAR, MassageLists.UPCOMING,
                     hint = { MassageHints.count(it, MassageData.Bucket.UPCOMING) }, actions = ::massageSignInAction),

@@ -52,7 +52,7 @@ internal object NewsletterIssueList {
     }
 
     /** Opens [issue]'s subreddits, downloading it first if it's only on Drive */
-    private fun open(from: Fragment, issue: NewsletterSync.Issue) {
+    fun open(from: Fragment, issue: NewsletterSync.Issue) {
         val context = from.requireContext()
         if (NewsletterIssues.isDownloaded(context, issue.file)) {
             Nav.open(from, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(issue.profile, issue.file))
