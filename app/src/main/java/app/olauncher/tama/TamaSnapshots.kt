@@ -27,9 +27,20 @@ object TamaSnapshots {
     fun defaultName(stage: String, at: Long): String = "$stage · " + STAMP.format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
 
     /** Every snapshot, newest first */
+    // Tools pages ask 4x a second; re-read only when the index file changes
+    private var cached: List<Snapshot>? = null
+    private var cachedStamp = 0L to 0L
+
     @Synchronized
-    fun list(context: Context): List<Snapshot> = runCatching {
-        val array = JSONArray(File(dir(context), INDEX).readText())
+    fun list(context: Context): List<Snapshot> {
+        val file = File(dir(context), INDEX)
+        val stamp = file.lastModified() to file.length()
+        cached?.takeIf { stamp == cachedStamp }?.let { return it }
+        return read(file).also { cached = it; cachedStamp = stamp }
+    }
+
+    private fun read(file: File): List<Snapshot> = runCatching {
+        val array = JSONArray(file.readText())
         (0 until array.length()).map { i ->
             val o = array.getJSONObject(i)
             Snapshot(o.getString("id"), o.getString("name"), o.getLong("created"), o.optDouble("age", 0.0))
@@ -43,7 +54,7 @@ object TamaSnapshots {
         dir(context).mkdirs()
         val tmp = File(dir(context), "$INDEX.tmp")
         tmp.writeText(array.toString())
-        tmp.renameTo(File(dir(context), INDEX))
+        tmp.renameTo(File(dir(context), INDEX)).also { cached = null }
     }.getOrDefault(false)
 
     /**
