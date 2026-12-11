@@ -70,6 +70,9 @@ class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: Attri
 
     /** Something inside took this gesture for a drag of its own: no pull until the finger lifts */
     private var claimed = false
+
+    /** [claimed] before the finger moved past the slop: let go again if the claimant releases the touch */
+    private var claimedEarly = false
     private var tracking = false
     private var velocity: VelocityTracker? = null
     private var dismissing = false
@@ -80,9 +83,18 @@ class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: Attri
     private val content: View? get() = if (childCount > 0) getChildAt(0) else null
 
     override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
-        // A scrolling page taking the touch still lets the pulls take over at its end; anything else keeps it
-        if (disallowIntercept && tracking && pulling == PullGesture.NONE &&
-            !PullGesture.scrollerClaim(x - downX, y - downY, touchSlop, scrollsVerticallyAt(this, downX, downY))) claimed = true
+        // A scrolling page taking the touch still lets the pulls take over at its end; anything else keeps it.
+        // A claim made before the finger moved (a sideways strip holding its pager still on the way down) is
+        // given back when it lets go again mid-gesture: the drag turned out to be the page's.
+        if (tracking && pulling == PullGesture.NONE) {
+            if (disallowIntercept && !PullGesture.scrollerClaim(x - downX, y - downY, touchSlop, scrollsVerticallyAt(this, downX, downY))) {
+                claimed = true
+                claimedEarly = abs(x - downX) <= touchSlop && abs(y - downY) <= touchSlop
+            } else if (!disallowIntercept && claimed && claimedEarly) {
+                claimed = false
+                claimedEarly = false
+            }
+        }
         super.requestDisallowInterceptTouchEvent(disallowIntercept)
     }
 
@@ -97,6 +109,7 @@ class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: Attri
                 downY = event.y
                 lastY = event.y
                 claimed = false
+                claimedEarly = false
                 tracking = true
                 velocity?.recycle()
                 velocity = VelocityTracker.obtain().apply { addMovement(event) }

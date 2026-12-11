@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import app.olauncher.R
 import app.olauncher.helper.TamaEncyclopediaData
@@ -366,9 +367,84 @@ internal class TamaAnimationView(
 }
 
 /**
- * Nested horizontal screenshot strip for the top of every encyclopedia card page.
- * Claims horizontal drags so swiping the strip never flips the surrounding [androidx.viewpager2.widget.ViewPager2],
- * while releasing vertical drags so the page scroll and [PullDismissLayout] work naturally.
+ * The screenshots at the top of every encyclopedia card page: one shot centred with its neighbours' edges
+ * showing either side, snapping to the nearest as it's swiped, page dots below and the shown shot's caption
+ * under them. Tapping a shot opens it full screen.
+ */
+@SuppressLint("ViewConstructor")
+internal class TamaScreenshotCarousel(
+    context: Context,
+    private val shots: List<TamaEncyclopediaData.Shot>,
+    onTap: (Int) -> Unit,
+) : LinearLayout(context) {
+
+    private val strip = TamaScreenshotStrip(context, shots, onTap)
+    private val dots = PageDots(context, shots.size)
+    private val caption = TextView(context, null, 0, R.style.TextSmall)
+
+    init {
+        orientation = VERTICAL
+        val ink = context.getColorFromAttr(R.attr.primaryColor)
+        addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        if (shots.size > 1) {
+            dots.color = ink
+            addView(dots, LayoutParams(LayoutParams.MATCH_PARENT, 14.dpToPx()).apply { topMargin = 8.dpToPx() })
+        }
+        if (shots.any { it.caption.isNotEmpty() }) {
+            caption.apply {
+                textSize = Style.TEXT_SMALL
+                setTextColor(ColorUtils.setAlphaComponent(ink, 175))
+                gravity = Gravity.CENTER_HORIZONTAL
+                maxLines = 2
+                // Held at two lines when any caption is long, so the page doesn't jump as the shots change
+                minLines = if (shots.any { it.caption.length > CAPTION_ONE_LINE }) 2 else 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(24.dpToPx(), 6.dpToPx(), 24.dpToPx(), 0)
+            }
+            addView(caption, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+        strip.onCurrent = { show(it) }
+        show(0)
+    }
+
+    private fun show(index: Int) {
+        dots.current = index
+        caption.text = shots.getOrNull(index)?.caption.orEmpty()
+    }
+
+    private companion object {
+        const val CAPTION_ONE_LINE = 38
+    }
+}
+
+/** A dot per page, the [current] one filled */
+@SuppressLint("ViewConstructor")
+private class PageDots(context: Context, private val count: Int) : View(context) {
+    var color = 0
+    var current = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val radius = 3f * resources.displayMetrics.density
+    private val gap = 10f * resources.displayMetrics.density
+
+    override fun onDraw(canvas: Canvas) {
+        if (count < 2) return
+        val start = width / 2f - gap * (count - 1) / 2f
+        for (i in 0 until count) {
+            paint.color = if (i == current) color else ColorUtils.setAlphaComponent(color, 70)
+            canvas.drawCircle(start + gap * i, height / 2f, radius, paint)
+        }
+    }
+}
+
+/**
+ * The carousel's row of shots: snaps one shot to the centre, the next and previous peeking in at the sides.
+ * Takes sideways drags so swiping it never flips the surrounding [androidx.viewpager2.widget.ViewPager2],
+ * and lets go of vertical ones at once, so the page scrolls and [PullDismissLayout] pulls down from it.
  */
 @SuppressLint("ViewConstructor")
 internal class TamaScreenshotStrip(
@@ -377,25 +453,26 @@ internal class TamaScreenshotStrip(
     private val onTap: (Int) -> Unit,
 ) : RecyclerView(context) {
 
+    /** Hears the shot snapped to the centre whenever it changes */
+    var onCurrent: ((Int) -> Unit)? = null
+
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var downX = 0f
     private var downY = 0f
     private var lockedAxis = 0 // 0 = undecided, 1 = horizontal (strip), -1 = vertical (page)
+    private val gap = GAP_DP.dpToPx()
+    private var tileW = 0
+    private var current = 0
+    private val snap = PagerSnapHelper()
 
     init {
         layoutManager = LinearLayoutManager(context, HORIZONTAL, false)
         overScrollMode = OVER_SCROLL_NEVER
         clipToPadding = false
-        setPadding(12.dpToPx(), 4.dpToPx(), 12.dpToPx(), 4.dpToPx())
         isNestedScrollingEnabled = false
-
-        val screenW = resources.displayMetrics.widthPixels
-        val tileW = if (shots.size == 1) {
-            (screenW - 24.dpToPx()).coerceAtMost(280.dpToPx())
-        } else {
-            ((screenW - 24.dpToPx()) * 0.72f).toInt().coerceIn(180.dpToPx(), 248.dpToPx())
-        }
-        val ink = context.getColorFromAttr(R.attr.primaryColor)
+        tileW = tileWidth(resources.displayMetrics.widthPixels)
+        pad(resources.displayMetrics.widthPixels)
+        if (shots.size > 1) snap.attachToRecyclerView(this)
 
         adapter = object : Adapter<Holder>() {
             override fun getItemCount(): Int = shots.size
@@ -403,7 +480,8 @@ internal class TamaScreenshotStrip(
                 val root = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = MarginLayoutParams(tileW, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        marginEnd = 14.dpToPx()
+                        marginStart = gap / 2
+                        marginEnd = gap / 2
                     }
                 }
                 return Holder(root)
@@ -411,24 +489,51 @@ internal class TamaScreenshotStrip(
 
             override fun onBindViewHolder(holder: Holder, position: Int) {
                 val shot = shots[position]
+                holder.root.layoutParams = holder.root.layoutParams.apply { width = tileW }
                 holder.root.removeAllViews()
                 holder.root.addView(
                     TamaPixelView(context, shot.img, tile = false, aspectRatio = 168f / 144f, cornerRadiusDp = 10f),
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
                 )
-                if (shot.caption.isNotEmpty()) {
-                    holder.root.addView(TextView(context, null, 0, R.style.TextSmall).apply {
-                        text = shot.caption
-                        textSize = Style.TEXT_SMALL
-                        setTextColor(ColorUtils.setAlphaComponent(ink, 175))
-                        maxLines = 2
-                        ellipsize = TextUtils.TruncateAt.END
-                        setPadding(2.dpToPx(), 6.dpToPx(), 2.dpToPx(), 0)
-                    })
-                }
-                holder.root.setOnClickListener { onTap(position) }
+                holder.root.contentDescription = shot.caption.ifEmpty { null }
+                holder.root.setOnClickListener { onTap(holder.bindingAdapterPosition.coerceAtLeast(0)) }
             }
         }
+        addOnScrollListener(object : OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = follow()
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) = follow()
+        })
+    }
+
+    /** A shot's width: the strip less a peek and a gap at each side, at most [MAX_TILE_DP] */
+    private fun tileWidth(width: Int): Int =
+        if (shots.size == 1) (width - 24.dpToPx()).coerceAtMost(280.dpToPx())
+        else (width - 2 * (PEEK_DP.dpToPx() + gap)).coerceIn(120.dpToPx(), MAX_TILE_DP.dpToPx())
+
+    /** Side padding that centres the first and last shots */
+    private fun pad(width: Int) {
+        val side = ((width - tileW) / 2 - gap / 2).coerceAtLeast(0)
+        setPadding(side, 4.dpToPx(), side, 4.dpToPx())
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0 || w == oldw) return
+        val tile = tileWidth(w)
+        pad(w)
+        if (tile != tileW) {
+            tileW = tile
+            post { adapter?.notifyDataSetChanged() }
+        }
+    }
+
+    /** The shot at the centre, told to [onCurrent] when it changes */
+    private fun follow() {
+        val view = snap.findSnapView(layoutManager) ?: return
+        val position = getChildAdapterPosition(view)
+        if (position == NO_POSITION || position == current) return
+        current = position
+        onCurrent?.invoke(position)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -437,6 +542,8 @@ internal class TamaScreenshotStrip(
                 downX = ev.x
                 downY = ev.y
                 lockedAxis = 0
+                // Holds the pager still until the drag shows its way (PullDismissLayout gives a pull back
+                // its chance when this lets go again)
                 if (shots.size > 1) parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -444,7 +551,7 @@ internal class TamaScreenshotStrip(
                     val dx = abs(ev.x - downX)
                     val dy = abs(ev.y - downY)
                     if (dx > touchSlop || dy > touchSlop) {
-                        if (dy > dx * 1.15f) {
+                        if (dy > dx) {
                             lockedAxis = -1
                             parent?.requestDisallowInterceptTouchEvent(false)
                         } else {
@@ -453,14 +560,30 @@ internal class TamaScreenshotStrip(
                         }
                     }
                 }
+                // A vertical drag is the page's: the strip doesn't scroll sideways with it
+                if (lockedAxis == -1) return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val vertical = lockedAxis == -1
                 lockedAxis = 0
                 parent?.requestDisallowInterceptTouchEvent(false)
+                if (vertical) {
+                    // The shot under the finger mustn't take it as a tap
+                    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    return true
+                }
             }
         }
         return super.dispatchTouchEvent(ev)
     }
 
     private class Holder(val root: LinearLayout) : ViewHolder(root)
+
+    private companion object {
+        const val PEEK_DP = 22
+        const val GAP_DP = 10
+        const val MAX_TILE_DP = 300
+    }
 }

@@ -14,9 +14,11 @@
     <string name="tama_hint_egg">Egg</string>
     <string name="tama_unreadable">Save unreadable</string>
     <string name="tama_out_of_range">Save time out of range</string>
-    <string name="tama_skip_10m">+10m</string>
-    <string name="tama_skip_1h">+1h</string>
-    <string name="tama_skip_1d">+1d</string>
+    <string name="tama_tools">Tools</string>
+    <string name="tama_stats">Stats</string>
+    <string name="tama_skip_10m">Skip 10 min</string>
+    <string name="tama_skip_1h">Skip 1 hour</string>
+    <string name="tama_skip_1d">Skip 1 day</string>
     <string name="tama_settings">Settings</string>
     <string name="tama_detailed">Detailed icons</string>
     <string name="tama_vibrate">Vibrate</string>
@@ -24,7 +26,7 @@
     <string name="tama_export">Export</string>
     <string name="tama_import">Import</string>
     <string name="tama_reset">Reset</string>
-    <string name="tama_reset_confirm">Confirm</string>
+    <string name="tama_reset_confirm">Reset Tama?</string>
     <string name="tama_import_failed">Not a Tama save</string>
     <string name="tama_export_failed">Couldn\'t export</string>
     <string name="tama_save_failed">Couldn\'t save</string>

@@ -250,7 +250,8 @@ class DataListFragment : Fragment() {
             neighboursAfterFirstFrame()
             adapter = object : FragmentStateAdapter(this@DataListFragment) {
                 override fun getItemCount() = keys.size
-                override fun createFragment(position: Int): Fragment = DataListPageFragment.of(id, keys[position])
+                override fun createFragment(position: Int): Fragment =
+                    (if (id == DataLists.FOLDER) ProjectFolders.customPage(keys[position]) else null) ?: DataListPageFragment.of(id, keys[position])
             }
             (getChildAt(0) as? ViewGroup)?.overScrollMode = View.OVER_SCROLL_NEVER
             setCurrentItem(keys.indexOf(key).coerceAtLeast(0), false)
@@ -261,6 +262,15 @@ class DataListFragment : Fragment() {
             })
             pager = this
         }
+    }
+
+    /** Swipes to sibling [key] (a page sending you to a neighbour); false when it isn't one */
+    internal fun show(key: String): Boolean {
+        val pager = pager ?: return false
+        val keys = arguments?.getString(DataLists.SOURCE)?.let { DataLists.source(it) }?.siblings?.invoke(requireContext(), key) ?: return false
+        val i = keys.indexOf(key).takeIf { it >= 0 && it < (pager.adapter?.itemCount ?: 0) } ?: return false
+        pager.setCurrentItem(i, true)
+        return true
     }
 
     /** Locks the swipes while a list is in select mode */

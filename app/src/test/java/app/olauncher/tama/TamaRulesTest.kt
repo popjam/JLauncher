@@ -1,7 +1,6 @@
 package app.olauncher.tama
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TamaRulesTest {
@@ -24,7 +23,9 @@ class TamaRulesTest {
         assertEquals(TamaRules.Hint.SLEEPING, TamaRules.hint(info(attention = TamaRules.SLEEPING, paused = true)))
         assertEquals(TamaRules.Hint.PAUSED, TamaRules.hint(info(paused = true, stage = 0)))
         assertEquals(TamaRules.Hint.EGG, TamaRules.hint(info(stage = 0)))
-        assertNull(TamaRules.hint(info()))
+        assertEquals(TamaRules.Hint.STAGE, TamaRules.hint(info(stage = 3)))
+        assertEquals("Baby", TamaRules.label("BABY"))
+        assertEquals("Geriatric", TamaRules.label("GERIATRIC"))
     }
 
     @Test

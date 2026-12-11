@@ -74,7 +74,7 @@ object TamaSaves {
 }
 
 /**
- * The live pet (one per process, driven only by the Play page on the main thread) and what's read about
+ * The live pet (one per process, driven only by the Play page and its tools pages on the main thread) and what's read about
  * it elsewhere. Saves on every button action, every 30 s and when the page stops. An unreadable save
  * blocks play ([blocked]): the files are kept and nothing is saved until Reset or Import.
  */
@@ -109,12 +109,27 @@ object TamaSession {
 
     private fun now() = System.currentTimeMillis()
 
+    /** How many pages hold the live pet (Play, Tools, Stats): two for a moment while one hands over to the other */
+    private var holders = 0
+
     /**
-     * The Play page is showing: the first time, loads the newest readable save (caught up to now) or starts
-     * a new pet; after a stop, the time away catches up (an activity on screen doesn't see it), unless
-     * [feedAway] is false (the drawer was open: paused time).
+     * A page that shows the pet is being built (beside the one shown, say) but isn't running it: loads it the
+     * first time, so the page can draw it; its time counts as away until a page [start]s it
+     */
+    fun prepare(context: Context) {
+        if (loaded) return
+        load(context)
+        loaded = true
+        if (holders == 0) stoppedAt = now()
+    }
+
+    /**
+     * A page running the pet (Play, Tools or Stats) is showing: the first time, loads the newest readable save
+     * (caught up to now) or starts a new pet; after every page stopped, the time away catches up (an
+     * activity on screen doesn't see it), unless [feedAway] is false (a file was being picked: paused time).
      */
     fun start(context: Context, feedAway: Boolean = true) {
+        holders++
         if (!loaded) {
             load(context)
             loaded = true
@@ -174,11 +189,16 @@ object TamaSession {
         return true
     }
 
-    /** The page stopped (left, or the screen locked): every button let go, saved, the time noted */
+    /**
+     * A page running the pet stopped (left, or the screen locked): every button let go and saved; once no
+     * page holds the pet, the time is noted for the time away
+     */
     fun stop(context: Context) {
+        holders = (holders - 1).coerceAtLeast(0)
         if (!loaded) return
         TamaNative.inputClear()
         save(context)
+        if (holders > 0) return
         stoppedAt = now()
         requestBackup(context)
     }
@@ -297,7 +317,10 @@ object TamaSession {
 
 /** What's read about the pet off the main thread: [info] (TamaNative's INFO_ fields) and the best score of each game by its bit (0: none) */
 class TamaSnapshot(val info: DoubleArray, val records: IntArray) {
-    val hint: TamaRules.Hint? get() = TamaRules.hint(info)
+    /** The life stage's number (core/care.h's Stage) */
+    val stage: Int get() = info[TamaNative.INFO_STAGE].toInt()
+
+    val hint: TamaRules.Hint get() = TamaRules.hint(info)
 
     /** Whether the game with [bit] is drawn for this life (none once the life has ended) */
     fun unlocked(bit: Int): Boolean = (info[TamaNative.INFO_UNLOCKED].toLong() shr bit) and 1L == 1L

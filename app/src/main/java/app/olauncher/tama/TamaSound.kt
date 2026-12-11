@@ -3,16 +3,24 @@ package app.olauncher.tama
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.SystemClock
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The buzzer, as the desktop plays it (`prototype/game_audio.py`): each sound the core starts is rendered
- * from the core's notes the first time it plays, as a square wave through a small piezo disc's resonance,
- * and kept as a static [AudioTrack]. The core decides what plays; this only follows its sound player.
+ * The buzzer, as the desktop plays it (`prototype/game_audio.py`): each sound is rendered from the core's
+ * notes as a square wave through a small piezo disc's resonance ([prepare] renders them all off the main
+ * thread) and played from a static [AudioTrack]. One sound at a time: a new one replaces the one playing,
+ * as on the device. Each sound has two tracks used in turn, so starting it again while it plays never
+ * rewinds the track that is sounding. The core decides what plays; this only follows its sound player.
  * Nothing here changes the game.
+ *
+ * Call [update] after every [TamaNative.buttons] and [TamaNative.step], so each start is heard at the moment
+ * it happens (two presses in one frame each start their sound).
  */
 class TamaBuzzer {
 
@@ -26,11 +34,49 @@ class TamaBuzzer {
         private const val CONTROL_SECONDS = 0.001 // an effect's pitch is worked out this often
         private const val VOLUME = 0.4          // simulator.json audio.volume_percent
         private const val EFFECT_NONE = 0
-        private const val CACHED = 8            // sounds kept ready to play
+        private const val CACHED = 8            // sounds whose tracks are kept ready to play
+        private const val VOICES = 2            // tracks per sound, used in turn
+        const val RING_FRAMES = (RATE * RING_SECONDS).toInt()
+
+        /** Every sound's samples, by id, rendered once per process */
+        private val rendered = ConcurrentHashMap<Int, ShortArray>()
+        private val preparing = AtomicBoolean(false)
+
+        /** Renders every sound on a background thread (once per process), so none is rendered as it starts */
+        fun prepare() {
+            if (!preparing.compareAndSet(false, true)) return
+            Thread({
+                runCatching { for (sound in 1 until TamaNative.soundCount()) samples(sound) }
+            }, "tama-sounds").apply {
+                isDaemon = true
+                priority = Thread.MIN_PRIORITY
+            }.start()
+        }
+
+        /** [sound]'s samples: rendered already, or now */
+        fun samples(sound: Int): ShortArray = rendered[sound] ?: render(sound).also { rendered[sound] = it }
+
+        /**
+         * Where a sound [frames] long, started [sinceStartMs] ago, stops when the core says it's over: as far as
+         * the core got, plus the ring. The track is behind the core by its output latency, so stopping at once
+         * would cut the end off (a short beep would hardly sound); a sound that ran its course plays out whole.
+         */
+        fun stopFrame(sinceStartMs: Long, frames: Int): Int =
+            (sinceStartMs * RATE / 1000 + RING_FRAMES).coerceIn(0L, frames.toLong()).toInt()
+
+        /** A growing list of samples without boxing */
+        private class Samples {
+            var values = DoubleArray(4096)
+            var size = 0
+            fun add(v: Double) {
+                if (size == values.size) values = values.copyOf(size * 2)
+                values[size++] = v
+            }
+        }
 
         /** Signed 16-bit mono samples for [sound], as render_notes(normalize=True) makes them */
         fun render(sound: Int): ShortArray {
-            val raw = ArrayList<Double>()
+            val raw = Samples()
             val edge = (RATE * EDGE_SECONDS).toInt()
             val control = maxOf(1, (RATE * CONTROL_SECONDS).toInt())
             for (i in 0 until TamaNative.noteCount(sound)) {
@@ -69,7 +115,7 @@ class TamaBuzzer {
         }
 
         /** A square wave through a piezo-like resonance (a band-pass at RESONANCE_HZ, plus some dry signal) */
-        private fun piezo(samples: List<Double>): DoubleArray {
+        private fun piezo(samples: Samples): DoubleArray {
             val w = 2 * PI * RESONANCE_HZ / RATE
             val alpha = sin(w) / (2 * RESONANCE_Q)
             val cw = cos(w)
@@ -83,7 +129,7 @@ class TamaBuzzer {
             var y1 = 0.0
             var y2 = 0.0
             return DoubleArray(samples.size) { i ->
-                val x = samples[i]
+                val x = samples.values[i]
                 val y = (b0 * x + b2 * x2 - a1 * y1 - a2 * y2) / a0
                 x2 = x1; x1 = x
                 y2 = y1; y1 = y
@@ -94,31 +140,47 @@ class TamaBuzzer {
 
     private var serial: Int? = null
     private var playing: AudioTrack? = null
-    private val tracks = object : LinkedHashMap<Int, AudioTrack>(CACHED, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, AudioTrack>): Boolean {
+    private var playingFrames = 0
+    private var startedAt = 0L
+    /** The frame the playing track stops at (-1: not known yet, the core's sound is still going) */
+    private var stopAt = -1
+
+    /** Each cached sound's tracks (made as needed) and which plays next; least recently used first */
+    private class Voices(val tracks: Array<AudioTrack?>, val frames: Int, var next: Int = 0)
+    private val voices = object : LinkedHashMap<Int, Voices>(CACHED, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Voices>): Boolean {
             if (size <= CACHED) return false
-            if (eldest.value !== playing) eldest.value.release()
+            eldest.value.tracks.forEach { t -> if (t != null && t !== playing) runCatching { t.release() } }
             return true
         }
     }
 
-    private fun track(sound: Int): AudioTrack? = tracks[sound] ?: runCatching {
-        val samples = render(sound)
-        if (samples.isEmpty()) return null
+    private fun makeTrack(samples: ShortArray): AudioTrack? = runCatching {
         AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
             .setTransferMode(AudioTrack.MODE_STATIC)
             .setBufferSizeInBytes(samples.size * 2)
-            .build().also {
-                it.write(samples, 0, samples.size)
-                tracks[sound] = it
-            }
+            .build().also { it.write(samples, 0, samples.size) }
     }.getOrNull()
 
+    /** The next of [sound]'s tracks to play, made if needed */
+    private fun nextTrack(sound: Int): Pair<AudioTrack, Int>? {
+        val v = voices[sound] ?: run {
+            val samples = samples(sound)
+            if (samples.isEmpty()) return null
+            Voices(arrayOfNulls(VOICES), samples.size).also { voices[sound] = it }
+        }
+        val i = v.next
+        v.next = (i + 1) % VOICES
+        val track = v.tracks[i] ?: makeTrack(samples(sound))?.also { v.tracks[i] = it } ?: return null
+        return track to v.frames
+    }
+
     /**
-     * Each frame, after the core's step: plays a sound the core has just started (not one already going when
-     * the page opened); stops at once when the core cuts it short, sound is off, or [active] is false.
+     * After every core call that can start a sound: plays a sound the core has just started (not one
+     * already going when the page opened), replacing the one playing; when the core's sound is over, lets
+     * the track play as far as the core got; stops at once when sound is off or [active] is false.
      */
     fun update(active: Boolean) {
         val now = TamaNative.soundSerial()
@@ -127,33 +189,43 @@ class TamaBuzzer {
         serial = now
         if (!active || !TamaNative.soundOn()) return stop()
         val sound = TamaNative.soundStarted()
-        if (started && sound != 0) {
-            stop()
-            val track = track(sound) ?: return
-            runCatching {
+        if (started && sound != 0) return start(sound)
+        val track = playing ?: return
+        if (stopAt < 0 && TamaNative.soundPlaying() == 0) stopAt = stopFrame(SystemClock.uptimeMillis() - startedAt, playingFrames)
+        if (stopAt >= 0 && runCatching { track.playbackHeadPosition }.getOrDefault(Int.MAX_VALUE) >= stopAt) stop()
+    }
+
+    private fun start(sound: Int) {
+        val (track, frames) = nextTrack(sound) ?: return stop()
+        if (playing !== track) stop()
+        val ok = runCatching {
+            // From the start again without stop() + reloadStaticData(), which can glitch on a busy track
+            track.pause()
+            if (track.setPlaybackHeadPosition(0) != AudioTrack.SUCCESS) {
+                track.stop()
                 track.reloadStaticData()
-                track.play()
-                playing = track
             }
-        } else if (!started && TamaNative.soundPlaying() == 0 && playing != null) {
-            stop()
-        }
+            track.play()
+        }.isSuccess
+        if (!ok) return
+        playing = track
+        playingFrames = frames
+        startedAt = SystemClock.uptimeMillis()
+        stopAt = -1
     }
 
     fun stop() {
         val track = playing ?: return
         playing = null
-        runCatching {
-            track.pause()
-            track.stop()
-        }
+        stopAt = -1
+        runCatching { track.pause() }
     }
 
-    /** Lets go of every track (the page stopped); sounds are rendered again when next needed */
+    /** Lets go of every track (the page stopped); the rendered sounds are kept */
     fun release() {
         stop()
-        tracks.values.forEach { runCatching { it.release() } }
-        tracks.clear()
+        voices.values.forEach { v -> v.tracks.forEach { t -> runCatching { t?.release() } } }
+        voices.clear()
         serial = null
     }
 }

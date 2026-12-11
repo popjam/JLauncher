@@ -22,7 +22,13 @@ enum class TamaTheme(val key: String, val label: String, val off: Int, val on: I
     JLAUNCHER("jlauncher", "JLauncher", 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), edge = false),
     JLAUNCHER_DIM("jlauncher_dim", "JLauncher dim", 0xFF000000.toInt(), 0xFF9E9E9E.toInt(), 0xFF9E9E9E.toInt(), edge = false),
     PAPER("paper", "Paper", 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFF000000.toInt(), ringOutlined = true),
-    SHARP("sharp", "Sharp", 0xFFC9CCC8.toInt(), 0xFF111111.toInt(), 0xFF111111.toInt(), ringOutlined = true);
+    SHARP("sharp", "Sharp", 0xFFC9CCC8.toInt(), 0xFF111111.toInt(), 0xFF111111.toInt(), ringOutlined = true),
+    // Coloured screens: a light LCD with dark pixels of the same hue; rings in a mid tone that shows on a black page
+    HOT_PINK("hot_pink", "Hot pink", 0xFFFF5CAD.toInt(), 0xFF3A0322.toInt(), 0xFFFF4FA8.toInt()),
+    MINT("mint", "Mint", 0xFFA8F0CF.toInt(), 0xFF0D3B2A.toInt(), 0xFF4CCB94.toInt()),
+    SKY("sky", "Sky", 0xFF9FD4FF.toInt(), 0xFF0B2747.toInt(), 0xFF4FA6EE.toInt()),
+    LEMON("lemon", "Lemon", 0xFFFFE96B.toInt(), 0xFF3D3300.toInt(), 0xFFE6C823.toInt()),
+    LAVENDER("lavender", "Lavender", 0xFFCDB6FF.toInt(), 0xFF2A1460.toInt(), 0xFFA184F2.toInt());
 
     /**
      * A colour filter turning a black-and-white image into this theme: black becomes [on], white [off] (greys

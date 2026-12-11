@@ -93,7 +93,7 @@ class TamaEncyclopediaPageFragment : ProjectCardPageFragment() {
         // 1. Every card page starts with a nested swipeable screenshot strip.
         if (p.screens.isNotEmpty()) {
             cards.addView(
-                TamaScreenshotStrip(context, p.screens) { index ->
+                TamaScreenshotCarousel(context, p.screens) { index ->
                     Nav.open(this, TamaViewerFragment.route(p.slug, index, p.title))
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

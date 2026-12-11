@@ -50,6 +50,8 @@ object TamaNative {
     external fun soundStarted(): Int
     external fun soundPlaying(): Int
     external fun soundOn(): Boolean
+    /** Sound ids run 1 until this (0: none) */
+    external fun soundCount(): Int
     external fun noteCount(sound: Int): Int
     external fun noteHz(sound: Int, i: Int): Int
     external fun noteMs(sound: Int, i: Int): Int
@@ -69,6 +71,8 @@ object TamaNative {
     external fun statLabel(i: Int): String
     external fun statValue(i: Int): Double
     external fun stage(): String
+    /** The core's name for life stage [stage] ("BABY"); any pet, not only the live one */
+    external fun stageName(stage: Int): String
     external fun ageSeconds(): Double
     external fun openSettings(): Boolean
 }

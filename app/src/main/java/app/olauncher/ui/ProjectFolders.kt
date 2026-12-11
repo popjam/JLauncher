@@ -14,6 +14,7 @@ import app.olauncher.helper.ListSearch
  * - [Kind.Children]: a list of child folders (hand-ordered: hold-drag, Hide);
  * - [Kind.Data]: a list page of an existing [DataLists] source and key (natural order, search);
  * - [Kind.Page]: a card page (Takings, Your use);
+ * - [Kind.Custom]: a page of its own swiped to among its list siblings (Tama's Play and Tools);
  * - [Kind.Link]: something done on a tap (open a site, the game).
  *
  * [hint] is the short live text on the right of its row ("Thu 2pm", "42"); it runs off the main
@@ -38,14 +39,16 @@ internal class Folder(
         class Data(val sourceId: String, val key: String = "") : Kind()
         class Page(val route: (Fragment) -> NavRoute?) : Kind()
         class Link(val open: (Fragment) -> Unit) : Kind()
+        /** A page of its own in the siblings' pager: [make] builds it (its path is in its [DataLists.KEY] argument) */
+        class Custom(val make: () -> Fragment) : Kind()
     }
 
     /** Where it is: `massage/appointments/upcoming`; set when its project is registered */
     lateinit var path: String
         internal set
 
-    /** Whether it's a list page (swiped to among its siblings) rather than a card page or a link */
-    val isList get() = kind is Kind.Children || kind is Kind.Data
+    /** Whether it's swiped to among its siblings (a list page or a custom page) rather than a card page or a link */
+    val isList get() = kind is Kind.Children || kind is Kind.Data || kind is Kind.Custom
 
     val children: List<Folder> get() = (kind as? Kind.Children)?.children.orEmpty()
 }
@@ -202,7 +205,7 @@ internal object ProjectFolders {
         val color = color(child.path)
         val title = child.title(context)
         return when (val kind = child.kind) {
-            is Folder.Kind.Children, is Folder.Kind.Data -> DataRow(child.name, title, child.icon, color, hint, open = route(context, child.path))
+            is Folder.Kind.Children, is Folder.Kind.Data, is Folder.Kind.Custom -> DataRow(child.name, title, child.icon, color, hint, open = route(context, child.path))
             is Folder.Kind.Page -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> Nav.open(f, kind.route(f)) })
             is Folder.Kind.Link -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> kind.open(f) })
         }
@@ -221,6 +224,15 @@ internal object ProjectFolders {
 
     fun page(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, route: (Fragment) -> NavRoute?) =
         Folder(name, { it.getString(title) }, icon, Folder.Kind.Page(route), hint = hint)
+
+    /** A page of its own ([make]), swiped to among its list siblings */
+    fun custom(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, make: () -> Fragment) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Custom(make), hint = hint)
+
+    /** The custom page for folder [path] in a siblings' pager, if it is one */
+    fun customPage(path: String): Fragment? = (find(path)?.kind as? Folder.Kind.Custom)?.make?.invoke()?.apply {
+        arguments = (arguments ?: android.os.Bundle()).apply { putString(DataLists.KEY, path) }
+    }
 
     fun link(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, open: (Fragment) -> Unit) =
         Folder(name, { it.getString(title) }, icon, Folder.Kind.Link(open), hint = hint)

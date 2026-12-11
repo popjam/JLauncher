@@ -142,6 +142,7 @@ TAMA_JNI(jint, soundPlaying)(JNIEnv*, jobject) {
     GUARD;
     return tama_host_sound_playing();
 }
+TAMA_JNI(jint, soundCount)(JNIEnv*, jobject) { return tama::SOUND_COUNT; }
 TAMA_JNI(jboolean, soundOn)(JNIEnv*, jobject) {
     GUARD;
     return tama_host_sound_on() != 0;
@@ -256,6 +257,10 @@ TAMA_JNI(jdouble, statValue)(JNIEnv*, jobject, jint i) {
 TAMA_JNI(jstring, stage)(JNIEnv* env, jobject) {
     GUARD;
     return env->NewStringUTF(tama_host_stage());
+}
+// A life stage's name for any pet (the Projects list's hint reads it from a save); the core's table
+TAMA_JNI(jstring, stageName)(JNIEnv* env, jobject, jint stage) {
+    return env->NewStringUTF(tama::stage_name(uint32_t(stage)));
 }
 TAMA_JNI(jdouble, ageSeconds)(JNIEnv*, jobject) {
     GUARD;

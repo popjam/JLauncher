@@ -2,17 +2,21 @@ package app.olauncher.ui
 
 import android.content.Context
 import app.olauncher.R
+import app.olauncher.tama.TamaNative
 import app.olauncher.tama.TamaOptions
 import app.olauncher.tama.TamaRules
 import app.olauncher.tama.TamaSession
 import app.olauncher.tama.TamaTheme
 
-// Tama's folder tree ([ProjectFolders]): Play (the game) and the Encyclopedia ([TamaEncyclopedia]), plus
-// Settings › Projects › Tama. Play's hint is also Tama's on the Projects list.
+// Tama's folder tree ([ProjectFolders]): Play (the game), Tools and the Encyclopedia ([TamaEncyclopedia]), swiped
+// between side by side, plus Settings › Projects › Tama.
+// Play's hint is also Tama's on the Projects list.
 
-/** Play's hint for the pet as last saved: life ended, sick, the most neglected need, sleeping, paused, egg, else none */
+/** Play's hint for the pet as last saved: life ended, sick, the most neglected need, sleeping, paused, egg, else its life stage */
 internal fun tamaHint(context: Context): String? {
-    val hint = TamaSession.snapshot(context)?.hint ?: return null
+    val snapshot = TamaSession.snapshot(context) ?: return null
+    val hint = snapshot.hint
+    if (hint == TamaRules.Hint.STAGE) return TamaRules.label(TamaNative.stageName(snapshot.stage))
     return context.getString(when (hint) {
         TamaRules.Hint.ENDED -> R.string.tama_hint_ended
         TamaRules.Hint.SICK -> R.string.tama_hint_sick
@@ -23,6 +27,7 @@ internal fun tamaHint(context: Context): String? {
         TamaRules.Hint.SLEEPING -> R.string.tama_hint_sleeping
         TamaRules.Hint.PAUSED -> R.string.tama_hint_paused
         TamaRules.Hint.EGG -> R.string.tama_hint_egg
+        TamaRules.Hint.STAGE -> return null
     })
 }
 
@@ -32,7 +37,8 @@ internal fun tamaFolders(): Folder = with(ProjectFolders) {
         TamaSession.snapshot(context)?.let { TamaEncyclopedia.GameRecord(it.unlocked(bit), it.best(bit)) }
     }
     root(ProjectRegistry.TAMA, hint = ::tamaHint, children = listOf(
-        page("play", R.string.tama_play, FolderIcons.PLAY, hint = ::tamaHint) { f -> TamaPlayFragment.route(f.requireContext()) },
+        custom("play", R.string.tama_play, FolderIcons.PLAY, hint = ::tamaHint) { TamaPlayFragment() },
+        custom("tools", R.string.tama_tools, FolderIcons.SLIDERS) { TamaToolsFragment() },
         TamaEncyclopedia.folder(),
     ))
 }

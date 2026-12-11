@@ -344,11 +344,11 @@
         android:id="@+id/goosepipeUpdateFragment"
         android:name="app.olauncher.ui.GoosepipeUpdatePagerFragment"
         android:label="GoosepipeUpdatePagerFragment" />
-    <!-- Tama's Play page: the game (TamaPlayFragment.route) -->
+    <!-- Tama's Play and Tools are pages of the folder pager (dataListFragment); the pet's stats open from Tools -->
     <fragment
-        android:id="@+id/tamaPlayFragment"
-        android:name="app.olauncher.ui.TamaPlayFragment"
-        android:label="TamaPlayFragment" />
+        android:id="@+id/tamaStatsFragment"
+        android:name="app.olauncher.ui.TamaStatsFragment"
+        android:label="TamaStatsFragment" />
     <fragment
         android:id="@+id/tamaEncyclopediaPageFragment"
         android:name="app.olauncher.ui.TamaEncyclopediaPagerFragment"

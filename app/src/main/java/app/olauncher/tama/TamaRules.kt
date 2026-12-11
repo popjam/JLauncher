@@ -6,8 +6,8 @@ package app.olauncher.tama
  */
 object TamaRules {
 
-    /** The Play row's hint, the first that applies (null: blank) */
-    enum class Hint { ENDED, SICK, DIRTY, HUNGRY, UNHAPPY, TIRED, SLEEPING, PAUSED, EGG }
+    /** The Play row's hint, the first that applies; [STAGE]: nothing needed, the life stage's name */
+    enum class Hint { ENDED, SICK, DIRTY, HUNGRY, UNHAPPY, TIRED, SLEEPING, PAUSED, EGG, STAGE }
 
     // The core's Attention bits (core/care.h); the four needs' neglect timers are in this order too
     const val HUNGRY = 1
@@ -22,9 +22,9 @@ object TamaRules {
 
     /**
      * The hint for a pet's [info] (TamaNative's INFO_ fields): life ended, sick, the most neglected of
-     * dirty / hungry / unhappy / tired, sleeping, paused, egg, else none
+     * dirty / hungry / unhappy / tired, sleeping, paused, egg, else the life stage
      */
-    fun hint(info: DoubleArray): Hint? {
+    fun hint(info: DoubleArray): Hint {
         val attention = info[TamaNative.INFO_ATTENTION].toInt()
         if (info[TamaNative.INFO_ENDED] != 0.0) return Hint.ENDED
         if (attention and SICK != 0) return Hint.SICK
@@ -42,8 +42,12 @@ object TamaRules {
         if (attention and SLEEPING != 0) return Hint.SLEEPING
         if (info[TamaNative.INFO_PAUSED] != 0.0) return Hint.PAUSED
         if (info[TamaNative.INFO_STAGE] == 0.0) return Hint.EGG
-        return null
+        return Hint.STAGE
     }
+
+    /** A core name ("BABY", "ENERGY") as the app writes its labels ("Baby", "Energy") */
+    fun label(name: String): String =
+        name.lowercase(java.util.Locale.ROOT).replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
 
     /** A save's place in time: its timestamp (ms) and its sequence number */
     data class Stamp(val timestampMs: Long, val sequence: Long) : Comparable<Stamp> {
