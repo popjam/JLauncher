@@ -1728,6 +1728,10 @@
     <string name="project_roles">Roles</string>
     <string name="project_flowers">Flowers</string>
     <string name="project_flower">Flower</string>
+    <string name="meowfia_reading">How the simulator reads it</string>
+    <string name="meowfia_note">At a text table</string>
+    <string name="meowfia_night">When it acts at night</string>
+    <string name="meowfia_no_night">It has no night effect of its own.</string>
     <string name="project_lab">Lab</string>
     <string name="project_lab_met">of %1$d measures in range</string>
     <string name="project_lab_games">%1$d games · %2$d rounds</string>

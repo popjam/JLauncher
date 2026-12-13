@@ -40,6 +40,7 @@ object Nav {
         R.id.shopPageFragment to ShopPageFragment.SHOP,
         R.id.categoryPageFragment to CategoryPageFragment.CATEGORY,
         R.id.goosepipeUpdateFragment to GoosepipeUpdatePageFragment.UPDATE,
+        R.id.meowfiaCardFragment to MeowfiaCardPageFragment.CARD,
         R.id.appPageFragment to AppPageFragment.APP,
         R.id.statListFragment to ListCarouselFragment.LIST,
         R.id.personPageFragment to PersonPageFragment.PERSON,

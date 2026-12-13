@@ -206,6 +206,16 @@ internal object MeowfiaWeb {
     fun health(context: Context, fetch: Boolean): MeowfiaData.Health? =
         MeowfiaData.health((if (fetch) fresh(context, HEALTH, healthSources, HEALTH_MS) else WebCache.cached(context, HEALTH)).text)
 
+    /** A role's or flower's pixel icon ([MeowfiaIcons]); a diamond for one drawn since */
+    fun icon(card: MeowfiaData.Card): String = MeowfiaIcons.BY_NAME[card.name] ?: StatIcons.DIAMOND
+
+    /** Flowers lavender, Meowfia red, the Farm green */
+    fun color(card: MeowfiaData.Card): Int = when {
+        card.flower -> Style.Palette.LAVENDER
+        card.meowfia -> Style.Palette.RED
+        else -> Style.Palette.GREEN
+    }
+
     /** Opens the game, or its site when it isn't on the phone */
     fun play(from: Fragment) {
         val launch = from.requireContext().packageManager.getLaunchIntentForPackage(MeowfiaData.PACKAGE)

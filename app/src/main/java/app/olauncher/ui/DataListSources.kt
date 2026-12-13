@@ -12,26 +12,16 @@ import java.util.Locale
 
 // The data lists ([DataLists]) of the Meowfia and JLauncher folders
 
-/** Meowfia's roles (key `roles`) and flowers (`flowers`), swiped between; tapping one shows its whole text */
+/** Meowfia's roles (key `roles`) and flowers (`flowers`), swiped between; tapping one opens its page */
 internal fun projectRolesSource() = DataLists.Source(
     title = { context, key -> context.getString(if (key == "flowers") R.string.project_flowers else R.string.project_roles) },
     icon = { _, _ -> ProjectArt.CAT },
     siblings = { _, _ -> listOf("roles", "flowers") },
     parent = { f, key -> f.context?.let { ProjectFolders.route(it, "meowfia/$key") } },
     load = { context, key ->
-        val flowers = key == "flowers"
-        MeowfiaWeb.cards(context, fetch = true).filter { it.flower == flowers }.map { c ->
-            val color = when {
-                c.flower -> Style.Palette.LAVENDER
-                c.meowfia -> Style.Palette.RED
-                else -> Style.Palette.GREEN
-            }
-            DataRow(c.name, c.name, StatIcons.DIAMOND, color, value = if (c.flower) c.group else c.team, onTap = { f ->
-                val kind = if (c.flower) listOfNotNull(f.getString(R.string.project_flower), c.group) else listOfNotNull(c.team)
-                Sheet(f.requireContext()).setMascot(Mascot.SETTINGS).setTitle(c.name)
-                    .setMessage((kind.joinToString(" · ").takeIf { it.isNotEmpty() }?.let { "$it\n\n" } ?: "") + c.text)
-                    .setPositiveButton(android.R.string.ok, null).show()
-            })
+        MeowfiaWeb.cards(context, fetch = true).filter { it.flower == (key == "flowers") }.map { c ->
+            DataRow(c.name, c.name, MeowfiaWeb.icon(c), MeowfiaWeb.color(c), value = if (c.flower) c.group else c.team,
+                open = MeowfiaCardPageFragment.route(c.name))
         }
     },
 )

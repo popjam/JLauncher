@@ -125,6 +125,22 @@ class ProjectPagesDataTest {
     }
 
     @Test
+    fun cardPageParts() {
+        val cards = MeowfiaData.cards("""{"roles":[
+            {"name":"Kookaburra","team":"Farm","text":"Visit.","reading":"Confused: a wrong animal.",
+             "tiers":[{"tier":10,"name":"Hugs and confusion"},{"tier":50,"name":"Investigation"}]},
+            {"name":"Sheep","team":"Farm","text":"Baa.","reading":"","tiers":[]}],
+            "flowers":[{"name":"Angel's Trumpet","text":"Toot.","note":"Say it aloud."}]}""")
+        assertEquals("Confused: a wrong animal.", cards[0].reading)
+        assertEquals(listOf("Hugs and confusion", "Investigation"), cards[0].tiers)
+        assertNull(cards[1].reading)
+        assertTrue(cards[1].tiers.isEmpty())
+        assertEquals("Say it aloud.", cards[2].note)
+        assertEquals("meowfia/angel_s_trumpet.webp", cards[2].portrait)
+        assertEquals("cat_burgler", MeowfiaData.portraitSlug("Cat Burgler"))
+    }
+
+    @Test
     fun healthKeepsOnlyTheSummary() {
         val file = """{"measures":{"all":{"n":{"games":180,"rounds":525},"rows":[
             {"label":"Skill gradient","definition":"d","unit":"x","lo":1.5,"hi":null,"value":2.0,"met":true},

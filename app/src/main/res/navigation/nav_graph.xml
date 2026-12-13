@@ -344,6 +344,10 @@
         android:id="@+id/goosepipeUpdateFragment"
         android:name="app.olauncher.ui.GoosepipeUpdatePagerFragment"
         android:label="GoosepipeUpdatePagerFragment" />
+    <fragment
+        android:id="@+id/meowfiaCardFragment"
+        android:name="app.olauncher.ui.MeowfiaCardPagerFragment"
+        android:label="MeowfiaCardPagerFragment" />
     <!-- Tama's Play and Tools are pages of the folder pager (dataListFragment); the pet's stats open from Tools -->
     <fragment
         android:id="@+id/tamaStatsFragment"
