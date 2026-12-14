@@ -89,3 +89,9 @@ Behaviours (keep them on every page):
   secondary actions), never text-like rows.
 - "Show more" opens a list page with all the data (a data list page keyed for `Nav.open`); cards never expand.
 - Maps show places as translucent bubbles; hold a bubble = that place's page.
+
+## Tools for large updates
+- Lag and battery, measured before and after: `.dev/bin/measure`.
+- One Gradle build at a time when several agents share the project: `.dev/bin/gradle-locked`.
+- Second, Jelly Star-size emulator for large runs: `.dev/bin/emu-small start`, used via
+  `JL_EMU=emulator-5556`. Stop it when the run ends.
