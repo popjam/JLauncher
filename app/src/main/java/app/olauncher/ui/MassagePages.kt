@@ -139,27 +139,46 @@ internal fun Fragment.massageOutcome(action: (Context) -> MassageSync.Outcome, a
     }
 }
 
+/** "None", "1 day", … "14 days": the minimum notice a time can ask for, by index */
+private fun Context.noticeChoices(): Array<String> = (0..MassageData.MAX_NOTICE_DAYS).map {
+    if (it == 0) getString(R.string.none) else resources.getQuantityString(R.plurals.massage_notice_option, it, it)
+}.toTypedArray()
+
+/** Picks a minimum notice (0 to 14 days), [current] ticked */
+private fun Fragment.pickNotice(current: Int, done: (Int) -> Unit) {
+    val context = requireContext()
+    Sheet(context).setMascot(Mascot.SETTINGS).setTitle(R.string.massage_notice)
+        .setItems(context.noticeChoices().mapIndexed { i, label -> if (i == current) "$label ✓" else label }.toTypedArray()) { _, i -> done(i) }
+        .setNegativeButton(R.string.cancel, null)
+        .show()
+}
+
+/** Changes a free time's minimum notice, or ([series]) its and the later weeks' of its run */
+private fun Fragment.massageEditNotice(slot: MassageData.Slot, series: Boolean, after: () -> Unit) =
+    pickNotice(slot.noticeDays) { days -> massageAction({ MassageSync.setNotice(it, slot.id, days, series) }, after) }
+
 /**
- * Opens an hour of free time: a date, a start time, then once or weekly for up to two years (as on the
- * site), the folder's Default repeat picked to start with
+ * Opens an hour of free time: a date, a start time, its minimum notice, then once or weekly for up to
+ * two years (as on the site), the folder's Default repeat picked to start with
  */
 internal fun Fragment.massageAddSlots(after: () -> Unit) {
     val context = requireContext()
     val today = LocalDate.now(MassageData.ZONE)
     Sheet.pickDate(context, getString(R.string.massage_slot_date), today, min = today, max = today.plusYears(1)) { date ->
-        Sheet.pickTime(context, getString(R.string.massage_slot_time), 9 * 60) { minutes ->
+        Sheet.pickTime(context, getString(R.string.massage_slot_time), 9 * 60) { minutes -> pickNotice(-1) { notice ->
             val weeks = MassagePrefs.REPEATS
             val labels = weeks.map { if (it == 1) getString(R.string.massage_repeat_once) else resources.getQuantityString(R.plurals.massage_repeat_weeks, it, it) }
             var picked = weeks.indexOf(MassagePrefs.repeatWeeks(context)).coerceAtLeast(0)
             Sheet(context).setMascot(Mascot.SETTINGS)
-                .setTitle(MassageRoutes.day(date) + ", " + app.olauncher.helper.Formats.time(context, LocalTime.of(minutes / 60, minutes % 60)))
+                .setTitle(MassageRoutes.day(date) + ", " + app.olauncher.helper.Formats.time(context, LocalTime.of(minutes / 60, minutes % 60)) +
+                    (if (notice > 0) " · " + resources.getQuantityString(R.plurals.massage_notice_days, notice, notice) else ""))
                 .setSingleChoiceItems(labels.toTypedArray(), picked) { _, i -> picked = i }
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.massage_add) { _, _ ->
-                    massageAction({ MassageSync.addSlots(it, date, LocalTime.of(minutes / 60, minutes % 60), weeks[picked]) }, after)
+                    massageAction({ MassageSync.addSlots(it, date, LocalTime.of(minutes / 60, minutes % 60), weeks[picked], notice) }, after)
                 }
                 .show()
-        }
+        } }
     }
 }
 
@@ -178,9 +197,18 @@ private fun Fragment.massageSlotOptions(slot: MassageData.Slot, after: () -> Uni
 /** A free time's owner options, for its tap sheet and its hold menu */
 private fun Fragment.slotOptions(slot: MassageData.Slot, after: () -> Unit): List<Pair<String, () -> Unit>> = listOfNotNull(
     getString(R.string.massage_new_booking) to { openUri(MassageSync.SITE) },
+    getString(R.string.massage_edit_notice) to { massageEditNotice(slot, false, after) },
+    slot.seriesId?.let { getString(R.string.massage_edit_notice_series) to { massageEditNotice(slot, true, after) } },
     getString(R.string.massage_remove) to { massageAction({ MassageSync.removeSlots(it, slot.id, false) }, after) },
     slot.seriesId?.let { getString(R.string.massage_remove_series) to { massageAction({ MassageSync.removeSlots(it, slot.id, true) }, after) } },
 )
+
+/** A free time's right-hand value: "Closed" once its notice has passed, else its notice ("7 days’ notice"), else nothing */
+internal fun Context.slotValue(slot: MassageData.Slot, now: Instant): String? = when {
+    slot.pastNotice(now) -> getString(R.string.massage_closed)
+    slot.noticeDays > 0 -> resources.getQuantityString(R.plurals.massage_notice_days, slot.noticeDays, slot.noticeDays)
+    else -> null
+}
 
 /** "10% · used 3 times", or Off / Expired */
 private fun Context.voucherValue(v: MassageData.Voucher, uses: Int): String = when {
@@ -340,9 +368,16 @@ class MassageAppointmentPageFragment : MassageItemPage() {
                 // The same link the site's admin makes; Google Calendar (app or site) asks which calendar
                 card.button(getString(R.string.massage_add_calendar)) { openUri(MassageData.calendarUrl(a)) }.takeIf { !a.cancelled },
                 card.secondaryButton(getString(R.string.massage_cancel)) {
+                    // Reopened inside its notice period, the time stays closed to clients unless the notice is dropped
+                    val choices = listOfNotNull(
+                        getString(R.string.massage_cancel_reopen) to { c: Context -> MassageSync.cancel(c, a.id, reopen = true) },
+                        if (!a.pastNotice(Instant.now())) null else getString(R.string.massage_cancel_reopen_ignore, a.noticeDays) to
+                            { c: Context -> MassageSync.cancel(c, a.id, reopen = true, ignoreNotice = true) },
+                        getString(R.string.massage_cancel_close) to { c: Context -> MassageSync.cancel(c, a.id, reopen = false) },
+                    )
                     Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.massage_cancel_title)
-                        .setItems(arrayOf(getString(R.string.massage_cancel_reopen), getString(R.string.massage_cancel_close))) { _, i ->
-                            massageOutcome({ MassageSync.cancel(it, a.id, reopen = i == 0) }) { rebuild() }
+                        .setItems(choices.map { it.first }.toTypedArray()) { _, i ->
+                            massageOutcome(choices[i].second) { rebuild() }
                         }
                         .setNegativeButton(R.string.massage_back, null)
                         .show()
@@ -870,14 +905,20 @@ internal object MassageLists {
             parent = parent("massage"),
             load = { c, _ ->
                 val signedIn = MassageSync.signedIn(c)
-                MassageData.freeDays(data(c).slots, Instant.now()).flatMap { (day, slots) ->
+                val now = Instant.now()
+                MassageData.freeDays(data(c).slots, now).flatMap { (day, slots) ->
                     listOf(DataRow("day:$day", MassageRoutes.day(day), section = true)) + slots.map { s ->
                         val reload: (Fragment) -> Unit = { f -> (f as? DataListPageFragment)?.reload() }
-                        DataRow(s.id, MassageRoutes.time(c, s.start) + " – " + MassageRoutes.time(c, s.end), StatIcons.SUN, ProjectArt.MASSAGE_BLUE,
+                        // Start time only (every time is an hour), like the appointment rows, so the notice fits on a 3-inch screen
+                        DataRow(s.id, MassageRoutes.time(c, s.start), StatIcons.SUN,
+                            if (s.pastNotice(now)) Style.Palette.GREY else ProjectArt.MASSAGE_BLUE,
+                            value = c.slotValue(s, now),
                             onTap = { f -> f.massageSlotOptions(s) { reload(f) } },
                             // Held: the same options (a slot has no page of its own)
                             actions = if (!signedIn) emptyList() else listOfNotNull(
                                 DataAction(c.getString(R.string.massage_new_booking)) { f -> f.openUri(MassageSync.SITE); false },
+                                DataAction(c.getString(R.string.massage_edit_notice)) { f -> f.massageEditNotice(s, false) { reload(f) }; false },
+                                s.seriesId?.let { DataAction(c.getString(R.string.massage_edit_notice_series)) { f -> f.massageEditNotice(s, true) { reload(f) }; false } },
                                 DataAction(c.getString(R.string.massage_remove)) { f -> f.massageAction({ MassageSync.removeSlots(it, s.id, false) }) { reload(f) }; false },
                                 s.seriesId?.let { DataAction(c.getString(R.string.massage_remove_series)) { f -> f.massageAction({ MassageSync.removeSlots(it, s.id, true) }) { reload(f) }; false } },
                             ))

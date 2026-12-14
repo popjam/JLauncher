@@ -148,6 +148,57 @@ class MassageOwnerTest {
         assertEquals(setOf("clientId"), MassageData.calendarCleanupCall(clientId = "c1").body.keys().asSequence().toSet())
     }
 
+    @Test fun noticeCallsSendTheSitesArguments() {
+        MassageData.cancelCall("a1", true, ignoreNotice = true).body.let {
+            assertTrue(it.getBoolean("p_reopen"))
+            assertTrue(it.getBoolean("p_ignore_notice"))
+        }
+        // Ignoring the notice only means something when the time is reopened
+        assertFalse(MassageData.cancelCall("a1", false, ignoreNotice = true).body.getBoolean("p_ignore_notice"))
+        MassageData.addSlotsCall(LocalDate.parse("2030-10-01"), 9, 5, 3, 7).let {
+            assertEquals("/rest/v1/rpc/add_slots", it.path)
+            assertEquals("2030-10-01", it.body.getString("p_date"))
+            assertEquals("09:05", it.body.getString("p_time"))
+            assertEquals(3, it.body.getInt("p_weeks"))
+            assertEquals(7, it.body.getInt("p_notice_days"))
+        }
+        MassageData.setNoticeCall("s1", 14, true).let {
+            assertEquals("/rest/v1/rpc/set_slot_notice", it.path)
+            assertEquals("s1", it.body.getString("p_slot_id"))
+            assertEquals(14, it.body.getInt("p_notice_days"))
+            assertTrue(it.body.getBoolean("p_series"))
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun noticeOver14DaysIsRefused() {
+        MassageData.setNoticeCall("s1", 15, false)
+    }
+
+    @Test fun noticeClosesExactly24HoursPerDayBeforeTheStart() {
+        // Melbourne's daylight saving starts on 6 Oct 2030: still 168 elapsed hours
+        val slot = MassageData.Slot("s1", Instant.parse("2030-10-09T22:00:00Z"), Instant.parse("2030-10-09T23:00:00Z"), noticeDays = 7)
+        assertEquals(Instant.parse("2030-10-02T22:00:00Z"), slot.cutoff)
+        assertFalse(slot.pastNotice(Instant.parse("2030-10-02T21:59:59Z")))
+        assertTrue(slot.pastNotice(Instant.parse("2030-10-02T22:00:00Z")))
+        assertFalse(MassageData.Slot("s2", slot.start, slot.end).pastNotice(Instant.parse("2031-01-01T00:00:00Z")))
+    }
+
+    @Test fun ownerSlotsKeepClosedTimesAndLeaveOutBookedOnes() {
+        val json = """[
+            {"id":"s1","starts_at":"2030-10-09T22:00:00+00:00","ends_at":"2030-10-09T23:00:00+00:00","series_id":"r1","notice_days":7},
+            {"id":"s2","starts_at":"2030-10-10T22:00:00+00:00","ends_at":"2030-10-10T23:00:00+00:00","series_id":null,"notice_days":0},
+            {"id":"s3","starts_at":"2030-10-11T22:00:00+00:00","ends_at":"2030-10-11T23:00:00+00:00","series_id":null,"notice_days":0}]"""
+        val appointments = MassageData.appointments("""[
+            {"id":"a1","slot_id":"s2","status":"confirmed","slots":{"starts_at":"2030-10-10T22:00:00+00:00","ends_at":"2030-10-10T23:00:00+00:00","notice_days":3}},
+            {"id":"a2","slot_id":"s3","status":"cancelled","slots":{"starts_at":"2030-10-11T22:00:00+00:00","ends_at":"2030-10-11T23:00:00+00:00"}}]""")
+        assertEquals(3, appointments.first { it.id == "a1" }.noticeDays)
+        val slots = MassageData.ownerSlots(json, appointments)
+        assertEquals(listOf("s1", "s3"), slots.map { it.id })
+        assertEquals("r1", slots[0].seriesId)
+        assertEquals(7, slots[0].noticeDays)
+        assertTrue(slots[0].pastNotice(Instant.parse("2030-10-05T00:00:00Z")))
+    }
+
     @Test(expected = IllegalArgumentException::class) fun cleanupNeedsExactlyOneTarget() {
         MassageData.calendarCleanupCall("a1", "c1")
     }

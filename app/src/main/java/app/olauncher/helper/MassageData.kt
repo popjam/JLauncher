@@ -51,15 +51,33 @@ object MassageData {
         val start: Instant,
         val end: Instant,
         val created: Instant?,
+        /** The booked time's id */
+        val slotId: String = "",
+        /** The booked time's minimum notice in days (0: none) */
+        val noticeDays: Int = 0,
     ) {
         val day: LocalDate get() = start.atZone(ZONE).toLocalDate()
+        /** Whether its time, reopened, would stay closed to clients because of its notice */
+        fun pastNotice(now: Instant) = start > now && MassageData.pastNotice(start, noticeDays, now)
         val minutes: Long get() = java.time.Duration.between(start, end).toMinutes()
     }
 
-    /** An open time; [seriesId] when it was added as one of a weekly run (known only signed in) */
-    class Slot(val id: String, val start: Instant, val end: Instant, val seriesId: String? = null) {
+    /**
+     * An open time; [seriesId] when it was added as one of a weekly run and [noticeDays] its minimum
+     * notice (both known only signed in)
+     */
+    class Slot(val id: String, val start: Instant, val end: Instant, val seriesId: String? = null, val noticeDays: Int = 0) {
         val day: LocalDate get() = start.atZone(ZONE).toLocalDate()
+        /** Booking closes [noticeDays] × 24 hours before the start, as on the site */
+        val cutoff: Instant get() = start.minusSeconds(noticeDays * 86_400L)
+        /** Closed to clients by its notice period (the site's "Closed") */
+        fun pastNotice(now: Instant) = MassageData.pastNotice(start, noticeDays, now)
     }
+
+    /** The most days of notice a time can ask for, as on the site */
+    const val MAX_NOTICE_DAYS = 14
+
+    fun pastNotice(start: Instant, noticeDays: Int, now: Instant) = noticeDays > 0 && now >= start.minusSeconds(noticeDays * 86_400L)
 
     private fun time(text: String?): Instant? =
         text?.takeIf { it.isNotBlank() && it != "null" }?.let { runCatching { OffsetDateTime.parse(it.replace(' ', 'T')).toInstant() }.getOrNull() }
@@ -93,6 +111,8 @@ object MassageData {
                 start = start,
                 end = end,
                 created = time(o.text("created_at")),
+                slotId = o.text("slot_id"),
+                noticeDays = slot?.optInt("notice_days", 0) ?: 0,
             )
         }.sortedWith(compareBy<Appointment> { it.start }.thenBy { it.id })
     }
@@ -117,8 +137,18 @@ object MassageData {
             val o = rows.optJSONObject(i) ?: return@mapNotNull null
             val start = time(o.text("starts_at")) ?: return@mapNotNull null
             val id = o.text("id")
-            Slot(id, start, time(o.text("ends_at")) ?: start.plusSeconds(3600), runs[id])
+            Slot(id, start, time(o.text("ends_at")) ?: start.plusSeconds(3600),
+                o.text("series_id").takeIf { it.isNotEmpty() } ?: runs[id], o.optInt("notice_days", 0))
         }.sortedBy { it.start }
+    }
+
+    /**
+     * The owner's open times: every active time to come from the slots table ([json], with series and
+     * notice) that isn't booked, so times closed by their notice still show (the public list hides them)
+     */
+    fun ownerSlots(json: String?, appointments: List<Appointment>): List<Slot> {
+        val booked = appointments.filter { !it.cancelled }.map { it.slotId }.toSet()
+        return slots(json).filter { it.id !in booked }
     }
 
     /** A discount code clients can enter when booking */
@@ -349,8 +379,22 @@ object MassageData {
     fun deleteClientCall(clientId: String, reopen: Boolean) =
         Call("/rest/v1/rpc/delete_client", JSONObject().put("p_client_id", clientId).put("p_reopen", reopen))
 
-    fun cancelCall(appointmentId: String, reopen: Boolean) =
-        Call("/rest/v1/rpc/cancel_appointment", JSONObject().put("p_id", appointmentId).put("p_reopen", reopen))
+    /** [ignoreNotice]: the reopened time drops its minimum notice, so clients can book it at short notice */
+    fun cancelCall(appointmentId: String, reopen: Boolean, ignoreNotice: Boolean = false) =
+        Call("/rest/v1/rpc/cancel_appointment", JSONObject().put("p_id", appointmentId).put("p_reopen", reopen)
+            .put("p_ignore_notice", reopen && ignoreNotice))
+
+    fun addSlotsCall(date: LocalDate, hour: Int, minute: Int, weeks: Int, noticeDays: Int): Call {
+        require(noticeDays in 0..MAX_NOTICE_DAYS) { "notice 0 to $MAX_NOTICE_DAYS days" }
+        return Call("/rest/v1/rpc/add_slots", JSONObject().put("p_date", date.toString())
+            .put("p_time", String.format(Locale.ROOT, "%02d:%02d", hour, minute)).put("p_weeks", weeks).put("p_notice_days", noticeDays))
+    }
+
+    /** Sets [slotId]'s minimum notice, or ([series]) its and the later weeks' of its run */
+    fun setNoticeCall(slotId: String, noticeDays: Int, series: Boolean): Call {
+        require(noticeDays in 0..MAX_NOTICE_DAYS) { "notice 0 to $MAX_NOTICE_DAYS days" }
+        return Call("/rest/v1/rpc/set_slot_notice", JSONObject().put("p_slot_id", slotId).put("p_notice_days", noticeDays).put("p_series", series))
+    }
 
     /** The site's calendar-cleanup function: removes the Google events of one appointment or of all a client's */
     fun calendarCleanupCall(appointmentId: String? = null, clientId: String? = null): Call {

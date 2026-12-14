@@ -28,11 +28,12 @@ object MassageSync {
     private const val APPOINTMENTS = "appointments"
     private const val CLIENTS = "clients"
     private const val SLOTS = "slots"
-    private const val SERIES = "series"
+    /** Signed in: every open time from the slots table, with its weekly run and notice */
+    private const val OWNER_SLOTS = "owner-slots"
     private const val VOUCHERS = "vouchers"
 
     /** What's kept only while signed in */
-    private val PRIVATE = listOf(APPOINTMENTS, CLIENTS, SERIES, VOUCHERS)
+    private val PRIVATE = listOf(APPOINTMENTS, CLIENTS, OWNER_SLOTS, VOUCHERS, "series")
 
     /** Everything kept, parsed */
     class Snapshot(
@@ -124,10 +125,13 @@ object MassageSync {
         val stamp = (listOf(at, prefs(context).getLong("slotsAt", 0)) + (PRIVATE + SLOTS).flatMap { listOf(file(context, it).lastModified(), file(context, it).length()) })
             .joinToString("/")
         memo?.takeIf { it.first == stamp }?.let { return it.second }
+        val appointments = MassageData.appointments(read(context, APPOINTMENTS))
+        // Signed in, the owner's list (it keeps times closed by their notice, which the public one leaves out)
+        val owner = read(context, OWNER_SLOTS)?.takeIf { signedIn(context) }
         val snapshot = Snapshot(
-            MassageData.appointments(read(context, APPOINTMENTS)),
+            appointments,
             MassageData.clients(read(context, CLIENTS)),
-            MassageData.slots(read(context, SLOTS), read(context, SERIES)),
+            if (owner != null) MassageData.ownerSlots(owner, appointments) else MassageData.slots(read(context, SLOTS)),
             MassageData.vouchers(read(context, VOUCHERS)),
             at,
         )
@@ -153,16 +157,16 @@ object MassageSync {
         }
         if (signedIn(context)) {
             val appointments = all(context, "/rest/v1/appointments?select=" +
-                enc("*,slots(starts_at,ends_at),clients(name)") + "&order=created_at,id")
+                enc("*,slots(starts_at,ends_at,notice_days),clients(name)") + "&order=created_at,id")
             val clients = all(context, "/rest/v1/clients?select=*&order=name,id")
-            // Which open times were added as a weekly run, so removing one can take the later weeks too
-            val series = all(context, "/rest/v1/slots?select=id,series_id&active=eq.true&series_id=not.is.null&starts_at=gt." +
+            // The open times as the site's admin sees them: with their weekly run and notice, closed ones too
+            val owned = all(context, "/rest/v1/slots?select=id,starts_at,ends_at,series_id,notice_days&active=eq.true&starts_at=gt." +
                 enc(java.time.Instant.ofEpochMilli(now).toString()) + "&order=starts_at,id")
             val vouchers = all(context, "/rest/v1/discount_codes?select=*&order=code")
             if (appointments != null && clients != null) {
                 write(context, APPOINTMENTS, appointments)
                 write(context, CLIENTS, clients)
-                series?.let { write(context, SERIES, it) }
+                owned?.let { write(context, OWNER_SLOTS, it) }
                 vouchers?.let { write(context, VOUCHERS, it) }
                 prefs.edit().putLong("at", now).apply()
             }
@@ -233,8 +237,8 @@ object MassageSync {
     class Outcome(val done: Done, val calendarCleaned: Boolean = true)
 
     /** Cancels an appointment ([reopen] makes its time free to book again), then removes its calendar event */
-    fun cancel(context: Context, id: String, reopen: Boolean): Outcome {
-        val reply = send(context, MassageData.cancelCall(id, reopen))
+    fun cancel(context: Context, id: String, reopen: Boolean, ignoreNotice: Boolean = false): Outcome {
+        val reply = send(context, MassageData.cancelCall(id, reopen, ignoreNotice))
         if (reply == null || reply.code !in 200..299) return Outcome(done(context, reply))
         val cleaned = cleanupCalendar(context, appointmentId = id)
         return Outcome(done(context, reply), cleaned)
@@ -249,10 +253,13 @@ object MassageSync {
         return Outcome(rpc(context, MassageData.deleteClientCall(id, reopen)), cleaned)
     }
 
-    /** Opens an hour at [time] on [date] (Melbourne), and at the same time for [weeks] weeks in all */
-    fun addSlots(context: Context, date: java.time.LocalDate, time: java.time.LocalTime, weeks: Int) =
-        rpc(context, MassageData.Call("/rest/v1/rpc/add_slots", JSONObject().put("p_date", date.toString())
-            .put("p_time", String.format(java.util.Locale.ROOT, "%02d:%02d", time.hour, time.minute)).put("p_weeks", weeks)))
+    /** Opens an hour at [time] on [date] (Melbourne), and at the same time for [weeks] weeks in all, each needing [noticeDays] of notice */
+    fun addSlots(context: Context, date: java.time.LocalDate, time: java.time.LocalTime, weeks: Int, noticeDays: Int) =
+        rpc(context, MassageData.addSlotsCall(date, time.hour, time.minute, weeks, noticeDays))
+
+    /** Sets an open time's minimum notice, or ([series]) its and the later weeks' of its run */
+    fun setNotice(context: Context, id: String, noticeDays: Int, series: Boolean) =
+        rpc(context, MassageData.setNoticeCall(id, noticeDays, series))
 
     /** Removes an open time, or ([series]) it and the later weeks of its run that aren't booked */
     fun removeSlots(context: Context, id: String, series: Boolean) =

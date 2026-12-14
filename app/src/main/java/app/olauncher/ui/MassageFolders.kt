@@ -59,7 +59,11 @@ private object MassageHints {
         if (!MassageSync.signedIn(context) && data(context).fetchedAt == 0L) null
         else MassageData.inBucket(data(context).appointments, bucket, Instant.now()).size.toString()
 
-    fun free(context: Context) = MassageData.freeDays(data(context).slots, Instant.now()).sumOf { it.second.size }.toString()
+    /** Times clients can book: closed ones (past their notice) aren't counted, as on the site */
+    fun free(context: Context): String {
+        val now = Instant.now()
+        return MassageData.freeDays(data(context).slots, now).sumOf { (_, slots) -> slots.count { !it.pastNotice(now) } }.toString()
+    }
 
     fun clients(context: Context) = data(context).clients.size.takeIf { it > 0 || MassageSync.signedIn(context) }?.toString()
 

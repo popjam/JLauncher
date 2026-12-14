@@ -62,6 +62,11 @@
     <string name="massage_cancel_title">Cancel this appointment?</string>
     <string name="massage_cancel_reopen">Cancel and reopen the time</string>
     <string name="massage_cancel_close">Cancel and keep the time closed</string>
+    <string name="massage_cancel_reopen_ignore">Cancel, reopen and ignore the %d-day notice</string>
+    <string name="massage_notice">Minimum notice</string>
+    <string name="massage_closed">Closed</string>
+    <string name="massage_edit_notice">Change minimum notice</string>
+    <string name="massage_edit_notice_series">Change minimum notice for this and later weeks</string>
     <string name="massage_back">Back</string>
     <string name="massage_failed">Couldn\'t do that. Try again.</string>
     <string name="massage_overlap">That time overlaps another. Nothing was added.</string>
@@ -158,6 +163,14 @@
     <plurals name="massage_cancelled_count">
         <item quantity="one">%d cancelled</item>
         <item quantity="other">%d cancelled</item>
+    </plurals>
+    <plurals name="massage_notice_option">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="massage_notice_days">
+        <item quantity="one">%d day’s notice</item>
+        <item quantity="other">%d days’ notice</item>
     </plurals>
     <plurals name="massage_visits">
         <item quantity="one">%d visit</item>
