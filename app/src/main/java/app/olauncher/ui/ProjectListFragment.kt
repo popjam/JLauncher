@@ -16,8 +16,8 @@ import kotlin.concurrent.thread
  * colours, hand-ordered (hold-drag). Tap opens the project's folder page ([ProjectFolders]); the hold
  * menu has Hide.
  *
- * Tapping a row's hint (its right part) jumps to what the hint is about, through the folders on the
- * way ([Folder.hintTarget] of the project's root, [ProjectFolders.openHint]).
+ * Tapping a row's hint (its right part) jumps straight to what the hint is about ([Folder.hintTarget]
+ * of the project's root, [ProjectFolders.openHint]); Back returns here.
  *
  * Each row's value: goosepipe's running update closest to done ("88%") or when the last one
  * finished; the Newsletter's run being made or when its last issue was made ([ProjectHints]); any other

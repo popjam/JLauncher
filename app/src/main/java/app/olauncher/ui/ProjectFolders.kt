@@ -67,10 +67,10 @@ internal class Folder(
 }
 
 /**
- * Where a folder row's hint leads ([Folder.hintTarget]): folder [path] (anywhere below the row's own
- * folder, or the folder itself), then [route] (the item's card page) if there is one, else [open] run
- * on [path]'s page (a sheet over the list, an issue that may need downloading first). With neither,
- * [path]'s page itself is the item (Meowfia's Lab, Tama's Play).
+ * Where a folder row's hint leads ([Folder.hintTarget]): [route] (the item's card page) if there is
+ * one, else [open] run on the page the hint was tapped on (a sheet, an issue that may need downloading
+ * first). With neither, folder [path]'s page itself is the item (Meowfia's Lab, Tama's Play). [path] is
+ * where the item lives (anywhere below the row's own folder, or the folder itself).
  */
 internal class HintTarget(val path: String, val route: NavRoute? = null, val open: ((Fragment) -> Unit)? = null)
 
@@ -130,14 +130,16 @@ internal object ProjectFolders {
     fun project(path: String): Project? = ProjectRegistry.upgraded.firstOrNull { it.id == FolderPaths.project(path) }
 
     /**
-     * Jumps to [target] from [from], a page showing folder [fromPath] (null: the Projects list): each
-     * folder page on the way down is opened in turn ([FolderPaths.between]), then the item, as if each
-     * row had been tapped ([Nav.openAll]).
+     * Jumps to [target] from [from] like any other jump ([Nav.open]): only the item is opened, so Back
+     * returns to [from] and swiping up climbs the item's folders.
      */
-    fun openHint(from: Fragment, fromPath: String?, target: HintTarget) {
+    fun openHint(from: Fragment, target: HintTarget) {
         val context = from.context ?: return
-        val routes = FolderPaths.between(fromPath, target.path).map { route(context, it) } + listOfNotNull(target.route)
-        Nav.openAll(from, routes, target.open.takeIf { target.route == null })
+        when {
+            target.route != null -> Nav.open(from, target.route)
+            target.open != null -> target.open.invoke(from)
+            else -> Nav.open(from, route(context, target.path))
+        }
     }
 
     /** The page of folder [path] (a project's root too) */
@@ -251,8 +253,7 @@ internal object ProjectFolders {
     fun hintTap(context: Context, folder: Folder, hint: String?): ((Fragment) -> Unit)? {
         if (hint == null) return null
         val target = folder.hintTarget?.let { t -> runCatching { t(context) }.getOrNull() } ?: return null
-        val fromPath = FolderPaths.parent(folder.path)
-        return { f -> openHint(f, fromPath, target) }
+        return { f -> openHint(f, target) }
     }
 
     // --- Building trees ---
