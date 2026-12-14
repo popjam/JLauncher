@@ -31,10 +31,13 @@ object BackupManager {
     // Backup bookkeeping, kept with the settings but never backed up themselves
     private const val LAST_SYNC = "BACKUP_LAST_SYNC"
     private const val SYNC_FAILED = "BACKUP_SYNC_FAILED"
+    // "<folder>\n<document uri>": the file last written, reused so Drive's half-loaded listings can't make copies
+    private const val BACKUP_DOC = "BACKUP_DOC"
 
     private val EXCLUDED_KEYS = setOf(
         LAST_SYNC,
         SYNC_FAILED,
+        BACKUP_DOC,
         "FIRST_OPEN",                   // first-run setup state
         "LOCKDOWN_PASSWORD_PLAINTEXT",  // the password itself, kept only on the phone
         "LOCKDOWN_UNTIL_ELAPSED",       // timed lockdown's end by this phone's clock since it started (its wall clock end is kept)
@@ -268,7 +271,15 @@ object BackupManager {
     }
 
     /** Display name -> document id. Document ids aren't names on every provider (e.g. Drive). */
-    private fun listFolder(context: Context, treeUri: Uri): Map<String, String> {
+    private fun listFolder(context: Context, treeUri: Uri): Map<String, String> =
+        listFolderComplete(context, treeUri) ?: emptyMap()
+
+    /**
+     * Like [listFolder], but null when the listing can't be trusted to be complete: the query failed, or
+     * Drive answered from a half-loaded cache (EXTRA_LOADING). Creating a file after such a listing makes
+     * a second "jlauncher_backup.json" next to the real one.
+     */
+    private fun listFolderComplete(context: Context, treeUri: Uri): Map<String, String>? {
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
             treeUri, DocumentsContract.getTreeDocumentId(treeUri)
         )
@@ -280,12 +291,29 @@ object BackupManager {
             )?.use { cursor ->
                 val files = mutableMapOf<String, String>()
                 while (cursor.moveToNext()) files[cursor.getString(1)] = cursor.getString(0)
-                files
-            } ?: emptyMap()
+                val loading = cursor.extras?.getBoolean(DocumentsContract.EXTRA_LOADING, false) == true
+                if (loading && BACKUP_FILE_NAME !in files) null else files
+            }
         } catch (e: Exception) {
             e.printStackTrace()
-            emptyMap()
+            null
         }
+    }
+
+    /** The backup file to write: the one written last time, else the folder's, else a new one (only when the folder's listing is complete) */
+    private fun backupDoc(context: Context, prefs: SharedPreferences, folder: String, treeUri: Uri, reuse: Boolean): Uri {
+        if (reuse) prefs.getString(BACKUP_DOC, null)?.split('\n')?.takeIf { it.size == 2 && it[0] == folder }
+            ?.let { return Uri.parse(it[1]) }
+        val files = listFolderComplete(context, treeUri) ?: throw IllegalStateException("Drive's listing isn't ready yet")
+        val doc = files[BACKUP_FILE_NAME]?.let { DocumentsContract.buildDocumentUriUsingTree(treeUri, it) }
+            ?: DocumentsContract.createDocument(
+                context.contentResolver,
+                DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri)),
+                "application/json",
+                BACKUP_FILE_NAME
+            ) ?: throw IllegalStateException("Couldn't create the backup file")
+        prefs.edit().putString(BACKUP_DOC, "$folder\n$doc").apply()
+        return doc
     }
 
     /** Writes the backup to the linked folder shortly after changes. No-op outside the main process. */
@@ -317,17 +345,16 @@ object BackupManager {
             val json = backup.toString(2)
             if (json != lastSyncedJson) {
                 val treeUri = Uri.parse(folder)
-                val doc = listFolder(context, treeUri)[BACKUP_FILE_NAME]
-                    ?.let { DocumentsContract.buildDocumentUriUsingTree(treeUri, it) }
-                    ?: DocumentsContract.createDocument(
-                        context.contentResolver,
-                        DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri)),
-                        "application/json",
-                        BACKUP_FILE_NAME
-                    ) ?: throw IllegalStateException("Couldn't create the backup file")
-                val output = context.contentResolver.openOutputStream(doc, "wt")
-                    ?: throw IllegalStateException("Couldn't open the backup file")
-                output.use { it.write(backup.put("savedAt", System.currentTimeMillis()).toString(2).toByteArray()) }
+                val bytes = backup.put("savedAt", System.currentTimeMillis()).toString(2).toByteArray()
+                fun write(doc: Uri) = (context.contentResolver.openOutputStream(doc, "wt")
+                    ?: throw IllegalStateException("Couldn't open the backup file")).use { it.write(bytes) }
+                try {
+                    write(backupDoc(context, prefs, folder, treeUri, reuse = true))
+                } catch (e: Exception) {
+                    // The remembered file was deleted or moved: find it (or make it) again
+                    prefs.edit().remove(BACKUP_DOC).apply()
+                    write(backupDoc(context, prefs, folder, treeUri, reuse = false))
+                }
                 lastSyncedJson = json
             }
             prefs.edit().putLong(LAST_SYNC, System.currentTimeMillis()).remove(SYNC_FAILED).apply()
