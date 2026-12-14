@@ -6,7 +6,8 @@ import app.olauncher.helper.getColorFromAttr
 
 /**
  * The Places list page: every place with its icon in its colour and when it was last visited, most
- * recent first until rows are dragged. Tap opens its page; the hold menu has Hide and Delete.
+ * recent first until rows are dragged. Tap opens its page; the hold menu has Hide and Delete. Add place
+ * opens the suggested places (which have their own Add place), or the map when nothing is suggested.
  */
 class PlaceListFragment : ListPageFragment() {
 
@@ -17,15 +18,18 @@ class PlaceListFragment : ListPageFragment() {
 
     private var keys = emptyList<String>()
 
-    /** What the rows show, read off the main thread: the places, most recent first, and when each was last visited ("2 days ago") */
-    private data class Data(val keys: List<String>, val places: Map<String, app.olauncher.helper.PlaceMath.Place>, val last: Map<Int, String>)
+    /**
+     * What the rows show, read off the main thread: the places, most recent first, when each was last visited
+     * ("2 days ago"), and whether anything is [suggested] (Add place then opens the suggestions)
+     */
+    private data class Data(val keys: List<String>, val places: Map<String, app.olauncher.helper.PlaceMath.Place>, val last: Map<Int, String>, val suggested: Boolean)
 
     override val loadsOffMain = true
 
     override fun load(context: android.content.Context): Any {
         val last = ListSources.placeLastVisits(context)
         return Data(ListSources.placeKeys(context, last), Places.all(context).associateBy { it.id.toString() },
-            last.mapValues { ListSources.agoText(context, ListSources.dateOf(it.value)) })
+            last.mapValues { ListSources.agoText(context, ListSources.dateOf(it.value)) }, SuggestedPlaces.all(context).isNotEmpty())
     }
 
     private val places = holdList<String>(
@@ -42,7 +46,8 @@ class PlaceListFragment : ListPageFragment() {
         val byId = data.places
         // Pinned at the top, outside the dragged rows
         rows.addView(row(getString(R.string.action_add_place), ADD_ICON, context.getColorFromAttr(R.attr.primaryColor), null, faded = true) {
-            addPlace { if (view != null) rebuild() }
+            // The suggestions (with their own Add place), or the map for a new place when there are none
+            if (data.suggested) Nav.open(this, DataLists.route(context, SuggestedPlaces.SOURCE)) else PlaceMapFragment.openNew(this)
         })
         val list = android.widget.LinearLayout(context).apply { orientation = android.widget.LinearLayout.VERTICAL }
         rows.addView(list)

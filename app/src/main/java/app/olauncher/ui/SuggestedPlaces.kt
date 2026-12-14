@@ -47,17 +47,23 @@ internal object SuggestedPlaces {
     /** Opens [s]'s card page */
     fun route(s: Places.Suggestion) = NavRoute(R.id.suggestedPlaceFragment, SuggestedPlacePageFragment.args(keyOf(s)))
 
+    /** Whether [entry] is the suggestions' list page or a suggestion's page: making a place goes back past them */
+    fun isSuggestionPage(entry: androidx.navigation.NavBackStackEntry): Boolean =
+        entry.destination.id == R.id.suggestedPlaceFragment ||
+            (entry.destination.id == R.id.dataListFragment && entry.arguments?.getString(DataLists.SOURCE) == SOURCE)
+
     /** Makes [s] a place: the map, to set its bubble, then its name */
     fun make(from: androidx.fragment.app.Fragment, s: Places.Suggestion) =
         PlaceMapFragment.openNew(from, s.lat, s.lon, Places.knownNearName(from.requireContext(), s.lat, s.lon).orEmpty(), s.nets)
 
-    /** The list page: each suggestion (tap = its page, hold = Clear) */
+    /** The list page: "Add place" (the map for a new place) pinned at the top, then each suggestion (tap = its page, hold = Clear) */
     fun source() = DataLists.Source(
         title = { context, _ -> context.getString(R.string.places_suggested) },
         icon = { _, _ -> ListIcons.PIN },
         iconColor = { _, _ -> COLOR },
         parent = { f, _ -> Routes.list(f, ListPages.PLACES) },
         settings = { f, _ -> Routes.settings(f, SettingsFragment.PLACES) },
+        actions = { context, _ -> listOf(ListAction(context.getString(R.string.places_add)) { f -> PlaceMapFragment.openNew(f) }) },
         load = { context, _ ->
             all(context).map { s ->
                 DataRow(keyOf(s), name(context, s, lookUp = true), "place", COLOR,

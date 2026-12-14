@@ -130,7 +130,12 @@ class PlaceMapFragment : Fragment() {
                 val nets = args.getStringArray(NETS).orEmpty().toSet()
                 askPlaceName(getString(R.string.places_add), args.getString(NAME).orEmpty()) { name ->
                     Places.create(context, name, lat, lon, metres, nets = nets)
-                    if (isAdded) findNavController().popBackStack()
+                    if (isAdded) {
+                        // Back past the suggestions it was made from, to where adding started (the Places list, say)
+                        val nav = findNavController()
+                        nav.popBackStack()
+                        while (nav.currentBackStackEntry?.let(SuggestedPlaces::isSuggestionPage) == true && nav.popBackStack()) Unit
+                    }
                 }
             }
         }
