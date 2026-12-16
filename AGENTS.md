@@ -13,6 +13,16 @@ Google Drive (My Drive), replacing the old one. I install builds on my phone fro
 - Make sure the APK was built after the last source edit.
 - Say in your reply that the new build is on Drive.
 
+## Tama's two cores
+- `libtama.so` is built from `tama.dir` (default `../tama`, branch `main`); `libtama_exp.so` from
+  `tama.exp.dir` (default `../tama-experimental`, branch `experimental`), only when that checkout exists
+  (`BuildConfig.HAS_TAMA_EXP`; otherwise the two Experimental rows refuse).
+- The Experimental and Experimental Tools pages run in `TamaExpActivity`, in the `:tamaexp` process, which
+  loads `libtama_exp.so` (`tama/TamaCore.kt` picks the library, save folder `tama-exp` and prefs file by
+  process). The main process never loads `libtama_exp.so`. The experimental process never writes the main
+  prefs file or `"arrangement"`, and is left out of backups.
+- `cpp/tama_jni.cpp` compiles against both cores, so it may only use what both branches have.
+
 ## Tests
 Unit tests for the logic that doesn't need a phone (reading purchases, the weekly limit's
 carry-over, work days, Compare's grouping, finding places from locations, lockdown's schedules, timers, limits and stages) live in `app/src/test`. Run them with
