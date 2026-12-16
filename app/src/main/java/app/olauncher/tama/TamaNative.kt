@@ -8,7 +8,7 @@ package app.olauncher.tama
  */
 object TamaNative {
     init {
-        System.loadLibrary("tama")
+        System.loadLibrary(TamaCore.current.library)
     }
 
     // tama_host_buttons / step results (bits)
@@ -179,4 +179,14 @@ object TamaNative {
 
     /** The live pet's core events since the last call, one a line: wall ms, pet seconds, category, name, value (tabs) */
     external fun drainEvents(): String
+
+    // --- Experiments (embed/bridge.cpp): runtime switches kept with the pet; the main core reports none ---
+
+    /** How many experiments the core has */
+    external fun experimentCount(): Int
+    /** The permanent id (0..63) of the [i]th experiment */
+    external fun experimentId(i: Int): Int
+    external fun experimentOn(id: Int): Boolean
+    /** Flips experiment [id] on the live pet at once */
+    external fun experimentSet(id: Int, on: Boolean)
 }

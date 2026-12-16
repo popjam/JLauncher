@@ -1,14 +1,13 @@
 package app.olauncher.tama
 
 import android.content.Context
-import app.olauncher.data.Prefs
 
 /** The Play page's switches (in the tools drawer and on Settings › Projects › Tama); kept with JLauncher's settings, so backed up */
 object TamaOptions {
     private const val VIBRATE = "TAMA_VIBRATE"
     private const val DETAILED = "TAMA_DETAILED_ICONS"
 
-    private fun prefs(context: Context) = context.getSharedPreferences(Prefs.FILE_NAME, 0)
+    private fun prefs(context: Context) = TamaCore.prefs(context)
 
     /** A short vibration with every button press (on until turned off) */
     fun vibrate(context: Context) = prefs(context).getBoolean(VIBRATE, true)

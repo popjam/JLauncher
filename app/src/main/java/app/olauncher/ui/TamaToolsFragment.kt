@@ -10,6 +10,8 @@ import android.widget.TextView
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.tama.TamaCore
+import app.olauncher.tama.TamaExperiments
 import app.olauncher.tama.TamaLog
 import app.olauncher.tama.TamaNative
 import app.olauncher.tama.TamaOptions
@@ -35,7 +37,8 @@ abstract class TamaLivePageFragment : ListPageFragment() {
     /** A file is being picked (Export, Import): that time is paused time for the pet, as it always was */
     internal var pickingFile = false
 
-    override val settingsRoute: NavRoute? get() = Routes.itemSettings(this, SettingsFragment.PROJECTS, ProjectRegistry.TAMA)
+    // The experimental activity has no Settings pages: holding the title does nothing there
+    override val settingsRoute: NavRoute? get() = if (TamaCore.isMain) Routes.itemSettings(this, SettingsFragment.PROJECTS, ProjectRegistry.TAMA) else null
 
     override fun onStart() {
         // The pet is loaded before the rows read it, even for a page built beside the one shown
@@ -268,8 +271,9 @@ abstract class TamaToolPage : TamaLivePageFragment() {
     /** Play: beside Tools, or jumped to from deeper */
     internal fun toPlay() {
         // The swipe pager holds this page's siblings: Play is one of them only on the Tools page itself
-        val sibling = path.substringBeforeLast('/') == TamaPlayFragment.PATH.substringBeforeLast('/')
-        if (!sibling || (parentFragment as? DataListFragment)?.show(TamaPlayFragment.PATH) != true) Nav.open(this, ProjectFolders.route(requireContext(), TamaPlayFragment.PATH))
+        val play = TamaCore.current.playPath
+        val sibling = path.substringBeforeLast('/') == play.substringBeforeLast('/')
+        if (!sibling || (parentFragment as? DataListFragment)?.show(play) != true) Nav.open(this, ProjectFolders.route(requireContext(), play))
     }
 
     /** Opens one of the folders below this page */
@@ -321,14 +325,15 @@ abstract class TamaToolPage : TamaLivePageFragment() {
  * Tama's Tools, a top-level page between Play and the Editor: Time, Actions, Stats, Saves, Display, Game settings
  * and Log, its folders ([tamaToolFolders]), in the order dragged to.
  */
-class TamaToolsFragment : TamaToolPage() {
+open class TamaToolsFragment : TamaToolPage() {
 
     companion object {
         const val PATH = "tama/tools"
     }
 
     override val defaultPath = PATH
-    override val canHide get() = true
+    // Hidden rows come back in Settings, which the experimental activity doesn't have
+    override val canHide get() = TamaCore.isMain
 
     override fun items(): List<Item> {
         val context = requireContext()
@@ -350,6 +355,8 @@ class TamaToolsFragment : TamaToolPage() {
                 }
                 "log" -> Item(child.name, name, child.icon, TamaLog.events(context).lastOrNull()?.let { whenText(it.wallMs, withTime = false) }) { openChild(child.name) }
                 "actions" -> Item(child.name, name, child.icon, enabled = !blocked) { openChild(child.name) }
+                "experiments" -> Item(child.name, name, child.icon, if (blocked) null else TamaExperiments.list(context).count { it.on }.takeIf { it > 0 }?.toString(),
+                    enabled = !blocked) { openChild(child.name) }
                 else -> Item(child.name, name, child.icon) { openChild(child.name) }
             }
         }

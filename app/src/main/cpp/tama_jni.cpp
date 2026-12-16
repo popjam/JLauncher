@@ -49,6 +49,10 @@ double tama_host_stat_value(int i);
 const char* tama_host_stage();
 double tama_host_age_seconds();
 int tama_host_open_settings();
+int tama_host_experiment_count();
+int tama_host_experiment_id(int i);
+int tama_host_experiment_on(int id);
+void tama_host_experiment_set(int id, int on);
 tama::State* tama_host_state();
 tama::Config* tama_host_config();
 }
@@ -983,3 +987,24 @@ TAMA_JNI(jstring, internals)(JNIEnv* env, jobject) {
 // The sizes Internals sums up: the State in RAM and the largest save.
 TAMA_JNI(jint, stateBytes)(JNIEnv*, jobject) { return jint(sizeof(tama::State)); }
 TAMA_JNI(jint, saveBytes)(JNIEnv*, jobject) { return jint(tama::SAVE_BYTES); }
+
+// Experiments (the core's runtime switches, kept with the pet; the main core has none)
+TAMA_JNI(jint, experimentCount)(JNIEnv*, jobject) {
+    GUARD;
+    return tama_host_experiment_count();
+}
+
+TAMA_JNI(jint, experimentId)(JNIEnv*, jobject, jint i) {
+    GUARD;
+    return tama_host_experiment_id(i);
+}
+
+TAMA_JNI(jboolean, experimentOn)(JNIEnv*, jobject, jint id) {
+    GUARD;
+    return tama_host_experiment_on(id) != 0;
+}
+
+TAMA_JNI(void, experimentSet)(JNIEnv*, jobject, jint id, jboolean on) {
+    GUARD;
+    tama_host_experiment_set(id, on ? 1 : 0);
+}

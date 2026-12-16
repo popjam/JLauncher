@@ -85,7 +85,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Suppress backToHomeScreen during Private Space lock/unlock auth
     var isPrivateSpaceToggling = false
     // Set while a system file/folder picker is open, so Settings isn't closed underneath it
-    var isPickingFile = false
+    var isPickingFile: Boolean
+        get() = app.olauncher.helper.FilePicking.active
+        set(value) { app.olauncher.helper.FilePicking.active = value }
     // Set by Settings' Move widgets: home starts moving its widgets when it next shows
     var moveHomeWidgets = false
 

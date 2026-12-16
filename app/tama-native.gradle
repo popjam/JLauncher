@@ -1,22 +1,31 @@
 // Tama's core, built with the NDK from the sibling checkout (tama.dir in local.properties, default ../tama)
 // into libtama.so (src/main/cpp). Applied from build.gradle. Install the pinned NDK and CMake with
 // `sdkmanager "ndk;28.2.13676358" "cmake;3.31.6"`.
+//
+// The experimental core, libtama_exp.so, is built the same way from tama.exp.dir (default ../tama-experimental, the
+// `experimental` branch's worktree) when that checkout is there; without it the build still works and the
+// Experimental pages refuse (BuildConfig.HAS_TAMA_EXP is false).
 def tamaNativeProps = new Properties()
 def tamaNativePropsFile = rootProject.file('local.properties')
 if (tamaNativePropsFile.isFile()) tamaNativePropsFile.withInputStream { tamaNativeProps.load(it) }
 def tamaNativeDir = rootProject.file(tamaNativeProps.getProperty('tama.dir', '../tama')).canonicalPath
+def tamaExpFile = rootProject.file(tamaNativeProps.getProperty('tama.exp.dir', '../tama-experimental'))
+def hasTamaExp = new File(tamaExpFile, 'embed/bridge.cpp').isFile()
+def cmakeArguments = ["-DTAMA_DIR=${tamaNativeDir}", '-DANDROID_STL=c++_static',
+    '-DCMAKE_JOB_POOLS=compile=2', '-DCMAKE_JOB_POOL_COMPILE=compile']
+if (hasTamaExp) cmakeArguments.add("-DTAMA_EXP_DIR=${tamaExpFile.canonicalPath}")
 
 android {
     ndkVersion '28.2.13676358'
     defaultConfig {
+        buildConfigField 'boolean', 'HAS_TAMA_EXP', "${hasTamaExp}"
         ndk {
             abiFilters 'arm64-v8a', 'x86_64'
         }
         externalNativeBuild {
             cmake {
                 // Two compile jobs at a time (WSL's memory is shared with Gradle and the emulator)
-                arguments "-DTAMA_DIR=${tamaNativeDir}", '-DANDROID_STL=c++_static',
-                    '-DCMAKE_JOB_POOLS=compile=2', '-DCMAKE_JOB_POOL_COMPILE=compile'
+                arguments(*cmakeArguments)
             }
         }
     }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    TamaExpActivity's small graph: the Tama folder pages (dataListFragment, rooted on the experimental folder; Experimental and
+    Experimental Tools swipe between each other and the Tools pages open below it). Pages that lead anywhere else find
+    no destination and stay where they are.
+-->
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/nav_graph_exp"
+    app:startDestination="@id/dataListFragment">
+
+    <fragment
+        android:id="@+id/dataListFragment"
+        android:name="app.olauncher.ui.DataListFragment"
+        android:label="DataListFragment" />
+</navigation>

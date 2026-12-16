@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Color
-import app.olauncher.data.Prefs
 
 /**
  * The Tama screen's themes: each a pair of colours for the LCD's [off] and [on] pixels, plus the colour of
@@ -74,12 +73,12 @@ enum class TamaTheme(val key: String, val label: String, val off: Int, val on: I
 
         /** The theme chosen (Olive until one is) */
         fun current(context: Context): TamaTheme {
-            val key = context.getSharedPreferences(Prefs.FILE_NAME, 0).getString(KEY, null)
+            val key = TamaCore.prefs(context).getString(KEY, null)
             return entries.firstOrNull { it.key == key } ?: DEFAULT
         }
 
         fun choose(context: Context, theme: TamaTheme) {
-            context.getSharedPreferences(Prefs.FILE_NAME, 0).edit().putString(KEY, theme.key).apply()
+            TamaCore.prefs(context).edit().putString(KEY, theme.key).apply()
             listeners.forEach { it(theme) }
         }
 
@@ -95,4 +94,7 @@ enum class TamaTheme(val key: String, val label: String, val off: Int, val on: I
 object TamaColors {
     /** The project's olive: banner, folder icons, Olive's rings */
     const val OLIVE = 0xFF7A8B3C.toInt()
+
+    /** The experimental pet's page: a header colour no other Tama page has */
+    const val EXPERIMENT = 0xFF8A5CC8.toInt()
 }

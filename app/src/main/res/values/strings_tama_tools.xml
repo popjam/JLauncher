@@ -137,4 +137,15 @@
     <string name="tama_log_category">Category</string>
     <string name="tama_log_detail">Detail</string>
     <string name="tama_close">Close</string>
+
+    <!-- Experimental pages -->
+    <string name="tama_experimental">Experimental</string>
+    <string name="tama_experimental_tools">Experimental Tools</string>
+    <string name="tama_experiments">Experiments</string>
+    <string name="tama_experimental_missing">Not in this build</string>
+    <string name="tama_exp_about">About</string>
+    <string name="tama_copy_real">Copy real pet</string>
+    <string name="tama_copy_real_confirm">Copy the real pet?</string>
+    <string name="tama_copy_failed">Can\'t copy the real pet</string>
+    <string name="tama_before_copy">Before copying real pet</string>
 </resources>

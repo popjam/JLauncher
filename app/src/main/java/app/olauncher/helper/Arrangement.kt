@@ -197,7 +197,7 @@ object Arrangement {
     fun applyRenames(context: Context) {
         if (renamesDone) return
         renamesDone = true
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(app.olauncher.tama.TamaCore.current.arrangementFile, Context.MODE_PRIVATE)
         val edit = prefs.edit()
         var changed = false
         RENAMED.forEach { (name, old, new) ->
@@ -211,5 +211,5 @@ object Arrangement {
         }
     }
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { applyRenames(context) }
+    private fun prefs(context: Context) = context.getSharedPreferences(app.olauncher.tama.TamaCore.current.arrangementFile, Context.MODE_PRIVATE).also { applyRenames(context) }
 }

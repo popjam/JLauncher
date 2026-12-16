@@ -176,6 +176,8 @@ internal object ProjectFolders {
     /** Where pulling up from [path] goes: its parent folder, or for a project the Projects list */
     fun parentRoute(from: Fragment, path: String): NavRoute? {
         val context = from.context ?: return null
+        // The experimental activity has only Tama's own pages: nothing above them (pulling down finishes it)
+        if (!app.olauncher.tama.TamaCore.isMain && FolderPaths.isProject(FolderPaths.parent(path) ?: return null)) return null
         return FolderPaths.parent(path)?.let { route(context, it) } ?: Routes.list(from, ListPages.PROJECTS) ?: Routes.home()
     }
 
@@ -275,8 +277,8 @@ internal object ProjectFolders {
 
     /** A page of its own ([make]), swiped to among its list siblings */
     fun custom(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, hintTarget: ((Context) -> HintTarget?)? = null,
-               children: List<Folder> = emptyList(), make: () -> Fragment) =
-        Folder(name, { it.getString(title) }, icon, Folder.Kind.Custom(make, children), hint = hint, hintTarget = hintTarget)
+               children: List<Folder> = emptyList(), color: Int? = null, make: () -> Fragment) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Custom(make, children), color = color, hint = hint, hintTarget = hintTarget)
 
     /** The custom page for folder [path] in a siblings' pager, if it is one */
     fun customPage(path: String): Fragment? = (find(path)?.kind as? Folder.Kind.Custom)?.make?.invoke()?.apply {
@@ -284,8 +286,8 @@ internal object ProjectFolders {
     }
 
     fun link(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, hintTarget: ((Context) -> HintTarget?)? = null,
-             open: (Fragment) -> Unit) =
-        Folder(name, { it.getString(title) }, icon, Folder.Kind.Link(open), hint = hint, hintTarget = hintTarget)
+             color: Int? = null, open: (Fragment) -> Unit) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Link(open), color = color, hint = hint, hintTarget = hintTarget)
 
     /** A project's root: its name and icon from the registry. Its [hint] and [hintTarget] are the Projects list row's. */
     fun root(projectId: String, children: List<Folder>, hint: ((Context) -> String?)? = null, actions: (Context) -> List<ListAction> = { emptyList() },

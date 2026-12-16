@@ -76,6 +76,18 @@
         </activity>
 
         <!--
+            Tama's experimental pages (Experimental, Experimental Tools): their own process, so the experimental core
+            (libtama_exp.so) and a crash in it never touch the launcher; opened from Projects > Tama.
+        -->
+        <activity
+            android:name=".TamaExpActivity"
+            android:configChanges="uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":tamaexp"
+            android:windowSoftInputMode="stateAlwaysHidden" />
+
+        <!--
             Speaking today's note from anywhere. It's the app's only entry in app lists (the home screen
             is reached as home), so a programmable key set to open JLauncher, like the Jelly Star's,
             opens this.

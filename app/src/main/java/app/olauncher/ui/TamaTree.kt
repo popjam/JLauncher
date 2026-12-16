@@ -1,7 +1,13 @@
 package app.olauncher.ui
 
 import android.content.Context
+import androidx.fragment.app.Fragment
 import app.olauncher.R
+import app.olauncher.TamaExpActivity
+import app.olauncher.helper.FilePicking
+import app.olauncher.helper.showToast
+import app.olauncher.tama.TamaColors
+import app.olauncher.tama.TamaCore
 import app.olauncher.tama.TamaNative
 import app.olauncher.tama.TamaOptions
 import app.olauncher.tama.TamaRules
@@ -9,7 +15,8 @@ import app.olauncher.tama.TamaSession
 import app.olauncher.tama.TamaTheme
 
 // Tama's folder tree ([ProjectFolders]): Play (the game), Tools, the Editor ([TamaEditor]) and the Encyclopedia ([TamaEncyclopedia]), swiped
-// between side by side, plus Settings › Projects › Tama.
+// between side by side, then Experimental and Experimental Tools (rows that open [TamaExpActivity] in its own process), plus
+// Settings › Projects › Tama. In that process the tree is only those two pages, swiped between.
 // Play's hint is also Tama's on the Projects list.
 
 /** Play's hint for the pet as last saved: life ended, sick, the most neglected need, sleeping, paused, egg, else its life stage */
@@ -31,7 +38,27 @@ internal fun tamaHint(context: Context): String? {
     })
 }
 
-internal fun tamaFolders(): Folder = with(ProjectFolders) {
+/** Opens the experimental activity at [path]; refused (a toast) when this build has no experimental core */
+private fun openExperimental(from: Fragment, path: String) {
+    val context = from.context ?: return
+    if (!TamaCore.available) return context.showToast(context.getString(R.string.tama_experimental_missing))
+    // The launcher leaving for it must not send it Home (the same guard as a file picker; cleared when it comes back)
+    FilePicking.active = true
+    runCatching { from.startActivity(TamaExpActivity.intent(context, path)) }.onFailure { FilePicking.active = false }
+}
+
+/** The experimental process's tree: its two pages, swiped between, Experimental Tools holding every Tools page and Experiments */
+private fun tamaExperimentalFolders(): Folder = with(ProjectFolders) {
+    root(ProjectRegistry.TAMA, children = listOf(
+        custom("experimental", R.string.tama_experimental, FolderIcons.FLASK, color = TamaColors.EXPERIMENT) { TamaPlayFragment() },
+        custom("experimental-tools", R.string.tama_experimental_tools, FolderIcons.SLIDERS, color = TamaColors.EXPERIMENT,
+            children = listOf(custom("experiments", R.string.tama_experiments, FolderIcons.FLASK) { TamaExperimentsFragment() }) + tamaToolFolders()) {
+            TamaToolsFragment()
+        },
+    ))
+}
+
+internal fun tamaFolders(): Folder = if (!TamaCore.isMain) tamaExperimentalFolders() else with(ProjectFolders) {
     DataLists.register(TamaEditor.SOURCE, TamaEditor.source())
     // The encyclopedia's game pages show the phone pet's unlocks and best scores
     TamaEncyclopedia.gameRecordProvider = { context, bit ->
@@ -42,6 +69,10 @@ internal fun tamaFolders(): Folder = with(ProjectFolders) {
         custom("tools", R.string.tama_tools, FolderIcons.SLIDERS, children = tamaToolFolders()) { TamaToolsFragment() },
         TamaEditor.folder(),
         TamaEncyclopedia.folder(),
+        link("experimental", R.string.tama_experimental, FolderIcons.FLASK, color = TamaColors.EXPERIMENT) { f -> openExperimental(f, TamaExpActivity.EXPERIMENTAL) },
+        link("experimental-tools", R.string.tama_experimental_tools, FolderIcons.SLIDERS, color = TamaColors.EXPERIMENT) { f ->
+            openExperimental(f, TamaExpActivity.EXPERIMENTAL_TOOLS)
+        },
     ))
 }
 

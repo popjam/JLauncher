@@ -10,16 +10,17 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.ViewModelProvider
-import app.olauncher.MainViewModel
 import app.olauncher.R
+import app.olauncher.helper.FilePicking
 import app.olauncher.helper.ListSearch
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.showToast
+import app.olauncher.tama.TamaExperiments
 import app.olauncher.tama.TamaLog
 import app.olauncher.tama.TamaNative
 import app.olauncher.tama.TamaOptions
 import app.olauncher.tama.TamaRules
+import app.olauncher.tama.TamaSaves
 import app.olauncher.tama.TamaSession
 import app.olauncher.tama.TamaSnapshots
 import app.olauncher.tama.TamaTheme
@@ -424,13 +425,6 @@ class TamaInternalsFragment : TamaToolPage() {
 class TamaSavesFragment : TamaToolPage() {
     override val defaultPath = "${TamaToolsFragment.PATH}/saves"
 
-    private lateinit var viewModel: MainViewModel
-
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
-        super.onCreate(savedInstanceState)
-        viewModel = ViewModelProvider(requireActivity())[MainViewModel::class.java]
-    }
-
     private val exportFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val context = context?.applicationContext ?: return@registerForActivityResult
         uri ?: return@registerForActivityResult
@@ -493,7 +487,7 @@ class TamaSavesFragment : TamaToolPage() {
         rows.addView(row(getString(R.string.tama_import), TamaToolIcons.SAVES_IMPORT, ink, null) {
             confirm(R.string.tama_import_confirm, R.string.tama_import, destructive = false) {
                 if (TamaSession.blocked == null) TamaSnapshots.take(context, getString(R.string.tama_before_import))
-                viewModel.isPickingFile = true
+                FilePicking.active = true
                 pickingFile = true
                 importFile.launch(arrayOf("*/*"))
             }
@@ -551,7 +545,7 @@ class TamaSavesFragment : TamaToolPage() {
     }
 
     private fun export() {
-        viewModel.isPickingFile = true
+        FilePicking.active = true
         pickingFile = true
         exportFile.launch("tama-${LocalDate.now()}.tama")
     }
@@ -694,4 +688,72 @@ class TamaLogFragment : TamaToolPage() {
         const val MAX_ROWS = 300
         const val LOG_TICKS = 8
     }
+}
+
+// --- Experiments (Experimental Tools only) ---
+
+/**
+ * The experimental core's experiments, a row each (name, On or Off; tap flips it on the live pet at once; hold: About), then
+ * Copy real pet and New egg, which keep the switches
+ */
+class TamaExperimentsFragment : TamaToolPage() {
+    override val defaultPath = "${TamaExpTools.PATH}/experiments"
+
+    override fun items(): List<Item> {
+        val context = requireContext()
+        val blocked = TamaSession.blocked != null
+        val experiments = if (blocked) emptyList() else TamaExperiments.list(context).map { e ->
+            Item("exp.${e.id}", e.name, FolderIcons.FLASK, onOff(e.on),
+                actions = listOf(HoldList.Action(getString(R.string.tama_exp_about)) { about(e) })) { toggle(e) }
+        }
+        return experiments + listOf(
+            Item("copy", getString(R.string.tama_copy_real), TamaToolIcons.IMPORT, if (blocked) getString(R.string.tama_why_save_error) else null, enabled = !blocked) { copyRealPet() },
+            Item("new_egg", getString(R.string.tama_act_new_egg), TamaToolIcons.ACTION_NEW_EGG) { newEgg() },
+        )
+    }
+
+    private fun toggle(e: TamaExperiments.Entry) {
+        val context = requireContext()
+        val on = !TamaNative.experimentOn(e.id)
+        TamaNative.experimentSet(e.id, on)
+        TamaLog.tool(context, e.name, if (on) 1 else 0)
+        changed()
+    }
+
+    private fun about(e: TamaExperiments.Entry) {
+        liftMini(true)
+        Sheet(requireContext()).setTitle(e.name).setMessage(e.about.ifBlank { "#${e.id}" })
+            .setPositiveButton(R.string.tama_close, null)
+            .setOnDismissListener { liftMini(false) }
+            .show()
+    }
+
+    /** The main pet's newest save becomes the experimental pet (after a snapshot); refused when there's none or it doesn't load */
+    private fun copyRealPet() {
+        val context = requireContext()
+        confirm(R.string.tama_copy_real_confirm, R.string.tama_copy_real, destructive = true) {
+            if (TamaSaves.readMain(context).newest == null) return@confirm context.showToast(getString(R.string.tama_copy_failed))
+            if (TamaSession.blocked == null) TamaSnapshots.take(context, getString(R.string.tama_before_copy))
+            val result = TamaSession.copyMainPet(context)
+            if (result == TamaSession.Result.NOT_A_SAVE) return@confirm context.showToast(getString(R.string.tama_copy_failed))
+            if (result == TamaSession.Result.NOT_SAVED) context.showToast(getString(R.string.tama_save_failed))
+            TamaLog.tool(context, getString(R.string.tama_copy_real))
+            if (view != null) afterNewPet()
+        }
+    }
+
+    private fun newEgg() {
+        val context = requireContext()
+        confirm(R.string.tama_new_egg_confirm, R.string.tama_act_new_egg, destructive = true) {
+            TamaSnapshots.take(context, getString(R.string.tama_before_new_egg))
+            TamaLog.tool(context, getString(R.string.tama_act_new_egg))
+            if (TamaSession.reset(context) == TamaSession.Result.NOT_SAVED) context.showToast(getString(R.string.tama_save_failed))
+            if (view != null) afterNewPet()
+        }
+    }
+}
+
+/** Experimental Tools' folder path */
+internal object TamaExpTools {
+    const val PATH = "tama/experimental-tools"
 }

@@ -14,7 +14,8 @@ import java.util.Base64
  * (odd ones in A, even in B), so a save cut short leaves the other slot whole.
  */
 object TamaSaves {
-    private const val DIR = "tama"
+    /** The main pet's folder, whichever core this process runs (the experimental one's Copy real pet reads it) */
+    private const val MAIN_DIR = "tama"
     private val SLOTS = listOf("save-a.tama", "save-b.tama")
 
     /** A readable save: its bytes and when it was made */
@@ -25,7 +26,14 @@ object TamaSaves {
         val newest: Save? get() = saves.maxByOrNull { it.stamp.sequence }
     }
 
-    fun dir(context: Context) = File(context.filesDir, DIR)
+    /** This process's save folder: `tama`, or `tama-exp` in the experimental process ([TamaCore]) */
+    fun dir(context: Context) = File(context.filesDir, TamaCore.current.dir)
+
+    /**
+     * The main pet's slots, read-only (never written, never created): for Copy real pet in the experimental process.
+     * Each is checked by this process's core, so a save its core can't read doesn't show.
+     */
+    fun readMain(context: Context): Slots = read(File(context.filesDir, MAIN_DIR))
 
     /** Changes whenever a slot is written: each slot's time and size */
     fun version(context: Context): String = SLOTS.joinToString("|") { name ->
@@ -40,10 +48,12 @@ object TamaSaves {
         return TamaRules.Stamp(out[1].toLong(), out[0].toLong())
     }
 
-    fun read(context: Context): Slots {
+    fun read(context: Context): Slots = read(dir(context))
+
+    private fun read(dir: File): Slots {
         var found = false
         val saves = SLOTS.mapNotNull { name ->
-            val file = File(dir(context), name)
+            val file = File(dir, name)
             if (!file.isFile) return@mapNotNull null
             found = true
             val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@mapNotNull null
@@ -256,6 +266,16 @@ object TamaSession {
         return if (written) Result.OK else Result.NOT_SAVED
     }
 
+    /**
+     * Copy real pet (the experimental process): the main pet's newest save becomes the live pet (caught up to now, the
+     * experiment switches kept by the core) and is written to both slots; [Result.NOT_A_SAVE] when there's none or this
+     * core can't read it, leaving the live pet as it was
+     */
+    fun copyMainPet(context: Context): Result {
+        val newest = TamaSaves.readMain(context).newest ?: return Result.NOT_A_SAVE
+        return import(context, newest.bytes)
+    }
+
     /** The live pet as a `.tama` file's bytes (null when blocked) */
     fun export(): ByteArray? = if (blocked != null) null else TamaNative.encode(now().toDouble(), (sequence + 1).toDouble())
 
@@ -268,6 +288,8 @@ object TamaSession {
 
     /** A backup of the newest pet soon, at most every 15 minutes unless [force]d (import, reset) */
     private fun requestBackup(context: Context, force: Boolean = false) {
+        // The experimental pet is never backed up
+        if (!TamaCore.isMain) return
         val now = now()
         if (!force && now - lastBackupRequest < BACKUP_GAP_MS) return
         lastBackupRequest = now

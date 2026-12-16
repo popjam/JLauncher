@@ -25,6 +25,7 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.tama.TamaButtonsView
 import app.olauncher.tama.TamaColors
+import app.olauncher.tama.TamaCore
 import app.olauncher.tama.TamaOptions
 import app.olauncher.tama.TamaScreenView
 import app.olauncher.tama.TamaSession
@@ -98,10 +99,12 @@ class TamaPlayFragment : Fragment() {
 
     /** The project's olive band: back, the egg and the name; holding it opens Settings › Projects › Tama */
     private fun header(context: Context): View {
-        val color = TamaColors.OLIVE
+        // The experimental pet's page has its own colour and name, so it can't be mistaken for the real pet
+        val experimental = !TamaCore.isMain
+        val color = if (experimental) TamaColors.EXPERIMENT else TamaColors.OLIVE
         val onColor = if (ColorUtils.calculateLuminance(color) > 0.45) Style.INK_ON_LIGHT else android.graphics.Color.WHITE
         val project = ProjectRegistry.upgraded.firstOrNull { it.id == ProjectRegistry.TAMA }
-        val banner = project?.banner?.let { ProjectArt.BannerDrawable(color, Style.radiusLarge, it) }
+        val banner = project?.banner?.takeIf { !experimental }?.let { ProjectArt.BannerDrawable(color, Style.radiusLarge, it) }
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -128,7 +131,7 @@ class TamaPlayFragment : Fragment() {
                     LinearLayout.LayoutParams(26.dpToPx(), 26.dpToPx()).apply { marginEnd = 10.dpToPx() })
             }
             addView(TextView(context, null, 0, R.style.TextLarge).apply {
-                text = getString(R.string.tama_project)
+                text = getString(if (experimental) R.string.tama_experimental else R.string.tama_project)
                 textSize = Style.TEXT_LARGE
                 setTextColor(onColor)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -138,7 +141,8 @@ class TamaPlayFragment : Fragment() {
                     banner.clearUntil = left + v.paddingLeft + text.toInt() + 12.dpToPx()
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            setOnLongClickListener {
+            // The experimental activity has no Settings pages
+            if (!experimental) setOnLongClickListener {
                 performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 Nav.open(this@TamaPlayFragment, Routes.itemSettings(this@TamaPlayFragment, SettingsFragment.PROJECTS, ProjectRegistry.TAMA))
                 true

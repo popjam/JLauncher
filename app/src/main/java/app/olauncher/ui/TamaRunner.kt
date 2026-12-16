@@ -6,6 +6,7 @@ import android.util.Log
 import android.view.Choreographer
 import android.view.WindowManager
 import app.olauncher.tama.TamaBuzzer
+import app.olauncher.tama.TamaCore
 import app.olauncher.tama.TamaEdits
 import app.olauncher.tama.TamaNative
 import app.olauncher.tama.TamaOptions
@@ -56,7 +57,8 @@ internal class TamaRunner(private val context: () -> Context?, private val activ
         }
         active = this
         // The Editor's edits show on the pet (once per process; nothing to read when there are none)
-        context()?.let { TamaEdits.apply(it) }
+        // The editor's edits are the main pet's: the experimental process never applies them
+        if (TamaCore.isMain) context()?.let { TamaEdits.apply(it) }
         running = true
         lastFrame = 0L
         TamaBuzzer.pageStarted()

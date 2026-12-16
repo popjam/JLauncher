@@ -213,10 +213,42 @@ def exportTamaEditor = tasks.register('exportTamaEditor', TamaEditorTask) {
     script.set(project.file('tama_editor_export.py'))
 }
 
+// The experimental checkout's experiments (name and about by id) for the Experiments page (tama_exp/experiments.json);
+// nothing is bundled without the checkout or when its json is missing (an older branch)
+abstract class TamaExperimentsTask extends DefaultTask {
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @Internal
+    abstract DirectoryProperty getTamaExpDir()
+
+    TamaExperimentsTask() {
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    void generate() {
+        def out = new File(outputDir.get().asFile, 'tama_exp')
+        out.mkdirs()
+        def json = new File(tamaExpDir.get().asFile, 'resources/experiments/experiments.json')
+        if (!json.isFile()) {
+            new File(out, 'experiments.json').delete()
+            logger.warn("No experiments.json at ${json}; the Experiments list shows ids only")
+            return
+        }
+        new File(out, 'experiments.json').bytes = json.bytes
+    }
+}
+
+def exportTamaExperiments = tasks.register('exportTamaExperiments', TamaExperimentsTask) {
+    tamaExpDir.set(rootProject.file(tamaProps.getProperty('tama.exp.dir', '../tama-experimental')))
+}
+
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(exportTamaEditor, { it.outputDir })
         variant.sources.assets?.addGeneratedSourceDirectory(writeChangelog, { it.outputDir })
         variant.sources.assets?.addGeneratedSourceDirectory(exportTamaEncyclopedia, { it.outputDir })
+        variant.sources.assets?.addGeneratedSourceDirectory(exportTamaExperiments, { it.outputDir })
     }
 }
