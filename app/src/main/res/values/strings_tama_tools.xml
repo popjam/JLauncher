@@ -145,7 +145,8 @@
     <string name="tama_experimental_missing">Not in this build</string>
     <string name="tama_exp_about">About</string>
     <string name="tama_copy_real">Copy real pet</string>
-    <string name="tama_copy_real_confirm">Copy the real pet?</string>
-    <string name="tama_copy_failed">Can\'t copy the real pet</string>
-    <string name="tama_before_copy">Before copying real pet</string>
+    <string name="tama_copy_real_confirm">Copy real pet?</string>
+    <string name="tama_copy_confirm">Copy</string>
+    <string name="tama_copy_failed">Couldn\'t copy real pet</string>
+    <string name="tama_before_copy">Before copy</string>
 </resources>

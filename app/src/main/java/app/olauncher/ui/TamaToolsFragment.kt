@@ -355,8 +355,7 @@ open class TamaToolsFragment : TamaToolPage() {
                 }
                 "log" -> Item(child.name, name, child.icon, TamaLog.events(context).lastOrNull()?.let { whenText(it.wallMs, withTime = false) }) { openChild(child.name) }
                 "actions" -> Item(child.name, name, child.icon, enabled = !blocked) { openChild(child.name) }
-                "experiments" -> Item(child.name, name, child.icon, if (blocked) null else TamaExperiments.list(context).count { it.on }.takeIf { it > 0 }?.toString(),
-                    enabled = !blocked) { openChild(child.name) }
+                "experiments" -> Item(child.name, name, child.icon, if (blocked) null else TamaExperiments.list(context).count { it.on }.takeIf { it > 0 }?.toString()) { openChild(child.name) }
                 else -> Item(child.name, name, child.icon) { openChild(child.name) }
             }
         }

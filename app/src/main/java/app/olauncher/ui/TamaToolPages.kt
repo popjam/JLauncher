@@ -707,7 +707,7 @@ class TamaExperimentsFragment : TamaToolPage() {
                 actions = listOf(HoldList.Action(getString(R.string.tama_exp_about)) { about(e) })) { toggle(e) }
         }
         return experiments + listOf(
-            Item("copy", getString(R.string.tama_copy_real), TamaToolIcons.IMPORT, if (blocked) getString(R.string.tama_why_save_error) else null, enabled = !blocked) { copyRealPet() },
+            Item("copy", getString(R.string.tama_copy_real), TamaToolIcons.IMPORT) { copyRealPet() },
             Item("new_egg", getString(R.string.tama_act_new_egg), TamaToolIcons.ACTION_NEW_EGG) { newEgg() },
         )
     }
@@ -731,7 +731,7 @@ class TamaExperimentsFragment : TamaToolPage() {
     /** The main pet's newest save becomes the experimental pet (after a snapshot); refused when there's none or it doesn't load */
     private fun copyRealPet() {
         val context = requireContext()
-        confirm(R.string.tama_copy_real_confirm, R.string.tama_copy_real, destructive = true) {
+        confirm(R.string.tama_copy_real_confirm, R.string.tama_copy_confirm, destructive = true) {
             if (TamaSaves.readMain(context).newest == null) return@confirm context.showToast(getString(R.string.tama_copy_failed))
             if (TamaSession.blocked == null) TamaSnapshots.take(context, getString(R.string.tama_before_copy))
             val result = TamaSession.copyMainPet(context)

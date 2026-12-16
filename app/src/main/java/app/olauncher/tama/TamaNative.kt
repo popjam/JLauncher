@@ -60,7 +60,7 @@ object TamaNative {
 
     external fun encode(timestampMs: Double, sequence: Double): ByteArray?
     external fun check(data: ByteArray, out: DoubleArray): Boolean
-    external fun load(data: ByteArray, nowMs: Double): Int
+    external fun load(data: ByteArray, nowMs: Double, keepExperiments: Boolean): Int
     external fun loadedSequence(): Double
     external fun infoCount(): Int
     external fun recordCount(): Int

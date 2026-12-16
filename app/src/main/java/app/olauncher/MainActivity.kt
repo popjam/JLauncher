@@ -169,6 +169,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent?) {
         if (openLockdownIfAsked(intent)) return super.onNewIntent(intent)
+        // Home pressed while the experimental pages (another activity) are open must still go Home
+        viewModel.isPickingFile = false
         val alreadyHome = navController.currentDestination?.id == R.id.mainFragment
         // The Home button closes popups too
         if (!viewModel.isPrivateSpaceToggling && !viewModel.isPickingFile) app.olauncher.ui.Sheet.dismissAll()

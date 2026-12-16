@@ -159,7 +159,7 @@ object TamaSession {
         val slots = TamaSaves.read(context)
         val newest = slots.newest
         when {
-            newest != null -> when (TamaNative.load(newest.bytes, now().toDouble())) {
+            newest != null -> when (TamaNative.load(newest.bytes, now().toDouble(), keepExperiments = false)) {
                 TamaNative.LOAD_OK -> {
                     blocked = null
                     sequence = newest.stamp.sequence
@@ -233,7 +233,7 @@ object TamaSession {
     /** Import: [bytes] become the live pet (caught up to now) and are written to both slots */
     fun import(context: Context, bytes: ByteArray): Result {
         val stamp = TamaSaves.stamp(bytes) ?: return Result.NOT_A_SAVE
-        if (TamaNative.load(bytes, now().toDouble()) != TamaNative.LOAD_OK) return Result.NOT_A_SAVE
+        if (TamaNative.load(bytes, now().toDouble(), keepExperiments = true) != TamaNative.LOAD_OK) return Result.NOT_A_SAVE
         return writeNewPet(context, stamp.sequence)
     }
 
@@ -243,7 +243,7 @@ object TamaSession {
      */
     fun loadSnapshot(context: Context, bytes: ByteArray): Result {
         val stamp = TamaSaves.stamp(bytes) ?: return Result.NOT_A_SAVE
-        if (TamaNative.load(bytes, stamp.timestampMs.toDouble()) != TamaNative.LOAD_OK) return Result.NOT_A_SAVE
+        if (TamaNative.load(bytes, stamp.timestampMs.toDouble(), keepExperiments = true) != TamaNative.LOAD_OK) return Result.NOT_A_SAVE
         return writeNewPet(context, stamp.sequence)
     }
 

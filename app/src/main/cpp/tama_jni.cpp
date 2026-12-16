@@ -37,7 +37,7 @@ uint8_t* tama_host_save_buffer();
 int tama_host_save_capacity();
 int tama_host_save_encode(double timestamp_ms, double sequence);
 int tama_host_save_check(int size, double* sequence, double* timestamp_ms);
-int tama_host_load(int size, double now_ms);
+int tama_host_load(int size, double now_ms, int keep_experiments);
 double tama_host_loaded_sequence();
 int tama_host_info_count();
 int tama_host_record_count();
@@ -234,13 +234,14 @@ TAMA_JNI(jboolean, check)(JNIEnv* env, jobject, jbyteArray data, jdoubleArray ou
     return true;
 }
 // Loads a save as the live pet, caught up to now (see the adapter's LOAD_ results).
-TAMA_JNI(jint, load)(JNIEnv* env, jobject, jbyteArray data, jdouble now_ms) {
+// keep_experiments: the live experiment switches stay (a copy of another pet); else the save's own come back.
+TAMA_JNI(jint, load)(JNIEnv* env, jobject, jbyteArray data, jdouble now_ms, jboolean keep_experiments) {
     GUARD;
     const int size = put_save(env, data);
     if (size < 0)
         return 0;
     shown_valid = false;
-    return tama_host_load(size, now_ms);
+    return tama_host_load(size, now_ms, keep_experiments ? 1 : 0);
 }
 TAMA_JNI(jdouble, loadedSequence)(JNIEnv*, jobject) {
     GUARD;
