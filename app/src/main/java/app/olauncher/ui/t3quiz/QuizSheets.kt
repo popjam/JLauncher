@@ -63,7 +63,7 @@ internal class TileGrid(context: Context, private val tiles: List<Tile>, private
             if (tile.wide) row = null
         }
         // A last tile alone in its row keeps half the width
-        (getChildAt(childCount - 1) as? LinearLayout)?.takeIf { it.childCount == 1 && !tiles.last().wide }?.addView(View(context), LayoutParams(0, 1, 1f).apply { marginStart = 8.dpToPx() })
+        (getChildAt(childCount - 1) as? LinearLayout)?.takeIf { it.childCount == 1 && !tiles.last().wide }?.addView(View(context), LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = 8.dpToPx() })
         refresh()
     }
 

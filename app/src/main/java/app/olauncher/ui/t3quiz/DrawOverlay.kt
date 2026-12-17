@@ -208,7 +208,7 @@ internal class DrawOverlay(
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
+        setBackgroundColor(context.getColorFromAttr(R.attr.primaryInverseColor))
         isClickable = true
         isFocusable = true
         canvas = DrawView(context, bitmap, initial) { x, y ->
