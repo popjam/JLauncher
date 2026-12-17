@@ -113,6 +113,13 @@ Behaviours (keep them on every page):
   app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind quiz --es thread t-1 --es request r-1 --es title … --es body …`.
 - Testing without T3 Mod: `python3 .dev/bin/t3-mock` (port 8787, pair code `MOCK123`, token `mock-token`; the emulator
   reaches it at `10.0.2.2`). Pair with `adb shell am start -a android.intent.action.VIEW -d 't3jl://pair?url=http://10.0.2.2:8787&code=MOCK123'`.
+- Quiz screens (the user's choices): one page per question, question text at least option size, plain option rows (Settings
+  → Projects → T3 → Option style: Plain / Lines / Boxes). Bottom: an "Own answer" field with a clear X and one "+" bubble
+  whose stack holds the actions (a list, so more can be added); field text goes along as the action's note. Mock it up is a
+  shuffle with a fixed note. Swipe right = back, left = on; past the last question sends. Multi-select never arms the send
+  while choosing.
+- Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
+  app context before leaving.
 
 ## Tools for large updates
 - Lag and battery, measured before and after: `.dev/bin/measure`.
