@@ -20,7 +20,6 @@
     </plurals>
     <string name="t3_hint_stopped">%d stopped</string>
     <string name="t3_hint_done">%d done</string>
-    <string name="t3_hint_running">%d running</string>
 
     <!-- Inbox rows' hints -->
     <string name="t3_kind_quiz">Quiz</string>
