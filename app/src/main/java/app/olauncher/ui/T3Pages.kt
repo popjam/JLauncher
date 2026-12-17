@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import android.content.Context
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -97,7 +98,7 @@ internal fun Fragment.t3SignIn(done: () -> Unit) {
     Sheet(context).setMascot(Mascot.SETTINGS).setTitle(R.string.t3_sign_in).setView(field)
         .setNegativeButton(R.string.cancel, null)
         .setNeutralButton(R.string.t3_scan) { _, _ -> t3Scan(done) }
-        .setPositiveButton(R.string.t3_sign_in) { _, _ -> t3Pair(field.text.toString(), done) }
+        .setPositiveButton(R.string.t3_sign_in) { _, _ -> t3Pair(context.applicationContext, field.text.toString(), done) }
         .show()
 }
 
@@ -109,7 +110,7 @@ private fun Fragment.t3Scan(done: () -> Unit) {
         .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build()
     runCatching {
         com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(activity, options).startScan()
-            .addOnSuccessListener { code -> code.rawValue?.let { t3Pair(it, done) } }
+            .addOnSuccessListener { code -> code.rawValue?.let { t3Pair(app, it, done) } }
             .addOnFailureListener { e ->
                 // Closing the scanner is a failure too: only a scanner that can't start is worth saying
                 if ((e as? com.google.mlkit.common.MlKitException)?.errorCode != com.google.mlkit.common.MlKitException.CODE_SCANNER_CANCELLED)
@@ -118,9 +119,11 @@ private fun Fragment.t3Scan(done: () -> Unit) {
     }.onFailure { app.showToast(app.getString(R.string.t3_cant_scan)) }
 }
 
-/** Signs in with [text] (a pairing link) off the main thread; says if it failed, and asks for the notification permission once in */
-internal fun Fragment.t3Pair(text: String, done: () -> Unit) {
-    val app = requireContext().applicationContext
+/**
+ * Signs in with [text] (a pairing link) off the main thread; says if it failed, and asks for the notification permission once in.
+ * Takes the app context: after the scanner closes this fragment may no longer be attached.
+ */
+internal fun Fragment.t3Pair(app: Context, text: String, done: () -> Unit) {
     val main = Handler(Looper.getMainLooper())
     thread(name = "t3-pair") {
         val result = T3Pairing.pair(app, text)
