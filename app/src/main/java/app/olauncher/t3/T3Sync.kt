@@ -22,7 +22,10 @@ object T3Sync {
     fun addListener(listener: () -> Unit) { listeners += listener }
     fun removeListener(listener: () -> Unit) { listeners -= listener }
 
-    private fun changed() = main.post { listeners.forEach { it() } }
+    private fun changed() = main.post {
+        listeners.forEach { it() }
+        app.olauncher.ui.DataLists.changed()
+    }
 
     /** The kept inbox, newest first, without done and stopped turns already opened here */
     fun cached(context: Context): List<T3Item> {
