@@ -1,13 +1,14 @@
 # JLauncher
 
 ## Releasing builds
-After every change, build the phone build (`.dev/bin/gradle-locked . assembleFast`) and copy
-`app/build/outputs/apk/fast/app-fast.apk` to `JLauncher/JLauncher-debug.apk` in
-Google Drive (My Drive), replacing the old one. I install builds on my phone from there.
+While working, check changes with the debug build (`.dev/bin/gradle-locked . assembleDebug`); the
+emulator tools use it. Build the phone build (`.dev/bin/gradle-locked . assembleFast`) once, when the
+update is finished, and copy `app/build/outputs/apk/fast/app-fast.apk` to `JLauncher/JLauncher-debug.apk`
+in Google Drive (My Drive), replacing the old one. I install builds on my phone from there.
 
 - The `fast` build is the debug app (same package and key, so it installs over it and keeps
-  its data) but optimised and not debuggable, so it runs much faster. Use `assembleDebug` for
-  the emulator when you need `run-as` to load test data.
+  its data) but optimised and not debuggable, so it runs much faster. Its R8 step takes minutes
+  and several GB, so don't build it after every change; `.dev/bin/measure` needs it too.
 - Windows PC: `G:\My Drive\JLauncher\JLauncher-debug.apk`. WSL can't see `G:`, so copy
   with PowerShell.
 - Make sure the APK was built after the last source edit.
