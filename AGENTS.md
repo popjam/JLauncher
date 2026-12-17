@@ -101,6 +101,19 @@ Behaviours (keep them on every page):
 - "Show more" opens a list page with all the data (a data list page keyed for `Nav.open`); cards never expand.
 - Maps show places as translucent bubbles; hold a bubble = that place's page.
 
+## T3 project
+- T3 (`ui/T3Folders.kt`, `ui/T3Pages.kt`, `ui/T3NewUpdateFragment.kt`, package `t3/`, quiz screens in `ui/t3quiz/`) is a
+  phone client of T3 Mod's `/api/mods/jlauncher-quiz` API: Inbox, Updates (the Goosepipe updates live here), New update.
+  Sign in by QR (Google code scanner), a pasted `t3jl://pair?url=…&code=…` link, or that link opened from another app.
+- The server only speaks plain http on the LAN or Tailscale, so the manifest allows cleartext (debug builds list their hosts
+  in `src/debug/res/xml/test_network.xml`, including the emulator's `10.0.2.2`).
+- Push is Firebase and only compiled in when `app/google-services.json` exists (`src/t3fcm` vs `src/t3nofcm`; build.gradle
+  copies the file from `$T3_GOOGLE_SERVICES` or `C:\Users\james\.config\t3-mod\google-services.json`; never commit it).
+  Without it the app builds with push off. Debug builds take fake pushes: `adb shell am broadcast -n
+  app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind quiz --es thread t-1 --es request r-1 --es title … --es body …`.
+- Testing without T3 Mod: `python3 .dev/bin/t3-mock` (port 8787, pair code `MOCK123`, token `mock-token`; the emulator
+  reaches it at `10.0.2.2`). Pair with `adb shell am start -a android.intent.action.VIEW -d 't3jl://pair?url=http://10.0.2.2:8787&code=MOCK123'`.
+
 ## Tools for large updates
 - Lag and battery, measured before and after: `.dev/bin/measure`.
 - One Gradle build at a time when several agents share the project: `.dev/bin/gradle-locked`.
