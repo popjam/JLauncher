@@ -41,37 +41,18 @@ data class QDraft(
 
 enum class QStatus { OPEN, ANSWERED, YOU_DECIDE, SKIPPED }
 
-/** A page of the quiz: one row page for the word-only questions that follow each other, or one question's option cards */
-sealed class QPage {
-    data class Words(val ids: List<String>) : QPage()
-    data class Cards(val id: String) : QPage()
-
+/** A page of the quiz: one question, with its options */
+data class QPage(val id: String) {
     /** The question ids on this page */
-    val questionIds: List<String> get() = when (this) { is Words -> ids; is Cards -> listOf(id) }
+    val questionIds: List<String> get() = listOf(id)
 }
 
 object QuizLogic {
 
-    /** The longest option label a question can have and still be a row (tap cycles the options) */
-    private const val ROW_LABEL_MAX = 28
-    private const val ROW_OPTIONS_MAX = 8
-
-    /** Whether [q] is a row on the shared word page: no pictures, one pick, short options; else it has its own page of cards */
-    fun isWordRow(q: T3Question): Boolean =
-        !q.hasMockups && !q.multiSelect && q.options.size in 1..ROW_OPTIONS_MAX && q.options.all { it.label.length <= ROW_LABEL_MAX }
-
-    /** The pages for questions in [order]: neighbouring word rows share a page, every other question has one */
+    /** The pages for questions in [order]: one each */
     fun pages(order: List<String>, quiz: T3Quiz): List<QPage> {
-        val byId = quiz.questions.associateBy { it.id }
-        val pages = mutableListOf<QPage>()
-        var run = mutableListOf<String>()
-        fun flush() { if (run.isNotEmpty()) { pages.add(QPage.Words(run)); run = mutableListOf() } }
-        for (id in order) {
-            val q = byId[id] ?: continue
-            if (isWordRow(q)) run.add(id) else { flush(); pages.add(QPage.Cards(id)) }
-        }
-        flush()
-        return pages
+        val ids = quiz.questions.map { it.id }.toSet()
+        return order.filter { it in ids }.map { QPage(it) }
     }
 
     /** The questions in the order they are answered: [previous] as it was (minus any gone) with new ones at the end */
@@ -146,7 +127,9 @@ object QuizLogic {
         return picked.copy(notes = picked.notes + (optionId to text), activeNote = optionId)
     }
 
-    fun youDecide(d: QDraft): QDraft = d.copy(youDecide = true, skipped = false, fill = null, picked = emptyList(), activeNote = null, ownReplaces = false, custom = null)
+    /** You decide, with the text in the box as a note on it (kept in [QDraft.custom], sent as the custom answer) */
+    fun youDecide(d: QDraft, note: String? = null): QDraft =
+        d.copy(youDecide = true, skipped = false, fill = null, picked = emptyList(), activeNote = null, ownReplaces = false, custom = note?.trim()?.takeIf { it.isNotEmpty() })
 
     fun skip(d: QDraft): QDraft = d.copy(skipped = true, youDecide = false, fill = null, picked = emptyList(), activeNote = null, ownReplaces = false, custom = null)
 
@@ -174,11 +157,19 @@ object QuizLogic {
 
     /**
      * The send rule: every question has an answer (a pick, You decide or Skip), and no shuffle is still being
-     * made, so the quiz never goes out with options the user hasn't seen.
+     * made, so the quiz never goes out with options the user hasn't seen. A multi-select question the user is still
+     * [choosing] in holds the send back until they leave it.
      */
-    fun readyToSend(quiz: T3Quiz, drafts: Map<String, QDraft>, pendingShuffles: Collection<String>): Boolean =
-        quiz.questions.isNotEmpty() && pendingShuffles.isEmpty() &&
+    fun readyToSend(quiz: T3Quiz, drafts: Map<String, QDraft>, pendingShuffles: Collection<String>, choosing: String? = null): Boolean =
+        quiz.questions.isNotEmpty() && pendingShuffles.isEmpty() && choosing == null &&
             quiz.questions.all { status(it, drafts[it.id] ?: QDraft()) != QStatus.OPEN }
+
+    /** Where the pages go on to after [id] is answered: the next question, or from the last one the first still open; null to stay */
+    fun after(quiz: T3Quiz, drafts: Map<String, QDraft>, order: List<String>, id: String): String? {
+        val i = order.indexOf(id)
+        if (i < 0) return null
+        return order.getOrNull(i + 1) ?: nextOpen(quiz, drafts, order)?.takeIf { it != id }
+    }
 
     /** Fill the rest: every open question gets its recommended options ([T3Fill.RECOMMENDED]; one without ★ stays open) or "you decide" */
     fun fillTheRest(quiz: T3Quiz, drafts: Map<String, QDraft>, mode: T3Fill): Map<String, QDraft> {
@@ -210,7 +201,7 @@ object QuizLogic {
         }
         when (status(q, d)) {
             QStatus.OPEN, QStatus.SKIPPED -> T3Answer(q.id, T3Status.SKIPPED)
-            QStatus.YOU_DECIDE -> T3Answer(q.id, T3Status.YOU_DECIDE, fillTheRest = d.fill)
+            QStatus.YOU_DECIDE -> T3Answer(q.id, T3Status.YOU_DECIDE, customAnswer = d.custom?.trim()?.takeIf { it.isNotEmpty() }, fillTheRest = d.fill)
             QStatus.ANSWERED -> {
                 val ids = picks(q, d)
                 val custom = if (ids.isEmpty()) d.custom?.trim()?.takeIf { it.isNotEmpty() } else null

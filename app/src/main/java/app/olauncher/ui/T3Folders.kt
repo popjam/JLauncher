@@ -255,9 +255,15 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
             page.render()
         }
     }
+    val optionStyle = page.segment("t3.optionStyle", context.getString(R.string.t3_option_style), R.string.info_t3_option_style,
+        listOf(R.string.t3_option_plain, R.string.t3_option_lines, R.string.t3_option_boxes).map { context.getString(it) }, store.optionStyle) {
+        store.optionStyle = it
+        page.render()
+    }
     return SettingsBaseFragment.Rows(
         listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account +
             SettingLabel(context.getString(R.string.t3_sounds)) + sounds +
+            SettingLabel(context.getString(R.string.t3_quiz)) + optionStyle +
             (if (app.olauncher.t3.T3Fcm.available(context)) null else page.row("t3.push", context.getString(R.string.t3_push_off), R.string.info_t3_push, value = context.getString(R.string.off))),
     )
 }

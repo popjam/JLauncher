@@ -61,7 +61,9 @@ class MainActivity : AppCompatActivity() {
 //    }
 
     override fun attachBaseContext(context: Context) {
-        val newConfig = Configuration(context.resources.configuration)
+        // Only the font scale is overridden: a copy of the whole configuration would carry the system's day uiMode, and
+        // the first WebView (a quiz's mockups) makes that override beat AppCompat's night mode: the whole launcher turned dark on dark
+        val newConfig = Configuration()
         newConfig.fontScale = Prefs(context).textSizeScale
         applyOverrideConfiguration(newConfig)
         super.attachBaseContext(context)

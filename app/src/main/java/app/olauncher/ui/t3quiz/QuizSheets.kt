@@ -105,11 +105,7 @@ internal class QuizSheets(private val context: Context, private val host: QuizHo
                 session.act(id) { qq, d -> QuizLogic.writeNote(qq, d, text, true) }
             }
         }
-        if (q.allowCustomAnswer) tiles += Tile(context.getString(R.string.t3q_own_answer), "Aa") {
-            askText(context.getString(R.string.t3q_own_answer), session.draft(id).custom.takeIf { session.draft(id).ownReplaces }.orEmpty(), context.getString(R.string.save)) { text ->
-                session.act(id) { _, d -> QuizLogic.ownAnswer(d, text) }
-            }
-        }
+        if (q.allowCustomAnswer) tiles += Tile(context.getString(R.string.t3q_own_answer), "Aa") { ownAnswer(id) }
         if (quiz.youDecide) tiles += Tile(context.getString(R.string.t3q_you_decide), "★", selected = { session.draft(id).youDecide }) {
             session.act(id) { _, d -> QuizLogic.youDecide(d) }
         }
@@ -132,6 +128,15 @@ internal class QuizSheets(private val context: Context, private val host: QuizHo
             .setView(grid)
             .setOnDismissListener { session.removeListener(listener) }
             .show()
+    }
+
+    /** The box for the own answer of question [id]; [saved] runs when an answer was typed */
+    fun ownAnswer(id: String, saved: () -> Unit = {}) {
+        val d = session.draft(id)
+        askText(context.getString(R.string.t3q_own_answer), d.custom.takeIf { d.ownReplaces }.orEmpty(), context.getString(R.string.save)) { text ->
+            session.act(id) { _, dd -> QuizLogic.ownAnswer(dd, text) }
+            if (text.isNotBlank()) saved()
+        }
     }
 
     /** Hold on an option card: a note on it, or drawing on its picture */

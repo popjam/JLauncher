@@ -127,6 +127,19 @@ class MockupRenderer(context: Context) {
     }.getOrNull()
 
     companion object {
+        /**
+         * The first WebView of the process drops the activity's night mode (the whole launcher goes dark text on dark),
+         * so it is made here, before the quiz is drawn, and the caller puts the theme back. True when this call made it.
+         */
+        fun warmUp(context: Context): Boolean {
+            if (warmed) return false
+            warmed = true
+            runCatching { WebView(context.applicationContext).destroy() }
+            return true
+        }
+
+        private var warmed = false
+
         private const val MIN_DP = 120
         private const val MAX_DP = 1600
         private const val TIMEOUT_MS = 8_000L

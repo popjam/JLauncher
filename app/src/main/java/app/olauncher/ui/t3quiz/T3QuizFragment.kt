@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -23,6 +24,7 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Sync
+import kotlin.math.abs
 
 import app.olauncher.ui.NavRoute
 import app.olauncher.ui.ProjectFolders
@@ -50,6 +52,12 @@ class T3QuizFragment : Fragment(), QuizHost {
         const val THREAD = "t3q.thread"
         const val REQUEST = "t3q.request"
 
+        /** How far left a swipe on the last page has to go to end the round, in dp */
+        private const val SWIPE_END = 64
+
+        /** What the agent is told when the user asks for mockups of the options */
+        const val MOCK_IT_UP = "Keep these exact options and add a mockup for each one."
+
     }
 
     private var current: QuizSession? = null
@@ -74,17 +82,13 @@ class T3QuizFragment : Fragment(), QuizHost {
 
     private val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun getItemCount() = pages.size
-        override fun getItemViewType(position: Int) = if (pages[position] is QPage.Words) 0 else 1
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val view = if (viewType == 0) WordsPageView(parent.context, this@T3QuizFragment) else CardsPageView(parent.context, this@T3QuizFragment)
+            val view = CardsPageView(parent.context, this@T3QuizFragment)
             view.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             return object : RecyclerView.ViewHolder(view) {}
         }
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            when (val page = pages[position]) {
-                is QPage.Words -> (holder.itemView as WordsPageView).bind(page, position, pages.size)
-                is QPage.Cards -> (holder.itemView as CardsPageView).bind(page, position, pages.size)
-            }
+            (holder.itemView as CardsPageView).bind(pages[position], position, pages.size)
         }
     }
 
@@ -95,7 +99,13 @@ class T3QuizFragment : Fragment(), QuizHost {
         val requestId = args.getString(REQUEST).orEmpty()
         val found = QuizSession.existing(threadId, requestId) ?: QuizSession.find(context, threadId, requestId)?.let { QuizSession.of(context, it) }
         current = found
-        val page = FrameLayout(context).apply {
+        if (found != null && MockupRenderer.warmUp(context)) (activity as? androidx.appcompat.app.AppCompatActivity)?.delegate?.applyDayNight()
+        val page = object : FrameLayout(context) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                watchEndSwipe(ev)
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply {
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             isClickable = true
             isFocusable = true
@@ -116,7 +126,11 @@ class T3QuizFragment : Fragment(), QuizHost {
             setCurrentItem(start, false)
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
-                    pages.getOrNull(position)?.questionIds?.firstOrNull()?.let { found.at = it }
+                    val id = pages.getOrNull(position)?.questionIds?.firstOrNull()
+                    id?.let { found.at = it }
+                    // Leaving a multi-select question is what makes its picks count
+                    found.settle(id)
+                    hideKeyboard()
                 }
             })
         }
@@ -240,17 +254,103 @@ class T3QuizFragment : Fragment(), QuizHost {
 
     override fun tapOption(questionId: String, optionId: String) {
         if (session.isShuffling(questionId)) return
-        session.act(questionId) { q, d -> QuizLogic.toggle(q, d, optionId, session.quiz.notes) }
+        val q = session.question(questionId) ?: return
+        session.act(questionId) { qq, d -> QuizLogic.toggle(qq, d, optionId, session.quiz.notes) }
+        // Text in the box when an option is picked goes along as that pick's note
+        if (session.quiz.notes && optionId in QuizLogic.picks(q, session.draft(questionId))) {
+            session.takeNote(questionId)?.let { note -> session.act(questionId) { qq, d -> QuizLogic.noteOn(qq, d, optionId, note, true) } }
+            refreshPages(pager ?: return)
+        }
+        // One pick answers the question: on to the next. Several picks wait until the user leaves the question.
+        if (!q.multiSelect && QuizLogic.picks(q, session.draft(questionId)).isNotEmpty()) advance(questionId)
     }
 
-    override fun cycle(questionId: String) {
+    override fun ownAnswer(questionId: String) {
+        hideKeyboard()
+        if (session.isShuffling(questionId)) return
         val q = session.question(questionId) ?: return
-        val options = q.ordered
-        if (options.isEmpty() || session.isShuffling(questionId)) return
-        val now = QuizLogic.picks(q, session.draft(questionId)).firstOrNull()
-        val at = options.indexOfFirst { it.id == now }
-        val next = options[(at + 1) % options.size]
-        session.act(questionId) { qq, d -> QuizLogic.toggle(qq, d, next.id, session.quiz.notes) }
+        // Without own answers the box only carries a note for Shuffle and You decide
+        if (!q.allowCustomAnswer) return
+        val text = session.takeNote(questionId)
+        session.act(questionId) { _, d -> QuizLogic.ownAnswer(d, text.orEmpty()) }
+        refreshPages(pager ?: return)
+        if (text != null) advance(questionId)
+    }
+
+    override fun mockItUp(questionId: String) {
+        if (session.isShuffling(questionId)) return
+        hideKeyboard()
+        // A shuffle that keeps the options and asks for a picture of each: the question goes to the back like a shuffle
+        session.shuffle(questionId, listOfNotNull(MOCK_IT_UP, session.takeNote(questionId)).joinToString(" "))
+    }
+
+    override fun shuffle(questionId: String) {
+        if (session.isShuffling(questionId)) return
+        hideKeyboard()
+        session.shuffle(questionId, session.takeNote(questionId))
+    }
+
+    override fun youDecide(questionId: String) {
+        if (session.isShuffling(questionId)) return
+        hideKeyboard()
+        val note = session.takeNote(questionId)
+        session.act(questionId) { _, d -> QuizLogic.youDecide(d, note) }
+        advance(questionId)
+    }
+
+    override fun clearText(questionId: String) {
+        hideKeyboard()
+        session.takeNote(questionId)
+        if (session.draft(questionId).ownReplaces) session.act(questionId) { _, d -> QuizLogic.ownAnswer(d, "") }
+        refreshPages(pager ?: return)
+    }
+
+    private fun hideKeyboard() {
+        val view = view ?: return
+        view.findFocus()?.clearFocus()
+        (requireContext().getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
+    /** The pages go on after [questionId] is answered: the next question, or from the last the first one still open */
+    private fun advance(questionId: String) {
+        val s = current ?: return
+        val view = pager ?: return
+        val target = QuizLogic.after(s.quiz, s.drafts, s.order, questionId)?.let { pageOf(it) } ?: return
+        view.postDelayed({ if (pager === view && target != view.currentItem) view.setCurrentItem(target, true) }, 160)
+    }
+
+    // --- The end of the round ---
+
+    private var downX = 0f
+    private var downY = 0f
+    private var downOnLast = false
+
+    /** A swipe to the left that starts and ends on the last page has no page to go to: it ends the round */
+    private fun watchEndSwipe(ev: MotionEvent) {
+        val view = pager ?: return
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                downOnLast = drawing == null && pages.isNotEmpty() && view.currentItem == pages.lastIndex
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> downOnLast = false
+            MotionEvent.ACTION_UP -> {
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                if (downOnLast && drawing == null && view.currentItem == pages.lastIndex && dx < -SWIPE_END.dpToPx() && abs(dx) > 2 * abs(dy)) view.post { endRound() }
+                downOnLast = false
+            }
+        }
+    }
+
+    /** Everything answered: the send is armed (the undo bar shows); else the first open question is shown */
+    private fun endRound() {
+        val s = current ?: return
+        val open = QuizLogic.nextOpen(s.quiz, s.drafts, s.order)
+        if (open != null) {
+            pageOf(open)?.let { target -> pager?.takeIf { it.currentItem != target }?.setCurrentItem(target, true) }
+        } else s.finishRound()
     }
 
     // --- Drawing ---

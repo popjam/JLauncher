@@ -17,6 +17,11 @@ class T3Store(context: Context) {
         const val FILE = "t3"
         private const val MAX_READ = 200
 
+        /** How a quiz question's options look */
+        const val OPTION_PLAIN = 0
+        const val OPTION_LINES = 1
+        const val OPTION_BOXES = 2
+
         /** The notification kinds, each with its own channel and sound switch */
         val SOUND_KINDS = listOf(T3Kind.QUIZ, T3Kind.APPROVAL, T3Kind.STOPPED, T3Kind.DONE)
     }
@@ -40,6 +45,11 @@ class T3Store(context: Context) {
     /** Whether a sound is on for [kind]'s notifications (default: all four) */
     fun sound(kind: T3Kind): Boolean = prefs.getBoolean("sound.${kind.wire}", true)
     fun setSound(kind: T3Kind, on: Boolean) = prefs.edit().putBoolean("sound.${kind.wire}", on).apply()
+
+    /** How a quiz question's options look: [OPTION_PLAIN] (default), [OPTION_LINES] or [OPTION_BOXES] */
+    var optionStyle: Int
+        get() = prefs.getInt("optionStyle", OPTION_PLAIN).coerceIn(OPTION_PLAIN, OPTION_BOXES)
+        set(value) = prefs.edit().putInt("optionStyle", value).apply()
 
     /** The last inbox as the server sent it, and when it was read (0: never) */
     var inboxJson: String?

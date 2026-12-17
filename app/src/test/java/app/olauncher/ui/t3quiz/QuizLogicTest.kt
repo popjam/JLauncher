@@ -28,23 +28,45 @@ class QuizLogicTest {
     private val long = q("long", opt("a", "An option label that is far too long for a row"), opt("b"))
     private val many = q("many", opt("x"), opt("y"), multi = true)
 
-    @Test fun wordRowsShareOnePageUntilACardQuestionComes() {
+    @Test fun everyQuestionHasItsOwnPage() {
         val quiz = quiz(pay, email, layout, long, many)
         val pages = QuizLogic.pages(listOf("pay", "email", "layout", "long", "many"), quiz)
-        assertEquals(listOf(QPage.Words(listOf("pay", "email")), QPage.Cards("layout"), QPage.Cards("long"), QPage.Cards("many")), pages)
-    }
-
-    @Test fun wordRowsAfterACardPageStartANewRowPage() {
-        val quiz = quiz(pay, layout, email)
-        assertEquals(listOf(QPage.Words(listOf("pay")), QPage.Cards("layout"), QPage.Words(listOf("email"))),
-            QuizLogic.pages(listOf("pay", "layout", "email"), quiz))
+        assertEquals(listOf("pay", "email", "layout", "long", "many").map { QPage(it) }, pages)
     }
 
     @Test fun shuffleMovesTheQuestionToTheBack() {
         val quiz = quiz(pay, email, layout)
         val order = QuizLogic.toBack(listOf("pay", "email", "layout"), "pay")
         assertEquals(listOf("email", "layout", "pay"), order)
-        assertEquals(listOf(QPage.Words(listOf("email")), QPage.Cards("layout"), QPage.Words(listOf("pay"))), QuizLogic.pages(order, quiz))
+        assertEquals(listOf(QPage("email"), QPage("layout"), QPage("pay")), QuizLogic.pages(order, quiz))
+    }
+
+    @Test fun aMultiSelectBeingChosenInHoldsTheSendBack() {
+        val quiz = quiz(pay, many)
+        val drafts = mapOf("pay" to QuizLogic.toggle(pay, QDraft(), "stripe", true), "many" to QuizLogic.toggle(many, QDraft(), "x", false))
+        assertTrue(QuizLogic.readyToSend(quiz, drafts, emptyList()))
+        assertFalse(QuizLogic.readyToSend(quiz, drafts, emptyList(), choosing = "many"))
+    }
+
+    @Test fun afterAnAnswerThePagesGoToTheNextQuestionOrFromTheLastToTheFirstOpen() {
+        val quiz = quiz(pay, email, layout)
+        val order = listOf("pay", "email", "layout")
+        val open = emptyMap<String, QDraft>()
+        assertEquals("email", QuizLogic.after(quiz, open, order, "pay"))
+        // the last one answered while the first is still open: back to it
+        val drafts = mapOf("email" to QuizLogic.toggle(email, QDraft(), "no", true), "layout" to QuizLogic.toggle(layout, QDraft(), "big", true))
+        assertEquals("pay", QuizLogic.after(quiz, drafts, order, "layout"))
+        // everything answered: stay
+        val all = drafts + ("pay" to QuizLogic.toggle(pay, QDraft(), "cash", true))
+        assertNull(QuizLogic.after(quiz, all, order, "layout"))
+        // the last question still open itself: stay too
+        assertNull(QuizLogic.after(quiz, open, listOf("pay"), "pay"))
+    }
+
+    @Test fun anOwnAnswerOnAnyQuestionCountsAsAnswered() {
+        val d = QuizLogic.ownAnswer(QDraft(), "PayPal")
+        assertEquals(QStatus.ANSWERED, QuizLogic.status(many, d))
+        assertEquals(emptyList<String>(), QuizLogic.picks(many, d))
     }
 
     @Test fun orderKeepsWhatIsKnownAndAppendsNewQuestions() {
@@ -171,5 +193,14 @@ class QuizLogicTest {
         val a = QuizLogic.answers(quiz(pay), emptyMap()).single()
         assertEquals(T3Status.SKIPPED, a.status)
         assertTrue(a.picks.isEmpty())
+    }
+
+    @Test fun youDecideWithATextCarriesItAsTheCustomAnswer() {
+        val d = QuizLogic.youDecide(QuizLogic.toggle(pay, QDraft(), "stripe", true), "  whatever is cheapest ")
+        assertEquals(QStatus.YOU_DECIDE, QuizLogic.status(pay, d))
+        val answer = QuizLogic.answers(quiz(pay), mapOf("pay" to d)).single()
+        assertEquals(T3Status.YOU_DECIDE, answer.status)
+        assertEquals("whatever is cheapest", answer.customAnswer)
+        assertNull(QuizLogic.answers(quiz(pay), mapOf("pay" to QuizLogic.youDecide(QDraft()))).single().customAnswer)
     }
 }

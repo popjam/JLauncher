@@ -64,10 +64,16 @@
     <string name="t3_sound_approval">Approval</string>
     <string name="t3_sound_stopped">Stopped</string>
     <string name="t3_sound_done">Done</string>
+    <string name="t3_quiz">Quiz</string>
+    <string name="t3_option_style">Option style</string>
+    <string name="t3_option_plain">Plain</string>
+    <string name="t3_option_lines">Lines</string>
+    <string name="t3_option_boxes">Boxes</string>
     <string name="t3_push_off">Push</string>
     <string name="info_t3_account">The T3 Mod on your PC that this phone is signed in to. Scan its pairing QR (Settings › Mods › JLauncher) to sign in; signing out removes this phone from it.</string>
     <string name="info_t3_status">Whether T3 Mod on your PC answers now.</string>
     <string name="info_t3_sound">Whether these notifications make a sound. Android\'s own notification settings for JLauncher change the rest.</string>
+    <string name="info_t3_option_style">How the options of a quiz question look: plain rows, rows with a line between them, or boxes. Questions with pictures always use boxes.</string>
     <string name="info_t3_push">Notifications need a build with push set up; this one doesn\'t have it.</string>
 
     <!-- Notification channels and actions -->

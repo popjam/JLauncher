@@ -84,11 +84,48 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
     // --- Answering ---
 
+    /**
+     * The multi-select question the user is still picking in: it holds the automatic send back until they leave it
+     * (swipe on, Send or Next), so the send never starts under a finger that is still choosing.
+     */
+    var choosing: String? = null
+        private set
+
     /** Changes what has been done to question [id]; when that was the last open one, the send is armed */
     fun act(id: String, change: (T3Question, QDraft) -> QDraft) {
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
         val q = question(id) ?: return
-        drafts = drafts + (id to change(q, draft(id)))
+        val next = change(q, draft(id))
+        drafts = drafts + (id to next)
+        // Picks in a multi-select mean the user is still choosing; You decide, Skip or an own answer end that
+        if (q.multiSelect && QuizLogic.picks(q, next).isNotEmpty() && !next.youDecide && !next.skipped) choosing = id
+        else if (choosing == id) choosing = null
+        evaluate()
+    }
+
+    /** The user has left the question [visible] is on (or none): a multi-select they were choosing in counts now */
+    fun settle(visible: String?) {
+        val c = choosing ?: return
+        if (c == visible) return
+        choosing = null
+        evaluate()
+    }
+
+    /** What is typed in each question's text box and not yet used (an own answer, or a note for Shuffle and You decide) */
+    private val typed = HashMap<String, String>()
+
+    /** The text box's content: what was typed, else the own answer that stands */
+    fun boxText(id: String): String = typed[id] ?: draft(id).let { if (it.ownReplaces) it.custom.orEmpty() else "" }
+
+    fun typing(id: String, text: String) { if (text.isEmpty() && !draft(id).ownReplaces) typed.remove(id) else typed[id] = text }
+
+    /** The typed text taken for a note: trimmed, or null when blank; the box is emptied */
+    fun takeNote(id: String): String? = typed.remove(id)?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** Send, or the swipe past the last question: what is chosen counts, and when everything is answered the send is armed */
+    fun finishRound() {
+        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT || phase == QuizPhase.ARMED) return
+        choosing = null
         evaluate()
     }
 
@@ -102,7 +139,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     private fun evaluate() {
         disarm()
         if (phase == QuizPhase.FAILED) phase = QuizPhase.IDLE
-        if (QuizLogic.readyToSend(quiz, drafts, pendingShuffles())) {
+        if (QuizLogic.readyToSend(quiz, drafts, pendingShuffles(), choosing)) {
             phase = QuizPhase.ARMED
             armed++
             main.postDelayed(sendNow, UNDO_MS)
@@ -168,6 +205,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
         disarm()
         drafts = drafts - id
+        if (choosing == id) choosing = null
         order = QuizLogic.toBack(order, id)
         shuffling[id] = Shuffling(signature(q), System.currentTimeMillis())
         // The page moves on to the next question still open; the shuffled one shows as Shuffling until its options arrive
@@ -257,13 +295,14 @@ class QuizSession private constructor(private val app: Context, val threadId: St
             val after = newQuiz.questions.firstOrNull { it.id == id }
             before == null || after == null || signature(before) == signature(after)
         }
+        if (choosing != null && choosing !in drafts) choosing = null
         val now = System.currentTimeMillis()
         shuffling.entries.removeAll { (id, s) ->
             val q = newQuiz.questions.firstOrNull { it.id == id }
             q == null || id !in newQuiz.pendingShuffles && (signature(q) != s.signature || now - s.at > SHUFFLE_GRACE_MS)
         }
         if (shuffling.isEmpty() && newQuiz.pendingShuffles.isEmpty()) stopWatching() else startWatching()
-        if (phase == QuizPhase.ARMED && !QuizLogic.readyToSend(quiz, drafts, pendingShuffles())) disarm()
+        if (phase == QuizPhase.ARMED && !QuizLogic.readyToSend(quiz, drafts, pendingShuffles(), choosing)) disarm()
         changed()
     }
 

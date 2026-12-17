@@ -12,6 +12,9 @@
     <string name="t3q_note">Note</string>
     <string name="t3q_own_answer">Own answer</string>
     <string name="t3q_you_decide">You decide</string>
+    <string name="t3q_actions">Actions</string>
+    <string name="t3q_mock_it_up">Mock it up</string>
+    <string name="t3q_clear">Clear</string>
     <string name="t3q_skip">Skip</string>
     <string name="t3q_shuffle">Shuffle</string>
     <string name="t3q_shuffle_note">Shuffle + note</string>
