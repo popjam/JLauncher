@@ -75,6 +75,8 @@ class MainActivity : AppCompatActivity() {
         if (isEinkDisplay()) prefs.appTheme = AppCompatDelegate.MODE_NIGHT_NO
         AppCompatDelegate.setDefaultNightMode(prefs.appTheme)
         super.onCreate(savedInstanceState)
+        // Push registration is tried again each start until the server has the token
+        kotlin.concurrent.thread(name = "t3-push-register") { app.olauncher.t3.T3Push.register(applicationContext) }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 

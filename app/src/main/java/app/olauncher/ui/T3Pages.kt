@@ -72,7 +72,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             paragraph(getString(R.string.t3_needs_you), alpha = 150, top = 14)
             paragraph(needs, top = 2)
         }
-        if (body.childCount == 0) card.showNote(getString(R.string.t3_no_items))
+        if (body.childCount == 0) card.showNote(getString(R.string.t3_no_message))
     }
 
     // Opened = read: it leaves the Inbox here and on every phone

@@ -143,6 +143,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
                 api.answer(threadId, requestId, answers)
                 QuizPhase.SENT
             } catch (e: T3Failure) {
+                if (e.unauthorized) T3Sync.signedOut(app)
                 if (e.answered) QuizPhase.ANSWERED_ELSEWHERE else QuizPhase.FAILED
             }
             main.post { finishSend(result) }
@@ -169,6 +170,10 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         drafts = drafts - id
         order = QuizLogic.toBack(order, id)
         shuffling[id] = Shuffling(signature(q), System.currentTimeMillis())
+        // The page moves on to the next question still open; the shuffled one shows as Shuffling until its options arrive
+        jumpTo = order.firstOrNull { other ->
+            other != id && !isShuffling(other) && question(other)?.let { QuizLogic.status(it, draft(other)) == QStatus.OPEN } == true
+        }
         changed()
         startWatching()
         val api = T3Api.from(app)
@@ -177,6 +182,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
                 api?.shuffle(threadId, requestId, id, steer) ?: throw T3Failure(0, "Not signed in")
                 null
             } catch (e: T3Failure) {
+                if (e.unauthorized) T3Sync.signedOut(app)
                 e
             }
             main.post {
@@ -187,6 +193,20 @@ class QuizSession private constructor(private val app: Context, val threadId: St
                 changed()
             }
         }
+    }
+
+    /** The question the page should move to after a shuffle, taken once by [takeJump] */
+    private var jumpTo: String? = null
+
+    fun takeJump(): String? = jumpTo.also { jumpTo = null }
+
+    /** Answered or cancelled somewhere else (the PC, another phone): the session ends and its pictures go */
+    fun answeredElsewhere() {
+        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT || phase == QuizPhase.ANSWERED_ELSEWHERE) return
+        disarm()
+        phase = QuizPhase.ANSWERED_ELSEWHERE
+        changed()
+        close()
     }
 
     /** Called (main thread) when asking for a shuffle failed; the question stays as it was but without its old answer */
@@ -325,5 +345,11 @@ class QuizSession private constructor(private val app: Context, val threadId: St
             T3Sync.cached(context).firstOrNull { it.threadId == threadId && it.requestId == requestId && it.quiz != null }
 
         fun existing(threadId: String, requestId: String): QuizSession? = sessions[key(threadId, requestId)]
+
+        /** A fresh inbox read: a session whose quiz the server no longer lists was answered elsewhere. Main thread. */
+        fun sweep(items: List<T3Item>) {
+            val open = items.filter { it.quiz != null }.map { key(it.threadId, it.requestId.orEmpty()) }.toSet()
+            sessions.values.toList().filter { it.key !in open }.forEach { it.answeredElsewhere() }
+        }
     }
 }

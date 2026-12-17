@@ -33,16 +33,17 @@
     <string name="t3_size_small">Small</string>
     <string name="t3_size_moderate">Moderate</string>
     <string name="t3_size_large">Large</string>
-    <string name="t3_text_hint">What should it do?</string>
+    <string name="t3_text_hint">Update</string>
     <string name="t3_started">Update started</string>
     <string name="t3_cant_reach">Can\'t reach T3</string>
-    <string name="t3_start_failed">Couldn\'t start it</string>
+    <string name="t3_start_failed">Couldn\'t start update</string>
     <string name="t3_mic">Dictate</string>
 
     <!-- Summary page -->
     <string name="t3_summary">Summary</string>
     <string name="t3_stopped_card">Stopped</string>
     <string name="t3_needs_you">Needs you</string>
+    <string name="t3_no_message">No message</string>
 
     <!-- Sign in -->
     <string name="t3_scan">Scan QR</string>
@@ -50,7 +51,8 @@
     <string name="t3_pairing_failed">Couldn\'t sign in</string>
     <string name="t3_wrong_link">Not a T3 pairing link</string>
     <string name="t3_signed_in">Signed in</string>
-    <string name="t3_cant_scan">Can\'t scan here</string>
+    <string name="t3_cant_scan">Scanner unavailable</string>
+    <string name="t3_replaces">Replaces %s</string>
 
     <!-- Settings › Projects › T3 -->
     <string name="t3_account">Account</string>

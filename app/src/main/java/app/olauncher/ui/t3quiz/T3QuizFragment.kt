@@ -30,6 +30,7 @@ import app.olauncher.ui.PullDismissLayout
 import app.olauncher.ui.Routes
 import app.olauncher.ui.Style
 import app.olauncher.ui.neighboursAfterFirstFrame
+import app.olauncher.ui.dismissUndoBar
 import app.olauncher.ui.undoBar
 import kotlin.concurrent.thread
 
@@ -60,6 +61,7 @@ class T3QuizFragment : Fragment(), QuizHost {
     private var pages = emptyList<QPage>()
     private var shownArmed = 0
     private var shownFailure = false
+    private var undoShown = false
     private var sheets: QuizSheets? = null
     private var gone = false
 
@@ -196,9 +198,16 @@ class T3QuizFragment : Fragment(), QuizHost {
             adapter.notifyDataSetChanged()
             pageOf(at)?.let { if (it != view.currentItem) view.setCurrentItem(it, false) }
         } else refreshPages(view)
+        // After a shuffle the page goes on to the next open question
+        s.takeJump()?.let { id -> pageOf(id)?.let { if (it != view.currentItem) view.setCurrentItem(it, true) } }
+        if (s.phase != QuizPhase.ARMED && undoShown) {
+            undoShown = false
+            dismissUndoBar()
+        }
         when (s.phase) {
             QuizPhase.ARMED -> if (s.armed != shownArmed) {
                 shownArmed = s.armed
+                undoShown = true
                 undoBar(getString(R.string.t3q_sending)) { s.undo() }
             }
             QuizPhase.FAILED -> if (!shownFailure) {
@@ -230,6 +239,7 @@ class T3QuizFragment : Fragment(), QuizHost {
     override fun optionSheet(questionId: String, optionId: String) { sheets?.option(questionId, optionId) }
 
     override fun tapOption(questionId: String, optionId: String) {
+        if (session.isShuffling(questionId)) return
         session.act(questionId) { q, d -> QuizLogic.toggle(q, d, optionId, session.quiz.notes) }
     }
 

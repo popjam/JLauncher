@@ -206,6 +206,12 @@ internal fun Fragment.undoBar(text: String, onUndo: () -> Unit) {
 }
 
 private const val UNDO_TAG = "undoBar"
+
+/** Takes the undo bar away at once, if one is showing */
+internal fun Fragment.dismissUndoBar() {
+    val root = activity?.findViewById<FrameLayout>(android.R.id.content) ?: return
+    root.findViewWithTag<android.view.View>(UNDO_TAG)?.let { root.removeView(it) }
+}
 internal const val UNDO_MS = 5000L
 
 /**

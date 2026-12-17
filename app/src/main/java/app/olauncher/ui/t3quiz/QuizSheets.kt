@@ -105,7 +105,7 @@ internal class QuizSheets(private val context: Context, private val host: QuizHo
                 session.act(id) { qq, d -> QuizLogic.writeNote(qq, d, text, true) }
             }
         }
-        tiles += Tile(context.getString(R.string.t3q_own_answer), "Aa") {
+        if (q.allowCustomAnswer) tiles += Tile(context.getString(R.string.t3q_own_answer), "Aa") {
             askText(context.getString(R.string.t3q_own_answer), session.draft(id).custom.takeIf { session.draft(id).ownReplaces }.orEmpty(), context.getString(R.string.save)) { text ->
                 session.act(id) { _, d -> QuizLogic.ownAnswer(d, text) }
             }
@@ -157,11 +157,12 @@ internal class QuizSheets(private val context: Context, private val host: QuizHo
 
     /** Fill the rest: every question not answered yet gets its recommended options, or "you decide" */
     private fun fillTheRest() {
-        val choices = arrayOf(context.getString(R.string.t3q_recommended), context.getString(R.string.t3q_you_decide))
+        val modes = listOfNotNull(T3Fill.RECOMMENDED, T3Fill.YOU_DECIDE.takeIf { session.quiz.youDecide })
+        val choices = modes.map { context.getString(if (it == T3Fill.RECOMMENDED) R.string.t3q_recommended else R.string.t3q_you_decide) }.toTypedArray()
         Sheet(context)
             .setMascot(Mascot.QUESTION)
             .setTitle(context.getString(R.string.t3q_fill_rest))
-            .setItems(choices) { _, which -> session.fillTheRest(if (which == 0) T3Fill.RECOMMENDED else T3Fill.YOU_DECIDE) }
+            .setItems(choices) { _, which -> session.fillTheRest(modes[which]) }
             .show()
     }
 

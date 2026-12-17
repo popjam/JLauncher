@@ -161,6 +161,7 @@ class T3ActionReceiver : BroadcastReceiver() {
                 T3Push.cancel(app, threadId, request)
                 T3Sync.dropRequest(app, threadId, request)
             } catch (e: T3Failure) {
+                if (e.unauthorized) T3Sync.signedOut(app)
                 if (e.answered) {
                     T3Push.cancel(app, threadId, request)
                     T3Sync.dropRequest(app, threadId, request)

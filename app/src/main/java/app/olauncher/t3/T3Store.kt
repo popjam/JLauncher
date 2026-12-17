@@ -15,6 +15,7 @@ class T3Store(context: Context) {
 
     companion object {
         const val FILE = "t3"
+        private const val MAX_READ = 200
 
         /** The notification kinds, each with its own channel and sound switch */
         val SOUND_KINDS = listOf(T3Kind.QUIZ, T3Kind.APPROVAL, T3Kind.STOPPED, T3Kind.DONE)
@@ -71,21 +72,21 @@ class T3Store(context: Context) {
         prefs.edit().putString("drafts", all.toString()).apply()
     }
 
-    /** The last title and size chosen for [projectId]'s next update */
-    fun draftTitle(projectId: String): String = JSONObject(prefs.getString("draftTitles", "{}") ?: "{}").optString(projectId)
-
-    fun setDraftTitle(projectId: String, title: String) {
-        val all = JSONObject(prefs.getString("draftTitles", "{}") ?: "{}")
-        if (title.isBlank()) all.remove(projectId) else all.put(projectId, title)
-        prefs.edit().putString("draftTitles", all.toString()).apply()
+    /** Done and stopped turns opened on this phone: "threadId/turnId", oldest first, the last [MAX_READ] kept */
+    private fun readList(): List<String> {
+        prefs.getString("readList", null)?.let { json ->
+            return runCatching { org.json.JSONArray(json).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
+        }
+        // Kept as an unordered set by older builds
+        return prefs.getStringSet("read", emptySet()).orEmpty().toList()
     }
 
-    /** Done and stopped turns opened on this phone: "threadId/turnId" */
-    fun readTurns(): Set<String> = prefs.getStringSet("read", emptySet()).orEmpty()
+    fun readTurns(): Set<String> = readList().toSet()
 
     fun markReadHere(threadId: String, turnId: String?) {
         if (turnId == null) return
-        val next = (readTurns() + "$threadId/$turnId").toList().takeLast(200).toSet()
-        prefs.edit().putStringSet("read", next).apply()
+        val key = "$threadId/$turnId"
+        val next = (readList().filter { it != key } + key).takeLast(MAX_READ)
+        prefs.edit().putString("readList", org.json.JSONArray(next).toString()).remove("read").apply()
     }
 }

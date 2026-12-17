@@ -48,7 +48,8 @@ class MockupRenderer(context: Context) {
     }
 
     private fun finish(job: Job, web: WebView?, bitmap: Bitmap?) {
-        web?.let { runCatching { it.stopLoading(); it.destroy() } }
+        // Destroyed after the callback that called this has returned (a WebView can't go from inside its own callback)
+        web?.let { w -> main.post { runCatching { w.stopLoading(); w.destroy() } } }
         busy = false
         job.done(bitmap)
         next()

@@ -40,9 +40,10 @@ object T3ApprovalSheet {
             alpha = 0.75f
             setPadding(0, 0, 0, 10.dpToPx())
         })
-        val action = listOfNotNull(item.summary, item.detail).filter { it.isNotBlank() }
-        if (action.isNotEmpty()) column.addView(TextView(activity, null, 0, R.style.TextSmall).apply {
-            text = action.first()
+        val action = item.summary?.takeIf { it.isNotBlank() }
+        val detail = item.detail?.takeIf { it.isNotBlank() && it != action }
+        if (action != null) column.addView(TextView(activity, null, 0, R.style.TextSmall).apply {
+            text = action
             typeface = Typeface.MONOSPACE
             textSize = Style.TEXT_SMALL
             setTextColor(ink)
@@ -54,6 +55,14 @@ object T3ApprovalSheet {
                 setColor(QuizStyle.faint(ink, 24))
                 setStroke(1.dpToPx(), QuizStyle.faint(ink, 60))
             }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = if (detail == null) 14.dpToPx() else 8.dpToPx() })
+        if (detail != null) column.addView(TextView(activity, null, 0, R.style.TextSmall).apply {
+            text = detail
+            textSize = Style.TEXT_SMALL
+            setTextColor(ink)
+            alpha = 0.75f
+            maxLines = 6
+            ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14.dpToPx() })
         var sheet: Sheet? = null
         fun answer(decision: String) {
@@ -64,6 +73,7 @@ object T3ApprovalSheet {
                     T3Api.from(app)?.approve(item.threadId, requestId, decision) ?: throw T3Failure(0, "Not signed in")
                     R.string.t3q_approval_sent
                 } catch (e: T3Failure) {
+                    if (e.unauthorized) T3Sync.signedOut(app)
                     if (e.answered) R.string.t3q_already else R.string.t3q_send_failed
                 }
                 if (message != R.string.t3q_send_failed) {

@@ -232,7 +232,13 @@ internal class OptionCard(context: Context, private val host: QuizHost) : Linear
         description.visibility = if (option.description.isNullOrBlank()) GONE else VISIBLE
         val note = d.notes[option.id]?.takeIf { it.isNotBlank() && picked }
         val drawn = d.drawings.containsKey(option.id)
-        extra.text = listOfNotNull(note?.let { "✎ $it" }, if (drawn) context.getString(R.string.t3q_drawn) else null).joinToString("\n")
+        // A shuffled question waits for its new options: its cards are faint and can't be used
+        val waiting = session.isShuffling(q.id)
+        alpha = if (waiting) 0.4f else 1f
+        isEnabled = !waiting
+        isClickable = !waiting
+        isLongClickable = !waiting
+        extra.text = if (waiting) context.getString(R.string.t3q_shuffling) else listOfNotNull(note?.let { "✎ $it" }, if (drawn) context.getString(R.string.t3q_drawn) else null).joinToString("\n")
         extra.visibility = if (extra.text.isNullOrBlank()) GONE else VISIBLE
         mark.background = GradientDrawable().apply {
             if (q.multiSelect) cornerRadius = 5.dpToPx().toFloat() else shape = GradientDrawable.OVAL

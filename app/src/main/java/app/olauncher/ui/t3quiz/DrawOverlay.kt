@@ -148,10 +148,16 @@ internal class DrawView(context: Context, private val bitmap: Bitmap, initial: D
     }
 
     /** What was drawn, with the picture it was drawn on ([mockupId]): the strokes on a copy of it as a PNG under the 2 MB the server takes */
-    fun result(mockupId: String?): DrawingDraft {
+    fun result(mockupId: String?, done: (DrawingDraft) -> Unit) {
         val strokes = lines.map { Stroke(it.xs.toFloatArray(), it.ys.toFloatArray()) }
-        if (strokes.isEmpty() && labels.isEmpty()) return DrawingDraft(mockupId, emptyList(), emptyList(), null)
-        return DrawingDraft(mockupId, strokes, labels.toList(), compose(bitmap, strokes))
+        val kept = labels.toList()
+        if (strokes.isEmpty() && kept.isEmpty()) return done(DrawingDraft(mockupId, emptyList(), emptyList(), null))
+        // Encoding a large picture takes a while: off the main thread, then back
+        val base = bitmap
+        kotlin.concurrent.thread(name = "t3-draw") {
+            val png = compose(base, strokes)
+            post { done(DrawingDraft(mockupId, strokes, kept, png)) }
+        }
     }
 
     private companion object {
@@ -205,6 +211,7 @@ internal class DrawOverlay(
 
     private lateinit var canvas: DrawView
     private lateinit var grid: TileGrid
+    private var finishing = false
 
     init {
         orientation = VERTICAL
@@ -216,7 +223,12 @@ internal class DrawOverlay(
         }
         grid = TileGrid(context, listOf(
             Tile(context.getString(R.string.undo), keepOpen = true, faded = { canvas.isEmpty }) { canvas.undo() },
-            Tile(context.getString(R.string.done), selected = { true }) { onDone(canvas.result(mockupId)) },
+            Tile(context.getString(R.string.done), selected = { true }) {
+                if (!finishing) {
+                    finishing = true
+                    canvas.result(mockupId) { onDone(it) }
+                }
+            },
         )) { }
         canvas.onChange = { grid.refresh() }
         addView(canvas, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
