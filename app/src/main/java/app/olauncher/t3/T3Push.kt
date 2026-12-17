@@ -58,8 +58,12 @@ object T3Push {
         return id
     }
 
-    /** A notification's number: the same item always gets the same one, so it's updated or taken away */
-    private fun notificationId(threadId: String, requestId: String?, turnId: String?) = "$threadId/${requestId ?: turnId ?: ""}".hashCode()
+    /**
+     * A notification's number: the same item always gets the same one, so it's updated or taken away. A thread's finished or
+     * stopped turns share one, so a newer one replaces the last instead of stacking.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    private fun notificationId(threadId: String, requestId: String?, turnId: String?) = "$threadId/${requestId ?: "turn"}".hashCode()
 
     /** A push arrived (any thread): shows, updates or takes away the notification it's about */
     fun onMessage(context: Context, data: Map<String, String>) {

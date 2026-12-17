@@ -37,7 +37,8 @@ import kotlin.concurrent.thread
 
 /**
  * Starting an update in one T3 project: the project's name as the title, a big text box (kept as a draft until it's started), the
- * size (Auto leaves it to the agent), a mic to dictate into the box and Start. T3 Mod starts the thread with the project's model
+ * size (Auto leaves it to the agent), a mic to dictate into the box, Quiz me (the text goes with /quiz-me in front, so the agent
+ * asks first) and Start. T3 Mod starts the thread with the project's model
  * on the PC; when the PC can't be reached a red sheet says so and the text stays.
  */
 class T3NewUpdateFragment : Fragment() {
@@ -55,6 +56,8 @@ class T3NewUpdateFragment : Fragment() {
 
     private lateinit var input: EditText
     private lateinit var start: TextView
+    private lateinit var quizToggle: TextView
+    private var quizMe = false
     private val chips = LinkedHashMap<T3Size, TextView>()
     private var size = T3Size.AUTO
     private var starting = false
@@ -123,6 +126,17 @@ class T3NewUpdateFragment : Fragment() {
                 setStroke(1.dpToPx(), amber)
             }
         }
+        quizToggle = TextView(context, null, 0, R.style.TextSmall).apply {
+            text = getString(R.string.t3_quiz_me)
+            textSize = Style.TEXT_SMALL
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setPadding(14.dpToPx(), 10.dpToPx(), 14.dpToPx(), 10.dpToPx())
+            setOnClickListener {
+                quizMe = !quizMe
+                showQuizToggle()
+            }
+        }
         start = TextView(context, null, 0, R.style.TextSmall).apply {
             text = getString(R.string.t3_start)
             textSize = Style.TEXT_BODY
@@ -135,6 +149,7 @@ class T3NewUpdateFragment : Fragment() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(mic, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(quizToggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = 8.dpToPx() })
             addView(start, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 8.dpToPx() })
         }
 
@@ -156,6 +171,7 @@ class T3NewUpdateFragment : Fragment() {
             insets
         }
         showChips()
+        showQuizToggle()
         showStart()
         val page = FrameLayout(context).apply {
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
@@ -178,6 +194,16 @@ class T3NewUpdateFragment : Fragment() {
                 cornerRadius = Style.radiusSmall
                 if (on) setColor(ProjectRegistry.T3_AMBER) else setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(ink, 90))
             }
+        }
+    }
+
+    private fun showQuizToggle() {
+        val ink = requireContext().getColorFromAttr(R.attr.primaryColor)
+        quizToggle.isSelected = quizMe
+        quizToggle.setTextColor(if (quizMe) Style.INK_ON_LIGHT else ink)
+        quizToggle.background = GradientDrawable().apply {
+            cornerRadius = Style.radiusSmall
+            if (quizMe) setColor(ProjectRegistry.T3_AMBER) else setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(ink, 90))
         }
     }
 
@@ -223,13 +249,14 @@ class T3NewUpdateFragment : Fragment() {
         val app = context.applicationContext
         val project = projectId
         val chosen = size
+        val message = if (quizMe) "/quiz-me $text" else text
         val api = T3Api.from(app) ?: return t3SignIn { }
         starting = true
         showStart()
         val main = Handler(Looper.getMainLooper())
         thread(name = "t3-start") {
             val failure = try {
-                api.startUpdate(project, text, chosen)
+                api.startUpdate(project, message, chosen)
                 null
             } catch (e: T3Failure) {
                 e

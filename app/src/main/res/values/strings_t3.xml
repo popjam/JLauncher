@@ -79,4 +79,5 @@
     <string name="t3_deny">Deny</string>
     <string name="t3_already_answered">Already answered</string>
     <string name="t3_item_gone">No longer waiting</string>
+    <string name="t3_quiz_me">Quiz me</string>
 </resources>
