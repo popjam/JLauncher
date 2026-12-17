@@ -344,13 +344,9 @@ class T3QuizFragment : Fragment(), QuizHost {
         }
     }
 
-    /** Everything answered: the send is armed (the undo bar shows); else the first open question is shown */
+    /** The send is armed (the undo bar shows); questions still open go as skipped */
     private fun endRound() {
-        val s = current ?: return
-        val open = QuizLogic.nextOpen(s.quiz, s.drafts, s.order)
-        if (open != null) {
-            pageOf(open)?.let { target -> pager?.takeIf { it.currentItem != target }?.setCurrentItem(target, true) }
-        } else s.finishRound()
+        current?.finishRound()
     }
 
     // --- Drawing ---

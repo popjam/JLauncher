@@ -156,13 +156,14 @@ object QuizLogic {
     }
 
     /**
-     * The send rule: every question has an answer (a pick, You decide or Skip), and no shuffle is still being
-     * made, so the quiz never goes out with options the user hasn't seen. A multi-select question the user is still
-     * [choosing] in holds the send back until they leave it.
+     * The send rule: every question has an answer (a pick, You decide or Skip), or [skipOpen] (the round was ended
+     * past the last question) lets open ones go as skipped; and no shuffle is still being made, so the quiz never goes
+     * out with options the user hasn't seen. A multi-select question the user is still [choosing] in holds the send
+     * back until they leave it.
      */
-    fun readyToSend(quiz: T3Quiz, drafts: Map<String, QDraft>, pendingShuffles: Collection<String>, choosing: String? = null): Boolean =
+    fun readyToSend(quiz: T3Quiz, drafts: Map<String, QDraft>, pendingShuffles: Collection<String>, choosing: String? = null, skipOpen: Boolean = false): Boolean =
         quiz.questions.isNotEmpty() && pendingShuffles.isEmpty() && choosing == null &&
-            quiz.questions.all { status(it, drafts[it.id] ?: QDraft()) != QStatus.OPEN }
+            (skipOpen || quiz.questions.all { status(it, drafts[it.id] ?: QDraft()) != QStatus.OPEN })
 
     /** Where the pages go on to after [id] is answered: the next question, or from the last one the first still open; null to stay */
     fun after(quiz: T3Quiz, drafts: Map<String, QDraft>, order: List<String>, id: String): String? {

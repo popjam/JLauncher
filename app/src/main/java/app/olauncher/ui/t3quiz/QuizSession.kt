@@ -122,10 +122,14 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     /** The typed text taken for a note: trimmed, or null when blank; the box is emptied */
     fun takeNote(id: String): String? = typed.remove(id)?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** Send, or the swipe past the last question: what is chosen counts, and when everything is answered the send is armed */
+    /** The swipe past the last question ended the round: open questions go as skipped until the send is undone */
+    private var skipOpen = false
+
+    /** Send, or the swipe past the last question: what is chosen counts, open questions are skipped, and the send is armed */
     fun finishRound() {
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT || phase == QuizPhase.ARMED) return
         choosing = null
+        skipOpen = true
         evaluate()
     }
 
@@ -139,7 +143,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     private fun evaluate() {
         disarm()
         if (phase == QuizPhase.FAILED) phase = QuizPhase.IDLE
-        if (QuizLogic.readyToSend(quiz, drafts, pendingShuffles(), choosing)) {
+        if (QuizLogic.readyToSend(quiz, drafts, pendingShuffles(), choosing, skipOpen)) {
             phase = QuizPhase.ARMED
             armed++
             main.postDelayed(sendNow, UNDO_MS)
@@ -155,6 +159,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     /** Undo: the armed send is called off, the answers stay */
     fun undo() {
         if (phase != QuizPhase.ARMED) return
+        skipOpen = false
         disarm()
         changed()
     }
@@ -302,7 +307,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
             q == null || id !in newQuiz.pendingShuffles && (signature(q) != s.signature || now - s.at > SHUFFLE_GRACE_MS)
         }
         if (shuffling.isEmpty() && newQuiz.pendingShuffles.isEmpty()) stopWatching() else startWatching()
-        if (phase == QuizPhase.ARMED && !QuizLogic.readyToSend(quiz, drafts, pendingShuffles(), choosing)) disarm()
+        if (phase == QuizPhase.ARMED && !QuizLogic.readyToSend(quiz, drafts, pendingShuffles(), choosing, skipOpen)) disarm()
         changed()
     }
 

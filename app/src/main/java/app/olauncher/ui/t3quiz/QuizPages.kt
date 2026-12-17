@@ -233,19 +233,19 @@ internal object QuizIcons {
 
     private fun icon(vararg rows: String) = rows.joinToString("\n")
 
-    /** A die showing five: the body filled, the pips left open */
+    /** A die showing five: an outline with its pips */
     val DICE = icon(
+        "...........",
         ".XXXXXXXXX.",
-        "XXXXXXXXXXX",
-        "XXXXXXXXXXX",
-        "XXX.XXX.XXX",
-        "XXXXXXXXXXX",
-        "XXXXX.XXXXX",
-        "XXXXXXXXXXX",
-        "XXX.XXX.XXX",
-        "XXXXXXXXXXX",
-        "XXXXXXXXXXX",
+        ".X.......X.",
+        ".X.X...X.X.",
+        ".X.......X.",
+        ".X...X...X.",
+        ".X.......X.",
+        ".X.X...X.X.",
+        ".X.......X.",
         ".XXXXXXXXX.",
+        "...........",
     )
 
     /** A robot's face: antenna, eyes, ears and a mouth */
@@ -311,7 +311,7 @@ internal object QuizIcons {
     const val RED = 0xFFE53935.toInt()
 }
 
-/** One thing the action bubble offers: a round button with its pixel [icon] and a short [label] */
+/** One thing the action bubble offers: a pill with its pixel [icon] before a short [label], as a list row has */
 internal class QuizAction(val label: String, val icon: String, val color: Int, val on: Boolean, val run: () -> Unit)
 
 private fun circle(fill: Int, stroke: Int, strokeWidth: Int) = GradientDrawable().apply {
@@ -507,34 +507,35 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(windowToken, 0)
         val shade = context.getColorFromAttr(R.attr.primaryShadeDarkColor)
         val column = LinearLayout(context).apply { orientation = VERTICAL; gravity = Gravity.END; setPadding(0, 0, 0, 10.dpToPx()) }
-        val window = PopupWindow(column, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+        val window = PopupWindow(column, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             isOutsideTouchable = true
         }
         items.forEach { a ->
-            val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-            row.addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            val row = TextView(context, null, 0, R.style.TextSmall).apply {
                 text = a.label
                 textSize = Style.TEXT_BODY
                 setTextColor(ink)
-                setPadding(14.dpToPx(), 6.dpToPx(), 14.dpToPx(), 6.dpToPx())
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = 46.dpToPx()
+                setPadding(12.dpToPx(), 0, 16.dpToPx(), 0)
+                // The + bubble's glyph size, as a list row's icon sits before its name.
+                setCompoundDrawablesRelativeWithIntrinsicBounds(StatIcons.drawable(a.icon, a.color, 22.dpToPx()), null, null, null)
+                compoundDrawablePadding = 10.dpToPx()
                 background = GradientDrawable().apply {
-                    cornerRadius = 18.dpToPx().toFloat()
+                    cornerRadius = 23.dpToPx().toFloat()
                     setColor(shade)
-                    setStroke(1.dpToPx(), QuizStyle.faint(ink, 90))
+                    setStroke((if (a.on) 2 else 1).dpToPx(), if (a.on) QuizStyle.AMBER else QuizStyle.faint(ink, 90))
                 }
-            })
-            row.addView(ImageView(context).apply {
-                contentDescription = a.label
-                scaleType = ImageView.ScaleType.CENTER
-                background = circle(shade, if (a.on) QuizStyle.AMBER else QuizStyle.faint(ink, 110), if (a.on) 2 else 1)
-                setImageDrawable(StatIcons.drawable(a.icon, a.color, 24.dpToPx()))
-            }, LayoutParams(46.dpToPx(), 46.dpToPx()).apply { marginStart = 10.dpToPx() })
-            row.setOnClickListener { window.dismiss(); a.run() }
+                setOnClickListener { window.dismiss(); a.run() }
+            }
             column.addView(row, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
         }
-        column.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        window.showAsDropDown(more, 0, -(more.height + column.measuredHeight), Gravity.END)
+        // Full width with the pills' right edges on the bubble's; one sized to its content ran past the screen edge.
+        val at = IntArray(2).also { more.getLocationInWindow(it) }
+        column.setPadding(0, 0, (more.rootView.width - at[0] - more.width).coerceAtLeast(0), 10.dpToPx())
+        column.measure(MeasureSpec.makeMeasureSpec(more.rootView.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        window.showAtLocation(more, Gravity.NO_GRAVITY, 0, at[1] - column.measuredHeight)
         popup = window
     }
 

@@ -125,6 +125,10 @@ class QuizLogicTest {
         val quiz = quiz(pay, email)
         var drafts = mapOf("pay" to QuizLogic.youDecide(QDraft()))
         assertFalse(QuizLogic.readyToSend(quiz, drafts, emptyList()))
+        // Ending the round past the last question sends the open one as skipped, but never mid-shuffle.
+        assertTrue(QuizLogic.readyToSend(quiz, drafts, emptyList(), skipOpen = true))
+        assertFalse(QuizLogic.readyToSend(quiz, drafts, listOf("pay"), skipOpen = true))
+        assertEquals(T3Status.SKIPPED, QuizLogic.answers(quiz, drafts)[1].status)
         drafts = drafts + ("email" to QuizLogic.skip(QDraft()))
         assertTrue(QuizLogic.readyToSend(quiz, drafts, emptyList()))
         val a = QuizLogic.answers(quiz, drafts)
