@@ -21,8 +21,8 @@ object ProjectNames {
         "JLauncher" to listOf("olauncher", "mac", "ui", "values", "main", "src", "app"),
         "Meowfia" to listOf("Mafia", "meowfia", "sessions", "site", "sim"),
         "Massage" to listOf("james-massage", "James Massage"),
-        "Tama" to listOf("tama"),
-        "T3" to listOf("t3-mod", "t3code"),
+        "Tama" to listOf("tama", "Tamagotchi"),
+        "T3" to listOf("t3-mod", "t3code", "T3 Mod"),
     )
 
     private val byAlias: Map<String, String> =

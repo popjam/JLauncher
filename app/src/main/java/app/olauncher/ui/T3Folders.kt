@@ -100,7 +100,9 @@ internal object T3Lists {
             if (projects == null) listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
             else if (projects.isEmpty()) listOf(DataRow("none", context.getString(R.string.t3_no_projects), section = true))
             else projects.map { p ->
-                DataRow(p.id, p.title, FolderIcons.LIST, ProjectRegistry.T3_AMBER, onTap = { f -> Nav.open(f, T3NewUpdateFragment.route(p)) })
+                val project = ProjectRegistry.upgraded(p.title) ?: ProjectRegistry.upgraded(p.id)
+                DataRow(p.id, p.title, project?.icon ?: StatIcons.FOLDER, project?.color ?: ProjectRegistry.T3_AMBER,
+                    onTap = { f -> Nav.open(f, T3NewUpdateFragment.route(p)) })
             }
         },
     )
