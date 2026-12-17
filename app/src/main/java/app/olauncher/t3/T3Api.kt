@@ -92,7 +92,10 @@ class T3Api(server: String, private val token: String? = null) {
         call("DELETE", "/device")
     }
 
-    fun projects(): List<T3Project> = T3Models.projects(call("GET", "/projects"))
+    fun projects(): List<T3Project> = T3Models.projects(projectsJson())
+
+    /** `GET /projects` as the server sent it */
+    fun projectsJson(): String = call("GET", "/projects")
 
     /** `POST /updates`: starts a thread; its id */
     fun startUpdate(projectId: String, text: String, size: T3Size): String =

@@ -141,7 +141,7 @@ internal object GoosepipeLists {
         title = { context, _ -> context.getString(R.string.project_updates) },
         icon = { _, _ -> FolderIcons.PROGRESS },
         iconColor = { _, _ -> Style.Palette.SKY },
-        parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "goosepipe/updates") } },
+        parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3/updates") } },
         load = { context, _ ->
             val entry = fresh(context, GoosepipeUpdates.CACHE_KEY, GoosepipeUpdates.sources)
             GoosepipeUpdates.parse(entry.text).map { u ->
@@ -152,16 +152,17 @@ internal object GoosepipeLists {
         },
     )
 
-    fun hint(context: Context): String? = ProjectHints.goosepipe(updates(context))?.let { projectHintText(context, it) }
+    /** The updates still running (under 100%) */
+    fun running(context: Context): Int = updates(context).count { !it.finished }
 
-    /** Where the hint leads: the update it's about ([ProjectHints.goosepipeUpdate]) */
+    /** Where the Updates hint leads (T3 › Updates): the update it's about ([ProjectHints.goosepipeUpdate]) */
     fun target(context: Context): HintTarget? =
-        ProjectHints.goosepipeUpdate(updates(context))?.let { HintTarget("goosepipe/updates", GoosepipeUpdatePageFragment.route(it.name)) }
+        ProjectHints.goosepipeUpdate(updates(context))?.let { HintTarget("t3/updates", GoosepipeUpdatePageFragment.route(it.name)) }
 }
 
+// The updates list moved to T3 (T3 › Updates); Goosepipe keeps its website
 internal fun goosepipeFolders(): Folder = with(ProjectFolders) {
-    root(ProjectRegistry.GOOSEPIPE, hintTarget = GoosepipeLists::target, children = listOf(
-        data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = GoosepipeLists::hint, hintTarget = GoosepipeLists::target),
+    root(ProjectRegistry.GOOSEPIPE, children = listOf(
         website(GoosepipeUpdates.SITE),
     ))
 }

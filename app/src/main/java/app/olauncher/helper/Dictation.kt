@@ -25,6 +25,9 @@ object Dictation {
     private var date: LocalDate = LocalDate.now()
     private var onText: ((String) -> Unit)? = null
 
+    /** Whether its words only go to [onText], not into the day's note (T3's New update) */
+    private var textOnly = false
+
     val active get() = recorder != null
 
     /** Told when it's paused, resumed or finished, so the popup and notification keep up */
@@ -44,7 +47,7 @@ object Dictation {
      * they're in the note. False if it couldn't start. From a page on screen (Android only lets a
      * recording keep going with the screen off if it starts while the app is in front).
      */
-    fun start(context: Context, date: LocalDate, onText: ((String) -> Unit)? = null): Boolean {
+    fun start(context: Context, date: LocalDate, onText: ((String) -> Unit)? = null, textOnly: Boolean = false): Boolean {
         if (recorder != null) return true
         val app = context.applicationContext
         val mic = HeadsetMic.use(app)
@@ -57,6 +60,7 @@ object Dictation {
         appContext = app
         this.date = date
         this.onText = onText
+        this.textOnly = textOnly
         ContextCompat.startForegroundService(app, Intent(app, DictationService::class.java))
         main.post(fullCheck)
         changed()
@@ -84,12 +88,14 @@ object Dictation {
         val app = context.applicationContext
         val day = date
         val callback = onText
+        val only = textOnly
         end(app)
         Thread {
             val file = r.stop()
             main.post {
                 if (file == null) return@post Toast.makeText(app, R.string.voice_too_short, Toast.LENGTH_SHORT).show()
-                VoiceNotes.writeOut(app, day, file) { text -> if (text != null) callback?.invoke(text) }
+                if (only) VoiceNotes.textOnly(app, file) { text -> if (text != null) callback?.invoke(text) }
+                else VoiceNotes.writeOut(app, day, file) { text -> if (text != null) callback?.invoke(text) }
             }
         }.start()
     }
@@ -104,6 +110,7 @@ object Dictation {
     private fun end(app: Context) {
         recorder = null
         onText = null
+        textOnly = false
         appContext = null
         main.removeCallbacks(fullCheck)
         HeadsetMic.release(app)

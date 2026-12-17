@@ -28,6 +28,8 @@ object GoosepipeUpdates {
         val built: Int = 0,
         /** The workers on it, each with what it's doing now */
         val lanes: List<Lane> = emptyList(),
+        /** What the orchestrator wrote when it finished or checked in ("Finished: PC + Mac installed") */
+        val healthText: String? = null,
     ) {
         val finished get() = percent >= 100
     }
@@ -57,7 +59,7 @@ object GoosepipeUpdates {
             val lanes = u.optJSONArray("lanes")?.let { a ->
                 (0 until a.length()).mapNotNull { j -> a.optJSONObject(j)?.let { l -> l.str("name")?.let { Lane(it, l.str("step"), l.str("state"), l.str("at")) } } }
             }.orEmpty()
-            Update(name, done, total, percent.coerceIn(0, 100), u.str("phase"), u.str("step"), u.str("updated"), u.optInt("built"), lanes)
+            Update(name, done, total, percent.coerceIn(0, 100), u.str("phase"), u.str("step"), u.str("updated"), u.optInt("built"), lanes, u.str("healthText"))
         }
     }
 

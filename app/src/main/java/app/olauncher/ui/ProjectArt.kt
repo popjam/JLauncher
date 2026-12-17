@@ -35,6 +35,21 @@ object ProjectArt {
         "...XX..XX..",
     )
 
+    /** T3: the letters T and 3 */
+    val T3 = icon(
+        "...........",
+        "...........",
+        "XXXXX.XXXX.",
+        "..X......X.",
+        "..X......X.",
+        "..X....XXX.",
+        "..X......X.",
+        "..X......X.",
+        "..X...XXXX.",
+        "...........",
+        "...........",
+    )
+
     /** A cat's face */
     val CAT = icon(
         "X.........X",

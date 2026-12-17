@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- T3 in JLauncher: the T3 project (Inbox, Updates, New update), its notifications and its settings. -->
+<resources>
+    <string name="t3_name">T3</string>
+    <string name="t3_new_update">New update</string>
+    <string name="t3_inbox">Inbox</string>
+    <string name="t3_sign_in">Sign in</string>
+    <string name="t3_offline">Offline</string>
+    <string name="t3_no_items">Nothing waiting</string>
+    <string name="t3_no_projects">No projects</string>
+
+    <!-- Hints: the Projects list's, by the most urgent kind waiting -->
+    <plurals name="t3_hint_quizzes">
+        <item quantity="one">%d quiz</item>
+        <item quantity="other">%d quizzes</item>
+    </plurals>
+    <plurals name="t3_hint_approvals">
+        <item quantity="one">%d approval</item>
+        <item quantity="other">%d approvals</item>
+    </plurals>
+    <string name="t3_hint_stopped">%d stopped</string>
+    <string name="t3_hint_done">%d done</string>
+    <string name="t3_hint_running">%d running</string>
+
+    <!-- Inbox rows' hints -->
+    <string name="t3_kind_quiz">Quiz</string>
+    <string name="t3_kind_approve">Approve</string>
+    <string name="t3_kind_stopped">Stopped</string>
+    <string name="t3_kind_done">Done</string>
+
+    <!-- New update -->
+    <string name="t3_start">Start</string>
+    <string name="t3_size_auto">Auto</string>
+    <string name="t3_size_small">Small</string>
+    <string name="t3_size_moderate">Moderate</string>
+    <string name="t3_size_large">Large</string>
+    <string name="t3_text_hint">What should it do?</string>
+    <string name="t3_started">Update started</string>
+    <string name="t3_cant_reach">Can\'t reach T3</string>
+    <string name="t3_start_failed">Couldn\'t start it</string>
+    <string name="t3_mic">Dictate</string>
+
+    <!-- Summary page -->
+    <string name="t3_summary">Summary</string>
+    <string name="t3_stopped_card">Stopped</string>
+    <string name="t3_needs_you">Needs you</string>
+
+    <!-- Sign in -->
+    <string name="t3_scan">Scan QR</string>
+    <string name="t3_paste_hint">Pairing link</string>
+    <string name="t3_pairing_failed">Couldn\'t sign in</string>
+    <string name="t3_wrong_link">Not a T3 pairing link</string>
+    <string name="t3_signed_in">Signed in</string>
+    <string name="t3_cant_scan">Can\'t scan here</string>
+
+    <!-- Settings › Projects › T3 -->
+    <string name="t3_account">Account</string>
+    <string name="t3_status">Status</string>
+    <string name="t3_online">Online</string>
+    <string name="t3_sign_out">Sign out</string>
+    <string name="t3_sounds">Notification sounds</string>
+    <string name="t3_sound_quiz">Quiz</string>
+    <string name="t3_sound_approval">Approval</string>
+    <string name="t3_sound_stopped">Stopped</string>
+    <string name="t3_sound_done">Done</string>
+    <string name="t3_push_off">Push</string>
+    <string name="info_t3_account">The T3 Mod on your PC that this phone is signed in to. Scan its pairing QR (Settings › Mods › JLauncher) to sign in; signing out removes this phone from it.</string>
+    <string name="info_t3_status">Whether T3 Mod on your PC answers now.</string>
+    <string name="info_t3_sound">Whether these notifications make a sound. Android\'s own notification settings for JLauncher change the rest.</string>
+    <string name="info_t3_push">Notifications need a build with push set up; this one doesn\'t have it.</string>
+
+    <!-- Notification channels and actions -->
+    <string name="t3_channel_quiz">Quiz</string>
+    <string name="t3_channel_approval">Approval</string>
+    <string name="t3_channel_stopped">Stopped</string>
+    <string name="t3_channel_done">Done</string>
+    <string name="t3_allow">Allow</string>
+    <string name="t3_deny">Deny</string>
+    <string name="t3_already_answered">Already answered</string>
+    <string name="t3_item_gone">No longer waiting</string>
+</resources>

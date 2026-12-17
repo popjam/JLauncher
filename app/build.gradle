@@ -1,6 +1,14 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 
+// T3's push (FCM): only with google-services.json in this folder (copied here from T3 Mod's config folder when it's
+// there; kept out of git). Without it the app builds with push off (src/t3nofcm); with it, src/t3fcm and Firebase Messaging.
+def t3Json = file('google-services.json')
+def t3JsonSource = new File(System.getenv('T3_GOOGLE_SERVICES') ?: '/mnt/c/Users/james/.config/t3-mod/google-services.json')
+if (!t3Json.exists() && t3JsonSource.isFile()) t3Json.bytes = t3JsonSource.bytes
+def t3Fcm = t3Json.exists()
+if (t3Fcm) apply plugin: 'com.google.gms.google-services'
+
 android {
     compileSdk 35
 
@@ -58,6 +66,12 @@ android {
         buildConfig = true
     }
     namespace 'app.olauncher'
+
+    sourceSets {
+        main {
+            java.srcDir(t3Fcm ? 'src/t3fcm/java' : 'src/t3nofcm/java')
+        }
+    }
 }
 
 apply from: "tama-native.gradle"
@@ -91,6 +105,13 @@ dependencies {
 
     // QR code for pairing the Mac (drawing only; no camera)
     implementation 'com.google.zxing:core:3.5.3'
+
+    // T3: scanning the pairing QR with Google's code scanner (no camera permission), and push
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+    if (t3Fcm) {
+        implementation platform('com.google.firebase:firebase-bom:33.7.0')
+        implementation 'com.google.firebase:firebase-messaging'
+    }
 
     testImplementation 'junit:junit:4.13.2'
     // The real org.json, as Android's is only stubs in unit tests

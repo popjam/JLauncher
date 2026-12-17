@@ -37,6 +37,7 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
         val own: Map<String, (SettingsFragment) -> SettingsBaseFragment.Rows> = mapOf(
             ProjectRegistry.MASSAGE to ::massageSettingsRows,
             ProjectRegistry.TAMA to ::tamaSettingsRows,
+            ProjectRegistry.T3 to ::t3SettingsRows,
         )
 
         /** The projects in the Projects list's order (hidden ones too), for Settings › Projects */

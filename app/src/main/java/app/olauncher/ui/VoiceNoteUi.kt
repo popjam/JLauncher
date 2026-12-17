@@ -41,7 +41,7 @@ fun missingForRecording(context: Context): Array<String> = listOfNotNull(
 ).toTypedArray()
 
 /** Records a note for [date] from a page; [onText] gets its words once they're in the note */
-fun Fragment.recordVoiceNote(date: LocalDate, onText: ((String) -> Unit)? = null) {
+fun Fragment.recordVoiceNote(date: LocalDate, onText: ((String) -> Unit)? = null, textOnly: Boolean = false) {
     val missing = missingForRecording(requireContext())
     if (missing.isNotEmpty()) {
         @Suppress("DEPRECATION")
@@ -49,7 +49,7 @@ fun Fragment.recordVoiceNote(date: LocalDate, onText: ((String) -> Unit)? = null
         // Without the mic there's nothing to do; without the notification it still records
         if (!VoiceNotes.canRecord(requireContext())) return Toast.makeText(requireContext(), R.string.voice_allow_mic, Toast.LENGTH_LONG).show()
     }
-    showRecorder(requireContext(), viewLifecycleOwner.lifecycle, date, onText)
+    showRecorder(requireContext(), viewLifecycleOwner.lifecycle, date, onText, textOnly = textOnly)
 }
 
 /**
@@ -61,9 +61,9 @@ fun Fragment.recordVoiceNote(date: LocalDate, onText: ((String) -> Unit)? = null
  * finish it, and so can headphones); the popup closes with [lifecycle], and comes back from the
  * notification.
  */
-fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((String) -> Unit)? = null, onClosed: () -> Unit = {}) {
+fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((String) -> Unit)? = null, onClosed: () -> Unit = {}, textOnly: Boolean = false) {
     val context = ui.applicationContext
-    if (!Dictation.start(context, date, onText)) {
+    if (!Dictation.start(context, date, onText, textOnly)) {
         Toast.makeText(context, R.string.voice_cant_record, Toast.LENGTH_SHORT).show()
         return onClosed()
     }

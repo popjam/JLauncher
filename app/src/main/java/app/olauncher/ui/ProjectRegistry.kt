@@ -35,6 +35,10 @@ object ProjectRegistry {
     const val MEOWFIA = "meowfia"
     const val MASSAGE = "massage"
     const val TAMA = "tama"
+    const val T3 = "t3"
+
+    /** T3's amber (matches T3 Mod's project icon in T3) */
+    const val T3_AMBER = 0xFFF59E0B.toInt()
 
     private fun aliases(name: String) = ProjectNames.ALIASES[name].orEmpty().toSet()
 
@@ -52,6 +56,8 @@ object ProjectRegistry {
             icon = ProjectArt.STONES, color = ProjectArt.MASSAGE_BLUE, banner = ProjectArt.massage(ProjectArt.MASSAGE_BLUE)),
         Project(TAMA, "Tama", aliases = aliases("Tama"), vibeNames = setOf("Tama"),
             icon = ProjectArt.EGG, color = app.olauncher.tama.TamaColors.OLIVE, banner = ProjectArt.tama(app.olauncher.tama.TamaColors.OLIVE)),
+        Project(T3, "T3", aliases = aliases("T3"), vibeNames = setOf("T3"),
+            icon = ProjectArt.T3, color = T3_AMBER),
     )
 
     /** The project [name] (any of its names, or its id) means, or null */

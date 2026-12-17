@@ -374,6 +374,37 @@ object VoiceNotes {
         if (!busy) next(app)
     }
 
+    /**
+     * Writes [file] out as text without adding it to any note, then deletes the recording; [done] gets the words
+     * (null when none were heard or it couldn't be written out). Call on the main thread.
+     */
+    fun textOnly(context: Context, file: File, done: (String?) -> Unit) {
+        val app = context.applicationContext
+        if (!file.exists() || !canTranscribe(app)) {
+            Toast.makeText(app, R.string.voice_no_text, Toast.LENGTH_LONG).show()
+            return done(null)
+        }
+        Toast.makeText(app, R.string.voice_writing, Toast.LENGTH_SHORT).show()
+        fun finish(segments: List<String>?) {
+            if (segments == null) {
+                file.delete()
+                Toast.makeText(app, R.string.voice_no_text, Toast.LENGTH_LONG).show()
+                return done(null)
+            }
+            background.execute {
+                val text = Transcript.raw(segments)
+                main.post {
+                    file.delete()
+                    if (text.isEmpty()) Toast.makeText(app, R.string.voice_nothing_heard, Toast.LENGTH_SHORT).show()
+                    done(text.ifEmpty { null })
+                }
+            }
+        }
+        transcribe(app, file, formatted = true) { first ->
+            if (first != null) finish(first) else transcribe(app, file, formatted = false) { finish(it) }
+        }
+    }
+
     private fun next(app: Context) {
         val (date, file, done) = queue.removeFirstOrNull() ?: run {
             busy = false

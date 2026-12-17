@@ -114,8 +114,8 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         private var lastFetch = 0L
     }
 
-    override val projectId = ProjectRegistry.GOOSEPIPE
-    override val folderPath = "goosepipe/updates"
+    override val projectId = ProjectRegistry.T3
+    override val folderPath = "t3/updates"
     private val name get() = requireArguments().getString(UPDATE).orEmpty()
     private val update get() = GoosepipeLists.updates(requireContext()).firstOrNull { it.name == name }
     override val title get() = name
@@ -141,12 +141,8 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         if (!u.finished) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
         u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), ago(it)) } }
 
-        if (u.lanes.isNotEmpty()) {
-            val lanes = Card(getString(R.string.gp_lanes))
-            val list = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
-            lanes.addBody(list)
-            u.lanes.forEachIndexed { i, lane -> list.addView(laneRow(lanes, lane, i == 0)) }
-        }
+        // Finished: how it ended, as the orchestrator wrote it when it finished
+        if (u.finished) u.healthText?.let { Card(getString(R.string.t3_summary)).showNote(it) }
     }
 
     /** A label on the left, its value on the right */

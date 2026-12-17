@@ -115,7 +115,7 @@ class MainActivity : AppCompatActivity() {
         setupOrientation()
 
         window.addFlags(FLAG_LAYOUT_NO_LIMITS)
-        if (savedInstanceState == null) openLockdownIfAsked(intent)
+        if (savedInstanceState == null && !openLockdownIfAsked(intent)) openT3IfAsked(intent)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             profileReceiver = object : BroadcastReceiver() {
@@ -168,7 +168,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onNewIntent(intent: Intent?) {
-        if (openLockdownIfAsked(intent)) return super.onNewIntent(intent)
+        if (openLockdownIfAsked(intent) || openT3IfAsked(intent)) return super.onNewIntent(intent)
         // Home pressed while the experimental pages (another activity) are open must still go Home
         viewModel.isPickingFile = false
         val alreadyHome = navController.currentDestination?.id == R.id.mainFragment
@@ -178,6 +178,17 @@ class MainActivity : AppCompatActivity() {
         if (alreadyHome && isResumed && prefs.homeButtonShowRecents)
             viewModel.showRecentApps.call()
         super.onNewIntent(intent)
+    }
+
+    /** From a T3 notification: opens the quiz, approval or summary it is about */
+    private fun openT3IfAsked(intent: Intent?): Boolean {
+        if (intent?.getBooleanExtra(app.olauncher.t3.T3Push.EXTRA_OPEN, false) != true) return false
+        val thread = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_THREAD) ?: return false
+        val request = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_REQUEST)?.takeIf { it.isNotEmpty() }
+        val turn = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_TURN)?.takeIf { it.isNotEmpty() }
+        intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_OPEN)
+        app.olauncher.ui.T3Open.fromNotification(this, navController, thread, request, turn)
+        return true
     }
 
     /** From lockdown's notification or tile: opens the Lockdown page, at "Lock for a set time" if asked */

@@ -6,6 +6,8 @@ import app.olauncher.helper.GoosepipeUpdates
 import app.olauncher.helper.NewsletterSync
 import app.olauncher.helper.ProjectHints
 import app.olauncher.helper.WebCache
+import app.olauncher.t3.T3Store
+import app.olauncher.t3.T3Sync
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -56,7 +58,6 @@ class ProjectListFragment : ListPageFragment() {
     /** A row's hint from what's kept: goosepipe's and the Newsletter's own, else its root folder's */
     private fun hint(context: Context, row: ListSources.ProjectRow): String? {
         val own = when (row.project.id) {
-            ProjectRegistry.GOOSEPIPE -> ProjectHints.goosepipe(GoosepipeUpdates.parse(WebCache.cached(context, GoosepipeUpdates.CACHE_KEY).text))
             ProjectRegistry.NEWSLETTER -> NewsletterSync.cached(context)?.let { ProjectHints.newsletter(it.status, it.issues) }
             else -> null
         }
@@ -109,7 +110,8 @@ class ProjectListFragment : ListPageFragment() {
         val now = System.currentTimeMillis()
         val goosepipe = WebCache.due(WebCache.cached(requireContext(), GoosepipeUpdates.CACHE_KEY).fetchedAt, now, HINT_MS)
         val newsletter = NewsletterSync.paired(requireContext()) && WebCache.due(newsletterAt, now, HINT_MS)
-        if (!goosepipe && !newsletter || fetching) return
+        val t3 = T3Store(requireContext()).signedIn
+        if (!goosepipe && !newsletter && !t3 || fetching) return
         fetching = true
         if (newsletter) newsletterAt = now
         val app = requireContext().applicationContext
@@ -118,6 +120,7 @@ class ProjectListFragment : ListPageFragment() {
             val before = load(app)
             if (goosepipe) WebCache.fetch(app, GoosepipeUpdates.CACHE_KEY, GoosepipeUpdates.sources, minMs = HINT_MS)
             if (newsletter) runCatching { NewsletterSync.fetch(app) }
+            if (t3) T3Sync.refresh(app)
             val changed = load(app) != before
             view.post {
                 fetching = false

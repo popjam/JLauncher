@@ -22,6 +22,7 @@ object ProjectNames {
         "Meowfia" to listOf("Mafia", "meowfia", "sessions", "site", "sim"),
         "Massage" to listOf("james-massage", "James Massage"),
         "Tama" to listOf("tama"),
+        "T3" to listOf("t3-mod", "t3code"),
     )
 
     private val byAlias: Map<String, String> =

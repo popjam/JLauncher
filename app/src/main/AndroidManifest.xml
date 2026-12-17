@@ -110,6 +110,34 @@
         </activity>
 
 
+        <!-- T3: push messages (the real service is in src/t3fcm; a build without Firebase has a stand-in), Allow and Deny on
+             approval notifications, the debug-only test push, and pairing from a scanned QR link (t3jl://pair) -->
+        <service
+            android:name=".t3.T3MessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".t3.T3ActionReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".t3.T3TestReceiver"
+            android:exported="true" />
+        <activity
+            android:name=".t3.T3PairActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="t3jl" android:host="pair" />
+            </intent-filter>
+        </activity>
+
         <!-- Keeps a voice note recording with the screen off -->
         <service
             android:name=".helper.DictationService"

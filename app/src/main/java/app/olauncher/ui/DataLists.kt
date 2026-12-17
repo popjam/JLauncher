@@ -165,7 +165,7 @@ internal object DataLists {
         GoosepipeLists.UPDATES to GoosepipeLists.source(),
         NewsletterLists.SUBREDDITS to NewsletterLists.subredditsSource(),
         TamaEncyclopedia.SOURCE to TamaEncyclopedia.dataSource(),
-    ).apply { putAll(MassageLists.sources()) }
+    ).apply { putAll(MassageLists.sources()) }.apply { putAll(T3Lists.sources()) }
 
     fun source(id: String?): Source? = id?.let { sources[it] }
 
