@@ -1,0 +1,167 @@
+package app.olauncher.t3
+
+import android.content.Context
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/** A failed call: [status] is the HTTP status (0 when the server couldn't be reached), [message] its plain text */
+class T3Failure(val status: Int, message: String) : Exception(message) {
+    /** Already answered elsewhere (409) */
+    val answered get() = status == 409
+
+    /** The phone isn't (or is no longer) signed in */
+    val unauthorized get() = status == 401 || status == 403
+
+    /** The PC can't be reached (off, no network, the official app running instead) */
+    val offline get() = status == 0 || status == 404 || status in 502..504
+}
+
+/** A mockup's raw body with its content type */
+class T3Body(val contentType: String, val bytes: ByteArray)
+
+/**
+ * The phone API of T3 Mod (Settings › Mods › JLauncher), `<server>/api/mods/jlauncher-quiz`: JSON in and out,
+ * a bearer token on every call but [pair]. Every call blocks and throws [T3Failure]: call it off the main thread.
+ */
+class T3Api(server: String, private val token: String? = null) {
+
+    private val base = base(server)
+
+    companion object {
+        const val PATH = "/api/mods/jlauncher-quiz"
+        private const val CONNECT_MS = 5_000
+        private const val READ_MS = 20_000
+
+        /** [server] (an address or URL, as the QR gives it) as the API's base: no trailing slash, the path added once */
+        fun base(server: String): String {
+            val s = server.trim().trimEnd('/')
+            val withScheme = if (s.startsWith("http://") || s.startsWith("https://")) s else "http://$s"
+            return if (withScheme.endsWith(PATH)) withScheme else withScheme + PATH
+        }
+
+        /** The API of the paired server, or null while not signed in */
+        fun from(context: Context): T3Api? {
+            val store = T3Store(context)
+            val url = store.server ?: return null
+            val token = store.token ?: return null
+            return T3Api(url, token)
+        }
+
+        /** What the QR holds: `t3jl://pair?url=<base>&code=<code>`; null when [text] isn't one */
+        fun parsePairing(text: String): Pair<String, String>? {
+            val t = text.trim()
+            if (!t.startsWith("t3jl://pair", ignoreCase = true)) return null
+            val query = t.substringAfter('?', "")
+            val params = query.split('&').mapNotNull { part ->
+                val key = part.substringBefore('=', "")
+                if (key.isEmpty()) null else key to java.net.URLDecoder.decode(part.substringAfter('=', ""), "UTF-8")
+            }.toMap()
+            val url = params["url"]?.takeIf { it.isNotBlank() } ?: return null
+            val code = params["code"]?.takeIf { it.isNotBlank() } ?: return null
+            return url to code
+        }
+
+        private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    }
+
+    /** `POST /pair`: trades the one-time [code] for this phone's token */
+    fun pair(code: String, deviceName: String): String {
+        val body = JSONObject().put("code", code).put("deviceName", deviceName)
+        val reply = JSONObject(call("POST", "/pair", body.toString(), auth = false))
+        return reply.optString("token").takeIf { it.isNotEmpty() } ?: throw T3Failure(0, "No token")
+    }
+
+    /** `GET /status`: whether T3 Mod answers (the phone's Online/Offline) */
+    fun status(): Boolean = try {
+        JSONObject(call("GET", "/status")).optBoolean("ok", false)
+    } catch (e: T3Failure) {
+        if (e.unauthorized) throw e
+        false
+    }
+
+    /** `PUT /device`: the push token for this session */
+    fun putDevice(fcmToken: String) {
+        call("PUT", "/device", JSONObject().put("fcmToken", fcmToken).toString())
+    }
+
+    /** `DELETE /device`: signs this phone out (its session is revoked) */
+    fun signOut() {
+        call("DELETE", "/device")
+    }
+
+    fun projects(): List<T3Project> = T3Models.projects(call("GET", "/projects"))
+
+    /** `POST /updates`: starts a thread; its id */
+    fun startUpdate(projectId: String, text: String, size: T3Size): String =
+        JSONObject(call("POST", "/updates", T3Models.updateJson(projectId, text, size).toString())).optString("threadId")
+
+    fun inbox(): List<T3Item> = T3Models.inbox(inboxJson())
+
+    /** The inbox as the server sent it (what [T3Sync] keeps) */
+    fun inboxJson(): String = call("GET", "/inbox")
+
+    /** `GET …/mockups/{id}`: the picture's raw body */
+    fun mockup(threadId: String, requestId: String, mockupId: String): T3Body =
+        raw("GET", "/quizzes/${enc(threadId)}/${enc(requestId)}/mockups/${enc(mockupId)}", null)
+
+    /** `POST …/answers`; [T3Failure.answered] when it was answered elsewhere first */
+    fun answer(threadId: String, requestId: String, answers: List<T3Answer>) {
+        call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/answers", T3Models.answersJson(answers).toString())
+    }
+
+    /** `POST …/shuffle`: more options for one question; they show up in the next [inbox] */
+    fun shuffle(threadId: String, requestId: String, questionId: String, steer: String?) {
+        call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/shuffle", T3Models.shuffleJson(questionId, steer).toString())
+    }
+
+    /** `POST /approvals/…`: [decision] is allow, deny or always */
+    fun approve(threadId: String, requestId: String, decision: String) {
+        call("POST", "/approvals/${enc(threadId)}/${enc(requestId)}", JSONObject().put("decision", decision).toString())
+    }
+
+    /** `POST /read/{threadId}`: marks a done or stopped turn read, on every phone */
+    fun markRead(threadId: String, turnId: String) {
+        call("POST", "/read/${enc(threadId)}", JSONObject().put("turnId", turnId).toString())
+    }
+
+    private fun call(method: String, path: String, body: String? = null, auth: Boolean = true): String =
+        String(raw(method, path, body, auth).bytes, Charsets.UTF_8).ifBlank { "{}" }
+
+    private fun raw(method: String, path: String, body: String?, auth: Boolean = true): T3Body {
+        val conn = try {
+            (URL(base + path).openConnection() as HttpURLConnection)
+        } catch (e: Exception) {
+            throw T3Failure(0, e.message ?: "Bad address")
+        }
+        try {
+            conn.requestMethod = method
+            conn.connectTimeout = CONNECT_MS
+            conn.readTimeout = READ_MS
+            conn.setRequestProperty("Accept", "application/json, */*")
+            if (auth && token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val status = conn.responseCode
+            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+            val bytes = stream?.use { s ->
+                ByteArrayOutputStream().also { out -> s.copyTo(out) }.toByteArray()
+            } ?: ByteArray(0)
+            if (status !in 200..299) {
+                throw T3Failure(status, T3Models.errorOf(String(bytes, Charsets.UTF_8)) ?: "HTTP $status")
+            }
+            return T3Body(conn.contentType.orEmpty(), bytes)
+        } catch (e: T3Failure) {
+            throw e
+        } catch (e: Exception) {
+            throw T3Failure(0, e.message ?: "Can't reach T3")
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

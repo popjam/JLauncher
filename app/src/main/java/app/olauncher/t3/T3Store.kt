@@ -1,0 +1,91 @@
+package app.olauncher.t3
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONObject
+
+/**
+ * What the phone keeps about T3: the paired server and token, the notification sounds, the last inbox read
+ * (so lists draw at once, even offline), whether T3 Mod answered last time, drafts of updates not sent and
+ * the turns opened here (hidden before the server's own read mark arrives).
+ */
+class T3Store(context: Context) {
+
+    private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    companion object {
+        const val FILE = "t3"
+
+        /** The notification kinds, each with its own channel and sound switch */
+        val SOUND_KINDS = listOf(T3Kind.QUIZ, T3Kind.APPROVAL, T3Kind.STOPPED, T3Kind.DONE)
+    }
+
+    /** The paired server's address as the QR gave it */
+    var server: String?
+        get() = prefs.getString("server", null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit().putString("server", value).apply()
+
+    var token: String?
+        get() = prefs.getString("token", null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit().putString("token", value).apply()
+
+    val signedIn get() = server != null && token != null
+
+    /** Forgets the pairing and what was read with it */
+    fun signOut() {
+        prefs.edit().remove("server").remove("token").remove("inbox").remove("inboxAt").remove("projects").remove("fcmSent").remove("online").apply()
+    }
+
+    /** Whether a sound is on for [kind]'s notifications (default: all four) */
+    fun sound(kind: T3Kind): Boolean = prefs.getBoolean("sound.${kind.wire}", true)
+    fun setSound(kind: T3Kind, on: Boolean) = prefs.edit().putBoolean("sound.${kind.wire}", on).apply()
+
+    /** The last inbox as the server sent it, and when it was read (0: never) */
+    var inboxJson: String?
+        get() = prefs.getString("inbox", null)
+        set(value) = prefs.edit().putString("inbox", value).putLong("inboxAt", if (value == null) 0 else System.currentTimeMillis()).apply()
+
+    val inboxAt get() = prefs.getLong("inboxAt", 0)
+
+    /** The last answer of /status: true online, false offline, null never asked */
+    var online: Boolean?
+        get() = if (prefs.contains("online")) prefs.getBoolean("online", false) else null
+        set(value) = prefs.edit().apply { if (value == null) remove("online") else putBoolean("online", value) }.apply()
+
+    /** The T3 projects as last read */
+    var projectsJson: String?
+        get() = prefs.getString("projects", null)
+        set(value) = prefs.edit().putString("projects", value).apply()
+
+    /** The push token the server was last given, so it isn't sent again for nothing */
+    var fcmSent: String?
+        get() = prefs.getString("fcmSent", null)
+        set(value) = prefs.edit().putString("fcmSent", value).apply()
+
+    /** The update text typed and not started, per project ("": none) */
+    fun draft(projectId: String): String = JSONObject(prefs.getString("drafts", "{}") ?: "{}").optString(projectId)
+
+    fun setDraft(projectId: String, text: String) {
+        val all = JSONObject(prefs.getString("drafts", "{}") ?: "{}")
+        if (text.isBlank()) all.remove(projectId) else all.put(projectId, text)
+        prefs.edit().putString("drafts", all.toString()).apply()
+    }
+
+    /** The last title and size chosen for [projectId]'s next update */
+    fun draftTitle(projectId: String): String = JSONObject(prefs.getString("draftTitles", "{}") ?: "{}").optString(projectId)
+
+    fun setDraftTitle(projectId: String, title: String) {
+        val all = JSONObject(prefs.getString("draftTitles", "{}") ?: "{}")
+        if (title.isBlank()) all.remove(projectId) else all.put(projectId, title)
+        prefs.edit().putString("draftTitles", all.toString()).apply()
+    }
+
+    /** Done and stopped turns opened on this phone: "threadId/turnId" */
+    fun readTurns(): Set<String> = prefs.getStringSet("read", emptySet()).orEmpty()
+
+    fun markReadHere(threadId: String, turnId: String?) {
+        if (turnId == null) return
+        val next = (readTurns() + "$threadId/$turnId").toList().takeLast(200).toSet()
+        prefs.edit().putStringSet("read", next).apply()
+    }
+}
