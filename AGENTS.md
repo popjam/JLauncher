@@ -1,7 +1,7 @@
 # JLauncher
 
 ## Releasing builds
-After every change, build the phone build (`./gradlew assembleFast`) and copy
+After every change, build the phone build (`.dev/bin/gradle-locked . assembleFast`) and copy
 `app/build/outputs/apk/fast/app-fast.apk` to `JLauncher/JLauncher-debug.apk` in
 Google Drive (My Drive), replacing the old one. I install builds on my phone from there.
 
@@ -26,7 +26,7 @@ Google Drive (My Drive), replacing the old one. I install builds on my phone fro
 ## Tests
 Unit tests for the logic that doesn't need a phone (reading purchases, the weekly limit's
 carry-over, work days, Compare's grouping, finding places from locations, lockdown's schedules, timers, limits and stages) live in `app/src/test`. Run them with
-`./gradlew testDebugUnitTest` before releasing a build.
+`.dev/bin/gradle-locked . testDebugUnitTest` before releasing a build.
 
 ## Standard UI
 Every page is one of two building blocks; build new pages from them, not by hand.
@@ -124,6 +124,6 @@ Behaviours (keep them on every page):
 
 ## Tools for large updates
 - Lag and battery, measured before and after: `.dev/bin/measure`.
-- One Gradle build at a time when several agents share the project: `.dev/bin/gradle-locked`.
+- Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs one build at a time and shares one daemon. A global init script on the PC refuses unlocked builds.
 - Second, Jelly Star-size emulator for large runs: `.dev/bin/emu-small start`, used via
   `JL_EMU=emulator-5556`. Stop it when the run ends.
