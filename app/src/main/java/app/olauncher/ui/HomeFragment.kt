@@ -138,6 +138,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (prefs.showStatusBar) showStatusBar()
         else hideStatusBar()
         showMoodPromptIfDue()
+        app.olauncher.t3.T3AppUpdate.onChange = { if (_binding != null) showAppUpdate() }
+        showAppUpdate()
+        app.olauncher.t3.T3AppUpdate.check(requireContext())
         // The check done on the Mac: the prompt here goes
         app.olauncher.helper.StatsSync.onTaken = { if (_binding != null && isResumed) showMoodPromptIfDue() }
         scheduleMidnightRefresh()
@@ -173,6 +176,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     }
 
     override fun onPause() {
+        app.olauncher.t3.T3AppUpdate.onChange = null
         stopMovingWidgets()
         runCatching { requireContext().unregisterReceiver(batteryChanged) }
         handler.removeCallbacks(midnightRefresh)
@@ -354,6 +358,19 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         input.requestFocus()
     }
 
+    /** "Update ready" (or how far its install got) in the bottom spot, unless "Set as default launcher" has it */
+    private fun showAppUpdate() {
+        val state = app.olauncher.t3.T3AppUpdate.state
+        val line = binding.appUpdate ?: return
+        line.setText(when (state) {
+            app.olauncher.t3.T3AppUpdate.State.DOWNLOADING -> R.string.t3_update_downloading
+            app.olauncher.t3.T3AppUpdate.State.INSTALLING -> R.string.t3_update_installing
+            else -> R.string.t3_update_ready
+        })
+        line.isVisible = state != app.olauncher.t3.T3AppUpdate.State.NONE &&
+            !binding.setDefaultLauncher.isVisible && !binding.firstRunTips.isVisible
+    }
+
     private fun initObservers() {
         if (prefs.firstSettingsOpen) {
             binding.firstRunTips.visibility = View.VISIBLE
@@ -369,6 +386,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             binding.setDefaultLauncher.isVisible = it.not()
                     && prefs.hideSetDefaultLauncher.not()
                     && !Lockdown.isLocked(requireContext(), Lockdown.Lock.LAUNCHER, prefs)
+            showAppUpdate()
         })
         viewModel.homeAppAlignment.observe(viewLifecycleOwner) {
             setHomeAlignment(it)
@@ -419,6 +437,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         binding.clock.setOnLongClickListener(this)
         binding.date.setOnLongClickListener(this)
         binding.setDefaultLauncher.setOnClickListener(this)
+        binding.appUpdate?.setOnClickListener { app.olauncher.t3.T3AppUpdate.install(requireContext()) }
         binding.setDefaultLauncher.setOnLongClickListener(this)
         binding.tvScreenTime.setOnClickListener(this)
         binding.tvScreenTime.setOnLongClickListener(this)

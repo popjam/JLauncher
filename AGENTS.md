@@ -11,6 +11,12 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
   and several GB, so don't build it after every change; `.dev/bin/measure` needs it too.
 - Windows PC: `G:\My Drive\JLauncher\JLauncher-debug.apk`. WSL can't see `G:`, so copy
   with PowerShell.
+- Also publish it to the PC for the phone's self-update: copy it to
+  `C:\Users\james\.config\t3-mod\jlauncher.apk.tmp`, then rename it to `jlauncher.apk` (a rename,
+  so T3 Mod never serves a half-copied file). T3 Mod serves it to the paired phone at
+  `/api/mods/jlauncher-quiz/app(.apk)`; JLauncher (`t3/T3AppUpdate.kt`) compares its sha256 with
+  the installed APK's and shows "Update ready" on the home screen, installing only when tapped.
+  The first self-update on a phone asks for "Install unknown apps" and Android's confirm.
 - Make sure the APK was built after the last source edit.
 - Say in your reply that the new build is on Drive.
 

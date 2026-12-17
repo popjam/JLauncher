@@ -37,4 +37,10 @@
     <string name="t3q_deny">Deny</string>
     <string name="t3q_always_allow">Always allow</string>
     <string name="t3q_approval_sent">Sent</string>
+    <string name="t3_update_ready">Update ready</string>
+    <string name="t3_update_downloading">Downloading</string>
+    <string name="t3_update_installing">Installing</string>
+    <string name="t3_update_allow">Allow JLauncher to install updates</string>
+    <string name="t3_update_changed">The update changed on the PC. Try again.</string>
+    <string name="t3_update_failed">Couldn\'t install the update</string>
 </resources>

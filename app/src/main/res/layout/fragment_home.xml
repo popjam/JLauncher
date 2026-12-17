@@ -281,6 +281,20 @@
         android:text="@string/set_as_default_launcher_u"
         android:visibility="gone" />
 
+    <!-- A newer JLauncher from T3 Mod; installs only when tapped (t3/T3AppUpdate.kt) -->
+    <TextView
+        android:id="@+id/appUpdate"
+        style="@style/TextMedium"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginBottom="56dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/t3_update_ready"
+        android:visibility="gone" />
+
     <!-- Home page indicator -->
     <LinearLayout
         android:id="@+id/pageIndicator"

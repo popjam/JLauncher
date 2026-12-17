@@ -19,6 +19,9 @@ class T3Failure(val status: Int, message: String) : Exception(message) {
     val offline get() = status == 0 || status == 404 || status in 502..504
 }
 
+/** The JLauncher build T3 Mod publishes: its hash and size */
+class T3AppInfo(val sha256: String, val size: Long)
+
 /** A mockup's raw body with its content type */
 class T3Body(val contentType: String, val bytes: ByteArray)
 
@@ -128,6 +131,39 @@ class T3Api(server: String, private val token: String? = null) {
     /** `POST /read/{threadId}`: marks a done or stopped turn read, on every phone */
     fun markRead(threadId: String, turnId: String) {
         call("POST", "/read/${enc(threadId)}", JSONObject().put("turnId", turnId).toString())
+    }
+
+    /** `GET /app`: the published JLauncher build, or null when there is none */
+    fun appInfo(): T3AppInfo? {
+        val json = try {
+            JSONObject(call("GET", "/app"))
+        } catch (e: T3Failure) {
+            if (e.status == 404) return null else throw e
+        }
+        return T3AppInfo(json.getString("sha256"), json.getLong("size"))
+    }
+
+    /** `GET /app.apk`: hands the body to [read] as it arrives (too big to hold in memory) */
+    fun downloadApp(read: (java.io.InputStream) -> Unit) {
+        val conn = try {
+            (URL("$base/app.apk").openConnection() as HttpURLConnection)
+        } catch (e: Exception) {
+            throw T3Failure(0, e.message ?: "Bad address")
+        }
+        try {
+            conn.connectTimeout = CONNECT_MS
+            conn.readTimeout = READ_MS
+            if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+            val status = conn.responseCode
+            if (status !in 200..299) throw T3Failure(status, "HTTP $status")
+            conn.inputStream.use(read)
+        } catch (e: T3Failure) {
+            throw e
+        } catch (e: Exception) {
+            throw T3Failure(0, e.message ?: "Can't reach T3")
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun call(method: String, path: String, body: String? = null, auth: Boolean = true): String =

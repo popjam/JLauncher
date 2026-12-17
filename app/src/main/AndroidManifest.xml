@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Installing a newer build of JLauncher from Drive, from Settings -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!--Used only for downloading wallpapers-->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -122,6 +123,9 @@
         </service>
         <receiver
             android:name=".t3.T3ActionReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".t3.T3AppUpdateReceiver"
             android:exported="false" />
         <receiver
             android:name=".t3.T3TestReceiver"
