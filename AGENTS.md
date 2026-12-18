@@ -139,7 +139,7 @@ Behaviours (keep them on every page):
   pick's note, in multi-select it goes as a separate own answer next to the ticks. Only the arrow sends (never a pick or a
   swipe); sending closes the quiz at once with a toast, no Undo. Swipe right = back, left = on.
 - Projects have one hand-set order, shared by every list of T3 projects on every device (the phone's pickers, T3 Mod,
-  Raycast): dragging a project in any of them changes it everywhere.
+  Raycast). It is changed only on the phone, by dragging a project in any of the phone's project lists.
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
   app context before leaving.
 
