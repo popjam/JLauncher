@@ -125,7 +125,10 @@ Behaviours (keep them on every page):
   app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind quiz --es thread t-1 --es request r-1 --es title … --es body …`.
 - Testing without T3 Mod: `python3 .dev/bin/t3-mock` (port 8787, pair code `MOCK123`, token `mock-token`; the emulator
   reaches it at `10.0.2.2`). Pair with `adb shell am start -a android.intent.action.VIEW -d 't3jl://pair?url=http://10.0.2.2:8787&code=MOCK123'`.
-- Quiz screens (the user's choices): one page per question, question text at least option size, plain option rows (Settings
+- Quiz screens (the user's choices): one page per question under the project's amber band (icon, "Project · thread";
+  tapping it does nothing), question text at least option size and cut to three lines with "…" (tapping it opens the
+  whole question full screen), options wrapped in full (whole name and description), mockups shown whole (fit, never
+  cropped; tap = full screen with pinch zoom), plain option rows (Settings
   → Projects → T3 → Option style: Plain / Lines / Boxes). Bottom: an "Own answer" field with a clear X that rides on top of
   the keyboard, and a red send arrow (red circle, white pixel arrow pointing right). Tap the arrow = answer this question and
   go to the next (nothing typed or picked = skipped); on the last question it sends. Hold the arrow = the actions stack
