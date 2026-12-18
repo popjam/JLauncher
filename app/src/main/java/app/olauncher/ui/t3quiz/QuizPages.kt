@@ -12,7 +12,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import app.olauncher.R
@@ -332,13 +331,16 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     private val later = arrow("›")
     private val setText = TextView(context, null, 0, R.style.TextSmall)
     private val options = LinearLayout(context).apply { orientation = VERTICAL }
-    private val scroll = ScrollView(context)
+    private val scroll = SnapScrollView(context)
     private val bar = ComposeBar(context, doneKey = true)
     private val rows = ArrayList<OptionRow>()
     private var rowsFor: List<String> = emptyList()
     private var rowsStyle = -1
     private var boxFor = ""
     private var boxTargetShown: String? = null
+
+    /** Questions with mockups settle a card at a time, each card's top a little under the page's top */
+    private val snapStops = { listOf(0) + rows.map { options.top + it.top - 10.dpToPx() } }
 
     private fun arrow(glyph: String) = TextView(context, null, 0, R.style.TextSmall).apply {
         text = glyph
@@ -467,6 +469,7 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
             }
         }
         shown.forEachIndexed { i, option -> rows.getOrNull(i)?.bind(q, option, style) }
+        scroll.stops = if (shown.any { it.mockupId != null }) snapStops else null
         refreshBar(q)
     }
 

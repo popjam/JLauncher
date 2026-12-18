@@ -138,7 +138,9 @@ Behaviours (keep them on every page):
   thread"; tapping it does nothing). The question is Markdown, at least option size and cut to three lines with "…"; tapping
   it opens the whole question full screen (selectable; swipe down or Back closes it). Options are wrapped in full (whole
   name and description, Markdown), plain rows (Settings → Projects → T3 → Option style: Plain / Lines / Boxes; rows with a
-  picture are always boxes). Mockups are shown whole (fit, never cropped, at most ~55% of the screen tall); tap = full
+  picture are always boxes). Mockups are shown whole (fit, never cropped, at most ~55% of the screen tall); the page of a
+  question with mockups settles a card at a time (`SnapScrollView`: a fling moves one card, a slow drag settles on the
+  nearest); tap = full
   screen with pinch and double-tap zoom, hold = Draw on it. Approvals: Markdown only in the prose detail, commands literal.
 - Bottom: the box (mic inside it, a clear X, grows to three lines) riding on top of the keyboard, and a red send arrow (red
   circle, white pixel arrow pointing right). The box writes the own answer. Tap a ticked option's text = the box writes
