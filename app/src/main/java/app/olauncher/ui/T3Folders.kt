@@ -284,7 +284,8 @@ internal object T3Open {
 /** From the digest's notification: Home, then the Inbox */
 internal fun openT3Inbox(activity: androidx.fragment.app.FragmentActivity, nav: androidx.navigation.NavController) {
     if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
-    val route = DataLists.route(activity, T3Lists.INBOX)
+    // The T3 › Inbox folder itself, so holding its title opens its settings and swiping up climbs to T3
+    val route = ProjectFolders.route(activity, app.olauncher.helper.FolderPaths.child(ProjectRegistry.T3, "inbox"))
     runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }
 }
 

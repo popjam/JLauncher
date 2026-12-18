@@ -171,7 +171,11 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         }
         changed()
         // The quiz page closed when the send started: a failure is told here, and the quiz stays in the Inbox to retry
-        if (result == QuizPhase.FAILED) Toast.makeText(app, R.string.t3q_send_failed, Toast.LENGTH_SHORT).show()
+        // ("Mac offline" when the item's machine can't be reached: the answers are kept for when it's back)
+        if (result == QuizPhase.FAILED) {
+            val why = offlineMachine?.let { if (it.isBlank()) app.getString(R.string.t3_offline) else app.getString(R.string.t3_machine_offline, it) }
+            Toast.makeText(app, why ?: app.getString(R.string.t3q_send_failed), Toast.LENGTH_SHORT).show()
+        }
         else close()
     }
 
