@@ -40,10 +40,12 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         private const val MESSAGE = "t3Message"
         private const val NEEDS = "t3Needs"
         private const val REASON = "t3Reason"
+        private const val ENV = "t3Env"
+        private const val KEY = "t3Key"
 
         internal fun route(item: T3Item) = NavRoute(R.id.t3SummaryFragment, bundleOf(
             KIND to item.kind.wire, THREAD to item.threadId, TURN to item.turnId, TITLE to item.title,
-            MESSAGE to item.message, NEEDS to item.needsYou, REASON to item.reason), item.title)
+            MESSAGE to item.message, NEEDS to item.needsYou, REASON to item.reason, ENV to item.environmentId, KEY to item.key), item.title)
     }
 
     override val projectId = ProjectRegistry.T3
@@ -83,7 +85,9 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         val app = requireContext().applicationContext
         val threadId = requireArguments().getString(THREAD) ?: return
         val turnId = requireArguments().getString(TURN)
-        thread(name = "t3-read") { T3Sync.markRead(app, threadId, turnId) }
+        val env = requireArguments().getString(ENV)
+        val key = requireArguments().getString(KEY)
+        thread(name = "t3-read") { T3Sync.markRead(app, threadId, turnId, env, key) }
     }
 }
 

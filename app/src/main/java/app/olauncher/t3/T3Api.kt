@@ -12,6 +12,9 @@ class T3Failure(val status: Int, message: String) : Exception(message) {
     /** Already answered elsewhere (409) */
     val answered get() = status == 409
 
+    /** The item's machine can't be reached from the PC (503): answering waits until it's back, the answers are kept */
+    val ownerOffline get() = status == 503
+
     /** The phone isn't (or is no longer) signed in */
     val unauthorized get() = status == 401 || status == 403
 
@@ -68,6 +71,9 @@ class T3Api(server: String, private val token: String? = null) {
         }
 
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+        /** "?env=<id>" for a thread call to the item's machine; nothing without one (the server looks the item up) */
+        fun envQuery(env: String?): String = env?.takeIf { it.isNotBlank() }?.let { "?env=${enc(it)}" }.orEmpty()
     }
 
     /** `POST /pair`: trades the one-time [code] for this phone's token */
@@ -110,28 +116,39 @@ class T3Api(server: String, private val token: String? = null) {
     fun inboxJson(): String = call("GET", "/inbox")
 
     /** `GET …/mockups/{id}`: the picture's raw body */
-    fun mockup(threadId: String, requestId: String, mockupId: String): T3Body =
-        raw("GET", "/quizzes/${enc(threadId)}/${enc(requestId)}/mockups/${enc(mockupId)}", null)
+    fun mockup(threadId: String, requestId: String, mockupId: String, env: String? = null): T3Body =
+        raw("GET", "/quizzes/${enc(threadId)}/${enc(requestId)}/mockups/${enc(mockupId)}${envQuery(env)}", null)
 
     /** `POST …/answers`; [T3Failure.answered] when it was answered elsewhere first */
-    fun answer(threadId: String, requestId: String, answers: List<T3Answer>) {
-        call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/answers", T3Models.answersJson(answers).toString())
+    fun answer(threadId: String, requestId: String, answers: List<T3Answer>, env: String? = null) {
+        call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/answers${envQuery(env)}", T3Models.answersJson(answers).toString())
     }
 
     /** `POST …/shuffle`: more options for one question; they show up in the next [inbox] */
-    fun shuffle(threadId: String, requestId: String, questionId: String, steer: String?) {
-        call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/shuffle", T3Models.shuffleJson(questionId, steer).toString())
+    fun shuffle(threadId: String, requestId: String, questionId: String, steer: String?, env: String? = null) {
+        call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/shuffle${envQuery(env)}", T3Models.shuffleJson(questionId, steer).toString())
     }
 
     /** `POST /approvals/…`: [decision] is allow, deny or always */
-    fun approve(threadId: String, requestId: String, decision: String) {
-        call("POST", "/approvals/${enc(threadId)}/${enc(requestId)}", JSONObject().put("decision", decision).toString())
+    fun approve(threadId: String, requestId: String, decision: String, env: String? = null) {
+        call("POST", "/approvals/${enc(threadId)}/${enc(requestId)}${envQuery(env)}", JSONObject().put("decision", decision).toString())
     }
 
     /** `POST /read/{threadId}`: marks a done or stopped turn read, on every phone */
-    fun markRead(threadId: String, turnId: String) {
-        call("POST", "/read/${enc(threadId)}", JSONObject().put("turnId", turnId).toString())
+    fun markRead(threadId: String, turnId: String, env: String? = null) {
+        call("POST", "/read/${enc(threadId)}${envQuery(env)}", JSONObject().put("turnId", turnId).toString())
     }
+
+    /** `POST /items/snooze`: snoozes the item [key] for [minutes], or wakes it (null) */
+    fun snooze(key: String, minutes: Int?) {
+        call("POST", "/items/snooze", JSONObject().put("key", key).put("minutes", minutes ?: JSONObject.NULL).toString())
+    }
+
+    /** `GET /inbox/settings`: the shared settings with the machines and projects they name */
+    fun inboxSettingsJson(): String = call("GET", "/inbox/settings")
+
+    /** `PATCH /inbox/settings` with only what changed; the whole new copy */
+    fun patchInboxSettings(patch: JSONObject): String = call("PATCH", "/inbox/settings", patch.toString())
 
     /** `GET /app`: the published JLauncher build, or null when there is none */
     fun appInfo(): T3AppInfo? {
@@ -176,7 +193,13 @@ class T3Api(server: String, private val token: String? = null) {
             throw T3Failure(0, e.message ?: "Bad address")
         }
         try {
-            conn.requestMethod = method
+            try {
+                conn.requestMethod = method
+            } catch (_: java.net.ProtocolException) {
+                // A connection that doesn't know PATCH sends it as a POST that says so
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("X-HTTP-Method-Override", method)
+            }
             conn.connectTimeout = CONNECT_MS
             conn.readTimeout = READ_MS
             conn.setRequestProperty("Accept", "application/json, */*")

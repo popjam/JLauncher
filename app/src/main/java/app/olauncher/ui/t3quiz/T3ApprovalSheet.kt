@@ -69,18 +69,23 @@ object T3ApprovalSheet {
             val app = activity.applicationContext
             val main = Handler(Looper.getMainLooper())
             thread(name = "t3-approve") {
+                var offline = false
                 val message = try {
-                    T3Api.from(app)?.approve(item.threadId, requestId, decision) ?: throw T3Failure(0, "Not signed in")
+                    T3Api.from(app)?.approve(item.threadId, requestId, decision, item.environmentId) ?: throw T3Failure(0, "Not signed in")
                     R.string.t3q_approval_sent
                 } catch (e: T3Failure) {
                     if (e.unauthorized) T3Sync.signedOut(app)
+                    offline = e.ownerOffline
                     if (e.answered) R.string.t3q_already else R.string.t3q_send_failed
                 }
                 if (message != R.string.t3q_send_failed) {
                     T3Sync.dropRequest(app, item.threadId, requestId)
                     T3Sync.refresh(app, force = true)
                 }
-                main.post { app.showToast(app.getString(message)) }
+                // The item's machine is offline: it stays in the Inbox, to answer once it's back
+                val text = if (offline) item.machine.takeIf { it.isNotBlank() }?.let { app.getString(R.string.t3_machine_offline, it) }
+                    ?: app.getString(R.string.t3_offline) else app.getString(message)
+                main.post { app.showToast(text) }
             }
         }
         val tiles = mutableListOf(

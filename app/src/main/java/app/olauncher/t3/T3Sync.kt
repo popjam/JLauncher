@@ -40,6 +40,36 @@ object T3Sync {
             .filterNot { it.turnId != null && "${it.threadId}/${it.turnId}" in read }
     }
 
+    /** The kept inbox's extras: the machines, the snooze choices and the icon set (read once per copy) */
+    fun meta(context: Context): T3InboxMeta {
+        val json = T3Store(context).inboxJson
+        lastMeta?.let { (j, m) -> if (j == json) return m }
+        return T3Inbox.meta(json).also { lastMeta = json to it }
+    }
+
+    @Volatile private var lastMeta: Pair<String?, T3InboxMeta>? = null
+
+    /** The item [key] in the kept inbox */
+    fun byKey(context: Context, key: String): T3Item? = cached(context).firstOrNull { it.key == key }
+
+    /**
+     * Snoozes the item [key] for [minutes] (null wakes it) on its owner: its notification goes here (and, through the server,
+     * everywhere). Blocks; the failure, or null when it went through.
+     */
+    fun snooze(context: Context, key: String, minutes: Int?): T3Failure? {
+        val app = context.applicationContext
+        val api = T3Api.from(app) ?: return T3Failure(0, "Not signed in")
+        return try {
+            api.snooze(key, minutes)
+            if (minutes != null) T3Push.cancel(app, null, null, null, key)
+            refresh(app, force = true)
+            null
+        } catch (e: T3Failure) {
+            if (e.unauthorized) signedOut(app)
+            e
+        }
+    }
+
     /** Whether T3 Mod answered last time; null when never asked or not signed in */
     fun online(context: Context): Boolean? = T3Store(context).takeIf { it.signedIn }?.online
 
@@ -104,20 +134,24 @@ object T3Sync {
         changed()
     }
 
-    /** Takes [threadId]/[turnId] out of the inbox here and tells the server (done and stopped items drop out once opened) */
-    fun markRead(context: Context, threadId: String, turnId: String?) {
+    /**
+     * Takes [threadId]/[turnId] out of the inbox here and tells the item's machine ([env]) (done and stopped items drop out
+     * once opened)
+     */
+    fun markRead(context: Context, threadId: String, turnId: String?, env: String? = null, key: String? = null) {
         val app = context.applicationContext
         if (turnId == null) return
         T3Store(app).markReadHere(threadId, turnId)
-        T3Push.cancel(app, threadId, null, turnId)
+        T3Push.cancel(app, threadId, null, turnId, key)
         changed()
-        runCatching { T3Api.from(app)?.markRead(threadId, turnId) }
+        runCatching { T3Api.from(app)?.markRead(threadId, turnId, env) }
     }
 
     /** Takes the answered item out of the kept inbox at once (the server's next copy confirms it) */
     fun dropRequest(context: Context, threadId: String, requestId: String) {
         val app = context.applicationContext
-        T3Push.cancel(app, threadId, requestId)
+        val key = cached(app).firstOrNull { it.threadId == threadId && it.requestId == requestId }?.key
+        T3Push.cancel(app, threadId, requestId, null, key)
         main.post { QuizSession.existing(threadId, requestId)?.answeredElsewhere() }
         val store = T3Store(app)
         synchronized(storeLock) {
@@ -146,6 +180,8 @@ object T3Hints {
     private val URGENCY = listOf(T3Kind.QUIZ, T3Kind.APPROVAL, T3Kind.STOPPED, T3Kind.DONE)
 
     /** The most urgent kind in [items] and how many of it there are; null for an empty inbox */
-    fun top(items: List<T3Item>): Pair<T3Kind, Int>? =
-        URGENCY.firstNotNullOfOrNull { kind -> items.count { it.kind == kind }.takeIf { it > 0 }?.let { kind to it } }
+    fun top(items: List<T3Item>, now: Long = System.currentTimeMillis()): Pair<T3Kind, Int>? {
+        val waiting = items.filterNot { T3Inbox.snoozed(it, now) }
+        return URGENCY.firstNotNullOfOrNull { kind -> waiting.count { it.kind == kind }.takeIf { it > 0 }?.let { kind to it } }
+    }
 }

@@ -9,25 +9,38 @@ import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.IconCompat
 import app.olauncher.MainActivity
 import app.olauncher.R
 import kotlin.concurrent.thread
 
 /**
  * T3's notifications: what the push says ([T3PushMessage]) as a notification on the channel of its kind (quiz, approval,
- * stopped, done), whose sound follows the switch in JLauncher's settings; Allow and Deny on approvals; "resolved" takes
- * one away; a silent message only updates one already showing. The push itself comes from [T3MessagingService]
- * (a build with Firebase set up, `src/t3fcm`); without it [T3Fcm.available] is false and nothing arrives.
+ * stopped, done), whose sound follows the switch in JLauncher's settings, with its project's icon from the shared set;
+ * quiet hours' pushes go on the quiet channel. Approvals get Allow, Deny and Snooze; the rest Snooze buttons (the inbox's
+ * snooze choices). "resolved" takes one away; an update-only message only updates one already showing; a digest opens the
+ * Inbox. Notifications are numbered by the item's key. The push itself comes from [T3MessagingService] (a build with
+ * Firebase set up, `src/t3fcm`); without it [T3Fcm.available] is false and nothing arrives.
  */
 object T3Push {
 
     private const val TAG = "t3"
     const val EXTRA_OPEN = "t3.open"
+    const val EXTRA_INBOX = "t3.inbox"
     const val EXTRA_THREAD = "t3.thread"
     const val EXTRA_REQUEST = "t3.request"
     const val EXTRA_TURN = "t3.turn"
+    const val EXTRA_ENV = "t3.env"
+    const val EXTRA_KEY = "t3.key"
+    const val EXTRA_MACHINE = "t3.machine"
     const val ACTION_DECIDE = "app.olauncher.t3.DECIDE"
+    const val ACTION_SNOOZE = "app.olauncher.t3.SNOOZE"
     const val EXTRA_DECISION = "t3.decision"
+    const val EXTRA_MINUTES = "t3.minutes"
+    const val EXTRA_ID = "t3.id"
+
+    /** Quiet hours: items still arrive, on a channel without a sound */
+    const val QUIET_CHANNEL = "t3_quiet"
 
     /** The channel for [kind] with its sound on or off: a channel's sound can't be changed once made, so each state has its own */
     fun channelId(kind: T3Kind, sound: Boolean) = "t3_${kind.wire}_${if (sound) "sound" else "quiet"}"
@@ -58,12 +71,23 @@ object T3Push {
         return id
     }
 
+    private fun ensureQuietChannel(context: Context): String {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(QUIET_CHANNEL) == null) {
+            manager.createNotificationChannel(NotificationChannel(QUIET_CHANNEL, context.getString(R.string.t3_channel_quiet), NotificationManager.IMPORTANCE_LOW).apply {
+                setSound(null, null)
+                enableVibration(false)
+            })
+        }
+        return QUIET_CHANNEL
+    }
+
     /**
-     * A notification's number: the same item always gets the same one, so it's updated or taken away. A thread's finished or
-     * stopped turns share one, so a newer one replaces the last instead of stacking.
+     * A notification's number: the item's [key] (the same item always gets the same one, so it's updated or taken away);
+     * without one (an older server), a thread's request, or its turns sharing one
      */
-    @Suppress("UNUSED_PARAMETER")
-    private fun notificationId(threadId: String, requestId: String?, turnId: String?) = "$threadId/${requestId ?: "turn"}".hashCode()
+    fun notificationId(key: String?, threadId: String?, requestId: String?) =
+        key?.hashCode() ?: "${threadId.orEmpty()}/${requestId ?: "turn"}".hashCode()
 
     /** A push arrived (any thread): shows, updates or takes away the notification it's about */
     fun onMessage(context: Context, data: Map<String, String>) {
@@ -71,15 +95,21 @@ object T3Push {
         val message = T3PushMessage.parse(data) ?: return
         if (!T3Store(app).signedIn) return
         val manager = app.getSystemService(NotificationManager::class.java)
-        val id = notificationId(message.threadId, message.requestId, message.turnId)
         if (message.resolved) {
-            manager.cancel(TAG, id)
+            cancel(app, message.threadId, message.requestId, message.turnId, message.key)
             // A quiz answered elsewhere also drops out of the kept inbox
-            message.requestId?.let { T3Sync.dropRequest(app, message.threadId, it) }
+            val thread = message.threadId
+            val request = message.requestId
+            if (thread != null && request != null) T3Sync.dropRequest(app, thread, request)
+            return
+        }
+        val id = notificationId(message.key ?: if (message.digest) T3PushMessage.DIGEST else null, message.threadId, message.requestId)
+        if (message.digest) {
+            show(app, message, null, id)
             return
         }
         val kind = message.itemKind ?: return
-        if (message.silent && manager.activeNotifications.none { it.tag == TAG && it.id == id }) {
+        if (message.updateOnly && manager.activeNotifications.none { it.tag == TAG && it.id == id }) {
             // A shuffle's news: nothing to update; the quiz page shows the new options when it's open
             thread(name = "t3-push-refresh") { T3Sync.refresh(app, force = true) }
             return
@@ -88,40 +118,72 @@ object T3Push {
         thread(name = "t3-push-refresh") { T3Sync.refresh(app, force = true) }
     }
 
-    private fun show(context: Context, message: T3PushMessage, kind: T3Kind, id: Int) {
+    private fun show(context: Context, message: T3PushMessage, kind: T3Kind?, id: Int) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        val channel = ensureChannel(context, kind)
+        val channel = if (message.quiet) ensureQuietChannel(context) else ensureChannel(context, kind ?: T3Kind.DONE)
         val open = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(EXTRA_OPEN, true).putExtra(EXTRA_THREAD, message.threadId)
-            .putExtra(EXTRA_REQUEST, message.requestId).putExtra(EXTRA_TURN, message.turnId)
+            .putExtra(EXTRA_OPEN, true)
+        if (message.digest) open.putExtra(EXTRA_INBOX, true)
+        else open.putExtra(EXTRA_THREAD, message.threadId).putExtra(EXTRA_REQUEST, message.requestId).putExtra(EXTRA_TURN, message.turnId)
+            .putExtra(EXTRA_KEY, message.key).putExtra(EXTRA_ENV, message.environmentId)
         val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val urgent = kind == T3Kind.QUIZ || kind == T3Kind.APPROVAL
         val builder = NotificationCompat.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_notify_t3)
             .setContentTitle(message.title)
             .setContentText(message.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
             .setContentIntent(tap)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(message.silent)
-            .setPriority(if (kind == T3Kind.QUIZ || kind == T3Kind.APPROVAL) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+            .setOnlyAlertOnce(message.updateOnly)
+            .setSilent(message.quiet || message.updateOnly)
+            .setPriority(if (message.quiet) NotificationCompat.PRIORITY_LOW else if (urgent) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+        val icon = if (message.digest) null else T3Inbox.resolve(T3Sync.meta(context).icons, message.iconId, null)
+        if (icon != null) {
+            builder.setSmallIcon(IconCompat.createWithBitmap(iconBitmap(icon.grid, android.graphics.Color.WHITE, 96)))
+            builder.setLargeIcon(iconBitmap(icon.grid, icon.color, 128))
+        } else builder.setSmallIcon(R.drawable.ic_notify_t3)
+        val key = message.key
         if (kind == T3Kind.APPROVAL && message.requestId != null) {
-            builder.addAction(0, context.getString(R.string.t3_allow), decide(context, message, id, "allow"))
-            builder.addAction(0, context.getString(R.string.t3_deny), decide(context, message, id, "deny"))
+            builder.addAction(0, context.getString(R.string.t3_allow), decide(context, message, id, "allow", 0))
+            builder.addAction(0, context.getString(R.string.t3_deny), decide(context, message, id, "deny", 1))
+        }
+        if (kind != null && key != null) {
+            T3Inbox.snoozeButtons(kind, T3Sync.meta(context).snoozeMinutes).forEachIndexed { i, minutes ->
+                val label = if (kind == T3Kind.APPROVAL) context.getString(R.string.t3_snooze)
+                else context.getString(R.string.t3_snooze_for, T3Inbox.duration(minutes))
+                builder.addAction(0, label, snooze(context, message, id, minutes, 2 + i))
+            }
         }
         manager.notify(TAG, id, builder.build())
     }
 
-    private fun decide(context: Context, message: T3PushMessage, id: Int, decision: String): PendingIntent {
-        val intent = Intent(context, T3ActionReceiver::class.java).setAction(ACTION_DECIDE)
-            .putExtra(EXTRA_THREAD, message.threadId).putExtra(EXTRA_REQUEST, message.requestId).putExtra(EXTRA_DECISION, decision)
-        return PendingIntent.getBroadcast(context, id * 2 + if (decision == "allow") 0 else 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    /** [grid] drawn [size] px square in [color], a little in from the edges, on nothing */
+    private fun iconBitmap(grid: String, color: Int, size: Int): android.graphics.Bitmap {
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val inset = size / 8f
+        app.olauncher.ui.StatIcons.draw(android.graphics.Canvas(bitmap), grid, inset, inset, size - 2 * inset, color, android.graphics.Paint(), liftDark = true)
+        return bitmap
     }
 
-    /** Takes the notification of an item away (answered on the phone) */
-    fun cancel(context: Context, threadId: String, requestId: String?, turnId: String? = null) {
-        context.getSystemService(NotificationManager::class.java).cancel(TAG, notificationId(threadId, requestId, turnId))
+    private fun base(context: Context, action: String, message: T3PushMessage, id: Int) = Intent(context, T3ActionReceiver::class.java).setAction(action)
+        .putExtra(EXTRA_THREAD, message.threadId).putExtra(EXTRA_REQUEST, message.requestId).putExtra(EXTRA_TURN, message.turnId)
+        .putExtra(EXTRA_ENV, message.environmentId).putExtra(EXTRA_KEY, message.key).putExtra(EXTRA_MACHINE, message.machine).putExtra(EXTRA_ID, id)
+
+    private fun decide(context: Context, message: T3PushMessage, id: Int, decision: String, slot: Int): PendingIntent =
+        PendingIntent.getBroadcast(context, id * 8 + slot, base(context, ACTION_DECIDE, message, id).putExtra(EXTRA_DECISION, decision),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun snooze(context: Context, message: T3PushMessage, id: Int, minutes: Int, slot: Int): PendingIntent =
+        PendingIntent.getBroadcast(context, id * 8 + slot, base(context, ACTION_SNOOZE, message, id).putExtra(EXTRA_MINUTES, minutes),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /** Takes the notification of an item away (answered or snoozed on the phone): by its [key], and the number older servers' pushes got */
+    fun cancel(context: Context, threadId: String?, requestId: String?, turnId: String? = null, key: String? = null) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (key != null) manager.cancel(TAG, notificationId(key, null, null))
+        if (threadId != null) manager.cancel(TAG, notificationId(null, threadId, requestId))
     }
 
     /** Firebase gave this phone a new token: the server gets it */
@@ -149,30 +211,63 @@ object T3Push {
     }
 }
 
-/** Allow or Deny on an approval's notification */
+/** Allow, Deny and Snooze on a notification */
 class T3ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != T3Push.ACTION_DECIDE) return
-        val threadId = intent.getStringExtra(T3Push.EXTRA_THREAD) ?: return
-        val request = intent.getStringExtra(T3Push.EXTRA_REQUEST) ?: return
-        val decision = intent.getStringExtra(T3Push.EXTRA_DECISION) ?: return
         val app = context.applicationContext
-        val pending = goAsync()
-        thread(name = "t3-decide") {
-            val main = android.os.Handler(android.os.Looper.getMainLooper())
-            try {
-                T3Api.from(app)?.approve(threadId, request, decision)
-                T3Push.cancel(app, threadId, request)
-                T3Sync.dropRequest(app, threadId, request)
-            } catch (e: T3Failure) {
-                if (e.unauthorized) T3Sync.signedOut(app)
-                if (e.answered) {
-                    T3Push.cancel(app, threadId, request)
-                    T3Sync.dropRequest(app, threadId, request)
-                    main.post { Toast.makeText(app, R.string.t3_already_answered, Toast.LENGTH_SHORT).show() }
-                } else main.post { Toast.makeText(app, e.message ?: app.getString(R.string.t3_cant_reach), Toast.LENGTH_SHORT).show() }
-            } finally {
-                pending.finish()
+        val threadId = intent.getStringExtra(T3Push.EXTRA_THREAD)
+        val request = intent.getStringExtra(T3Push.EXTRA_REQUEST)
+        val env = intent.getStringExtra(T3Push.EXTRA_ENV)
+        val key = intent.getStringExtra(T3Push.EXTRA_KEY)
+        val machine = intent.getStringExtra(T3Push.EXTRA_MACHINE)
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        fun say(text: String) = main.post { Toast.makeText(app, text, Toast.LENGTH_SHORT).show() }
+        fun failed(e: T3Failure) = say(when {
+            e.ownerOffline -> machine?.let { app.getString(R.string.t3_machine_offline, it) } ?: app.getString(R.string.t3_offline)
+            else -> e.message ?: app.getString(R.string.t3_cant_reach)
+        })
+        when (intent.action) {
+            T3Push.ACTION_DECIDE -> {
+                threadId ?: return
+                request ?: return
+                val decision = intent.getStringExtra(T3Push.EXTRA_DECISION) ?: return
+                val pending = goAsync()
+                thread(name = "t3-decide") {
+                    try {
+                        T3Api.from(app)?.approve(threadId, request, decision, env)
+                        T3Push.cancel(app, threadId, request, null, key)
+                        T3Sync.dropRequest(app, threadId, request)
+                    } catch (e: T3Failure) {
+                        if (e.unauthorized) T3Sync.signedOut(app)
+                        if (e.answered) {
+                            T3Push.cancel(app, threadId, request, null, key)
+                            T3Sync.dropRequest(app, threadId, request)
+                            say(app.getString(R.string.t3_already_answered))
+                        } else failed(e)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
+            T3Push.ACTION_SNOOZE -> {
+                key ?: return
+                val minutes = intent.getIntExtra(T3Push.EXTRA_MINUTES, 0).takeIf { it > 0 } ?: return
+                val pending = goAsync()
+                thread(name = "t3-snooze") {
+                    try {
+                        val failure = T3Sync.snooze(app, key, minutes)
+                        when {
+                            failure == null -> T3Push.cancel(app, threadId, request, null, key)
+                            failure.answered -> {
+                                T3Push.cancel(app, threadId, request, null, key)
+                                say(app.getString(R.string.t3_item_gone))
+                            }
+                            else -> failed(failure)
+                        }
+                    } finally {
+                        pending.finish()
+                    }
+                }
             }
         }
     }
@@ -181,7 +276,8 @@ class T3ActionReceiver : BroadcastReceiver() {
 /**
  * Debug builds only: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind quiz --es thread t-1
  * --es request r-1 --es title "Massage · Vouchers" --es body "How? (+2)"` posts a push as if it came from Firebase, for testing
- * notifications without it. Also `--es kind resolved`, `--ez silent true`.
+ * notifications without it. Also `--es kind resolved`, `--ez silent true`, `--es kind digest`, and the shared inbox's `--es env`,
+ * `--es machine`, `--es key`, `--es iconId`, `--es quiet true` (t3-mock's `/_push?kind=…` prints one).
  */
 class T3TestReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -192,6 +288,11 @@ class T3TestReceiver : BroadcastReceiver() {
             "requestId" to intent.getStringExtra("request").orEmpty(),
             "turnId" to intent.getStringExtra("turn").orEmpty(),
             "silent" to intent.getBooleanExtra("silent", false).toString(),
+            "environmentId" to intent.getStringExtra("env").orEmpty(),
+            "machine" to intent.getStringExtra("machine").orEmpty(),
+            "key" to intent.getStringExtra("key").orEmpty(),
+            "iconId" to intent.getStringExtra("iconId").orEmpty(),
+            "quiet" to (intent.getStringExtra("quiet") ?: "false"),
             "title" to intent.getStringExtra("title").orEmpty(),
             "body" to intent.getStringExtra("body").orEmpty(),
         )

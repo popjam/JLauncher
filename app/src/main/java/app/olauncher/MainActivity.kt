@@ -187,11 +187,18 @@ class MainActivity : AppCompatActivity() {
     /** From a T3 notification: opens the quiz, approval or summary it is about */
     private fun openT3IfAsked(intent: Intent?): Boolean {
         if (intent?.getBooleanExtra(app.olauncher.t3.T3Push.EXTRA_OPEN, false) != true) return false
+        if (intent.getBooleanExtra(app.olauncher.t3.T3Push.EXTRA_INBOX, false)) {
+            intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_OPEN)
+            intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_INBOX)
+            app.olauncher.ui.openT3Inbox(this, navController)
+            return true
+        }
         val thread = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_THREAD) ?: return false
         val request = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_REQUEST)?.takeIf { it.isNotEmpty() }
         val turn = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_TURN)?.takeIf { it.isNotEmpty() }
+        val key = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_KEY)?.takeIf { it.isNotEmpty() }
         intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_OPEN)
-        app.olauncher.ui.T3Open.fromNotification(this, navController, thread, request, turn)
+        app.olauncher.ui.T3Open.fromNotification(this, navController, thread, request, turn, key)
         return true
     }
 

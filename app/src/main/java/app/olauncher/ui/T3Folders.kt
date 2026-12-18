@@ -5,6 +5,9 @@ import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Hints
+import app.olauncher.t3.T3HintWords
+import app.olauncher.t3.T3Inbox
+import app.olauncher.t3.T3InboxMeta
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Store
@@ -62,17 +65,51 @@ internal object T3Lists {
     fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource())
 
     /** The Inbox row's icon, colour and hint word for [item] */
-    private fun look(item: T3Item): Triple<String, Int, Int> = when (item.kind) {
+    private fun look(kind: T3Kind): Triple<String, Int, Int> = when (kind) {
         T3Kind.QUIZ -> Triple(T3Icons.QUESTION, ProjectRegistry.T3_AMBER, R.string.t3_kind_quiz)
         T3Kind.APPROVAL -> Triple(FolderIcons.KEY, ProjectRegistry.T3_AMBER, R.string.t3_kind_approve)
         T3Kind.STOPPED -> Triple(StatIcons.CROSS, Style.Palette.RED, R.string.t3_kind_stopped)
         T3Kind.DONE -> Triple(StatIcons.CHECK, Style.Palette.GREEN, R.string.t3_kind_done)
     }
 
-    fun inboxRow(context: Context, item: T3Item): DataRow {
-        val (icon, color, word) = look(item)
-        return DataRow(item.id, item.threadTitle.ifBlank { item.projectTitle }, icon, color, context.getString(word),
-            searchText = item.title, onTap = { f -> T3Open.open(f, item) })
+    /** The words of the rows' hints: "Quiz", "Mac offline", "Snoozed" */
+    fun hintWords(context: Context) = T3HintWords(
+        kind = { kind -> context.getString(look(kind).third) },
+        offline = { machine -> context.getString(R.string.t3_machine_offline, machine) },
+        offlineAlone = context.getString(R.string.t3_offline),
+        snoozed = context.getString(R.string.t3_snoozed),
+    )
+
+    /**
+     * An Inbox row: its project's icon from the shared set (an older server sends none: the kind's icon), the thread's name, and
+     * the hint ("Quiz · Mac", "Mac offline", "Snoozed"). Held: Snooze for each of the inbox's choices, or Unsnooze.
+     */
+    fun inboxRow(context: Context, item: T3Item, meta: T3InboxMeta = T3Sync.meta(context), words: T3HintWords = hintWords(context)): DataRow {
+        val (kindIcon, kindColor, _) = look(item.kind)
+        val icon = if (meta.icons.isEmpty()) null else T3Inbox.resolve(meta.icons, item.iconId, item.projectTitle)
+        val actions = when {
+            item.key.isBlank() || item.environmentId == null -> emptyList()
+            T3Inbox.snoozed(item) -> listOf(DataAction(context.getString(R.string.t3_unsnooze)) { f -> snooze(f, item, null); false })
+            else -> meta.snoozeMinutes.map { m ->
+                DataAction(context.getString(R.string.t3_snooze_for, T3Inbox.duration(m))) { f -> snooze(f, item, m); false }
+            }
+        }
+        return DataRow(item.key, item.threadTitle.ifBlank { item.projectTitle }, icon?.grid ?: kindIcon, icon?.color ?: kindColor,
+            T3Inbox.hint(item, meta.machines, words), searchText = item.title, onTap = { f -> T3Open.open(f, item) }, actions = actions)
+    }
+
+    /** Snoozes [item] for [minutes] (null: wakes it) off the main thread; says so when it can't */
+    private fun snooze(f: Fragment, item: T3Item, minutes: Int?) {
+        val app = f.requireContext().applicationContext
+        thread(name = "t3-snooze") {
+            val failure = T3Sync.snooze(app, item.key, minutes) ?: return@thread
+            val text = when {
+                failure.answered -> app.getString(R.string.t3_item_gone)
+                failure.ownerOffline -> app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" })
+                else -> app.getString(R.string.t3_cant_reach)
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { app.showToast(text) }
+        }
     }
 
     private fun inboxSource() = DataLists.Source(
@@ -84,7 +121,9 @@ internal object T3Lists {
         searchable = { false },
         load = { context, _ ->
             val items = T3Sync.refresh(context) ?: T3Sync.cached(context)
-            items.map { inboxRow(context, it) }
+            val meta = T3Sync.meta(context)
+            val words = hintWords(context)
+            T3Inbox.newestFirst(items).map { inboxRow(context, it, meta, words) }
         },
     )
 
@@ -99,10 +138,15 @@ internal object T3Lists {
             val projects = projects(context)
             if (projects == null) listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
             else if (projects.isEmpty()) listOf(DataRow("none", context.getString(R.string.t3_no_projects), section = true))
-            else projects.map { p ->
-                val project = ProjectRegistry.upgraded(p.title) ?: ProjectRegistry.upgraded(p.id)
-                DataRow(p.id, p.title, project?.icon ?: StatIcons.FOLDER, project?.color ?: ProjectRegistry.T3_AMBER,
-                    onTap = { f -> Nav.open(f, T3NewUpdateFragment.route(p)) })
+            else {
+                // The shared icon set when the server sends one, else JLauncher's own project icons
+                val icons = T3Store(context).projectsJson?.let { runCatching { T3Inbox.icons(org.json.JSONObject(it).optJSONArray("icons")) }.getOrNull() }.orEmpty()
+                projects.map { p ->
+                    val shared = if (icons.isEmpty()) null else T3Inbox.resolve(icons, p.iconId, p.title)
+                    val project = ProjectRegistry.upgraded(p.title) ?: ProjectRegistry.upgraded(p.id)
+                    DataRow(p.id, p.title, shared?.grid ?: project?.icon ?: StatIcons.FOLDER, shared?.color ?: project?.color ?: ProjectRegistry.T3_AMBER,
+                        onTap = { f -> Nav.open(f, T3NewUpdateFragment.route(p)) })
+                }
             }
         },
     )
@@ -174,12 +218,15 @@ private object T3FolderHints {
         return if (running(context) != null) GoosepipeLists.target(context) else null
     }
 
-    fun inbox(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let { T3Sync.cached(context).size.takeIf { n -> n > 0 }?.toString() }
+    fun inbox(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
+        T3Sync.cached(context).count { item -> !T3Inbox.snoozed(item) }.takeIf { n -> n > 0 }?.toString()
+    }
 }
 
 internal fun t3Folders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.T3, hint = T3FolderHints::project, hintTarget = T3FolderHints::projectTarget, actions = ::t3Actions, children = listOf(
-        data("inbox", R.string.t3_inbox, T3Icons.INBOX, T3Lists.INBOX, hint = T3FolderHints::inbox, actions = ::t3SignInAction),
+        data("inbox", R.string.t3_inbox, T3Icons.INBOX, T3Lists.INBOX, hint = T3FolderHints::inbox, actions = ::t3SignInAction,
+            settings = ::t3InboxSettingsRows),
         data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = T3FolderHints::running, hintTarget = GoosepipeLists::target),
     ))
 }
@@ -205,9 +252,11 @@ internal object T3Open {
      * From a notification (via MainActivity): pops to Home and opens the item for [threadId] and [requestId] or [turnId], read
      * from the kept inbox or, if it isn't there, from the server. An item that's no longer waiting says so.
      */
-    fun fromNotification(activity: androidx.fragment.app.FragmentActivity, nav: androidx.navigation.NavController, threadId: String, requestId: String?, turnId: String?) {
+    fun fromNotification(activity: androidx.fragment.app.FragmentActivity, nav: androidx.navigation.NavController, threadId: String, requestId: String?, turnId: String?,
+                         key: String? = null) {
         val app = activity.applicationContext
-        fun match(items: List<T3Item>) = items.firstOrNull { it.threadId == threadId && (requestId == null || it.requestId == requestId) && (turnId == null || it.turnId == turnId) }
+        fun match(items: List<T3Item>) = key?.let { k -> items.firstOrNull { it.key == k } }
+            ?: items.firstOrNull { it.threadId == threadId && (requestId == null || it.requestId == requestId) && (turnId == null || it.turnId == turnId) }
         fun show(item: T3Item?) {
             if (item == null) return app.showToast(app.getString(R.string.t3_item_gone))
             if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
@@ -222,6 +271,13 @@ internal object T3Open {
             main.post { show(items?.let(::match)) }
         }
     }
+}
+
+/** From the digest's notification: Home, then the Inbox */
+internal fun openT3Inbox(activity: androidx.fragment.app.FragmentActivity, nav: androidx.navigation.NavController) {
+    if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
+    val route = DataLists.route(activity, T3Lists.INBOX)
+    runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }
 }
 
 /** Settings › Projects › T3: the account, and which notifications make a sound */
@@ -262,8 +318,13 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
         store.optionStyle = it
         page.render()
     }
+    val shared = if (store.signedIn) listOf(
+        page.row("t3.sharedInbox", context.getString(R.string.t3_shared_inbox), R.string.info_t3_shared_inbox, control = Control.Opens) {
+            Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, "t3/inbox"))
+        },
+    ) else emptyList()
     return SettingsBaseFragment.Rows(
-        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account +
+        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + shared +
             SettingLabel(context.getString(R.string.t3_sounds)) + sounds +
             SettingLabel(context.getString(R.string.t3_quiz)) + optionStyle +
             (if (app.olauncher.t3.T3Fcm.available(context)) null else page.row("t3.push", context.getString(R.string.t3_push_off), R.string.info_t3_push, value = context.getString(R.string.off))),

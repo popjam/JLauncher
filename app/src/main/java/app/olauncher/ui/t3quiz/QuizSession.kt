@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
+import app.olauncher.R
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3Failure
 import app.olauncher.t3.T3Fill
@@ -18,9 +20,6 @@ enum class QuizPhase {
     /** Being answered */
     IDLE,
 
-    /** Every question has an answer: it goes out when the undo bar's time is up, unless undone */
-    ARMED,
-
     SENDING,
     SENT,
 
@@ -33,8 +32,8 @@ enum class QuizPhase {
 
 /**
  * One quiz being answered on the phone: what has been done to each question, their order (a shuffled question goes to the
- * back), the mockups' pictures, the shuffles waiting for new options, and the automatic send. It lives while the app does,
- * so leaving the page and coming back finds everything as it was, and a send that was armed still goes out.
+ * back), the mockups' pictures, the shuffles waiting for new options, and the send. It lives while the app does, so
+ * leaving the page and coming back finds everything as it was, and a send that failed keeps its answers for Retry.
  * Everything here runs on the main thread; the network is used off it.
  */
 class QuizSession private constructor(private val app: Context, val threadId: String, val requestId: String, first: T3Item) {
@@ -52,10 +51,6 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
     /** The question the pages were last on, so coming back finds it */
     var at: String? = null
-
-    /** How many times the send has been armed: the page shows the undo bar once for each */
-    var armed = 0
-        private set
 
     private class Shuffling(val signature: String, val at: Long)
 
@@ -84,83 +79,54 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
     // --- Answering ---
 
-    /**
-     * The multi-select question the user is still picking in: it holds the automatic send back until they leave it
-     * (swipe on, Send or Next), so the send never starts under a finger that is still choosing.
-     */
-    var choosing: String? = null
-        private set
-
-    /** Changes what has been done to question [id]; when that was the last open one, the send is armed */
+    /** Changes what has been done to question [id]. Nothing sends by itself: only the arrow on the last question does. */
     fun act(id: String, change: (T3Question, QDraft) -> QDraft) {
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
         val q = question(id) ?: return
-        val next = change(q, draft(id))
-        drafts = drafts + (id to next)
-        // Picks in a multi-select mean the user is still choosing; You decide, Skip or an own answer end that
-        if (q.multiSelect && QuizLogic.picks(q, next).isNotEmpty() && !next.youDecide && !next.skipped) choosing = id
-        else if (choosing == id) choosing = null
-        evaluate()
-    }
-
-    /** The user has left the question [visible] is on (or none): a multi-select they were choosing in counts now */
-    fun settle(visible: String?) {
-        val c = choosing ?: return
-        if (c == visible) return
-        choosing = null
-        evaluate()
+        drafts = drafts + (id to change(q, draft(id)))
+        if (phase == QuizPhase.FAILED) phase = QuizPhase.IDLE
+        changed()
     }
 
     /** What is typed in each question's text box and not yet used (an own answer, or a note for Shuffle and You decide) */
     private val typed = HashMap<String, String>()
 
     /** The text box's content: what was typed, else the own answer that stands */
-    fun boxText(id: String): String = typed[id] ?: draft(id).let { if (it.ownReplaces) it.custom.orEmpty() else "" }
+    fun boxText(id: String): String = typed[id] ?: question(id)?.let { QuizLogic.boxHolds(it, draft(id)) }.orEmpty()
 
-    fun typing(id: String, text: String) { if (text.isEmpty() && !draft(id).ownReplaces) typed.remove(id) else typed[id] = text }
+    fun typing(id: String, text: String) {
+        val holds = question(id)?.let { QuizLogic.boxHolds(it, draft(id)) }
+        if (text.isEmpty() && holds == null) typed.remove(id) else typed[id] = text
+    }
+
+    /** What was typed in [id]'s box becomes part of its answer (typed text always goes out); the box keeps showing an own answer */
+    fun commit(id: String) {
+        val text = typed.remove(id) ?: return
+        act(id) { q, d -> QuizLogic.commitTyped(q, d, text, quiz.notes) }
+    }
+
+    /** Every box's typed text, taken into the answers */
+    fun commitAll() = typed.keys.toList().forEach { commit(it) }
 
     /** The typed text taken for a note: trimmed, or null when blank; the box is emptied */
     fun takeNote(id: String): String? = typed.remove(id)?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** The swipe past the last question ended the round: open questions go as skipped until the send is undone */
-    private var skipOpen = false
-
-    /** Send, or the swipe past the last question: what is chosen counts, open questions are skipped, and the send is armed */
-    fun finishRound() {
-        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT || phase == QuizPhase.ARMED) return
-        choosing = null
-        skipOpen = true
-        evaluate()
+    /**
+     * The arrow on the last question: what was typed and chosen goes out now, open questions as skipped. Returns false
+     * (nothing sent) while a shuffle is still being made, so the quiz never goes out with options the user hasn't seen.
+     */
+    fun sendNow(): Boolean {
+        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return true
+        commitAll()
+        if (!QuizLogic.readyToSend(quiz, drafts, pendingShuffles(), skipOpen = true)) return false
+        send()
+        return true
     }
 
     /** Fill the rest: every open question gets its recommended options or "you decide" */
     fun fillTheRest(mode: T3Fill) {
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
         drafts = QuizLogic.fillTheRest(quiz, drafts, mode)
-        evaluate()
-    }
-
-    private fun evaluate() {
-        disarm()
-        if (phase == QuizPhase.FAILED) phase = QuizPhase.IDLE
-        if (QuizLogic.readyToSend(quiz, drafts, pendingShuffles(), choosing, skipOpen)) {
-            phase = QuizPhase.ARMED
-            armed++
-            main.postDelayed(sendNow, UNDO_MS)
-        }
-        changed()
-    }
-
-    private fun disarm() {
-        main.removeCallbacks(sendNow)
-        if (phase == QuizPhase.ARMED) phase = QuizPhase.IDLE
-    }
-
-    /** Undo: the armed send is called off, the answers stay */
-    fun undo() {
-        if (phase != QuizPhase.ARMED) return
-        skipOpen = false
-        disarm()
         changed()
     }
 
@@ -168,38 +134,45 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     fun retry() {
         if (phase != QuizPhase.FAILED) return
         phase = QuizPhase.IDLE
-        evaluate()
+        sendNow()
     }
 
-    private val sendNow = Runnable { send() }
-
     private fun send() {
-        if (phase != QuizPhase.ARMED) return
         phase = QuizPhase.SENDING
         changed()
         val answers = QuizLogic.answers(quiz, drafts)
         val api = T3Api.from(app)
+        val env = item.environmentId
         NET.execute {
+            var failure: T3Failure? = null
             val result = try {
                 if (api == null) throw T3Failure(0, "Not signed in")
-                api.answer(threadId, requestId, answers)
+                api.answer(threadId, requestId, answers, env)
                 QuizPhase.SENT
             } catch (e: T3Failure) {
                 if (e.unauthorized) T3Sync.signedOut(app)
+                failure = e
                 if (e.answered) QuizPhase.ANSWERED_ELSEWHERE else QuizPhase.FAILED
             }
-            main.post { finishSend(result) }
+            main.post { finishSend(result, failure) }
         }
     }
 
-    private fun finishSend(result: QuizPhase) {
+    /** Why the last send failed, when it's worth saying: the item's machine is offline (its name) */
+    var offlineMachine: String? = null
+        private set
+
+    private fun finishSend(result: QuizPhase, failure: T3Failure? = null) {
+        offlineMachine = if (failure?.ownerOffline == true) item.machine.ifBlank { null } ?: "" else null
         phase = result
         if (result == QuizPhase.SENT || result == QuizPhase.ANSWERED_ELSEWHERE) {
             T3Sync.dropRequest(app, threadId, requestId)
             NET.execute { T3Sync.refresh(app, force = true) }
         }
         changed()
-        if (result != QuizPhase.FAILED) close()
+        // The quiz page closed when the send started: a failure is told here, and the quiz stays in the Inbox to retry
+        if (result == QuizPhase.FAILED) Toast.makeText(app, R.string.t3q_send_failed, Toast.LENGTH_SHORT).show()
+        else close()
     }
 
     // --- Shuffle ---
@@ -208,9 +181,8 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     fun shuffle(id: String, steer: String?) {
         val q = question(id) ?: return
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
-        disarm()
         drafts = drafts - id
-        if (choosing == id) choosing = null
+        typed.remove(id)
         order = QuizLogic.toBack(order, id)
         shuffling[id] = Shuffling(signature(q), System.currentTimeMillis())
         // The page moves on to the next question still open; the shuffled one shows as Shuffling until its options arrive
@@ -222,7 +194,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         val api = T3Api.from(app)
         NET.execute {
             val failure = try {
-                api?.shuffle(threadId, requestId, id, steer) ?: throw T3Failure(0, "Not signed in")
+                api?.shuffle(threadId, requestId, id, steer, item.environmentId) ?: throw T3Failure(0, "Not signed in")
                 null
             } catch (e: T3Failure) {
                 if (e.unauthorized) T3Sync.signedOut(app)
@@ -246,7 +218,6 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     /** Answered or cancelled somewhere else (the PC, another phone): the session ends and its pictures go */
     fun answeredElsewhere() {
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT || phase == QuizPhase.ANSWERED_ELSEWHERE) return
-        disarm()
         phase = QuizPhase.ANSWERED_ELSEWHERE
         changed()
         close()
@@ -300,14 +271,12 @@ class QuizSession private constructor(private val app: Context, val threadId: St
             val after = newQuiz.questions.firstOrNull { it.id == id }
             before == null || after == null || signature(before) == signature(after)
         }
-        if (choosing != null && choosing !in drafts) choosing = null
         val now = System.currentTimeMillis()
         shuffling.entries.removeAll { (id, s) ->
             val q = newQuiz.questions.firstOrNull { it.id == id }
             q == null || id !in newQuiz.pendingShuffles && (signature(q) != s.signature || now - s.at > SHUFFLE_GRACE_MS)
         }
         if (shuffling.isEmpty() && newQuiz.pendingShuffles.isEmpty()) stopWatching() else startWatching()
-        if (phase == QuizPhase.ARMED && !QuizLogic.readyToSend(quiz, drafts, pendingShuffles(), choosing, skipOpen)) disarm()
         changed()
     }
 
@@ -323,8 +292,9 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         if (mockupId == null || mockupId in bitmaps || mockupId in failed || !loading.add(mockupId)) return
         val meta = quiz.mockups[mockupId]
         val api = T3Api.from(app)
+        val env = item.environmentId
         NET.execute {
-            val body = try { api?.mockup(threadId, requestId, mockupId) } catch (e: T3Failure) { null }
+            val body = try { api?.mockup(threadId, requestId, mockupId, env) } catch (e: T3Failure) { null }
             main.post { picture(mockupId, body?.bytes, body?.contentType.orEmpty(), meta?.isHtml == true, meta?.width, meta?.height) }
         }
     }
@@ -356,15 +326,12 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     /** The session is over: its pictures go and the next visit to this quiz starts fresh */
     private fun close() {
         stopWatching()
-        main.removeCallbacks(sendNow)
         sessions.remove(key)
         bitmaps.clear()
         failed.clear()
     }
 
     companion object {
-        /** The undo bar's time, and so the wait before the answers go out */
-        const val UNDO_MS = 5_000L
         private const val POLL_MS = 3_000L
         private const val SHUFFLE_GRACE_MS = 20_000L
         const val DEFAULT_WIDTH = 360

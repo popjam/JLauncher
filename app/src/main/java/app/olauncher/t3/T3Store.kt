@@ -39,7 +39,8 @@ class T3Store(context: Context) {
 
     /** Forgets the pairing and what was read with it */
     fun signOut() {
-        prefs.edit().remove("server").remove("token").remove("inbox").remove("inboxAt").remove("projects").remove("fcmSent").remove("online").apply()
+        prefs.edit().remove("server").remove("token").remove("inbox").remove("inboxAt").remove("projects").remove("fcmSent").remove("online")
+            .remove("inboxSettings").remove("inboxSettingsAt").apply()
     }
 
     /** Whether a sound is on for [kind]'s notifications (default: all four) */
@@ -62,6 +63,13 @@ class T3Store(context: Context) {
     var online: Boolean?
         get() = if (prefs.contains("online")) prefs.getBoolean("online", false) else null
         set(value) = prefs.edit().apply { if (value == null) remove("online") else putBoolean("online", value) }.apply()
+
+    /** The shared inbox settings as `GET /inbox/settings` last sent them, and when (0: never) */
+    var inboxSettingsJson: String?
+        get() = prefs.getString("inboxSettings", null)
+        set(value) = prefs.edit().putString("inboxSettings", value).putLong("inboxSettingsAt", if (value == null) 0 else System.currentTimeMillis()).apply()
+
+    val inboxSettingsAt get() = prefs.getLong("inboxSettingsAt", 0)
 
     /** The T3 projects as last read */
     var projectsJson: String?

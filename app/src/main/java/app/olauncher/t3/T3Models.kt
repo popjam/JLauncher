@@ -16,8 +16,8 @@ enum class T3Kind(val wire: String) {
     }
 }
 
-/** A project in T3, for starting an update in it */
-data class T3Project(val id: String, val title: String)
+/** A project in T3, for starting an update in it; [iconId] is its icon in the shared set (an older server sends none) */
+data class T3Project(val id: String, val title: String, val iconId: String? = null)
 
 /** The size an update is started with; [wire] is the API's `size`, [label] what the chip says */
 enum class T3Size(val wire: String, val label: String) {
@@ -91,6 +91,13 @@ data class T3Item(
     val message: String? = null,
     val needsYou: String? = null,
     val reason: String? = null,
+    /** The shared inbox's fields: [key] is opaque (sent back as it is); the owner ([environmentId], [machine]) and whether it can be reached */
+    val key: String = id,
+    val environmentId: String? = null,
+    val machine: String = "",
+    val offline: Boolean = false,
+    val snoozedUntil: String? = null,
+    val iconId: String? = null,
 ) {
     /** "Massage · Vouchers": a notification's title */
     val title get() = listOf(projectTitle, threadTitle).filter { it.isNotBlank() }.joinToString(" · ")
@@ -135,7 +142,7 @@ object T3Models {
     /** `{ projects: [{ id, title }] }` */
     fun projects(body: String): List<T3Project> = JSONObject(body).optJSONArray("projects").objects().mapNotNull { p ->
         val id = p.str("id") ?: return@mapNotNull null
-        T3Project(id, p.str("title") ?: id)
+        T3Project(id, p.str("title") ?: id, p.str("iconId"))
     }
 
     /** `{ items: [Item] }`; an item that isn't readable is left out, the rest kept */
@@ -144,8 +151,9 @@ object T3Models {
     fun item(o: JSONObject): T3Item? {
         val kind = T3Kind.of(o.str("kind")) ?: return null
         val threadId = o.str("threadId") ?: return null
+        val id = o.str("id") ?: o.str("key") ?: "$threadId/${o.str("requestId") ?: o.str("turnId") ?: kind.wire}"
         return T3Item(
-            id = o.str("id") ?: "$threadId/${o.str("requestId") ?: o.str("turnId") ?: kind.wire}",
+            id = id,
             kind = kind,
             threadId = threadId,
             projectId = o.str("projectId").orEmpty(),
@@ -162,6 +170,12 @@ object T3Models {
             message = o.str("message"),
             needsYou = o.str("needsYou"),
             reason = o.str("reason"),
+            key = o.str("key") ?: id,
+            environmentId = o.str("environmentId"),
+            machine = o.str("machine").orEmpty(),
+            offline = o.optBoolean("offline", false),
+            snoozedUntil = o.str("snoozedUntil"),
+            iconId = o.str("iconId"),
         ).takeIf { kind != T3Kind.QUIZ || (it.quiz != null && it.requestId != null) }
     }
 
@@ -235,29 +249,53 @@ object T3Models {
     }
 }
 
-/** A push (FCM data message): what it says and which item it is about */
+/**
+ * A push (FCM data message): what it says and which item it is about. [key] is the item's (notifications are numbered by it),
+ * [environmentId] and [machine] its owner, [iconId] its project's icon. [quiet]: quiet hours, a new notification without a
+ * sound; [updateOnly]: news of a notification already there (a shuffle), never a new one. A `digest` has no thread.
+ */
 data class T3PushMessage(
     val kind: String,
-    val threadId: String,
+    val threadId: String?,
     val requestId: String?,
     val turnId: String?,
-    val silent: Boolean,
+    val updateOnly: Boolean,
     val title: String,
     val body: String,
+    val key: String? = null,
+    val environmentId: String? = null,
+    val machine: String? = null,
+    val iconId: String? = null,
+    val quiet: Boolean = false,
 ) {
     /** "resolved": a quiz or approval was answered elsewhere */
     val resolved get() = kind == "resolved"
 
-    /** The item kind it announces; null for "resolved" or something unknown */
+    /** "digest": finished runs that gave no alert, summed up; it opens the Inbox */
+    val digest get() = kind == DIGEST
+
+    /** The item kind it announces; null for "resolved", "digest" or something unknown */
     val itemKind get() = T3Kind.of(kind)
 
+    /** Kept for older pushes */
+    val silent get() = updateOnly
+
     companion object {
-        /** The message in [data] (an FCM data map: every value text), or null when it isn't one of ours */
+        const val DIGEST = "digest"
+
+        /**
+         * The message in [data] (an FCM data map: every value text), or null when it isn't one of ours. An older server's
+         * `silent` means [updateOnly]; a newer one sends `updateOnly` (and `silent` too, for older builds), so that one counts.
+         */
         fun parse(data: Map<String, String>): T3PushMessage? {
-            val kind = data["kind"]?.takeIf { it == "resolved" || T3Kind.of(it) != null } ?: return null
-            val threadId = data["threadId"]?.takeIf { it.isNotBlank() } ?: return null
-            return T3PushMessage(kind, threadId, data["requestId"]?.takeIf { it.isNotBlank() }, data["turnId"]?.takeIf { it.isNotBlank() },
-                data["silent"] == "true", data["title"].orEmpty(), data["body"].orEmpty())
+            fun get(name: String) = data[name]?.takeIf { it.isNotBlank() }
+            val kind = get("kind")?.takeIf { it == "resolved" || it == DIGEST || T3Kind.of(it) != null } ?: return null
+            val threadId = get("threadId")
+            if (threadId == null && kind != DIGEST) return null
+            val updateOnly = if (data.containsKey("updateOnly")) data["updateOnly"] == "true" else data["silent"] == "true"
+            return T3PushMessage(kind, threadId, get("requestId"), get("turnId"), updateOnly && kind != DIGEST,
+                data["title"].orEmpty(), data["body"].orEmpty(), get("key"), get("environmentId"), get("machine"), get("iconId"),
+                data["quiet"] == "true")
         }
     }
 }

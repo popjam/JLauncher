@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -15,6 +14,9 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.RecyclerView
@@ -24,7 +26,6 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Sync
-import kotlin.math.abs
 
 import app.olauncher.ui.NavRoute
 import app.olauncher.ui.ProjectFolders
@@ -32,8 +33,6 @@ import app.olauncher.ui.PullDismissLayout
 import app.olauncher.ui.Routes
 import app.olauncher.ui.Style
 import app.olauncher.ui.neighboursAfterFirstFrame
-import app.olauncher.ui.dismissUndoBar
-import app.olauncher.ui.undoBar
 import kotlin.concurrent.thread
 
 /** The page that opens an Inbox quiz: [Routes.t3Quiz] */
@@ -43,8 +42,8 @@ fun Routes.t3Quiz(threadId: String, requestId: String): NavRoute =
 /**
  * A quiz from T3, answered on the phone. The pages sit side by side like every JLauncher pager (swipe left for the next
  * question, right for the previous): the word-only questions together on one page of rows, every question with
- * pictures (or several picks) on a page of option cards. When the last question gets its answer (a pick, You decide or Skip)
- * the answers go out after the undo bar's few seconds. What was done lives in a [QuizSession], not here.
+ * pictures (or several picks) on a page of option cards. The red arrow answers a question and goes on; on the last question
+ * it sends, and the page closes at once with a toast. What was done lives in a [QuizSession], not here.
  */
 class T3QuizFragment : Fragment(), QuizHost {
 
@@ -52,11 +51,11 @@ class T3QuizFragment : Fragment(), QuizHost {
         const val THREAD = "t3q.thread"
         const val REQUEST = "t3q.request"
 
-        /** How far left a swipe on the last page has to go to end the round, in dp */
-        private const val SWIPE_END = 64
-
         /** What the agent is told when the user asks for mockups of the options */
         const val MOCK_IT_UP = "Keep these exact options and add a mockup for each one."
+
+        /** How far the text box's own bottom space may sit into the keyboard's, in dp, so the row sits just above it */
+        private const val KEYBOARD_GAP = 16
 
     }
 
@@ -67,9 +66,8 @@ class T3QuizFragment : Fragment(), QuizHost {
     private var pull: PullDismissLayout? = null
     private var drawHost: FrameLayout? = null
     private var pages = emptyList<QPage>()
-    private var shownArmed = 0
     private var shownFailure = false
-    private var undoShown = false
+    private var leaving = false
     private var sheets: QuizSheets? = null
     private var gone = false
 
@@ -100,12 +98,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         val found = QuizSession.existing(threadId, requestId) ?: QuizSession.find(context, threadId, requestId)?.let { QuizSession.of(context, it) }
         current = found
         if (found != null && MockupRenderer.warmUp(context)) (activity as? androidx.appcompat.app.AppCompatActivity)?.delegate?.applyDayNight()
-        val page = object : FrameLayout(context) {
-            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-                watchEndSwipe(ev)
-                return super.dispatchTouchEvent(ev)
-            }
-        }.apply {
+        val page = FrameLayout(context).apply {
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             isClickable = true
             isFocusable = true
@@ -128,8 +121,8 @@ class T3QuizFragment : Fragment(), QuizHost {
                 override fun onPageSelected(position: Int) {
                     val id = pages.getOrNull(position)?.questionIds?.firstOrNull()
                     id?.let { found.at = it }
-                    // Leaving a multi-select question is what makes its picks count
-                    found.settle(id)
+                    // Moving on takes what was typed on the page left into its answer
+                    found.commitAll()
                     hideKeyboard()
                 }
             })
@@ -142,6 +135,12 @@ class T3QuizFragment : Fragment(), QuizHost {
         }
         pull = layout
         page.addView(layout)
+        // The keyboard takes the bottom of the screen: the pages end above it, so the text box and arrow ride on top of it
+        ViewCompat.setOnApplyWindowInsetsListener(page) { _, insets ->
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            outer.updatePadding(bottom = (ime - KEYBOARD_GAP.dpToPx()).coerceAtLeast(0))
+            insets
+        }
         drawHost = FrameLayout(context).also { page.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, back)
         return page
@@ -160,13 +159,12 @@ class T3QuizFragment : Fragment(), QuizHost {
         T3Sync.addListener(onInbox)
         val app = requireContext().applicationContext
         thread(name = "t3-quiz-inbox") { T3Sync.refresh(app) }
-        shownArmed = s.armed
         sessionChanged()
     }
 
     override fun onResume() {
         super.onResume()
-        if (gone || current?.let { it.phase == QuizPhase.SENT || it.phase == QuizPhase.ANSWERED_ELSEWHERE } == true) leave()
+        if (gone || current?.let { it.phase == QuizPhase.SENDING || it.phase == QuizPhase.SENT || it.phase == QuizPhase.ANSWERED_ELSEWHERE } == true) leave()
     }
 
     override fun onStop() {
@@ -214,23 +212,17 @@ class T3QuizFragment : Fragment(), QuizHost {
         } else refreshPages(view)
         // After a shuffle the page goes on to the next open question
         s.takeJump()?.let { id -> pageOf(id)?.let { if (it != view.currentItem) view.setCurrentItem(it, true) } }
-        if (s.phase != QuizPhase.ARMED && undoShown) {
-            undoShown = false
-            dismissUndoBar()
-        }
         when (s.phase) {
-            QuizPhase.ARMED -> if (s.armed != shownArmed) {
-                shownArmed = s.armed
-                undoShown = true
-                undoBar(getString(R.string.t3q_sending)) { s.undo() }
+            // The send has started: the page closes at once, a failure comes later as its own toast
+            QuizPhase.SENDING, QuizPhase.SENT -> if (!leaving) {
+                leaving = true
+                requireContext().showToast(getString(R.string.t3q_sent))
+                leave()
             }
             QuizPhase.FAILED -> if (!shownFailure) {
                 shownFailure = true
-                undoBarLike(getString(R.string.t3q_send_failed), getString(R.string.t3q_retry)) { shownFailure = false; s.retry() }
-            }
-            QuizPhase.SENT -> {
-                requireContext().showToast(getString(R.string.t3q_sent))
-                leave()
+                val why = s.offlineMachine?.let { if (it.isBlank()) getString(R.string.t3_offline) else getString(R.string.t3_machine_offline, it) }
+                undoBarLike(why ?: getString(R.string.t3q_send_failed), getString(R.string.t3q_retry)) { shownFailure = false; s.retry() }
             }
             QuizPhase.ANSWERED_ELSEWHERE -> {
                 requireContext().showToast(getString(R.string.t3q_already))
@@ -265,16 +257,29 @@ class T3QuizFragment : Fragment(), QuizHost {
         if (!q.multiSelect && QuizLogic.picks(q, session.draft(questionId)).isNotEmpty()) advance(questionId)
     }
 
-    override fun ownAnswer(questionId: String) {
+    override fun saveTyped(questionId: String) {
         hideKeyboard()
         if (session.isShuffling(questionId)) return
-        val q = session.question(questionId) ?: return
-        // Without own answers the box only carries a note for Shuffle and You decide
-        if (!q.allowCustomAnswer) return
-        val text = session.takeNote(questionId)
-        session.act(questionId) { _, d -> QuizLogic.ownAnswer(d, text.orEmpty()) }
-        refreshPages(pager ?: return)
-        if (text != null) advance(questionId)
+        session.commit(questionId)
+    }
+
+    override fun next(questionId: String) {
+        val s = current ?: return
+        val view = pager ?: return
+        if (s.isShuffling(questionId)) return
+        hideKeyboard()
+        s.commit(questionId)
+        // Nothing typed or picked: the arrow skips the question
+        s.question(questionId)?.let { q -> if (QuizLogic.status(q, s.draft(questionId)) == QStatus.OPEN) s.act(questionId) { _, d -> QuizLogic.skip(d) } }
+        val at = pageOf(questionId) ?: view.currentItem
+        if (at < pages.lastIndex) {
+            view.setCurrentItem(at + 1, true)
+            return
+        }
+        if (!s.sendNow()) {
+            requireContext().showToast(getString(R.string.t3q_wait_shuffle))
+            s.order.firstOrNull { s.isShuffling(it) }?.let { pageOf(it) }?.let { if (it != view.currentItem) view.setCurrentItem(it, true) }
+        }
     }
 
     override fun mockItUp(questionId: String) {
@@ -317,36 +322,6 @@ class T3QuizFragment : Fragment(), QuizHost {
         val view = pager ?: return
         val target = QuizLogic.after(s.quiz, s.drafts, s.order, questionId)?.let { pageOf(it) } ?: return
         view.postDelayed({ if (pager === view && target != view.currentItem) view.setCurrentItem(target, true) }, 160)
-    }
-
-    // --- The end of the round ---
-
-    private var downX = 0f
-    private var downY = 0f
-    private var downOnLast = false
-
-    /** A swipe to the left that starts and ends on the last page has no page to go to: it ends the round */
-    private fun watchEndSwipe(ev: MotionEvent) {
-        val view = pager ?: return
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = ev.x
-                downY = ev.y
-                downOnLast = drawing == null && pages.isNotEmpty() && view.currentItem == pages.lastIndex
-            }
-            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> downOnLast = false
-            MotionEvent.ACTION_UP -> {
-                val dx = ev.x - downX
-                val dy = ev.y - downY
-                if (downOnLast && drawing == null && view.currentItem == pages.lastIndex && dx < -SWIPE_END.dpToPx() && abs(dx) > 2 * abs(dy)) view.post { endRound() }
-                downOnLast = false
-            }
-        }
-    }
-
-    /** The send is armed (the undo bar shows); questions still open go as skipped */
-    private fun endRound() {
-        current?.finishRound()
     }
 
     // --- Drawing ---
