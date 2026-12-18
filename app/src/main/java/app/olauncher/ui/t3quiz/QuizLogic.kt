@@ -156,6 +156,12 @@ object QuizLogic {
     /** The ticked option whose note the box writes, or null for the own answer */
     fun boxTarget(q: T3Question, d: QDraft): String? = d.boxOn?.takeIf { !d.youDecide && it in picks(q, d) }
 
+    /**
+     * The box's target as the page shows it: only an option on the list shown ([shown], ids); one that left it with a shuffle
+     * (or paging to another list) puts the box back on the own answer, its note kept
+     */
+    fun boxTargetShown(q: T3Question, d: QDraft, shown: Collection<String>): String? = boxTarget(q, d)?.takeIf { it in shown }
+
     /** What the box shows: the targeted option's note, else the own answer (You decide's note) */
     fun boxText(q: T3Question, d: QDraft): String {
         val target = boxTarget(q, d) ?: return d.custom.orEmpty()

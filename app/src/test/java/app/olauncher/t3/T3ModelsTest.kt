@@ -49,6 +49,8 @@ class T3ModelsTest {
         assertTrue(q.allowCustomAnswer)
         assertTrue(q.hasMockups)
         assertFalse(quiz.questions[1].hasMockups)
+        // Left out = an own answer is allowed (as T3 Mod reads it)
+        assertTrue(quiz.questions[1].allowCustomAnswer)
         assertEquals(listOf("o2"), q.preselectedOptionIds)
         assertTrue(q.options[0].recommended)
         assertEquals("m1", q.options[0].mockupId)

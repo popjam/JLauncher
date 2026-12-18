@@ -327,6 +327,19 @@ class QuizLogicTest {
         assertEquals("cash", QuizLogic.answers(quiz, mapOf("pay" to d)).single().picks.single().optionId)
     }
 
+    @Test fun theBoxLeavesANoteWhoseOptionIsNotOnTheListShown() {
+        val quiz = quiz(q("pay", opt("s1a"), opt("s1b"), multi = true), history = payHistory)
+        val all = QuizLogic.answerable(quiz, quiz.questions.single())
+        var d = QuizLogic.pick(all, QDraft(), "cash")
+        d = QuizLogic.tapText(all, d, "cash", notesOn = true)
+        d = QuizLogic.write(all, d, "at the visit")
+        // On the first list it writes the note; on the new list (cash isn't there) the own answer, the note kept
+        assertEquals("cash", QuizLogic.boxTargetShown(all, d, listOf("stripe", "cash")))
+        assertNull(QuizLogic.boxTargetShown(all, d, listOf("s1a", "s1b")))
+        assertEquals("at the visit", QuizLogic.boxToOwn(d).notes["cash"])
+        assertNull(QuizLogic.boxTarget(all, QuizLogic.boxToOwn(d)))
+    }
+
     @Test fun singleSelectIsOnePickAcrossEveryList() {
         val quiz = quiz(shuffled, history = payHistory)
         val all = QuizLogic.answerable(quiz, shuffled)

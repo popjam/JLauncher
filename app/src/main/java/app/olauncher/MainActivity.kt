@@ -45,6 +45,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
+private const val QUEUE_RETRY_MS = 10_000L
+
 class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     /** T3's file, photo and image pickers (registered before the activity starts) */
@@ -162,8 +164,24 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         BackupManager.syncIfStale(this)
         app.olauncher.helper.Limits.refresh(this)
         app.olauncher.helper.LockdownSystem.syncLater(this)
-        // Updates and replies waiting for their machine are tried again as the app comes to the front
+        // Updates and replies waiting for their machine are tried again as the app comes to the front, and every few
+        // seconds while it stays there (the machine coming back sends them without leaving and coming back)
         app.olauncher.t3.T3Outbox.drainSoon(this)
+        queueRetry.removeCallbacks(retryQueue)
+        queueRetry.postDelayed(retryQueue, QUEUE_RETRY_MS)
+    }
+
+    override fun onPause() {
+        queueRetry.removeCallbacks(retryQueue)
+        super.onPause()
+    }
+
+    private val queueRetry = android.os.Handler(android.os.Looper.getMainLooper())
+    private val retryQueue: Runnable = object : Runnable {
+        override fun run() {
+            if (app.olauncher.t3.T3Outbox.hasWaiting(this@MainActivity)) app.olauncher.t3.T3Outbox.drainSoon(this@MainActivity)
+            queueRetry.postDelayed(this, QUEUE_RETRY_MS)
+        }
     }
 
     override fun onStop() {

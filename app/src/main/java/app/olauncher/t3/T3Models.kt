@@ -419,7 +419,7 @@ object T3Models {
             question = o.str("question").orEmpty(),
             group = o.str("group"),
             multiSelect = o.optBoolean("multiSelect", false),
-            allowCustomAnswer = o.optBoolean("allowCustomAnswer", false),
+            allowCustomAnswer = o.optBoolean("allowCustomAnswer", true),
             preselectedOptionIds = o.optJSONArray("preselectedOptionIds").strings(),
             displayOrder = o.optJSONArray("displayOrder")?.strings(),
             options = options,

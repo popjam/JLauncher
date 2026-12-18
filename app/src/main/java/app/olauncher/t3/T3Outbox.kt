@@ -91,6 +91,9 @@ object T3Outbox {
         }
     }
 
+    /** Something waits for its machine (not refused ones) */
+    fun hasWaiting(context: Context): Boolean = list(context).any { it.state == T3OutState.WAITING }
+
     /** Sends what waits, oldest first, in the background (once at a time; a call while it runs is dropped) */
     fun drainSoon(context: Context) {
         val app = context.applicationContext

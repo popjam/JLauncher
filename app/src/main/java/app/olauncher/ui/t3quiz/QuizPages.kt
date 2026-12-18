@@ -490,7 +490,9 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         val quiz = session.quiz
         val aq = session.answerable(q.id) ?: q
         val d = session.draft(q.id)
-        val target = QuizLogic.boxTarget(aq, d)
+        val target = QuizLogic.boxTargetShown(aq, d, session.shownOptions(q.id).map { it.id })
+        // Its option isn't on the list shown any more: the box writes the own answer again (the note stays with the option)
+        if (target == null && QuizLogic.boxTarget(aq, d) != null) post { host.boxToOwn(q.id) }
         val showBox = q.allowCustomAnswer || quiz.notes || quiz.shuffleAvailable || quiz.youDecide
         bar.showField(showBox)
         bar.hint = target?.let { id -> QuizLogic.option(aq, id)?.label?.let { MarkdownText.of(context, it, ink, QuizStyle.AMBER).toString() } }
