@@ -123,7 +123,15 @@ internal object T3Lists {
             val items = T3Sync.refresh(context) ?: T3Sync.cached(context)
             val meta = T3Sync.meta(context)
             val words = hintWords(context)
-            T3Inbox.newestFirst(items).map { inboxRow(context, it, meta, words) }
+            // One row that can't be drawn is left out and said, not the whole list lost
+            var failed: Throwable? = null
+            val rows = T3Inbox.newestFirst(items).mapNotNull { item ->
+                runCatching { inboxRow(context, item, meta, words) }.onFailure { e ->
+                    android.util.Log.w("T3", "Inbox row ${item.key}", e)
+                    if (failed == null) failed = e
+                }.getOrNull()
+            }
+            rows + listOfNotNull(failed?.let { DataRow("rowFailed", context.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true) })
         },
     )
 

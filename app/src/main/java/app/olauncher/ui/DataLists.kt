@@ -225,7 +225,8 @@ internal object DataLists {
         loader.execute {
             val rows = runCatching { source.load(app, key) }.getOrElse {
                 android.util.Log.w("DataLists", "Couldn't load $id/$key", it)
-                emptyList()
+                // Said on the page, not an empty list that looks like no data
+                listOf(DataRow("loadFailed", app.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true))
             }
             cache[id to key] = rows
             main.post { done(rows) }

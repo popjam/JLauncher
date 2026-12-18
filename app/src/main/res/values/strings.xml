@@ -22,6 +22,7 @@
     <string name="admin_off">Lock permission off</string>
     <string name="about">About</string>
     <string name="off">Off</string>
+    <string name="list_load_failed">Couldn\'t load: %s</string>
     <string name="on">On</string>
     <string name="change_default_launcher">Change default launcher</string>
     <string name="share">Share</string>
