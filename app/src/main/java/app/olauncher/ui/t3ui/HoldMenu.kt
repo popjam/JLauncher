@@ -143,6 +143,8 @@ class HoldMenu private constructor(private val anchor: View, private val actions
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
             setPadding(0, 6.dpToPx(), 0, 0)
+            // A tap between the rows is a tap on the dim
+            setOnClickListener { dismiss() }
         }
         actions.forEach { a ->
             val word = TextView(context, null, 0, R.style.TextSmall).apply {
@@ -177,11 +179,12 @@ class HoldMenu private constructor(private val anchor: View, private val actions
             overScrollMode = View.OVER_SCROLL_NEVER
             isFillViewport = false
             clipToPadding = false
-            addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         column.measure(View.MeasureSpec.makeMeasureSpec(root.width - rightEdge - 16.dpToPx(), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         val height = column.measuredHeight.coerceAtMost(room)
-        layer.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height).apply {
+        // Only as wide as the stack: the dim beside it stays a tap that closes the menu
+        layer.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, height).apply {
             gravity = Gravity.TOP or Gravity.END
             topMargin = (ay - gap - height).coerceAtLeast(top)
             marginEnd = rightEdge

@@ -16,6 +16,7 @@ import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
+import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
@@ -68,11 +69,19 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             updatePadding(top = top.dpToPx())
             setLineSpacing(2.dpToPx().toFloat(), 1f)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // The agent's text is Markdown: drawn formatted, selectable
+        fun markdown(text: String, top: Int) = body.addView(app.olauncher.ui.t3ui.MarkdownView(requireContext()).apply {
+            ink = requireContext().getColorFromAttr(R.attr.primaryColor)
+            accent = ProjectRegistry.T3_AMBER
+            selectable = true
+            setMarkdown(text)
+            updatePadding(top = top.dpToPx())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         if (stopped) args.getString(REASON)?.let { paragraph(it) }
-        args.getString(MESSAGE)?.let { paragraph(it, top = if (body.childCount > 0) 10 else 0) }
+        args.getString(MESSAGE)?.let { markdown(it, top = if (body.childCount > 0) 10 else 0) }
         args.getString(NEEDS)?.let { needs ->
             paragraph(getString(R.string.t3_needs_you), alpha = 150, top = 14)
-            paragraph(needs, top = 2)
+            markdown(needs, top = 2)
         }
         if (body.childCount == 0) card.showNote(getString(R.string.t3_no_message))
     }

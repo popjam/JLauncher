@@ -454,7 +454,7 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
         return buildList {
             if (quiz.shuffleAvailable && !q.hasMockups) add(HoldAction(context.getString(R.string.t3q_mock_it_up), QuizIcons.PICTURE, QuizStyle.AMBER) { host.mockItUp(q.id) })
             if (quiz.shuffleAvailable) add(HoldAction(context.getString(R.string.t3q_shuffle), QuizIcons.DICE, QuizIcons.RED) { host.shuffle(q.id) })
-            if (quiz.youDecide) add(HoldAction(context.getString(R.string.t3q_you_decide), QuizIcons.ROBOT, ink, on = d.youDecide) { host.youDecide(q.id) })
+            if (quiz.youDecide) add(HoldAction(context.getString(R.string.t3q_you_decide), QuizIcons.ROBOT, Style.INK_ON_DARK, on = d.youDecide) { host.youDecide(q.id) })
         }
     }
 

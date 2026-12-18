@@ -260,7 +260,8 @@ object MarkdownText {
                 is Block.Quote -> {
                     gap()
                     val at = add(b.text)
-                    out.setSpan(QuoteSpan(accent), at, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    val bar = if (android.os.Build.VERSION.SDK_INT >= 28) QuoteSpan(accent, 3.dpToPx(), 10.dpToPx()) else QuoteSpan(accent)
+                    out.setSpan(bar, at, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     out.setSpan(ForegroundColorSpan(ColorUtils.setAlphaComponent(ink, 190)), at, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 is Block.ListBlock -> {
