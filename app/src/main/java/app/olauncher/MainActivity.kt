@@ -89,6 +89,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         navController = this.findNavController(R.id.nav_host_fragment)
         // Pages opened a day, for JLauncher's project page (a counter, nothing more)
         navController.addOnDestinationChangedListener { _, destination, _ -> if (destination.id != R.id.mainFragment) app.olauncher.helper.OwnUse.pageOpened(this) }
+        app.olauncher.ui.WhereIWasPages.watch(navController)
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         if (prefs.dailyWallpaper) viewModel.cancelWallpaperWorker()
 
@@ -198,8 +199,14 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
             app.olauncher.ui.t3ui.HoldMenu.dismissAll()
         }
         backToHomeScreen()
-        if (alreadyHome && isResumed && prefs.homeButtonShowRecents)
-            viewModel.showRecentApps.call()
+        // Home on Home: recent apps, or back to the page left last
+        val action = app.olauncher.helper.WhereIWas.action(prefs.homeOnHome, alreadyHome && isResumed,
+            isAccessServiceEnabled(this), app.olauncher.ui.WhereIWasPages.remembered)
+        when (action) {
+            app.olauncher.helper.WhereIWas.Action.RECENTS -> viewModel.showRecentApps.call()
+            app.olauncher.helper.WhereIWas.Action.RESTORE -> app.olauncher.ui.WhereIWasPages.restore(this, navController)
+            app.olauncher.helper.WhereIWas.Action.NONE -> {}
+        }
         super.onNewIntent(intent)
     }
 
@@ -318,8 +325,11 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     private fun backToHomeScreen() {
         if (viewModel.isPrivateSpaceToggling || viewModel.isPickingFile) return
-        if (navController.currentDestination?.id != R.id.mainFragment)
+        if (navController.currentDestination?.id != R.id.mainFragment) {
+            // Kept for the next Home press on Home (Where I was)
+            app.olauncher.ui.WhereIWasPages.snapshot(this, navController)
             navController.popBackStack(R.id.mainFragment, false)
+        }
     }
 
     private fun setPlainWallpaper() {

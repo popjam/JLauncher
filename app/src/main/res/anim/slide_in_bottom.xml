@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A short rise from the bottom (Where I was coming back), as quick as the slides from the side -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="110"
+    android:interpolator="@android:anim/decelerate_interpolator">
+    <translate
+        android:fromYDelta="20%"
+        android:toYDelta="0" />
+    <alpha
+        android:fromAlpha="0.0"
+        android:toAlpha="1.0" />
+</set>

@@ -42,6 +42,7 @@ import app.olauncher.helper.Places
 import app.olauncher.helper.Social
 import app.olauncher.helper.Spending
 import app.olauncher.helper.SwipeTargets
+import app.olauncher.helper.WhereIWas
 import app.olauncher.helper.Tracking
 import app.olauncher.helper.Weather
 import app.olauncher.helper.allStats
@@ -733,7 +734,6 @@ class SettingsFragment : LockdownBaseFragment() {
         val needsService = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         // Shown on only while the service that does it is on too, so a tap on one that looks off always turns it on
         val lockOn = prefs.lockModeOn && (!needsService || service)
-        val recentsOn = prefs.homeButtonShowRecents && service
         return Rows(
             row("swipeLeft", getString(R.string.swipe_left), R.string.info_swipe_left, value = swipeName(true)) { pickSwipe(true) },
             row("swipeRight", getString(R.string.swipe_right), R.string.info_swipe_right, value = swipeName(false)) { pickSwipe(false) },
@@ -744,16 +744,32 @@ class SettingsFragment : LockdownBaseFragment() {
             },
             switch("doubleTap", getString(R.string.double_tap_to_lock_screen), R.string.info_double_tap, lockOn,
                 locked = needsService && !service && systemPagesLocked()) { on -> setLockMode(on) },
-            switch("homeRecents", getString(R.string.home_button_show_recents), R.string.info_home_recents, recentsOn,
-                locked = !service && systemPagesLocked()) { on ->
-                when {
-                    !on -> prefs.homeButtonShowRecents = false
-                    service -> prefs.homeButtonShowRecents = true
-                    else -> return@switch askAccessibility(ASKED_FOR_RECENTS)
-                }
-                render()
-            },
+            row("homeOnHome", getString(R.string.home_on_home), R.string.info_home_on_home, value = homeOnHomeName(service)) { pickHomeOnHome(service) },
         )
+    }
+
+    /** Home on Home's choices, in the order shown */
+    private val homeOnHomeChoices = listOf(WhereIWas.Choice.NOTHING, WhereIWas.Choice.RECENTS, WhereIWas.Choice.WHERE_I_WAS)
+
+    /** What Home on Home does now: Recent apps shows as Nothing while the accessibility service it needs is off */
+    private fun homeOnHomeNow(service: Boolean): WhereIWas.Choice =
+        prefs.homeOnHome.let { if (it == WhereIWas.Choice.RECENTS && !service) WhereIWas.Choice.NOTHING else it }
+
+    private fun homeOnHomeName(service: Boolean) = getString(when (homeOnHomeNow(service)) {
+        WhereIWas.Choice.NOTHING -> R.string.nothing
+        WhereIWas.Choice.RECENTS -> R.string.home_on_home_recents
+        WhereIWas.Choice.WHERE_I_WAS -> R.string.home_on_home_where
+    })
+
+    private fun pickHomeOnHome(service: Boolean) {
+        val names = listOf(getString(R.string.nothing), getString(R.string.home_on_home_recents), getString(R.string.home_on_home_where))
+        choose(getString(R.string.home_on_home), names, homeOnHomeChoices.indexOf(homeOnHomeNow(service))) { which ->
+            val choice = homeOnHomeChoices[which]
+            // Only Recent apps needs the accessibility service
+            if (choice == WhereIWas.Choice.RECENTS && !service) return@choose askAccessibility(ASKED_FOR_RECENTS)
+            prefs.homeOnHome = choice
+            render()
+        }
     }
 
     private fun pickSwipe(left: Boolean) {
@@ -1451,7 +1467,7 @@ internal fun finishAccessibilityAsk(context: Context, prefs: Prefs) {
     prefs.accessibilityAskedFor = ""
     when (asked) {
         SettingsFragment.ASKED_FOR_LOCK -> prefs.lockModeOn = true
-        SettingsFragment.ASKED_FOR_RECENTS -> prefs.homeButtonShowRecents = true
+        SettingsFragment.ASKED_FOR_RECENTS -> prefs.homeOnHome = app.olauncher.helper.WhereIWas.Choice.RECENTS
     }
 }
 

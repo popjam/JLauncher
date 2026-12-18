@@ -68,6 +68,7 @@ class Prefs(context: Context) {
     private val LAUNCHER_RESTART_TIMESTAMP = "LAUNCHER_RECREATE_TIMESTAMP"
     private val SHOWN_ON_DAY_OF_YEAR = "SHOWN_ON_DAY_OF_YEAR"
     private val HOME_BUTTON_SHOW_RECENTS = "HOME_BUTTON_SHOW_RECENTS"
+    private val HOME_ON_HOME = "HOME_ON_HOME"
     private val LOCKDOWN_MODE_ON = "LOCKDOWN_MODE_ON"
     private val LOCKDOWN_PASSWORD_HASH = "LOCKDOWN_PASSWORD_HASH"
     private val LOCKDOWN_APP_DRAWER = "LOCKDOWN_APP_DRAWER"
@@ -350,9 +351,15 @@ class Prefs(context: Context) {
         get() = prefs.getInt(SHOWN_ON_DAY_OF_YEAR, 0)
         set(value) = prefs.edit { putInt(SHOWN_ON_DAY_OF_YEAR, value).apply() }
 
-    var homeButtonShowRecents: Boolean
-        get() = prefs.getBoolean(HOME_BUTTON_SHOW_RECENTS, false)
-        set(value) = prefs.edit { putBoolean(HOME_BUTTON_SHOW_RECENTS, value).apply() }
+    /**
+     * Home on Home: Nothing, Recent apps or Where I was (the default). Before, a switch for recent apps: on became
+     * Recent apps, off Where I was.
+     */
+    var homeOnHome: app.olauncher.helper.WhereIWas.Choice
+        get() = app.olauncher.helper.WhereIWas.choice(
+            if (prefs.contains(HOME_ON_HOME)) prefs.getInt(HOME_ON_HOME, -1) else null,
+            if (prefs.contains(HOME_BUTTON_SHOW_RECENTS)) prefs.getBoolean(HOME_BUTTON_SHOW_RECENTS, false) else null)
+        set(value) = prefs.edit { putInt(HOME_ON_HOME, value.code).remove(HOME_BUTTON_SHOW_RECENTS).apply() }
 
     var lockdownModeOn: Boolean
         get() = prefs.getBoolean(LOCKDOWN_MODE_ON, false)

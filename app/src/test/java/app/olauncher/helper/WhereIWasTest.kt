@@ -1,0 +1,107 @@
+package app.olauncher.helper
+
+import app.olauncher.helper.WhereIWas.Action
+import app.olauncher.helper.WhereIWas.Choice
+import app.olauncher.helper.WhereIWas.Edge
+import app.olauncher.helper.WhereIWas.Keep
+import app.olauncher.helper.WhereIWas.Page
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WhereIWasTest {
+
+    @Test
+    fun oldSwitchMigrates() {
+        assertEquals(Choice.RECENTS, WhereIWas.choice(null, true))
+        assertEquals(Choice.WHERE_I_WAS, WhereIWas.choice(null, false))
+        assertEquals(Choice.WHERE_I_WAS, WhereIWas.choice(null, null))
+    }
+
+    @Test
+    fun newSettingWinsOverTheOldSwitch() {
+        assertEquals(Choice.NOTHING, WhereIWas.choice(Choice.NOTHING.code, true))
+        assertEquals(Choice.WHERE_I_WAS, WhereIWas.choice(Choice.WHERE_I_WAS.code, true))
+        assertEquals(Choice.RECENTS, WhereIWas.choice(Choice.RECENTS.code, false))
+        // An unknown code (a newer build's) falls back as if never set
+        assertEquals(Choice.RECENTS, WhereIWas.choice(9, true))
+    }
+
+    @Test
+    fun onlyAHomePressOnHomeDoesAnything() {
+        for (choice in Choice.values()) assertEquals(Action.NONE, WhereIWas.action(choice, alreadyHome = false, service = true, remembered = true))
+    }
+
+    @Test
+    fun restoreChoice() {
+        assertEquals(Action.RESTORE, WhereIWas.action(Choice.WHERE_I_WAS, true, service = false, remembered = true))
+        assertEquals(Action.NONE, WhereIWas.action(Choice.WHERE_I_WAS, true, service = true, remembered = false))
+        assertEquals(Action.RECENTS, WhereIWas.action(Choice.RECENTS, true, service = true, remembered = true))
+        // Recent apps needs the accessibility service
+        assertEquals(Action.NONE, WhereIWas.action(Choice.RECENTS, true, service = false, remembered = true))
+        assertEquals(Action.NONE, WhereIWas.action(Choice.NOTHING, true, service = true, remembered = true))
+    }
+
+    private val list = 1
+    private val stat = 2
+    private val pause = 3
+    private val quiz = 4
+    private val appList = 5
+    private val settings = 6
+
+    @Test
+    fun pagesComeBackInOrder() {
+        val pages = listOf(Page(list, "stats"), Page(stat, "mood"))
+        assertEquals(pages, WhereIWas.pagesToRestore(pages) { Keep.YES })
+    }
+
+    @Test
+    fun pauseAndSentQuizzesAreLeftOutAlone() {
+        val pages = listOf(Page(list, "t3"), Page(pause, ""), Page(stat, "mood"), Page(quiz, "sent"))
+        val kept = WhereIWas.pagesToRestore(pages) { if (it.destination == pause || it.destination == quiz) Keep.SKIP else Keep.YES }
+        assertEquals(listOf(Page(list, "t3"), Page(stat, "mood")), kept)
+    }
+
+    @Test
+    fun aLockedPageCutsEverythingOpenedFromIt() {
+        val pages = listOf(Page(list, "stats"), Page(appList, ""), Page(settings, "apps"))
+        val kept = WhereIWas.pagesToRestore(pages) { if (it.destination == appList) Keep.CUT else Keep.YES }
+        assertEquals(listOf(Page(list, "stats")), kept)
+    }
+
+    @Test
+    fun nothingLeftIsEmpty() {
+        assertTrue(WhereIWas.pagesToRestore(listOf(Page(pause, ""))) { Keep.SKIP }.isEmpty())
+    }
+
+    @Test
+    fun comesBackFromTheSideItWasSwipedFrom() {
+        // A swipe left on Home brings the lists in from the right (SWIPE_BACK = 1)
+        assertEquals(Edge.RIGHT, WhereIWas.edge(1))
+        assertEquals(Edge.LEFT, WhereIWas.edge(-1))
+        assertEquals(Edge.UP, WhereIWas.edge(0))
+        assertEquals(Edge.UP, WhereIWas.edge(null))
+    }
+
+    @Test
+    fun scrollWaitsForRowsToLoad() {
+        assertFalse(WhereIWas.offsetReady(800, contentHeight = 500, viewHeight = 400, waitedMs = 100, maxWaitMs = 1500))
+        assertTrue(WhereIWas.offsetReady(800, contentHeight = 1300, viewHeight = 400, waitedMs = 100, maxWaitMs = 1500))
+        // Gives up waiting and goes as far as it can
+        assertTrue(WhereIWas.offsetReady(800, contentHeight = 500, viewHeight = 400, waitedMs = 1500, maxWaitMs = 1500))
+        assertTrue(WhereIWas.offsetReady(0, 0, 400, 0, 1500))
+        assertFalse(WhereIWas.rowReady(30, itemCount = 0, waitedMs = 10, maxWaitMs = 1500))
+        assertTrue(WhereIWas.rowReady(30, itemCount = 31, waitedMs = 10, maxWaitMs = 1500))
+    }
+
+    @Test
+    fun textGoesOnlyIntoAnEmptyBox() {
+        assertEquals("half a note", WhereIWas.textToRestore("half a note", ""))
+        // The page put its own draft back
+        assertNull(WhereIWas.textToRestore("half a note", "half a note"))
+        assertNull(WhereIWas.textToRestore("", ""))
+        assertNull(WhereIWas.textToRestore(null, ""))
+    }
+}

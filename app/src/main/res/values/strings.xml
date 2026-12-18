@@ -16,7 +16,6 @@
     <string name="set_as_default_launcher">Set as default launcher</string>
     <string name="set_as_default_launcher_u"><u>Set as default launcher</u></string>
     <string name="double_tap_to_lock_screen">Double tap to lock</string>
-    <string name="home_button_show_recents">Home button for recents</string>
     <string name="admin_permission_message">Allows JLauncher to lock the screen when you double tap the home screen.</string>
     <string name="admin_on">Lock permission on</string>
     <string name="admin_off">Lock permission off</string>
@@ -852,7 +851,6 @@
     <string name="info_swipe_right">Sets what opens when you swipe right on the home screen.</string>
     <string name="info_swipe_down">Sets whether swiping down on the home screen opens notifications or app search.</string>
     <string name="info_double_tap">Locks the screen when you double tap an empty area of the home screen.</string>
-    <string name="info_home_recents">Opens recent apps when you press the home button while already on the home screen.</string>
     <string name="info_hidden_apps">Apps hidden from the app list. Tap an app to open or unhide it.</string>
     <string name="info_open_single_match">Launches an app automatically as soon as your search narrows down to one match. When off, tap the app or press Enter.</string>
     <string name="info_keyboard">Opens the keyboard as soon as you open the app list so you can start typing straight away.</string>
@@ -1774,4 +1772,8 @@
     <string name="tama_enc_blank_traits">Blank traits are not assigned yet.</string>
     <string name="tama_enc_not_available">Not available yet</string>
     <string name="tama_enc_counter">%1$d / %2$d</string>
+    <string name="home_on_home">Home on Home</string>
+    <string name="home_on_home_recents">Recent apps</string>
+    <string name="home_on_home_where">Where I was</string>
+    <string name="info_home_on_home">What pressing Home does when you\'re already on the home screen. Where I was goes back to the last page you left, as you left it. Recent apps needs the accessibility service.</string>
 </resources>
