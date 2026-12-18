@@ -343,31 +343,22 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         )
         // The draft moves into the send; a refusal puts it back
         T3Drafts.update(app, draftKey) { T3Draft() }
+        // Stays true: the page leaves now, and saveText must not write over the draft a refusal puts back
         sending = true
-        bar?.setUsable(false)
         T3Outbox.send(app, out) { outcome, failure -> sent(app, out, outcome, failure) }
-    }
-
-    private fun sent(app: Context, out: T3Outgoing, outcome: T3SendOutcome, failure: app.olauncher.t3.T3Failure?) {
-        sending = false
-        when (outcome) {
-            T3SendOutcome.SENT -> app.showToast(app.getString(R.string.t3p_reply_sent))
-            T3SendOutcome.WAIT -> app.showToast((if (out.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, out.machine)))
-            T3SendOutcome.REFUSED -> {
-                // 409 busy, 404 gone: said, and the draft is back in the box
-                app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
-                if (view == null) return
-                bar?.setUsable(true)
-                showDraft()
-                if (failure?.unauthorized == true) t3SignIn { }
-                return
-            }
-        }
-        if (view == null || !isAdded) return
         bar?.text = ""
         savedText = ""
         bar?.box?.hideKeyboard()
         findNavController().popBackStack()
+    }
+
+    private fun sent(app: Context, out: T3Outgoing, outcome: T3SendOutcome, failure: app.olauncher.t3.T3Failure?) {
+        when (outcome) {
+            T3SendOutcome.SENT -> app.showToast(app.getString(R.string.t3p_reply_sent))
+            T3SendOutcome.WAIT -> app.showToast((if (out.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, out.machine)))
+            // 409 busy, 404 gone: said, and the draft is back for next time
+            T3SendOutcome.REFUSED -> app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
+        }
     }
 
     override fun onPause() {

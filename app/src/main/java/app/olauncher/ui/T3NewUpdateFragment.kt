@@ -301,31 +301,21 @@ class T3NewUpdateFragment : Fragment() {
         )
         // The draft moves into the send (its files with it); a failure puts it back
         T3Drafts.update(app, key) { T3Draft() }
+        // Stays true: the page leaves now, and saveText must not write over the draft a refusal puts back
         sending = true
-        bar.setUsable(false)
-        T3Outbox.send(app, out) { outcome, failure -> sent(out, outcome, failure) }
-    }
-
-    private fun sent(out: T3Outgoing, outcome: T3SendOutcome, failure: T3Failure?) {
-        val app = activity?.applicationContext ?: return
-        sending = false
-        when (outcome) {
-            T3SendOutcome.SENT -> app.showToast(app.getString(R.string.t3_started))
-            T3SendOutcome.WAIT -> app.showToast((if (out.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, out.machine)))
-            T3SendOutcome.REFUSED -> {
-                app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
-                if (view == null) return
-                bar.setUsable(true)
-                showDraft()
-                if (failure?.unauthorized == true) t3SignIn { }
-                return
-            }
-        }
-        if (view == null || !isAdded) return
+        T3Outbox.send(app, out) { outcome, failure -> sent(app, out, outcome, failure) }
         bar.text = ""
         savedText = ""
         bar.box.hideKeyboard()
         findNavController().popBackStack()
+    }
+
+    private fun sent(app: android.content.Context, out: T3Outgoing, outcome: T3SendOutcome, failure: T3Failure?) {
+        when (outcome) {
+            T3SendOutcome.SENT -> app.showToast(app.getString(R.string.t3_started))
+            T3SendOutcome.WAIT -> app.showToast((if (out.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, out.machine)))
+            T3SendOutcome.REFUSED -> app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
+        }
     }
 
     override fun onPause() {
