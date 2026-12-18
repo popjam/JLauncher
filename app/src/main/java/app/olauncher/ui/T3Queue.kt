@@ -54,7 +54,9 @@ internal object T3QueueRows {
         val context = f.requireContext()
         if (o.state == T3OutState.NOT_SENT) o.error?.let { context.showToast(it) }
         T3Outbox.reopen(context, o.id) ?: return
-        val route = if (o.reply) T3SummaryPageFragment.route(T3Kind.DONE, o.threadId.orEmpty(), null, o.title, o.environmentId, o.itemKey.orEmpty())
+        val kept = o.itemKey?.let { T3Drafts.keptItem(context, it) }
+        val route = if (o.reply) kept?.let { T3SummaryPageFragment.route(context, it) }
+            ?: T3SummaryPageFragment.route(T3Kind.DONE, o.threadId.orEmpty(), null, o.title, o.environmentId, o.itemKey.orEmpty())
         else T3NewUpdateFragment.route(o.draftKey, o.projectTitle.ifBlank { o.title })
         Nav.open(f, route)
     }

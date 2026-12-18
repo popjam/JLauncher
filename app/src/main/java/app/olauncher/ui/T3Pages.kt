@@ -126,7 +126,9 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         val perHeading = T3Drafts.perHeading(context)
         val text = i?.let(::shown)
         val sections = if (perHeading && text != null) T3Sections.split(text) else listOf(null to text.orEmpty())
-        val first = Card(getString(if (stopped) R.string.t3_stopped_card else R.string.t3_summary))
+        // Text that opens with a heading: the first card is that heading's (a stopped run's reason still leads)
+        val leadHeading = sections.firstOrNull()?.first?.takeIf { !(stopped && i?.reason != null) }
+        val first = Card(leadHeading ?: getString(if (stopped) R.string.t3_stopped_card else R.string.t3_summary))
 
         fun body(card: Card) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }.also { card.addBody(it) }
         fun LinearLayout.paragraph(card: Card, words: String, alpha: Int = 255, top: Int = 0) = addView(card.textView(Style.TEXT_BODY, alpha).apply {
@@ -146,7 +148,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         val firstBody = body(first)
         if (stopped) i?.reason?.let { firstBody.paragraph(first, it) }
         sections.forEachIndexed { n, (heading, md) ->
-            if (n == 0 && heading == null) {
+            if (n == 0 && heading == leadHeading) {
                 if (md.isNotBlank()) firstBody.markdown(md, top = if (firstBody.childCount > 0) 10 else 0)
             } else {
                 body(Card(heading.orEmpty())).markdown(md, top = 0)
@@ -200,9 +202,19 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             addView(compose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         page.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        // The cards end above the bar, so the last one can be scrolled clear of it
+        // The cards' scroll view ends above the bar (the page is see-through, so nothing may scroll under it)
         bottom.addOnLayoutChangeListener { v, _, top, _, b, _, oldTop, _, oldB ->
-            if (b - top != oldB - oldTop) v.post { if (view != null) runCatching { cards.updatePadding(bottom = v.height + 16.dpToPx()) } }
+            if (b - top != oldB - oldTop) v.post {
+                if (view == null) return@post
+                runCatching {
+                    val scroll = pageScroll() ?: return@runCatching
+                    val lp = scroll.layoutParams as? ViewGroup.MarginLayoutParams ?: return@runCatching
+                    if (lp.bottomMargin != v.height) {
+                        lp.bottomMargin = v.height
+                        scroll.layoutParams = lp
+                    }
+                }
+            }
         }
         // The keyboard takes the bottom of the page: the bar rides on top of it
         ViewCompat.setOnApplyWindowInsetsListener(page) { v, insets ->
