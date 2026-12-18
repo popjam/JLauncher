@@ -111,6 +111,11 @@ Behaviours (keep them on every page):
 ## T3 project
 - T3 (`ui/T3Folders.kt`, `ui/T3Pages.kt`, `ui/T3NewUpdateFragment.kt`, package `t3/`, quiz screens in `ui/t3quiz/`) is a
   phone client of T3 Mod's `/api/mods/jlauncher-quiz` API: Inbox, Updates (the Goosepipe updates live here), New update.
+- The Inbox is T3 Mod's shared inbox (both machines): one list, newest first, each row the project's pixel icon from the
+  server's `icons` (resolve iconId, then name/alias, then folder), hint "Quiz · Mac" / "Mac offline" / "Snoozed". Every
+  thread call carries `?env=` (the item's machine); 409 = answered elsewhere, 503 = "<machine> offline" (answers kept).
+  Hold a row = Snooze/Unsnooze. Its settings (Settings › Projects › T3 › Inbox) are the shared T3 Mod settings, edited
+  through `GET/PATCH /inbox/settings`. Opening a finished item marks it read on every device.
   Sign in by QR (Google code scanner), a pasted `t3jl://pair?url=…&code=…` link, or that link opened from another app.
 - The server only speaks plain http on the LAN or Tailscale, so the manifest allows cleartext (debug builds list their hosts
   in `src/debug/res/xml/test_network.xml`, including the emulator's `10.0.2.2`).
