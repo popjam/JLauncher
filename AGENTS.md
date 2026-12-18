@@ -137,7 +137,9 @@ Behaviours (keep them on every page):
   the T3 pages (quiz and New update) uses this look; field text goes along as the action's note. Mock it up is a shuffle
   with a fixed note. Typed text is always sent, Done or not: on its own it is the own answer, with a single pick it is that
   pick's note, in multi-select it goes as a separate own answer next to the ticks. Only the arrow sends (never a pick or a
-  swipe); sending closes the quiz at once with a toast, no Undo. Swipe right = back, left = on.
+  swipe); sending closes the quiz at once with a toast, no Undo, and returns to wherever you were (the app or page on screen
+  when you tapped its notification), never Home. On the last question, You decide, Shuffle and Mock it up also send at once
+  (a shuffled or mocked-up question comes back later as a new quiz). Swipe right = back, left = on.
 - Replies look the same for every project (Personal Assistant included), in the sheet and on the summary page. Links
   are plain underlined text in the page's colour that open in the browser: no link cards or previews.
 - Projects have one hand-set order, shared by every list of T3 projects on every device (the phone's pickers, T3 Mod,
