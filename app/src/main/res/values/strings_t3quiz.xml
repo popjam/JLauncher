@@ -13,6 +13,7 @@
     <string name="t3q_own_answer">Own answer</string>
     <string name="t3q_you_decide">You decide</string>
     <string name="t3q_actions">Actions</string>
+    <string name="t3q_next">Next</string>
     <string name="t3q_mock_it_up">Mock it up</string>
     <string name="t3q_clear">Clear</string>
     <string name="t3q_skip">Skip</string>
@@ -25,7 +26,7 @@
     <string name="t3q_add">Add</string>
 
     <!-- Sending -->
-    <string name="t3q_sending">Sending answers</string>
+    <string name="t3q_wait_shuffle">Waiting for new options</string>
     <string name="t3q_sent">Sent</string>
     <string name="t3q_already">Already answered</string>
     <string name="t3q_send_failed">Couldn\'t send</string>

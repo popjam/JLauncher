@@ -103,6 +103,27 @@ object QuizLogic {
         if (text.isBlank()) d.copy(custom = null, ownReplaces = false)
         else d.copy(custom = text, ownReplaces = true, youDecide = false, skipped = false, fill = null, activeNote = null)
 
+    /**
+     * What was typed in the question's box, taken when the user moves on (Done, the arrow, a swipe, the send): typed text
+     * always goes out. Nothing picked: the own answer. One pick: a note on it. Ticks in a multi-select: a separate own
+     * answer next to them. You decide: its note. A blank box lets go of what the box held (the own answer).
+     */
+    fun commitTyped(q: T3Question, d: QDraft, text: String, notesOn: Boolean): QDraft {
+        val t = text.trim()
+        if (d.youDecide) return if (t.isEmpty()) d else d.copy(custom = t)
+        val p = picks(q, d)
+        if (t.isEmpty()) return if (boxHolds(q, d) != null) d.copy(custom = null, ownReplaces = false) else d
+        if (p.isEmpty()) return ownAnswer(d, t)
+        if (q.multiSelect || !notesOn) return d.copy(custom = t, skipped = false, fill = null)
+        val existing = d.notes[p[0]]?.trim().orEmpty()
+        return d.copy(notes = d.notes + (p[0] to if (existing.isNotEmpty()) "$existing\n$t" else t), skipped = false, fill = null)
+    }
+
+    /** The answer text the box shows when nothing new is typed: the own answer, standing alone or next to the picks */
+    fun boxHolds(q: T3Question, d: QDraft): String? = d.custom?.takeIf {
+        it.isNotBlank() && !d.youDecide && (d.ownReplaces || picks(q, d).isNotEmpty())
+    }
+
     /** Taps [optionId]: picks it, or (picked already) unpicks it; in a multi-select with notes, a second tap on a pick first moves the note box to it */
     fun toggle(q: T3Question, d: QDraft, optionId: String, notesOn: Boolean): QDraft {
         if (option(q, optionId) == null) return d
@@ -113,7 +134,9 @@ object QuizLogic {
             return answering.copy(picked = p, activeNote = optionId)
         }
         if (selected) return answering.copy(picked = p.filter { it != optionId }, activeNote = null)
-        val next = answering.copy(picked = if (q.multiSelect) p + optionId else listOf(optionId), activeNote = optionId, custom = null)
+        // In a multi-select the own answer stays, as its own answer next to the ticks
+        if (q.multiSelect) return answering.copy(picked = p + optionId, activeNote = optionId)
+        val next = answering.copy(picked = listOf(optionId), activeNote = optionId, custom = null)
         // Text typed before picking becomes that pick's note rather than disappearing
         val typed = d.custom?.trim().orEmpty()
         if (!notesOn || typed.isEmpty()) return next
@@ -156,13 +179,12 @@ object QuizLogic {
     }
 
     /**
-     * The send rule: every question has an answer (a pick, You decide or Skip), or [skipOpen] (the round was ended
-     * past the last question) lets open ones go as skipped; and no shuffle is still being made, so the quiz never goes
-     * out with options the user hasn't seen. A multi-select question the user is still [choosing] in holds the send
-     * back until they leave it.
+     * The send rule: every question has an answer (a pick, You decide or Skip), or [skipOpen] (the arrow on the last
+     * question) lets open ones go as skipped; and no shuffle is still being made, so the quiz never goes out with options
+     * the user hasn't seen.
      */
-    fun readyToSend(quiz: T3Quiz, drafts: Map<String, QDraft>, pendingShuffles: Collection<String>, choosing: String? = null, skipOpen: Boolean = false): Boolean =
-        quiz.questions.isNotEmpty() && pendingShuffles.isEmpty() && choosing == null &&
+    fun readyToSend(quiz: T3Quiz, drafts: Map<String, QDraft>, pendingShuffles: Collection<String>, skipOpen: Boolean = false): Boolean =
+        quiz.questions.isNotEmpty() && pendingShuffles.isEmpty() &&
             (skipOpen || quiz.questions.all { status(it, drafts[it.id] ?: QDraft()) != QStatus.OPEN })
 
     /** Where the pages go on to after [id] is answered: the next question, or from the last one the first still open; null to stay */
@@ -205,7 +227,8 @@ object QuizLogic {
             QStatus.YOU_DECIDE -> T3Answer(q.id, T3Status.YOU_DECIDE, customAnswer = d.custom?.trim()?.takeIf { it.isNotEmpty() }, fillTheRest = d.fill)
             QStatus.ANSWERED -> {
                 val ids = picks(q, d)
-                val custom = if (ids.isEmpty()) d.custom?.trim()?.takeIf { it.isNotEmpty() } else null
+                // Typed text always goes: alone, or next to the picks
+                val custom = d.custom?.trim()?.takeIf { it.isNotEmpty() }
                 T3Answer(q.id, T3Status.ANSWERED,
                     picks = ids.map { id -> T3Pick(id, d.notes[id]?.trim()?.takeIf { it.isNotEmpty() }) },
                     customAnswer = custom, fillTheRest = d.fill, drawings = drawings)

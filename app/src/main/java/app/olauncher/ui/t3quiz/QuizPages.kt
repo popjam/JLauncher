@@ -14,6 +14,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -24,6 +25,8 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import app.olauncher.R
@@ -58,8 +61,11 @@ internal interface QuizHost {
     /** Tap on an option card */
     fun tapOption(questionId: String, optionId: String)
 
-    /** The text box was submitted: its text is the question's own answer */
-    fun ownAnswer(questionId: String)
+    /** The keyboard's Done: what was typed is kept in the answer and the keyboard goes; it never sends */
+    fun saveTyped(questionId: String)
+
+    /** The red arrow: answer this question (nothing typed or picked = skip) and go to the next; on the last one, send */
+    fun next(questionId: String)
 
     /** The Shuffle button (the text in the box goes along as a note) */
     fun shuffle(questionId: String)
@@ -293,6 +299,21 @@ internal object QuizIcons {
         "...........",
     )
 
+    /** The send arrow, pointing on */
+    val ARROW = icon(
+        "...........",
+        ".....X.....",
+        "......X....",
+        ".......X...",
+        "........X..",
+        ".XXXXXXXXX.",
+        "........X..",
+        ".......X...",
+        "......X....",
+        ".....X.....",
+        "...........",
+    )
+
     /** A plus */
     val PLUS = icon(
         "...........",
@@ -340,7 +361,7 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
     private val field = LinearLayout(context)
     private val box = EditText(context)
     private val clear = ImageView(context)
-    private val more = ImageView(context)
+    private val send = ImageView(context)
     private var popup: PopupWindow? = null
     private var ask: TextView? = null
     private var recycler: SnapRecycler? = null
@@ -386,7 +407,7 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
             })
             setOnEditorActionListener { _, action, _ ->
                 if (action != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
-                host.ownAnswer(qid)
+                host.saveTyped(qid)
                 true
             }
         }
@@ -397,12 +418,19 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
             visibility = GONE
             setOnClickListener { host.clearText(qid) }
         }
-        more.apply {
-            contentDescription = context.getString(R.string.t3q_actions)
+        send.apply {
+            contentDescription = context.getString(R.string.t3q_next)
             scaleType = ImageView.ScaleType.CENTER
-            background = circle(QuizStyle.AMBER, 0, 0)
-            setImageDrawable(StatIcons.drawable(QuizIcons.PLUS, QuizStyle.ON_AMBER, 22.dpToPx(), liftDark = false))
-            setOnClickListener { showActions() }
+            background = circle(QuizIcons.RED, 0, 0)
+            setImageDrawable(StatIcons.drawable(QuizIcons.ARROW, Color.WHITE, 22.dpToPx(), liftDark = false))
+            setOnClickListener { host.next(qid) }
+            // Holding it gives the quiz's actions (Mock it up, Shuffle, You decide)
+            setOnLongClickListener {
+                if (actions(host.session.question(qid) ?: return@setOnLongClickListener false).isEmpty()) return@setOnLongClickListener false
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                showActionsSoon()
+                true
+            }
         }
         val inputRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         inputRow.addView(box, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -416,7 +444,7 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
             setPadding(18.dpToPx(), 8.dpToPx(), 18.dpToPx(), 24.dpToPx())
         }
         bar.addView(field, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(more, LayoutParams(46.dpToPx(), 46.dpToPx()).apply { marginStart = 14.dpToPx() })
+        bar.addView(send, LayoutParams(46.dpToPx(), 46.dpToPx()).apply { marginStart = 14.dpToPx() })
         addView(head, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(body, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -499,12 +527,20 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
         }
     }
 
-    /** The stack of round buttons above the bubble; a tap anywhere else closes it */
+    /** The actions, once the keyboard (if it was up) has gone and the arrow has settled where it will stay */
+    private fun showActionsSoon() {
+        val keyboard = ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        if (!keyboard) return showActions()
+        findFocus()?.clearFocus()
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(windowToken, 0)
+        postDelayed({ if (isAttachedToWindow) showActions() }, KEYBOARD_CLOSE_MS)
+    }
+
+    /** The stack of pills above the arrow, popping up one after another from the bottom; a tap anywhere else closes it */
     private fun showActions() {
         val q = host.session.question(qid) ?: return
         val items = actions(q)
         if (items.isEmpty() || popup?.isShowing == true) return
-        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(windowToken, 0)
         val shade = context.getColorFromAttr(R.attr.primaryShadeDarkColor)
         val column = LinearLayout(context).apply { orientation = VERTICAL; gravity = Gravity.END; setPadding(0, 0, 0, 10.dpToPx()) }
         val window = PopupWindow(column, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
@@ -519,7 +555,7 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
                 gravity = Gravity.CENTER_VERTICAL
                 minHeight = 46.dpToPx()
                 setPadding(12.dpToPx(), 0, 16.dpToPx(), 0)
-                // The + bubble's glyph size, as a list row's icon sits before its name.
+                // The arrow's glyph size, as a list row's icon sits before its name.
                 setCompoundDrawablesRelativeWithIntrinsicBounds(StatIcons.drawable(a.icon, a.color, 22.dpToPx()), null, null, null)
                 compoundDrawablePadding = 10.dpToPx()
                 background = GradientDrawable().apply {
@@ -531,12 +567,30 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
             }
             column.addView(row, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
         }
-        // Full width with the pills' right edges on the bubble's; one sized to its content ran past the screen edge.
-        val at = IntArray(2).also { more.getLocationInWindow(it) }
-        column.setPadding(0, 0, (more.rootView.width - at[0] - more.width).coerceAtLeast(0), 10.dpToPx())
-        column.measure(MeasureSpec.makeMeasureSpec(more.rootView.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        window.showAtLocation(more, Gravity.NO_GRAVITY, 0, at[1] - column.measuredHeight)
+        // Full width with the pills' right edges on the arrow's; one sized to its content ran past the screen edge.
+        // Room at the top for the pop's overshoot.
+        val at = IntArray(2).also { send.getLocationInWindow(it) }
+        column.setPadding(0, 6.dpToPx(), (send.rootView.width - at[0] - send.width).coerceAtLeast(0), 10.dpToPx())
+        column.measure(MeasureSpec.makeMeasureSpec(send.rootView.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        window.showAtLocation(send, Gravity.NO_GRAVITY, 0, at[1] - column.measuredHeight)
         popup = window
+        pop(column)
+    }
+
+    /** Each pill grows out of its bottom-right corner (the arrow's side) with a small overshoot, the lowest first */
+    private fun pop(column: LinearLayout) {
+        val n = column.childCount
+        for (i in 0 until n) {
+            val pill = column.getChildAt(i)
+            pill.alpha = 0f
+            pill.scaleX = 0.4f
+            pill.scaleY = 0.4f
+            pill.pivotX = pill.measuredWidth.toFloat()
+            pill.pivotY = pill.measuredHeight.toFloat()
+            pill.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setStartDelay((n - 1 - i) * POP_STAGGER_MS).setDuration(POP_MS)
+                .setInterpolator(OvershootInterpolator(2.2f)).start()
+        }
     }
 
     /** The text box and the action bubble: each only when the quiz has what it is for */
@@ -546,10 +600,7 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
         val d = session.draft(q.id)
         val waiting = session.isShuffling(q.id)
         val showBox = q.allowCustomAnswer || quiz.notes && (quiz.shuffleAvailable || quiz.youDecide)
-        val showMore = actions(q).isNotEmpty()
-        field.visibility = if (showBox) VISIBLE else GONE
-        more.visibility = if (showMore) VISIBLE else GONE
-        bar.visibility = if (showBox || showMore) VISIBLE else GONE
+        field.visibility = if (showBox) VISIBLE else INVISIBLE
         box.hint = context.getString(if (q.allowCustomAnswer) R.string.t3q_own_answer else R.string.t3q_note)
         val own = d.ownReplaces && !d.custom.isNullOrBlank()
         box.setTextColor(if (own) QuizStyle.AMBER else ink)
@@ -562,10 +613,17 @@ internal class CardsPageView(context: Context, private val host: QuizHost) : Lin
         }
         boxFor = q.id
         clear.visibility = if (showBox && box.text.isNotEmpty()) VISIBLE else GONE
-        for (v in listOf(box, clear, more)) {
+        for (v in listOf(box, clear, send)) {
             v.alpha = if (waiting) 0.4f else 1f
             v.isEnabled = !waiting
         }
+    }
+
+    private companion object {
+        /** How long the keyboard takes to go before the actions pop up above the arrow */
+        const val KEYBOARD_CLOSE_MS = 250L
+        const val POP_MS = 200L
+        const val POP_STAGGER_MS = 45L
     }
 }
 
@@ -605,7 +663,9 @@ internal class SnapRecycler(context: Context, private val host: QuizHost) : Recy
         itemAnimator = null
         addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             val h = bottom - top - PEEK.dpToPx()
-            if (h > 0 && h != cell && bottom - top != oldBottom - oldTop) {
+            // The keyboard shrinking the page doesn't shrink the cards; they fit again once it has gone
+            val keyboard = ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            if (h > 0 && h != cell && bottom - top != oldBottom - oldTop && !(keyboard && h < cell)) {
                 cell = h
                 post { cards.notifyDataSetChanged() }
             }

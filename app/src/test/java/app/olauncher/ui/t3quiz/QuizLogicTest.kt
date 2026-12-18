@@ -41,13 +41,6 @@ class QuizLogicTest {
         assertEquals(listOf(QPage("email"), QPage("layout"), QPage("pay")), QuizLogic.pages(order, quiz))
     }
 
-    @Test fun aMultiSelectBeingChosenInHoldsTheSendBack() {
-        val quiz = quiz(pay, many)
-        val drafts = mapOf("pay" to QuizLogic.toggle(pay, QDraft(), "stripe", true), "many" to QuizLogic.toggle(many, QDraft(), "x", false))
-        assertTrue(QuizLogic.readyToSend(quiz, drafts, emptyList()))
-        assertFalse(QuizLogic.readyToSend(quiz, drafts, emptyList(), choosing = "many"))
-    }
-
     @Test fun afterAnAnswerThePagesGoToTheNextQuestionOrFromTheLastToTheFirstOpen() {
         val quiz = quiz(pay, email, layout)
         val order = listOf("pay", "email", "layout")
@@ -206,5 +199,67 @@ class QuizLogicTest {
         assertEquals(T3Status.YOU_DECIDE, answer.status)
         assertEquals("whatever is cheapest", answer.customAnswer)
         assertNull(QuizLogic.answers(quiz(pay), mapOf("pay" to QuizLogic.youDecide(QDraft()))).single().customAnswer)
+    }
+
+    // --- Typed text always goes out ---
+
+    @Test fun textTypedWithNothingPickedIsTheOwnAnswer() {
+        val d = QuizLogic.commitTyped(pay, QDraft(), "  PayPal ", true)
+        assertEquals(QStatus.ANSWERED, QuizLogic.status(pay, d))
+        val a = QuizLogic.answers(quiz(pay), mapOf("pay" to d)).single()
+        assertEquals("PayPal", a.customAnswer)
+        assertTrue(a.picks.isEmpty())
+        assertEquals("PayPal", QuizLogic.boxHolds(pay, d))
+    }
+
+    @Test fun textTypedWithOnePickIsItsNote() {
+        var d = QuizLogic.toggle(pay, QDraft(), "cash", true)
+        d = QuizLogic.commitTyped(pay, d, "only on Fridays", true)
+        val a = QuizLogic.answers(quiz(pay), mapOf("pay" to d)).single()
+        assertEquals("cash", a.picks.single().optionId)
+        assertEquals("only on Fridays", a.picks.single().note)
+        assertNull(a.customAnswer)
+        // more text later is added to the note, not lost
+        d = QuizLogic.commitTyped(pay, d, "and Saturdays", true)
+        assertEquals("only on Fridays\nand Saturdays", d.notes["cash"])
+    }
+
+    @Test fun textTypedWithTicksInAMultiSelectGoesAsItsOwnAnswerNextToThem() {
+        var d = QuizLogic.toggle(many, QDraft(), "x", true)
+        d = QuizLogic.toggle(many, d, "y", true)
+        d = QuizLogic.commitTyped(many, d, "and z", true)
+        val a = QuizLogic.answers(quiz(many), mapOf("many" to d)).single()
+        assertEquals(listOf("x", "y"), a.picks.map { it.optionId })
+        assertTrue(a.picks.all { it.note == null })
+        assertEquals("and z", a.customAnswer)
+        assertEquals("and z", QuizLogic.boxHolds(many, d))
+        // ticking another keeps it
+        d = QuizLogic.toggle(many, QuizLogic.toggle(many, d, "x", true), "x", true)
+        assertEquals("and z", QuizLogic.answers(quiz(many), mapOf("many" to d)).single().customAnswer)
+        // an own answer typed before ticking stays separate too
+        val first = QuizLogic.toggle(many, QuizLogic.commitTyped(many, QDraft(), "mine", true), "x", true)
+        assertEquals(listOf("x"), QuizLogic.picks(many, first))
+        assertEquals("mine", QuizLogic.answers(quiz(many), mapOf("many" to first)).single().customAnswer)
+    }
+
+    @Test fun clearingTheBoxLetsTheOwnAnswerGo() {
+        val d = QuizLogic.commitTyped(pay, QDraft(), "PayPal", true)
+        val cleared = QuizLogic.commitTyped(pay, d, "", true)
+        assertEquals(QStatus.OPEN, QuizLogic.status(pay, cleared))
+        // a blank box never touches a pick
+        val picked = QuizLogic.toggle(pay, QDraft(), "cash", true)
+        assertEquals(picked, QuizLogic.commitTyped(pay, picked, "  ", true))
+    }
+
+    @Test fun textTypedOnASkippedQuestionAnswersIt() {
+        val d = QuizLogic.commitTyped(pay, QuizLogic.skip(QDraft()), "PayPal", true)
+        assertEquals(QStatus.ANSWERED, QuizLogic.status(pay, d))
+    }
+
+    @Test fun textTypedAfterYouDecideIsItsNote() {
+        val d = QuizLogic.commitTyped(pay, QuizLogic.youDecide(QDraft()), "cheapest", true)
+        val a = QuizLogic.answers(quiz(pay), mapOf("pay" to d)).single()
+        assertEquals(T3Status.YOU_DECIDE, a.status)
+        assertEquals("cheapest", a.customAnswer)
     }
 }
