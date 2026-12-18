@@ -75,6 +75,7 @@ object ScreenGrab {
         object Failed : Result()
     }
 
+    private const val TAG = "ScreenGrab"
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "screen-grab") }
     private val main = Handler(Looper.getMainLooper())
 
@@ -88,16 +89,19 @@ object ScreenGrab {
                     val buffer = shot.hardwareBuffer
                     val copy = runCatching {
                         Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.let { hw -> hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() } }
-                    }.getOrNull()
+                    }.onFailure { android.util.Log.w(TAG, "copying the screenshot failed", it) }.getOrNull()
+                    if (copy == null) android.util.Log.w(TAG, "no bitmap from the screenshot")
                     buffer.close()
                     main.post { done(copy?.let { Result.Shot(it) } ?: Result.Failed) }
                 }
 
                 override fun onFailure(errorCode: Int) {
+                    android.util.Log.w(TAG, "takeScreenshot failed: $errorCode")
                     main.post { done(if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) Result.Protected else Result.Failed) }
                 }
             })
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "takeScreenshot threw", e)
             done(Result.Failed)
         }
     }

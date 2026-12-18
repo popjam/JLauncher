@@ -244,6 +244,17 @@ class QuickSheetFragment : Fragment() {
         return root
     }
 
+    /** The open or share that came before the view existed */
+    private var pending: Pair<Intent, Boolean>? = null
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        pending?.let { (intent, opening) ->
+            pending = null
+            arrived(intent, opening)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         T3Drafts.addListener(onDraft)
@@ -276,7 +287,11 @@ class QuickSheetFragment : Fragment() {
 
     /** The activity got [intent]: [opening] = the sheet wasn't on screen (a fresh open), else a press of the key in it */
     fun arrived(intent: Intent, opening: Boolean) {
-        if (view == null) return
+        // Called from the activity's onCreate, before the view is made: handled once it is
+        if (view == null) {
+            pending = intent to opening
+            return
+        }
         if (T3ShareIntent.isShare(intent)) {
             if (opening) open(fresh = false)
             share(intent)
