@@ -212,6 +212,17 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
             app.olauncher.ui.openT3Inbox(this, navController)
             return true
         }
+        // From the Personal Assistant sheet: one of its settings pages
+        intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_SETTINGS)?.let { path ->
+            intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_OPEN)
+            intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_SETTINGS)
+            if (navController.currentDestination?.id != R.id.mainFragment) navController.popBackStack(R.id.mainFragment, false)
+            runCatching {
+                navController.navigate(R.id.settingsFragment, androidx.core.os.bundleOf(app.olauncher.ui.SettingsFragment.PAGE to app.olauncher.ui.SettingsFragment.PROJECTS,
+                    app.olauncher.ui.Routes.ITEM to path))
+            }
+            return true
+        }
         val thread = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_THREAD) ?: return false
         val request = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_REQUEST)?.takeIf { it.isNotEmpty() }
         val turn = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_TURN)?.takeIf { it.isNotEmpty() }

@@ -73,6 +73,12 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     /** The Fragment the mic records through; null = the one this bar sits in */
     var micHost: Fragment? = null
 
+    /** The mic, done by the page itself (the quick sheet, which sends when the side key stops it); null = dictation here */
+    var onMic: (() -> Unit)? = null
+
+    /** Whether the X shows: by default when something is typed; a page can say so for more (things added, choices) */
+    var canClear: (() -> Boolean)? = null
+
     var menu: HoldMenu? = null
         private set
 
@@ -96,7 +102,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             contentDescription = context.getString(R.string.t3_mic)
             scaleType = ImageView.ScaleType.CENTER
             setImageDrawable(StatIcons.drawable(StatIcons.MIC, ColorUtils.setAlphaComponent(ink, 120), 16.dpToPx()))
-            setOnClickListener { dictate() }
+            setOnClickListener { onMic?.invoke() ?: dictate() }
         }
         box.apply {
             textSize = Style.TEXT_BODY
@@ -198,8 +204,12 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     }
 
     private fun showClear() {
-        clear.visibility = if (boxArea.visibility == VISIBLE && box.text?.isNotEmpty() == true) VISIBLE else GONE
+        val something = canClear?.invoke() ?: (box.text?.isNotEmpty() == true)
+        clear.visibility = if (boxArea.visibility == VISIBLE && something) VISIBLE else GONE
     }
+
+    /** Shows or hides the X again (after what [canClear] reads changed) */
+    fun refreshClear() = showClear()
 
     /** Opens the hold menu as a hold on the arrow would */
     fun showMenu() {

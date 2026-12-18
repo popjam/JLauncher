@@ -73,13 +73,13 @@ object T3Outbox {
      * Sends [o] now (from its page): the draft has already been moved into it. [done] runs on the main thread with the
      * outcome: SENT (gone), WAIT (its machine is offline: it waits here) or REFUSED (its draft is back, [failure] says why).
      */
-    fun send(context: Context, o: T3Outgoing, done: (T3SendOutcome, T3Failure?) -> Unit) {
+    fun send(context: Context, o: T3Outgoing, unreachableWaits: Boolean = false, done: (T3SendOutcome, T3Failure?) -> Unit) {
         val app = context.applicationContext
         inFlight += o.id
         put(app, o.copy(state = T3OutState.SENDING))
         worker.execute {
             val failure = deliver(app, o)
-            val outcome = T3Queue.outcome(failure?.status, queued = false)
+            val outcome = T3Queue.outcome(failure?.status, queued = false, unreachableWaits = unreachableWaits)
             when (outcome) {
                 T3SendOutcome.SENT -> remove(app, o.id)?.let { T3Files.delete(it.draft.files) }
                 T3SendOutcome.WAIT -> put(app, o.copy(state = T3OutState.WAITING))
@@ -144,8 +144,12 @@ object T3Outbox {
                 }.id
             }
             val d = o.draft
-            if (o.reply) api.reply(o.threadId!!, o.environmentId, T3ReplyRequest(d.text.trim(), d.model, d.quizFirst, d.skills, ids, o.id))
-            else api.start(T3UpdateRequest(o.projectId!!, d.text.trim(), d.size, o.environmentId, d.model, d.quizFirst, d.skills, ids, o.id))
+            val thread = if (o.reply) {
+                api.reply(o.threadId!!, o.environmentId, T3ReplyRequest(d.text.trim(), d.model, d.quizFirst, d.skills, ids, o.id))
+                o.threadId
+            } else api.start(T3UpdateRequest(o.projectId!!, d.text.trim(), d.size, o.environmentId, d.model, d.quizFirst, d.skills, ids, o.id)).threadId
+            // Sent from the quick sheet: its thread is remembered ("Sent here", the bubble's text)
+            if (o.draftKey == T3QuickRules.DRAFT_KEY || o.fromSheet) T3QuickStore.sent(app, thread, d.text.trim())
             null
         } catch (e: T3Failure) {
             e

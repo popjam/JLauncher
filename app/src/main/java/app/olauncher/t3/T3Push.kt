@@ -33,11 +33,18 @@ object T3Push {
     const val EXTRA_ENV = "t3.env"
     const val EXTRA_KEY = "t3.key"
     const val EXTRA_MACHINE = "t3.machine"
+    /** With [EXTRA_OPEN]: a settings page to open (Settings › Projects › <path>), from the quick sheet */
+    const val EXTRA_SETTINGS = "t3.settings"
     const val ACTION_DECIDE = "app.olauncher.t3.DECIDE"
     const val ACTION_SNOOZE = "app.olauncher.t3.SNOOZE"
+    /** Personal Assistant's finished items: Android's inline Reply continues the thread */
+    const val ACTION_REPLY = "app.olauncher.t3.REPLY"
+    const val KEY_REPLY = "t3.replyText"
     const val EXTRA_DECISION = "t3.decision"
     const val EXTRA_MINUTES = "t3.minutes"
     const val EXTRA_ID = "t3.id"
+    const val EXTRA_TITLE = "t3.title"
+    const val EXTRA_ICON = "t3.icon"
 
     /** Quiet hours: items still arrive, on a channel without a sound */
     const val QUIET_CHANNEL = "t3_quiet"
@@ -149,8 +156,18 @@ object T3Push {
             builder.addAction(0, context.getString(R.string.t3_allow), decide(context, message, id, "allow", 0))
             builder.addAction(0, context.getString(R.string.t3_deny), decide(context, message, id, "deny", 1))
         }
+        // Personal Assistant's done and stopped items: Reply, typed in the notification, continues the thread (then two snoozes)
+        val canReply = (kind == T3Kind.DONE || kind == T3Kind.STOPPED) && message.threadId != null &&
+            T3Pa.isPa(message.iconId, message.title.substringBefore(" · "))
+        if (canReply) {
+            val input = androidx.core.app.RemoteInput.Builder(KEY_REPLY).setLabel(context.getString(R.string.t3p_reply_hint)).build()
+            val reply = PendingIntent.getBroadcast(context, id * 8 + 7, base(context, ACTION_REPLY, message, id),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+            builder.addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.t3p_reply_hint), reply)
+                .addRemoteInput(input).setAllowGeneratedReplies(false).build())
+        }
         if (kind != null && key != null) {
-            T3Inbox.snoozeButtons(kind, T3Sync.meta(context).snoozeMinutes).forEachIndexed { i, minutes ->
+            T3Inbox.snoozeButtons(kind, T3Sync.meta(context).snoozeMinutes).take(if (canReply) 2 else T3Inbox.MAX_ACTIONS).forEachIndexed { i, minutes ->
                 val label = if (kind == T3Kind.APPROVAL) context.getString(R.string.t3_snooze)
                 else context.getString(R.string.t3_snooze_for, T3Inbox.duration(minutes))
                 builder.addAction(0, label, snooze(context, message, id, minutes, 2 + i))
@@ -168,6 +185,7 @@ object T3Push {
     }
 
     private fun base(context: Context, action: String, message: T3PushMessage, id: Int) = Intent(context, T3ActionReceiver::class.java).setAction(action)
+        .putExtra(EXTRA_TITLE, message.title).putExtra(EXTRA_ICON, message.iconId)
         .putExtra(EXTRA_THREAD, message.threadId).putExtra(EXTRA_REQUEST, message.requestId).putExtra(EXTRA_TURN, message.turnId)
         .putExtra(EXTRA_ENV, message.environmentId).putExtra(EXTRA_KEY, message.key).putExtra(EXTRA_MACHINE, message.machine).putExtra(EXTRA_ID, id)
 
@@ -249,6 +267,20 @@ class T3ActionReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            T3Push.ACTION_REPLY -> {
+                threadId ?: return
+                val text = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(T3Push.KEY_REPLY)?.toString()?.trim().orEmpty()
+                if (text.isEmpty()) return
+                val pending = goAsync()
+                thread(name = "t3-inline-reply") {
+                    try {
+                        T3InlineReply.send(app, threadId, env, machine.orEmpty(), key, intent.getStringExtra(T3Push.EXTRA_TURN),
+                            intent.getStringExtra(T3Push.EXTRA_TITLE).orEmpty(), intent.getStringExtra(T3Push.EXTRA_ICON), text)?.let(::say)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
             T3Push.ACTION_SNOOZE -> {
                 key ?: return
                 val minutes = intent.getIntExtra(T3Push.EXTRA_MINUTES, 0).takeIf { it > 0 } ?: return
@@ -297,5 +329,37 @@ class T3TestReceiver : BroadcastReceiver() {
             "body" to intent.getStringExtra("body").orEmpty(),
         )
         T3Push.onMessage(context, data)
+    }
+}
+
+/**
+ * Android's inline Reply on Personal Assistant's notifications (resolution 8): the text continues the thread. Sent: the
+ * notification goes and the item is read. The machine offline or the PC out of reach: it waits in the queue (T3 › Inbox) and
+ * the notification goes. Refused: said, and the notification goes.
+ */
+object T3InlineReply {
+
+    /** Blocks; what to say, or null */
+    fun send(app: Context, threadId: String, env: String?, machine: String, key: String?, turnId: String?, title: String, iconId: String?, text: String): String? {
+        val id = java.util.UUID.randomUUID().toString()
+        val api = T3Api.from(app) ?: return app.getString(R.string.t3_sign_in)
+        return try {
+            api.reply(threadId, env, T3ReplyRequest(text, clientRequestId = id))
+            T3Push.cancel(app, threadId, null, turnId, key)
+            T3Sync.markRead(app, threadId, turnId, env, key)
+            app.getString(R.string.t3p_reply_sent)
+        } catch (e: T3Failure) {
+            if (e.unauthorized) T3Sync.signedOut(app)
+            T3Push.cancel(app, threadId, null, turnId, key)
+            when (T3Queue.outcome(e.status, queued = false, unreachableWaits = true)) {
+                T3SendOutcome.WAIT -> {
+                    T3Outbox.put(app, T3Outgoing(id, reply = true, draftKey = T3Drafts.replyKey(threadId), title = title, draft = T3Draft(text = text),
+                        environmentId = env, machine = machine, projectTitle = title.substringBefore(" · "), iconId = iconId, threadId = threadId,
+                        itemKey = key, state = T3OutState.WAITING, at = System.currentTimeMillis()))
+                    app.getString(R.string.t3p_waiting_for, machine.ifBlank { "T3" })
+                }
+                else -> e.message?.takeIf { e.status != 0 } ?: app.getString(R.string.t3_cant_reach)
+            }
+        }
     }
 }

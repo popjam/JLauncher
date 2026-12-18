@@ -3,4 +3,6 @@
     <!-- A page's ViewPager2 of siblings: with an id its pages and place are kept while a page opened from it is on top,
          so coming back reuses the pages already built instead of building them all again -->
     <item name="siblingPager" type="id" />
+    <!-- The quick Personal Assistant sheet's fragment, in its own activity -->
+    <item name="quickSheetHost" type="id" />
 </resources>

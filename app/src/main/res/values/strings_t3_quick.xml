@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The quick Personal Assistant sheet (T3 Mod spec t3-phone-revamp-quick-assistant.md) and its settings. -->
+<resources>
+    <!-- The second app entry, for the side key -->
+    <string name="pa_app_name">Personal Assistant</string>
+
+    <!-- The sheet -->
+    <string name="t3s_message_hint">Message</string>
+    <string name="t3s_new_message">New message</string>
+    <string name="t3s_add_screen">Add screen</string>
+    <string name="t3s_answer">Answer</string>
+    <plurals name="t3s_questions">
+        <item quantity="one">%d question</item>
+        <item quantity="other">%d questions</item>
+    </plurals>
+    <string name="t3s_working">Working</string>
+    <string name="t3s_writing_out">Writing it out</string>
+    <string name="t3s_screen_name">Screen.jpg</string>
+    <string name="t3s_accessibility_off">Turn on accessibility for JLauncher</string>
+    <string name="t3s_screen_protected">This screen can\'t be captured</string>
+    <string name="t3s_screen_failed">Couldn\'t capture the screen</string>
+    <string name="t3s_screen_old">Needs Android 11</string>
+
+    <!-- Settings › Projects › T3 › Personal Assistant -->
+    <string name="t3s_settings">Personal Assistant</string>
+    <string name="info_t3s_settings">The sheet the side key opens over any app: what happens after sending, and which replies it opens on.</string>
+    <string name="t3s_after_sending">After sending</string>
+    <string name="t3s_close">Close</string>
+    <string name="t3s_stay_open">Stay open</string>
+    <string name="info_t3s_after_sending">Close the sheet once a message is sent, or keep it open showing Working until the reply comes.</string>
+    <string name="t3s_replies">Replies the key opens</string>
+    <string name="t3s_replies_all">All</string>
+    <string name="t3s_replies_sent_here">Sent here</string>
+    <string name="t3s_replies_pa_sent_here">Personal Assistant sent here</string>
+    <string name="info_t3s_replies">All: any unread Personal Assistant reply, wherever it was started. Sent here: replies to messages sent from the sheet, in any project. Personal Assistant sent here: only Personal Assistant\'s replies to messages sent from the sheet.</string>
+    <string name="t3s_several">Several replies</string>
+    <string name="t3s_newest_only">Newest only</string>
+    <string name="t3s_newest_first">Newest first</string>
+    <string name="t3s_oldest_first">Oldest first</string>
+    <string name="info_t3s_several">With more than one unread reply: open on the newest and then a new message, or go through them newest or oldest first.</string>
+    <string name="t3s_open_in_lockdown">Open in lockdown</string>
+    <string name="info_t3s_open_in_lockdown">Off, the sheet doesn\'t open while lockdown is on.</string>
+    <string name="t3s_side_key">Side key</string>
+    <string name="t3s_key_off">Off</string>
+    <string name="t3s_key_code">Key %d</string>
+    <string name="t3s_key_press">Press the key</string>
+    <string name="info_t3s_side_key">For a key that can\'t open Personal Assistant from the phone\'s own settings: JLauncher\'s accessibility service catches it. Tap, then press the key. Tap again to turn it off.</string>
+    <string name="t3s_key_learned">Key %d opens Personal Assistant</string>
+
+    <!-- Settings › Projects › T3 -->
+    <string name="t3s_project_order">Project order</string>
+    <string name="info_t3s_project_order">One order for every list of T3 projects, here, in T3 Mod and in Raycast. Hold and drag a project to move it.</string>
+    <string name="info_t3s_open_settings">Personal Assistant\'s sheet: after sending, replies and lockdown.</string>
+</resources>

@@ -324,7 +324,8 @@ class AppDrawerAdapter(
             appTitle.setOnClickListener { clickListener(appModel) }
 
             appTitle.setOnLongClickListener {
-                if (longPressEnabled && appModel.appPackage.isNotEmpty()) showMenu(appModel)
+                // JLauncher's own entry (Personal Assistant) can't be hidden, renamed or uninstalled from here
+                if (longPressEnabled && appModel.appPackage.isNotEmpty() && appModel.appPackage != root.context.packageName) showMenu(appModel)
                 true
             }
         }

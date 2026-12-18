@@ -1,0 +1,104 @@
+package app.olauncher.helper
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
+import android.view.KeyEvent
+import android.widget.Toast
+import app.olauncher.QuickSheetActivity
+import app.olauncher.R
+import app.olauncher.t3.T3QuickStore
+import java.util.concurrent.Executors
+
+/**
+ * The side key caught by JLauncher's accessibility service, for a phone whose key can't be set to open Personal Assistant's
+ * app entry (T3 Mod spec quick assistant, "Getting there"; Settings › Projects › T3 › Personal Assistant › Side key). Key
+ * events only reach the service while a key is set or being learned, so nothing is filtered otherwise.
+ */
+object QuickKey {
+
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Asks for key events only while they're wanted */
+    fun apply(service: AccessibilityService) {
+        val info = service.serviceInfo ?: return
+        val want = T3QuickStore.learning || T3QuickStore.keyCode(service) != 0
+        val flags = if (want) info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        else info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
+        if (flags == info.flags) return
+        info.flags = flags
+        service.serviceInfo = info
+    }
+
+    /** A key press reaching the service; true when it's taken (the side key, or the key being learned) */
+    fun onKey(service: AccessibilityService, event: KeyEvent): Boolean {
+        if (T3QuickStore.learning) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                T3QuickStore.learning = false
+                T3QuickStore.setKeyCode(service, event.keyCode)
+                apply(service)
+                main.post { Toast.makeText(service, service.getString(R.string.t3s_key_learned, event.keyCode), Toast.LENGTH_SHORT).show() }
+            }
+            return true
+        }
+        val code = T3QuickStore.keyCode(service)
+        if (code == 0 || event.keyCode != code) return false
+        if (event.action == KeyEvent.ACTION_UP && event.repeatCount == 0) main.post { press(service) }
+        return true
+    }
+
+    /** What the key does: the sheet, opened or told of the press */
+    fun press(context: Context) {
+        runCatching {
+            context.startActivity(Intent(context, QuickSheetActivity::class.java).setAction(QuickSheetActivity.ACTION_PRESS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
+
+/** A screenshot of what's on screen, through the accessibility service (Android 11 on): the quick sheet's Add screen */
+object ScreenGrab {
+
+    sealed class Result {
+        class Shot(val bitmap: Bitmap) : Result()
+        /** The service is off */
+        object Off : Result()
+        /** The app on screen protects its window */
+        object Protected : Result()
+        object Old : Result()
+        object Failed : Result()
+    }
+
+    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "screen-grab") }
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Takes it; [done] runs on the main thread. The buffer is copied off the main thread and closed. */
+    fun take(service: AccessibilityService?, done: (Result) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return done(Result.Old)
+        service ?: return done(Result.Off)
+        try {
+            service.takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
+                    val buffer = shot.hardwareBuffer
+                    val copy = runCatching {
+                        Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.let { hw -> hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() } }
+                    }.getOrNull()
+                    buffer.close()
+                    main.post { done(copy?.let { Result.Shot(it) } ?: Result.Failed) }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    main.post { done(if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) Result.Protected else Result.Failed) }
+                }
+            })
+        } catch (_: Exception) {
+            done(Result.Failed)
+        }
+    }
+}

@@ -70,8 +70,9 @@ class T3InboxTest {
         assertEquals("massage", T3Inbox.resolve(icons, "massage", "Anything")?.id)
         assertEquals("t3", T3Inbox.resolve(icons, "gone", "  t3 mod ")?.id)
         assertEquals("massage", T3Inbox.resolve(icons, null, "James Massage")?.id)
-        assertEquals("folder", T3Inbox.resolve(icons, null, "Personal Assistant")?.id)
-        assertNull(T3Inbox.resolve(icons.filter { it.id != "folder" }, null, "Personal Assistant"))
+        // Personal Assistant gets the phone's own happy face when the set has none
+        assertEquals(T3Pa.ICON_ID, T3Inbox.resolve(icons, null, "Personal Assistant")?.id)
+        assertNull(T3Inbox.resolve(icons.filter { it.id != "folder" }, null, "Notes"))
         assertNull(T3Inbox.resolve(emptyList(), "t3", "T3"))
     }
 

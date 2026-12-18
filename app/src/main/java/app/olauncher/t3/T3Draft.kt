@@ -163,8 +163,8 @@ object T3DraftRules {
         return moved + rest
     }
 
-    /** The key a project is known by in the hand-set order: its icon, else its title (the same on every machine) */
-    fun projectKey(p: T3Project): String = p.iconId?.takeIf { it.isNotBlank() } ?: p.title.trim().lowercase()
+    /** The key a project is known by in the hand-set order ([T3ProjectOrder.key], the same on every machine) */
+    fun projectKey(p: T3Project): String = T3ProjectOrder.key(p)
 
     /** Skills of [draft] the machine doesn't have ([have]); a list from an offline machine drops none */
     fun skillsMissing(draft: T3Draft, have: T3SkillList): List<String> =
@@ -209,9 +209,12 @@ data class T3Outgoing(
     val state: T3OutState = T3OutState.SENDING,
     val error: String? = null,
     val at: Long = 0,
+    /** Sent from the quick sheet (a reply goes back to its draft, not the sheet's, but is remembered as sent here) */
+    val fromSheet: Boolean = false,
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("reply", reply).put("draftKey", draftKey).put("title", title)
         .put("draft", draft.json()).put("machine", machine).put("projectTitle", projectTitle).put("state", state.wire).put("at", at).apply {
+            if (fromSheet) put("fromSheet", true)
             environmentId?.let { put("environmentId", it) }
             projectId?.let { put("projectId", it) }
             iconId?.let { put("iconId", it) }
@@ -229,7 +232,7 @@ data class T3Outgoing(
             if (!reply && str("projectId") == null) return null
             return T3Outgoing(id, reply, str("draftKey") ?: return null, o.optString("title"), T3Draft.of(o.optJSONObject("draft")),
                 str("environmentId"), o.optString("machine"), str("projectId"), o.optString("projectTitle"), str("iconId"), str("threadId"),
-                str("itemKey"), T3OutState.of(str("state")), str("error"), o.optLong("at"))
+                str("itemKey"), T3OutState.of(str("state")), str("error"), o.optLong("at"), o.optBoolean("fromSheet", false))
         }
 
         fun list(json: String?): List<T3Outgoing> = runCatching {
@@ -259,9 +262,11 @@ object T3Queue {
      * failing brings the draft back. A queued send keeps waiting through 503s, the PC being unreachable and sign-in
      * trouble, and stops on a refusal (a 4xx).
      */
-    fun outcome(status: Int?, queued: Boolean): T3SendOutcome = when {
+    fun outcome(status: Int?, queued: Boolean, unreachableWaits: Boolean = false): T3SendOutcome = when {
         status == null -> T3SendOutcome.SENT
         status == 503 -> T3SendOutcome.WAIT
+        // The quick sheet closes at once: the PC being out of reach queues it too (resolution 4)
+        unreachableWaits && status == 0 -> T3SendOutcome.WAIT
         !queued -> T3SendOutcome.REFUSED
         status == 0 || status == 401 || status == 403 || status == 408 || status == 429 || status >= 500 -> T3SendOutcome.WAIT
         else -> T3SendOutcome.REFUSED
@@ -292,12 +297,6 @@ object T3Queue {
 
 /** The words of a queued row's hint */
 class T3QueueWords(val waitingFor: (String) -> String, val waiting: String, val notSent: String)
-
-/** The projects in one hand-set order, shared by every project list on the phone */
-object T3ProjectOrder {
-    /** [projects] in [order] (project keys, [T3DraftRules.projectKey]); projects not in it follow in the server's order */
-    fun apply(projects: List<T3Project>, order: List<String>): List<T3Project> = T3DraftRules.ordered(projects, order, T3DraftRules::projectKey)
-}
 
 /** A finished update's text cut at its headings, for Summary cards = Per heading */
 object T3Sections {
@@ -340,6 +339,7 @@ object T3ItemJson {
             i.environmentId?.let { put("environmentId", it) }
             i.iconId?.let { put("iconId", it) }
             i.shortMessage?.let { put("shortMessage", it) }
+            i.userMessage?.let { put("userMessage", it) }
             i.model?.let { m -> put("model", JSONObject().put("instanceId", m.instanceId).put("model", m.model).apply { m.label?.let { put("label", it) } }) }
         }
 }

@@ -40,6 +40,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import app.olauncher.BuildConfig
+import app.olauncher.QuickSheetActivity
 import app.olauncher.R
 import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
@@ -101,8 +102,8 @@ suspend fun getAppsList(
                         user = profile
                     )
 
-                    // if the current app is not OLauncher
-                    if (app.applicationInfo.packageName != BuildConfig.APPLICATION_ID) {
+                    // Not JLauncher itself, except its Personal Assistant entry (the quick sheet)
+                    if (app.applicationInfo.packageName != BuildConfig.APPLICATION_ID || app.componentName.className == QuickSheetActivity::class.java.name) {
                         // is this a hidden app?
                         if (hiddenApps.contains(app.applicationInfo.packageName + "|" + profile.toString())) {
                             if (includeHiddenApps) {

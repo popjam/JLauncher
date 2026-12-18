@@ -161,6 +161,31 @@ Behaviours (keep them on every page):
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
   app context before leaving.
 
+### Personal Assistant quick sheet
+- `QuickSheetActivity` (JLauncher's second launcher entry, "Personal Assistant", so the side key can open it): translucent,
+  singleTask in its own task (`app.olauncher.quick`), not in recents. It hosts `ui/QuickSheetFragment` (the mic, agent
+  picker and sign-in need a Fragment). It finishes when it leaves the screen, except while a file picker, dictation or
+  Add screen is running. On a locked phone it closes at once; lockdown blocks it unless Settings › Projects › T3 ›
+  Personal Assistant › Open in lockdown is on. Share (SEND / SEND_MULTIPLE) opens the sheet with the items added.
+- Rules live in `t3/T3Quick.kt` (pure, tested in `T3QuickTest`), state in `t3/T3QuickStore.kt` (prefs `t3quick`). On
+  opening: a non-empty draft is shown first, then an unread reply, then a waiting quiz (with Answer), else a new message
+  to the last project. A reply shown in the sheet is marked read. Which replies count (All / Sent here / Personal
+  Assistant sent here) and what to do with several (Newest only / Newest first / Oldest first) are settings.
+- A press while the sheet is open (the side key's repeat launch, or the accessibility key catch): transcribing = nothing;
+  listening = stop and send; a menu or the project list = close it; a reply or quiz showing = new chat; otherwise the mic.
+  The key catch (`helper/QuickAccess.kt` `QuickKey`) filters key events only while a key is set or being learned.
+- Project name: tap = next project, hold = the project list in the sheet (hold-drag reorders). The project order is shared:
+  key `icon:<iconId>` (unless `folder`) else `title:<lowercase>` (`T3ProjectOrder.key`), stored as `projectOrder` in the
+  inbox settings (PATCH replaces it whole; `T3OrderSync`). Only the phone changes it: drag in any phone project list or
+  Settings › Projects › T3 › Project order.
+- Personal Assistant is `iconId == "personal-assistant"` (else title "Personal Assistant"); the phone draws its own face
+  (`T3Pa`, `ui/t3ui/PaFace.kt`) when the icon set lacks it. The header face shows idle / working (a run in the inbox's
+  `running`) / waiting (a quiz) / failed (stopped).
+- Sends from the sheet are `fromSheet` and wait in the queue when the machine is unreachable (not only on 503). "Stay
+  open" polls the inbox every 3 s while the sheet is open; otherwise sending closes the sheet.
+- Add screen uses the accessibility service's `takeScreenshot` (Android 11+), taken with the sheet hidden. Personal
+  Assistant's done/stopped notifications carry an inline Reply (`T3InlineReply`), queued like the sheet when offline.
+
 ## Tools for large updates
 - Lag and battery, measured before and after: `.dev/bin/measure`.
 - Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs one build at a time and shares one daemon. A global init script on the PC refuses unlocked builds.

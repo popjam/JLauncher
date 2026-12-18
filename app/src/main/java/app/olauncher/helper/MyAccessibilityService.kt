@@ -48,6 +48,8 @@ class MyAccessibilityService : AccessibilityService() {
         keyboardPackages = (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .enabledInputMethodList.map { it.packageName }.toSet()
         main.postDelayed(recheck, RECHECK_MS)
+        // The quick sheet's side key, when it's caught here
+        QuickKey.apply(this)
         runCatching { registerReceiver(unlocked, android.content.IntentFilter(Intent.ACTION_USER_PRESENT)) }
         runCatching { registerReceiver(screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         breakBubble.start()
@@ -98,6 +100,8 @@ class MyAccessibilityService : AccessibilityService() {
             main.postDelayed(this, RECHECK_MS)
         }
     }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean = QuickKey.onKey(this, event)
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) = CrashLog.guard {
         when (event.eventType) {
@@ -806,6 +810,9 @@ class MyAccessibilityService : AccessibilityService() {
             }
 
         val isRunning get() = instance != null
+
+        /** The service, for the quick sheet: Add screen's screenshot ([ScreenGrab]) and the side key ([QuickKey]) */
+        val service: AccessibilityService? get() = instance
 
         /** Shows or hides the break's countdown now, after a break or its setting changes */
         fun refreshBreakBubble() {

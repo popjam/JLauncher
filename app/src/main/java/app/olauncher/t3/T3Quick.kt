@@ -1,0 +1,206 @@
+package app.olauncher.t3
+
+// The quick Personal Assistant sheet (T3 Mod spec t3-phone-revamp-quick-assistant.md): which project is Personal Assistant,
+// what a press of the side key does, which reply the sheet opens on, the face's state, moving the draft between projects
+// and the shared project order's keys. Pure rules, no Android (tested in T3QuickTest).
+
+/** Personal Assistant: known by its icon, else by its title */
+object T3Pa {
+    const val ICON_ID = "personal-assistant"
+    const val TITLE = "personal assistant"
+
+    fun isPa(iconId: String?, title: String?): Boolean =
+        iconId == ICON_ID || title?.trim()?.lowercase() == TITLE
+
+    fun isPa(p: T3Project) = isPa(p.iconId, p.title)
+    fun isPa(i: T3Item) = isPa(i.iconId, i.projectTitle)
+
+    /** The 11x11 happy face (the icon set's, drawn by the phone when the server's set lacks it) */
+    val GRID = listOf(
+        "...XXXXX...",
+        "..X.....X..",
+        ".X.......X.",
+        "X..X...X..X",
+        "X.........X",
+        "X.........X",
+        "X..X...X..X",
+        "X...XXX...X",
+        ".X.......X.",
+        "..X.....X..",
+        "...XXXXX...",
+    ).joinToString("\n")
+
+    /** The icon the phone falls back to */
+    val ICON = T3Icon(ICON_ID, "Personal Assistant", listOf("Personal Assistant", "Assistant"), 0xFFFFFFFF.toInt(), GRID)
+}
+
+/** What Personal Assistant is doing, for its face: happy, plain, wondering, worried */
+enum class T3PaState { IDLE, WORKING, WAITING, FAILED }
+
+object T3PaStates {
+    /**
+     * [waiting]: a quiz or approval of Personal Assistant's waits; [working]: one of its threads runs (or a message from the
+     * sheet is on its way); [failed]: its newest unread finished item stopped.
+     */
+    fun of(waiting: Boolean, working: Boolean, failed: Boolean): T3PaState = when {
+        waiting -> T3PaState.WAITING
+        working -> T3PaState.WORKING
+        failed -> T3PaState.FAILED
+        else -> T3PaState.IDLE
+    }
+
+    /** From the kept inbox ([items], unread), the running Personal Assistant threads ([running]) and a send on its way */
+    fun of(items: List<T3Item>, running: Int, sending: Boolean): T3PaState {
+        val pa = items.filter { T3Pa.isPa(it) }
+        val waiting = pa.any { it.kind == T3Kind.QUIZ || it.kind == T3Kind.APPROVAL }
+        val newest = T3Inbox.newestFirst(pa.filter { it.kind == T3Kind.DONE || it.kind == T3Kind.STOPPED }).firstOrNull()
+        return of(waiting, running > 0 || sending, newest?.kind == T3Kind.STOPPED)
+    }
+}
+
+/** What the sheet shows: a new message, a reply (the last exchange of a thread) or a waiting quiz */
+enum class T3QuickMode { NEW, REPLY, QUIZ }
+
+/** Settings › Projects › T3 › Personal Assistant: which replies a press opens on */
+enum class T3QuickReplies(val wire: String) {
+    /** Any unread Personal Assistant reply, started anywhere */
+    ALL("all"),
+    /** Any project's reply to a message sent from the sheet */
+    SENT_HERE("sentHere"),
+    /** Personal Assistant's replies to messages sent from the sheet */
+    PA_SENT_HERE("paSentHere");
+
+    companion object {
+        fun of(wire: String?) = entries.firstOrNull { it.wire == wire } ?: ALL
+    }
+}
+
+/** With several unread replies: only the newest, then nothing (default); newest then the next; oldest first */
+enum class T3QuickSeveral(val wire: String) {
+    NEWEST_ONLY("newestOnly"), NEWEST_FIRST("newestFirst"), OLDEST_FIRST("oldestFirst");
+
+    companion object {
+        fun of(wire: String?) = entries.firstOrNull { it.wire == wire } ?: NEWEST_ONLY
+    }
+}
+
+/** What a press of the side key does while the sheet is open */
+enum class T3KeyAction { NOTHING, CLOSE_OVERLAY, START_MIC, STOP_AND_SEND, NEW_CHAT }
+
+/**
+ * The sheet as a press finds it: [overlay] the hold menu or project list is open, [listening] the mic records, [transcribing]
+ * its words are being written out, [mode] what the sheet shows.
+ */
+data class T3KeyState(val overlay: Boolean = false, val listening: Boolean = false, val transcribing: Boolean = false, val mode: T3QuickMode = T3QuickMode.NEW)
+
+object T3QuickRules {
+
+    /** The sheet's own draft (apart from New update's per project) */
+    const val DRAFT_KEY = "quick"
+
+    /**
+     * A press of the side key with the sheet open: listening = stop and send; writing out = nothing; a menu or the list open =
+     * close it; a reply or quiz showing = a new chat; a new message (empty or not) = the mic (it adds to what's typed).
+     */
+    fun press(s: T3KeyState): T3KeyAction = when {
+        s.transcribing -> T3KeyAction.NOTHING
+        s.listening -> T3KeyAction.STOP_AND_SEND
+        s.overlay -> T3KeyAction.CLOSE_OVERLAY
+        s.mode != T3QuickMode.NEW -> T3KeyAction.NEW_CHAT
+        else -> T3KeyAction.START_MIC
+    }
+
+    /**
+     * The finished item a press opens on, from the unread [items] (the kept inbox, read ones already gone): done or stopped,
+     * matching [replies] ([sentHere]: threads started or replied to from the sheet), by [several]. Newest only shows the
+     * newest only when it's newer than the last one the sheet showed ([lastShownAt], ms), so a second press after reading it
+     * opens a new message.
+     */
+    fun unread(items: List<T3Item>, replies: T3QuickReplies, several: T3QuickSeveral, sentHere: Set<String>, lastShownAt: Long): T3Item? {
+        val matching = T3Inbox.newestFirst(items.filter { i ->
+            (i.kind == T3Kind.DONE || i.kind == T3Kind.STOPPED) && when (replies) {
+                T3QuickReplies.ALL -> T3Pa.isPa(i)
+                T3QuickReplies.SENT_HERE -> i.threadId in sentHere
+                T3QuickReplies.PA_SENT_HERE -> T3Pa.isPa(i) && i.threadId in sentHere
+            }
+        })
+        return when (several) {
+            T3QuickSeveral.NEWEST_ONLY -> matching.firstOrNull()?.takeIf { (T3Inbox.millis(it.at) ?: Long.MAX_VALUE) > lastShownAt }
+            T3QuickSeveral.NEWEST_FIRST -> matching.firstOrNull()
+            T3QuickSeveral.OLDEST_FIRST -> matching.lastOrNull()
+        }
+    }
+
+    /** A quiz Personal Assistant is waiting on (not snoozed), the newest */
+    fun waitingQuiz(items: List<T3Item>, now: Long = System.currentTimeMillis()): T3Item? =
+        T3Inbox.newestFirst(items.filter { it.kind == T3Kind.QUIZ && T3Pa.isPa(it) && !T3Inbox.snoozed(it, now) }).firstOrNull()
+
+    /**
+     * What the sheet opens on: a draft being written comes back as it was; else an unread reply ([unread]); else a waiting
+     * quiz ([quiz]); else a new message
+     */
+    fun opening(draftEmpty: Boolean, unread: T3Item?, quiz: T3Item?): T3QuickMode = when {
+        !draftEmpty -> T3QuickMode.NEW
+        unread != null -> T3QuickMode.REPLY
+        quiz != null -> T3QuickMode.QUIZ
+        else -> T3QuickMode.NEW
+    }
+
+    /** The draft moved to another project: text, files, skills, size and quiz go with it; machine and agent go back to the default */
+    fun moved(d: T3Draft): T3Draft = d.copy(environmentId = null, model = null)
+
+    /** The project after [current] (a project key) in [projects], wrapping round; the first when [current] isn't there */
+    fun next(projects: List<T3Project>, current: String?): T3Project? {
+        if (projects.isEmpty()) return null
+        val at = projects.indexOfFirst { T3ProjectOrder.key(it) == current }
+        return projects[(at + 1) % projects.size]
+    }
+
+    /** Personal Assistant in [projects], else the first */
+    fun home(projects: List<T3Project>): T3Project? = projects.firstOrNull { T3Pa.isPa(it) } ?: projects.firstOrNull()
+
+    /** The X shows when anything can be cleared: text, things added, choices that aren't the default, or another project */
+    fun clearable(d: T3Draft, otherProject: Boolean): Boolean = !d.isEmpty || otherProject
+
+    /** The hold menu's items for [mode] (resolution 12): New message only away from an empty new message; Machine and Size only for a new message */
+    fun menu(mode: T3QuickMode, empty: Boolean): Set<T3QuickItem> {
+        val all = T3QuickItem.entries.toMutableSet()
+        if (mode == T3QuickMode.NEW && empty) all -= T3QuickItem.NEW_MESSAGE
+        if (mode == T3QuickMode.REPLY) {
+            all -= T3QuickItem.MACHINE
+            all -= T3QuickItem.SIZE
+        }
+        return all
+    }
+}
+
+/** The sheet's hold-menu items, top to bottom */
+enum class T3QuickItem { MACHINE, AGENT, SIZE, SKILLS, ATTACH_FILE, TAKE_PHOTO, ATTACH_IMAGE, ADD_SCREEN, QUIZ_FIRST, NEW_MESSAGE }
+
+/**
+ * One hand-set project order on every device (resolution 2): a project's key is `icon:<iconId>` unless its icon is the folder
+ * fallback (or missing), else `title:<title trimmed, lower case>` — the same as T3 Mod's `projectOrderKey`.
+ */
+object T3ProjectOrder {
+    fun key(p: T3Project): String = key(p.iconId, p.title)
+
+    fun key(iconId: String?, title: String): String =
+        iconId?.trim()?.takeIf { it.isNotEmpty() && it != T3Inbox.FALLBACK_ICON }?.let { "icon:$it" } ?: "title:${title.trim().lowercase()}"
+
+    /** An older build's key (the bare icon id or title) in today's form for [projects]; kept as it is when none match */
+    fun upgraded(order: List<String>, projects: List<T3Project>): List<String> = order.map { k ->
+        if (k.startsWith("icon:") || k.startsWith("title:")) k
+        else projects.firstOrNull { it.iconId == k || it.title.trim().lowercase() == k }?.let(::key) ?: k
+    }.distinct()
+
+    /** [projects] in [order] (keys, older ones too); projects not in it follow in the server's order */
+    fun apply(projects: List<T3Project>, order: List<String>): List<T3Project> =
+        T3DraftRules.ordered(projects, upgraded(order, projects), ::key)
+
+    /** The whole order after a drag of [moved] (keys in their new order) over [projects] shown in [order] */
+    fun dragged(order: List<String>, projects: List<T3Project>, moved: List<String>): List<String> {
+        val now = apply(projects, order).map(::key)
+        val rest = upgraded(order, projects).filter { it !in moved && it !in now }
+        return moved + now.filter { it !in moved } + rest
+    }
+}

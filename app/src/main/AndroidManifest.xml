@@ -75,7 +75,29 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- T3: images, files and text shared from other apps go into a project's New update draft -->
+        </activity>
+
+        <!--
+            Personal Assistant's quick sheet (T3), over whatever app is open: JLauncher's second app entry, so the
+            phone's side key can be set to open it. One instance in its own task, so a press while it's open arrives
+            as a new intent. Images, files and text shared from other apps open it too, with them added.
+        -->
+        <activity
+            android:name=".QuickSheetActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_personal_assistant"
+            android:label="@string/pa_app_name"
+            android:launchMode="singleTask"
+            android:roundIcon="@mipmap/ic_personal_assistant"
+            android:taskAffinity="app.olauncher.quick"
+            android:theme="@style/QuickSheetTheme"
+            android:windowSoftInputMode="adjustResize|stateVisible">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -101,7 +123,7 @@
             android:windowSoftInputMode="stateAlwaysHidden" />
 
         <!--
-            Speaking today's note from anywhere. It's the app's only entry in app lists (the home screen
+            Speaking today's note from anywhere. One of the app's two entries in app lists (the home screen
             is reached as home), so a programmable key set to open JLauncher, like the Jelly Star's,
             opens this.
         -->

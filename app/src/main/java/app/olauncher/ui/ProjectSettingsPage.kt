@@ -59,18 +59,28 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
         }
 
         /** The folder page Settings › Projects › [path] is the settings of */
-        fun pageRoute(from: Fragment, path: String): NavRoute? = from.context?.let { ProjectFolders.route(it, path) }
+        fun pageRoute(from: Fragment, path: String): NavRoute? {
+            // Personal Assistant's settings: their page is the quick sheet (another activity)
+            if (path == QuickSheetSettings.PATH) {
+                from.context?.let { app.olauncher.QuickSheetActivity.open(it) }
+                return null
+            }
+            return from.context?.let { ProjectFolders.route(it, path) }
+        }
     }
 
     private val context: Context get() = page.requireContext()
 
     private fun project(path: String): Project? = ProjectFolders.project(path)
 
-    fun title(path: String): String = ProjectFolders.find(path)?.title?.invoke(context) ?: project(path)?.name ?: path
-    fun icon(path: String): String = ProjectFolders.find(path)?.icon ?: project(path)?.icon ?: StatIcons.FOLDER
+    fun title(path: String): String = if (path == QuickSheetSettings.PATH) QuickSheetSettings.title(context)
+        else ProjectFolders.find(path)?.title?.invoke(context) ?: project(path)?.name ?: path
+    fun icon(path: String): String = if (path == QuickSheetSettings.PATH) QuickSheetSettings.icon
+        else ProjectFolders.find(path)?.icon ?: project(path)?.icon ?: StatIcons.FOLDER
     fun color(path: String): Int = ProjectFolders.color(path)
 
     fun rows(path: String): SettingsBaseFragment.Rows {
+        if (path == QuickSheetSettings.PATH) return QuickSheetSettings.rows(page)
         val folder = ProjectFolders.find(path)
         if (FolderPaths.isProject(path)) {
             val ownRows = own[path]?.invoke(page) ?: SettingsBaseFragment.Rows()

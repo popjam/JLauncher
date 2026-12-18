@@ -221,6 +221,8 @@ data class T3Item(
     val shortMessage: String? = null,
     /** Done/stopped: the thread's current model (Change agent's default) */
     val model: T3Model? = null,
+    /** Done/stopped: what the user said that started this turn (plain, capped), for the quick sheet's bubble */
+    val userMessage: String? = null,
 ) {
     /** What a summary shows first: the short one when there is one */
     val summaryText get() = shortMessage?.takeIf { it.isNotBlank() } ?: message
@@ -368,6 +370,7 @@ object T3Models {
             iconId = o.str("iconId"),
             shortMessage = o.str("shortMessage"),
             model = model(o.optJSONObject("model")),
+            userMessage = o.str("userMessage"),
         ).takeIf { kind != T3Kind.QUIZ || (it.quiz != null && it.requestId != null) }
     }
 

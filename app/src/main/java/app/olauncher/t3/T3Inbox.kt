@@ -10,8 +10,12 @@ import org.json.JSONObject
 /** One project icon of the shared set: an 11x11 grid ([grid]: rows of "X" and "." joined by newlines, as [app.olauncher.ui.StatIcons] draws) */
 data class T3Icon(val id: String, val name: String, val aliases: List<String>, val color: Int, val grid: String)
 
-/** The inbox response's extras: [machines] (names), the snooze choices in minutes, and the icon set */
-data class T3InboxMeta(val machines: List<String> = emptyList(), val snoozeMinutes: List<Int> = T3Inbox.DEFAULT_SNOOZE, val icons: List<T3Icon> = emptyList())
+/** The inbox response's extras: [machines] (names), the snooze choices in minutes, the icon set, and the threads running now ([running]) */
+data class T3InboxMeta(val machines: List<String> = emptyList(), val snoozeMinutes: List<Int> = T3Inbox.DEFAULT_SNOOZE, val icons: List<T3Icon> = emptyList(),
+                       val running: List<T3Running> = emptyList())
+
+/** A thread running now (Personal Assistant's, for its Working face): its project's icon and title, its machine */
+data class T3Running(val threadId: String, val projectTitle: String, val iconId: String?, val environmentId: String?)
 
 /** The words a row's hint is made of (from resources on the phone, plain in tests) */
 class T3HintWords(val kind: (T3Kind) -> String, val offline: (String) -> String, val offlineAlone: String, val snoozed: String)
@@ -51,7 +55,11 @@ object T3Inbox {
     fun meta(body: String?): T3InboxMeta {
         val root = runCatching { JSONObject(body ?: return T3InboxMeta()) }.getOrNull() ?: return T3InboxMeta()
         val snooze = root.optJSONArray("snoozeMinutes")?.let { a -> (0 until a.length()).mapNotNull { a.optDouble(it).takeIf { m -> !m.isNaN() && m > 0 }?.toInt() } }
-        return T3InboxMeta(root.optJSONArray("machines").strings(), snooze?.takeIf { it.isNotEmpty() } ?: DEFAULT_SNOOZE, icons(root.optJSONArray("icons")))
+        val running = root.optJSONArray("running").objects().mapNotNull { r ->
+            val thread = r.optString("threadId").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            T3Running(thread, r.optString("projectTitle"), r.optString("iconId").takeIf { it.isNotEmpty() }, r.optString("environmentId").takeIf { it.isNotEmpty() })
+        }
+        return T3InboxMeta(root.optJSONArray("machines").strings(), snooze?.takeIf { it.isNotEmpty() } ?: DEFAULT_SNOOZE, icons(root.optJSONArray("icons")), running)
     }
 
     private fun norm(s: String?) = s?.trim()?.lowercase().orEmpty()
@@ -61,6 +69,8 @@ object T3Inbox {
      * case), else the folder; null only when the set has none of them (then the caller draws its own)
      */
     fun resolve(icons: List<T3Icon>, iconId: String?, projectTitle: String?): T3Icon? {
+        // Personal Assistant's happy face, drawn by the phone when the server's set doesn't have it
+        if (T3Pa.isPa(iconId, projectTitle) && (iconId == null || iconId == FALLBACK_ICON || icons.none { it.id == T3Pa.ICON_ID })) return T3Pa.ICON
         iconId?.let { id -> icons.firstOrNull { it.id == id }?.let { return it } }
         val title = norm(projectTitle)
         if (title.isNotEmpty()) icons.firstOrNull { icon -> norm(icon.name) == title || icon.aliases.any { norm(it) == title } }?.let { return it }

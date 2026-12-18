@@ -30,6 +30,18 @@ object Dictation {
 
     val active get() = recorder != null
 
+    /**
+     * Told once when this recording has ended: true when its words went to onText, false when there were none (too short,
+     * nothing heard, writing out failed) or it was thrown away. Set it right after [start]; the quick sheet sends on true.
+     */
+    var onEnded: ((Boolean) -> Unit)? = null
+
+    private fun ended(withText: Boolean) {
+        val e = onEnded ?: return
+        onEnded = null
+        e(withText)
+    }
+
     /** Told when it's paused, resumed or finished, so the popup and notification keep up */
     private val listeners = mutableListOf<() -> Unit>()
 
@@ -49,6 +61,7 @@ object Dictation {
      */
     fun start(context: Context, date: LocalDate, onText: ((String) -> Unit)? = null, textOnly: Boolean = false): Boolean {
         if (recorder != null) return true
+        onEnded = null
         val app = context.applicationContext
         val mic = HeadsetMic.use(app)
         val r = VoiceNotes.Recorder(app, date)
@@ -93,9 +106,12 @@ object Dictation {
         Thread {
             val file = r.stop()
             main.post {
-                if (file == null) return@post Toast.makeText(app, R.string.voice_too_short, Toast.LENGTH_SHORT).show()
-                if (only) VoiceNotes.textOnly(app, file) { text -> if (text != null) callback?.invoke(text) }
-                else VoiceNotes.writeOut(app, day, file) { text -> if (text != null) callback?.invoke(text) }
+                if (file == null) {
+                    Toast.makeText(app, R.string.voice_too_short, Toast.LENGTH_SHORT).show()
+                    return@post ended(false)
+                }
+                if (only) VoiceNotes.textOnly(app, file) { text -> if (text != null) callback?.invoke(text); ended(text != null) }
+                else VoiceNotes.writeOut(app, day, file) { text -> if (text != null) callback?.invoke(text); ended(text != null) }
             }
         }.start()
     }
@@ -105,6 +121,7 @@ object Dictation {
         val r = recorder ?: return
         end(context.applicationContext)
         Thread { r.cancel() }.start()
+        ended(false)
     }
 
     private fun end(app: Context) {

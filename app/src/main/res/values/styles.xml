@@ -61,6 +61,16 @@
         <item name="android:windowNoTitle">true</item>
     </style>
 
+    <!-- Personal Assistant's quick sheet: see-through, the sheet draws its own dim (no window animation) -->
+    <style name="QuickSheetTheme" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <!-- Popups, like the daily check-in: black and white, a light title, the main button boxed -->
     <style name="AppDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_window</item>

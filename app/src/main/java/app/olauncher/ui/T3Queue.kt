@@ -4,15 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation.NavController
 import app.olauncher.R
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Drafts
-import app.olauncher.t3.T3Files
 import app.olauncher.t3.T3Inbox
 import app.olauncher.t3.T3InboxMeta
 import app.olauncher.t3.T3Kind
@@ -20,10 +17,8 @@ import app.olauncher.t3.T3OutState
 import app.olauncher.t3.T3Outbox
 import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Project
-import app.olauncher.t3.T3ProjectOrder
 import app.olauncher.t3.T3Queue
 import app.olauncher.t3.T3QueueWords
-import app.olauncher.t3.T3Store
 import kotlin.concurrent.thread
 
 /**
@@ -54,6 +49,8 @@ internal object T3QueueRows {
         val context = f.requireContext()
         if (o.state == T3OutState.NOT_SENT) o.error?.let { context.showToast(it) }
         T3Outbox.reopen(context, o.id) ?: return
+        // Sent from the quick sheet: back into the sheet
+        if (o.draftKey == app.olauncher.t3.T3QuickRules.DRAFT_KEY) return app.olauncher.QuickSheetActivity.open(context)
         val kept = o.itemKey?.let { T3Drafts.keptItem(context, it) }
         val route = if (o.reply) kept?.let { T3SummaryPageFragment.route(context, it) }
             ?: T3SummaryPageFragment.route(T3Kind.DONE, o.threadId.orEmpty(), null, o.title, o.environmentId, o.itemKey.orEmpty())
@@ -76,26 +73,15 @@ internal object T3QueueRows {
     }
 }
 
-/**
- * Android's Share menu: images, files and text shared to JLauncher go into a T3 project's draft, picked from the projects in
- * their hand-set order, and that project's New update page opens. Signed out, signing in comes first.
- */
-internal object T3Share {
+/** What a share from another app holds: its files and its text (subject and text, one per line) */
+internal object T3ShareIntent {
 
     fun isShare(intent: Intent?) = intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE
 
-    /** Handles [intent] if it's a share; true when it was */
-    fun handle(activity: FragmentActivity, nav: NavController, intent: Intent?): Boolean {
-        if (!isShare(intent) || intent == null) return false
-        val uris = streams(intent)
+    fun read(intent: Intent): Pair<List<Uri>, String> {
         val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
             .filter { it.isNotBlank() }.distinct().joinToString("\n")
-        intent.action = null
-        if (uris.isEmpty() && text.isBlank()) return true
-        if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
-        val host = page(activity) ?: return true
-        if (!T3Store(activity).signedIn) host.t3SignIn { pick(activity, nav, uris, text) } else pick(activity, nav, uris, text)
-        return true
+        return streams(intent) to text
     }
 
     @Suppress("DEPRECATION")
@@ -104,35 +90,24 @@ internal object T3Share {
             else intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)).orEmpty()
         else -> listOfNotNull(if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableExtra(Intent.EXTRA_STREAM))
     }
+}
 
-    private fun page(activity: FragmentActivity): Fragment? =
-        activity.supportFragmentManager.findFragmentById(R.id.nav_host_fragment)?.childFragmentManager?.primaryNavigationFragment
+/**
+ * Android's Share menu: what's shared to JLauncher opens Personal Assistant's quick sheet over the sharing app, with it added
+ * (the share filters are the sheet's, [app.olauncher.QuickSheetActivity]). A share reaching the main activity (an older
+ * shortcut) is handed on to the sheet.
+ */
+internal object T3Share {
 
-    /** The projects (read again when none are kept), then the picker */
-    private fun pick(activity: FragmentActivity, nav: NavController, uris: List<Uri>, text: String) {
-        val app = activity.applicationContext
-        val main = Handler(Looper.getMainLooper())
-        thread(name = "t3-share-projects") {
-            val projects = T3Lists.projects(app)?.let { T3ProjectOrder.apply(it, T3Drafts.projectOrder(app)) }.orEmpty()
-            main.post {
-                if (activity.isFinishing) return@post
-                if (projects.isEmpty()) return@post app.showToast(app.getString(R.string.t3_cant_reach))
-                Sheet(activity).setMascot(Mascot.QUESTION).setTitle(R.string.t3_new_update)
-                    .setItems(projects.map { it.title }.toTypedArray()) { _, i -> add(activity, nav, projects[i], uris, text) }
-                    .setNegativeButton(R.string.cancel, null).show()
-            }
-        }
-    }
+    fun isShare(intent: Intent?) = T3ShareIntent.isShare(intent)
 
-    /** Copies what was shared into [project]'s draft (the text into the box), then opens its New update page */
-    private fun add(activity: FragmentActivity, nav: NavController, project: T3Project, uris: List<Uri>, text: String) {
-        val app = activity.applicationContext
-        if (text.isNotBlank()) T3Drafts.update(app, project.id) { it.withText(text) }
-        val route = T3NewUpdateFragment.route(project)
-        runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }
-        if (uris.isEmpty()) return
-        thread(name = "t3-share-copy") {
-            T3Pickers.report(app, uris.map { uri -> T3Files.copy(app, uri, T3Drafts.get(app, project.id)).also { T3Pickers.add(app, project.id, it) } })
-        }
+    /** Hands [intent] to the sheet if it's a share; true when it was */
+    @Suppress("UNUSED_PARAMETER")
+    fun handle(activity: FragmentActivity, nav: NavController, intent: Intent?): Boolean {
+        if (!isShare(intent) || intent == null) return false
+        val forward = Intent(intent).setClass(activity, app.olauncher.QuickSheetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        intent.action = null
+        runCatching { activity.startActivity(forward) }
+        return true
     }
 }

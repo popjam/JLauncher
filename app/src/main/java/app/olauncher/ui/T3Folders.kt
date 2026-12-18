@@ -66,9 +66,10 @@ internal object T3Lists {
     const val PROJECTS = "t3.projects"
     const val ADDED = "t3.added"
     const val SKILLS = "t3.skills"
+    const val ORDER = "t3.order"
 
     fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource(),
-        ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource())
+        ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source())
 
     /** The Inbox row's icon, colour and hint word for [item] */
     private fun look(kind: T3Kind): Triple<String, Int, Int> = when (kind) {
@@ -151,7 +152,8 @@ internal object T3Lists {
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
         searchable = { false },
         // One hand-set order for every list of projects on the phone: dragged here
-        reorder = { context, _, keys -> T3Drafts.setProjectOrder(context, T3DraftRules.reordered(T3Drafts.projectOrder(context), keys)) },
+        // One hand-set order for every list of T3 projects, on every device (sent to T3 Mod's shared settings)
+        reorder = { context, _, keys -> app.olauncher.t3.T3OrderSync.dragged(context, T3OrderList.kept(context), keys) },
         load = { context, _ ->
             val projects = projects(context)?.let { T3ProjectOrder.apply(it, T3Drafts.projectOrder(context)) }
             if (projects == null) listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
@@ -347,9 +349,15 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
         page.row("t3.sharedInbox", context.getString(R.string.t3_shared_inbox), R.string.info_t3_shared_inbox, control = Control.Opens) {
             Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, "t3/inbox"))
         },
+        page.row("t3.order", context.getString(R.string.t3s_project_order), R.string.info_t3s_project_order, control = Control.Opens) {
+            Nav.open(page, DataLists.route(context, T3Lists.ORDER))
+        },
     ) else emptyList()
+    val assistant = page.row("t3.assistant", context.getString(R.string.t3s_settings), R.string.info_t3s_open_settings, control = Control.Opens) {
+        Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, QuickSheetSettings.PATH))
+    }
     return SettingsBaseFragment.Rows(
-        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + shared +
+        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + shared + assistant +
             SettingLabel(context.getString(R.string.t3_sounds)) + sounds +
             SettingLabel(context.getString(R.string.t3_summary)) + summaryCards +
             SettingLabel(context.getString(R.string.t3_quiz)) + optionStyle +
