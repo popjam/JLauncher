@@ -69,6 +69,8 @@ import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
 import app.olauncher.ui.t3ui.ComposeBar
 import app.olauncher.ui.t3ui.HoldAction
+import app.olauncher.ui.t3ui.ScreenshotAccess
+import app.olauncher.ui.t3ui.ScreenshotStrip
 import app.olauncher.ui.t3ui.LinkTouch
 import app.olauncher.ui.t3ui.MarkdownText
 import app.olauncher.ui.t3ui.MediaLinks
@@ -93,6 +95,8 @@ import kotlin.concurrent.thread
 class QuickSheetFragment : Fragment() {
 
     private val key = T3QuickRules.DRAFT_KEY
+    private lateinit var shots: ScreenshotStrip
+    private val shotAccess = ScreenshotAccess(this)
     private val handler = Handler(Looper.getMainLooper())
 
     private var projects: List<T3Project> = emptyList()
@@ -200,6 +204,10 @@ class QuickSheetFragment : Fragment() {
         list = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(listBody); visibility = View.GONE }
         filesRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         files = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(filesRow); visibility = View.GONE }
+        shots = ScreenshotStrip(context).apply {
+            draftKey = { key }
+            onAdded = { if (view != null) render() }
+        }
         bar = ComposeBar(context).apply {
             setPadding(0, 4.dpToPx(), 0, 0)
             micHost = this@QuickSheetFragment
@@ -230,6 +238,7 @@ class QuickSheetFragment : Fragment() {
             // What's said and the project list take what room is left above the keyboard, then scroll
             addView(talk, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(shots, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
             addView(files, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -279,7 +288,10 @@ class QuickSheetFragment : Fragment() {
             transcribing = false
             sendAfterMic = false
         }
-        if (view != null) render()
+        if (view != null) {
+            render()
+            shots.refresh()
+        }
     }
 
     override fun onDestroyView() {
@@ -794,6 +806,7 @@ class QuickSheetFragment : Fragment() {
             T3QuickItem.ATTACH_FILE to HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP) { pickers?.pickFiles(key) },
             T3QuickItem.TAKE_PHOTO to HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA) { pickers?.takePhoto(key) },
             T3QuickItem.ATTACH_IMAGE to HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE) { pickers?.pickImages(key) },
+            T3QuickItem.SCREENSHOTS to HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT) { showScreenshots(shotAccess, shots) },
             T3QuickItem.ADD_SCREEN to HoldAction(getString(R.string.t3s_add_screen), QuickIcons.SCREEN) { addScreen() },
             T3QuickItem.QUIZ_FIRST to HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft.quizFirst }) {
                 update { it.copy(quizFirst = !it.quizFirst) }

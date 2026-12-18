@@ -11,6 +11,9 @@
     <string name="t3p_attach_file">Attach file</string>
     <string name="t3p_take_photo">Take photo</string>
     <string name="t3p_attach_image">Attach image</string>
+    <string name="t3p_screenshots">Screenshots</string>
+    <string name="t3p_no_screenshots">No screenshots</string>
+    <string name="t3p_no_photos_access">Needs photos access</string>
     <string name="t3p_quiz_first">Quiz me first</string>
     <string name="t3p_copy_all">Copy all</string>
 

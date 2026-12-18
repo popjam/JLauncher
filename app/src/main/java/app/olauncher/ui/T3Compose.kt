@@ -130,6 +130,20 @@ internal object T3PageIcons {
         "...........",
         "...........",
     )
+    /** Crop corners round a picture, for screenshots */
+    val SCREENSHOT = icon(
+        "XXX.....XXX",
+        "X.........X",
+        "X.........X",
+        "...XXXXX...",
+        "...X...X...",
+        "...X...X...",
+        "...XXXXX...",
+        "X.........X",
+        "X.........X",
+        "XXX.....XXX",
+        "...........",
+    )
     val COPY = icon(
         "...........",
         "....XXXXXX.",
@@ -284,6 +298,18 @@ internal object T3MachineInfo {
         val s = api.skills(env, project.orEmpty())
         synchronized(skills) { skills[k(env, project)] = System.currentTimeMillis() to s }
         return s
+    }
+}
+
+/**
+ * The Screenshots hold action: asks for the photos permission if needed, then shows the newest screenshots of any age;
+ * again while they show = back to only the recent ones.
+ */
+internal fun Fragment.showScreenshots(access: app.olauncher.ui.t3ui.ScreenshotAccess, strip: app.olauncher.ui.t3ui.ScreenshotStrip) {
+    val app = requireContext().applicationContext
+    if (strip.all && strip.visibility == android.view.View.VISIBLE) return strip.refresh(showAll = false)
+    access.request { ok ->
+        if (ok) strip.refresh(showAll = true) { n -> if (n == 0) app.showToast(app.getString(R.string.t3p_no_screenshots)) }
     }
 }
 

@@ -186,7 +186,7 @@ object T3QuickRules {
 }
 
 /** The sheet's hold-menu items, top to bottom */
-enum class T3QuickItem { MACHINE, AGENT, SIZE, SKILLS, ATTACH_FILE, TAKE_PHOTO, ATTACH_IMAGE, ADD_SCREEN, QUIZ_FIRST, NEW_MESSAGE }
+enum class T3QuickItem { MACHINE, AGENT, SIZE, SKILLS, ATTACH_FILE, TAKE_PHOTO, ATTACH_IMAGE, SCREENSHOTS, ADD_SCREEN, QUIZ_FIRST, NEW_MESSAGE }
 
 /**
  * One hand-set project order on every device (resolution 2): a project's key is `icon:<iconId>` unless its icon is the folder

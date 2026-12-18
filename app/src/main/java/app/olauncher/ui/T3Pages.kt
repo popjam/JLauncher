@@ -42,6 +42,8 @@ import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
 import app.olauncher.ui.t3ui.ComposeBar
 import app.olauncher.ui.t3ui.HoldAction
+import app.olauncher.ui.t3ui.ScreenshotAccess
+import app.olauncher.ui.t3ui.ScreenshotStrip
 import app.olauncher.ui.t3ui.MarkdownView
 import app.olauncher.ui.t3ui.ReplyMediaContext
 import app.olauncher.t3.T3Detect
@@ -101,6 +103,8 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private var item: T3Item? = null
     private var bar: ComposeBar? = null
     private var line: TextView? = null
+    private var shots: ScreenshotStrip? = null
+    private val shotAccess = ScreenshotAccess(this)
     private var sending = false
     private var savedText: String? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -215,11 +219,18 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             actions = { holdActions() }
         }
         bar = compose
+        val strip = ScreenshotStrip(context).apply {
+            draftKey = { this@T3SummaryPageFragment.draftKey }
+            setPadding(18.dpToPx(), 8.dpToPx(), 18.dpToPx(), 0)
+            clipToPadding = false
+        }
+        shots = strip
         val bottom = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             isClickable = true
             addView(amber, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(compose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         page.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
@@ -251,6 +262,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         super.onStart()
         T3Drafts.addListener(onDraft)
         showDraft()
+        shots?.refresh()
     }
 
     override fun onStop() {
@@ -303,6 +315,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP) { pickers?.pickFiles(draftKey) },
             HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA) { pickers?.takePhoto(draftKey) },
             HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE) { pickers?.pickImages(draftKey) },
+            HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT) { shots?.let { showScreenshots(shotAccess, it) } },
             HoldAction(getString(R.string.t3p_copy_all), T3PageIcons.COPY) {
                 val i = item() ?: return@HoldAction
                 val all = listOfNotNull(i.reason?.takeIf { i.kind == T3Kind.STOPPED }, shown(i), i.needsYou?.let { getString(R.string.t3_needs_you) + "\n" + it })
@@ -369,6 +382,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     override fun onDestroyView() {
         handler.removeCallbacksAndMessages(null)
         bar = null
+        shots = null
         line = null
         super.onDestroyView()
     }
