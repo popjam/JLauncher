@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- T3's New update page, Added list, summary reply, sharing and the queue (T3 Mod spec t3-phone-revamp.md). -->
+<resources>
+    <!-- Hold menu (New update and the summary's reply) -->
+    <string name="t3p_machine">Machine: %s</string>
+    <string name="t3p_machine_offline">%s · offline</string>
+    <string name="t3p_agent">Agent</string>
+    <string name="t3p_agent_is">Agent: %s</string>
+    <string name="t3p_size">Size: %s</string>
+    <string name="t3p_skills">Skills</string>
+    <string name="t3p_attach_file">Attach file</string>
+    <string name="t3p_take_photo">Take photo</string>
+    <string name="t3p_attach_image">Attach image</string>
+    <string name="t3p_quiz_first">Quiz me first</string>
+    <string name="t3p_copy_all">Copy all</string>
+
+    <!-- The amber line -->
+    <string name="t3p_quiz">Quiz</string>
+    <string name="t3p_added">%d added</string>
+
+    <!-- Added list -->
+    <string name="t3p_added_title">Added</string>
+    <string name="t3p_add">Add</string>
+    <string name="t3p_view">View</string>
+    <string name="t3p_remove">Remove</string>
+    <string name="t3p_removed">%s removed</string>
+    <string name="t3p_remove_x">✕</string>
+    <string name="t3p_skill_added">Added</string>
+
+    <!-- Limits and failures -->
+    <string name="t3p_too_many">Up to %d files</string>
+    <string name="t3p_too_large">Too large</string>
+    <string name="t3p_cant_add">Couldn\'t add %s</string>
+    <string name="t3p_cant_open">No app to open it</string>
+    <string name="t3p_file_gone">%s is gone</string>
+    <string name="t3p_no_skills">No skills</string>
+    <string name="t3p_skills_offline">Offline: this machine\'s skills</string>
+
+    <!-- Sending -->
+    <string name="t3p_waiting_for">Waiting for %s</string>
+    <string name="t3p_waiting">Waiting</string>
+    <string name="t3p_not_sent">Not sent</string>
+    <string name="t3p_reply_sent">Reply sent</string>
+    <string name="t3p_cancel_send">Cancel</string>
+    <string name="t3p_switch_machine">Switch machine</string>
+    <string name="t3p_reply_hint">Reply</string>
+
+    <!-- Summary -->
+    <string name="t3p_show_full">Show full</string>
+    <string name="t3p_show_short">Show short</string>
+    <string name="t3p_copied">Copied</string>
+
+    <!-- Settings › Projects › T3 -->
+    <string name="t3p_summary_cards">Summary cards</string>
+    <string name="t3p_one_card">One card</string>
+    <string name="t3p_per_heading">Per heading</string>
+    <string name="info_t3p_summary_cards">How a finished update\'s full text is laid out: everything in one card, or a card for each heading.</string>
+    <string name="t3p_summary_size">Summary size</string>
+    <string name="t3p_size_sentence">1 sentence</string>
+    <string name="t3p_size_paragraphs">Paragraphs</string>
+    <string name="t3p_size_off">Off</string>
+    <string name="info_t3p_summary_size">How long the short summary of a finished update is, on every device. Off shows the agent\'s own last message.</string>
+    <string name="t3p_quizzes">Quizzes</string>
+    <string name="t3p_after_shuffle">After a shuffle</string>
+    <string name="t3p_after_mock">After Mock it up</string>
+    <string name="t3p_stay">Stay</string>
+    <string name="t3p_move_on">Move on</string>
+    <string name="info_t3p_after_shuffle">Whether a shuffled question waits on its page for the new options, or goes to the back while they\'re made.</string>
+    <string name="info_t3p_after_mock">Whether a question waits on its page while its mockups are drawn, or comes back later.</string>
+    <string name="t3p_unfinished_shuffle">Unfinished shuffle</string>
+    <string name="t3p_wait">Wait</string>
+    <string name="t3p_send_rest">Send rest now</string>
+    <string name="info_t3p_unfinished_shuffle">When a shuffle isn\'t ready at send: wait for it, or send the other answers now and have the shuffled question asked again later.</string>
+    <string name="t3p_follow_ups">Follow-up questions</string>
+    <string name="info_t3p_follow_ups">Options may bring one more question when picked.</string>
+</resources>

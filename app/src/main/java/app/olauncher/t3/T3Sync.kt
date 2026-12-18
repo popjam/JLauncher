@@ -97,6 +97,8 @@ object T3Sync {
                 // Quizzes the server no longer holds were answered or cancelled elsewhere
                 main.post { QuizSession.sweep(items) }
                 if (store.fcmSent == null) T3Push.register(app)
+                // Updates and replies waiting for their machine are tried again with each refresh
+                T3Outbox.drainSoon(app)
                 items
             } catch (e: T3Failure) {
                 if (e.unauthorized) {

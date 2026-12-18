@@ -8,28 +8,57 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.os.bundleOf
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
+import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.showToast
+import app.olauncher.t3.T3Draft
+import app.olauncher.t3.T3DraftRules
+import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
+import app.olauncher.t3.T3Outbox
+import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Pairing
+import app.olauncher.t3.T3Sections
+import app.olauncher.t3.T3SendOutcome
+import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
+import app.olauncher.ui.t3ui.ComposeBar
+import app.olauncher.ui.t3ui.HoldAction
+import app.olauncher.ui.t3ui.MarkdownView
+import app.olauncher.ui.t3ui.T3Colors
+import java.util.UUID
 import kotlin.concurrent.thread
 
 // T3's own pages: the summary of a finished or stopped update (opened from the Inbox or a notification), and signing in.
 
 /**
- * What a stopped or finished update ended with: one card with the agent's last message and its Needs you list (a stopped one
- * starts with why). Opening it marks the turn read, so it leaves the Inbox, here and on every phone. Everything it shows is in
- * its arguments, so it's still there after it's left the Inbox.
+ * What a stopped or finished update ended with: the short summary (the server's plain-English rewrite) with a card button to
+ * show the full text and back, and the Needs you list; a stopped one starts with why. Summary cards (Settings › Projects › T3):
+ * everything in one card, or a card per heading of the text shown. Text is selectable; tapping a code block copies it.
+ *
+ * At the bottom a reply box and arrow continue the thread on its machine (hold the arrow: Quiz me first, Skills, Agent,
+ * Attach file, Take photo, Attach image, Copy all), with the amber "N added" line above it. Sending closes the page with a
+ * toast; 409 and 404 say why and keep the draft; an offline machine queues it (T3 › Inbox shows it).
+ *
+ * The item is read from what the phone kept by its key ([T3Drafts.keptItem]), not from the page's arguments. Opening it
+ * marks the turn read, so it leaves the Inbox here and on every phone.
  */
 class T3SummaryPageFragment : ProjectCardPageFragment() {
 
@@ -38,15 +67,19 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         private const val THREAD = "t3Thread"
         private const val TURN = "t3Turn"
         private const val TITLE = "t3Title"
-        private const val MESSAGE = "t3Message"
-        private const val NEEDS = "t3Needs"
-        private const val REASON = "t3Reason"
         private const val ENV = "t3Env"
         private const val KEY = "t3Key"
+        private const val SAVE_DELAY_MS = 600L
 
-        internal fun route(item: T3Item) = NavRoute(R.id.t3SummaryFragment, bundleOf(
-            KIND to item.kind.wire, THREAD to item.threadId, TURN to item.turnId, TITLE to item.title,
-            MESSAGE to item.message, NEEDS to item.needsYou, REASON to item.reason, ENV to item.environmentId, KEY to item.key), item.title)
+        /** Keeps [item] (the page reads it back by key) and gives its page */
+        internal fun route(context: Context, item: T3Item): NavRoute {
+            T3Drafts.keepItem(context, item)
+            return route(item.kind, item.threadId, item.turnId, item.title, item.environmentId, item.key)
+        }
+
+        /** The page of an item already kept (a queued reply reopened) */
+        internal fun route(kind: T3Kind, threadId: String, turnId: String?, title: String, env: String?, key: String) =
+            NavRoute(R.id.t3SummaryFragment, bundleOf(KIND to kind.wire, THREAD to threadId, TURN to turnId, TITLE to title, ENV to env, KEY to key), title)
     }
 
     override val projectId = ProjectRegistry.T3
@@ -56,34 +89,249 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     override val arrangeName = "page.t3.summary"
     override val scrollKey: String? get() = requireArguments().getString(THREAD) + "/" + requireArguments().getString(TURN)
 
+    private val itemKey get() = requireArguments().getString(KEY).orEmpty()
+    private val threadId get() = requireArguments().getString(THREAD).orEmpty()
+    private val draftKey get() = T3Drafts.replyKey(threadId)
+
     private var markedRead = false
+    private var full = false
+    private var item: T3Item? = null
+    private var bar: ComposeBar? = null
+    private var line: TextView? = null
+    private var sending = false
+    private var savedText: String? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val saveSoon = Runnable { saveText() }
+    private val onDraft: (String) -> Unit = { k -> if (k == draftKey && view != null) showDraft() }
+
+    private fun item(): T3Item? = item ?: requireContext().let { c -> T3Drafts.keptItem(c, itemKey) ?: T3Sync.byKey(c, itemKey) }?.also { item = it }
+
+    private val target: T3Target
+        get() {
+            val i = item()
+            return T3Target(draftKey, i?.environmentId ?: requireArguments().getString(ENV), i?.projectId, reply = true, title = title)
+        }
+
+    /** The text shown: the short one unless Show full (or there's none) */
+    private fun shown(i: T3Item): String? = if (full) i.message ?: i.shortMessage else i.summaryText
+
+    /** Whether there's a short one to switch from and to */
+    private fun hasShort(i: T3Item) = !i.shortMessage.isNullOrBlank() && !i.message.isNullOrBlank() && i.shortMessage != i.message
 
     override fun ownCards() {
-        val args = requireArguments()
-        val stopped = args.getString(KIND) == T3Kind.STOPPED.wire
-        val card = Card(getString(if (stopped) R.string.t3_stopped_card else R.string.t3_summary))
-        val body = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
-        card.addBody(body)
-        fun paragraph(text: String, alpha: Int = 255, top: Int = 0) = body.addView(card.textView(Style.TEXT_BODY, alpha).apply {
-            this.text = text
+        val context = requireContext()
+        val i = item()
+        val stopped = (i?.kind?.wire ?: requireArguments().getString(KIND)) == T3Kind.STOPPED.wire
+        val ink = context.getColorFromAttr(R.attr.primaryColor)
+        val perHeading = T3Drafts.perHeading(context)
+        val text = i?.let(::shown)
+        val sections = if (perHeading && text != null) T3Sections.split(text) else listOf(null to text.orEmpty())
+        val first = Card(getString(if (stopped) R.string.t3_stopped_card else R.string.t3_summary))
+
+        fun body(card: Card) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }.also { card.addBody(it) }
+        fun LinearLayout.paragraph(card: Card, words: String, alpha: Int = 255, top: Int = 0) = addView(card.textView(Style.TEXT_BODY, alpha).apply {
+            this.text = words
             updatePadding(top = top.dpToPx())
             setLineSpacing(2.dpToPx().toFloat(), 1f)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // The agent's text is Markdown: drawn formatted, selectable
-        fun markdown(text: String, top: Int) = body.addView(app.olauncher.ui.t3ui.MarkdownView(requireContext()).apply {
-            ink = requireContext().getColorFromAttr(R.attr.primaryColor)
+        fun LinearLayout.markdown(md: String, top: Int) = addView(MarkdownView(context).apply {
+            this.ink = ink
             accent = ProjectRegistry.T3_AMBER
             selectable = true
-            setMarkdown(text)
+            setMarkdown(md)
             updatePadding(top = top.dpToPx())
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (stopped) args.getString(REASON)?.let { paragraph(it) }
-        args.getString(MESSAGE)?.let { markdown(it, top = if (body.childCount > 0) 10 else 0) }
-        args.getString(NEEDS)?.let { needs ->
-            paragraph(getString(R.string.t3_needs_you), alpha = 150, top = 14)
-            markdown(needs, top = 2)
+
+        val firstBody = body(first)
+        if (stopped) i?.reason?.let { firstBody.paragraph(first, it) }
+        sections.forEachIndexed { n, (heading, md) ->
+            if (n == 0 && heading == null) {
+                if (md.isNotBlank()) firstBody.markdown(md, top = if (firstBody.childCount > 0) 10 else 0)
+            } else {
+                body(Card(heading.orEmpty())).markdown(md, top = 0)
+            }
         }
-        if (body.childCount == 0) card.showNote(getString(R.string.t3_no_message))
+        i?.needsYou?.let { needs ->
+            if (perHeading) body(Card(getString(R.string.t3_needs_you))).markdown(needs, top = 0)
+            else {
+                firstBody.paragraph(first, getString(R.string.t3_needs_you), alpha = 150, top = 14)
+                firstBody.markdown(needs, top = 2)
+            }
+        }
+        if (firstBody.childCount == 0 && sections.size <= 1 && i?.needsYou == null) first.showNote(getString(R.string.t3_no_message))
+        if (i != null && hasShort(i)) first.buttons(first.button(getString(if (full) R.string.t3p_show_short else R.string.t3p_show_full)) {
+            full = !full
+            rebuild()
+        })
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        val root = super.onCreateView(inflater, container, savedInstanceState)
+        val context = requireContext()
+        val page = (root as ViewGroup).getChildAt(0) as FrameLayout
+        val amber = TextView(context, null, 0, R.style.TextSmall).apply {
+            textSize = Style.TEXT_BODY
+            setTextColor(T3Colors.AMBER)
+            setPadding(24.dpToPx(), 6.dpToPx(), 24.dpToPx(), 0)
+            maxLines = 2
+            setOnClickListener {
+                saveText()
+                Nav.open(this@T3SummaryPageFragment, DataLists.route(context, T3Lists.ADDED, target.key))
+            }
+        }
+        line = amber
+        val compose = ComposeBar(context).apply {
+            hint = getString(R.string.t3p_reply_hint)
+            micHost = this@T3SummaryPageFragment
+            onTextChanged = {
+                handler.removeCallbacks(saveSoon)
+                handler.postDelayed(saveSoon, SAVE_DELAY_MS)
+            }
+            onSend = { send() }
+            actions = { holdActions() }
+        }
+        bar = compose
+        val bottom = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
+            isClickable = true
+            addView(amber, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(compose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        page.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        // The cards end above the bar, so the last one can be scrolled clear of it
+        bottom.addOnLayoutChangeListener { v, _, top, _, b, _, oldTop, _, oldB ->
+            if (b - top != oldB - oldTop) v.post { if (view != null) runCatching { cards.updatePadding(bottom = v.height + 16.dpToPx()) } }
+        }
+        // The keyboard takes the bottom of the page: the bar rides on top of it
+        ViewCompat.setOnApplyWindowInsetsListener(page) { v, insets ->
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            v.updatePadding(bottom = (ime - 12.dpToPx()).coerceAtLeast(0))
+            insets
+        }
+        showDraft()
+        return root
+    }
+
+    override fun onStart() {
+        super.onStart()
+        T3Drafts.addListener(onDraft)
+        showDraft()
+    }
+
+    override fun onStop() {
+        T3Drafts.removeListener(onDraft)
+        super.onStop()
+    }
+
+    private fun showDraft() {
+        val b = bar ?: return
+        val d = T3Drafts.get(requireContext(), draftKey)
+        if (d.text != savedText && d.text != b.text) b.text = d.text
+        savedText = d.text
+        val words = T3DraftRules.line(d, null, d.model?.name, t3LineWords(requireContext()))
+        line?.text = words
+        line?.visibility = if (words == null) View.GONE else View.VISIBLE
+        b.menu?.refresh()
+    }
+
+    private fun saveText() {
+        handler.removeCallbacks(saveSoon)
+        val b = bar ?: return
+        if (view == null || sending) return
+        val text = b.text
+        savedText = text
+        T3Drafts.update(requireContext(), draftKey) { it.copy(text = text) }
+    }
+
+    private fun holdActions(): List<HoldAction> {
+        val context = requireContext()
+        saveText()
+        val pickers = T3Pickers.of(this)
+        val draft = { T3Drafts.get(context, draftKey) }
+        return listOf(
+            HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft().quizFirst }) {
+                T3Drafts.update(context, draftKey) { it.copy(quizFirst = !it.quizFirst) }
+                showDraft()
+            },
+            HoldAction(getString(R.string.t3p_skills), T3PageIcons.SKILL) { Nav.open(this, DataLists.route(context, T3Lists.SKILLS, target.key)) },
+            HoldAction({
+                val name = draft().model?.name ?: item()?.model?.name
+                if (name == null) getString(R.string.t3p_agent) else getString(R.string.t3p_agent_is, T3DraftRules.agentName(name))
+            }, T3PageIcons.AGENT) {
+                val i = item()
+                val t = target
+                pickAgent(t.env, t.projectId.orEmpty(), draft().model, i?.machine.orEmpty(), base = i?.model) { picked ->
+                    T3Drafts.update(context, draftKey) { it.copy(model = picked) }
+                    showDraft()
+                }
+            },
+            HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP) { pickers?.pickFiles(draftKey) },
+            HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA) { pickers?.takePhoto(draftKey) },
+            HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE) { pickers?.pickImages(draftKey) },
+            HoldAction(getString(R.string.t3p_copy_all), T3PageIcons.COPY) {
+                val i = item() ?: return@HoldAction
+                val all = listOfNotNull(i.reason?.takeIf { i.kind == T3Kind.STOPPED }, shown(i), i.needsYou?.let { getString(R.string.t3_needs_you) + "\n" + it })
+                    .joinToString("\n\n")
+                MarkdownView.copy(context, all)
+            },
+        )
+    }
+
+    private fun send() {
+        if (sending) return
+        saveText()
+        val context = requireContext()
+        val app = context.applicationContext
+        val d = T3Drafts.get(app, draftKey)
+        if (!d.canSend) return
+        if (!T3Store(app).signedIn) return t3SignIn { }
+        val i = item()
+        val out = T3Outgoing(
+            id = UUID.randomUUID().toString(), reply = true, draftKey = draftKey, title = i?.threadTitle?.ifBlank { null } ?: title, draft = d,
+            environmentId = i?.environmentId ?: requireArguments().getString(ENV), machine = i?.machine.orEmpty(), projectTitle = i?.projectTitle.orEmpty(),
+            iconId = i?.iconId, threadId = threadId, itemKey = itemKey, at = System.currentTimeMillis(),
+        )
+        // The draft moves into the send; a refusal puts it back
+        T3Drafts.update(app, draftKey) { T3Draft() }
+        sending = true
+        bar?.setUsable(false)
+        T3Outbox.send(app, out) { outcome, failure -> sent(app, out, outcome, failure) }
+    }
+
+    private fun sent(app: Context, out: T3Outgoing, outcome: T3SendOutcome, failure: app.olauncher.t3.T3Failure?) {
+        sending = false
+        when (outcome) {
+            T3SendOutcome.SENT -> app.showToast(app.getString(R.string.t3p_reply_sent))
+            T3SendOutcome.WAIT -> app.showToast(app.getString(R.string.t3p_waiting_for, out.machine.ifBlank { "T3" }))
+            T3SendOutcome.REFUSED -> {
+                // 409 busy, 404 gone: said, and the draft is back in the box
+                app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
+                if (view == null) return
+                bar?.setUsable(true)
+                showDraft()
+                if (failure?.unauthorized == true) t3SignIn { }
+                return
+            }
+        }
+        if (view == null || !isAdded) return
+        bar?.text = ""
+        savedText = ""
+        bar?.box?.hideKeyboard()
+        findNavController().popBackStack()
+    }
+
+    override fun onPause() {
+        saveText()
+        super.onPause()
+    }
+
+    override fun onDestroyView() {
+        handler.removeCallbacksAndMessages(null)
+        bar = null
+        line = null
+        super.onDestroyView()
     }
 
     // Opened = read: it leaves the Inbox here and on every phone

@@ -172,6 +172,12 @@ class T3InboxSettings(val json: JSONObject) {
 
     val icons: List<T3Icon> get() = T3Inbox.icons(s.optJSONArray("icons"))
 
+    /** Summary size: "sentence", "paragraphs" (default) or "off" */
+    val summarySize get() = s.optString("summarySize").ifBlank { "paragraphs" }
+
+    /** The shared quiz settings (its quiz object) */
+    val quiz: T3QuizSettings get() = T3Models.quizSettings(s.optJSONObject("quiz"))
+
     /** The icon id chosen for [key], or null when it's matched by name */
     fun chosenIcon(key: String): String? = s.optJSONObject("projectIcons")?.optString(key)?.takeIf { it.isNotBlank() }
 
@@ -208,6 +214,10 @@ object T3InboxPatch {
     fun clickOpensOnMac(target: String) = JSONObject().put("desktop", JSONObject().put("clickOpensOnMac", target))
     fun raycastScope(scope: String) = JSONObject().put("raycast", JSONObject().put("scope", scope))
     fun machineName(environmentId: String, name: String) = JSONObject().put("machineNames", JSONObject().put(environmentId, name))
+    fun summarySize(size: String) = JSONObject().put("summarySize", size)
+
+    /** One quiz setting ([key]: shuffle, mockups, unfinishedShuffle or followUps); the server merges quiz key by key */
+    fun quiz(key: String, value: Any) = JSONObject().put("quiz", JSONObject().put(key, value))
 
     /** [patch] applied to the `settings` of a kept `GET /inbox/settings` reply, as the server would (shown before it answers) */
     fun applied(reply: JSONObject, patch: JSONObject): JSONObject {

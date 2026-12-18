@@ -106,7 +106,7 @@ internal fun t3InboxSettingsRows(page: SettingsFragment): SettingsBaseFragment.R
         )
     val severalMachines = settings.machines.size > 1
     return SettingsBaseFragment.Rows(rules(page, settings) + timing(page, settings) + quiet(page, settings) + more(page, settings) +
-        desktop(page, settings) + machines(page, settings) + projects(page, settings, severalMachines) + icons(page, settings, severalMachines))
+        summary(page, settings) + quizzes(page, settings) + desktop(page, settings) + machines(page, settings) + projects(page, settings, severalMachines) + icons(page, settings, severalMachines))
 }
 
 private fun ruleLabel(context: Context, rule: T3AlertRule) = context.getString(when (rule) {
@@ -188,6 +188,38 @@ private fun more(page: SettingsFragment, settings: T3InboxSettings): List<Settin
         },
         page.switch("t3.inbox.digest", context.getString(R.string.t3_digest), R.string.info_t3_inbox_digest, settings.digest) {
             change(page, T3InboxPatch.digest(it))
+        },
+    )
+}
+
+/** Summary size: how long the short summary of a finished update is (shared) */
+private fun summary(page: SettingsFragment, settings: T3InboxSettings): List<SettingItem?> {
+    val context = page.requireContext()
+    val sizes = listOf("sentence", "paragraphs", "off")
+    return listOf(
+        SettingLabel(context.getString(R.string.t3_summary)),
+        page.segment("t3.inbox.summarySize", context.getString(R.string.t3p_summary_size), R.string.info_t3p_summary_size,
+            listOf(R.string.t3p_size_sentence, R.string.t3p_size_paragraphs, R.string.t3p_size_off).map { context.getString(it) },
+            sizes.indexOf(settings.summarySize).coerceAtLeast(0)) { i -> change(page, T3InboxPatch.summarySize(sizes[i])) },
+    )
+}
+
+/** The shared quiz settings: what a shuffle and Mock it up do, an unfinished shuffle at send, follow-up questions */
+private fun quizzes(page: SettingsFragment, settings: T3InboxSettings): List<SettingItem?> {
+    val context = page.requireContext()
+    val q = settings.quiz
+    val stayMove = listOf(context.getString(R.string.t3p_stay), context.getString(R.string.t3p_move_on))
+    return listOf(
+        SettingLabel(context.getString(R.string.t3p_quizzes)),
+        page.segment("t3.inbox.quiz.shuffle", context.getString(R.string.t3p_after_shuffle), R.string.info_t3p_after_shuffle, stayMove,
+            if (q.shuffleStays) 0 else 1) { i -> change(page, T3InboxPatch.quiz("shuffle", if (i == 0) "stay" else "move")) },
+        page.segment("t3.inbox.quiz.mockups", context.getString(R.string.t3p_after_mock), R.string.info_t3p_after_mock, stayMove,
+            if (q.mockupsStay) 0 else 1) { i -> change(page, T3InboxPatch.quiz("mockups", if (i == 0) "stay" else "move")) },
+        page.segment("t3.inbox.quiz.unfinished", context.getString(R.string.t3p_unfinished_shuffle), R.string.info_t3p_unfinished_shuffle,
+            listOf(context.getString(R.string.t3p_wait), context.getString(R.string.t3p_send_rest)),
+            if (q.sendRest) 1 else 0) { i -> change(page, T3InboxPatch.quiz("unfinishedShuffle", if (i == 0) "wait" else "sendRest")) },
+        page.switch("t3.inbox.quiz.followUps", context.getString(R.string.t3p_follow_ups), R.string.info_t3p_follow_ups, q.followUps) {
+            change(page, T3InboxPatch.quiz("followUps", it))
         },
     )
 }

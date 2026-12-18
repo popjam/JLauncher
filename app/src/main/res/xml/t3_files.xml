@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- T3's copies of files added to updates and replies (files/t3) -->
+<paths>
+    <files-path name="t3" path="t3/" />
+</paths>

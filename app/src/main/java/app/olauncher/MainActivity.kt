@@ -45,7 +45,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
+
+    /** T3's file, photo and image pickers (registered before the activity starts) */
+    override val t3Pickers = app.olauncher.ui.T3Pickers(this)
+
 
     private lateinit var prefs: Prefs
     private lateinit var navController: NavController
@@ -119,7 +123,10 @@ class MainActivity : AppCompatActivity() {
         setupOrientation()
 
         window.addFlags(FLAG_LAYOUT_NO_LIMITS)
-        if (savedInstanceState == null && !openLockdownIfAsked(intent)) openT3IfAsked(intent)
+        if (savedInstanceState == null && !openLockdownIfAsked(intent) && !openT3IfAsked(intent))
+            binding.root.post { if (!isFinishing) app.olauncher.ui.T3Share.handle(this, navController, intent) }
+        // Updates and replies waiting for their machine go when the network comes back
+        app.olauncher.t3.T3Outbox.watchNetwork(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             profileReceiver = object : BroadcastReceiver() {
@@ -154,6 +161,8 @@ class MainActivity : AppCompatActivity() {
         BackupManager.syncIfStale(this)
         app.olauncher.helper.Limits.refresh(this)
         app.olauncher.helper.LockdownSystem.syncLater(this)
+        // Updates and replies waiting for their machine are tried again as the app comes to the front
+        app.olauncher.t3.T3Outbox.drainSoon(this)
     }
 
     override fun onStop() {
@@ -173,6 +182,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent?) {
         if (openLockdownIfAsked(intent) || openT3IfAsked(intent)) return super.onNewIntent(intent)
+        // Shared to JLauncher from another app: into a T3 project's draft
+        if (app.olauncher.ui.T3Share.isShare(intent)) {
+            app.olauncher.ui.Sheet.dismissAll()
+            app.olauncher.ui.t3ui.HoldMenu.dismissAll()
+            app.olauncher.ui.T3Share.handle(this, navController, intent)
+            return super.onNewIntent(intent)
+        }
         // Home pressed while the experimental pages (another activity) are open must still go Home
         viewModel.isPickingFile = false
         val alreadyHome = navController.currentDestination?.id == R.id.mainFragment

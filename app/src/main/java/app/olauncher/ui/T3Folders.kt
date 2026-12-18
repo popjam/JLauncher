@@ -15,6 +15,9 @@ import app.olauncher.t3.T3Sync
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3Failure
 import app.olauncher.t3.T3Project
+import app.olauncher.t3.T3DraftRules
+import app.olauncher.t3.T3Drafts
+import app.olauncher.t3.T3ProjectOrder
 import app.olauncher.ui.t3quiz.T3ApprovalSheet
 import app.olauncher.ui.t3quiz.t3Quiz
 import kotlin.concurrent.thread
@@ -61,8 +64,11 @@ internal object T3Icons {
 internal object T3Lists {
     const val INBOX = "t3.inbox"
     const val PROJECTS = "t3.projects"
+    const val ADDED = "t3.added"
+    const val SKILLS = "t3.skills"
 
-    fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource())
+    fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource(),
+        ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource())
 
     /** The Inbox row's icon, colour and hint word for [item] */
     private fun look(kind: T3Kind): Triple<String, Int, Int> = when (kind) {
@@ -125,7 +131,9 @@ internal object T3Lists {
             val words = hintWords(context)
             // One row that can't be drawn is left out and said, not the whole list lost
             var failed: Throwable? = null
-            val rows = T3Inbox.newestFirst(items).mapNotNull { item ->
+            // Updates and replies waiting for their machine (or refused) come first
+            val queued = runCatching { T3QueueRows.rows(context, meta) }.getOrDefault(emptyList())
+            val rows = queued + T3Inbox.newestFirst(items).mapNotNull { item ->
                 runCatching { inboxRow(context, item, meta, words) }.onFailure { e ->
                     android.util.Log.w("T3", "Inbox row ${item.key}", e)
                     if (failed == null) failed = e
@@ -142,8 +150,10 @@ internal object T3Lists {
         iconColor = { _, _ -> ProjectRegistry.T3_AMBER },
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
         searchable = { false },
+        // One hand-set order for every list of projects on the phone: dragged here
+        reorder = { context, _, keys -> T3Drafts.setProjectOrder(context, T3DraftRules.reordered(T3Drafts.projectOrder(context), keys)) },
         load = { context, _ ->
-            val projects = projects(context)
+            val projects = projects(context)?.let { T3ProjectOrder.apply(it, T3Drafts.projectOrder(context)) }
             if (projects == null) listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
             else if (projects.isEmpty()) listOf(DataRow("none", context.getString(R.string.t3_no_projects), section = true))
             else {
@@ -152,15 +162,15 @@ internal object T3Lists {
                 projects.map { p ->
                     val shared = if (icons.isEmpty()) null else T3Inbox.resolve(icons, p.iconId, p.title)
                     val project = ProjectRegistry.upgraded(p.title) ?: ProjectRegistry.upgraded(p.id)
-                    DataRow(p.id, p.title, shared?.grid ?: project?.icon ?: StatIcons.FOLDER, shared?.color ?: project?.color ?: ProjectRegistry.T3_AMBER,
+                    DataRow(T3DraftRules.projectKey(p), p.title, shared?.grid ?: project?.icon ?: StatIcons.FOLDER, shared?.color ?: project?.color ?: ProjectRegistry.T3_AMBER,
                         onTap = { f -> Nav.open(f, T3NewUpdateFragment.route(p)) })
                 }
             }
         },
     )
 
-    /** Null when T3 can't be reached and nothing is kept */
-    private fun projects(context: Context): List<T3Project>? {
+    /** Null when T3 can't be reached and nothing is kept (blocks) */
+    fun projects(context: Context): List<T3Project>? {
         val store = T3Store(context)
         val api = T3Api.from(context) ?: return null
         try {
@@ -243,17 +253,17 @@ internal fun t3Folders(): Folder = with(ProjectFolders) {
 internal object T3Open {
 
     /** The page that opens for [item]; null for an approval (a sheet) */
-    fun route(item: T3Item): NavRoute? = when (item.kind) {
+    fun route(context: Context, item: T3Item): NavRoute? = when (item.kind) {
         T3Kind.QUIZ -> item.requestId?.let { Routes.t3Quiz(item.threadId, it) }
         T3Kind.APPROVAL -> null
-        T3Kind.STOPPED, T3Kind.DONE -> T3SummaryPageFragment.route(item)
+        T3Kind.STOPPED, T3Kind.DONE -> T3SummaryPageFragment.route(context, item)
     }
 
     fun open(from: Fragment, item: T3Item) {
         if (item.kind == T3Kind.APPROVAL) {
             val activity = from.activity ?: return
             T3ApprovalSheet.show(activity, item)
-        } else Nav.open(from, route(item))
+        } else Nav.open(from, route(from.requireContext(), item))
     }
 
     /**
@@ -269,7 +279,7 @@ internal object T3Open {
             if (item == null) return app.showToast(app.getString(R.string.t3_item_gone))
             if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
             if (item.kind == T3Kind.APPROVAL) return T3ApprovalSheet.show(activity, item)
-            val route = route(item) ?: return
+            val route = route(app, item) ?: return
             runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }
         }
         match(T3Sync.cached(app))?.let { return show(it) }
@@ -327,6 +337,11 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
         store.optionStyle = it
         page.render()
     }
+    val summaryCards = page.segment("t3.summaryCards", context.getString(R.string.t3p_summary_cards), R.string.info_t3p_summary_cards,
+        listOf(context.getString(R.string.t3p_one_card), context.getString(R.string.t3p_per_heading)), if (T3Drafts.perHeading(context)) 1 else 0) {
+        T3Drafts.setPerHeading(context, it == 1)
+        page.render()
+    }
     val shared = if (store.signedIn) listOf(
         page.row("t3.sharedInbox", context.getString(R.string.t3_shared_inbox), R.string.info_t3_shared_inbox, control = Control.Opens) {
             Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, "t3/inbox"))
@@ -335,6 +350,7 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
     return SettingsBaseFragment.Rows(
         listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + shared +
             SettingLabel(context.getString(R.string.t3_sounds)) + sounds +
+            SettingLabel(context.getString(R.string.t3_summary)) + summaryCards +
             SettingLabel(context.getString(R.string.t3_quiz)) + optionStyle +
             (if (app.olauncher.t3.T3Fcm.available(context)) null else page.row("t3.push", context.getString(R.string.t3_push_off), R.string.info_t3_push, value = context.getString(R.string.off))),
     )

@@ -75,6 +75,17 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- T3: images, files and text shared from other apps go into a project's New update draft -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
         </activity>
 
         <!--
@@ -142,6 +153,17 @@
                 <data android:scheme="t3jl" android:host="pair" />
             </intent-filter>
         </activity>
+
+        <!-- T3: the phone's copies of added files and photos, for the camera to write and viewers to open -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.t3files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/t3_files" />
+        </provider>
 
         <!-- Keeps a voice note recording with the screen off -->
         <service
