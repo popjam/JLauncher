@@ -129,8 +129,9 @@ Behaviours (keep them on every page):
   → Projects → T3 → Option style: Plain / Lines / Boxes). Bottom: an "Own answer" field with a clear X that rides on top of
   the keyboard, and a red send arrow (red circle, white pixel arrow pointing right). Tap the arrow = answer this question and
   go to the next (nothing typed or picked = skipped); on the last question it sends. Hold the arrow = the actions stack
-  (a list, so more can be added), popping up with a small staggered pop: pills with the 22dp pixel icon inline before the
-  label, as list rows have, right edges on the arrow's; field text goes along as the action's note. Mock it up is a shuffle
+  (a list, so more can be added), popping up with a small staggered pop: each action is its word (plain, on the dimmed
+  page) then its pixel icon in a dark circle the size of the arrow, stacked straight above the arrow. Every hold menu in
+  the T3 pages (quiz and New update) uses this look; field text goes along as the action's note. Mock it up is a shuffle
   with a fixed note. Typed text is always sent, Done or not: on its own it is the own answer, with a single pick it is that
   pick's note, in multi-select it goes as a separate own answer next to the ticks. Only the arrow sends (never a pick or a
   swipe); sending closes the quiz at once with a toast, no Undo. Swipe right = back, left = on.
