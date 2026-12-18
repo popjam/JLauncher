@@ -188,9 +188,10 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         isResumed = false
         // Leaving JLauncher ends the few minutes the lockdown password was good for
         app.olauncher.helper.Lockdown.endGrace()
-        // The screen turning off keeps the page shown (a game left mid-play, say); leaving JLauncher goes Home
+        // The screen turning off keeps the page shown (a game left mid-play, say); leaving JLauncher goes Home. Being
+        // recreated (the theme check on coming back) isn't leaving: popping then lost a quiz a notification had just opened
         val power = getSystemService(android.os.PowerManager::class.java)
-        if (power?.isInteractive != false) backToHomeScreen()
+        if (power?.isInteractive != false && !isChangingConfigurations) backToHomeScreen()
         super.onStop()
     }
 
