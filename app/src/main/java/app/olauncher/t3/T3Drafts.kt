@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import app.olauncher.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -122,7 +123,8 @@ object T3Files {
     sealed class Result {
         class Added(val item: T3Added) : Result()
         class Refused(val why: T3AddRefusal) : Result()
-        class Failed(val message: String) : Result()
+        /** [message]: a string resource (never an exception's own text) */
+        class Failed(@androidx.annotation.StringRes val message: Int) : Result()
     }
 
     fun dir(context: Context): File = File(context.applicationContext.filesDir, "t3").apply { mkdirs() }
@@ -148,17 +150,29 @@ object T3Files {
         if (uri.scheme == "file") uri.lastPathSegment?.let { name = it }
         val mime = resolver.getType(uri) ?: guessMime(name)
         return try {
-            if (mime.startsWith("image/") && mime != "image/gif") shrink(app, uri, name, draft)
+            if (T3FileRules.raster(mime)) shrink(app, uri, name, draft)
             else {
                 if (size > T3Draft.MAX_FILE_BYTES) return Result.Refused(T3AddRefusal.TOO_LARGE)
+                val picture = T3FileRules.picture(mime)
                 val out = File(dir(app), "${UUID.randomUUID()}-${safe(name)}")
-                val copied = resolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } } ?: return Result.Failed("Can't read")
-                T3DraftRules.refusal(draft, copied, image = mime.startsWith("image/"))?.let { out.delete(); return Result.Refused(it) }
-                Result.Added(T3Added(UUID.randomUUID().toString(), if (mime.startsWith("image/")) T3Added.Kind.IMAGE else T3Added.Kind.FILE,
+                // The size may be unknown (or wrong): the copy stops past the limit rather than filling the phone
+                val copied = try {
+                    resolver.openInputStream(uri)?.use { input -> out.outputStream().use { T3FileRules.copyBounded(input, it, T3Draft.MAX_FILE_BYTES) } }
+                } catch (e: Exception) {
+                    out.delete()
+                    throw e
+                } ?: run { out.delete(); return Result.Failed(R.string.t3p_cant_read) }
+                if (copied < 0) { out.delete(); return Result.Refused(T3AddRefusal.TOO_LARGE) }
+                T3DraftRules.refusal(draft, copied, image = picture)?.let { out.delete(); return Result.Refused(it) }
+                Result.Added(T3Added(UUID.randomUUID().toString(), if (picture) T3Added.Kind.IMAGE else T3Added.Kind.FILE,
                     name, out.absolutePath, mime, copied))
             }
+        } catch (e: SecurityException) {
+            Result.Failed(R.string.t3p_cant_read)
+        } catch (e: java.io.IOException) {
+            Result.Failed(R.string.t3p_cant_read)
         } catch (e: Exception) {
-            Result.Failed(e.message ?: e.toString())
+            Result.Failed(R.string.t3p_cant_add)
         }
     }
 
@@ -173,11 +187,11 @@ object T3Files {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return Result.Failed("Not an image")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return Result.Failed(R.string.t3p_not_image)
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= T3Draft.IMAGE_PX) sample *= 2
         val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-            ?: return Result.Failed("Not an image")
+            ?: return Result.Failed(R.string.t3p_not_image)
         val rotation = runCatching {
             resolver.openInputStream(uri)?.use { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }
         }.getOrNull() ?: 1

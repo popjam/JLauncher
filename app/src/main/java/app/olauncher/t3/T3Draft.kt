@@ -289,6 +289,22 @@ object T3Queue {
     fun name(o: T3Outgoing): String = if (o.reply) o.title.ifBlank { o.projectTitle }
     else o.draft.text.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(80) ?: o.projectTitle.ifBlank { o.title }
 
+    /**
+     * The project a queued update is for: by its [T3Outgoing.projectId], which may be the project's id on any of its machines
+     * (the quick sheet's sends too, whose draft isn't the project's), else by its draft's key (New update's drafts are keyed by
+     * the project's id). Replies have none.
+     */
+    fun projectOf(o: T3Outgoing, projects: List<T3Project>): T3Project? {
+        if (o.reply) return null
+        val ids = listOfNotNull(o.projectId, o.draftKey).filter { it.isNotBlank() }
+        for (id in ids) projects.firstOrNull { p -> p.id == id || p.machines.any { it.projectId == id } }?.let { return it }
+        return null
+    }
+
+    /** The machines a queued update could move to: its project's others */
+    fun otherMachines(o: T3Outgoing, projects: List<T3Project>): List<T3ProjectMachine> =
+        projectOf(o, projects)?.machines.orEmpty().filter { it.environmentId != o.environmentId }
+
     /** [o] moved to [machine] (environment [env], the project's id there [projectId]): the agent goes back to the default */
     fun switched(o: T3Outgoing, env: String, machine: String, projectId: String): T3Outgoing =
         o.copy(environmentId = env, machine = machine, projectId = projectId, draft = o.draft.copy(environmentId = env, model = null),

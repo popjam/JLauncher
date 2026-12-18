@@ -239,7 +239,7 @@ class T3Pickers(private val activity: ComponentActivity) {
             val text = results.firstNotNullOfOrNull { r ->
                 when (r) {
                     is T3Files.Result.Refused -> if (r.why == T3AddRefusal.TOO_MANY) app.getString(R.string.t3p_too_many, T3Draft.MAX_FILES) else app.getString(R.string.t3p_too_large)
-                    is T3Files.Result.Failed -> app.getString(R.string.t3p_cant_add, r.message)
+                    is T3Files.Result.Failed -> app.getString(r.message)
                     else -> null
                 }
             } ?: return

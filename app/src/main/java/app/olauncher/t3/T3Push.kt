@@ -149,7 +149,9 @@ object T3Push {
         val icon = if (message.digest) null else T3Inbox.resolve(T3Sync.meta(context).icons, message.iconId, null)
         if (icon != null) {
             builder.setSmallIcon(IconCompat.createWithBitmap(iconBitmap(icon.grid, android.graphics.Color.WHITE, 96)))
-            builder.setLargeIcon(iconBitmap(icon.grid, icon.color, 128))
+            // A white or very light icon (Personal Assistant's face) sits on a dark circle, so it shows on a light notification
+            val light = androidx.core.graphics.ColorUtils.calculateLuminance(icon.color) > 0.6
+            builder.setLargeIcon(iconBitmap(icon.grid, icon.color, 128, badge = light))
         } else builder.setSmallIcon(R.drawable.ic_notify_t3)
         val key = message.key
         if (kind == T3Kind.APPROVAL && message.requestId != null) {
@@ -176,13 +178,21 @@ object T3Push {
         manager.notify(TAG, id, builder.build())
     }
 
-    /** [grid] drawn [size] px square in [color], a little in from the edges, on nothing */
-    private fun iconBitmap(grid: String, color: Int, size: Int): android.graphics.Bitmap {
+    /** [grid] drawn [size] px square in [color], a little in from the edges, on nothing (or, [badge], on a dark circle) */
+    private fun iconBitmap(grid: String, color: Int, size: Int, badge: Boolean = false): android.graphics.Bitmap {
         val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-        val inset = size / 8f
-        app.olauncher.ui.StatIcons.draw(android.graphics.Canvas(bitmap), grid, inset, inset, size - 2 * inset, color, android.graphics.Paint(), liftDark = true)
+        val canvas = android.graphics.Canvas(bitmap)
+        var inset = size / 8f
+        if (badge) {
+            canvas.drawCircle(size / 2f, size / 2f, size / 2f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = BADGE })
+            inset = size * 0.2f
+        }
+        app.olauncher.ui.StatIcons.draw(canvas, grid, inset, inset, size - 2 * inset, color, android.graphics.Paint(), liftDark = !badge)
         return bitmap
     }
+
+    /** The dark circle behind light icons */
+    private const val BADGE = 0xFF2A2B2F.toInt()
 
     private fun base(context: Context, action: String, message: T3PushMessage, id: Int) = Intent(context, T3ActionReceiver::class.java).setAction(action)
         .putExtra(EXTRA_TITLE, message.title).putExtra(EXTRA_ICON, message.iconId)
@@ -345,6 +355,9 @@ object T3InlineReply {
         val api = T3Api.from(app) ?: return app.getString(R.string.t3_sign_in)
         return try {
             api.reply(threadId, env, T3ReplyRequest(text, clientRequestId = id))
+            // Remembered as sent from here (the sheet's "Sent here" replies and its bubble); Personal Assistant shows Working
+            T3QuickStore.sent(app, threadId, text.trim())
+            T3QuickStore.setSending(app)
             T3Push.cancel(app, threadId, null, turnId, key)
             T3Sync.markRead(app, threadId, turnId, env, key)
             app.getString(R.string.t3p_reply_sent)
@@ -355,8 +368,8 @@ object T3InlineReply {
                 T3SendOutcome.WAIT -> {
                     T3Outbox.put(app, T3Outgoing(id, reply = true, draftKey = T3Drafts.replyKey(threadId), title = title, draft = T3Draft(text = text),
                         environmentId = env, machine = machine, projectTitle = title.substringBefore(" · "), iconId = iconId, threadId = threadId,
-                        itemKey = key, state = T3OutState.WAITING, at = System.currentTimeMillis()))
-                    app.getString(R.string.t3p_waiting_for, machine.ifBlank { "T3" })
+                        itemKey = key, state = T3OutState.WAITING, at = System.currentTimeMillis(), fromSheet = true))
+                    if (machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, machine)
                 }
                 else -> e.message?.takeIf { e.status != 0 } ?: app.getString(R.string.t3_cant_reach)
             }

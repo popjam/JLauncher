@@ -1783,6 +1783,5 @@
     <string name="t3m_saved">Saved</string>
     <string name="t3m_cant_save">Couldn\'t save it</string>
     <string name="t3m_cant_load">Couldn\'t load it</string>
-    <string name="t3m_no_app">No app opens this</string>
     <string name="t3m_gif">GIF</string>
 </resources>

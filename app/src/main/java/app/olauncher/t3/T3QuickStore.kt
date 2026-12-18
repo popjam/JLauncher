@@ -78,8 +78,17 @@ object T3QuickStore {
     fun keyCode(context: Context) = prefs(context).getInt("keyCode", 0)
     fun setKeyCode(context: Context, code: Int) = prefs(context).edit().putInt("keyCode", code).apply()
 
-    /** Learning the key: the next key press is taken as it */
-    @Volatile var learning = false
+    /** How long learning the key waits for a press */
+    const val LEARN_MS = 10_000L
+
+    /** Learning the key until then (ms): the next key press is taken as it; 0 = not learning */
+    @Volatile private var learningUntil = 0L
+
+    /** Learning the key (for at most [LEARN_MS], so a later volume key is never swallowed) */
+    val learning: Boolean get() = learningUntil != 0L && System.currentTimeMillis() < learningUntil
+
+    fun startLearning() { learningUntil = System.currentTimeMillis() + LEARN_MS }
+    fun stopLearning() { learningUntil = 0L }
 }
 
 /**

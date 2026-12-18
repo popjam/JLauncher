@@ -14,7 +14,7 @@
         <item quantity="other">%d questions</item>
     </plurals>
     <string name="t3s_working">Working</string>
-    <string name="t3s_writing_out">Writing it out</string>
+    <string name="t3s_writing_out">Transcribing</string>
     <string name="t3s_screen_name">Screen.jpg</string>
     <string name="t3s_accessibility_off">Turn on accessibility for JLauncher</string>
     <string name="t3s_screen_protected">This screen can\'t be captured</string>
@@ -39,7 +39,7 @@
     <string name="t3s_oldest_first">Oldest first</string>
     <string name="info_t3s_several">With more than one unread reply: open on the newest and then a new message, or go through them newest or oldest first.</string>
     <string name="t3s_open_in_lockdown">Open in lockdown</string>
-    <string name="info_t3s_open_in_lockdown">Off, the sheet doesn\'t open while lockdown is on.</string>
+    <string name="info_t3s_open_in_lockdown">When off, the sheet won\'t open during lockdown.</string>
     <string name="t3s_side_key">Side key</string>
     <string name="t3s_key_off">Off</string>
     <string name="t3s_key_code">Key %d</string>

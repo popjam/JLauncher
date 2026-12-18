@@ -323,15 +323,15 @@ object MarkdownText {
     }
 }
 
-/** A link: underlined in the page's colour, opens in the browser */
+/**
+ * A link: underlined in the page's colour, opens in the browser (or mail). Only http, https and mailto open ([T3Links]); the
+ * page stays underneath, so Back comes back to it.
+ */
 class LinkSpan(val url: String, val color: Int) : ClickableSpan() {
     override fun onClick(widget: View) {
-        val uri = Uri.parse(if (url.contains("://") || url.startsWith("mailto:")) url else "https://$url")
-        try {
-            widget.context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: Exception) {
-            Toast.makeText(widget.context.applicationContext, url, Toast.LENGTH_SHORT).show()
-        }
+        val safe = app.olauncher.t3.T3Links.safe(url)
+            ?: return ReplyMediaViews.toast(widget.context, widget.context.getString(R.string.t3p_cant_open))
+        ReplyMediaViews.view(widget.context, Intent(Intent.ACTION_VIEW, Uri.parse(safe)))
     }
 
     override fun updateDrawState(ds: TextPaint) {

@@ -260,6 +260,19 @@ object T3ReplyMedia {
         return if (ext.isEmpty()) hash else "$hash.$ext"
     }
 
+    /**
+     * The name a copy for other apps and drafts gets (`cacheDir/t3-share/<shareDir>/<shareName>`): the reply's own name with
+     * only plain characters kept, never ".", ".." or empty
+     */
+    fun shareName(name: String): String {
+        val safe = name.replace(Regex("[^A-Za-z0-9._ ()-]"), "_").trim().take(80).trimEnd()
+        return if (safe.isEmpty() || safe.all { it == '.' }) "file" else safe
+    }
+
+    /** The folder for a cached file's named copy: its hash (so two replies' "image.png" don't overwrite each other) */
+    fun shareDir(cacheFileName: String): String =
+        cacheFileName.substringBefore('.').filter { it.isLetterOrDigit() }.take(40).ifEmpty { "x" }
+
     /** A cached file as the pruning sees it */
     data class Cached(val name: String, val bytes: Long, val usedAt: Long)
 

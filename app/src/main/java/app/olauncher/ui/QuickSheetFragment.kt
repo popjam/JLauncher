@@ -64,11 +64,17 @@ import app.olauncher.t3.T3KeyState
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Size
+import app.olauncher.t3.T3Detect
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
 import app.olauncher.ui.t3ui.ComposeBar
 import app.olauncher.ui.t3ui.HoldAction
+import app.olauncher.ui.t3ui.LinkTouch
 import app.olauncher.ui.t3ui.MarkdownText
+import app.olauncher.ui.t3ui.MediaLinks
+import app.olauncher.ui.t3ui.ReplyDetect
+import app.olauncher.ui.t3ui.ReplyMediaContext
+import app.olauncher.ui.t3ui.ReplyMediaStrip
 import app.olauncher.ui.t3ui.PaFace
 import app.olauncher.ui.t3ui.T3Colors
 import java.io.File
@@ -98,10 +104,17 @@ class QuickSheetFragment : Fragment() {
     private var reply: T3Item? = null
     private var quiz: T3Item? = null
 
-    /** Stay open: what was sent and the thread waiting for its reply */
+    /** Stay open: what was sent (its project stays in the header while Working) and the thread waiting for its reply */
     private var workingText: String? = null
+    private var working: T3Outgoing? = null
     private var awaiting: String? = null
     private var since = 0L
+
+    /** Stay open: the thread's items from before the send (an old reply or quiz there isn't the answer) */
+    private var oldKeys: Set<String> = emptySet()
+
+    /** What [showTalk] last drew */
+    private var talkSig: Any? = null
 
     private var micStarted = false
     private var transcribing = false
@@ -191,7 +204,7 @@ class QuickSheetFragment : Fragment() {
             setPadding(0, 4.dpToPx(), 0, 0)
             micHost = this@QuickSheetFragment
             onMic = { touched = true; startMic() }
-            canClear = { T3QuickRules.clearable(T3Drafts.get(context, key).copy(text = text), projectKey != null) || mode != T3QuickMode.NEW }
+            // The X shows only with text in the box (ComposeBar's own rule), not for another project or things added
             onClear = { clear() }
             onTextChanged = {
                 touched = true
@@ -260,7 +273,20 @@ class QuickSheetFragment : Fragment() {
         T3Drafts.addListener(onDraft)
         T3Sync.addListener(onInbox)
         Dictation.addListener(onDictation)
+        // Back after the mic ended elsewhere (its end went to a view that's gone): not listening or writing any more
+        if (!Dictation.active && Dictation.onEnded !== micEnded) {
+            micStarted = false
+            transcribing = false
+            sendAfterMic = false
+        }
         if (view != null) render()
+    }
+
+    override fun onDestroyView() {
+        // The mic's end mustn't call into a sheet that's gone
+        if (Dictation.onEnded === micEnded) Dictation.onEnded = null
+        micEnded = null
+        super.onDestroyView()
     }
 
     override fun onStop() {
@@ -357,6 +383,7 @@ class QuickSheetFragment : Fragment() {
         reply = item
         quiz = null
         workingText = null
+        working = null
         awaiting = null
         T3QuickStore.setLastShownAt(app, T3Inbox.millis(item.at) ?: System.currentTimeMillis())
         T3Drafts.keepItem(app, item)
@@ -417,16 +444,21 @@ class QuickSheetFragment : Fragment() {
         bar.menu?.refresh()
     }
 
-    /** The project shown: the reply's, else the one picked, else Personal Assistant */
-    private fun shown(): T3Project? = when {
-        mode == T3QuickMode.REPLY -> reply?.let { r -> projects.firstOrNull { p -> p.iconId != null && p.iconId == r.iconId } ?: projects.firstOrNull { it.title == r.projectTitle } }
-        projectKey != null -> projects.firstOrNull { T3ProjectOrder.key(it) == projectKey } ?: T3QuickRules.home(projects)
-        else -> T3QuickRules.home(projects)
+    /** The project shown: the reply's, else (Working) the one sent to, else the one picked, else Personal Assistant */
+    private fun shown(): T3Project? {
+        val w = working
+        return when {
+            mode == T3QuickMode.REPLY -> reply?.let { r -> projects.firstOrNull { p -> p.iconId != null && p.iconId == r.iconId } ?: projects.firstOrNull { it.title == r.projectTitle } }
+            w != null -> projects.firstOrNull { p -> p.iconId != null && p.iconId == w.iconId } ?: projects.firstOrNull { it.title == w.projectTitle }
+            projectKey != null -> projects.firstOrNull { T3ProjectOrder.key(it) == projectKey } ?: T3QuickRules.home(projects)
+            else -> T3QuickRules.home(projects)
+        }
     }
 
     private val isPaShown: Boolean
         get() = when {
             mode == T3QuickMode.REPLY -> reply?.let { T3Pa.isPa(it) } ?: true
+            working != null -> working!!.let { T3Pa.isPa(it.iconId, it.projectTitle) }
             else -> shown()?.let { T3Pa.isPa(it) } ?: true
         }
 
@@ -434,6 +466,7 @@ class QuickSheetFragment : Fragment() {
         val p = shown()
         name.text = when {
             mode == T3QuickMode.REPLY -> reply?.projectTitle?.ifBlank { null } ?: p?.title
+            working != null -> working?.projectTitle?.ifBlank { null } ?: p?.title
             else -> p?.title
         } ?: getString(R.string.pa_app_name)
         if (isPaShown) {
@@ -443,7 +476,7 @@ class QuickSheetFragment : Fragment() {
         } else {
             face.visibility = View.GONE
             icon.visibility = View.VISIBLE
-            val (grid, color) = iconOf(p, reply?.iconId, reply?.projectTitle)
+            val (grid, color) = iconOf(p, reply?.iconId ?: working?.iconId, reply?.projectTitle ?: working?.projectTitle)
             icon.setImageDrawable(StatIcons.drawable(grid, color, 26.dpToPx()))
         }
     }
@@ -465,11 +498,18 @@ class QuickSheetFragment : Fragment() {
 
     /** The exchange, the waiting quiz or Working */
     private fun showTalk() {
+        val r = reply
+        val q = quiz
+        // Built again only when what it shows changes (not on every draft save), so pictures and found links stay put
+        val sig = listOf(workingText, working?.id, mode, r, q)
+        if (sig == talkSig && talkBody.childCount > 0) {
+            talk.visibility = if (listShown) View.GONE else View.VISIBLE
+            return
+        }
+        talkSig = sig
         talkBody.removeAllViews()
         val context = requireContext()
         val ink = ink
-        val r = reply
-        val q = quiz
         when {
             workingText != null -> {
                 bubble(workingText!!)
@@ -483,14 +523,22 @@ class QuickSheetFragment : Fragment() {
             mode == T3QuickMode.REPLY && r != null -> {
                 (r.userMessage ?: T3QuickStore.sentText(context, r.threadId))?.let { bubble(it) }
                 val text = r.summaryText?.takeIf { it.isNotBlank() } ?: r.reason.orEmpty()
+                // Links work (a tap beside them still opens the full reply); numbers, addresses and dates are found too
+                val media = ReplyMediaContext.of(r) { file, _ -> askAbout(file) }
+                val built = MarkdownText.of(context, text, ink, T3Colors.AMBER, links = true)
                 talkBody.addView(TextView(context, null, 0, R.style.TextSmall).apply {
-                    this.text = MarkdownText.of(context, text, ink, T3Colors.AMBER)
+                    this.text = if (built is android.text.Spanned) MediaLinks.swap(built, media) else built
                     textSize = Style.TEXT_BODY
                     setTextColor(ink)
                     setLineSpacing(0f, 1.15f)
                     setPadding(2.dpToPx(), 12.dpToPx(), 0, 4.dpToPx())
                     setOnClickListener { openItem(r) }
+                    setOnTouchListener(LinkTouch)
+                    ReplyDetect.run(this, T3Detect.sentAt(r.at), T3Colors.AMBER)
                 })
+                // The reply's pictures and files as small squares
+                if (media.media.isNotEmpty()) talkBody.addView(ReplyMediaStrip(context).apply { bind(media, T3Colors.AMBER, ink, 56) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })
             }
             mode == T3QuickMode.QUIZ && q != null -> {
                 val qz = q.quiz
@@ -619,6 +667,7 @@ class QuickSheetFragment : Fragment() {
             quiz = null
         }
         workingText = null
+        working = null
         awaiting = null
         projectKey = if (T3Pa.isPa(p)) null else T3ProjectOrder.key(p)
         T3QuickStore.setProject(app, projectKey)
@@ -840,6 +889,7 @@ class QuickSheetFragment : Fragment() {
         reply = null
         quiz = null
         workingText = null
+        working = null
         awaiting = null
         handler.removeCallbacks(poll)
         projectKey = null
@@ -861,6 +911,7 @@ class QuickSheetFragment : Fragment() {
         reply = null
         quiz = null
         workingText = null
+        working = null
         awaiting = null
         projectKey = null
         T3QuickStore.setProject(app, null)
@@ -880,7 +931,8 @@ class QuickSheetFragment : Fragment() {
         }, textOnly = true)
         if (!Dictation.active) return
         micStarted = true
-        Dictation.onEnded = { withText ->
+        val ended: (Boolean) -> Unit = { withText ->
+            micEnded = null
             transcribing = false
             val now = sendAfterMic
             sendAfterMic = false
@@ -890,6 +942,24 @@ class QuickSheetFragment : Fragment() {
                 if (withText && now) send()
             }
         }
+        micEnded = ended
+        Dictation.onEnded = ended
+    }
+
+    /** This sheet's own end of the mic (cleared with the view) */
+    private var micEnded: ((Boolean) -> Unit)? = null
+
+    /** Ask about it on a reply's picture or file: added to the sheet's draft, the box ready to type the question */
+    private fun askAbout(file: File) {
+        val app = requireContext().applicationContext
+        touched = true
+        saveText()
+        thread(name = "t3-quick-ask") {
+            val result = T3Files.copy(app, Uri.fromFile(file), T3Drafts.get(app, key))
+            T3Pickers.add(app, key, result)
+            T3Pickers.report(app, listOf(result))
+        }
+        focusBox()
     }
 
     // --- Add screen ---
@@ -979,6 +1049,11 @@ class QuickSheetFragment : Fragment() {
         }
         val pa = if (out.reply) r?.let { T3Pa.isPa(it) } == true else T3Pa.isPa(out.iconId, out.projectTitle)
         val stay = T3QuickStore.stayOpen(app)
+        // Stay open: what's in the inbox now isn't the answer
+        if (stay) {
+            since = System.currentTimeMillis()
+            oldKeys = T3Sync.cached(app).map { it.key }.toSet()
+        }
         T3Drafts.update(app, key) { T3Draft() }
         T3QuickStore.setProject(app, null)
         if (pa) T3QuickStore.setSending(app)
@@ -988,6 +1063,7 @@ class QuickSheetFragment : Fragment() {
         // Stay open: your message and Working until the reply comes
         bar.text = ""
         workingText = d.text.trim().ifBlank { null } ?: out.title
+        working = out
         mode = T3QuickMode.NEW
         reply = null
         quiz = null
@@ -1000,12 +1076,11 @@ class QuickSheetFragment : Fragment() {
         when (outcome) {
             T3SendOutcome.SENT -> if (stay && view != null) {
                 awaiting = out.threadId ?: T3QuickStore.lastSent(app)
-                since = System.currentTimeMillis()
                 handler.removeCallbacks(poll)
                 handler.postDelayed(poll, POLL_MS)
             }
             T3SendOutcome.WAIT -> {
-                app.showToast(app.getString(R.string.t3p_waiting_for, out.machine.ifBlank { "T3" }))
+                app.showToast((if (out.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, out.machine)))
                 if (stay && view != null) finishNow()
             }
             T3SendOutcome.REFUSED -> {
@@ -1013,6 +1088,7 @@ class QuickSheetFragment : Fragment() {
                 app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
                 if (view != null) {
                     workingText = null
+                    working = null
                     render()
                     if (failure?.unauthorized == true) t3SignIn { if (view != null) render() }
                 }
@@ -1020,7 +1096,10 @@ class QuickSheetFragment : Fragment() {
         }
     }
 
-    /** Stay open: the inbox read every few seconds while the sheet is open, until the thread's reply shows */
+    /**
+     * Stay open: the inbox read every few seconds while the sheet is open, until the thread's new reply shows (or a quiz it
+     * asks: the sheet turns to it)
+     */
     private val poll = object : Runnable {
         override fun run() {
             val tid = awaiting ?: return
@@ -1028,13 +1107,25 @@ class QuickSheetFragment : Fragment() {
             val again = this
             thread(name = "t3-quick-poll") {
                 runCatching { T3Sync.refresh(app, force = true) }
-                val item = T3Sync.cached(app).firstOrNull { it.threadId == tid && (it.kind == T3Kind.DONE || it.kind == T3Kind.STOPPED) }
+                val item = T3QuickRules.stayOpenAnswer(T3Sync.cached(app), tid, since, oldKeys)
                 handler.post {
                     if (view == null || awaiting != tid) return@post
-                    if (item != null) {
-                        showReply(item)
-                        render()
-                    } else handler.postDelayed(again, POLL_MS)
+                    when {
+                        item == null -> handler.postDelayed(again, POLL_MS)
+                        item.kind == T3Kind.QUIZ -> {
+                            mode = T3QuickMode.QUIZ
+                            quiz = item
+                            reply = null
+                            workingText = null
+                            working = null
+                            awaiting = null
+                            render()
+                        }
+                        else -> {
+                            showReply(item)
+                            render()
+                        }
+                    }
                 }
             }
         }

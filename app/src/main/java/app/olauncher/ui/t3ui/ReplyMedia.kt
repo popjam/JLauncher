@@ -184,9 +184,10 @@ object ReplyMediaViews {
         }
         T3MediaCache.download(context, rc.ref(m), original = true, progress = progress) { file, failure ->
             (v.tag as? Runnable)?.run()
-            if (file == null) return@download toast(context, failure?.message ?: context.getString(R.string.t3m_cant_load))
-            val named = named(context, file, m)
-            view(context, Intent(Intent.ACTION_VIEW).setDataAndType(uri(context, named), mime(m)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            if (file == null) return@download toast(context, failed(context, failure))
+            named(context, file, m) { named ->
+                view(context, Intent(Intent.ACTION_VIEW).setDataAndType(uri(context, named), mime(m)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }
         }
     }
 
@@ -209,9 +210,16 @@ object ReplyMediaViews {
     private fun original(context: Context, rc: ReplyMediaContext, m: T3Media, then: (File) -> Unit) {
         T3MediaCache.download(context, rc.ref(m), original = true, progress = null) { file, failure ->
             val f = file ?: T3MediaCache.cached(context, rc.ref(m), original = false)
-            if (f == null) toast(context, failure?.message ?: context.getString(R.string.t3m_cant_load)) else then(f)
+            if (f == null) toast(context, failed(context, failure)) else then(f)
         }
     }
+
+    /** What to say when a picture or file can't be had: never the server's or Java's own words */
+    private fun failed(context: Context, f: app.olauncher.t3.T3Failure?): String = context.getString(when {
+        f?.unauthorized == true -> R.string.t3_sign_in
+        f?.tooLarge == true -> R.string.t3p_too_large
+        else -> R.string.t3m_cant_load
+    })
 
     private fun save(context: Context, rc: ReplyMediaContext, m: T3Media) = original(context, rc, m) { file ->
         if (Build.VERSION.SDK_INT >= 29) {
@@ -251,51 +259,90 @@ object ReplyMediaViews {
         }
     }
 
-    /** Before Android 10: the system's save dialog */
+    /** Before Android 10: the system's save dialog (over the page, which stays underneath); the copy is made off the main thread */
     private fun saveWithDialog(context: Context, file: File, m: T3Media) {
-        val activity = context as? ComponentActivity ?: return toast(context, context.getString(R.string.t3m_cant_save))
+        val activity = activityOf(context) ?: return toast(context, context.getString(R.string.t3m_cant_save))
+        val appContext = activity.applicationContext
         var launcher: androidx.activity.result.ActivityResultLauncher<String>? = null
         launcher = activity.activityResultRegistry.register("t3-save-${System.nanoTime()}", ActivityResultContracts.CreateDocument(mime(m))) { uri ->
             launcher?.unregister()
             if (uri == null) return@register
-            val ok = runCatching { activity.contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } != null }.getOrDefault(false)
-            toast(activity, activity.getString(if (ok) R.string.t3m_saved else R.string.t3m_cant_save))
+            io.execute {
+                val ok = runCatching { appContext.contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } != null }.getOrDefault(false)
+                main.post { toast(appContext, appContext.getString(if (ok) R.string.t3m_saved else R.string.t3m_cant_save)) }
+            }
         }
-        launcher.launch(m.name)
+        app.olauncher.helper.FilePicking.active = true
+        try {
+            launcher.launch(T3ReplyMedia.shareName(m.name))
+        } catch (_: Exception) {
+            app.olauncher.helper.FilePicking.active = false
+            launcher.unregister()
+            toast(appContext, appContext.getString(R.string.t3m_cant_save))
+        }
+    }
+
+    /** The activity behind [context] (a dialog's or a themed wrapper's) */
+    private fun activityOf(context: Context): ComponentActivity? {
+        var c: Context? = context
+        while (c is android.content.ContextWrapper) {
+            if (c is ComponentActivity) return c
+            c = c.baseContext
+        }
+        return null
     }
 
     private fun share(context: Context, rc: ReplyMediaContext, m: T3Media) = original(context, rc, m) { file ->
-        val uri = uri(context, named(context, file, m))
-        val send = Intent(Intent.ACTION_SEND).setType(mime(m)).putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newRawUri(m.name, uri)
-        view(context, Intent.createChooser(send, null))
+        named(context, file, m) { named ->
+            val uri = uri(context, named)
+            val send = Intent(Intent.ACTION_SEND).setType(mime(m)).putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = ClipData.newRawUri(m.name, uri)
+            view(context, Intent.createChooser(send, null))
+        }
     }
 
     private fun copy(context: Context, rc: ReplyMediaContext, m: T3Media) {
         val f = T3MediaCache.cached(context, rc.ref(m), original = false)
         val go: (File) -> Unit = { file ->
-            val uri = uri(context, named(context, file, m))
-            val clip = ClipData.newUri(context.contentResolver, m.name, uri)
-            (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(clip)
-            toast(context, context.getString(R.string.copied))
+            named(context, file, m) { named ->
+                val uri = uri(context, named)
+                val clip = ClipData.newUri(context.contentResolver, m.name, uri)
+                (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(clip)
+                toast(context, context.getString(R.string.copied))
+            }
         }
         if (f != null) go(f) else original(context, rc, m, go)
     }
 
     private fun askAbout(context: Context, rc: ReplyMediaContext, m: T3Media, ask: (File, T3Media) -> Unit) {
         val kept = T3MediaCache.cached(context, rc.ref(m), original = false)
-        if (kept != null) return ask(named(context, kept, m), m)
-        original(context, rc, m) { ask(named(context, it, m), m) }
+        if (kept != null) return named(context, kept, m) { ask(it, m) }
+        original(context, rc, m) { f -> named(context, f, m) { ask(it, m) } }
     }
 
-    /** A copy named as the reply names it (the cache's names are hashes), for other apps and drafts */
-    private fun named(context: Context, file: File, m: T3Media): File {
-        val dir = File(context.applicationContext.cacheDir, "t3-share").apply { mkdirs() }
-        val safe = m.name.replace(Regex("[^A-Za-z0-9._ ()-]"), "_").take(80).ifBlank { "file" }
-        val out = File(dir, safe)
-        if (!out.exists() || out.length() != file.length()) file.copyTo(out, overwrite = true)
-        return out
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * A copy named as the reply names it (the cache's names are hashes), for other apps and drafts:
+     * `cacheDir/t3-share/<the cache file's hash>/<safe name>`, so two replies' files of the same name don't overwrite each
+     * other. Made off the main thread; [then] runs on it (a copy that can't be made is said).
+     */
+    private fun named(context: Context, file: File, m: T3Media, then: (File) -> Unit) {
+        val app = context.applicationContext
+        io.execute {
+            val out = runCatching {
+                val root = File(app.cacheDir, "t3-share")
+                val dir = File(root, T3ReplyMedia.shareDir(file.name)).apply { mkdirs() }
+                val out = File(dir, T3ReplyMedia.shareName(m.name))
+                // Never outside its folder, whatever the name says
+                if (out.canonicalFile.parentFile != dir.canonicalFile) throw SecurityException()
+                if (!out.exists() || out.length() != file.length()) file.copyTo(out, overwrite = true)
+                out
+            }.getOrNull()
+            main.post { if (out == null) toast(app, app.getString(R.string.t3m_cant_load)) else then(out) }
+        }
     }
 
     fun uri(context: Context, file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.t3files", file)
@@ -315,10 +362,10 @@ object ReplyMediaViews {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
             app.olauncher.helper.FilePicking.active = false
-            toast(context, context.getString(R.string.t3m_no_app))
+            toast(context, context.getString(R.string.t3p_cant_open))
         } catch (_: SecurityException) {
             app.olauncher.helper.FilePicking.active = false
-            toast(context, context.getString(R.string.t3m_no_app))
+            toast(context, context.getString(R.string.t3p_cant_open))
         }
     }
 

@@ -146,6 +146,19 @@ object T3QuickRules {
         else -> T3QuickMode.NEW
     }
 
+    /** How far the computer's clock may be behind the phone's for Stay open's answer to still count as new */
+    const val CLOCK_SLACK_MS = 2 * 60_000L
+
+    /**
+     * Stay open: the answer to a message sent to [threadId] at [since] (phone ms): a reply (done or stopped) or a quiz in that
+     * thread that wasn't there before the send ([oldKeys]: the thread's items then) and isn't from well before it. Newest first.
+     */
+    fun stayOpenAnswer(items: List<T3Item>, threadId: String, since: Long, oldKeys: Set<String>): T3Item? =
+        T3Inbox.newestFirst(items.filter { i ->
+            i.threadId == threadId && (i.kind == T3Kind.DONE || i.kind == T3Kind.STOPPED || i.kind == T3Kind.QUIZ) &&
+                i.key !in oldKeys && (T3Inbox.millis(i.at)?.let { it >= since - CLOCK_SLACK_MS } ?: true)
+        }).firstOrNull()
+
     /** The draft moved to another project: text, files, skills, size and quiz go with it; machine and agent go back to the default */
     fun moved(d: T3Draft): T3Draft = d.copy(environmentId = null, model = null)
 
@@ -159,8 +172,6 @@ object T3QuickRules {
     /** Personal Assistant in [projects], else the first */
     fun home(projects: List<T3Project>): T3Project? = projects.firstOrNull { T3Pa.isPa(it) } ?: projects.firstOrNull()
 
-    /** The X shows when anything can be cleared: text, things added, choices that aren't the default, or another project */
-    fun clearable(d: T3Draft, otherProject: Boolean): Boolean = !d.isEmpty || otherProject
 
     /** The hold menu's items for [mode] (resolution 12): New message only away from an empty new message; Machine and Size only for a new message */
     fun menu(mode: T3QuickMode, empty: Boolean): Set<T3QuickItem> {

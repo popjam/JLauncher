@@ -14,6 +14,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnAttach
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
@@ -53,7 +56,16 @@ internal object QuizFullScreen {
             isVerticalScrollBarEnabled = false
             addView(column)
         }
-        return frame(context, onClose).apply { addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
+        return frame(context, onClose).apply {
+            addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            // Clear of the status bar and the navigation bar (the page under it may have used the insets already)
+            ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                column.setPadding(18.dpToPx() + bars.left, 22.dpToPx() + bars.top, 18.dpToPx() + bars.right, 32.dpToPx() + bars.bottom)
+                insets
+            }
+            doOnAttach { ViewCompat.requestApplyInsets(it) }
+        }
     }
 
     /** [bitmap] whole on a dark page; pinch or double-tap to zoom, drag to move about when zoomed */

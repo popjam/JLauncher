@@ -40,7 +40,7 @@ object QuickKey {
     fun onKey(service: AccessibilityService, event: KeyEvent): Boolean {
         if (T3QuickStore.learning) {
             if (event.action == KeyEvent.ACTION_UP) {
-                T3QuickStore.learning = false
+                T3QuickStore.stopLearning()
                 T3QuickStore.setKeyCode(service, event.keyCode)
                 apply(service)
                 main.post { Toast.makeText(service, service.getString(R.string.t3s_key_learned, event.keyCode), Toast.LENGTH_SHORT).show() }

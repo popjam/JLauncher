@@ -149,13 +149,6 @@ class T3QuickTest {
         assertEquals("1", T3QuickRules.home(list.reversed())?.id)
     }
 
-    @Test fun clearShowsForAnythingToClear() {
-        assertFalse(T3QuickRules.clearable(T3Draft(), otherProject = false))
-        assertTrue(T3QuickRules.clearable(T3Draft(), otherProject = true))
-        assertTrue(T3QuickRules.clearable(T3Draft(size = T3Size.SMALL), otherProject = false))
-        assertTrue(T3QuickRules.clearable(T3Draft(text = "x"), otherProject = false))
-    }
-
     @Test fun menuItemsDependOnTheMode() {
         assertFalse(T3QuickItem.NEW_MESSAGE in T3QuickRules.menu(T3QuickMode.NEW, empty = true))
         assertTrue(T3QuickItem.NEW_MESSAGE in T3QuickRules.menu(T3QuickMode.NEW, empty = false))

@@ -311,7 +311,7 @@ class T3NewUpdateFragment : Fragment() {
         sending = false
         when (outcome) {
             T3SendOutcome.SENT -> app.showToast(app.getString(R.string.t3_started))
-            T3SendOutcome.WAIT -> app.showToast(app.getString(R.string.t3p_waiting_for, out.machine.ifBlank { "T3" }))
+            T3SendOutcome.WAIT -> app.showToast((if (out.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, out.machine)))
             T3SendOutcome.REFUSED -> {
                 app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
                 if (view == null) return

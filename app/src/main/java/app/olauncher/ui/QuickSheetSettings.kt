@@ -80,12 +80,29 @@ internal object QuickSheetSettings {
             return page.render()
         }
         val service = MyAccessibilityService.service ?: return context.showToast(context.getString(R.string.t3s_accessibility_off))
-        T3QuickStore.learning = true
+        T3QuickStore.startLearning()
         QuickKey.apply(service)
         context.showToast(context.getString(R.string.t3s_key_press))
+        // Learning stops after a while, or when the page goes, so it never takes a key pressed later
+        val stop = Runnable {
+            if (!T3QuickStore.learning) return@Runnable
+            T3QuickStore.stopLearning()
+            MyAccessibilityService.service?.let { QuickKey.apply(it) }
+        }
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({ stop.run(); MyAccessibilityService.service?.let { QuickKey.apply(it) } }, T3QuickStore.LEARN_MS)
+        page.viewLifecycleOwner.lifecycle.addObserver(object : androidx.lifecycle.LifecycleEventObserver {
+            override fun onStateChanged(source: androidx.lifecycle.LifecycleOwner, event: androidx.lifecycle.Lifecycle.Event) {
+                if (event != androidx.lifecycle.Lifecycle.Event.ON_STOP && event != androidx.lifecycle.Lifecycle.Event.ON_DESTROY) return
+                source.lifecycle.removeObserver(this)
+                stop.run()
+            }
+        })
         // Drawn again once it's learned
         page.view?.postDelayed({ if (page.isAdded) page.render() }, 6000)
     }
+
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 }
 
 /** Settings › Projects › T3 › Project order: every T3 project, hold-drag to set the one order (a data list) */

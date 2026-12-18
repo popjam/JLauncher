@@ -30,11 +30,13 @@
     <!-- Limits and failures -->
     <string name="t3p_too_many">Up to %d files</string>
     <string name="t3p_too_large">Too large</string>
-    <string name="t3p_cant_add">Couldn\'t add %s</string>
+    <string name="t3p_cant_add">Couldn\'t add file</string>
+    <string name="t3p_cant_read">Couldn\'t read file</string>
+    <string name="t3p_not_image">Not an image</string>
     <string name="t3p_cant_open">No app to open it</string>
     <string name="t3p_file_gone">%s is gone</string>
     <string name="t3p_no_skills">No skills</string>
-    <string name="t3p_skills_offline">Offline: this machine\'s skills</string>
+    <string name="t3p_skills_offline">Offline: PC skills</string>
 
     <!-- Sending -->
     <string name="t3p_waiting_for">Waiting for %s</string>
