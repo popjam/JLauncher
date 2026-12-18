@@ -104,6 +104,7 @@ class T3NewUpdateFragment : Fragment() {
                         T3Size.SMALL -> R.string.t3_size_small
                         T3Size.MODERATE -> R.string.t3_size_moderate
                         T3Size.LARGE -> R.string.t3_size_large
+                        T3Size.LONG_RUNNING -> R.string.t3_size_long_running
                     })
                     textSize = Style.TEXT_SMALL
                     gravity = Gravity.CENTER

@@ -33,6 +33,7 @@
     <string name="t3_size_small">Small</string>
     <string name="t3_size_moderate">Moderate</string>
     <string name="t3_size_large">Large</string>
+    <string name="t3_size_long_running">Long-running</string>
     <string name="t3_text_hint">Update</string>
     <string name="t3_started">Update started</string>
     <string name="t3_cant_reach">Can\'t reach T3</string>

@@ -116,6 +116,86 @@ class T3ModelsTest {
         assertNull(T3Models.errorOf(null))
     }
 
+    @Test fun projectsAcrossMachines() {
+        val list = T3Models.projectList("""{"projects":[{"id":"p1","title":"JLauncher","iconId":"jl","defaultEnvironmentId":"env-pc","machines":[
+            {"environmentId":"env-pc","projectId":"p1","machine":"Jomes","local":true,"online":true},
+            {"environmentId":"env-mac","projectId":"p9","machine":"Mac","local":false,"online":false},{"projectId":"bad"}]},
+            {"id":"old","title":"Old"}],
+            "machines":[{"environmentId":"env-pc","name":"Jomes","local":true,"online":true}]}""")
+        val p = list.projects[0]
+        assertEquals(2, p.machines.size)
+        assertEquals("env-pc", p.defaultMachine!!.environmentId)
+        assertEquals("p9", p.projectIdOn("env-mac"))
+        assertEquals("p1", p.projectIdOn(null))
+        assertFalse(p.machines[1].online)
+        // An older server: no machines, the id is the PC's
+        assertEquals("old", list.projects[1].projectIdOn(null))
+        assertNull(list.projects[1].defaultMachine)
+        assertEquals("Jomes", list.machines.single().name)
+    }
+
+    @Test fun modelsSkillsAttachments() {
+        val m = T3Models.models("""{"models":[{"instanceId":"claudeAgent","model":"claude-opus-5-5","label":"Claude Opus 5.5","driver":"claudeAgent"},
+            {"instanceId":"codex","model":"x"}],"default":{"instanceId":"claudeAgent","model":"claude-opus-5-5"}}""")
+        assertEquals(2, m.models.size)
+        assertEquals("Claude Opus 5.5", m.default!!.name)
+        assertEquals("x", m.models[1].name)
+        assertNull(T3Models.models("""{"models":[],"default":null}""").default)
+        val s = T3Models.skills("""{"skills":[{"name":"quiz-me","description":"d"},{"description":"no name"}],"offline":true}""")
+        assertEquals(listOf("quiz-me"), s.skills.map { it.name })
+        assertTrue(s.offline)
+        val a = T3Models.attachment("""{"id":"at1","type":"image","name":"a.jpg","mimeType":"image/jpeg","sizeBytes":123}""")
+        assertTrue(a.isImage)
+        assertEquals(123L, a.sizeBytes)
+    }
+
+    @Test fun updateAndReplyBodies() {
+        val u = T3Models.updateJson(T3UpdateRequest("p9", "", T3Size.LONG_RUNNING, "env-mac", T3Model("claudeAgent", "claude-opus-5-5", "Opus"),
+            quizFirst = true, skills = listOf("quiz-me"), attachmentIds = listOf("a1", "a2"), clientRequestId = "c1"))
+        assertEquals("long-running", u.getString("size"))
+        assertEquals("env-mac", u.getString("environmentId"))
+        assertEquals("claude-opus-5-5", u.getJSONObject("model").getString("model"))
+        assertFalse(u.getJSONObject("model").has("label"))
+        assertTrue(u.getBoolean("quizFirst"))
+        assertEquals("a2", u.getJSONArray("attachmentIds").getString(1))
+        assertEquals("c1", u.getString("clientRequestId"))
+        // Only what is set goes
+        val plain = T3Models.updateJson("p", "t", T3Size.AUTO)
+        assertEquals(setOf("projectId", "text", "size"), plain.keys().asSequence().toSet())
+        val r = T3Models.replyJson(T3ReplyRequest("go on", skills = listOf("a")))
+        assertEquals(setOf("text", "skills"), r.keys().asSequence().toSet())
+        assertEquals(T3Size.AUTO, T3Size.LONG_RUNNING.next)
+        assertEquals(T3Size.SMALL, T3Size.AUTO.next)
+        assertEquals(T3Started("t1", "env-mac"), T3Models.started("""{"threadId":"t1","environmentId":"env-mac"}"""))
+        assertEquals("mockups", T3Models.shuffleJson("q", null, T3PendingShuffle.MOCKUPS).getString("kind"))
+        assertFalse(T3Models.shuffleJson("q", null).has("kind"))
+    }
+
+    @Test fun newQuizWireAndSummaryFields() {
+        val body = """{"items":[{"id":"a","kind":"quiz","threadId":"t","requestId":"r","quiz":{
+            "pendingShuffles":[{"questionId":"q1","kind":"mockups"},{"questionId":"q2"}],
+            "shuffleHistory":{"q1":[{"set":0,"options":[{"id":"old","label":"Old"}]}]},
+            "questions":[{"id":"q1","question":"?","options":[{"id":"new","label":"New"}]},
+              {"id":"f1","question":"Which?","parentQuestionId":"q1","parentOptionId":"new","options":[{"id":"x","label":"X"}]}]}},
+          {"id":"d","kind":"done","threadId":"t4","message":"## Long","shortMessage":"I did it.","model":{"instanceId":"c","model":"m","label":"Opus"}},
+          {"id":"e","kind":"done","threadId":"t5","message":"plain"}]}"""
+        val items = T3Models.inbox(body)
+        val quiz = items[0].quiz!!
+        assertEquals(listOf("q1", "q2"), quiz.pendingShuffles)
+        assertTrue(quiz.pendingShuffleKinds[0].isMockups)
+        assertFalse(quiz.pendingShuffleKinds[1].isMockups)
+        assertEquals(listOf("old", "new"), quiz.allOptions("q1").map { it.id })
+        assertTrue(quiz.questions[1].isFollowUp)
+        assertEquals("new", quiz.questions[1].parentOptionId)
+        assertEquals("I did it.", items[1].summaryText)
+        assertEquals("Opus", items[1].model!!.name)
+        assertEquals("plain", items[2].summaryText)
+        val s = T3Models.quizSettings(org.json.JSONObject("""{"shuffle":"move","mockups":"stay","unfinishedShuffle":"sendRest","followUps":false}"""))
+        assertEquals(T3QuizSettings(shuffleStays = false, mockupsStay = true, sendRest = true, followUps = false), s)
+        assertEquals(T3QuizSettings(), T3Models.quizSettings(null))
+        assertEquals(s, T3Models.quizSettings(T3Models.quizSettingsJson(s)))
+    }
+
     @Test fun pushMessages() {
         val m = T3PushMessage.parse(mapOf("kind" to "quiz", "threadId" to "t1", "requestId" to "r1", "title" to "Massage · Vouchers", "body" to "How? (+2)", "silent" to "true"))!!
         assertEquals(T3Kind.QUIZ, m.itemKind)

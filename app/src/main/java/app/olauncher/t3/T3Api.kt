@@ -18,6 +18,12 @@ class T3Failure(val status: Int, message: String) : Exception(message) {
     /** The phone isn't (or is no longer) signed in */
     val unauthorized get() = status == 401 || status == 403
 
+    /** Too large for the server (413) */
+    val tooLarge get() = status == 413
+
+    /** Refused for good (a 4xx other than sign-in): a queued send stops retrying */
+    val refused get() = status in 400..499 && !unauthorized && status != 408 && status != 429
+
     /** The PC can't be reached (off, no network, the official app running instead) */
     val offline get() = status == 0 || status == 404 || status in 502..504
 }
@@ -40,6 +46,7 @@ class T3Api(server: String, private val token: String? = null) {
         const val PATH = "/api/mods/jlauncher-quiz"
         private const val CONNECT_MS = 5_000
         private const val READ_MS = 20_000
+        private const val UPLOAD_READ_MS = 120_000
 
         /** [server] (an address or URL, as the QR gives it) as the API's base: no trailing slash, the path added once */
         fun base(server: String): String {
@@ -74,6 +81,10 @@ class T3Api(server: String, private val token: String? = null) {
 
         /** "?env=<id>" for a thread call to the item's machine; nothing without one (the server looks the item up) */
         fun envQuery(env: String?): String = env?.takeIf { it.isNotBlank() }?.let { "?env=${enc(it)}" }.orEmpty()
+
+        /** "a=1&b=2" of the pairs that have a value */
+        fun query(vararg pairs: Pair<String, String?>): String =
+            pairs.filter { !it.second.isNullOrBlank() }.joinToString("&") { "${it.first}=${enc(it.second!!)}" }
     }
 
     /** `POST /pair`: trades the one-time [code] for this phone's token */
@@ -103,6 +114,60 @@ class T3Api(server: String, private val token: String? = null) {
 
     fun projects(): List<T3Project> = T3Models.projects(projectsJson())
 
+    /** `GET /projects`: the projects grouped across machines, with the machines */
+    fun projectList(): T3ProjectList = T3Models.projectList(projectsJson())
+
+    /** `GET /models`: [env]'s models and [projectId]'s default there; 503 when that machine is offline */
+    fun models(env: String?, projectId: String): T3ModelList =
+        T3Models.models(call("GET", "/models?${query("env" to env, "project" to projectId)}"))
+
+    /** `GET /skills`: [env]'s skills (the PC's own, marked offline, when it is offline) */
+    fun skills(env: String?, projectId: String): T3SkillList =
+        T3Models.skills(call("GET", "/skills?${query("env" to env, "project" to projectId)}"))
+
+    /**
+     * `POST /attachments`: uploads one file to [env] as it is read ([write] writes exactly [length] bytes; the file is never held
+     * in memory). [T3Failure.tooLarge] over the limit (images 10 MB, files 50 MB); 503 when that machine is offline.
+     */
+    fun uploadAttachment(env: String?, name: String, mimeType: String, length: Long, write: (java.io.OutputStream) -> Unit): T3Attachment {
+        val conn = try {
+            (URL("$base/attachments${envQuery(env)}").openConnection() as HttpURLConnection)
+        } catch (e: Exception) {
+            throw T3Failure(0, e.message ?: "Bad address")
+        }
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = CONNECT_MS
+            conn.readTimeout = UPLOAD_READ_MS
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(length)
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("Content-Type", mimeType.ifBlank { "application/octet-stream" })
+            conn.setRequestProperty("X-File-Name", enc(name).replace("+", "%20"))
+            if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.outputStream.use(write)
+            val status = conn.responseCode
+            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
+            if (status !in 200..299) throw T3Failure(status, T3Models.errorOf(text) ?: "HTTP $status")
+            return T3Models.attachment(text)
+        } catch (e: T3Failure) {
+            throw e
+        } catch (e: Exception) {
+            throw T3Failure(0, e.message ?: "Can't reach T3")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** `POST /updates` with machine, agent, skills, attachments and Quiz me first */
+    fun start(request: T3UpdateRequest): T3Started = T3Models.started(call("POST", "/updates", T3Models.updateJson(request).toString()))
+
+    /** `POST /threads/{id}/reply`: continues a thread on its machine; 404 gone, 409 busy with another model, 503 offline */
+    fun reply(threadId: String, env: String?, request: T3ReplyRequest) {
+        call("POST", "/threads/${enc(threadId)}/reply${envQuery(env)}", T3Models.replyJson(request).toString())
+    }
+
     /** `GET /projects` as the server sent it */
     fun projectsJson(): String = call("GET", "/projects")
 
@@ -125,8 +190,8 @@ class T3Api(server: String, private val token: String? = null) {
     }
 
     /** `POST …/shuffle`: more options for one question; they show up in the next [inbox] */
-    fun shuffle(threadId: String, requestId: String, questionId: String, steer: String?, env: String? = null) {
-        call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/shuffle${envQuery(env)}", T3Models.shuffleJson(questionId, steer).toString())
+    fun shuffle(threadId: String, requestId: String, questionId: String, steer: String?, env: String? = null, kind: String = T3PendingShuffle.SHUFFLE) {
+        call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/shuffle${envQuery(env)}", T3Models.shuffleJson(questionId, steer, kind).toString())
     }
 
     /** `POST /approvals/…`: [decision] is allow, deny or always */

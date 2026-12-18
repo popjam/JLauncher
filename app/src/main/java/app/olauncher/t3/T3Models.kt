@@ -16,13 +16,118 @@ enum class T3Kind(val wire: String) {
     }
 }
 
-/** A project in T3, for starting an update in it; [iconId] is its icon in the shared set (an older server sends none) */
-data class T3Project(val id: String, val title: String, val iconId: String? = null)
+/** One machine that has a project: the project's id there ([projectId]), the machine's name, whether it is the server the phone talks to ([local]) */
+data class T3ProjectMachine(val environmentId: String, val projectId: String, val machine: String, val local: Boolean, val online: Boolean)
+
+/**
+ * A project in T3, for starting an update in it; [iconId] is its icon in the shared set (an older server sends none). [id] is its id
+ * on [defaultEnvironmentId]; [machines] every machine that has it (empty from an older server: then only the PC, under [id]).
+ */
+data class T3Project(
+    val id: String,
+    val title: String,
+    val iconId: String? = null,
+    val defaultEnvironmentId: String? = null,
+    val machines: List<T3ProjectMachine> = emptyList(),
+) {
+    /** Where an update goes by default: [defaultEnvironmentId]'s entry, else the first */
+    val defaultMachine: T3ProjectMachine? get() = machines.firstOrNull { it.environmentId == defaultEnvironmentId } ?: machines.firstOrNull()
+
+    /** The project's id on [environmentId] (null = the server the phone talks to) */
+    fun projectIdOn(environmentId: String?): String? =
+        if (environmentId == null) machines.firstOrNull { it.local }?.projectId ?: id else machines.firstOrNull { it.environmentId == environmentId }?.projectId
+}
+
+/** A machine the server knows of (`GET /projects` `machines`) */
+data class T3MachineInfo(val environmentId: String, val name: String, val local: Boolean, val online: Boolean)
+
+/** `GET /projects`: the projects grouped across machines, and the machines */
+data class T3ProjectList(val projects: List<T3Project>, val machines: List<T3MachineInfo>)
 
 /** The size an update is started with; [wire] is the API's `size`, [label] what the chip says */
 enum class T3Size(val wire: String, val label: String) {
-    AUTO("auto", "Auto"), SMALL("small", "Small"), MODERATE("moderate", "Moderate"), LARGE("large", "Large");
+    AUTO("auto", "Auto"), SMALL("small", "Small"), MODERATE("moderate", "Moderate"), LARGE("large", "Large"), LONG_RUNNING("long-running", "Long-running");
+
+    /** The next size when Size is tapped: Auto → Small → Moderate → Large → Long-running → Auto */
+    val next get() = entries[(ordinal + 1) % entries.size]
+
+    companion object {
+        fun of(wire: String?): T3Size = entries.firstOrNull { it.wire == wire } ?: AUTO
+    }
 }
+
+/** An agent a machine offers: [instanceId] and [model] are what is sent back; [label] what the phone shows ("Claude Opus 5.5") */
+data class T3Model(val instanceId: String, val model: String, val label: String? = null, val driver: String? = null) {
+    val name get() = label?.takeIf { it.isNotBlank() } ?: model
+    fun sameAs(other: T3Model?) = other != null && other.instanceId == instanceId && other.model == model
+}
+
+/** `GET /models`: a machine's models and the project's default there (null when none can be found) */
+data class T3ModelList(val models: List<T3Model>, val default: T3Model?)
+
+/** A skill a machine has (`$name`) */
+data class T3Skill(val name: String, val description: String? = null)
+
+/** `GET /skills`: [offline] when the machine asked for is offline and these are the PC's own */
+data class T3SkillList(val skills: List<T3Skill>, val offline: Boolean)
+
+/** An uploaded file (`POST /attachments`): good on its machine for 6 hours, for one update or reply */
+data class T3Attachment(val id: String, val type: String, val name: String, val mimeType: String, val sizeBytes: Long) {
+    val isImage get() = type == "image"
+}
+
+/**
+ * What `POST /updates` sends. [text] may be empty when [skills] or [attachmentIds] are given; [environmentId] null = the PC;
+ * [model] null = the project's default there; [clientRequestId] is the same on every retry, so a retried send starts one thread.
+ */
+data class T3UpdateRequest(
+    val projectId: String,
+    val text: String,
+    val size: T3Size = T3Size.AUTO,
+    val environmentId: String? = null,
+    val model: T3Model? = null,
+    val quizFirst: Boolean = false,
+    val skills: List<String> = emptyList(),
+    val attachmentIds: List<String> = emptyList(),
+    val clientRequestId: String? = null,
+)
+
+/** What `POST /threads/{id}/reply` sends: as an update, without a size */
+data class T3ReplyRequest(
+    val text: String,
+    val model: T3Model? = null,
+    val quizFirst: Boolean = false,
+    val skills: List<String> = emptyList(),
+    val attachmentIds: List<String> = emptyList(),
+    val clientRequestId: String? = null,
+)
+
+/** A started update: its thread and the machine it runs on */
+data class T3Started(val threadId: String, val environmentId: String?)
+
+/** A shuffle still being made: [kind] is "shuffle" (new options) or "mockups" (the same options, new pictures) */
+data class T3PendingShuffle(val questionId: String, val kind: String = SHUFFLE) {
+    val isMockups get() = kind == MOCKUPS
+
+    companion object {
+        const val SHUFFLE = "shuffle"
+        const val MOCKUPS = "mockups"
+    }
+}
+
+/** An earlier list of a question's options ([set] 0 = the first); the current list is the question's options */
+data class T3OptionSet(val set: Int, val options: List<T3Option>)
+
+/**
+ * The shared quiz settings (`mods.inbox.quiz`): after a shuffle the question [shuffleStays] (else it moves to the back); after
+ * Mock it up it [mockupsStay] (else it moves on); [sendRest] = Unfinished shuffle "Send rest now" (else Wait); [followUps] on.
+ */
+data class T3QuizSettings(
+    val shuffleStays: Boolean = true,
+    val mockupsStay: Boolean = false,
+    val sendRest: Boolean = false,
+    val followUps: Boolean = true,
+)
 
 /** One picture an option shows: HTML drawn on the phone or an image, fetched on its own ([T3Api.mockup]) */
 data class T3Mockup(val id: String, val kind: String, val mime: String, val bytes: Long, val width: Int?, val height: Int?, val alt: String?) {
@@ -42,7 +147,11 @@ data class T3Question(
     val preselectedOptionIds: List<String>,
     val displayOrder: List<String>?,
     val options: List<T3Option>,
+    /** A follow-up: shown right after its parent question only while [parentOptionId] is ticked (in any set) */
+    val parentQuestionId: String? = null,
+    val parentOptionId: String? = null,
 ) {
+    val isFollowUp get() = parentQuestionId != null
     /** The options as they're shown: `displayOrder` first (ids it doesn't know are skipped), then any it left out */
     val ordered: List<T3Option>
         get() {
@@ -56,7 +165,11 @@ data class T3Question(
     val hasMockups get() = options.any { it.mockupId != null }
 }
 
-/** A quiz: its questions, its pictures by id, the shuffles still being made, and the user's Ultraquiz settings */
+/**
+ * A quiz: its questions, its pictures by id, the shuffles still being made ([pendingShuffles] their question ids,
+ * [pendingShuffleKinds] with their kinds), the user's Ultraquiz settings, and each question's earlier option lists
+ * ([shuffleHistory], oldest first; "‹ 2 of 3 ›" pages over these and the current list)
+ */
 data class T3Quiz(
     val title: String?,
     val questions: List<T3Question>,
@@ -66,7 +179,13 @@ data class T3Quiz(
     val showRecommended: Boolean,
     val notes: Boolean,
     val youDecide: Boolean,
-)
+    val pendingShuffleKinds: List<T3PendingShuffle> = pendingShuffles.map { T3PendingShuffle(it) },
+    val shuffleHistory: Map<String, List<T3OptionSet>> = emptyMap(),
+) {
+    /** Every option [questionId] has had, earlier lists first then the current one (picks may name any of them) */
+    fun allOptions(questionId: String): List<T3Option> =
+        shuffleHistory[questionId].orEmpty().flatMap { it.options } + questions.firstOrNull { it.id == questionId }?.options.orEmpty()
+}
 
 /**
  * One Inbox row. The fields after the common ones belong to its [kind]: a quiz has [requestId] and [quiz]; an
@@ -98,7 +217,13 @@ data class T3Item(
     val offline: Boolean = false,
     val snoozedUntil: String? = null,
     val iconId: String? = null,
+    /** Done/stopped: the plain-English rewrite of [message] (null while it is made, when off or failed, or when [message] is short) */
+    val shortMessage: String? = null,
+    /** Done/stopped: the thread's current model (Change agent's default) */
+    val model: T3Model? = null,
 ) {
+    /** What a summary shows first: the short one when there is one */
+    val summaryText get() = shortMessage?.takeIf { it.isNotBlank() } ?: message
     /** "Massage · Vouchers": a notification's title */
     val title get() = listOf(projectTitle, threadTitle).filter { it.isNotBlank() }.joinToString(" · ")
 }
@@ -139,11 +264,76 @@ object T3Models {
     private fun JSONArray?.objects(): List<JSONObject> =
         if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
-    /** `{ projects: [{ id, title }] }` */
-    fun projects(body: String): List<T3Project> = JSONObject(body).optJSONArray("projects").objects().mapNotNull { p ->
-        val id = p.str("id") ?: return@mapNotNull null
-        T3Project(id, p.str("title") ?: id, p.str("iconId"))
+    /** `{ projects: [{ id, title, iconId, defaultEnvironmentId, machines }] }` */
+    fun projects(body: String): List<T3Project> = projectList(body).projects
+
+    /** `GET /projects` with its machines */
+    fun projectList(body: String): T3ProjectList {
+        val o = JSONObject(body)
+        val projects = o.optJSONArray("projects").objects().mapNotNull { p ->
+            val id = p.str("id") ?: return@mapNotNull null
+            val machines = p.optJSONArray("machines").objects().mapNotNull { m ->
+                T3ProjectMachine(m.str("environmentId") ?: return@mapNotNull null, m.str("projectId") ?: return@mapNotNull null,
+                    m.str("machine").orEmpty(), m.optBoolean("local", false), m.optBoolean("online", true))
+            }
+            T3Project(id, p.str("title") ?: id, p.str("iconId"), p.str("defaultEnvironmentId"), machines)
+        }
+        val machines = o.optJSONArray("machines").objects().mapNotNull { m ->
+            T3MachineInfo(m.str("environmentId") ?: return@mapNotNull null, m.str("name").orEmpty(), m.optBoolean("local", false), m.optBoolean("online", true))
+        }
+        return T3ProjectList(projects, machines)
     }
+
+    fun model(o: JSONObject?): T3Model? {
+        o ?: return null
+        return T3Model(o.str("instanceId") ?: return null, o.str("model") ?: return null, o.str("label"), o.str("driver"))
+    }
+
+    private fun modelJson(m: T3Model) = JSONObject().put("instanceId", m.instanceId).put("model", m.model)
+
+    /** `GET /models`: `{ models: [...], default: {instanceId, model} | null }` */
+    fun models(body: String): T3ModelList {
+        val o = JSONObject(body)
+        val models = o.optJSONArray("models").objects().mapNotNull { model(it) }
+        // The default as listed (with its label) when it is in the list
+        val default = model(o.optJSONObject("default"))?.let { d -> models.firstOrNull { it.sameAs(d) } ?: d }
+        return T3ModelList(models, default)
+    }
+
+    /** `GET /skills`: `{ skills: [{ name, description }], offline }` */
+    fun skills(body: String): T3SkillList {
+        val o = JSONObject(body)
+        return T3SkillList(o.optJSONArray("skills").objects().mapNotNull { s -> T3Skill(s.str("name") ?: return@mapNotNull null, s.str("description")) },
+            o.optBoolean("offline", false))
+    }
+
+    /** `POST /attachments`' reply */
+    fun attachment(body: String): T3Attachment {
+        val o = JSONObject(body)
+        return T3Attachment(o.str("id") ?: throw JSONException("no id"), o.str("type") ?: "file", o.str("name").orEmpty(), o.str("mimeType").orEmpty(), o.optLong("sizeBytes"))
+    }
+
+    /** `{ shuffle, mockups, unfinishedShuffle, followUps }` (the inbox's `quiz`, or the settings' `quiz`); defaults when absent */
+    fun quizSettings(o: JSONObject?): T3QuizSettings {
+        o ?: return T3QuizSettings()
+        return T3QuizSettings(
+            shuffleStays = o.optString("shuffle", "stay") != "move",
+            mockupsStay = o.optString("mockups", "move") == "stay",
+            sendRest = o.optString("unfinishedShuffle", "wait") == "sendRest",
+            followUps = o.optBoolean("followUps", true),
+        )
+    }
+
+    /** The shared quiz settings the inbox (`GET /inbox`) carries */
+    fun inboxQuizSettings(inboxBody: String): T3QuizSettings =
+        quizSettings(runCatching { JSONObject(inboxBody).optJSONObject("quiz") }.getOrNull())
+
+    /** The same as a PATCH body's `quiz` */
+    fun quizSettingsJson(s: T3QuizSettings): JSONObject = JSONObject()
+        .put("shuffle", if (s.shuffleStays) "stay" else "move")
+        .put("mockups", if (s.mockupsStay) "stay" else "move")
+        .put("unfinishedShuffle", if (s.sendRest) "sendRest" else "wait")
+        .put("followUps", s.followUps)
 
     /** `{ items: [Item] }`; an item that isn't readable is left out, the rest kept */
     fun inbox(body: String): List<T3Item> = JSONObject(body).optJSONArray("items").objects().mapNotNull { runCatching { item(it) }.getOrNull() }
@@ -176,6 +366,8 @@ object T3Models {
             offline = o.optBoolean("offline", false),
             snoozedUntil = o.str("snoozedUntil"),
             iconId = o.str("iconId"),
+            shortMessage = o.str("shortMessage"),
+            model = model(o.optJSONObject("model")),
         ).takeIf { kind != T3Kind.QUIZ || (it.quiz != null && it.requestId != null) }
     }
 
@@ -186,11 +378,25 @@ object T3Models {
                 id to T3Mockup(id, x.str("kind") ?: "image", x.str("mime").orEmpty(), x.optLong("bytes"), x.int("width"), x.int("height"), x.str("alt"))
             }.toMap()
         }.orEmpty()
+        // An older server lists the question ids; a newer one objects with their kind
+        val pending = o.optJSONArray("pendingShuffles").let { a ->
+            if (a == null) emptyList() else (0 until a.length()).mapNotNull { i ->
+                a.optJSONObject(i)?.let { p -> p.str("questionId")?.let { T3PendingShuffle(it, p.str("kind") ?: T3PendingShuffle.SHUFFLE) } }
+                    ?: a.optString(i).takeIf { it.isNotEmpty() && a.optJSONObject(i) == null }?.let { T3PendingShuffle(it) }
+            }
+        }
+        val history = o.optJSONObject("shuffleHistory")?.let { h ->
+            h.keys().asSequence().associateWith { qid ->
+                h.optJSONArray(qid).objects().mapIndexed { n, set -> T3OptionSet(set.optInt("set", n), set.optJSONArray("options").objects().mapNotNull { option(it) }) }
+            }
+        }.orEmpty()
         return T3Quiz(
             title = o.str("title"),
             questions = o.optJSONArray("questions").objects().mapNotNull { question(it) },
             mockups = mockups,
-            pendingShuffles = o.optJSONArray("pendingShuffles").strings(),
+            pendingShuffles = pending.map { it.questionId },
+            pendingShuffleKinds = pending,
+            shuffleHistory = history,
             shuffleAvailable = o.optBoolean("shuffleAvailable", false),
             showRecommended = o.optBoolean("showRecommended", true),
             notes = o.optBoolean("notes", true),
@@ -200,10 +406,7 @@ object T3Models {
 
     private fun question(o: JSONObject): T3Question? {
         val id = o.str("id") ?: return null
-        val options = o.optJSONArray("options").objects().mapNotNull { x ->
-            val oid = x.str("id") ?: return@mapNotNull null
-            T3Option(oid, x.str("label") ?: oid, x.str("description"), x.optBoolean("recommended", false), x.str("mockupId"))
-        }
+        val options = o.optJSONArray("options").objects().mapNotNull { option(it) }
         return T3Question(
             id = id,
             header = o.str("header").orEmpty(),
@@ -214,7 +417,14 @@ object T3Models {
             preselectedOptionIds = o.optJSONArray("preselectedOptionIds").strings(),
             displayOrder = o.optJSONArray("displayOrder")?.strings(),
             options = options,
+            parentQuestionId = o.str("parentQuestionId"),
+            parentOptionId = o.str("parentOptionId"),
         )
+    }
+
+    private fun option(x: JSONObject): T3Option? {
+        val oid = x.str("id") ?: return null
+        return T3Option(oid, x.str("label") ?: oid, x.str("description"), x.optBoolean("recommended", false), x.str("mockupId"))
     }
 
     /** The body of `POST …/answers` */
@@ -233,13 +443,37 @@ object T3Models {
         }))
     }
 
-    /** The body of `POST /shuffle` */
-    fun shuffleJson(questionId: String, steer: String?): JSONObject =
-        JSONObject().put("questionId", questionId).apply { steer?.takeIf { it.isNotBlank() }?.let { put("steer", it) } }
+    /** The body of `POST /shuffle`; [kind] "mockups" = the same options with new pictures (Mock it up, New mockups) */
+    fun shuffleJson(questionId: String, steer: String?, kind: String = T3PendingShuffle.SHUFFLE): JSONObject =
+        JSONObject().put("questionId", questionId).apply {
+            steer?.takeIf { it.isNotBlank() }?.let { put("steer", it) }
+            if (kind != T3PendingShuffle.SHUFFLE) put("kind", kind)
+        }
 
     /** The body of `POST /updates`: a size other than Auto puts `Size: <Size>.` on its own line before the text (the server does it too, so the phone sends the text as typed) */
-    fun updateJson(projectId: String, text: String, size: T3Size): JSONObject =
-        JSONObject().put("projectId", projectId).put("text", text).put("size", size.wire)
+    fun updateJson(projectId: String, text: String, size: T3Size): JSONObject = updateJson(T3UpdateRequest(projectId, text, size))
+
+    /** The body of `POST /updates` with the newer fields, each only when set */
+    fun updateJson(r: T3UpdateRequest): JSONObject = JSONObject().put("projectId", r.projectId).put("text", r.text).put("size", r.size.wire).apply {
+        r.environmentId?.let { put("environmentId", it) }
+        extras(this, r.model, r.quizFirst, r.skills, r.attachmentIds, r.clientRequestId)
+    }
+
+    /** The body of `POST /threads/{id}/reply` */
+    fun replyJson(r: T3ReplyRequest): JSONObject = JSONObject().put("text", r.text).apply {
+        extras(this, r.model, r.quizFirst, r.skills, r.attachmentIds, r.clientRequestId)
+    }
+
+    private fun extras(o: JSONObject, model: T3Model?, quizFirst: Boolean, skills: List<String>, attachmentIds: List<String>, clientRequestId: String?) {
+        model?.let { o.put("model", modelJson(it)) }
+        if (quizFirst) o.put("quizFirst", true)
+        if (skills.isNotEmpty()) o.put("skills", JSONArray(skills))
+        if (attachmentIds.isNotEmpty()) o.put("attachmentIds", JSONArray(attachmentIds))
+        clientRequestId?.let { o.put("clientRequestId", it) }
+    }
+
+    /** `POST /updates`' reply */
+    fun started(body: String): T3Started = JSONObject(body).let { T3Started(it.optString("threadId"), it.str("environmentId")) }
 
     /** `{ error }` of a failed call, else null */
     fun errorOf(body: String?): String? = try {
