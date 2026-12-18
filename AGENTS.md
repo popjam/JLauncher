@@ -125,21 +125,35 @@ Behaviours (keep them on every page):
   app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind quiz --es thread t-1 --es request r-1 --es title … --es body …`.
 - Testing without T3 Mod: `python3 .dev/bin/t3-mock` (port 8787, pair code `MOCK123`, token `mock-token`; the emulator
   reaches it at `10.0.2.2`). Pair with `adb shell am start -a android.intent.action.VIEW -d 't3jl://pair?url=http://10.0.2.2:8787&code=MOCK123'`.
-- Quiz screens (the user's choices): one page per question under the project's amber band (icon, "Project · thread";
-  tapping it does nothing), question text at least option size and cut to three lines with "…" (tapping it opens the
-  whole question full screen), options wrapped in full (whole name and description), mockups shown whole (fit, never
-  cropped; tap = full screen with pinch zoom), plain option rows (Settings
-  → Projects → T3 → Option style: Plain / Lines / Boxes). Bottom: an "Own answer" field with a clear X that rides on top of
-  the keyboard, and a red send arrow (red circle, white pixel arrow pointing right). Tap the arrow = answer this question and
-  go to the next (nothing typed or picked = skipped); on the last question it sends. Hold the arrow = the actions stack
-  (a list, so more can be added), popping up with a small staggered pop: each action is its word (plain, on the dimmed
-  page) then its pixel icon in a dark circle the size of the arrow, stacked straight above the arrow. Every hold menu in
-  the T3 pages (quiz and New update) uses this look; field text goes along as the action's note. Mock it up is a shuffle
-  with a fixed note. Typed text is always sent, Done or not: on its own it is the own answer, with a single pick it is that
-  pick's note, in multi-select it goes as a separate own answer next to the ticks. Only the arrow sends (never a pick or a
-  swipe); sending closes the quiz at once with a toast, no Undo, and returns to wherever you were (the app or page on screen
-  when you tapped its notification), never Home. On the last question, You decide, Shuffle and Mock it up also send at once
-  (a shuffled or mocked-up question comes back later as a new quiz). Swipe right = back, left = on.
+- Quiz screens (the user's choices, `ui/t3quiz/`): one page per question under the project's amber band (icon, "Project ·
+  thread"; tapping it does nothing). The question is Markdown, at least option size and cut to three lines with "…"; tapping
+  it opens the whole question full screen (selectable; swipe down or Back closes it). Options are wrapped in full (whole
+  name and description, Markdown), plain rows (Settings → Projects → T3 → Option style: Plain / Lines / Boxes; rows with a
+  picture are always boxes). Mockups are shown whole (fit, never cropped, at most ~55% of the screen tall); tap = full
+  screen with pinch and double-tap zoom, hold = Draw on it. Approvals: Markdown only in the prose detail, commands literal.
+- Bottom: the box (mic inside it, a clear X, grows to three lines) riding on top of the keyboard, and a red send arrow (red
+  circle, white pixel arrow pointing right). The box writes the own answer. Tap a ticked option's text = the box writes
+  that option's note instead (the option's name shows faintly as the placeholder, the note shows under the option); tap it
+  again, empty space or the question = back to the own answer. Tap the tick mark = untick. No note sheet. Typed text is
+  never lost: the own answer goes next to any picks. A single-select pick moves on by itself only when it's a new pick made
+  with the box empty.
+- Tap the arrow = answer this question and go to the next (nothing typed or picked = skipped); on the last question it
+  sends. Hold the arrow = the actions stack (a list, so more can be added), popping up with a small staggered pop: each
+  action is its word (plain, on the dimmed page) then its pixel icon in a dark circle the size of the arrow, stacked
+  straight above the arrow. Every hold menu in the T3 pages (quiz and New update) uses this look. Quiz actions: Mock it up
+  (New mockups when the question has mockups), Shuffle, You decide; the own answer goes along as the shuffle's steer.
+- Shuffles follow the shared quiz settings (`T3QuizSettings`, shared with T3 Mod): by default Shuffle
+  stays on the question ("Shuffling") and Mock it up moves on, the question coming round again ("Drawing mockups"). New
+  options replace the old with a right-aligned "‹ 2 of 3 ›" row above them to page through the lists; drafts survive,
+  ticks carry over, single-select is one pick across all lists. The arrow on the last question while a shuffle is
+  unfinished: Wait (default: a toast and the page goes to the shuffling question) or Send rest now (it goes as skipped).
+- Follow-ups: picking an option with a follow-up question inserts it as the very next page (several in option order);
+  unticking it, or shuffling its parent, removes it and its answer. Hidden when the Follow-ups setting is off.
+- Only the arrow sends (never a pick or a swipe); sending closes the quiz at once with a toast, no Undo, and returns to
+  wherever you were (the app or page on screen when you tapped its notification: `QuizReturn` remembers the app from the
+  usage events, and a quiz opens over the page showing), never Home. On the last question, You decide, Shuffle and Mock it
+  up also send at once (a shuffled or mocked-up question goes as skipped, the shuffle asked for first, and comes back later
+  as a new quiz). Swipe right = back, left = on.
 - Replies look the same for every project (Personal Assistant included), in the sheet and on the summary page. Links
   are plain underlined text in the page's colour that open in the browser: no link cards or previews.
 - Projects have one hand-set order, shared by every list of T3 projects on every device (the phone's pickers, T3 Mod,
