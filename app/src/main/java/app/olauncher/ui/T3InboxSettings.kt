@@ -192,15 +192,19 @@ private fun more(page: SettingsFragment, settings: T3InboxSettings): List<Settin
     )
 }
 
-/** Summary size: how long the short summary of a finished update is (shared) */
+/** Summary size and style: how long the short summary of a finished update is and how it reads (shared) */
 private fun summary(page: SettingsFragment, settings: T3InboxSettings): List<SettingItem?> {
     val context = page.requireContext()
     val sizes = listOf("sentence", "paragraphs", "off")
+    val styles = listOf("chat", "report", "bullets")
     return listOf(
         SettingLabel(context.getString(R.string.t3_summary)),
         page.segment("t3.inbox.summarySize", context.getString(R.string.t3p_summary_size), R.string.info_t3p_summary_size,
             listOf(R.string.t3p_size_sentence, R.string.t3p_size_paragraphs, R.string.t3p_size_off).map { context.getString(it) },
             sizes.indexOf(settings.summarySize).coerceAtLeast(0)) { i -> change(page, T3InboxPatch.summarySize(sizes[i])) },
+        page.segment("t3.inbox.summaryStyle", context.getString(R.string.t3p_summary_style), R.string.info_t3p_summary_style,
+            listOf(R.string.t3p_style_chat, R.string.t3p_style_report, R.string.t3p_style_bullets).map { context.getString(it) },
+            styles.indexOf(settings.summaryStyle).coerceAtLeast(0)) { i -> change(page, T3InboxPatch.summaryStyle(styles[i])) },
     )
 }
 

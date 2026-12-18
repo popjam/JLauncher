@@ -61,6 +61,11 @@
     <string name="t3p_size_sentence">1 sentence</string>
     <string name="t3p_size_paragraphs">Paragraphs</string>
     <string name="t3p_size_off">Off</string>
+    <string name="t3p_summary_style">Summary style</string>
+    <string name="t3p_style_chat">Chat</string>
+    <string name="t3p_style_report">Report</string>
+    <string name="t3p_style_bullets">Bullets</string>
+    <string name="info_t3p_summary_style">How the short summary reads, on every device and in the Personal Assistant sheet. Chat answers like a text message, Report lists what needs you, Bullets lists what was done.</string>
     <string name="info_t3p_summary_size">How long the short summary of a finished update is, on every device. Off shows the agent\'s own last message.</string>
     <string name="t3p_quizzes">Quizzes</string>
     <string name="t3p_after_shuffle">After a shuffle</string>
