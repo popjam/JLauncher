@@ -10,8 +10,13 @@ import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3Failure
 import app.olauncher.t3.T3Fill
 import app.olauncher.t3.T3Item
+import app.olauncher.t3.T3Models
+import app.olauncher.t3.T3Option
+import app.olauncher.t3.T3PendingShuffle
 import app.olauncher.t3.T3Question
 import app.olauncher.t3.T3Quiz
+import app.olauncher.t3.T3QuizSettings
+import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
 import java.util.concurrent.Executors
 
@@ -31,8 +36,9 @@ enum class QuizPhase {
 }
 
 /**
- * One quiz being answered on the phone: what has been done to each question, their order (a shuffled question goes to the
- * back), the mockups' pictures, the shuffles waiting for new options, and the send. It lives while the app does, so
+ * One quiz being answered on the phone: what has been done to each question, their order (a shuffle that moves on sends
+ * its question to the back), which of a question's lists is shown, the mockups' pictures, the shuffles waiting for new
+ * options, and the send. It lives while the app does, so
  * leaving the page and coming back finds everything as it was, and a send that failed keeps its answers for Retry.
  * Everything here runs on the main thread; the network is used off it.
  */
@@ -52,7 +58,13 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     /** The question the pages were last on, so coming back finds it */
     var at: String? = null
 
-    private class Shuffling(val signature: String, val at: Long)
+    /** The shared quiz settings (shuffle stay/move, Mock it up, Unfinished shuffle, Follow-ups), from the kept inbox */
+    var settings: T3QuizSettings = readSettings()
+        private set
+
+    private fun readSettings(): T3QuizSettings = T3Store(app).inboxJson?.let { T3Models.inboxQuizSettings(it) } ?: T3QuizSettings()
+
+    private class Shuffling(val signature: String, val at: Long, val kind: String)
 
     private val shuffling = LinkedHashMap<String, Shuffling>()
     private val listeners = mutableListOf<() -> Unit>()
@@ -70,46 +82,66 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     private fun changed() = listeners.toList().forEach { it() }
 
     fun question(id: String): T3Question? = quiz.questions.firstOrNull { it.id == id }
+
+    /** [id] with every option it has had, for the rules (a pick may be from an earlier list) */
+    fun answerable(id: String): T3Question? = question(id)?.let { QuizLogic.answerable(quiz, it) }
     fun draft(id: String): QDraft = drafts[id] ?: QDraft()
-    fun pages(): List<QPage> = QuizLogic.pages(order, quiz)
+    fun pages(): List<QPage> = QuizLogic.pages(order, quiz, drafts, settings.followUps)
+    fun status(id: String): QStatus? = answerable(id)?.let { QuizLogic.status(it, draft(id)) }
 
     /** The questions waiting for new options (asked here, or still being made by the agent) */
     fun pendingShuffles(): Set<String> = quiz.pendingShuffles.toSet() + shuffling.keys
     fun isShuffling(id: String) = id in pendingShuffles()
+
+    /** What [id] waits for: [T3PendingShuffle.SHUFFLE] (new options) or [T3PendingShuffle.MOCKUPS]; null when nothing */
+    fun pendingKind(id: String): String? = shuffling[id]?.kind ?: quiz.pendingShuffleKinds.firstOrNull { it.questionId == id }?.kind
+
+    // --- A question's lists (a shuffle keeps the earlier ones: "‹ 2 of 3 ›") ---
+
+    private val setShown = HashMap<String, Int>()
+
+    /** How many lists [id] has had, the current one included */
+    fun sets(id: String): Int = quiz.shuffleHistory[id].orEmpty().size + 1
+
+    /** The list shown for [id] (0 = the first); the newest unless the user paged back */
+    fun shownSet(id: String): Int = (setShown[id] ?: Int.MAX_VALUE).coerceIn(0, sets(id) - 1)
+
+    fun showSet(id: String, set: Int) {
+        setShown[id] = set.coerceIn(0, sets(id) - 1)
+        changed()
+    }
+
+    /** The options of the list shown for [id], in the order they're shown */
+    fun shownOptions(id: String): List<T3Option> {
+        val q = question(id) ?: return emptyList()
+        return quiz.shuffleHistory[id]?.getOrNull(shownSet(id))?.options ?: q.ordered
+    }
 
     // --- Answering ---
 
     /** Changes what has been done to question [id]. Nothing sends by itself: only the arrow on the last question does. */
     fun act(id: String, change: (T3Question, QDraft) -> QDraft) {
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
-        val q = question(id) ?: return
-        drafts = drafts + (id to change(q, draft(id)))
+        val q = answerable(id) ?: return
+        // A follow-up whose option was unticked goes, with what was said about it
+        drafts = QuizLogic.prune(quiz, drafts + (id to change(q, draft(id))), settings.followUps)
         if (phase == QuizPhase.FAILED) phase = QuizPhase.IDLE
         changed()
     }
 
-    /** What is typed in each question's text box and not yet used (an own answer, or a note for Shuffle and You decide) */
-    private val typed = HashMap<String, String>()
+    /** What the bottom box of [id] shows: the targeted option's note, else the own answer */
+    fun boxText(id: String): String = answerable(id)?.let { QuizLogic.boxText(it, draft(id)) }.orEmpty()
 
-    /** The text box's content: what was typed, else the own answer that stands */
-    fun boxText(id: String): String = typed[id] ?: question(id)?.let { QuizLogic.boxHolds(it, draft(id)) }.orEmpty()
-
-    fun typing(id: String, text: String) {
-        val holds = question(id)?.let { QuizLogic.boxHolds(it, draft(id)) }
-        if (text.isEmpty() && holds == null) typed.remove(id) else typed[id] = text
+    /**
+     * Text typed in [id]'s box, written into its answer at once (so it always goes out, whatever is tapped next). Quiet:
+     * the page draws the note line itself, so typing doesn't redraw every page.
+     */
+    fun write(id: String, text: String) {
+        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
+        val q = answerable(id) ?: return
+        drafts = drafts + (id to QuizLogic.write(q, draft(id), text))
+        if (phase == QuizPhase.FAILED) phase = QuizPhase.IDLE
     }
-
-    /** What was typed in [id]'s box becomes part of its answer (typed text always goes out); the box keeps showing an own answer */
-    fun commit(id: String) {
-        val text = typed.remove(id) ?: return
-        act(id) { q, d -> QuizLogic.commitTyped(q, d, text, quiz.notes) }
-    }
-
-    /** Every box's typed text, taken into the answers */
-    fun commitAll() = typed.keys.toList().forEach { commit(it) }
-
-    /** The typed text taken for a note: trimmed, or null when blank; the box is emptied */
-    fun takeNote(id: String): String? = typed.remove(id)?.trim()?.takeIf { it.isNotEmpty() }
 
     /**
      * The arrow on the last question: what was typed and chosen goes out now, open questions as skipped. Returns false
@@ -117,16 +149,17 @@ class QuizSession private constructor(private val app: Context, val threadId: St
      */
     fun sendNow(): Boolean {
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return true
-        commitAll()
-        if (!QuizLogic.readyToSend(quiz, drafts, pendingShuffles(), skipOpen = true)) return false
-        send()
+        // Unfinished shuffle: Wait holds the send; Send rest now sends those questions as skipped (asked again later)
+        val pending = pendingShuffles()
+        if (!QuizLogic.readyToSend(quiz, drafts, pending, skipOpen = true, sendRest = settings.sendRest, order = order, followUps = settings.followUps)) return false
+        send(pending)
         return true
     }
 
     /** Fill the rest: every open question gets its recommended options or "you decide" */
     fun fillTheRest(mode: T3Fill) {
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
-        drafts = QuizLogic.fillTheRest(quiz, drafts, mode)
+        drafts = QuizLogic.fillTheRest(quiz, drafts, mode, order, settings.followUps)
         changed()
     }
 
@@ -137,10 +170,11 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         sendNow()
     }
 
-    private fun send() {
+    private fun send(deferred: Set<String> = emptySet()) {
         phase = QuizPhase.SENDING
+        stopWatching()
         changed()
-        val answers = QuizLogic.answers(quiz, drafts)
+        val answers = QuizLogic.answers(quiz, drafts, deferred, settings.followUps)
         val api = T3Api.from(app)
         val env = item.environmentId
         NET.execute {
@@ -181,24 +215,36 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
     // --- Shuffle ---
 
-    /** Asks for new options for [id]; the question goes to the back and nothing sends until they arrive */
-    fun shuffle(id: String, steer: String?) {
+    /**
+     * Asks for new options for [id] ([T3PendingShuffle.SHUFFLE]), or new mockups of the same ones ([T3PendingShuffle.MOCKUPS]:
+     * Mock it up, New mockups). The own answer in the box goes along as the steer. What was picked and typed stays (picks of
+     * the old list still count); a shuffle lets the question's follow-ups go. Per the shared settings the question stays and
+     * waits, or moves to the back and the pages go on; nothing sends until the new list is in (unless Send rest now).
+     */
+    fun shuffle(id: String, kind: String = T3PendingShuffle.SHUFFLE) {
         val q = question(id) ?: return
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
-        drafts = drafts - id
-        typed.remove(id)
-        order = QuizLogic.toBack(order, id)
-        shuffling[id] = Shuffling(signature(q), System.currentTimeMillis())
-        // The page moves on to the next question still open; the shuffled one shows as Shuffling until its options arrive
-        jumpTo = order.firstOrNull { other ->
-            other != id && !isShuffling(other) && question(other)?.let { QuizLogic.status(it, draft(other)) == QStatus.OPEN } == true
+        val d = draft(id)
+        val steer = d.custom?.trim()?.takeIf { it.isNotEmpty() && !d.youDecide }
+        if (steer != null) drafts = drafts + (id to d.copy(custom = null))
+        if (kind == T3PendingShuffle.SHUFFLE) drafts = drafts.filterKeys { other -> question(other)?.parentQuestionId != id }
+        val stays = q.isFollowUp || if (kind == T3PendingShuffle.MOCKUPS) settings.mockupsStay else settings.shuffleStays
+        shuffling[id] = Shuffling(signature(q), System.currentTimeMillis(), kind)
+        setShown.remove(id)
+        if (!stays) {
+            val before = pages().map { it.id }
+            order = QuizLogic.toBack(order, id)
+            // The page moves on to the next question still open (else the one after it); the shuffled one comes round again
+            val after = pages().map { it.id }.filter { it != id }
+            jumpTo = after.firstOrNull { other -> !isShuffling(other) && status(other) == QStatus.OPEN }
+                ?: before.getOrNull(before.indexOf(id) + 1)?.takeIf { it != id }
         }
         changed()
         startWatching()
         val api = T3Api.from(app)
         NET.execute {
             val failure = try {
-                api?.shuffle(threadId, requestId, id, steer, item.environmentId) ?: throw T3Failure(0, "Not signed in")
+                api?.shuffle(threadId, requestId, id, steer, item.environmentId, kind) ?: throw T3Failure(0, "Not signed in")
                 null
             } catch (e: T3Failure) {
                 if (e.unauthorized) T3Sync.signedOut(app)
@@ -227,10 +273,11 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         close()
     }
 
-    /** Called (main thread) when asking for a shuffle failed; the question stays as it was but without its old answer */
+    /** Called (main thread) when asking for a shuffle failed; the question stays as it was */
     var onShuffleFailed: (() -> Unit)? = null
 
-    private fun signature(q: T3Question) = q.options.joinToString("|") { it.id }
+    /** What changes when a shuffle lands: the lists so far, the options and their pictures */
+    private fun signature(q: T3Question) = "${sets(q.id)}:" + q.options.joinToString("|") { "${it.id}/${it.mockupId}" }
 
     private var watching = false
     private val inboxChanged: () -> Unit = {
@@ -265,16 +312,14 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         val newQuiz = next.quiz ?: return
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
         item = next
+        settings = readSettings()
         val old = quiz
         quiz = newQuiz
         order = QuizLogic.order(order, newQuiz)
-        // A question whose options changed starts over: the old picks were of options that are gone
+        // What was said stays through a shuffle (picks from an earlier list still count); a question that got a new list shows it
         val ids = newQuiz.questions.map { it.id }.toSet()
-        drafts = drafts.filter { (id, _) -> id in ids }.filter { (id, _) ->
-            val before = old.questions.firstOrNull { it.id == id }
-            val after = newQuiz.questions.firstOrNull { it.id == id }
-            before == null || after == null || signature(before) == signature(after)
-        }
+        drafts = QuizLogic.prune(newQuiz, drafts.filterKeys { it in ids }, settings.followUps)
+        for (id in ids) if (old.shuffleHistory[id].orEmpty().size != newQuiz.shuffleHistory[id].orEmpty().size) setShown.remove(id)
         val now = System.currentTimeMillis()
         shuffling.entries.removeAll { (id, s) ->
             val q = newQuiz.questions.firstOrNull { it.id == id }

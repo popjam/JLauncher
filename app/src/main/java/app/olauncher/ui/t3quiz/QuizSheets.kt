@@ -15,8 +15,6 @@ import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.t3.T3Fill
-import app.olauncher.t3.T3Option
-import app.olauncher.t3.T3Question
 import app.olauncher.ui.Mascot
 import app.olauncher.ui.Sheet
 import app.olauncher.ui.Style
@@ -82,29 +80,24 @@ internal class TileGrid(context: Context, private val tiles: List<Tile>, private
     }
 }
 
-/** The hold sheets: what holding a question or an option card opens, and the text boxes they ask for */
-internal class QuizSheets(private val context: Context, private val host: QuizHost, private val onDraw: (String, String) -> Unit) {
+/** The hold sheet of a question, and the text boxes it asks for */
+internal class QuizSheets(private val context: Context, private val host: QuizHost) {
 
     private val session get() = host.session
 
-    /** Hold on a question: its options as tiles (a pick closes it; in a multi-select they stay), then the extras */
+    /** Hold on a question: the options of the list shown as tiles (a pick closes it; in a multi-select they stay), then the extras */
     fun question(id: String) {
         val q = session.question(id) ?: return
         val quiz = session.quiz
         val tiles = mutableListOf<Tile>()
-        q.ordered.forEach { option ->
+        session.shownOptions(id).forEach { option ->
             tiles += Tile(option.label + if (option.recommended && quiz.showRecommended) " ★" else "", keepOpen = q.multiSelect,
-                selected = { option.id in QuizLogic.picks(q, session.draft(id)) }) {
-                session.act(id) { qq, d -> QuizLogic.toggle(qq, d, option.id, quiz.notes) }
+                selected = { session.answerable(id)?.let { aq -> option.id in QuizLogic.picks(aq, session.draft(id)) } == true }) {
+                session.act(id) { qq, d -> QuizLogic.toggle(qq, d, option.id) }
             }
         }
         var sheet: Sheet? = null
         val close = { sheet?.dismiss(); Unit }
-        if (quiz.notes) tiles += Tile(context.getString(R.string.t3q_note), "✎") {
-            askText(context.getString(R.string.t3q_note), QuizLogic.noteText(q, session.draft(id), true), context.getString(R.string.save)) { text ->
-                session.act(id) { qq, d -> QuizLogic.writeNote(qq, d, text, true) }
-            }
-        }
         if (q.allowCustomAnswer) tiles += Tile(context.getString(R.string.t3q_own_answer), "Aa") { ownAnswer(id) }
         if (quiz.youDecide) tiles += Tile(context.getString(R.string.t3q_you_decide), "★", selected = { session.draft(id).youDecide }) {
             session.act(id) { _, d -> QuizLogic.youDecide(d) }
@@ -113,9 +106,13 @@ internal class QuizSheets(private val context: Context, private val host: QuizHo
             session.act(id) { _, d -> QuizLogic.skip(d) }
         }
         if (quiz.shuffleAvailable) {
-            tiles += Tile(context.getString(R.string.t3q_shuffle), "⇄") { session.shuffle(id, null) }
+            tiles += Tile(context.getString(R.string.t3q_shuffle), "⇄") { host.shuffle(id) }
             tiles += Tile(context.getString(R.string.t3q_shuffle_note), "⇄") {
-                askText(context.getString(R.string.t3q_shuffle_note), "", context.getString(R.string.t3q_shuffle)) { text -> session.shuffle(id, text.trim().ifEmpty { null }) }
+                // The steer goes as the box's own answer does
+                askText(context.getString(R.string.t3q_shuffle_note), "", context.getString(R.string.t3q_shuffle)) { text ->
+                    session.act(id) { _, d -> d.copy(custom = text.trim().ifEmpty { null }) }
+                    host.shuffle(id)
+                }
             }
         }
         tiles += Tile(context.getString(R.string.t3q_fill_rest), "»", wide = true) { fillTheRest() }
@@ -132,32 +129,10 @@ internal class QuizSheets(private val context: Context, private val host: QuizHo
 
     /** The box for the own answer of question [id]; [saved] runs when an answer was typed */
     fun ownAnswer(id: String, saved: () -> Unit = {}) {
-        val d = session.draft(id)
-        askText(context.getString(R.string.t3q_own_answer), d.custom.takeIf { d.ownReplaces }.orEmpty(), context.getString(R.string.save)) { text ->
+        askText(context.getString(R.string.t3q_own_answer), session.draft(id).custom.orEmpty(), context.getString(R.string.save)) { text ->
             session.act(id) { _, dd -> QuizLogic.ownAnswer(dd, text) }
             if (text.isNotBlank()) saved()
         }
-    }
-
-    /** Hold on an option card: a note on it, or drawing on its picture */
-    fun option(questionId: String, optionId: String) {
-        val q = session.question(questionId) ?: return
-        val option = QuizLogic.option(q, optionId) ?: return
-        val quiz = session.quiz
-        val tiles = mutableListOf<Tile>()
-        if (quiz.notes) tiles += Tile(context.getString(R.string.t3q_note), "✎") {
-            askText(context.getString(R.string.t3q_note), session.draft(questionId).notes[optionId].orEmpty(), context.getString(R.string.save)) { text ->
-                session.act(questionId) { qq, d -> QuizLogic.noteOn(qq, d, optionId, text, true) }
-            }
-        }
-        if (session.bitmap(option.mockupId) != null) tiles += Tile(context.getString(R.string.t3q_draw), "✎") { onDraw(questionId, optionId) }
-        if (tiles.isEmpty()) return
-        var sheet: Sheet? = null
-        sheet = Sheet(context)
-            .setMascot(Mascot.QUESTION)
-            .setTitle(option.label)
-            .setView(TileGrid(context, tiles) { sheet?.dismiss() })
-            .show()
     }
 
     /** Fill the rest: every question not answered yet gets its recommended options, or "you decide" */

@@ -25,13 +25,17 @@ import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
+import app.olauncher.t3.T3Inbox
+import app.olauncher.t3.T3PendingShuffle
 import app.olauncher.t3.T3Sync
 
 import app.olauncher.ui.NavRoute
 import app.olauncher.ui.ProjectFolders
 import app.olauncher.ui.PullDismissLayout
 import app.olauncher.ui.Routes
+import app.olauncher.ui.StatIcons
 import app.olauncher.ui.Style
+import app.olauncher.ui.T3Icons
 import app.olauncher.ui.neighboursAfterFirstFrame
 import kotlin.concurrent.thread
 
@@ -40,19 +44,16 @@ fun Routes.t3Quiz(threadId: String, requestId: String): NavRoute =
     NavRoute(R.id.t3QuizFragment, bundleOf(T3QuizFragment.THREAD to threadId, T3QuizFragment.REQUEST to requestId), "$threadId/$requestId")
 
 /**
- * A quiz from T3, answered on the phone. The pages sit side by side like every JLauncher pager (swipe left for the next
- * question, right for the previous): the word-only questions together on one page of rows, every question with
- * pictures (or several picks) on a page of option cards. The red arrow answers a question and goes on; on the last question
- * it sends, and the page closes at once with a toast. What was done lives in a [QuizSession], not here.
+ * A quiz from T3, answered on the phone, under the project's amber band (its icon, "Project · thread"; a tap does nothing).
+ * One page per question, side by side like every JLauncher pager (swipe left for the next question, right for the previous);
+ * a follow-up shows as the next page while its option is ticked. The red arrow answers a question and goes on; on the last
+ * question it sends, and the page closes at once with a toast. What was done lives in a [QuizSession], not here.
  */
 class T3QuizFragment : Fragment(), QuizHost {
 
     companion object {
         const val THREAD = "t3q.thread"
         const val REQUEST = "t3q.request"
-
-        /** What the agent is told when the user asks for mockups of the options */
-        const val MOCK_IT_UP = "Keep these exact options and add a mockup for each one."
 
         /** How far the text box's own bottom space may sit into the keyboard's, in dp, so the row sits just above it */
         private const val KEYBOARD_GAP = 16
@@ -72,7 +73,7 @@ class T3QuizFragment : Fragment(), QuizHost {
     private var gone = false
 
     private val back = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = closeDrawing()
+        override fun handleOnBackPressed() = closeOverlay()
     }
 
     private val onSession = { sessionChanged() }
@@ -81,12 +82,12 @@ class T3QuizFragment : Fragment(), QuizHost {
     private val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun getItemCount() = pages.size
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val view = CardsPageView(parent.context, this@T3QuizFragment)
+            val view = QuestionPageView(parent.context, this@T3QuizFragment)
             view.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             return object : RecyclerView.ViewHolder(view) {}
         }
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            (holder.itemView as CardsPageView).bind(pages[position], position, pages.size)
+            (holder.itemView as QuestionPageView).bind(pages[position], position, pages.size)
         }
     }
 
@@ -107,9 +108,9 @@ class T3QuizFragment : Fragment(), QuizHost {
             gone = true
             return page
         }
-        sheets = QuizSheets(context, this) { question, option -> startDrawing(question, option) }
+        sheets = QuizSheets(context, this)
         pages = found.pages()
-        val start = pageOf(found.at) ?: pages.indexOfFirst { p -> p.questionIds.any { found.question(it)?.let { q -> QuizLogic.status(q, found.draft(it)) == QStatus.OPEN } == true } }.coerceAtLeast(0)
+        val start = pageOf(found.at) ?: pages.indexOfFirst { p -> p.questionIds.any { found.status(it) == QStatus.OPEN } }.coerceAtLeast(0)
         val outer = ViewPager2(context).apply {
             id = R.id.siblingPager
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
@@ -121,15 +122,20 @@ class T3QuizFragment : Fragment(), QuizHost {
                 override fun onPageSelected(position: Int) {
                     val id = pages.getOrNull(position)?.questionIds?.firstOrNull()
                     id?.let { found.at = it }
-                    // Moving on takes what was typed on the page left into its answer
-                    found.commitAll()
                     hideKeyboard()
                 }
             })
         }
         pager = outer
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(band(found), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(12.dpToPx(), 12.dpToPx(), 12.dpToPx(), 0)
+            })
+            addView(outer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
         val layout = PullDismissLayout(context).apply {
-            addView(outer)
+            addView(column)
             onDismiss = { if (isAdded) findNavController().popBackStack() }
             pullUpTo(this@T3QuizFragment) { parent() }
         }
@@ -144,6 +150,31 @@ class T3QuizFragment : Fragment(), QuizHost {
         drawHost = FrameLayout(context).also { page.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, back)
         return page
+    }
+
+    /** The project's amber band: its icon from the shared set (else T3's quiz icon) and "Project · thread"; a tap does nothing */
+    private fun band(s: QuizSession): View {
+        val context = requireContext()
+        val item = s.item
+        val meta = T3Sync.meta(context)
+        val icon = if (meta.icons.isEmpty()) null else T3Inbox.resolve(meta.icons, item.iconId, item.projectTitle)
+        return LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply { cornerRadius = 24.dpToPx().toFloat(); setColor(QuizStyle.AMBER) }
+            setPadding(14.dpToPx(), 10.dpToPx(), 16.dpToPx(), 10.dpToPx())
+            addView(android.widget.ImageView(context).apply {
+                setImageDrawable(StatIcons.drawable(icon?.grid ?: T3Icons.QUESTION, QuizStyle.ON_AMBER, 20.dpToPx(), liftDark = false))
+            }, LinearLayout.LayoutParams(22.dpToPx(), 22.dpToPx()).apply { marginEnd = 10.dpToPx() })
+            addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                text = listOf(item.projectTitle, item.threadTitle.ifBlank { s.quiz.title.orEmpty() }).filter { it.isNotBlank() }.joinToString(" · ")
+                textSize = Style.TEXT_BODY + 2
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(QuizStyle.ON_AMBER)
+                setShadowLayer(0f, 0f, 0f, 0)
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
     }
 
     /** Pulling up from the bottom goes to the Inbox the quiz came from */
@@ -242,72 +273,109 @@ class T3QuizFragment : Fragment(), QuizHost {
 
     override fun questionSheet(questionId: String) { sheets?.question(questionId) }
 
-    override fun optionSheet(questionId: String, optionId: String) { sheets?.option(questionId, optionId) }
-
-    override fun tapOption(questionId: String, optionId: String) {
-        if (session.isShuffling(questionId)) return
-        val q = session.question(questionId) ?: return
-        session.act(questionId) { qq, d -> QuizLogic.toggle(qq, d, optionId, session.quiz.notes) }
-        // Text in the box when an option is picked goes along as that pick's note
-        if (session.quiz.notes && optionId in QuizLogic.picks(q, session.draft(questionId))) {
-            session.takeNote(questionId)?.let { note -> session.act(questionId) { qq, d -> QuizLogic.noteOn(qq, d, optionId, note, true) } }
-            refreshPages(pager ?: return)
-        }
-        // One pick answers the question: on to the next. Several picks wait until the user leaves the question.
-        if (!q.multiSelect && QuizLogic.picks(q, session.draft(questionId)).isNotEmpty()) advance(questionId)
-    }
-
-    override fun saveTyped(questionId: String) {
+    override fun openQuestion(questionId: String) {
+        val s = current ?: return
+        val q = s.question(questionId) ?: return
+        boxToOwn(questionId)
         hideKeyboard()
-        if (session.isShuffling(questionId)) return
-        session.commit(questionId)
+        showOverlay(QuizFullScreen.text(requireContext(), q.header, q.question) { closeOverlay() })
     }
+
+    override fun tapText(questionId: String, optionId: String) {
+        val s = current ?: return
+        if (s.isShuffling(questionId)) return
+        val q = s.answerable(questionId) ?: return
+        val before = s.draft(questionId)
+        s.act(questionId) { qq, d -> QuizLogic.tapText(qq, d, optionId, s.quiz.notes) }
+        afterTap(questionId, q, before)
+    }
+
+    override fun tapMark(questionId: String, optionId: String) {
+        val s = current ?: return
+        if (s.isShuffling(questionId)) return
+        val q = s.answerable(questionId) ?: return
+        val before = s.draft(questionId)
+        s.act(questionId) { qq, d -> QuizLogic.toggle(qq, d, optionId) }
+        afterTap(questionId, q, before)
+    }
+
+    /** A new single pick made while the box was empty goes on to the next page; a box just pointed at a note takes the keyboard */
+    private fun afterTap(questionId: String, q: app.olauncher.t3.T3Question, before: QDraft) {
+        val s = current ?: return
+        val after = s.draft(questionId)
+        val target = QuizLogic.boxTarget(q, after)
+        when {
+            QuizLogic.advancesOnTap(q, before, after) -> { hideKeyboard(); advance(questionId) }
+            target != null && target != QuizLogic.boxTarget(q, before) -> pageView(questionId)?.focusBox()
+        }
+    }
+
+    override fun boxToOwn(questionId: String) {
+        val s = current ?: return
+        if (s.draft(questionId).boxOn != null) s.act(questionId) { _, d -> QuizLogic.boxToOwn(d) }
+    }
+
+    override fun openMockup(questionId: String, optionId: String) {
+        val s = current ?: return
+        val option = s.answerable(questionId)?.let { QuizLogic.option(it, optionId) } ?: return
+        val bitmap = s.bitmap(option.mockupId) ?: return
+        hideKeyboard()
+        showOverlay(QuizFullScreen.picture(requireContext(), bitmap) { closeOverlay() })
+    }
+
+    override fun drawOn(questionId: String, optionId: String) {
+        if (current?.isShuffling(questionId) != false) return
+        startDrawing(questionId, optionId)
+    }
+
+    override fun done(questionId: String) = hideKeyboard()
 
     override fun next(questionId: String) {
         val s = current ?: return
         val view = pager ?: return
-        if (s.isShuffling(questionId)) return
+        if (s.isShuffling(questionId) && !s.settings.sendRest) return
         hideKeyboard()
-        s.commit(questionId)
         // Nothing typed or picked: the arrow skips the question
-        s.question(questionId)?.let { q -> if (QuizLogic.status(q, s.draft(questionId)) == QStatus.OPEN) s.act(questionId) { _, d -> QuizLogic.skip(d) } }
+        if (s.status(questionId) == QStatus.OPEN) s.act(questionId) { _, d -> QuizLogic.skip(d) }
         val at = pageOf(questionId) ?: view.currentItem
         if (at < pages.lastIndex) {
             view.setCurrentItem(at + 1, true)
             return
         }
         if (!s.sendNow()) {
+            // Unfinished shuffle = Wait: the quiz waits for the new list, shown on its question
             requireContext().showToast(getString(R.string.t3q_wait_shuffle))
-            s.order.firstOrNull { s.isShuffling(it) }?.let { pageOf(it) }?.let { if (it != view.currentItem) view.setCurrentItem(it, true) }
+            pages.map { it.id }.firstOrNull { s.isShuffling(it) }?.let { pageOf(it) }?.let { if (it != view.currentItem) view.setCurrentItem(it, true) }
         }
     }
 
-    override fun mockItUp(questionId: String) {
+    override fun newMockups(questionId: String) {
         if (session.isShuffling(questionId)) return
         hideKeyboard()
-        // A shuffle that keeps the options and asks for a picture of each: the question goes to the back like a shuffle
-        session.shuffle(questionId, listOfNotNull(MOCK_IT_UP, session.takeNote(questionId)).joinToString(" "))
+        session.shuffle(questionId, T3PendingShuffle.MOCKUPS)
     }
 
     override fun shuffle(questionId: String) {
         if (session.isShuffling(questionId)) return
         hideKeyboard()
-        session.shuffle(questionId, session.takeNote(questionId))
+        session.shuffle(questionId, T3PendingShuffle.SHUFFLE)
     }
 
     override fun youDecide(questionId: String) {
         if (session.isShuffling(questionId)) return
         hideKeyboard()
-        val note = session.takeNote(questionId)
-        session.act(questionId) { _, d -> QuizLogic.youDecide(d, note) }
+        session.act(questionId) { _, d -> QuizLogic.youDecide(d) }
         advance(questionId)
     }
 
     override fun clearText(questionId: String) {
-        hideKeyboard()
-        session.takeNote(questionId)
-        if (session.draft(questionId).ownReplaces) session.act(questionId) { _, d -> QuizLogic.ownAnswer(d, "") }
-        refreshPages(pager ?: return)
+        session.write(questionId, "")
+        pageView(questionId)?.resetBox()
+    }
+
+    private fun pageView(questionId: String): QuestionPageView? {
+        val recycler = pager?.getChildAt(0) as? RecyclerView ?: return null
+        return (0 until recycler.childCount).map { recycler.getChildAt(it) }.filterIsInstance<QuestionPageView>().firstOrNull { it.qid == questionId }
     }
 
     private fun hideKeyboard() {
@@ -316,37 +384,42 @@ class T3QuizFragment : Fragment(), QuizHost {
         (requireContext().getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
-    /** The pages go on after [questionId] is answered: the next question, or from the last the first one still open */
+    /** The pages go on after [questionId] is answered: the next page, or from the last the first question still open */
     private fun advance(questionId: String) {
         val s = current ?: return
         val view = pager ?: return
-        val target = QuizLogic.after(s.quiz, s.drafts, s.order, questionId)?.let { pageOf(it) } ?: return
-        view.postDelayed({ if (pager === view && target != view.currentItem) view.setCurrentItem(target, true) }, 160)
+        val target = QuizLogic.after(s.quiz, s.drafts, s.order, questionId, s.settings.followUps) ?: return
+        view.postDelayed({ pageOf(target)?.let { if (pager === view && it != view.currentItem) view.setCurrentItem(it, true) } }, 160)
     }
 
-    // --- Drawing ---
+    // --- Full screen, drawing ---
 
-    private var drawing: DrawOverlay? = null
+    private var overlay: View? = null
 
-    private fun startDrawing(questionId: String, optionId: String) {
-        val s = current ?: return
-        val q = s.question(questionId) ?: return
-        val option = QuizLogic.option(q, optionId) ?: return
-        val bitmap = s.bitmap(option.mockupId) ?: return
+    /** Lays [v] over the pages (a full-screen question or mockup, or drawing); Back and its own pull close it */
+    private fun showOverlay(v: View) {
         val host = drawHost ?: return
-        val overlay = DrawOverlay(requireContext(), bitmap, s.draft(questionId).drawings[optionId], option.mockupId) { result ->
-            s.act(questionId) { qq, d -> QuizLogic.withDrawing(d, optionId, result) }
-            closeDrawing()
-        }
-        drawing = overlay
-        host.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        closeOverlay()
+        overlay = v
+        host.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         lockPages(true)
     }
 
-    private fun closeDrawing() {
-        drawing?.let { drawHost?.removeView(it) }
-        drawing = null
+    private fun closeOverlay() {
+        overlay?.let { drawHost?.removeView(it) }
+        overlay = null
         lockPages(false)
+    }
+
+    private fun startDrawing(questionId: String, optionId: String) {
+        val s = current ?: return
+        val option = s.answerable(questionId)?.let { QuizLogic.option(it, optionId) } ?: return
+        val bitmap = s.bitmap(option.mockupId) ?: return
+        hideKeyboard()
+        showOverlay(DrawOverlay(requireContext(), bitmap, s.draft(questionId).drawings[optionId], option.mockupId) { result ->
+            s.act(questionId) { _, d -> QuizLogic.withDrawing(d, optionId, result) }
+            closeOverlay()
+        })
     }
 
     private fun lockPages(on: Boolean) {

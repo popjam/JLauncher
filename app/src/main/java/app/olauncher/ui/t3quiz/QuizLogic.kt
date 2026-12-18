@@ -12,8 +12,9 @@ import app.olauncher.t3.T3Status
 import java.util.Base64
 
 // The quiz screens' rules, without views: what has been done to each question (a port of the web app's
-// Ultraquiz draft, so a phone answer and a desktop one mean the same), which pages the questions fall on,
-// when the answers send and what they say.
+// Ultraquiz draft, so a phone answer and a desktop one mean the same), what the bottom box writes, which pages the
+// questions fall on (follow-ups right after their parent while their option is ticked), when the answers send and
+// what they say.
 
 /** One finger stroke on a mockup, as 0–1 fractions of its width and height */
 class Stroke(val xs: FloatArray, val ys: FloatArray)
@@ -23,18 +24,19 @@ class DrawingDraft(val mockupId: String?, val strokes: List<Stroke>, val labels:
     val isEmpty get() = strokes.isEmpty() && labels.isEmpty()
 }
 
-/** What has been done to one question; a missing [picked] means the question's preselected options stand */
+/**
+ * What has been done to one question. A missing [picked] means the question's preselected options stand. Picks may be
+ * options of any of the question's lists (a shuffle keeps the earlier ones), one at most unless multi-select.
+ */
 data class QDraft(
     val picked: List<String>? = null,
-    /** The pick a note typed now goes to (multi-select) */
-    val activeNote: String? = null,
+    /** The ticked option whose note the bottom box writes; null = the box writes the own answer */
+    val boxOn: String? = null,
     val notes: Map<String, String> = emptyMap(),
-    /** The own answer, or text typed while nothing was picked */
+    /** The own answer (with You decide: its note) */
     val custom: String? = null,
     val youDecide: Boolean = false,
     val skipped: Boolean = false,
-    /** An own answer stands in for the picks (kept underneath) */
-    val ownReplaces: Boolean = false,
     val fill: T3Fill? = null,
     val drawings: Map<String, DrawingDraft> = emptyMap(),
 )
@@ -49,119 +51,146 @@ data class QPage(val id: String) {
 
 object QuizLogic {
 
-    /** The pages for questions in [order]: one each */
-    fun pages(order: List<String>, quiz: T3Quiz): List<QPage> {
-        val ids = quiz.questions.map { it.id }.toSet()
-        return order.filter { it in ids }.map { QPage(it) }
+    // --- Pages and order ---
+
+    /**
+     * The pages: the questions in [order], each followed by its follow-ups that show now (their option is ticked, in any
+     * list, and [followUps] is on), in the order of the parent's options.
+     */
+    fun pages(order: List<String>, quiz: T3Quiz, drafts: Map<String, QDraft> = emptyMap(), followUps: Boolean = true): List<QPage> {
+        val byId = quiz.questions.associateBy { it.id }
+        val out = ArrayList<QPage>()
+        for (id in order) {
+            val q = byId[id] ?: continue
+            if (q.isFollowUp) continue
+            out += QPage(id)
+            if (!followUps) continue
+            val optionOrder = quiz.allOptions(id).map { it.id }
+            quiz.questions.withIndex()
+                .filter { (_, f) -> f.parentQuestionId == id && shows(quiz, drafts, f, followUps) }
+                .sortedWith(compareBy({ (_, f) -> optionOrder.indexOf(f.parentOptionId).let { if (it < 0) Int.MAX_VALUE else it } }, { it.index }))
+                .forEach { (_, f) -> out += QPage(f.id) }
+        }
+        return out
     }
 
-    /** The questions in the order they are answered: [previous] as it was (minus any gone) with new ones at the end */
+    /** Whether [q] is asked now: always, unless it is a follow-up whose option isn't ticked (or follow-ups are off) */
+    fun shows(quiz: T3Quiz, drafts: Map<String, QDraft>, q: T3Question, followUps: Boolean = true): Boolean {
+        if (!q.isFollowUp) return true
+        if (!followUps) return false
+        val parent = quiz.questions.firstOrNull { it.id == q.parentQuestionId } ?: return false
+        val d = drafts[parent.id] ?: QDraft()
+        return !d.youDecide && !d.skipped && q.parentOptionId in picks(answerable(quiz, parent), d)
+    }
+
+    /** The questions shown now, in page order */
+    fun shown(quiz: T3Quiz, drafts: Map<String, QDraft>, order: List<String>, followUps: Boolean = true): List<T3Question> {
+        val byId = quiz.questions.associateBy { it.id }
+        return pages(order, quiz, drafts, followUps).mapNotNull { byId[it.id] }
+    }
+
+    /** What is said about follow-ups that no longer show (their option unticked) goes */
+    fun prune(quiz: T3Quiz, drafts: Map<String, QDraft>, followUps: Boolean = true): Map<String, QDraft> =
+        drafts.filter { (id, _) -> quiz.questions.firstOrNull { it.id == id }?.let { shows(quiz, drafts, it, followUps) } ?: true }
+
+    /** The questions in the order they are answered: [previous] as it was (minus any gone) with new ones at the end; follow-ups ride on their parent */
     fun order(previous: List<String>, quiz: T3Quiz): List<String> {
-        val ids = quiz.questions.map { it.id }
+        val ids = quiz.questions.filter { !it.isFollowUp }.map { it.id }
         return previous.filter { it in ids } + ids.filter { it !in previous }
     }
 
-    /** [id] moved to the back of [order] (Shuffle: keep answering, it comes round again) */
+    /** [id] moved to the back of [order] (a shuffle that moves on: it comes round again) */
     fun toBack(order: List<String>, id: String): List<String> = if (id !in order) order else order.filter { it != id } + id
 
     // --- Picks ---
+
+    /** [q] with every option it has had (earlier lists first), so picks from any list count; show [T3Question.ordered] instead */
+    fun answerable(quiz: T3Quiz, q: T3Question): T3Question {
+        if (quiz.shuffleHistory[q.id].isNullOrEmpty()) return q
+        return q.copy(options = quiz.allOptions(q.id).distinctBy { it.id }, displayOrder = null)
+    }
 
     fun option(q: T3Question, id: String): T3Option? = q.options.firstOrNull { it.id == id }
 
     /** The options picked now: what was tapped, else the preselected ones; one unless multi-select */
     fun picks(q: T3Question, d: QDraft): List<String> {
-        if (d.ownReplaces) return emptyList()
         val known = (d.picked ?: q.preselectedOptionIds).filter { option(q, it) != null }
         return if (q.multiSelect) known else known.take(1)
     }
 
-    /** The pick a note typed now goes to; null when notes are off or nothing is picked */
-    fun noteTarget(q: T3Question, d: QDraft, notesOn: Boolean): String? {
-        if (!notesOn) return null
+    private fun answering(d: QDraft) = d.copy(youDecide = false, skipped = false, fill = null)
+
+    /** Ticks [optionId] (one pick across every list unless multi-select); the box goes back to the own answer */
+    fun pick(q: T3Question, d: QDraft, optionId: String): QDraft {
+        if (option(q, optionId) == null) return d
         val p = picks(q, d)
-        val active = d.activeNote
-        return if (active != null && active in p) active else p.lastOrNull()
+        if (optionId in p) return d
+        return answering(d).copy(picked = if (q.multiSelect) p + optionId else listOf(optionId), boxOn = null)
     }
 
-    /** The text the Note box starts with: the target pick's note, else the typed text */
-    fun noteText(q: T3Question, d: QDraft, notesOn: Boolean): String {
-        val target = noteTarget(q, d, notesOn) ?: return d.custom.orEmpty()
+    /** Unticks [optionId]; a box writing its note goes back to the own answer */
+    fun unpick(q: T3Question, d: QDraft, optionId: String): QDraft {
+        val p = picks(q, d)
+        if (optionId !in p) return d
+        return d.copy(picked = p - optionId, boxOn = d.boxOn.takeIf { it != optionId }, fill = null)
+    }
+
+    /** The tick mark (and a tile in the question's sheet): ticks or unticks */
+    fun toggle(q: T3Question, d: QDraft, optionId: String): QDraft =
+        if (optionId in picks(q, d)) unpick(q, d, optionId) else pick(q, d, optionId)
+
+    /**
+     * A tap on an option's text: an unticked one is ticked (the box stays on the own answer); a ticked one points the box at
+     * its note, and a second tap points it back at the own answer. Without notes a tap on a ticked option unticks it.
+     */
+    fun tapText(q: T3Question, d: QDraft, optionId: String, notesOn: Boolean): QDraft {
+        if (option(q, optionId) == null) return d
+        if (optionId !in picks(q, d)) return pick(q, d, optionId)
+        if (!notesOn) return unpick(q, d, optionId)
+        return d.copy(boxOn = if (boxTarget(q, d) == optionId) null else optionId)
+    }
+
+    /** A tap on the question or on empty space: the box writes the own answer again */
+    fun boxToOwn(d: QDraft): QDraft = if (d.boxOn == null) d else d.copy(boxOn = null)
+
+    /** The ticked option whose note the box writes, or null for the own answer */
+    fun boxTarget(q: T3Question, d: QDraft): String? = d.boxOn?.takeIf { !d.youDecide && it in picks(q, d) }
+
+    /** What the box shows: the targeted option's note, else the own answer (You decide's note) */
+    fun boxText(q: T3Question, d: QDraft): String {
+        val target = boxTarget(q, d) ?: return d.custom.orEmpty()
         return d.notes[target].orEmpty()
     }
 
-    /** [text] typed in the Note box: the target pick's note, or (nothing picked) text that becomes the next pick's note */
-    fun writeNote(q: T3Question, d: QDraft, text: String, notesOn: Boolean): QDraft {
-        val typed = text.isNotBlank()
-        val base = if (typed) d.copy(youDecide = false, skipped = false, fill = null) else d
-        val target = noteTarget(q, d, notesOn)
-        if (target != null) return base.copy(notes = base.notes + (target to text))
-        return base.copy(custom = text, ownReplaces = if (typed && (!notesOn || d.ownReplaces)) true else false)
+    /** [text] typed in the box, written where it points: an option's note, or the own answer. Typed text always goes out. */
+    fun write(q: T3Question, d: QDraft, text: String): QDraft {
+        val target = boxTarget(q, d)
+        if (target != null) return d.copy(notes = if (text.isEmpty()) d.notes - target else d.notes + (target to text))
+        val own = text.takeIf { it.isNotEmpty() }
+        // Typing answers a skipped question; with You decide it is You decide's note
+        return if (text.isBlank()) d.copy(custom = own) else d.copy(custom = own, skipped = false, fill = null)
     }
 
-    /** An own answer: it stands in for the picks */
+    /** Whether a tap that turned [before] into [after] moves the pages on: a new single pick made while the box was empty */
+    fun advancesOnTap(q: T3Question, before: QDraft, after: QDraft): Boolean {
+        if (q.multiSelect) return false
+        val now = picks(q, after)
+        return now.isNotEmpty() && now != picks(q, before) && boxText(q, before).isBlank()
+    }
+
+    /** The own answer, set outright (the question sheet's Own answer); blank lets it go */
     fun ownAnswer(d: QDraft, text: String): QDraft =
-        if (text.isBlank()) d.copy(custom = null, ownReplaces = false)
-        else d.copy(custom = text, ownReplaces = true, youDecide = false, skipped = false, fill = null, activeNote = null)
+        if (text.isBlank()) d.copy(custom = null) else answering(d).copy(custom = text, boxOn = null)
 
-    /**
-     * What was typed in the question's box, taken when the user moves on (Done, the arrow, a swipe, the send): typed text
-     * always goes out. Nothing picked: the own answer. One pick: a note on it. Ticks in a multi-select: a separate own
-     * answer next to them. You decide: its note. A blank box lets go of what the box held (the own answer).
-     */
-    fun commitTyped(q: T3Question, d: QDraft, text: String, notesOn: Boolean): QDraft {
-        val t = text.trim()
-        if (d.youDecide) return if (t.isEmpty()) d else d.copy(custom = t)
-        val p = picks(q, d)
-        if (t.isEmpty()) return if (boxHolds(q, d) != null) d.copy(custom = null, ownReplaces = false) else d
-        if (p.isEmpty()) return ownAnswer(d, t)
-        if (q.multiSelect || !notesOn) return d.copy(custom = t, skipped = false, fill = null)
-        val existing = d.notes[p[0]]?.trim().orEmpty()
-        return d.copy(notes = d.notes + (p[0] to if (existing.isNotEmpty()) "$existing\n$t" else t), skipped = false, fill = null)
-    }
+    /** You decide, with [note] (by default what the box holds as the own answer) as its note */
+    fun youDecide(d: QDraft, note: String? = d.custom): QDraft =
+        d.copy(youDecide = true, skipped = false, fill = null, picked = emptyList(), boxOn = null, custom = note?.trim()?.takeIf { it.isNotEmpty() })
 
-    /** The answer text the box shows when nothing new is typed: the own answer, standing alone or next to the picks */
-    fun boxHolds(q: T3Question, d: QDraft): String? = d.custom?.takeIf {
-        it.isNotBlank() && !d.youDecide && (d.ownReplaces || picks(q, d).isNotEmpty())
-    }
-
-    /** Taps [optionId]: picks it, or (picked already) unpicks it; in a multi-select with notes, a second tap on a pick first moves the note box to it */
-    fun toggle(q: T3Question, d: QDraft, optionId: String, notesOn: Boolean): QDraft {
-        if (option(q, optionId) == null) return d
-        val p = picks(q, d)
-        val selected = optionId in p
-        val answering = d.copy(youDecide = false, skipped = false, fill = null, ownReplaces = false)
-        if (selected && q.multiSelect && notesOn && noteTarget(q, d, notesOn) != optionId) {
-            return answering.copy(picked = p, activeNote = optionId)
-        }
-        if (selected) return answering.copy(picked = p.filter { it != optionId }, activeNote = null)
-        // In a multi-select the own answer stays, as its own answer next to the ticks
-        if (q.multiSelect) return answering.copy(picked = p + optionId, activeNote = optionId)
-        val next = answering.copy(picked = listOf(optionId), activeNote = optionId, custom = null)
-        // Text typed before picking becomes that pick's note rather than disappearing
-        val typed = d.custom?.trim().orEmpty()
-        if (!notesOn || typed.isEmpty()) return next
-        val existing = d.notes[optionId]?.trim().orEmpty()
-        return next.copy(notes = d.notes + (optionId to if (existing.isNotEmpty()) "$existing\n$typed" else typed))
-    }
-
-    /** Sets a note on [optionId] (it is picked too, as a note belongs to a pick) */
-    fun noteOn(q: T3Question, d: QDraft, optionId: String, text: String, notesOn: Boolean): QDraft {
-        val picked = if (optionId in picks(q, d)) d else toggle(q, d, optionId, notesOn)
-        return picked.copy(notes = picked.notes + (optionId to text), activeNote = optionId)
-    }
-
-    /** You decide, with the text in the box as a note on it (kept in [QDraft.custom], sent as the custom answer) */
-    fun youDecide(d: QDraft, note: String? = null): QDraft =
-        d.copy(youDecide = true, skipped = false, fill = null, picked = emptyList(), activeNote = null, ownReplaces = false, custom = note?.trim()?.takeIf { it.isNotEmpty() })
-
-    fun skip(d: QDraft): QDraft = d.copy(skipped = true, youDecide = false, fill = null, picked = emptyList(), activeNote = null, ownReplaces = false, custom = null)
+    fun skip(d: QDraft): QDraft = d.copy(skipped = true, youDecide = false, fill = null, picked = emptyList(), boxOn = null, custom = null)
 
     /** Drawing on [optionId]'s mockup; an empty drawing removes it */
     fun withDrawing(d: QDraft, optionId: String, drawing: DrawingDraft): QDraft =
         d.copy(drawings = if (drawing.isEmpty) d.drawings - optionId else d.drawings + (optionId to drawing), skipped = false, youDecide = false, fill = null)
-
-    /** The question started over (a shuffle: its old options and what was said about them are let go) */
-    fun reset(): QDraft = QDraft()
 
     // --- Status ---
 
@@ -172,39 +201,44 @@ object QuizLogic {
         else -> QStatus.OPEN
     }
 
-    /** The first question (in [order]) still open, or null */
-    fun nextOpen(quiz: T3Quiz, drafts: Map<String, QDraft>, order: List<String>): String? {
-        val byId = quiz.questions.associateBy { it.id }
-        return order.firstOrNull { id -> byId[id]?.let { status(it, drafts[id] ?: QDraft()) } == QStatus.OPEN }
-    }
+    fun status(quiz: T3Quiz, q: T3Question, d: QDraft): QStatus = status(answerable(quiz, q), d)
+
+    /** The first question (in [order], follow-ups included) still open, or null */
+    fun nextOpen(quiz: T3Quiz, drafts: Map<String, QDraft>, order: List<String>, followUps: Boolean = true): String? =
+        shown(quiz, drafts, order, followUps).firstOrNull { status(quiz, it, drafts[it.id] ?: QDraft()) == QStatus.OPEN }?.id
 
     /**
-     * The send rule: every question has an answer (a pick, You decide or Skip), or [skipOpen] (the arrow on the last
-     * question) lets open ones go as skipped; and no shuffle is still being made, so the quiz never goes out with options
-     * the user hasn't seen.
+     * The send rule: every question shown has an answer (a pick, You decide or Skip), or [skipOpen] (the arrow on the last
+     * question) lets open ones go as skipped; and no shuffle is still being made unless [sendRest] (Unfinished shuffle =
+     * Send rest now: those go as skipped, to be asked again), so the quiz never goes out with options the user hasn't seen.
      */
-    fun readyToSend(quiz: T3Quiz, drafts: Map<String, QDraft>, pendingShuffles: Collection<String>, skipOpen: Boolean = false): Boolean =
-        quiz.questions.isNotEmpty() && pendingShuffles.isEmpty() &&
-            (skipOpen || quiz.questions.all { status(it, drafts[it.id] ?: QDraft()) != QStatus.OPEN })
+    fun readyToSend(
+        quiz: T3Quiz, drafts: Map<String, QDraft>, pendingShuffles: Collection<String>, skipOpen: Boolean = false,
+        sendRest: Boolean = false, order: List<String> = QuizLogic.order(emptyList(), quiz), followUps: Boolean = true,
+    ): Boolean {
+        if (quiz.questions.isEmpty() || pendingShuffles.isNotEmpty() && !sendRest) return false
+        return skipOpen || shown(quiz, drafts, order, followUps).all { it.id in pendingShuffles || status(quiz, it, drafts[it.id] ?: QDraft()) != QStatus.OPEN }
+    }
 
-    /** Where the pages go on to after [id] is answered: the next question, or from the last one the first still open; null to stay */
-    fun after(quiz: T3Quiz, drafts: Map<String, QDraft>, order: List<String>, id: String): String? {
-        val i = order.indexOf(id)
+    /** Where the pages go on to after [id] is answered: the next page, or from the last one the first still open; null to stay */
+    fun after(quiz: T3Quiz, drafts: Map<String, QDraft>, order: List<String>, id: String, followUps: Boolean = true): String? {
+        val pages = pages(order, quiz, drafts, followUps).map { it.id }
+        val i = pages.indexOf(id)
         if (i < 0) return null
-        return order.getOrNull(i + 1) ?: nextOpen(quiz, drafts, order)?.takeIf { it != id }
+        return pages.getOrNull(i + 1) ?: nextOpen(quiz, drafts, order, followUps)?.takeIf { it != id }
     }
 
     /** Fill the rest: every open question gets its recommended options ([T3Fill.RECOMMENDED]; one without ★ stays open) or "you decide" */
-    fun fillTheRest(quiz: T3Quiz, drafts: Map<String, QDraft>, mode: T3Fill): Map<String, QDraft> {
+    fun fillTheRest(quiz: T3Quiz, drafts: Map<String, QDraft>, mode: T3Fill, order: List<String> = QuizLogic.order(emptyList(), quiz), followUps: Boolean = true): Map<String, QDraft> {
         val next = drafts.toMutableMap()
-        for (q in quiz.questions) {
+        for (q in shown(quiz, drafts, order, followUps)) {
             val d = drafts[q.id] ?: QDraft()
-            if (status(q, d) != QStatus.OPEN) continue
+            if (status(quiz, q, d) != QStatus.OPEN) continue
             val filled = when (mode) {
                 T3Fill.YOU_DECIDE -> youDecide(d)
                 T3Fill.RECOMMENDED -> {
                     val rec = q.options.filter { it.recommended }.map { it.id }
-                    if (rec.isEmpty()) d else d.copy(picked = if (q.multiSelect) rec else rec.take(1), skipped = false, youDecide = false, ownReplaces = false)
+                    if (rec.isEmpty()) d else d.copy(picked = if (q.multiSelect) rec else rec.take(1), skipped = false, youDecide = false)
                 }
             }
             if (filled != d) next[q.id] = filled.copy(fill = mode)
@@ -214,25 +248,28 @@ object QuizLogic {
 
     // --- The answers ---
 
-    /** What `POST …/answers` carries: every question, in the quiz's order; an open one goes as skipped */
-    fun answers(quiz: T3Quiz, drafts: Map<String, QDraft>): List<T3Answer> = quiz.questions.map { q ->
-        val d = drafts[q.id] ?: QDraft()
-        val drawings = d.drawings.mapNotNull { (optionId, dr) ->
-            val png = dr.png ?: return@mapNotNull null
-            if (option(q, optionId) == null) return@mapNotNull null
-            T3Drawing(optionId, dr.mockupId, Base64.getEncoder().encodeToString(png), dr.labels)
-        }
-        when (status(q, d)) {
-            QStatus.OPEN, QStatus.SKIPPED -> T3Answer(q.id, T3Status.SKIPPED)
-            QStatus.YOU_DECIDE -> T3Answer(q.id, T3Status.YOU_DECIDE, customAnswer = d.custom?.trim()?.takeIf { it.isNotEmpty() }, fillTheRest = d.fill)
-            QStatus.ANSWERED -> {
-                val ids = picks(q, d)
-                // Typed text always goes: alone, or next to the picks
-                val custom = d.custom?.trim()?.takeIf { it.isNotEmpty() }
-                T3Answer(q.id, T3Status.ANSWERED,
-                    picks = ids.map { id -> T3Pick(id, d.notes[id]?.trim()?.takeIf { it.isNotEmpty() }) },
+    /**
+     * What `POST …/answers` carries: every question, in the quiz's order. An open one, one in [deferred] (a shuffle not ready,
+     * sent with Send rest now) and a follow-up that doesn't show go as skipped. Typed text always goes: the own answer next to
+     * the picks, notes on their picks.
+     */
+    fun answers(quiz: T3Quiz, drafts: Map<String, QDraft>, deferred: Collection<String> = emptySet(), followUps: Boolean = true): List<T3Answer> =
+        quiz.questions.map { question ->
+            val q = answerable(quiz, question)
+            val d = drafts[q.id] ?: QDraft()
+            if (q.id in deferred || !shows(quiz, drafts, q, followUps)) return@map T3Answer(q.id, T3Status.SKIPPED)
+            val drawings = d.drawings.mapNotNull { (optionId, dr) ->
+                val png = dr.png ?: return@mapNotNull null
+                if (option(q, optionId) == null) return@mapNotNull null
+                T3Drawing(optionId, dr.mockupId, Base64.getEncoder().encodeToString(png), dr.labels)
+            }
+            val custom = d.custom?.trim()?.takeIf { it.isNotEmpty() }
+            when (status(q, d)) {
+                QStatus.OPEN, QStatus.SKIPPED -> T3Answer(q.id, T3Status.SKIPPED)
+                QStatus.YOU_DECIDE -> T3Answer(q.id, T3Status.YOU_DECIDE, customAnswer = custom, fillTheRest = d.fill)
+                QStatus.ANSWERED -> T3Answer(q.id, T3Status.ANSWERED,
+                    picks = picks(q, d).map { id -> T3Pick(id, d.notes[id]?.trim()?.takeIf { it.isNotEmpty() }) },
                     customAnswer = custom, fillTheRest = d.fill, drawings = drawings)
             }
         }
-    }
 }

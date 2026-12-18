@@ -20,6 +20,7 @@ import app.olauncher.t3.T3Sync
 import app.olauncher.ui.Mascot
 import app.olauncher.ui.Sheet
 import app.olauncher.ui.Style
+import app.olauncher.ui.t3ui.MarkdownView
 import kotlin.concurrent.thread
 
 /**
@@ -56,13 +57,13 @@ object T3ApprovalSheet {
                 setStroke(1.dpToPx(), QuizStyle.faint(ink, 60))
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = if (detail == null) 14.dpToPx() else 8.dpToPx() })
-        if (detail != null) column.addView(TextView(activity, null, 0, R.style.TextSmall).apply {
-            text = detail
-            textSize = Style.TEXT_SMALL
-            setTextColor(ink)
+        // The prose detail is Markdown; the command above stays literal
+        if (detail != null) column.addView(MarkdownView(activity).apply {
+            this.ink = ink
+            accent = QuizStyle.AMBER
+            textSizeSp = Style.TEXT_SMALL
             alpha = 0.75f
-            maxLines = 6
-            ellipsize = TextUtils.TruncateAt.END
+            setMarkdown(detail)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14.dpToPx() })
         var sheet: Sheet? = null
         fun answer(decision: String) {

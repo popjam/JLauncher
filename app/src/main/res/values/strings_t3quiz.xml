@@ -6,6 +6,9 @@
     <string name="t3q_none">—</string>
     <string name="t3q_skipped">Skipped</string>
     <string name="t3q_shuffling">Shuffling</string>
+    <string name="t3q_drawing_mockups">Drawing mockups</string>
+    <string name="t3q_earlier_list">Earlier list</string>
+    <string name="t3q_later_list">Later list</string>
     <string name="t3q_drawn">Drawn</string>
 
     <!-- Hold sheets -->
@@ -15,6 +18,7 @@
     <string name="t3q_actions">Actions</string>
     <string name="t3q_next">Next</string>
     <string name="t3q_mock_it_up">Mock it up</string>
+    <string name="t3q_new_mockups">New mockups</string>
     <string name="t3q_clear">Clear</string>
     <string name="t3q_skip">Skip</string>
     <string name="t3q_shuffle">Shuffle</string>
