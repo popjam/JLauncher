@@ -156,6 +156,38 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         return true
     }
 
+    /**
+     * On the last question You decide sends at once: questions still waiting for a shuffle go as skipped, whatever the
+     * Unfinished shuffle setting says
+     */
+    fun sendAtOnce() {
+        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
+        send(pendingShuffles())
+    }
+
+    /**
+     * On the last question Shuffle and Mock it up send at once: the shuffle is asked for first, then the answers go with
+     * [id] skipped, and the server asks it again later as a new quiz. The steer is what was typed as the own answer.
+     */
+    fun shuffleAndSend(id: String, kind: String = T3PendingShuffle.SHUFFLE) {
+        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
+        question(id) ?: return
+        val d = draft(id)
+        val steer = d.custom?.trim()?.takeIf { it.isNotEmpty() && !d.youDecide }
+        if (steer != null) drafts = drafts + (id to d.copy(custom = null))
+        if (kind == T3PendingShuffle.SHUFFLE) drafts = drafts.filterKeys { other -> question(other)?.parentQuestionId != id }
+        val env = item.environmentId
+        var asked = false
+        val withShuffle = { deferred: Set<String> ->
+            send(deferred + id) { api -> if (!asked) { api.shuffle(threadId, requestId, id, steer, env, kind); asked = true } }
+        }
+        resend = withShuffle
+        withShuffle(pendingShuffles())
+    }
+
+    /** How a failed send is tried again when it wasn't a plain send (a shuffle first) */
+    private var resend: ((Set<String>) -> Unit)? = null
+
     /** Fill the rest: every open question gets its recommended options or "you decide" */
     fun fillTheRest(mode: T3Fill) {
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
@@ -167,10 +199,11 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     fun retry() {
         if (phase != QuizPhase.FAILED) return
         phase = QuizPhase.IDLE
-        sendNow()
+        resend?.let { it(pendingShuffles()) } ?: sendNow()
     }
 
-    private fun send(deferred: Set<String> = emptySet()) {
+    /** Sends the answers, [deferred] as skipped; [first] runs on the same thread just before (a shuffle to ask for) */
+    private fun send(deferred: Set<String> = emptySet(), first: ((T3Api) -> Unit)? = null) {
         phase = QuizPhase.SENDING
         stopWatching()
         changed()
@@ -181,6 +214,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
             var failure: T3Failure? = null
             val result = try {
                 if (api == null) throw T3Failure(0, "Not signed in")
+                first?.invoke(api)
                 api.answer(threadId, requestId, answers, env)
                 QuizPhase.SENT
             } catch (e: T3Failure) {

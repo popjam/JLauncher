@@ -65,7 +65,8 @@ internal object QuizFullScreen {
         }
 
     private fun frame(context: Context, onClose: () -> Unit) = PullDismissLayout(context).apply {
-        setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
+        // Opaque: the page under it doesn't show through
+        setBackgroundColor(context.getColorFromAttr(R.attr.primaryInverseColor))
         isClickable = true
         isFocusable = true
         onDismiss = onClose

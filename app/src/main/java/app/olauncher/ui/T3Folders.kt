@@ -277,7 +277,8 @@ internal object T3Open {
             ?: items.firstOrNull { it.threadId == threadId && (requestId == null || it.requestId == requestId) && (turnId == null || it.turnId == turnId) }
         fun show(item: T3Item?) {
             if (item == null) return app.showToast(app.getString(R.string.t3_item_gone))
-            if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
+            // A quiz opens over the page on screen, so sending it returns there
+            if (item.kind != T3Kind.QUIZ && nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
             if (item.kind == T3Kind.APPROVAL) return T3ApprovalSheet.show(activity, item)
             val route = route(app, item) ?: return
             runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }

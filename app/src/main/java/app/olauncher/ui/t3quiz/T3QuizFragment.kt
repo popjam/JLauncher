@@ -205,6 +205,11 @@ class T3QuizFragment : Fragment(), QuizHost {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        current?.let { QuizReturn.forget(it.threadId, it.requestId) }
+        super.onDestroy()
+    }
+
     override fun onDestroyView() {
         pager = null
         pull = null
@@ -213,10 +218,20 @@ class T3QuizFragment : Fragment(), QuizHost {
         super.onDestroyView()
     }
 
-    /** The page isn't wanted any more (sent, or answered somewhere else): back to where it was opened from */
+    /**
+     * The page isn't wanted any more (sent, or answered somewhere else): back to where it was opened from, the page underneath
+     * or, opened from its notification over another app, that app
+     */
     private fun leave() {
-        if (isAdded && isResumed) findNavController().popBackStack()
+        if (!isAdded || !isResumed) return
+        val s = current
+        val app = requireContext().applicationContext
+        findNavController().popBackStack()
+        if (s != null) QuizReturn.goBack(app, s.threadId, s.requestId)
     }
+
+    /** On the last page Shuffle, Mock it up and You decide send the quiz at once */
+    private fun onLastPage(questionId: String) = pageOf(questionId)?.let { it == pages.lastIndex } ?: false
 
     private fun inboxChanged() {
         val s = current ?: return
@@ -336,7 +351,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         if (s.isShuffling(questionId) && !s.settings.sendRest) return
         hideKeyboard()
         // Nothing typed or picked: the arrow skips the question
-        if (s.status(questionId) == QStatus.OPEN) s.act(questionId) { _, d -> QuizLogic.skip(d) }
+        if (s.status(questionId) == QStatus.OPEN && !s.isShuffling(questionId)) s.act(questionId) { _, d -> QuizLogic.skip(d) }
         val at = pageOf(questionId) ?: view.currentItem
         if (at < pages.lastIndex) {
             view.setCurrentItem(at + 1, true)
@@ -349,23 +364,21 @@ class T3QuizFragment : Fragment(), QuizHost {
         }
     }
 
-    override fun newMockups(questionId: String) {
-        if (session.isShuffling(questionId)) return
-        hideKeyboard()
-        session.shuffle(questionId, T3PendingShuffle.MOCKUPS)
-    }
+    override fun newMockups(questionId: String) = reshuffle(questionId, T3PendingShuffle.MOCKUPS)
 
-    override fun shuffle(questionId: String) {
+    override fun shuffle(questionId: String) = reshuffle(questionId, T3PendingShuffle.SHUFFLE)
+
+    private fun reshuffle(questionId: String, kind: String) {
         if (session.isShuffling(questionId)) return
         hideKeyboard()
-        session.shuffle(questionId, T3PendingShuffle.SHUFFLE)
+        if (onLastPage(questionId)) session.shuffleAndSend(questionId, kind) else session.shuffle(questionId, kind)
     }
 
     override fun youDecide(questionId: String) {
         if (session.isShuffling(questionId)) return
         hideKeyboard()
         session.act(questionId) { _, d -> QuizLogic.youDecide(d) }
-        advance(questionId)
+        if (onLastPage(questionId)) session.sendAtOnce() else advance(questionId)
     }
 
     override fun clearText(questionId: String) {

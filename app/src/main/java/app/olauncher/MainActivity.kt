@@ -217,6 +217,8 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         val turn = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_TURN)?.takeIf { it.isNotEmpty() }
         val key = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_KEY)?.takeIf { it.isNotEmpty() }
         intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_OPEN)
+        // Tapped over another app: a quiz goes back to it once sent
+        if (!isResumed) app.olauncher.ui.t3quiz.QuizReturn.remember(this, thread, request)
         app.olauncher.ui.T3Open.fromNotification(this, navController, thread, request, turn, key)
         return true
     }

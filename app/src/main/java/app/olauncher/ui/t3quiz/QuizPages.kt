@@ -227,6 +227,7 @@ internal class OptionRow(context: Context, private val host: QuizHost) : LinearL
         val boxes = hasPicture || style == T3Store.OPTION_BOXES
         val labelInk = if (picked && !boxes) QuizStyle.AMBER else ink
         label.text = MarkdownText.of(context, option.label, labelInk, QuizStyle.AMBER)
+        label.setTextColor(labelInk)
         star.visibility = if (option.recommended && session.quiz.showRecommended) VISIBLE else GONE
         val about = option.description?.takeIf { it.isNotBlank() }
         description.text = about?.let { MarkdownText.of(context, it, ink, QuizStyle.AMBER) }
@@ -499,7 +500,13 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         if ((boxFor != q.id || target != boxTargetShown || !bar.box.hasFocus()) && bar.text != text) bar.text = text
         boxFor = q.id
         boxTargetShown = target
-        bar.setUsable(!session.isShuffling(q.id))
+        val waiting = session.isShuffling(q.id)
+        bar.setUsable(!waiting)
+        // Unfinished shuffle = Send rest now: the arrow still goes on (and sends) while the new list is made
+        if (waiting && session.settings.sendRest) {
+            bar.send.isEnabled = true
+            bar.send.alpha = 1f
+        }
     }
 
     /** The box takes the keyboard (it was just pointed at a note) */
