@@ -263,11 +263,15 @@ class T3NewUpdateFragment : Fragment() {
             }
             main.post {
                 starting = false
+                // Started: the draft goes, even if the page was left while it was starting
+                if (failure == null) T3Store(app).setDraft(project, "")
                 if (view == null) return@post
                 showStart()
                 when {
                     failure == null -> {
-                        T3Store(app).setDraft(project, "")
+                        // Empty the box too, or leaving the page (onPause → saveDraft) writes the text back as the draft
+                        input.text?.clear()
+                        handler.removeCallbacks(saveSoon)
                         app.showToast(app.getString(R.string.t3_started))
                         input.hideKeyboard()
                         Nav.open(this, ProjectFolders.route(app, "t3"))
