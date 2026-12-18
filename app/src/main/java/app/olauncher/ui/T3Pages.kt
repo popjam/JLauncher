@@ -30,6 +30,7 @@ import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Draft
 import app.olauncher.t3.T3DraftRules
 import app.olauncher.t3.T3Drafts
+import app.olauncher.t3.T3Files
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Outbox
@@ -42,6 +43,8 @@ import app.olauncher.t3.T3Sync
 import app.olauncher.ui.t3ui.ComposeBar
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.MarkdownView
+import app.olauncher.ui.t3ui.ReplyMediaContext
+import app.olauncher.t3.T3Detect
 import app.olauncher.ui.t3ui.T3Colors
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -136,14 +139,23 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             updatePadding(top = top.dpToPx())
             setLineSpacing(2.dpToPx().toFloat(), 1f)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // The reply's pictures and files, and when it was sent (numbers, places and dates in it become links)
+        val media = i?.let { ReplyMediaContext.of(it) { file, _ -> askAbout(file) } }
+        val sent = T3Detect.sentAt(i?.at)
+        val replyViews = ArrayList<MarkdownView>()
         // The agent's text is Markdown: drawn formatted, selectable
-        fun LinearLayout.markdown(md: String, top: Int) = addView(MarkdownView(context).apply {
+        fun LinearLayout.markdown(md: String, top: Int, reply: Boolean = true) = MarkdownView(context).apply {
             this.ink = ink
             accent = ProjectRegistry.T3_AMBER
             selectable = true
+            if (reply) {
+                this.media = media
+                detectFrom = sent
+                replyViews += this
+            }
             setMarkdown(md)
             updatePadding(top = top.dpToPx())
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }.also { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
 
         val firstBody = body(first)
         if (stopped) i?.reason?.let { firstBody.paragraph(first, it) }
@@ -154,11 +166,20 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
                 body(Card(heading.orEmpty())).markdown(md, top = 0)
             }
         }
+        // Pictures and files the text shown doesn't place (all of them in the short view): after it, in the reply's order
+        if (media != null && media.media.isNotEmpty()) {
+            val placed = replyViews.flatMap { it.placed }.toSet()
+            val rest = media.media.filter { it.source !in placed }
+            if (rest.isNotEmpty()) {
+                val host = replyViews.lastOrNull() ?: firstBody.markdown("", top = 0)
+                host.appendMedia(rest)
+            }
+        }
         i?.needsYou?.let { needs ->
-            if (perHeading) body(Card(getString(R.string.t3_needs_you))).markdown(needs, top = 0)
+            if (perHeading) body(Card(getString(R.string.t3_needs_you))).markdown(needs, top = 0, reply = false)
             else {
                 firstBody.paragraph(first, getString(R.string.t3_needs_you), alpha = 150, top = 14)
-                firstBody.markdown(needs, top = 2)
+                firstBody.markdown(needs, top = 2, reply = false)
             }
         }
         if (firstBody.childCount == 0 && sections.size <= 1 && i?.needsYou == null) first.showNote(getString(R.string.t3_no_message))
@@ -289,6 +310,21 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
                 MarkdownView.copy(context, all)
             },
         )
+    }
+
+    /** Ask about it: the reply's picture or file goes into this reply's draft (within its limits) and the box takes focus */
+    private fun askAbout(file: java.io.File) {
+        val app = requireContext().applicationContext
+        val key = draftKey
+        thread(name = "t3-ask") {
+            val result = T3Files.copy(app, android.net.Uri.fromFile(file), T3Drafts.get(app, key))
+            T3Pickers.add(app, key, result)
+            T3Pickers.report(app, listOf(result))
+        }
+        bar?.box?.let { box ->
+            box.requestFocus()
+            box.post { (box.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.showSoftInput(box, 0) }
+        }
     }
 
     private fun send() {

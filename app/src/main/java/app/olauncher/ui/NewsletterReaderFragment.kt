@@ -415,6 +415,8 @@ class NewsletterReaderFragment : CardPageFragment() {
         readerView.removeAllViews()
         readerView.setBackgroundColor(bg)
         web?.destroy()
+        // The process's first WebView drops the launcher's night mode; made and undone first, as the quiz does
+        if (app.olauncher.ui.t3quiz.MockupRenderer.warmUp(context)) (activity as? androidx.appcompat.app.AppCompatActivity)?.delegate?.applyDayNight()
         val view = WebView(context).apply {
             setBackgroundColor(bg)
             settings.javaScriptEnabled = true

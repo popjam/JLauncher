@@ -1776,4 +1776,13 @@
     <string name="home_on_home_recents">Recent apps</string>
     <string name="home_on_home_where">Where I was</string>
     <string name="info_home_on_home">What pressing Home does when you\'re already on the home screen. Where I was goes back to the last page you left, as you left it. Recent apps needs the accessibility service.</string>
+    <string name="t3m_save">Save to phone</string>
+    <string name="t3m_share">Share</string>
+    <string name="t3m_copy">Copy</string>
+    <string name="t3m_ask">Ask about it</string>
+    <string name="t3m_saved">Saved</string>
+    <string name="t3m_cant_save">Couldn\'t save it</string>
+    <string name="t3m_cant_load">Couldn\'t load it</string>
+    <string name="t3m_no_app">No app opens this</string>
+    <string name="t3m_gif">GIF</string>
 </resources>

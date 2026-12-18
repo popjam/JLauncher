@@ -69,6 +69,15 @@ Lists:
 
 Behaviours (keep them on every page):
 - Swipe down from the top = back. Home button = Home (it also closes open sheets, except the check-in).
+- Home on Home (Settings › Gestures › Home on Home: Nothing / Recent apps / Where I was; old "show recents" migrates).
+  Where I was: leaving the launcher (Home, another app) keeps an in-memory snapshot of the page stack (each page's
+  arguments, the top page's scroll and its text box's text) before popping to Home; Home pressed on Home puts it back,
+  pages below the top without animation, the top sliding in. Opening any page from Home forgets it; Back and pulls
+  don't. Pure rules in `helper/WhereIWas.kt` (tested), stack work in `ui/WhereIWasPages.kt`. Never restored: the pause
+  page, a quiz that's sent or sending, and pages lockdown now blocks (the drawer, hidden apps). Nothing runs at startup or
+  when Home draws.
+- A page that opens another app over itself (a file picker, a reply's file or video, a dialled number) sets
+  `FilePicking.active` first, so the launcher doesn't pop to Home underneath and Back returns to the page.
 - Swipe left/right = next/previous thing, always a `ViewPager2` of the siblings (list carousel, card page pagers,
   settings categories, one thing's settings pages): the page follows the finger and the neighbour shows. The pages
   either side are built ahead (`offscreenPageLimit = 1`; draw on start, not on resume; slow reads off the main thread,
@@ -156,6 +165,21 @@ Behaviours (keep them on every page):
   as a new quiz). Swipe right = back, left = on.
 - Replies look the same for every project (Personal Assistant included), in the sheet and on the summary page. Links
   are plain underlined text in the page's colour that open in the browser: no link cards or previews.
+- Pictures and files in replies come from the item's `media` manifest (T3 Mod's `FinishedItem.media`; web `![](http…)`
+  pictures in the text when a server has none), never from paths the phone finds itself. Rules are pure in
+  `t3/T3ReplyMedia.kt` (placement, cache names, pruning; tested), fetching and the cache in `t3/T3MediaCache.kt`
+  (`filesDir/t3-reply-media`, .tmp then rename, 30 days and 250 MB), views in `ui/t3ui/ReplyMedia.kt`. A `![…]` picture
+  sits where the text puts it (shown whole, full width, at most ~62% of the screen tall, small pictures at their own dp
+  size); a linked file or video follows its paragraph; manifest entries the text never mentions go at the end. Files are
+  rows (pixel icon, one-line middle-ellipsized name, size on the right). GIFs are still inline and move full screen;
+  videos are a grey tile with a play badge (downloaded on tap, opened in the player). A picture that can't load is a
+  grey square that retries on tap. Tap = full screen (black, swipe sideways, pinch/double-tap zoom, swipe down closes);
+  hold = Save to phone (MediaStore Pictures/Movies/Download `T3`), Share, Copy (pictures), Ask about it (adds the file
+  to the open draft). Pictures are fetched shrunk (`maxPx=1440`); Save and Share fetch the original. The quick sheet
+  uses `ReplyMediaStrip` (a row of squares).
+- Phone numbers, addresses and dates in reply prose get the link underline (`t3/T3Detect.kt`, tested, plus Android's
+  TextClassifier): tap = the dialler (never a call), Maps (`geo:0,0?q=`), or a new calendar event. Never inside code,
+  links, paths or file names.
 - Projects have one hand-set order, shared by every list of T3 projects on every device (the phone's pickers, T3 Mod,
   Raycast). It is changed only on the phone, by dragging a project in any of the phone's project lists.
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the

@@ -37,6 +37,8 @@ import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.t3.T3Markdown
 import app.olauncher.t3.T3Markdown.Block
+import app.olauncher.t3.T3Media
+import app.olauncher.t3.T3ReplyMedia
 import app.olauncher.ui.Style
 import kotlin.math.abs
 
@@ -65,6 +67,18 @@ class MarkdownView(context: Context) : LinearLayout(context) {
     var source: String = ""
         private set
 
+    /**
+     * The reply's pictures and files ([ReplyMediaContext]): pictures sit where the text puts them, file rows follow their
+     * paragraph, links to them open them. Null: none (quiz text, approvals).
+     */
+    var media: ReplyMediaContext? = null
+
+    /** When the reply was sent: phone numbers, addresses and dates in its prose become links (null = off) */
+    var detectFrom: java.time.ZonedDateTime? = null
+
+    /** The sources of [media] the last [setMarkdown] placed; the caller adds the rest with [appendMedia] */
+    val placed = HashSet<String>()
+
     init {
         orientation = VERTICAL
     }
@@ -73,22 +87,41 @@ class MarkdownView(context: Context) : LinearLayout(context) {
         source = markdown
         removeAllViews()
         textViews.clear()
+        placed.clear()
         val blocks = T3Markdown.parse(markdown)
+        val m = media
+        val parts = if (m != null && m.media.isNotEmpty()) {
+            val p = T3ReplyMedia.place(blocks, m.media)
+            m.media.filter { it !in p.rest }.forEach { placed += it.source }
+            p.parts
+        } else listOf(T3ReplyMedia.Part.Text(blocks))
         val run = ArrayList<Block>()
         fun flush() {
             if (run.isEmpty()) return
             addPart(textView(MarkdownText.blocks(context, run, ink, accent, links = true)))
             run.clear()
         }
-        for (b in blocks) {
-            when (b) {
-                is Block.Code -> { flush(); addPart(codeBox(b.text)) }
-                is Block.Table -> { flush(); addPart(table(b)) }
-                Block.Rule -> { flush(); addPart(View(context).apply { setBackgroundColor(ColorUtils.setAlphaComponent(ink, 60)) }, 1.dpToPx()) }
-                else -> run += b
+        for (part in parts) when (part) {
+            is T3ReplyMedia.Part.Media -> { flush(); addPart(ReplyMediaViews.view(context, m!!, part.media, accent, ink)) }
+            is T3ReplyMedia.Part.Text -> for (b in part.blocks) {
+                when (b) {
+                    is Block.Code -> { flush(); addPart(codeBox(b.text)) }
+                    is Block.Table -> { flush(); addPart(table(b)) }
+                    Block.Rule -> { flush(); addPart(View(context).apply { setBackgroundColor(ColorUtils.setAlphaComponent(ink, 60)) }, 1.dpToPx()) }
+                    else -> run += b
+                }
             }
         }
         flush()
+    }
+
+    /** Adds [list] (media the text didn't place) after the text: pictures, then file rows, in the reply's order */
+    fun appendMedia(list: List<T3Media>) {
+        val m = media ?: return
+        for (x in list.sortedBy { if (it.picture) 0 else 1 }) {
+            addPart(ReplyMediaViews.view(context, m, x, accent, ink))
+            placed += x.source
+        }
     }
 
     private fun addPart(view: View, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT) {
@@ -96,7 +129,10 @@ class MarkdownView(context: Context) : LinearLayout(context) {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun textView(text: CharSequence) = TextView(context, null, 0, R.style.TextSmall).apply {
+    private fun textView(built: CharSequence) = TextView(context, null, 0, R.style.TextSmall).apply {
+        // Links to the reply's own files open them, not a browser
+        val m = media
+        val text: CharSequence = if (m != null && built is Spanned) MediaLinks.swap(built, m) else built
         this.text = text
         textSize = textSizeSp
         setTextColor(ink)
@@ -105,6 +141,7 @@ class MarkdownView(context: Context) : LinearLayout(context) {
         if (selectable) setTextIsSelectable(true)
         if (text is Spanned && text.getSpans(0, text.length, ClickableSpan::class.java).isNotEmpty()) setOnTouchListener(LinkTouch)
         textViews += this
+        detectFrom?.let { sent -> ReplyDetect.run(this, sent, accent) }
     }
 
     /** Dark box, monospace, wrapping lines; tap copies all of it */
@@ -217,7 +254,7 @@ object MarkdownText {
                     out.setSpan(TypefaceSpan("monospace"), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     out.setSpan(BackgroundColorSpan(ColorUtils.setAlphaComponent(MarkdownView.CODE_INK, 34)), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                T3Markdown.Kind.LINK -> {
+                T3Markdown.Kind.LINK, T3Markdown.Kind.IMAGE -> {
                     if (links && s.url != null) out.setSpan(LinkSpan(s.url, accent), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     else {
                         out.setSpan(ForegroundColorSpan(accent), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -287,7 +324,7 @@ object MarkdownText {
 }
 
 /** A link: underlined in the page's colour, opens in the browser */
-class LinkSpan(val url: String, private val color: Int) : ClickableSpan() {
+class LinkSpan(val url: String, val color: Int) : ClickableSpan() {
     override fun onClick(widget: View) {
         val uri = Uri.parse(if (url.contains("://") || url.startsWith("mailto:")) url else "https://$url")
         try {
@@ -307,7 +344,7 @@ class LinkSpan(val url: String, private val color: Int) : ClickableSpan() {
  * Taps on links only: a touch elsewhere goes on to the view (selection, its parent's tap and hold), unlike LinkMovementMethod,
  * which takes every touch. A link isn't followed after a hold that selected text.
  */
-private object LinkTouch : View.OnTouchListener {
+internal object LinkTouch : View.OnTouchListener {
     private var downLink: ClickableSpan? = null
 
     @SuppressLint("ClickableViewAccessibility")
@@ -349,7 +386,7 @@ private object LinkTouch : View.OnTouchListener {
  * A sideways scroller for a table inside a pager: while the swipe is sideways and the table can still move that way, the pager
  * and the pulls don't take it; at the table's edge, or for an up/down swipe, they do.
  */
-class TableScroller(context: Context) : HorizontalScrollView(context) {
+open class TableScroller(context: Context) : HorizontalScrollView(context) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var x0 = 0f
     private var y0 = 0f

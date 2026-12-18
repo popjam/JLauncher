@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- T3's copies of files added to updates and replies (files/t3) -->
+<!-- T3's copies of files added to updates and replies (files/t3), and replies' pictures and files shared or opened in
+     another app (named copies in cache/t3-share) -->
 <paths>
     <files-path name="t3" path="t3/" />
+    <cache-path name="t3share" path="t3-share/" />
 </paths>

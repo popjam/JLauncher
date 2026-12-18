@@ -223,6 +223,8 @@ data class T3Item(
     val model: T3Model? = null,
     /** Done/stopped: what the user said that started this turn (plain, capped), for the quick sheet's bubble */
     val userMessage: String? = null,
+    /** Done/stopped: the pictures and files the full reply shows (the server's manifest); null from a server without one */
+    val media: List<T3Media>? = null,
 ) {
     /** What a summary shows first: the short one when there is one */
     val summaryText get() = shortMessage?.takeIf { it.isNotBlank() } ?: message
@@ -371,6 +373,7 @@ object T3Models {
             shortMessage = o.str("shortMessage"),
             model = model(o.optJSONObject("model")),
             userMessage = o.str("userMessage"),
+            media = T3ReplyMedia.parse(o.optJSONArray("media")),
         ).takeIf { kind != T3Kind.QUIZ || (it.quiz != null && it.requestId != null) }
     }
 

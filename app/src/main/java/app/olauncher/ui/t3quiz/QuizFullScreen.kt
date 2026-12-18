@@ -98,6 +98,9 @@ internal class ZoomImageView(context: Context) : ImageView(context) {
             settle()
             return true
         }
+        override fun onLongPress(e: MotionEvent) {
+            if (isLongClickable) performLongClick()
+        }
         override fun onDoubleTap(e: MotionEvent): Boolean {
             if (zoom > 1.01f) reset() else zoomBy(DOUBLE_TAP_ZOOM, e.x, e.y)
             return true
@@ -116,6 +119,12 @@ internal class ZoomImageView(context: Context) : ImageView(context) {
     override fun setImageBitmap(bm: Bitmap?) {
         super.setImageBitmap(bm)
         reset()
+    }
+
+    /** A drawable (an animated GIF) fits whole too; ImageView's own constructor may call this before the matrix is made */
+    override fun setImageDrawable(drawable: android.graphics.drawable.Drawable?) {
+        super.setImageDrawable(drawable)
+        @Suppress("SENSELESS_COMPARISON") if (m != null) reset()
     }
 
     /** The whole picture, centred */

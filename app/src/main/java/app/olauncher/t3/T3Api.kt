@@ -31,6 +31,9 @@ class T3Failure(val status: Int, message: String) : Exception(message) {
 /** The JLauncher build T3 Mod publishes: its hash and size */
 class T3AppInfo(val sha256: String, val size: Long)
 
+/** A reply's picture or file as it arrives: its type, length (-1 unknown) and whether the computer shrank it */
+class T3MediaBody(val contentType: String, val length: Long, val resized: Boolean)
+
 /** A mockup's raw body with its content type */
 class T3Body(val contentType: String, val bytes: ByteArray)
 
@@ -239,6 +242,37 @@ class T3Api(server: String, private val token: String? = null) {
             val status = conn.responseCode
             if (status !in 200..299) throw T3Failure(status, "HTTP $status")
             conn.inputStream.use(read)
+        } catch (e: T3Failure) {
+            throw e
+        } catch (e: Exception) {
+            throw T3Failure(0, e.message ?: "Can't reach T3")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * GET /media: one picture or file a reply shows ([source] as the manifest has it), handed to [read] as it arrives with its
+     * type, length (-1 when unknown) and whether the computer shrank it ([maxPx]: longest edge, pictures only)
+     */
+    fun media(env: String?, threadId: String, turnId: String?, source: String, maxPx: Int?, read: (T3MediaBody, java.io.InputStream) -> Unit) {
+        val q = query("env" to env, "thread" to threadId, "turn" to turnId, "path" to source, "maxPx" to maxPx?.toString())
+        val conn = try {
+            (URL("$base/media?$q").openConnection() as HttpURLConnection)
+        } catch (e: Exception) {
+            throw T3Failure(0, e.message ?: "Bad address")
+        }
+        try {
+            conn.connectTimeout = CONNECT_MS
+            conn.readTimeout = UPLOAD_READ_MS
+            if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+            val status = conn.responseCode
+            if (status !in 200..299) {
+                val err = conn.errorStream?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
+                throw T3Failure(status, T3Models.errorOf(err) ?: "HTTP $status")
+            }
+            val body = T3MediaBody(conn.contentType.orEmpty(), conn.contentLengthLong, conn.getHeaderField("x-t3-resized") == "1")
+            conn.inputStream.use { read(body, it) }
         } catch (e: T3Failure) {
             throw e
         } catch (e: Exception) {

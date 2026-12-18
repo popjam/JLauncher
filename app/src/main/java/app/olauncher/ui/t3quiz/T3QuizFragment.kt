@@ -141,10 +141,12 @@ class T3QuizFragment : Fragment(), QuizHost {
         }
         pull = layout
         page.addView(layout)
-        // The keyboard takes the bottom of the screen: the pages end above it, so the text box and arrow ride on top of it
+        // The keyboard takes the bottom of the screen: the pages end above it, so the text box and arrow ride on top of it;
+        // a shown status bar pushes the band down
         ViewCompat.setOnApplyWindowInsetsListener(page) { _, insets ->
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             outer.updatePadding(bottom = (ime - KEYBOARD_GAP.dpToPx()).coerceAtLeast(0))
+            column.updatePadding(top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top)
             insets
         }
         drawHost = FrameLayout(context).also { page.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }

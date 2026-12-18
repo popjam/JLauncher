@@ -9,7 +9,7 @@ package app.olauncher.t3
  */
 object T3Markdown {
 
-    enum class Kind { BOLD, ITALIC, STRIKE, CODE, LINK }
+    enum class Kind { BOLD, ITALIC, STRIKE, CODE, LINK, IMAGE }
 
     /** A style over [start, end) of an [MdText]'s text; [url] for links */
     data class Style(val start: Int, val end: Int, val kind: Kind, val url: String? = null)
@@ -260,7 +260,8 @@ object T3Markdown {
                     val start = out.length
                     parseInline(s, i + 2, link.textEnd, out, styles, depth + 1)
                     if (out.length == start) out.append(link.url)
-                    styles += Style(start, out.length, Kind.LINK, link.url)
+                    // A picture: its alt text with the address, drawn as a link unless the reply's media shows it
+                    styles += Style(start, out.length, Kind.IMAGE, link.url)
                     i = link.end
                     continue
                 }
