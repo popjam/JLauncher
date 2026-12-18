@@ -292,10 +292,12 @@ data class T3PushMessage(
             val kind = get("kind")?.takeIf { it == "resolved" || it == DIGEST || T3Kind.of(it) != null } ?: return null
             val threadId = get("threadId")
             if (threadId == null && kind != DIGEST) return null
-            val updateOnly = if (data.containsKey("updateOnly")) data["updateOnly"] == "true" else data["silent"] == "true"
+            // The server sends updateOnly only when true; a quiet-hours push is a new notification even if it says silent
+            val quiet = data["quiet"] == "true"
+            val updateOnly = data["updateOnly"] == "true" || (!data.containsKey("updateOnly") && !quiet && data["silent"] == "true")
             return T3PushMessage(kind, threadId, get("requestId"), get("turnId"), updateOnly && kind != DIGEST,
                 data["title"].orEmpty(), data["body"].orEmpty(), get("key"), get("environmentId"), get("machine"), get("iconId"),
-                data["quiet"] == "true")
+                quiet)
         }
     }
 }

@@ -125,6 +125,7 @@ class T3InboxTest {
         assertFalse(quiet.updateOnly)
         assertTrue(quiet.quiet)
         assertTrue(T3PushMessage.parse(mapOf("kind" to "quiz", "threadId" to "t", "silent" to "true", "updateOnly" to "true"))!!.updateOnly)
+        assertFalse(T3PushMessage.parse(mapOf("kind" to "quiz", "threadId" to "t", "silent" to "true", "quiet" to "true"))!!.updateOnly)
         // An older server's silent means update only
         assertTrue(T3PushMessage.parse(mapOf("kind" to "quiz", "threadId" to "t", "silent" to "true"))!!.updateOnly)
     }
