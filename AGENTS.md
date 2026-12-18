@@ -138,6 +138,8 @@ Behaviours (keep them on every page):
   with a fixed note. Typed text is always sent, Done or not: on its own it is the own answer, with a single pick it is that
   pick's note, in multi-select it goes as a separate own answer next to the ticks. Only the arrow sends (never a pick or a
   swipe); sending closes the quiz at once with a toast, no Undo. Swipe right = back, left = on.
+- Replies look the same for every project (Personal Assistant included), in the sheet and on the summary page. Links
+  are plain underlined text in the page's colour that open in the browser: no link cards or previews.
 - Projects have one hand-set order, shared by every list of T3 projects on every device (the phone's pickers, T3 Mod,
   Raycast). It is changed only on the phone, by dragging a project in any of the phone's project lists.
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
