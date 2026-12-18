@@ -121,11 +121,14 @@ Behaviours (keep them on every page):
 - Testing without T3 Mod: `python3 .dev/bin/t3-mock` (port 8787, pair code `MOCK123`, token `mock-token`; the emulator
   reaches it at `10.0.2.2`). Pair with `adb shell am start -a android.intent.action.VIEW -d 't3jl://pair?url=http://10.0.2.2:8787&code=MOCK123'`.
 - Quiz screens (the user's choices): one page per question, question text at least option size, plain option rows (Settings
-  → Projects → T3 → Option style: Plain / Lines / Boxes). Bottom: an "Own answer" field with a clear X and one "+" bubble
-  whose stack holds the actions (a list, so more can be added): pills with the 22dp pixel icon inline before the label, as
-  list rows have, right edges on the bubble's; field text goes along as the action's note. Mock it up is a shuffle with a
-  fixed note. Swipe right = back, left = on; past the last question sends, with unanswered questions skipped. Multi-select
-  never arms the send while choosing.
+  → Projects → T3 → Option style: Plain / Lines / Boxes). Bottom: an "Own answer" field with a clear X that rides on top of
+  the keyboard, and a red send arrow (red circle, white pixel arrow pointing right). Tap the arrow = answer this question and
+  go to the next (nothing typed or picked = skipped); on the last question it sends. Hold the arrow = the actions stack
+  (a list, so more can be added), popping up with a small staggered pop: pills with the 22dp pixel icon inline before the
+  label, as list rows have, right edges on the arrow's; field text goes along as the action's note. Mock it up is a shuffle
+  with a fixed note. Typed text is always sent, Done or not: on its own it is the own answer, with a single pick it is that
+  pick's note, in multi-select it goes as a separate own answer next to the ticks. Only the arrow sends (never a pick or a
+  swipe); sending closes the quiz at once with a toast, no Undo. Swipe right = back, left = on.
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
   app context before leaving.
 
