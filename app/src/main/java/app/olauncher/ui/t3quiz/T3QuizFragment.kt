@@ -37,6 +37,9 @@ import app.olauncher.ui.StatIcons
 import app.olauncher.ui.Style
 import app.olauncher.ui.T3Icons
 import app.olauncher.ui.neighboursAfterFirstFrame
+import app.olauncher.ui.openAddedFile
+import app.olauncher.ui.removeAdded
+import app.olauncher.ui.showScreenshots
 import kotlin.concurrent.thread
 
 /** The page that opens an Inbox quiz: [Routes.t3Quiz] */
@@ -81,6 +84,10 @@ class T3QuizFragment : Fragment(), QuizHost {
     }
 
     private val onSession = { sessionChanged() }
+    override var keyboardUp = false
+        private set
+    private val shotAccess = app.olauncher.ui.t3ui.ScreenshotAccess(this)
+    private val onDrafts: (String) -> Unit = { k -> if (k.startsWith("quiz:")) pager?.let { refreshPages(it) } }
     private val onInbox = { inboxChanged() }
 
     private val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -131,12 +138,17 @@ class T3QuizFragment : Fragment(), QuizHost {
             })
         }
         pager = outer
+        val renderHost = FrameLayout(context).apply {
+            addView(outer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        found.setRenderHost(renderHost)
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             addView(band(found), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(12.dpToPx(), 12.dpToPx(), 12.dpToPx(), 0)
             })
-            addView(outer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(renderHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         val layout = PullDismissLayout(context).apply {
             addView(column)
@@ -150,6 +162,8 @@ class T3QuizFragment : Fragment(), QuizHost {
         ViewCompat.setOnApplyWindowInsetsListener(page) { _, insets ->
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             outer.updatePadding(bottom = (ime - KEYBOARD_GAP.dpToPx()).coerceAtLeast(0))
+            keyboardUp = ime > 0
+            refreshPages(outer)
             column.updatePadding(top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top)
             insets
         }
@@ -194,6 +208,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         s.addListener(onSession)
         s.onShuffleFailed = { requireContext().showToast(getString(R.string.t3q_shuffle_failed)) }
         T3Sync.addListener(onInbox)
+        app.olauncher.t3.T3Drafts.addListener(onDrafts)
         val app = requireContext().applicationContext
         thread(name = "t3-quiz-inbox") { T3Sync.refresh(app) }
         sessionChanged()
@@ -208,6 +223,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         current?.removeListener(onSession)
         current?.onShuffleFailed = null
         T3Sync.removeListener(onInbox)
+        app.olauncher.t3.T3Drafts.removeListener(onDrafts)
         super.onStop()
     }
 
@@ -217,6 +233,7 @@ class T3QuizFragment : Fragment(), QuizHost {
     }
 
     override fun onDestroyView() {
+        current?.setRenderHost(null)
         pager = null
         pull = null
         drawHost = null
@@ -268,7 +285,7 @@ class T3QuizFragment : Fragment(), QuizHost {
             // The send has started: the page closes at once, a failure comes later as its own toast
             QuizPhase.SENDING, QuizPhase.SENT -> if (!leaving) {
                 leaving = true
-                requireContext().showToast(getString(R.string.t3q_sent))
+                requireContext().showToast(getString(if (s.sentWithFiles && s.phase == QuizPhase.SENDING) R.string.t3q_sending else R.string.t3q_sent))
                 leave()
             }
             QuizPhase.FAILED -> if (!shownFailure) {
@@ -386,6 +403,22 @@ class T3QuizFragment : Fragment(), QuizHost {
         session.act(questionId) { _, d -> QuizLogic.youDecide(d) }
         if (onLastPage(questionId)) session.sendAtOnce() else advance(questionId)
     }
+
+    override fun attachFile(questionId: String) { app.olauncher.ui.T3Pickers.of(this)?.pickFiles(session.attachKey(questionId)) }
+
+    override fun takePhoto(questionId: String) { app.olauncher.ui.T3Pickers.of(this)?.takePhoto(session.attachKey(questionId)) }
+
+    override fun attachImage(questionId: String) { app.olauncher.ui.T3Pickers.of(this)?.pickImages(session.attachKey(questionId)) }
+
+    override fun screenshots(questionId: String, strip: app.olauncher.ui.t3ui.ScreenshotStrip) {
+        hideKeyboard()
+        showScreenshots(shotAccess, strip)
+    }
+
+    override fun openAttached(item: app.olauncher.t3.T3Added) = openAddedFile(item)
+
+    override fun removeAttached(questionId: String, item: app.olauncher.t3.T3Added) =
+        removeAdded(item, app.olauncher.ui.T3Target(session.attachKey(questionId), session.item.environmentId, null, false, ""))
 
     override fun clearText(questionId: String) {
         session.write(questionId, "")

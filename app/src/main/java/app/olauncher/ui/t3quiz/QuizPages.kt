@@ -78,6 +78,15 @@ internal interface QuizHost {
 
     /** The box's X: what it holds (the own answer or the note it points at) is cleared */
     fun clearText(questionId: String)
+
+    val keyboardUp: Boolean
+
+    fun attachFile(questionId: String)
+    fun takePhoto(questionId: String)
+    fun attachImage(questionId: String)
+    fun screenshots(questionId: String, strip: app.olauncher.ui.t3ui.ScreenshotStrip)
+    fun openAttached(item: app.olauncher.t3.T3Added)
+    fun removeAttached(questionId: String, item: app.olauncher.t3.T3Added)
 }
 
 internal interface QuizPageView {
@@ -103,6 +112,7 @@ internal fun answerText(context: Context, session: QuizSession, q: T3Question): 
                 picks.isNotEmpty() -> picks.joinToString(", ")
                 !d.custom.isNullOrBlank() -> d.custom.trim()
                 d.drawings.isNotEmpty() -> context.getString(R.string.t3q_drawn)
+                session.attached(q.id).isNotEmpty() -> context.getString(R.string.t3p_added, session.attached(q.id).size)
                 else -> context.getString(R.string.t3q_none)
             }
         }
@@ -333,6 +343,23 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     private val options = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = SnapScrollView(context)
     private val bar = ComposeBar(context, doneKey = true)
+    private val attached = app.olauncher.ui.T3AddedStrip(context).apply {
+        setPadding(18.dpToPx(), 4.dpToPx(), 18.dpToPx(), 6.dpToPx())
+        onOpen = { a -> host.openAttached(a) }
+        onRemove = { a -> host.removeAttached(qid, a) }
+    }
+    private val shots = app.olauncher.ui.t3ui.ScreenshotStrip(context).apply {
+        draftKey = { qid.takeIf { it.isNotEmpty() }?.let { host.session.attachKey(it) } }
+        setPadding(18.dpToPx(), 0, 18.dpToPx(), 0)
+        clipToPadding = false
+    }
+    private val shotsBox = android.widget.FrameLayout(context).apply { addView(shots) }
+
+    private val keepSideways = OnTouchListener { v, e ->
+        if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && (v.canScrollHorizontally(1) || v.canScrollHorizontally(-1)))
+            v.parent?.requestDisallowInterceptTouchEvent(true)
+        false
+    }
     private val rows = ArrayList<OptionRow>()
     private var rowsFor: List<String> = emptyList()
     private var rowsStyle = -1
@@ -422,12 +449,18 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         }
         addView(head, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(scroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(attached, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(shotsBox, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        attached.setOnTouchListener(keepSideways)
+        shots.setOnTouchListener(keepSideways)
         addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     fun bind(page: QPage, position: Int, total: Int) {
-        if (qid != page.id) { scroll.scrollTo(0, 0); rowsFor = emptyList() }
+        val fresh = qid != page.id
+        if (fresh) { scroll.scrollTo(0, 0); rowsFor = emptyList() }
         qid = page.id
+        if (fresh) shots.refresh(showAll = false)
         this.position = position
         this.total = total
         refresh()
@@ -470,6 +503,8 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         }
         shown.forEachIndexed { i, option -> rows.getOrNull(i)?.bind(q, option, style) }
         scroll.stops = if (shown.any { it.mockupId != null }) snapStops else null
+        attached.show(session.attached(qid))
+        shotsBox.visibility = if (host.keyboardUp && !shots.all) GONE else VISIBLE
         refreshBar(q)
     }
 
@@ -478,6 +513,10 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         val quiz = host.session.quiz
         val d = host.session.draft(q.id)
         return buildList {
+            add(HoldAction(context.getString(R.string.t3p_attach_file), app.olauncher.ui.T3PageIcons.PAPERCLIP) { host.attachFile(q.id) })
+            add(HoldAction(context.getString(R.string.t3p_take_photo), app.olauncher.ui.T3PageIcons.CAMERA) { host.takePhoto(q.id) })
+            add(HoldAction(context.getString(R.string.t3p_attach_image), app.olauncher.ui.T3PageIcons.IMAGE) { host.attachImage(q.id) })
+            add(HoldAction(context.getString(R.string.t3p_screenshots), app.olauncher.ui.T3PageIcons.SCREENSHOT) { host.screenshots(q.id, shots) })
             if (quiz.shuffleAvailable && !q.isFollowUp) {
                 val mockups = if (q.hasMockups) R.string.t3q_new_mockups else R.string.t3q_mock_it_up
                 add(HoldAction(context.getString(mockups), QuizIcons.PICTURE, QuizStyle.AMBER) { host.newMockups(q.id) })

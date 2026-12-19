@@ -257,6 +257,7 @@ data class T3Answer(
     val customAnswer: String? = null,
     val fillTheRest: T3Fill? = null,
     val drawings: List<T3Drawing> = emptyList(),
+    val attachmentIds: List<String> = emptyList(),
 )
 
 object T3Models {
@@ -450,6 +451,7 @@ object T3Models {
                 .put("png", d.png)
                 .put("labels", JSONArray(d.labels.map { l -> JSONObject().put("x", l.x).put("y", l.y).put("text", l.text) }))
         }))
+        if (a.attachmentIds.isNotEmpty()) put("attachmentIds", JSONArray(a.attachmentIds))
     }
 
     /** The body of `POST /shuffle`; [kind] "mockups" = the same options with new pictures (Mock it up, New mockups) */

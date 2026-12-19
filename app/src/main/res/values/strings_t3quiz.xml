@@ -32,6 +32,7 @@
     <!-- Sending -->
     <string name="t3q_wait_shuffle">Waiting for new options</string>
     <string name="t3q_sent">Sent</string>
+    <string name="t3q_sending">Sending</string>
     <string name="t3q_already">Already answered</string>
     <string name="t3q_send_failed">Couldn\'t send</string>
     <string name="t3q_retry">Retry</string>

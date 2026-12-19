@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -31,6 +32,11 @@ class MockupRenderer(context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val queue = ArrayDeque<Job>()
     private var busy = false
+    private var hostRef: java.lang.ref.WeakReference<ViewGroup>? = null
+
+    var host: ViewGroup?
+        get() = hostRef?.get()
+        set(value) { hostRef = value?.let { java.lang.ref.WeakReference(it) } }
 
     private class Job(val html: String, val widthDp: Int, val heightDp: Int, val done: (Bitmap?) -> Unit)
 
@@ -49,7 +55,7 @@ class MockupRenderer(context: Context) {
 
     private fun finish(job: Job, web: WebView?, bitmap: Bitmap?) {
         // Destroyed after the callback that called this has returned (a WebView can't go from inside its own callback)
-        web?.let { w -> main.post { runCatching { w.stopLoading(); w.destroy() } } }
+        web?.let { w -> main.post { runCatching { (w.parent as? ViewGroup)?.removeView(w); w.stopLoading(); w.destroy() } } }
         busy = false
         job.done(bitmap)
         next()
@@ -113,8 +119,12 @@ class MockupRenderer(context: Context) {
                     return true
                 }
             }
-            measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-            layout(0, 0, width, height)
+        }
+        val parent = host?.takeIf { it.isAttachedToWindow }
+        if (parent != null) parent.addView(web, 0, ViewGroup.LayoutParams(width, height))
+        else {
+            web.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            web.layout(0, 0, width, height)
         }
         main.postAtTime({ end(null) }, web, android.os.SystemClock.uptimeMillis() + TIMEOUT_MS)
         web.loadDataWithBaseURL("about:blank", job.html, "text/html", "utf-8", null)
@@ -123,7 +133,7 @@ class MockupRenderer(context: Context) {
     private fun capture(web: WebView, width: Int, height: Int): Bitmap? = runCatching {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         web.draw(Canvas(bitmap))
-        bitmap
+        if (isBlank(bitmap)) { bitmap.recycle(); null } else bitmap
     }.getOrNull()
 
     companion object {
@@ -157,6 +167,19 @@ class MockupRenderer(context: Context) {
             val byPixels = Math.sqrt(MAX_PIXELS.toDouble() / (widthDp.toDouble() * heightDp)).toFloat()
             scale = minOf(scale, bySide, byPixels)
             return scale.coerceAtLeast(0.25f)
+        }
+
+        fun isBlank(bitmap: Bitmap): Boolean {
+            val w = bitmap.width
+            val h = bitmap.height
+            if (w <= 0 || h <= 0) return true
+            val first = bitmap.getPixel(0, 0)
+            val steps = 24
+            for (i in 0..steps) for (j in 0..steps) {
+                val px = bitmap.getPixel(((w - 1) * i) / steps, ((h - 1) * j) / steps)
+                if (px != first) return false
+            }
+            return true
         }
 
         /** An image body (png, jpg, webp, gif, svg isn't one of them) decoded under the caps; null when it isn't a picture */

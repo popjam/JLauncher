@@ -6,7 +6,11 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import app.olauncher.R
+import app.olauncher.t3.T3Added
 import app.olauncher.t3.T3Api
+import app.olauncher.t3.T3Draft
+import app.olauncher.t3.T3Drafts
+import app.olauncher.t3.T3Files
 import app.olauncher.t3.T3Failure
 import app.olauncher.t3.T3Fill
 import app.olauncher.t3.T3Item
@@ -50,7 +54,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         private set
     var order: List<String> = QuizLogic.order(emptyList(), quiz)
         private set
-    var drafts: Map<String, QDraft> = emptyMap()
+    var drafts: Map<String, QDraft> = QuizDraftStore.load(app, key(threadId, requestId)).filterKeys { id -> quiz.questions.any { it.id == id } }
         private set
     var phase = QuizPhase.IDLE
         private set
@@ -70,16 +74,40 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     private val listeners = mutableListOf<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
     private var renderer: MockupRenderer? = null
+    private var renderHostRef: java.lang.ref.WeakReference<android.view.ViewGroup>? = null
+
+    fun setRenderHost(host: android.view.ViewGroup?) {
+        renderHostRef = host?.let { java.lang.ref.WeakReference(it) }
+        renderer?.host = host
+    }
 
     private val bitmaps = HashMap<String, Bitmap>()
     private val failed = HashSet<String>()
     private val loading = HashSet<String>()
+    private val attempts = HashMap<String, Int>()
 
     val key get() = key(threadId, requestId)
 
+    fun attachKey(questionId: String) = "quiz:$threadId/$requestId/$questionId"
+
+    fun attached(questionId: String): List<T3Added> = T3Drafts.get(app, attachKey(questionId)).files
+
+    private fun clearAttached() {
+        quiz.questions.forEach { q ->
+            val k = attachKey(q.id)
+            val files = T3Drafts.get(app, k).files
+            if (files.isEmpty()) return@forEach
+            T3Files.delete(files)
+            T3Drafts.update(app, k) { T3Draft() }
+        }
+    }
+
     fun addListener(listener: () -> Unit) { listeners += listener }
     fun removeListener(listener: () -> Unit) { listeners -= listener }
-    private fun changed() = listeners.toList().forEach { it() }
+    private fun changed() {
+        QuizDraftStore.save(app, key, drafts)
+        listeners.toList().forEach { it() }
+    }
 
     fun question(id: String): T3Question? = quiz.questions.firstOrNull { it.id == id }
 
@@ -208,6 +236,9 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         stopWatching()
         changed()
         val answers = QuizLogic.answers(quiz, drafts, deferred, settings.followUps)
+        sentWithFiles = hasAttached
+        val files = quiz.questions.filter { q -> q.id !in deferred && QuizLogic.shows(quiz, drafts, q, settings.followUps) }
+            .associate { q -> q.id to attached(q.id) }.filterValues { it.isNotEmpty() }
         val api = T3Api.from(app)
         val env = item.environmentId
         NET.execute {
@@ -215,7 +246,16 @@ class QuizSession private constructor(private val app: Context, val threadId: St
             val result = try {
                 if (api == null) throw T3Failure(0, "Not signed in")
                 first?.invoke(api)
-                api.answer(threadId, requestId, answers, env)
+                val ids = files.mapValues { (_, list) ->
+                    list.map { a ->
+                        val file = java.io.File(a.path ?: "")
+                        if (!file.isFile) throw T3Failure(400, app.getString(R.string.t3p_file_gone, a.name))
+                        api.uploadAttachment(env, a.name, a.mimeType.ifBlank { T3Files.guessMime(a.name) }, file.length()) { out ->
+                            file.inputStream().use { it.copyTo(out) }
+                        }.id
+                    }
+                }
+                api.answer(threadId, requestId, answers.map { a -> ids[a.questionId]?.let { a.copy(attachmentIds = it) } ?: a }, env)
                 QuizPhase.SENT
             } catch (e: T3Failure) {
                 if (e.unauthorized) T3Sync.signedOut(app)
@@ -226,8 +266,13 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         }
     }
 
+    val hasAttached: Boolean get() = quiz.questions.any { attached(it.id).isNotEmpty() }
+
     /** Why the last send failed, when it's worth saying: the item's machine is offline (its name) */
     var offlineMachine: String? = null
+        private set
+
+    var sentWithFiles = false
         private set
 
     private fun finishSend(result: QuizPhase, failure: T3Failure? = null) {
@@ -240,6 +285,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         changed()
         // The quiz page closed when the send started: a failure is told here, and the quiz stays in the Inbox to retry
         // ("Mac offline" when the item's machine can't be reached: the answers are kept for when it's back)
+        if (result == QuizPhase.SENT && sentWithFiles) Toast.makeText(app, app.getString(R.string.t3q_sent), Toast.LENGTH_SHORT).show()
         if (result == QuizPhase.FAILED) {
             val why = offlineMachine?.let { if (it.isBlank()) app.getString(R.string.t3_offline) else app.getString(R.string.t3_machine_offline, it) }
             Toast.makeText(app, why ?: app.getString(R.string.t3q_send_failed), Toast.LENGTH_SHORT).show()
@@ -390,12 +436,21 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         var html = String(bytes, Charsets.UTF_8)
         if (type == "image/svg+xml") html = "<!doctype html><html><body style=\"margin:0\">$html</body></html>"
         val renderer = renderer ?: MockupRenderer(app).also { renderer = it }
+        renderer.host = renderHostRef?.get()
         renderer.render(html, width ?: DEFAULT_WIDTH, height ?: DEFAULT_HEIGHT) { settled(id, it) }
     }
 
     private fun settled(id: String, bitmap: Bitmap?) {
         loading.remove(id)
-        if (bitmap == null) failed.add(id) else bitmaps[id] = bitmap
+        if (bitmap == null) {
+            val n = (attempts[id] ?: 0) + 1
+            attempts[id] = n
+            if (n < RENDER_TRIES) {
+                main.postDelayed({ if (sessions[key] === this) ensureMockup(id) }, RETRY_MS)
+                return
+            }
+            failed.add(id)
+        } else bitmaps[id] = bitmap
         changed()
     }
 
@@ -410,6 +465,8 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     private fun close() {
         stopWatching()
         sessions.remove(key)
+        QuizDraftStore.forget(app, key)
+        clearAttached()
         bitmaps.clear()
         failed.clear()
     }
@@ -417,6 +474,8 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     companion object {
         private const val POLL_MS = 3_000L
         private const val SHUFFLE_GRACE_MS = 20_000L
+        private const val RENDER_TRIES = 3
+        private const val RETRY_MS = 700L
         const val DEFAULT_WIDTH = 360
         const val DEFAULT_HEIGHT = 450
 
