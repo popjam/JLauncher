@@ -40,6 +40,8 @@ JLauncher is the only project that uses the Android emulator (Tama runs inside i
 - Use it only for large updates, when a change can't be trusted without running the app (gestures, navigation,
   startup, the home screen), or when I ask. Otherwise test with the unit tests and the build. When layout changes
   are checked on it, also check the small 480×854 emulator (`.dev/bin/emu-small start`, `JL_EMU=emulator-5556`).
+- One emulator at a time on the PC, never two, in any project: two at once use up its RAM and freeze T3. To switch
+  between JLauncher_Pixel and JLauncher_Small, shut the running one down first.
 - Use Windows adb (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`); WSL's adb can't see the emulator. For
   screenshots, `adb shell screencap -p /sdcard/s.png` then `adb pull`; PowerShell's `>` corrupts `exec-out` output.
 - If it stops responding (`adb shell` hangs, or the device tools say they can't communicate), fix it yourself: stop
@@ -61,8 +63,8 @@ JLauncher is the only project that uses the Android emulator (Tama runs inside i
   back/scroll behaviour, state that carries across pages, and a few key screens at normal and Jelly Star size. It
   is a dedicated agent, not the main thread, and doesn't tour or screenshot every changed screen. Its brief gives a
   deadline (30–45 min), a list in priority order and what to drop first; at the deadline it reports what it has. It
-  installs and seeds once and batches captures instead of resetting the app for each screen. Start the small
-  emulator for the run and use two device agents that split the list; stop it when the run ends. The auto-resume
+  installs and seeds once and batches captures instead of resetting the app for each screen. It checks the normal
+  size first, then shuts that emulator down and starts the small one for the Jelly Star checks. The auto-resume
   check compares each device agent's elapsed time with its deadline and stops one that runs well over.
 
 ## Standard UI
@@ -263,4 +265,3 @@ Behaviours (keep them on every page):
 ## Tools for large updates
 - Lag and battery, measured before and after: `.dev/bin/measure`.
 - Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs one build at a time and shares one daemon. A global init script on the PC refuses unlocked builds.
-- Second, Jelly Star-size emulator for large runs: see Emulator.
