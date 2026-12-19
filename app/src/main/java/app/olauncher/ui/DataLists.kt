@@ -207,7 +207,18 @@ internal object DataLists {
     private val shownLoader = Executors.newSingleThreadExecutor { Thread(it, "data-lists-shown").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
 
+    private val loadedAt = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
+
     fun cached(id: String, key: String): List<DataRow>? = cache[id to key]
+
+    private const val FRESH_MS = 15_000L
+
+    internal fun fresh(id: String, key: String): Boolean =
+        loadedAt[id to key]?.let { android.os.SystemClock.elapsedRealtime() - it < FRESH_MS } == true
+
+    fun preload(context: Context, id: String, key: String) {
+        if (!fresh(id, key)) load(context, id, key) {}
+    }
 
     /** The list pages started now (shown, or built beside the one shown), so fresh data reaches them */
     private val started = java.util.Collections.newSetFromMap(java.util.WeakHashMap<DataListPageFragment, Boolean>())
@@ -233,7 +244,8 @@ internal object DataLists {
                 // Said on the page, not an empty list that looks like no data
                 listOf(DataRow("loadFailed", app.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true))
             }
-            if (!whenShown) cache[id to key] = rows
+            cache[id to key] = rows
+            loadedAt[id to key] = android.os.SystemClock.elapsedRealtime()
             main.post { done(rows) }
         }
     }
@@ -372,16 +384,16 @@ class DataListPageFragment : ListPageFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (loadsWhenShown) return
         rowsLoaded = DataLists.cached(sourceId, key)
-        reload()
+        if (!loadsWhenShown) reload()
+        else if (rowsLoaded == null || !DataLists.fresh(sourceId, key)) load()
     }
 
     private val loadsWhenShown get() = source?.loadsWhenShown?.invoke(key) == true
 
     override fun onResume() {
         super.onResume()
-        if (loadsWhenShown && rowsLoaded == null) load()
+        if (loadsWhenShown && (rowsLoaded == null || !DataLists.fresh(sourceId, key))) load()
     }
 
     override fun onStart() {

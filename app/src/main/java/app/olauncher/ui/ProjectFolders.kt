@@ -232,11 +232,16 @@ internal object ProjectFolders {
             val folder = find(path)
             when (val kind = folder?.kind) {
                 is Folder.Kind.Data -> DataLists.source(kind.sourceId)?.load?.invoke(context, kind.key).orEmpty()
-                is Folder.Kind.Children -> kind.children.map { child -> childRow(context, child) }
+                is Folder.Kind.Children -> kind.children.map { child -> childRow(context, child) }.also { preloadShown(context, kind.children) }
                 else -> emptyList()
             }
         },
     )
+
+    private fun preloadShown(context: Context, children: List<Folder>) = children.forEach { child ->
+        val d = child.kind as? Folder.Kind.Data ?: return@forEach
+        if (DataLists.source(d.sourceId)?.loadsWhenShown?.invoke(d.key) == true) DataLists.preload(context, DataLists.FOLDER, child.path)
+    }
 
     /** A child's row: its icon in its colour, its title and its hint; tapped, its page (or what it does) */
     private fun childRow(context: Context, child: Folder): DataRow {

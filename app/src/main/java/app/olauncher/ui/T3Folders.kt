@@ -121,7 +121,11 @@ internal object T3Lists {
         icon = { _, _ -> T3Icons.GAUGE },
         iconColor = { _, _ -> ProjectRegistry.T3_AMBER },
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
-        actions = { context, _ -> t3SignInAction(context) },
+        actions = { context, _ ->
+            t3SignInAction(context).ifEmpty {
+                listOf(ListAction(context.getString(R.string.project_refresh), StatIcons.LOOP) { f -> (f as? DataListPageFragment)?.reload() })
+            }
+        },
         searchable = { false },
         loadsWhenShown = { true },
         reorder = { context, _, keys ->
