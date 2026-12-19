@@ -47,4 +47,13 @@ class ArrangementTest {
         assertEquals(null, Arrangement.renamedKey(null, "This month", "30 days"))
         assertEquals("Spent,30 days", Arrangement.renamedKey("Spent,This month,30 days", "This month", "30 days"))
     }
+
+    @Test
+    fun aDragKeepsTheOrderOfRowsNotShownNow() {
+        val saved = listOf("cpu:mac", "mem:mac", "cpu:pc", "mem:pc")
+        assertEquals(listOf("mem:pc", "cpu:pc", "cpu:mac", "mem:mac"), Arrangement.dragged(saved, listOf("mem:pc", "cpu:pc")))
+        assertEquals(listOf("mem:mac", "cpu:mac", "mem:pc", "cpu:pc"),
+            Arrangement.merge(listOf("mem:mac", "cpu:mac"), Arrangement.dragged(saved, listOf("mem:mac", "cpu:mac"))) +
+                Arrangement.merge(listOf("cpu:pc", "mem:pc"), listOf("mem:pc", "cpu:pc")))
+    }
 }

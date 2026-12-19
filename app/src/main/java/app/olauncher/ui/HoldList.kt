@@ -62,6 +62,7 @@ class HoldList<K : Any>(
     private var list: LinearLayout? = null
     private var scroll: ScrollView? = null
     private val keys = java.util.WeakHashMap<View, Any>()
+    private val groups = java.util.WeakHashMap<View, Any>()
     private val ticks = java.util.WeakHashMap<View, TextView>()
     private val selected = linkedSetOf<K>()
     private var bar: View? = null
@@ -83,6 +84,7 @@ class HoldList<K : Any>(
         this.list = list
         this.scroll = scroll
         keys.clear()
+        groups.clear()
         ticks.clear()
     }
 
@@ -96,8 +98,10 @@ class HoldList<K : Any>(
      * left [ICON_DP]: a sound row's icon plays it).
      */
     fun item(row: View, key: K, label: String? = null, actions: List<Action> = emptyList(), selectable: Boolean = true, about: String? = null,
-             onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null, onHintTap: (() -> Unit)? = null, onIconTap: (() -> Unit)? = null) {
+             onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null, onHintTap: (() -> Unit)? = null, onIconTap: (() -> Unit)? = null,
+             group: Any? = null, movable: Boolean = true) {
         keys[row] = key
+        if (group != null) groups[row] = group else groups.remove(row)
         if (!selectable) unselectable.add(key) else unselectable.remove(key)
         fun menu() = showMenu(row, key, label, about, actions)
         row.isClickable = true
@@ -119,7 +123,7 @@ class HoldList<K : Any>(
             false
         }
         row.setOnTouchListener(HoldToDrag(then = down, onHold = { if (selecting) { if (selectable) toggle(key) } else onHold?.invoke() ?: menu() }, liftScale = 1f) { _, x, y ->
-            if (onReorder != null && !selecting) drag(row, x, y) else null
+            if (onReorder != null && !selecting && movable) drag(row, x, y) else null
         })
         if (selecting && selectable) tick(row, key in selected)
     }
@@ -276,7 +280,8 @@ class HoldList<K : Any>(
 
     private fun drag(row: View, x: Float, y: Float): DragSession {
         val list = list!!
-        val drag = ListDrag(list, scroll) { keys[it] != null }
+        val group = groups[row]
+        val drag = ListDrag(list, scroll) { keys[it] != null && groups[it] == group }
         drag.start(row)
         return DragSession(row, x, y, onMove = { _, fingerY -> drag.move(fingerY) }, onEnd = { drag.stop(); dragging = null }, onCancel = { drag.restore() }) {
             onReorder?.invoke(rows().mapNotNull { keyOf(it) })

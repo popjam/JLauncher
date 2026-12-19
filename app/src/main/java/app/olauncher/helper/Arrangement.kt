@@ -113,6 +113,14 @@ object Arrangement {
     fun order(context: Context, name: String, all: List<String>): List<String> =
         merge(all, prefs(context).getString("$name.order", null)?.split(',').orEmpty())
 
+    private fun saved(context: Context, name: String): List<String> =
+        prefs(context).getString("$name.order", null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+
+    fun saveDragged(context: Context, name: String, keys: List<String>) =
+        save(context, name, dragged(saved(context, name), keys), hidden(context, name))
+
+    fun dragged(saved: List<String>, keys: List<String>): List<String> = keys + saved.filter { it !in keys }
+
     fun hidden(context: Context, name: String): Set<String> =
         prefs(context).getString("$name.hidden", null)?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
 

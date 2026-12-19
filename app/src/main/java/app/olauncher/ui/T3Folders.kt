@@ -3,6 +3,7 @@ package app.olauncher.ui
 import android.content.Context
 import androidx.fragment.app.Fragment
 import app.olauncher.R
+import app.olauncher.helper.Arrangement
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Hints
 import app.olauncher.t3.T3HintWords
@@ -123,8 +124,14 @@ internal object T3Lists {
         actions = { context, _ -> t3SignInAction(context) },
         searchable = { false },
         loadsWhenShown = { true },
+        reorder = { context, _, keys ->
+            val shown = keys.filter { !it.startsWith("app:") && !it.startsWith("off:") }
+            Arrangement.saveDragged(context, STATS_ORDER, shown)
+        },
         load = { context, _ -> statsRows(context) },
     )
+
+    private const val STATS_ORDER = "t3.stats"
 
     private fun statsRows(context: Context): List<DataRow> {
         val offline = listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
@@ -145,7 +152,7 @@ internal object T3Lists {
             val header = DataRow("m:$id", machine.name, section = true)
             val stats = machine.stats ?: return@flatMap listOf(header,
                 DataRow("off:$id", context.getString(R.string.t3_offline), StatIcons.SLEEP, amber))
-            listOf(header) + listOfNotNull(
+            val meters = listOfNotNull(
                 stats.cpuPercent?.let { DataRow("cpu:$id", context.getString(R.string.t3_stats_processor), T3Icons.GAUGE, amber,
                     context.getString(R.string.t3_stats_percent, it)) },
                 stats.memory?.let { DataRow("mem:$id", context.getString(R.string.t3_stats_memory), T3Icons.CHIP, amber, ofTotal(it)) },
@@ -155,8 +162,11 @@ internal object T3Lists {
                 val name = if (letter != null) context.getString(R.string.t3_stats_drive, letter) else d.name.ifBlank { context.getString(R.string.t3_stats_disk) }
                 DataRow("disk:$id:${d.name}", name, T3Icons.DISK, amber, if (app.olauncher.t3.T3Stats.overTb(d.free)) context.getString(R.string.t3_stats_tb_free, app.olauncher.t3.T3Stats.tb(d.free))
                     else context.getString(R.string.t3_stats_gb_free, app.olauncher.t3.T3Stats.gb(d.free)))
-            } + stats.programs.mapIndexed { i, p ->
-                DataRow("app:$id:$i", p.name, StatIcons.SCREEN, amber, gb(p.bytes))
+            }
+            val byKey = meters.associateBy { it.key }
+            val ordered = Arrangement.order(context, STATS_ORDER, meters.map { it.key }).mapNotNull { byKey[it] }
+            listOf(header) + ordered + stats.programs.mapIndexed { i, p ->
+                DataRow("app:$id:$i", p.name, StatIcons.SCREEN, amber, gb(p.bytes), fixed = true)
             }
         }.ifEmpty { offline }
     }

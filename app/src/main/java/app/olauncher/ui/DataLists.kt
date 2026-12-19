@@ -49,6 +49,7 @@ internal class DataRow(
     val hintTap: ((Fragment) -> Unit)? = null,
     /** What tapping its icon does instead of opening it (a sound row's icon plays the sound) */
     val iconTap: ((Fragment) -> Unit)? = null,
+    val fixed: Boolean = false,
 )
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -347,9 +348,11 @@ class DataListPageFragment : ListPageFragment() {
     private val dragged = holdList<String>(onReorder = { keys ->
         val context = context ?: return@holdList
         source?.reorder?.invoke(context.applicationContext, key, keys)
-        // Kept in the order dropped until read again
-        val byKey = rowsLoaded.orEmpty().associateBy { it.key }
-        rowsLoaded = keys.mapNotNull { byKey[it] } + rowsLoaded.orEmpty().filter { it.key !in keys }
+        val rows = rowsLoaded.orEmpty()
+        val byKey = rows.associateBy { it.key }
+        val moved = keys.filter { it in byKey }.iterator()
+        val keySet = keys.toSet()
+        rowsLoaded = rows.map { r -> if (r.key in keySet && moved.hasNext()) byKey.getValue(moved.next()) else r }
     })
     private val arranged = holdList<String>(
         onReorder = { shown -> saveOrder(shown, rowsLoaded.orEmpty().map { it.key }) },
@@ -474,8 +477,10 @@ class DataListPageFragment : ListPageFragment() {
             return
         }
         val ink = context.getColorFromAttr(R.attr.primaryColor)
+        var section = ""
         rows.forEach { r ->
             if (r.section) {
+                section = r.key
                 list.addView(TextView(context, null, 0, R.style.TextSmall).apply {
                     text = r.name
                     textSize = Style.TEXT_SMALL
@@ -503,14 +508,16 @@ class DataListPageFragment : ListPageFragment() {
                 else -> null
             }
             val actions = r.actions.map { a -> HoldList.Action(a.label) { if (a.run(this)) reload() } }
+            val group = if (r.fixed) "$section#fixed" else section
             if (hand) {
-                hold.item(row, r.key, label = r.name, onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } },
+                hold.item(row, r.key, label = r.name, onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, group = group, movable = !r.fixed,
                     actions = actions + HoldList.Action(getString(R.string.hide)) { hideItem(r.key) })
             } else {
                 hold.item(row, r.key, label = r.name, selectable = false, actions = actions,
                     // Nothing to offer: holding does nothing rather than show an empty menu
                     onHold = r.onHold?.let { h -> { h(this) } } ?: if (r.actions.isEmpty()) ({}) else null,
-                    onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, onIconTap = r.iconTap?.let { h -> { h(this) } })
+                    onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, onIconTap = r.iconTap?.let { h -> { h(this) } },
+                    group = group, movable = !r.fixed)
             }
         }
     }

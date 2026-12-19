@@ -3,6 +3,7 @@ package app.olauncher.ui
 import android.content.Context
 import androidx.fragment.app.Fragment
 import app.olauncher.R
+import app.olauncher.helper.Arrangement
 import app.olauncher.helper.Changelog
 import app.olauncher.helper.MeowfiaData
 import app.olauncher.helper.WebCache
@@ -26,6 +27,8 @@ internal fun projectRolesSource() = DataLists.Source(
     },
 )
 
+private const val LAB_ORDER = "meowfia.lab"
+
 /**
  * Meowfia's lab: every measure, in range (a tick, green) or not, with its value; tapping one shows what
  * it measures and its target
@@ -34,10 +37,12 @@ internal fun labSource() = DataLists.Source(
     title = { context, _ -> context.getString(R.string.project_lab) },
     icon = { _, _ -> ProjectArt.CAT },
     parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "meowfia/lab") } },
+    reorder = { context, _, keys -> Arrangement.saveDragged(context, LAB_ORDER, keys) },
     load = { context, _ ->
-        MeowfiaWeb.health(context, fetch = true)?.measures.orEmpty().mapIndexed { i, m ->
+        val measures = MeowfiaWeb.health(context, fetch = true)?.measures.orEmpty().distinctBy { it.label }.associateBy { it.label }
+        Arrangement.order(context, LAB_ORDER, measures.keys.toList()).mapNotNull { measures[it] }.map { m ->
             val target = MeowfiaData.target(m)
-            DataRow("$i:${m.label}", m.label, if (m.met) StatIcons.CHECK else StatIcons.CROSS, if (m.met) Style.Palette.GREEN else Style.Palette.GREY,
+            DataRow(m.label, m.label, if (m.met) StatIcons.CHECK else StatIcons.CROSS, if (m.met) Style.Palette.GREEN else Style.Palette.GREY,
                 value = m.value?.let { MeowfiaData.format(it, m.unit) } ?: "–", onTap = { f ->
                     Sheet(f.requireContext()).setMascot(Mascot.SETTINGS).setTitle(m.label)
                         .setMessage(listOfNotNull(m.definition.takeIf { it.isNotBlank() },
