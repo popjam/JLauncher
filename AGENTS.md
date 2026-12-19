@@ -191,6 +191,14 @@ Behaviours (keep them on every page):
   options replace the old with a right-aligned "‹ 2 of 3 ›" row above them to page through the lists; drafts survive,
   ticks carry over, single-select is one pick across all lists. The arrow on the last question while a shuffle is
   unfinished: Wait (default: a toast and the page goes to the shuffling question) or Send rest now (it goes as skipped).
+- The quiz box adds things like every other T3 box: the arrow's hold menu has Attach file, Take photo, Attach image and
+  Screenshots above the quiz actions (those stay nearest the arrow), with the added squares and recent screenshots above
+  the box (the strip hides while the keyboard is up). Items belong to the question they were added on (a T3 draft per
+  question, key ), are uploaded to the quiz's machine on send and go as that answer's
+  ; a question with only files goes as skipped with its files, which T3 Mod counts as answered. Picks and
+  typed answers are saved (), so a launcher restart keeps them.
+- Mockup HTML is drawn in a WebView attached behind the question pager: a WebView never attached to a window paints nothing
+  on newer phone WebViews. A flat or empty capture counts as not drawn and is retried twice, then the option shows text only.
 - Follow-ups: picking an option with a follow-up question inserts it as the very next page (several in option order);
   unticking it, or shuffling its parent, removes it and its answer. Hidden when the Follow-ups setting is off.
 - Only the arrow sends (never a pick or a swipe); sending closes the quiz at once with a toast, no Undo, and returns to

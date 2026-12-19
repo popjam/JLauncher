@@ -90,7 +90,13 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
     fun attachKey(questionId: String) = "quiz:$threadId/$requestId/$questionId"
 
-    fun attached(questionId: String): List<T3Added> = T3Drafts.get(app, attachKey(questionId)).files
+    private val attachedCache = HashMap<String, List<T3Added>>()
+    private val onDrafts: (String) -> Unit = { k -> if (k.startsWith("quiz:$threadId/$requestId/")) attachedCache.remove(k.substringAfterLast('/')) }
+
+    init { T3Drafts.addListener(onDrafts) }
+
+    fun attached(questionId: String): List<T3Added> =
+        attachedCache.getOrPut(questionId) { T3Drafts.get(app, attachKey(questionId)).files }
 
     private fun clearAttached() {
         quiz.questions.forEach { q ->
@@ -467,6 +473,8 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         sessions.remove(key)
         QuizDraftStore.forget(app, key)
         clearAttached()
+        T3Drafts.removeListener(onDrafts)
+        attachedCache.clear()
         bitmaps.clear()
         failed.clear()
     }

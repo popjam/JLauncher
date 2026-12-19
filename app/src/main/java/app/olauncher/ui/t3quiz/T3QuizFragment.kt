@@ -162,8 +162,10 @@ class T3QuizFragment : Fragment(), QuizHost {
         ViewCompat.setOnApplyWindowInsetsListener(page) { _, insets ->
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             outer.updatePadding(bottom = (ime - KEYBOARD_GAP.dpToPx()).coerceAtLeast(0))
-            keyboardUp = ime > 0
-            refreshPages(outer)
+            if (keyboardUp != ime > 0) {
+                keyboardUp = ime > 0
+                outer.post { refreshPages(outer) }
+            }
             column.updatePadding(top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top)
             insets
         }
