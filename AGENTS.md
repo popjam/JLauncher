@@ -198,8 +198,7 @@ Behaviours (keep them on every page):
   ticks carry over, single-select is one pick across all lists. The arrow on the last question while a shuffle is
   unfinished: Wait (default: a toast and the page goes to the shuffling question) or Send rest now (it goes as skipped).
 - The quiz box adds things like every other T3 box: the arrow's hold menu has Attach file, Take photo, Attach image and
-  Screenshots above the quiz actions (those stay nearest the arrow), with the added squares and recent screenshots above
-  the box (the strip hides while the keyboard is up). Items belong to the question they were added on (a T3 draft per
+  Screenshots above the quiz actions (those stay nearest the arrow), and an amber "N added" above the box. Items belong to the question they were added on (a T3 draft per
   question, key `quiz:<thread>/<request>/<question>`), are uploaded to the quiz's machine on send and go as that answer's
   `attachmentIds`; a question with only files goes as skipped with its files, which T3 Mod counts as answered. Picks and
   typed answers are saved (`QuizDraftStore`), so a launcher restart keeps them.
@@ -237,6 +236,12 @@ Behaviours (keep them on every page):
 - Summary page: the short summary (`shortMessage`, else `message`) with a "Show full" / "Show short" card button; Settings
   › Projects › T3 › Summary cards = One card / Per heading. Its reply bar continues the thread on its machine; Copy all is
   in the arrow's hold menu (holding the header stays = settings).
+- Screenshots (every T3 box's hold menu): nothing shows above a box by itself, and photos access is asked only when it
+  is pressed. It opens the Screenshots page over whatever is on screen (`ui/t3ui/ScreenshotsPage.kt`, `T3Overlay`): the
+  newest 30 screenshots two across at screen shape, tap = tick (never more than the draft has room for), hold = full
+  screen, "Add N" adds the ticked ones and closes. Added images and files show only as an amber "N added" above the box;
+  tap = the Added list (over the quiz and the Personal Assistant sheet it is `T3AddedPage`, since they can't host list
+  pages). No squares or strips above a box.
 - New update: the title, an amber line of non-default choices ("Quiz · Mac · Opus · 2 added", tap = the Added list), the
   box and the arrow; everything else is in the arrow's hold menu (Machine, Agent, Size, Skills, Attach file, Take photo,
   Attach image, Quiz me first). Drafts are kept per project (`t3/T3Drafts.kt`) until sent or cleared. Up to 10 added
