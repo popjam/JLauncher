@@ -108,6 +108,8 @@ class QuickSheetFragment : Fragment() {
     private var projectKey: String? = null
     private var mode = T3QuickMode.NEW
     private var reply: T3Item? = null
+    /** The reply shows its full text rather than the short summary (Show full / Show short) */
+    private var replyFull = false
     private var quiz: T3Item? = null
 
     /** Stay open: what was sent (its project stays in the header while Working) and the thread waiting for its reply */
@@ -398,6 +400,7 @@ class QuickSheetFragment : Fragment() {
     private fun showReply(item: T3Item) {
         val app = requireContext().applicationContext
         mode = T3QuickMode.REPLY
+        if (reply?.key != item.key) replyFull = false
         reply = item
         quiz = null
         workingText = null
@@ -519,7 +522,7 @@ class QuickSheetFragment : Fragment() {
         val r = reply
         val q = quiz
         // Built again only when what it shows changes (not on every draft save), so pictures and found links stay put
-        val sig = listOf(workingText, working?.id, mode, r, q)
+        val sig = listOf(workingText, working?.id, mode, r, q, replyFull)
         if (sig == talkSig && talkBody.childCount > 0) {
             talk.visibility = if (listShown) View.GONE else View.VISIBLE
             return
@@ -540,10 +543,13 @@ class QuickSheetFragment : Fragment() {
             }
             mode == T3QuickMode.REPLY && r != null -> {
                 (r.userMessage ?: T3QuickStore.sentText(context, r.threadId))?.let { bubble(it) }
-                val text = r.summaryText?.takeIf { it.isNotBlank() } ?: r.reason.orEmpty()
+                // A summary switches to the full reply and back, as on the summary page
+                val hasShort = !r.shortMessage.isNullOrBlank() && !r.message.isNullOrBlank() && r.shortMessage != r.message
+                val shownText = if (replyFull && hasShort) r.message else r.summaryText
+                val replyText = shownText?.takeIf { it.isNotBlank() } ?: r.reason.orEmpty()
                 // Links work (a tap beside them still opens the full reply); numbers, addresses and dates are found too
                 val media = ReplyMediaContext.of(r) { file, _ -> askAbout(file) }
-                val built = MarkdownText.of(context, text, ink, T3Colors.AMBER, links = true)
+                val built = MarkdownText.of(context, replyText, ink, T3Colors.AMBER, links = true)
                 talkBody.addView(TextView(context, null, 0, R.style.TextSmall).apply {
                     this.text = if (built is android.text.Spanned) MediaLinks.swap(built, media) else built
                     textSize = Style.TEXT_BODY
@@ -554,6 +560,18 @@ class QuickSheetFragment : Fragment() {
                     setOnTouchListener(LinkTouch)
                     ReplyDetect.run(this, T3Detect.sentAt(r.at), T3Colors.AMBER)
                 })
+                if (hasShort) talkBody.addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                    text = getString(if (replyFull) R.string.t3p_show_short else R.string.t3p_show_full)
+                    textSize = Style.TEXT_BODY
+                    setTextColor(T3Colors.AMBER)
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply { cornerRadius = Style.radiusSmall; setStroke(2.dpToPx(), T3Colors.AMBER) }
+                    setPadding(18.dpToPx(), 8.dpToPx(), 18.dpToPx(), 8.dpToPx())
+                    setOnClickListener {
+                        replyFull = !replyFull
+                        showTalk()
+                    }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })
                 // The reply's pictures and files as small squares
                 if (media.media.isNotEmpty()) talkBody.addView(ReplyMediaStrip(context).apply { bind(media, T3Colors.AMBER, ink, 56) },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })
