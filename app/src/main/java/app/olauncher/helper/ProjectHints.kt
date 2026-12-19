@@ -41,12 +41,9 @@ object ProjectHints {
         return if (!update.finished) Hint.Percent(update.percent) else day(update.updated, zone)?.let { Hint.Ago(it) }
     }
 
-    /**
-     * The update goosepipe's hint is about (what tapping the hint opens): the running one closest to
-     * done, else the finished one that last changed; null with neither.
-     */
     fun goosepipeUpdate(updates: List<GoosepipeUpdates.Update>, zone: ZoneId = ZoneId.systemDefault()): GoosepipeUpdates.Update? =
-        updates.filter { !it.finished }.maxByOrNull { it.percent }
+        updates.filter { !it.finished && it.waiting == null }.maxByOrNull { it.percent }
+            ?: updates.filter { !it.finished }.maxByOrNull { it.percent }
             ?: updates.filter { it.finished }.mapNotNull { u -> day(u.updated, zone)?.let { u to it } }.maxByOrNull { it.second }?.first
 
     /**

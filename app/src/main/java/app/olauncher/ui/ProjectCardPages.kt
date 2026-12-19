@@ -138,8 +138,18 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
             body.addView(card.textView(Style.TEXT_SMALL, 255).apply { text = summary }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 6.dpToPx() })
         }
+        val waiting = u.waiting?.takeIf { !u.finished }
+        waiting?.let { reason ->
+            body.addView(card.textView(Style.TEXT_SMALL, 255).apply {
+                text = getString(R.string.gp_waiting_on_you)
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(Style.WARNING)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 4.dpToPx() })
+            body.addView(card.textView(Style.TEXT_SMALL, 255).apply { text = reason }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 2.dpToPx(); bottomMargin = 6.dpToPx() })
+        }
         u.phase?.let { fact(card, body, getString(R.string.gp_phase), it.replaceFirstChar { c -> c.titlecase() }) }
-        if (!u.finished) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
+        if (!u.finished && waiting == null) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
         u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), ago(it)) } }
 
         // Finished: how it ended, as the orchestrator wrote it when it finished

@@ -145,8 +145,14 @@ internal object GoosepipeLists {
         load = { context, _ ->
             val entry = fresh(context, GoosepipeUpdates.CACHE_KEY, GoosepipeUpdates.sources)
             GoosepipeUpdates.parse(entry.text).map { u ->
-                DataRow(u.name, u.name, if (u.finished) StatIcons.CHECK else FolderIcons.PROGRESS, if (u.finished) Style.Palette.GREY else Style.Palette.SKY,
-                    value = if (u.finished) context.getString(R.string.project_done) else context.getString(R.string.proj_hint_percent, u.percent),
+                val waiting = !u.finished && u.waiting != null
+                DataRow(u.name, u.name, if (u.finished) StatIcons.CHECK else FolderIcons.PROGRESS,
+                    when { u.finished -> Style.Palette.GREY; waiting -> Style.WARNING; else -> Style.Palette.SKY },
+                    value = when {
+                        u.finished -> context.getString(R.string.project_done)
+                        waiting -> context.getString(R.string.gp_waiting)
+                        else -> context.getString(R.string.proj_hint_percent, u.percent)
+                    },
                     open = GoosepipeUpdatePageFragment.route(u.name))
             }
         },

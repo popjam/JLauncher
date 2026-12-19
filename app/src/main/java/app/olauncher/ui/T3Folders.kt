@@ -331,9 +331,11 @@ private object T3FolderHints {
         T3Kind.DONE -> context.getString(R.string.t3_hint_done, count)
     }
 
-    /** "55%": the running goosepipe update closest to done, the one [projectTarget] opens */
-    fun running(context: Context): String? = GoosepipeLists.updates(context).filter { !it.finished }.maxByOrNull { it.percent }
-        ?.let { context.getString(R.string.proj_hint_percent, it.percent) }
+    fun running(context: Context): String? {
+        val running = GoosepipeLists.updates(context).filter { !it.finished }
+        running.filter { it.waiting == null }.maxByOrNull { it.percent }?.let { return context.getString(R.string.proj_hint_percent, it.percent) }
+        return if (running.isEmpty()) null else context.getString(R.string.gp_waiting)
+    }
 
     /** Where the Projects list's hint leads: the most urgent waiting item, else the running update closest to done */
     fun projectTarget(context: Context): HintTarget? {

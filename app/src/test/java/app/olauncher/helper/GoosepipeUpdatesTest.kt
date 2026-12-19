@@ -13,13 +13,14 @@ class GoosepipeUpdatesTest {
            "summary": "Adds a separate text size for the T3 pages.",
            "lanes": [{"name": "Main", "step": "Coordinating", "state": "working", "at": "2026-12-08T03:03:26Z"},
                      {"name": "Device", "step": null, "state": "stuck", "at": null}, {"step": "no name"}]},
-          {"name": "B", "done": 4, "total": 4, "phase": null, "step": null}
+          {"name": "B", "done": 4, "total": 4, "phase": null, "step": null, "waiting": null},
+          {"name": "C", "done": 4, "total": 5, "percent": 53, "waiting": "Open the Mac so it can install the update."}
         ]}
     """.trimIndent()
 
     @Test
     fun readsTasksBuiltAndLanes() {
-        val (a, b) = GoosepipeUpdates.parse(file)
+        val (a, b, c) = GoosepipeUpdates.parse(file)
         assertEquals(41, a.percent)
         assertEquals(2, a.built)
         assertEquals(listOf("Main", "Device"), a.lanes.map { it.name })
@@ -30,5 +31,8 @@ class GoosepipeUpdatesTest {
         assertTrue(b.lanes.isEmpty())
         assertEquals("Adds a separate text size for the T3 pages.", a.summary)
         assertNull(b.summary)
+        assertNull(a.waiting)
+        assertNull(b.waiting)
+        assertEquals("Open the Mac so it can install the update.", c.waiting)
     }
 }
