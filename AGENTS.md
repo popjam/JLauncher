@@ -35,6 +35,36 @@ Unit tests for the logic that doesn't need a phone (reading purchases, the weekl
 carry-over, work days, Compare's grouping, finding places from locations, lockdown's schedules, timers, limits and stages) live in `app/src/test`. Run them with
 `.dev/bin/gradle-locked . testDebugUnitTest` before releasing a build.
 
+## Emulator
+JLauncher is the only project that uses the Android emulator (Tama runs inside it).
+- Use it only for large updates, when a change can't be trusted without running the app (gestures, navigation,
+  startup, the home screen), or when I ask. Otherwise test with the unit tests and the build. When layout changes
+  are checked on it, also check the small 480×854 emulator (`.dev/bin/emu-small start`, `JL_EMU=emulator-5556`).
+- Use Windows adb (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`); WSL's adb can't see the emulator. For
+  screenshots, `adb shell screencap -p /sdcard/s.png` then `adb pull`; PowerShell's `>` corrupts `exec-out` output.
+- If it stops responding (`adb shell` hangs, or the device tools say they can't communicate), fix it yourself: stop
+  the stuck adb shell processes and the emulator/qemu processes, `adb kill-server`, start the AVD again the way it
+  was launched (e.g. `emulator -avd JLauncher_Pixel -no-window -no-snapshot-load -no-audio`), and wait for
+  `getprop sys.boot_completed` to be 1.
+- If another device session holds the emulator, you have my standing OK to close it, but only once you've checked
+  nothing is using it: no running thread of mine (on either machine) opened it or is driving it, and it has done
+  nothing for a few minutes. If a running thread might still be using it, wait for that thread or ask me.
+- Builds installed on the emulator include everything on `origin/master`: fetch and rebase right before each one,
+  in separate checkouts too (worktrees, copies like `~/jl-attach`), and again after waiting for the emulator lock,
+  since other threads may have pushed meanwhile. Name the master commit a device build is based on.
+- Releasing without the device check: if the emulator still fails after the fix above, and no running thread holds
+  it or is waiting for it, you may push and release without it, as long as the unit tests pass and the build
+  succeeds; the change doesn't touch launching, the home screen, lockdown or anything else that could leave the
+  phone unusable; and the goosepipe entry shows the work as built, not tested (`gp-update built`), with the reply
+  saying the device check was skipped.
+- Large updates: after the merge, **one device agent** checks only what needs a running app: gestures, navigation,
+  back/scroll behaviour, state that carries across pages, and a few key screens at normal and Jelly Star size. It
+  is a dedicated agent, not the main thread, and doesn't tour or screenshot every changed screen. Its brief gives a
+  deadline (30–45 min), a list in priority order and what to drop first; at the deadline it reports what it has. It
+  installs and seeds once and batches captures instead of resetting the app for each screen. Start the small
+  emulator for the run and use two device agents that split the list; stop it when the run ends. The auto-resume
+  check compares each device agent's elapsed time with its deadline and stops one that runs well over.
+
 ## Standard UI
 Every page is one of two building blocks; build new pages from them, not by hand.
 - **List page**: `ui/ListPageFragment` (the Stats list, `StatListFragment`, is one). Title header with the list's pixel
@@ -233,5 +263,4 @@ Behaviours (keep them on every page):
 ## Tools for large updates
 - Lag and battery, measured before and after: `.dev/bin/measure`.
 - Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs one build at a time and shares one daemon. A global init script on the PC refuses unlocked builds.
-- Second, Jelly Star-size emulator for large runs: `.dev/bin/emu-small start`, used via
-  `JL_EMU=emulator-5556`. Stop it when the run ends.
+- Second, Jelly Star-size emulator for large runs: see Emulator.
