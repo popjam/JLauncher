@@ -172,15 +172,19 @@ Behaviours (keep them on every page):
   app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind quiz --es thread t-1 --es request r-1 --es title … --es body …`.
 - Testing without T3 Mod: `python3 .dev/bin/t3-mock` (port 8787, pair code `MOCK123`, token `mock-token`; the emulator
   reaches it at `10.0.2.2`). Pair with `adb shell am start -a android.intent.action.VIEW -d 't3jl://pair?url=http://10.0.2.2:8787&code=MOCK123'`.
-- Quiz screens (the user's choices, `ui/t3quiz/`): one page per question under the project's amber band (icon, "Project ·
-  thread"; tapping it does nothing). The question is Markdown, at least option size and cut to three lines with "…"; tapping
-  it opens the whole question full screen (selectable; swipe down or Back closes it). Options are wrapped in full (whole
-  name and description, Markdown), plain rows (Settings → Projects → T3 → Option style: Plain / Lines / Boxes; rows with a
-  picture are always boxes). Mockups are shown whole (fit, never cropped, at most ~55% of the screen tall); the page of a
-  question with mockups settles a card at a time (`SnapScrollView`, rules in `SnapStops`, tested: a fling moves one stop
-  counted from where the touch began, a slow drag settles on the nearest; a card taller than the page has a second stop
-  with its end at the bottom and scrolls freely between the two); tap = full
-  screen with pinch and double-tap zoom, hold = Draw on it. Approvals: Markdown only in the prose detail, commands literal.
+- Quiz screens (the user's choices, ): one page per question. At the top, fixed: a thin progress bar with one piece
+  per page (current amber, the rest faint), the project's icon and "Project · thread" small and grey, then the question
+  (Markdown, at least option size, cut to three lines with "…"; tapping a cut question unfolds it in place, at most half
+  the page and scrolling past that; tapping again folds it). Only the options scroll under it. Options are wrapped in full
+  (whole name and description, Markdown), plain rows (Settings → Projects → T3 → Option style: Plain / Lines / Boxes; rows
+  with a picture are always boxes). A card with a mockup always fits whole between the question and the box: the picture
+  takes the room its label and description (cut at four lines) leave (, from ,
+  held while the keyboard is up). A mockup that can't be drawn is a faint box saying "No preview". The page of a question
+  with mockups settles a card at a time (, rules in , tested: a fling moves one stop counted
+  from where the touch began, a slow drag settles on the nearest; a card taller than the page has a second stop with its
+  end at the bottom and scrolls freely between the two). Tap a mockup = the question's answers full screen, side by side
+  (the whole picture first, pinch and double-tap zoom, reset when swiped away; label and full description under it,
+  scrolling); hold = Draw on it. Approvals: Markdown only in the prose detail, commands literal.
 - Bottom: the box (mic inside it, a clear X, grows to three lines) riding on top of the keyboard, and a red send arrow (red
   circle, white pixel arrow pointing right). The box writes the own answer. Tap a ticked option's text = the box writes
   that option's note instead (the option's name shows faintly as the placeholder, the note shows under the option); tap it
@@ -206,7 +210,10 @@ Behaviours (keep them on every page):
   see-through, so in place its white page flashed): a WebView never attached to a window paints nothing on newer phone WebViews. A flat or empty capture counts as not drawn and is retried twice, then the option shows text only.
   HTML mockups usually come without a size: the page gets `html,body{margin:0}` (like T3 Mod's desktop view), is drawn at
   360×450 first, and if its content is bigger it is drawn again in a fresh WebView at the content's size. Resizing the same
-  WebView doesn't work: it keeps the old layout width and zooms the page, which crops the right side.
+  WebView doesn't work: it keeps the old layout width and zooms the page, which crops the right side. The first drawing
+  gives  a marker background (): marker strips at the edges are empty page (a design
+  narrower than its page), so the page is drawn again plainly and cut to the rest (, tested). A design that
+  fills its page is drawn once. Pictures (png, jpg) are never cut.
 - Follow-ups: picking an option with a follow-up question inserts it as the very next page (several in option order);
   unticking it, or shuffling its parent, removes it and its answer. Hidden when the Follow-ups setting is off.
 - Only the arrow sends (never a pick or a swipe); sending closes the quiz at once with a toast, no Undo, and returns to
