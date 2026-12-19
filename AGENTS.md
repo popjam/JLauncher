@@ -202,8 +202,8 @@ Behaviours (keep them on every page):
   question, key `quiz:<thread>/<request>/<question>`), are uploaded to the quiz's machine on send and go as that answer's
   `attachmentIds`; a question with only files goes as skipped with its files, which T3 Mod counts as answered. Picks and
   typed answers are saved (`QuizDraftStore`), so a launcher restart keeps them.
-- Mockup HTML is drawn in a WebView attached behind the question pager: a WebView never attached to a window paints nothing
-  on newer phone WebViews. A flat or empty capture counts as not drawn and is retried twice, then the option shows text only.
+- Mockup HTML is drawn in a WebView attached behind the question pager and moved left out of sight (the page background is
+  see-through, so in place its white page flashed): a WebView never attached to a window paints nothing on newer phone WebViews. A flat or empty capture counts as not drawn and is retried twice, then the option shows text only.
   HTML mockups usually come without a size: the page gets `html,body{margin:0}` (like T3 Mod's desktop view), is drawn at
   360×450 first, and if its content is bigger it is drawn again in a fresh WebView at the content's size. Resizing the same
   WebView doesn't work: it keeps the old layout width and zooms the page, which crops the right side.

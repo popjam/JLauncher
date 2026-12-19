@@ -128,7 +128,10 @@ class MockupRenderer(context: Context) {
             }
         }
         val parent = host?.takeIf { it.isAttachedToWindow }
-        if (parent != null) parent.addView(web, 0, ViewGroup.LayoutParams(width, height))
+        if (parent != null) {
+            web.translationX = -(width + parent.width + OUT_OF_SIGHT_PX).toFloat()
+            parent.addView(web, 0, ViewGroup.LayoutParams(width, height))
+        }
         else {
             web.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
             web.layout(0, 0, width, height)
@@ -166,6 +169,7 @@ class MockupRenderer(context: Context) {
         private const val MAX_DP = 1600
         private const val TIMEOUT_MS = 8_000L
         private const val GROW_SLACK = 2
+        private const val OUT_OF_SIGHT_PX = 100
 
         fun withoutMargin(html: String): String {
             val doctype = Regex("^\\uFEFF?\\s*<!doctype[^>]*>", RegexOption.IGNORE_CASE).find(html)
