@@ -123,7 +123,9 @@ internal object T3Lists {
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
         actions = { context, _ ->
             t3SignInAction(context).ifEmpty {
-                listOf(ListAction(context.getString(R.string.project_refresh), StatIcons.LOOP) { f -> (f as? DataListPageFragment)?.reload() })
+                listOf(ListAction(context.getString(R.string.project_refresh), StatIcons.LOOP, status = ::refreshStatus) { f ->
+                    (f as? DataListPageFragment)?.reload()
+                })
             }
         },
         searchable = { false },
@@ -134,6 +136,16 @@ internal object T3Lists {
         },
         load = { context, _ -> statsRows(context) },
     )
+
+    private fun refreshStatus(page: DataListPageFragment): Pair<String, String?> {
+        val context = page.requireContext()
+        if (page.loading) return context.getString(R.string.project_refreshing) to null
+        val at = page.loadedTime ?: return context.getString(R.string.project_refresh) to null
+        val pattern = android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(),
+            if (android.text.format.DateFormat.is24HourFormat(context)) "Hms" else "hmsa")
+        val time = android.text.format.DateFormat.format(pattern, at).toString()
+        return context.getString(R.string.project_refresh) to context.getString(R.string.project_updated_at, time)
+    }
 
     private const val STATS_ORDER = "t3.stats"
 

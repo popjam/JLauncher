@@ -1723,6 +1723,8 @@
     <!-- Project pages -->
     <string name="project_updates">Updates</string>
     <string name="project_refresh">Refresh</string>
+    <string name="project_refreshing">Refreshing</string>
+    <string name="project_updated_at">Updated %1$s</string>
     <string name="project_loading">Loading…</string>
     <string name="project_load_failed">Couldn\'t load</string>
     <string name="project_retry">Retry</string>

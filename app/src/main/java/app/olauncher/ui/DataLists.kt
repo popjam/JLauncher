@@ -60,7 +60,12 @@ internal class DataAction(val label: String, val run: (Fragment) -> Boolean)
  * by default) in the page's colour and no hint; it can't be dragged, hidden or selected. [onTap] gets
  * the list page.
  */
-internal class ListAction(val label: String, val icon: String = ADD_ICON, val onTap: (Fragment) -> Unit)
+internal class ListAction(
+    val label: String,
+    val icon: String = ADD_ICON,
+    val status: ((DataListPageFragment) -> Pair<String, String?>)? = null,
+    val onTap: (Fragment) -> Unit,
+)
 
 /**
  * "Show more" lists: the standard list page ([ListPageFragment] look: title header, a row per thing,
@@ -209,7 +214,11 @@ internal object DataLists {
 
     private val loadedAt = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
 
+    private val loadedWall = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
+
     fun cached(id: String, key: String): List<DataRow>? = cache[id to key]
+
+    fun loadedTime(id: String, key: String): Long? = loadedWall[id to key]
 
     private const val FRESH_MS = 15_000L
 
@@ -246,6 +255,7 @@ internal object DataLists {
             }
             cache[id to key] = rows
             loadedAt[id to key] = android.os.SystemClock.elapsedRealtime()
+            loadedWall[id to key] = System.currentTimeMillis()
             main.post { done(rows) }
         }
     }
@@ -356,7 +366,9 @@ class DataListPageFragment : ListPageFragment() {
     private val searchId get() = source?.searchId?.invoke(key) ?: DataLists.searchId(sourceId, key)
 
     private var rowsLoaded: List<DataRow>? = null
-    private var loading = false
+    internal var loading = false
+        private set
+    internal val loadedTime get() = DataLists.loadedTime(sourceId, key)
     private val items = holdList<String>()
     private val dragged = holdList<String>(onReorder = { keys ->
         val context = context ?: return@holdList
@@ -421,6 +433,7 @@ class DataListPageFragment : ListPageFragment() {
     private fun load() {
         if (loading) return
         loading = true
+        if (view != null && rowsLoaded != null && source?.actions?.invoke(requireContext(), key).orEmpty().any { it.status != null }) rebuild()
         DataLists.load(requireContext(), sourceId, key) { rows ->
             loading = false
             rowsLoaded = rows
@@ -460,7 +473,8 @@ class DataListPageFragment : ListPageFragment() {
             query = ""
         }
         source?.actions?.invoke(context, key).orEmpty().forEach { action ->
-            this.rows.addView(row(action.label, action.icon, color, null, faded = true) { action.onTap(this) })
+            val (label, value) = action.status?.invoke(this) ?: (action.label to null)
+            this.rows.addView(row(label, action.icon, color, value, faded = true) { action.onTap(this) })
         }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         this.rows.addView(list)
