@@ -156,7 +156,8 @@ Behaviours (keep them on every page):
   server's `icons` (resolve iconId, then name/alias, then folder), hint "Quiz · Mac" / "Mac offline" / "Snoozed". Every
   thread call carries `?env=` (the item's machine); 409 = answered elsewhere, 503 = "<machine> offline" (answers kept).
   Hold a row = Snooze/Unsnooze. Its settings (Settings › Projects › T3 › Inbox) are the shared T3 Mod settings, edited
-  through `GET/PATCH /inbox/settings`. Opening a finished item marks it read on every device.
+  through `GET/PATCH /inbox/settings`. Opening a finished item marks it read on every device, and T3 Mod settles its thread (not when it is running, waiting on a
+  question or approval, pinned, or has a newer turn); a reply unsettles it.
   Sign in by QR (Google code scanner), a pasted `t3jl://pair?url=…&code=…` link, or that link opened from another app.
 - The server only speaks plain http on the LAN or Tailscale, so the manifest allows cleartext (debug builds list their hosts
   in `src/debug/res/xml/test_network.xml`, including the emulator's `10.0.2.2`).
