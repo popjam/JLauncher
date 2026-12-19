@@ -218,23 +218,116 @@ object VoiceNotes {
     /** How long the recogniser has to finish once the whole recording has been fed in */
     private const val FINISH_MS = 90_000L
 
-    /** Quieter than this (of full scale) counts as silence when shortening pauses */
-    private const val QUIET = 900
+    /** How long the recogniser has to say it's listening before it's fed anyway */
+    private const val READY_WAIT_MS = 20_000L
 
-    /** Pauses are cut down to this long before being written out; enough to still end a sentence there */
-    private const val KEPT_PAUSE_BYTES = RATE * 2 * 9 / 10
+    /** One tenth of a second of the recording, in bytes */
+    private const val CHUNK_BYTES = RATE * 2 / 10
+
+    /** The language dictation listens for: one of [DictationAudio.LANGUAGES], or null for the phone's own */
+    fun language(context: Context): String? = prefs(context).getString(LANGUAGE, null)
+
+    /** Sets the dictation language, and asks for its offline pack so the on-device recogniser can use it. Main thread. */
+    fun setLanguage(context: Context, tag: String?) {
+        prefs(context).edit().putString(LANGUAGE, tag).apply()
+        downloadLanguage(context, DictationAudio.languageTag(tag, Locale.getDefault().toLanguageTag()))
+    }
+
+    /** Languages already asked for this run, so a failing one isn't asked for on every recording */
+    private val downloadsAsked = mutableSetOf<String>()
+
+    /** Asks the on-device recogniser to fetch [tag]'s offline pack, if it hasn't been asked this run. Main thread. */
+    private fun downloadLanguage(context: Context, tag: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !downloadsAsked.add(tag)) return
+        val app = context.applicationContext
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(app)) return
+        runCatching {
+            val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(app)
+            recognizer.triggerModelDownload(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag))
+            // Left a moment to pass the request on before letting go
+            Handler(Looper.getMainLooper()).postDelayed({ runCatching { recognizer.destroy() } }, 10_000)
+        }
+    }
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("voice_notes", Context.MODE_PRIVATE)
+    private const val LANGUAGE = "language"
 
     /**
-     * Writes [file] out with the phone's speech recognition, fed from the file, and hands [done] each
-     * stretch of speech it heard: null if it couldn't, or stopped before the end (an error, or taking
-     * too long), so nothing is half written out. Long pauses are shortened first, so thinking time
-     * doesn't slow it down. [formatted] asks the recogniser to punctuate (Android 13 on). Call on the
-     * main thread.
+     * Names said often here, for the recogniser to expect: places, T3 projects, the projects and apps.
+     * Off the main thread.
      */
-    private fun transcribe(context: Context, file: File, formatted: Boolean, done: (List<String>?) -> Unit) {
+    private fun expectedNames(context: Context): ArrayList<String> {
+        val names = ArrayList<String>()
+        runCatching { Places.all(context).forEach { names += it.name } }
+        runCatching { app.olauncher.t3.T3Sync.cached(context).forEach { names += it.projectTitle } }
+        names += ProjectNames.ALIASES.keys
+        runCatching {
+            val launcher = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as android.content.pm.LauncherApps
+            launcher.getActivityList(null, android.os.Process.myUserHandle()).forEach { names += it.label.toString() }
+        }
+        return ArrayList(DictationAudio.expectedNames(names))
+    }
+
+    /** The loudest sample of each tenth of a second of [file]'s sound. Off the main thread. */
+    private fun chunkPeaks(file: File): IntArray {
+        val peaks = ArrayList<Int>()
+        file.inputStream().buffered().use { input ->
+            input.skip(44)
+            val chunk = ByteArray(CHUNK_BYTES)
+            while (true) {
+                val read = readFull(input, chunk)
+                if (read <= 0) break
+                peaks += peakOf(chunk, read)
+            }
+        }
+        return peaks.toIntArray()
+    }
+
+    /** Reads [buffer] full, or as much as is left; 0 at the end */
+    private fun readFull(input: java.io.InputStream, buffer: ByteArray): Int {
+        var total = 0
+        while (total < buffer.size) {
+            val n = input.read(buffer, total, buffer.size - total)
+            if (n <= 0) break
+            total += n
+        }
+        return total
+    }
+
+    /**
+     * Writes [file] out the best way that works here, trying each of [DictationAudio.attempts] in turn until
+     * one writes it all out. [done] gets null if none could. Call on the main thread.
+     */
+    private fun transcribeBest(context: Context, file: File, done: (List<String>?) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return done(null)
+        val main = Handler(Looper.getMainLooper())
+        background.execute {
+            val prepared = runCatching { chunkPeaks(file) to expectedNames(context) }.getOrNull()
+            main.post {
+                if (prepared == null) return@post done(null)
+                val (peaks, names) = prepared
+                val attempts = DictationAudio.attempts(language(context), Locale.getDefault().toLanguageTag(),
+                    onDevice = SpeechRecognizer.isOnDeviceRecognitionAvailable(context), default = SpeechRecognizer.isRecognitionAvailable(context))
+                fun attempt(i: Int) {
+                    val a = attempts.getOrNull(i) ?: return done(null)
+                    transcribe(context, file, peaks, names, a) { parts -> if (parts != null) done(parts) else attempt(i + 1) }
+                }
+                attempt(0)
+            }
+        }
+    }
+
+    /**
+     * Writes [file] out with one recogniser, fed from the file, and hands [done] each stretch of speech it
+     * heard: null if it couldn't, or stopped before the end (an error, or taking too long), so nothing is
+     * half written out. It's fed at the pace it was spoken, with long pauses shortened
+     * ([DictationAudio.kept], from [peaks]) so thinking time doesn't slow it down, and told the [names]
+     * to expect. Call on the main thread.
+     */
+    private fun transcribe(context: Context, file: File, peaks: IntArray, names: ArrayList<String>, attempt: DictationAudio.Attempt, done: (List<String>?) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return done(null)
         val recognizer = runCatching {
-            if (SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            if (attempt.onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             else SpeechRecognizer.createSpeechRecognizer(context)
         }.getOrNull() ?: return done(null)
         val pipe = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull() ?: return done(null).also { recognizer.destroy() }
@@ -243,12 +336,19 @@ object VoiceNotes {
         var finished = false
         // Every bit of the file has gone to the recogniser
         val fedAll = java.util.concurrent.atomic.AtomicBoolean(false)
+        // Stops the feeding when this attempt ends early
+        val stopFeeding = java.util.concurrent.atomic.AtomicBoolean(false)
+        val feedStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+        var startFeeding: () -> Unit = {}
         lateinit var giveUp: Runnable
         fun finish(complete: Boolean) {
             if (finished) return
             finished = true
+            stopFeeding.set(true)
             main.removeCallbacks(giveUp)
             runCatching { pipe[0].close() }
+            // Never fed: its end of the pipe is closed here instead
+            if (feedStarted.compareAndSet(false, true)) runCatching { pipe[1].close() }
             recognizer.destroy()
             done(parts.takeIf { complete && it.isNotEmpty() })
         }
@@ -265,9 +365,12 @@ object VoiceNotes {
                 finish(complete = fedAll.get())
             }
             // Hearing nothing in the last stretch, once it has all been fed in, is the end; anything else is a failure
-            override fun onError(error: Int) = finish(complete = fedAll.get() &&
-                (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT))
-            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onError(error: Int) {
+                // The language's offline pack isn't on the phone: fetched for next time
+                if (attempt.onDevice && error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) downloadLanguage(context, attempt.language)
+                finish(complete = fedAll.get() && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT))
+            }
+            override fun onReadyForSpeech(params: Bundle?) = startFeeding()
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
@@ -277,39 +380,44 @@ object VoiceNotes {
         })
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, attempt.language)
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
             // The whole recording, not just up to the first pause
             putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+            if (names.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, names)
             // Punctuation and capitals, where the recogniser can
-            if (formatted) putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+            if (attempt.formatted) putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
         }
         runCatching { recognizer.startListening(intent) }.onFailure { return finish(complete = false) }
-        // The file's sound, after its header, into the pipe at about twice the speed it was spoken (a
-        // tenth of a second every 50ms), with long pauses cut short
-        Thread {
+        val keep = DictationAudio.kept(peaks)
+        val keptMs = keep.count { it } * 100L
+        // The file's sound, after its header, into the pipe at the pace it was spoken, with long pauses cut short
+        val feeder = Thread {
             runCatching {
                 ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { out ->
                     file.inputStream().buffered().use { input ->
                         input.skip(44)
-                        val chunk = ByteArray(RATE / 5)
-                        var quietBytes = 0
-                        while (true) {
-                            val read = input.read(chunk)
+                        val chunk = ByteArray(CHUNK_BYTES)
+                        var i = 0
+                        val started = android.os.SystemClock.elapsedRealtime()
+                        var fedMs = 0L
+                        while (!stopFeeding.get()) {
+                            val read = readFull(input, chunk)
                             if (read <= 0) break
-                            // Silence beyond the kept pause is dropped
-                            if (peakOf(chunk, read) < QUIET) {
-                                quietBytes += read
-                                if (quietBytes > KEPT_PAUSE_BYTES) continue
-                            } else quietBytes = 0
-                            out.write(chunk, 0, read)
-                            Thread.sleep(50)
+                            if (keep.getOrElse(i++) { true }) {
+                                out.write(chunk, 0, read)
+                                fedMs += read * 1000L / (RATE * 2)
+                                // Keeps to the speed it was spoken, without drifting
+                                val ahead = fedMs - (android.os.SystemClock.elapsedRealtime() - started)
+                                if (ahead > 0) Thread.sleep(ahead)
+                            }
                         }
+                        if (stopFeeding.get()) return@runCatching
                         // A moment of quiet so the last words are heard out
-                        out.write(ByteArray(RATE))
+                        out.write(ByteArray(RATE * 2))
                         fedAll.set(true)
                         // All of it is in: the recogniser has a while to finish, rather than as long again
                         main.post {
@@ -321,9 +429,13 @@ object VoiceNotes {
                     }
                 }
             }
-        }.start()
-        // In case the recogniser never says it's done: twice as long as speaking it took, and a couple of minutes
-        main.postDelayed(giveUp, wavMs(file) * 2 + 120_000L)
+        }
+        // Fed once the recogniser is listening, so it hears it at the pace it was spoken rather than in a burst
+        // after it has loaded (a slow load lost words); or after a while, for a recogniser that never says
+        startFeeding = { if (feedStarted.compareAndSet(false, true)) feeder.start() }
+        main.postDelayed({ if (!finished) startFeeding() }, READY_WAIT_MS)
+        // In case the recogniser never says it's done: as long again as feeding it takes, and a couple of minutes
+        main.postDelayed(giveUp, keptMs * 2 + 120_000L)
     }
 
     /** The loudest 16-bit sample in the first [read] bytes of [buffer], 0 to 32768 */
@@ -400,9 +512,7 @@ object VoiceNotes {
                 }
             }
         }
-        transcribe(app, file, formatted = true) { first ->
-            if (first != null) finish(first) else transcribe(app, file, formatted = false) { finish(it) }
-        }
+        transcribeBest(app, file) { finish(it) }
     }
 
     private fun next(app: Context) {
@@ -427,13 +537,7 @@ object VoiceNotes {
         }
         if (!canTranscribe(app)) return failed()
         Toast.makeText(app, R.string.voice_writing, Toast.LENGTH_SHORT).show()
-        transcribe(app, file, formatted = true) { first ->
-            // A recogniser that can't punctuate may fail outright; it's tried once more as it was
-            if (first != null) add(app, date, file, first, done)
-            else transcribe(app, file, formatted = false) { second ->
-                if (second != null) add(app, date, file, second, done) else failed()
-            }
-        }
+        transcribeBest(app, file) { parts -> if (parts != null) add(app, date, file, parts, done) else failed() }
     }
 
     /** [segments], as they were heard, added to [date]'s note, and the recording deleted */

@@ -1135,7 +1135,22 @@ class SettingsFragment : LockdownBaseFragment() {
         return Rows(
             row("claudeKey", getString(R.string.voice_tidy), R.string.info_voice_tidy, value = onOff(tidy)) { setTidyKey() },
             row("summarise", getString(R.string.journal_summarise_all), R.string.info_journal_summarise_all, value = summarising, level = 1, enabled = tidy) { summariseAll() },
+            row("dictationLanguage", getString(R.string.dictation_language), R.string.info_dictation_language, value = dictationLanguages()[dictationLanguageIndex()]) { pickDictationLanguage() },
         )
+    }
+
+    /** The phone's language, then [app.olauncher.helper.DictationAudio.LANGUAGES] */
+    private fun dictationLanguages() = listOf(getString(R.string.dictation_language_phone), getString(R.string.dictation_language_au),
+        getString(R.string.dictation_language_gb), getString(R.string.dictation_language_us))
+
+    private fun dictationLanguageIndex() =
+        app.olauncher.helper.DictationAudio.LANGUAGES.indexOf(app.olauncher.helper.VoiceNotes.language(requireContext())) + 1
+
+    private fun pickDictationLanguage() {
+        choose(getString(R.string.dictation_language), dictationLanguages(), dictationLanguageIndex()) { which ->
+            app.olauncher.helper.VoiceNotes.setLanguage(requireContext(), app.olauncher.helper.DictationAudio.LANGUAGES.getOrNull(which - 1))
+            render()
+        }
     }
 
     /** Shown beside "Summarise notes" while it's going */

@@ -1345,6 +1345,12 @@
         <item quantity="one">%d note couldn\'t be done</item>
         <item quantity="other">%d notes couldn\'t be done</item>
     </plurals>
+    <string name="dictation_language">Dictation language</string>
+    <string name="info_dictation_language">The language voice notes and the mic listen for.</string>
+    <string name="dictation_language_phone">Phone\'s language</string>
+    <string name="dictation_language_au">English (Australia)</string>
+    <string name="dictation_language_gb">English (UK)</string>
+    <string name="dictation_language_us">English (US)</string>
     <string name="info_voice_tidy">Used to clean up journal notes and summarise long notes with Claude. Your key stays on this phone.</string>
     <string name="journal_clean_up">Clean up</string>
     <string name="journal_cleaning_up">Cleaning up…</string>
