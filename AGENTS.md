@@ -182,6 +182,24 @@ Behaviours (keep them on every page):
 - Phone numbers, addresses and dates in reply prose get the link underline (`t3/T3Detect.kt`, tested, plus Android's
   TextClassifier): tap = the dialler (never a call), Maps (`geo:0,0?q=`), or a new calendar event. Never inside code,
   links, paths or file names.
+- Summary page: the short summary (`shortMessage`, else `message`) with a "Show full" / "Show short" card button; Settings
+  › Projects › T3 › Summary cards = One card / Per heading. Its reply bar continues the thread on its machine; Copy all is
+  in the arrow's hold menu (holding the header stays = settings).
+- New update: the title, an amber line of non-default choices ("Quiz · Mac · Opus · 2 added", tap = the Added list), the
+  box and the arrow; everything else is in the arrow's hold menu (Machine, Agent, Size, Skills, Attach file, Take photo,
+  Attach image, Quiz me first). Drafts are kept per project (`t3/T3Drafts.kt`) until sent or cleared. Up to 10 added
+  items; images shrunk to ~2000 px JPEG; each file uploaded on its own, streamed, so only one file's bytes are ever in
+  memory.
+- Queue (`t3/T3Outbox.kt`): a send that gets 503 (from the sheet: any unreachable machine) waits at the top of the Inbox
+  as "Waiting for <machine>", retried on inbox refresh, app foreground, network return and every 10 s while the app is
+  open, always with the same `clientRequestId` so a retry never sends twice. A 4xx stops it as "Not sent". Tap = reopen
+  the draft; hold = Cancel / Switch machine.
+- Links open only when `T3Links.safe` allows them (http, https, mailto). A question without `allowCustomAnswer` allows
+  an own answer (missing = true).
+- `MainActivity`'s theme check `recreate()`s it when coming back from a light-themed app, so `onStop` must not pop to Home
+  while `isChangingConfigurations` (a quiz opened from a notification over another app would land on Home).
+- t3-mock reuses thread and turn ids across restarts, so after a restart the phone can treat its new items as already
+  read.
 - Projects have one hand-set order, shared by every list of T3 projects on every device (the phone's pickers, T3 Mod,
   Raycast). It is changed only on the phone, by dragging a project in any of the phone's project lists.
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
