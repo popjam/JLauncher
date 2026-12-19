@@ -174,6 +174,8 @@ class T3Api(server: String, private val token: String? = null) {
     /** `GET /projects` as the server sent it */
     fun projectsJson(): String = call("GET", "/projects")
 
+    fun statsJson(): String = call("GET", "/stats")
+
     /** `POST /updates`: starts a thread; its id */
     fun startUpdate(projectId: String, text: String, size: T3Size): String =
         JSONObject(call("POST", "/updates", T3Models.updateJson(projectId, text, size).toString())).optString("threadId")

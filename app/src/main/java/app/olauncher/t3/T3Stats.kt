@@ -1,0 +1,71 @@
+package app.olauncher.t3
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.roundToLong
+
+data class T3StatAmount(val used: Double, val total: Double)
+data class T3StatDisk(val name: String, val free: Double)
+data class T3StatProgram(val name: String, val bytes: Double)
+
+data class T3MachineStats(
+    val cpuPercent: Int?,
+    val memory: T3StatAmount?,
+    val wsl: T3StatAmount?,
+    val disks: List<T3StatDisk>,
+    val programs: List<T3StatProgram>,
+)
+
+data class T3StatsMachine(val environmentId: String, val name: String, val stats: T3MachineStats?)
+
+object T3Stats {
+    private const val GB = 1024.0 * 1024.0 * 1024.0
+
+    fun parse(json: String): List<T3StatsMachine> {
+        val machines = JSONObject(json).optJSONArray("machines") ?: return emptyList()
+        return (0 until machines.length()).mapNotNull { i ->
+            val m = machines.optJSONObject(i) ?: return@mapNotNull null
+            val stats = if (m.optBoolean("online", false)) m.optJSONObject("stats")?.let(::machine) else null
+            T3StatsMachine(m.optString("environmentId"), m.optString("name").ifBlank { "Machine" }, stats)
+        }
+    }
+
+    private fun amount(o: JSONObject?): T3StatAmount? {
+        if (o == null) return null
+        val used = o.optDouble("used", Double.NaN)
+        val total = o.optDouble("total", Double.NaN)
+        return if (used.isNaN() || total.isNaN() || total <= 0) null else T3StatAmount(used, total)
+    }
+
+    private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+
+    private fun machine(o: JSONObject) = T3MachineStats(
+        cpuPercent = if (o.isNull("cpuPercent") || !o.has("cpuPercent")) null else o.optInt("cpuPercent"),
+        memory = amount(o.optJSONObject("memory")),
+        wsl = amount(o.optJSONObject("wsl")),
+        disks = objects(o.optJSONArray("disks")).mapNotNull { d ->
+            val free = d.optDouble("free", Double.NaN)
+            val name = d.optString("name")
+            if (free.isNaN()) null else T3StatDisk(name, free)
+        },
+        programs = objects(o.optJSONArray("programs")).mapNotNull { p ->
+            val bytes = p.optDouble("bytes", Double.NaN)
+            val name = p.optString("name")
+            if (bytes.isNaN() || name.isBlank()) null else T3StatProgram(name, bytes)
+        },
+    )
+
+    fun gb(bytes: Double): String {
+        val g = bytes / GB
+        return if (g >= 100) g.roundToLong().toString() else String.format(Locale.US, "%.1f", g)
+    }
+
+    fun wholeGb(bytes: Double): Long = (bytes / GB).roundToLong()
+
+    fun underGb(bytes: Double): Boolean = bytes < GB
+
+    fun mb(bytes: Double): Long = (bytes / (1024.0 * 1024.0)).roundToLong()
+
+    fun driveLetter(name: String): String? = Regex("^([A-Za-z]):?$").find(name.trim())?.groupValues?.get(1)?.uppercase()
+}

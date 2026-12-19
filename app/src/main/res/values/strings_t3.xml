@@ -8,6 +8,17 @@
     <string name="t3_offline">Offline</string>
     <string name="t3_no_items">Nothing waiting</string>
     <string name="t3_no_projects">No projects</string>
+    <string name="t3_stats">Stats</string>
+    <string name="t3_stats_processor">Processor</string>
+    <string name="t3_stats_memory">Memory</string>
+    <string name="t3_stats_wsl">WSL memory</string>
+    <string name="t3_stats_disk">Disk</string>
+    <string name="t3_stats_drive">Disk %s</string>
+    <string name="t3_stats_percent">%d%%</string>
+    <string name="t3_stats_of_gb">%1$s of %2$d GB</string>
+    <string name="t3_stats_gb_free">%s GB free</string>
+    <string name="t3_stats_gb">%s GB</string>
+    <string name="t3_stats_mb">%d MB</string>
 
     <!-- Hints: the Projects list's, by the most urgent kind waiting -->
     <plurals name="t3_hint_quizzes">

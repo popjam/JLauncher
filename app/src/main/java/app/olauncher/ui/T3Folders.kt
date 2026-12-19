@@ -44,6 +44,48 @@ internal object T3Icons {
         "...........",
     )
 
+    val GAUGE = icon(
+        "...........",
+        "...XXXXX...",
+        ".XX.....XX.",
+        ".X.......X.",
+        "X.......X.X",
+        "X......X..X",
+        "X.....X...X",
+        "X....X....X",
+        "X...XXX...X",
+        "X...XXX...X",
+        "...........",
+    )
+
+    val CHIP = icon(
+        "..X.X.X.X..",
+        "...........",
+        "XXXXXXXXXXX",
+        "X.........X",
+        "X.XX.XX.X.X",
+        "X.XX.XX.X.X",
+        "X.........X",
+        "XXXXXXXXXXX",
+        "...........",
+        "..X.X.X.X..",
+        "...........",
+    )
+
+    val DISK = icon(
+        "...........",
+        "...........",
+        ".XXXXXXXXX.",
+        ".X.......X.",
+        ".X.......X.",
+        ".XXXXXXXXX.",
+        ".X.......X.",
+        ".X.....X.X.",
+        ".XXXXXXXXX.",
+        "...........",
+        "...........",
+    )
+
     /** A question mark */
     val QUESTION = icon(
         "...........",
@@ -67,9 +109,56 @@ internal object T3Lists {
     const val ADDED = "t3.added"
     const val SKILLS = "t3.skills"
     const val ORDER = "t3.order"
+    const val STATS = "t3.stats"
 
     fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource(),
-        ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source())
+        ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source(),
+        STATS to statsSource())
+
+    private fun statsSource() = DataLists.Source(
+        title = { context, _ -> context.getString(R.string.t3_stats) },
+        icon = { _, _ -> T3Icons.GAUGE },
+        iconColor = { _, _ -> ProjectRegistry.T3_AMBER },
+        parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
+        actions = { context, _ -> t3SignInAction(context) },
+        searchable = { false },
+        loadsWhenShown = { true },
+        load = { context, _ -> statsRows(context) },
+    )
+
+    private fun statsRows(context: Context): List<DataRow> {
+        val offline = listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
+        val api = T3Api.from(context) ?: return offline
+        val json = try {
+            api.statsJson()
+        } catch (e: T3Failure) {
+            if (e.unauthorized) T3Store(context).signOut()
+            return offline
+        }
+        val amber = ProjectRegistry.T3_AMBER
+        fun gb(bytes: Double) = if (app.olauncher.t3.T3Stats.underGb(bytes)) context.getString(R.string.t3_stats_mb, app.olauncher.t3.T3Stats.mb(bytes))
+            else context.getString(R.string.t3_stats_gb, app.olauncher.t3.T3Stats.gb(bytes))
+        fun ofTotal(a: app.olauncher.t3.T3StatAmount) =
+            context.getString(R.string.t3_stats_of_gb, app.olauncher.t3.T3Stats.gb(a.used), app.olauncher.t3.T3Stats.wholeGb(a.total))
+        return app.olauncher.t3.T3Stats.parse(json).flatMap { machine ->
+            val id = machine.environmentId
+            val header = DataRow("m:$id", machine.name, section = true)
+            val stats = machine.stats ?: return@flatMap listOf(header,
+                DataRow("off:$id", context.getString(R.string.t3_offline), StatIcons.SLEEP, amber))
+            listOf(header) + listOfNotNull(
+                stats.cpuPercent?.let { DataRow("cpu:$id", context.getString(R.string.t3_stats_processor), T3Icons.GAUGE, amber,
+                    context.getString(R.string.t3_stats_percent, it)) },
+                stats.memory?.let { DataRow("mem:$id", context.getString(R.string.t3_stats_memory), T3Icons.CHIP, amber, ofTotal(it)) },
+                stats.wsl?.let { DataRow("wsl:$id", context.getString(R.string.t3_stats_wsl), StatIcons.CODE, amber, ofTotal(it)) },
+            ) + stats.disks.map { d ->
+                val letter = app.olauncher.t3.T3Stats.driveLetter(d.name)
+                val name = if (letter != null) context.getString(R.string.t3_stats_drive, letter) else d.name.ifBlank { context.getString(R.string.t3_stats_disk) }
+                DataRow("disk:$id:${d.name}", name, T3Icons.DISK, amber, context.getString(R.string.t3_stats_gb_free, app.olauncher.t3.T3Stats.gb(d.free)))
+            } + stats.programs.mapIndexed { i, p ->
+                DataRow("app:$id:$i", p.name, StatIcons.SCREEN, amber, gb(p.bytes))
+            }
+        }.ifEmpty { offline }
+    }
 
     /** The Inbox row's icon, colour and hint word for [item] */
     private fun look(item: T3Item): Triple<String, Int, Int> =
@@ -252,6 +341,7 @@ internal fun t3Folders(): Folder = with(ProjectFolders) {
         data("inbox", R.string.t3_inbox, T3Icons.INBOX, T3Lists.INBOX, hint = T3FolderHints::inbox, actions = ::t3SignInAction,
             settings = ::t3InboxSettingsRows),
         data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = T3FolderHints::running, hintTarget = GoosepipeLists::target),
+        data("stats", R.string.t3_stats, T3Icons.GAUGE, T3Lists.STATS),
     ))
 }
 

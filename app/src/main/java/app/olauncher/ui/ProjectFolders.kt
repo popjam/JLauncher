@@ -225,6 +225,7 @@ internal object ProjectFolders {
         searchAlways = { path -> find(path)?.searchRows != null },
         searchRows = { context, path, query -> find(path)?.searchRows?.invoke(context, query) },
         searchId = { path -> searchId(path) },
+        loadsWhenShown = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.loadsWhenShown?.invoke(d.key) } ?: false },
         load = { context, path ->
             val folder = find(path)
             when (val kind = folder?.kind) {

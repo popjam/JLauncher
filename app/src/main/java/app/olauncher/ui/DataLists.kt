@@ -130,6 +130,7 @@ internal object DataLists {
         val searchRows: ((Context, String, String) -> List<DataRow>?)? = null,
         val searchId: ((String) -> String?)? = null,
         val reorder: ((Context, String, List<String>) -> Unit)? = null,
+        val loadsWhenShown: (String) -> Boolean = { false },
         val load: (Context, String) -> List<DataRow>,
     )
 
@@ -201,6 +202,7 @@ internal object DataLists {
 
     private val cache = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, List<DataRow>>()
     private val loader = Executors.newSingleThreadExecutor { Thread(it, "data-lists").apply { isDaemon = true } }
+    private val shownLoader = Executors.newSingleThreadExecutor { Thread(it, "data-lists-shown").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
 
     fun cached(id: String, key: String): List<DataRow>? = cache[id to key]
@@ -222,13 +224,14 @@ internal object DataLists {
     fun load(context: Context, id: String, key: String, done: (List<DataRow>) -> Unit) {
         val app = context.applicationContext
         val source = sources[id] ?: return done(emptyList())
-        loader.execute {
+        val whenShown = source.loadsWhenShown(key)
+        (if (whenShown) shownLoader else loader).execute {
             val rows = runCatching { source.load(app, key) }.getOrElse {
                 android.util.Log.w("DataLists", "Couldn't load $id/$key", it)
                 // Said on the page, not an empty list that looks like no data
                 listOf(DataRow("loadFailed", app.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true))
             }
-            cache[id to key] = rows
+            if (!whenShown) cache[id to key] = rows
             main.post { done(rows) }
         }
     }
@@ -365,9 +368,16 @@ class DataListPageFragment : ListPageFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        // Loaded now, even offscreen, so a swipe to it finds it ready
+        if (loadsWhenShown) return
         rowsLoaded = DataLists.cached(sourceId, key)
         reload()
+    }
+
+    private val loadsWhenShown get() = source?.loadsWhenShown?.invoke(key) == true
+
+    override fun onResume() {
+        super.onResume()
+        if (loadsWhenShown && rowsLoaded == null) load()
     }
 
     override fun onStart() {
@@ -388,6 +398,11 @@ class DataListPageFragment : ListPageFragment() {
 
     /** Loads the rows again (after an action changed them) and draws them */
     internal fun reload() {
+        if (loadsWhenShown && !isResumed) return
+        load()
+    }
+
+    private fun load() {
         if (loading) return
         loading = true
         DataLists.load(requireContext(), sourceId, key) { rows ->
