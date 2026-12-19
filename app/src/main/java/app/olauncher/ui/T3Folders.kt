@@ -153,7 +153,8 @@ internal object T3Lists {
             ) + stats.disks.map { d ->
                 val letter = app.olauncher.t3.T3Stats.driveLetter(d.name)
                 val name = if (letter != null) context.getString(R.string.t3_stats_drive, letter) else d.name.ifBlank { context.getString(R.string.t3_stats_disk) }
-                DataRow("disk:$id:${d.name}", name, T3Icons.DISK, amber, context.getString(R.string.t3_stats_gb_free, app.olauncher.t3.T3Stats.gb(d.free)))
+                DataRow("disk:$id:${d.name}", name, T3Icons.DISK, amber, if (app.olauncher.t3.T3Stats.overTb(d.free)) context.getString(R.string.t3_stats_tb_free, app.olauncher.t3.T3Stats.tb(d.free))
+                    else context.getString(R.string.t3_stats_gb_free, app.olauncher.t3.T3Stats.gb(d.free)))
             } + stats.programs.mapIndexed { i, p ->
                 DataRow("app:$id:$i", p.name, StatIcons.SCREEN, amber, gb(p.bytes))
             }

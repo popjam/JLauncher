@@ -65,6 +65,10 @@ object T3Stats {
 
     fun underGb(bytes: Double): Boolean = bytes < GB
 
+    fun overTb(bytes: Double): Boolean = bytes >= GB * 1024
+
+    fun tb(bytes: Double): String = String.format(Locale.US, "%.1f", bytes / (GB * 1024))
+
     fun mb(bytes: Double): Long = (bytes / (1024.0 * 1024.0)).roundToLong()
 
     fun driveLetter(name: String): String? = Regex("^([A-Za-z]):?$").find(name.trim())?.groupValues?.get(1)?.uppercase()

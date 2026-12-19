@@ -44,5 +44,7 @@ class T3StatsTest {
         assertNull(T3Stats.driveLetter("Disk"))
         assertEquals("0.5", T3Stats.gb(0.5 * gb))
         assertEquals(512L, T3Stats.mb(0.5 * gb))
+        assertEquals("1.4", T3Stats.tb(1434 * gb))
+        assertEquals(false, T3Stats.overTb(1000 * gb))
     }
 }
