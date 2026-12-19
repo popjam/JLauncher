@@ -87,8 +87,7 @@ object T3AppUpdate {
     /** The tap on "Update ready": download, check, then hand it to Android's installer */
     fun install(context: Context) {
         val app = context.applicationContext
-        val info = offered ?: return
-        if (state != State.READY) return
+        if (offered == null || state != State.READY) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !app.packageManager.canRequestPackageInstalls()) {
             // Turning it on may restart the app; the line is still there to tap after
             app.showToast(R.string.t3_update_allow)
@@ -104,6 +103,10 @@ object T3AppUpdate {
             val installer = app.packageManager.packageInstaller
             var sessionId = -1
             try {
+                val info = api.appInfo()?.takeIf { it.sha256 != installedSha(app) }
+                offered = info
+                checkedAt = System.currentTimeMillis()
+                if (info == null) return@Thread set(State.NONE)
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(app.packageName)
                     setSize(info.size)
@@ -132,6 +135,7 @@ object T3AppUpdate {
                 session.close()
             } catch (e: Exception) {
                 if (sessionId >= 0) runCatching { installer.abandonSession(sessionId) }
+                checkedAt = 0L
                 failed(app, e.message)
             }
         }.start()
