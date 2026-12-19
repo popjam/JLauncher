@@ -267,6 +267,8 @@ class QuickSheetFragment : Fragment() {
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
             WindowInsetsCompat.CONSUMED
         }
+        // On a small screen with the keyboard up the strip doesn't fit: it steps aside rather than push the box off
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post { fitShots() } }
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, back)
         card.translationY = 600.dpToPx().toFloat()
         card.post { card.translationY = card.height.toFloat(); card.animate().translationY(0f).setDuration(200).setInterpolator(DecelerateInterpolator()).start() }
@@ -788,7 +790,7 @@ class QuickSheetFragment : Fragment() {
             T3QuickItem.ATTACH_FILE to HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP) { pickers?.pickFiles(key) },
             T3QuickItem.TAKE_PHOTO to HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA) { pickers?.takePhoto(key) },
             T3QuickItem.ATTACH_IMAGE to HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE) { pickers?.pickImages(key) },
-            T3QuickItem.SCREENSHOTS to HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT) { showScreenshots(shotAccess, shots) },
+            T3QuickItem.SCREENSHOTS to HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT) { screenshotsHere() },
             T3QuickItem.ADD_SCREEN to HoldAction(getString(R.string.t3s_add_screen), QuickIcons.SCREEN) { addScreen() },
             T3QuickItem.QUIZ_FIRST to HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft.quizFirst }) {
                 update { it.copy(quizFirst = !it.quizFirst) }
@@ -1165,6 +1167,46 @@ class QuickSheetFragment : Fragment() {
     }
 
     // --- Small things ---
+
+    /** The room the sheet had when the strip stepped aside; null = it isn't hidden for room */
+    private var shotsSqueezedAt: Int? = null
+
+    /**
+     * Hides the screenshot strip when the box would be cut off, and shows it again only once the sheet has more room than
+     * then (the keyboard went down), so it never flips back and forth.
+     */
+    private fun fitShots() {
+        if (view == null || !::shots.isInitialized) return
+        val room = root.height - root.paddingTop - root.paddingBottom
+        // Short of room the card's column squeezes its last rows (the box) rather than push them out
+        val needs = bar.width.takeIf { it > 0 }?.let { w ->
+            bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            bar.measuredHeight
+        } ?: 0
+        val squeezed = bar.height + 1 < needs || bar.bottom > card.height - card.paddingBottom + 1
+        if (shots.visibility == View.VISIBLE && squeezed) {
+            shots.visibility = View.GONE
+            shotsSqueezedAt = room
+            return
+        }
+        val at = shotsSqueezedAt ?: return
+        if (room < at) shotsSqueezedAt = room
+        else if (room >= at + shots.tilesHeight + 10.dpToPx() && shots.hasTiles) {
+            shotsSqueezedAt = null
+            shots.visibility = View.VISIBLE
+        }
+    }
+
+    /** The Screenshots action: the strip, with the keyboard kept down so there's room for it */
+    private fun screenshotsHere() {
+        showScreenshots(shotAccess, shots)
+        // The menu's close just asked for the keyboard (focusBox posts its show): this comes after it
+        bar.box.post {
+            bar.box.post {
+                activity?.window?.let { WindowCompat.getInsetsController(it, bar.box).hide(WindowInsetsCompat.Type.ime()) }
+            }
+        }
+    }
 
     private fun focusBox() {
         if (view == null || listShown) return

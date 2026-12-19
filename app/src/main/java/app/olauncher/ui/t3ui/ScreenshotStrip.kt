@@ -19,6 +19,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.FilePicking
@@ -27,6 +28,7 @@ import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Files
 import app.olauncher.t3.T3Screenshots
+import app.olauncher.ui.Style
 import app.olauncher.ui.T3Pickers
 import kotlin.concurrent.thread
 
@@ -103,6 +105,12 @@ class ScreenshotStrip(context: Context) : HorizontalScrollView(context) {
     private val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
     private val main = Handler(Looper.getMainLooper())
     private val tapped = HashSet<Long>()
+    /** Whether there are screenshots to show (the strip may be hidden by its page for room) */
+    val hasTiles get() = row.childCount > 0
+
+    /** The strip's height when shown */
+    val tilesHeight get() = TILE_H.dpToPx() + paddingTop + paddingBottom
+
     /** Showing the newest of any age (after the Screenshots action) */
     var all = false
         private set
@@ -149,6 +157,11 @@ class ScreenshotStrip(context: Context) : HorizontalScrollView(context) {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 clipToOutline = true
                 background = GradientDrawable().apply { cornerRadius = 4.dpToPx().toFloat(); setColor(T3Colors.CIRCLE) }
+                // A faint edge, so a dark screenshot doesn't vanish into the dark page
+                foreground = GradientDrawable().apply {
+                    cornerRadius = 4.dpToPx().toFloat()
+                    setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(Style.INK_ON_DARK, 70))
+                }
                 thumbs.getOrNull(i)?.let(::setImageBitmap)
                 contentDescription = s.name
                 setOnClickListener { v -> add(app, s, v) }
