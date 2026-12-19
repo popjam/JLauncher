@@ -10,6 +10,7 @@
     <string name="t3q_earlier_list">Earlier list</string>
     <string name="t3q_later_list">Later list</string>
     <string name="t3q_drawn">Drawn</string>
+    <string name="t3q_no_preview">No preview</string>
 
     <!-- Hold sheets -->
     <string name="t3q_note">Note</string>

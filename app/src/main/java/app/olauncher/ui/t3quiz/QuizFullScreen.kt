@@ -22,62 +22,122 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.ui.PullDismissLayout
 import app.olauncher.ui.Style
-import app.olauncher.ui.t3ui.MarkdownView
+import app.olauncher.ui.t3ui.MarkdownText
+import app.olauncher.t3.T3Option
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
+import android.view.Gravity
+import android.view.View
 
-/**
- * The quiz's full-screen views, laid over the pages: the whole question (Markdown, hold to select its text) and a mockup with
- * pinch zoom. Both close with a pull down (as every page's back) or Back ([onClose] runs either way).
- */
 internal object QuizFullScreen {
 
-    /** The whole of [markdown] under a small [header] line, selectable, scrolling when long */
-    fun text(context: Context, header: String, markdown: String, onClose: () -> Unit): PullDismissLayout {
-        val ink = context.getColorFromAttr(R.attr.primaryColor)
-        val column = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18.dpToPx(), 22.dpToPx(), 18.dpToPx(), 32.dpToPx())
-        }
-        if (header.isNotBlank()) column.addView(TextView(context, null, 0, R.style.TextSmall).apply {
-            text = header
-            textSize = Style.TEXT_SMALL
-            setTextColor(ink)
-            alpha = 0.6f
-            setPadding(0, 0, 0, 8.dpToPx())
-        })
-        column.addView(MarkdownView(context).apply {
-            this.ink = ink
-            accent = QuizStyle.AMBER
-            textSizeSp = Style.TEXT_BODY + 4
-            selectable = true
-            setMarkdown(markdown)
-        })
-        val scroll = ScrollView(context).apply {
-            overScrollMode = ScrollView.OVER_SCROLL_NEVER
-            isVerticalScrollBarEnabled = false
-            addView(column)
+    class Answer(val option: T3Option, val bitmap: Bitmap?, val failed: Boolean, val ratio: Float)
+
+    fun answers(context: Context, list: List<Answer>, start: Int, onClose: () -> Unit): PullDismissLayout {
+        val pager = ViewPager2(context).apply {
+            adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                override fun getItemCount() = list.size
+                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                    val page = AnswerPage(parent.context)
+                    page.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    return object : RecyclerView.ViewHolder(page) {}
+                }
+                override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                    (holder.itemView as AnswerPage).bind(list[position])
+                }
+            }
+            (getChildAt(0) as? ViewGroup)?.overScrollMode = View.OVER_SCROLL_NEVER
+            setCurrentItem(start.coerceIn(0, (list.size - 1).coerceAtLeast(0)), false)
+            registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                override fun onPageSelected(position: Int) {
+                    val recycler = getChildAt(0) as? RecyclerView ?: return
+                    for (i in 0 until recycler.childCount) (recycler.getChildAt(i) as? AnswerPage)?.unzoom()
+                }
+            })
         }
         return frame(context, onClose).apply {
-            addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            // Clear of the status bar and the navigation bar (the page under it may have used the insets already)
-            ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            setBackgroundColor(0xFF000000.toInt())
+            addView(pager, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-                column.setPadding(18.dpToPx() + bars.left, 22.dpToPx() + bars.top, 18.dpToPx() + bars.right, 32.dpToPx() + bars.bottom)
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 insets
             }
             doOnAttach { ViewCompat.requestApplyInsets(it) }
         }
     }
 
-    /** [bitmap] whole on a dark page; pinch or double-tap to zoom, drag to move about when zoomed */
-    fun picture(context: Context, bitmap: Bitmap, onClose: () -> Unit): PullDismissLayout =
-        frame(context, onClose).apply {
-            setBackgroundColor(0xFF000000.toInt())
-            addView(ZoomImageView(context).apply { setImageBitmap(bitmap) },
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    private class AnswerPage(context: Context) : ScrollView(context) {
+        private val ink = Style.INK_ON_DARK
+        private val picture = ZoomImageView(context)
+        private val noPreview = TextView(context, null, 0, R.style.TextSmall).apply {
+            text = context.getString(R.string.t3q_no_preview)
+            textSize = Style.TEXT_SMALL
+            setTextColor(QuizStyle.faint(ink, 140))
+            setShadowLayer(0f, 0f, 0f, 0)
+            gravity = Gravity.CENTER
+            setBackgroundColor(QuizStyle.faint(ink, 24))
+        }
+        private val box = FrameLayout(context).apply {
+            addView(picture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(noPreview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        private val label = TextView(context, null, 0, R.style.TextLarge).apply {
+            textSize = Style.TEXT_BODY + 3
+            setTextColor(ink)
+            setPadding(18.dpToPx(), 14.dpToPx(), 18.dpToPx(), 0)
+        }
+        private val description = TextView(context, null, 0, R.style.TextSmall).apply {
+            textSize = Style.TEXT_BODY
+            setTextColor(ink)
+            alpha = 0.7f
+            setPadding(18.dpToPx(), 6.dpToPx(), 18.dpToPx(), 32.dpToPx())
+        }
+        private var ratio = 1f
+
+        init {
+            overScrollMode = OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
+                addView(label)
+                addView(description)
+            })
         }
 
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+            val lp = box.layoutParams as LinearLayout.LayoutParams
+            val height = if (h > 0) minOf((w / ratio).toInt(), h - PEEK.dpToPx()).coerceAtLeast(QuizStyle.PICTURE_MIN.dpToPx()) else (w / ratio).toInt()
+            if (lp.height != height) lp.height = height
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        fun unzoom() = picture.resetZoom()
+
+        fun bind(a: Answer) {
+            ratio = a.ratio.takeIf { it > 0f && it.isFinite() } ?: 1f
+            picture.setImageBitmap(a.bitmap)
+            val none = a.bitmap == null
+            picture.visibility = if (none) GONE else VISIBLE
+            noPreview.visibility = if (none && a.failed) VISIBLE else GONE
+            label.text = MarkdownText.of(context, a.option.label, ink, QuizStyle.AMBER)
+            val about = a.option.description?.takeIf { it.isNotBlank() }
+            description.text = about?.let { MarkdownText.of(context, it, ink, QuizStyle.AMBER) }
+            description.visibility = if (about == null) GONE else VISIBLE
+            scrollTo(0, 0)
+            requestLayout()
+        }
+
+        private companion object {
+            const val PEEK = 64
+        }
+    }
+
     private fun frame(context: Context, onClose: () -> Unit) = PullDismissLayout(context).apply {
-        // Opaque: the page under it doesn't show through
         setBackgroundColor(context.getColorFromAttr(R.attr.primaryInverseColor))
         isClickable = true
         isFocusable = true
@@ -139,7 +199,8 @@ internal class ZoomImageView(context: Context) : ImageView(context) {
         @Suppress("SENSELESS_COMPARISON") if (m != null) reset()
     }
 
-    /** The whole picture, centred */
+    fun resetZoom() = reset()
+
     private fun reset() {
         val d = drawable ?: return
         if (width == 0 || height == 0) return

@@ -12,6 +12,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import app.olauncher.R
@@ -26,57 +27,43 @@ import app.olauncher.ui.t3ui.ComposeBar
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.MarkdownText
 
-/** The page colour of T3 (amber, as T3 Mod's project icon) and what sits on it */
+
 internal object QuizStyle {
     const val AMBER = 0xFFF59E0B.toInt()
     const val ON_AMBER = 0xFF111111.toInt()
     fun faint(color: Int, alpha: Int) = ColorUtils.setAlphaComponent(color, alpha)
 
-    /** How much of the screen's height a mockup may take on a question's page */
-    const val PICTURE_MAX = 0.55f
+    const val PICTURE_MIN = 72
+    const val DESCRIPTION_LINES = 4
+    const val QUESTION_LINES = 3
+    const val QUESTION_MAX = 0.5f
 }
 
-/** What the pages need from the screen they're in */
 internal interface QuizHost {
     val session: QuizSession
 
-    /** Hold on a question: its tile sheet */
     fun questionSheet(questionId: String)
 
-    /** Tap on the question: the whole of it full screen (and the box writes the own answer again) */
-    fun openQuestion(questionId: String)
-
-    /** Tap on an option's text: tick it, or (ticked) point the box at its note and back */
     fun tapText(questionId: String, optionId: String)
 
-    /** Tap on an option's tick mark: tick or untick */
     fun tapMark(questionId: String, optionId: String)
 
-    /** Tap on empty space: the box writes the own answer again */
     fun boxToOwn(questionId: String)
 
-    /** Tap on a mockup: full screen with pinch zoom */
     fun openMockup(questionId: String, optionId: String)
 
-    /** Hold on an option with a mockup: draw on it */
     fun drawOn(questionId: String, optionId: String)
 
-    /** The keyboard's Done: the keyboard goes (what was typed is already in the answer); it never sends */
     fun done(questionId: String)
 
-    /** The red arrow: answer this question (nothing typed or picked = skip) and go to the next; on the last one, send */
     fun next(questionId: String)
 
-    /** Shuffle (the own answer in the box goes along as the steer) */
     fun shuffle(questionId: String)
 
-    /** Mock it up / New mockups: the same options drawn as mockups (the box's own answer goes along) */
     fun newMockups(questionId: String)
 
-    /** You decide (the box's own answer goes along as its note) */
     fun youDecide(questionId: String)
 
-    /** The box's X: what it holds (the own answer or the note it points at) is cleared */
     fun clearText(questionId: String)
 
     val keyboardUp: Boolean
@@ -118,16 +105,21 @@ internal fun answerText(context: Context, session: QuizSession, q: T3Question): 
     }
 }
 
-/**
- * One option: its mockup whole above it (when it has one; tap = full screen, hold = draw), the tick mark (tap = tick or
- * untick), the label and description in full as Markdown (tap = tick, or point the box at its note), and its note
- * underneath.
- */
 internal class OptionRow(context: Context, private val host: QuizHost) : LinearLayout(context) {
 
     private val picture = ImageView(context).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
-        setBackgroundColor(QuizStyle.faint(context.getColorFromAttr(R.attr.primaryColor), 16))
+    }
+    private val noPreview = TextView(context, null, 0, R.style.TextSmall).apply {
+        text = context.getString(R.string.t3q_no_preview)
+        textSize = Style.TEXT_SMALL
+        setTextColor(QuizStyle.faint(context.getColorFromAttr(R.attr.primaryColor), 140))
+        setShadowLayer(0f, 0f, 0f, 0)
+        gravity = Gravity.CENTER
+    }
+    private val pictureBox = FrameLayout(context).apply {
+        addView(picture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(noPreview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
     private val markArea = FrameLayout(context)
     private val mark = TextView(context, null, 0, R.style.TextSmall)
@@ -143,13 +135,15 @@ internal class OptionRow(context: Context, private val host: QuizHost) : LinearL
     var oid = ""
         private set
 
+    var room: () -> Int = { 0 }
+    private var ratio = 1f
+
     init {
         orientation = VERTICAL
         clipToOutline = true
         isClickable = true
         isFocusable = true
         mark.apply { gravity = Gravity.CENTER; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(QuizStyle.ON_AMBER); setShadowLayer(0f, 0f, 0f, 0) }
-        // The tick mark has its own, finger-sized target: tap = tick or untick
         markArea.addView(mark, FrameLayout.LayoutParams(22.dpToPx(), 22.dpToPx(), Gravity.TOP or Gravity.START).apply { topMargin = 2.dpToPx() })
         markArea.setOnClickListener { host.tapMark(qid, oid) }
         markArea.setPadding(0, 0, 0, 0)
@@ -177,7 +171,7 @@ internal class OptionRow(context: Context, private val host: QuizHost) : LinearL
         texts.addView(extra)
         block.addView(markArea, LayoutParams(34.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT))
         block.addView(texts, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(picture, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
+        addView(pictureBox, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
         addView(block, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(divider, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1.dpToPx()))
         setOnClickListener { host.tapText(qid, oid) }
@@ -194,7 +188,20 @@ internal class OptionRow(context: Context, private val host: QuizHost) : LinearL
 
     private var currentMockup: String? = null
 
-    /** Plain rows, rows with a line between, or boxes (options with pictures are always boxes) */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (pictureBox.visibility == VISIBLE) {
+            val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            block.measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            val natural = (inner / ratio).toInt()
+            val space = room()
+            val fits = if (space > 0) space - block.measuredHeight else natural
+            val height = minOf(natural, fits).coerceAtLeast(QuizStyle.PICTURE_MIN.dpToPx())
+            val lp = pictureBox.layoutParams as LayoutParams
+            if (lp.height != height) lp.height = height
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     private fun frame(picked: Boolean, multi: Boolean, style: Int) {
         val boxes = style == T3Store.OPTION_BOXES
         mark.text = if (picked && multi) "✓" else ""
@@ -213,7 +220,6 @@ internal class OptionRow(context: Context, private val host: QuizHost) : LinearL
         divider.setBackgroundColor(QuizStyle.faint(ink, 50))
     }
 
-    /** Draws [option] of [q] as the session has it: ticked or not, its picture, its note, whether the box writes it */
     fun bind(q: T3Question, option: T3Option, style: Int) {
         qid = q.id
         oid = option.id
@@ -222,15 +228,19 @@ internal class OptionRow(context: Context, private val host: QuizHost) : LinearL
         val d = session.draft(q.id)
         val picked = option.id in QuizLogic.picks(aq, d)
         currentMockup = option.mockupId
-        // A picture that failed, or an option without one: text only. Shown whole, never cropped, at most ~55% of the screen tall.
-        val hasPicture = option.mockupId != null && !session.hasFailed(option.mockupId)
-        picture.visibility = if (hasPicture) VISIBLE else GONE
+        val hasPicture = option.mockupId != null
+        val failed = session.hasFailed(option.mockupId)
+        pictureBox.visibility = if (hasPicture) VISIBLE else GONE
         if (hasPicture) {
-            picture.setImageBitmap(session.bitmap(option.mockupId))
-            val width = resources.displayMetrics.widthPixels - 28.dpToPx()
-            val tall = (width / session.ratio(option.mockupId)).toInt()
-            val cap = (resources.displayMetrics.heightPixels * QuizStyle.PICTURE_MAX).toInt()
-            (picture.layoutParams as LayoutParams).height = tall.coerceAtMost(cap)
+            val bitmap = session.bitmap(option.mockupId)
+            picture.setImageBitmap(bitmap)
+            picture.visibility = if (failed) GONE else VISIBLE
+            noPreview.visibility = if (failed) VISIBLE else GONE
+            pictureBox.setBackgroundColor(QuizStyle.faint(ink, if (failed) 24 else 16))
+            picture.isClickable = bitmap != null
+            picture.isLongClickable = bitmap != null
+            val next = session.ratio(option.mockupId).takeIf { it > 0f && it.isFinite() } ?: 1f
+            if (next != ratio) { ratio = next; requestLayout() }
         }
         val boxes = hasPicture || style == T3Store.OPTION_BOXES
         val labelInk = if (picked && !boxes) QuizStyle.AMBER else ink
@@ -240,15 +250,15 @@ internal class OptionRow(context: Context, private val host: QuizHost) : LinearL
         val about = option.description?.takeIf { it.isNotBlank() }
         description.text = about?.let { MarkdownText.of(context, it, ink, QuizStyle.AMBER) }
         description.visibility = if (about == null) GONE else VISIBLE
+        description.maxLines = if (hasPicture) QuizStyle.DESCRIPTION_LINES else Int.MAX_VALUE
+        description.ellipsize = if (hasPicture) TextUtils.TruncateAt.END else null
         bindNote(q)
-        // A question waiting for a shuffle: its options are faint and can't be used
         val waiting = session.isShuffling(q.id)
         alpha = if (waiting) 0.4f else 1f
         for (v in listOf<View>(this, markArea, picture)) { v.isEnabled = !waiting }
         frame(picked, q.multiSelect, if (boxes) T3Store.OPTION_BOXES else style)
     }
 
-    /** The line under the option: its note ("✎" alone while the box writes it and it's still empty), and Drawn */
     fun bindNote(q: T3Question) {
         val session = host.session
         val aq = session.answerable(q.id) ?: q
@@ -318,22 +328,24 @@ internal object QuizIcons {
     const val RED = 0xFFE53935.toInt()
 }
 
-/**
- * One question's page: a small line ("Layout · 1 of 3"), the question in Markdown cut to three lines (tap = all of it full
- * screen, hold = its sheet), "Shuffling" / "Drawing mockups" while it waits, the "‹ 2 of 3 ›" row when a shuffle left
- * earlier lists, then every option in full ([OptionRow]); the page scrolls. At the bottom the [ComposeBar]: its box writes
- * the own answer, or the note of the ticked option it was pointed at (that option's name is the placeholder); holding its
- * red arrow opens the [app.olauncher.ui.t3ui.HoldMenu] of the quiz's actions.
- */
+internal class CappedScrollView(context: Context) : ScrollView(context) {
+    var cap = Int.MAX_VALUE
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val size = MeasureSpec.getSize(heightMeasureSpec)
+        val limit = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) cap else minOf(cap, size)
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
+    }
+}
+
 internal class QuestionPageView(context: Context, private val host: QuizHost) : LinearLayout(context), QuizPageView {
 
     private val ink = context.getColorFromAttr(R.attr.primaryColor)
     var qid = ""
         private set
-    private var position = 0
-    private var total = 1
-    private val head = TextView(context, null, 0, R.style.TextSmall)
     private val ask = TextView(context, null, 0, R.style.TextSmall)
+    private val askScroll = CappedScrollView(context)
+    private var unfolded = false
     private val waiting = TextView(context, null, 0, R.style.TextSmall)
     private val sets = LinearLayout(context)
     private val earlier = arrow("‹")
@@ -357,6 +369,11 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     private var boxTargetShown: String? = null
 
     private val snapCards = { rows.map { (options.top + it.top)..(options.top + it.bottom) } }
+    private var roomDown = 0
+    private val cardRoom = {
+        if (!host.keyboardUp || roomDown == 0) roomDown = scroll.viewport - 2 * scroll.gap
+        roomDown
+    }
 
     private fun arrow(glyph: String) = TextView(context, null, 0, R.style.TextSmall).apply {
         text = glyph
@@ -370,27 +387,23 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
 
     init {
         orientation = VERTICAL
-        head.apply {
-            textSize = Style.TEXT_SMALL
-            setTextColor(ink)
-            alpha = 0.6f
-            isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(18.dpToPx(), 14.dpToPx(), 18.dpToPx(), 6.dpToPx())
-        }
         ask.apply {
-            // At least as large as the option labels under it; three lines, then "…" (tap = all of it)
             textSize = Style.TEXT_BODY + 4
             setTextColor(ink)
-            maxLines = 3
+            maxLines = QuizStyle.QUESTION_LINES
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(18.dpToPx(), 0, 18.dpToPx(), 12.dpToPx())
-            setOnClickListener { host.openQuestion(qid) }
+            setPadding(18.dpToPx(), 4.dpToPx(), 18.dpToPx(), 10.dpToPx())
+            setOnClickListener { toggleQuestion() }
             setOnLongClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 host.questionSheet(qid)
                 true
             }
+        }
+        askScroll.apply {
+            overScrollMode = OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            addView(ask)
         }
         waiting.apply {
             textSize = Style.TEXT_SMALL
@@ -412,12 +425,8 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         val column = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(0, 0, 0, 12.dpToPx())
-            // A tap on empty space points the box back at the own answer
             setOnClickListener { host.boxToOwn(qid) }
         }
-        column.addView(ask)
-        column.addView(waiting)
-        column.addView(sets, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(options, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         scroll.apply {
             overScrollMode = OVER_SCROLL_NEVER
@@ -433,33 +442,50 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
             onDone = { host.done(qid) }
             onClear = { host.clearText(qid) }
             onSend = { host.next(qid) }
-            // Holding it gives the quiz's actions (Mock it up / New mockups, Shuffle, You decide)
             actions = { host.session.question(qid)?.let { actions(it) }.orEmpty() }
         }
-        addView(head, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(askScroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(waiting, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(sets, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(scroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         addView(added, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        askScroll.cap = (MeasureSpec.getSize(heightMeasureSpec) * QuizStyle.QUESTION_MAX).toInt()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun toggleQuestion() {
+        host.boxToOwn(qid)
+        val cut = ask.layout?.let { l -> l.lineCount > 0 && l.getEllipsisCount(l.lineCount - 1) > 0 } ?: false
+        if (!unfolded && !cut) return
+        unfolded = !unfolded
+        ask.maxLines = if (unfolded) Int.MAX_VALUE else QuizStyle.QUESTION_LINES
+        if (!unfolded) askScroll.scrollTo(0, 0)
+    }
+
     fun bind(page: QPage, position: Int, total: Int) {
         val fresh = qid != page.id
-        if (fresh) { scroll.scrollTo(0, 0); rowsFor = emptyList() }
+        if (fresh) {
+            scroll.scrollTo(0, 0)
+            rowsFor = emptyList()
+            unfolded = false
+            ask.maxLines = QuizStyle.QUESTION_LINES
+            askScroll.scrollTo(0, 0)
+        }
         qid = page.id
-        this.position = position
-        this.total = total
         refresh()
     }
 
     override fun refresh() {
         val session = host.session
         val q = session.question(qid) ?: return
-        head.text = listOfNotNull(q.header.takeIf { it.isNotBlank() }, context.getString(R.string.t3q_page_of, position + 1, total)).joinToString(" · ")
         ask.text = MarkdownText.of(context, q.question, ink, QuizStyle.AMBER)
         val isWaiting = session.isShuffling(qid)
         waiting.text = if (isWaiting) waitingText(context, session, qid) else ""
         waiting.visibility = if (isWaiting) VISIBLE else GONE
-        // "‹ 2 of 3 ›": the lists a shuffle left, newest last
         val count = session.sets(qid)
         val at = session.shownSet(qid)
         sets.visibility = if (count > 1) VISIBLE else GONE
@@ -472,29 +498,30 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         shown.forEach { session.ensureMockup(it.mockupId) }
         val style = T3Store(context).optionStyle
         val ids = shown.map { it.id }
+        val pictures = shown.any { it.mockupId != null }
         if (ids != rowsFor || style != rowsStyle) {
             rowsFor = ids
             rowsStyle = style
             options.removeAllViews()
             rows.clear()
-            val boxes = style == T3Store.OPTION_BOXES || shown.any { it.mockupId != null }
-            shown.forEach { option ->
+            val boxes = style == T3Store.OPTION_BOXES || pictures
+            shown.forEachIndexed { i, _ ->
                 val row = OptionRow(context, host)
+                row.room = cardRoom
                 rows += row
                 options.addView(row, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(14.dpToPx(), 0, 14.dpToPx(), if (boxes) 10.dpToPx() else 0)
+                    setMargins(14.dpToPx(), if (pictures && i == 0) scroll.gap else 0, 14.dpToPx(), if (boxes) 10.dpToPx() else 0)
                 })
             }
         }
         shown.forEachIndexed { i, option -> rows.getOrNull(i)?.bind(q, option, style) }
-        scroll.cards = if (shown.any { it.mockupId != null }) snapCards else null
+        scroll.cards = if (pictures) snapCards else null
         val files = session.attached(qid).size
         added.text = context.getString(R.string.t3p_added, files)
         added.visibility = if (files > 0) VISIBLE else GONE
         refreshBar(q)
     }
 
-    /** What holding the arrow offers for [q], each only when the quiz has what it is for */
     private fun actions(q: T3Question): List<HoldAction> {
         val quiz = host.session.quiz
         val d = host.session.draft(q.id)
@@ -512,40 +539,34 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         }
     }
 
-    /** The box: what it writes (own answer, or a ticked option's note with that option's name as the placeholder) */
     private fun refreshBar(q: T3Question) {
         val session = host.session
         val quiz = session.quiz
         val aq = session.answerable(q.id) ?: q
         val d = session.draft(q.id)
         val target = QuizLogic.boxTargetShown(aq, d, session.shownOptions(q.id).map { it.id })
-        // Its option isn't on the list shown any more: the box writes the own answer again (the note stays with the option)
         if (target == null && QuizLogic.boxTarget(aq, d) != null) post { host.boxToOwn(q.id) }
         val showBox = q.allowCustomAnswer || quiz.notes || quiz.shuffleAvailable || quiz.youDecide
         bar.showField(showBox)
         bar.hint = target?.let { id -> QuizLogic.option(aq, id)?.label?.let { MarkdownText.of(context, it, ink, QuizStyle.AMBER).toString() } }
             ?: context.getString(if (q.allowCustomAnswer) R.string.t3q_own_answer else R.string.t3q_note)
-        // What is being typed stays put; the box takes what the session holds when the page or the box's target changes
         val text = session.boxText(q.id)
         if ((boxFor != q.id || target != boxTargetShown || !bar.box.hasFocus()) && bar.text != text) bar.text = text
         boxFor = q.id
         boxTargetShown = target
         val waiting = session.isShuffling(q.id)
         bar.setUsable(!waiting)
-        // Unfinished shuffle = Send rest now: the arrow still goes on (and sends) while the new list is made
         if (waiting && session.settings.sendRest) {
             bar.send.isEnabled = true
             bar.send.alpha = 1f
         }
     }
 
-    /** The box takes the keyboard (it was just pointed at a note) */
     fun focusBox() {
         bar.box.requestFocus()
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(bar.box, InputMethodManager.SHOW_IMPLICIT)
     }
 
-    /** Puts what the session holds in the box (after the X) */
     fun resetBox() {
         bar.text = host.session.boxText(qid)
         host.session.question(qid)?.let { q -> rows.forEach { it.bindNote(q) } }

@@ -38,7 +38,14 @@ class MockupRenderer(context: Context) {
         get() = hostRef?.get()
         set(value) { hostRef = value?.let { java.lang.ref.WeakReference(it) } }
 
-    private class Job(val html: String, val widthDp: Int, val heightDp: Int, val done: (Bitmap?) -> Unit, val measured: Boolean = false)
+    private class Job(
+        val html: String,
+        val widthDp: Int,
+        val heightDp: Int,
+        val done: (Bitmap?) -> Unit,
+        val measured: Boolean = false,
+        val crop: IntArray? = null,
+    )
 
     /** Draws [html] on a page [widthDp] by [heightDp] CSS pixels; [done] gets the picture, or null */
     fun render(html: String, widthDp: Int, heightDp: Int, done: (Bitmap?) -> Unit) {
@@ -114,8 +121,16 @@ class MockupRenderer(context: Context) {
                                     kotlin.math.ceil(sized.contentWidth() / scale).toInt(),
                                     kotlin.math.ceil(sized.contentHeightPx() / scale).toInt(),
                                     job.widthDp, job.heightDp)
-                                if (fit == null) end(capture(view, width, height))
-                                else redo(Job(job.html, fit.first, fit.second, job.done, measured = true))
+                                if (fit != null) return redo(Job(job.html, fit.first, fit.second, job.done, measured = true))
+                                val shot = capture(view, width, height)
+                                if (shot == null || job.crop != null) return end(shot?.let { cropped(it, job.crop) })
+                                val px = IntArray(shot.width * shot.height)
+                                shot.getPixels(px, 0, shot.width, 0, 0, shot.width, shot.height)
+                                if (!BlankEdges.has(px, SENTINEL)) return end(shot)
+                                val area = BlankEdges.content(px, shot.width, shot.height, SENTINEL)
+                                shot.recycle()
+                                if (area == null) end(null)
+                                else redo(Job(job.html, job.widthDp, job.heightDp, job.done, measured = true, crop = area))
                             }
                         })
                     }.onFailure { end(null) }
@@ -137,7 +152,7 @@ class MockupRenderer(context: Context) {
             web.layout(0, 0, width, height)
         }
         main.postAtTime({ end(null) }, web, android.os.SystemClock.uptimeMillis() + TIMEOUT_MS)
-        web.loadDataWithBaseURL("about:blank", withoutMargin(job.html), "text/html", "utf-8", null)
+        web.loadDataWithBaseURL("about:blank", withoutMargin(job.html, marked = job.crop == null), "text/html", "utf-8", null)
     }
 
     private class SizedWebView(context: Context) : WebView(context) {
@@ -171,10 +186,25 @@ class MockupRenderer(context: Context) {
         private const val GROW_SLACK = 2
         private const val OUT_OF_SIGHT_PX = 100
 
-        fun withoutMargin(html: String): String {
+        const val SENTINEL = 0xFFFE01FD.toInt()
+
+        fun withoutMargin(html: String, marked: Boolean = false): String {
             val doctype = Regex("^\\uFEFF?\\s*<!doctype[^>]*>", RegexOption.IGNORE_CASE).find(html)
             val rest = doctype?.let { html.substring(it.range.last + 1) } ?: html
-            return "<!doctype html><meta charset=\"utf-8\"><style>html,body{margin:0}</style>$rest"
+            val mark = if (marked) "html{background:#fe01fd}" else ""
+            return "<!doctype html><meta charset=\"utf-8\"><style>html,body{margin:0}$mark</style>$rest"
+        }
+
+        fun cropped(bitmap: Bitmap, area: IntArray?): Bitmap {
+            if (area == null) return bitmap
+            val l = area[0].coerceIn(0, bitmap.width - 1)
+            val t = area[1].coerceIn(0, bitmap.height - 1)
+            val r = area[2].coerceIn(l + 1, bitmap.width)
+            val b = area[3].coerceIn(t + 1, bitmap.height)
+            if (l == 0 && t == 0 && r == bitmap.width && b == bitmap.height) return bitmap
+            val out = runCatching { Bitmap.createBitmap(bitmap, l, t, r - l, b - t) }.getOrNull() ?: return bitmap
+            if (out !== bitmap) bitmap.recycle()
+            return out
         }
 
         fun grownSize(contentWidth: Int, contentHeight: Int, width: Int, height: Int): Pair<Int, Int>? {
@@ -222,5 +252,40 @@ class MockupRenderer(context: Context) {
                 bounds.outWidth.toLong() / sample * (bounds.outHeight / sample) > MAX_PIXELS) sample *= 2
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
         }.getOrNull()
+    }
+}
+
+object BlankEdges {
+    private const val TOLERANCE = 6
+
+    private fun near(a: Int, b: Int): Boolean =
+        Math.abs((a ushr 16 and 0xFF) - (b ushr 16 and 0xFF)) <= TOLERANCE &&
+            Math.abs((a ushr 8 and 0xFF) - (b ushr 8 and 0xFF)) <= TOLERANCE &&
+            Math.abs((a and 0xFF) - (b and 0xFF)) <= TOLERANCE
+
+    fun has(px: IntArray, colour: Int): Boolean = px.any { near(it, colour) }
+
+    private fun rowBlank(px: IntArray, w: Int, y: Int, x0: Int, x1: Int, c: Int): Boolean {
+        for (x in x0 until x1) if (!near(px[y * w + x], c)) return false
+        return true
+    }
+
+    private fun columnBlank(px: IntArray, w: Int, x: Int, y0: Int, y1: Int, c: Int): Boolean {
+        for (y in y0 until y1) if (!near(px[y * w + x], c)) return false
+        return true
+    }
+
+    fun content(px: IntArray, w: Int, h: Int, colour: Int): IntArray? {
+        if (w <= 0 || h <= 0 || px.size < w * h) return null
+        var top = 0
+        var bottom = h
+        var left = 0
+        var right = w
+        while (top < bottom && rowBlank(px, w, top, left, right, colour)) top++
+        if (top >= bottom) return null
+        while (bottom - 1 > top && rowBlank(px, w, bottom - 1, left, right, colour)) bottom--
+        while (left < right && columnBlank(px, w, left, top, bottom, colour)) left++
+        while (right - 1 > left && columnBlank(px, w, right - 1, top, bottom, colour)) right--
+        return intArrayOf(left, top, right, bottom)
     }
 }

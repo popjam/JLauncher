@@ -10,6 +10,28 @@ internal class SnapScrollView(context: Context) : ScrollView(context) {
 
     var gap = 0
 
+    var viewport = 0
+        private set
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val next = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+            if (next != viewport) {
+                viewport = next
+                getChildAt(0)?.let { remeasure(it) }
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun remeasure(v: android.view.View) {
+        v.forceLayout()
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) {
+            val c = v.getChildAt(i)
+            if (c is android.view.ViewGroup) remeasure(c) else c.forceLayout()
+        }
+    }
+
     private var flung = false
 
     private var start = 0

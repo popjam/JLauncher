@@ -132,6 +132,7 @@ class T3QuizFragment : Fragment(), QuizHost {
                 override fun onPageSelected(position: Int) {
                     val id = pages.getOrNull(position)?.questionIds?.firstOrNull()
                     id?.let { found.at = it }
+                    showProgress()
                     hideKeyboard()
                 }
             })
@@ -144,8 +145,11 @@ class T3QuizFragment : Fragment(), QuizHost {
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
-            addView(band(found), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(12.dpToPx(), 12.dpToPx(), 12.dpToPx(), 0)
+            addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 4.dpToPx()).apply {
+                setMargins(18.dpToPx(), 12.dpToPx(), 18.dpToPx(), 0)
+            })
+            addView(meta(found), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(18.dpToPx(), 8.dpToPx(), 18.dpToPx(), 2.dpToPx())
             })
             addView(renderHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
@@ -156,6 +160,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         }
         pull = layout
         page.addView(layout)
+        showProgress()
         // The keyboard takes the bottom of the screen: the pages end above it, so the text box and arrow ride on top of it;
         // a shown status bar pushes the band down
         ViewCompat.setOnApplyWindowInsetsListener(page) { _, insets ->
@@ -173,24 +178,45 @@ class T3QuizFragment : Fragment(), QuizHost {
         return page
     }
 
-    /** The project's amber band: its icon from the shared set (else T3's quiz icon) and "Project · thread"; a tap does nothing */
-    private fun band(s: QuizSession): View {
+    private var progressView: LinearLayout? = null
+    private val progress: LinearLayout get() = progressView ?: LinearLayout(requireContext()).also { progressView = it }
+
+    private fun showProgress() {
+        val context = context ?: return
+        val view = pager ?: return
+        val bar = progressView ?: return
+        val n = pages.size
+        if (bar.childCount != n) {
+            bar.removeAllViews()
+            repeat(n) { i ->
+                bar.addView(View(context), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (i > 0) marginStart = 4.dpToPx()
+                })
+            }
+        }
+        bar.visibility = if (n > 1) View.VISIBLE else View.INVISIBLE
+        val rest = QuizStyle.faint(context.getColorFromAttr(R.attr.primaryColor), 60)
+        for (i in 0 until n) bar.getChildAt(i).background = GradientDrawable().apply {
+            cornerRadius = 2.dpToPx().toFloat()
+            setColor(if (i == view.currentItem) QuizStyle.AMBER else rest)
+        }
+    }
+
+    private fun meta(s: QuizSession): View {
         val context = requireContext()
         val item = s.item
         val meta = T3Sync.meta(context)
         val icon = if (meta.icons.isEmpty()) null else T3Inbox.resolve(meta.icons, item.iconId, item.projectTitle)
+        val grey = QuizStyle.faint(context.getColorFromAttr(R.attr.primaryColor), 150)
         return LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply { cornerRadius = 24.dpToPx().toFloat(); setColor(QuizStyle.AMBER) }
-            setPadding(14.dpToPx(), 10.dpToPx(), 16.dpToPx(), 10.dpToPx())
             addView(android.widget.ImageView(context).apply {
-                setImageDrawable(StatIcons.drawable(icon?.grid ?: T3Icons.QUESTION, QuizStyle.ON_AMBER, 20.dpToPx(), liftDark = false))
-            }, LinearLayout.LayoutParams(22.dpToPx(), 22.dpToPx()).apply { marginEnd = 10.dpToPx() })
+                setImageDrawable(StatIcons.drawable(icon?.grid ?: T3Icons.QUESTION, grey, 14.dpToPx(), liftDark = false))
+            }, LinearLayout.LayoutParams(14.dpToPx(), 14.dpToPx()).apply { marginEnd = 7.dpToPx() })
             addView(TextView(context, null, 0, R.style.TextSmall).apply {
                 text = listOf(item.projectTitle, item.threadTitle.ifBlank { s.quiz.title.orEmpty() }).filter { it.isNotBlank() }.joinToString(" · ")
-                textSize = Style.TEXT_BODY + 2
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(QuizStyle.ON_AMBER)
+                textSize = Style.TEXT_SMALL
+                setTextColor(grey)
                 setShadowLayer(0f, 0f, 0f, 0)
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
@@ -236,6 +262,7 @@ class T3QuizFragment : Fragment(), QuizHost {
     override fun onDestroyView() {
         current?.setRenderHost(null)
         pager = null
+        progressView = null
         pull = null
         drawHost = null
         sheets = null
@@ -279,6 +306,7 @@ class T3QuizFragment : Fragment(), QuizHost {
             pages = next
             adapter.notifyDataSetChanged()
             pageOf(at)?.let { if (it != view.currentItem) view.setCurrentItem(it, false) }
+            showProgress()
         } else refreshPages(view)
         // After a shuffle the page goes on to the next open question
         s.takeJump()?.let { id -> pageOf(id)?.let { if (it != view.currentItem) view.setCurrentItem(it, true) } }
@@ -311,14 +339,6 @@ class T3QuizFragment : Fragment(), QuizHost {
     // --- QuizHost ---
 
     override fun questionSheet(questionId: String) { sheets?.question(questionId) }
-
-    override fun openQuestion(questionId: String) {
-        val s = current ?: return
-        val q = s.question(questionId) ?: return
-        boxToOwn(questionId)
-        hideKeyboard()
-        showOverlay(QuizFullScreen.text(requireContext(), q.header, q.question) { closeOverlay() })
-    }
 
     override fun tapText(questionId: String, optionId: String) {
         val s = current ?: return
@@ -356,10 +376,11 @@ class T3QuizFragment : Fragment(), QuizHost {
 
     override fun openMockup(questionId: String, optionId: String) {
         val s = current ?: return
-        val option = s.answerable(questionId)?.let { QuizLogic.option(it, optionId) } ?: return
-        val bitmap = s.bitmap(option.mockupId) ?: return
+        if (s.bitmap(s.answerable(questionId)?.let { QuizLogic.option(it, optionId) }?.mockupId) == null) return
+        val list = s.shownOptions(questionId).filter { it.mockupId != null }
+        val answers = list.map { QuizFullScreen.Answer(it, s.bitmap(it.mockupId), s.hasFailed(it.mockupId), s.ratio(it.mockupId)) }
         hideKeyboard()
-        showOverlay(QuizFullScreen.picture(requireContext(), bitmap) { closeOverlay() })
+        showOverlay(QuizFullScreen.answers(requireContext(), answers, list.indexOfFirst { it.id == optionId }) { closeOverlay() })
     }
 
     override fun drawOn(questionId: String, optionId: String) {
