@@ -18,7 +18,8 @@ data class T3InboxMeta(val machines: List<String> = emptyList(), val snoozeMinut
 data class T3Running(val threadId: String, val projectTitle: String, val iconId: String?, val environmentId: String?)
 
 /** The words a row's hint is made of (from resources on the phone, plain in tests) */
-class T3HintWords(val kind: (T3Kind) -> String, val offline: (String) -> String, val offlineAlone: String, val snoozed: String)
+class T3HintWords(val kind: (T3Kind) -> String, val offline: (String) -> String, val offlineAlone: String, val snoozed: String,
+                  val ongoing: String = "In progress")
 
 object T3Inbox {
 
@@ -89,9 +90,12 @@ object T3Inbox {
     fun hint(item: T3Item, machines: List<String>, words: T3HintWords, now: Long = System.currentTimeMillis()): String = when {
         item.offline -> item.machine.takeIf { it.isNotBlank() }?.let(words.offline) ?: words.offlineAlone
         snoozed(item, now) -> words.snoozed
-        machines.size > 1 && item.machine.isNotBlank() -> "${words.kind(item.kind)} · ${item.machine}"
-        else -> words.kind(item.kind)
+        machines.size > 1 && item.machine.isNotBlank() -> "${kindWord(item, words)} · ${item.machine}"
+        else -> kindWord(item, words)
     }
+
+    /** "Done", or "In progress" for a reply that only reports work still going on */
+    private fun kindWord(item: T3Item, words: T3HintWords) = if (item.ongoing) words.ongoing else words.kind(item.kind)
 
     /** Newest first; items whose time can't be read go last, in the order sent */
     fun newestFirst(items: List<T3Item>): List<T3Item> = items.withIndex()

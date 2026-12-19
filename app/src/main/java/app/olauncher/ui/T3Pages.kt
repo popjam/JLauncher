@@ -78,23 +78,30 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         private const val TITLE = "t3Title"
         private const val ENV = "t3Env"
         private const val KEY = "t3Key"
+        private const val ONGOING = "t3Ongoing"
         private const val SAVE_DELAY_MS = 600L
 
         /** Keeps [item] (the page reads it back by key) and gives its page */
         internal fun route(context: Context, item: T3Item): NavRoute {
             T3Drafts.keepItem(context, item)
-            return route(item.kind, item.threadId, item.turnId, item.title, item.environmentId, item.key)
+            return route(item.kind, item.threadId, item.turnId, item.title, item.environmentId, item.key, item.ongoing)
         }
 
         /** The page of an item already kept (a queued reply reopened) */
-        internal fun route(kind: T3Kind, threadId: String, turnId: String?, title: String, env: String?, key: String) =
-            NavRoute(R.id.t3SummaryFragment, bundleOf(KIND to kind.wire, THREAD to threadId, TURN to turnId, TITLE to title, ENV to env, KEY to key), title)
+        internal fun route(kind: T3Kind, threadId: String, turnId: String?, title: String, env: String?, key: String, ongoing: Boolean = false) =
+            NavRoute(R.id.t3SummaryFragment, bundleOf(KIND to kind.wire, THREAD to threadId, TURN to turnId, TITLE to title, ENV to env, KEY to key,
+                ONGOING to ongoing), title)
     }
 
     override val projectId = ProjectRegistry.T3
     override val folderPath = "t3/inbox"
     override val title get() = requireArguments().getString(TITLE).orEmpty()
-    override val icon get() = if (requireArguments().getString(KIND) == T3Kind.STOPPED.wire) StatIcons.CROSS else StatIcons.CHECK
+    // A reply that only reports work still going on gets a clock, not the tick of a finished one
+    override val icon get() = when {
+        requireArguments().getString(KIND) == T3Kind.STOPPED.wire -> StatIcons.CROSS
+        requireArguments().getBoolean(ONGOING) -> FolderIcons.CLOCK
+        else -> StatIcons.CHECK
+    }
     override val arrangeName = "page.t3.summary"
     override val scrollKey: String? get() = requireArguments().getString(THREAD) + "/" + requireArguments().getString(TURN)
 
@@ -140,7 +147,11 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         val sections = if (perHeading && text != null) T3Sections.split(text) else listOf(null to text.orEmpty())
         // Text that opens with a heading: the first card is that heading's (a stopped run's reason still leads)
         val leadHeading = sections.firstOrNull()?.first?.takeIf { !(stopped && i?.reason != null) }
-        val first = Card(leadHeading ?: getString(if (stopped) R.string.t3_stopped_card else R.string.t3_summary))
+        val first = Card(leadHeading ?: getString(when {
+            stopped -> R.string.t3_stopped_card
+            i?.ongoing == true -> R.string.t3_ongoing_card
+            else -> R.string.t3_summary
+        }))
 
         fun body(card: Card) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }.also { card.addBody(it) }
         fun LinearLayout.paragraph(card: Card, words: String, alpha: Int = 255, top: Int = 0) = addView(card.textView(Style.TEXT_BODY, alpha).apply {

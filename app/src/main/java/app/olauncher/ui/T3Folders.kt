@@ -72,6 +72,9 @@ internal object T3Lists {
         ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source())
 
     /** The Inbox row's icon, colour and hint word for [item] */
+    private fun look(item: T3Item): Triple<String, Int, Int> =
+        if (item.ongoing) Triple(FolderIcons.CLOCK, ProjectRegistry.T3_AMBER, R.string.t3_kind_ongoing) else look(item.kind)
+
     private fun look(kind: T3Kind): Triple<String, Int, Int> = when (kind) {
         T3Kind.QUIZ -> Triple(T3Icons.QUESTION, ProjectRegistry.T3_AMBER, R.string.t3_kind_quiz)
         T3Kind.APPROVAL -> Triple(FolderIcons.KEY, ProjectRegistry.T3_AMBER, R.string.t3_kind_approve)
@@ -85,6 +88,7 @@ internal object T3Lists {
         offline = { machine -> context.getString(R.string.t3_machine_offline, machine) },
         offlineAlone = context.getString(R.string.t3_offline),
         snoozed = context.getString(R.string.t3_snoozed),
+        ongoing = context.getString(R.string.t3_kind_ongoing),
     )
 
     /**
@@ -92,7 +96,7 @@ internal object T3Lists {
      * the hint ("Quiz · Mac", "Mac offline", "Snoozed"). Held: Snooze for each of the inbox's choices, or Unsnooze.
      */
     fun inboxRow(context: Context, item: T3Item, meta: T3InboxMeta = T3Sync.meta(context), words: T3HintWords = hintWords(context)): DataRow {
-        val (kindIcon, kindColor, _) = look(item.kind)
+        val (kindIcon, kindColor, _) = look(item)
         val icon = if (meta.icons.isEmpty()) null else T3Inbox.resolve(meta.icons, item.iconId, item.projectTitle)
         val actions = when {
             item.key.isBlank() || item.environmentId == null -> emptyList()

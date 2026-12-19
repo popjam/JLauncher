@@ -26,6 +26,7 @@
     <string name="t3_kind_approve">Approve</string>
     <string name="t3_kind_stopped">Stopped</string>
     <string name="t3_kind_done">Done</string>
+    <string name="t3_kind_ongoing">In progress</string>
 
     <!-- New update -->
     <string name="t3_start">Start</string>
@@ -42,6 +43,7 @@
 
     <!-- Summary page -->
     <string name="t3_summary">Summary</string>
+    <string name="t3_ongoing_card">In progress</string>
     <string name="t3_stopped_card">Stopped</string>
     <string name="t3_needs_you">Needs you</string>
     <string name="t3_no_message">No message</string>

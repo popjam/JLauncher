@@ -219,6 +219,8 @@ data class T3Item(
     val iconId: String? = null,
     /** Done/stopped: the plain-English rewrite of [message] (null while it is made, when off or failed, or when [message] is short) */
     val shortMessage: String? = null,
+    /** Done, but the reply only reports work still going on (being built, handed to another thread): not a finished report */
+    val ongoing: Boolean = false,
     /** Done/stopped: the thread's current model (Change agent's default) */
     val model: T3Model? = null,
     /** Done/stopped: what the user said that started this turn (plain, capped), for the quick sheet's bubble */
@@ -371,6 +373,7 @@ object T3Models {
             snoozedUntil = o.str("snoozedUntil"),
             iconId = o.str("iconId"),
             shortMessage = o.str("shortMessage"),
+            ongoing = kind == T3Kind.DONE && o.optBoolean("ongoing", false),
             model = model(o.optJSONObject("model")),
             userMessage = o.str("userMessage"),
             media = T3ReplyMedia.parse(o.optJSONArray("media")),

@@ -83,6 +83,18 @@ class T3InboxTest {
         assertEquals("Done", T3Inbox.hint(done.copy(machine = ""), listOf("Jomes", "Mac"), words, tenOClock))
     }
 
+    @Test fun anOngoingReplySaysInProgress() {
+        val ongoing = T3Models.item(JSONObject("""{"id":"a","kind":"done","threadId":"t","turnId":"u","machine":"Jomes","ongoing":true}"""))!!
+        assertTrue(ongoing.ongoing)
+        assertEquals("In progress · Jomes", T3Inbox.hint(ongoing, listOf("Jomes", "Mac"), words, tenOClock))
+        assertEquals("In progress", T3Inbox.hint(ongoing, listOf("Jomes"), words, tenOClock))
+        // Kept for the summary page and read back
+        assertTrue(T3Models.item(app.olauncher.t3.T3ItemJson.of(ongoing))!!.ongoing)
+        // Only a done item can be ongoing; an older server sends none
+        assertFalse(T3Models.item(JSONObject("""{"id":"a","kind":"stopped","threadId":"t","turnId":"u","ongoing":true}"""))!!.ongoing)
+        assertFalse(T3Models.item(JSONObject("""{"id":"a","kind":"done","threadId":"t","turnId":"u"}"""))!!.ongoing)
+    }
+
     @Test fun hintSaysOfflineFirstThenSnoozed() {
         val (mac, done) = T3Models.inbox(inbox)
         assertEquals("Mac offline", T3Inbox.hint(mac.copy(snoozedUntil = "2026-12-18T12:00:00Z"), listOf("Jomes", "Mac"), words, tenOClock))
