@@ -230,6 +230,8 @@ Behaviours (keep them on every page):
 - Phone numbers, addresses and dates in reply prose get the link underline (`t3/T3Detect.kt`, tested, plus Android's
   TextClassifier): tap = the dialler (never a call), Maps (`geo:0,0?q=`), or a new calendar event. Never inside code,
   links, paths or file names.
+- A finished or stopped reply's page swipes left/right to the Inbox's other finished and stopped replies, in Inbox order
+  (`T3SummaryPagerFragment`); quizzes and approvals are left out of the swipe.
 - Summary page: the short summary (`shortMessage`, else `message`) with a "Show full" / "Show short" card button; Settings
   › Projects › T3 › Summary cards = One card / Per heading. Its reply bar continues the thread on its machine; Copy all is
   in the arrow's hold menu (holding the header stays = settings).

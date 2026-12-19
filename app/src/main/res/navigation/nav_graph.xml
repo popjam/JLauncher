@@ -346,8 +346,8 @@
         android:label="GoosepipeUpdatePagerFragment" />
     <fragment
         android:id="@+id/t3SummaryFragment"
-        android:name="app.olauncher.ui.T3SummaryPageFragment"
-        android:label="T3SummaryPageFragment" />
+        android:name="app.olauncher.ui.T3SummaryPagerFragment"
+        android:label="T3SummaryPagerFragment" />
     <fragment
         android:id="@+id/t3NewUpdateFragment"
         android:name="app.olauncher.ui.T3NewUpdateFragment"

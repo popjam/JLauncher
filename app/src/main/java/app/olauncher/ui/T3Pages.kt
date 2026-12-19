@@ -77,7 +77,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         private const val TURN = "t3Turn"
         private const val TITLE = "t3Title"
         private const val ENV = "t3Env"
-        private const val KEY = "t3Key"
+        internal const val KEY = "t3Key"
         private const val ONGOING = "t3Ongoing"
         private const val SAVE_DELAY_MS = 600L
 
@@ -487,4 +487,25 @@ private fun Fragment.askForNotifications() {
     if (requireContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
     @Suppress("DEPRECATION")
     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
+}
+
+class T3SummaryPagerFragment : DetailPagerFragment() {
+    private val items = HashMap<String, T3Item>()
+    private val opened = HashMap<String, Bundle>()
+
+    override val listId = T3Lists.INBOX
+    override fun newPage(): DetailPageFragment = T3SummaryPageFragment()
+    override fun keyOf(args: Bundle) = args.getString(T3SummaryPageFragment.KEY).orEmpty()
+
+    override fun listKeys(context: Context): List<String> {
+        val args = requireArguments()
+        opened[keyOf(args)] = Bundle(args)
+        return app.olauncher.t3.T3Inbox.newestFirst(T3Sync.cached(context))
+            .filter { it.kind == T3Kind.DONE || it.kind == T3Kind.STOPPED }
+            .onEach { items[it.key] = it }
+            .map { it.key }
+    }
+
+    override fun args(key: String): Bundle =
+        opened[key]?.let(::Bundle) ?: items[key]?.let { T3SummaryPageFragment.route(requireContext(), it).args } ?: Bundle(requireArguments())
 }
