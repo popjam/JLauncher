@@ -118,7 +118,9 @@ Behaviours (keep them on every page):
   either side are built ahead (`offscreenPageLimit = 1`; draw on start, not on resume; slow reads off the main thread,
   e.g. `ListPageFragment.loadsOffMain` + `load`), so nothing pops in. A pager built in code gets
   `id = R.id.siblingPager` so its pages are reused coming back. Opened by a swipe on Home, the lists run away from
-  Home and swiping back past the first list returns Home.
+  Home and swiping back past the first list returns Home. Exception: a data list whose read is costly elsewhere
+  (T3 › Stats starts PowerShell on the PC and asks the Mac) sets `DataLists.Source.loadsWhenShown`: it loads once
+  when its page is shown, on its own thread, uncached, so building it as a neighbour costs nothing.
 - Tap a row = its page. Hold a row = its options sheet. Hold-drag = reorder (rows and cards).
 - Tap a row's hint (the right ~40% of the row, no visual change) = the one item the hint is about, opened like any
   other jump (`Nav.open`): Back returns to the page you tapped it on, swipe up climbs the item's folders (Projects ›
