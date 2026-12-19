@@ -60,6 +60,24 @@ Moderate update. Orchestrator: Opus 5.5 (T3 thread on the PC). JLauncher work ha
   within 30 days. Sort by `completedAt` first and build full items only for the top 200. Never part of `snapshot`
   (it's on demand only).
 
+### From the spec review (Neon), adopted
+- No re-alert after Back to Inbox: the owner keeps a bounded set of suppressed `(threadId, runId)` and the item carries
+  `noAlert: true`; `RouterCore.upsert` on every server tracks such an item as `{ phone: false, desktop: false }` without
+  alerting, escalating or adding it to the digest. Reading it again clears the suppression.
+- One eligibility helper shared by `finishedFor` and Old mail (own work only: no subagents, no `delegatedFrom`, no
+  background-wake/held runs, no usage-limit stops, no scheduled-task starters), differing only in read vs unread+not
+  hidden and the time window. `old/unread` checks the same eligibility (409 otherwise).
+- Owner builds the list only from thread ids in `InboxStore.reads ∪ PhoneStore.reads`, not every shell.
+- `old/unread` refreshes the local inbox at once (not debounced), whichever store held the read.
+- Peer calls go through `PhoneMachines`' peer call (404 = not updated), check the reply is JSON with an `items` array,
+  ~8 s timeout; peers the hub already knows are offline go straight to unavailable.
+- `unavailable` entries are `{ name, reason: "offline" | "outdated" }`; phone shows "<machine> offline" or
+  "<machine> needs an update".
+- Inbox mod disabled on the paired server: serve the local list, as `GET /inbox` does.
+- Phone: Old mail JSON lives in its own file (`filesDir/t3-old-mail.json`), not SharedPreferences; the reply page
+  falls back to the Old mail cache for its item; Copy reply uses the stopped reason when the message is empty; hold
+  menu label is "Remove"; the confirm sheet: "Remove from Old mail?" / "The thread stays in T3." / Remove.
+
 ## Phone (JLauncher)
 - `T3Api.oldMail()`, `T3Api.oldUnread(thread, turn, env)`, `T3Api.oldRemove(thread, turn, env)`.
 - Cache the last Old mail response in `T3Store` (`oldMailJson`) so the T3 page hint and the summary pager can read it;
