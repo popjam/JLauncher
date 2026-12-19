@@ -66,6 +66,10 @@ import kotlin.concurrent.thread
  * marks the turn read, so it leaves the Inbox here and on every phone.
  */
 class T3SummaryPageFragment : ProjectCardPageFragment() {
+    // T3 text size: views built from this context scale their text on top of the main size
+    private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
+    override fun getContext(): android.content.Context? = t3Text.of(super.getContext())
+
 
     companion object {
         private const val KIND = "t3Kind"
@@ -271,6 +275,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         T3Drafts.addListener(onDraft)
         showDraft()
         shots?.refresh()
+        shotAccess.askOnce { ok -> if (ok) shots?.refresh() }
     }
 
     override fun onStop() {

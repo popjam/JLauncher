@@ -50,6 +50,10 @@ fun Routes.t3Quiz(threadId: String, requestId: String): NavRoute =
  * question it sends, and the page closes at once with a toast. What was done lives in a [QuizSession], not here.
  */
 class T3QuizFragment : Fragment(), QuizHost {
+    // T3 text size: views built from this context scale their text on top of the main size
+    private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
+    override fun getContext(): android.content.Context? = t3Text.of(super.getContext())
+
 
     companion object {
         const val THREAD = "t3q.thread"

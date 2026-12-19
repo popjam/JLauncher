@@ -55,7 +55,23 @@ class ScreenshotAccess(private val fragment: Fragment) {
         runCatching { ask.launch(wanted()) }.onFailure { FilePicking.active = false; then = null; onResult(false) }
     }
 
+    /**
+     * The first time any page with the strip opens, asks once (the strip has nothing to show without it); then [onResult]
+     * as [request]. Never asks by itself again, whatever the answer: the Screenshots action can.
+     */
+    fun askOnce(onResult: (Boolean) -> Unit) {
+        val ctx = fragment.context ?: return
+        val prefs = ctx.applicationContext.getSharedPreferences("t3drafts", Context.MODE_PRIVATE)
+        if (granted(ctx) || prefs.getBoolean(ASKED, false)) return
+        prefs.edit().putBoolean(ASKED, true).apply()
+        then = onResult
+        FilePicking.active = true
+        runCatching { ask.launch(wanted()) }.onFailure { FilePicking.active = false; then = null }
+    }
+
     companion object {
+        private const val ASKED = "screenshotsAsked"
+
         fun wanted(): Array<String> = when {
             Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
             Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)

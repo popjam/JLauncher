@@ -49,6 +49,10 @@ import kotlin.concurrent.thread
  * failure brings the draft back.
  */
 class T3NewUpdateFragment : Fragment() {
+    // T3 text size: views built from this context scale their text on top of the main size
+    private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
+    override fun getContext(): android.content.Context? = t3Text.of(super.getContext())
+
 
     companion object {
         private const val PROJECT_ID = "t3Project"
@@ -173,6 +177,7 @@ class T3NewUpdateFragment : Fragment() {
         T3Drafts.addListener(onDraft)
         showDraft()
         shots.refresh()
+        shotAccess.askOnce { ok -> if (ok && view != null) shots.refresh() }
     }
 
     override fun onStop() {

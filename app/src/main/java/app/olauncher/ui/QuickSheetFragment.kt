@@ -91,6 +91,10 @@ import kotlin.concurrent.thread
  * ([T3QuickRules.DRAFT_KEY]); sending makes the sheet disappear (or show Working, with Stay open).
  */
 class QuickSheetFragment : Fragment() {
+    // T3 text size: views built from this context scale their text on top of the main size
+    private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
+    override fun getContext(): android.content.Context? = t3Text.of(super.getContext())
+
 
     private val key = T3QuickRules.DRAFT_KEY
     private lateinit var shots: ScreenshotStrip
@@ -292,6 +296,7 @@ class QuickSheetFragment : Fragment() {
         if (view != null) {
             render()
             shots.refresh()
+            shotAccess.askOnce { ok -> if (ok && view != null) shots.refresh() }
         }
     }
 

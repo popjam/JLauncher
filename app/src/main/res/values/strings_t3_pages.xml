@@ -61,6 +61,11 @@
     <string name="t3p_per_heading">Per heading</string>
     <string name="info_t3p_summary_cards">How a finished update\'s full text is laid out: everything in one card, or a card for each heading.</string>
     <string name="t3p_summary_size">Summary size</string>
+    <string name="t3_text_size">T3 text size</string>
+    <string name="info_t3_text_size">Makes text bigger in T3 updates, quizzes and the Personal Assistant, on top of the main text size. This phone only.</string>
+    <string name="t3_text_15">15% bigger</string>
+    <string name="t3_text_30">30% bigger</string>
+    <string name="t3_text_50">50% bigger</string>
     <string name="t3p_size_sentence">1 sentence</string>
     <string name="t3p_size_paragraphs">Paragraphs</string>
     <string name="t3p_size_off">Off</string>

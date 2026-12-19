@@ -624,6 +624,7 @@ class SettingsFragment : LockdownBaseFragment() {
             else row("textSize", getString(R.string.text_size), R.string.info_text_size, value = sizeName(prefs.textSizeScale)) {
                 choose(getString(R.string.text_size), sizes.map { sizeName(it) }, size) { setTextSize(sizes[it]) }
             },
+            t3TextSizeRow(this, "home.t3TextSize"),
             segment("theme", getString(R.string.theme_mode), R.string.info_theme, listOf(R.string.dark, R.string.light, R.string.system_default).map { getString(it) },
                 themes.indexOf(prefs.appTheme)) { setTheme(themes[it]) },
             switch("statusBar", getString(R.string.notification_bar), R.string.info_status_bar, prefs.showStatusBar) {

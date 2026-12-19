@@ -205,7 +205,19 @@ private fun summary(page: SettingsFragment, settings: T3InboxSettings): List<Set
         page.segment("t3.inbox.summaryStyle", context.getString(R.string.t3p_summary_style), R.string.info_t3p_summary_style,
             listOf(R.string.t3p_style_chat, R.string.t3p_style_report, R.string.t3p_style_bullets).map { context.getString(it) },
             styles.indexOf(settings.summaryStyle).coerceAtLeast(0)) { i -> change(page, T3InboxPatch.summaryStyle(styles[i])) },
+        t3TextSizeRow(page),
     )
+}
+
+/** T3 text size (this phone only): T3's pages read it as they're built, so a change shows on the next one opened */
+internal fun t3TextSizeRow(page: SettingsFragment, key: String = "t3.textSize"): SettingItem {
+    val context = page.requireContext()
+    val prefs = app.olauncher.data.Prefs(context)
+    return page.cycle(key, context.getString(R.string.t3_text_size), R.string.info_t3_text_size,
+        app.olauncher.ui.t3ui.T3TextContext.NAMES.map { context.getString(it) }, app.olauncher.ui.t3ui.T3TextContext.index(prefs.t3TextScale)) { i ->
+        prefs.t3TextScale = app.olauncher.ui.t3ui.T3TextContext.SIZES[i]
+        page.render()
+    }
 }
 
 /** The shared quiz settings: what a shuffle and Mock it up do, an unfinished shuffle at send, follow-up questions */
