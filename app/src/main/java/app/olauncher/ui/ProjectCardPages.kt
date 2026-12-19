@@ -115,8 +115,9 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
     override val folderPath = "t3/updates"
     private val name get() = requireArguments().getString(UPDATE).orEmpty()
     private val update get() = GoosepipeLists.updates(requireContext()).firstOrNull { it.name == name }
-    override val title get() = name
-    override val icon get() = FolderIcons.PROGRESS
+    private val look get() = update?.let { GoosepipeLists.looks(requireContext())(it) }
+    override val title get() = look?.name ?: name
+    override val icon get() = look?.icon ?: FolderIcons.PROGRESS
     override val arrangeName = "page.goosepipe.update"
     override val scrollKey: String? get() = name
 

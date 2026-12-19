@@ -59,6 +59,14 @@ object GoosepipeUpdates {
         }
     }
 
+    fun split(name: String): Pair<String, String>? {
+        val i = name.indexOf(" · ")
+        if (i <= 0) return null
+        val project = name.substring(0, i).trim()
+        val rest = name.substring(i + 3).trim()
+        return if (project.isEmpty() || rest.isEmpty()) null else project to rest
+    }
+
     /** Tasks as a percent, for files from before phases */
     fun percent(done: Int, total: Int) = if (total <= 0) 0 else (100f * done / total).roundToInt()
 

@@ -144,19 +144,45 @@ internal object GoosepipeLists {
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3/updates") } },
         load = { context, _ ->
             val entry = fresh(context, GoosepipeUpdates.CACHE_KEY, GoosepipeUpdates.sources)
+            val looks = looks(context)
             GoosepipeUpdates.parse(entry.text).map { u ->
                 val waiting = !u.finished && u.waiting != null
-                DataRow(u.name, u.name, if (u.finished) StatIcons.CHECK else FolderIcons.PROGRESS,
-                    when { u.finished -> Style.Palette.GREY; waiting -> Style.WARNING; else -> Style.Palette.SKY },
+                val look = looks(u)
+                DataRow(u.name, look?.name ?: u.name, look?.icon ?: if (u.finished) StatIcons.CHECK else FolderIcons.PROGRESS,
+                    look?.color ?: when { u.finished -> Style.Palette.GREY; waiting -> Style.WARNING; else -> Style.Palette.SKY },
                     value = when {
                         u.finished -> context.getString(R.string.project_done)
                         waiting -> context.getString(R.string.gp_waiting)
                         else -> context.getString(R.string.proj_hint_percent, u.percent)
                     },
-                    open = GoosepipeUpdatePageFragment.route(u.name))
+                    open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name)
             }
         },
     )
+
+    class Look(val name: String, val icon: String, val color: Int)
+
+    fun looks(context: Context): (GoosepipeUpdates.Update) -> Look? {
+        val store = app.olauncher.t3.T3Store(context)
+        val projectsJson = store.projectsJson
+        val icons = app.olauncher.t3.T3Sync.meta(context).icons.ifEmpty {
+            projectsJson?.let { runCatching { app.olauncher.t3.T3Inbox.icons(org.json.JSONObject(it).optJSONArray("icons")) }.getOrNull() }.orEmpty()
+        }
+        val projects = projectsJson?.let { runCatching { app.olauncher.t3.T3Models.projects(it) }.getOrNull() }.orEmpty()
+        return { u ->
+            GoosepipeUpdates.split(u.name)?.takeIf { !u.finished }?.let { (project, rest) ->
+                val iconId = projects.firstOrNull { it.title.trim().equals(project, ignoreCase = true) }?.iconId
+                val shared = if (icons.isEmpty()) null else app.olauncher.t3.T3Inbox.resolve(icons, iconId, project)
+                    ?.takeIf { it.id != app.olauncher.t3.T3Inbox.FALLBACK_ICON || iconId == it.id }
+                val local = ProjectRegistry.upgraded(project)
+                when {
+                    shared != null -> Look(rest, shared.grid, shared.color)
+                    local != null -> Look(rest, local.icon, local.color)
+                    else -> null
+                }
+            }
+        }
+    }
 
     /** The updates still running (under 100%) */
     fun running(context: Context): Int = updates(context).count { !it.finished }

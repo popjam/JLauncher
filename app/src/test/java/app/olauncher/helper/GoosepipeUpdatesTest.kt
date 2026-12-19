@@ -35,4 +35,13 @@ class GoosepipeUpdatesTest {
         assertNull(b.waiting)
         assertEquals("Open the Mac so it can install the update.", c.waiting)
     }
+
+    @Test
+    fun splitsProjectFromName() {
+        assertEquals("JLauncher" to "Old mail", GoosepipeUpdates.split("JLauncher · Old mail"))
+        assertEquals("T3 Mod" to "Plain · summaries", GoosepipeUpdates.split("T3 Mod · Plain · summaries"))
+        assertNull(GoosepipeUpdates.split("December"))
+        assertNull(GoosepipeUpdates.split(" · Old mail"))
+        assertNull(GoosepipeUpdates.split("JLauncher · "))
+    }
 }
