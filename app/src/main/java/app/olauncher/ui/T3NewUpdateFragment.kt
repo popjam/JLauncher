@@ -76,6 +76,7 @@ class T3NewUpdateFragment : Fragment() {
     private lateinit var line: TextView
     private lateinit var shots: ScreenshotStrip
     private val shotAccess = ScreenshotAccess(this)
+    private lateinit var strip: T3AddedStrip
     private var sending = false
     private var savedText: String? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -106,6 +107,11 @@ class T3NewUpdateFragment : Fragment() {
             maxLines = 2
             setOnClickListener { openAdded() }
         }
+        strip = T3AddedStrip(context).apply {
+            setPadding(24.dpToPx(), 0, 24.dpToPx(), 8.dpToPx())
+            onOpen = { a -> openAddedFile(a) }
+            onRemove = { a -> removeAdded(a, target) }
+        }
         bar = ComposeBar(context).apply {
             hint = getString(R.string.t3_text_hint)
             micHost = this@T3NewUpdateFragment
@@ -130,6 +136,7 @@ class T3NewUpdateFragment : Fragment() {
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(space, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(shots, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -185,9 +192,10 @@ class T3NewUpdateFragment : Fragment() {
         savedText = d.text
         val m = machineOf(d)
         val machine = m?.machine?.takeIf { d.environmentId != null && d.environmentId != project?.defaultMachine?.environmentId }
-        val text = T3DraftRules.line(d, machine, d.model?.name, t3LineWords(requireContext()))
+        val text = t3DraftLine(requireContext(), d, machine)
         line.text = text
         line.visibility = if (text == null) View.GONE else View.VISIBLE
+        strip.show(d.files)
         bar.menu?.refresh()
     }
 

@@ -98,7 +98,7 @@ class MarkdownView(context: Context) : LinearLayout(context) {
         val run = ArrayList<Block>()
         fun flush() {
             if (run.isEmpty()) return
-            addPart(textView(MarkdownText.blocks(context, run, ink, accent, links = true)))
+            addPart(textView(MarkdownText.blocks(context, run, ink, accent, links = true, textSp = textSizeSp)))
             run.clear()
         }
         for (part in parts) when (part) {
@@ -219,6 +219,9 @@ class MarkdownView(context: Context) : LinearLayout(context) {
 /** Builds styled text from [T3Markdown] for a plain TextView (an option row, a question, a preview) */
 object MarkdownText {
 
+    /** The blank line between list items, as a share of a line */
+    private const val ITEM_GAP = 0.3f
+
     /**
      * [source] as one styled text: what [MarkdownView] draws, but code blocks as monospace lines and tables as rows of cells,
      * for places that only take a TextView. [links] = false where the row itself is tapped (links drawn, not tappable).
@@ -266,10 +269,10 @@ object MarkdownText {
     }
 
     /** Text blocks (paragraphs, headings, lists, quotes) as one text with a half line between blocks */
-    fun blocks(context: Context, blocks: List<Block>, ink: Int, accent: Int, links: Boolean): CharSequence {
+    fun blocks(context: Context, blocks: List<Block>, ink: Int, accent: Int, links: Boolean, textSp: Float = Style.TEXT_BODY): CharSequence {
         val out = SpannableStringBuilder()
         val indent = 14.dpToPx()
-        val paint = TextPaint().apply { textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, Style.TEXT_BODY, context.resources.displayMetrics) }
+        val paint = TextPaint().apply { textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, textSp, context.resources.displayMetrics) }
         fun gap() {
             if (out.isEmpty()) return
             out.append("\n")
@@ -303,18 +306,30 @@ object MarkdownText {
                 }
                 is Block.ListBlock -> {
                     gap()
+                    // Margins are set once the list is built: a paragraph span set while text is still appended grows
+                    // over the items after it, and their margins add up
+                    val margins = ArrayList<Triple<LeadingMarginSpan, Int, Int>>()
                     b.items.forEachIndexed { n, item ->
-                        if (n > 0) out.append("\n")
+                        if (n > 0) {
+                            // A small gap between items
+                            out.append("\n")
+                            val g = out.length
+                            out.append("\n")
+                            out.setSpan(RelativeSizeSpan(ITEM_GAP), g, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
                         val start = out.length
                         val marker = item.marker + " "
                         out.append(marker)
                         out.setSpan(ForegroundColorSpan(accent), start, start + item.marker.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                         add(item.text)
-                        // A hanging indent: wrapped lines line up with the text, not the marker
+                        // A hanging indent: wrapped lines (and the item's own later lines) line up with the text, not the marker
                         val first = item.depth * indent
                         val rest = first + paint.measureText(marker).toInt()
-                        out.setSpan(LeadingMarginSpan.Standard(first, rest), start, out.length, Spanned.SPAN_PARAGRAPH)
+                        val lineEnd = out.indexOf('\n', start).let { if (it < 0) out.length else it }
+                        margins += Triple(LeadingMarginSpan.Standard(first, rest), start, lineEnd)
+                        if (lineEnd < out.length) margins += Triple(LeadingMarginSpan.Standard(rest, rest), lineEnd + 1, out.length)
                     }
+                    margins.forEach { (span, a, z) -> out.setSpan(span, a, z, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
                 }
                 else -> {}
             }

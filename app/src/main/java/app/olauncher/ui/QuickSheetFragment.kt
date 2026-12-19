@@ -1,7 +1,6 @@
 package app.olauncher.ui
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -17,7 +16,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -143,11 +141,9 @@ class QuickSheetFragment : Fragment() {
     private lateinit var talkBody: LinearLayout
     private lateinit var list: ScrollView
     private lateinit var listBody: LinearLayout
-    private lateinit var files: HorizontalScrollView
-    private lateinit var filesRow: LinearLayout
+    private lateinit var files: T3AddedStrip
     private lateinit var bar: ComposeBar
     private val order = HoldList<String>(onReorder = { keys -> reordered(keys) })
-    private val thumbs = HashMap<String, android.graphics.Bitmap>()
 
     private val saveSoon = Runnable { saveText() }
     private val onDraft: (String) -> Unit = { k -> if (k == key && view != null) render() }
@@ -202,11 +198,16 @@ class QuickSheetFragment : Fragment() {
         talk = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(talkBody) }
         listBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         list = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(listBody); visibility = View.GONE }
-        filesRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        files = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(filesRow); visibility = View.GONE }
         shots = ScreenshotStrip(context).apply {
             draftKey = { key }
             onAdded = { if (view != null) render() }
+        }
+        files = T3AddedStrip(context).apply {
+            onOpen = { a -> openAddedFile(a) }
+            onRemove = { a ->
+                T3Drafts.update(context, key) { d -> d.minus(a.id) }
+                T3Files.delete(listOf(a))
+            }
         }
         bar = ComposeBar(context).apply {
             setPadding(0, 4.dpToPx(), 0, 0)
@@ -613,50 +614,8 @@ class QuickSheetFragment : Fragment() {
         line.visibility = if (text == null || listShown) View.GONE else View.VISIBLE
     }
 
-    /** The images and files added, as small squares; hold one to take it out */
-    private fun showFiles() {
-        val context = requireContext()
-        val list = draft.files
-        filesRow.removeAllViews()
-        val size = 52.dpToPx()
-        val ink = ink
-        for (a in list) {
-            val square = FrameLayout(context).apply {
-                background = GradientDrawable().apply { cornerRadius = Style.radiusSmall; setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(ink, 90)) }
-                clipToOutline = true
-                outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-                contentDescription = a.name
-                setOnLongClickListener {
-                    haptic(it)
-                    T3Drafts.update(context, key) { d -> d.minus(a.id) }
-                    T3Files.delete(listOf(a))
-                    true
-                }
-            }
-            val image = ImageView(context).apply { scaleType = if (a.kind == T3Added.Kind.IMAGE) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.CENTER }
-            if (a.kind == T3Added.Kind.IMAGE) thumb(a, image, size) else image.setImageDrawable(StatIcons.drawable(T3PageIcons.FILE, T3Colors.AMBER, 24.dpToPx()))
-            square.addView(image, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            filesRow.addView(square, LinearLayout.LayoutParams(size, size).apply { marginEnd = 10.dpToPx() })
-        }
-        files.visibility = if (list.isEmpty() || listShown) View.GONE else View.VISIBLE
-    }
-
-    /** An image's square, read small off the main thread */
-    private fun thumb(a: T3Added, into: ImageView, size: Int) {
-        val path = a.path ?: return
-        thumbs[path]?.let { return into.setImageBitmap(it) }
-        thread(name = "t3-quick-thumb") {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
-            var sample = 1
-            while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= size) sample *= 2
-            val bmp = runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) }.getOrNull() ?: return@thread
-            handler.post {
-                thumbs[path] = bmp
-                if (into.isAttachedToWindow) into.setImageBitmap(bmp)
-            }
-        }
-    }
+    /** The images and files added, as small squares; tap one to open it, hold it to take it out */
+    private fun showFiles() = files.show(draft.files, hidden = listShown)
 
     // --- Projects ---
 

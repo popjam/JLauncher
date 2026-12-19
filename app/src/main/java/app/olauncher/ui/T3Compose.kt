@@ -320,6 +320,13 @@ internal fun t3LineWords(context: Context) = T3LineWords(
     added = { n -> context.getString(R.string.t3p_added, n) },
 )
 
+/** The amber line above a reply box: the choices that aren't the default and the skills added (images and files show as squares) */
+internal fun t3DraftLine(context: Context, d: T3Draft, machine: String?): String? =
+    listOfNotNull(
+        T3DraftRules.line(d.copy(added = emptyList()), machine, d.model?.name, t3LineWords(context)),
+        d.skills.takeIf { it.isNotEmpty() }?.joinToString(" ") { "\$$it" },
+    ).joinToString(" · ").ifBlank { null }
+
 internal fun sizeLabel(context: Context, s: T3Size) = context.getString(when (s) {
     T3Size.AUTO -> R.string.t3_size_auto
     T3Size.SMALL -> R.string.t3_size_small
@@ -384,6 +391,12 @@ internal fun Fragment.viewAdded(a: T3Added, target: T3Target) {
         Sheet(context).setMascot(Mascot.QUESTION).setTitle("\$${a.name}").setMessage(about).setPositiveButton(R.string.okay, null).show()
         return
     }
+    openAddedFile(a)
+}
+
+/** Opens an added image or file in an app that shows it */
+internal fun Fragment.openAddedFile(a: T3Added) {
+    val context = requireContext()
     val file = File(a.path ?: return)
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(T3FileUris.of(context, file), a.mimeType.ifBlank { T3Files.guessMime(a.name) })
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

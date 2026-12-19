@@ -105,6 +105,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private var line: TextView? = null
     private var shots: ScreenshotStrip? = null
     private val shotAccess = ScreenshotAccess(this)
+    private var addedStrip: T3AddedStrip? = null
     private var sending = false
     private var savedText: String? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -208,6 +209,12 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             }
         }
         line = amber
+        val files = T3AddedStrip(context).apply {
+            setPadding(24.dpToPx(), 8.dpToPx(), 24.dpToPx(), 0)
+            onOpen = { a -> openAddedFile(a) }
+            onRemove = { a -> removeAdded(a, target) }
+        }
+        addedStrip = files
         val compose = ComposeBar(context).apply {
             hint = getString(R.string.t3p_reply_hint)
             micHost = this@T3SummaryPageFragment
@@ -230,6 +237,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             isClickable = true
             addView(amber, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(files, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(compose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -275,9 +283,10 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         val d = T3Drafts.get(requireContext(), draftKey)
         if (d.text != savedText && d.text != b.text) b.text = d.text
         savedText = d.text
-        val words = T3DraftRules.line(d, null, d.model?.name, t3LineWords(requireContext()))
+        val words = t3DraftLine(requireContext(), d, null)
         line?.text = words
         line?.visibility = if (words == null) View.GONE else View.VISIBLE
+        addedStrip?.show(d.files)
         b.menu?.refresh()
     }
 
@@ -384,6 +393,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         bar = null
         shots = null
         line = null
+        addedStrip = null
         super.onDestroyView()
     }
 
