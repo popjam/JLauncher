@@ -226,6 +226,8 @@ internal object ProjectFolders {
         searchRows = { context, path, query -> find(path)?.searchRows?.invoke(context, query) },
         searchId = { path -> searchId(path) },
         loadsWhenShown = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.loadsWhenShown?.invoke(d.key) } ?: false },
+        reorder = { context, path, keys -> data(path)?.let { d -> DataLists.source(d.sourceId)?.reorder?.invoke(context, d.key, keys) } },
+        reorders = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.reorders?.invoke(d.key) } ?: false },
         load = { context, path ->
             val folder = find(path)
             when (val kind = folder?.kind) {

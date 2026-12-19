@@ -131,6 +131,7 @@ internal object DataLists {
         val searchRows: ((Context, String, String) -> List<DataRow>?)? = null,
         val searchId: ((String) -> String?)? = null,
         val reorder: ((Context, String, List<String>) -> Unit)? = null,
+        val reorders: (String) -> Boolean = { reorder != null },
         val loadsWhenShown: (String) -> Boolean = { false },
         val load: (Context, String) -> List<DataRow>,
     )
@@ -463,7 +464,7 @@ class DataListPageFragment : ListPageFragment() {
         val customResults = if (query.isNotBlank()) source?.searchRows?.invoke(context, key, query) else null
         val customSearch = customResults != null
         val hand = arrangeName != null && !customSearch
-        val ownOrder = !hand && !customSearch && source?.reorder != null && query.isBlank()
+        val ownOrder = !hand && !customSearch && source?.reorders?.invoke(key) == true && query.isBlank()
         val hold = when {
             hand -> arranged
             ownOrder -> dragged
