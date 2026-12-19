@@ -49,6 +49,7 @@ import app.olauncher.ui.t3ui.ReplyMediaContext
 import app.olauncher.t3.T3Detect
 import app.olauncher.ui.t3ui.T3Colors
 import java.util.UUID
+import app.olauncher.t3.T3OldMail
 import kotlin.concurrent.thread
 
 // T3's own pages: the summary of a finished or stopped update (opened from the Inbox or a notification), and signing in.
@@ -79,12 +80,15 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         private const val ENV = "t3Env"
         internal const val KEY = "t3Key"
         private const val ONGOING = "t3Ongoing"
+        internal const val OLD = "t3Old"
         private const val SAVE_DELAY_MS = 600L
 
         /** Keeps [item] (the page reads it back by key) and gives its page */
-        internal fun route(context: Context, item: T3Item): NavRoute {
+        internal fun route(context: Context, item: T3Item, old: Boolean = false): NavRoute {
             T3Drafts.keepItem(context, item)
-            return route(item.kind, item.threadId, item.turnId, item.title, item.environmentId, item.key, item.ongoing)
+            val route = route(item.kind, item.threadId, item.turnId, item.title, item.environmentId, item.key, item.ongoing)
+            if (old) route.args.putBoolean(OLD, true)
+            return route
         }
 
         /** The page of an item already kept (a queued reply reopened) */
@@ -94,7 +98,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     }
 
     override val projectId = ProjectRegistry.T3
-    override val folderPath = "t3/inbox"
+    override val folderPath get() = if (requireArguments().getBoolean(OLD)) "t3/old" else "t3/inbox"
     override val title get() = requireArguments().getString(TITLE).orEmpty()
     // A reply that only reports work still going on gets a clock, not the tick of a finished one
     override val icon get() = when {
@@ -121,7 +125,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private val saveSoon = Runnable { saveText() }
     private val onDraft: (String) -> Unit = { k -> if (k == draftKey && view != null) showDraft() }
 
-    private fun item(): T3Item? = item ?: requireContext().let { c -> T3Drafts.keptItem(c, itemKey) ?: T3Sync.byKey(c, itemKey) }?.also { item = it }
+    private fun item(): T3Item? = item ?: requireContext().let { c -> T3Drafts.keptItem(c, itemKey) ?: T3Sync.byKey(c, itemKey) ?: T3OldMail.byKey(c, itemKey) }?.also { item = it }
 
     private val target: T3Target
         get() {
@@ -365,6 +369,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         // Stays true: the page leaves now, and saveText must not write over the draft a refusal puts back
         sending = true
         T3Outbox.send(app, out) { outcome, failure -> sent(app, out, outcome, failure) }
+        if (requireArguments().getBoolean(OLD)) thread(name = "t3-old-replied") { T3OldMail.repliedTo(app, threadId) }
         bar?.text = ""
         savedText = ""
         bar?.box?.hideKeyboard()
@@ -397,6 +402,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         super.onResume()
         if (markedRead) return
         markedRead = true
+        if (requireArguments().getBoolean(OLD)) return
         val app = requireContext().applicationContext
         val threadId = requireArguments().getString(THREAD) ?: return
         val turnId = requireArguments().getString(TURN)
@@ -472,19 +478,21 @@ class T3SummaryPagerFragment : DetailPagerFragment() {
     private val items = HashMap<String, T3Item>()
     private val opened = HashMap<String, Bundle>()
 
-    override val listId = T3Lists.INBOX
+    private val old get() = requireArguments().getBoolean(T3SummaryPageFragment.OLD)
+    override val listId get() = if (old) T3Lists.OLD else T3Lists.INBOX
     override fun newPage(): DetailPageFragment = T3SummaryPageFragment()
     override fun keyOf(args: Bundle) = args.getString(T3SummaryPageFragment.KEY).orEmpty()
 
     override fun listKeys(context: Context): List<String> {
         val args = requireArguments()
         opened[keyOf(args)] = Bundle(args)
-        return app.olauncher.t3.T3Inbox.newestFirst(T3Sync.cached(context))
+        val list = if (old) T3OldMail.cached(context)?.items.orEmpty() else T3Sync.cached(context)
+        return app.olauncher.t3.T3Inbox.newestFirst(list)
             .filter { it.kind == T3Kind.DONE || it.kind == T3Kind.STOPPED }
             .onEach { items[it.key] = it }
             .map { it.key }
     }
 
     override fun args(key: String): Bundle =
-        opened[key]?.let(::Bundle) ?: items[key]?.let { T3SummaryPageFragment.route(requireContext(), it).args } ?: Bundle(requireArguments())
+        opened[key]?.let(::Bundle) ?: items[key]?.let { T3SummaryPageFragment.route(requireContext(), it, old).args } ?: Bundle(requireArguments())
 }

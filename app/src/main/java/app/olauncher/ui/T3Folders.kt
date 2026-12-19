@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
+import app.olauncher.helper.copyToClipboard
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Hints
 import app.olauncher.t3.T3HintWords
@@ -11,6 +12,7 @@ import app.olauncher.t3.T3Inbox
 import app.olauncher.t3.T3InboxMeta
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
+import app.olauncher.t3.T3OldMail
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
 import app.olauncher.t3.T3Api
@@ -39,6 +41,20 @@ internal object T3Icons {
         ".X.......X.",
         ".XX.....XX.",
         ".X.XXXXX.X.",
+        ".X.......X.",
+        ".XXXXXXXXX.",
+        "...........",
+        "...........",
+    )
+
+    val ARCHIVE = icon(
+        "...........",
+        "XXXXXXXXXXX",
+        "X.........X",
+        "XXXXXXXXXXX",
+        ".X.......X.",
+        ".X..XXX..X.",
+        ".X.......X.",
         ".X.......X.",
         ".XXXXXXXXX.",
         "...........",
@@ -111,10 +127,11 @@ internal object T3Lists {
     const val SKILLS = "t3.skills"
     const val ORDER = "t3.order"
     const val STATS = "t3.stats"
+    const val OLD = "t3.old"
 
     fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource(),
         ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source(),
-        STATS to statsSource())
+        STATS to statsSource(), OLD to oldSource())
 
     private fun statsSource() = DataLists.Source(
         title = { context, _ -> context.getString(R.string.t3_stats) },
@@ -264,6 +281,74 @@ internal object T3Lists {
         },
     )
 
+    private fun oldSource() = DataLists.Source(
+        title = { context, _ -> context.getString(R.string.t3_old_mail) },
+        icon = { _, _ -> T3Icons.ARCHIVE },
+        iconColor = { _, _ -> ProjectRegistry.T3_AMBER },
+        parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
+        actions = { context, _ -> t3SignInAction(context) },
+        loadsWhenShown = { true },
+        load = { context, _ ->
+            if (!T3Store(context).signedIn) emptyList()
+            else {
+                val fresh = T3OldMail.refresh(context)
+                val list = fresh ?: T3OldMail.cached(context)
+                val words = hintWords(context)
+                val machines = list?.unavailable.orEmpty().map { m ->
+                    DataRow("off:${m.name}", context.getString(if (m.outdated) R.string.t3_machine_outdated else R.string.t3_machine_offline, m.name), section = true)
+                }
+                val offline = if (fresh == null) listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true)) else emptyList()
+                offline + machines + list?.items.orEmpty().mapNotNull { item ->
+                    runCatching { oldRow(context, item, list!!.icons, words) }.getOrNull()
+                }
+            }
+        },
+    )
+
+    private fun oldRow(context: Context, item: T3Item, icons: List<app.olauncher.t3.T3Icon>, words: T3HintWords): DataRow {
+        val (kindIcon, kindColor, _) = look(item.kind)
+        val icon = if (icons.isEmpty()) null else T3Inbox.resolve(icons, item.iconId, item.projectTitle)
+        val actions = if (item.turnId == null) emptyList() else listOf(
+            DataAction(context.getString(R.string.t3_old_back_to_inbox)) { f -> oldAction(f, item, unread = true); false },
+            DataAction(context.getString(R.string.t3_old_copy)) { f -> f.requireContext().copyToClipboard(T3OldMail.copyText(item)); false },
+            DataAction(context.getString(R.string.t3_old_remove)) { f ->
+                val c = f.requireContext()
+                Sheet(c)
+                    .setMascot(Mascot.WARNING)
+                    .setTitle(c.getString(R.string.t3_old_remove_title))
+                    .setMessage(c.getString(R.string.t3_old_remove_detail))
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.t3_old_remove) { _, _ -> oldAction(f, item, unread = false) }
+                    .setDestructive()
+                    .show()
+                false
+            },
+        )
+        return DataRow(item.key, item.threadTitle.ifBlank { item.projectTitle }, icon?.grid ?: kindIcon, icon?.color ?: kindColor,
+            words.kind(item.kind), searchText = item.title, onTap = { f -> Nav.open(f, T3SummaryPageFragment.route(f.requireContext(), item, old = true)) },
+            actions = actions)
+    }
+
+    private fun oldAction(f: Fragment, item: T3Item, unread: Boolean) {
+        val app = f.requireContext().applicationContext
+        val page = f as? DataListPageFragment
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        thread(name = "t3-old") {
+            val failure = if (unread) T3OldMail.unread(app, item) else T3OldMail.remove(app, item)
+            main.post {
+                if (failure == null) {
+                    if (page?.isAdded == true) page.reload()
+                    return@post
+                }
+                app.showToast(when {
+                    failure.answered -> app.getString(R.string.t3_old_gone)
+                    failure.ownerOffline -> app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" })
+                    else -> app.getString(R.string.t3_cant_reach)
+                })
+            }
+        }
+    }
+
     /** The projects to start an update in, from T3 (the last list kept when it can't be reached) */
     private fun projectsSource() = DataLists.Source(
         title = { context, _ -> context.getString(R.string.t3_new_update) },
@@ -360,6 +445,10 @@ private object T3FolderHints {
         return if (running(context) != null) GoosepipeLists.target(context) else null
     }
 
+    fun old(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
+        T3OldMail.cached(context)?.items?.size?.takeIf { n -> n > 0 }?.toString()
+    }
+
     fun inbox(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
         T3Sync.cached(context).count { item -> !T3Inbox.snoozed(item) }.takeIf { n -> n > 0 }?.toString()
     }
@@ -367,8 +456,9 @@ private object T3FolderHints {
 
 internal fun t3Folders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.T3, hint = T3FolderHints::project, hintTarget = T3FolderHints::projectTarget, actions = ::t3Actions, children = listOf(
-        data("inbox", R.string.t3_inbox, T3Icons.INBOX, T3Lists.INBOX, hint = T3FolderHints::inbox, actions = ::t3SignInAction,
+        data("inbox", R.string.t3_inbox, T3Icons.INBOX, T3Lists.INBOX, hint = T3FolderHints::inbox,
             settings = ::t3InboxSettingsRows),
+        data("old", R.string.t3_old_mail, T3Icons.ARCHIVE, T3Lists.OLD, hint = T3FolderHints::old),
         data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = T3FolderHints::running, hintTarget = GoosepipeLists::target),
         data("stats", R.string.t3_stats, T3Icons.GAUGE, T3Lists.STATS),
     ))

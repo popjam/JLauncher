@@ -231,6 +231,13 @@ Behaviours (keep them on every page):
 - Phone numbers, addresses and dates in reply prose get the link underline (`t3/T3Detect.kt`, tested, plus Android's
   TextClassifier): tap = the dialler (never a call), Maps (`geo:0,0?q=`), or a new calendar event. Never inside code,
   links, paths or file names.
+- Old mail (T3 › Old mail, `T3Lists.OLD`, `t3/T3OldMail.kt`, tested): read finished and stopped replies from both machines,
+  one row per thread (its latest reply), last 30 days, from T3 Mod's `GET /inbox/old`; hint Done/Stopped; the T3 row's hint is
+  the count. Loads only when shown; the last answer is kept in `filesDir/t3-old-mail.json`, not prefs. Tap = the reply page
+  (`old` route arg: swipes through Old mail, parent and settings are `t3/old`, opening marks nothing read). Hold = Back to
+  Inbox (`POST /old/unread`: unread on every device, no new alert), Copy reply, Remove (confirm sheet; `POST /old/remove`).
+  A reply sent from it hides that thread here at once. Machines that can't answer show as a dim "<machine> offline" or
+  "<machine> needs a T3 update" row. t3-mock has these routes (reading an item moves it to Old mail).
 - A finished or stopped reply's page swipes left/right to the Inbox's other finished and stopped replies, in Inbox order
   (`T3SummaryPagerFragment`); quizzes and approvals are left out of the swipe.
 - Summary page: the short summary (`shortMessage`, else `message`) with a "Show full" / "Show short" card button; Settings

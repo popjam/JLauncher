@@ -4,6 +4,13 @@
     <string name="t3_name">T3</string>
     <string name="t3_new_update">New update</string>
     <string name="t3_inbox">Inbox</string>
+    <string name="t3_old_mail">Old mail</string>
+    <string name="t3_old_back_to_inbox">Back to Inbox</string>
+    <string name="t3_old_copy">Copy reply</string>
+    <string name="t3_old_remove">Remove</string>
+    <string name="t3_old_remove_title">Remove from Old mail?</string>
+    <string name="t3_old_remove_detail">The thread stays in T3.</string>
+    <string name="t3_old_gone">No longer in Old mail</string>
     <string name="t3_sign_in">Sign in</string>
     <string name="t3_offline">Offline</string>
     <string name="t3_no_items">Nothing waiting</string>
@@ -107,6 +114,7 @@
     <string name="t3_snooze_for">Snooze %s</string>
     <string name="t3_unsnooze">Unsnooze</string>
     <string name="t3_machine_offline">%s offline</string>
+    <string name="t3_machine_outdated">%s needs a T3 update</string>
     <string name="t3_channel_quiet">Quiet hours</string>
     <string name="t3_loading">Loading</string>
     <string name="t3_shared_inbox">Shared inbox</string>

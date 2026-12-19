@@ -11,6 +11,7 @@ import org.json.JSONObject
  */
 class T3Store(context: Context) {
 
+    private val appContext = context.applicationContext
     private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     companion object {
@@ -41,6 +42,7 @@ class T3Store(context: Context) {
     fun signOut() {
         prefs.edit().remove("server").remove("token").remove("inbox").remove("inboxAt").remove("projects").remove("fcmSent").remove("online")
             .remove("inboxSettings").remove("inboxSettingsAt").apply()
+        T3OldMail.clear(appContext)
     }
 
     /** Whether a sound is on for [kind]'s notifications (default: all four) */
@@ -100,6 +102,11 @@ class T3Store(context: Context) {
     }
 
     fun readTurns(): Set<String> = readList().toSet()
+
+    fun unmarkReadHere(threadId: String, turnId: String) {
+        val key = "$threadId/$turnId"
+        prefs.edit().putString("readList", org.json.JSONArray(readList().filter { it != key }).toString()).remove("read").apply()
+    }
 
     fun markReadHere(threadId: String, turnId: String?) {
         if (turnId == null) return
