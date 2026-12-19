@@ -100,7 +100,7 @@ class JLauncherUsePageFragment : ProjectCardPageFragment() {
 
 /**
  * One Goosepipe update (Goosepipe › Updates › an update), as goosepipe.com/updates shows it: how far
- * along (the bar, tasks done and built), the phase and step now, and each worker's lane. Swiped
+ * along (the bar, tasks done and built), what it's for (its summary, under the bar), the phase and step now, and each worker's lane. Swiped
  * through the updates in the list's order ([GoosepipeUpdatePagerFragment]).
  */
 class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
@@ -137,6 +137,10 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
             topMargin = 4.dpToPx()
             bottomMargin = 12.dpToPx()
         })
+        u.summary?.let { summary ->
+            body.addView(card.textView(Style.TEXT_SMALL, 255).apply { text = summary }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 6.dpToPx() })
+        }
         u.phase?.let { fact(card, body, getString(R.string.gp_phase), it.replaceFirstChar { c -> c.titlecase() }) }
         if (!u.finished) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
         u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), ago(it)) } }

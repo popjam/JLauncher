@@ -10,6 +10,7 @@ class GoosepipeUpdatesTest {
     private val file = """
         {"updates": [
           {"name": "A", "done": 3, "built": 2, "total": 10, "percent": 41, "phase": "build", "step": "Wiring", "updated": "2026-12-08T03:28:07Z",
+           "summary": "Adds a separate text size for the T3 pages.",
            "lanes": [{"name": "Main", "step": "Coordinating", "state": "working", "at": "2026-12-08T03:03:26Z"},
                      {"name": "Device", "step": null, "state": "stuck", "at": null}, {"step": "no name"}]},
           {"name": "B", "done": 4, "total": 4, "phase": null, "step": null}
@@ -27,5 +28,7 @@ class GoosepipeUpdatesTest {
         assertTrue(b.finished)
         assertEquals(0, b.built)
         assertTrue(b.lanes.isEmpty())
+        assertEquals("Adds a separate text size for the T3 pages.", a.summary)
+        assertNull(b.summary)
     }
 }
