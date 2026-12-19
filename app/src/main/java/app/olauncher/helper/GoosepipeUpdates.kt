@@ -3,12 +3,6 @@ package app.olauncher.helper
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-/**
- * The updates on goosepipe.com/updates, from the public progress file the site reads: each with its
- * name, what it's for, tasks done of all, percent (with phases, not just tasks), the phase and step now, and when it
- * last changed. Fetched like the site does: GitHub's contents API first (current), then the raw file
- * (cached by GitHub's CDN for a few minutes).
- */
 object GoosepipeUpdates {
 
     const val SITE = "https://goosepipe.com"
@@ -30,7 +24,6 @@ object GoosepipeUpdates {
         val lanes: List<Lane> = emptyList(),
         /** What the orchestrator wrote when it finished or checked in ("Finished: PC + Mac installed") */
         val healthText: String? = null,
-        /** What the update is for, in a sentence or two ("Adds a separate text size for the T3 pages") */
         val summary: String? = null,
     ) {
         val finished get() = percent >= 100

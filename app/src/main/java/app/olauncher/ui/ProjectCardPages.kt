@@ -98,11 +98,6 @@ class JLauncherUsePageFragment : ProjectCardPageFragment() {
     }
 }
 
-/**
- * One Goosepipe update (Goosepipe › Updates › an update), as goosepipe.com/updates shows it: how far
- * along (the bar, tasks done and built), what it's for (its summary, under the bar), the phase and step now, and each worker's lane. Swiped
- * through the updates in the list's order ([GoosepipeUpdatePagerFragment]).
- */
 class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
 
     companion object {
