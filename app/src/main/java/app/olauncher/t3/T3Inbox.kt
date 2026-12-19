@@ -192,6 +192,8 @@ class T3InboxSettings(val json: JSONObject) {
     /** Summary style: "chat" (default), "report" or "bullets" */
     val summaryStyle get() = s.optString("summaryStyle").ifBlank { "chat" }
 
+    val summaryModel get() = s.optString("summaryModel").ifBlank { "opus" }
+
     /** The shared quiz settings (its quiz object) */
     val quiz: T3QuizSettings get() = T3Models.quizSettings(s.optJSONObject("quiz"))
 
@@ -233,6 +235,7 @@ object T3InboxPatch {
     fun machineName(environmentId: String, name: String) = JSONObject().put("machineNames", JSONObject().put(environmentId, name))
     fun summarySize(size: String) = JSONObject().put("summarySize", size)
     fun summaryStyle(style: String) = JSONObject().put("summaryStyle", style)
+    fun summaryModel(model: String) = JSONObject().put("summaryModel", model)
 
     /** One quiz setting ([key]: shuffle, mockups, unfinishedShuffle or followUps); the server merges quiz key by key */
     fun quiz(key: String, value: Any) = JSONObject().put("quiz", JSONObject().put(key, value))
