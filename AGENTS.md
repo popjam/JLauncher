@@ -172,8 +172,9 @@ Behaviours (keep them on every page):
   it opens the whole question full screen (selectable; swipe down or Back closes it). Options are wrapped in full (whole
   name and description, Markdown), plain rows (Settings → Projects → T3 → Option style: Plain / Lines / Boxes; rows with a
   picture are always boxes). Mockups are shown whole (fit, never cropped, at most ~55% of the screen tall); the page of a
-  question with mockups settles a card at a time (`SnapScrollView`: a fling moves one card, a slow drag settles on the
-  nearest); tap = full
+  question with mockups settles a card at a time (`SnapScrollView`, rules in `SnapStops`, tested: a fling moves one stop
+  counted from where the touch began, a slow drag settles on the nearest; a card taller than the page has a second stop
+  with its end at the bottom and scrolls freely between the two); tap = full
   screen with pinch and double-tap zoom, hold = Draw on it. Approvals: Markdown only in the prose detail, commands literal.
 - Bottom: the box (mic inside it, a clear X, grows to three lines) riding on top of the keyboard, and a red send arrow (red
   circle, white pixel arrow pointing right). The box writes the own answer. Tap a ticked option's text = the box writes
@@ -199,6 +200,9 @@ Behaviours (keep them on every page):
   typed answers are saved (`QuizDraftStore`), so a launcher restart keeps them.
 - Mockup HTML is drawn in a WebView attached behind the question pager: a WebView never attached to a window paints nothing
   on newer phone WebViews. A flat or empty capture counts as not drawn and is retried twice, then the option shows text only.
+  HTML mockups usually come without a size: the page gets `html,body{margin:0}` (like T3 Mod's desktop view), is drawn at
+  360×450 first, and if its content is bigger it is drawn again in a fresh WebView at the content's size. Resizing the same
+  WebView doesn't work: it keeps the old layout width and zooms the page, which crops the right side.
 - Follow-ups: picking an option with a follow-up question inserts it as the very next page (several in option order);
   unticking it, or shuffling its parent, removes it and its answer. Hidden when the Follow-ups setting is off.
 - Only the arrow sends (never a pick or a swipe); sending closes the quiz at once with a toast, no Undo, and returns to

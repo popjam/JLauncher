@@ -1,62 +1,87 @@
 package app.olauncher.ui.t3quiz
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.view.MotionEvent
 import android.widget.ScrollView
 
-/**
- * The question page's scroll. With [stops] set (questions with mockups) it settles a card at a time: a fling moves to the
- * next or the previous stop, a slow drag settles on the nearest. A card taller than the page scrolls freely inside itself.
- */
 internal class SnapScrollView(context: Context) : ScrollView(context) {
 
-    /** The scroll offsets to settle on (the top of the page and each card's top), or null for plain scrolling */
-    var stops: (() -> List<Int>)? = null
+    var cards: (() -> List<IntRange>)? = null
+
+    var gap = 0
 
     private var flung = false
 
-    private fun max() = ((getChildAt(0)?.height ?: 0) - (height - paddingTop - paddingBottom)).coerceAtLeast(0)
+    private var start = 0
 
-    private fun points(): List<Int>? {
-        val m = max()
-        return stops?.invoke()?.map { it.coerceIn(0, m) }?.plus(m)?.distinct()?.sorted()?.takeIf { it.size > 1 }
+    private fun page() = height - paddingTop - paddingBottom
+
+    private fun max() = ((getChildAt(0)?.height ?: 0) - page()).coerceAtLeast(0)
+
+    private fun layout(): SnapStops? {
+        val list = cards?.invoke()?.takeIf { it.isNotEmpty() } ?: return null
+        return SnapStops.of(list, gap, page(), max())
     }
 
-    /** Inside a card taller than the page, between its first and last full screen */
-    private fun inTallCard(at: Int, points: List<Int>): Boolean {
-        val before = points.lastOrNull { it <= at } ?: return false
-        val after = points.firstOrNull { it > before } ?: return false
-        return after - before > height && at < after - height + SLACK
-    }
-
-    override fun fling(velocityY: Int) {
-        flung = true
-        val points = points()
-        if (points == null || inTallCard(scrollY, points)) return super.fling(velocityY)
-        val target = if (velocityY > 0) points.firstOrNull { it > scrollY + SLACK } ?: points.last()
-        else points.lastOrNull { it < scrollY - SLACK } ?: points.first()
-        smoothScrollTo(0, target)
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) flung = false
-        val handled = super.onTouchEvent(ev)
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) { flung = false; start = scrollY }
+        val handled = super.dispatchTouchEvent(ev)
         if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
             if (!flung) settle()
         }
         return handled
     }
 
-    private fun settle() {
-        val points = points() ?: return
-        if (inTallCard(scrollY, points)) return
-        val nearest = points.minBy { kotlin.math.abs(it - scrollY) }
-        if (nearest != scrollY) smoothScrollTo(0, nearest)
+    override fun fling(velocityY: Int) {
+        flung = true
+        val stops = layout() ?: return super.fling(velocityY)
+        smoothScrollTo(0, stops.flingTarget(start, scrollY, velocityY > 0, page()))
     }
 
-    private companion object {
+    private fun settle() {
+        val stops = layout() ?: return
+        val target = stops.settleTarget(scrollY)
+        if (target != scrollY) smoothScrollTo(0, target)
+    }
+}
+
+internal class SnapStops(val points: List<Int>, val free: List<IntRange>) {
+
+    fun inFree(at: Int) = free.any { at > it.first && at < it.last }
+
+    fun flingTarget(start: Int, at: Int, down: Boolean, page: Int): Int {
+        val step = (page * 0.85f).toInt().coerceAtLeast(1)
+        return if (down) {
+            var next = points.firstOrNull { it > start + SLACK } ?: points.last()
+            val after = points.firstOrNull { it > next } ?: next
+            if (at > (next + after) / 2) next = points.firstOrNull { it > at + SLACK } ?: points.last()
+            if (inFree(at)) minOf(next, at + step) else next
+        } else {
+            var prev = points.lastOrNull { it < start - SLACK } ?: points.first()
+            val before = points.lastOrNull { it < prev } ?: prev
+            if (at < (prev + before) / 2) prev = points.lastOrNull { it < at - SLACK } ?: points.first()
+            if (inFree(at)) maxOf(prev, at - step) else prev
+        }
+    }
+
+    fun settleTarget(at: Int): Int = if (inFree(at)) at else points.minBy { kotlin.math.abs(it - at) }
+
+    companion object {
         const val SLACK = 8
+
+        fun of(cards: List<IntRange>, gap: Int, page: Int, max: Int): SnapStops {
+            val points = sortedSetOf(0, max)
+            val free = ArrayList<IntRange>()
+            for (card in cards) {
+                val top = (card.first - gap).coerceIn(0, max)
+                points += top
+                val end = (card.last + gap - page).coerceIn(0, max)
+                if (end > top + gap * 3) {
+                    points += end
+                    free += top..end
+                }
+            }
+            return SnapStops(points.toList(), free)
+        }
     }
 }

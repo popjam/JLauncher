@@ -38,7 +38,7 @@ class MockupRenderer(context: Context) {
         get() = hostRef?.get()
         set(value) { hostRef = value?.let { java.lang.ref.WeakReference(it) } }
 
-    private class Job(val html: String, val widthDp: Int, val heightDp: Int, val done: (Bitmap?) -> Unit)
+    private class Job(val html: String, val widthDp: Int, val heightDp: Int, val done: (Bitmap?) -> Unit, val measured: Boolean = false)
 
     /** Draws [html] on a page [widthDp] by [heightDp] CSS pixels; [done] gets the picture, or null */
     fun render(html: String, widthDp: Int, heightDp: Int, done: (Bitmap?) -> Unit) {
@@ -53,11 +53,12 @@ class MockupRenderer(context: Context) {
         runCatching { draw(job) }.onFailure { finish(job, null, null) }
     }
 
-    private fun finish(job: Job, web: WebView?, bitmap: Bitmap?) {
-        // Destroyed after the callback that called this has returned (a WebView can't go from inside its own callback)
+    private fun finish(job: Job, web: WebView?, bitmap: Bitmap?) = release(web) { job.done(bitmap) }
+
+    private fun release(web: WebView?, then: () -> Unit) {
         web?.let { w -> main.post { runCatching { (w.parent as? ViewGroup)?.removeView(w); w.stopLoading(); w.destroy() } } }
         busy = false
-        job.done(bitmap)
+        then()
         next()
     }
 
@@ -66,9 +67,10 @@ class MockupRenderer(context: Context) {
         val scale = scaleFor(job.widthDp, job.heightDp, app.resources.displayMetrics.density)
         val width = (job.widthDp * scale).toInt()
         val height = (job.heightDp * scale).toInt()
-        val web = WebView(app)
+        val web = SizedWebView(app)
         var over = false
         val end = { bitmap: Bitmap? -> if (!over) { over = true; main.removeCallbacksAndMessages(web); finish(job, web, bitmap) } }
+        val redo = { again: Job -> if (!over) { over = true; main.removeCallbacksAndMessages(web); release(web) { queue.addFirst(again) } } }
         web.apply {
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             setBackgroundColor(Color.WHITE)
@@ -103,12 +105,17 @@ class MockupRenderer(context: Context) {
 
                 override fun onPageFinished(view: WebView, url: String?) {
                     if (over) return
-                    // Painted: the capture waits for the page's first visual state
+                    val sized = view as SizedWebView
                     runCatching {
                         view.postVisualStateCallback(1L, object : WebView.VisualStateCallback() {
                             override fun onComplete(requestId: Long) {
                                 if (over) return
-                                end(capture(view, width, height))
+                                val fit = if (job.measured) null else grownSize(
+                                    kotlin.math.ceil(sized.contentWidth() / scale).toInt(),
+                                    kotlin.math.ceil(sized.contentHeightPx() / scale).toInt(),
+                                    job.widthDp, job.heightDp)
+                                if (fit == null) end(capture(view, width, height))
+                                else redo(Job(job.html, fit.first, fit.second, job.done, measured = true))
                             }
                         })
                     }.onFailure { end(null) }
@@ -127,7 +134,12 @@ class MockupRenderer(context: Context) {
             web.layout(0, 0, width, height)
         }
         main.postAtTime({ end(null) }, web, android.os.SystemClock.uptimeMillis() + TIMEOUT_MS)
-        web.loadDataWithBaseURL("about:blank", job.html, "text/html", "utf-8", null)
+        web.loadDataWithBaseURL("about:blank", withoutMargin(job.html), "text/html", "utf-8", null)
+    }
+
+    private class SizedWebView(context: Context) : WebView(context) {
+        fun contentWidth() = computeHorizontalScrollRange()
+        fun contentHeightPx() = computeVerticalScrollRange()
     }
 
     private fun capture(web: WebView, width: Int, height: Int): Bitmap? = runCatching {
@@ -153,6 +165,20 @@ class MockupRenderer(context: Context) {
         private const val MIN_DP = 120
         private const val MAX_DP = 1600
         private const val TIMEOUT_MS = 8_000L
+        private const val GROW_SLACK = 2
+
+        fun withoutMargin(html: String): String {
+            val doctype = Regex("^\\uFEFF?\\s*<!doctype[^>]*>", RegexOption.IGNORE_CASE).find(html)
+            val rest = doctype?.let { html.substring(it.range.last + 1) } ?: html
+            return "<!doctype html><meta charset=\"utf-8\"><style>html,body{margin:0}</style>$rest"
+        }
+
+        fun grownSize(contentWidth: Int, contentHeight: Int, width: Int, height: Int): Pair<Int, Int>? {
+            if (contentWidth <= width + GROW_SLACK && contentHeight <= height + GROW_SLACK) return null
+            val w = maxOf(width, contentWidth).coerceAtMost(MAX_DP)
+            val h = maxOf(height, contentHeight).coerceAtMost(MAX_DP)
+            return if (w == width && h == height) null else w to h
+        }
 
         /** The most pixels a picture may have (about 16 MB drawn) */
         const val MAX_PIXELS = 4_000_000

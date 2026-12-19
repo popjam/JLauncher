@@ -341,7 +341,7 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     private val later = arrow("›")
     private val setText = TextView(context, null, 0, R.style.TextSmall)
     private val options = LinearLayout(context).apply { orientation = VERTICAL }
-    private val scroll = SnapScrollView(context)
+    private val scroll = SnapScrollView(context).apply { gap = 10.dpToPx() }
     private val bar = ComposeBar(context, doneKey = true)
     private val attached = app.olauncher.ui.T3AddedStrip(context).apply {
         setPadding(18.dpToPx(), 4.dpToPx(), 18.dpToPx(), 6.dpToPx())
@@ -366,8 +366,7 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     private var boxFor = ""
     private var boxTargetShown: String? = null
 
-    /** Questions with mockups settle a card at a time, each card's top a little under the page's top */
-    private val snapStops = { listOf(0) + rows.map { options.top + it.top - 10.dpToPx() } }
+    private val snapCards = { rows.map { (options.top + it.top)..(options.top + it.bottom) } }
 
     private fun arrow(glyph: String) = TextView(context, null, 0, R.style.TextSmall).apply {
         text = glyph
@@ -502,7 +501,7 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
             }
         }
         shown.forEachIndexed { i, option -> rows.getOrNull(i)?.bind(q, option, style) }
-        scroll.stops = if (shown.any { it.mockupId != null }) snapStops else null
+        scroll.cards = if (shown.any { it.mockupId != null }) snapCards else null
         attached.show(session.attached(qid))
         shotsBox.visibility = if (host.keyboardUp && !shots.all) GONE else VISIBLE
         refreshBar(q)
