@@ -35,7 +35,7 @@ import app.olauncher.t3.T3Store
 import app.olauncher.ui.t3ui.ComposeBar
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.ScreenshotAccess
-import app.olauncher.ui.t3ui.ScreenshotStrip
+import app.olauncher.ui.t3ui.ScreenshotsPage
 import app.olauncher.ui.t3ui.T3Colors
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -78,9 +78,7 @@ class T3NewUpdateFragment : Fragment() {
     private var project: T3Project? = null
     private lateinit var bar: ComposeBar
     private lateinit var line: TextView
-    private lateinit var shots: ScreenshotStrip
     private val shotAccess = ScreenshotAccess(this)
-    private lateinit var strip: T3AddedStrip
     private var sending = false
     private var savedText: String? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -111,11 +109,6 @@ class T3NewUpdateFragment : Fragment() {
             maxLines = 2
             setOnClickListener { openAdded() }
         }
-        strip = T3AddedStrip(context).apply {
-            setPadding(24.dpToPx(), 0, 24.dpToPx(), 8.dpToPx())
-            onOpen = { a -> openAddedFile(a) }
-            onRemove = { a -> removeAdded(a, target) }
-        }
         bar = ComposeBar(context).apply {
             hint = getString(R.string.t3_text_hint)
             micHost = this@T3NewUpdateFragment
@@ -126,11 +119,6 @@ class T3NewUpdateFragment : Fragment() {
             onSend = { send() }
             actions = { holdActions() }
         }
-        shots = ScreenshotStrip(context).apply {
-            draftKey = { key }
-            setPadding(18.dpToPx(), 0, 18.dpToPx(), 0)
-            clipToPadding = false
-        }
         // Tapping the empty page puts the cursor in the box
         val space = View(context).apply { setOnClickListener { bar.box.requestFocus(); showKeyboard() } }
         val content = LinearLayout(context).apply {
@@ -140,8 +128,6 @@ class T3NewUpdateFragment : Fragment() {
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(space, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(shots, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         // The keyboard takes the bottom of the page: the box and arrow ride on top of it
@@ -176,8 +162,6 @@ class T3NewUpdateFragment : Fragment() {
         super.onStart()
         T3Drafts.addListener(onDraft)
         showDraft()
-        shots.refresh()
-        shotAccess.askOnce { ok -> if (ok && view != null) shots.refresh() }
     }
 
     override fun onStop() {
@@ -200,7 +184,6 @@ class T3NewUpdateFragment : Fragment() {
         val text = t3DraftLine(requireContext(), d, machine)
         line.text = text
         line.visibility = if (text == null) View.GONE else View.VISIBLE
-        strip.show(d.files)
         bar.menu?.refresh()
     }
 
@@ -252,7 +235,7 @@ class T3NewUpdateFragment : Fragment() {
             HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP) { saveText(); pickers?.pickFiles(key) },
             HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA) { saveText(); pickers?.takePhoto(key) },
             HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE) { saveText(); pickers?.pickImages(key) },
-            HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT) { saveText(); showScreenshots(shotAccess, shots) },
+            HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT) { saveText(); ScreenshotsPage.open(this, shotAccess, key) },
             HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft.quizFirst }) {
                 update { it.copy(quizFirst = !it.quizFirst) }
             },

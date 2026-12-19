@@ -24,6 +24,7 @@
     <!-- Added list -->
     <string name="t3p_added_title">Added</string>
     <string name="t3p_add">Add</string>
+    <string name="t3p_add_n">Add %d</string>
     <string name="t3p_view">View</string>
     <string name="t3p_remove">Remove</string>
     <string name="t3p_removed">%s removed</string>

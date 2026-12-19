@@ -39,7 +39,6 @@ import app.olauncher.ui.T3Icons
 import app.olauncher.ui.neighboursAfterFirstFrame
 import app.olauncher.ui.openAddedFile
 import app.olauncher.ui.removeAdded
-import app.olauncher.ui.showScreenshots
 import kotlin.concurrent.thread
 
 /** The page that opens an Inbox quiz: [Routes.t3Quiz] */
@@ -412,15 +411,16 @@ class T3QuizFragment : Fragment(), QuizHost {
 
     override fun attachImage(questionId: String) { app.olauncher.ui.T3Pickers.of(this)?.pickImages(session.attachKey(questionId)) }
 
-    override fun screenshots(questionId: String, strip: app.olauncher.ui.t3ui.ScreenshotStrip) {
+    override fun screenshots(questionId: String) {
         hideKeyboard()
-        showScreenshots(shotAccess, strip)
+        app.olauncher.ui.t3ui.ScreenshotsPage.open(this, shotAccess, session.attachKey(questionId))
     }
 
-    override fun openAttached(item: app.olauncher.t3.T3Added) = openAddedFile(item)
-
-    override fun removeAttached(questionId: String, item: app.olauncher.t3.T3Added) =
-        removeAdded(item, app.olauncher.ui.T3Target(session.attachKey(questionId), session.item.environmentId, null, false, ""))
+    override fun openAdded(questionId: String) {
+        hideKeyboard()
+        val target = app.olauncher.ui.T3Target(session.attachKey(questionId), session.item.environmentId, null, false, "")
+        app.olauncher.ui.t3ui.T3AddedPage.open(this, target.draftKey, { a -> openAddedFile(a) }) { a -> removeAdded(a, target) }
+    }
 
     override fun clearText(questionId: String) {
         session.write(questionId, "")

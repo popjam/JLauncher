@@ -301,18 +301,6 @@ internal object T3MachineInfo {
     }
 }
 
-/**
- * The Screenshots hold action: asks for the photos permission if needed, then shows the newest screenshots of any age;
- * again while they show = back to only the recent ones.
- */
-internal fun Fragment.showScreenshots(access: app.olauncher.ui.t3ui.ScreenshotAccess, strip: app.olauncher.ui.t3ui.ScreenshotStrip) {
-    val app = requireContext().applicationContext
-    if (strip.all && strip.visibility == android.view.View.VISIBLE) return strip.refresh(showAll = false)
-    access.request { ok ->
-        if (ok) strip.refresh(showAll = true) { n -> if (n == 0) app.showToast(app.getString(R.string.t3p_no_screenshots)) }
-    }
-}
-
 /** The amber line's words */
 internal fun t3LineWords(context: Context) = T3LineWords(
     quiz = context.getString(R.string.t3p_quiz),
@@ -320,10 +308,9 @@ internal fun t3LineWords(context: Context) = T3LineWords(
     added = { n -> context.getString(R.string.t3p_added, n) },
 )
 
-/** The amber line above a reply box: the choices that aren't the default and the skills added (images and files show as squares) */
 internal fun t3DraftLine(context: Context, d: T3Draft, machine: String?): String? =
     listOfNotNull(
-        T3DraftRules.line(d.copy(added = emptyList()), machine, d.model?.name, t3LineWords(context)),
+        T3DraftRules.line(d.copy(added = d.files), machine, d.model?.name, t3LineWords(context)),
         d.skills.takeIf { it.isNotEmpty() }?.joinToString(" ") { "\$$it" },
     ).joinToString(" · ").ifBlank { null }
 

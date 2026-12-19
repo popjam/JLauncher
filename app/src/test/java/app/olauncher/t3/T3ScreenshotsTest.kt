@@ -11,30 +11,23 @@ class T3ScreenshotsTest {
     private fun shot(id: Long, minsAgo: Int, name: String = "Screenshot_$id.png") = Shot(id, name, now - minsAgo * 60_000L)
 
     @Test
-    fun recentKeepsLastTenMinutesNewestFirst() {
-        val shots = listOf(shot(1, 12), shot(2, 1), shot(3, 9))
-        assertEquals(listOf(2L, 3L), T3Screenshots.shown(shots, now, all = false, addedNames = emptyList()).map { it.id })
+    fun newestFirstAnyAge() {
+        val shots = listOf(shot(1, 600), shot(2, 1), shot(3, 9))
+        assertEquals(listOf(2L, 3L, 1L), T3Screenshots.page(shots, emptyList()).map { it.id })
     }
 
     @Test
-    fun recentCapsAtSix() {
-        val shots = (1L..9L).map { shot(it, it.toInt() % 5) }
-        assertEquals(6, T3Screenshots.shown(shots, now, all = false, addedNames = emptyList()).size)
-    }
-
-    @Test
-    fun allIgnoresAgeAndCapsAtTwelve() {
-        val shots = (1L..20L).map { shot(it, it.toInt() * 60) }
-        val shown = T3Screenshots.shown(shots, now, all = true, addedNames = emptyList())
-        assertEquals(12, shown.size)
+    fun capsAtThirty() {
+        val shots = (1L..50L).map { shot(it, it.toInt() * 60) }
+        val shown = T3Screenshots.page(shots, emptyList())
+        assertEquals(30, shown.size)
         assertEquals(1L, shown.first().id)
     }
 
     @Test
-    fun hidesAddedEvenAsJpgAndTapped() {
-        val shots = listOf(shot(1, 1), shot(2, 2), shot(3, 3))
-        val shown = T3Screenshots.shown(shots, now, all = false, addedNames = listOf("screenshot_1.jpg"), tapped = setOf(3L))
-        assertEquals(listOf(2L), shown.map { it.id })
+    fun leavesOutAddedEvenAsJpg() {
+        val shots = listOf(shot(1, 1), shot(2, 2))
+        assertEquals(listOf(2L), T3Screenshots.page(shots, listOf("screenshot_1.jpg")).map { it.id })
     }
 
     @Test

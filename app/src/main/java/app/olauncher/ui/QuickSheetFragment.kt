@@ -68,7 +68,8 @@ import app.olauncher.t3.T3Sync
 import app.olauncher.ui.t3ui.ComposeBar
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.ScreenshotAccess
-import app.olauncher.ui.t3ui.ScreenshotStrip
+import app.olauncher.ui.t3ui.ScreenshotsPage
+import app.olauncher.ui.t3ui.T3AddedPage
 import app.olauncher.ui.t3ui.LinkTouch
 import app.olauncher.ui.t3ui.MarkdownText
 import app.olauncher.ui.t3ui.MediaLinks
@@ -97,7 +98,6 @@ class QuickSheetFragment : Fragment() {
 
 
     private val key = T3QuickRules.DRAFT_KEY
-    private lateinit var shots: ScreenshotStrip
     private val shotAccess = ScreenshotAccess(this)
     private val handler = Handler(Looper.getMainLooper())
 
@@ -147,7 +147,7 @@ class QuickSheetFragment : Fragment() {
     private lateinit var talkBody: LinearLayout
     private lateinit var list: ScrollView
     private lateinit var listBody: LinearLayout
-    private lateinit var files: T3AddedStrip
+    private lateinit var added: TextView
     private lateinit var bar: ComposeBar
     private val order = HoldList<String>(onReorder = { keys -> reordered(keys) })
 
@@ -204,16 +204,12 @@ class QuickSheetFragment : Fragment() {
         talk = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(talkBody) }
         listBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         list = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(listBody); visibility = View.GONE }
-        shots = ScreenshotStrip(context).apply {
-            draftKey = { key }
-            onAdded = { if (view != null) render() }
-        }
-        files = T3AddedStrip(context).apply {
-            onOpen = { a -> openAddedFile(a) }
-            onRemove = { a ->
-                T3Drafts.update(context, key) { d -> d.minus(a.id) }
-                T3Files.delete(listOf(a))
-            }
+        added = TextView(context, null, 0, R.style.TextSmall).apply {
+            textSize = Style.TEXT_BODY
+            setTextColor(T3Colors.AMBER)
+            setPadding(2.dpToPx(), 8.dpToPx(), 0, 2.dpToPx())
+            visibility = View.GONE
+            setOnClickListener { addedHere() }
         }
         bar = ComposeBar(context).apply {
             setPadding(0, 4.dpToPx(), 0, 0)
@@ -245,8 +241,7 @@ class QuickSheetFragment : Fragment() {
             // What's said and the project list take what room is left above the keyboard, then scroll
             addView(talk, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(shots, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
-            addView(files, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
+            addView(added, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         root = FrameLayout(context).apply {
@@ -267,8 +262,6 @@ class QuickSheetFragment : Fragment() {
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
             WindowInsetsCompat.CONSUMED
         }
-        // On a small screen with the keyboard up the strip doesn't fit: it steps aside rather than push the box off
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post { fitShots() } }
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, back)
         card.translationY = 600.dpToPx().toFloat()
         card.post { card.translationY = card.height.toFloat(); card.animate().translationY(0f).setDuration(200).setInterpolator(DecelerateInterpolator()).start() }
@@ -299,8 +292,6 @@ class QuickSheetFragment : Fragment() {
         }
         if (view != null) {
             render()
-            shots.refresh()
-            shotAccess.askOnce { ok -> if (ok && view != null) shots.refresh() }
         }
     }
 
@@ -639,8 +630,21 @@ class QuickSheetFragment : Fragment() {
         line.visibility = if (text == null || listShown) View.GONE else View.VISIBLE
     }
 
-    /** The images and files added, as small squares; tap one to open it, hold it to take it out */
-    private fun showFiles() = files.show(draft.files, hidden = listShown)
+    private fun showFiles() {
+        val n = draft.files.size
+        added.text = getString(R.string.t3p_added, n)
+        added.visibility = if (n == 0 || listShown) View.GONE else View.VISIBLE
+    }
+
+    private fun addedHere() {
+        val app = requireContext().applicationContext
+        saveText()
+        bar.box.hideKeyboard()
+        T3AddedPage.open(this, key, { a -> openAddedFile(a) }) { a ->
+            T3Drafts.update(app, key) { d -> d.minus(a.id) }
+            T3Files.delete(listOf(a))
+        }
+    }
 
     // --- Projects ---
 
@@ -1168,39 +1172,9 @@ class QuickSheetFragment : Fragment() {
 
     // --- Small things ---
 
-    /** The room the sheet had when the strip stepped aside; null = it isn't hidden for room */
-    private var shotsSqueezedAt: Int? = null
-
-    /**
-     * Hides the screenshot strip when the box would be cut off, and shows it again only once the sheet has more room than
-     * then (the keyboard went down), so it never flips back and forth.
-     */
-    private fun fitShots() {
-        if (view == null || !::shots.isInitialized) return
-        val room = root.height - root.paddingTop - root.paddingBottom
-        // Short of room the card's column squeezes its last rows (the box) rather than push them out
-        val needs = bar.width.takeIf { it > 0 }?.let { w ->
-            bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-            bar.measuredHeight
-        } ?: 0
-        val squeezed = bar.height + 1 < needs || bar.bottom > card.height - card.paddingBottom + 1
-        if (shots.visibility == View.VISIBLE && squeezed) {
-            shots.visibility = View.GONE
-            shotsSqueezedAt = room
-            return
-        }
-        val at = shotsSqueezedAt ?: return
-        if (room < at) shotsSqueezedAt = room
-        else if (room >= at + shots.tilesHeight + 10.dpToPx() && shots.hasTiles) {
-            shotsSqueezedAt = null
-            shots.visibility = View.VISIBLE
-        }
-    }
-
-    /** The Screenshots action: the strip, with the keyboard kept down so there's room for it */
     private fun screenshotsHere() {
-        showScreenshots(shotAccess, shots)
-        // The menu's close just asked for the keyboard (focusBox posts its show): this comes after it
+        saveText()
+        ScreenshotsPage.open(this, shotAccess, key)
         bar.box.post {
             bar.box.post {
                 activity?.window?.let { WindowCompat.getInsetsController(it, bar.box).hide(WindowInsetsCompat.Type.ime()) }
