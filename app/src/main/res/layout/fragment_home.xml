@@ -53,20 +53,6 @@
             android:paddingHorizontal="3dp"
             android:textSize="@dimen/date_size"
             tools:text="Thu, 30 Dec" />
-
-        <TextView
-            android:id="@+id/appUpdate"
-            style="@style/TextDefault"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:paddingHorizontal="3dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="6dp"
-            android:text="@string/t3_update_ready"
-            android:textSize="@dimen/date_size"
-            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Weather, then mood avatar and screen time-->
@@ -303,5 +289,24 @@
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginBottom="24dp"
         android:orientation="horizontal"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/appUpdate"
+        style="@style/TextMedium"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginBottom="56dp"
+        android:background="@drawable/bg_update_bubble"
+        android:elevation="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="10dp"
+        android:text="@string/t3_update_ready"
+        android:textColor="@android:color/white"
+        android:textStyle="bold"
         android:visibility="gone" />
 </FrameLayout>

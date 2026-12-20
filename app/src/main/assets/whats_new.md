@@ -1,7 +1,7 @@
 # 2026-12-20
 - Tapping beside the Personal Assistant sheet while it records throws the recording away and closes the sheet.
 - T3 notifications arrive again after updating to a build signed on a different computer.
-- Update ready now sits under the date.
+- Update ready is a red bubble floating near the bottom of the home screen.
 - After an update, JLauncher lists what changed.
 - Updates show which computer is working on them.
 - Holding the send arrow in T3 opens a grid of coloured circles. Slide onto one to pick it, or hold one and drag to reorder.

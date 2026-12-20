@@ -367,18 +367,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             app.olauncher.t3.T3AppUpdate.State.INSTALLING -> R.string.t3_update_installing
             else -> R.string.t3_update_ready
         })
-        val shown = state != app.olauncher.t3.T3AppUpdate.State.NONE
-        val changed = line.isVisible != shown
-        line.isVisible = shown
-        binding.dateTimeLayout.isVisible = prefs.dateTimeVisibility != Constants.DateTime.OFF || shown
-        if (changed) placeClock()
-    }
-
-    private fun updateLineHeight(): Int {
-        val line = binding.appUpdate
-        if (line.height > 0) return line.height
-        line.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        return line.measuredHeight
+        line.isVisible = state != app.olauncher.t3.T3AppUpdate.State.NONE &&
+            !binding.setDefaultLauncher.isVisible && !binding.firstRunTips.isVisible
     }
 
     private fun initObservers() {
@@ -683,9 +673,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
         val (top, end) = appsPadding
         val apps = binding.homeAppsLayout
-        val line = if (binding.appUpdate.isVisible) updateLineHeight().coerceAtMost(end) else 0
-        if (bottom) apps.setPadding(apps.paddingLeft, end - line, apps.paddingRight, top + 64.dpToPx() + line)
-        else apps.setPadding(apps.paddingLeft, top + line, apps.paddingRight, end - line)
+        if (bottom) apps.setPadding(apps.paddingLeft, end, apps.paddingRight, top + 64.dpToPx())
+        else apps.setPadding(apps.paddingLeft, top, apps.paddingRight, end)
     }
 
     private fun hideZone(label: Int = R.string.hide) = DragSession.Zone(HIDE, getString(label), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
@@ -1014,7 +1003,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         shownBattery = battery
         shownDateLine = dateText
 
-        binding.dateTimeLayout.isVisible = prefs.dateTimeVisibility != Constants.DateTime.OFF || binding.appUpdate.isVisible
+        binding.dateTimeLayout.isVisible = prefs.dateTimeVisibility != Constants.DateTime.OFF
         binding.clock.isVisible = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
         binding.date.isVisible = Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)
 
