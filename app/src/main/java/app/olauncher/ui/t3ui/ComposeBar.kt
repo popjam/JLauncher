@@ -7,7 +7,20 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.os.Handler
+import android.os.Looper
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import app.olauncher.helper.Dictation
+import app.olauncher.ui.LevelBars
+import app.olauncher.ui.Sheet
+import app.olauncher.ui.clockOf
+import app.olauncher.ui.startDictation
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -22,61 +35,52 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.ui.StatIcons
 import app.olauncher.ui.Style
-import app.olauncher.ui.recordVoiceNote
-import java.time.LocalDate
 
-/**
- * The T3 pages' bottom bar (quiz pages, New update, the summary's reply): a text box underlined in the page's colour, with a
- * small grey mic inside it on the left (dictation adds its words to the end) and a clear X on the right once something is
- * typed; it grows to three lines, then scrolls. Beside it the red send arrow: tap = [onSend], hold = the [HoldMenu] of
- * [actions] (no hold when there are none).
- *
- * The bar doesn't move itself above the keyboard: the page pads its bottom by the keyboard's inset (see T3QuizFragment).
- * The mic records through the Fragment the bar sits in ([micHost], else the one found from the view).
- */
 class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(context) {
 
     private val ink = context.getColorFromAttr(R.attr.primaryColor)
     private var binding = false
 
-    /** The text box; set what it holds with [text] so [onTextChanged] isn't told about it */
     val box = EditText(context)
 
-    /** The red arrow (the hold menu's anchor) */
     val send = ImageView(context)
 
-    private val mic = ImageView(context)
+    val mic = ImageView(context)
+    private val strip = LinearLayout(context)
+    private val dot = ImageView(context)
+    private val timer = TextView(context, null, 0, R.style.TextSmall)
+    private val bars = LevelBars(context, T3Colors.AMBER)
+    private val fieldArea = FrameLayout(context)
+    private var mine = false
+    private val main = Handler(Looper.getMainLooper())
+    private var backCall: OnBackPressedCallback? = null
     private val clear = ImageView(context)
     private val line = View(context)
 
-    /** The box with its mic, X and line: hidden (its room kept) where a page has nothing to type */
     val boxArea = LinearLayout(context)
 
-    /** Tap on the arrow */
     var onSend: () -> Unit = {}
 
-    /** What holding the arrow offers, read each time it's held */
     var actions: () -> List<HoldAction> = { emptyList() }
 
-    /** What was typed (not told when [text] is set) */
     var onTextChanged: (String) -> Unit = {}
 
-    /** The X: by default empties the box (telling [onTextChanged]); a page can do its own */
     var onClear: (() -> Unit)? = null
 
-    /** The keyboard's Done (only with doneKey; Enter is a new line otherwise) */
     var onDone: () -> Unit = {}
 
-    /** After the hold menu has closed */
     var onMenuClosed: () -> Unit = {}
 
-    /** The Fragment the mic records through; null = the one this bar sits in */
     var micHost: Fragment? = null
 
-    /** The mic, done by the page itself (the quick sheet, which sends when the side key stops it); null = dictation here */
     var onMic: (() -> Unit)? = null
 
-    /** Whether the X shows: by default when something is typed; a page can say so for more (things added, choices) */
+    var onStopAndSend: (() -> Unit)? = null
+
+    private var picking = false
+
+    val recording: Boolean get() = mine && Dictation.active
+
     var canClear: (() -> Boolean)? = null
 
     var menu: HoldMenu? = null
@@ -90,7 +94,6 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         get() = box.hint
         set(value) { box.hint = value }
 
-    /** The line under the box */
     var accent: Int = T3Colors.AMBER
         set(value) { field = value; line.setBackgroundColor(value) }
 
@@ -101,15 +104,45 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         mic.apply {
             contentDescription = context.getString(R.string.t3_mic)
             scaleType = ImageView.ScaleType.CENTER
-            setImageDrawable(StatIcons.drawable(StatIcons.MIC, ColorUtils.setAlphaComponent(ink, 120), 16.dpToPx()))
-            setOnClickListener { onMic?.invoke() ?: dictate() }
+            setOnClickListener {
+                if (recording) Dictation.done(context)
+                else onMic?.invoke() ?: record()
+            }
+            setOnLongClickListener {
+                if (!recording) return@setOnLongClickListener false
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                Dictation.togglePause()
+                true
+            }
+        }
+        strip.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(12.dpToPx(), 0, 10.dpToPx(), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = 22.dpToPx().toFloat()
+                setColor(0xFF2A1A05.toInt())
+                setStroke(1.dpToPx(), T3Colors.AMBER)
+            }
+            visibility = GONE
+            isClickable = true
+            setOnClickListener { throwAway(keyboard = true) }
+            timer.apply {
+                textSize = Style.TEXT_BODY
+                setTextColor(Style.INK_ON_DARK)
+                fontFeatureSettings = "tnum"
+                setPadding(8.dpToPx(), 0, 10.dpToPx(), 0)
+            }
+            addView(dot, LayoutParams(9.dpToPx(), 9.dpToPx()))
+            addView(timer, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(bars, LayoutParams(0, 22.dpToPx(), 1f))
+            contentDescription = context.getString(R.string.voice_recording)
         }
         box.apply {
             textSize = Style.TEXT_BODY
             setTextColor(ink)
             setHintTextColor(ColorUtils.setAlphaComponent(ink, 110))
             if (doneKey) {
-                // One paragraph whose lines wrap, with Done on the keyboard
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 imeOptions = EditorInfo.IME_ACTION_DONE
                 setHorizontallyScrolling(false)
@@ -150,28 +183,48 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             scaleType = ImageView.ScaleType.CENTER
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(T3Colors.RED) }
             setImageDrawable(StatIcons.drawable(ARROW, Color.WHITE, 22.dpToPx(), liftDark = false))
-            setOnClickListener { onSend() }
+            setOnClickListener {
+                if (!recording) return@setOnClickListener onSend()
+                val own = onStopAndSend
+                if (own != null) own() else {
+                    Dictation.onEnded = { ok -> if (ok && isAttachedToWindow) onSend() }
+                    Dictation.done(context)
+                }
+            }
             setOnLongClickListener {
                 val list = actions()
                 if (list.isEmpty()) return@setOnLongClickListener false
                 it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                menu = HoldMenu.show(this, list) { menu = null; onMenuClosed() }
+                menu = HoldMenu.show(this, list) { menu = null; picking = false; onMenuClosed() }
+                picking = menu != null
+                if (picking) it.parent?.requestDisallowInterceptTouchEvent(true)
+                true
+            }
+            setOnTouchListener { _, e ->
+                val m = menu
+                if (!picking || m == null) return@setOnTouchListener false
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> m.track(e.rawX, e.rawY, false)
+                    MotionEvent.ACTION_UP -> { picking = false; m.track(e.rawX, e.rawY, true) }
+                    MotionEvent.ACTION_CANCEL -> { picking = false; m.track(-1f, -1f, false) }
+                }
                 true
             }
         }
         val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        row.addView(mic, LayoutParams(28.dpToPx(), 44.dpToPx()))
         row.addView(box, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(clear, LayoutParams(34.dpToPx(), 44.dpToPx()))
         boxArea.orientation = VERTICAL
         boxArea.addView(row, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         line.setBackgroundColor(accent)
         boxArea.addView(line, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 2.dpToPx()))
-        addView(boxArea, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(send, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 14.dpToPx() })
+        fieldArea.addView(boxArea, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+        fieldArea.addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx(), Gravity.CENTER_VERTICAL))
+        addView(fieldArea, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(mic, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 10.dpToPx() })
+        addView(send, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 10.dpToPx() })
     }
 
-    /** Puts [value] in the box without telling [onTextChanged]; the cursor goes to the end */
     private fun show(value: String) {
         if (box.text?.toString() == value) return
         binding = true
@@ -181,14 +234,12 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         showClear()
     }
 
-    /** Adds [words] to the end, after a space (what dictation does); [onTextChanged] is told */
     fun append(words: String) {
         val now = text.trimEnd()
         box.setText(if (now.isEmpty()) words else "$now $words")
         box.setSelection(box.length())
     }
 
-    /** Faded and not usable (a shuffled question waiting for its options); the arrow too unless [arrow] is false */
     fun setUsable(usable: Boolean, arrow: Boolean = true) {
         val views = if (arrow) listOf(box, mic, clear, send) else listOf(box, mic, clear)
         for (v in views) {
@@ -197,7 +248,6 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         }
     }
 
-    /** Shows or hides the box (its room is kept, so the arrow stays put) */
     fun showField(show: Boolean) {
         boxArea.visibility = if (show) VISIBLE else INVISIBLE
         showClear()
@@ -208,32 +258,116 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         clear.visibility = if (boxArea.visibility == VISIBLE && something) VISIBLE else GONE
     }
 
-    /** Shows or hides the X again (after what [canClear] reads changed) */
     fun refreshClear() = showClear()
 
-    /** Opens the hold menu as a hold on the arrow would */
     fun showMenu() {
         send.performLongClick()
     }
 
-    private fun dictate() {
-        val host = micHost ?: runCatching { FragmentManager.findFragment<Fragment>(this) }.getOrNull() ?: return
-        if (!host.isAdded) return
-        host.recordVoiceNote(LocalDate.now(), onText = { words ->
-            if (isAttachedToWindow && words.isNotBlank()) append(words.trim())
-        }, textOnly = true)
+    fun record(onWords: ((String) -> Unit)? = null): Boolean {
+        val host = micHost ?: runCatching { FragmentManager.findFragment<Fragment>(this) }.getOrNull() ?: return false
+        if (!host.isAdded || Dictation.active) return false
+        val started = host.startDictation { words ->
+            if (onWords != null) onWords(words)
+            else if (isAttachedToWindow && words.isNotBlank()) append(words.trim())
+        }
+        if (!started) return false
+        mine = true
+        showRecording()
+        return true
+    }
+
+    fun throwAway(keyboard: Boolean) {
+        val r = Dictation.recorder ?: return
+        val drop = {
+            Dictation.cancel(context)
+            if (keyboard && isAttachedToWindow) {
+                box.requestFocus()
+                box.post { (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(box, InputMethodManager.SHOW_IMPLICIT) }
+            }
+        }
+        if (r.recordedMs < KEEP_WITHOUT_ASKING_MS) return drop()
+        r.paused = true
+        Sheet.confirmDelete(context, context.getString(R.string.voice_discard_ask), context.getString(R.string.voice_discard_detail)) { drop() }
+    }
+
+    private val onDictation: () -> Unit = {
+        if (!Dictation.active) mine = false
+        showRecording()
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            val r = Dictation.recorder
+            if (!recording || r == null) return
+            timer.text = clockOf(r.recordedMs)
+            bars.paused = r.paused
+            bars.push(if (r.paused) 0f else r.level)
+            dot.alpha = if (r.paused || System.currentTimeMillis() / 600 % 2 == 0L) 1f else 0.25f
+            main.postDelayed(this, 80)
+        }
+    }
+
+    private fun showRecording() {
+        val on = recording
+        val paused = Dictation.recorder?.paused == true
+        strip.visibility = if (on) VISIBLE else GONE
+        boxArea.alpha = if (on) 0f else 1f
+        strip.alpha = if (on && paused) 0.55f else 1f
+        dot.setImageDrawable(StatIcons.drawable(if (paused) StatIcons.PAUSE else StatIcons.RECORD, if (paused) T3Colors.AMBER else T3Colors.RED, 9.dpToPx()))
+        mic.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (on) T3Colors.AMBER else T3Colors.CIRCLE)
+            if (!on) setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(Style.INK_ON_DARK, 40))
+        }
+        mic.setImageDrawable(StatIcons.drawable(if (on) STOP else StatIcons.MIC, if (on) T3Colors.ON_AMBER else T3Colors.AMBER, 20.dpToPx()))
+        backCall?.isEnabled = on
+        main.removeCallbacks(tick)
+        if (on) main.post(tick)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        Dictation.addListener(onDictation)
+        if (backCall == null) {
+            var x: Context? = context
+            while (x is android.content.ContextWrapper && x !is ComponentActivity) x = x.baseContext
+            (x as? ComponentActivity)?.let { act ->
+                backCall = object : OnBackPressedCallback(false) {
+                    override fun handleOnBackPressed() = throwAway(keyboard = false)
+                }.also { act.onBackPressedDispatcher.addCallback(it) }
+            }
+        }
+        showRecording()
     }
 
     override fun onDetachedFromWindow() {
         menu?.dismiss()
+        Dictation.removeListener(onDictation)
+        backCall?.remove()
+        backCall = null
+        main.removeCallbacks(tick)
         super.onDetachedFromWindow()
     }
 
     companion object {
-        /** The arrow's size, in dp: the hold menu's circles match it */
         const val ARROW_DP = 46
+        private const val KEEP_WITHOUT_ASKING_MS = 10_000L
 
-        /** The send arrow, pointing on (11 by 11, as [StatIcons]) */
+        val STOP = listOf(
+            "...........",
+            "...........",
+            "..XXXXXXX..",
+            "..XXXXXXX..",
+            "..XXXXXXX..",
+            "..XXXXXXX..",
+            "..XXXXXXX..",
+            "..XXXXXXX..",
+            "..XXXXXXX..",
+            "...........",
+            "...........",
+        ).joinToString("\n")
+
         val ARROW = listOf(
             "...........",
             ".....X.....",
@@ -248,7 +382,6 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             "...........",
         ).joinToString("\n")
 
-        /** A cross */
         val CLEAR = listOf(
             "...........",
             ".XX.....XX.",

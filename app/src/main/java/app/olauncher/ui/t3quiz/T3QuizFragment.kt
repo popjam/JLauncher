@@ -432,6 +432,11 @@ class T3QuizFragment : Fragment(), QuizHost {
 
     override fun attachImage(questionId: String) { app.olauncher.ui.T3Pickers.of(this)?.pickImages(session.attachKey(questionId)) }
 
+    override fun bindShot(view: app.olauncher.ui.t3ui.RecentShotView, questionId: () -> String) {
+        view.bind(this, shotAccess, { session.attachKey(questionId()) }, {})
+        view.refresh()
+    }
+
     override fun screenshots(questionId: String) {
         hideKeyboard()
         app.olauncher.ui.t3ui.ScreenshotsPage.open(this, shotAccess, session.attachKey(questionId))

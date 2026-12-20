@@ -149,6 +149,7 @@ class QuickSheetFragment : Fragment() {
     private lateinit var listBody: LinearLayout
     private lateinit var added: TextView
     private lateinit var bar: ComposeBar
+    private val shot by lazy { app.olauncher.ui.t3ui.RecentShotView(requireContext()) }
     private val order = HoldList<String>(onReorder = { keys -> reordered(keys) })
 
     private val saveSoon = Runnable { saveText() }
@@ -192,7 +193,9 @@ class QuickSheetFragment : Fragment() {
             addView(face, LinearLayout.LayoutParams(34.dpToPx(), 34.dpToPx()))
             addView(icon, LinearLayout.LayoutParams(34.dpToPx(), 34.dpToPx()))
             addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(shot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        shot.bind(this, shotAccess, { key }, { if (view != null) render() })
         line = TextView(context, null, 0, R.style.TextSmall).apply {
             textSize = Style.TEXT_SMALL
             setTextColor(T3Colors.AMBER)
@@ -224,6 +227,7 @@ class QuickSheetFragment : Fragment() {
                 refreshClear()
             }
             onSend = { send() }
+            onStopAndSend = { stopAndSend() }
             actions = { holdActions() }
             onMenuClosed = { if (view != null && !listShown) focusBox() }
         }
@@ -251,7 +255,7 @@ class QuickSheetFragment : Fragment() {
             })
             // A tap beside the card closes the sheet (the draft is kept)
             setOnTouchListener { _, e ->
-                if (e.actionMasked == MotionEvent.ACTION_UP) close()
+                if (e.actionMasked == MotionEvent.ACTION_UP && !bar.recording) close()
                 true
             }
         }
@@ -292,6 +296,7 @@ class QuickSheetFragment : Fragment() {
         }
         if (view != null) {
             render()
+            shot.refresh()
         }
     }
 
@@ -346,7 +351,7 @@ class QuickSheetFragment : Fragment() {
         loadKept()
         decide(app)
         render()
-        focusBox()
+        if (fresh && T3QuickStore.recordOnOpen(app) && !Dictation.active) startMic() else focusBox()
         // Fresh copies of the inbox and the projects; a reply that was missed takes over only while nothing was done yet
         thread(name = "t3-quick-open") {
             val signedIn = T3Store(app).signedIn
@@ -375,10 +380,9 @@ class QuickSheetFragment : Fragment() {
         val d = draft
         val signedIn = T3Store(app).signedIn
         val items = if (signedIn) T3Sync.cached(app) else emptyList()
-        val unread = if (signedIn) T3QuickRules.unread(items, T3QuickStore.replies(app), T3QuickStore.several(app), T3QuickStore.sentHere(app),
-            T3QuickStore.lastShownAt(app)) else null
-        val waiting = if (signedIn) T3QuickRules.waitingQuiz(items) else null
-        mode = T3QuickRules.opening(d.isEmpty, unread, waiting)
+        val unread: T3Item? = null
+        val waiting: T3Item? = null
+        mode = T3QuickMode.NEW
         projectKey = if (!d.isEmpty) T3QuickStore.project(app) else null
         reply = null
         quiz = null
@@ -415,10 +419,7 @@ class QuickSheetFragment : Fragment() {
                 if (listShown) hideList()
             }
             T3KeyAction.START_MIC -> startMic()
-            T3KeyAction.STOP_AND_SEND -> {
-                sendAfterMic = true
-                Dictation.done(requireContext())
-            }
+            T3KeyAction.STOP_AND_SEND -> stopAndSend()
             T3KeyAction.NEW_CHAT -> newMessage()
             T3KeyAction.NOTHING -> {}
         }
@@ -926,11 +927,11 @@ class QuickSheetFragment : Fragment() {
         if (Dictation.active || transcribing) return
         saveText()
         val app = requireContext().applicationContext
-        recordVoiceNote(LocalDate.now(), onText = { words ->
+        val started = bar.record { words ->
             if (view != null) bar.append(words.trim())
             else T3Drafts.update(app, key) { it.copy(text = listOf(it.text.trimEnd(), words.trim()).filter { w -> w.isNotEmpty() }.joinToString(" ")) }
-        }, textOnly = true)
-        if (!Dictation.active) return
+        }
+        if (!started) return
         micStarted = true
         val ended: (Boolean) -> Unit = { withText ->
             micEnded = null
@@ -947,7 +948,56 @@ class QuickSheetFragment : Fragment() {
         Dictation.onEnded = ended
     }
 
-    /** This sheet's own end of the mic (cleared with the view) */
+    private fun stopAndSend() {
+        val app = requireContext().applicationContext
+        if (!T3QuickStore.sendInBackground(app) || T3QuickStore.stayOpen(app) || mode != T3QuickMode.NEW || !T3Store(app).signedIn) {
+            sendAfterMic = true
+            Dictation.done(app)
+            return
+        }
+        saveText()
+        val before = draft
+        val p = shown()
+        if (p == null) {
+            sendAfterMic = true
+            Dictation.done(app)
+            return
+        }
+        val m = machineOf(before, p)
+        val out = T3Outgoing(
+            id = UUID.randomUUID().toString(), reply = false, draftKey = key, title = p.title, draft = before,
+            environmentId = m?.environmentId, machine = m?.machine.orEmpty(), projectId = m?.projectId ?: p.id,
+            projectTitle = p.title, iconId = p.iconId, at = System.currentTimeMillis(), fromSheet = true,
+        )
+        val pa = T3Pa.isPa(out.iconId, out.projectTitle)
+        val draftKey = key
+        T3Drafts.update(app, draftKey) { T3Draft() }
+        T3QuickStore.setProject(app, null)
+        micStarted = false
+        if (Dictation.onEnded === micEnded) Dictation.onEnded = null
+        val said = StringBuilder()
+        Dictation.redirect(onText = { said.append(it.trim()) }, onEnded = { ok ->
+            val words = said.toString().trim()
+            if (ok && words.isNotEmpty()) {
+                val text = listOf(before.text.trimEnd(), words).filter { it.isNotEmpty() }.joinToString(" ")
+                val o = out.copy(draft = before.copy(text = text))
+                if (pa) T3QuickStore.setSending(app)
+                T3Outbox.send(app, o, unreachableWaits = true) { outcome, failure ->
+                    when (outcome) {
+                        T3SendOutcome.SENT -> {}
+                        T3SendOutcome.WAIT -> app.showToast(if (o.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, o.machine))
+                        T3SendOutcome.REFUSED -> app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
+                    }
+                }
+            } else {
+                T3Drafts.update(app, draftKey) { now -> if (now.isEmpty) before else now }
+                T3Push.voiceNotSent(app)
+            }
+        })
+        Dictation.done(app, keepOnFailure = true)
+        finishNow()
+    }
+
     private var micEnded: ((Boolean) -> Unit)? = null
 
     /** Ask about it on a reply's picture or file: added to the sheet's draft, the box ready to type the question */

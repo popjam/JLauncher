@@ -569,8 +569,14 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
     val assistant = page.row("t3.assistant", context.getString(R.string.t3s_settings), R.string.info_t3s_open_settings, control = Control.Opens) {
         Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, QuickSheetSettings.PATH))
     }
+    val menuOrder = page.row("t3.menuOrder", context.getString(R.string.t3_reset_menu_order), R.string.info_t3_reset_menu_order, control = Control.Opens) {
+        Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.t3_reset_menu_order)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.t3_reset) { _, _ -> app.olauncher.ui.t3ui.HoldMenu.resetOrder(context) }
+            .show()
+    }
     return SettingsBaseFragment.Rows(
-        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + shared + assistant +
+        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + shared + assistant + menuOrder +
             SettingLabel(context.getString(R.string.t3_sounds)) + sounds +
             SettingLabel(context.getString(R.string.t3_summary)) + summaryCards +
             SettingLabel(context.getString(R.string.t3_quiz)) + optionStyle +

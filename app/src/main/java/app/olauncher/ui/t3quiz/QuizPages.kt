@@ -42,6 +42,8 @@ internal object QuizStyle {
 internal interface QuizHost {
     val session: QuizSession
 
+    fun bindShot(view: app.olauncher.ui.t3ui.RecentShotView, questionId: () -> String)
+
     fun questionSheet(questionId: String)
 
     fun tapText(questionId: String, optionId: String)
@@ -354,6 +356,8 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     private val options = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = SnapScrollView(context).apply { gap = 10.dpToPx() }
     private val bar = ComposeBar(context, doneKey = true)
+    private val column = LinearLayout(context)
+    private val shot = app.olauncher.ui.t3ui.RecentShotView(context)
     private val added = TextView(context, null, 0, R.style.TextSmall).apply {
         textSize = Style.TEXT_BODY
         setTextColor(QuizStyle.AMBER)
@@ -422,7 +426,7 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         later.setOnClickListener { host.session.showSet(qid, host.session.shownSet(qid) + 1) }
         earlier.contentDescription = context.getString(R.string.t3q_earlier_list)
         later.contentDescription = context.getString(R.string.t3q_later_list)
-        val column = LinearLayout(context).apply {
+        column.apply {
             orientation = VERTICAL
             setPadding(0, 0, 0, 12.dpToPx())
             setOnClickListener { host.boxToOwn(qid) }
@@ -448,7 +452,11 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         addView(waiting, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(sets, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(scroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(added, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.BOTTOM
+            addView(added, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(shot, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 18.dpToPx() })
+        }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
@@ -463,7 +471,22 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         if (!unfolded && !cut) return
         unfolded = !unfolded
         ask.maxLines = if (unfolded) Int.MAX_VALUE else QuizStyle.QUESTION_LINES
+        placeQuestion()
         if (!unfolded) askScroll.scrollTo(0, 0)
+    }
+
+    private fun placeQuestion() {
+        val inPage = ask.parent === column
+        if (unfolded == inPage) return
+        (ask.parent as? ViewGroup)?.removeView(ask)
+        if (unfolded) {
+            column.addView(ask, 0, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            askScroll.visibility = GONE
+            scroll.scrollTo(0, 0)
+        } else {
+            askScroll.addView(ask)
+            askScroll.visibility = VISIBLE
+        }
     }
 
     fun bind(page: QPage, position: Int, total: Int) {
@@ -473,9 +496,11 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
             rowsFor = emptyList()
             unfolded = false
             ask.maxLines = QuizStyle.QUESTION_LINES
+            placeQuestion()
             askScroll.scrollTo(0, 0)
         }
         qid = page.id
+        if (fresh) host.bindShot(shot) { qid }
         refresh()
     }
 

@@ -179,8 +179,9 @@ Behaviours (keep them on every page):
   reaches it at `10.0.2.2`). Pair with `adb shell am start -a android.intent.action.VIEW -d 't3jl://pair?url=http://10.0.2.2:8787&code=MOCK123'`.
 - Quiz screens (the user's choices, `ui/t3quiz/`): one page per question. At the top, fixed: a thin progress bar with one piece
   per page (current amber, the rest faint), the project's icon and "Project · thread" small and grey, then the question
-  (Markdown, at least option size, cut to three lines with "…"; tapping a cut question unfolds it in place, at most half
-  the page and scrolling past that; tapping again folds it). Only the options scroll under it. Options are wrapped in full
+  (Markdown, at least option size, cut to three lines with "…"; tapping a cut question unfolds it whole, with no scroll of
+  its own: it moves into the page's scroll, so only a question taller than the screen scrolls, together with the options;
+  tapping again folds it). Only the options scroll under it. Options are wrapped in full
   (whole name and description, Markdown), plain rows (Settings → Projects → T3 → Option style: Plain / Lines / Boxes; rows
   with a picture are always boxes). A card with a mockup always fits whole between the question and the box: the picture
   takes the room its label and description (cut at four lines) leave (`OptionRow.room`, from `SnapScrollView.viewport`,
@@ -190,16 +191,24 @@ Behaviours (keep them on every page):
   end at the bottom and scrolls freely between the two). Tap a mockup = the question's answers full screen, side by side
   (the whole picture first, pinch and double-tap zoom, reset when swiped away; label and full description under it,
   scrolling); hold = Draw on it. Approvals: Markdown only in the prose detail, commands literal.
-- Bottom: the box (mic inside it, a clear X, grows to three lines) riding on top of the keyboard, and a red send arrow (red
-  circle, white pixel arrow pointing right). The box writes the own answer. Tap a ticked option's text = the box writes
+- Bottom: the box (a clear X, grows to three lines) riding on top of the keyboard, then the mic (a dark circle the arrow's
+  size with an orange pixel mic) and a red send arrow (red circle, white pixel arrow pointing right). Every T3 box
+  (`ui/t3ui/ComposeBar.kt`) records in place, never with the recording popup (the Journal keeps that): the box turns into
+  a rounded orange-edged strip with a red blinking dot, the timer and level bars, and the mic circle turns orange with a
+  stop square. Arrow = stop and send; mic tap = stop, words into the box; hold the mic = pause/resume; tap the strip or
+  Back = throw it away (asks first past 10 s), the strip's tap bringing up the keyboard. The box writes the own answer. Tap a ticked option's text = the box writes
   that option's note instead (the option's name shows faintly as the placeholder, the note shows under the option); tap it
   again, empty space or the question = back to the own answer. Tap the tick mark = untick. No note sheet. Typed text is
   never lost: the own answer goes next to any picks. A single-select pick moves on by itself only when it's a new pick made
   with the box empty.
 - Tap the arrow = answer this question and go to the next (nothing typed or picked = skipped); on the last question it
-  sends. Hold the arrow = the actions stack (a list, so more can be added), popping up with a small staggered pop: each
-  action is its word (plain, on the dimmed page) then its pixel icon in a dark circle the size of the arrow, stacked
-  straight above the arrow. Every hold menu in the T3 pages (quiz and New update) uses this look. Quiz actions: Mock it up
+  sends. Hold the arrow = the actions grid (`ui/t3ui/HoldMenu.kt`, every T3 arrow menu): three across, each a ~52 dp dark
+  circle with the action's pixel icon in its own colour (`HoldMenu.colorOf`) and its word under it, the first action in
+  the bottom-right cell beside the arrow, filling leftwards then up; it pops out one by one from the arrow and scrolls when
+  it doesn't fit (rows by the arrow in view). Keep holding and slide onto a circle to pick it (it grows with a white ring,
+  a tick of haptics; lifting elsewhere leaves the grid open); a tap off the circles, the arrow, a swipe down, Back or Home
+  closes it. Hold a circle and drag = reorder; one order for every menu (`t3/HoldOrder.kt`, tested; each `HoldAction`
+  has a stable `id`), reset in Settings › Projects › T3 › Reset menu order. Quiz actions: Mock it up
   (New mockups when the question has mockups), Shuffle, You decide; the own answer goes along as the shuffle's steer.
 - Shuffles follow the shared quiz settings (`T3QuizSettings`, shared with T3 Mod): by default Shuffle
   stays on the question ("Shuffling") and Mock it up moves on, the question coming round again ("Drawing mockups"). New
@@ -255,8 +264,10 @@ Behaviours (keep them on every page):
 - Summary page: the short summary (`shortMessage`, else `message`) with a "Show full" / "Show short" card button; Settings
   › Projects › T3 › Summary cards = One card / Per heading. Its reply bar continues the thread on its machine; Copy all is
   in the arrow's hold menu (holding the header stays = settings).
-- Screenshots (every T3 box's hold menu): nothing shows above a box by itself, and photos access is asked only when it
-  is pressed. It opens the Screenshots page over whatever is on screen (`ui/t3ui/ScreenshotsPage.kt`, `T3Overlay`): the
+- A screenshot taken in the last 5 minutes and not yet added shows as a small amber-outlined thumbnail with a + badge
+  (`RecentShotView`: the quick sheet's header, else right of the amber line above the box); tap = add it. Photos access
+  for it is asked once, the first time a T3 box opens without it (`ScreenshotAccess.askOnce`).
+- Screenshots (every T3 box's hold menu): photos access is otherwise asked only when it is pressed. It opens the Screenshots page over whatever is on screen (`ui/t3ui/ScreenshotsPage.kt`, `T3Overlay`): the
   newest 30 screenshots two across at screen shape, tap = tick (never more than the draft has room for), hold = full
   screen, "Add N" adds the ticked ones and closes. Added images and files show only as an amber "N added" above the box;
   tap = the Added list (over the quiz and the Personal Assistant sheet it is `T3AddedPage`, since they can't host list
@@ -287,10 +298,12 @@ Behaviours (keep them on every page):
   picker and sign-in need a Fragment). It finishes when it leaves the screen, except while a file picker, dictation or
   Add screen is running. On a locked phone it closes at once; lockdown blocks it unless Settings › Projects › T3 ›
   Personal Assistant › Open in lockdown is on. Share (SEND / SEND_MULTIPLE) opens the sheet with the items added.
-- Rules live in `t3/T3Quick.kt` (pure, tested in `T3QuickTest`), state in `t3/T3QuickStore.kt` (prefs `t3quick`). On
-  opening: a non-empty draft is shown first, then an unread reply, then a waiting quiz (with Answer), else a new message
-  to the last project. A reply shown in the sheet is marked read. Which replies count (All / Sent here / Personal
-  Assistant sent here) and what to do with several (Newest only / Newest first / Oldest first) are settings.
+- Rules live in `t3/T3Quick.kt` (pure, tested in `T3QuickTest`), state in `t3/T3QuickStore.kt` (prefs `t3quick`). It
+  always opens on a new message (an unfinished draft kept), never on unread replies or waiting quizzes, and with Record on
+  open (on by default) the mic starts at once. A tap beside the sheet does nothing while it records.
+- Send in background (on by default; not with Stay open): stopping with the side key or the arrow closes the sheet at
+  once; the words are written out and sent through `T3Outbox` with the draft as it was. If writing out fails, the draft
+  comes back, a "Voice message not sent" notification shows, and the recording stays in Journal's not-written list.
 - A press while the sheet is open (the side key's repeat launch, or the accessibility key catch): transcribing = nothing;
   listening = stop and send; a menu or the project list = close it; a reply or quiz showing = new chat; otherwise the mic.
   The key catch (`helper/QuickAccess.kt` `QuickKey`) filters key events only while a key is set or being learned.

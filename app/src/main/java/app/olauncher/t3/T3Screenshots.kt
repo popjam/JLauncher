@@ -14,6 +14,13 @@ object T3Screenshots {
             .toList()
     }
 
+    const val FRESH_MS = 5 * 60_000L
+
+    fun recent(shots: List<Shot>, addedNames: Collection<String>, now: Long, freshMs: Long = FRESH_MS): Shot? {
+        val added = addedNames.map(::base).toSet()
+        return shots.maxByOrNull { it.takenMs }?.takeIf { now - it.takenMs in 0 until freshMs && base(it.name) !in added }
+    }
+
     fun isScreenshotFolder(path: String?): Boolean = path?.split('/')?.any { it.equals("Screenshots", ignoreCase = true) } == true
 
     private fun base(name: String) = name.substringBeforeLast('.').lowercase()

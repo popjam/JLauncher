@@ -79,6 +79,7 @@ class T3NewUpdateFragment : Fragment() {
     private lateinit var bar: ComposeBar
     private lateinit var line: TextView
     private val shotAccess = ScreenshotAccess(this)
+    private var shotView: app.olauncher.ui.t3ui.RecentShotView? = null
     private var sending = false
     private var savedText: String? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -109,6 +110,8 @@ class T3NewUpdateFragment : Fragment() {
             maxLines = 2
             setOnClickListener { openAdded() }
         }
+        val shot = app.olauncher.ui.t3ui.RecentShotView(context).also { shotView = it }
+        shot.bind(this, shotAccess, { key }, {})
         bar = ComposeBar(context).apply {
             hint = getString(R.string.t3_text_hint)
             micHost = this@T3NewUpdateFragment
@@ -126,7 +129,11 @@ class T3NewUpdateFragment : Fragment() {
             setPadding(0, 48.dpToPx(), 0, 0)
             addView(pageHeader(context, ProjectArt.T3, projectTitle) { close() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.BOTTOM
+                addView(line, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(shot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 18.dpToPx() })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(space, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -160,6 +167,7 @@ class T3NewUpdateFragment : Fragment() {
 
     override fun onStart() {
         super.onStart()
+        shotView?.refresh()
         T3Drafts.addListener(onDraft)
         showDraft()
     }

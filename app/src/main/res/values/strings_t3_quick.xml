@@ -51,4 +51,13 @@
     <string name="t3s_project_order">Project order</string>
     <string name="info_t3s_project_order">One order for every list of T3 projects, here, in T3 Mod and in Raycast. Hold and drag a project to move it.</string>
     <string name="info_t3s_open_settings">Personal Assistant\'s sheet: after sending, replies and lockdown.</string>
+    <string name="t3s_record_on_open">Record on open</string>
+    <string name="info_t3s_record_on_open">The side key opens a new message and starts recording straight away.</string>
+    <string name="t3s_send_in_background">Send in background</string>
+    <string name="info_t3s_send_in_background">Stopping a recording with the side key or the arrow closes the sheet at once; your words are written out and sent while you carry on. Stay open keeps the sheet open instead.</string>
+    <string name="t3s_voice_not_sent">Voice message not sent</string>
+    <string name="t3s_voice_not_sent_detail">Its words couldn\'t be written out. The recording is kept in Journal.</string>
+    <string name="t3_reset_menu_order">Reset menu order</string>
+    <string name="info_t3_reset_menu_order">Puts the actions in every T3 arrow menu back in their original order.</string>
+    <string name="t3_reset">Reset</string>
 </resources>

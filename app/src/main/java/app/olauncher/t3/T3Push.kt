@@ -125,6 +125,23 @@ object T3Push {
         thread(name = "t3-push-refresh") { T3Sync.refresh(app, force = true) }
     }
 
+    fun voiceNotSent(context: Context) {
+        val app = context.applicationContext
+        val channel = ensureChannel(app, T3Kind.STOPPED)
+        val open = Intent(app, app.olauncher.QuickSheetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val tap = PendingIntent.getActivity(app, VOICE_NOT_SENT, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(app, channel)
+            .setSmallIcon(R.drawable.ic_notify_t3)
+            .setContentTitle(app.getString(R.string.t3s_voice_not_sent))
+            .setContentText(app.getString(R.string.t3s_voice_not_sent_detail))
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .build()
+        runCatching { app.getSystemService(NotificationManager::class.java).notify(TAG, VOICE_NOT_SENT, n) }
+    }
+
+    private const val VOICE_NOT_SENT = 0x7f3c0001
+
     private fun show(context: Context, message: T3PushMessage, kind: T3Kind?, id: Int) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val channel = if (message.quiet) ensureQuietChannel(context) else ensureChannel(context, kind ?: T3Kind.DONE)

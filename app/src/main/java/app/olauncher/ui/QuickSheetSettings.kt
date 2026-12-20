@@ -9,8 +9,6 @@ import app.olauncher.t3.T3Inbox
 import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3OrderSync
 import app.olauncher.t3.T3ProjectOrder
-import app.olauncher.t3.T3QuickReplies
-import app.olauncher.t3.T3QuickSeveral
 import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Drafts
@@ -31,10 +29,6 @@ internal object QuickSheetSettings {
 
     fun rows(page: SettingsFragment): SettingsBaseFragment.Rows {
         val context = page.requireContext()
-        val replies = T3QuickReplies.entries
-        val repliesWords = listOf(R.string.t3s_replies_all, R.string.t3s_replies_sent_here, R.string.t3s_replies_pa_sent_here).map { context.getString(it) }
-        val several = T3QuickSeveral.entries
-        val severalWords = listOf(R.string.t3s_newest_only, R.string.t3s_newest_first, R.string.t3s_oldest_first).map { context.getString(it) }
         val code = T3QuickStore.keyCode(context)
         return SettingsBaseFragment.Rows(
             page.segment("t3s.after", context.getString(R.string.t3s_after_sending), R.string.info_t3s_after_sending,
@@ -42,13 +36,13 @@ internal object QuickSheetSettings {
                 T3QuickStore.setStayOpen(context, it == 1)
                 page.render()
             },
-            page.row("t3s.replies", context.getString(R.string.t3s_replies), R.string.info_t3s_replies,
-                value = repliesWords[replies.indexOf(T3QuickStore.replies(context))], control = Control.Opens) {
-                pick(page, R.string.t3s_replies, repliesWords, replies.indexOf(T3QuickStore.replies(context))) { T3QuickStore.setReplies(context, replies[it]) }
+            page.switch("t3s.recordOnOpen", context.getString(R.string.t3s_record_on_open), R.string.info_t3s_record_on_open, T3QuickStore.recordOnOpen(context)) { on ->
+                T3QuickStore.setRecordOnOpen(context, on)
+                page.render()
             },
-            page.row("t3s.several", context.getString(R.string.t3s_several), R.string.info_t3s_several,
-                value = severalWords[several.indexOf(T3QuickStore.several(context))], control = Control.Opens) {
-                pick(page, R.string.t3s_several, severalWords, several.indexOf(T3QuickStore.several(context))) { T3QuickStore.setSeveral(context, several[it]) }
+            page.switch("t3s.sendInBackground", context.getString(R.string.t3s_send_in_background), R.string.info_t3s_send_in_background, T3QuickStore.sendInBackground(context)) { on ->
+                T3QuickStore.setSendInBackground(context, on)
+                page.render()
             },
             page.switch("t3s.lockdown", context.getString(R.string.t3s_open_in_lockdown), R.string.info_t3s_open_in_lockdown, T3QuickStore.openInLockdown(context)) { on ->
                 T3QuickStore.setOpenInLockdown(context, on)
@@ -59,16 +53,6 @@ internal object QuickSheetSettings {
                 sideKey(page)
             },
         )
-    }
-
-    private fun pick(page: SettingsFragment, title: Int, words: List<String>, now: Int, onPick: (Int) -> Unit) {
-        Sheet(page.requireContext()).setMascot(Mascot.SETTINGS).setTitle(title)
-            .setSingleChoiceItems(words.toTypedArray(), now) { d, i ->
-                d.dismiss()
-                onPick(i)
-                page.render()
-            }
-            .setNegativeButton(R.string.cancel, null).show()
     }
 
     /** Off when set; else the next key pressed is learned (needs the accessibility service) */

@@ -95,4 +95,5 @@
     <string name="info_t3p_unfinished_shuffle">When a shuffle isn\'t ready at send: wait for it, or send the other answers now and have the shuffled question asked again later.</string>
     <string name="t3p_follow_ups">Follow-up questions</string>
     <string name="info_t3p_follow_ups">Options may bring one more question when picked.</string>
+    <string name="t3p_add_screenshot">Add screenshot</string>
 </resources>

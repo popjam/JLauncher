@@ -119,6 +119,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private var bar: ComposeBar? = null
     private var line: TextView? = null
     private val shotAccess = ScreenshotAccess(this)
+    private var shotView: app.olauncher.ui.t3ui.RecentShotView? = null
     private var sending = false
     private var savedText: String? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -226,6 +227,8 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             }
         }
         line = amber
+        val shot = app.olauncher.ui.t3ui.RecentShotView(context).also { shotView = it }
+        shot.bind(this, shotAccess, { draftKey }, {})
         val compose = ComposeBar(context).apply {
             hint = getString(R.string.t3p_reply_hint)
             micHost = this@T3SummaryPageFragment
@@ -241,7 +244,11 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             isClickable = true
-            addView(amber, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.BOTTOM
+                addView(amber, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(shot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 18.dpToPx() })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(compose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         page.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
@@ -273,6 +280,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         super.onStart()
         T3Drafts.addListener(onDraft)
         showDraft()
+        shotView?.refresh()
     }
 
     override fun onStop() {

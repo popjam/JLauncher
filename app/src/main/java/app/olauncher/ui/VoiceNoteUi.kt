@@ -52,6 +52,23 @@ fun Fragment.recordVoiceNote(date: LocalDate, onText: ((String) -> Unit)? = null
     showRecorder(requireContext(), viewLifecycleOwner.lifecycle, date, onText, textOnly = textOnly)
 }
 
+fun Fragment.startDictation(onText: (String) -> Unit): Boolean {
+    val missing = missingForRecording(requireContext())
+    if (missing.isNotEmpty()) {
+        @Suppress("DEPRECATION")
+        requestPermissions(missing, MIC_REQUEST)
+        if (!VoiceNotes.canRecord(requireContext())) {
+            Toast.makeText(requireContext(), R.string.voice_allow_mic, Toast.LENGTH_LONG).show()
+            return false
+        }
+    }
+    if (!Dictation.start(requireContext(), LocalDate.now(), onText, textOnly = true)) {
+        Toast.makeText(requireContext(), R.string.voice_cant_record, Toast.LENGTH_SHORT).show()
+        return false
+    }
+    return true
+}
+
 /**
  * The recording popup, over [ui] (an activity's context): the recording going on ([Dictation]), or a
  * new one for [date]. Done writes it out ([onText] gets the words); Cancel throws it away. [onClosed]
@@ -223,7 +240,7 @@ private fun roundButton(context: Context, icon: String, name: String, ink: Int, 
 }
 
 /** How loud the last few seconds were, as columns of pixel squares, newest on the right */
-private class LevelBars(context: Context, private val ink: Int) : View(context) {
+internal class LevelBars(context: Context, private val ink: Int) : View(context) {
     private val levels = FloatArray(32)
     private val paint = Paint()
     var paused = false
@@ -256,7 +273,7 @@ private class LevelBars(context: Context, private val ink: Int) : View(context) 
     }
 }
 
-private fun clockOf(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
+internal fun clockOf(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
 
 /**
  * Recordings that couldn't be written out, one row each, into [into] (hidden when there are none):

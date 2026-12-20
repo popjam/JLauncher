@@ -1,12 +1,16 @@
 package app.olauncher.ui.t3ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
@@ -22,27 +26,30 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.drawToBitmap
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
+import app.olauncher.t3.HoldOrder
+import app.olauncher.ui.QuickIcons
 import app.olauncher.ui.StatIcons
 import app.olauncher.ui.Style
+import app.olauncher.ui.T3Icons
+import app.olauncher.ui.T3PageIcons
+import kotlin.math.abs
+import kotlin.math.hypot
 
-/**
- * One action of a [HoldMenu]: its word, then its pixel [icon] (in [color]) in a dark circle. [label] is read each time the
- * menu draws, so it can show a current value ("Size: Auto"). [keepOpen]: tapping it runs it and leaves the menu open with the
- * words redrawn (cycling Size, a toggle); otherwise the menu closes first. [on] rings the circle in the page's colour.
- */
 class HoldAction(
     val label: () -> String,
     val icon: String,
     val color: Int = T3Colors.AMBER,
     val keepOpen: Boolean = false,
     val on: () -> Boolean = { false },
+    val key: String? = null,
     val run: () -> Unit,
 ) {
-    constructor(label: String, icon: String, color: Int = T3Colors.AMBER, keepOpen: Boolean = false, on: Boolean = false, run: () -> Unit) :
-        this({ label }, icon, color, keepOpen, { on }, run)
+    constructor(label: String, icon: String, color: Int = T3Colors.AMBER, keepOpen: Boolean = false, on: Boolean = false, key: String? = null, run: () -> Unit) :
+        this({ label }, icon, color, keepOpen, { on }, key, run)
+
+    val id: String get() = key ?: ("i" + icon.hashCode().toUInt().toString(36))
 }
 
-/** T3's page colours */
 object T3Colors {
     const val AMBER = 0xFFF59E0B.toInt()
     const val RED = 0xFFE53935.toInt()
@@ -50,20 +57,13 @@ object T3Colors {
     const val CIRCLE = 0xFF262626.toInt()
 }
 
-/**
- * The hold menu of the T3 pages (the red arrow's actions): a dimmed overlay over the whole page with each action stacked
- * straight above the arrow, its word on the dim then its icon in a dark circle the arrow's size, popping up from the
- * bottom one after another. A tap on the dim (or on the arrow, drawn again on top of the dim), Back or leaving the page closes
- * it. When the stack doesn't fit above the arrow the circles shrink to ~40 dp, and then it scrolls (the lowest in view).
- * The keyboard stays up: the stack sits above the arrow where it is, and follows it if the keyboard then goes.
- */
-class HoldMenu private constructor(private val anchor: View, private val actions: List<HoldAction>, private val onClosed: () -> Unit) {
+class HoldMenu private constructor(private val anchor: View, actions: List<HoldAction>, private val onClosed: () -> Unit) {
 
     private val context: Context = anchor.context
     private var overlay: FrameLayout? = null
-    private val rows = ArrayList<Pair<HoldAction, Pair<TextView, ImageView>>>()
     private var back: OnBackPressedCallback? = null
-    private var stack: View? = null
+    private var scroll: ScrollView? = null
+    private var grid: Grid? = null
     private var arrowCopy: View? = null
     private var placedAt = Int.MIN_VALUE
     private val follow = android.view.ViewTreeObserver.OnGlobalLayoutListener { place() }
@@ -71,22 +71,47 @@ class HoldMenu private constructor(private val anchor: View, private val actions
         override fun onViewAttachedToWindow(v: View) {}
         override fun onViewDetachedFromWindow(v: View) = dismiss()
     }
+    private val defaults: List<HoldAction> = actions
+    private val ids: List<String> = actions.map { it.id }.let { raw ->
+        val seen = HashMap<String, Int>()
+        raw.map { k -> val n = seen.merge(k, 1, Int::plus)!!; if (n == 1) k else "$k#$n" }
+    }
 
     val isShowing get() = overlay != null
 
     companion object {
         private const val POP_MS = 200L
-        private const val POP_STAGGER_MS = 45L
-        private const val SMALL_CIRCLE = 40
-        private const val ROW_GAP = 10
+        private const val POP_STAGGER_MS = 35L
+        private const val CIRCLE_DP = 52
+        private const val COLUMNS = 3
+        private const val COL_MAX_DP = 100
+        private const val ROW_GAP = 12
         private const val DIM = 0xC4000000.toInt()
+        private const val PICK_SCALE = 1.2f
+        private const val PREFS = "t3holdmenu"
+        private const val ORDER = "order"
 
         private val open = ArrayList<HoldMenu>()
 
-        /**
-         * Shows [actions] above [anchor] (the red arrow), over the keyboard if it's up. Returns the menu, or null when
-         * there's nothing to show.
-         */
+        private val COLORS: Map<String, Int> by lazy {
+            mapOf(
+                StatIcons.LAPTOP to 0xFF94A3B8.toInt(),
+                T3PageIcons.AGENT to 0xFFF472B6.toInt(),
+                T3PageIcons.SIZE to 0xFFA3E635.toInt(),
+                T3PageIcons.SKILL to 0xFFF87171.toInt(),
+                T3PageIcons.PAPERCLIP to 0xFF60A5FA.toInt(),
+                T3PageIcons.CAMERA to 0xFF34D399.toInt(),
+                T3PageIcons.IMAGE to 0xFFC084FC.toInt(),
+                T3PageIcons.SCREENSHOT to 0xFF22D3EE.toInt(),
+                T3PageIcons.COPY to 0xFFCBD5E1.toInt(),
+                QuickIcons.SCREEN to 0xFFFB923C.toInt(),
+                QuickIcons.PLUS to 0xFFFFFFFF.toInt(),
+                T3Icons.QUESTION to 0xFFFACC15.toInt(),
+            )
+        }
+
+        fun colorOf(a: HoldAction): Int = if (a.color != T3Colors.AMBER) a.color else COLORS[a.icon] ?: a.color
+
         fun show(anchor: View, actions: List<HoldAction>, onClosed: () -> Unit = {}): HoldMenu? {
             if (actions.isEmpty() || !anchor.isAttachedToWindow) return null
             open.firstOrNull { it.anchor === anchor }?.let { return it }
@@ -96,8 +121,18 @@ class HoldMenu private constructor(private val anchor: View, private val actions
             return menu
         }
 
-        /** Closes every open menu (the Home button) */
         fun dismissAll() = open.toList().forEach { it.dismiss() }
+
+        fun resetOrder(context: Context) {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(ORDER).apply()
+        }
+
+        private fun savedOrder(context: Context): List<String> =
+            HoldOrder.parse(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ORDER, null))
+
+        private fun saveOrder(context: Context, ranked: List<String>) {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ORDER, HoldOrder.write(ranked)).apply()
+        }
 
         private fun activity(c: Context): Activity? {
             var x: Context? = c
@@ -109,18 +144,22 @@ class HoldMenu private constructor(private val anchor: View, private val actions
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun attach() {
         if (!anchor.isAttachedToWindow) return dismiss()
         val act = activity(context) ?: return dismiss()
         val root = act.findViewById<FrameLayout>(android.R.id.content) ?: return dismiss()
-        val ink = Style.INK_ON_DARK
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
         val layer = FrameLayout(context).apply {
             setBackgroundColor(DIM)
             isClickable = true
             isFocusable = true
-            setOnClickListener { dismiss() }
             alpha = 0f
             animate().alpha(1f).setDuration(POP_MS).start()
+        }
+        layer.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_UP) dismiss()
+            true
         }
         overlay = layer
 
@@ -128,71 +167,37 @@ class HoldMenu private constructor(private val anchor: View, private val actions
         val at = IntArray(2).also { anchor.getLocationInWindow(it) }
         val ax = at[0] - rootAt[0]
         val ay = at[1] - rootAt[1]
-        val big = anchor.width.coerceAtLeast(SMALL_CIRCLE.dpToPx())
         val top = (ViewCompat.getRootWindowInsets(root)?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0) + 8.dpToPx()
-        val room = (ay - ROW_GAP.dpToPx() - top).coerceAtLeast(0)
         val gap = ROW_GAP.dpToPx()
-        // The arrow's size when the stack fits; smaller circles when not; then it scrolls
-        val size = if (actions.size * (big + gap) <= room) big else SMALL_CIRCLE.dpToPx()
-        val rightEdge = root.width - (ax + anchor.width / 2 + size / 2)
+        val room = (ay - gap - top).coerceAtLeast(0)
+        val rightEdge = (root.width - (ax + anchor.width)).coerceAtLeast(0)
+        val colW = ((root.width - rightEdge - 8.dpToPx()) / COLUMNS).coerceAtMost(COL_MAX_DP.dpToPx())
 
-        val column = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END
-            setPadding(0, 6.dpToPx(), 0, 0)
-            // A tap between the rows is a tap on the dim
-            setOnClickListener { dismiss() }
+        val arranged = HoldOrder.arrange(ids, savedOrder(context))
+        val byId = ids.zip(defaults).toMap()
+        val g = Grid(context, colW, slop).apply {
+            cells = arranged.map { id -> Cell(context, byId.getValue(id), id) }
         }
-        actions.forEach { a ->
-            val word = TextView(context, null, 0, R.style.TextSmall).apply {
-                textSize = Style.TEXT_BODY
-                setTextColor(ink)
-                setShadowLayer(0f, 0f, 0f, 0)
-                maxLines = 2
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            }
-            val circle = ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER
-                setImageDrawable(StatIcons.drawable(a.icon, a.color, (size * 0.46f).toInt()))
-            }
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL or Gravity.END
-                isClickable = true
-                setOnClickListener { tap(a) }
-                addView(word, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 14.dpToPx() })
-                addView(circle, LinearLayout.LayoutParams(size, size))
-                contentDescription = a.label()
-            }
-            column.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.END
-                topMargin = gap
-            })
-            rows += a to (word to circle)
-        }
-        draw()
-        val scroll = ScrollView(context).apply {
+        grid = g
+        g.draw()
+        val sv = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             isFillViewport = false
             clipToPadding = false
-            addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(g, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        column.measure(View.MeasureSpec.makeMeasureSpec(root.width - rightEdge - 16.dpToPx(), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        val height = column.measuredHeight.coerceAtMost(room)
-        // Only as wide as the stack: the dim beside it stays a tap that closes the menu
-        layer.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, height).apply {
+        g.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val height = g.measuredHeight.coerceAtMost(room)
+        layer.addView(sv, FrameLayout.LayoutParams(g.measuredWidth, height).apply {
             gravity = Gravity.TOP or Gravity.END
             topMargin = (ay - gap - height).coerceAtLeast(top)
             marginEnd = rightEdge
-            marginStart = 16.dpToPx()
         })
-        stack = scroll
+        scroll = sv
         placedAt = ay
-        // The lowest actions (nearest the arrow) in view when it scrolls
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        sv.post { sv.fullScroll(View.FOCUS_DOWN) }
 
-        // The arrow stays bright above the dim; tapping it closes the menu
         runCatching { anchor.drawToBitmap() }.getOrNull()?.let { bitmap ->
             layer.addView(ImageView(context).also { arrowCopy = it }.apply {
                 setImageBitmap(bitmap)
@@ -214,10 +219,9 @@ class HoldMenu private constructor(private val anchor: View, private val actions
                 override fun handleOnBackPressed() = dismiss()
             }.also { ca.onBackPressedDispatcher.addCallback(it) }
         }
-        pop(column)
+        g.pop()
     }
 
-    /** Moves the stack and the arrow's copy to where the arrow is now (the keyboard went or came) */
     private fun place() {
         val layer = overlay ?: return
         val root = layer.parent as? View ?: return
@@ -230,8 +234,8 @@ class HoldMenu private constructor(private val anchor: View, private val actions
         val gap = ROW_GAP.dpToPx()
         val top = (ViewCompat.getRootWindowInsets(root)?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0) + 8.dpToPx()
         val room = (ay - gap - top).coerceAtLeast(0)
-        stack?.let { s ->
-            val content = (s as? ScrollView)?.getChildAt(0)?.measuredHeight ?: s.height
+        scroll?.let { s ->
+            val content = grid?.measuredHeight ?: s.height
             val height = content.coerceAtMost(room)
             (s.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
                 lp.height = height
@@ -248,44 +252,50 @@ class HoldMenu private constructor(private val anchor: View, private val actions
         anchor.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         if (a.keepOpen) {
             a.run()
-            draw()
+            grid?.draw()
         } else {
             dismiss()
             a.run()
         }
     }
 
-    /** Draws the words and rings again (after a keep-open action, or when what they show changed) */
-    fun refresh() = draw()
+    fun refresh() { grid?.draw() }
 
-    private fun draw() {
-        rows.forEach { (a, views) ->
-            val (word, circle) = views
-            word.text = a.label()
-            val on = a.on()
-            circle.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(T3Colors.CIRCLE)
-                setStroke((if (on) 2 else 1).dpToPx(), if (on) T3Colors.AMBER else ColorUtils.setAlphaComponent(Style.INK_ON_DARK, 40))
-            }
+    private var picking: Cell? = null
+    private var pickY = 0f
+    private val creep = object : Runnable {
+        override fun run() {
+            val s = scroll ?: return
+            val top = IntArray(2).also { s.getLocationOnScreen(it) }[1]
+            val edge = 48.dpToPx()
+            val over = top + edge - pickY
+            if (over <= 0 || !s.canScrollVertically(-1)) return
+            s.scrollBy(0, -(4.dpToPx() + (over / 6).toInt()))
+            s.postOnAnimation(this)
         }
     }
 
-    /** Each row grows out of its bottom-right (the arrow's side) with a small overshoot, the lowest first */
-    private fun pop(column: LinearLayout) {
-        val n = column.childCount
-        for (i in 0 until n) column.getChildAt(i).apply { alpha = 0f; scaleX = 0.4f; scaleY = 0.4f }
-        // Once laid out, so each grows from its own corner
-        column.post {
-            for (i in 0 until n) {
-                val row = column.getChildAt(i)
-                row.pivotX = row.width.toFloat()
-                row.pivotY = row.height.toFloat()
-                row.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                    .setStartDelay((n - 1 - i) * POP_STAGGER_MS).setDuration(POP_MS)
-                    .setInterpolator(OvershootInterpolator(2.2f)).start()
-            }
+    fun track(rawX: Float, rawY: Float, up: Boolean) {
+        val g = grid ?: return
+        val s = scroll ?: return
+        pickY = rawY
+        val gAt = IntArray(2).also { g.getLocationOnScreen(it) }
+        val cell = g.cellAtWhole(rawX - gAt[0], rawY - gAt[1])
+        if (up) {
+            s.removeCallbacks(creep)
+            picking?.highlight(false)
+            picking = null
+            if (cell != null) tap(cell.action)
+            return
         }
+        if (cell !== picking) {
+            picking?.highlight(false)
+            picking = cell
+            cell?.highlight(true)
+            if (cell != null) anchor.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+        s.removeCallbacks(creep)
+        s.postOnAnimation(creep)
     }
 
     fun dismiss() {
@@ -293,13 +303,218 @@ class HoldMenu private constructor(private val anchor: View, private val actions
         anchor.removeOnAttachStateChangeListener(detach)
         back?.remove()
         back = null
+        scroll?.removeCallbacks(creep)
         val layer = overlay
         overlay = null
         (layer?.parent as? View)?.viewTreeObserver?.removeOnGlobalLayoutListener(follow)
-        stack = null
+        scroll = null
+        grid = null
         arrowCopy = null
-        rows.clear()
+        picking = null
         (layer?.parent as? ViewGroup)?.removeView(layer)
         onClosed()
+    }
+
+    private inner class Cell(context: Context, val action: HoldAction, val id: String) : LinearLayout(context) {
+        val circle = ImageView(context)
+        val word = TextView(context, null, 0, R.style.TextSmall)
+        private val size = CIRCLE_DP.dpToPx()
+        private var lit = false
+
+        init {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            circle.scaleType = ImageView.ScaleType.CENTER
+            circle.setImageDrawable(StatIcons.drawable(action.icon, colorOf(action), (size * 0.5f).toInt()))
+            word.apply {
+                textSize = Style.TEXT_SMALL
+                setTextColor(Style.INK_ON_DARK)
+                setShadowLayer(0f, 0f, 0f, 0)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(2.dpToPx(), 6.dpToPx(), 2.dpToPx(), 0)
+            }
+            addView(circle, LayoutParams(size, size))
+            addView(word, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        fun draw() {
+            word.text = action.label()
+            contentDescription = word.text
+            val on = action.on()
+            circle.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(T3Colors.CIRCLE)
+                when {
+                    lit -> setStroke(2.dpToPx(), Style.INK_ON_DARK)
+                    on -> setStroke(2.dpToPx(), T3Colors.AMBER)
+                    else -> setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(Style.INK_ON_DARK, 40))
+                }
+            }
+            word.setTypeface(null, if (lit) Typeface.BOLD else Typeface.NORMAL)
+        }
+
+        fun highlight(on: Boolean) {
+            if (lit == on) return
+            lit = on
+            draw()
+            circle.pivotX = circle.width / 2f
+            circle.pivotY = circle.height / 2f
+            val s = if (on) PICK_SCALE else 1f
+            circle.animate().scaleX(s).scaleY(s).setDuration(110).start()
+        }
+
+        fun circleHit(x: Float, y: Float): Boolean {
+            val cx = translationX + left + circle.left + circle.width / 2f
+            val cy = translationY + top + circle.top + circle.height / 2f
+            return hypot(x - cx, y - cy) <= circle.width / 2f + 6.dpToPx()
+        }
+    }
+
+    @SuppressLint("ViewConstructor")
+    private inner class Grid(context: Context, private val colW: Int, private val slop: Int) : FrameLayout(context) {
+        var cells: List<Cell> = emptyList()
+            set(value) {
+                field = value
+                order = value.toMutableList()
+                removeAllViews()
+                value.forEach { addView(it) }
+            }
+        private var order: MutableList<Cell> = ArrayList()
+        private var cellH = 0
+        private val rowGap = ROW_GAP.dpToPx()
+        private val padTop = 8.dpToPx()
+        private val rows get() = (order.size + COLUMNS - 1) / COLUMNS
+
+        init {
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        fun draw() = order.forEach { it.draw() }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.makeMeasureSpec(colW, MeasureSpec.EXACTLY)
+            val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            cellH = 0
+            order.forEach { it.measure(w, free); cellH = maxOf(cellH, it.measuredHeight) }
+            val h = MeasureSpec.makeMeasureSpec(cellH, MeasureSpec.EXACTLY)
+            order.forEach { it.measure(w, h) }
+            setMeasuredDimension(colW * COLUMNS, padTop + rows * cellH + (rows - 1).coerceAtLeast(0) * rowGap)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            order.forEach { it.layout(0, 0, colW, cellH) }
+            order.forEachIndexed { i, c -> if (c !== held) place(c, i, false) }
+        }
+
+        private fun slotX(i: Int) = ((COLUMNS - 1 - i % COLUMNS) * colW).toFloat()
+        private fun slotY(i: Int) = (padTop + (rows - 1 - i / COLUMNS) * (cellH + rowGap)).toFloat()
+
+        private fun place(c: Cell, i: Int, animate: Boolean) {
+            if (animate) c.animate().translationX(slotX(i)).translationY(slotY(i)).setDuration(160).start()
+            else { c.translationX = slotX(i); c.translationY = slotY(i) }
+        }
+
+        fun pop() {
+            order.forEachIndexed { i, c ->
+                c.alpha = 0f; c.scaleX = 0.4f; c.scaleY = 0.4f
+                c.post {
+                    c.pivotX = c.width / 2f
+                    c.pivotY = c.circle.top + c.circle.height / 2f
+                    c.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(i * POP_STAGGER_MS).setDuration(POP_MS)
+                        .setInterpolator(OvershootInterpolator(2.2f)).start()
+                }
+            }
+        }
+
+        fun cellAtWhole(x: Float, y: Float): Cell? = order.firstOrNull { c ->
+            x >= c.translationX && x < c.translationX + colW && y >= c.translationY - rowGap / 2f && y < c.translationY + cellH + rowGap / 2f
+        }
+
+        private fun slotNear(x: Float, y: Float): Int {
+            var best = 0
+            var bestD = Float.MAX_VALUE
+            for (i in order.indices) {
+                val d = hypot(x - (slotX(i) + colW / 2f), y - (slotY(i) + cellH / 2f))
+                if (d < bestD) { bestD = d; best = i }
+            }
+            return best
+        }
+
+        private var downX = 0f
+        private var downY = 0f
+        private var downCell: Cell? = null
+        private var moved = false
+        private var held: Cell? = null
+        private var grabDx = 0f
+        private var grabDy = 0f
+        private val longPress = Runnable { startHold() }
+
+        private fun startHold() {
+            val c = downCell ?: return
+            held = c
+            parent?.requestDisallowInterceptTouchEvent(true)
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            grabDx = downX - c.translationX
+            grabDy = downY - c.translationY
+            c.bringToFront()
+            c.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120).start()
+        }
+
+        private fun dragHeld(x: Float, y: Float) {
+            val c = held ?: return
+            c.translationX = x - grabDx
+            c.translationY = y - grabDy
+            val from = order.indexOf(c)
+            val to = slotNear(c.translationX + colW / 2f, c.translationY + cellH / 2f)
+            if (to == from) return
+            order.removeAt(from)
+            order.add(to, c)
+            order.forEachIndexed { i, other -> if (other !== c) place(other, i, true) }
+        }
+
+        private fun dropHeld() {
+            val c = held ?: return
+            held = null
+            val i = order.indexOf(c)
+            c.animate().scaleX(1f).scaleY(1f).translationX(slotX(i)).translationY(slotY(i)).setDuration(160).start()
+            saveOrder(context, HoldOrder.moved(savedOrder(context), order.map { it.id }, c.id))
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            val x = e.x
+            val y = e.y
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = x; downY = y; moved = false
+                    downCell = order.firstOrNull { it.circleHit(x, y) }
+                    if (downCell != null) postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (held != null) dragHeld(x, y)
+                    else if (!moved && (abs(x - downX) > slop || abs(y - downY) > slop)) {
+                        moved = true
+                        removeCallbacks(longPress)
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    removeCallbacks(longPress)
+                    when {
+                        held != null -> dropHeld()
+                        moved -> {}
+                        else -> downCell?.let { tap(it.action) } ?: dismiss()
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(longPress)
+                    if (held != null) dropHeld()
+                }
+            }
+            return true
+        }
     }
 }

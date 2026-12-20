@@ -64,6 +64,17 @@ class ScreenshotAccess(private val fragment: Fragment) {
         if (!ok) ctx.showToast(ctx.getString(R.string.t3p_no_photos_access))
     }
 
+    fun askOnce(onResult: (Boolean) -> Unit) {
+        val ctx = fragment.context ?: return
+        if (granted(ctx)) return onResult(true)
+        val prefs = ctx.applicationContext.getSharedPreferences("t3shots", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return onResult(false)
+        prefs.edit().putBoolean("asked", true).apply()
+        then = onResult
+        FilePicking.active = true
+        runCatching { ask.launch(wanted()) }.onFailure { FilePicking.active = false; then = null; onResult(false) }
+    }
+
     fun request(onResult: (Boolean) -> Unit) {
         val ctx = fragment.context ?: return
         if (full(ctx)) return onResult(true)
@@ -303,7 +314,7 @@ internal object ScreenshotsPage {
         }
     }
 
-    private fun uriOf(id: Long): Uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+    fun uriOf(id: Long): Uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
 
     fun query(c: Context): List<T3Screenshots.Shot> {
         val q = Build.VERSION.SDK_INT >= 29
@@ -324,10 +335,113 @@ internal object ScreenshotsPage {
         return out
     }
 
-    private fun picture(c: Context, id: Long, w: Int, h: Int): Bitmap? = runCatching {
+    fun picture(c: Context, id: Long, w: Int, h: Int): Bitmap? = runCatching {
         if (Build.VERSION.SDK_INT >= 29) c.contentResolver.loadThumbnail(uriOf(id), Size(w, h), null)
         else @Suppress("DEPRECATION") MediaStore.Images.Thumbnails.getThumbnail(c.contentResolver, id, MediaStore.Images.Thumbnails.MINI_KIND, null)
     }.getOrNull()
+}
+
+class RecentShotView(context: Context) : FrameLayout(context) {
+    private val image = ImageView(context)
+    private val main = Handler(Looper.getMainLooper())
+    private var shot: T3Screenshots.Shot? = null
+    private var host: Fragment? = null
+    private var access: ScreenshotAccess? = null
+    private var draftKey: () -> String = { "" }
+    private var onAdded: () -> Unit = {}
+    private val expire = Runnable { hideShot() }
+
+    init {
+        visibility = GONE
+        clipChildren = false
+        image.scaleType = ImageView.ScaleType.CENTER_CROP
+        image.clipToOutline = true
+        image.background = GradientDrawable().apply { cornerRadius = 4.dpToPx().toFloat(); setColor(T3Colors.CIRCLE) }
+        val frame = FrameLayout(context).apply {
+            setPadding(2.dpToPx(), 2.dpToPx(), 2.dpToPx(), 2.dpToPx())
+            background = GradientDrawable().apply { cornerRadius = 6.dpToPx().toFloat(); setStroke(2.dpToPx(), T3Colors.AMBER) }
+            addView(image, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        addView(frame, LayoutParams(W.dpToPx(), H.dpToPx(), Gravity.BOTTOM or Gravity.START).apply { setMargins(0, 7.dpToPx(), 7.dpToPx(), 0) })
+        val badge = TextView(context, null, 0, R.style.TextSmall).apply {
+            text = "+"
+            textSize = 12f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(T3Colors.ON_AMBER)
+            gravity = Gravity.CENTER
+            setShadowLayer(0f, 0f, 0f, 0)
+            includeFontPadding = false
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(T3Colors.AMBER) }
+        }
+        addView(badge, LayoutParams(16.dpToPx(), 16.dpToPx(), Gravity.TOP or Gravity.END))
+        contentDescription = context.getString(R.string.t3p_add_screenshot)
+        setOnClickListener { add() }
+    }
+
+    fun bind(fragment: Fragment, access: ScreenshotAccess, draftKey: () -> String, onAdded: () -> Unit) {
+        host = fragment
+        this.access = access
+        this.draftKey = draftKey
+        this.onAdded = onAdded
+    }
+
+    fun refresh() {
+        val f = host ?: return
+        val a = access ?: return
+        if (f.view == null) return
+        a.askOnce { ok -> if (ok) look() }
+    }
+
+    private fun look() {
+        val f = host ?: return
+        val app = f.context?.applicationContext ?: return
+        val key = draftKey()
+        thread(name = "t3-recent-shot") {
+            val now = System.currentTimeMillis()
+            val shots = runCatching { ScreenshotsPage.query(app) }.getOrDefault(emptyList())
+            val found = T3Screenshots.recent(shots, T3Drafts.get(app, key).files.map { it.name }, now)
+            val bmp = found?.let { ScreenshotsPage.picture(app, it.id, W.dpToPx() * 2, H.dpToPx() * 2) }
+            main.post {
+                if (!isAttachedToWindow) return@post
+                shot = found
+                main.removeCallbacks(expire)
+                if (found == null) return@post hideShot()
+                if (bmp != null) image.setImageBitmap(bmp)
+                visibility = VISIBLE
+                main.postDelayed(expire, (found.takenMs + T3Screenshots.FRESH_MS - now).coerceAtLeast(1000L))
+            }
+        }
+    }
+
+    private fun hideShot() {
+        shot = null
+        visibility = GONE
+        image.setImageDrawable(null)
+    }
+
+    private fun add() {
+        val s = shot ?: return
+        val app = context.applicationContext
+        val key = draftKey()
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        hideShot()
+        thread(name = "t3-recent-shot-add") {
+            val result = T3Files.copy(app, ScreenshotsPage.uriOf(s.id), T3Drafts.get(app, key))
+            T3Pickers.add(app, key, result)
+            T3Pickers.report(app, listOf(result))
+            main.post { onAdded() }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        main.removeCallbacks(expire)
+        super.onDetachedFromWindow()
+    }
+
+    companion object {
+        const val W = 24
+        const val H = 42
+    }
 }
 
 internal object T3AddedPage {

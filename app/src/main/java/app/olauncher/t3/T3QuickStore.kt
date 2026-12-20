@@ -68,6 +68,12 @@ object T3QuickStore {
     fun setSeveral(context: Context, s: T3QuickSeveral) = prefs(context).edit().putString("several", s.wire).apply()
 
     /** Opens during lockdown (default); off, the sheet follows lockdown */
+    fun recordOnOpen(context: Context) = prefs(context).getBoolean("recordOnOpen", true)
+    fun setRecordOnOpen(context: Context, on: Boolean) = prefs(context).edit().putBoolean("recordOnOpen", on).apply()
+
+    fun sendInBackground(context: Context) = prefs(context).getBoolean("sendInBackground", true)
+    fun setSendInBackground(context: Context, on: Boolean) = prefs(context).edit().putBoolean("sendInBackground", on).apply()
+
     fun openInLockdown(context: Context) = prefs(context).getBoolean("openInLockdown", true)
     fun setOpenInLockdown(context: Context, on: Boolean) = prefs(context).edit().putBoolean("openInLockdown", on).apply()
 

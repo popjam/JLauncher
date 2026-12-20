@@ -96,7 +96,13 @@ object Dictation {
     }
 
     /** Keeps what was said and writes it out into the day's note */
-    fun done(context: Context) {
+    fun redirect(onText: ((String) -> Unit)?, onEnded: ((Boolean) -> Unit)?) {
+        if (recorder == null) return
+        this.onText = onText
+        this.onEnded = onEnded
+    }
+
+    fun done(context: Context, keepOnFailure: Boolean = false) {
         val r = recorder ?: return
         val app = context.applicationContext
         val day = date
@@ -110,7 +116,7 @@ object Dictation {
                     Toast.makeText(app, R.string.voice_too_short, Toast.LENGTH_SHORT).show()
                     return@post ended(false)
                 }
-                if (only) VoiceNotes.textOnly(app, file) { text -> if (text != null) callback?.invoke(text); ended(text != null) }
+                if (only) VoiceNotes.textOnly(app, file, keepOnFailure) { text -> if (text != null) callback?.invoke(text); ended(text != null) }
                 else VoiceNotes.writeOut(app, day, file) { text -> if (text != null) callback?.invoke(text); ended(text != null) }
             }
         }.start()
