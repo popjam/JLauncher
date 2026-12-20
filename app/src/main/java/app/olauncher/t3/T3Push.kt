@@ -106,7 +106,6 @@ object T3Push {
     fun notificationId(key: String?, threadId: String?, requestId: String?) =
         key?.hashCode() ?: "${threadId.orEmpty()}/${requestId ?: "turn"}".hashCode()
 
-    /** A push arrived (any thread): shows, updates or takes away the notification it's about */
     fun onMessage(context: Context, data: Map<String, String>) {
         val app = context.applicationContext
         val message = T3PushMessage.parse(data) ?: return
@@ -114,25 +113,58 @@ object T3Push {
         val manager = app.getSystemService(NotificationManager::class.java)
         if (message.resolved) {
             cancel(app, message.threadId, message.requestId, message.turnId, message.key)
-            // A quiz answered elsewhere also drops out of the kept inbox
             val thread = message.threadId
             val request = message.requestId
             if (thread != null && request != null) T3Sync.dropRequest(app, thread, request)
             return
         }
         val id = notificationId(message.key ?: if (message.digest) T3PushMessage.DIGEST else null, message.threadId, message.requestId)
-        if (message.digest) {
-            show(app, message, null, id)
+        val kind = message.itemKind
+        if (!message.digest && kind == null) return
+        val state = T3Lock.current(app)
+        val pa = !message.digest && T3Pa.isPa(message.iconId, message.title.substringBefore(" · "))
+        val route = T3Hold.route(state, kind, pa)
+        if (message.updateOnly && T3Hold.updateHeld(app, id, data)) return
+        if (route == T3Hold.Route.HOLD && state != null && !message.updateOnly) {
+            T3Hold.hold(app, id, data, state)
+            if (!message.digest) thread(name = "t3-push-refresh") { T3Sync.refresh(app, force = true) }
             return
         }
-        val kind = message.itemKind ?: return
+        T3Hold.check(app)
+        if (!message.updateOnly) T3Hold.drop(app, setOf(id), null, null)
+        val shown = if (route == T3Hold.Route.SILENT) message.copy(quiet = true) else message
+        val noReply = T3Hold.paRepliesLocked(state, pa)
+        if (message.digest) {
+            show(app, shown, null, id, noReply)
+            return
+        }
         if (message.updateOnly && manager.activeNotifications.none { it.tag == TAG && it.id == id }) {
-            // A shuffle's news: nothing to update; the quiz page shows the new options when it's open
             thread(name = "t3-push-refresh") { T3Sync.refresh(app, force = true) }
             return
         }
-        show(app, message, kind, id)
+        show(app, shown, kind, id, noReply)
         thread(name = "t3-push-refresh") { T3Sync.refresh(app, force = true) }
+    }
+
+    fun release(context: Context, id: Int, data: Map<String, String>) {
+        val app = context.applicationContext
+        val message = T3PushMessage.parse(data) ?: return
+        if (!T3Store(app).signedIn || message.resolved) return
+        if (!message.digest && message.itemKind == null) return
+        show(app, message, message.itemKind, id, noReply = false)
+    }
+
+    fun stripReplies(context: Context) {
+        val app = context.applicationContext
+        val manager = app.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.filter { it.tag == TAG }.forEach { sbn ->
+            val actions = sbn.notification.actions ?: return@forEach
+            if (actions.none { !it.remoteInputs.isNullOrEmpty() }) return@forEach
+            val builder = android.app.Notification.Builder.recoverBuilder(app, sbn.notification)
+                .setActions(*actions.filter { it.remoteInputs.isNullOrEmpty() }.toTypedArray())
+                .setOnlyAlertOnce(true)
+            runCatching { manager.notify(TAG, sbn.id, builder.build()) }
+        }
     }
 
     fun voiceNotSent(context: Context, kept: Boolean, page: Pair<Int, android.os.Bundle>? = null, key: String = "") {
@@ -155,7 +187,7 @@ object T3Push {
 
     private const val VOICE_NOT_SENT = 0x7f3c0001
 
-    private fun show(context: Context, message: T3PushMessage, kind: T3Kind?, id: Int) {
+    private fun show(context: Context, message: T3PushMessage, kind: T3Kind?, id: Int, noReply: Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val channel = if (message.quiet) ensureQuietChannel(context) else ensureChannel(context, kind ?: T3Kind.DONE)
         val open = Intent(context, MainActivity::class.java)
@@ -179,7 +211,6 @@ object T3Push {
         val icon = if (message.digest) null else T3Inbox.resolve(T3Sync.meta(context).icons, message.iconId, null)
         if (icon != null) {
             builder.setSmallIcon(IconCompat.createWithBitmap(iconBitmap(icon.grid, android.graphics.Color.WHITE, 96)))
-            // A white or very light icon (Personal Assistant's face) sits on a dark circle, so it shows on a light notification
             val light = androidx.core.graphics.ColorUtils.calculateLuminance(icon.color) > 0.6
             builder.setLargeIcon(iconBitmap(icon.grid, icon.color, 128, badge = light))
         } else builder.setSmallIcon(R.drawable.ic_notify_t3)
@@ -188,8 +219,7 @@ object T3Push {
             builder.addAction(0, context.getString(R.string.t3_allow), decide(context, message, id, "allow", 0))
             builder.addAction(0, context.getString(R.string.t3_deny), decide(context, message, id, "deny", 1))
         }
-        // Personal Assistant's done and stopped items: Reply, typed in the notification, continues the thread (then two snoozes)
-        val canReply = (kind == T3Kind.DONE || kind == T3Kind.STOPPED) && message.threadId != null &&
+        val canReply = !noReply && (kind == T3Kind.DONE || kind == T3Kind.STOPPED) && message.threadId != null &&
             T3Pa.isPa(message.iconId, message.title.substringBefore(" · "))
         if (canReply) {
             val input = androidx.core.app.RemoteInput.Builder(KEY_REPLY).setLabel(context.getString(R.string.t3p_reply_hint)).build()
@@ -237,11 +267,11 @@ object T3Push {
         PendingIntent.getBroadcast(context, id * 8 + slot, base(context, ACTION_SNOOZE, message, id).putExtra(EXTRA_MINUTES, minutes),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-    /** Takes the notification of an item away (answered or snoozed on the phone): by its [key], and the number older servers' pushes got */
     fun cancel(context: Context, threadId: String?, requestId: String?, turnId: String? = null, key: String? = null) {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (key != null) manager.cancel(TAG, notificationId(key, null, null))
         if (threadId != null) manager.cancel(TAG, notificationId(null, threadId, requestId))
+        T3Hold.drop(context, setOfNotNull(key?.let { notificationId(it, null, null) }, threadId?.let { notificationId(null, it, requestId) }), threadId, requestId)
     }
 
     fun dismissAfterReply(context: Context, id: Int?, title: String, text: String, since: Long) {

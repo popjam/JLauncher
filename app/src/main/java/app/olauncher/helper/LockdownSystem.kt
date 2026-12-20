@@ -51,6 +51,7 @@ object LockdownSystem {
         runCatching { syncNotification(context, prefs) }
         runCatching { TileService.requestListeningState(context, ComponentName(context, LockdownTileService::class.java)) }
         runCatching { LockdownSync.push(context) }
+        runCatching { app.olauncher.t3.T3Hold.check(context) }
     }
 
     private val background = java.util.concurrent.Executors.newSingleThreadExecutor()
