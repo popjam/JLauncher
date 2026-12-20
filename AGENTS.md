@@ -220,6 +220,11 @@ Behaviours (keep them on every page):
   closes it. Hold a circle and drag = reorder; one order for every menu (`t3/HoldOrder.kt`, tested; each `HoldAction`
   has a stable `id`), reset in Settings › Projects › T3 › Reset menu order. Quiz actions: Mock it up
   (New mockups when the question has mockups), Shuffle, You decide; the own answer goes along as the shuffle's steer.
+  Each caller lists its actions nearest-the-arrow first, every one with an explicit `key`. Gotcha: a cell's `animate()`
+  keeps the pop's start delay and overshoot, so every later animation resets them.
+- While a T3 box records: a recording someone else started (the Journal) isn't taken over ("Already recording"), the quiz
+  pager and the pulls don't move, and an unfolded quiz question turns off the card snapping. A touch delegate beside a
+  clickable sibling loses taps to it, so small targets (the recent-screenshot thumbnail) pad their own view to 48 dp.
 - Shuffles follow the shared quiz settings (`T3QuizSettings`, shared with T3 Mod): by default Shuffle
   stays on the question ("Shuffling") and Mock it up moves on, the question coming round again ("Drawing mockups"). New
   options replace the old with a right-aligned "‹ 2 of 3 ›" row above them to page through the lists; drafts survive,
@@ -311,9 +316,11 @@ Behaviours (keep them on every page):
 - Rules live in `t3/T3Quick.kt` (pure, tested in `T3QuickTest`), state in `t3/T3QuickStore.kt` (prefs `t3quick`). It
   always opens on a new message (an unfinished draft kept), never on unread replies or waiting quizzes, and with Record on
   open (on by default) the mic starts at once. A tap beside the sheet does nothing while it records.
-- Send in background (on by default; not with Stay open): stopping with the side key or the arrow closes the sheet at
+- Send voice in background (on by default; not with Stay open): stopping with the side key or the arrow closes the sheet at
   once; the words are written out and sent through `T3Outbox` with the draft as it was. If writing out fails, the draft
   comes back, a "Voice message not sent" notification shows, and the recording stays in Journal's not-written list.
+  Sign-in and the project are checked before the sheet closes. Not done yet: nothing keeps the process in the foreground
+  while the words are written out (JLauncher is the home app, so it is rarely killed).
 - A press while the sheet is open (the side key's repeat launch, or the accessibility key catch): transcribing = nothing;
   listening = stop and send; a menu or the project list = close it; a reply or quiz showing = new chat; otherwise the mic.
   The key catch (`helper/QuickAccess.kt` `QuickKey`) filters key events only while a key is set or being learned.

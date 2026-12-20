@@ -44,10 +44,10 @@
     <string name="t3s_record_on_open">Record on open</string>
     <string name="info_t3s_record_on_open">The side key opens a new message and starts recording straight away.</string>
     <string name="t3s_send_in_background">Send voice in background</string>
-    <string name="info_t3s_send_in_background">Stopping a recording with the side key or the arrow closes the sheet at once; your words are written out and sent while you carry on. Stay open keeps the sheet open instead.</string>
+    <string name="info_t3s_send_in_background">Stopping a recording with the side key or the arrow closes the sheet at once, then turns it into text and sends it in the background. Stay open keeps it open.</string>
     <string name="t3s_voice_not_sent">Voice message not sent</string>
-    <string name="t3s_voice_not_sent_detail">Its words couldn\'t be written out. The recording is kept in Journal.</string>
-    <string name="t3s_voice_not_sent_lost">Its words couldn\'t be written out.</string>
+    <string name="t3s_voice_not_sent_detail">Couldn\'t turn the recording into text. It\'s saved in Journal.</string>
+    <string name="t3s_voice_not_sent_lost">Couldn\'t turn the recording into text.</string>
     <string name="t3_menu_order_reset">Menu order reset</string>
     <string name="t3_mic_busy">Already recording</string>
     <string name="t3_reset_menu_order">Reset menu order</string>
