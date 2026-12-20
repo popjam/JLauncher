@@ -1479,7 +1479,16 @@
     <string name="info_lockdown_places">Turns lockdown on automatically while you are at a chosen place.</string>
     <string name="info_app_limits">Daily time limits, daily open limits, opening pauses and timed sessions for individual apps. These apply all day, even outside lockdown.</string>
     <string name="info_lock_app_list">Prevents opening the app list while lockdown is on.</string>
-    <string name="info_lock_app_changes">Blocks App info and Uninstall when holding an app on the home screen or in the app list. Swapping home screen apps still works.</string>
+    <string name="info_lock_app_changes">Blocks changing, removing, hiding or uninstalling apps when holding them on Home or in the app list. Locking an app still works.</string>
+    <string name="lock">Lock</string>
+    <string name="app_lock_group">Lock one app</string>
+    <string name="app_lock_phone_sites">Its website on the phone</string>
+    <string name="info_app_lock_phone_sites">Blocks the locked app\'s website in browsers on this phone.</string>
+    <string name="app_lock_mac">On the Mac</string>
+    <string name="info_app_lock_mac">Blocks the matching Mac app and its websites.</string>
+    <string name="app_lock_tv">On the TV</string>
+    <string name="info_app_lock_tv">Closes the matching TV app.</string>
+    <string name="app_locked_by_lockdown">Locked by lockdown</string>
     <string name="info_lock_hidden">Prevents opening hidden apps while lockdown is on.</string>
     <string name="info_lock_launcher">Blocks switching to another launcher and closes the default home app prompt. Stays active during breaks. Requires accessibility.</string>
     <string name="info_lock_protect">Closes JLauncher\'s app info, storage, accessibility and uninstall screens during lockdown. Requires accessibility.</string>

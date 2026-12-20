@@ -102,3 +102,4 @@ it on Home, and unlocks by itself.
 
 ## Progress
 - 2026-12-20: quiz done, spec written, Neon second opinion folded in. Build delegated to an Opus agent on the Mac; tv-time done by the orchestrator on the PC.
+- 2026-12-20 (Mac builder): t1 + t2 code in (AppLocks helper + tests, blockFor/blockForSite, Home inline row, long-list Lock, settings group, `appLocks` in phoneState). Debug build and AppLocksTest pass. Next: Mac app, then emulator tests.

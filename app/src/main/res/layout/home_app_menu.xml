@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/primaryShadeDarkColor"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:paddingHorizontal="4dp"
+    android:paddingVertical="6dp">
+
+    <TextView
+        android:id="@+id/homeAppLock"
+        style="@style/TextSmall"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:drawablePadding="2dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
+        android:text="@string/lock"
+        android:textSize="@dimen/size_small"
+        app:drawableTopCompat="@drawable/ic_app_lock" />
+
+    <TextView
+        android:id="@+id/homeAppReplace"
+        style="@style/TextSmall"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:drawablePadding="2dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
+        android:text="@string/replace"
+        android:textSize="@dimen/size_small"
+        app:drawableTopCompat="@drawable/ic_swap" />
+
+    <TextView
+        android:id="@+id/homeAppRename"
+        style="@style/TextSmall"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:drawablePadding="2dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
+        android:text="@string/rename"
+        android:textSize="@dimen/size_small"
+        app:drawableTopCompat="@drawable/ic_rename" />
+
+    <TextView
+        android:id="@+id/homeAppRemove"
+        style="@style/TextSmall"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:drawablePadding="2dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
+        android:text="@string/remove"
+        android:textSize="@dimen/size_small"
+        app:drawableTopCompat="@drawable/ic_remove" />
+
+    <TextView
+        android:id="@+id/homeAppInfo"
+        style="@style/TextSmall"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:drawablePadding="2dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
+        android:text="@string/info"
+        android:textSize="@dimen/size_small"
+        app:drawableTopCompat="@drawable/ic_info" />
+
+    <TextView
+        android:id="@+id/homeAppUninstall"
+        style="@style/TextSmall"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:drawablePadding="2dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
+        android:text="@string/delete"
+        android:textSize="@dimen/size_small"
+        app:drawableTopCompat="@drawable/ic_delete" />
+
+</LinearLayout>

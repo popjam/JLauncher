@@ -108,6 +108,8 @@ class AppDrawerAdapter(
     private val myUserHandle = android.os.Process.myUserHandle()
 
     var longPressEnabled: Boolean = true
+    var changesLocked: Boolean = false
+    var appLockListener: (AppModel, Int) -> Unit = { _, _ -> }
     /** Off: a single match waits for a tap or Enter */
     var openSingleMatch: Boolean = true
     var appsList: MutableList<AppModel> = mutableListOf()
@@ -166,6 +168,8 @@ class AppDrawerAdapter(
                     appRenameListener,
                     appAddressListener,
                     isWebsite(appModel),
+                    changesLocked,
+                    appLockListener,
                 )
             }
         } catch (e: Exception) {
@@ -283,6 +287,8 @@ class AppDrawerAdapter(
         private var appHideListener: (AppModel, Int) -> Unit = { _, _ -> }
         private var appRenameListener: (AppModel, String) -> Unit = { _, _ -> }
         private var appAddressListener: (AppModel) -> Unit = {}
+        private var changesLocked = false
+        private var appLockListener: (AppModel, Int) -> Unit = { _, _ -> }
 
         fun bind(
             flag: Int,
@@ -297,7 +303,11 @@ class AppDrawerAdapter(
             appRenameListener: (AppModel, String) -> Unit,
             appAddressListener: (AppModel) -> Unit,
             website: Boolean,
+            changesLocked: Boolean,
+            appLockListener: (AppModel, Int) -> Unit,
         ) = with(binding) {
+            this@ViewHolder.changesLocked = changesLocked
+            this@ViewHolder.appLockListener = appLockListener
             this@ViewHolder.flag = flag
             this@ViewHolder.appModel = appModel
             this@ViewHolder.website = website
@@ -316,8 +326,7 @@ class AppDrawerAdapter(
                 if (appModel.isNew) append(" ✦")
             }
             appTitle.gravity = appLabelGravity
-            val picking = flag in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_SCREEN_TIME_APP
-            appTitle.alpha = if (picking && appModel is AppModel.App && appModel.appPackage.isNotEmpty() &&
+            appTitle.alpha = if (appModel is AppModel.App && appModel.appPackage.isNotEmpty() &&
                 app.olauncher.helper.Lockdown.blockFor(root.context, appModel.appPackage, opening = false)?.gentle == false) 0.4f else 1f
             otherProfileIndicator.isVisible = appModel.user != myUserHandle
 
@@ -353,6 +362,9 @@ class AppDrawerAdapter(
                 appInfo.setText(if (website) R.string.website_link else R.string.info)
                 appDelete.setText(if (appModel is AppModel.PinnedShortcut) R.string.action_delete else R.string.delete)
                 appInfo.setCompoundDrawablesRelativeWithIntrinsicBounds(0, if (website) R.drawable.ic_link else R.drawable.ic_info, 0, 0)
+                appLock.isVisible = appModel is AppModel.App && app.olauncher.helper.AppLocks.canLock(root.context, appModel.appPackage)
+                if (changesLocked) listOf(appDelete, appRename, appHide, appInfo).forEach { it.alpha = 0.4f }
+                else listOf(appRename, appInfo).forEach { it.alpha = 1f }
             }
             binding.appTitle.visibility = View.INVISIBLE
             menu.root.visibility = View.VISIBLE
@@ -361,7 +373,14 @@ class AppDrawerAdapter(
         /** The menu, its buttons acting on whatever the row shows when they're tapped */
         private fun menu(): AdapterAppDrawerMenuBinding = menu ?: AdapterAppDrawerMenuBinding.bind(binding.appHideStub.inflate()).also { m ->
             menu = m
+            m.appLock.setOnClickListener {
+                val appModel = appModel ?: return@setOnClickListener
+                m.root.visibility = View.GONE
+                binding.appTitle.visibility = View.VISIBLE
+                appLockListener(appModel, bindingAdapterPosition)
+            }
             m.appRename.setOnClickListener {
+                if (refused(it)) return@setOnClickListener
                 val appModel = appModel ?: return@setOnClickListener
                 if (appModel.appPackage.isNotEmpty()) {
                     val r = rename()
@@ -375,6 +394,7 @@ class AppDrawerAdapter(
                 }
             }
             m.appInfo.setOnClickListener {
+                if (refused(it)) return@setOnClickListener
                 val appModel = appModel ?: return@setOnClickListener
                 if (website) {
                     m.root.visibility = View.GONE
@@ -382,12 +402,18 @@ class AppDrawerAdapter(
                     appAddressListener(appModel)
                 } else appInfoListener(appModel)
             }
-            m.appDelete.setOnClickListener { appModel?.let(appDeleteListener) }
+            m.appDelete.setOnClickListener { if (!refused(it)) appModel?.let(appDeleteListener) }
             m.appMenuClose.setOnClickListener {
                 m.root.visibility = View.GONE
                 binding.appTitle.visibility = View.VISIBLE
             }
-            m.appHide.setOnClickListener { appModel?.let { appHideListener(it, bindingAdapterPosition) } }
+            m.appHide.setOnClickListener { if (!refused(it)) appModel?.let { appHideListener(it, bindingAdapterPosition) } }
+        }
+
+        private fun refused(view: View): Boolean {
+            if (!changesLocked) return false
+            LockdownGate.locked(view.context, LockdownGate.lockedMessage(view.context))
+            return true
         }
 
         /** The rename box, its listeners added once */

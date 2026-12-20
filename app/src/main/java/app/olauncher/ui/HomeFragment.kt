@@ -111,6 +111,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         clockMarginTop = (binding.dateTimeLayout.layoutParams as FrameLayout.LayoutParams).topMargin
         initObservers()
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, endMovingOnBack)
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, closeRowOnBack)
         setHomeAlignment(prefs.homeAlignment)
         initSwipeTouchListener()
         initClickListeners()
@@ -183,8 +184,20 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         handler.removeCallbacks(midnightRefresh)
         handler.removeCallbacks(moodPromptCheck)
         handler.removeCallbacks(lockdownTick)
+        handler.removeCallbacks(appLockTick)
         app.olauncher.helper.StatsSync.onTaken = null
         super.onPause()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        closeAppRowHook = { closeAppRow() }
+    }
+
+    override fun onStop() {
+        closeAppRow()
+        closeAppRowHook = null
+        super.onStop()
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -259,8 +272,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     }
 
     override fun onLongClick(view: View): Boolean {
-        // Swapping stays open in lockdown: a locked app put on home is still locked
-        if (view.id in HOME_APP_IDS) return true.also { showHomeAppOptions(view) }
+        if (view.id in HOME_APP_IDS) return true.also { showHomeAppRow(view) }
         when (view.id) {
             R.id.moodAvatar -> runCatching {
                 findNavController().navigate(R.id.action_mainFragment_to_statFragment, bundleOf(StatFragment.STAT_ID to MoodStore.MOOD))
@@ -286,11 +298,29 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         return true
     }
 
-    /**
-     * Holding a home app and letting go: replace, rename, take it off home, its info, uninstall. With
-     * lockdown's "Changing apps" on, info and uninstall are faded and only say it's locked.
-     */
-    private fun showHomeAppOptions(view: View) {
+    private var appRow: View? = null
+    private var appRowBackdrop: View? = null
+    private var appRowHeld: View? = null
+
+    private val closeRowOnBack = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            closeAppRow()
+        }
+    }
+
+    private fun closeAppRow(): Boolean {
+        val row = appRow ?: return false
+        (row.parent as? ViewGroup)?.removeView(row)
+        appRowBackdrop?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        appRowHeld?.visibility = View.VISIBLE
+        appRow = null
+        appRowBackdrop = null
+        appRowHeld = null
+        closeRowOnBack.isEnabled = false
+        return true
+    }
+
+    private fun showHomeAppRow(view: View) {
         val context = requireContext()
         val slot = view.tag.toString().toIntOrNull() ?: return
         val flag = Constants.FLAG_SET_HOME_APP_1 + slot - 1
@@ -300,31 +330,52 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (name.isNullOrEmpty()) return showAppList(flag, false, true)
         val pkg = values["APP_PACKAGE"] as? String ?: ""
         val user = getUserHandleFromString(context, values["APP_USER"] as? String ?: "")
-        val isShortcut = values["IS_SHORTCUT"] == true
+        val isApp = values["IS_SHORTCUT"] != true && pkg.isNotEmpty()
+        closeAppRow()
         val restricted = Lockdown.isLocked(context, Lockdown.Lock.APP_CHANGES, prefs)
-        class Option(val label: Int, val locked: Boolean = false, val run: () -> Unit)
-        val options = listOfNotNull(
-            Option(R.string.replace) { showAppList(flag, true, true) },
-            Option(R.string.rename) { renameHomeApp(slot, name) },
-            Option(R.string.remove_from_home) {
-                prefs.removeHomeSlot(page, slot)
-                hideHomeApps()
-                populateHomeApps()
-            },
-            Option(R.string.app_info, restricted) { app.olauncher.helper.openAppInfo(context, user, pkg) }.takeIf { !isShortcut && pkg.isNotEmpty() },
-            Option(R.string.delete, restricted) {
-                if (user != android.os.Process.myUserHandle()) app.olauncher.helper.openAppInfo(context, user, pkg)
-                else context.uninstall(pkg)
-            }.takeIf { !isShortcut && pkg.isNotEmpty() && !context.isSystemApp(pkg, user) },
-        )
-        Sheet(context)
-            .setTitle(name)
-            .setFadedItems(options.map { it.locked }.toBooleanArray())
-            .setItems(options.map { getString(it.label) }.toTypedArray()) { _, which ->
-                val option = options[which]
-                if (option.locked) LockdownGate.locked(context, LockdownGate.lockedMessage(context)) else option.run()
+        val main = binding.mainLayout
+        val menu = app.olauncher.databinding.HomeAppMenuBinding.inflate(layoutInflater, main, false)
+        fun button(button: TextView, shown: Boolean, guarded: Boolean, run: () -> Unit) {
+            button.isVisible = shown
+            val locked = guarded && restricted
+            button.alpha = if (locked) 0.4f else 1f
+            button.setOnClickListener {
+                if (locked) LockdownGate.locked(context, LockdownGate.lockedMessage(context))
+                else {
+                    closeAppRow()
+                    run()
+                }
             }
-            .show()
+        }
+        button(menu.homeAppLock, isApp && app.olauncher.helper.AppLocks.canLock(context, pkg), false) { lockApp(context, pkg, prefs); populateHomeApps() }
+        button(menu.homeAppReplace, true, true) { showAppList(flag, true, true) }
+        button(menu.homeAppRename, true, true) { renameHomeApp(slot, name) }
+        button(menu.homeAppRemove, true, true) {
+            prefs.removeHomeSlot(page, slot)
+            hideHomeApps()
+            populateHomeApps()
+        }
+        button(menu.homeAppInfo, isApp, true) { app.olauncher.helper.openAppInfo(context, user, pkg) }
+        button(menu.homeAppUninstall, isApp && !context.isSystemApp(pkg, user), true) {
+            if (user != android.os.Process.myUserHandle()) app.olauncher.helper.openAppInfo(context, user, pkg)
+            else context.uninstall(pkg)
+        }
+        val backdrop = View(context).apply {
+            isClickable = true
+            setOnClickListener { closeAppRow() }
+        }
+        main.addView(backdrop, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val row = menu.root
+        row.measure(View.MeasureSpec.makeMeasureSpec(main.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val at = IntArray(2).also { view.getLocationInWindow(it) }
+        val mainAt = IntArray(2).also { main.getLocationInWindow(it) }
+        val top = (at[1] - mainAt[1] + view.height / 2 - row.measuredHeight / 2).coerceIn(0, (main.height - row.measuredHeight).coerceAtLeast(0))
+        main.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = top })
+        view.visibility = View.INVISIBLE
+        appRow = row
+        appRowBackdrop = backdrop
+        appRowHeld = view
+        closeRowOnBack.isEnabled = true
     }
 
     /** A new name for home app [slot] on this page; left empty, it goes back to the app's own */
@@ -614,15 +665,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         populateLockdownWidget()
     }
 
-    /** A short, firm buzz, whatever the phone's touch feedback is set to */
-    private fun buzz(context: Context) = runCatching {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            context.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
-        else @Suppress("DEPRECATION") context.getSystemService(android.os.Vibrator::class.java)
-        val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_HEAVY_CLICK)
-            else android.os.VibrationEffect.createOneShot(40, android.os.VibrationEffect.DEFAULT_AMPLITUDE)
-        vibrator.vibrate(effect)
-    }
+    private fun buzz(context: Context) = buzzOnce(context)
 
     /** Keeps the widget's time left current while home shows */
     private val lockdownTick = object : Runnable {
@@ -689,6 +732,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
      * right edge for a moment, the page turns and it can be let go among that page's apps.
      */
     private fun startAppDrag(view: View, x: Float, y: Float): DragSession? {
+        closeAppRow()
         val layout = binding.homeAppsLayout
         val slot = view.tag.toString().toIntOrNull() ?: return null
         val list = ListDrag(layout, null) { it in appViews }
@@ -809,6 +853,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             if (_binding == null) return@DragSession
             val shown = layout.children.filter { it in appViews && it.isVisible }.toList()
             when {
+                key == HIDE && Lockdown.isLocked(requireContext(), Lockdown.Lock.APP_CHANGES, prefs) ->
+                    LockdownGate.locked(requireContext(), LockdownGate.lockedMessage(requireContext()))
                 key == HIDE -> prefs.removeHomeSlot(from, slot)
                 shownPage == from -> {
                     val order = shown.mapNotNull { it.tag.toString().toIntOrNull() }
@@ -1475,6 +1521,11 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     }
 
     private fun populateHomeApps() {
+        fillHomeApps()
+        scheduleAppLockTick()
+    }
+
+    private fun fillHomeApps() {
         val homeAppsNum = prefs.homeAppsNum
         if (homeAppsNum == 0) return
 
@@ -1525,6 +1576,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         // An app that can't be opened now (lockdown or a strict limit) is faded with a lock by its name;
         // tapping it still shows why
         val locked = packageName.isNotEmpty() && !isShortcut && Lockdown.blockFor(requireContext(), packageName, opening = false, prefs)?.gentle == false
+        val lockedUntil = if (locked) app.olauncher.helper.AppLocks.until(requireContext(), packageName, prefs) else null
         textView.alpha = if (locked) 0.4f else 1f
         if (locked) {
             val size = (textView.textSize * 0.8f).toInt()
@@ -1533,7 +1585,26 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             else textView.setCompoundDrawablesRelative(lock, null, null, null)
             textView.compoundDrawablePadding = (size * 0.6f).toInt()
         } else textView.setCompoundDrawablesRelative(null, null, null, null)
-        textView.text = if (packageName.isEmpty()) "" else appName
+        textView.text = when {
+            packageName.isEmpty() -> ""
+            lockedUntil != null -> android.text.SpannableString(appName + "  " + app.olauncher.helper.AppLocks.left(lockedUntil - System.currentTimeMillis())).apply {
+                setSpan(android.text.style.RelativeSizeSpan(0.55f), appName.length, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            else -> appName
+        }
+    }
+
+    private val appLockTick = Runnable {
+        if (_binding != null) populateHomeApps()
+    }
+
+    private fun scheduleAppLockTick() {
+        handler.removeCallbacks(appLockTick)
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
+        val context = context ?: return
+        val shown = (1..prefs.homeAppsNum.coerceIn(0, 8)).mapNotNull { prefs.homeSlot(prefs.homePage, it)["APP_PACKAGE"] as? String }.toSet()
+        val live = app.olauncher.helper.AppLocks.active(context, prefs).filterKeys { it in shown }
+        app.olauncher.helper.AppLocks.nextChange(live, System.currentTimeMillis())?.let { handler.postDelayed(appLockTick, it) }
     }
 
     /** The lock by a locked home app's name, made once per colour and size */
@@ -1979,7 +2050,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         _binding = null
     }
 
-    private companion object {
+    companion object {
         const val HOME_APPS_CHECK_MS = 60_000L
         /** One thread for the home apps' installed checks, so they never pile up */
         val homeAppsCheck: java.util.concurrent.ExecutorService =
@@ -1995,6 +2066,28 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         private const val WIDGET_REACH_DP = 96
         const val TOP = "top"
         const val BOTTOM = "bottom"
+
+        var closeAppRowHook: (() -> Boolean)? = null
+
+        fun lockApp(context: Context, pkg: String, prefs: Prefs) {
+            if (app.olauncher.helper.AppLocks.takenByLockdown(context, pkg, prefs)) {
+                context.showToast(context.getString(R.string.app_locked_by_lockdown))
+                return
+            }
+            val until = app.olauncher.helper.AppLocks.add(context, pkg, prefs.lockdownWidgetMinutes * 60_000L)
+            buzzOnce(context)
+            context.showToast(context.getString(R.string.lockdown_locked_until, LockdownGate.time(context, until)))
+            app.olauncher.helper.LockdownSystem.syncLater(context)
+        }
+
+        private fun buzzOnce(context: Context) = runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                context.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
+            else @Suppress("DEPRECATION") context.getSystemService(android.os.Vibrator::class.java)
+            val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_HEAVY_CLICK)
+                else android.os.VibrationEffect.createOneShot(40, android.os.VibrationEffect.DEFAULT_AMPLITUDE)
+            vibrator.vibrate(effect)
+        }
 
         val HOME_APP_IDS = setOf(R.id.homeApp1, R.id.homeApp2, R.id.homeApp3, R.id.homeApp4,
             R.id.homeApp5, R.id.homeApp6, R.id.homeApp7, R.id.homeApp8)

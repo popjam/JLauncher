@@ -285,6 +285,7 @@ object LockdownSync {
                 .put("hardApps", JSONArray(if (tvOn) BlockItems.tvHardApps(items).sorted() else emptyList())))
             .put("sites", JSONArray(sites))
             .put("macApps", JSONArray(BlockItems.macApps(items).sorted()))
+            .put("appLocks", AppLocks.remoteJson(AppLocks.remote(context, prefs)))
             .put("challenge", challenge.encode())
             .put("phrase", prefs.lockdownPhrase)
             .put("passwordHash", prefs.lockdownPasswordHash)

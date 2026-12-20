@@ -230,7 +230,11 @@ class AppDrawerFragment : Fragment() {
         }
 
         binding.recyclerView.layoutManager = linearLayoutManager
-        adapter.longPressEnabled = !app.olauncher.helper.Lockdown.isLocked(requireContext(), app.olauncher.helper.Lockdown.Lock.APP_CHANGES, prefs)
+        adapter.changesLocked = app.olauncher.helper.Lockdown.isLocked(requireContext(), app.olauncher.helper.Lockdown.Lock.APP_CHANGES, prefs)
+        adapter.appLockListener = { appModel, position ->
+            HomeFragment.lockApp(requireContext(), appModel.appPackage, prefs)
+            if (position != RecyclerView.NO_POSITION) adapter.notifyItemChanged(position)
+        }
         adapter.openSingleMatch = prefs.openSingleMatch
         binding.recyclerView.adapter = adapter
         binding.recyclerView.addOnScrollListener(getRecyclerViewOnScrollListener())

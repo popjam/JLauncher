@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.os.bundleOf
 import app.olauncher.helper.Formats
 import app.olauncher.R
+import app.olauncher.helper.AppLocks
 import app.olauncher.helper.BlockItems
 import app.olauncher.helper.Breaks
 import app.olauncher.helper.Challenge
@@ -337,11 +338,25 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
                     prefs.lockdownKeepHome, level = 2, enabled = prefs.lockdownChangeLauncher) {
                     if (prefs.lockdownKeepHome) gate.loosen { prefs.lockdownKeepHome = false; render() } else { prefs.lockdownKeepHome = true; render() }
                 } else null)
-        } + listOf(
+        } + appLockRows() + listOf(
             // Only when it's needed and off, since nothing outside the launcher is blocked without it
             if (needsService && !isAccessServiceEnabled(context)) row("accessibility", getString(R.string.accessibility), R.string.info_lockdown_accessibility,
                 value = onOff(false)) { runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } } else null,
         ))
+    }
+
+    private fun appLockRows(): List<SettingItem?> {
+        val context = requireContext()
+        fun appLockSwitch(key: String, title: Int, info: Int) = switch("appLock.$key", getString(title), info, AppLocks.switch(context, key), level = 1) {
+            val change = { AppLocks.setSwitch(context, key, !AppLocks.switch(context, key)); render() }
+            if (AppLocks.switch(context, key) && AppLocks.active(context, prefs).isNotEmpty()) gate.loosen(change) else change()
+        }
+        return listOf(
+            SettingLabel(getString(R.string.app_lock_group)),
+            appLockSwitch(AppLocks.PHONE_SITES, R.string.app_lock_phone_sites, R.string.info_app_lock_phone_sites),
+            appLockSwitch(AppLocks.MAC, R.string.app_lock_mac, R.string.info_app_lock_mac),
+            appLockSwitch(AppLocks.TV, R.string.app_lock_tv, R.string.info_app_lock_tv),
+        )
     }
 
     /** How many apps and sites each switched-on device blocks: "12", or "Phone 12 · Mac 5 · TV 2" */

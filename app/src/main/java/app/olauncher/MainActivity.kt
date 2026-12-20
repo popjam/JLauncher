@@ -217,6 +217,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
             app.olauncher.ui.Sheet.dismissAll()
             app.olauncher.ui.t3ui.HoldMenu.dismissAll()
         }
+        if (alreadyHome && app.olauncher.ui.HomeFragment.closeAppRowHook?.invoke() == true) return super.onNewIntent(intent)
         backToHomeScreen()
         // Home on Home: recent apps, or back to the page left last
         val action = app.olauncher.helper.WhereIWas.action(prefs.homeOnHome, alreadyHome && isResumed,

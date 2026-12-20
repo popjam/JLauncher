@@ -20,7 +20,7 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:paddingHorizontal="8dp"
+        android:paddingHorizontal="4dp"
         android:text="@string/delete"
         android:textSize="@dimen/size_small"
         app:drawableTopCompat="@drawable/ic_delete" />
@@ -35,7 +35,7 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:paddingHorizontal="8dp"
+        android:paddingHorizontal="4dp"
         android:text="@string/rename"
         android:textSize="@dimen/size_small"
         app:drawableTopCompat="@drawable/ic_rename" />
@@ -50,10 +50,25 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:paddingHorizontal="8dp"
+        android:paddingHorizontal="4dp"
         android:text="@string/hide"
         android:textSize="@dimen/size_small"
         app:drawableTopCompat="@drawable/ic_hide" />
+
+    <TextView
+        android:id="@+id/appLock"
+        style="@style/TextSmall"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:drawablePadding="2dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingHorizontal="4dp"
+        android:text="@string/lock"
+        android:textSize="@dimen/size_small"
+        app:drawableTopCompat="@drawable/ic_app_lock" />
 
     <TextView
         android:id="@+id/appInfo"
@@ -65,7 +80,7 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:paddingHorizontal="8dp"
+        android:paddingHorizontal="4dp"
         android:text="@string/info"
         android:textSize="@dimen/size_small"
         app:drawableTopCompat="@drawable/ic_info" />
@@ -80,7 +95,7 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:paddingHorizontal="8dp"
+        android:paddingHorizontal="4dp"
         android:text="@string/close"
         android:textSize="@dimen/size_small"
         app:drawableTopCompat="@drawable/ic_close" />

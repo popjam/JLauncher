@@ -575,6 +575,7 @@ object Lockdown {
      */
     fun blockFor(context: Context, packageName: String, opening: Boolean, prefs: Prefs = Prefs(context)): Block? {
         if (!canBlock(context, packageName)) return null
+        AppLocks.until(context, packageName, prefs)?.let { return Block(Reason.BLOCKED, it) }
         val rule = Limits.rule(prefs, packageName)
         val limit = if (rule.isEmpty) null else limitBlock(
             Limits.over(rule, Limits.usedToday(context, packageName), Limits.opensToday(context, packageName), opening),
@@ -602,6 +603,7 @@ object Lockdown {
     /** Whether the site at [host] can't be opened now, and why */
     fun blockForSite(context: Context, host: String, prefs: Prefs = Prefs(context)): Block? {
         fun has(sites: Collection<String>) = sites.any { Limits.matches(host, it) }
+        AppLocks.siteBlock(context, host, prefs)?.let { return Block(Reason.BLOCKED, it) }
         // Apps over a limit take their sites with them, lockdown or not
         Limits.APP_SITES.filterValues { has(it) }.keys.forEach { pkg ->
             blockFor(context, pkg, opening = false, prefs)?.takeIf { it.reason != Reason.BLOCKED && it.reason != Reason.NOT_ALLOWED }?.let { return it }
