@@ -34,7 +34,7 @@ object T3Screenshots {
     }
 
     fun isRecentFolder(path: String?): Boolean =
-        isScreenshotFolder(path) || path?.split('/')?.any { it.equals(DCIM, ignoreCase = true) || it.equals(Camera, ignoreCase = true) } == true
+        isScreenshotFolder(path) || path?.split('/')?.any { it.equals("DCIM", ignoreCase = true) || it.equals("Camera", ignoreCase = true) } == true
 
     fun isScreenshotFolder(path: String?): Boolean = path?.split('/')?.any { it.equals("Screenshots", ignoreCase = true) } == true
 
