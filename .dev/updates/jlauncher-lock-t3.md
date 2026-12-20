@@ -120,3 +120,70 @@ only urgent ones (approvals, sign-ins), per-kind (finished threads, questions, a
 
 ## Needs you
 (none yet)
+
+## Build contracts (Mac build agent, 20 Dec) — every lane builds to these
+### Lanes
+- **phone** (Opus subagent, `~/projects/JLauncher`, files under `app/` except the notification files below): phone-family,
+  phone-surfaces, phone-settings, Firebase publish, Mac lock commands, browser hosts on the phone. Owns `t3/T3Lock.kt`.
+- **notifs** (Opus subagent, own git worktree `~/projects/jl-notifs`): phone-notifs only (`t3/T3Push.kt`, a new
+  `t3/T3Hold.kt` + receiver, `T3InlineReply`), against the `T3Lock.current` API below.
+- **macapp** (Opus subagent, `~/projects/JLauncher/mac`): mac-app.
+- **t3mod** (Opus subagent, `~/Developer/t3-mod`): t3mod-lock, t3mod-settings, raycast.
+
+### Family
+- Phone family root `com.t3tools.t3code` (`T3Lock.FAMILY`). JLauncher's T3 surfaces count as that app: locked whenever
+  `AppLocks.until(ctx, FAMILY)` is live or lockdown (on, not on a break) blocks the family (`Lockdown.blockFor` rules).
+- Mac bundle `com.t3tools.t3mod` (`T3Lock.MAC_BUNDLE`): the phone's `Remote` for the T3 family carries `bundle:
+  "com.t3tools.t3mod"` (no sites: the T3 web hosts are handled separately) so the existing `appLocks` sync reaches the
+  Mac. The Mac's `Blocker` skips T3 Mod (and never shows its sheet); T3 Mod locks itself. The official
+  `com.t3tools.t3code` Mac app stays blockable like any app.
+- `AppLocks.prune` keeps a lock that lockdown takes over (only expired ones go); UI hides it while lockdown covers the app.
+
+### Phone API (`t3/T3Lock.kt`, stub committed; phone lane fills it in)
+- `T3Lock.Settings` (wire JSON = `mods.inbox.t3Lock`, below), `T3Lock.State(until: Long?, byLockdown, settings, startedAt)`.
+  `until == null` only when byLockdown and no app lock ("Until lockdown is turned off").
+- `T3Lock.current(context): State?` — null when not locked. Fast (cached; it is called from Home's tick and push
+  handling). `settings` is the **snapshot** taken at lock start (adding time keeps it); edits made mid-lock apply after.
+
+### Settings (one sync path: T3 Mod's shared inbox settings)
+- `mods.inbox.t3Lock` = `{quickSheet, paReplies, browser, raycast: bool (all true), notifications:
+  "normal"|"silent"|"hold"|"urgent"|"byType" (default "urgent"), byType: {finished, questions, approvals:
+  "normal"|"silent"|"hold"} (defaults hold, hold, normal)}`. Rides the existing `mods.inbox` server-stamped `updatedAt`
+  (newer wins), phone `GET/PATCH /inbox/settings` (objects merge). The phone keeps the last copy (T3Store) for offline use.
+- The phone also publishes the current settings in its Firebase `/phone` state so the Mac app sees them when T3 Mod
+  hasn't written them yet (see state file).
+
+### Firebase (`/lockdown/<key>/...`)
+- `/phone` gains `t3Lock: {until: ms|null, byLockdown: bool, startedAt: ms, settings: {…snapshot…}} | null` (only while
+  locked), `t3Settings: {…current…}`, `lockMinutes: <lockdownWidgetMinutes>`.
+- Mac → phone lock: a new command type `lockApp` posted to `mac/commands`: `{id, type:"lockApp", at, ms (= addMs),
+  pkg:"com.t3tools.t3code", devices: phone}`. The Mac applies it at once through `Lockdown.effective` (Model.appLocks goes
+  through `state`, not `phone?.appLocks`); the phone applies it once per id on its next sync, counted from `at`:
+  new until = max(current family until, at) + ms (anchored to its clock-proof Lock).
+- Mac → phone hosts: the Mac app's own Firebase node gains `t3Hosts: ["192.168.1.5:3773", "100.64.0.3:3773", …]`
+  (exact host:port of the Mac's T3 Mod web access, from T3 Mod's file below). The phone blocks exactly those
+  host:port pairs in browsers when locked and the snapshot's `browser` is on.
+
+### Mac files (`~/.config/jlauncher/`, written atomically: tmp + rename)
+- `t3-lock.json` — written by the JLauncher Mac app on every change and at least once a minute while locked:
+  `{v:1, locked: bool, until: ms|null, byLockdown: bool, startedAt: ms, settings: {…snapshot…}, lockMinutes: 30,
+  writtenAt: ms}`. The Mac app anchors `until` to monotonic uptime and rewrites it if the wall clock jumps.
+  T3 Mod (macOS only) watches it: locked while `locked && (until == null || now < until)`; a missing file = unlocked;
+  a stale file keeps its `until` (a lock can't end early).
+- `t3-mod.json` — written by T3 Mod (macOS): `{v:1, webHosts: ["host:port", …], settings: {…current t3Lock…},
+  updatedAt}`. The Mac app reads it for browser blocking (exact host:port, not localhost-stripping `Sites.host`), the
+  current settings (preferred over the phone's copy when newer) and publishes `t3Hosts`.
+- T3 Mod's Settings → T3 lock section edits `mods.inbox.t3Lock`; T3 Mod's own lock decisions (alerts, Raycast,
+  lock screen) use the snapshot from `t3-lock.json`.
+
+### T3 Mod surfaces
+- `GET /api/mods/jlauncher-quiz/inbox` (and `/api/mods/inbox`) adds `runningTotal: number` (all running threads on
+  reachable machines). Phone line: "1 agent working" / "3 agents working", omitted when 0 or machines offline.
+- Raycast: `GET /api/mods/raycast/lock` → `{locked, until, byLockdown, raycast}`; T3 commands refuse with
+  "T3 locked until 3:30 pm" when locked and `raycast` is on.
+
+### Wording
+"Lock T3 · 30m" / "+30m" (Mac menu), "Locked apps" submenu, "T3 locked until 3:30 pm" / "Until lockdown is turned off",
+"1 agent working" / "N agents working", switches "Personal Assistant quick sheet", "Personal Assistant replies and
+quizzes", "T3 in browser", "T3 in Raycast"; notification choices "Normal", "Silent", "Hold until lock ends",
+"Urgent only", "By type" (kinds "Finished", "Questions", "Approvals").
