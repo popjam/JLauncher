@@ -447,12 +447,6 @@ class T3ActionReceiver : BroadcastReceiver() {
     }
 }
 
-/**
- * Debug builds only: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind quiz --es thread t-1
- * --es request r-1 --es title "Massage · Vouchers" --es body "How? (+2)"` posts a push as if it came from Firebase, for testing
- * notifications without it. Also `--es kind resolved`, `--ez silent true`, `--es kind digest`, and the shared inbox's `--es env`,
- * `--es machine`, `--es key`, `--es iconId`, `--es quiet true` (t3-mock's `/_push?kind=…` prints one).
- */
 class T3TestReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (!app.olauncher.BuildConfig.DEBUG) return
@@ -469,8 +463,17 @@ class T3TestReceiver : BroadcastReceiver() {
             "quiet" to (intent.getStringExtra("quiet") ?: "false"),
             "title" to intent.getStringExtra("title").orEmpty(),
             "body" to intent.getStringExtra("body").orEmpty(),
+            "pushId" to intent.getStringExtra("pushId").orEmpty(),
         )
-        T3Push.onMessage(context, data)
+        val pending = goAsync()
+        val app = context.applicationContext
+        thread(name = "t3-test-push") {
+            try {
+                T3Push.onMessage(app, data)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }
 
