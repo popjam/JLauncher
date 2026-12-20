@@ -73,12 +73,12 @@ Phone (JLauncher):
 - Banked resets: a row per credit option with `availableCount > 0` (one row "Banked resets" with the count when there is a
   single kind). Tap → Sheet (WARNING mascot): title "Use a reset?", body = the option's short description, buttons Use /
   Cancel; Use disabled while sending; the reply updates the kept copy. Toasts: warning → "Reset used, couldn't refresh";
-  nothingToReset → "Nothing to reset"; noCredit/alreadyRedeemed → "No resets left"; error → "Reset failed".
+  nothingToReset → "Nothing to reset"; noCredit/alreadyRedeemed → "No resets left"; error → "Couldn't use reset".
 - Usage stays open during a T3 lock (like Stats and Updates); a reset during a T3 lock is allowed.
 - Rows are fixed order, no hold-drag or hold menu. Provider pages' and the list's `settingsRoute` = Settings › Projects › T3.
   The T3 Usage row's `hintTarget` = the main provider's page when known.
 - Copy (never show raw server messages): Signed out, PC offline, Access off (needsUsageAccess), $0 cap (zeroSpendCap),
-  Unavailable (unsupported), Couldn't check (probeFailed), Not checked yet (cold), Not signed in (phone not paired).
+  Unavailable (unsupported), Couldn't check (probeFailed), Not checked (cold), Not signed in (phone not paired).
 
 ## T3 Mod facts (from the code, 2026-12-21)
 - Every provider snapshot carries `usageLimits = { checkedAt, windows[{id, kind session|weekly|monthly|other, label,

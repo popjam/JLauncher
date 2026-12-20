@@ -35,14 +35,14 @@
     <string name="t3_usage_zero_cap">$0 cap</string>
     <string name="t3_usage_unavailable">Unavailable</string>
     <string name="t3_usage_couldnt_check">Couldn\'t check</string>
-    <string name="t3_usage_not_checked">Not checked yet</string>
+    <string name="t3_usage_not_checked">Not checked</string>
     <string name="t3_usage_not_signed_in">Not signed in</string>
     <string name="t3_usage_reset_title">Use a reset?</string>
     <string name="t3_usage_reset_use">Use</string>
     <string name="t3_usage_reset_unconfirmed">Reset used, couldn\'t refresh</string>
     <string name="t3_usage_nothing_to_reset">Nothing to reset</string>
     <string name="t3_usage_no_resets">No resets left</string>
-    <string name="t3_usage_reset_failed">Reset failed</string>
+    <string name="t3_usage_reset_failed">Couldn\'t use reset</string>
     <string name="t3_stats_processor">Processor</string>
     <string name="t3_stats_memory">Memory</string>
     <string name="t3_stats_wsl">WSL</string>
