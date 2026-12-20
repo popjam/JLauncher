@@ -27,6 +27,16 @@
     <string name="t3_stats_tb_free">%s TB free</string>
     <string name="t3_stats_gb">%s GB</string>
     <string name="t3_stats_mb">%d MB</string>
+    <string name="t3_stats_heat">Heat</string>
+    <string name="t3_stats_battery">Battery</string>
+    <string name="t3_stats_celsius">%d°C</string>
+    <string name="t3_stats_celsius_level">%1$d°C · %2$s</string>
+    <string name="t3_stats_heat_normal">Normal</string>
+    <string name="t3_stats_heat_warm">Warm</string>
+    <string name="t3_stats_heat_hot">Hot</string>
+    <string name="t3_stats_heat_critical">Critical</string>
+    <string name="t3_stats_battery_charging">%d%% charging</string>
+    <string name="t3_stats_battery_draining">%d%% draining</string>
 
     <!-- Hints: the Projects list's, by the most urgent kind waiting -->
     <plurals name="t3_hint_quizzes">

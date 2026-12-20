@@ -1,5 +1,6 @@
 # 2026-12-20
 - YouTube, YouTube ReVanced and SmartTube now count as one app everywhere. Locking or blocking any of them, or reaching a limit on one, blocks all of them on the phone and the TV, and YouTube on the Mac. YouTube Music stays separate.
+- T3 Stats now shows each computer's heat and battery, including when it's running hot, charging or on battery.
 - Holding an item on a list page now opens a row of buttons in its place, like holding an app on the home screen. Hold a button and slide it to change the order; you can reset the order in Lists settings.
 - The app list and home screen share the same button order; moving a button in one moves it in both.
 - A locked app can only be locked for longer: Replace, Rename, Remove, Hide, Info and Uninstall are faded and refuse until the lock ends, and it can't be dragged off the home screen.

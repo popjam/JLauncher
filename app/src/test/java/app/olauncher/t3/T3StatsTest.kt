@@ -47,4 +47,24 @@ class T3StatsTest {
         assertEquals("1.4", T3Stats.tb(1434 * gb))
         assertEquals(false, T3Stats.overTb(1000 * gb))
     }
+
+    @Test
+    fun heatAndBattery() {
+        val json = """
+            {"machines":[
+              {"name":"Jomes","online":true,"stats":{"cpuPercent":40,"disks":[],"programs":[],
+                "heat":{"celsius":68.4,"level":"normal"},"battery":{"percent":77.2,"charging":true,"onBattery":false}}},
+              {"name":"Mac","online":true,"stats":{"cpuPercent":90,"disks":[],"programs":[],
+                "heat":{"celsius":null,"level":"hot"},"battery":{"percent":41,"charging":true,"onBattery":true}}},
+              {"name":"Old","online":true,"stats":{"cpuPercent":1,"disks":[],"programs":[],"heat":{"level":"lukewarm"},"battery":{"charging":true}}}
+            ]}
+        """.trimIndent()
+        val (pc, mac, old) = T3Stats.parse(json).map { it.stats!! }
+        assertEquals(T3StatHeat(68, T3HeatLevel.NORMAL), pc.heat)
+        assertEquals(T3StatBattery(77, charging = true, onBattery = false), pc.battery)
+        assertEquals(T3StatHeat(null, T3HeatLevel.HOT), mac.heat)
+        assertEquals(T3StatBattery(41, charging = false, onBattery = true), mac.battery)
+        assertNull(old.heat)
+        assertNull(old.battery)
+    }
 }

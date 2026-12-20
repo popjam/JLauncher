@@ -77,6 +77,20 @@ internal object T3Icons {
         "...........",
     )
 
+    val THERMOMETER = icon(
+        "....XXX....",
+        "....X.X....",
+        "....X.X.XX.",
+        "....XXX....",
+        "....XXX.XX.",
+        "....XXX....",
+        "...XXXXX...",
+        "..XXXXXXX..",
+        "..XXXXXXX..",
+        "...XXXXX...",
+        "...........",
+    )
+
     val CHIP = icon(
         "..X.X.X.X..",
         "...........",
@@ -192,6 +206,8 @@ internal object T3Lists {
                     context.getString(R.string.t3_stats_percent, it)) },
                 stats.memory?.let { DataRow("mem:$id", context.getString(R.string.t3_stats_memory), T3Icons.CHIP, amber, ofTotal(it)) },
                 stats.wsl?.let { DataRow("wsl:$id", context.getString(R.string.t3_stats_wsl), StatIcons.CODE, amber, ofTotal(it)) },
+                stats.heat?.let { DataRow("heat:$id", context.getString(R.string.t3_stats_heat), T3Icons.THERMOMETER, amber, heatHint(context, it)) },
+                stats.battery?.let { DataRow("bat:$id", context.getString(R.string.t3_stats_battery), StatIcons.BATTERY, amber, batteryHint(context, it)) },
             ) + stats.disks.map { d ->
                 val letter = app.olauncher.t3.T3Stats.driveLetter(d.name)
                 val name = if (letter != null) context.getString(R.string.t3_stats_drive, letter) else d.name.ifBlank { context.getString(R.string.t3_stats_disk) }
@@ -205,6 +221,24 @@ internal object T3Lists {
             }
         }.ifEmpty { offline }
     }
+
+    private fun heatHint(context: Context, heat: app.olauncher.t3.T3StatHeat): String {
+        val word = context.getString(when (heat.level) {
+            app.olauncher.t3.T3HeatLevel.NORMAL -> R.string.t3_stats_heat_normal
+            app.olauncher.t3.T3HeatLevel.WARM -> R.string.t3_stats_heat_warm
+            app.olauncher.t3.T3HeatLevel.HOT -> R.string.t3_stats_heat_hot
+            app.olauncher.t3.T3HeatLevel.CRITICAL -> R.string.t3_stats_heat_critical
+        })
+        val celsius = heat.celsius ?: return word
+        return if (heat.level == app.olauncher.t3.T3HeatLevel.NORMAL) context.getString(R.string.t3_stats_celsius, celsius)
+            else context.getString(R.string.t3_stats_celsius_level, celsius, word)
+    }
+
+    private fun batteryHint(context: Context, battery: app.olauncher.t3.T3StatBattery): String = context.getString(when {
+        battery.onBattery -> R.string.t3_stats_battery_draining
+        battery.charging -> R.string.t3_stats_battery_charging
+        else -> R.string.t3_stats_percent
+    }, battery.percent)
 
     /** The Inbox row's icon, colour and hint word for [item] */
     private fun look(item: T3Item): Triple<String, Int, Int> =
