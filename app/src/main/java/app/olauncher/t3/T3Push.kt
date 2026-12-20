@@ -232,6 +232,26 @@ object T3Push {
         if (threadId != null) manager.cancel(TAG, notificationId(null, threadId, requestId))
     }
 
+    fun dismissAfterReply(context: Context, id: Int?, title: String, text: String, since: Long) {
+        val wait = since + REPLY_SETTLE_MS - android.os.SystemClock.elapsedRealtime()
+        if (wait > 0) Thread.sleep(wait)
+        if (id == null) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val n = NotificationCompat.Builder(context, ensureQuietChannel(context))
+            .setSmallIcon(R.drawable.ic_notify_t3)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .build()
+        runCatching { manager.notify(TAG, id, n) }
+        Thread.sleep(REPOST_CANCEL_MS)
+        manager.cancel(TAG, id)
+    }
+
+    private const val REPLY_SETTLE_MS = 1500L
+    private const val REPOST_CANCEL_MS = 400L
+
     /** Firebase gave this phone a new token: the server gets it */
     fun onNewToken(context: Context, token: String) {
         val app = context.applicationContext
@@ -322,14 +342,22 @@ class T3ActionReceiver : BroadcastReceiver() {
                 threadId ?: return
                 val text = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(T3Push.KEY_REPLY)?.toString()?.trim().orEmpty()
                 if (text.isEmpty()) return
-                T3Push.cancel(app, threadId, null, intent.getStringExtra(T3Push.EXTRA_TURN), key)
+                val since = android.os.SystemClock.elapsedRealtime()
+                val turn = intent.getStringExtra(T3Push.EXTRA_TURN)
+                val title = intent.getStringExtra(T3Push.EXTRA_TITLE).orEmpty()
+                T3Push.cancel(app, threadId, null, turn, key)
                 val pending = goAsync()
                 thread(name = "t3-inline-reply") {
                     try {
-                        T3InlineReply.send(app, threadId, env, machine.orEmpty(), key, intent.getStringExtra(T3Push.EXTRA_TURN),
-                            intent.getStringExtra(T3Push.EXTRA_TITLE).orEmpty(), intent.getStringExtra(T3Push.EXTRA_ICON), text)?.let(::say)
+                        T3InlineReply.send(app, threadId, env, machine.orEmpty(), key, turn, title, intent.getStringExtra(T3Push.EXTRA_ICON), text)?.let(::say)
                     } finally {
-                        pending.finish()
+                        try {
+                            T3Push.dismissAfterReply(app, intent.getIntExtra(T3Push.EXTRA_ID, 0).takeIf { intent.hasExtra(T3Push.EXTRA_ID) },
+                                title, text, since)
+                            T3Push.cancel(app, threadId, null, turn, key)
+                        } finally {
+                            pending.finish()
+                        }
                     }
                 }
             }
@@ -384,11 +412,6 @@ class T3TestReceiver : BroadcastReceiver() {
     }
 }
 
-/**
- * Android's inline Reply on Personal Assistant's notifications (resolution 8): the text continues the thread. Sent: the
- * notification goes and the item is read. The machine offline or the PC out of reach: it waits in the queue (T3 › Inbox) and
- * the notification goes. Refused: said, and the notification goes.
- */
 object T3InlineReply {
 
     /** Blocks; what to say, or null */
@@ -400,12 +423,10 @@ object T3InlineReply {
             // Remembered as sent from here (the sheet's "Sent here" replies and its bubble); Personal Assistant shows Working
             T3QuickStore.sent(app, threadId, text.trim())
             T3QuickStore.setSending(app)
-            T3Push.cancel(app, threadId, null, turnId, key)
             T3Sync.markRead(app, threadId, turnId, env, key)
             app.getString(R.string.t3p_reply_sent)
         } catch (e: T3Failure) {
             if (e.unauthorized) T3Sync.signedOut(app)
-            T3Push.cancel(app, threadId, null, turnId, key)
             when (T3Queue.outcome(e.status, queued = false, unreachableWaits = true)) {
                 T3SendOutcome.WAIT -> {
                     T3Outbox.put(app, T3Outgoing(id, reply = true, draftKey = T3Drafts.replyKey(threadId), title = title, draft = T3Draft(text = text),
