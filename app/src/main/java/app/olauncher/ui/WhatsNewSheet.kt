@@ -48,6 +48,7 @@ object WhatsNewSheet {
         }
         Sheet(context)
             .setMascot(Mascot.SUCCESS)
+            .staysOnHome()
             .setTitle(R.string.whats_new_title)
             .setView(list)
             .setPositiveButton(R.string.okay, null)
