@@ -107,6 +107,23 @@ reorder, mic circle and the sheet (normal + small emulator), then the fast build
   the added files' timestamps are refreshed so `sweep` can't take them, and the Journal note shows only when the file was kept. Not done:
   keeping `DictationService` alive until the words are queued. JLauncher is the home app, so its process rarely dies, and a recording
   that fails is kept. Doing it needs a separate "writing out" service state and notification, which is a bigger change than this lane.
+- 20 Dec emulator check (Pixel, then Small 480x854; shots in `jlauncher-arrow-grid-mockups/shots/`):
+  a. grid passed: three across, own colours, Quiz me first beside the arrow, fits at Jelly Star size. Drag-to-pick grows the
+     circle with a white ring and bold word; lifting runs it (Size stays open). Lifting on the arrow keeps the menu open; a tap
+     off, a tap on the arrow, a tap on a gap and Back each close it.
+  b. passed: holding Skills and dragging it to the corner moves it; the reply page's menu shows the same order; Reset menu order
+     restores it and shows the toast.
+  c. passed at both sizes: the strip (dot, timer, bars) and the orange stop circle; tapping the strip throws the recording away
+     and raises the keyboard; Back throws it away and the page stays; tapping the mic stops it. "Words into the box" wasn't
+     checked: the emulators run with `-no-audio`, so no words come back.
+  d. passed: the sheet opens on a new message and records with no keyboard; while recording, holding the arrow and holding the
+     project name do nothing; the arrow closes the sheet at once. With no words, the "Voice message not sent" notification shows
+     and the recording is kept. The successful send into the queue wasn't checked, for the same no-audio reason.
+  e. passed: tapping a cut question unfolds all of it, and the page scrolls freely with no snapping; while recording, the quiz
+     pager doesn't swipe.
+  f. fixed, then passed: the touch delegate lost taps to the clickable amber line beside it. The view now pads itself to 48 dp;
+     a tap 13 dp left of the picture adds it ("1 added") and the thumbnail goes. The one-time photos ask showed once.
+- Phone build from master fd8d8f97 is on Drive (JLauncher-debug.apk).
 
 ## Fixes from Neon's spec/code review (orchestrator's picks; the Mac build agent applies them)
 1. Order: index 0 of each caller's list lands bottom-right beside the arrow. Check every caller (`QuickSheetFragment`,
