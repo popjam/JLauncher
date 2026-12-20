@@ -380,6 +380,8 @@ class RecentShotView(context: Context) : FrameLayout(context) {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(T3Colors.AMBER) }
         }
         addView(badge, LayoutParams(16.dpToPx(), 16.dpToPx(), Gravity.TOP or Gravity.END))
+        setPaddingRelative((TOUCH_DP - W - 7).coerceAtLeast(0).dpToPx(), 0, 0, 0)
+        minimumHeight = TOUCH_DP.dpToPx()
         contentDescription = context.getString(R.string.t3p_add_screenshot)
         setOnClickListener { add() }
     }
@@ -423,8 +425,6 @@ class RecentShotView(context: Context) : FrameLayout(context) {
     private fun hideShot() {
         shot = null
         visibility = GONE
-        (parent as? View)?.let { if (it.touchDelegate === delegate) it.touchDelegate = null }
-        delegate = null
         image.setImageDrawable(null)
     }
 
@@ -442,23 +442,8 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         }
     }
 
-    private var delegate: android.view.TouchDelegate? = null
-
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        val p = parent as? View ?: return
-        if (p.touchDelegate != null && p.touchDelegate !== delegate) return
-        val min = TOUCH_DP.dpToPx()
-        val padX = ((min - (right - left)) / 2).coerceAtLeast(0)
-        val padY = ((min - (bottom - top)) / 2).coerceAtLeast(0)
-        val area = android.graphics.Rect(left - padX, top - padY, right + padX, bottom + padY)
-        delegate = android.view.TouchDelegate(area, this).also { p.touchDelegate = it }
-    }
-
     override fun onDetachedFromWindow() {
         main.removeCallbacks(expire)
-        (parent as? View)?.let { if (it.touchDelegate === delegate) it.touchDelegate = null }
-        delegate = null
         super.onDetachedFromWindow()
     }
 
