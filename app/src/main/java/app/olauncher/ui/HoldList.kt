@@ -55,15 +55,16 @@ class HoldList<K : Any>(
     private val tapOpensMenu: Boolean = false,
     /** What the select bar's action says, when it does something other than remove (Unhide, say) */
     private val removeLabel: Int = R.string.remove,
+    private val menuKey: String? = null,
 ) {
-    /** Something the menu offers for one row */
-    class Action(val label: String, val run: () -> Unit)
+    class Action(val label: String, val icon: Int = 0, val id: String? = null, val enabled: Boolean = true, val run: () -> Unit)
 
     private var list: LinearLayout? = null
     private var scroll: ScrollView? = null
     private val keys = java.util.WeakHashMap<View, Any>()
     private val groups = java.util.WeakHashMap<View, Any>()
     private val ticks = java.util.WeakHashMap<View, TextView>()
+    private val holds = java.util.WeakHashMap<View, () -> Unit>()
     private val selected = linkedSetOf<K>()
     private var bar: View? = null
     private var count: TextView? = null
@@ -86,6 +87,7 @@ class HoldList<K : Any>(
         keys.clear()
         groups.clear()
         ticks.clear()
+        holds.clear()
     }
 
     /**
@@ -122,7 +124,9 @@ class HoldList<K : Any>(
             if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) downX = event.x
             false
         }
-        row.setOnTouchListener(HoldToDrag(then = down, onHold = { if (selecting) { if (selectable) toggle(key) } else onHold?.invoke() ?: menu() }, liftScale = 1f) { _, x, y ->
+        val hold = { if (selecting) { if (selectable) toggle(key) } else onHold?.invoke() ?: menu() }
+        holds[row] = hold
+        row.setOnTouchListener(HoldToDrag(then = down, onHold = { hold() }, liftScale = 1f) { _, x, y ->
             if (onReorder != null && !selecting && movable) drag(row, x, y) else null
         })
         if (selecting && selectable) tick(row, key in selected)
@@ -151,31 +155,35 @@ class HoldList<K : Any>(
 
     private fun rows(): List<View> = list?.let { l -> (0 until l.childCount).map { l.getChildAt(it) }.filter { keys[it] != null } }.orEmpty()
 
-    /** The row's menu, titled [label] with [about] (what the row is) under it */
-    private fun showMenu(row: View, key: K, label: String?, about: String?, actions: List<Action>) {
-        val all = actions + listOfNotNull(if (onRemove != null && key !in unselectable) Action(row.context.getString(R.string.select)) { select(key) } else null)
+    private fun showMenu(row: View, key: K, @Suppress("UNUSED_PARAMETER") label: String?, @Suppress("UNUSED_PARAMETER") about: String?, actions: List<Action>) {
+        val context = row.context
+        val all = actions + listOfNotNull(if (onRemove != null && key !in unselectable) Action(context.getString(R.string.select)) { select(key) } else null)
         if (all.isEmpty()) return
-        val sheet = Sheet(row.context)
-        if (label != null && about != null) sheet.setCustomTitle(menuTitle(row.context, label, about))
-        else if (label != null) sheet.setTitle(label)
-        sheet.setItems(all.map { it.label }.toTypedArray()) { _, which -> all[which].run() }.show()
+        val looks = all.map { HoldButtons.look(context, it.label) }
+        val buttons = all.mapIndexed { i, a ->
+            val look = looks[i]
+            val shared = looks.count { it.id == look.id } > 1
+            val id = a.id ?: if (shared) look.id + "#" + looks.subList(0, i).count { it.id == look.id } else look.id
+            HoldButton(id, if (shared) a.label else look.label, if (a.icon != 0) a.icon else look.icon, a.enabled, a.run)
+        }
+        HoldRow.show(row, buttons, orderKey(row), scroll) { x, y -> holdAt(x, y) }
     }
 
-    private fun menuTitle(context: android.content.Context, label: String, about: String) = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        val text = context.getColorFromAttr(R.attr.primaryColor)
-        addView(TextView(context, null, 0, R.style.TextSmall).apply {
-            this.text = label
-            textSize = Style.TEXT_TITLE
-            setTextColor(text)
-            setTypeface(typeface, Typeface.BOLD)
-        })
-        addView(TextView(context, null, 0, R.style.TextSmall).apply {
-            this.text = about
-            textSize = Style.TEXT_SMALL
-            setTextColor(ColorUtils.setAlphaComponent(text, 170))
-            setPadding(0, 6.dpToPx(), 0, 0)
-        })
+    private fun orderKey(row: View): String = menuKey ?: runCatching {
+        val f = androidx.fragment.app.FragmentManager.findFragment<androidx.fragment.app.Fragment>(row)
+        val args = f.arguments
+        @Suppress("DEPRECATION")
+        val parts = args?.keySet()?.sorted()?.mapNotNull { k -> (args.get(k) as? String)?.let { "$k=$it" } }.orEmpty()
+        (listOf(f.javaClass.simpleName) + parts).joinToString("|")
+    }.getOrDefault("list")
+
+    private fun holdAt(x: Float, y: Float) {
+        if (selecting) return
+        val at = IntArray(2)
+        val row = rows().firstOrNull { v ->
+            v.isShown && v.getLocationOnScreen(at).let { x >= at[0] && x < at[0] + v.width && y >= at[1] && y < at[1] + v.height }
+        } ?: return
+        holds[row]?.invoke()
     }
 
     private fun select(first: K) {

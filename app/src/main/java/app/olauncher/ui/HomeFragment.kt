@@ -346,13 +346,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             button.isVisible = shown
             if (guarded) guardedButtons += button
             button.setOnClickListener {
-                val appLocked = if (guarded) appLockRefusal(context, if (isApp) pkg else "", prefs) else null
-                if (guarded && restricted) LockdownGate.locked(context, LockdownGate.lockedMessage(context))
-                else if (appLocked != null) LockdownGate.locked(context, appLocked)
-                else {
-                    closeAppRow()
-                    run()
-                }
+                if (guarded && (restricted || appLockRefusal(context, if (isApp) pkg else "", prefs) != null)) return@setOnClickListener
+                closeAppRow()
+                run()
             }
         }
         menu.homeAppLock.isVisible = isApp && app.olauncher.helper.AppLocks.canLock(context, pkg)
@@ -377,6 +373,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             else context.uninstall(pkg)
         }
         fade()
+        val appButtons = mapOf<View, String>(menu.homeAppLock to "lock", menu.homeAppReplace to "replace", menu.homeAppRename to "rename",
+            menu.homeAppRemove to "remove", menu.homeAppInfo to "info", menu.homeAppUninstall to "uninstall")
+        HoldRow.ordered(menu.root, app.olauncher.helper.HoldRowOrder.APPS) { appButtons[it] }
+        HoldRow.rearrangeable(menu.root, app.olauncher.helper.HoldRowOrder.APPS) { appButtons[it] }
         val backdrop = View(context).apply {
             isClickable = true
             setOnClickListener { closeAppRow() }

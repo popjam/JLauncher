@@ -1,0 +1,356 @@
+package app.olauncher.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.ContextWrapper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import app.olauncher.R
+import app.olauncher.helper.HoldRowOrder
+import app.olauncher.helper.dpToPx
+import app.olauncher.helper.getColorFromAttr
+
+internal class HoldButton(val id: String, val label: String, val icon: Int, val enabled: Boolean = true, val run: () -> Unit)
+
+internal object HoldButtons {
+
+    private class Kind(val res: Int, val id: String, val icon: Int, val short: Int = 0)
+
+    private val KINDS = listOf(
+        Kind(R.string.select, "select", R.drawable.ic_hold_select),
+        Kind(R.string.hide, "hide", R.drawable.ic_hide),
+        Kind(R.string.unhide, "unhide", R.drawable.ic_hold_eye),
+        Kind(R.string.remove, "remove", R.drawable.ic_remove),
+        Kind(R.string.edit, "edit", R.drawable.ic_rename),
+        Kind(R.string.massage_edit, "edit", R.drawable.ic_rename),
+        Kind(R.string.rename, "rename", R.drawable.ic_rename),
+        Kind(R.string.tama_ed_rename, "rename", R.drawable.ic_rename),
+        Kind(R.string.settings, "settings", R.drawable.ic_hold_settings),
+        Kind(R.string.money_open, "open", R.drawable.ic_hold_open, R.string.open_app),
+        Kind(R.string.open_app, "open", R.drawable.ic_hold_open),
+        Kind(R.string.money_merge, "merge", R.drawable.ic_hold_merge, R.string.hold_merge),
+        Kind(R.string.action_delete, "delete", R.drawable.ic_delete),
+        Kind(R.string.tama_ed_delete, "delete", R.drawable.ic_delete),
+        Kind(R.string.tama_delete, "delete", R.drawable.ic_delete),
+        Kind(R.string.massage_delete_client, "delete", R.drawable.ic_delete, R.string.action_delete),
+        Kind(R.string.clear, "clear", R.drawable.ic_close),
+        Kind(R.string.restore, "restore", R.drawable.ic_hold_restore),
+        Kind(R.string.subscription_is, "subscription", R.drawable.ic_hold_sub_yes, R.string.hold_subscription),
+        Kind(R.string.subscription_not, "not-subscription", R.drawable.ic_hold_sub_no, R.string.hold_not_one),
+        Kind(R.string.subscription_change, "how-often", R.drawable.ic_hold_clock, R.string.hold_how_often),
+        Kind(R.string.project_refresh, "refresh", R.drawable.ic_hold_refresh),
+        Kind(R.string.t3_snooze_for, "snooze", R.drawable.ic_hold_snooze, R.string.hold_snooze),
+        Kind(R.string.t3_unsnooze, "unsnooze", R.drawable.ic_hold_sun),
+        Kind(R.string.t3_stop_update, "stop", R.drawable.ic_hold_stop, R.string.hold_stop),
+        Kind(R.string.t3_old_back_to_inbox, "to-inbox", R.drawable.ic_hold_inbox, R.string.hold_to_inbox),
+        Kind(R.string.t3_old_copy, "copy", R.drawable.ic_hold_copy, R.string.hold_copy),
+        Kind(R.string.t3p_switch_machine, "switch", R.drawable.ic_hold_machine, R.string.hold_switch),
+        Kind(R.string.t3p_cancel_send, "cancel", R.drawable.ic_close),
+        Kind(R.string.massage_new_booking, "new-booking", R.drawable.ic_hold_cal_plus),
+        Kind(R.string.massage_edit_notice_series, "later-notice", R.drawable.ic_hold_bell_later, R.string.hold_later_notice),
+        Kind(R.string.massage_edit_notice, "notice", R.drawable.ic_hold_bell, R.string.hold_notice),
+        Kind(R.string.massage_remove_series, "remove-later", R.drawable.ic_hold_remove_later, R.string.hold_remove_later),
+        Kind(R.string.massage_pause, "pause", R.drawable.ic_hold_pause),
+        Kind(R.string.massage_activate, "activate", R.drawable.ic_hold_play),
+        Kind(R.string.massage_add, "add", R.drawable.ic_hold_add),
+        Kind(R.string.tama_load, "load", R.drawable.ic_hold_load),
+        Kind(R.string.tama_internals, "internals", R.drawable.ic_hold_chip),
+        Kind(R.string.tama_exp_about, "about", R.drawable.ic_info),
+        Kind(R.string.tama_ed_duplicate, "duplicate", R.drawable.ic_hold_copy_plus),
+        Kind(R.string.tama_ed_revert, "revert", R.drawable.ic_hold_undo),
+        Kind(R.string.tama_ed_move, "move", R.drawable.ic_hold_move, R.string.hold_move),
+    )
+
+    class Look(val id: String, val icon: Int, val label: String)
+
+    fun look(context: Context, label: String): Look {
+        val texts = KINDS.map { context.getString(it.res) }
+        fun of(k: Kind) = Look(k.id, k.icon, if (k.short != 0) context.getString(k.short) else label)
+        KINDS.indices.firstOrNull { texts[it] == label }?.let { return of(KINDS[it]) }
+        KINDS.indices.firstOrNull { i ->
+            val cut = texts[i].indexOf('%')
+            cut > 0 && label.startsWith(texts[i].substring(0, cut))
+        }?.let { return of(KINDS[it]) }
+        return Look(label.lowercase(), R.drawable.ic_hold_dot, label)
+    }
+}
+
+internal object HoldRow {
+
+    private const val PREFS = "hold_row_order"
+    private const val CELL_DP = 56
+    private const val SCROLL_CELL_DP = 64
+
+    private class Opened(val host: ViewGroup, val row: View, val backdrop: View, val held: View, val back: OnBackPressedCallback?,
+                         val detach: View.OnAttachStateChangeListener)
+
+    private var opened: Opened? = null
+
+    fun savedOrder(context: Context, key: String): List<String> =
+        HoldRowOrder.parse(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null))
+
+    fun saveOrder(context: Context, key: String, ranked: List<String>) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, HoldRowOrder.write(ranked)).apply()
+
+    fun resetOrder(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+
+    fun arrange(context: Context, key: String, ids: List<String>): List<String> = HoldRowOrder.arranged(ids, savedOrder(context, key))
+
+    fun isOpen() = opened != null
+
+    fun ordered(row: LinearLayout, key: String, idOf: (View) -> String?) {
+        val context = row.context
+        val all = (0 until row.childCount).map { row.getChildAt(it) }
+        val withId = all.filter { idOf(it) != null }
+        val order = arrange(context, key, withId.mapNotNull(idOf))
+        val sorted = order.mapNotNull { id -> withId.firstOrNull { idOf(it) == id } }
+        if (sorted == withId) return
+        val next = all.toMutableList()
+        all.indices.filter { all[it] in withId }.forEachIndexed { n, i -> next[i] = sorted[n] }
+        row.removeAllViews()
+        next.forEach { row.addView(it) }
+    }
+
+    fun rearrangeable(row: LinearLayout, key: String, idOf: (View) -> String?) {
+        val context = row.context
+        CellDrag.enable(row, idOf) { shown, id -> saveOrder(context, key, HoldRowOrder.moved(savedOrder(context, key), shown, id)) }
+    }
+
+    fun close(): Boolean {
+        val o = opened ?: return false
+        opened = null
+        o.back?.remove()
+        o.held.removeOnAttachStateChangeListener(o.detach)
+        (o.row.parent as? ViewGroup)?.removeView(o.row)
+        (o.backdrop.parent as? ViewGroup)?.removeView(o.backdrop)
+        o.held.visibility = View.VISIBLE
+        return true
+    }
+
+    fun show(held: View, buttons: List<HoldButton>, key: String, scroll: ScrollView?, onHoldAt: ((Float, Float) -> Unit)?) {
+        close()
+        val context = held.context
+        val activity = context.activity() ?: return
+        val host = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
+        val unique = buttons.distinctBy { it.id }
+        if (unique.isEmpty()) return
+        val order = arrange(context, key, unique.map { it.id })
+        val sorted = order.mapNotNull { id -> unique.firstOrNull { it.id == id } }
+
+        val backdrop = backdrop(context, onHoldAt)
+        host.addView(backdrop, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        val width = host.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
+        val cells = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val fits = sorted.size * CELL_DP.dpToPx() <= width - 8.dpToPx()
+        val cellWidth = if (fits) 0 else (width / (maxOf(1, width / SCROLL_CELL_DP.dpToPx()) + 0.5f)).toInt()
+        sorted.forEach { b ->
+            cells.addView(cell(context, b), if (fits) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                else LinearLayout.LayoutParams(cellWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val row: ViewGroup = if (fits) FrameLayout(context).apply {
+            setPadding(4.dpToPx(), 6.dpToPx(), 4.dpToPx(), 6.dpToPx())
+            addView(cells, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        } else HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setPadding(0, 6.dpToPx(), 0, 6.dpToPx())
+            addView(cells, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        }
+        row.setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
+        row.isClickable = true
+        row.isFocusable = true
+        rearrangeable(cells, key) { it.tag as? String }
+
+        row.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val rowHeight = row.measuredHeight
+        val room = (host.height - rowHeight).coerceAtLeast(0)
+        var top = topOver(held, host, rowHeight)
+        if (top > room && scroll != null) {
+            scroll.scrollBy(0, top - room + 8.dpToPx())
+            top = topOver(held, host, rowHeight)
+        }
+        host.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = top.coerceIn(0, room)
+        })
+        if (fits) HomeFragment.fitLabels(cells)
+        held.visibility = View.INVISIBLE
+
+        val back = (activity as? ComponentActivity)?.let { a ->
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() { close() }
+            }.also { a.onBackPressedDispatcher.addCallback(it) }
+        }
+        val detach = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) { if (opened?.held === v) close() }
+        }
+        held.addOnAttachStateChangeListener(detach)
+        opened = Opened(host, row, backdrop, held, back, detach)
+    }
+
+    private fun topOver(held: View, host: View, rowHeight: Int): Int {
+        val at = IntArray(2).also { held.getLocationInWindow(it) }
+        val hostAt = IntArray(2).also { host.getLocationInWindow(it) }
+        return at[1] - hostAt[1] + held.height / 2 - rowHeight / 2
+    }
+
+    private fun cell(context: Context, b: HoldButton) = TextView(context, null, 0, R.style.TextSmall).apply {
+        text = b.label
+        tag = b.id
+        gravity = Gravity.CENTER
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, context.resources.getDimension(R.dimen.size_small))
+        setPadding(2.dpToPx(), 0, 2.dpToPx(), 0)
+        compoundDrawablePadding = 2.dpToPx()
+        setCompoundDrawablesRelativeWithIntrinsicBounds(0, b.icon, 0, 0)
+        alpha = if (b.enabled) 1f else 0.4f
+        isClickable = true
+        setOnClickListener {
+            if (!b.enabled) return@setOnClickListener
+            close()
+            b.run()
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun backdrop(context: Context, onHoldAt: ((Float, Float) -> Unit)?) = View(context).apply {
+        isClickable = true
+        contentDescription = context.getString(R.string.close)
+        setOnClickListener { close() }
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var pending: Runnable? = null
+        setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    val x = e.rawX
+                    val y = e.rawY
+                    pending = Runnable {
+                        pending = null
+                        close()
+                        onHoldAt?.invoke(x, y)
+                    }.also { v.postDelayed(it, ViewConfiguration.getLongPressTimeout().toLong()) }
+                }
+                MotionEvent.ACTION_MOVE -> if (Math.abs(e.rawX - downX) > slop || Math.abs(e.rawY - downY) > slop) {
+                    pending?.let { v.removeCallbacks(it) }
+                    pending = null
+                }
+                MotionEvent.ACTION_UP -> {
+                    val wasTap = pending != null
+                    pending?.let { v.removeCallbacks(it) }
+                    pending = null
+                    if (wasTap) close()
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    pending?.let { v.removeCallbacks(it) }
+                    pending = null
+                }
+            }
+            true
+        }
+    }
+
+    private fun Context.activity(): android.app.Activity? {
+        var c: Context? = this
+        while (c is ContextWrapper) {
+            if (c is android.app.Activity) return c
+            c = c.baseContext
+        }
+        return null
+    }
+}
+
+internal object CellDrag {
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun enable(row: LinearLayout, idOf: (View) -> String?, onMoved: (List<String>, String) -> Unit) {
+        (0 until row.childCount).map { row.getChildAt(it) }.filter { idOf(it) != null }.forEach { cell ->
+            var dragging = false
+            var startX = 0f
+            var cells: List<View> = emptyList()
+            var slot = 0f
+            var firstLeft = 0f
+            var target = 0
+            cell.setOnLongClickListener {
+                val shown = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.visibility == View.VISIBLE && idOf(it) != null }
+                if (shown.size < 2 || cell !in shown) return@setOnLongClickListener false
+                dragging = true
+                cells = shown
+                slot = (shown[1].left - shown[0].left).toFloat()
+                firstLeft = shown[0].left.toFloat()
+                target = shown.indexOf(cell)
+                cell.animate().scaleX(1.15f).scaleY(1.15f).setDuration(120).start()
+                cell.translationZ = 8.dpToPx().toFloat()
+                cell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                row.requestDisallowInterceptTouchEvent(true)
+                true
+            }
+            cell.setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        startX = e.rawX
+                        false
+                    }
+                    MotionEvent.ACTION_MOVE -> if (!dragging) false else {
+                        val dx = e.rawX - startX
+                        cell.translationX = dx
+                        val at = HoldRowOrder.slot(cell.left + dx, firstLeft, slot, cells.size)
+                        if (at != target) {
+                            target = at
+                            val order = HoldRowOrder.placed(cells, cell, at)
+                            cells.forEach { c ->
+                                if (c !== cell) c.animate().translationX((order.indexOf(c) - cells.indexOf(c)) * slot).setDuration(120).start()
+                            }
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (!dragging) false else {
+                        dragging = false
+                        val before = cells
+                        val order = HoldRowOrder.placed(before, cell, target)
+                        row.post {
+                            before.forEach { c ->
+                                c.animate().cancel()
+                                c.translationX = 0f
+                                c.scaleX = 1f
+                                c.scaleY = 1f
+                                c.translationZ = 0f
+                            }
+                            if (order != before) {
+                                val all = (0 until row.childCount).map { row.getChildAt(it) }
+                                val slots = all.indices.filter { all[it] in before }
+                                val next = all.toMutableList()
+                                slots.forEachIndexed { n, i -> next[i] = order[n] }
+                                row.removeAllViews()
+                                next.forEach { row.addView(it) }
+                                onMoved(order.mapNotNull(idOf), idOf(cell) ?: return@post)
+                            }
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+    }
+}

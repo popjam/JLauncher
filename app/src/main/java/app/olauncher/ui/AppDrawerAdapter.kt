@@ -42,6 +42,17 @@ class AppDrawerAdapter(
 ) : ListAdapter<AppModel, RecyclerView.ViewHolder>(DIFF_CALLBACK), Filterable {
 
     companion object {
+        private var openMenu: Pair<View, () -> Unit>? = null
+
+        fun closeOpenMenu(): Boolean {
+            val (_, close) = openMenu ?: return false
+            openMenu = null
+            close()
+            return true
+        }
+
+        fun openMenuRow(): View? = openMenu?.first
+
         const val VIEW_TYPE_APP = 0
         const val VIEW_TYPE_PRIVATE_HEADER = 1
 
@@ -316,6 +327,7 @@ class AppDrawerAdapter(
             this@ViewHolder.appHideListener = appHideListener
             this@ViewHolder.appRenameListener = appRenameListener
             this@ViewHolder.appAddressListener = appAddressListener
+            if (openMenu?.first === root) openMenu = null
             menu?.root?.visibility = View.GONE
             rename?.root?.visibility = View.GONE
             appTitle.visibility = View.VISIBLE
@@ -366,9 +378,16 @@ class AppDrawerAdapter(
                 if (appLock.isVisible) HomeFragment.showLockLeft(appLock, root.context, appModel.appPackage, app.olauncher.data.Prefs(root.context))
                 fade(this, appModel)
             }
+            closeOpenMenu()
             binding.appTitle.visibility = View.INVISIBLE
             menu.root.visibility = View.VISIBLE
             HomeFragment.fitLabels(menu.root as ViewGroup)
+            openMenu = binding.root to {
+                if (menu.root.visibility == View.VISIBLE) {
+                    menu.root.visibility = View.GONE
+                    binding.appTitle.visibility = View.VISIBLE
+                }
+            }
         }
 
         /** The menu, its buttons acting on whatever the row shows when they're tapped */
@@ -406,9 +425,11 @@ class AppDrawerAdapter(
                 } else appInfoListener(appModel)
             }
             m.appDelete.setOnClickListener { if (!refused(it)) appModel?.let(appDeleteListener) }
-            m.appMenuClose.setOnClickListener {
-                m.root.visibility = View.GONE
-                binding.appTitle.visibility = View.VISIBLE
+            m.appMenuClose.visibility = View.GONE
+            val appButtons = mapOf<View, String>(m.appLock to "lock", m.appRename to "rename", m.appHide to "hide", m.appInfo to "info", m.appDelete to "uninstall")
+            (m.root as? android.widget.LinearLayout)?.let { row ->
+                HoldRow.ordered(row, app.olauncher.helper.HoldRowOrder.APPS) { appButtons[it] }
+                HoldRow.rearrangeable(row, app.olauncher.helper.HoldRowOrder.APPS) { appButtons[it] }
             }
             m.appHide.setOnClickListener { if (!refused(it)) appModel?.let { appHideListener(it, bindingAdapterPosition) } }
         }
@@ -421,15 +442,7 @@ class AppDrawerAdapter(
             else listOf(m.appRename, m.appInfo).forEach { it.alpha = 1f }
         }
 
-        private fun refused(view: View): Boolean {
-            if (changesLocked) {
-                LockdownGate.locked(view.context, LockdownGate.lockedMessage(view.context))
-                return true
-            }
-            val message = appLocked(view.context, appModel) ?: return false
-            LockdownGate.locked(view.context, message)
-            return true
-        }
+        private fun refused(view: View): Boolean = changesLocked || appLocked(view.context, appModel) != null
 
         /** The rename box, its listeners added once */
         private fun rename(): AdapterAppDrawerRenameBinding = rename ?: AdapterAppDrawerRenameBinding.bind(binding.renameStub.inflate()).also { r ->

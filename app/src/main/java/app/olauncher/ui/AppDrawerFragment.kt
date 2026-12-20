@@ -234,6 +234,23 @@ class AppDrawerFragment : Fragment() {
         adapter.appLockListener = { appModel -> HomeFragment.lockApp(requireContext(), appModel.appPackage, prefs) }
         adapter.openSingleMatch = prefs.openSingleMatch
         binding.recyclerView.adapter = adapter
+        binding.recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: android.view.MotionEvent): Boolean {
+                if (e.actionMasked != android.view.MotionEvent.ACTION_DOWN) return false
+                val open = AppDrawerAdapter.openMenuRow() ?: return false
+                if (rv.findChildViewUnder(e.x, e.y) === open) return false
+                AppDrawerAdapter.closeOpenMenu()
+                return true
+            }
+        })
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (AppDrawerAdapter.closeOpenMenu()) return
+                isEnabled = false
+                requireActivity().onBackPressedDispatcher.onBackPressed()
+                isEnabled = true
+            }
+        })
         binding.recyclerView.addOnScrollListener(getRecyclerViewOnScrollListener())
         binding.recyclerView.itemAnimator = null
         if (requireContext().isEinkDisplay().not())
@@ -388,6 +405,7 @@ class AppDrawerFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        AppDrawerAdapter.closeOpenMenu()
         _binding = null
     }
 }

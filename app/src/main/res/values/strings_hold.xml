@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hold_later_notice">Later notice</string>
+    <string name="hold_notice">Notice</string>
+    <string name="hold_remove_later">Remove later</string>
+    <string name="hold_subscription">Subscription</string>
+    <string name="hold_not_one">Not one</string>
+    <string name="hold_how_often">How often</string>
+    <string name="hold_snooze">Snooze</string>
+    <string name="hold_stop">Stop</string>
+    <string name="hold_to_inbox">To Inbox</string>
+    <string name="hold_copy">Copy</string>
+    <string name="hold_switch">Switch</string>
+    <string name="hold_move">Move</string>
+    <string name="hold_merge">Merge</string>
+    <string name="hold_reset_order">Reset button order</string>
+    <string name="hold_order_reset">Button order reset</string>
+    <string name="info_hold_reset_order">Puts the buttons you get by holding a row or an app back in their original order.</string>
+</resources>

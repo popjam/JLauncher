@@ -150,7 +150,12 @@ Behaviours (keep them on every page):
   Home and swiping back past the first list returns Home. Exception: a data list whose read is costly elsewhere
   (T3 › Stats starts PowerShell on the PC and asks the Mac) sets `DataLists.Source.loadsWhenShown`: it loads once
   when its page is shown, on its own thread, uncached, so building it as a neighbour costs nothing.
-- Tap a row = its page. Hold a row = its options sheet. Hold-drag = reorder (rows and cards).
+- Tap a row = its page. Hold a row = its button row (`ui/HoldRow.kt`, built by `HoldList` from its actions): Home's held-app
+  look (icon over a short word on the dark band), laid over the held row; tap elsewhere, Back or holding another row
+  closes it; too many buttons scroll sideways; refused buttons are faded and do nothing. Each action's icon, short word
+  and stable id come from `HoldButtons` (add new actions there). Holding a button and sliding it reorders it, saved per
+  list (`helper/HoldRowOrder.kt`, tested; Home's row and the app list share one order). Pickers and other choices keep
+  `Sheet`. Hold-drag = reorder (rows and cards).
 - Tap a row's hint (the right ~40% of the row, no visual change) = the one item the hint is about, opened like any
   other jump (`Nav.open`): Back returns to the page you tapped it on, swipe up climbs the item's folders (Projects ›
   Goosepipe "88%" → that update). Folders declare it with `hintTarget` (`.dev/folders/API.md`); count hints ("42")
