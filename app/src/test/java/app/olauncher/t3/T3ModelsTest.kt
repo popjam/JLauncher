@@ -198,6 +198,35 @@ class T3ModelsTest {
         assertEquals(s, T3Models.quizSettings(T3Models.quizSettingsJson(s)))
     }
 
+    @Test
+    fun sharedQuizSettingsNewKeys() {
+        val d = T3Models.quizSettings(org.json.JSONObject("{}"))
+        assertEquals("screens", d.questionPictures)
+        assertEquals(4, d.defaultMockupCount)
+        assertEquals("normal", d.mockupEagerness)
+        assertEquals(null, d.maxQuestionsPerRound)
+        assertEquals("plain", d.optionStyle)
+        assertFalse(d.showRecommended)
+        assertTrue(d.notes && d.youDecide && d.explanations && d.writeConventionsToAgentsMd && d.forwardChildQuizzes)
+        val s = T3Models.quizSettings(org.json.JSONObject("""{"questionPictures":"always","explanations":false,"showRecommended":true,"notes":false,
+            "youDecide":false,"defaultMockupCount":7,"mockupEagerness":"high","maxQuestionsPerRound":3,"writeConventionsToAgentsMd":false,
+            "forwardChildQuizzes":false,"optionStyle":"boxes"}"""))
+        assertEquals(T3QuizSettings(questionPictures = "always", explanations = false, showRecommended = true, notes = false, youDecide = false,
+            defaultMockupCount = 7, mockupEagerness = "high", maxQuestionsPerRound = 3, writeConventionsToAgentsMd = false,
+            forwardChildQuizzes = false, optionStyle = "boxes"), s)
+        assertEquals(s, T3Models.quizSettings(T3Models.quizSettingsJson(s)))
+        assertEquals(null, T3Models.quizSettings(org.json.JSONObject("""{"maxQuestionsPerRound":null}""")).maxQuestionsPerRound)
+        val odd = T3Models.quizSettings(org.json.JSONObject("""{"questionPictures":"x","optionStyle":"y","defaultMockupCount":40}"""))
+        assertEquals("screens", odd.questionPictures)
+        assertEquals("plain", odd.optionStyle)
+        assertEquals(12, odd.defaultMockupCount)
+        val patch = T3InboxPatch.quiz("maxQuestionsPerRound", null)
+        assertEquals("""{"quiz":{"maxQuestionsPerRound":null}}""", patch.toString())
+        val applied = T3InboxPatch.applied(org.json.JSONObject("""{"settings":{"quiz":{"maxQuestionsPerRound":5,"notes":true}}}"""), patch)
+        assertEquals(null, T3Models.quizSettings(applied.getJSONObject("settings").getJSONObject("quiz")).maxQuestionsPerRound)
+        assertTrue(applied.getJSONObject("settings").getJSONObject("quiz").getBoolean("notes"))
+    }
+
     @Test fun pushMessages() {
         val m = T3PushMessage.parse(mapOf("kind" to "quiz", "threadId" to "t1", "requestId" to "r1", "title" to "Massage · Vouchers", "body" to "How? (+2)", "silent" to "true"))!!
         assertEquals(T3Kind.QUIZ, m.itemKind)

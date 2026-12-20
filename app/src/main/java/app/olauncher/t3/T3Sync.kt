@@ -144,6 +144,7 @@ object T3Sync {
                 // Updates and replies waiting for their machine are tried again with each refresh
                 T3Outbox.drainSoon(app)
                 if (T3Lock.settingsDirty(app)) kotlin.concurrent.thread(name = "t3-lock-settings") { T3LockSync.push(app) }
+                if (store.localOptionStyle != null) kotlin.concurrent.thread(name = "t3-option-style") { T3OptionStyleMigration.run(app) }
                 items
             } catch (e: T3Failure) {
                 if (e.unauthorized) {

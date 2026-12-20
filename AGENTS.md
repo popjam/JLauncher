@@ -250,7 +250,7 @@ Behaviours (keep them on every page):
   (Markdown, at least option size, cut to three lines with "…"; tapping a cut question unfolds it whole, with no scroll of
   its own: it moves into the page's scroll, so only a question taller than the screen scrolls, together with the options;
   tapping again folds it). Only the options scroll under it. Options are wrapped in full
-  (whole name and description, Markdown), plain rows (Settings → Projects → T3 → Option style: Plain / Lines / Boxes; rows
+  (whole name and description, Markdown), plain rows (Settings → Projects → T3 → Shared inbox → Quizzes → Option style: Plain / Lines / Boxes; rows
   with a picture are always boxes). A card with a mockup always fits whole between the question and the box: the picture
   takes the room its label and description (cut at four lines) leave (`OptionRow.room`, from `SnapScrollView.viewport`,
   held while the keyboard is up). A mockup that can't be drawn is a faint box saying "No preview". The page of a question
@@ -340,7 +340,10 @@ Behaviours (keep them on every page):
   StaticLayout with per-line right indents). Tap = full screen (`QuizFullScreen.picture`, no drawing), tap or Back closes. A
   picture that fails is left out. `explanations` `[{term, text}]`: matches in the question text and option descriptions
   (`t3/T3Explain.kt`, mirrors T3 Mod's `splitExplained`, tested) get a dotted underline; tapping one opens a Sheet with the
-  term and its text and never ticks the option. T3 Mod drops both when its settings are off, so the phone has no setting.
+  term and its text and never ticks the option. T3 Mod drops both when its settings are off.
+- Every new T3 setting shows and syncs on the phone and in T3 Mod (one shared copy through the inbox settings), unless it only
+  makes sense on one device. The shared quiz settings are in Settings › Projects › T3 › Shared inbox › Quizzes; Option style
+  is one of them (the quiz pages read it from the kept inbox settings; an old local choice is sent up once, `T3OptionStyleMigration`).
 - Follow-ups: picking an option with a follow-up question inserts it as the very next page (several in option order);
   unticking it, or shuffling its parent, removes it and its answer. Hidden when the Follow-ups setting is off.
 - Only the arrow sends (never a pick or a swipe); sending closes the quiz at once with a toast, no Undo, and returns to

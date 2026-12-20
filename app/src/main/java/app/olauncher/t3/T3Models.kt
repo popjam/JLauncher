@@ -127,7 +127,24 @@ data class T3QuizSettings(
     val mockupsStay: Boolean = false,
     val sendRest: Boolean = false,
     val followUps: Boolean = true,
-)
+    val questionPictures: String = "screens",
+    val explanations: Boolean = true,
+    val showRecommended: Boolean = false,
+    val notes: Boolean = true,
+    val youDecide: Boolean = true,
+    val defaultMockupCount: Int = 4,
+    val mockupEagerness: String = "normal",
+    val maxQuestionsPerRound: Int? = null,
+    val writeConventionsToAgentsMd: Boolean = true,
+    val forwardChildQuizzes: Boolean = true,
+    val optionStyle: String = "plain",
+) {
+    companion object {
+        val PICTURES = listOf("never", "whenNeeded", "screens", "always")
+        val EAGERNESS = listOf("low", "normal", "high")
+        val OPTION_STYLES = listOf("plain", "lines", "boxes")
+    }
+}
 
 /** One picture an option shows: HTML drawn on the phone or an image, fetched on its own ([T3Api.mockup]) */
 data class T3Mockup(val id: String, val kind: String, val mime: String, val bytes: Long, val width: Int?, val height: Int?, val alt: String?) {
@@ -347,6 +364,18 @@ object T3Models {
             mockupsStay = o.optString("mockups", "move") == "stay",
             sendRest = o.optString("unfinishedShuffle", "wait") == "sendRest",
             followUps = o.optBoolean("followUps", true),
+            questionPictures = o.optString("questionPictures").takeIf { it in T3QuizSettings.PICTURES } ?: "screens",
+            explanations = o.optBoolean("explanations", true),
+            showRecommended = o.optBoolean("showRecommended", false),
+            notes = o.optBoolean("notes", true),
+            youDecide = o.optBoolean("youDecide", true),
+            defaultMockupCount = o.optInt("defaultMockupCount", 4).coerceIn(1, 12),
+            mockupEagerness = o.optString("mockupEagerness").takeIf { it in T3QuizSettings.EAGERNESS } ?: "normal",
+            maxQuestionsPerRound = if (!o.has("maxQuestionsPerRound") || o.isNull("maxQuestionsPerRound")) null
+                else o.optInt("maxQuestionsPerRound", 0).takeIf { it > 0 },
+            writeConventionsToAgentsMd = o.optBoolean("writeConventionsToAgentsMd", true),
+            forwardChildQuizzes = o.optBoolean("forwardChildQuizzes", true),
+            optionStyle = o.optString("optionStyle").takeIf { it in T3QuizSettings.OPTION_STYLES } ?: "plain",
         )
     }
 
@@ -360,6 +389,17 @@ object T3Models {
         .put("mockups", if (s.mockupsStay) "stay" else "move")
         .put("unfinishedShuffle", if (s.sendRest) "sendRest" else "wait")
         .put("followUps", s.followUps)
+        .put("questionPictures", s.questionPictures)
+        .put("explanations", s.explanations)
+        .put("showRecommended", s.showRecommended)
+        .put("notes", s.notes)
+        .put("youDecide", s.youDecide)
+        .put("defaultMockupCount", s.defaultMockupCount)
+        .put("mockupEagerness", s.mockupEagerness)
+        .put("maxQuestionsPerRound", s.maxQuestionsPerRound ?: JSONObject.NULL)
+        .put("writeConventionsToAgentsMd", s.writeConventionsToAgentsMd)
+        .put("forwardChildQuizzes", s.forwardChildQuizzes)
+        .put("optionStyle", s.optionStyle)
 
     /** `{ items: [Item] }`; an item that isn't readable is left out, the rest kept */
     fun inbox(body: String): List<T3Item> = JSONObject(body).optJSONArray("items").objects().mapNotNull { runCatching { item(it) }.getOrNull() }

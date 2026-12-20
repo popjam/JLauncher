@@ -49,10 +49,22 @@ class T3Store(context: Context) {
     fun sound(kind: T3Kind): Boolean = prefs.getBoolean("sound.${kind.wire}", true)
     fun setSound(kind: T3Kind, on: Boolean) = prefs.edit().putBoolean("sound.${kind.wire}", on).apply()
 
-    /** How a quiz question's options look: [OPTION_PLAIN] (default), [OPTION_LINES] or [OPTION_BOXES] */
-    var optionStyle: Int
-        get() = prefs.getInt("optionStyle", OPTION_PLAIN).coerceIn(OPTION_PLAIN, OPTION_BOXES)
-        set(value) = prefs.edit().putInt("optionStyle", value).apply()
+    val optionStyle: Int
+        get() {
+            val shared = sharedOptionStyle
+            return if (shared != null && shared != OPTION_PLAIN) shared else localOptionStyle ?: shared ?: OPTION_PLAIN
+        }
+
+    val sharedOptionStyle: Int?
+        get() = runCatching {
+            val quiz = JSONObject(inboxSettingsJson ?: return null).optJSONObject("settings")?.optJSONObject("quiz") ?: return null
+            if (!quiz.has("optionStyle")) null else T3QuizSettings.OPTION_STYLES.indexOf(quiz.optString("optionStyle")).takeIf { it >= 0 } ?: OPTION_PLAIN
+        }.getOrNull()
+
+    val localOptionStyle: Int?
+        get() = if (prefs.contains("optionStyle")) prefs.getInt("optionStyle", OPTION_PLAIN).coerceIn(OPTION_PLAIN, OPTION_BOXES) else null
+
+    fun dropLocalOptionStyle() = prefs.edit().remove("optionStyle").apply()
 
     /** The last inbox as the server sent it, and when it was read (0: never) */
     var inboxJson: String?

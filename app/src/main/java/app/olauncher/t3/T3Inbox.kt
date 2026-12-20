@@ -239,7 +239,7 @@ object T3InboxPatch {
     fun summaryModel(model: String) = JSONObject().put("summaryModel", model)
 
     /** One quiz setting ([key]: shuffle, mockups, unfinishedShuffle or followUps); the server merges quiz key by key */
-    fun quiz(key: String, value: Any) = JSONObject().put("quiz", JSONObject().put(key, value))
+    fun quiz(key: String, value: Any?) = JSONObject().put("quiz", JSONObject().put(key, value ?: JSONObject.NULL))
 
     /** [patch] applied to the `settings` of a kept `GET /inbox/settings` reply, as the server would (shown before it answers) */
     fun t3Lock(settings: JSONObject) = JSONObject().put("t3Lock", settings)

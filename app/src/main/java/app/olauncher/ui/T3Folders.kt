@@ -646,11 +646,6 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
             page.render()
         }
     }
-    val optionStyle = page.segment("t3.optionStyle", context.getString(R.string.t3_option_style), R.string.info_t3_option_style,
-        listOf(R.string.t3_option_plain, R.string.t3_option_lines, R.string.t3_option_boxes).map { context.getString(it) }, store.optionStyle) {
-        store.optionStyle = it
-        page.render()
-    }
     val summaryCards = page.segment("t3.summaryCards", context.getString(R.string.t3p_summary_cards), R.string.info_t3p_summary_cards,
         listOf(context.getString(R.string.t3p_one_card), context.getString(R.string.t3p_per_heading)), if (T3Drafts.perHeading(context)) 1 else 0) {
         T3Drafts.setPerHeading(context, it == 1)
@@ -685,7 +680,6 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
         listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + shared + assistant + menuOrder + voice +
             SettingLabel(context.getString(R.string.t3_sounds)) + sounds +
             SettingLabel(context.getString(R.string.t3_summary)) + summaryCards +
-            SettingLabel(context.getString(R.string.t3_quiz)) + optionStyle +
             (if (app.olauncher.t3.T3Fcm.available(context)) null else page.row("t3.push", context.getString(R.string.t3_push_off), R.string.info_t3_push, value = context.getString(R.string.off))),
     )
 }

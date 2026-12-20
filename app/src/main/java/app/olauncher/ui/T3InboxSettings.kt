@@ -24,7 +24,9 @@ import app.olauncher.t3.T3InboxPatch
 import app.olauncher.t3.T3InboxProject
 import app.olauncher.t3.T3InboxSettings
 import app.olauncher.t3.T3Kind
+import app.olauncher.t3.T3OptionStyleMigration
 import app.olauncher.t3.T3ProjectRule
+import app.olauncher.t3.T3QuizSettings
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
 import org.json.JSONObject
@@ -56,6 +58,7 @@ private fun fetch(page: SettingsFragment) {
             val json = T3Api.from(app)?.inboxSettingsJson() ?: return@thread
             T3Store(app).inboxSettingsJson = json
             T3InboxSettingsLoad.failed = false
+            T3OptionStyleMigration.run(app)
         } catch (e: T3Failure) {
             if (e.unauthorized) T3Sync.signedOut(app)
             T3InboxSettingsLoad.failed = true
@@ -240,7 +243,38 @@ private fun quizzes(page: SettingsFragment, settings: T3InboxSettings): List<Set
         page.switch("t3.inbox.quiz.followUps", context.getString(R.string.t3p_follow_ups), R.string.info_t3p_follow_ups, q.followUps) {
             change(page, T3InboxPatch.quiz("followUps", it))
         },
+        page.segment("t3.inbox.quiz.optionStyle", context.getString(R.string.t3_option_style), R.string.info_t3p_option_style,
+            listOf(R.string.t3_option_plain, R.string.t3_option_lines, R.string.t3_option_boxes).map { context.getString(it) },
+            T3QuizSettings.OPTION_STYLES.indexOf(q.optionStyle).coerceAtLeast(0)) { i -> change(page, T3InboxPatch.quiz("optionStyle", T3QuizSettings.OPTION_STYLES[i])) },
+        quizSwitch(page, "showRecommended", R.string.t3p_show_recommended, R.string.info_t3p_show_recommended, q.showRecommended),
+        quizSwitch(page, "notes", R.string.t3p_notes, R.string.info_t3p_notes, q.notes),
+        quizSwitch(page, "youDecide", R.string.t3p_you_decide, R.string.info_t3p_you_decide, q.youDecide),
+        quizChoice(page, "questionPictures", R.string.t3p_question_pictures, R.string.info_t3p_question_pictures, T3QuizSettings.PICTURES,
+            listOf(R.string.t3p_pictures_never, R.string.t3p_pictures_when_needed, R.string.t3p_pictures_screens, R.string.t3p_pictures_always)
+                .map { context.getString(it) }, q.questionPictures),
+        quizSwitch(page, "explanations", R.string.t3p_explanations, R.string.info_t3p_explanations, q.explanations),
+        page.segment("t3.inbox.quiz.mockupEagerness", context.getString(R.string.t3p_show_mockups), R.string.info_t3p_show_mockups,
+            listOf(R.string.t3p_less, R.string.t3p_normal, R.string.t3p_more).map { context.getString(it) },
+            T3QuizSettings.EAGERNESS.indexOf(q.mockupEagerness).coerceAtLeast(0)) { i -> change(page, T3InboxPatch.quiz("mockupEagerness", T3QuizSettings.EAGERNESS[i])) },
+        quizChoice(page, "defaultMockupCount", R.string.t3p_mockups_per_question, R.string.info_t3p_mockups_per_question, (1..12).toList(),
+            (1..12).map { it.toString() }, q.defaultMockupCount),
+        quizChoice(page, "maxQuestionsPerRound", R.string.t3p_questions_per_round, R.string.info_t3p_questions_per_round,
+            listOf<Int?>(null) + (1..10).toList(), listOf(context.getString(R.string.t3p_no_limit)) + (1..10).map { it.toString() }, q.maxQuestionsPerRound),
+        quizSwitch(page, "writeConventionsToAgentsMd", R.string.t3p_save_rules, R.string.info_t3p_save_rules, q.writeConventionsToAgentsMd),
+        quizSwitch(page, "forwardChildQuizzes", R.string.t3p_child_quizzes, R.string.info_t3p_child_quizzes, q.forwardChildQuizzes),
     )
+}
+
+private fun quizSwitch(page: SettingsFragment, key: String, title: Int, about: Int, on: Boolean): SettingItem =
+    page.switch("t3.inbox.quiz.$key", page.getString(title), about, on) { change(page, T3InboxPatch.quiz(key, it)) }
+
+private fun <T> quizChoice(page: SettingsFragment, key: String, title: Int, about: Int, values: List<T>, labels: List<String>, now: T): SettingItem {
+    val offered = if (now in values) values else values + now
+    val names = if (now in values) labels else labels + now.toString()
+    val at = offered.indexOf(now)
+    return page.row("t3.inbox.quiz.$key", page.getString(title), about, value = names[at]) {
+        page.choose(page.getString(title), names, at) { i -> if (offered[i] != now) change(page, T3InboxPatch.quiz(key, offered[i])) }
+    }
 }
 
 private fun desktop(page: SettingsFragment, settings: T3InboxSettings): List<SettingItem?> {
