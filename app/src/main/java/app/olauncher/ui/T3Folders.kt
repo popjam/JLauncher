@@ -557,37 +557,18 @@ private object T3FolderHints {
 
 internal object T3StatsPeak {
     private const val PREFS = "t3stats"
-    private const val FRESH_MS = 60_000L
 
     fun save(context: Context, peak: Int?) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putInt("peak", peak ?: -1).putLong("at", System.currentTimeMillis()).apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val changed = prefs.getInt("peak", -1) != (peak ?: -1)
+        prefs.edit().putInt("peak", peak ?: -1).putLong("at", System.currentTimeMillis()).apply()
+        if (changed) DataLists.changed(DataLists.FOLDER)
     }
-
-    private val refreshing = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun hint(context: Context): String? {
         if (!T3Store(context).signedIn) return null
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (System.currentTimeMillis() - prefs.getLong("at", 0L) > FRESH_MS) refresh(context.applicationContext)
-        val peak = prefs.getInt("peak", -1).takeIf { it >= 0 } ?: return null
+        val peak = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("peak", -1).takeIf { it >= 0 } ?: return null
         return context.getString(R.string.t3_stats_percent, peak)
-    }
-
-    private fun refresh(ctx: Context) {
-        if (!refreshing.compareAndSet(false, true)) return
-        thread(name = "t3-stats-hint") {
-            try {
-                val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                val before = prefs.getInt("peak", -1)
-                val json = runCatching { T3Api.from(ctx)?.statsJson() }.getOrNull()
-                val peak = json?.let { runCatching { app.olauncher.t3.T3Stats.peak(app.olauncher.t3.T3Stats.parse(it)) }.getOrNull() }
-                if (json == null) prefs.edit().putLong("at", System.currentTimeMillis()).apply() else save(ctx, peak)
-                if ((peak ?: -1) != before) DataLists.changed()
-            } finally {
-                refreshing.set(false)
-            }
-        }
     }
 }
 

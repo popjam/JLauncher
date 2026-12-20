@@ -247,7 +247,7 @@ internal object DataLists {
     }
 
     /** Data behind the lists was fetched afresh (from any thread): the pages started now load again */
-    fun changed() = main.post { started.toList().filter { it.isAdded && it.view != null }.forEach { it.reload() } }
+    fun changed(only: String? = null) = main.post { started.toList().filter { it.isAdded && it.view != null && (only == null || it.sourceId == only) }.forEach { it.reload() } }
 
     /** What's typed in each list's search box ([searchId]), kept while the app runs so coming back finds it */
     internal val queries = java.util.concurrent.ConcurrentHashMap<String, String>()
