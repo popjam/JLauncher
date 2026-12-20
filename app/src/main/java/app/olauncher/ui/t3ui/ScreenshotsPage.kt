@@ -341,6 +341,25 @@ internal object ScreenshotsPage {
         return out
     }
 
+    fun queryRecent(c: Context, sinceMs: Long): List<T3Screenshots.Shot> {
+        val q = Build.VERSION.SDK_INT >= 29
+        @Suppress("DEPRECATION")
+        val where = if (q) MediaStore.Images.Media.RELATIVE_PATH else MediaStore.Images.Media.DATA
+        val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.DATE_ADDED, where)
+        val out = ArrayList<T3Screenshots.Shot>()
+        val pending = if (q) " AND ${MediaStore.MediaColumns.IS_PENDING} = 0" else ""
+        c.contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, "${MediaStore.Images.Media.DATE_ADDED} >= ?$pending", arrayOf((sinceMs / 1000).toString()),
+            "${MediaStore.Images.Media.DATE_ADDED} DESC",
+        )?.use { cur ->
+            while (cur.moveToNext() && out.size < T3Draft.MAX_FILES * 3) {
+                if (!T3Screenshots.isRecentFolder(cur.getString(3))) continue
+                out += T3Screenshots.Shot(cur.getLong(0), cur.getString(1).orEmpty(), cur.getLong(2) * 1000)
+            }
+        }
+        return out
+    }
+
     fun picture(c: Context, id: Long, w: Int, h: Int): Bitmap? = runCatching {
         if (Build.VERSION.SDK_INT >= 29) c.contentResolver.loadThumbnail(uriOf(id), Size(w, h), null)
         else @Suppress("DEPRECATION") MediaStore.Images.Thumbnails.getThumbnail(c.contentResolver, id, MediaStore.Images.Thumbnails.MINI_KIND, null)
@@ -349,8 +368,9 @@ internal object ScreenshotsPage {
 
 class RecentShotView(context: Context) : FrameLayout(context) {
     private val image = ImageView(context)
+    private val badge = TextView(context, null, 0, R.style.TextSmall)
     private val main = Handler(Looper.getMainLooper())
-    private var shot: T3Screenshots.Shot? = null
+    private var shots: List<T3Screenshots.Shot> = emptyList()
     private var host: Fragment? = null
     private var access: ScreenshotAccess? = null
     private var draftKey: () -> String = { "" }
@@ -369,7 +389,7 @@ class RecentShotView(context: Context) : FrameLayout(context) {
             addView(image, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         addView(frame, LayoutParams(W.dpToPx(), H.dpToPx(), Gravity.BOTTOM or Gravity.START).apply { setMargins(0, 7.dpToPx(), 7.dpToPx(), 0) })
-        val badge = TextView(context, null, 0, R.style.TextSmall).apply {
+        badge.apply {
             text = "+"
             textSize = 12f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -406,16 +426,18 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         val key = draftKey()
         thread(name = "t3-recent-shot") {
             val now = System.currentTimeMillis()
-            val shots = runCatching { ScreenshotsPage.query(app) }.getOrDefault(emptyList())
+            val fresh = runCatching { ScreenshotsPage.queryRecent(app, now - T3Screenshots.FRESH_MS) }.getOrDefault(emptyList())
             val files = T3Drafts.get(app, key).files
-            val found = if (files.size >= T3Draft.MAX_FILES) null else T3Screenshots.recent(shots, files.map { it.name }, now)
+            val all = if (files.size >= T3Draft.MAX_FILES) emptyList() else T3Screenshots.burst(fresh, files.map { it.name }, now)
+            val found = all.lastOrNull()
             val bmp = found?.let { ScreenshotsPage.picture(app, it.id, W.dpToPx() * 2, H.dpToPx() * 2) }
             main.post {
                 if (!isAttachedToWindow) return@post
-                shot = found
+                shots = all
                 main.removeCallbacks(expire)
                 if (found == null) return@post hideShot()
                 if (bmp != null) image.setImageBitmap(bmp)
+                badge.text = if (all.size > 1) all.size.toString() else "+"
                 visibility = VISIBLE
                 main.postDelayed(expire, (found.takenMs + T3Screenshots.FRESH_MS - now).coerceAtLeast(1000L))
             }
@@ -423,21 +445,20 @@ class RecentShotView(context: Context) : FrameLayout(context) {
     }
 
     private fun hideShot() {
-        shot = null
+        shots = emptyList()
         visibility = GONE
         image.setImageDrawable(null)
     }
 
     private fun add() {
-        val s = shot ?: return
+        val all = shots.takeIf { it.isNotEmpty() } ?: return
         val app = context.applicationContext
         val key = draftKey()
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         hideShot()
         thread(name = "t3-recent-shot-add") {
-            val result = T3Files.copy(app, ScreenshotsPage.uriOf(s.id), T3Drafts.get(app, key))
-            T3Pickers.add(app, key, result)
-            T3Pickers.report(app, listOf(result))
+            val results = all.map { s -> T3Files.copy(app, ScreenshotsPage.uriOf(s.id), T3Drafts.get(app, key)).also { T3Pickers.add(app, key, it) } }
+            T3Pickers.report(app, results)
             main.post { onAdded() }
         }
     }

@@ -7,5 +7,6 @@
 - Holding the send arrow in T3 opens a grid of coloured circles. Slide onto one to pick it, or hold one and drag to reorder.
 - The mic is now a big orange button next to the send arrow. While it records, the message box shows a timer instead of a popup.
 - A screenshot from the last 5 minutes shows as a small preview beside the message box. Tap to add it.
+- Tapping that preview adds every photo and screenshot from the minute before it, and its badge shows how many.
 - Tapping a long quiz question shows all of it.
 - Personal Assistant now opens on a new message and starts recording straight away. Stopping closes the sheet and sends it in the background.

@@ -284,8 +284,10 @@ Behaviours (keep them on every page):
 - Summary page: the short summary (`shortMessage`, else `message`) with a "Show full" / "Show short" card button; Settings
   › Projects › T3 › Summary cards = One card / Per heading. Its reply bar continues the thread on its machine; Copy all is
   in the arrow's hold menu (holding the header stays = settings).
-- A screenshot taken in the last 5 minutes and not yet added shows as a small amber-outlined thumbnail with a + badge
-  (`RecentShotView`: the quick sheet's header, else right of the amber line above the box); tap = add it. Photos access
+- A screenshot or camera photo taken in the last 5 minutes and not yet added shows as a small amber-outlined thumbnail with a
+  + badge (`RecentShotView`: the quick sheet's header, else right of the amber line above the box); tap = add it together
+  with every other photo and screenshot from the minute before it (`T3Screenshots.burst`, tested), the badge showing the
+  count when there is more than one. Photos access
   for it is asked once, the first time a T3 box opens without it (`ScreenshotAccess.askOnce`).
 - Screenshots (every T3 box's hold menu): photos access is otherwise asked only when it is pressed. It opens the Screenshots page over whatever is on screen (`ui/t3ui/ScreenshotsPage.kt`, `T3Overlay`): the
   newest 30 screenshots two across at screen shape, tap = tick (never more than the draft has room for), hold = full
