@@ -226,5 +226,77 @@ class Unlock(unittest.TestCase):
         L.check_unlock(lv, plan, {}, argparse.Namespace(answer_file=self.answer("abcde abcde abcde abcde abcde abcde"), password_file=None))
 
 
+class FakeDb:
+    def __init__(self, data):
+        self.data = data
+        self.calls = []
+
+    def get(self, path):
+        return self.data.get(path)
+
+    def call(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if method == "POST" and path == "mac/commands":
+            self.data.setdefault("mac/commands", {})["-%d" % len(self.calls)] = body
+
+
+class EndToEnd(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        L.STATE = os.path.join(self.dir, "state.json")
+        self.now = L.now_ms()
+
+    def run_cmd(self, db, argv, capsys=None):
+        import io
+        from contextlib import redirect_stdout
+        out = io.StringIO()
+        with redirect_stdout(out):
+            a = L.parser().parse_args(argv)
+            {"plan": L.cmd_plan, "confirm": L.cmd_confirm, "check": L.cmd_check, "status": L.cmd_status}[a.cmd](db, a)
+        return out.getvalue()
+
+    def test_plan_confirm_check(self):
+        db = FakeDb({"phone": phone(updatedAt=self.now - 1000), "items": {}})
+        out = self.run_cmd(db, ["plan", "schedule-add", "--days", "daily", "--from", "22:00", "--to", "07:00"])
+        self.assertIn("Change: Add a lockdown schedule: every day 22:00–07:00.", out)
+        pid = out.split("Plan ")[1].split(".")[0]
+        self.assertEqual(db.calls, [])
+        self.run_cmd(db, ["confirm", pid])
+        method, path, body = db.calls[0]
+        self.assertEqual((method, path, body["type"], body["key"], body["value"], body["from"]),
+                         ("POST", "mac/commands", "set", "schedules", "127:1320:420", "assistant"))
+        self.assertIn("waiting for the phone", self.run_cmd(db, ["check", pid]))
+        db.data["phone"] = phone(updatedAt=L.now_ms() + 10, applied=[body["id"]], rules={"schedules": "127:1320:420"})
+        self.assertIn("done on the phone", self.run_cmd(db, ["check", pid]))
+        db.data["phone"] = phone(updatedAt=L.now_ms() + 10, applied=[body["id"]])
+        self.assertIn("kept a newer change", self.run_cmd(db, ["check", pid]))
+        with self.assertRaises(L.Refused):
+            self.run_cmd(db, ["confirm", pid])
+
+    def test_confirm_refuses_when_lockdown_started_since(self):
+        db = FakeDb({"phone": phone(rules={"schedules": "127:1320:420"}, challenge="WAIT:15"), "items": {}})
+        out = self.run_cmd(db, ["plan", "schedule-remove", "1"])
+        self.assertIn("Needs only James's yes", out)
+        pid = out.split("Plan ")[1].split(".")[0]
+        db.data["phone"] = phone(rules={"schedules": "127:1320:420"}, challenge="WAIT:15",
+                                  phone={"manual": True, "on": True})
+        with self.assertRaises(L.Refused):
+            self.run_cmd(db, ["confirm", pid])
+        self.assertEqual(db.calls, [])
+
+    def test_phrase_unlock_end_to_end(self):
+        db = FakeDb({"phone": phone(phone={"manual": True, "on": True}, challenge="PHRASE:1"), "items": {}})
+        out = self.run_cmd(db, ["plan", "end"])
+        self.assertIn("let me out please", out)
+        pid = out.split("Plan ")[1].split(".")[0]
+        with self.assertRaises(L.Refused):
+            self.run_cmd(db, ["confirm", pid])
+        f = os.path.join(self.dir, "answer")
+        with open(f, "w") as h:
+            h.write("let me out please\n")
+        self.run_cmd(db, ["confirm", pid, "--answer-file", f])
+        self.assertEqual(db.calls[0][2]["type"], "end")
+
+
 if __name__ == "__main__":
     unittest.main()
