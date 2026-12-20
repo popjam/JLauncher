@@ -27,6 +27,13 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
   the phone's app, by hand or as an update. Check with `apksigner verify --print-certs` before publishing. The PC's old
   key (`5f49f4b1…f8c9`) was retired on 2026-12-20 with a v3 key-rotation build (lineage `pc-to-mac.lineage` in the same
   folder).
+- The phone build must have push: `assembleFast` refuses to build without `app/google-services.json` (copied from
+  `$T3_GOOGLE_SERVICES`, the PC's `C:\Users\james\.config\t3-mod\google-services.json` or `~/.config/t3-mod/google-services.json`
+  on the Mac; a copy is in Drive `My Drive/Agents/android-keys/google-services.json`). A build without it installs fine but
+  gets no notifications, and Gradle may call an earlier no-push build up to date, so check the APK's resources contain
+  `google_app_id` before publishing.
+- Firebase keeps its push token across installs of the same version, so a signing-key change kills notifications until
+  the app gets a new token: `T3Push.register` renews it whenever the signing cert differs from the one it was issued under.
 - Make sure the APK was built after the last source edit.
 - Say in your reply that the new build is on Drive.
 - What's new: every change the user can see adds one short, plain-English dot point to
