@@ -227,6 +227,7 @@ data class T3Item(
     val userMessage: String? = null,
     /** Done/stopped: the pictures and files the full reply shows (the server's manifest); null from a server without one */
     val media: List<T3Media>? = null,
+    val progress: T3Progress? = null,
 ) {
     /** What a summary shows first: the short one when there is one */
     val summaryText get() = shortMessage?.takeIf { it.isNotBlank() } ?: message
@@ -258,7 +259,21 @@ data class T3Answer(
     val fillTheRest: T3Fill? = null,
     val drawings: List<T3Drawing> = emptyList(),
     val attachmentIds: List<String> = emptyList(),
+    val deferredShuffle: Boolean = false,
+    val deferredKind: String? = null,
+    val deferredSteer: String? = null,
 )
+
+data class T3ProgressAnswer(
+    val questionId: String,
+    val status: T3Status,
+    val picks: List<T3Pick> = emptyList(),
+    val customAnswer: String? = null,
+    val hasDrawing: Boolean = false,
+    val hasFiles: Boolean = false,
+)
+
+data class T3Progress(val updatedAt: String?, val answers: List<T3ProgressAnswer>)
 
 object T3Models {
 
@@ -378,6 +393,7 @@ object T3Models {
             model = model(o.optJSONObject("model")),
             userMessage = o.str("userMessage"),
             media = T3ReplyMedia.parse(o.optJSONArray("media")),
+            progress = if (kind == T3Kind.QUIZ) (o.optJSONObject("progress") ?: o.optJSONObject("quiz")?.optJSONObject("progress"))?.let { progress(it) } else null,
         ).takeIf { kind != T3Kind.QUIZ || (it.quiz != null && it.requestId != null) }
     }
 
@@ -437,6 +453,32 @@ object T3Models {
         return T3Option(oid, x.str("label") ?: oid, x.str("description"), x.optBoolean("recommended", false), x.str("mockupId"))
     }
 
+    fun progress(o: JSONObject): T3Progress = T3Progress(
+        updatedAt = o.str("updatedAt"),
+        answers = o.optJSONArray("answers").objects().mapNotNull { a ->
+            val qid = a.str("questionId") ?: return@mapNotNull null
+            val status = T3Status.values().firstOrNull { it.wire == a.str("status") } ?: return@mapNotNull null
+            T3ProgressAnswer(
+                questionId = qid,
+                status = status,
+                picks = a.optJSONArray("picks").objects().mapNotNull { p -> p.str("optionId")?.let { T3Pick(it, p.str("note")) } },
+                customAnswer = a.str("customAnswer"),
+                hasDrawing = a.optBoolean("hasDrawing", false),
+                hasFiles = a.optBoolean("hasFiles", false),
+            )
+        },
+    )
+
+    fun progressJson(answers: List<T3ProgressAnswer>): JSONObject = JSONObject().put("answers", JSONArray(answers.map { a ->
+        JSONObject().put("questionId", a.questionId).put("status", a.status.wire)
+            .put("picks", JSONArray(a.picks.map { p -> JSONObject().put("optionId", p.optionId).apply { p.note?.takeIf { it.isNotBlank() }?.let { put("note", it) } } }))
+            .apply {
+                a.customAnswer?.takeIf { it.isNotBlank() }?.let { put("customAnswer", it) }
+                if (a.hasDrawing) put("hasDrawing", true)
+                if (a.hasFiles) put("hasFiles", true)
+            }
+    }))
+
     /** The body of `POST …/answers` */
     fun answersJson(answers: List<T3Answer>): JSONObject = JSONObject().put("answers", JSONArray(answers.map { answerJson(it) }))
 
@@ -452,6 +494,11 @@ object T3Models {
                 .put("labels", JSONArray(d.labels.map { l -> JSONObject().put("x", l.x).put("y", l.y).put("text", l.text) }))
         }))
         if (a.attachmentIds.isNotEmpty()) put("attachmentIds", JSONArray(a.attachmentIds))
+        if (a.deferredShuffle && a.status == T3Status.SKIPPED) {
+            put("deferredShuffle", true)
+            a.deferredKind?.let { put("deferredKind", it) }
+            a.deferredSteer?.takeIf { it.isNotBlank() }?.let { put("deferredSteer", it) }
+        }
     }
 
     /** The body of `POST /shuffle`; [kind] "mockups" = the same options with new pictures (Mock it up, New mockups) */

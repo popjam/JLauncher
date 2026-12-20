@@ -105,14 +105,11 @@ internal class QuizSheets(private val context: Context, private val host: QuizHo
         tiles += Tile(context.getString(R.string.t3q_skip), "↷", selected = { session.draft(id).skipped }) {
             session.act(id) { _, d -> QuizLogic.skip(d) }
         }
-        if (quiz.shuffleAvailable) {
-            tiles += Tile(context.getString(R.string.t3q_shuffle), "⇄") { host.shuffle(id) }
-            tiles += Tile(context.getString(R.string.t3q_shuffle_note), "⇄") {
-                // The steer goes as the box's own answer does
-                askText(context.getString(R.string.t3q_shuffle_note), "", context.getString(R.string.t3q_shuffle)) { text ->
-                    session.act(id) { _, d -> d.copy(custom = text.trim().ifEmpty { null }) }
-                    host.shuffle(id)
-                }
+        tiles += Tile(context.getString(R.string.t3q_shuffle), "⇄") { host.shuffle(id) }
+        tiles += Tile(context.getString(R.string.t3q_shuffle_note), "⇄") {
+            askText(context.getString(R.string.t3q_shuffle_note), "", context.getString(R.string.t3q_shuffle)) { text ->
+                session.act(id) { _, d -> d.copy(custom = text.trim().ifEmpty { null }) }
+                host.shuffle(id)
             }
         }
         tiles += Tile(context.getString(R.string.t3q_fill_rest), "»", wide = true) { fillTheRest() }

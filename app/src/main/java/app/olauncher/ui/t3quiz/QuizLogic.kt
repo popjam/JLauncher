@@ -6,6 +6,8 @@ import app.olauncher.t3.T3Fill
 import app.olauncher.t3.T3Label
 import app.olauncher.t3.T3Option
 import app.olauncher.t3.T3Pick
+import app.olauncher.t3.T3Progress
+import app.olauncher.t3.T3ProgressAnswer
 import app.olauncher.t3.T3Question
 import app.olauncher.t3.T3Quiz
 import app.olauncher.t3.T3Status
@@ -39,6 +41,8 @@ data class QDraft(
     val skipped: Boolean = false,
     val fill: T3Fill? = null,
     val drawings: Map<String, DrawingDraft> = emptyMap(),
+    val deferred: String? = null,
+    val deferredSteer: String? = null,
 )
 
 enum class QStatus { OPEN, ANSWERED, YOU_DECIDE, SKIPPED }
@@ -118,7 +122,7 @@ object QuizLogic {
         return if (q.multiSelect) known else known.take(1)
     }
 
-    private fun answering(d: QDraft) = d.copy(youDecide = false, skipped = false, fill = null)
+    private fun answering(d: QDraft) = d.copy(youDecide = false, skipped = false, fill = null, deferred = null, deferredSteer = null)
 
     /** Ticks [optionId] (one pick across every list unless multi-select); the box goes back to the own answer */
     fun pick(q: T3Question, d: QDraft, optionId: String): QDraft {
@@ -174,7 +178,7 @@ object QuizLogic {
         if (target != null) return d.copy(notes = if (text.isEmpty()) d.notes - target else d.notes + (target to text))
         val own = text.takeIf { it.isNotEmpty() }
         // Typing answers a skipped question; with You decide it is You decide's note
-        return if (text.isBlank()) d.copy(custom = own) else d.copy(custom = own, skipped = false, fill = null)
+        return if (text.isBlank()) d.copy(custom = own) else d.copy(custom = own, skipped = false, fill = null, deferred = null, deferredSteer = null)
     }
 
     fun addWords(q: T3Question, d: QDraft, target: String?, words: String): QDraft {
@@ -182,7 +186,7 @@ object QuizLogic {
         if (said.isEmpty()) return d
         fun joined(now: String?) = listOf(now.orEmpty().trimEnd(), said).filter { it.isNotEmpty() }.joinToString(" ")
         if (target != null && target in picks(q, d)) return d.copy(notes = d.notes + (target to joined(d.notes[target])))
-        return d.copy(custom = joined(d.custom), skipped = false, fill = null)
+        return d.copy(custom = joined(d.custom), skipped = false, fill = null, deferred = null, deferredSteer = null)
     }
 
     /** Whether a tap that turned [before] into [after] moves the pages on: a new single pick made while the box was empty */
@@ -198,19 +202,24 @@ object QuizLogic {
 
     /** You decide, with [note] (by default what the box holds as the own answer) as its note */
     fun youDecide(d: QDraft, note: String? = d.custom): QDraft =
-        d.copy(youDecide = true, skipped = false, fill = null, picked = emptyList(), boxOn = null, custom = note?.trim()?.takeIf { it.isNotEmpty() })
+        d.copy(youDecide = true, skipped = false, fill = null, picked = emptyList(), boxOn = null, custom = note?.trim()?.takeIf { it.isNotEmpty() },
+            deferred = null, deferredSteer = null)
 
-    fun skip(d: QDraft): QDraft = d.copy(skipped = true, youDecide = false, fill = null, picked = emptyList(), boxOn = null, custom = null)
+    fun skip(d: QDraft): QDraft = d.copy(skipped = true, youDecide = false, fill = null, picked = emptyList(), boxOn = null, custom = null, deferred = null, deferredSteer = null)
+
+    fun defer(d: QDraft, kind: String, steer: String?): QDraft =
+        d.copy(deferred = kind, deferredSteer = steer?.trim()?.takeIf { it.isNotEmpty() }, skipped = false, youDecide = false, fill = null, boxOn = null)
 
     /** Drawing on [optionId]'s mockup; an empty drawing removes it */
     fun withDrawing(d: QDraft, optionId: String, drawing: DrawingDraft): QDraft =
-        d.copy(drawings = if (drawing.isEmpty) d.drawings - optionId else d.drawings + (optionId to drawing), skipped = false, youDecide = false, fill = null)
+        d.copy(drawings = if (drawing.isEmpty) d.drawings - optionId else d.drawings + (optionId to drawing), skipped = false, youDecide = false, fill = null,
+            deferred = null, deferredSteer = null)
 
     // --- Status ---
 
     fun status(q: T3Question, d: QDraft): QStatus = when {
         d.youDecide -> QStatus.YOU_DECIDE
-        d.skipped -> QStatus.SKIPPED
+        d.skipped || d.deferred != null -> QStatus.SKIPPED
         picks(q, d).isNotEmpty() || !d.custom.isNullOrBlank() || d.drawings.isNotEmpty() -> QStatus.ANSWERED
         else -> QStatus.OPEN
     }
@@ -272,6 +281,7 @@ object QuizLogic {
             val q = answerable(quiz, question)
             val d = drafts[q.id] ?: QDraft()
             if (q.id in deferred || !shows(quiz, drafts, q, followUps)) return@map T3Answer(q.id, T3Status.SKIPPED)
+            if (d.deferred != null) return@map T3Answer(q.id, T3Status.SKIPPED, deferredShuffle = true, deferredKind = d.deferred, deferredSteer = d.deferredSteer)
             val drawings = d.drawings.mapNotNull { (optionId, dr) ->
                 val png = dr.png ?: return@mapNotNull null
                 if (option(q, optionId) == null) return@mapNotNull null
@@ -286,4 +296,84 @@ object QuizLogic {
                     customAnswer = custom, fillTheRest = d.fill, drawings = drawings)
             }
         }
+
+    fun hasWork(d: QDraft): Boolean =
+        !d.picked.isNullOrEmpty() || !d.custom.isNullOrBlank() || d.notes.values.any { it.isNotBlank() } || d.drawings.isNotEmpty() ||
+            d.youDecide || d.deferred != null
+
+    fun hasProgress(drafts: Map<String, QDraft>, withFiles: Collection<String> = emptySet()): Boolean =
+        withFiles.isNotEmpty() || drafts.values.any { hasWork(it) }
+
+    fun progress(quiz: T3Quiz, drafts: Map<String, QDraft>, withFiles: Collection<String> = emptySet(), followUps: Boolean = true): List<T3ProgressAnswer> =
+        quiz.questions.mapNotNull { question ->
+            if (!shows(quiz, drafts, question, followUps)) return@mapNotNull null
+            val q = answerable(quiz, question)
+            val d = drafts[q.id] ?: QDraft()
+            val files = q.id in withFiles
+            val custom = d.custom?.trim()?.takeIf { it.isNotEmpty() }
+            when (status(q, d)) {
+                QStatus.OPEN -> if (files) T3ProgressAnswer(q.id, T3Status.SKIPPED, hasFiles = true) else null
+                QStatus.SKIPPED -> T3ProgressAnswer(q.id, T3Status.SKIPPED, hasFiles = files)
+                QStatus.YOU_DECIDE -> T3ProgressAnswer(q.id, T3Status.YOU_DECIDE, customAnswer = custom, hasFiles = files)
+                QStatus.ANSWERED -> T3ProgressAnswer(q.id, T3Status.ANSWERED,
+                    picks = picks(q, d).map { id -> T3Pick(id, d.notes[id]?.trim()?.takeIf { it.isNotEmpty() }) },
+                    customAnswer = custom, hasDrawing = d.drawings.isNotEmpty(), hasFiles = files)
+            }
+        }
+
+    fun fromProgress(quiz: T3Quiz, progress: T3Progress): Map<String, QDraft> =
+        progress.answers.mapNotNull { a ->
+            val question = quiz.questions.firstOrNull { it.id == a.questionId } ?: return@mapNotNull null
+            val q = answerable(quiz, question)
+            val custom = a.customAnswer?.takeIf { it.isNotBlank() }
+            val d = when (a.status) {
+                T3Status.ANSWERED -> {
+                    val known = a.picks.filter { option(q, it.optionId) != null }
+                    QDraft(picked = known.map { it.optionId }, notes = known.mapNotNull { p -> p.note?.takeIf { it.isNotBlank() }?.let { p.optionId to it } }.toMap(),
+                        custom = custom)
+                }
+                T3Status.YOU_DECIDE -> QDraft(youDecide = true, custom = custom, picked = emptyList())
+                T3Status.SKIPPED -> if (a.hasFiles) return@mapNotNull null else QDraft(skipped = true, picked = emptyList())
+            }
+            q.id to d
+        }.toMap()
+
+    fun useServerProgress(server: T3Progress?, serverAt: Long?, hasLocal: Boolean, localEditedAt: Long, localUnsent: Boolean, sameAsLocal: Boolean): Boolean {
+        if (server == null || server.answers.isEmpty()) return false
+        if (!hasLocal) return true
+        return !localUnsent && !sameAsLocal && serverAt != null && serverAt > localEditedAt
+    }
+
+    fun answersSoFar(quiz: T3Quiz, drafts: Map<String, QDraft>, files: Map<String, List<String>> = emptyMap(), followUps: Boolean = true): String {
+        val lines = quiz.questions.mapNotNull { question ->
+            if (!shows(quiz, drafts, question, followUps)) return@mapNotNull null
+            val q = answerable(quiz, question)
+            val d = drafts[q.id] ?: QDraft()
+            val parent = question.parentQuestionId?.let { pid -> quiz.questions.firstOrNull { it.id == pid } }
+                ?.let { p -> answerable(quiz, p).options.firstOrNull { it.id == question.parentOptionId } }
+            val header = question.header.ifBlank { question.question.ifBlank { q.id } } + (parent?.let { " (after \"${it.label}\")" } ?: "")
+            val custom = d.custom?.trim()?.takeIf { it.isNotEmpty() }
+            val attached = files[q.id].orEmpty().takeIf { it.isNotEmpty() }?.let { "Attached files: ${it.joinToString(", ")}" }
+            val text = when (status(q, d)) {
+                QStatus.OPEN -> attached ?: "not answered"
+                QStatus.SKIPPED -> when {
+                    d.deferred == app.olauncher.t3.T3PendingShuffle.MOCKUPS -> "ask it again with new mockups"
+                    d.deferred != null -> "ask it again with new options"
+                    else -> "skipped"
+                }.let { t -> listOfNotNull(t, d.deferredSteer?.let { "\"$it\"" }, attached).joinToString(", ") }
+                QStatus.YOU_DECIDE -> listOfNotNull("You decide", custom, attached).joinToString(", ")
+                QStatus.ANSWERED -> {
+                    val picks = picks(q, d).mapNotNull { id ->
+                        val label = option(q, id)?.label ?: return@mapNotNull null
+                        d.notes[id]?.trim()?.takeIf { it.isNotEmpty() }?.let { "$label [$it]" } ?: label
+                    }
+                    val labels = d.drawings.values.flatMap { dr -> dr.labels.map { it.text }.filter { it.isNotBlank() } }
+                    val drawing = if (d.drawings.isEmpty()) null else "(drawing attached${if (labels.isEmpty()) "" else ": ${labels.joinToString("; ")}"})"
+                    (picks + listOfNotNull(custom, attached)).joinToString(", ") + (drawing?.let { " $it" } ?: "")
+                }
+            }
+            "$header: $text"
+        }
+        return (listOf("Answers to ${quiz.title?.takeIf { it.isNotBlank() }?.let { "\"$it\"" } ?: "your questions"} so far:") + lines).joinToString("\n")
+    }
 }

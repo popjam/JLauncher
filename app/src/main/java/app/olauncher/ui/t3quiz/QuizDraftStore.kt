@@ -24,7 +24,7 @@ internal object QuizDraftStore {
         e.apply()
     }
 
-    fun forget(context: Context, key: String) = prefs(context).edit().remove(key).apply()
+    fun forget(context: Context, key: String) = prefs(context).edit().remove(key).remove("$key|meta").apply()
 
     fun toJson(d: QDraft): JSONObject? {
         val plain = d.copy(drawings = emptyMap())
@@ -37,6 +37,8 @@ internal object QuizDraftStore {
             if (d.youDecide) put("youDecide", true)
             if (d.skipped) put("skipped", true)
             d.fill?.let { put("fill", it.name) }
+            d.deferred?.let { put("deferred", it) }
+            d.deferredSteer?.let { put("deferredSteer", it) }
         }
     }
 
@@ -48,5 +50,42 @@ internal object QuizDraftStore {
         youDecide = o.optBoolean("youDecide"),
         skipped = o.optBoolean("skipped"),
         fill = o.optString("fill").ifEmpty { null }?.let { f -> T3Fill.values().firstOrNull { it.name == f } },
+        deferred = o.optString("deferred").ifEmpty { null },
+        deferredSteer = o.optString("deferredSteer").ifEmpty { null },
     )
+
+    class Meta(val editedAt: Long, val sentSig: String?)
+
+    fun meta(context: Context, key: String): Meta = runCatching {
+        val o = JSONObject(prefs(context).getString("$key|meta", null) ?: return Meta(0, null))
+        Meta(o.optLong("editedAt"), o.optString("sentSig").ifEmpty { null })
+    }.getOrDefault(Meta(0, null))
+
+    fun saveMeta(context: Context, key: String, meta: Meta) {
+        prefs(context).edit().putString("$key|meta", JSONObject().put("editedAt", meta.editedAt).apply { meta.sentSig?.let { put("sentSig", it) } }.toString()).apply()
+    }
+
+    fun keys(context: Context): Set<String> = prefs(context).all.keys.filter { !it.contains('|') && !it.startsWith(CLOSED) }.toSet()
+
+    private const val CLOSED = "closed:"
+
+    fun keepClosed(context: Context, key: String, item: JSONObject) {
+        val p = prefs(context)
+        val all = p.all.keys.filter { it.startsWith(CLOSED) }
+        val e = p.edit().putString(CLOSED + key, JSONObject().put("at", System.currentTimeMillis()).put("item", item).toString())
+        if (all.size >= MAX_CLOSED) all.mapNotNull { k -> runCatching { k to JSONObject(p.getString(k, null)!!).optLong("at") }.getOrNull() }
+            .sortedBy { it.second }.take(all.size - MAX_CLOSED + 1).forEach { (k, _) -> e.remove(k); e.remove(k.removePrefix(CLOSED)); e.remove(k.removePrefix(CLOSED) + "|meta") }
+        e.apply()
+    }
+
+    fun closedItem(context: Context, key: String): org.json.JSONObject? =
+        runCatching { JSONObject(prefs(context).getString(CLOSED + key, null) ?: return null).getJSONObject("item") }.getOrNull()
+
+    fun closed(context: Context): List<Pair<Long, JSONObject>> = prefs(context).all.entries.filter { it.key.startsWith(CLOSED) }.mapNotNull { (_, v) ->
+        runCatching { JSONObject(v as String).let { it.optLong("at") to it.getJSONObject("item") } }.getOrNull()
+    }.sortedByDescending { it.first }
+
+    fun forgetClosed(context: Context, key: String) = prefs(context).edit().remove(CLOSED + key).apply()
+
+    private const val MAX_CLOSED = 20
 }

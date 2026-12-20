@@ -35,6 +35,11 @@
     <string name="t3q_sent">Sent</string>
     <string name="t3q_sending">Sending</string>
     <string name="t3q_already">Already answered</string>
+    <string name="t3q_agent_stopped">Agent stopped, it\'ll ask again</string>
+    <string name="t3q_closed">Quiz closed</string>
+    <string name="t3q_send_as_reply">Send as reply</string>
+    <string name="t3q_closed_hint">Closed</string>
+    <string name="t3q_closed_remove_title">Remove these answers?</string>
     <string name="t3q_send_failed">Couldn\'t send</string>
     <string name="t3q_retry">Retry</string>
     <string name="t3q_shuffle_failed">Couldn\'t shuffle</string>

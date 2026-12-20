@@ -298,6 +298,24 @@ Behaviours (keep them on every page):
   gives `html` a marker background (`MockupRenderer.SENTINEL`): marker strips at the edges are empty page (a design
   narrower than its page), so the page is drawn again plainly and cut to the rest (`BlankEdges`, tested). A design that
   fills its page is drawn once. Pictures (png, jpg) are never cut.
+- Progress (T3 Mod spec `quiz-keep-answers`): `QuizSession` posts the answers so far to `POST /quizzes/<thread>/<request>/progress`
+  4 s after any change (picks, typing through `write()`, drawings, a question's files) and when the page stops; no pixels or
+  bytes, only `hasDrawing`/`hasFiles` (`QuizLogic.progress`, tested). Errors (404 from an older peer, 409) are ignored and never
+  touch the quiz. A new session prefills from the item's `progress` only with no local draft, or when the server's copy is newer
+  than the last local edit, differs from it and nothing local is unsent (`QuizLogic.useServerProgress`, tested; edit time and the
+  last sent body are kept as `<key>|meta` in `QuizDraftStore`).
+- Agent stopped: Shuffle and Mock it up always show. With `shuffleAvailable` false, or when the shuffle answers 410
+  (`agent_stopped`), the question is marked deferred (`QDraft.deferred` = kind, `deferredSteer` = the box text), the page moves on
+  and "Agent stopped, it'll ask again" toasts; on the last page (`shuffleAndSend`) the rest is sent with the mark. A deferred
+  question sends as skipped with `deferredShuffle`, `deferredKind`, `deferredSteer`; answering it clears the mark.
+- A quiz that closes under you (the inbox drops it, a 409 on send or shuffle) keeps its answers whenever it has picks, text,
+  drawings, You decide, a deferred mark or files (`QuizLogic.hasProgress`, tested): the session goes `CLOSED`, the draft and the
+  question files stay, and the item's raw JSON is kept in `QuizDraftStore` (`closed:<key>`, the last 20). `T3Sync.sweep` gets
+  the previous inbox so a quiz answered before a restart is kept too. The Inbox lists these as "Closed" rows (hold = Remove);
+  the quiz page shows "Quiz closed", the answers so far (`QuizLogic.answersSoFar`, tested) and Send as reply, which sends that
+  text with the files and drawings (up to `T3Draft.MAX_FILES`) to the quiz's thread through `T3Outbox`. The user's own Stop
+  update and Clear discard (`dropRequest(discard = true)`). t3-mock: `/_stopped/<t>/<r>` (shuffle 410, `{"hide": true}` also
+  turns `shuffleAvailable` off), `/_vanish/<t>/<r>`, `/_state` `progress`.
 - Follow-ups: picking an option with a follow-up question inserts it as the very next page (several in option order);
   unticking it, or shuffling its parent, removes it and its answer. Hidden when the Follow-ups setting is off.
 - Only the arrow sends (never a pick or a swipe); sending closes the quiz at once with a toast, no Undo, and returns to

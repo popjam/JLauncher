@@ -15,6 +15,8 @@ class T3Failure(val status: Int, message: String) : Exception(message) {
     /** The item's machine can't be reached from the PC (503): answering waits until it's back, the answers are kept */
     val ownerOffline get() = status == 503
 
+    val agentStopped get() = status == 410
+
     /** The phone isn't (or is no longer) signed in */
     val unauthorized get() = status == 401 || status == 403
 
@@ -197,6 +199,10 @@ class T3Api(server: String, private val token: String? = null) {
     /** `POST …/shuffle`: more options for one question; they show up in the next [inbox] */
     fun shuffle(threadId: String, requestId: String, questionId: String, steer: String?, env: String? = null, kind: String = T3PendingShuffle.SHUFFLE) {
         call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/shuffle${envQuery(env)}", T3Models.shuffleJson(questionId, steer, kind).toString())
+    }
+
+    fun progress(threadId: String, requestId: String, answers: List<T3ProgressAnswer>, env: String? = null) {
+        call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/progress${envQuery(env)}", T3Models.progressJson(answers).toString())
     }
 
     /** `POST /approvals/…`: [decision] is allow, deny or always */

@@ -22,6 +22,8 @@ import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import app.olauncher.R
+import app.olauncher.t3.T3SendOutcome
+import app.olauncher.t3.T3Store
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
@@ -67,6 +69,8 @@ class T3QuizFragment : Fragment(), QuizHost {
     }
 
     private var current: QuizSession? = null
+    private var root: FrameLayout? = null
+    private var showingClosed = false
     override val session: QuizSession get() = current!!
 
     private var pager: ViewPager2? = null
@@ -107,6 +111,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         val threadId = args.getString(THREAD).orEmpty()
         val requestId = args.getString(REQUEST).orEmpty()
         val found = QuizSession.existing(threadId, requestId) ?: QuizSession.find(context, threadId, requestId)?.let { QuizSession.of(context, it) }
+            ?: QuizSession.closedItem(context, threadId, requestId)?.let { QuizSession.of(context, it) }
         current = found
         if (found != null && MockupRenderer.warmUp(context)) (activity as? androidx.appcompat.app.AppCompatActivity)?.delegate?.applyDayNight()
         val page = FrameLayout(context).apply {
@@ -114,8 +119,13 @@ class T3QuizFragment : Fragment(), QuizHost {
             isClickable = true
             isFocusable = true
         }
+        root = page
         if (found == null) {
             gone = true
+            return page
+        }
+        if (found.phase == QuizPhase.CLOSED) {
+            showClosed(found)
             return page
         }
         sheets = QuizSheets(context, this)
@@ -249,6 +259,7 @@ class T3QuizFragment : Fragment(), QuizHost {
     }
 
     override fun onStop() {
+        current?.flushProgress()
         app.olauncher.helper.Dictation.removeListener(onDictation)
         current?.removeListener(onSession)
         current?.onShuffleFailed = null
@@ -259,6 +270,8 @@ class T3QuizFragment : Fragment(), QuizHost {
 
     override fun onDestroyView() {
         current?.setRenderHost(null)
+        root = null
+        showingClosed = false
         pager = null
         progressView = null
         pull = null
@@ -280,16 +293,22 @@ class T3QuizFragment : Fragment(), QuizHost {
         if (s.phase == QuizPhase.WAITING_VOICE || s.phase == QuizPhase.SENDING || s.phase == QuizPhase.SENT) return
         val item = QuizSession.find(requireContext(), s.threadId, s.requestId)
         if (item == null) {
-            if (s.phase != QuizPhase.ANSWERED_ELSEWHERE) {
-                requireContext().showToast(getString(R.string.t3q_already))
-                gone = true
-                leave()
-            }
+            if (s.phase != QuizPhase.ANSWERED_ELSEWHERE && s.phase != QuizPhase.CLOSED) s.answeredElsewhere()
         } else s.update(item)
     }
 
     private fun sessionChanged() {
         val s = current ?: return
+        if (s.phase == QuizPhase.CLOSED) {
+            if (!showingClosed) {
+                closeOverlay()
+                hideKeyboard()
+                s.setRenderHost(null)
+                pager = null
+                showClosed(s)
+            }
+            return
+        }
         val view = pager ?: return
         val next = s.pages()
         if (next != pages) {
@@ -317,12 +336,81 @@ class T3QuizFragment : Fragment(), QuizHost {
                 val why = s.offlineMachine?.let { if (it.isBlank()) getString(R.string.t3_offline) else getString(R.string.t3_machine_offline, it) }
                 undoBarLike(why ?: getString(R.string.t3q_send_failed), getString(R.string.t3q_retry)) { shownFailure = false; s.retry() }
             }
-            QuizPhase.ANSWERED_ELSEWHERE -> {
+            QuizPhase.ANSWERED_ELSEWHERE -> if (!leaving) {
+                leaving = true
+                gone = true
                 requireContext().showToast(getString(R.string.t3q_already))
                 leave()
             }
             else -> shownFailure = false
         }
+    }
+
+    private fun showClosed(s: QuizSession) {
+        val page = root ?: return
+        val context = requireContext()
+        showingClosed = true
+        page.removeAllViews()
+        val ink = context.getColorFromAttr(R.attr.primaryColor)
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
+            addView(meta(s), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(18.dpToPx(), 16.dpToPx(), 18.dpToPx(), 2.dpToPx())
+            })
+            addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                text = getString(R.string.t3q_closed)
+                textSize = Style.TEXT_TITLE
+                setTextColor(ink)
+                setTypeface(typeface, Typeface.BOLD)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(18.dpToPx(), 10.dpToPx(), 18.dpToPx(), 8.dpToPx())
+            })
+            addView(android.widget.ScrollView(context).apply {
+                isFillViewport = true
+                addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                    text = s.answersSoFar()
+                    textSize = Style.TEXT_BODY
+                    setTextColor(QuizStyle.faint(ink, 210))
+                    setShadowLayer(0f, 0f, 0f, 0)
+                    setTextIsSelectable(true)
+                    setPadding(18.dpToPx(), 0, 18.dpToPx(), 12.dpToPx())
+                })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(app.olauncher.ui.cardButton(context, QuizStyle.AMBER, getString(R.string.t3q_send_as_reply)) { sendAsReply(s) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    setMargins(18.dpToPx(), 8.dpToPx(), 18.dpToPx(), 24.dpToPx())
+                })
+        }
+        val layout = PullDismissLayout(context).apply {
+            addView(column)
+            onDismiss = { if (isAdded) findNavController().popBackStack() }
+            pullUpTo(this@T3QuizFragment) { parent() }
+        }
+        pull = layout
+        page.addView(layout)
+        ViewCompat.setOnApplyWindowInsetsListener(page) { _, insets ->
+            column.updatePadding(top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top,
+                bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(page)
+    }
+
+    private fun sendAsReply(s: QuizSession) {
+        if (leaving) return
+        val app = requireContext().applicationContext
+        if (!T3Store(app).signedIn) return
+        leaving = true
+        s.removeListener(onSession)
+        s.sendAsReply { out, outcome, failure ->
+            when (outcome) {
+                T3SendOutcome.SENT -> app.showToast(app.getString(R.string.t3p_reply_sent))
+                T3SendOutcome.WAIT -> app.showToast(if (out.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, out.machine))
+                T3SendOutcome.REFUSED -> app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
+            }
+        }
+        if (isAdded) findNavController().popBackStack()
     }
 
     /** Every page showing draws what the session holds now */

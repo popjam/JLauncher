@@ -554,11 +554,11 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         val quiz = host.session.quiz
         val d = host.session.draft(q.id)
         return buildList {
-            if (quiz.shuffleAvailable && !q.isFollowUp) {
+            if (!q.isFollowUp) {
                 val mockups = if (q.hasMockups) R.string.t3q_new_mockups else R.string.t3q_mock_it_up
                 add(HoldAction(context.getString(mockups), QuizIcons.PICTURE, QuizStyle.AMBER, key = "mockUp") { host.newMockups(q.id) })
             }
-            if (quiz.shuffleAvailable) add(HoldAction(context.getString(R.string.t3q_shuffle), QuizIcons.DICE, QuizIcons.RED, key = "shuffle") { host.shuffle(q.id) })
+            add(HoldAction(context.getString(R.string.t3q_shuffle), QuizIcons.DICE, QuizIcons.RED, key = "shuffle") { host.shuffle(q.id) })
             if (quiz.youDecide) add(HoldAction(context.getString(R.string.t3q_you_decide), QuizIcons.ROBOT, Style.INK_ON_DARK, on = d.youDecide, key = "youDecide") { host.youDecide(q.id) })
             add(HoldAction(context.getString(R.string.t3p_attach_file), app.olauncher.ui.T3PageIcons.PAPERCLIP, key = "attachFile") { host.attachFile(q.id) })
             add(HoldAction(context.getString(R.string.t3p_take_photo), app.olauncher.ui.T3PageIcons.CAMERA, key = "takePhoto") { host.takePhoto(q.id) })
@@ -574,8 +574,7 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         val d = session.draft(q.id)
         val target = QuizLogic.boxTargetShown(aq, d, session.shownOptions(q.id).map { it.id })
         if (target == null && QuizLogic.boxTarget(aq, d) != null) post { host.boxToOwn(q.id) }
-        val showBox = q.allowCustomAnswer || quiz.notes || quiz.shuffleAvailable || quiz.youDecide
-        bar.showField(showBox)
+        bar.showField(true)
         bar.hint = target?.let { id -> QuizLogic.option(aq, id)?.label?.let { MarkdownText.of(context, it, ink, QuizStyle.AMBER).toString() } }
             ?: context.getString(if (q.allowCustomAnswer) R.string.t3q_own_answer else R.string.t3q_note)
         val text = session.boxText(q.id)

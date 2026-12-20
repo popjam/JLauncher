@@ -1,4 +1,7 @@
 # 2026-12-20
+- Your answers on a T3 quiz are saved to the computer as you go, so they're still there if you open the quiz elsewhere.
+- Mock it up and Shuffle no longer lose a quiz when its agent has stopped: the question is marked to be asked again and the quiz moves on.
+- A quiz that closes while you're partway through keeps your answers. It shows as Closed in the Inbox, and Send as reply sends what you answered to its thread.
 - Tapping the red arrow while recording in T3 no longer waits: quizzes move to the next question and fill the answer in once ready, while replies and new updates close at once and send in the background.
 - The screen stays on while a voice note is recording, so it no longer dims partway through.
 - YouTube, YouTube ReVanced and SmartTube now count as one app everywhere. Locking or blocking any of them, or reaching a limit on one, blocks all of them on the phone and the TV, and YouTube on the Mac. YouTube Music stays separate.

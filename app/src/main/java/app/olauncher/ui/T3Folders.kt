@@ -286,6 +286,28 @@ internal object T3Lists {
             T3Inbox.hint(item, meta.machines, words), searchText = item.title, onTap = { f -> T3Open.open(f, item) }, actions = actions)
     }
 
+    private fun closedRow(context: Context, item: T3Item, meta: T3InboxMeta): DataRow {
+        val icon = if (meta.icons.isEmpty()) null else T3Inbox.resolve(meta.icons, item.iconId, item.projectTitle)
+        val requestId = item.requestId.orEmpty()
+        val remove = DataAction(context.getString(R.string.t3_old_remove)) { f ->
+            val c = f.requireContext()
+            Sheet(c)
+                .setMascot(Mascot.WARNING)
+                .setTitle(c.getString(R.string.t3q_closed_remove_title))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.t3_old_remove) { _, _ ->
+                    app.olauncher.ui.t3quiz.QuizSession.discard(c.applicationContext, item.threadId, requestId)
+                    DataLists.changed()
+                }
+                .setDestructive()
+                .show()
+            false
+        }
+        return DataRow("closed:${item.threadId}/$requestId", item.threadTitle.ifBlank { item.projectTitle }, icon?.grid ?: T3Icons.QUESTION,
+            icon?.color ?: ProjectRegistry.T3_AMBER, context.getString(R.string.t3q_closed_hint), searchText = item.title,
+            onTap = { f -> Nav.open(f, Routes.t3Quiz(item.threadId, requestId)) }, actions = listOf(remove))
+    }
+
     private fun stopUpdate(app: Context, item: T3Item) {
         thread(name = "t3-stop-update") {
             val failure = T3Sync.dismiss(app, item) ?: return@thread
@@ -338,7 +360,11 @@ internal object T3Lists {
             var failed: Throwable? = null
             // Updates and replies waiting for their machine (or refused) come first
             val queued = runCatching { T3QueueRows.rows(context, meta) }.getOrDefault(emptyList())
-            val rows = queued + T3Inbox.newestFirst(items).mapNotNull { item ->
+            val open = items.map { "${it.threadId}/${it.requestId}" }.toSet()
+            val closed = runCatching {
+                app.olauncher.ui.t3quiz.QuizSession.closedItems(context).filter { "${it.threadId}/${it.requestId}" !in open }.map { closedRow(context, it, meta) }
+            }.getOrDefault(emptyList())
+            val rows = queued + closed + T3Inbox.newestFirst(items).mapNotNull { item ->
                 runCatching { inboxRow(context, item, meta, words) }.onFailure { e ->
                     android.util.Log.w("T3", "Inbox row ${item.key}", e)
                     if (failed == null) failed = e
