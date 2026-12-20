@@ -187,7 +187,8 @@ Behaviours (keep them on every page):
 - The Inbox is T3 Mod's shared inbox (both machines): one list, newest first, each row the project's pixel icon from the
   server's `icons` (resolve iconId, then name/alias, then folder), hint "Quiz · Mac" / "Mac offline" / "Snoozed". Every
   thread call carries `?env=` (the item's machine); 409 = answered elsewhere, 503 = "<machine> offline" (answers kept).
-  Hold a row = Snooze/Unsnooze. Its settings (Settings › Projects › T3 › Inbox) are the shared T3 Mod settings, edited
+  Hold a row = Snooze/Unsnooze; a quiz or approval also offers Stop update (confirm sheet, `POST /items/dismiss`): T3 Mod stops and settles
+  the thread behind it. Its settings (Settings › Projects › T3 › Inbox) are the shared T3 Mod settings, edited
   through `GET/PATCH /inbox/settings`. Opening a finished item marks it read on every device, and T3 Mod settles its thread (not when it is running, waiting on a
   question or approval, pinned, or has a newer turn); a reply unsettles it.
   Sign in by QR (Google code scanner), a pasted `t3jl://pair?url=…&code=…` link, or that link opened from another app.
