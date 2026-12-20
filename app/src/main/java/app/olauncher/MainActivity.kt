@@ -192,15 +192,11 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         // Leaving JLauncher ends the few minutes the lockdown password was good for
         app.olauncher.helper.Lockdown.endGrace()
         val power = getSystemService(android.os.PowerManager::class.java)
-        if (power?.isInteractive != false && !isChangingConfigurations) {
-            app.olauncher.ui.t3ui.BackToApp.clear()
-            backToHomeScreen()
-        }
+        if (power?.isInteractive != false && !isChangingConfigurations) backToHomeScreen()
         super.onStop()
     }
 
     override fun onUserLeaveHint() {
-        app.olauncher.ui.t3ui.BackToApp.clear()
         backToHomeScreen()
         super.onUserLeaveHint()
     }
@@ -351,6 +347,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     private fun backToHomeScreen() {
         if (viewModel.isPrivateSpaceToggling || viewModel.isPickingFile) return
+        app.olauncher.ui.t3ui.BackToApp.clear()
         if (navController.currentDestination?.id != R.id.mainFragment) {
             // Kept for the next Home press on Home (Where I was)
             app.olauncher.ui.WhereIWasPages.snapshot(this, navController)

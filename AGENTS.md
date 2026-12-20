@@ -280,7 +280,8 @@ Behaviours (keep them on every page):
   as a new quiz). Swipe right = back, left = on.
 - Back to where you were: a quiz or reply page opened from its notification opens over the page showing, so leaving it
   returns there. Tapped over another app, `ui/t3ui/BackToApp` takes that app from the usage events and opens it again when
-  the page is left for Home (sent, swiped away, Back); pressing Home or leaving the launcher forgets it. Rule in
+  the page is left for Home (sent, swiped away, Back); pressing Home or leaving the launcher forgets it, but not a permission
+  prompt or file picker the page opens over itself (`isPickingFile`): the forgetting sits in `backToHomeScreen`, after that check. Rule in
   `helper/ReturnWatch.kt` (tested). It must survive the theme check's `recreate()`, so nothing is forgotten in a fragment's
   `onDestroy`.
 - Replies look the same for every project (Personal Assistant included), in the sheet and on the summary page. Links
