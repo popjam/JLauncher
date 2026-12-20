@@ -55,13 +55,17 @@ import kotlin.concurrent.thread
 
 class ScreenshotAccess(private val fragment: Fragment) {
     private var then: ((Boolean) -> Unit)? = null
+    private var once = false
     private val ask = fragment.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         FilePicking.active = false
         val ctx = fragment.context ?: return@registerForActivityResult
         val ok = granted(ctx)
+        val quiet = once
+        once = false
+        if (quiet) ctx.applicationContext.getSharedPreferences("t3shots", Context.MODE_PRIVATE).edit().putBoolean("asked", true).apply()
         then?.invoke(ok)
         then = null
-        if (!ok) ctx.showToast(ctx.getString(R.string.t3p_no_photos_access))
+        if (!ok && !quiet) ctx.showToast(ctx.getString(R.string.t3p_no_photos_access))
     }
 
     fun askOnce(onResult: (Boolean) -> Unit) {
@@ -69,16 +73,18 @@ class ScreenshotAccess(private val fragment: Fragment) {
         if (granted(ctx)) return onResult(true)
         val prefs = ctx.applicationContext.getSharedPreferences("t3shots", Context.MODE_PRIVATE)
         if (prefs.getBoolean("asked", false)) return onResult(false)
-        prefs.edit().putBoolean("asked", true).apply()
+        if (FilePicking.active || app.olauncher.helper.Dictation.active || then != null) return onResult(false)
         then = onResult
+        once = true
         FilePicking.active = true
-        runCatching { ask.launch(wanted()) }.onFailure { FilePicking.active = false; then = null; onResult(false) }
+        runCatching { ask.launch(wanted()) }.onFailure { FilePicking.active = false; then = null; once = false; onResult(false) }
     }
 
     fun request(onResult: (Boolean) -> Unit) {
         val ctx = fragment.context ?: return
         if (full(ctx)) return onResult(true)
         then = onResult
+        once = false
         FilePicking.active = true
         runCatching { ask.launch(wanted()) }.onFailure { FilePicking.active = false; then = null; onResult(false) }
     }
@@ -399,7 +405,8 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         thread(name = "t3-recent-shot") {
             val now = System.currentTimeMillis()
             val shots = runCatching { ScreenshotsPage.query(app) }.getOrDefault(emptyList())
-            val found = T3Screenshots.recent(shots, T3Drafts.get(app, key).files.map { it.name }, now)
+            val files = T3Drafts.get(app, key).files
+            val found = if (files.size >= T3Draft.MAX_FILES) null else T3Screenshots.recent(shots, files.map { it.name }, now)
             val bmp = found?.let { ScreenshotsPage.picture(app, it.id, W.dpToPx() * 2, H.dpToPx() * 2) }
             main.post {
                 if (!isAttachedToWindow) return@post
@@ -416,6 +423,8 @@ class RecentShotView(context: Context) : FrameLayout(context) {
     private fun hideShot() {
         shot = null
         visibility = GONE
+        (parent as? View)?.let { if (it.touchDelegate === delegate) it.touchDelegate = null }
+        delegate = null
         image.setImageDrawable(null)
     }
 
@@ -433,12 +442,28 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         }
     }
 
+    private var delegate: android.view.TouchDelegate? = null
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val p = parent as? View ?: return
+        if (p.touchDelegate != null && p.touchDelegate !== delegate) return
+        val min = TOUCH_DP.dpToPx()
+        val padX = ((min - (right - left)) / 2).coerceAtLeast(0)
+        val padY = ((min - (bottom - top)) / 2).coerceAtLeast(0)
+        val area = android.graphics.Rect(left - padX, top - padY, right + padX, bottom + padY)
+        delegate = android.view.TouchDelegate(area, this).also { p.touchDelegate = it }
+    }
+
     override fun onDetachedFromWindow() {
         main.removeCallbacks(expire)
+        (parent as? View)?.let { if (it.touchDelegate === delegate) it.touchDelegate = null }
+        delegate = null
         super.onDetachedFromWindow()
     }
 
     companion object {
+        const val TOUCH_DP = 48
         const val W = 24
         const val H = 42
     }

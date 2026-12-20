@@ -101,6 +101,12 @@ reorder, mic circle and the sheet (normal + small emulator), then the fast build
 - v3 with Stay open on: the sheet keeps today's flow (waits for the words, then shows Working), since Stay open means the
   sheet stays.
 - All tasks written and pushed in 96ed9f11, **not compiled yet** (JLauncher builds moved to the Mac).
+- 20 Dec (Mac build lane): compiles; unit tests pass (e9c59a84 fixed the one compile error in T3Push).
+- Review fixes applied: 1 (callers ordered nearest-the-arrow first, explicit keys), 2, 3, 4, 5 (gaps 8 dp, LevelBars bar count from width),
+  6, 7, 8, 10, 11, and the q1 note (no snapping while the question is unfolded). Partly applied: 9. Sign-in and project are checked first,
+  the added files' timestamps are refreshed so `sweep` can't take them, and the Journal note shows only when the file was kept. Not done:
+  keeping `DictationService` alive until the words are queued. JLauncher is the home app, so its process rarely dies, and a recording
+  that fails is kept. Doing it needs a separate "writing out" service state and notification, which is a bigger change than this lane.
 
 ## Fixes from Neon's spec/code review (orchestrator's picks; the Mac build agent applies them)
 1. Order: index 0 of each caller's list lands bottom-right beside the arrow. Check every caller (`QuickSheetFragment`,

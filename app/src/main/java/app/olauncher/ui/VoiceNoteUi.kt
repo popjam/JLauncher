@@ -256,17 +256,24 @@ internal class LevelBars(context: Context, private val ink: Int) : View(context)
     override fun onDraw(canvas: Canvas) {
         val rows = 7
         val gap = 2.dpToPx().toFloat()
-        val cell = minOf((width - gap * (levels.size - 1)) / levels.size, (height - gap * (rows - 1)) / rows)
-        val left = (width - (cell * levels.size + gap * (levels.size - 1))) / 2
+        val minCell = 2.dpToPx().toFloat()
+        val count = ((width + gap) / (minCell + gap)).toInt().coerceIn(0, levels.size)
+        if (count == 0 || height <= 0) return
+        val cell = minOf((width - gap * (count - 1)) / count, (height - gap * (rows - 1)) / rows)
+        if (cell <= 0f) return
+        val left = (width - (cell * count + gap * (count - 1))) / 2
         val middle = height / 2f
-        levels.forEachIndexed { i, level ->
+        val skip = levels.size - count
+        levels.forEachIndexed { index, level ->
+            if (index < skip) return@forEachIndexed
+            val i = index - skip
             // Grows out from the middle line; always at least the middle square, faintly
             val lit = (level * rows).toInt().coerceIn(0, rows).let { if (it % 2 == 0) it + 1 else it }.coerceAtMost(rows)
             val x = left + i * (cell + gap)
             for (r in 0 until lit) {
                 val offset = r - lit / 2
                 val y = middle - cell / 2 + offset * (cell + gap)
-                paint.color = ColorUtils.setAlphaComponent(ink, if (paused || level < 0.05f) 50 else 110 + (145 * i / levels.size))
+                paint.color = ColorUtils.setAlphaComponent(ink, if (paused || level < 0.05f) 50 else 110 + (145 * i / count))
                 canvas.drawRect(x, y, x + cell, y + cell, paint)
             }
         }

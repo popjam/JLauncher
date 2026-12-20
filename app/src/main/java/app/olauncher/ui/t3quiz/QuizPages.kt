@@ -355,7 +355,7 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     private val setText = TextView(context, null, 0, R.style.TextSmall)
     private val options = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = SnapScrollView(context).apply { gap = 10.dpToPx() }
-    private val bar = ComposeBar(context, doneKey = true)
+    private val bar = ComposeBar(context, doneKey = true).apply { dropOnDetach = true }
     private val column = LinearLayout(context)
     private val shot = app.olauncher.ui.t3ui.RecentShotView(context)
     private val added = TextView(context, null, 0, R.style.TextSmall).apply {
@@ -372,7 +372,7 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     private var boxFor = ""
     private var boxTargetShown: String? = null
 
-    private val snapCards = { rows.map { (options.top + it.top)..(options.top + it.bottom) } }
+    private val snapCards = { if (unfolded) emptyList() else rows.map { (options.top + it.top)..(options.top + it.bottom) } }
     private var roomDown = 0
     private val cardRoom = {
         if (!host.keyboardUp || roomDown == 0) roomDown = scroll.viewport - 2 * scroll.gap
@@ -551,16 +551,16 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
         val quiz = host.session.quiz
         val d = host.session.draft(q.id)
         return buildList {
-            add(HoldAction(context.getString(R.string.t3p_attach_file), app.olauncher.ui.T3PageIcons.PAPERCLIP) { host.attachFile(q.id) })
-            add(HoldAction(context.getString(R.string.t3p_take_photo), app.olauncher.ui.T3PageIcons.CAMERA) { host.takePhoto(q.id) })
-            add(HoldAction(context.getString(R.string.t3p_attach_image), app.olauncher.ui.T3PageIcons.IMAGE) { host.attachImage(q.id) })
-            add(HoldAction(context.getString(R.string.t3p_screenshots), app.olauncher.ui.T3PageIcons.SCREENSHOT) { host.screenshots(q.id) })
             if (quiz.shuffleAvailable && !q.isFollowUp) {
                 val mockups = if (q.hasMockups) R.string.t3q_new_mockups else R.string.t3q_mock_it_up
-                add(HoldAction(context.getString(mockups), QuizIcons.PICTURE, QuizStyle.AMBER) { host.newMockups(q.id) })
+                add(HoldAction(context.getString(mockups), QuizIcons.PICTURE, QuizStyle.AMBER, key = "mockUp") { host.newMockups(q.id) })
             }
-            if (quiz.shuffleAvailable) add(HoldAction(context.getString(R.string.t3q_shuffle), QuizIcons.DICE, QuizIcons.RED) { host.shuffle(q.id) })
-            if (quiz.youDecide) add(HoldAction(context.getString(R.string.t3q_you_decide), QuizIcons.ROBOT, Style.INK_ON_DARK, on = d.youDecide) { host.youDecide(q.id) })
+            if (quiz.shuffleAvailable) add(HoldAction(context.getString(R.string.t3q_shuffle), QuizIcons.DICE, QuizIcons.RED, key = "shuffle") { host.shuffle(q.id) })
+            if (quiz.youDecide) add(HoldAction(context.getString(R.string.t3q_you_decide), QuizIcons.ROBOT, Style.INK_ON_DARK, on = d.youDecide, key = "youDecide") { host.youDecide(q.id) })
+            add(HoldAction(context.getString(R.string.t3p_attach_file), app.olauncher.ui.T3PageIcons.PAPERCLIP, key = "attachFile") { host.attachFile(q.id) })
+            add(HoldAction(context.getString(R.string.t3p_take_photo), app.olauncher.ui.T3PageIcons.CAMERA, key = "takePhoto") { host.takePhoto(q.id) })
+            add(HoldAction(context.getString(R.string.t3p_attach_image), app.olauncher.ui.T3PageIcons.IMAGE, key = "attachImage") { host.attachImage(q.id) })
+            add(HoldAction(context.getString(R.string.t3p_screenshots), app.olauncher.ui.T3PageIcons.SCREENSHOT, key = "screenshots") { host.screenshots(q.id) })
         }
     }
 

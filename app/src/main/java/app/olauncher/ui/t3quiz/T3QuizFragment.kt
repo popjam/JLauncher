@@ -231,6 +231,8 @@ class T3QuizFragment : Fragment(), QuizHost {
 
     override fun onStart() {
         super.onStart()
+        app.olauncher.helper.Dictation.addListener(onDictation)
+        applyLock()
         val s = current ?: return
         s.addListener(onSession)
         s.onShuffleFailed = { requireContext().showToast(getString(R.string.t3q_shuffle_failed)) }
@@ -247,6 +249,7 @@ class T3QuizFragment : Fragment(), QuizHost {
     }
 
     override fun onStop() {
+        app.olauncher.helper.Dictation.removeListener(onDictation)
         current?.removeListener(onSession)
         current?.onShuffleFailed = null
         T3Sync.removeListener(onInbox)
@@ -502,11 +505,22 @@ class T3QuizFragment : Fragment(), QuizHost {
         })
     }
 
+    private var overlayLock = false
+
     private fun lockPages(on: Boolean) {
+        overlayLock = on
+        back.isEnabled = on
+        applyLock()
+    }
+
+    private fun applyLock() {
+        val on = overlayLock || app.olauncher.helper.Dictation.active
         pull?.locked = on
         pager?.isUserInputEnabled = !on
-        back.isEnabled = on
     }
+
+    private val onDictation: () -> Unit = { applyLock() }
+
 }
 
 /** A bar at the bottom like the undo bar, with [action] in place of Undo: for a send that failed */

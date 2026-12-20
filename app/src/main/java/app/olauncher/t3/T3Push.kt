@@ -126,7 +126,7 @@ object T3Push {
         thread(name = "t3-push-refresh") { T3Sync.refresh(app, force = true) }
     }
 
-    fun voiceNotSent(context: Context) {
+    fun voiceNotSent(context: Context, kept: Boolean) {
         val app = context.applicationContext
         val channel = ensureChannel(app, T3Kind.STOPPED)
         val open = Intent(app, QuickSheetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -134,7 +134,7 @@ object T3Push {
         val n = NotificationCompat.Builder(app, channel)
             .setSmallIcon(R.drawable.ic_notify_t3)
             .setContentTitle(app.getString(R.string.t3s_voice_not_sent))
-            .setContentText(app.getString(R.string.t3s_voice_not_sent_detail))
+            .setContentText(app.getString(if (kept) R.string.t3s_voice_not_sent_detail else R.string.t3s_voice_not_sent_lost))
             .setContentIntent(tap)
             .setAutoCancel(true)
             .build()

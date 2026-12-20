@@ -29,6 +29,7 @@ import androidx.fragment.app.Fragment
 import app.olauncher.MainActivity
 import app.olauncher.R
 import app.olauncher.helper.Dictation
+import app.olauncher.helper.VoiceNotes
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.ScreenGrab
 import app.olauncher.helper.dpToPx
@@ -186,7 +187,12 @@ class QuickSheetFragment : Fragment() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(14.dpToPx(), 6.dpToPx(), 8.dpToPx(), 6.dpToPx())
             setOnClickListener { nextProject() }
-            setOnLongClickListener { haptic(it); if (listShown) hideList() else showList(); true }
+            setOnLongClickListener {
+                if (bar.recording) return@setOnLongClickListener true
+                haptic(it)
+                if (listShown) hideList() else showList()
+                true
+            }
         }
         val head = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -351,7 +357,7 @@ class QuickSheetFragment : Fragment() {
         loadKept()
         decide(app)
         render()
-        if (fresh && T3QuickStore.recordOnOpen(app) && !Dictation.active) startMic() else focusBox()
+        if (fresh && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && micAllowed(app)) startMic() else focusBox()
         // Fresh copies of the inbox and the projects; a reply that was missed takes over only while nothing was done yet
         thread(name = "t3-quick-open") {
             val signedIn = T3Store(app).signedIn
@@ -786,21 +792,21 @@ class QuickSheetFragment : Fragment() {
             getString(R.string.t3p_machine, if (m != null && !m.online) getString(R.string.t3p_machine_offline, name) else name)
         }
         val all = listOf(
-            T3QuickItem.MACHINE to HoldAction(machineLabel, StatIcons.LAPTOP, keepOpen = true) { cycleMachine() },
-            T3QuickItem.AGENT to HoldAction({ agentLabel() }, T3PageIcons.AGENT) { pickAgentHere() },
-            T3QuickItem.SIZE to HoldAction({ getString(R.string.t3p_size, sizeLabel(context, draft.size)) }, T3PageIcons.SIZE, keepOpen = true) {
-                update { it.copy(size = it.size.next) }
-            },
-            T3QuickItem.SKILLS to HoldAction(getString(R.string.t3p_skills), T3PageIcons.SKILL) { pickSkills() },
-            T3QuickItem.ATTACH_FILE to HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP) { pickers?.pickFiles(key) },
-            T3QuickItem.TAKE_PHOTO to HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA) { pickers?.takePhoto(key) },
-            T3QuickItem.ATTACH_IMAGE to HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE) { pickers?.pickImages(key) },
-            T3QuickItem.SCREENSHOTS to HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT) { screenshotsHere() },
-            T3QuickItem.ADD_SCREEN to HoldAction(getString(R.string.t3s_add_screen), QuickIcons.SCREEN) { addScreen() },
-            T3QuickItem.QUIZ_FIRST to HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft.quizFirst }) {
+            T3QuickItem.NEW_MESSAGE to HoldAction(getString(R.string.t3s_new_message), QuickIcons.PLUS, key = "newMessage") { newMessage() },
+            T3QuickItem.ADD_SCREEN to HoldAction(getString(R.string.t3s_add_screen), QuickIcons.SCREEN, key = "addScreen") { addScreen() },
+            T3QuickItem.QUIZ_FIRST to HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft.quizFirst }, key = "quizFirst") {
                 update { it.copy(quizFirst = !it.quizFirst) }
             },
-            T3QuickItem.NEW_MESSAGE to HoldAction(getString(R.string.t3s_new_message), QuickIcons.PLUS) { newMessage() },
+            T3QuickItem.ATTACH_FILE to HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP, key = "attachFile") { pickers?.pickFiles(key) },
+            T3QuickItem.TAKE_PHOTO to HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA, key = "takePhoto") { pickers?.takePhoto(key) },
+            T3QuickItem.ATTACH_IMAGE to HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE, key = "attachImage") { pickers?.pickImages(key) },
+            T3QuickItem.SCREENSHOTS to HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT, key = "screenshots") { screenshotsHere() },
+            T3QuickItem.MACHINE to HoldAction(machineLabel, StatIcons.LAPTOP, keepOpen = true, key = "machine") { cycleMachine() },
+            T3QuickItem.AGENT to HoldAction({ agentLabel() }, T3PageIcons.AGENT, key = "agent") { pickAgentHere() },
+            T3QuickItem.SIZE to HoldAction({ getString(R.string.t3p_size, sizeLabel(context, draft.size)) }, T3PageIcons.SIZE, keepOpen = true, key = "size") {
+                update { it.copy(size = it.size.next) }
+            },
+            T3QuickItem.SKILLS to HoldAction(getString(R.string.t3p_skills), T3PageIcons.SKILL, key = "skills") { pickSkills() },
         )
         return all.filter { it.first in items }.map { it.second }
     }
@@ -923,6 +929,14 @@ class QuickSheetFragment : Fragment() {
     // --- The mic ---
 
     /** Dictation into the box; a press of the key while it listens stops it and sends ([press]) */
+    private fun micAllowed(app: android.content.Context): Boolean {
+        if (VoiceNotes.canRecord(app)) return true
+        val prefs = app.getSharedPreferences("t3quick", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("micAsked", false)) return false
+        prefs.edit().putBoolean("micAsked", true).apply()
+        return true
+    }
+
     private fun startMic() {
         if (Dictation.active || transcribing) return
         saveText()
@@ -971,6 +985,8 @@ class QuickSheetFragment : Fragment() {
         )
         val pa = T3Pa.isPa(out.iconId, out.projectTitle)
         val draftKey = key
+        val now = System.currentTimeMillis()
+        before.files.forEach { f -> f.path?.let { runCatching { java.io.File(it).setLastModified(now) } } }
         T3Drafts.update(app, draftKey) { T3Draft() }
         T3QuickStore.setProject(app, null)
         micStarted = false
@@ -991,7 +1007,7 @@ class QuickSheetFragment : Fragment() {
                 }
             } else {
                 T3Drafts.update(app, draftKey) { now -> if (now.isEmpty) before else now }
-                T3Push.voiceNotSent(app)
+                T3Push.voiceNotSent(app, Dictation.lastFile?.exists() == true)
             }
         })
         Dictation.done(app, keepOnFailure = true)

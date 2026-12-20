@@ -1,6 +1,7 @@
 package app.olauncher.ui
 
 import android.content.Context
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
@@ -572,7 +573,10 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
     val menuOrder = page.row("t3.menuOrder", context.getString(R.string.t3_reset_menu_order), R.string.info_t3_reset_menu_order, control = Control.Opens) {
         Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.t3_reset_menu_order)
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.t3_reset) { _, _ -> app.olauncher.ui.t3ui.HoldMenu.resetOrder(context) }
+            .setPositiveButton(R.string.t3_reset) { _, _ ->
+                app.olauncher.ui.t3ui.HoldMenu.resetOrder(context)
+                Toast.makeText(context, R.string.t3_menu_order_reset, Toast.LENGTH_SHORT).show()
+            }
             .show()
     }
     return SettingsBaseFragment.Rows(

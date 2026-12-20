@@ -79,6 +79,10 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     private var picking = false
 
+    private var writing = false
+
+    var dropOnDetach = false
+
     val recording: Boolean get() = mine && Dictation.active
 
     var canClear: (() -> Boolean)? = null
@@ -105,8 +109,11 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             contentDescription = context.getString(R.string.t3_mic)
             scaleType = ImageView.ScaleType.CENTER
             setOnClickListener {
-                if (recording) Dictation.done(context)
-                else onMic?.invoke() ?: record()
+                when {
+                    recording -> Dictation.done(context)
+                    Dictation.active -> android.widget.Toast.makeText(context, R.string.t3_mic_busy, android.widget.Toast.LENGTH_SHORT).show()
+                    else -> onMic?.invoke() ?: record()
+                }
             }
             setOnLongClickListener {
                 if (!recording) return@setOnLongClickListener false
@@ -184,14 +191,17 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(T3Colors.RED) }
             setImageDrawable(StatIcons.drawable(ARROW, Color.WHITE, 22.dpToPx(), liftDark = false))
             setOnClickListener {
+                if (writing) return@setOnClickListener
                 if (!recording) return@setOnClickListener onSend()
+                writing = true
                 val own = onStopAndSend
                 if (own != null) own() else {
-                    Dictation.onEnded = { ok -> if (ok && isAttachedToWindow) onSend() }
+                    Dictation.onEnded = { ok -> writing = false; if (ok && isAttachedToWindow) onSend() }
                     Dictation.done(context)
                 }
             }
             setOnLongClickListener {
+                if (recording || writing) return@setOnLongClickListener true
                 val list = actions()
                 if (list.isEmpty()) return@setOnLongClickListener false
                 it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -206,7 +216,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
                 when (e.actionMasked) {
                     MotionEvent.ACTION_MOVE -> m.track(e.rawX, e.rawY, false)
                     MotionEvent.ACTION_UP -> { picking = false; m.track(e.rawX, e.rawY, true) }
-                    MotionEvent.ACTION_CANCEL -> { picking = false; m.track(-1f, -1f, false) }
+                    MotionEvent.ACTION_CANCEL -> { picking = false; m.track(-1f, -1f, false, cancel = true) }
                 }
                 true
             }
@@ -221,8 +231,8 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         fieldArea.addView(boxArea, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         fieldArea.addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx(), Gravity.CENTER_VERTICAL))
         addView(fieldArea, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(mic, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 10.dpToPx() })
-        addView(send, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 10.dpToPx() })
+        addView(mic, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 8.dpToPx() })
+        addView(send, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 8.dpToPx() })
     }
 
     private fun show(value: String) {
@@ -250,6 +260,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     fun showField(show: Boolean) {
         boxArea.visibility = if (show) VISIBLE else INVISIBLE
+        mic.visibility = if (show || recording) VISIBLE else GONE
         showClear()
     }
 
@@ -267,6 +278,15 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     fun record(onWords: ((String) -> Unit)? = null): Boolean {
         val host = micHost ?: runCatching { FragmentManager.findFragment<Fragment>(this) }.getOrNull() ?: return false
         if (!host.isAdded || Dictation.active) return false
+        if (app.olauncher.ui.missingForRecording(context).isNotEmpty()) {
+            app.olauncher.helper.FilePicking.active = true
+            host.viewLifecycleOwnerLiveData.value?.lifecycle?.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+                override fun onResume(owner: androidx.lifecycle.LifecycleOwner) {
+                    app.olauncher.helper.FilePicking.active = false
+                    owner.lifecycle.removeObserver(this)
+                }
+            })
+        }
         val started = host.startDictation { words ->
             if (onWords != null) onWords(words)
             else if (isAttachedToWindow && words.isNotBlank()) append(words.trim())
@@ -293,6 +313,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     private val onDictation: () -> Unit = {
         if (!Dictation.active) mine = false
+        if (!Dictation.active && Dictation.onEnded == null) writing = false
         showRecording()
     }
 
@@ -343,6 +364,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     override fun onDetachedFromWindow() {
         menu?.dismiss()
+        if (dropOnDetach && recording && !writing) Dictation.cancel(context)
         Dictation.removeListener(onDictation)
         backCall?.remove()
         backCall = null

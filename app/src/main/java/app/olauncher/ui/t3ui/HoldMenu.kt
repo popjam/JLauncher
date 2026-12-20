@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -92,6 +93,9 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
         private const val ORDER = "order"
 
         private val open = ArrayList<HoldMenu>()
+        private val EASE = DecelerateInterpolator()
+
+        private fun View.anim() = animate().setStartDelay(0).setInterpolator(EASE)
 
         private val COLORS: Map<String, Int> by lazy {
             mapOf(
@@ -180,7 +184,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
         }
         grid = g
         g.draw()
-        val sv = ScrollView(context).apply {
+        val sv = GridScroll(context).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             isFillViewport = false
@@ -242,6 +246,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
                 lp.topMargin = (ay - gap - height).coerceAtLeast(top)
                 s.layoutParams = lp
             }
+            s.post { s.fullScroll(View.FOCUS_DOWN) }
         }
         arrowCopy?.let { c ->
             (c.layoutParams as? FrameLayout.LayoutParams)?.let { lp -> lp.topMargin = ay; c.layoutParams = lp }
@@ -262,39 +267,71 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
     fun refresh() { grid?.draw() }
 
     private var picking: Cell? = null
+    private var pickX = 0f
     private var pickY = 0f
     private val creep = object : Runnable {
         override fun run() {
             val s = scroll ?: return
-            val top = IntArray(2).also { s.getLocationOnScreen(it) }[1]
-            val edge = 48.dpToPx()
-            val over = top + edge - pickY
-            if (over <= 0 || !s.canScrollVertically(-1)) return
-            s.scrollBy(0, -(4.dpToPx() + (over / 6).toInt()))
+            val dy = edgeSpeed(s, pickY)
+            if (dy == 0 || !s.canScrollVertically(if (dy < 0) -1 else 1)) return
+            s.scrollBy(0, dy)
+            light(cellUnder(pickX, pickY))
             s.postOnAnimation(this)
         }
     }
 
-    fun track(rawX: Float, rawY: Float, up: Boolean) {
-        val g = grid ?: return
-        val s = scroll ?: return
-        pickY = rawY
+    private fun edgeSpeed(s: ScrollView, rawY: Float): Int {
+        val top = IntArray(2).also { s.getLocationOnScreen(it) }[1]
+        val bottom = top + s.height
+        val edge = 48.dpToPx()
+        val over = when {
+            rawY < top + edge -> -(top + edge - rawY)
+            rawY > bottom - edge && rawY <= bottom + edge -> rawY - (bottom - edge)
+            else -> 0f
+        }
+        if (over == 0f) return 0
+        val step = 4.dpToPx() + (abs(over) / 6).toInt()
+        return if (over < 0) -step else step
+    }
+
+    private fun cellUnder(rawX: Float, rawY: Float): Cell? {
+        val g = grid ?: return null
+        val s = scroll ?: return null
+        val sAt = IntArray(2).also { s.getLocationOnScreen(it) }
+        if (rawX < sAt[0] || rawX >= sAt[0] + s.width || rawY < sAt[1] || rawY >= sAt[1] + s.height) return null
         val gAt = IntArray(2).also { g.getLocationOnScreen(it) }
-        val cell = g.cellAtWhole(rawX - gAt[0], rawY - gAt[1])
+        return g.cellAtCircle(rawX - gAt[0], rawY - gAt[1])
+    }
+
+    private fun light(cell: Cell?) {
+        if (cell === picking) return
+        picking?.highlight(false)
+        picking = cell
+        if (cell != null) {
+            cell.settle()
+            cell.highlight(true)
+            anchor.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    fun track(rawX: Float, rawY: Float, up: Boolean, cancel: Boolean = false) {
+        val s = scroll ?: return
+        s.removeCallbacks(creep)
+        if (cancel) {
+            picking?.highlight(false)
+            picking = null
+            return
+        }
+        pickX = rawX
+        pickY = rawY
+        val cell = cellUnder(rawX, rawY)
         if (up) {
-            s.removeCallbacks(creep)
             picking?.highlight(false)
             picking = null
             if (cell != null) tap(cell.action)
             return
         }
-        if (cell !== picking) {
-            picking?.highlight(false)
-            picking = cell
-            cell?.highlight(true)
-            if (cell != null) anchor.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        }
-        s.removeCallbacks(creep)
+        light(cell)
         s.postOnAnimation(creep)
     }
 
@@ -317,6 +354,14 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
 
     private inner class Cell(context: Context, val action: HoldAction, val id: String) : LinearLayout(context) {
         val circle = ImageView(context)
+
+        fun settle() {
+            animate().cancel()
+            alpha = 1f
+            scaleX = 1f
+            scaleY = 1f
+        }
+
         val word = TextView(context, null, 0, R.style.TextSmall)
         private val size = CIRCLE_DP.dpToPx()
         private var lit = false
@@ -363,7 +408,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
             circle.pivotX = circle.width / 2f
             circle.pivotY = circle.height / 2f
             val s = if (on) PICK_SCALE else 1f
-            circle.animate().scaleX(s).scaleY(s).setDuration(110).start()
+            circle.anim().scaleX(s).scaleY(s).setDuration(110).start()
         }
 
         fun circleHit(x: Float, y: Float): Boolean {
@@ -414,7 +459,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
         private fun slotY(i: Int) = (padTop + (rows - 1 - i / COLUMNS) * (cellH + rowGap)).toFloat()
 
         private fun place(c: Cell, i: Int, animate: Boolean) {
-            if (animate) c.animate().translationX(slotX(i)).translationY(slotY(i)).setDuration(160).start()
+            if (animate) c.anim().translationX(slotX(i)).translationY(slotY(i)).setDuration(160).start()
             else { c.translationX = slotX(i); c.translationY = slotY(i) }
         }
 
@@ -430,9 +475,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
             }
         }
 
-        fun cellAtWhole(x: Float, y: Float): Cell? = order.firstOrNull { c ->
-            x >= c.translationX && x < c.translationX + colW && y >= c.translationY - rowGap / 2f && y < c.translationY + cellH + rowGap / 2f
-        }
+        fun cellAtCircle(x: Float, y: Float): Cell? = order.firstOrNull { it.circleHit(x, y) }
 
         private fun slotNear(x: Float, y: Float): Int {
             var best = 0
@@ -452,6 +495,21 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
         private var grabDx = 0f
         private var grabDy = 0f
         private val longPress = Runnable { startHold() }
+        private var heldRawX = 0f
+        private var heldRawY = 0f
+        private val heldCreep = object : Runnable {
+            override fun run() {
+                val s = scroll ?: return
+                if (held == null) return
+                val dy = edgeSpeed(s, heldRawY)
+                if (dy == 0 || !s.canScrollVertically(if (dy < 0) -1 else 1)) return
+                s.scrollBy(0, dy)
+                val at = IntArray(2).also { getLocationOnScreen(it) }
+                dragHeld(heldRawX - at[0], heldRawY - at[1])
+                s.postOnAnimation(this)
+            }
+        }
+        val holding get() = held != null
 
         private fun startHold() {
             val c = downCell ?: return
@@ -461,7 +519,8 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
             grabDx = downX - c.translationX
             grabDy = downY - c.translationY
             c.bringToFront()
-            c.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120).start()
+            c.settle()
+            c.anim().scaleX(1.12f).scaleY(1.12f).setDuration(120).start()
         }
 
         private fun dragHeld(x: Float, y: Float) {
@@ -480,7 +539,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
             val c = held ?: return
             held = null
             val i = order.indexOf(c)
-            c.animate().scaleX(1f).scaleY(1f).translationX(slotX(i)).translationY(slotY(i)).setDuration(160).start()
+            c.anim().scaleX(1f).scaleY(1f).translationX(slotX(i)).translationY(slotY(i)).setDuration(160).start()
             saveOrder(context, HoldOrder.moved(savedOrder(context), order.map { it.id }, c.id))
         }
 
@@ -495,7 +554,13 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
                     if (downCell != null) postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (held != null) dragHeld(x, y)
+                    if (held != null) {
+                        dragHeld(x, y)
+                        heldRawX = e.rawX
+                        heldRawY = e.rawY
+                        removeCallbacks(heldCreep)
+                        scroll?.let { s -> if (edgeSpeed(s, heldRawY) != 0) s.postOnAnimation(heldCreep) }
+                    }
                     else if (!moved && (abs(x - downX) > slop || abs(y - downY) > slop)) {
                         moved = true
                         removeCallbacks(longPress)
@@ -503,6 +568,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
                 }
                 MotionEvent.ACTION_UP -> {
                     removeCallbacks(longPress)
+                    scroll?.removeCallbacks(heldCreep)
                     when {
                         held != null -> dropHeld()
                         moved -> {}
@@ -511,10 +577,39 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     removeCallbacks(longPress)
+                    scroll?.removeCallbacks(heldCreep)
                     if (held != null) dropHeld()
                 }
             }
             return true
+        }
+    }
+
+    @SuppressLint("ViewConstructor")
+    private inner class GridScroll(context: Context) : ScrollView(context) {
+        private var startY = 0f
+        private val pull = 48.dpToPx()
+
+        private fun pulledDown(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> startY = e.rawY
+                MotionEvent.ACTION_MOVE -> if (grid?.holding != true && !canScrollVertically(-1) && e.rawY - startY > pull) {
+                    dismiss()
+                    return true
+                }
+            }
+            return false
+        }
+
+        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+            if (pulledDown(e)) return true
+            return super.onInterceptTouchEvent(e)
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (pulledDown(e)) return true
+            return super.onTouchEvent(e)
         }
     }
 }

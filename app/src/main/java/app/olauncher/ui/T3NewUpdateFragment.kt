@@ -230,22 +230,21 @@ class T3NewUpdateFragment : Fragment() {
             getString(R.string.t3p_machine, if (m != null && !m.online) getString(R.string.t3p_machine_offline, name) else name)
         }
         return listOf(
-            // Only machines that have the project; shown even when there's one (then tapping does nothing)
-            HoldAction(machineLabel, StatIcons.LAPTOP, keepOpen = true) { cycleMachine() },
-            HoldAction({ agentLabel() }, T3PageIcons.AGENT) { pickAgentHere() },
-            HoldAction({ getString(R.string.t3p_size, sizeLabel(context, draft.size)) }, T3PageIcons.SIZE, keepOpen = true) {
+            HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft.quizFirst }, key = "quizFirst") {
+                update { it.copy(quizFirst = !it.quizFirst) }
+            },
+            HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP, key = "attachFile") { saveText(); pickers?.pickFiles(key) },
+            HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA, key = "takePhoto") { saveText(); pickers?.takePhoto(key) },
+            HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE, key = "attachImage") { saveText(); pickers?.pickImages(key) },
+            HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT, key = "screenshots") { saveText(); ScreenshotsPage.open(this, shotAccess, key) },
+            HoldAction(machineLabel, StatIcons.LAPTOP, keepOpen = true, key = "machine") { cycleMachine() },
+            HoldAction({ agentLabel() }, T3PageIcons.AGENT, key = "agent") { pickAgentHere() },
+            HoldAction({ getString(R.string.t3p_size, sizeLabel(context, draft.size)) }, T3PageIcons.SIZE, keepOpen = true, key = "size") {
                 update { it.copy(size = it.size.next) }
             },
-            HoldAction(getString(R.string.t3p_skills), T3PageIcons.SKILL) {
+            HoldAction(getString(R.string.t3p_skills), T3PageIcons.SKILL, key = "skills") {
                 saveText()
                 Nav.open(this, DataLists.route(context, T3Lists.SKILLS, target.key))
-            },
-            HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP) { saveText(); pickers?.pickFiles(key) },
-            HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA) { saveText(); pickers?.takePhoto(key) },
-            HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE) { saveText(); pickers?.pickImages(key) },
-            HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT) { saveText(); ScreenshotsPage.open(this, shotAccess, key) },
-            HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft.quizFirst }) {
-                update { it.copy(quizFirst = !it.quizFirst) }
             },
         )
     }

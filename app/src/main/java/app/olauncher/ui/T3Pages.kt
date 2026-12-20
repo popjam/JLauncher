@@ -314,15 +314,18 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         val pickers = T3Pickers.of(this)
         val draft = { T3Drafts.get(context, draftKey) }
         return listOf(
-            HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft().quizFirst }) {
+            HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft().quizFirst }, key = "quizFirst") {
                 T3Drafts.update(context, draftKey) { it.copy(quizFirst = !it.quizFirst) }
                 showDraft()
             },
-            HoldAction(getString(R.string.t3p_skills), T3PageIcons.SKILL) { Nav.open(this, DataLists.route(context, T3Lists.SKILLS, target.key)) },
+            HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP, key = "attachFile") { pickers?.pickFiles(draftKey) },
+            HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA, key = "takePhoto") { pickers?.takePhoto(draftKey) },
+            HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE, key = "attachImage") { pickers?.pickImages(draftKey) },
+            HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT, key = "screenshots") { saveText(); ScreenshotsPage.open(this, shotAccess, draftKey) },
             HoldAction({
                 val name = draft().model?.name ?: item()?.model?.name
                 if (name == null) getString(R.string.t3p_agent) else getString(R.string.t3p_agent_is, T3DraftRules.agentName(name))
-            }, T3PageIcons.AGENT) {
+            }, T3PageIcons.AGENT, key = "agent") {
                 val i = item()
                 val t = target
                 pickAgent(t.env, t.projectId.orEmpty(), draft().model, i?.machine.orEmpty(), base = i?.model) { picked ->
@@ -330,11 +333,8 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
                     showDraft()
                 }
             },
-            HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP) { pickers?.pickFiles(draftKey) },
-            HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA) { pickers?.takePhoto(draftKey) },
-            HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE) { pickers?.pickImages(draftKey) },
-            HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT) { saveText(); ScreenshotsPage.open(this, shotAccess, draftKey) },
-            HoldAction(getString(R.string.t3p_copy_all), T3PageIcons.COPY) {
+            HoldAction(getString(R.string.t3p_skills), T3PageIcons.SKILL, key = "skills") { Nav.open(this, DataLists.route(context, T3Lists.SKILLS, target.key)) },
+            HoldAction(getString(R.string.t3p_copy_all), T3PageIcons.COPY, key = "copyAll") {
                 val i = item() ?: return@HoldAction
                 val all = listOfNotNull(i.reason?.takeIf { i.kind == T3Kind.STOPPED }, shown(i), i.needsYou?.let { getString(R.string.t3_needs_you) + "\n" + it })
                     .joinToString("\n\n")

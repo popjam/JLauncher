@@ -30,6 +30,9 @@ object Dictation {
 
     val active get() = recorder != null
 
+    var lastFile: java.io.File? = null
+        private set
+
     /**
      * Told once when this recording has ended: true when its words went to onText, false when there were none (too short,
      * nothing heard, writing out failed) or it was thrown away. Set it right after [start]; the quick sheet sends on true.
@@ -112,6 +115,7 @@ object Dictation {
         Thread {
             val file = r.stop()
             main.post {
+                lastFile = file
                 if (file == null) {
                     Toast.makeText(app, R.string.voice_too_short, Toast.LENGTH_SHORT).show()
                     return@post ended(false)

@@ -23,21 +23,11 @@
 
     <!-- Settings › Projects › T3 › Personal Assistant -->
     <string name="t3s_settings">Personal Assistant</string>
-    <string name="info_t3s_settings">The sheet the side key opens over any app: what happens after sending, and which replies it opens on.</string>
+    <string name="info_t3s_settings">The sheet the side key opens over any app: recording, sending and lockdown.</string>
     <string name="t3s_after_sending">After sending</string>
     <string name="t3s_close">Close</string>
     <string name="t3s_stay_open">Stay open</string>
     <string name="info_t3s_after_sending">Close the sheet once a message is sent, or keep it open showing Working until the reply comes.</string>
-    <string name="t3s_replies">Replies the key opens</string>
-    <string name="t3s_replies_all">All</string>
-    <string name="t3s_replies_sent_here">Sent here</string>
-    <string name="t3s_replies_pa_sent_here">Personal Assistant sent here</string>
-    <string name="info_t3s_replies">All: any unread Personal Assistant reply, wherever it was started. Sent here: replies to messages sent from the sheet, in any project. Personal Assistant sent here: only Personal Assistant\'s replies to messages sent from the sheet.</string>
-    <string name="t3s_several">Several replies</string>
-    <string name="t3s_newest_only">Newest only</string>
-    <string name="t3s_newest_first">Newest first</string>
-    <string name="t3s_oldest_first">Oldest first</string>
-    <string name="info_t3s_several">With more than one unread reply: open on the newest and then a new message, or go through them newest or oldest first.</string>
     <string name="t3s_open_in_lockdown">Open in lockdown</string>
     <string name="info_t3s_open_in_lockdown">When off, the sheet won\'t open during lockdown.</string>
     <string name="t3s_side_key">Side key</string>
@@ -50,13 +40,16 @@
     <!-- Settings › Projects › T3 -->
     <string name="t3s_project_order">Project order</string>
     <string name="info_t3s_project_order">One order for every list of T3 projects, here, in T3 Mod and in Raycast. Hold and drag a project to move it.</string>
-    <string name="info_t3s_open_settings">Personal Assistant\'s sheet: after sending, replies and lockdown.</string>
+    <string name="info_t3s_open_settings">Personal Assistant\'s sheet: recording, sending and lockdown.</string>
     <string name="t3s_record_on_open">Record on open</string>
     <string name="info_t3s_record_on_open">The side key opens a new message and starts recording straight away.</string>
-    <string name="t3s_send_in_background">Send in background</string>
+    <string name="t3s_send_in_background">Send voice in background</string>
     <string name="info_t3s_send_in_background">Stopping a recording with the side key or the arrow closes the sheet at once; your words are written out and sent while you carry on. Stay open keeps the sheet open instead.</string>
     <string name="t3s_voice_not_sent">Voice message not sent</string>
     <string name="t3s_voice_not_sent_detail">Its words couldn\'t be written out. The recording is kept in Journal.</string>
+    <string name="t3s_voice_not_sent_lost">Its words couldn\'t be written out.</string>
+    <string name="t3_menu_order_reset">Menu order reset</string>
+    <string name="t3_mic_busy">Already recording</string>
     <string name="t3_reset_menu_order">Reset menu order</string>
     <string name="info_t3_reset_menu_order">Puts the actions in every T3 arrow menu back in their original order.</string>
     <string name="t3_reset">Reset</string>
