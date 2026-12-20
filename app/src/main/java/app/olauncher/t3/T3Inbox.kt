@@ -195,6 +195,8 @@ class T3InboxSettings(val json: JSONObject) {
 
     val summaryModel get() = s.optString("summaryModel").ifBlank { "opus" }
 
+    val watchdog: T3WatchdogSettings? get() = s.optJSONObject("watchdog")?.let(T3WatchdogSettings::of)
+
     /** The shared quiz settings (its quiz object) */
     val quiz: T3QuizSettings get() = T3Models.quizSettings(s.optJSONObject("quiz"))
 
@@ -244,6 +246,22 @@ object T3InboxPatch {
     /** [patch] applied to the `settings` of a kept `GET /inbox/settings` reply, as the server would (shown before it answers) */
     fun t3Lock(settings: JSONObject) = JSONObject().put("t3Lock", settings)
 
+    fun watchdog(enabled: Boolean? = null, check: String? = null, checkOn: Boolean? = null, quietEnabled: Boolean? = null,
+                 quietStart: String? = null, quietEnd: String? = null, digestEnabled: Boolean? = null, digestTime: String? = null) =
+        JSONObject().put("watchdog", JSONObject().apply {
+            enabled?.let { put("enabled", it) }
+            if (check != null && checkOn != null) put("checks", JSONObject().put(check, JSONObject().put("enabled", checkOn)))
+            if (quietEnabled != null || quietStart != null || quietEnd != null) put("quietHours", JSONObject().apply {
+                quietEnabled?.let { put("enabled", it) }
+                quietStart?.let { put("start", it) }
+                quietEnd?.let { put("end", it) }
+            })
+            if (digestEnabled != null || digestTime != null) put("digest", JSONObject().apply {
+                digestEnabled?.let { put("enabled", it) }
+                digestTime?.let { put("time", it) }
+            })
+        })
+
     fun applied(reply: JSONObject, patch: JSONObject): JSONObject {
         val copy = JSONObject(reply.toString())
         val settings = copy.optJSONObject("settings") ?: JSONObject().also { copy.put("settings", it) }
@@ -268,4 +286,42 @@ object T3Clock {
     }
 
     fun text(minutes: Int): String = "%02d:%02d".format((minutes / 60) % 24, minutes % 60)
+}
+
+data class T3WatchdogSettings(
+    val enabled: Boolean,
+    val checks: Map<String, Boolean>,
+    val quietEnabled: Boolean,
+    val quietStart: String,
+    val quietEnd: String,
+    val digestEnabled: Boolean,
+    val digestTime: String,
+) {
+    fun checkOn(id: String) = checks[id] ?: true
+
+    companion object {
+        val CHECKS = listOf("idleWaiting", "noProgress", "usage", "outages", "machineHealth", "alarms", "errors", "goosepipe")
+        private val TIME = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
+
+        private fun time(json: JSONObject?, key: String, fallback: String) =
+            json?.optString(key)?.takeIf { TIME.matches(it) } ?: fallback
+
+        private fun flag(json: JSONObject?, key: String, fallback: Boolean) =
+            json?.opt(key) as? Boolean ?: fallback
+
+        fun of(json: JSONObject): T3WatchdogSettings {
+            val checks = json.optJSONObject("checks")
+            val quiet = json.optJSONObject("quietHours")
+            val digest = json.optJSONObject("digest")
+            return T3WatchdogSettings(
+                enabled = flag(json, "enabled", true),
+                checks = CHECKS.associateWith { flag(checks?.optJSONObject(it), "enabled", true) },
+                quietEnabled = flag(quiet, "enabled", false),
+                quietStart = time(quiet, "start", "23:00"),
+                quietEnd = time(quiet, "end", "07:00"),
+                digestEnabled = flag(digest, "enabled", true),
+                digestTime = time(digest, "time", "08:00"),
+            )
+        }
+    }
 }

@@ -29,6 +29,7 @@ import app.olauncher.t3.T3ProjectRule
 import app.olauncher.t3.T3QuizSettings
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
+import app.olauncher.t3.T3WatchdogSettings
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
@@ -109,7 +110,7 @@ internal fun t3InboxSettingsRows(page: SettingsFragment): SettingsBaseFragment.R
         )
     val severalMachines = settings.machines.size > 1
     return SettingsBaseFragment.Rows(rules(page, settings) + timing(page, settings) + quiet(page, settings) + more(page, settings) +
-        summary(page, settings) + quizzes(page, settings) + desktop(page, settings) + machines(page, settings) + projects(page, settings, severalMachines) + icons(page, settings, severalMachines))
+        summary(page, settings) + quizzes(page, settings) + watchdog(page, settings) + desktop(page, settings) + machines(page, settings) + projects(page, settings, severalMachines) + icons(page, settings, severalMachines))
 }
 
 private fun ruleLabel(context: Context, rule: T3AlertRule) = context.getString(when (rule) {
@@ -262,6 +263,37 @@ private fun quizzes(page: SettingsFragment, settings: T3InboxSettings): List<Set
             listOf<Int?>(null) + (1..10).toList(), listOf(context.getString(R.string.t3p_no_limit)) + (1..10).map { it.toString() }, q.maxQuestionsPerRound),
         quizSwitch(page, "writeConventionsToAgentsMd", R.string.t3p_save_rules, R.string.info_t3p_save_rules, q.writeConventionsToAgentsMd),
         quizSwitch(page, "forwardChildQuizzes", R.string.t3p_child_quizzes, R.string.info_t3p_child_quizzes, q.forwardChildQuizzes),
+    )
+}
+
+private fun watchdog(page: SettingsFragment, settings: T3InboxSettings): List<SettingItem?> {
+    val w = settings.watchdog ?: return emptyList()
+    val context = page.requireContext()
+    val checkNames = listOf(R.string.t3_wd_idle, R.string.t3_wd_stuck, R.string.t3_wd_usage, R.string.t3_wd_outages,
+        R.string.t3_wd_machines, R.string.t3_wd_alarms, R.string.t3_wd_errors, R.string.t3_wd_goosepipe)
+    fun time(key: String, title: Int, now: String, enabled: Boolean, patch: (String) -> JSONObject) =
+        page.row(key, context.getString(title), R.string.info_t3_wd_time, value = now, level = 1, enabled = enabled) {
+            Sheet.pickTime(context, context.getString(title), T3Clock.minutes(now)) { picked -> change(page, patch(T3Clock.text(picked))) }
+        }
+    return listOf(
+        SettingLabel(context.getString(R.string.t3_watchdog)),
+        page.switch("t3.inbox.wd", context.getString(R.string.t3_watchdog), R.string.info_t3_watchdog, w.enabled) {
+            change(page, T3InboxPatch.watchdog(enabled = it))
+        },
+    ) + T3WatchdogSettings.CHECKS.zip(checkNames).map { (id, name) ->
+        page.switch("t3.inbox.wd.$id", context.getString(name), R.string.info_t3_wd_check, w.checkOn(id), level = 1, enabled = w.enabled) {
+            change(page, T3InboxPatch.watchdog(check = id, checkOn = it))
+        }
+    } + listOf(
+        page.switch("t3.inbox.wd.quiet", context.getString(R.string.t3_quiet_hours), R.string.info_t3_wd_quiet, w.quietEnabled, enabled = w.enabled) {
+            change(page, T3InboxPatch.watchdog(quietEnabled = it))
+        },
+        time("t3.inbox.wd.quiet.start", R.string.t3_quiet_start, w.quietStart, w.enabled && w.quietEnabled) { T3InboxPatch.watchdog(quietStart = it) },
+        time("t3.inbox.wd.quiet.end", R.string.t3_quiet_end, w.quietEnd, w.enabled && w.quietEnabled) { T3InboxPatch.watchdog(quietEnd = it) },
+        page.switch("t3.inbox.wd.digest", context.getString(R.string.t3_wd_digest), R.string.info_t3_wd_digest, w.digestEnabled, enabled = w.enabled) {
+            change(page, T3InboxPatch.watchdog(digestEnabled = it))
+        },
+        time("t3.inbox.wd.digest.time", R.string.t3_wd_digest_time, w.digestTime, w.enabled && w.digestEnabled) { T3InboxPatch.watchdog(digestTime = it) },
     )
 }
 

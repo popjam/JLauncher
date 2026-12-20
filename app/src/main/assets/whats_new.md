@@ -1,3 +1,6 @@
+# 2026-12-21
+- T3 › Shared inbox has a new Watchdog section: turn Watchdog and each of its checks on or off, and set its quiet hours and morning digest.
+
 # 2026-12-20
 - All T3 quiz settings, Option style included, are now in T3 › Shared inbox › Quizzes, and changes sync with your computers.
 - Defensive mode (in Lockdown settings) watches for too much screen time, late nights, mornings, one app or spending, and suggests a lockdown or app lock on the home screen. Nothing changes unless you pick one.

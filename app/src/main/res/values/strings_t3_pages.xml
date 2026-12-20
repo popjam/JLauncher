@@ -125,4 +125,20 @@
     <string name="t3p_child_quizzes">Subagent quizzes in parent</string>
     <string name="info_t3p_child_quizzes">Shows a subagent\'s questions in the thread that started it.</string>
     <string name="t3p_add_screenshot">Add screenshot</string>
+    <string name="t3_watchdog">Watchdog</string>
+    <string name="info_t3_watchdog">Checks on threads, usage and machines in the background, on every machine running T3 Mod.</string>
+    <string name="t3_wd_idle">Idle threads</string>
+    <string name="t3_wd_stuck">Stuck work</string>
+    <string name="t3_wd_usage">Usage</string>
+    <string name="t3_wd_outages">Outages</string>
+    <string name="t3_wd_machines">Machine health</string>
+    <string name="t3_wd_alarms">Scheduled tasks</string>
+    <string name="t3_wd_errors">Errors</string>
+    <string name="t3_wd_goosepipe">Progress page</string>
+    <string name="info_t3_wd_check">Whether Watchdog runs this check.</string>
+    <string name="info_t3_wd_quiet">Watchdog holds its alerts during these hours.</string>
+    <string name="info_t3_wd_time">A time of day, on the machine running Watchdog.</string>
+    <string name="t3_wd_digest">Morning digest</string>
+    <string name="t3_wd_digest_time">Digest time</string>
+    <string name="info_t3_wd_digest">One summary each morning of what Watchdog found and fixed.</string>
 </resources>
