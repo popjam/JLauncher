@@ -270,17 +270,21 @@ def challenge_loosens(old, new, old_len=40, new_len=None):
     return effort_seconds(new, new_len) <= effort_seconds(old, old_len)
 
 
+def secs(s):
+    return "%ds" % s if s < 60 else length(s * 1000)
+
+
 def challenge_text(c, phrase=""):
     kind, a = c
     return {
-        "NONE": "just a yes",
-        "HOLD": "waiting %s after asking" % length(a * 1000) if a >= 60 else "waiting %d seconds after asking" % a,
-        "TAPS": "%d taps (here: waiting %s after asking)" % (a, length(a // 4 * 1000)),
+        "NONE": "no unlock",
+        "HOLD": "holding for %s (in chat: a %s wait)" % (secs(a), secs(a)),
+        "TAPS": "%d taps (in chat: a %s wait)" % (a, secs(a // 4)),
         "PHRASE": "typing the phrase %s" % ("once" if a == 1 else "%d times" % a),
         "RANDOM": "typing %d random characters" % a,
         "PASSWORD": "the lockdown password",
-        "WAIT": "asking, then waiting %s (it then stays open for 10m)" % length(a * MIN),
-        "NEVER": "nothing: it can't be done early",
+        "WAIT": "waiting %s, then confirming within 10m" % length(a * MIN),
+        "NEVER": "not allowed",
     }[kind]
 
 
@@ -339,15 +343,15 @@ def breaks_text(b):
         if b["cap"]:
             parts.append("at most %s saved" % length(b["cap"] * MIN))
         if b["reset"]:
-            parts.append("saved breaks empty at midnight")
+            parts.append("saved break time resets at midnight")
         if b["makeUp"]:
             parts.append("break time is added to the end of lockdown")
         offs = parse_schedules(b["off"])
         if offs:
-            parts.append("no breaks " + "; ".join(schedule_text(s) for s in offs))
+            parts.append("no breaks " + ", ".join(schedule_text(s) for s in offs))
         parts.append("taking one needs " + challenge_text(parse_challenge(b["challenge"])))
     else:
-        parts.append("no breaks to take")
+        parts.append("no manual breaks" if auto_on(b) else "off")
     if auto_on(b):
         parts.append("an automatic %dm break every %s of lockdown" % (b["autoMinutes"], length(b["autoEvery"] * MIN)))
     return "; ".join(parts)
@@ -544,7 +548,7 @@ def read_live(db):
     now = now_ms()
     phone = db.get("phone")
     if not phone:
-        raise Refused("The phone hasn't sent its lockdown yet.")
+        raise Refused("No lockdown update from the phone yet.")
     items = db.get("items") or {}
     commands = db.get("mac/commands") or {}
     history = db.get("history") or {}
@@ -578,7 +582,7 @@ def status_lines(live):
     out.append("Schedules: " + ("; ".join("%d. %s" % (i + 1, schedule_text(s)) for i, s in enumerate(schedules)) or "none") + ".")
     triggers = parse_triggers(live.rules["triggers"])
     out.append("Screen time locks: " + ("; ".join("%d. %s" % (i + 1, trigger_text(t)) for i, t in enumerate(triggers)) or "none") + ".")
-    out.append("Ending early needs %s." % challenge_text(live.challenge()))
+    out.append("Lockdown can't be ended early." if live.challenge()[0] == "NEVER" else "Ending early needs %s." % challenge_text(live.challenge()))
     b = live.breaks()
     out.append("Breaks: %s." % breaks_text(b))
     if b["minutes"] > 0:
@@ -586,19 +590,19 @@ def status_lines(live):
         line = "Break time saved: %s" % length(pool)
         nxt_earn = int(live.raw.get("breakPoolNext") or 0)
         if nxt_earn > n:
-            line += ", more at %s" % when(nxt_earn, n)
+            line += ", next earned %s" % when(nxt_earn, n)
         out.append(line + ".")
     out.extend(block_lines(live))
     locks = [l for l in as_list(live.raw.get("appLocks")) if isinstance(l, dict) and int(l.get("until") or 0) > n]
     for l in locks:
         what = l.get("bundle") or l.get("tv") or ", ".join(as_list(l.get("sites"))) or "an app"
-        out.append("Locked on its own: %s until %s." % (what, when(int(l["until"]), n)))
+        out.append("Locked separately: %s until %s." % (what, when(int(l["until"]), n)))
     t3 = live.raw.get("t3Lock")
     if isinstance(t3, dict) and t3.get("locked", t3.get("until")):
         out.append("T3 is locked%s." % (" until " + when(int(t3["until"]), n) if t3.get("until") else ""))
     out.extend(history_lines(live))
     if live.updated:
-        out.append("The phone last sent its lockdown %s." % when(live.updated, n))
+        out.append("Last update from the phone: %s." % when(live.updated, n))
     waiting = [c for c in live.pending() if c.get("from") == "assistant"]
     if waiting:
         out.append("%d change%s waiting for the phone (it checks while the phone is in use)." % (len(waiting), "" if len(waiting) == 1 else "s"))
@@ -608,7 +612,7 @@ def status_lines(live):
 def block_lines(live):
     out = []
     for device in DEVICES:
-        names = sorted({item_name(v) + (" (hardcore)" if item_state(v, device) == "hard" else "")
+        names = sorted({item_name(v) + (" (even during breaks)" if item_state(v, device) == "hard" else "")
                         for v in live.items.values() if isinstance(v, dict) and item_state(v, device) != "off" and item_can(v, device)},
                        key=str.lower)
         out.append("Blocked on %s in lockdown: %s." % (DEVICE_NAMES[device], ", ".join(names) or "nothing"))
@@ -631,10 +635,10 @@ def history_lines(live):
     ends = [e for e in as_list(live.raw.get("earlyEnds")) if isinstance(e, dict)]
     if ends:
         recent = [e for e in ends if int(e.get("at") or 0) > n - 30 * DAY]
-        by = {"phone": "on the phone", "mac": "from the Mac", "assistant": "by the assistant"}
-        out.append("Ended early in the last 30 days: %d time%s%s." % (
+        by = {"phone": ", on the phone", "mac": ", from the Mac", "assistant": ", by the assistant"}
+        out.append("Ended lockdown early in the last 30 days: %d time%s%s." % (
             len(recent), "" if len(recent) == 1 else "s",
-            (" (last %s, %s)" % (when(int(recent[-1]["at"]), n), by.get(recent[-1].get("by"), "?"))) if recent else ""))
+            (" (last %s%s)" % (when(int(recent[-1]["at"]), n), by.get(recent[-1].get("by"), ""))) if recent else ""))
     return out
 
 
@@ -682,9 +686,9 @@ def plan_change(live, args):
             raise Refused("Lockdown is already off.")
         if not live.manual and live.timed_until <= n:
             raise Refused("Lockdown is on from a schedule or screen time, which ending early doesn't stop. Change or remove that rule instead.")
-        text = "End lockdown now: %s ends; schedules and screen time locks carry on." % (
-            "on until turned off" if live.manual and live.timed_until <= n else
-            "the timer" if not live.manual else "on until turned off and the timer")
+        text = "%s now (schedules and screen time locks still apply)." % (
+            "End the lockdown that's on until turned off" if live.manual and live.timed_until <= n else
+            "End the lockdown timer" if not live.manual else "End the lockdown that's on until turned off, and its timer,")
         return {"text": text, "commands": [command("end")], "kind": "end", "loosens": True}
     if what == "break":
         b = live.breaks()
@@ -696,7 +700,7 @@ def plan_change(live, args):
             raise Refused("A break is already running until %s." % when(live.break_until, n))
         pool = int(live.raw.get("breakPool") or 0)
         if pool < MIN:
-            raise Refused("There's no break time saved (%s)." % length(pool))
+            raise Refused("No break time saved." if pool <= 0 else "Less than 1m of break time saved.")
         return {"text": "Take a break now, using up to %s of saved break time." % length(pool),
                 "commands": [command("break", ms=pool)], "kind": "break", "loosens": True}
     if what == "end-break":
@@ -715,7 +719,7 @@ def plan_change(live, args):
     if what == "schedule-remove":
         old = parse_schedules(live.rules["schedules"])
         i = pick(args.number, old, "schedule")
-        return set_plan(live, "schedules", format_schedules(old[:i] + old[i + 1:]), "Remove the lockdown schedule %s." % schedule_text(old[i]))
+        return set_plan(live, "schedules", format_schedules(old[:i] + old[i + 1:]), "Remove the lockdown schedule: %s." % schedule_text(old[i]))
     if what == "trigger-add":
         if not (args.after and args.until):
             raise Refused("Give --after and --until.")
@@ -725,19 +729,19 @@ def plan_change(live, args):
     if what == "trigger-remove":
         old = parse_triggers(live.rules["triggers"])
         i = pick(args.number, old, "screen time lock")
-        return set_plan(live, "triggers", format_triggers(old[:i] + old[i + 1:]), "Remove the screen time lock %s." % trigger_text(old[i]))
+        return set_plan(live, "triggers", format_triggers(old[:i] + old[i + 1:]), "Remove the screen time lock: %s." % trigger_text(old[i]))
     if what == "challenge":
         c = parse_challenge(args.value or "")
         if not c:
             raise Refused("Unknown challenge %r: one of %s, with an amount where it has one." % (args.value, ", ".join(CHALLENGE_TYPES)))
         if c[0] == "PASSWORD" and not (live.raw.get("rules") or {}).get("passwordSet"):
             raise Refused("No lockdown password is set; only the phone can set one.")
-        return set_plan(live, "challenge", challenge_code(c), "Change what ending early needs to %s." % challenge_text(c))
+        return set_plan(live, "challenge", challenge_code(c), ("Don't allow ending lockdown early." if c[0] == "NEVER" else "Change the unlock for ending lockdown early to %s." % challenge_text(c)))
     if what == "phrase":
         value = re.sub(r"\s+", " ", (args.value or "").strip())
         if len(value) < 4:
             raise Refused("The phrase needs at least 4 characters.")
-        return set_plan(live, "phrase", value, "Change the phrase to %r." % value)
+        return set_plan(live, "phrase", value, "Change the unlock phrase to \"%s\"." % value)
     if what == "breaks":
         b = live.breaks()
         for pair in args.settings:
@@ -805,7 +809,8 @@ def item_plan(live, args, block):
         raise Refused("Nothing would change: %s is already like that." % item_name(item))
     if key not in live.items:
         body.update({k: item[k] for k in ("k", "n", "p", "m", "t") })
-    where = " and ".join(DEVICE_NAMES[d] for d in changes)
+    names = [DEVICE_NAMES[d] for d in changes]
+    where = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     verb = "Block %s on %s in lockdown%s." % (item_name(item), where, ", even during breaks" if args.hard else "") if block else \
         "Stop blocking %s on %s." % (item_name(item), where)
     return {"text": verb, "item": {"key": key, "body": body}, "commands": [], "kind": "item", "loosens": loosens}
@@ -845,7 +850,7 @@ def unlock_instructions(live, plan, challenge, state):
     if kind == "NONE":
         return "Needs only James's yes."
     if kind == "NEVER":
-        raise Refused("Lockdown is set so this can't be done early.")
+        raise Refused("Lockdown is set not to allow this.")
     if kind == "PASSWORD":
         if not live.password_hash:
             plan["challenge"] = ("NONE", 0)
@@ -854,10 +859,10 @@ def unlock_instructions(live, plan, challenge, state):
     if kind in ("HOLD", "TAPS"):
         wait = effort_seconds(challenge)
         plan["readyAt"] = n + wait * 1000
-        return "Needs a wait: it can be confirmed from %s (%s after this plan)." % (when(plan["readyAt"], n), length(wait * 1000) if wait >= 60 else "%ds" % wait)
+        return "Needs a %s wait: confirm from %s." % (secs(wait), when(plan["readyAt"], n))
     if kind == "PHRASE":
-        return "Needs James to type this phrase %s, exactly, one per line:\n  %s\nSave his answer to a file and pass it as --answer-file." % (
-            "once" if a == 1 else "%d times" % a, phrase)
+        how = "once, exactly" if a == 1 else "%d times, exactly, one per line" % a
+        return "Needs James to type this phrase %s:\n  %s\nSave his answer to a file and pass it as --answer-file." % (how, phrase)
     if kind == "RANDOM":
         text = "".join(secrets.choice(RANDOM_ALPHABET) for _ in range(a))
         plan["random"] = text
@@ -869,8 +874,8 @@ def unlock_instructions(live, plan, challenge, state):
             return "The wait is done: it can be confirmed in the next %s." % length(left)
         if st == "none":
             state["waitAt"] = n
-            left = a * MIN
-        return "Needs a wait: started; it can be confirmed from %s, for 10 minutes." % when(n + left, n)
+            return "Wait started: confirm from %s (open for 10m)." % when(n + a * MIN, n)
+        return "Wait in progress: confirm from %s (open for 10m)." % when(n + left, n)
     raise Refused("Unknown challenge.")
 
 
@@ -880,7 +885,7 @@ def check_unlock(live, plan, state, args):
     if kind == "NONE":
         return
     if kind == "NEVER":
-        raise Refused("This can't be done early.")
+        raise Refused("This isn't allowed while lockdown is on.")
     if kind == "PASSWORD":
         if not args.password_file:
             raise Refused("Needs the lockdown password: pass --password-file.")
@@ -966,7 +971,8 @@ def cmd_confirm(db, args):
     if gate == "unlock" and (plan["gate"] != "unlock" or tuple(challenge) != tuple(plan["challenge"])):
         del state["plans"][args.plan]
         save_state(state)
-        raise Refused("Lockdown has changed since this was planned, so it now needs %s. Plan it again." % challenge_text(challenge))
+        raise Refused("Lockdown has changed since this was planned, and this is no longer allowed." if challenge[0] == "NEVER" else
+                      "Lockdown has changed since this was planned, so it now needs %s. Plan it again." % challenge_text(challenge))
     if plan["gate"] == "unlock":
         check_unlock(live, plan, state, args)
         if plan["kind"] not in ("end", "break"):
@@ -985,9 +991,9 @@ def cmd_confirm(db, args):
     save_state(state)
     print("Sent: %s" % plan["text"])
     if plan["commands"]:
-        print("It happens the next time James uses his phone (it checks at most once a minute). Check with: check %s" % args.plan)
+        print("It takes effect the next time James uses his phone (it checks at most once a minute). Check with: check %s" % args.plan)
     else:
-        print("The block list is shared at once; the phone takes it the next time it's used.")
+        print("The block list is shared at once; the phone picks it up the next time it's used.")
 
 
 def cmd_check(db, args):
@@ -1003,11 +1009,11 @@ def cmd_check(db, args):
 def sent_result(live, s):
     if s["item"] and not s["ids"]:
         items_seen = live.updated >= s["at"]
-        return "on the shared list; the phone has picked it up" if items_seen else "on the shared list; the phone takes it the next time it's used"
+        return "on the shared list; the phone has picked it up" if items_seen else "on the shared list; the phone picks it up the next time it's used"
     if not all(i in live.applied for i in s["ids"]):
         return "waiting for the phone"
     if live.updated and live.updated < s["at"]:
-        return "taken by the phone"
+        return "picked up by the phone"
     raw = live.raw.get("rules") or {}
     current = {"schedules": raw.get("schedules", ""), "triggers": raw.get("triggers", ""), "breaks": live.raw.get("breaks", ""),
                "challenge": live.raw.get("challenge", ""), "phrase": live.raw.get("phrase", "")}
@@ -1021,7 +1027,7 @@ def sent_result(live, s):
         else:
             same = current[key] == value
         if not same:
-            return "not taken: the phone kept a newer change of its own"
+            return "overridden: the phone kept a newer change of its own"
     return "done on the phone"
 
 
