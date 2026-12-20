@@ -92,6 +92,9 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         // Pages opened a day, for JLauncher's project page (a counter, nothing more)
         navController.addOnDestinationChangedListener { _, destination, _ -> if (destination.id != R.id.mainFragment) app.olauncher.helper.OwnUse.pageOpened(this) }
         app.olauncher.ui.WhereIWasPages.watch(navController)
+        navController.addOnDestinationChangedListener { _, destination, _ ->
+            app.olauncher.ui.t3ui.BackToApp.onPage(this, destination.id == R.id.mainFragment, isResumed)
+        }
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         if (prefs.dailyWallpaper) viewModel.cancelWallpaperWorker()
 
@@ -188,14 +191,16 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         isResumed = false
         // Leaving JLauncher ends the few minutes the lockdown password was good for
         app.olauncher.helper.Lockdown.endGrace()
-        // The screen turning off keeps the page shown (a game left mid-play, say); leaving JLauncher goes Home. Being
-        // recreated (the theme check on coming back) isn't leaving: popping then lost a quiz a notification had just opened
         val power = getSystemService(android.os.PowerManager::class.java)
-        if (power?.isInteractive != false && !isChangingConfigurations) backToHomeScreen()
+        if (power?.isInteractive != false && !isChangingConfigurations) {
+            app.olauncher.ui.t3ui.BackToApp.clear()
+            backToHomeScreen()
+        }
         super.onStop()
     }
 
     override fun onUserLeaveHint() {
+        app.olauncher.ui.t3ui.BackToApp.clear()
         backToHomeScreen()
         super.onUserLeaveHint()
     }
@@ -217,6 +222,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
             app.olauncher.ui.Sheet.dismissAll()
             app.olauncher.ui.t3ui.HoldMenu.dismissAll()
         }
+        app.olauncher.ui.t3ui.BackToApp.clear()
         if (alreadyHome && app.olauncher.ui.HomeFragment.closeAppRowHook?.invoke() == true) return super.onNewIntent(intent)
         backToHomeScreen()
         // Home on Home: recent apps, or back to the page left last
@@ -255,9 +261,9 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         val turn = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_TURN)?.takeIf { it.isNotEmpty() }
         val key = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_KEY)?.takeIf { it.isNotEmpty() }
         intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_OPEN)
-        // Tapped over another app: a quiz goes back to it once sent
-        if (!isResumed) app.olauncher.ui.t3quiz.QuizReturn.remember(this, thread, request)
-        app.olauncher.ui.T3Open.fromNotification(this, navController, thread, request, turn, key)
+        app.olauncher.ui.t3ui.BackToApp.clear()
+        val fromApp = if (!isResumed) app.olauncher.ui.t3ui.BackToApp.frontApp(this) else null
+        app.olauncher.ui.T3Open.fromNotification(this, navController, thread, request, turn, key, fromApp)
         return true
     }
 

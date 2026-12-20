@@ -261,10 +261,14 @@ Behaviours (keep them on every page):
 - Follow-ups: picking an option with a follow-up question inserts it as the very next page (several in option order);
   unticking it, or shuffling its parent, removes it and its answer. Hidden when the Follow-ups setting is off.
 - Only the arrow sends (never a pick or a swipe); sending closes the quiz at once with a toast, no Undo, and returns to
-  wherever you were (the app or page on screen when you tapped its notification: `QuizReturn` remembers the app from the
-  usage events, and a quiz opens over the page showing), never Home. On the last question, You decide, Shuffle and Mock it
+  wherever you were (the app or page on screen when you tapped its notification), never Home. On the last question, You decide, Shuffle and Mock it
   up also send at once (a shuffled or mocked-up question goes as skipped, the shuffle asked for first, and comes back later
   as a new quiz). Swipe right = back, left = on.
+- Back to where you were: a quiz or reply page opened from its notification opens over the page showing, so leaving it
+  returns there. Tapped over another app, `ui/t3ui/BackToApp` takes that app from the usage events and opens it again when
+  the page is left for Home (sent, swiped away, Back); pressing Home or leaving the launcher forgets it. Rule in
+  `helper/ReturnWatch.kt` (tested). It must survive the theme check's `recreate()`, so nothing is forgotten in a fragment's
+  `onDestroy`.
 - Replies look the same for every project (Personal Assistant included), in the sheet and on the summary page. Links
   are plain underlined text in the page's colour that open in the browser: no link cards or previews.
 - Pictures and files in replies come from the item's `media` manifest (T3 Mod's `FinishedItem.media`; web `![](http…)`

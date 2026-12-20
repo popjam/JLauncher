@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import app.olauncher.ui.t3ui.BackToApp
 import android.content.Context
 import android.widget.Toast
 import androidx.fragment.app.Fragment
@@ -499,22 +500,20 @@ internal object T3Open {
         } else Nav.open(from, route(from.requireContext(), item))
     }
 
-    /**
-     * From a notification (via MainActivity): pops to Home and opens the item for [threadId] and [requestId] or [turnId], read
-     * from the kept inbox or, if it isn't there, from the server. An item that's no longer waiting says so.
-     */
     fun fromNotification(activity: androidx.fragment.app.FragmentActivity, nav: androidx.navigation.NavController, threadId: String, requestId: String?, turnId: String?,
-                         key: String? = null) {
+                         key: String? = null, fromApp: String? = null) {
         val app = activity.applicationContext
         fun match(items: List<T3Item>) = key?.let { k -> items.firstOrNull { it.key == k } }
             ?: items.firstOrNull { it.threadId == threadId && (requestId == null || it.requestId == requestId) && (turnId == null || it.turnId == turnId) }
         fun show(item: T3Item?) {
             if (item == null) return app.showToast(app.getString(R.string.t3_item_gone))
-            // A quiz opens over the page on screen, so sending it returns there
-            if (item.kind != T3Kind.QUIZ && nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
-            if (item.kind == T3Kind.APPROVAL) return T3ApprovalSheet.show(activity, item)
+            if (item.kind == T3Kind.APPROVAL) {
+                if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
+                return T3ApprovalSheet.show(activity, item)
+            }
             val route = route(app, item) ?: return
-            runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }
+            BackToApp.arm(fromApp?.takeIf { nav.currentDestination?.id == R.id.mainFragment })
+            runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }.onFailure { BackToApp.clear() }
         }
         match(T3Sync.cached(app))?.let { return show(it) }
         val main = android.os.Handler(android.os.Looper.getMainLooper())

@@ -1,4 +1,5 @@
 # 2026-12-20
+- Answering a quiz or closing a reply you opened from a notification takes you back to the app or page you were on, not the home screen.
 - JLauncher's notifications blink the notification light white, so you can tell them apart from other apps.
 - Holding a quiz or approval in the T3 inbox now lets you stop the update and clear it from the list.
 - Replying to a Personal Assistant notification now takes it away a moment later, instead of leaving it behind with your reply under it.

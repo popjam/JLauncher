@@ -257,11 +257,6 @@ class T3QuizFragment : Fragment(), QuizHost {
         super.onStop()
     }
 
-    override fun onDestroy() {
-        current?.let { QuizReturn.forget(it.threadId, it.requestId) }
-        super.onDestroy()
-    }
-
     override fun onDestroyView() {
         current?.setRenderHost(null)
         pager = null
@@ -272,16 +267,9 @@ class T3QuizFragment : Fragment(), QuizHost {
         super.onDestroyView()
     }
 
-    /**
-     * The page isn't wanted any more (sent, or answered somewhere else): back to where it was opened from, the page underneath
-     * or, opened from its notification over another app, that app
-     */
     private fun leave() {
         if (!isAdded || !isResumed) return
-        val s = current
-        val app = requireContext().applicationContext
         findNavController().popBackStack()
-        if (s != null) QuizReturn.goBack(app, s.threadId, s.requestId)
     }
 
     /** On the last page Shuffle, Mock it up and You decide send the quiz at once */
