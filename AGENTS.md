@@ -226,6 +226,28 @@ Behaviours (keep them on every page):
   habit screen,late,morning,app,spend` (optionally `--es pkg <package>`; `--es habit none` clears), then go Home with Defensive
   mode on.
 
+## T3 lock
+- T3 is one app family for locking: T3 Code (`com.t3tools.t3code`, `T3Lock.FAMILY`) on the phone, T3 Mod
+  (`com.t3tools.t3mod`) on the Mac, and JLauncher's T3 pages. Locked by an app lock on T3 Code (hold it → Lock; the Mac menu's
+  "Lock T3 · 30m" sends a `lockApp` command `{at, ms, pkg}` that the phone applies once per id, counted from `at`) or by
+  lockdown blocking T3 Code (T3 Code and T3 Mod are one lockdown item). No early end; agents keep running.
+- Rules in `t3/T3Lock.kt` (tested): `T3Lock.current(context)` (cached, cheap: Home's tick and pushes call it) gives until
+  (null = until lockdown is turned off), byLockdown, startedAt and the settings snapshot taken at lock start (mid-lock edits
+  apply after it ends). Settings are `mods.inbox.t3Lock` in T3 Mod's shared inbox settings (four switches and the
+  notification choice, default Urgent only), shown in Settings › Lockdown › Lock one app and in T3 Mod's Shared inbox page.
+- Phone: Inbox, Old mail and New update (and the quiz, reply, approval, queue, Added and summary pages under them) are
+  faded and refuse with the block sheet ("T3 locked", until, "N agents working" from the inbox's `runningTotal`);
+  Updates, Stats and T3 settings stay open. Every entry goes through `ui/T3Gate.kt`; Where I was cuts locked pages. A page
+  already open gets one grace minute per lock (`ui/T3Grace.kt`, keyed by `startedAt`, elapsedRealtime), then closes.
+  Notifications route through `t3/T3Hold.kt` (tested): held ones persist and are released one by one when the lock ends,
+  dropped when resolved. A T3 family lock ignores the per-device "on the Mac" switches.
+- Mac: the JLauncher Mac app never quits T3 Mod; it resolves the lock (`mac/Sources/LockdownCore/T3Lock.swift`) and writes
+  `~/.config/jlauncher/t3-lock.json` (atomic, every change and each minute while locked); T3 Mod writes
+  `~/.config/jlauncher/t3-mod.json` (its web `host:port`s and current settings), which the Mac app blocks in browsers
+  (exact host:port) and publishes as `t3Hosts` for the phone. Firebase `/phone` carries `t3Lock`, `t3Settings`, `lockMinutes`.
+- Testing: the emulator has no T3 Code; install a stand-in APK with package `com.t3tools.t3code` and lock it from the app
+  list. t3-mock sends `runningTotal` (POST `/_run {"total": N}`).
+
 ## T3 project
 - T3 (`ui/T3Folders.kt`, `ui/T3Pages.kt`, `ui/T3NewUpdateFragment.kt`, package `t3/`, quiz screens in `ui/t3quiz/`) is a
   phone client of T3 Mod's `/api/mods/jlauncher-quiz` API: Inbox, Updates (the Goosepipe updates live here), New update.
