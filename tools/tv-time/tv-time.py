@@ -262,19 +262,30 @@ def tv_blocking(tv, now):
     return tv_on(tv, now)
 
 
+def app_locks(phone):
+    locks = phone.get("appLocks") or []
+    if isinstance(locks, dict):
+        locks = list(locks.values())
+    return [x for x in locks if isinstance(x, dict)]
+
+
+def locked_apps(phone, now):
+    return {key(x["tv"]) for x in app_locks(phone) if x.get("tv") and (x.get("until") or 0) > now}
+
+
 def blocked_apps(config):
-    """The TV apps lockdown blocks now (names made plain): all of them while it blocks, only the hardcore
-    ones during a break, and none while it's off"""
     try:
-        tv = (db(config, "phone") or {}).get("tv") or {}
+        phone = db(config, "phone") or {}
     except Exception:
         return set()
+    tv = phone.get("tv") or {}
     now = int(time.time() * 1000)
+    locked = locked_apps(phone, now)
     if tv_blocking(tv, now):
-        return {key(n) for n in tv.get("apps") or []}
+        return {key(n) for n in tv.get("apps") or []} | locked
     if "manual" in tv and (tv.get("breakUntil") or 0) > now and tv_on(tv, now):
-        return {key(n) for n in tv.get("hardApps") or []}
-    return set()
+        return {key(n) for n in tv.get("hardApps") or []} | locked
+    return locked
 
 
 def enforce(serial, ip, blocked, own=frozenset()):
