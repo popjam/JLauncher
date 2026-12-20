@@ -35,7 +35,7 @@
     <string name="t3q_sent">Sent</string>
     <string name="t3q_sending">Sending</string>
     <string name="t3q_already">Already answered</string>
-    <string name="t3q_agent_stopped">Agent stopped, it\'ll ask again</string>
+    <string name="t3q_agent_stopped">Agent stopped. It\'ll ask again</string>
     <string name="t3q_closed">Quiz closed</string>
     <string name="t3q_send_as_reply">Send as reply</string>
     <string name="t3q_closed_hint">Closed</string>

@@ -153,8 +153,8 @@ class QuizKeepAnswersTest {
             "Answers to \"Vouchers\" so far:",
             "Payment: Cash [only coins]",
             "Till (after \"Cash\"): You decide",
-            "Email: Attached files: menu.pdf",
-            "Layout: ask it again with new mockups, \"bolder\"",
+            "Email: Attached: menu.pdf",
+            "Layout: ask it again in a new quiz with the same options and new mockups (note: \"bolder\")",
         ).joinToString("\n"), text)
     }
 

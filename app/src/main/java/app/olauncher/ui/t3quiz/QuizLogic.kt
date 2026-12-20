@@ -353,14 +353,14 @@ object QuizLogic {
                 ?.let { p -> answerable(quiz, p).options.firstOrNull { it.id == question.parentOptionId } }
             val header = question.header.ifBlank { question.question.ifBlank { q.id } } + (parent?.let { " (after \"${it.label}\")" } ?: "")
             val custom = d.custom?.trim()?.takeIf { it.isNotEmpty() }
-            val attached = files[q.id].orEmpty().takeIf { it.isNotEmpty() }?.let { "Attached files: ${it.joinToString(", ")}" }
+            val attached = files[q.id].orEmpty().takeIf { it.isNotEmpty() }?.let { "Attached: ${it.joinToString(", ")}" }
             val text = when (status(q, d)) {
                 QStatus.OPEN -> attached ?: "not answered"
                 QStatus.SKIPPED -> when {
-                    d.deferred == app.olauncher.t3.T3PendingShuffle.MOCKUPS -> "ask it again with new mockups"
-                    d.deferred != null -> "ask it again with new options"
+                    d.deferred == app.olauncher.t3.T3PendingShuffle.MOCKUPS -> "ask it again in a new quiz with the same options and new mockups"
+                    d.deferred != null -> "ask it again in a new quiz with new options"
                     else -> "skipped"
-                }.let { t -> listOfNotNull(t, d.deferredSteer?.let { "\"$it\"" }, attached).joinToString(", ") }
+                }.let { t -> (t + (d.deferredSteer?.let { " (note: \"$it\")" } ?: "")).let { listOfNotNull(it, attached).joinToString(", ") } }
                 QStatus.YOU_DECIDE -> listOfNotNull("You decide", custom, attached).joinToString(", ")
                 QStatus.ANSWERED -> {
                     val picks = picks(q, d).mapNotNull { id ->
@@ -369,7 +369,7 @@ object QuizLogic {
                     }
                     val labels = d.drawings.values.flatMap { dr -> dr.labels.map { it.text }.filter { it.isNotBlank() } }
                     val drawing = if (d.drawings.isEmpty()) null else "(drawing attached${if (labels.isEmpty()) "" else ": ${labels.joinToString("; ")}"})"
-                    (picks + listOfNotNull(custom, attached)).joinToString(", ") + (drawing?.let { " $it" } ?: "")
+                    listOfNotNull((picks + listOfNotNull(custom, attached)).joinToString(", ").takeIf { it.isNotEmpty() }, drawing).joinToString(" ")
                 }
             }
             "$header: $text"
