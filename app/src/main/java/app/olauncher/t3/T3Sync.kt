@@ -88,6 +88,32 @@ object T3Sync {
         }
     }
 
+    fun clearAll(context: Context): List<Pair<T3Item, T3Failure>> {
+        val app = context.applicationContext
+        T3Outbox.list(app).forEach { T3Outbox.cancel(app, it.id) }
+        val api = T3Api.from(app) ?: return emptyList()
+        val failures = mutableListOf<Pair<T3Item, T3Failure>>()
+        for (item in cached(app)) {
+            val requestId = item.requestId
+            if (requestId == null) {
+                markRead(app, item.threadId, item.turnId, item.environmentId, item.key)
+                continue
+            }
+            try {
+                api.dismiss(item.key)
+                dropRequest(app, item.threadId, requestId)
+            } catch (e: T3Failure) {
+                if (e.unauthorized) {
+                    signedOut(app)
+                    return failures + (item to e)
+                }
+                if (e.answered) dropRequest(app, item.threadId, requestId) else failures += item to e
+            }
+        }
+        refresh(app, force = true)
+        return failures
+    }
+
     /** Whether T3 Mod answered last time; null when never asked or not signed in */
     fun online(context: Context): Boolean? = T3Store(context).takeIf { it.signedIn }?.online
 

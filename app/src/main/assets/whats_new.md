@@ -1,4 +1,5 @@
 # 2026-12-20
+- The T3 inbox has a Clear button beside its title. It moves every reply to Old mail, stops the updates waiting on a quiz or approval, and cancels messages still waiting to send.
 - Answering a quiz or closing a reply you opened from a notification takes you back to the app or page you were on, not the home screen.
 - Holding an app on the home screen turns its name into a row of buttons: Lock, Replace, Rename, Remove, Info and Uninstall.
 - Lock blocks just that app for the lockdown widget's amount of time. It fades with a lock and the time left, and opens again by itself. Lock it again to add more time.

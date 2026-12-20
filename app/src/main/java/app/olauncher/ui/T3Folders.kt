@@ -261,6 +261,16 @@ internal object T3Lists {
         }
     }
 
+    private fun clearInbox(app: Context) {
+        thread(name = t3-clear) {
+            val failures = T3Sync.clearAll(app)
+            val (item, failure) = failures.firstOrNull() ?: return@thread
+            val text = if (failure.ownerOffline) app.getString(R.string.t3_machine_offline, item.machine.ifBlank { T3 })
+                else app.getString(R.string.t3_cant_reach)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { app.showToast(text) }
+        }
+    }
+
     /** Snoozes [item] for [minutes] (null: wakes it) off the main thread; says so when it can't */
     private fun snooze(f: Fragment, item: T3Item, minutes: Int?) {
         val app = f.requireContext().applicationContext
@@ -281,6 +291,10 @@ internal object T3Lists {
         iconColor = { _, _ -> ProjectRegistry.T3_AMBER },
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
         actions = { context, _ -> t3SignInAction(context) },
+        headerAction = { context, _ ->
+            val any = T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).isNotEmpty())
+            if (!any) null else ListAction(context.getString(R.string.clear)) { f -> clearInbox(f.requireContext().applicationContext) }
+        },
         searchable = { false },
         load = { context, _ ->
             val items = T3Sync.refresh(context) ?: T3Sync.cached(context)

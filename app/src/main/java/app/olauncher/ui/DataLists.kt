@@ -131,6 +131,7 @@ internal object DataLists {
         val settings: ((Fragment, String) -> NavRoute?)? = null,
         val arrangeName: (String) -> String? = { null },
         val actions: (Context, String) -> List<ListAction> = { _, _ -> emptyList() },
+        val headerAction: (Context, String) -> ListAction? = { _, _ -> null },
         val searchable: (String) -> Boolean = { true },
         val searchAlways: (String) -> Boolean = { false },
         val searchRows: ((Context, String, String) -> List<DataRow>?)? = null,
@@ -355,6 +356,7 @@ class DataListPageFragment : ListPageFragment() {
     override val title: String get() = source?.title?.invoke(requireContext(), key).orEmpty()
     override val titleIcon: String get() = source?.icon?.invoke(requireContext(), key) ?: StatIcons.DIAMOND
     override val titleIconColor: Int? get() = source?.iconColor?.invoke(requireContext(), key)
+    override val headerAction: ListAction? get() = source?.headerAction?.invoke(requireContext(), key)
     override val parentRoute: NavRoute? get() = source?.parent?.invoke(this, key)
     override val arrangeName: String? get() = source?.arrangeName?.invoke(key)
 
