@@ -138,6 +138,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (prefs.showStatusBar) showStatusBar()
         else hideStatusBar()
         showMoodPromptIfDue()
+        WhatsNewSheet.showIfUpdated(requireContext())
         app.olauncher.t3.T3AppUpdate.onChange = { if (_binding != null) showAppUpdate() }
         showAppUpdate()
         app.olauncher.t3.T3AppUpdate.check(requireContext())
@@ -358,17 +359,26 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         input.requestFocus()
     }
 
-    /** "Update ready" (or how far its install got) in the bottom spot, unless "Set as default launcher" has it */
     private fun showAppUpdate() {
         val state = app.olauncher.t3.T3AppUpdate.state
-        val line = binding.appUpdate ?: return
+        val line = binding.appUpdate
         line.setText(when (state) {
             app.olauncher.t3.T3AppUpdate.State.DOWNLOADING -> R.string.t3_update_downloading
             app.olauncher.t3.T3AppUpdate.State.INSTALLING -> R.string.t3_update_installing
             else -> R.string.t3_update_ready
         })
-        line.isVisible = state != app.olauncher.t3.T3AppUpdate.State.NONE &&
-            !binding.setDefaultLauncher.isVisible && !binding.firstRunTips.isVisible
+        val shown = state != app.olauncher.t3.T3AppUpdate.State.NONE
+        val changed = line.isVisible != shown
+        line.isVisible = shown
+        binding.dateTimeLayout.isVisible = prefs.dateTimeVisibility != Constants.DateTime.OFF || shown
+        if (changed) placeClock()
+    }
+
+    private fun updateLineHeight(): Int {
+        val line = binding.appUpdate
+        if (line.height > 0) return line.height
+        line.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        return line.measuredHeight
     }
 
     private fun initObservers() {
@@ -437,7 +447,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         binding.clock.setOnLongClickListener(this)
         binding.date.setOnLongClickListener(this)
         binding.setDefaultLauncher.setOnClickListener(this)
-        binding.appUpdate?.setOnClickListener { app.olauncher.t3.T3AppUpdate.install(requireContext()) }
+        binding.appUpdate.setOnClickListener { app.olauncher.t3.T3AppUpdate.install(requireContext()) }
         binding.setDefaultLauncher.setOnLongClickListener(this)
         binding.tvScreenTime.setOnClickListener(this)
         binding.tvScreenTime.setOnLongClickListener(this)
@@ -673,8 +683,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
         val (top, end) = appsPadding
         val apps = binding.homeAppsLayout
-        if (bottom) apps.setPadding(apps.paddingLeft, end, apps.paddingRight, top + 64.dpToPx())
-        else apps.setPadding(apps.paddingLeft, top, apps.paddingRight, end)
+        val line = if (binding.appUpdate.isVisible) updateLineHeight().coerceAtMost(end) else 0
+        if (bottom) apps.setPadding(apps.paddingLeft, end - line, apps.paddingRight, top + 64.dpToPx() + line)
+        else apps.setPadding(apps.paddingLeft, top + line, apps.paddingRight, end - line)
     }
 
     private fun hideZone(label: Int = R.string.hide) = DragSession.Zone(HIDE, getString(label), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
@@ -1003,7 +1014,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         shownBattery = battery
         shownDateLine = dateText
 
-        binding.dateTimeLayout.isVisible = prefs.dateTimeVisibility != Constants.DateTime.OFF
+        binding.dateTimeLayout.isVisible = prefs.dateTimeVisibility != Constants.DateTime.OFF || binding.appUpdate.isVisible
         binding.clock.isVisible = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
         binding.date.isVisible = Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)
 

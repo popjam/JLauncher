@@ -54,6 +54,20 @@
             android:paddingHorizontal="3dp"
             android:textSize="@dimen/date_size"
             tools:text="Thu, 30 Dec" />
+
+        <TextView
+            android:id="@+id/appUpdate"
+            style="@style/TextDefault"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="3dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="6dp"
+            android:text="@string/t3_update_ready"
+            android:textSize="@dimen/date_size"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Weather, then mood avatar and screen time-->

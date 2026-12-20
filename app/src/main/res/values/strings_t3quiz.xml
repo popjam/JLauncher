@@ -45,6 +45,7 @@
     <string name="t3q_always_allow">Always allow</string>
     <string name="t3q_approval_sent">Sent</string>
     <string name="t3_update_ready">Update ready</string>
+    <string name="whats_new_title">What\'s new</string>
     <string name="t3_update_downloading">Downloading</string>
     <string name="t3_update_installing">Installing</string>
     <string name="t3_update_allow">Allow JLauncher to install updates</string>

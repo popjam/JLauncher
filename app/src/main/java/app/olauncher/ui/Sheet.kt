@@ -515,6 +515,8 @@ class Sheet(val context: Context) : DialogInterface {
         /** The sheets showing now */
         private val shown = mutableSetOf<Sheet>()
 
+        fun anyShown() = shown.isNotEmpty()
+
         /** Closes every sheet that can be closed, as a tap outside would (the Home button) */
         fun dismissAll() = shown.toList().filter { it.cancelable && !it.staysOnHome }.forEach { sheet ->
             sheet.onCancel?.onCancel(sheet)
