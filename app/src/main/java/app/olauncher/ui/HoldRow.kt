@@ -22,7 +22,7 @@ import app.olauncher.helper.HoldRowOrder
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 
-internal class HoldButton(val id: String, val label: String, val icon: Int, val enabled: Boolean = true, val run: () -> Unit)
+internal class HoldButton(val id: String, val label: String, val icon: Int, val enabled: Boolean = true, val fullLabel: String = label, val run: () -> Unit)
 
 internal object HoldButtons {
 
@@ -90,7 +90,7 @@ internal object HoldButtons {
 internal object HoldRow {
 
     private const val PREFS = "hold_row_order"
-    private const val CELL_DP = 56
+    private const val CELL_DP = 52
     private const val SCROLL_CELL_DP = 64
 
     private class Opened(val host: ViewGroup, val row: View, val backdrop: View, val held: View, val back: OnBackPressedCallback?,
@@ -212,6 +212,7 @@ internal object HoldRow {
 
     private fun cell(context: Context, b: HoldButton) = TextView(context, null, 0, R.style.TextSmall).apply {
         text = b.label
+        contentDescription = b.fullLabel
         tag = b.id
         gravity = Gravity.CENTER
         maxLines = 1

@@ -155,7 +155,7 @@ class HoldList<K : Any>(
 
     private fun rows(): List<View> = list?.let { l -> (0 until l.childCount).map { l.getChildAt(it) }.filter { keys[it] != null } }.orEmpty()
 
-    private fun showMenu(row: View, key: K, @Suppress("UNUSED_PARAMETER") label: String?, @Suppress("UNUSED_PARAMETER") about: String?, actions: List<Action>) {
+    private fun showMenu(row: View, key: K, label: String?, about: String?, actions: List<Action>) {
         val context = row.context
         val all = actions + listOfNotNull(if (onRemove != null && key !in unselectable) Action(context.getString(R.string.select)) { select(key) } else null)
         if (all.isEmpty()) return
@@ -164,9 +164,39 @@ class HoldList<K : Any>(
             val look = looks[i]
             val shared = looks.count { it.id == look.id } > 1
             val id = a.id ?: if (shared) look.id + "#" + looks.subList(0, i).count { it.id == look.id } else look.id
-            HoldButton(id, if (shared) a.label else look.label, if (a.icon != 0) a.icon else look.icon, a.enabled, a.run)
+            HoldButton(id, if (shared) a.label else look.label, if (a.icon != 0) a.icon else look.icon, a.enabled, a.label, a.run)
         }
-        HoldRow.show(row, buttons, orderKey(row), scroll) { x, y -> holdAt(x, y) }
+        if (onListPage(row)) HoldRow.show(row, buttons, orderKey(row), scroll) { x, y -> holdAt(x, y) }
+        else sheetMenu(row, label, about, all)
+    }
+
+    private fun onListPage(row: View): Boolean = runCatching {
+        val f = androidx.fragment.app.FragmentManager.findFragment<androidx.fragment.app.Fragment>(row)
+        f is ListPageFragment || f is SettingsBaseFragment
+    }.getOrDefault(false)
+
+    private fun sheetMenu(row: View, label: String?, about: String?, all: List<Action>) {
+        val sheet = Sheet(row.context)
+        if (label != null && about != null) sheet.setCustomTitle(menuTitle(row.context, label, about))
+        else if (label != null) sheet.setTitle(label)
+        sheet.setItems(all.map { it.label }.toTypedArray()) { _, which -> all[which].run() }.show()
+    }
+
+    private fun menuTitle(context: android.content.Context, label: String, about: String) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        val text = context.getColorFromAttr(R.attr.primaryColor)
+        addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            this.text = label
+            textSize = Style.TEXT_TITLE
+            setTextColor(text)
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            this.text = about
+            textSize = Style.TEXT_SMALL
+            setTextColor(ColorUtils.setAlphaComponent(text, 170))
+            setPadding(0, 6.dpToPx(), 0, 0)
+        })
     }
 
     private fun orderKey(row: View): String = menuKey ?: runCatching {

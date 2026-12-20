@@ -1,5 +1,5 @@
 # 2026-12-20
-- Holding a row in a list now opens a row of buttons in its place, like holding an app on the home screen. Hold a button and slide it to change the order; Settings › Gestures › Reset button order puts it back.
+- Holding a row on a list page now opens a row of buttons in its place, like holding an app on the home screen. Hold a button and slide it to change the order; Settings › Lists › Reset button order puts it back.
 - The full app list's buttons are in the same order as the home screen's, and moving one moves it in both.
 - A locked app can only be locked for longer: Replace, Rename, Remove, Hide, Info and Uninstall are faded and refuse until the lock ends, and it can't be dragged off the home screen.
 - Back closes the row of buttons you get by holding an app on the home screen.

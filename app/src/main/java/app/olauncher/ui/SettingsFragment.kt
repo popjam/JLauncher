@@ -746,15 +746,6 @@ class SettingsFragment : LockdownBaseFragment() {
             switch("doubleTap", getString(R.string.double_tap_to_lock_screen), R.string.info_double_tap, lockOn,
                 locked = needsService && !service && systemPagesLocked()) { on -> setLockMode(on) },
             row("homeOnHome", getString(R.string.home_on_home), R.string.info_home_on_home, value = homeOnHomeName(service)) { pickHomeOnHome(service) },
-            row("holdOrder", getString(R.string.hold_reset_order), R.string.info_hold_reset_order, control = Control.Opens) {
-                Sheet(requireContext()).setMascot(Mascot.WARNING).setTitle(R.string.hold_reset_order)
-                    .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.t3_reset) { _, _ ->
-                        HoldRow.resetOrder(requireContext())
-                        android.widget.Toast.makeText(requireContext(), R.string.hold_order_reset, android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                    .show()
-            },
         )
     }
 
@@ -1249,6 +1240,16 @@ class SettingsFragment : LockdownBaseFragment() {
             switch("autoSearch", getString(R.string.auto_search), R.string.info_auto_search, app.olauncher.helper.ListSearch.autoOn(context)) { on ->
                 app.olauncher.helper.ListSearch.setAutoOn(context, on)
                 render()
+            },
+            SettingLabel(getString(R.string.hold_buttons)),
+            row("holdOrder", getString(R.string.hold_reset_order), R.string.info_hold_reset_order, control = Control.Opens) {
+                Sheet(requireContext()).setMascot(Mascot.WARNING).setTitle(R.string.hold_reset_order)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.t3_reset) { _, _ ->
+                        HoldRow.resetOrder(requireContext())
+                        android.widget.Toast.makeText(requireContext(), R.string.hold_order_reset, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
             },
         )
         return Rows(rows.map { it.second }) { views ->

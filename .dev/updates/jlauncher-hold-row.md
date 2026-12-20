@@ -19,7 +19,7 @@ Size: moderate. Orchestrator: this thread (PC, Opus 5.5). Builds and the emulato
 - Refused buttons: faded (alpha 0.4), tap does nothing. Applies to Home and the app list too (their refused taps
   currently show a message; now silent).
 - Button order:
-  - Hold a button in the row and drag it sideways to rearrange; saved at once. Settings gets a "Reset button order" row.
+  - Hold a button in the row and drag it sideways to rearrange; saved at once. Settings › Lists gets a "Reset button order" row.
   - Each list has its own order (keyed per list), except **Home's row and the full app list's row share one order**.
   - Starting order is Home's: Lock, Replace, Open, Rename/Edit, Remove, Hide/Unhide, Info, the list's own buttons
     (in the order the code gives them), Settings, Select, then Delete/Uninstall last.
@@ -49,4 +49,5 @@ Size: moderate. Orchestrator: this thread (PC, Opus 5.5). Builds and the emulato
 - t1 Row + list pages + order + Home/app list + reset + icons (orchestrator). Build/test on the Mac emulator (delegate).
 
 ## Progress
+- 2026-12-20: built (c17ebe21, uncompiled); Neon review applied: HoldList on card pages (purchases, hidden cards, supplements, lockdown) keeps the card (row only when the host is a ListPageFragment or SettingsBaseFragment); cells 52 dp so 6 fit at 320 dp; reset row moved to Settings › Lists; full label as content description. Mac delegate building and testing.
 - 2026-12-20: quiz done, spec written.
