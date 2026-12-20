@@ -52,7 +52,7 @@ object T3PaStates {
     /** From the kept inbox ([items], unread), the running Personal Assistant threads ([running]) and a send on its way */
     fun of(items: List<T3Item>, running: Int, sending: Boolean): T3PaState {
         val pa = items.filter { T3Pa.isPa(it) }
-        val waiting = pa.any { it.kind == T3Kind.QUIZ || it.kind == T3Kind.APPROVAL }
+        val waiting = pa.any { it.kind == T3Kind.QUIZ || it.kind == T3Kind.APPROVAL || it.kind == T3Kind.WAITING }
         val newest = T3Inbox.newestFirst(pa.filter { it.kind == T3Kind.DONE || it.kind == T3Kind.STOPPED }).firstOrNull()
         return of(waiting, running > 0 || sending, newest?.kind == T3Kind.STOPPED)
     }

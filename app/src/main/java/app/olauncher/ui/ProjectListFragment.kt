@@ -108,7 +108,7 @@ class ProjectListFragment : ListPageFragment() {
 
     private fun refreshHints() {
         val now = System.currentTimeMillis()
-        val goosepipe = WebCache.due(WebCache.cached(requireContext(), GoosepipeUpdates.CACHE_KEY).fetchedAt, now, HINT_MS)
+        val goosepipe = T3Store(requireContext()).signedIn && WebCache.due(GoosepipeUpdates.cached(requireContext()).fetchedAt, now, HINT_MS)
         val newsletter = NewsletterSync.paired(requireContext()) && WebCache.due(newsletterAt, now, HINT_MS)
         val t3 = T3Store(requireContext()).signedIn
         if (!goosepipe && !newsletter && !t3 || fetching) return
@@ -118,7 +118,7 @@ class ProjectListFragment : ListPageFragment() {
         val view = view ?: return run { fetching = false }
         thread(name = "project-hints") {
             val before = load(app)
-            if (goosepipe) WebCache.fetch(app, GoosepipeUpdates.CACHE_KEY, GoosepipeUpdates.sources, minMs = HINT_MS)
+            if (goosepipe) runCatching { GoosepipeUpdates.fetch(app, minMs = HINT_MS) }
             if (newsletter) runCatching { NewsletterSync.fetch(app) }
             if (t3) T3Sync.refresh(app)
             val changed = load(app) != before

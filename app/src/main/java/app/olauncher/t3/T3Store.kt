@@ -24,7 +24,7 @@ class T3Store(context: Context) {
         const val OPTION_BOXES = 2
 
         /** The notification kinds, each with its own channel and sound switch */
-        val SOUND_KINDS = listOf(T3Kind.QUIZ, T3Kind.APPROVAL, T3Kind.STOPPED, T3Kind.DONE)
+        val SOUND_KINDS = listOf(T3Kind.QUIZ, T3Kind.APPROVAL, T3Kind.WAITING, T3Kind.STOPPED, T3Kind.DONE)
     }
 
     /** The paired server's address as the QR gave it */

@@ -216,6 +216,8 @@ class T3Api(server: String, private val token: String? = null) {
     }
 
     /** `POST /items/snooze`: snoozes the item [key] for [minutes], or wakes it (null) */
+    fun updatesJson(): String = call("GET", "/updates")
+
     fun oldMailJson(): String = call("GET", "/inbox/old")
 
     fun oldUnread(threadId: String, turnId: String, env: String?) {

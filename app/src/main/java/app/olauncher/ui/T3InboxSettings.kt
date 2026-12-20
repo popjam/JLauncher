@@ -125,7 +125,7 @@ private fun ruleLabel(context: Context, rule: T3AlertRule) = context.getString(w
 private fun rules(page: SettingsFragment, settings: T3InboxSettings): List<SettingItem?> {
     val context = page.requireContext()
     val kinds = listOf(T3Kind.QUIZ to R.string.t3_inbox_quizzes, T3Kind.APPROVAL to R.string.t3_inbox_approvals,
-        T3Kind.STOPPED to R.string.t3_inbox_stopped, T3Kind.DONE to R.string.t3_inbox_done)
+        T3Kind.WAITING to R.string.t3_inbox_waiting, T3Kind.STOPPED to R.string.t3_inbox_stopped, T3Kind.DONE to R.string.t3_inbox_done)
     return kinds.flatMap { (kind, label) ->
         listOf<SettingItem?>(SettingLabel(context.getString(label))) +
             listOf(T3InboxSettings.PHONE to R.string.t3_inbox_phone, T3InboxSettings.DESKTOP to R.string.t3_inbox_desktop).map { (device, title) ->

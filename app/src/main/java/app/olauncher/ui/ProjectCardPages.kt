@@ -230,9 +230,9 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         lastFetch = now
         val view = view ?: return
         val app = requireContext().applicationContext
-        val before = WebCache.cached(app, GoosepipeUpdates.CACHE_KEY).text
+        val before = GoosepipeUpdates.cached(app).text
         thread(name = "goosepipe-update") {
-            val after = runCatching { WebCache.fetch(app, GoosepipeUpdates.CACHE_KEY, GoosepipeUpdates.sources) }.getOrNull()?.text
+            val after = runCatching { GoosepipeUpdates.fetch(app) }.getOrNull()?.text
             view.post { if (isAdded && this.view != null && after != null && after != before) rebuild() }
         }
     }

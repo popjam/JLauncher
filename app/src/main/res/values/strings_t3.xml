@@ -48,11 +48,14 @@
         <item quantity="other">%d approvals</item>
     </plurals>
     <string name="t3_hint_stopped">%d stopped</string>
+    <string name="t3_hint_waiting">%d waiting</string>
+    <string name="t3_waiting_body">Waiting on you: %1$s</string>
     <string name="t3_hint_done">%d done</string>
 
     <!-- Inbox rows' hints -->
     <string name="t3_kind_quiz">Quiz</string>
     <string name="t3_kind_approve">Approve</string>
+    <string name="t3_kind_waiting">Waiting</string>
     <string name="t3_kind_stopped">Stopped</string>
     <string name="t3_kind_done">Done</string>
     <string name="t3_kind_ongoing">In progress</string>
@@ -94,6 +97,7 @@
     <string name="t3_sounds">Notification sounds</string>
     <string name="t3_sound_quiz">Quiz</string>
     <string name="t3_sound_approval">Approval</string>
+    <string name="t3_sound_waiting">Waiting</string>
     <string name="t3_sound_stopped">Stopped</string>
     <string name="t3_sound_done">Done</string>
     <string name="t3_option_style">Option style</string>
@@ -109,6 +113,7 @@
     <!-- Notification channels and actions -->
     <string name="t3_channel_quiz">Quiz</string>
     <string name="t3_channel_approval">Approval</string>
+    <string name="t3_channel_waiting">Waiting</string>
     <string name="t3_channel_stopped">Stopped</string>
     <string name="t3_channel_done">Done</string>
     <string name="t3_allow">Allow</string>
@@ -131,6 +136,7 @@
     <string name="t3_shared_inbox">Shared inbox</string>
     <string name="t3_inbox_quizzes">Quizzes</string>
     <string name="t3_inbox_approvals">Approvals</string>
+    <string name="t3_inbox_waiting">Waiting</string>
     <string name="t3_inbox_stopped">Stopped</string>
     <string name="t3_inbox_done">Done</string>
     <string name="t3_inbox_phone">Phone</string>

@@ -95,12 +95,19 @@ class ProjectPagesDataTest {
     }
 
     @Test
-    fun updatesFromTheContentsApi() {
-        val encoded = java.util.Base64.getMimeEncoder().encodeToString(updates.toByteArray())
-        val text = GoosepipeUpdates.fromApi(JSONObject().put("content", encoded).put("encoding", "base64").toString())
-        assertEquals(3, GoosepipeUpdates.parse(text).size)
-        assertNull(GoosepipeUpdates.fromApi("""{"message":"API rate limit exceeded"}"""))
+    fun updatesFromT3Mod() {
+        val text = """{"updates":[
+            {"id":"env-pc/t-1","environmentId":"env-pc","threadId":"t-1","name":"T3 Mod · Updates","done":2,"total":5,"percent":40,"waiting":"Approve the push","finished":false},
+            {"id":"env-mac/t-2","environmentId":"env-mac","threadId":"t-2","name":"JLauncher · Fix","done":1,"total":1,"percent":100,"finished":true},
+            {"name":"Settled small job","done":0,"total":1,"percent":0,"finished":true}
+        ]}"""
+        val list = GoosepipeUpdates.parse(GoosepipeUpdates.fromRaw(text))
+        assertEquals(listOf("env-pc", "env-mac", null), list.map { it.environmentId })
+        assertEquals(listOf("t-1", "t-2", null), list.map { it.threadId })
+        assertEquals(listOf(false, true, true), list.map { it.finished })
+        assertEquals("Approve the push", list[0].waiting)
         assertNull(GoosepipeUpdates.fromRaw("<html>"))
+        assertNull(GoosepipeUpdates.fromRaw("""{"error":"nope"}"""))
         assertEquals(emptyList<Any>(), GoosepipeUpdates.parse(null))
         assertEquals(emptyList<Any>(), GoosepipeUpdates.parse("nonsense"))
         assertEquals(0, GoosepipeUpdates.percent(0, 0))

@@ -73,7 +73,7 @@ internal object T3Gate {
     fun refusesItem(context: Context, item: T3Item): Boolean {
         val surface = when (item.kind) {
             T3Kind.QUIZ -> T3Lock.Surface.QUIZ
-            T3Kind.APPROVAL -> T3Lock.Surface.APPROVAL
+            T3Kind.APPROVAL, T3Kind.WAITING -> T3Lock.Surface.APPROVAL
             T3Kind.STOPPED, T3Kind.DONE -> T3Lock.Surface.REPLY
         }
         val state = T3Lock.lockedFor(context, surface, T3Pa.isPa(item)) ?: return false

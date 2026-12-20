@@ -247,4 +247,20 @@ class T3ModelsTest {
         assertEquals("http://h:1/api/mods/jlauncher-quiz", T3Api.base("h:1"))
         assertEquals("https://h/api/mods/jlauncher-quiz", T3Api.base("https://h/api/mods/jlauncher-quiz/"))
     }
+
+    @Test fun waitingItemsReadAndUnknownKindsAreSkipped() {
+        val body = """{"items":[
+            {"key":"env-pc/t-9/waiting:ab12","kind":"waiting","threadId":"t-9","environmentId":"env-pc","machine":"PC","projectTitle":"T3 Mod","threadTitle":"Updates","message":"Waiting on you: Approve the push","at":"2026-12-21T01:00:00Z"},
+            {"key":"env-pc/t-8/waiting:cd34","kind":"waiting","threadId":"t-8","title":"JLauncher · Usage page","body":"Waiting on you: Pick a colour","at":"2026-12-21T01:00:00Z"},
+            {"key":"env-pc/t-7/later","kind":"somethingNew","threadId":"t-7","at":"2026-12-21T01:00:00Z"}
+        ]}"""
+        val items = T3Models.inbox(body)
+        assertEquals(listOf(T3Kind.WAITING, T3Kind.WAITING), items.map { it.kind })
+        assertEquals("env-pc/t-9/waiting:ab12", items[0].key)
+        assertEquals("T3 Mod · Updates", items[0].title)
+        assertEquals("Waiting on you: Approve the push", items[0].summaryText)
+        assertEquals("JLauncher · Usage page", items[1].title)
+        assertEquals("Waiting on you: Pick a colour", items[1].message)
+        assertEquals(T3Kind.WAITING to 2, T3Hints.top(items + items.map { it.copy(kind = T3Kind.DONE) }))
+    }
 }

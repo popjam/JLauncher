@@ -66,6 +66,7 @@ object T3Push {
         T3Kind.APPROVAL -> R.string.t3_channel_approval
         T3Kind.STOPPED -> R.string.t3_channel_stopped
         T3Kind.DONE -> R.string.t3_channel_done
+        T3Kind.WAITING -> R.string.t3_channel_waiting
     })
 
     /** Makes (and, when the switch changed, swaps) the channel [kind] posts on; its id */
@@ -76,7 +77,7 @@ object T3Push {
         manager.deleteNotificationChannel(channelId(kind, !sound))
         OLD_CHANNELS.forEach { manager.deleteNotificationChannel(it) }
         if (manager.getNotificationChannel(id) == null) {
-            val urgent = kind == T3Kind.QUIZ || kind == T3Kind.APPROVAL
+            val urgent = kind == T3Kind.QUIZ || kind == T3Kind.APPROVAL || kind == T3Kind.WAITING
             val importance = if (!sound) NotificationManager.IMPORTANCE_LOW else if (urgent) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
             manager.createNotificationChannel(lit(NotificationChannel(id, channelName(context, kind), importance)).apply {
                 if (!sound) {
@@ -198,7 +199,7 @@ object T3Push {
         else open.putExtra(EXTRA_THREAD, message.threadId).putExtra(EXTRA_REQUEST, message.requestId).putExtra(EXTRA_TURN, message.turnId)
             .putExtra(EXTRA_KEY, message.key).putExtra(EXTRA_ENV, message.environmentId)
         val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val urgent = kind == T3Kind.QUIZ || kind == T3Kind.APPROVAL
+        val urgent = kind == T3Kind.QUIZ || kind == T3Kind.APPROVAL || kind == T3Kind.WAITING
         val builder = NotificationCompat.Builder(context, channel)
             .setContentTitle(message.title)
             .setContentText(message.body)

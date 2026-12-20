@@ -101,10 +101,9 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     override val projectId = ProjectRegistry.T3
     override val folderPath get() = if (requireArguments().getBoolean(OLD)) "t3/old" else "t3/inbox"
     override val title get() = requireArguments().getString(TITLE).orEmpty()
-    // A reply that only reports work still going on gets a clock, not the tick of a finished one
     override val icon get() = when {
         requireArguments().getString(KIND) == T3Kind.STOPPED.wire -> StatIcons.CROSS
-        requireArguments().getBoolean(ONGOING) -> FolderIcons.CLOCK
+        requireArguments().getBoolean(ONGOING) || requireArguments().getString(KIND) == T3Kind.WAITING.wire -> FolderIcons.CLOCK
         else -> StatIcons.CHECK
     }
     override val arrangeName = "page.t3.summary"

@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 /** What an Inbox item is about; [wire] is the API's `kind` */
 enum class T3Kind(val wire: String) {
-    QUIZ("quiz"), APPROVAL("approval"), STOPPED("stopped"), DONE("done");
+    QUIZ("quiz"), APPROVAL("approval"), STOPPED("stopped"), DONE("done"), WAITING("waiting");
 
     companion object {
         fun of(wire: String?): T3Kind? = entries.firstOrNull { it.wire == wire }
@@ -408,13 +408,16 @@ object T3Models {
         val kind = T3Kind.of(o.str("kind")) ?: return null
         val threadId = o.str("threadId") ?: return null
         val id = o.str("id") ?: o.str("key") ?: "$threadId/${o.str("requestId") ?: o.str("turnId") ?: kind.wire}"
+        val named = o.str("title")?.takeIf { kind == T3Kind.WAITING && o.str("threadTitle") == null }?.let { t ->
+            t.indexOf(" · ").takeIf { it > 0 }?.let { t.substring(0, it) to t.substring(it + 3) } ?: ("" to t)
+        }
         return T3Item(
             id = id,
             kind = kind,
             threadId = threadId,
             projectId = o.str("projectId").orEmpty(),
-            projectTitle = o.str("projectTitle").orEmpty(),
-            threadTitle = o.str("threadTitle").orEmpty(),
+            projectTitle = o.str("projectTitle") ?: named?.first.orEmpty(),
+            threadTitle = o.str("threadTitle") ?: named?.second.orEmpty(),
             at = o.str("at").orEmpty(),
             requestId = o.str("requestId"),
             quiz = if (kind == T3Kind.QUIZ) o.optJSONObject("quiz")?.let { quiz(it) } else null,
@@ -423,7 +426,7 @@ object T3Models {
             detail = o.str("detail"),
             canAlwaysAllow = o.optBoolean("canAlwaysAllow", false),
             turnId = o.str("turnId"),
-            message = o.str("message"),
+            message = o.str("message") ?: o.str("body").takeIf { kind == T3Kind.WAITING },
             needsYou = o.str("needsYou"),
             reason = o.str("reason"),
             key = o.str("key") ?: id,

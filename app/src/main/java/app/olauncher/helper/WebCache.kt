@@ -57,6 +57,21 @@ object WebCache {
         return Entry(old.text, if (old.text == null) 0 else now)
     }
 
+    fun fetchWith(context: Context, key: String, force: Boolean = false, minMs: Long = MIN_MS, load: () -> String?): Entry {
+        val prefs = prefs(context)
+        val now = System.currentTimeMillis()
+        val old = cached(context, key)
+        if (!force && !due(old.fetchedAt, now, minMs) && old.text != null) return old
+        val kept = runCatching { load() }.getOrNull()
+        if (kept == null) {
+            prefs.edit().putLong("$key.at", now).apply()
+            return Entry(old.text, if (old.text == null) 0 else now)
+        }
+        runCatching { file(context, key).apply { parentFile?.mkdirs() }.writeText(kept) }
+        prefs.edit().putLong("$key.at", now).apply()
+        return Entry(kept, now)
+    }
+
     private class Result(val body: String, val etag: String?, val notModified: Boolean)
 
     private fun get(url: String, etag: String?): Result? {

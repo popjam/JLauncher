@@ -252,6 +252,7 @@ internal object T3Lists {
         T3Kind.APPROVAL -> Triple(FolderIcons.KEY, ProjectRegistry.T3_AMBER, R.string.t3_kind_approve)
         T3Kind.STOPPED -> Triple(StatIcons.CROSS, Style.Palette.RED, R.string.t3_kind_stopped)
         T3Kind.DONE -> Triple(StatIcons.CHECK, Style.Palette.GREEN, R.string.t3_kind_done)
+        T3Kind.WAITING -> Triple(FolderIcons.CLOCK, ProjectRegistry.T3_AMBER, R.string.t3_kind_waiting)
     }
 
     /** The words of the rows' hints: "Quiz", "Mac offline", "Snoozed" */
@@ -525,6 +526,7 @@ private object T3FolderHints {
         T3Kind.APPROVAL -> context.resources.getQuantityString(R.plurals.t3_hint_approvals, count, count)
         T3Kind.STOPPED -> context.getString(R.string.t3_hint_stopped, count)
         T3Kind.DONE -> context.getString(R.string.t3_hint_done, count)
+        T3Kind.WAITING -> context.getString(R.string.t3_hint_waiting, count)
     }
 
     fun running(context: Context): String? {
@@ -590,7 +592,7 @@ internal object T3Open {
     fun route(context: Context, item: T3Item): NavRoute? = when (item.kind) {
         T3Kind.QUIZ -> item.requestId?.let { Routes.t3Quiz(item.threadId, it) }
         T3Kind.APPROVAL -> null
-        T3Kind.STOPPED, T3Kind.DONE -> T3SummaryPageFragment.route(context, item)
+        T3Kind.STOPPED, T3Kind.DONE, T3Kind.WAITING -> T3SummaryPageFragment.route(context, item)
     }
 
     fun open(from: Fragment, item: T3Item) {
@@ -661,7 +663,7 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
     )
     val sounds = listOf(
         T3Kind.QUIZ to R.string.t3_sound_quiz, T3Kind.APPROVAL to R.string.t3_sound_approval,
-        T3Kind.STOPPED to R.string.t3_sound_stopped, T3Kind.DONE to R.string.t3_sound_done,
+        T3Kind.WAITING to R.string.t3_sound_waiting, T3Kind.STOPPED to R.string.t3_sound_stopped, T3Kind.DONE to R.string.t3_sound_done,
     ).map { (kind, label) ->
         page.switch("t3.sound.${kind.wire}", context.getString(label), R.string.info_t3_sound, store.sound(kind)) { on ->
             store.setSound(kind, on)

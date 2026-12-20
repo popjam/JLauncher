@@ -22,9 +22,9 @@ object T3Hold {
             T3Lock.Notify.NORMAL -> Route.NORMAL
             T3Lock.Notify.SILENT -> Route.SILENT
             T3Lock.Notify.HOLD -> Route.HOLD
-            T3Lock.Notify.URGENT -> if (kind == T3Kind.APPROVAL) Route.NORMAL else Route.HOLD
+            T3Lock.Notify.URGENT -> if (kind == T3Kind.APPROVAL || kind == T3Kind.WAITING) Route.NORMAL else Route.HOLD
             T3Lock.Notify.BY_TYPE -> of(when (kind) {
-                T3Kind.APPROVAL -> s.approvals
+                T3Kind.APPROVAL, T3Kind.WAITING -> s.approvals
                 T3Kind.QUIZ -> s.questions
                 else -> s.finished
             })

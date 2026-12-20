@@ -233,7 +233,7 @@ object T3Sync {
 object T3Hints {
 
     /** Most urgent first */
-    private val URGENCY = listOf(T3Kind.QUIZ, T3Kind.APPROVAL, T3Kind.STOPPED, T3Kind.DONE)
+    private val URGENCY = listOf(T3Kind.QUIZ, T3Kind.APPROVAL, T3Kind.WAITING, T3Kind.STOPPED, T3Kind.DONE)
 
     /** The most urgent kind in [items] and how many of it there are; null for an empty inbox */
     fun top(items: List<T3Item>, now: Long = System.currentTimeMillis()): Pair<T3Kind, Int>? {

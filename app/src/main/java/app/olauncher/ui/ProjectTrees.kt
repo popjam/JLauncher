@@ -134,7 +134,7 @@ internal fun newsletterFolders(): Folder = with(ProjectFolders) {
 internal object GoosepipeLists {
     const val UPDATES = "goosepipe.updates"
 
-    fun updates(context: Context): List<GoosepipeUpdates.Update> = GoosepipeUpdates.parse(WebCache.cached(context, GoosepipeUpdates.CACHE_KEY).text)
+    fun updates(context: Context): List<GoosepipeUpdates.Update> = GoosepipeUpdates.parse(GoosepipeUpdates.cached(context).text)
 
     /** The updates as the site lists them (newest first), each with its percent or Done; tapped, its page */
     fun source() = DataLists.Source(
@@ -143,7 +143,7 @@ internal object GoosepipeLists {
         iconColor = { _, _ -> Style.Palette.SKY },
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3/updates") } },
         load = { context, _ ->
-            val entry = fresh(context, GoosepipeUpdates.CACHE_KEY, GoosepipeUpdates.sources)
+            val entry = runCatching { GoosepipeUpdates.fetch(context) }.getOrElse { GoosepipeUpdates.cached(context) }
             val looks = looks(context)
             GoosepipeUpdates.parse(entry.text).map { u ->
                 val waiting = !u.finished && u.waiting != null
@@ -155,10 +155,29 @@ internal object GoosepipeLists {
                         waiting -> context.getString(R.string.gp_waiting)
                         else -> context.getString(R.string.proj_hint_percent, u.percent)
                     },
-                    open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name)
+                    open = if (u.threadId == null) GoosepipeUpdatePageFragment.route(u.name) else null, searchText = u.name,
+                    onTap = if (u.threadId != null) { f -> f.context?.let { c -> threadRoute(c, u) }?.let { Nav.open(f, it) } } else null,
+                    hintTap = if (u.threadId != null) { f -> Nav.open(f, GoosepipeUpdatePageFragment.route(u.name)) } else null)
             }
         },
     )
+
+    fun threadRoute(context: Context, u: GoosepipeUpdates.Update): NavRoute? {
+        val threadId = u.threadId ?: return null
+        fun mine(i: app.olauncher.t3.T3Item) = i.threadId == threadId && (u.environmentId == null || i.environmentId == null || i.environmentId == u.environmentId)
+        val opens = setOf(app.olauncher.t3.T3Kind.DONE, app.olauncher.t3.T3Kind.STOPPED, app.olauncher.t3.T3Kind.WAITING)
+        val item = app.olauncher.t3.T3Sync.cached(context).filter { it.kind in opens && mine(it) }.maxByOrNull { it.at }
+            ?: app.olauncher.t3.T3OldMail.cached(context)?.items?.filter(::mine)?.maxByOrNull { it.at }
+            ?: run {
+                val (project, rest) = GoosepipeUpdates.split(u.name) ?: ("" to u.name)
+                app.olauncher.t3.T3Item(id = "update:${u.environmentId.orEmpty()}/$threadId", kind = app.olauncher.t3.T3Kind.DONE, threadId = threadId,
+                    projectId = "", projectTitle = project, threadTitle = rest, at = u.updated.orEmpty(),
+                    message = listOfNotNull(u.summary, u.waiting?.takeIf { !u.finished }?.let { context.getString(R.string.t3_waiting_body, it) })
+                        .joinToString("\n\n").ifBlank { u.name },
+                    environmentId = u.environmentId, machine = u.machine.orEmpty(), ongoing = !u.finished)
+            }
+        return T3SummaryPageFragment.route(context, item)
+    }
 
     class Look(val name: String, val icon: String, val color: Int)
 
