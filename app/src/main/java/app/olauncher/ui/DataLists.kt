@@ -143,6 +143,7 @@ internal object DataLists {
         val reorder: ((Context, String, List<String>) -> Unit)? = null,
         val reorders: (String) -> Boolean = { reorder != null },
         val loadsWhenShown: (String) -> Boolean = { false },
+        val preloadFreshMs: Long = FRESH_MS,
         val shown: ((Fragment, String) -> Unit)? = null,
         val load: (Context, String) -> List<DataRow>,
     )
@@ -232,11 +233,11 @@ internal object DataLists {
 
     private const val FRESH_MS = 15_000L
 
-    internal fun fresh(id: String, key: String): Boolean =
-        loadedAt[id to key]?.let { android.os.SystemClock.elapsedRealtime() - it < FRESH_MS } == true
+    internal fun fresh(id: String, key: String, ms: Long = FRESH_MS): Boolean =
+        loadedAt[id to key]?.let { android.os.SystemClock.elapsedRealtime() - it < ms } == true
 
-    fun preload(context: Context, id: String, key: String) {
-        if (!fresh(id, key)) load(context, id, key) {}
+    fun preload(context: Context, id: String, key: String, freshMs: Long = FRESH_MS) {
+        if (!fresh(id, key, freshMs)) load(context, id, key) {}
     }
 
     /** The list pages started now (shown, or built beside the one shown), so fresh data reaches them */

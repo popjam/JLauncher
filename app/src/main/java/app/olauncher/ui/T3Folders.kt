@@ -164,6 +164,7 @@ internal object T3Lists {
         },
         searchable = { false },
         loadsWhenShown = { true },
+        preloadFreshMs = 60_000L,
         reorder = { context, _, keys ->
             val shown = keys.filter { !it.startsWith("app:") && !it.startsWith("off:") }
             Arrangement.saveDragged(context, STATS_ORDER, shown)

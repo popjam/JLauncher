@@ -246,7 +246,8 @@ internal object ProjectFolders {
 
     private fun preloadShown(context: Context, children: List<Folder>) = children.forEach { child ->
         val d = child.kind as? Folder.Kind.Data ?: return@forEach
-        if (DataLists.source(d.sourceId)?.loadsWhenShown?.invoke(d.key) == true) DataLists.preload(context, DataLists.FOLDER, child.path)
+        val source = DataLists.source(d.sourceId) ?: return@forEach
+        if (source.loadsWhenShown(d.key)) DataLists.preload(context, DataLists.FOLDER, child.path, source.preloadFreshMs)
     }
 
     /** A child's row: its icon in its colour, its title and its hint; tapped, its page (or what it does) */
