@@ -247,6 +247,16 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
             }
             return true
         }
+        val page = intent.getIntExtra(app.olauncher.t3.T3Push.EXTRA_PAGE, 0)
+        if (page != 0) {
+            val args = intent.getBundleExtra(app.olauncher.t3.T3Push.EXTRA_PAGE_ARGS)
+            intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_OPEN)
+            intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_PAGE)
+            intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_PAGE_ARGS)
+            if (navController.currentDestination?.id != R.id.mainFragment) navController.popBackStack(R.id.mainFragment, false)
+            runCatching { navController.navigate(page, args, app.olauncher.ui.Nav.FADE) }
+            return true
+        }
         val thread = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_THREAD) ?: return false
         val request = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_REQUEST)?.takeIf { it.isNotEmpty() }
         val turn = intent.getStringExtra(app.olauncher.t3.T3Push.EXTRA_TURN)?.takeIf { it.isNotEmpty() }

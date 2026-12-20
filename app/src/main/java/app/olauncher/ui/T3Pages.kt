@@ -34,6 +34,7 @@ import app.olauncher.t3.T3Files
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Outbox
+import app.olauncher.t3.T3VoiceSend
 import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Pairing
 import app.olauncher.t3.T3Sections
@@ -237,6 +238,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
                 handler.postDelayed(saveSoon, SAVE_DELAY_MS)
             }
             onSend = { send() }
+            onStopAndSend = { voiceSend() }
             actions = { holdActions() }
         }
         bar = compose
@@ -356,6 +358,34 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             box.requestFocus()
             box.post { (box.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.showSoftInput(box, 0) }
         }
+    }
+
+    private fun outgoing(d: T3Draft): T3Outgoing {
+        val i = item()
+        return T3Outgoing(
+            id = UUID.randomUUID().toString(), reply = true, draftKey = draftKey, title = i?.threadTitle?.ifBlank { null } ?: title, draft = d,
+            environmentId = i?.environmentId ?: requireArguments().getString(ENV), machine = i?.machine.orEmpty(), projectTitle = i?.projectTitle.orEmpty(),
+            iconId = i?.iconId, threadId = threadId, itemKey = itemKey, at = System.currentTimeMillis(),
+        )
+    }
+
+    private fun voiceSend() {
+        val b = bar ?: return
+        val app = requireContext().applicationContext
+        if (sending || !T3VoiceSend.on(app)) return b.stopThenSend()
+        if (!T3Store(app).signedIn) return b.stopThenSend()
+        saveText()
+        val out = outgoing(T3Drafts.get(app, draftKey))
+        val old = requireArguments().getBoolean(OLD)
+        val page = findNavController().currentDestination?.id?.let { it to Bundle(requireArguments()) }
+        sending = true
+        T3VoiceSend.send(app, out, page, beforeSend = { if (old) thread(name = "t3-old-replied") { T3OldMail.repliedTo(app, threadId) } }) { o, outcome, failure ->
+            if (outcome != T3SendOutcome.SENT) sent(app, o, outcome, failure)
+        }
+        b.text = ""
+        savedText = ""
+        b.box.hideKeyboard()
+        findNavController().popBackStack()
     }
 
     private fun send() {

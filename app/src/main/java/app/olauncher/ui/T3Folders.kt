@@ -643,8 +643,13 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
             }
             .show()
     }
+    val voice = page.switch("t3s.sendInBackground", context.getString(R.string.t3s_send_in_background), R.string.info_t3s_send_in_background,
+        app.olauncher.t3.T3QuickStore.sendInBackground(context)) { on ->
+        app.olauncher.t3.T3QuickStore.setSendInBackground(context, on)
+        page.render()
+    }
     return SettingsBaseFragment.Rows(
-        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + shared + assistant + menuOrder +
+        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + shared + assistant + menuOrder + voice +
             SettingLabel(context.getString(R.string.t3_sounds)) + sounds +
             SettingLabel(context.getString(R.string.t3_summary)) + summaryCards +
             SettingLabel(context.getString(R.string.t3_quiz)) + optionStyle +

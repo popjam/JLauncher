@@ -36,6 +36,8 @@ object T3Push {
     const val EXTRA_MACHINE = "t3.machine"
     /** With [EXTRA_OPEN]: a settings page to open (Settings › Projects › <path>), from the quick sheet */
     const val EXTRA_SETTINGS = "t3.settings"
+    const val EXTRA_PAGE = "t3.page"
+    const val EXTRA_PAGE_ARGS = "t3.pageArgs"
     const val ACTION_DECIDE = "app.olauncher.t3.DECIDE"
     const val ACTION_SNOOZE = "app.olauncher.t3.SNOOZE"
     /** Personal Assistant's finished items: Android's inline Reply continues the thread */
@@ -133,11 +135,14 @@ object T3Push {
         thread(name = "t3-push-refresh") { T3Sync.refresh(app, force = true) }
     }
 
-    fun voiceNotSent(context: Context, kept: Boolean) {
+    fun voiceNotSent(context: Context, kept: Boolean, page: Pair<Int, android.os.Bundle>? = null, key: String = "") {
         val app = context.applicationContext
         val channel = ensureChannel(app, T3Kind.STOPPED)
-        val open = Intent(app, QuickSheetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val tap = PendingIntent.getActivity(app, VOICE_NOT_SENT, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val id = T3VoiceSend.notificationId(VOICE_NOT_SENT, key)
+        val open = if (page == null) Intent(app, QuickSheetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        else Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_OPEN, true).putExtra(EXTRA_PAGE, page.first).putExtra(EXTRA_PAGE_ARGS, page.second)
+        val tap = PendingIntent.getActivity(app, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(app, channel)
             .setSmallIcon(R.drawable.ic_notify_t3)
             .setContentTitle(app.getString(R.string.t3s_voice_not_sent))
@@ -145,7 +150,7 @@ object T3Push {
             .setContentIntent(tap)
             .setAutoCancel(true)
             .build()
-        runCatching { app.getSystemService(NotificationManager::class.java).notify(TAG, VOICE_NOT_SENT, n) }
+        runCatching { app.getSystemService(NotificationManager::class.java).notify(TAG, id, n) }
     }
 
     private const val VOICE_NOT_SENT = 0x7f3c0001

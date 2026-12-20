@@ -22,12 +22,16 @@ import app.olauncher.t3.T3Quiz
 import app.olauncher.t3.T3QuizSettings
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
+import app.olauncher.t3.T3Push
+import app.olauncher.t3.T3VoiceSend
 import java.util.concurrent.Executors
 
 /** Where a quiz is on its way out */
 enum class QuizPhase {
     /** Being answered */
     IDLE,
+
+    WAITING_VOICE,
 
     SENDING,
     SENT,
@@ -87,6 +91,44 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     private val attempts = HashMap<String, Int>()
 
     val key get() = key(threadId, requestId)
+
+    private val closed get() = phase == QuizPhase.WAITING_VOICE || phase == QuizPhase.SENDING || phase == QuizPhase.SENT
+
+    private val voicePending = HashMap<String, Int>()
+
+    var page: Pair<Int, android.os.Bundle>? = null
+
+    fun hasVoicePending(id: String) = (voicePending[id] ?: 0) > 0
+
+    fun voiceWords(id: String) {
+        val q = answerable(id) ?: return
+        val target = QuizLogic.boxTarget(q, draft(id))
+        voicePending[id] = (voicePending[id] ?: 0) + 1
+        T3VoiceSend.words(app) { file, words -> voiceIn(id, target, file, words) }
+    }
+
+    private fun voiceIn(id: String, target: String?, file: java.io.File?, words: String?) {
+        val left = (voicePending[id] ?: 1) - 1
+        if (left > 0) voicePending[id] = left else voicePending.remove(id)
+        if (sessions[key] !== this || phase == QuizPhase.SENDING || phase == QuizPhase.SENT || phase == QuizPhase.ANSWERED_ELSEWHERE) return
+        if (words != null) answerable(id)?.let { q -> drafts = drafts + (id to QuizLogic.addWords(q, draft(id), target, words)) }
+        if (phase == QuizPhase.WAITING_VOICE) {
+            if (words == null) {
+                phase = QuizPhase.IDLE
+                afterVoice = null
+                changed()
+                T3Push.voiceNotSent(app, file?.exists() == true, page, "quiz:$key")
+                return
+            }
+            if (voicePending.isEmpty()) {
+                val go = afterVoice ?: { send(pendingShuffles()) }
+                afterVoice = null
+                phase = QuizPhase.IDLE
+                return go()
+            }
+        }
+        changed()
+    }
 
     fun attachKey(questionId: String) = "quiz:$threadId/$requestId/$questionId"
 
@@ -155,7 +197,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
     /** Changes what has been done to question [id]. Nothing sends by itself: only the arrow on the last question does. */
     fun act(id: String, change: (T3Question, QDraft) -> QDraft) {
-        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
+        if (closed) return
         val q = answerable(id) ?: return
         // A follow-up whose option was unticked goes, with what was said about it
         drafts = QuizLogic.prune(quiz, drafts + (id to change(q, draft(id))), settings.followUps)
@@ -171,7 +213,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
      * the page draws the note line itself, so typing doesn't redraw every page.
      */
     fun write(id: String, text: String) {
-        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
+        if (closed) return
         val q = answerable(id) ?: return
         drafts = drafts + (id to QuizLogic.write(q, draft(id), text))
         if (phase == QuizPhase.FAILED) phase = QuizPhase.IDLE
@@ -182,7 +224,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
      * (nothing sent) while a shuffle is still being made, so the quiz never goes out with options the user hasn't seen.
      */
     fun sendNow(): Boolean {
-        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return true
+        if (closed) return true
         // Unfinished shuffle: Wait holds the send; Send rest now sends those questions as skipped (asked again later)
         val pending = pendingShuffles()
         if (!QuizLogic.readyToSend(quiz, drafts, pending, skipOpen = true, sendRest = settings.sendRest, order = order, followUps = settings.followUps)) return false
@@ -195,7 +237,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
      * Unfinished shuffle setting says
      */
     fun sendAtOnce() {
-        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
+        if (closed) return
         send(pendingShuffles())
     }
 
@@ -204,7 +246,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
      * [id] skipped, and the server asks it again later as a new quiz. The steer is what was typed as the own answer.
      */
     fun shuffleAndSend(id: String, kind: String = T3PendingShuffle.SHUFFLE) {
-        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
+        if (closed) return
         question(id) ?: return
         val d = draft(id)
         val steer = d.custom?.trim()?.takeIf { it.isNotEmpty() && !d.youDecide }
@@ -224,7 +266,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
     /** Fill the rest: every open question gets its recommended options or "you decide" */
     fun fillTheRest(mode: T3Fill) {
-        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
+        if (closed) return
         drafts = QuizLogic.fillTheRest(quiz, drafts, mode, order, settings.followUps)
         changed()
     }
@@ -237,7 +279,15 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     }
 
     /** Sends the answers, [deferred] as skipped; [first] runs on the same thread just before (a shuffle to ask for) */
+    private var afterVoice: (() -> Unit)? = null
+
     private fun send(deferred: Set<String> = emptySet(), first: ((T3Api) -> Unit)? = null) {
+        if (voicePending.isNotEmpty()) {
+            afterVoice = { send(deferred, first) }
+            phase = QuizPhase.WAITING_VOICE
+            changed()
+            return
+        }
         phase = QuizPhase.SENDING
         stopWatching()
         changed()
@@ -309,7 +359,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
      */
     fun shuffle(id: String, kind: String = T3PendingShuffle.SHUFFLE) {
         val q = question(id) ?: return
-        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
+        if (closed) return
         val d = draft(id)
         val steer = d.custom?.trim()?.takeIf { it.isNotEmpty() && !d.youDecide }
         if (steer != null) drafts = drafts + (id to d.copy(custom = null))
@@ -396,7 +446,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     /** A newer copy of the quiz from the inbox: new options for shuffled questions, the pending shuffles, the settings */
     fun update(next: T3Item) {
         val newQuiz = next.quiz ?: return
-        if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT) return
+        if (closed) return
         item = next
         settings = readSettings()
         val old = quiz

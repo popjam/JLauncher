@@ -27,6 +27,7 @@ import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Failure
 import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3Outbox
+import app.olauncher.t3.T3VoiceSend
 import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Project
 import app.olauncher.t3.T3ProjectMachine
@@ -120,6 +121,7 @@ class T3NewUpdateFragment : Fragment() {
                 handler.postDelayed(saveSoon, SAVE_DELAY_MS)
             }
             onSend = { send() }
+            onStopAndSend = { voiceSend() }
             actions = { holdActions() }
         }
         // Tapping the empty page puts the cursor in the box
@@ -299,6 +301,26 @@ class T3NewUpdateFragment : Fragment() {
     }
 
     // --- Sending ---
+
+    private fun voiceSend() {
+        val app = requireContext().applicationContext
+        if (sending || !T3VoiceSend.on(app) || !T3Store(app).signedIn) return bar.stopThenSend()
+        saveText()
+        val d = draft
+        val m = machineOf(d)
+        val out = T3Outgoing(
+            id = UUID.randomUUID().toString(), reply = false, draftKey = key, title = projectTitle, draft = d,
+            environmentId = m?.environmentId, machine = m?.machine.orEmpty(), projectId = m?.projectId ?: projectId,
+            projectTitle = projectTitle, iconId = project?.iconId, at = System.currentTimeMillis(),
+        )
+        val page = findNavController().currentDestination?.id?.let { it to Bundle(requireArguments()) }
+        sending = true
+        T3VoiceSend.send(app, out, page) { o, outcome, failure -> if (outcome != T3SendOutcome.SENT) sent(app, o, outcome, failure) }
+        bar.text = ""
+        savedText = ""
+        bar.box.hideKeyboard()
+        findNavController().popBackStack()
+    }
 
     private fun send() {
         if (sending) return

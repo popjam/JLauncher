@@ -193,12 +193,8 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             setOnClickListener {
                 if (writing) return@setOnClickListener
                 if (!recording) return@setOnClickListener onSend()
-                writing = true
                 val own = onStopAndSend
-                if (own != null) own() else {
-                    Dictation.onEnded = { ok -> writing = false; if (ok && isAttachedToWindow) onSend() }
-                    Dictation.done(context)
-                }
+                if (own != null) own() else stopThenSend()
             }
             setOnLongClickListener {
                 if (recording || writing) return@setOnLongClickListener true
@@ -295,6 +291,17 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         mine = true
         showRecording()
         return true
+    }
+
+    fun stopThenSend() {
+        if (!recording) return
+        writing = true
+        Dictation.onEnded = { ok -> writing = false; if (ok && isAttachedToWindow) onSend() }
+        Dictation.done(context)
+    }
+
+    fun holdArrow() {
+        writing = true
     }
 
     fun throwAway(keyboard: Boolean) {

@@ -1,0 +1,53 @@
+package app.olauncher.t3
+
+import android.content.Context
+import android.os.Bundle
+import app.olauncher.helper.Dictation
+import java.io.File
+
+object T3VoiceSend {
+
+    fun on(context: Context) = T3QuickStore.sendInBackground(context)
+
+    fun join(before: String, words: String): String =
+        listOf(before.trimEnd(), words.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+
+    fun restored(before: T3Draft, now: T3Draft): T3Draft = before.merged(now)
+
+    fun notificationId(base: Int, key: String): Int = if (key.isEmpty()) base else base + 1 + (key.hashCode() and 0xFFFF)
+
+    fun words(context: Context, keepOnFailure: Boolean = true, done: (File?, String?) -> Unit) {
+        val app = context.applicationContext
+        val file = Dictation.recorder?.file
+        val said = StringBuilder()
+        Dictation.redirect(onText = { said.append(' ').append(it.trim()) }, onEnded = { ok ->
+            val words = said.toString().trim()
+            done(file, words.takeIf { ok && it.isNotEmpty() })
+        })
+        Dictation.done(app, keepOnFailure = keepOnFailure)
+    }
+
+    fun send(
+        context: Context,
+        out: T3Outgoing,
+        page: Pair<Int, Bundle>?,
+        beforeSend: (T3Outgoing) -> Unit = {},
+        result: (T3Outgoing, T3SendOutcome, T3Failure?) -> Unit,
+    ) {
+        val app = context.applicationContext
+        val before = out.draft
+        val now = System.currentTimeMillis()
+        before.files.forEach { f -> f.path?.let { runCatching { File(it).setLastModified(now) } } }
+        T3Drafts.update(app, out.draftKey) { T3Draft() }
+        words(app) { file, words ->
+            if (words != null) {
+                val o = out.copy(draft = before.copy(text = join(before.text, words)))
+                beforeSend(o)
+                T3Outbox.send(app, o, unreachableWaits = true) { outcome, failure -> result(o, outcome, failure) }
+            } else {
+                T3Drafts.update(app, out.draftKey) { d -> restored(before, d) }
+                T3Push.voiceNotSent(app, file?.exists() == true, page, out.draftKey.takeIf { page != null }.orEmpty())
+            }
+        }
+    }
+}

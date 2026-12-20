@@ -48,6 +48,7 @@ import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3OrderSync
 import app.olauncher.t3.T3Outbox
 import app.olauncher.t3.T3Outgoing
+import app.olauncher.t3.T3VoiceSend
 import app.olauncher.t3.T3Pa
 import app.olauncher.t3.T3PaState
 import app.olauncher.t3.T3Project
@@ -966,7 +967,8 @@ class QuickSheetFragment : Fragment() {
 
     private fun stopAndSend() {
         val app = requireContext().applicationContext
-        if (!T3QuickStore.sendInBackground(app) || T3QuickStore.stayOpen(app) || mode != T3QuickMode.NEW || !T3Store(app).signedIn) {
+        if (!T3VoiceSend.on(app) || T3QuickStore.stayOpen(app) || mode != T3QuickMode.NEW || !T3Store(app).signedIn) {
+            bar.holdArrow()
             sendAfterMic = true
             Dictation.done(app)
             return
@@ -975,6 +977,7 @@ class QuickSheetFragment : Fragment() {
         val before = draft
         val p = shown()
         if (p == null) {
+            bar.holdArrow()
             sendAfterMic = true
             Dictation.done(app)
             return
@@ -986,33 +989,16 @@ class QuickSheetFragment : Fragment() {
             projectTitle = p.title, iconId = p.iconId, at = System.currentTimeMillis(), fromSheet = true,
         )
         val pa = T3Pa.isPa(out.iconId, out.projectTitle)
-        val draftKey = key
-        val now = System.currentTimeMillis()
-        before.files.forEach { f -> f.path?.let { runCatching { java.io.File(it).setLastModified(now) } } }
-        T3Drafts.update(app, draftKey) { T3Draft() }
         T3QuickStore.setProject(app, null)
         micStarted = false
         if (Dictation.onEnded === micEnded) Dictation.onEnded = null
-        val said = StringBuilder()
-        Dictation.redirect(onText = { said.append(it.trim()) }, onEnded = { ok ->
-            val words = said.toString().trim()
-            if (ok && words.isNotEmpty()) {
-                val text = listOf(before.text.trimEnd(), words).filter { it.isNotEmpty() }.joinToString(" ")
-                val o = out.copy(draft = before.copy(text = text))
-                if (pa) T3QuickStore.setSending(app)
-                T3Outbox.send(app, o, unreachableWaits = true) { outcome, failure ->
-                    when (outcome) {
-                        T3SendOutcome.SENT -> {}
-                        T3SendOutcome.WAIT -> app.showToast(if (o.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, o.machine))
-                        T3SendOutcome.REFUSED -> app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
-                    }
-                }
-            } else {
-                T3Drafts.update(app, draftKey) { now -> if (now.isEmpty) before else now }
-                T3Push.voiceNotSent(app, Dictation.lastFile?.exists() == true)
+        T3VoiceSend.send(app, out, page = null, beforeSend = { if (pa) T3QuickStore.setSending(app) }) { o, outcome, failure ->
+            when (outcome) {
+                T3SendOutcome.SENT -> {}
+                T3SendOutcome.WAIT -> app.showToast(if (o.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, o.machine))
+                T3SendOutcome.REFUSED -> app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
             }
-        })
-        Dictation.done(app, keepOnFailure = true)
+        }
         finishNow()
     }
 

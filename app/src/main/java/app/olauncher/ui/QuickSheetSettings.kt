@@ -40,10 +40,6 @@ internal object QuickSheetSettings {
                 T3QuickStore.setRecordOnOpen(context, on)
                 page.render()
             },
-            page.switch("t3s.sendInBackground", context.getString(R.string.t3s_send_in_background), R.string.info_t3s_send_in_background, T3QuickStore.sendInBackground(context)) { on ->
-                T3QuickStore.setSendInBackground(context, on)
-                page.render()
-            },
             page.switch("t3s.lockdown", context.getString(R.string.t3s_open_in_lockdown), R.string.info_t3s_open_in_lockdown, T3QuickStore.openInLockdown(context)) { on ->
                 T3QuickStore.setOpenInLockdown(context, on)
                 page.render()

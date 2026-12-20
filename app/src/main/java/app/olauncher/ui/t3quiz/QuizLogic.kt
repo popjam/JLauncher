@@ -177,6 +177,14 @@ object QuizLogic {
         return if (text.isBlank()) d.copy(custom = own) else d.copy(custom = own, skipped = false, fill = null)
     }
 
+    fun addWords(q: T3Question, d: QDraft, target: String?, words: String): QDraft {
+        val said = words.trim()
+        if (said.isEmpty()) return d
+        fun joined(now: String?) = listOf(now.orEmpty().trimEnd(), said).filter { it.isNotEmpty() }.joinToString(" ")
+        if (target != null && target in picks(q, d)) return d.copy(notes = d.notes + (target to joined(d.notes[target])))
+        return d.copy(custom = joined(d.custom), skipped = false, fill = null)
+    }
+
     /** Whether a tap that turned [before] into [after] moves the pages on: a new single pick made while the box was empty */
     fun advancesOnTap(q: T3Question, before: QDraft, after: QDraft): Boolean {
         if (q.multiSelect) return false

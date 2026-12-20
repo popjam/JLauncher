@@ -50,6 +50,11 @@ object Dictation {
         e(withText)
     }
 
+    private fun ended(e: ((Boolean) -> Unit)?, withText: Boolean) {
+        if (onEnded === e) onEnded = null
+        e?.invoke(withText)
+    }
+
     /** Told when it's paused, resumed or finished, so the popup and notification keep up */
     private val listeners = mutableListOf<() -> Unit>()
 
@@ -116,6 +121,7 @@ object Dictation {
         val app = context.applicationContext
         val day = date
         val callback = onText
+        val endedCallback = onEnded
         val only = textOnly
         end(app)
         Thread {
@@ -124,10 +130,10 @@ object Dictation {
                 lastFile = file
                 if (file == null) {
                     Toast.makeText(app, R.string.voice_too_short, Toast.LENGTH_SHORT).show()
-                    return@post ended(false)
+                    return@post ended(endedCallback, false)
                 }
-                if (only) VoiceNotes.textOnly(app, file, keepOnFailure) { text -> if (text != null) callback?.invoke(text); ended(text != null) }
-                else VoiceNotes.writeOut(app, day, file) { text -> if (text != null) callback?.invoke(text); ended(text != null) }
+                if (only) VoiceNotes.textOnly(app, file, keepOnFailure) { text -> if (text != null) callback?.invoke(text); ended(endedCallback, text != null) }
+                else VoiceNotes.writeOut(app, day, file) { text -> if (text != null) callback?.invoke(text); ended(endedCallback, text != null) }
             }
         }.start()
     }

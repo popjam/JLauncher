@@ -245,7 +245,7 @@ class T3QuizFragment : Fragment(), QuizHost {
 
     override fun onResume() {
         super.onResume()
-        if (gone || current?.let { it.phase == QuizPhase.SENDING || it.phase == QuizPhase.SENT || it.phase == QuizPhase.ANSWERED_ELSEWHERE } == true) leave()
+        if (gone || current?.let { it.phase == QuizPhase.WAITING_VOICE || it.phase == QuizPhase.SENDING || it.phase == QuizPhase.SENT || it.phase == QuizPhase.ANSWERED_ELSEWHERE } == true) leave()
     }
 
     override fun onStop() {
@@ -277,7 +277,7 @@ class T3QuizFragment : Fragment(), QuizHost {
 
     private fun inboxChanged() {
         val s = current ?: return
-        if (s.phase == QuizPhase.SENDING || s.phase == QuizPhase.SENT) return
+        if (s.phase == QuizPhase.WAITING_VOICE || s.phase == QuizPhase.SENDING || s.phase == QuizPhase.SENT) return
         val item = QuizSession.find(requireContext(), s.threadId, s.requestId)
         if (item == null) {
             if (s.phase != QuizPhase.ANSWERED_ELSEWHERE) {
@@ -306,6 +306,10 @@ class T3QuizFragment : Fragment(), QuizHost {
             QuizPhase.SENDING, QuizPhase.SENT -> if (!leaving) {
                 leaving = true
                 requireContext().showToast(getString(if (s.sentWithFiles && s.phase == QuizPhase.SENDING) R.string.t3q_sending else R.string.t3q_sent))
+                leave()
+            }
+            QuizPhase.WAITING_VOICE -> if (!leaving) {
+                leaving = true
                 leave()
             }
             QuizPhase.FAILED -> if (!shownFailure) {
@@ -386,8 +390,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         val view = pager ?: return
         if (s.isShuffling(questionId) && !s.settings.sendRest) return
         hideKeyboard()
-        // Nothing typed or picked: the arrow skips the question
-        if (s.status(questionId) == QStatus.OPEN && !s.isShuffling(questionId)) s.act(questionId) { _, d -> QuizLogic.skip(d) }
+        if (s.status(questionId) == QStatus.OPEN && !s.isShuffling(questionId) && !s.hasVoicePending(questionId)) s.act(questionId) { _, d -> QuizLogic.skip(d) }
         val at = pageOf(questionId) ?: view.currentItem
         if (at < pages.lastIndex) {
             view.setCurrentItem(at + 1, true)
@@ -398,6 +401,14 @@ class T3QuizFragment : Fragment(), QuizHost {
             requireContext().showToast(getString(R.string.t3q_wait_shuffle))
             pages.map { it.id }.firstOrNull { s.isShuffling(it) }?.let { pageOf(it) }?.let { if (it != view.currentItem) view.setCurrentItem(it, true) }
         }
+    }
+
+    override fun voiceNext(questionId: String, bar: app.olauncher.ui.t3ui.ComposeBar) {
+        val s = current ?: return bar.stopThenSend()
+        if (!app.olauncher.t3.T3VoiceSend.on(requireContext()) || s.isShuffling(questionId) && !s.settings.sendRest) return bar.stopThenSend()
+        s.page = findNavController().currentDestination?.id?.let { it to Bundle(requireArguments()) }
+        s.voiceWords(questionId)
+        next(questionId)
     }
 
     override fun newMockups(questionId: String) = reshuffle(questionId, T3PendingShuffle.MOCKUPS)

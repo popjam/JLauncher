@@ -62,3 +62,11 @@ written out before it sends. It should send instantly instead, like the Personal
 
 ## Progress
 - Quiz done, spec written, second opinion (Neon) folded in. Build delegated to the Mac.
+- 2026-12-20 Mac build agent: built. Shared helper `t3/T3VoiceSend.kt` (send for drafts, `words` for the quiz); quick
+  sheet, reply pages and New update use it. `Dictation.done` captures its own `onEnded`; `VoiceNotes.textOnly` goes
+  through the queue and clears `working`. Quiz: `QuizSession.voiceWords` counts pending words per question and captures
+  the box target; a send while words are pending waits in the new `QuizPhase.WAITING_VOICE` (closed like SENDING; You
+  decide / Shuffle at once wait too). `ComposeBar.onStopAndSend` no longer locks the arrow; `stopThenSend()` is the old
+  wait path. "Voice message not sent" opens the page it came from (`T3Push.EXTRA_PAGE`), one notification per page.
+  Switch moved to Settings › Projects › T3 (same key). No toast on SENT for reply / New update; WAIT and refusals still
+  toast. Unit tests: `T3VoiceSendTest`, `QuizVoiceWordsTest`; all unit tests pass.

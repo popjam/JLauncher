@@ -466,7 +466,9 @@ object VoiceNotes {
     private val background = Executors.newSingleThreadExecutor()
 
     /** Recordings waiting their turn: one is written out at a time */
-    private val queue = ArrayDeque<Triple<LocalDate, File, ((String?) -> Unit)?>>()
+    private class Job(val date: LocalDate?, val file: File, val keepOnFailure: Boolean, val done: ((String?) -> Unit)?)
+
+    private val queue = ArrayDeque<Job>()
     private var busy = false
 
     /** How many recordings are being written out or waiting to be. Main thread. */
@@ -481,7 +483,7 @@ object VoiceNotes {
     fun writeOut(context: Context, date: LocalDate, file: File, done: ((String?) -> Unit)? = null) {
         val app = context.applicationContext
         synchronized(working) { working += file.name }
-        queue.addLast(Triple(date, file, done))
+        queue.addLast(Job(date, file, keepOnFailure = true, done = done))
         pendingListeners.toList().forEach { it() }
         if (!busy) next(app)
     }
@@ -492,38 +494,23 @@ object VoiceNotes {
      */
     fun textOnly(context: Context, file: File, keepOnFailure: Boolean = false, done: (String?) -> Unit) {
         val app = context.applicationContext
-        if (!file.exists() || !canTranscribe(app)) {
-            Toast.makeText(app, R.string.voice_no_text, Toast.LENGTH_LONG).show()
-            return done(null)
-        }
-        Toast.makeText(app, R.string.voice_writing, Toast.LENGTH_SHORT).show()
-        fun finish(segments: List<String>?) {
-            if (segments == null) {
-                if (!keepOnFailure) file.delete()
-                Toast.makeText(app, R.string.voice_no_text, Toast.LENGTH_LONG).show()
-                return done(null)
-            }
-            background.execute {
-                val text = Transcript.raw(segments)
-                main.post {
-                    if (!keepOnFailure || text.isNotEmpty()) file.delete()
-                    if (text.isEmpty()) Toast.makeText(app, R.string.voice_nothing_heard, Toast.LENGTH_SHORT).show()
-                    done(text.ifEmpty { null })
-                }
-            }
-        }
-        transcribeBest(app, file) { finish(it) }
+        synchronized(working) { working += file.name }
+        queue.addLast(Job(null, file, keepOnFailure, done))
+        pendingListeners.toList().forEach { it() }
+        if (!busy) next(app)
     }
 
     private fun next(app: Context) {
-        val (date, file, done) = queue.removeFirstOrNull() ?: run {
+        val job = queue.removeFirstOrNull() ?: run {
             busy = false
-            // Nothing being written out now
             pendingListeners.toList().forEach { it() }
             return
         }
+        val file = job.file
+        val done = job.done
         busy = true
         fun failed() {
+            if (!job.keepOnFailure) file.delete()
             synchronized(working) { working -= file.name }
             Toast.makeText(app, R.string.voice_no_text, Toast.LENGTH_LONG).show()
             done?.invoke(null)
@@ -537,7 +524,28 @@ object VoiceNotes {
         }
         if (!canTranscribe(app)) return failed()
         Toast.makeText(app, R.string.voice_writing, Toast.LENGTH_SHORT).show()
-        transcribeBest(app, file) { parts -> if (parts != null) add(app, date, file, parts, done) else failed() }
+        val date = job.date
+        transcribeBest(app, file) { parts ->
+            when {
+                parts == null -> failed()
+                date == null -> textOut(app, job, parts)
+                else -> add(app, date, file, parts, done)
+            }
+        }
+    }
+
+    private fun textOut(app: Context, job: Job, segments: List<String>) {
+        background.execute {
+            val text = Transcript.raw(segments)
+            main.post {
+                if (!job.keepOnFailure || text.isNotEmpty()) job.file.delete()
+                if (text.isEmpty()) Toast.makeText(app, R.string.voice_nothing_heard, Toast.LENGTH_SHORT).show()
+                synchronized(working) { working -= job.file.name }
+                job.done?.invoke(text.ifEmpty { null })
+                pendingListeners.toList().forEach { it() }
+                next(app)
+            }
+        }
     }
 
     /** [segments], as they were heard, added to [date]'s note, and the recording deleted */

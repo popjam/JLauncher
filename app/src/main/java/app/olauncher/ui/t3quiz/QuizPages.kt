@@ -60,6 +60,8 @@ internal interface QuizHost {
 
     fun next(questionId: String)
 
+    fun voiceNext(questionId: String, bar: ComposeBar)
+
     fun shuffle(questionId: String)
 
     fun newMockups(questionId: String)
@@ -446,6 +448,7 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
             onDone = { host.done(qid) }
             onClear = { host.clearText(qid) }
             onSend = { host.next(qid) }
+            onStopAndSend = { host.voiceNext(qid, this) }
             actions = { host.session.question(qid)?.let { actions(it) }.orEmpty() }
         }
         addView(askScroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
