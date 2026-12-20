@@ -37,12 +37,17 @@ carry-over, work days, Compare's grouping, finding places from locations, lockdo
 
 ## Emulator
 JLauncher is the only project that uses the Android emulator (Tama runs inside it).
-- Use it only for large updates, when a change can't be trusted without running the app (gestures, navigation,
-  startup, the home screen), or when I ask. Otherwise test with the unit tests and the build. When layout changes
+Which machine builds JLauncher and runs the emulator, how many emulators it may run at once, and
+which update sizes use the emulator are set in T3 Mod's Machines settings: read them with the T3
+`machines` tool first (see the global AGENTS.md).
+- Use it for the update sizes `machines` lists (`emulatorFor`), or when I ask. Otherwise test with the unit tests
+  and the build. When layout changes
   are checked on it, also check the small 480×854 emulator (`.dev/bin/emu-small start`, `JL_EMU=emulator-5556`).
-- One emulator at a time on the PC, never two, in any project: two at once use up its RAM and freeze T3. To switch
-  between JLauncher_Pixel and JLauncher_Small, shut the running one down first.
-- Use Windows adb (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`); WSL's adb can't see the emulator. For
+- Never run more emulators at once than `machines` allows on that machine, in any project (on the PC, two at once
+  use up its RAM and freeze T3). If that limit is reached, shut one down before starting JLauncher_Pixel or
+  JLauncher_Small.
+- On the PC use Windows adb (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`); WSL's adb can't see the
+  emulator. On the Mac use `~/Library/Android/sdk/platform-tools/adb`. For
   screenshots, `adb shell screencap -p /sdcard/s.png` then `adb pull`; PowerShell's `>` corrupts `exec-out` output.
 - If it stops responding (`adb shell` hangs, or the device tools say they can't communicate), fix it yourself: stop
   the stuck adb shell processes and the emulator/qemu processes, `adb kill-server`, start the AVD again the way it
