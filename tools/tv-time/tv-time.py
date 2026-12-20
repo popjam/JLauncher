@@ -208,12 +208,12 @@ def key(name):
 
 # Apps that are another app underneath, so blocking that one blocks them too, until they're given a
 # TV switch of their own on the phone: then that switch decides
-SAME_AS = {"smarttube": "youtube", "youtubekids": "youtube"}
+SAME_AS = {"smarttube": {"youtube"}, "youtube": {"smarttube"}, "youtubekids": {"youtube"}}
 
 
 def is_blocked(name, blocked, own=frozenset()):
     k = key(name)
-    return k in blocked or (k not in own and SAME_AS.get(k) in blocked)
+    return k in blocked or (k not in own and bool(SAME_AS.get(k, set()) & blocked))
 
 
 def own_switches(config):
@@ -270,7 +270,8 @@ def app_locks(phone):
 
 
 def locked_apps(phone, now):
-    return {key(x["tv"]) for x in app_locks(phone) if x.get("tv") and (x.get("until") or 0) > now}
+    keys = {key(x["tv"]) for x in app_locks(phone) if x.get("tv") and (x.get("until") or 0) > now}
+    return keys | {k for k, same in SAME_AS.items() if same & keys}
 
 
 def blocked_apps(config):

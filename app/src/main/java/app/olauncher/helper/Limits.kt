@@ -245,6 +245,11 @@ object Limits {
         "org.polymorphicshade.tubular" to "com.google.android.youtube",
         "app.revanced.android.apps.youtube.music" to "com.google.android.apps.youtube.music",
         "com.vanced.android.apps.youtube.music" to "com.google.android.apps.youtube.music",
+        "com.teamsmart.videomanager.tv" to "com.google.android.youtube",
+        "com.liskovsoft.smarttubetv" to "com.google.android.youtube",
+        "com.liskovsoft.smarttubetv.beta" to "com.google.android.youtube",
+        "org.smarttube.stable" to "com.google.android.youtube",
+        "org.smarttube.beta" to "com.google.android.youtube",
     )
 
     val TV_NAMES = mapOf(
@@ -254,6 +259,24 @@ object Limits {
     )
 
     fun sameApp(pkg: String?): String? = pkg?.let { SAME_APP[it] ?: it }
+
+    fun family(pkg: String): List<String> {
+        val root = sameApp(pkg) ?: pkg
+        return (listOf(pkg, root) + SAME_APP.filterValues { it == root }.keys).distinct()
+    }
+
+    fun sameFamily(a: String?, b: String?) = a != null && b != null && sameApp(a) == sameApp(b)
+
+    fun anyOf(pkgs: Collection<String>, pkg: String) = pkg in pkgs || pkgs.any { sameFamily(it, pkg) }
+
+    fun familyRule(rules: Map<String, Rule>, pkg: String): Rule =
+        family(pkg).asSequence().mapNotNull { rules[it] }.firstOrNull { !it.isEmpty } ?: Rule()
+
+    fun ruleFor(prefs: Prefs, pkg: String) = familyRule(rules(prefs), pkg)
+
+    fun usedByFamily(context: Context, pkg: String) = family(pkg).sumOf { usedToday(context, it) }
+
+    fun opensByFamily(context: Context, pkg: String) = family(pkg).sumOf { opensToday(context, it) }
 
     fun appSites(pkg: String?): List<String> = APP_SITES[sameApp(pkg)].orEmpty()
 

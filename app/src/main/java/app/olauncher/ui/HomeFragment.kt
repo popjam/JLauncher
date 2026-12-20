@@ -1623,7 +1623,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
         val context = context ?: return
         val shown = (1..prefs.homeAppsNum.coerceIn(0, 8)).mapNotNull { prefs.homeSlot(prefs.homePage, it)["APP_PACKAGE"] as? String }.toSet()
-        val live = app.olauncher.helper.AppLocks.active(context, prefs).filterKeys { it in shown }
+        val live = app.olauncher.helper.AppLocks.active(context, prefs).filterKeys { k -> shown.any { app.olauncher.helper.Limits.sameFamily(it, k) } }
         app.olauncher.helper.AppLocks.nextChange(live, System.currentTimeMillis())?.let { handler.postDelayed(appLockTick, it) }
     }
 

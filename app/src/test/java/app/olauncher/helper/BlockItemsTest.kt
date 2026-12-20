@@ -187,5 +187,8 @@ class BlockItemsTest {
         val items = BlockItems.set(emptyMap(), Kind.APP, "YouTube ReVanced", phone = true, mac = true, now = 1, pkg = "app.revanced.android.youtube")
         val known = BlockItems.known(items, emptyMap(), listOf("YouTube", "SmartTube"))
         assertEquals("YouTube", known.values.single().tvName)
+        val smartTube = BlockItems.set(emptyMap(), Kind.APP, "SmartTube", phone = true, mac = null, now = 1, pkg = "org.smarttube.stable")
+        assertEquals("SmartTube", BlockItems.known(smartTube, emptyMap(), listOf("YouTube", "SmartTube")).values.single().tvName)
+        assertEquals("YouTube", BlockItems.known(smartTube, emptyMap(), listOf("YouTube")).values.single().tvName)
     }
 }

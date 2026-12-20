@@ -221,4 +221,33 @@ class LimitsTest {
         assertEquals(emptyList<String>(), Limits.appSites("com.example.other"))
         assertEquals(null, Limits.tvName(null))
     }
+
+    @Test
+    fun youtubeAppsAreOneFamily() {
+        val yt = "com.google.android.youtube"
+        val rv = "app.revanced.android.youtube"
+        val st = "org.smarttube.stable"
+        assertTrue(Limits.sameFamily(yt, rv) && Limits.sameFamily(rv, st) && Limits.sameFamily(st, yt))
+        assertFalse(Limits.sameFamily(yt, "com.google.android.apps.youtube.music"))
+        assertFalse(Limits.sameFamily(rv, "app.revanced.android.apps.youtube.music"))
+        assertTrue(Limits.anyOf(setOf(yt), rv))
+        assertTrue(Limits.anyOf(setOf(rv), yt))
+        assertTrue(Limits.anyOf(setOf(st), rv))
+        assertFalse(Limits.anyOf(setOf(yt), "com.reddit.frontpage"))
+        assertTrue(Limits.anyOf(setOf("a.b"), "a.b"))
+        assertTrue(rv in Limits.family(yt) && st in Limits.family(yt))
+        assertEquals(listOf("a.b"), Limits.family("a.b"))
+        assertEquals("YouTube", Limits.tvName(st))
+    }
+
+    @Test
+    fun youtubesLimitCoversItsOtherApps() {
+        val limit = Rule.every(30, 0)
+        val rules = mapOf("com.google.android.youtube" to limit, "app.revanced.android.youtube" to Rule())
+        assertEquals(limit, Limits.familyRule(rules, "app.revanced.android.youtube"))
+        assertEquals(limit, Limits.familyRule(rules, "org.smarttube.stable"))
+        assertTrue(Limits.familyRule(rules, "com.google.android.apps.youtube.music").isEmpty)
+        val own = Rule.every(10, 0)
+        assertEquals(own, Limits.familyRule(rules + ("app.revanced.android.youtube" to own), "app.revanced.android.youtube"))
+    }
 }

@@ -87,4 +87,20 @@ class AppLocksTest {
         assertEquals("a.com", o.getJSONArray("sites").getString(0))
         assertEquals("Netflix", o.getString("tv"))
     }
+
+    @Test fun lockingOneYouTubeLocksThemAll() {
+        val locks = AppLocks.lock(emptyMap(), "com.google.android.youtube", hour, now)
+        val live = AppLocks.live(locks, now)
+        assertEquals(now.wall + hour, AppLocks.familyUntil(live, "app.revanced.android.youtube"))
+        assertEquals(now.wall + hour, AppLocks.familyUntil(live, "org.smarttube.stable"))
+        assertNull(AppLocks.familyUntil(live, "com.google.android.apps.youtube.music"))
+        assertNull(AppLocks.familyUntil(live, "com.reddit.frontpage"))
+        val again = AppLocks.lock(locks, "app.revanced.android.youtube", hour, now)
+        assertEquals(now.wall + 2 * hour, AppLocks.familyUntil(AppLocks.live(again, now), "com.google.android.youtube"))
+    }
+
+    @Test fun lockdownOnYouTubeTakesOverReVancedsLock() {
+        val locks = AppLocks.lock(emptyMap(), "app.revanced.android.youtube", hour, now)
+        assertTrue(AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("com.google.android.youtube")).isEmpty())
+    }
 }

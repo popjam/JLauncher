@@ -576,16 +576,16 @@ object Lockdown {
     fun blockFor(context: Context, packageName: String, opening: Boolean, prefs: Prefs = Prefs(context)): Block? {
         if (!canBlock(context, packageName)) return null
         AppLocks.until(context, packageName, prefs)?.let { return Block(Reason.BLOCKED, it) }
-        val rule = Limits.rule(prefs, packageName)
+        val rule = Limits.ruleFor(prefs, packageName)
         val limit = if (rule.isEmpty) null else limitBlock(
-            Limits.over(rule, Limits.usedToday(context, packageName), Limits.opensToday(context, packageName), opening),
+            Limits.over(rule, Limits.usedByFamily(context, packageName), Limits.opensByFamily(context, packageName), opening),
             rule.gentle, rule.gentle && Limits.gentleAllowed(context, packageName), midnight(), packageName)
         if (limit != null && !limit.gentle) return limit
         NewApps.check(context, packageName, prefs)
         val lockdown = when {
-            isActive(context, prefs) -> if (packageName in prefs.lockdownBlockedApps) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
+            isActive(context, prefs) -> if (Limits.anyOf(prefs.lockdownBlockedApps, packageName)) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
             // Hardcore apps stay blocked through a break
-            hardActive(context, prefs) -> if (packageName in prefs.lockdownHardApps) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
+            hardActive(context, prefs) -> if (Limits.anyOf(prefs.lockdownHardApps, packageName)) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
             else -> null
         }
         return lockdown ?: limit

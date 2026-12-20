@@ -519,8 +519,8 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
             }
             val today = LocalDate.now().dayOfWeek
             val used = when (block.reason) {
-                Lockdown.Reason.TIME_LIMIT -> pkg?.let { context.getString(R.string.lockdown_used, Formats.duration(Limits.rule(prefs, it).minutesOn(today) * 60_000L)) }
-                Lockdown.Reason.OPENS_LIMIT -> pkg?.let { val n = Limits.rule(prefs, it).opensOn(today)
+                Lockdown.Reason.TIME_LIMIT -> pkg?.let { context.getString(R.string.lockdown_used, Formats.duration(Limits.ruleFor(prefs, it).minutesOn(today) * 60_000L)) }
+                Lockdown.Reason.OPENS_LIMIT -> pkg?.let { val n = Limits.ruleFor(prefs, it).opensOn(today)
                     context.resources.getQuantityString(R.plurals.lockdown_opens, n, n) }
                 else -> null
             }

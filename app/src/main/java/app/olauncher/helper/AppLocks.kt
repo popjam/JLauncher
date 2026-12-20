@@ -19,7 +19,7 @@ object AppLocks {
         if (lock.boot >= 0 && lock.boot == now.boot) lock.elapsed - now.elapsed else lock.wall - now.wall
 
     fun lock(locks: Map<String, Lock>, pkg: String, addMs: Long, now: Now): Map<String, Lock> {
-        val left = locks[pkg]?.let { msLeft(it, now) }?.coerceAtLeast(0L) ?: 0L
+        val left = locks.filterKeys { Limits.sameFamily(it, pkg) }.values.maxOfOrNull { msLeft(it, now) }?.coerceAtLeast(0L) ?: 0L
         val total = left + addMs
         return locks + (pkg to Lock(now.wall + total, now.elapsed + total, now.boot))
     }
@@ -27,8 +27,11 @@ object AppLocks {
     fun live(locks: Map<String, Lock>, now: Now): Map<String, Long> =
         locks.mapNotNull { (pkg, lock) -> msLeft(lock, now).takeIf { it > 0L }?.let { pkg to now.wall + it } }.toMap()
 
+    fun familyUntil(live: Map<String, Long>, pkg: String): Long? =
+        live.filterKeys { Limits.sameFamily(it, pkg) }.values.maxOrNull()
+
     fun prune(locks: Map<String, Lock>, now: Now, lockdownOn: Boolean, lockdownBlocked: Set<String>): Map<String, Lock> =
-        locks.filter { (pkg, lock) -> msLeft(lock, now) > 0L && !(lockdownOn && pkg in lockdownBlocked) }
+        locks.filter { (pkg, lock) -> msLeft(lock, now) > 0L && !(lockdownOn && Limits.anyOf(lockdownBlocked, pkg)) }
 
     fun siteUntil(live: Map<String, Long>, host: String, sitesOf: (String) -> Collection<String>, matches: (String, String) -> Boolean): Long? =
         live.filter { (pkg, _) -> sitesOf(pkg).any { matches(host, it) } }.values.maxOrNull()
@@ -113,10 +116,10 @@ object AppLocks {
         return live(kept, now)
     }
 
-    fun until(context: Context, pkg: String, prefs: Prefs = Prefs(context)): Long? = active(context, prefs)[pkg]
+    fun until(context: Context, pkg: String, prefs: Prefs = Prefs(context)): Long? = familyUntil(active(context, prefs), pkg)
 
     fun takenByLockdown(context: Context, pkg: String, prefs: Prefs = Prefs(context)) =
-        Lockdown.isOn(context, prefs) && pkg in prefs.lockdownBlockedApps
+        Lockdown.isOn(context, prefs) && Limits.anyOf(prefs.lockdownBlockedApps, pkg)
 
     fun add(context: Context, pkg: String, addMs: Long): Long {
         val now = now(context)

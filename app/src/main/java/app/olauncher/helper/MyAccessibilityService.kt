@@ -192,7 +192,7 @@ class MyAccessibilityService : AccessibilityService() {
             showBlock(appLabel(pkg), block, pkg)
             return
         }
-        if (opening && Limits.rule(prefs, pkg).hasOpens) Limits.countOpen(this, pkg)
+        if (opening && Limits.ruleFor(prefs, pkg).hasOpens) Limits.countOpen(this, pkg)
         warnIfLow(pkg, prefs)
         // Left for another app (or recents) without choosing
         if (gatePackage != null && gatePackage != pkg) removeGate()
@@ -205,10 +205,10 @@ class MyAccessibilityService : AccessibilityService() {
 
     /** Says once a day when an app has only a few minutes of its limit left */
     private fun warnIfLow(pkg: String, prefs: Prefs) {
-        val rule = Limits.rule(prefs, pkg)
-        if (!Limits.shouldWarn(rule, Limits.usedToday(this, pkg), Limits.warnedToday(this, pkg))) return
+        val rule = Limits.ruleFor(prefs, pkg)
+        if (!Limits.shouldWarn(rule, Limits.usedByFamily(this, pkg), Limits.warnedToday(this, pkg))) return
         Limits.setWarned(this, pkg)
-        val left = rule.minutesOn(java.time.LocalDate.now().dayOfWeek) * 60_000L - Limits.usedToday(this, pkg)
+        val left = rule.minutesOn(java.time.LocalDate.now().dayOfWeek) * 60_000L - Limits.usedByFamily(this, pkg)
         // Over the app, which carries on once it's closed
         showSheet(appLabel(pkg), listOf(getString(R.string.lockdown_left_today_line, Formats.duration(left))),
             BlockScreen.WARNING, BlockScreen.SHADE_DIM, pkg, toHome = false, sticky = false, quiet = false)
