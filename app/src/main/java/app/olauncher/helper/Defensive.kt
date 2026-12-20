@@ -81,6 +81,10 @@ object Defensive {
 
     fun appKey(name: String) = "app:$name"
 
+    val NEVER_LOCKED = setOf("com.t3tools.t3code")
+
+    fun neverLocked(pkg: String) = NEVER_LOCKED.any { Limits.sameFamily(it, pkg) }
+
     private fun lastDays(today: LocalDate, n: Int, from: LocalDate?) =
         (0 until n).map { today.minusDays(it.toLong()) }.filter { from == null || !it.isBefore(from) }
 
@@ -99,7 +103,8 @@ object Defensive {
 
     fun apps(signals: Signals, strictness: Strictness, from: (String) -> LocalDate?): List<Suggestion> {
         val limit = (APP_MS * strictness.threshold).roundToLong()
-        return signals.lockable.mapNotNull { (name, pkgs) ->
+        return signals.lockable.mapNotNull { (name, all) ->
+            val pkgs = all.filterNot { neverLocked(it) }
             if (pkgs.isEmpty()) return@mapNotNull null
             val days = lastDays(signals.today, 4, from(name))
             val over = days.mapNotNull { signals.apps[it]?.get(name)?.takeIf { ms -> ms > limit } }

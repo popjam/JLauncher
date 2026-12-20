@@ -156,4 +156,12 @@ class DefensiveTest {
         assertEquals(state, Defensive.decode(Defensive.encode(state)))
         assertEquals(setOf(Habit.LATE, Habit.APP), Defensive.decodeHabits(Defensive.encodeHabits(setOf(Habit.LATE, Habit.APP))))
     }
+
+    @Test fun neverSuggestsLockingT3() {
+        val apps = (0..3).associate { today.minusDays(it.toLong()) to mapOf("T3 Code" to 5 * hour, "YouTube" to 3 * hour) }
+        val signals = Defensive.Signals(today, apps = apps, lockable = mapOf("T3 Code" to listOf("com.t3tools.t3code"), "YouTube" to listOf("com.google.android.youtube")))
+        assertEquals(listOf("app:YouTube"), Defensive.apps(signals, Strictness.STANDARD) { null }.map { it.key })
+        assertTrue(Defensive.neverLocked("com.t3tools.t3code"))
+        assertTrue(!Defensive.neverLocked("com.google.android.youtube"))
+    }
 }

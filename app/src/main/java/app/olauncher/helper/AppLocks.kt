@@ -166,19 +166,25 @@ object AppLocks {
         return siteUntil(live, host, { Limits.appSites(it) }, Limits::matches)
     }
 
+    fun t3Remote(live: Map<String, Long>): Remote? =
+        familyUntil(live, app.olauncher.t3.T3Lock.FAMILY)?.let { Remote(it, app.olauncher.t3.T3Lock.MAC_BUNDLE, emptyList(), null) }
+
+    fun runsFromMac(macOn: Boolean, type: String): Boolean = macOn || type == "lockApp"
+
     fun remote(context: Context, prefs: Prefs = Prefs(context)): List<Remote> {
-        val live = active(context, prefs)
-        if (live.isEmpty()) return emptyList()
+        val all = active(context, prefs)
+        if (all.isEmpty()) return emptyList()
+        val t3 = t3Remote(all)
+        val live = all.filterKeys { !Limits.sameFamily(it, app.olauncher.t3.T3Lock.FAMILY) }
         val mac = switch(context, MAC) && LockdownSync.deviceOn(context, Lockdown.Device.MAC)
         val tv = switch(context, TV) && LockdownSync.deviceOn(context, Lockdown.Device.TV)
-        if (!mac && !tv) return emptyList()
+        if (live.isEmpty() || (!mac && !tv)) return listOfNotNull(t3)
         val macInstalled = LockdownSync.macInstalled(context)
         val tvInstalled = LockdownSync.tvInstalled(context)
         val items = BlockItems.known(prefs.lockdownItems, macInstalled, tvInstalled).values.filter { it.kind == BlockItems.Kind.APP }
         val macByName = macInstalled.entries.associate { (bundle, name) -> BlockItems.key(name) to bundle }
         val tvByName = tvInstalled.associateBy { BlockItems.key(it) }
-        return live.mapNotNull { (pkg, until) ->
-            if (Limits.sameFamily(pkg, app.olauncher.t3.T3Lock.FAMILY)) return@mapNotNull if (mac) Remote(until, app.olauncher.t3.T3Lock.MAC_BUNDLE, emptyList(), null) else null
+        return listOfNotNull(t3) + live.mapNotNull { (pkg, until) ->
             val item = items.firstOrNull { it.pkg == pkg }
             val label by lazy { runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull() }
             val key by lazy { (item?.name ?: label)?.let { BlockItems.key(it) } }

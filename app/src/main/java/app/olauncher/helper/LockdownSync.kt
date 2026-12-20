@@ -469,7 +469,6 @@ object LockdownSync {
         if (merged != prefs.lockdownItems) prefs.lockdownItems = merged
         s.edit().putString("remoteItems", BlockItems.encode(BlockItems.decodeExact(itemsJson)))
             .putStringSet("staleItems", BlockItems.staleKeys(itemsJson)).apply()
-        // Its requests, in order, each once; a switched-off Mac's are dropped
         val macOn = deviceOn(context, Lockdown.Device.MAC)
         val commands = mac?.optJSONObject("commands")
         val done = applied(context).toMutableList()
@@ -478,17 +477,16 @@ object LockdownSync {
             val command = commands.optJSONObject(pushId) ?: return@forEach
             val id = command.optString("id").ifEmpty { pushId }
             if (id !in done) {
-                if (macOn) runCommand(context, prefs, command)
+                if (AppLocks.runsFromMac(macOn, command.optString("type"))) runCommand(context, prefs, command)
                 done += id
             }
             toRemove.put(pushId, JSONObject.NULL)
         }
-        // A single request, from a Mac app from before
         mac?.optJSONObject("command")?.let { command ->
             val id = command.optString("id")
             if (id.isNotEmpty() && id != s.getString("command", null)) {
                 s.edit().putString("command", id).apply()
-                if (macOn) runCommand(context, prefs, command)
+                if (AppLocks.runsFromMac(macOn, command.optString("type"))) runCommand(context, prefs, command)
             }
         }
         s.edit().putString("applied", JSONArray(done.takeLast(50)).toString()).apply()

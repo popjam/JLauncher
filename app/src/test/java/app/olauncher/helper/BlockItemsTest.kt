@@ -191,4 +191,14 @@ class BlockItemsTest {
         assertEquals("SmartTube", BlockItems.known(smartTube, emptyMap(), listOf("YouTube", "SmartTube")).values.single().tvName)
         assertEquals("YouTube", BlockItems.known(smartTube, emptyMap(), listOf("YouTube")).values.single().tvName)
     }
+
+    @Test fun t3CodeAndT3ModAreOneItem() {
+        assertEquals(BlockItems.idFor(Kind.APP, "T3 Code"), BlockItems.idFor(Kind.APP, "T3 Mod"))
+        val items = BlockItems.set(emptyMap(), Kind.APP, "T3 Code", phone = true, mac = true, now = 1, pkg = "com.t3tools.t3code")
+        assertEquals("com.t3tools.t3mod", BlockItems.known(items, emptyMap(), emptyList()).values.single().bundle)
+        assertEquals("com.t3tools.t3mod", BlockItems.known(items, mapOf("com.t3tools.t3mod" to "T3 Mod"), emptyList()).values.single().bundle)
+        assertEquals(setOf("com.t3tools.t3mod"), BlockItems.macApps(BlockItems.effective(items, emptyMap(), emptyList())))
+        val other = BlockItems.set(emptyMap(), Kind.APP, "Discord", phone = true, mac = true, now = 1, pkg = "com.discord")
+        assertEquals(null, BlockItems.known(other, emptyMap(), emptyList()).values.single().bundle)
+    }
 }

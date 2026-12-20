@@ -82,15 +82,15 @@ object BlockItems {
     private val bracketed = Regex("""\([^)]*\)""")
     private val channel = Regex("""\s+(beta|alpha|preview|nightly|canary|insiders)$""", RegexOption.IGNORE_CASE)
 
-    /**
-     * An app's name made plain, so "Discord" and "discord " are the same app, and so are the Mac's
-     * "T3 Code (Beta)" and the phone's "T3 Code": anything in brackets and a release channel at the end
-     * are left out.
-     */
     fun key(name: String): String {
         val plain = name.replace(bracketed, " ").trim().replace(channel, "")
-        return plain.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { name.lowercase().filter { it.isLetterOrDigit() } }
+        val k = plain.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { name.lowercase().filter { it.isLetterOrDigit() } }
+        return SAME_NAME[k] ?: k
     }
+
+    private val SAME_NAME = mapOf("t3mod" to "t3code")
+
+    val MAC_PAIRS = mapOf("com.t3tools.t3code" to "com.t3tools.t3mod")
 
     /**
      * The item's key in the shared database, which can't have . $ # [ ] / in it: "s_reddit,com" or
@@ -279,17 +279,12 @@ object BlockItems {
         )
     }
 
-    /**
-     * [items] with apps given their Mac bundle id and TV name when the Mac ([macApps], bundle id to name)
-     * or the TV ([tvApps], names) has an app by the same name: where each app is
-     */
     fun known(items: Map<String, Item>, macApps: Map<String, String>, tvApps: Collection<String>): Map<String, Item> {
         val bundles = macApps.entries.associate { (bundle, name) -> key(name) to bundle }
         val tv = tvApps.associateBy { key(it) }
         return items.mapValues { (_, it) ->
             if (it.kind != Kind.APP) it
-            // By name, or by an id that's the same on both (com.t3tools.t3code)
-            else it.copy(bundle = it.bundle ?: bundles[key(it.name)] ?: it.pkg?.takeIf { pkg -> pkg in macApps },
+            else it.copy(bundle = it.bundle ?: bundles[key(it.name)] ?: it.pkg?.takeIf { pkg -> pkg in macApps } ?: it.pkg?.let { pkg -> MAC_PAIRS[pkg] },
                 tvName = it.tvName ?: tv[key(it.name)] ?: Limits.tvName(it.pkg)?.let { n -> tv[key(n)] })
         }
     }

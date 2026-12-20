@@ -372,13 +372,32 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         ) + t3LockRows()
     }
 
+    private var t3Fetched = false
+
+    override fun onStop() {
+        t3Fetched = false
+        super.onStop()
+    }
+
     private fun t3LockRows(): List<SettingItem?> {
         val context = requireContext()
         val appContext = context.applicationContext
-        if (T3Store(appContext).signedIn) kotlin.concurrent.thread(name = "t3-lock-settings") {
-            runCatching { T3LockSync.push(appContext); T3OrderSync.refresh(appContext) }
-        }
         val settings = T3Lock.settings(context)
+        if (!t3Fetched && T3Store(appContext).signedIn) {
+            t3Fetched = true
+            kotlin.concurrent.thread(name = "t3-lock-settings") {
+                runCatching {
+                    T3LockSync.push(appContext)
+                    if (!T3Lock.settingsDirty(appContext)) app.olauncher.t3.T3Api.from(appContext)?.inboxSettingsJson()?.let { json ->
+                        T3Store(appContext).inboxSettingsJson = json
+                        T3OrderSync.adopt(appContext, json)
+                    }
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (view != null && T3Lock.settings(appContext) != settings) render()
+                }
+            }
+        }
         fun change(next: T3Lock.Settings) {
             T3LockSync.change(context, next)
             render()

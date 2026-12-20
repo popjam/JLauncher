@@ -43,8 +43,12 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
 
     override val t3Pickers = T3Pickers(this)
 
-    /** Between onStart and onStop: a launch now is a press in the open sheet */
     private var shown = false
+
+    private val grace = app.olauncher.ui.T3Grace(this, { app.olauncher.t3.T3Lock.lockedFor(this, app.olauncher.t3.T3Lock.Surface.QUICK_SHEET) }) { state ->
+        app.olauncher.ui.T3Gate.showBlock(applicationContext, state)
+        finish()
+    }
 
     private val sheet: QuickSheetFragment? get() = supportFragmentManager.findFragmentById(R.id.quickSheetHost) as? QuickSheetFragment
 
@@ -95,12 +99,13 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     override fun onStart() {
         super.onStart()
         shown = true
+        grace.start()
     }
 
     override fun onStop() {
         shown = false
+        grace.stop()
         super.onStop()
-        // Left (another app, Home, the screen off): gone, its draft kept; not while a picker, the mic or Add screen is busy
         if (!isChangingConfigurations && !isFinishing && !FilePicking.active && !Dictation.active && sheet?.busy != true) finish()
     }
 

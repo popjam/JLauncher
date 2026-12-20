@@ -13,15 +13,20 @@ class T3LockTest {
     private val min = 60_000L
     private val quiet = T3Lock.Settings(quickSheet = false, notifications = T3Lock.Notify.SILENT)
 
+    private fun at(wall: Long, elapsed: Long = wall - now + 5_000L, boot: Int = 2) = AppLocks.Now(wall, elapsed, boot)
+
+    private fun r(appUntil: Long?, lockdown: Boolean, lockdownUntil: Long?, current: T3Lock.Settings, prev: T3Lock.Snap?, wall: Long) =
+        T3Lock.resolve(appUntil, lockdown, lockdownUntil, { current }, prev, at(wall))
+
     @Test fun notLockedWithoutAppLockOrLockdown() {
-        val (state, snap) = T3Lock.resolve(null, false, null, T3Lock.Settings(), null, now)
+        val (state, snap) = r(null, false, null, T3Lock.Settings(), null, now)
         assertNull(state)
         assertNull(snap)
-        assertNull(T3Lock.resolve(now - 1, false, null, T3Lock.Settings(), null, now).first)
+        assertNull(r(now - 1, false, null, T3Lock.Settings(), null, now).first)
     }
 
     @Test fun appLockGivesItsEnd() {
-        val state = T3Lock.resolve(now + 30 * min, false, null, quiet, null, now).first!!
+        val state = r(now + 30 * min, false, null, quiet, null, now).first!!
         assertEquals(now + 30 * min, state.until)
         assertFalse(state.byLockdown)
         assertEquals(quiet, state.settings)
@@ -29,41 +34,41 @@ class T3LockTest {
     }
 
     @Test fun lockdownWithNoEndAndNoAppLockHasNoUntil() {
-        val state = T3Lock.resolve(null, true, null, T3Lock.Settings(), null, now).first!!
+        val state = r(null, true, null, T3Lock.Settings(), null, now).first!!
         assertNull(state.until)
         assertTrue(state.byLockdown)
     }
 
     @Test fun lockdownAndAppLockTakeTheLaterEnd() {
-        assertEquals(now + 90 * min, T3Lock.resolve(now + 30 * min, true, now + 90 * min, quiet, null, now).first!!.until)
-        assertEquals(now + 30 * min, T3Lock.resolve(now + 30 * min, true, now + 10 * min, quiet, null, now).first!!.until)
-        assertEquals(now + 30 * min, T3Lock.resolve(now + 30 * min, true, null, quiet, null, now).first!!.until)
+        assertEquals(now + 90 * min, r(now + 30 * min, true, now + 90 * min, quiet, null, now).first!!.until)
+        assertEquals(now + 30 * min, r(now + 30 * min, true, now + 10 * min, quiet, null, now).first!!.until)
+        assertNull(r(now + 30 * min, true, null, quiet, null, now).first!!.until)
     }
 
     @Test fun addingTimeKeepsTheSnapshot() {
-        val (_, snap) = T3Lock.resolve(now + 30 * min, false, null, quiet, null, now)
+        val (_, snap) = r(now + 30 * min, false, null, quiet, null, now)
         val later = now + 10 * min
-        val (state, snap2) = T3Lock.resolve(now + 60 * min, false, null, T3Lock.Settings(), snap, later)
+        val (state, snap2) = r(now + 60 * min, false, null, T3Lock.Settings(), snap, later)
         assertEquals(quiet, state!!.settings)
         assertEquals(now, state.startedAt)
         assertEquals(now + 60 * min, snap2!!.end)
     }
 
     @Test fun editsMidLockApplyAfterTheEndAndANewLockTakesAFreshSnapshot() {
-        val (_, snap) = T3Lock.resolve(now + 30 * min, false, null, quiet, null, now)
-        val during = T3Lock.resolve(now + 30 * min, false, null, T3Lock.Settings(), snap, now + 5 * min)
+        val (_, snap) = r(now + 30 * min, false, null, quiet, null, now)
+        val during = r(now + 30 * min, false, null, T3Lock.Settings(), snap, now + 5 * min)
         assertEquals(quiet, during.first!!.settings)
         val after = now + 31 * min
-        assertNull(T3Lock.resolve(now + 30 * min, false, null, T3Lock.Settings(), during.second, after).first)
-        val fresh = T3Lock.resolve(after + 30 * min, false, null, T3Lock.Settings(), during.second, after).first!!
+        assertNull(r(now + 30 * min, false, null, T3Lock.Settings(), during.second, after).first)
+        val fresh = r(after + 30 * min, false, null, T3Lock.Settings(), during.second, after).first!!
         assertEquals(T3Lock.Settings(), fresh.settings)
         assertEquals(after, fresh.startedAt)
     }
 
     @Test fun openEndedLockdownKeepsItsSnapshot() {
-        val (_, snap) = T3Lock.resolve(null, true, null, quiet, null, now)
+        val (_, snap) = r(null, true, null, quiet, null, now)
         assertNull(snap!!.end)
-        assertEquals(quiet, T3Lock.resolve(null, true, null, T3Lock.Settings(), snap, now + 600 * min).first!!.settings)
+        assertEquals(quiet, r(null, true, null, T3Lock.Settings(), snap, now + 600 * min).first!!.settings)
     }
 
     @Test fun snapRoundTrips() {
@@ -98,8 +103,61 @@ class T3LockTest {
         assertFalse(T3Lock.locks(null, T3Lock.Surface.INBOX))
     }
 
-    @Test fun graceIsOneMinuteFromWhenItIsSeen() {
-        assertEquals(now + 60_000L, T3Lock.graceEnd(now))
+    @Test fun graceIsOneMinutePerLock() {
+        val state = T3Lock.State(now + 30 * min, false, quiet, now)
+        val g = T3Lock.grace(null, state, now, 1_000L)
+        assertEquals(61_000L, g.endsAt)
+        assertEquals(30_000L, T3Lock.graceLeft(g, 31_000L))
+        assertEquals(g, T3Lock.grace(g, state, now + 10 * min, 999_000L))
+        assertEquals(0L, T3Lock.graceLeft(g, 999_000L))
+        val late = T3Lock.grace(null, state, now + 20_000L, 1_000L)
+        assertEquals(41_000L, late.endsAt)
+        val longAfter = T3Lock.grace(null, state, now + 10 * min, 1_000L)
+        assertEquals(0L, T3Lock.graceLeft(longAfter, 1_000L))
+        val clockBack = T3Lock.grace(null, state, now - 5 * min, 1_000L)
+        assertEquals(61_000L, clockBack.endsAt)
+        val next = T3Lock.grace(g, state.copy(startedAt = now + 40 * min), now + 40 * min, 5_000_000L)
+        assertEquals(5_060_000L, next.endsAt)
+    }
+
+    @Test fun untimedLockdownHasNoUntilEvenWithAnAppLock() {
+        val state = r(now + 30 * min, true, null, quiet, null, now).first!!
+        assertNull(state.until)
+        assertTrue(state.byLockdown)
+    }
+
+    @Test fun snapshotFollowsTheLockNotTheWallClock() {
+        val (_, snap) = T3Lock.resolve(now + 30 * min, false, null, { quiet }, null, AppLocks.Now(now, 10_000L, 4))
+        val clockJumped = AppLocks.Now(now + 120 * min, 20_000L, 4)
+        val kept = T3Lock.resolve(now + 150 * min, false, null, { T3Lock.Settings() }, snap, clockJumped).first!!
+        assertEquals(quiet, kept.settings)
+        assertEquals(now, kept.startedAt)
+        val afterReboot = AppLocks.Now(now + 40 * min, 1_000L, 5)
+        val fresh = T3Lock.resolve(now + 70 * min, false, null, { T3Lock.Settings() }, snap, afterReboot).first!!
+        assertEquals(T3Lock.Settings(), fresh.settings)
+    }
+
+    @Test fun settingsAreReadOnlyForANewSnapshot() {
+        var reads = 0
+        val read = { reads++; quiet }
+        val (_, snap) = T3Lock.resolve(now + 30 * min, false, null, read, null, at(now))
+        T3Lock.resolve(now + 30 * min, false, null, read, snap, at(now + min))
+        assertEquals(1, reads)
+        T3Lock.resolve(null, false, null, read, snap, at(now + min))
+        assertEquals(1, reads)
+    }
+
+    @Test fun serverSettingsComeFromTheInboxSettings() {
+        val json = org.json.JSONObject().put("settings", org.json.JSONObject().put("t3Lock", quiet.json()).put("icons", org.json.JSONArray())).toString()
+        assertEquals(quiet, T3Lock.Settings.of(T3Lock.serverSettings(json)))
+        assertNull(T3Lock.serverSettings("{}"))
+        assertNull(T3Lock.serverSettings(null))
+        assertNull(T3Lock.serverSettings("nope"))
+    }
+
+    @Test fun refusedInlineReplyIsKeptInTheDraft() {
+        assertEquals("hi", T3Lock.keptReply("", "hi"))
+        assertEquals("a\nhi", T3Lock.keptReply("a \n", "hi"))
     }
 
     @Test fun agentsLine() {
@@ -115,11 +173,24 @@ class T3LockTest {
         assertEquals("192.168.1.5:3773", T3Lock.hostPort("192.168.1.5:3773"))
         assertEquals("localhost:3773", T3Lock.hostPort("LocalHost:3773/"))
         assertEquals("mac.tail.ts.net:3773", T3Lock.hostPort("https://mac.tail.ts.net.:3773"))
-        assertNull(T3Lock.hostPort("192.168.1.5"))
-        assertNull(T3Lock.hostPort("reddit.com/r/x"))
+        assertEquals("[::1]:3773", T3Lock.hostPort("http://[::1]:3773/"))
+        assertEquals("192.168.1.5:3773", T3Lock.hostPort("http://user@192.168.1.5:3773"))
         assertNull(T3Lock.hostPort(""))
         assertNull(T3Lock.hostPort(null))
         assertNull(T3Lock.hostPort("host:99999"))
+        assertNull(T3Lock.hostPort("a:b:c"))
+        assertNull(T3Lock.hostPort("ftp://host"))
+    }
+
+    @Test fun hostPortDefaultsToTheSchemesPort() {
+        assertEquals("192.168.1.5:80", T3Lock.hostPort("192.168.1.5"))
+        assertEquals("192.168.1.5:80", T3Lock.hostPort("http://192.168.1.5/x"))
+        assertEquals("mac.local:443", T3Lock.hostPort("https://mac.local"))
+        assertEquals("reddit.com:80", T3Lock.hostPort("reddit.com/r/x"))
+        assertEquals("[::1]:443", T3Lock.hostPort("https://[::1]/"))
+        assertTrue(T3Lock.blocksAddress("https://mac.local/", listOf("mac.local:443")))
+        assertTrue(T3Lock.blocksAddress("mac.local", listOf("http://mac.local")))
+        assertFalse(T3Lock.blocksAddress("https://mac.local/", listOf("mac.local:80")))
     }
 
     @Test fun onlyTheListedHostAndPortAreBlocked() {

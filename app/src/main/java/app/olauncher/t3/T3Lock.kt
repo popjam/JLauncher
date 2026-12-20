@@ -58,29 +58,33 @@ object T3Lock {
 
     data class State(val until: Long?, val byLockdown: Boolean, val settings: Settings, val startedAt: Long)
 
-    data class Snap(val startedAt: Long, val settings: Settings, val end: Long?) {
+    data class Snap(val startedAt: Long, val settings: Settings, val end: Long?, val endElapsed: Long = -1L, val boot: Int = -1) {
         fun json(): JSONObject = JSONObject().put("startedAt", startedAt).put("settings", settings.json()).put("end", end ?: JSONObject.NULL)
+            .put("endElapsed", endElapsed).put("boot", boot)
+
+        fun live(now: AppLocks.Now): Boolean = end == null || AppLocks.msLeft(AppLocks.Lock(end, endElapsed, boot), now) > 0L
 
         companion object {
             fun of(text: String?): Snap? = runCatching {
                 val o = JSONObject(text ?: return null)
-                Snap(o.getLong("startedAt"), Settings.of(o.optJSONObject("settings")), if (o.isNull("end")) null else o.getLong("end"))
+                Snap(o.getLong("startedAt"), Settings.of(o.optJSONObject("settings")), if (o.isNull("end")) null else o.getLong("end"),
+                    o.optLong("endElapsed", -1L), o.optInt("boot", -1))
             }.getOrNull()
         }
     }
 
-    fun resolve(appUntil: Long?, lockdown: Boolean, lockdownUntil: Long?, current: Settings, prev: Snap?, now: Long): Pair<State?, Snap?> {
-        val app = appUntil?.takeIf { it > now }
+    fun resolve(appUntil: Long?, lockdown: Boolean, lockdownUntil: Long?, current: () -> Settings, prev: Snap?, now: AppLocks.Now): Pair<State?, Snap?> {
+        val app = appUntil?.takeIf { it > now.wall }
         if (app == null && !lockdown) return null to null
         val until = when {
             !lockdown -> app
+            lockdownUntil == null -> null
             app == null -> lockdownUntil
-            lockdownUntil == null -> app
             else -> maxOf(app, lockdownUntil)
         }
-        val end = if (lockdown && lockdownUntil == null) null else until
-        val goesOn = prev != null && (prev.end == null || prev.end > now)
-        val snap = if (goesOn) prev!!.copy(end = end) else Snap(now, current, end)
+        val endElapsed = until?.let { now.elapsed + (it - now.wall) } ?: -1L
+        val snap = if (prev != null && prev.live(now)) prev.copy(end = until, endElapsed = endElapsed, boot = now.boot)
+            else Snap(now.wall, current(), until, endElapsed, now.boot)
         return State(until, lockdown, snap.settings, snap.startedAt) to snap
     }
 
@@ -96,23 +100,64 @@ object T3Lock {
         }
     }
 
-    fun graceEnd(seenAt: Long): Long = seenAt + GRACE_MS
+    data class Grace(val startedAt: Long, val endsAt: Long)
+
+    fun grace(prev: Grace?, state: State, wallNow: Long, elapsedNow: Long): Grace =
+        if (prev != null && prev.startedAt == state.startedAt) prev
+        else Grace(state.startedAt, elapsedNow + GRACE_MS - (wallNow - state.startedAt).coerceIn(0L, GRACE_MS))
+
+    fun graceLeft(grace: Grace, elapsedNow: Long): Long = (grace.endsAt - elapsedNow).coerceAtLeast(0L)
+
+    @Volatile var graceWindow: Grace? = null
+
+    fun keptReply(draft: String, text: String): String = if (draft.isBlank()) text else draft.trimEnd() + "\n" + text
 
     fun agentsWorking(runningTotal: Int?, offline: Boolean): Int? = runningTotal?.takeIf { it > 0 && !offline }
 
     fun hostPort(address: String?): String? {
         var text = address?.trim()?.lowercase() ?: return null
-        if (text.isEmpty() || ' ' in text) return null
-        text = text.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringAfter('@')
-        val colon = text.lastIndexOf(':')
-        if (colon <= 0 || text.endsWith(']')) return null
-        val port = text.substring(colon + 1).toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
-        val host = text.substring(0, colon).trimEnd('.')
-        if (host.isEmpty()) return null
-        return "$host:$port"
+        text = text.substringBefore(' ')
+        var scheme: String? = null
+        val sep = text.indexOf("://")
+        if (sep >= 0) {
+            scheme = text.substring(0, sep)
+            text = text.substring(sep + 3)
+        }
+        val cut = text.indexOfFirst { it in "/?#" }
+        if (cut >= 0) text = text.substring(0, cut)
+        text = text.substringAfterLast('@')
+        val host: String
+        val port: String?
+        if (text.startsWith("[")) {
+            val close = text.indexOf(']')
+            if (close < 0) return null
+            host = text.substring(0, close + 1)
+            val rest = text.substring(close + 1)
+            port = when {
+                rest.startsWith(":") -> rest.substring(1)
+                rest.isEmpty() -> null
+                else -> return null
+            }
+        } else {
+            val parts = text.split(':')
+            if (parts.size > 2) return null
+            host = parts[0].trimEnd('.')
+            port = parts.getOrNull(1)
+            if (host.isEmpty() || !host.all { it.isLetterOrDigit() || it == '.' || it == '-' }) return null
+        }
+        if (port != null) {
+            val n = port.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+            return "$host:$n"
+        }
+        return when (scheme) {
+            "https" -> "$host:443"
+            "http", null -> "$host:80"
+            else -> null
+        }
     }
 
     fun blocksAddress(address: String?, hosts: Collection<String>): Boolean {
+        if (hosts.isEmpty()) return false
         val hp = hostPort(address) ?: return false
         return hosts.any { hostPort(it) == hp }
     }
@@ -136,11 +181,15 @@ object T3Lock {
     private const val LOCAL = "settings"
     private const val DIRTY = "dirty"
     private const val HOSTS = "hosts"
+    private const val SERVER = "server"
+    private const val SERVER_READ = "serverRead"
     private const val TTL_MS = 2_000L
 
     private fun store(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     @Volatile private var cache: Pair<Long, State?>? = null
+    @Volatile private var settingsCache: Settings? = null
+    @Volatile private var hostsCache: List<String>? = null
 
     fun invalidate() {
         cache = null
@@ -152,13 +201,14 @@ object T3Lock {
             val fresh = SystemClock.elapsedRealtime() - at < TTL_MS
             if (fresh && (state?.until == null || state.until > now)) return state
         }
-        val state = runCatching { compute(context, now) }.getOrNull()
+        val state = runCatching { compute(context) }.getOrNull()
         cache = SystemClock.elapsedRealtime() to state
         return state
     }
 
-    private fun compute(context: Context, now: Long): State? {
+    private fun compute(context: Context): State? {
         val prefs = Prefs(context)
+        val now = AppLocks.now(context)
         val appUntil = AppLocks.until(context, FAMILY, prefs)
         val active = Lockdown.isActive(context, prefs)
         val lockdown = (active && Limits.anyOf(prefs.lockdownBlockedApps, FAMILY)) ||
@@ -166,42 +216,60 @@ object T3Lock {
         val lockdownUntil = if (lockdown) Lockdown.activeUntil(context, prefs) else null
         val s = store(context)
         val prevText = s.getString(SNAP, null)
-        val (state, snap) = resolve(appUntil, lockdown, lockdownUntil, settings(context), Snap.of(prevText), now)
+        val (state, snap) = resolve(appUntil, lockdown, lockdownUntil, { settings(context) }, Snap.of(prevText), now)
         val nextText = snap?.json()?.toString()
         if (nextText != prevText) s.edit().putString(SNAP, nextText).apply()
         if ((prevText == null) != (nextText == null)) runCatching { app.olauncher.ui.DataLists.changed() }
         return state
     }
 
+    fun serverSettings(inboxSettingsJson: String?): JSONObject? = runCatching {
+        JSONObject(inboxSettingsJson ?: return@runCatching null).optJSONObject("settings")?.optJSONObject("t3Lock")
+    }.getOrNull()
+
+    fun inboxSettingsChanged(context: Context, inboxSettingsJson: String?) {
+        val server = serverSettings(inboxSettingsJson)
+        store(context).edit().putString(SERVER, server?.toString()).putBoolean(SERVER_READ, true).apply()
+        settingsCache = null
+        invalidate()
+    }
+
     fun settings(context: Context): Settings {
-        val server = runCatching {
-            JSONObject(T3Store(context).inboxSettingsJson ?: return@runCatching null).optJSONObject("settings")?.optJSONObject("t3Lock")
-        }.getOrNull()
+        settingsCache?.let { return it }
         val s = store(context)
+        if (!s.getBoolean(SERVER_READ, false)) inboxSettingsChanged(context, T3Store(context).inboxSettingsJson)
+        val server = s.getString(SERVER, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         val local = s.getString(LOCAL, null)?.let { runCatching { Settings.of(JSONObject(it)) }.getOrNull() }
-        return if (s.getBoolean(DIRTY, false)) local ?: Settings() else mergedSettings(server, local)
+        return (if (s.getBoolean(DIRTY, false)) local ?: Settings() else mergedSettings(server, local)).also { settingsCache = it }
     }
 
     fun setSettings(context: Context, settings: Settings, dirty: Boolean) {
         store(context).edit().putString(LOCAL, settings.json().toString()).putBoolean(DIRTY, dirty).apply()
+        settingsCache = null
         invalidate()
     }
 
     fun settingsDirty(context: Context) = store(context).getBoolean(DIRTY, false)
 
-    fun hosts(context: Context): List<String> = runCatching {
+    fun hosts(context: Context): List<String> = hostsCache ?: runCatching {
         val a = JSONArray(store(context).getString(HOSTS, "[]"))
         (0 until a.length()).mapNotNull { a.optString(it).takeIf { h -> h.isNotBlank() } }
-    }.getOrDefault(emptyList())
+    }.getOrDefault(emptyList()).also { hostsCache = it }
 
     fun setHosts(context: Context, hosts: JSONArray?) {
-        store(context).edit().putString(HOSTS, (hosts ?: JSONArray()).toString()).apply()
+        val text = (hosts ?: JSONArray()).toString()
+        val s = store(context)
+        if (s.getString(HOSTS, "[]") == text && hostsCache != null) return
+        s.edit().putString(HOSTS, text).apply()
+        hostsCache = null
     }
 
     fun siteBlock(context: Context, address: String?): State? {
+        val hosts = hosts(context)
+        if (hosts.isEmpty()) return null
         val state = current(context) ?: return null
         if (!state.settings.browser) return null
-        return state.takeIf { blocksAddress(address, hosts(context)) }
+        return state.takeIf { blocksAddress(address, hosts) }
     }
 
     fun lockedFor(context: Context, surface: Surface, pa: Boolean = false): State? =

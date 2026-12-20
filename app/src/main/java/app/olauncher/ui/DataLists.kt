@@ -300,6 +300,15 @@ class DataListFragment : Fragment() {
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
                     val now = keys.getOrNull(position) ?: return
+                    if (now != shown) {
+                        val target = Bundle(arguments ?: Bundle()).apply { putString(DataLists.KEY, now) }
+                        T3Gate.lockedPage(context, R.id.dataListFragment, target)?.let { state ->
+                            val back = keys.indexOf(shown).takeIf { it >= 0 } ?: return@let
+                            post { setCurrentItem(back, true) }
+                            T3Gate.showBlock(context, state)
+                            return
+                        }
+                    }
                     arguments?.putString(DataLists.KEY, now)
                     if (now != shown) {
                         cameFrom = shown

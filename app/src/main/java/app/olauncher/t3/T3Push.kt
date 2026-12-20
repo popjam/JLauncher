@@ -1,5 +1,6 @@
 package app.olauncher.t3
 
+import app.olauncher.ui.T3Gate
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -384,8 +385,14 @@ class T3ActionReceiver : BroadcastReceiver() {
                 threadId ?: return
                 val text = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(T3Push.KEY_REPLY)?.toString()?.trim().orEmpty()
                 if (text.isEmpty()) return
-                val since = android.os.SystemClock.elapsedRealtime()
                 val turn = intent.getStringExtra(T3Push.EXTRA_TURN)
+                T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = true)?.let { state ->
+                    T3Drafts.update(app, T3Drafts.replyKey(threadId)) { it.copy(text = T3Lock.keptReply(it.text, text)) }
+                    T3Push.cancel(app, threadId, null, turn, key)
+                    T3Gate.showBlock(app, state)
+                    return
+                }
+                val since = android.os.SystemClock.elapsedRealtime()
                 val title = intent.getStringExtra(T3Push.EXTRA_TITLE).orEmpty()
                 T3Push.cancel(app, threadId, null, turn, key)
                 val pending = goAsync()

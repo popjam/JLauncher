@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import app.olauncher.R
-import app.olauncher.helper.Lockdown
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Drafts
@@ -89,12 +88,12 @@ internal object T3Gate {
     }
 
     fun lines(context: Context, state: T3Lock.State): List<String> {
-        val reason = LockdownGate.reasonText(context, Lockdown.Block(Lockdown.Reason.BLOCKED, state.until))
-        val off = if (state.until == null) context.getString(R.string.t3_lock_until_off) else null
+        val ends = state.until?.let { context.getString(R.string.lockdown_until, LockdownGate.time(context, it)) }
+            ?: context.getString(R.string.t3_lock_until_off)
         val store = T3Store(context)
         val total = T3Lock.agentsWorking(T3Sync.meta(context).runningTotal, !store.signedIn || store.online == false)
         val agents = total?.let { context.resources.getQuantityString(R.plurals.t3_agents_working, it, it) }
-        return listOfNotNull(reason, off, agents)
+        return listOfNotNull(ends, agents)
     }
 
     fun showBlock(context: Context, state: T3Lock.State) {

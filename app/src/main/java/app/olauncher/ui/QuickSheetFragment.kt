@@ -49,6 +49,7 @@ import app.olauncher.t3.T3OrderSync
 import app.olauncher.t3.T3Outbox
 import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3VoiceSend
+import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3Pa
 import app.olauncher.t3.T3PaState
 import app.olauncher.t3.T3Project
@@ -1151,10 +1152,6 @@ class QuickSheetFragment : Fragment() {
         }
     }
 
-    /**
-     * Stay open: the inbox read every few seconds while the sheet is open, until the thread's new reply shows (or a quiz it
-     * asks: the sheet turns to it)
-     */
     private val poll = object : Runnable {
         override fun run() {
             val tid = awaiting ?: return
@@ -1167,6 +1164,12 @@ class QuickSheetFragment : Fragment() {
                     if (view == null || awaiting != tid) return@post
                     when {
                         item == null -> handler.postDelayed(again, POLL_MS)
+                        T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = T3Pa.isPa(item)) != null -> {
+                            workingText = null
+                            working = null
+                            awaiting = null
+                            render()
+                        }
                         item.kind == T3Kind.QUIZ -> {
                             mode = T3QuickMode.QUIZ
                             quiz = item

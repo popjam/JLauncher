@@ -1,7 +1,9 @@
 package app.olauncher.ui
 
+import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -16,17 +18,21 @@ import app.olauncher.helper.CrashLog
 import app.olauncher.helper.dpToPx
 import app.olauncher.t3.T3Lock
 
-internal class T3Grace(private val activity: FragmentActivity, private val nav: NavController) {
+internal class T3Grace(
+    private val activity: Activity,
+    private val topLocked: () -> T3Lock.State?,
+    private val close: (T3Lock.State) -> Unit,
+) {
 
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
-    private var graceEnd = 0L
+    private var counting = false
     private var bubble: TextView? = null
 
     private val tick = object : Runnable {
         override fun run() {
             CrashLog.guard { check() }
-            if (running) handler.postDelayed(this, if (graceEnd > 0L) 1_000L else 5_000L)
+            if (running) handler.postDelayed(this, if (counting) 1_000L else 5_000L)
         }
     }
 
@@ -38,6 +44,7 @@ internal class T3Grace(private val activity: FragmentActivity, private val nav: 
 
     fun stop() {
         running = false
+        counting = false
         handler.removeCallbacks(tick)
         hide()
     }
@@ -48,36 +55,24 @@ internal class T3Grace(private val activity: FragmentActivity, private val nav: 
         handler.post(tick)
     }
 
-    private fun host() = activity.supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as? NavHostFragment
-
-    private fun topLocked(): T3Lock.State? {
-        val entry = nav.currentBackStackEntry ?: return null
-        val args = host()?.childFragmentManager?.findFragmentByTag(entry.id)?.arguments ?: entry.arguments
-        return T3Gate.lockedPage(activity, entry.destination.id, args)
-    }
-
     private fun check() {
-        val state = topLocked()
-        if (state == null) {
-            graceEnd = 0L
+        val lock = T3Lock.current(activity)
+        val window = lock?.let { T3Lock.grace(T3Lock.graceWindow, it, System.currentTimeMillis(), SystemClock.elapsedRealtime()) }
+        T3Lock.graceWindow = window
+        val state = if (lock == null) null else topLocked()
+        if (state == null || window == null) {
+            counting = false
             hide()
             return
         }
-        val now = System.currentTimeMillis()
-        if (graceEnd == 0L) graceEnd = T3Lock.graceEnd(now)
-        val left = graceEnd - now
-        if (left > 0L) return show(left)
-        graceEnd = 0L
+        val left = T3Lock.graceLeft(window, SystemClock.elapsedRealtime())
+        if (left > 0L) {
+            counting = true
+            return show(left)
+        }
+        counting = false
         hide()
         close(state)
-    }
-
-    private fun close(state: T3Lock.State) {
-        var guard = 0
-        while (guard++ < 32 && nav.currentDestination?.id != R.id.mainFragment && topLocked() != null) {
-            if (!nav.popBackStack()) break
-        }
-        T3Gate.showBlock(activity, state)
     }
 
     private fun show(left: Long) {
@@ -97,5 +92,23 @@ internal class T3Grace(private val activity: FragmentActivity, private val nav: 
         val view = bubble ?: return
         bubble = null
         (view.parent as? ViewGroup)?.removeView(view)
+    }
+
+    companion object {
+        fun forNav(activity: FragmentActivity, nav: NavController): T3Grace {
+            fun topLocked(): T3Lock.State? {
+                val entry = nav.currentBackStackEntry ?: return null
+                val host = activity.supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as? NavHostFragment
+                val args = host?.childFragmentManager?.findFragmentByTag(entry.id)?.arguments ?: entry.arguments
+                return T3Gate.lockedPage(activity, entry.destination.id, args)
+            }
+            return T3Grace(activity, ::topLocked) { state ->
+                var guard = 0
+                while (guard++ < 32 && nav.currentDestination?.id != R.id.mainFragment && topLocked() != null) {
+                    if (!nav.popBackStack()) break
+                }
+                T3Gate.showBlock(activity, state)
+            }
+        }
     }
 }

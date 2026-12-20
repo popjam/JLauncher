@@ -111,6 +111,7 @@ object DefensiveCheck {
 
     private fun neverSuggested(context: Context): Set<String> {
         val set = mutableSetOf(context.packageName)
+        set += Defensive.NEVER_LOCKED
         runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()?.let { set += it }
         set += handlers(context, Intent(Intent.ACTION_DIAL))
         set += handlers(context, Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))

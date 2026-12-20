@@ -69,7 +69,10 @@ class T3Store(context: Context) {
     /** The shared inbox settings as `GET /inbox/settings` last sent them, and when (0: never) */
     var inboxSettingsJson: String?
         get() = prefs.getString("inboxSettings", null)
-        set(value) = prefs.edit().putString("inboxSettings", value).putLong("inboxSettingsAt", if (value == null) 0 else System.currentTimeMillis()).apply()
+        set(value) {
+            prefs.edit().putString("inboxSettings", value).putLong("inboxSettingsAt", if (value == null) 0 else System.currentTimeMillis()).apply()
+            T3Lock.inboxSettingsChanged(appContext, value)
+        }
 
     val inboxSettingsAt get() = prefs.getLong("inboxSettingsAt", 0)
 

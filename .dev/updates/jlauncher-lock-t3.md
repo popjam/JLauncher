@@ -134,6 +134,7 @@ only urgent ones (approvals, sign-ins), per-kind (finished threads, questions, a
   other routes, extension refuses. `runningTotal` on GET /inbox. Settings `mods.inbox.t3Lock` via GET/PATCH /inbox/settings.
   Tested: unit tests, live dev server with fake lock file (screenshots in .dev/shots/lock-t3/t3mod-*), Raycast routes by curl.
   Not tested: Electron window, real computer-use step-aside, Raycast UI inside Raycast.
+- 20 Dec Phone: review fixes built and unit-tested (not device-tested): grace window per lock (startedAt, elapsedRealtime, shared by Home's pages and the quick sheet; locked list siblings refused on swipe), T3 family sent to the Mac and lockApp applied whatever the Mac switches, cached t3Lock settings (parsed when the inbox settings are written) and hosts, until null under untimed lockdown, snapshot anchored to the lock (wall + elapsed + boot), hostPort default 80/443, settings page fetches once per start, T3 Code + T3 Mod one lockdown item, open quick sheet gets the grace countdown, PA answers not shown in the sheet and inline Reply refused (text kept in the reply draft) while PA replies are locked, "T3 locked" sheet wording, T3 left out of Defensive mode.
 
 ## Needs you
 (none yet)

@@ -114,4 +114,20 @@ class AppLocksTest {
         val locks = AppLocks.lock(emptyMap(), "app.revanced.android.youtube", hour, now)
         assertEquals(locks.keys, AppLocks.prune(locks, now).keys)
     }
+
+    @Test fun t3FamilyAlwaysReachesTheMac() {
+        val live = mapOf("com.t3tools.t3code" to 5_000L, "com.google.android.youtube" to 9_000L)
+        val t3 = AppLocks.t3Remote(live)!!
+        assertEquals(5_000L, t3.until)
+        assertEquals("com.t3tools.t3mod", t3.bundle)
+        assertTrue(t3.sites.isEmpty())
+        assertNull(AppLocks.t3Remote(mapOf("com.google.android.youtube" to 9_000L)))
+    }
+
+    @Test fun lockAppCommandsRunEvenWithTheMacSwitchedOff() {
+        assertTrue(AppLocks.runsFromMac(macOn = false, type = "lockApp"))
+        assertTrue(AppLocks.runsFromMac(macOn = true, type = "break"))
+        assertTrue(!AppLocks.runsFromMac(macOn = false, type = "break"))
+        assertTrue(!AppLocks.runsFromMac(macOn = false, type = "start"))
+    }
 }
