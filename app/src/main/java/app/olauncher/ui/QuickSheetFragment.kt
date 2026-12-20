@@ -259,9 +259,11 @@ class QuickSheetFragment : Fragment() {
             addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
                 setMargins(12.dpToPx(), 12.dpToPx(), 12.dpToPx(), Sheet.GAP.dpToPx())
             })
-            // A tap beside the card closes the sheet (the draft is kept)
             setOnTouchListener { _, e ->
-                if (e.actionMasked == MotionEvent.ACTION_UP && !bar.recording) close()
+                if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    if (bar.recording) Dictation.cancel(context)
+                    close()
+                }
                 true
             }
         }

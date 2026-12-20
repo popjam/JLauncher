@@ -320,7 +320,7 @@ Behaviours (keep them on every page):
   Personal Assistant › Open in lockdown is on. Share (SEND / SEND_MULTIPLE) opens the sheet with the items added.
 - Rules live in `t3/T3Quick.kt` (pure, tested in `T3QuickTest`), state in `t3/T3QuickStore.kt` (prefs `t3quick`). It
   always opens on a new message (an unfinished draft kept), never on unread replies or waiting quizzes, and with Record on
-  open (on by default) the mic starts at once. A tap beside the sheet does nothing while it records.
+  open (on by default) the mic starts at once. A tap beside the sheet closes it, throwing away a recording in progress.
 - Send voice in background (on by default; not with Stay open): stopping with the side key or the arrow closes the sheet at
   once; the words are written out and sent through `T3Outbox` with the draft as it was. If writing out fails, the draft
   comes back, a "Voice message not sent" notification shows, and the recording stays in Journal's not-written list.
