@@ -69,8 +69,40 @@ only urgent ones (approvals, sign-ins), per-kind (finished threads, questions, a
   and port), only for the Mac's own T3.
 - Raycast: the extension's T3 commands check the lock (from T3 Mod's API) and refuse with the time left.
 
+## After the second opinion (Neon, 20 Dec) — these override the design notes above
+- Mac source of truth: the JLauncher Mac app. It resolves the lock (app locks, lockdown, schedules) with
+  `LockdownCore` and writes an atomic state file (e.g. `~/.config/jlauncher/t3-lock.json`: until, switches,
+  notification choice, lock-start snapshot) that T3 Mod watches, the way Raycast reads `server-runtime.json`.
+  Only T3 Mod on macOS reads it; the PC's T3 Mod never locks.
+- Mac → phone lock: a command `{at, addMs}` (like `startBreak`), applied at once on the Mac (`Model.appLocks` must go
+  through `Lockdown.effective`, not `phone?.appLocks` directly) and by the phone when it next syncs, counted from `at`.
+  Put the lockdown widget's minutes in the phone state so the Mac knows the amount.
+- Settings sync: one path (pick T3 Mod's inbox settings or the Firebase settings, not both), with `updatedAt` so
+  phone and Mac edits don't loop. Snapshot switches + notification choice at lock start; mid-lock edits apply at the
+  end; adding time keeps the snapshot.
+- A lock can't end early: `AppLocks.prune` must no longer drop a T3 (or any) single lock that outlasts a lockdown
+  that takes the app over; keep it, it just isn't shown while lockdown covers the app.
+- Mac clock: anchor the lock to monotonic uptime as well as wall time.
+- Secrets: `request_secret` isn't an inbox item or push kind yet. T3 Mod's lock screen reads pending secret
+  requests itself; the phone part covers approvals (and sign-in cards if they already are items).
+- Astra step-aside: a run-level signal (a computer-use job running on this Mac), not per tool call, so the lock
+  screen doesn't flicker between clicks.
+- Hold queue: persisted (survives process death and reboot), released by `AlarmManager` at the end, items dropped
+  when a `resolved` push arrives mid-lock; PA's inline Reply action is removed while PA replies are locked.
+- Agents working count: `GET /inbox` filters `running` to Personal Assistant; add a total (`runningTotal`). Omit
+  the line when it's 0 or the machines are offline; "1 agent working" / "3 agents working".
+- Grace minute: reuse the countdown look (BreakBubble's), but not gated on the break-bubble setting.
+- Browser blocking: `Limits.host` / `Sites.host` strip ports and reject `localhost`, and IP matching is loose. T3
+  web hosts need exact host:port matching on phone and Mac.
+- `Blocker` must neither terminate T3 Mod nor show its own block sheet for it.
+- Mac alert clicks during a lock open the approval/secret on T3 Mod's lock screen, not Raycast.
+- Wording: Mac menu "Lock T3 · 30m" ("+30m" while locked); lock screen "T3 locked until 3:30 pm" (or "Until lockdown
+  is turned off"); switches "Personal Assistant quick sheet", "Personal Assistant replies and quizzes",
+  "T3 in browser", "T3 in Raycast"; notification choices "Normal", "Silent", "Hold until lock ends", "Urgent only",
+  "By type". Final Neon pass over user-visible text in the diff.
+
 ## Tasks (owner: Mac build lanes unless noted)
-- [ ] spec: second opinion (Neon) — PC orchestrator
+- [x] spec: second opinion (Neon) — PC orchestrator
 - [ ] phone-family: T3 family in AppLocks/Lockdown, canLock for T3 Code, lock from lockdown list
 - [ ] phone-surfaces: locked folders (faded), block sheet with agents, hint no-jump, grace minute
 - [ ] phone-notifs: notification choices + hold queue + release at end
