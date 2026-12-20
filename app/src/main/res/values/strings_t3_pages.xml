@@ -95,13 +95,13 @@
     <string name="info_t3p_unfinished_shuffle">When a shuffle isn\'t ready at send: wait for it, or send the other answers now and have the shuffled question asked again later.</string>
     <string name="t3p_follow_ups">Follow-up questions</string>
     <string name="info_t3p_follow_ups">Options may bring one more question when picked.</string>
-    <string name="info_t3p_option_style">How a question\'s options look on every device. Options with pictures are always boxes.</string>
+    <string name="info_t3p_option_style">How a question\'s options look on every device; options with pictures are always boxes.</string>
     <string name="t3p_show_recommended">Show ★ recommended</string>
     <string name="info_t3p_show_recommended">Marks the option the agent recommends with a star.</string>
     <string name="t3p_notes">Notes on picks</string>
     <string name="info_t3p_notes">Lets you add a note to an option you picked.</string>
     <string name="t3p_you_decide">You decide</string>
-    <string name="info_t3p_you_decide">Offers You decide, which leaves the choice to the agent.</string>
+    <string name="info_t3p_you_decide">Adds a You decide option that leaves the choice to the agent.</string>
     <string name="t3p_question_pictures">Question pictures</string>
     <string name="t3p_pictures_never">Never</string>
     <string name="t3p_pictures_when_needed">When needed</string>

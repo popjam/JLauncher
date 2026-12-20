@@ -1,5 +1,5 @@
 # 2026-12-20
-- All of T3's quiz settings are now in T3 › Shared inbox › Quizzes, and changing one there changes it on the computers too. Option style moved there as well.
+- All T3 quiz settings, Option style included, are now in T3 › Shared inbox › Quizzes, and changes sync with your computers.
 - Defensive mode (in Lockdown settings) watches for too much screen time, late nights, mornings, one app or spending, and suggests a lockdown or app lock on the home screen. Nothing changes unless you pick one.
 - Hold T3 Code on the home screen and tap Lock to lock T3, or block T3 Code in lockdown. Agents keep working while T3 is locked.
 - While T3 is locked, Inbox, Old mail and New update are faded with a lock. Tapping them shows when the lock ends and how many agents are working. Updates and Stats stay open.
