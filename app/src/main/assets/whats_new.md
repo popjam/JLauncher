@@ -1,6 +1,6 @@
 # 2026-12-20
-- A T3 quiz question can show a small picture beside it. Tap it to see it full screen.
-- Words with a dotted underline in a T3 quiz can be tapped to see what they mean.
+- A T3 quiz question can show a small picture beside it. Tap to view full screen.
+- Tap any word with a dotted underline in a T3 quiz to see what it means.
 - T3 quiz answers are saved as you go, so they're still there if you open the quiz on another device.
 - Mock it up and Shuffle no longer close a quiz when its agent has stopped. The question is marked to be asked again and the quiz moves on.
 - A quiz that closes partway through keeps your answers. It stays in the Inbox as Closed, so you can still send them as a reply.
