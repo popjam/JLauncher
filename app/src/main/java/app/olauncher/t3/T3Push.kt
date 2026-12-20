@@ -322,6 +322,7 @@ class T3ActionReceiver : BroadcastReceiver() {
                 threadId ?: return
                 val text = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(T3Push.KEY_REPLY)?.toString()?.trim().orEmpty()
                 if (text.isEmpty()) return
+                T3Push.cancel(app, threadId, null, intent.getStringExtra(T3Push.EXTRA_TURN), key)
                 val pending = goAsync()
                 thread(name = "t3-inline-reply") {
                     try {
