@@ -9,6 +9,9 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
 - The `fast` build is the debug app (same package and key, so it installs over it and keeps
   its data) but optimised and not debuggable, so it runs much faster. Its R8 step takes minutes
   and several GB, so don't build it after every change; `.dev/bin/measure` needs it too.
+- Mac (builds happen here): copy it to
+  `~/Library/CloudStorage/GoogleDrive-*/My Drive/JLauncher/JLauncher-debug.apk` and report its sha256
+  (`shasum -a 256`).
 - Windows PC: `G:\My Drive\JLauncher\JLauncher-debug.apk`. WSL can't see `G:`, so copy
   with PowerShell.
 - Also publish it to the PC for the phone's self-update: copy it to
@@ -17,6 +20,8 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
   `/api/mods/jlauncher-quiz/app(.apk)`; JLauncher (`t3/T3AppUpdate.kt`) compares its sha256 with
   the installed APK's and shows "Update ready" on the home screen, installing only when tapped.
   The first self-update on a phone asks for "Install unknown apps" and Android's confirm.
+  A Mac build is published there by a thread on the PC (Jomes), once
+  `G:\My Drive\JLauncher\JLauncher-debug.apk` has synced and its sha256 matches the Mac's.
 - Make sure the APK was built after the last source edit.
 - Say in your reply that the new build is on Drive.
 - What's new: every change the user can see adds one short, plain-English dot point to
@@ -326,4 +331,7 @@ Behaviours (keep them on every page):
 
 ## Tools for large updates
 - Lag and battery, measured before and after: `.dev/bin/measure`.
-- Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs one build at a time and shares one daemon. A global init script on the PC refuses unlocked builds.
+- The `.dev/bin` helpers are local and untracked on both machines (`.dev/` is in `.git/info/exclude`): on the Mac in
+  `~/projects/JLauncher/.dev/bin`, on the PC in WSL `~/JLauncher/.dev/bin`; their README lists them. The Mac needs
+  Homebrew's `coreutils`, `gnu-sed`, `flock` and `bash`, and the Python venv in `.dev/venv`.
+- Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs as many builds at once as `machines` allows there (Mac 2, PC 1). A global init script on the PC refuses unlocked builds.
