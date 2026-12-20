@@ -60,10 +60,45 @@ it on Home, and unlocks by itself.
 - Strings: buttons "Lock", "Replace", "Remove"; settings "Lock one app", "Its website on the phone", "On the Mac",
   "On the TV", each with a plain one-line info text. What's new entry under `# 2026-12-20`.
 
+## Second opinion (Neon), adopted — these override the sketch above
+1. Long list: `AppDrawerFragment` sets `longPressEnabled = !APP_CHANGES`; keep long press on and instead fade +
+   refuse every button except Lock and Close when APP_CHANGES is locked. Fade blocked rows in the normal launch list
+   too (now only when picking). After Lock, close the row and rebind it.
+2. Mac/TV matching: look up the `BlockItems` item by pkg first; else match the app's label (`BlockItems.key`)
+   against `LockdownSync.macInstalled` / `tvInstalled` (and pkg in macInstalled), as `BlockItems.known` does;
+   `runCatching` around PackageManager (Private Space / work profile). Mac sites = `Limits.APP_SITES[pkg]` when the
+   Mac switch is on, independent of the phone-website switch. Omit entries with nothing for Mac/TV.
+3. Mac block sheet (`mac/Sources/JLauncherMac/Blocker.swift` reasonLines): when blocked by an appLock, say
+   "Blocked until <time>" with the latest matching `until`.
+4. Clock-proof: store per package wall end + `elapsedRealtime` end + boot count (like the lockdown timer;
+   `Lockdown.msUntil`), in its own SharedPreferences file (not the main prefs, so no backup churn).
+5. Home row: simplest is one full-width row overlaid on the main layout at the held app's height (held name set
+   INVISIBLE) above a transparent full-screen backdrop that closes it, rather than restructuring `homeApp1..8`
+   (drag code expects them as direct children; also `layout-land`). Close on Back (callback), Home pressed on Home
+   (`MainActivity`, next to `HoldMenu.dismissAll()`, without firing Where I was / recents), `onPause`, page change,
+   drag start. Six buttons must fit 320 dp: smaller horizontal padding; check on the small emulator. With
+   APP_CHANGES locked, dragging a Home app to "Remove from home" must refuse too. Keep the system-app and other-
+   profile rules for Uninstall.
+6. Time left: the lockdown tick doesn't refresh home apps. Add a Home tick that runs only while a shown Home app has
+   a single lock (next minute or earliest end, ≤30 s), cancelled in onPause. Format rounded-up minutes as
+   "58m", "1h 20m", "1h", "1m" (`Formats.minutes`). Only single locks show a time. Check right-aligned Home.
+7. Overlap: prune in `blockFor`, `blockForSite` and `phoneState` too. Tapping Lock on an app lockdown already
+   blocks while lockdown is on: toast "Locked by lockdown" and do nothing. Shared sites: take the latest end among
+   matching locks. Put the single-lock check before `?: limit` so a gentle limit never overrides it.
+   Turning any of the three switches off while a lock is live goes through lockdown's usual loosening gate.
+8. Decode `appLocks` as list or index-keyed object (Firebase quirk) on the Mac and TV. TV: keep the whole phone
+   object in `blocked_apps` and union live lock names whatever lockdown is doing. After locking, call
+   `LockdownSystem.syncLater` so it's sent at once.
+9. Use the short "Remove" and "Info" strings. On Lock: `buzz` + toast "Locked until 5:41"
+   (`lockdown_locked_until`). Wording: Changing apps info "Blocks changing, removing, hiding or uninstalling apps
+   when holding them on Home or in the app list. Locking an app still works."; "Its website on the phone" — "Blocks
+   the locked app's website in browsers on this phone."; "On the Mac" — "Blocks the matching Mac app and its
+   websites."; "On the TV" — "Closes the matching TV app."
+
 ## Tasks
 - t1 Home hold → inline row (Lock, Replace, Rename, Remove, Info, Uninstall), lockdown fading. Owner: builder (Mac).
 - t2 Single-app lock: AppLocks + blockFor/blockForSite + Home time left + long-list Lock + settings + tests. Owner: builder (Mac).
 - t3 Mac app and TV tool honour appLocks. Owner: builder (Mac) for the Mac app; orchestrator (PC) for tv-time deploy.
 
 ## Progress
-- 2026-12-20: quiz done, spec written.
+- 2026-12-20: quiz done, spec written, Neon second opinion folded in. Build delegated to an Opus agent on the Mac; tv-time done by the orchestrator on the PC.
