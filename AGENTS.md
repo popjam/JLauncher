@@ -183,6 +183,20 @@ Behaviours (keep them on every page):
 - "Show more" opens a list page with all the data (a data list page keyed for `Nav.open`); cards never expand.
 - Maps show places as translucent bubbles; hold a bubble = that place's page.
 
+## Lock one app
+- Holding a Home app (and letting go) turns its name into a row: Lock, Replace, Rename, Remove, Info, Uninstall; the long
+  app list's held row also has Lock. With lockdown's Changing apps on, every button but Lock is faded and refuses, and
+  dragging a Home app to Remove refuses too.
+- Lock blocks just that app for the lockdown widget's amount; again adds another. No early unlock; breaks don't lift it.
+  Kept clock-proof (wall end + elapsedRealtime + boot count) in its own prefs file; rules in `helper/AppLocks.kt`
+  (tested), checked in `Lockdown.blockFor`/`blockForSite`. Locking an app lockdown already blocks while it is on says
+  "Locked by lockdown"; when lockdown takes an app over, its single lock is dropped.
+- Home shows a locked app faded with the lock and the time left, refreshed by its own tick only while one is shown.
+- Settings › Lockdown › Lock one app: its website on the phone, on the Mac, on the TV (all on). The phone sends live locks
+  as `appLocks` `[{until, bundle, sites, tv}]` in /phone; Firebase may return the list as an index-keyed object, so the
+  Mac app and tools/tv-time read both. Both block them whatever lockdown or a break is doing.
+- The emulator's Google keyboard swallows Back on every page: disable it (`ime disable`) before testing Back.
+
 ## T3 project
 - T3 (`ui/T3Folders.kt`, `ui/T3Pages.kt`, `ui/T3NewUpdateFragment.kt`, package `t3/`, quiz screens in `ui/t3quiz/`) is a
   phone client of T3 Mod's `/api/mods/jlauncher-quiz` API: Inbox, Updates (the Goosepipe updates live here), New update.
