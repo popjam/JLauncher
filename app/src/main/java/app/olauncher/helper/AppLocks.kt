@@ -169,7 +169,9 @@ object AppLocks {
     fun t3Remote(live: Map<String, Long>): Remote? =
         familyUntil(live, app.olauncher.t3.T3Lock.FAMILY)?.let { Remote(it, app.olauncher.t3.T3Lock.MAC_BUNDLE, emptyList(), null) }
 
-    fun runsFromMac(macOn: Boolean, type: String): Boolean = macOn || type == "lockApp"
+    fun runsFromMac(macOn: Boolean, type: String, from: String = ""): Boolean = macOn || type == "lockApp" || from == ASSISTANT
+
+    const val ASSISTANT = "assistant"
 
     fun remote(context: Context, prefs: Prefs = Prefs(context)): List<Remote> {
         val all = active(context, prefs)

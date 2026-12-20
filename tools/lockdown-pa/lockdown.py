@@ -1,0 +1,1101 @@
+#!/usr/bin/env python3
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import secrets
+import sys
+import time
+import urllib.request
+import uuid
+
+PAIRING = os.path.expanduser("~/.local/share/jlauncher-tv/lockdown.json")
+STATE = os.path.expanduser("~/.local/share/jlauncher-pa/state.json")
+MIN = 60_000
+HOUR = 60 * MIN
+DAY = 24 * HOUR
+GRACE_MS = 5 * MIN
+WAIT_OPEN_MS = 10 * MIN
+PLAN_TTL_MS = 30 * MIN
+DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+DAY_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+EVERY_DAY = 0b1111111
+WEEKDAYS = 0b0011111
+WEEKENDS = 0b1100000
+RANDOM_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+CHALLENGE_AMOUNTS = {
+    "HOLD": [10, 30, 60, 300, 900, 1800, 3600],
+    "TAPS": [20, 100, 300, 1000, 3000, 10000],
+    "PHRASE": [1, 3, 5, 10, 25],
+    "RANDOM": [30, 80, 200, 500, 1000, 2500],
+    "WAIT": [5, 15, 30, 60, 120, 360, 720, 1440],
+}
+CHALLENGE_TYPES = ["NONE", "HOLD", "TAPS", "PHRASE", "RANDOM", "PASSWORD", "WAIT", "NEVER"]
+DEVICES = ("phone", "mac", "tv")
+DEVICE_NAMES = {"phone": "the phone", "mac": "the Mac", "tv": "the TV"}
+ITEM_KEYS = {"phone": ("ph", "tph", "hph"), "mac": ("mc", "tmc", "hmc"), "tv": ("tv", "ttv", "htv")}
+STATES = ["off", "on", "hard"]
+
+
+class Refused(Exception):
+    pass
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def local(ms):
+    return dt.datetime.fromtimestamp(ms / 1000)
+
+
+def epoch(t):
+    return int(t.timestamp() * 1000)
+
+
+def clock(minute):
+    return "%02d:%02d" % (minute // 60, minute % 60)
+
+
+def when(ms, now=None):
+    now = now if now is not None else now_ms()
+    t, n = local(ms), local(now)
+    if t.date() == n.date():
+        return "today %s" % t.strftime("%H:%M")
+    if t.date() == (n + dt.timedelta(days=1)).date():
+        return "tomorrow %s" % t.strftime("%H:%M")
+    if t.date() == (n - dt.timedelta(days=1)).date():
+        return "yesterday %s" % t.strftime("%H:%M")
+    return t.strftime("%a %-d %b %H:%M")
+
+
+def length(ms):
+    m = max(0, int(round(ms / MIN)))
+    if m < 60:
+        return "%dm" % m
+    h, m = divmod(m, 60)
+    if h < 48:
+        return "%dh %dm" % (h, m) if m else "%dh" % h
+    d, h = divmod(h, 24)
+    return "%dd %dh" % (d, h) if h else "%dd" % d
+
+
+def parse_length(text):
+    total = 0
+    found = False
+    for amount, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([dhm])", text.lower()):
+        found = True
+        total += float(amount) * {"d": DAY, "h": HOUR, "m": MIN}[unit]
+    if not found:
+        raise Refused("Can't read the length %r: write it like 90m, 2h or 1h30m." % text)
+    return int(total)
+
+
+def parse_clock(text):
+    m = re.fullmatch(r"\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*", text.lower())
+    if not m:
+        raise Refused("Can't read the time %r: write it like 22:00 or 10pm." % text)
+    h, mi, ampm = int(m.group(1)), int(m.group(2) or 0), m.group(3)
+    if ampm:
+        if not 1 <= h <= 12:
+            raise Refused("Can't read the time %r." % text)
+        h = h % 12 + (12 if ampm == "pm" else 0)
+    if h > 23 or mi > 59:
+        raise Refused("Can't read the time %r." % text)
+    return h * 60 + mi
+
+
+def parse_days(text):
+    t = text.lower().replace(" ", "")
+    if t in ("daily", "everyday", "all"):
+        return EVERY_DAY
+    if t == "weekdays":
+        return WEEKDAYS
+    if t == "weekends":
+        return WEEKENDS
+    mask = 0
+    for part in t.split(","):
+        if part[:3] not in DAY_NAMES:
+            raise Refused("Can't read the days %r: use daily, weekdays, weekends or mon,tue,…" % text)
+        mask |= 1 << DAY_NAMES.index(part[:3])
+    return mask
+
+
+def days_text(mask):
+    if mask == EVERY_DAY:
+        return "every day"
+    if mask == WEEKDAYS:
+        return "weekdays"
+    if mask == WEEKENDS:
+        return "weekends"
+    return ", ".join(DAY_LONG[i][:3] for i in range(7) if mask & (1 << i))
+
+
+# --- Schedules: "days:start:end;…", Monday bit 0 ---
+
+def parse_schedules(text):
+    out = []
+    for part in (text or "").split(";"):
+        bits = part.strip().split(":")
+        if len(bits) not in (3, 4):
+            continue
+        try:
+            d, s, e = int(bits[0]), int(bits[1]), int(bits[2])
+        except ValueError:
+            continue
+        if 1 <= d <= EVERY_DAY and 0 <= s < 1440 and 0 <= e < 1440 and (d, s, e) not in out:
+            out.append((d, s, e))
+    return out
+
+
+def format_schedules(schedules):
+    return ";".join("%d:%d:%d" % s for s in schedules)
+
+
+def day_on(days, day):
+    return days & (1 << (day % 7)) != 0
+
+
+def covers(schedule, day, minute):
+    d, s, e = schedule
+    if s == e:
+        return day_on(d, day)
+    if s < e:
+        return day_on(d, day) and s <= minute < e
+    return (day_on(d, day) and minute >= s) or (day_on(d, day - 1) and minute < e)
+
+
+def coverage_lost(old, new):
+    if not old or old == new:
+        return False
+    for m in range(7 * 1440):
+        day, minute = divmod(m, 1440)
+        if any(covers(s, day, minute) for s in old) and not any(covers(s, day, minute) for s in new):
+            return True
+    return False
+
+
+def schedule_text(s):
+    d, start, end = s
+    if start == end:
+        return "%s, all day" % days_text(d)
+    return "%s %s–%s" % (days_text(d), clock(start), clock(end))
+
+
+def schedule_windows(schedules, start_ms, end_ms):
+    out = []
+    first = local(start_ms).date() - dt.timedelta(days=1)
+    last = local(end_ms).date()
+    day = first
+    while day <= last:
+        for d, s, e in schedules:
+            if not day_on(d, day.weekday()):
+                continue
+            begin = dt.datetime.combine(day, dt.time()) + dt.timedelta(minutes=s)
+            stop_day = day if e > s else day + dt.timedelta(days=1)
+            stop = dt.datetime.combine(stop_day, dt.time()) + dt.timedelta(minutes=e)
+            out.append((epoch(begin), epoch(stop)))
+        day += dt.timedelta(days=1)
+    return sorted(out)
+
+
+# --- Lock after screen time: "TOTAL:minutes:until:devices;…" ---
+
+def parse_triggers(text):
+    out = []
+    for part in (text or "").split(";"):
+        bits = part.strip().split(":")
+        if len(bits) != 4:
+            continue
+        try:
+            m, u, d = int(bits[1]), int(bits[2]), int(bits[3])
+        except ValueError:
+            continue
+        if m > 0 and 0 <= u < 1440 and 1 <= d <= 7 and (m, u) not in out:
+            out.append((m, u))
+    return out
+
+
+def format_triggers(triggers):
+    return ";".join("TOTAL:%d:%d:7" % t for t in triggers)
+
+
+def trigger_text(t):
+    return "after %s of screen time in a day, until %s" % (length(t[0] * MIN), clock(t[1]))
+
+
+def triggers_loosen(old, new):
+    return any(o not in new and not any(n[0] <= o[0] and n[1] == o[1] for n in new) for o in old)
+
+
+# --- Challenges: "TYPE:amount" ---
+
+def parse_challenge(text):
+    if not text:
+        return None
+    bits = text.strip().upper().split(":")
+    kind = {"NOTHING": "NONE"}.get(bits[0], bits[0])
+    if kind not in CHALLENGE_TYPES:
+        return None
+    try:
+        amount = int(bits[1]) if len(bits) > 1 and bits[1] else 0
+    except ValueError:
+        return None
+    choices = CHALLENGE_AMOUNTS.get(kind, [])
+    if choices and amount not in choices:
+        amount = min(choices, key=lambda c: abs(c - amount))
+    return (kind, amount)
+
+
+def challenge_code(c):
+    return "%s:%d" % c
+
+
+def effort_seconds(c, phrase_length=40):
+    kind, a = c
+    return {
+        "NONE": 0, "HOLD": a, "TAPS": a // 4, "PHRASE": max(1, phrase_length) * a // 3, "RANDOM": a * 3 // 2,
+        "PASSWORD": 20, "WAIT": a * 60, "NEVER": sys.maxsize,
+    }[kind]
+
+
+def challenge_loosens(old, new, old_len=40, new_len=None):
+    new_len = old_len if new_len is None else new_len
+    if old == new and old_len == new_len:
+        return False
+    if old[0] == "PASSWORD":
+        return True
+    return effort_seconds(new, new_len) <= effort_seconds(old, old_len)
+
+
+def challenge_text(c, phrase=""):
+    kind, a = c
+    return {
+        "NONE": "just a yes",
+        "HOLD": "waiting %s after asking" % length(a * 1000) if a >= 60 else "waiting %d seconds after asking" % a,
+        "TAPS": "%d taps (here: waiting %s after asking)" % (a, length(a // 4 * 1000)),
+        "PHRASE": "typing the phrase %s" % ("once" if a == 1 else "%d times" % a),
+        "RANDOM": "typing %d random characters" % a,
+        "PASSWORD": "the lockdown password",
+        "WAIT": "asking, then waiting %s (it then stays open for 10m)" % length(a * MIN),
+        "NEVER": "nothing: it can't be done early",
+    }[kind]
+
+
+# --- Breaks ---
+
+BREAK_DEFAULTS = {"minutes": 0, "every": 60, "cap": 0, "reset": False, "makeUp": False, "off": "",
+                  "challenge": "NONE:0", "autoMinutes": 0, "autoEvery": 0}
+
+
+def parse_breaks(text):
+    try:
+        o = json.loads(text) if text else {}
+    except ValueError:
+        o = {}
+    b = dict(BREAK_DEFAULTS)
+    b.update({k: o[k] for k in BREAK_DEFAULTS if k in o})
+    b["minutes"] = max(0, int(b["minutes"]))
+    b["every"] = max(1, int(b["every"]))
+    b["cap"] = max(0, int(b["cap"]))
+    b["autoMinutes"] = max(0, int(b["autoMinutes"]))
+    b["autoEvery"] = max(0, int(b["autoEvery"]))
+    b["reset"] = bool(b["reset"])
+    b["makeUp"] = bool(b["makeUp"])
+    b["off"] = format_schedules(parse_schedules(b["off"]))
+    b["challenge"] = challenge_code(parse_challenge(b["challenge"]) or ("NONE", 0))
+    return b
+
+
+def encode_breaks(b):
+    o = {k: b[k] for k in BREAK_DEFAULTS}
+    o["shared"] = True
+    return json.dumps(o, separators=(",", ":"), sort_keys=True)
+
+
+def auto_on(b):
+    return b["autoMinutes"] > 0 and b["autoEvery"] > b["autoMinutes"]
+
+
+def breaks_loosen(old, new, phrase_length=40):
+    auto = auto_on(new) and (not auto_on(old) or new["autoMinutes"] > old["autoMinutes"] or new["autoEvery"] < old["autoEvery"])
+    cap = old["cap"] > 0 and (new["cap"] <= 0 or new["cap"] > old["cap"])
+    return (new["minutes"] > old["minutes"]
+            or (new["minutes"] > 0 and new["every"] < old["every"])
+            or cap
+            or (not new["reset"] and old["reset"])
+            or (not new["makeUp"] and old["makeUp"])
+            or coverage_lost(parse_schedules(old["off"]), parse_schedules(new["off"]))
+            or challenge_loosens(parse_challenge(old["challenge"]), parse_challenge(new["challenge"]), phrase_length)
+            or auto)
+
+
+def breaks_text(b):
+    parts = []
+    if b["minutes"] > 0:
+        parts.append("%dm of break earned for every %s in lockdown" % (b["minutes"], length(b["every"] * MIN)))
+        if b["cap"]:
+            parts.append("at most %s saved" % length(b["cap"] * MIN))
+        if b["reset"]:
+            parts.append("saved breaks empty at midnight")
+        if b["makeUp"]:
+            parts.append("break time is added to the end of lockdown")
+        offs = parse_schedules(b["off"])
+        if offs:
+            parts.append("no breaks " + "; ".join(schedule_text(s) for s in offs))
+        parts.append("taking one needs " + challenge_text(parse_challenge(b["challenge"])))
+    else:
+        parts.append("no breaks to take")
+    if auto_on(b):
+        parts.append("an automatic %dm break every %s of lockdown" % (b["autoMinutes"], length(b["autoEvery"] * MIN)))
+    return "; ".join(parts)
+
+
+# --- Loosening (the Mac's LoosenRule) ---
+
+def loosen_rule(lockdown_on, now, grace_until, locked_until, challenge_none):
+    if not lockdown_on or now < grace_until:
+        return "free", None
+    if locked_until:
+        return "locked", locked_until
+    return ("free", None) if challenge_none else ("unlock", None)
+
+
+def setting_loosens(key, value, rules):
+    phrase = rules["phrase"]
+    plen = len(phrase) if phrase else 40
+    if key == "schedules":
+        return coverage_lost(parse_schedules(rules["schedules"]), parse_schedules(value))
+    if key == "triggers":
+        return triggers_loosen(parse_triggers(rules["triggers"]), parse_triggers(value))
+    if key == "breaks":
+        return breaks_loosen(parse_breaks(rules["breaks"]), parse_breaks(value), plen)
+    if key == "challenge":
+        return challenge_loosens(parse_challenge(rules["challenge"]) or ("NONE", 0), parse_challenge(value), plen)
+    if key == "phrase":
+        return len(value) < len(phrase)
+    return True
+
+
+# --- Items ---
+
+def item_state(item, device):
+    on_key, _, hard_key = ITEM_KEYS[device]
+    if not item.get(on_key):
+        return "off"
+    return "hard" if item.get(hard_key) else "on"
+
+
+def item_can(item, device):
+    if item.get("k") != "app":
+        return device != "tv"
+    return bool(item.get({"phone": "p", "mac": "m", "tv": "t"}[device]))
+
+
+def item_name(item):
+    return item.get("n") or item.get("t") or "?"
+
+
+def site_key(domain):
+    return "s_" + "".join("," if c in ".$#[]/%" else c for c in domain.lower())
+
+
+def find_items(items, name):
+    n = name.strip().lower()
+    exact = [(k, v) for k, v in items.items() if isinstance(v, dict)
+             and n in {str(v.get("n", "")).lower(), str(v.get("t", "")).lower(), str(v.get("p", "")).lower(), str(v.get("m", "")).lower()}]
+    if exact:
+        return exact
+    return [(k, v) for k, v in items.items() if isinstance(v, dict) and n in str(v.get("n", "")).lower()]
+
+
+# --- The database ---
+
+class Db:
+    def __init__(self, path=PAIRING):
+        try:
+            with open(path, encoding="utf-8") as f:
+                c = json.load(f)
+            self.base = "%s/lockdown/%s" % (c["url"].rstrip("/"), c["key"])
+        except Exception:
+            raise Refused("Lockdown isn't paired on this PC (%s is missing)." % path)
+
+    def call(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request("%s/%s.json" % (self.base, path), data=data, method=method,
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read().decode() or "null")
+
+    def get(self, path):
+        return self.call("GET", path)
+
+
+def load_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {"plans": {}, "graceUntil": 0, "waitAt": 0, "sent": []}
+
+
+def save_state(state):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.replace(tmp, STATE)
+
+
+def as_list(v):
+    if isinstance(v, dict):
+        return [v[k] for k in sorted(v, key=lambda x: int(x) if str(x).isdigit() else 0)]
+    return v or []
+
+
+# --- The phone's state, read ---
+
+class Live:
+    def __init__(self, phone, items, commands, history, now):
+        self.raw = phone or {}
+        self.items = items or {}
+        self.commands = commands or {}
+        self.history = history or {}
+        self.now = now
+        p = self.raw
+        mine = p.get("phone") or {}
+        rules = p.get("rules") or {}
+        self.rules = {
+            "schedules": rules.get("schedules", p.get("schedules", "")) or "",
+            "triggers": rules.get("triggers", "") or "",
+            "breaks": p.get("breaks") or "",
+            "challenge": p.get("challenge") or "NONE:0",
+            "phrase": p.get("phrase") or "",
+        }
+        for c in self.pending():
+            if c.get("type") == "set" and c.get("key") in self.rules:
+                self.rules[c["key"]] = c.get("value", "")
+        self.password_hash = p.get("passwordHash") or ""
+        self.manual = bool(mine.get("manual", p.get("manualOn")))
+        self.timed_until = int(mine.get("timedUntil") or 0)
+        self.break_until = int(mine.get("breakUntil") or 0)
+        self.sent_until = int(mine.get("until") or 0)
+        self.sent_on = bool(mine.get("on"))
+        self.windows = [tuple(w) for w in as_list(mine.get("windows")) if isinstance(w, list) and len(w) == 2]
+        self.has_windows = "windows" in mine
+        self.updated = int(p.get("updatedAt") or 0)
+        self.applied = set(as_list(p.get("applied")))
+        devices = [p.get("mac") or {}, p.get("tv") or {}]
+        self.locked_until = max([t for t in [self.timed_until] + [int(d.get("timedUntil") or 0) for d in devices] if t > now] or [0]) or None
+
+    def pending(self):
+        return [c for c in self.commands.values() if isinstance(c, dict) and c.get("id") not in set(as_list(self.raw.get("applied")))]
+
+    def challenge(self):
+        return parse_challenge(self.rules["challenge"]) or ("NONE", 0)
+
+    def breaks(self):
+        return parse_breaks(self.rules["breaks"])
+
+    def all_windows(self, start, end):
+        wins = list(self.windows)
+        if not self.has_windows:
+            wins += schedule_windows(parse_schedules(self.rules["schedules"]), start, end)
+        return sorted(w for w in wins if w[1] > start and w[0] < end)
+
+    def reason_now(self):
+        n = self.now
+        if self.manual:
+            return "manual", None
+        if self.timed_until > n:
+            return "timer", self.timed_until
+        runs = merge_windows(self.all_windows(n - DAY, n + 8 * DAY))
+        for s, e in runs:
+            if s <= n < e:
+                return "window", e
+        if self.sent_on and self.sent_until > n:
+            return "other", self.sent_until
+        return None, None
+
+    def is_on(self):
+        return self.reason_now()[0] is not None
+
+    def next_start(self):
+        n = self.now
+        for s, e in merge_windows(self.all_windows(n, n + 8 * DAY)):
+            if s > n:
+                return s, e
+        return None
+
+
+def merge_windows(windows):
+    out = []
+    for s, e in sorted(windows):
+        if out and s <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], e))
+        else:
+            out.append((s, e))
+    return out
+
+
+def read_live(db):
+    now = now_ms()
+    phone = db.get("phone")
+    if not phone:
+        raise Refused("The phone hasn't sent its lockdown yet.")
+    items = db.get("items") or {}
+    commands = db.get("mac/commands") or {}
+    history = db.get("history") or {}
+    return Live(phone, items, commands, history, now)
+
+
+# --- Status ---
+
+def status_lines(live):
+    n = live.now
+    out = []
+    why, until = live.reason_now()
+    if why is None:
+        out.append("Lockdown is off.")
+    elif why == "manual":
+        out.append("Lockdown is on until it's turned off.")
+    elif why == "timer":
+        out.append("Lockdown is on until %s (a timer, %s left)." % (when(until, n), length(until - n)))
+    elif why == "window":
+        out.append("Lockdown is on until %s (%s left), from a schedule or screen time." % (when(until, n), length(until - n)))
+    else:
+        out.append("Lockdown is on until %s." % when(until, n))
+    if live.break_until > n:
+        out.append("A break is running until %s." % when(live.break_until, n))
+    nxt = live.next_start()
+    if nxt:
+        out.append("Next lockdown: %s to %s." % (when(nxt[0], n), when(nxt[1], n)))
+    elif why is None:
+        out.append("No lockdown is coming up in the next week.")
+    schedules = parse_schedules(live.rules["schedules"])
+    out.append("Schedules: " + ("; ".join("%d. %s" % (i + 1, schedule_text(s)) for i, s in enumerate(schedules)) or "none") + ".")
+    triggers = parse_triggers(live.rules["triggers"])
+    out.append("Screen time locks: " + ("; ".join("%d. %s" % (i + 1, trigger_text(t)) for i, t in enumerate(triggers)) or "none") + ".")
+    out.append("Ending early needs %s." % challenge_text(live.challenge()))
+    b = live.breaks()
+    out.append("Breaks: %s." % breaks_text(b))
+    if b["minutes"] > 0:
+        pool = int(live.raw.get("breakPool") or 0)
+        line = "Break time saved: %s" % length(pool)
+        nxt_earn = int(live.raw.get("breakPoolNext") or 0)
+        if nxt_earn > n:
+            line += ", more at %s" % when(nxt_earn, n)
+        out.append(line + ".")
+    out.extend(block_lines(live))
+    locks = [l for l in as_list(live.raw.get("appLocks")) if isinstance(l, dict) and int(l.get("until") or 0) > n]
+    for l in locks:
+        what = l.get("bundle") or l.get("tv") or ", ".join(as_list(l.get("sites"))) or "an app"
+        out.append("Locked on its own: %s until %s." % (what, when(int(l["until"]), n)))
+    t3 = live.raw.get("t3Lock")
+    if isinstance(t3, dict) and t3.get("locked", t3.get("until")):
+        out.append("T3 is locked%s." % (" until " + when(int(t3["until"]), n) if t3.get("until") else ""))
+    out.extend(history_lines(live))
+    if live.updated:
+        out.append("The phone last sent its lockdown %s." % when(live.updated, n))
+    waiting = [c for c in live.pending() if c.get("from") == "assistant"]
+    if waiting:
+        out.append("%d change%s waiting for the phone (it checks while the phone is in use)." % (len(waiting), "" if len(waiting) == 1 else "s"))
+    return out
+
+
+def block_lines(live):
+    out = []
+    for device in DEVICES:
+        names = sorted({item_name(v) + (" (hardcore)" if item_state(v, device) == "hard" else "")
+                        for v in live.items.values() if isinstance(v, dict) and item_state(v, device) != "off" and item_can(v, device)},
+                       key=str.lower)
+        out.append("Blocked on %s in lockdown: %s." % (DEVICE_NAMES[device], ", ".join(names) or "nothing"))
+    return out
+
+
+def history_lines(live):
+    n = live.now
+    days = live.history.get("days") if isinstance(live.history.get("days"), dict) else live.history
+    out = []
+    if isinstance(days, dict) and days:
+        today = local(n).date()
+
+        def total(back, key):
+            return sum(int((days.get(str(today - dt.timedelta(days=i))) or {}).get(key) or 0) for i in range(back))
+
+        for label, back in (("Today", 1), ("Last 7 days", 7), ("Last 30 days", 30)):
+            out.append("%s in lockdown: phone %s, Mac %s, TV %s; breaks %s." % (
+                label, length(total(back, "p")), length(total(back, "m")), length(total(back, "t")), length(total(back, "b"))))
+    ends = [e for e in as_list(live.raw.get("earlyEnds")) if isinstance(e, dict)]
+    if ends:
+        recent = [e for e in ends if int(e.get("at") or 0) > n - 30 * DAY]
+        by = {"phone": "on the phone", "mac": "from the Mac", "assistant": "by the assistant"}
+        out.append("Ended early in the last 30 days: %d time%s%s." % (
+            len(recent), "" if len(recent) == 1 else "s",
+            (" (last %s, %s)" % (when(int(recent[-1]["at"]), n), by.get(recent[-1].get("by"), "?"))) if recent else ""))
+    return out
+
+
+# --- Plans ---
+
+def command(kind, **fields):
+    c = {"id": str(uuid.uuid4()).upper(), "type": kind, "devices": 3, "until": 0, "ms": 0, "from": "assistant"}
+    c.update(fields)
+    return c
+
+
+def set_plan(live, key, value, text):
+    if value == live.rules[key]:
+        raise Refused("Nothing would change: that's already how it is.")
+    return {"text": text, "commands": [command("set", key=key, value=value)], "kind": "setting",
+            "loosens": setting_loosens(key, value, live.rules)}
+
+
+def plan_change(live, args):
+    n = live.now
+    what = args.change
+    if what == "start":
+        if args.until:
+            minute = parse_clock(args.until)
+            t = local(n).replace(hour=minute // 60, minute=minute % 60, second=0, microsecond=0)
+            if epoch(t) <= n:
+                t += dt.timedelta(days=1)
+            until = epoch(t)
+            text = "Start lockdown until %s." % when(until, n)
+        elif args.length:
+            until = n + parse_length(args.length)
+            text = "Start lockdown for %s (until %s)." % (length(until - n), when(until, n))
+        else:
+            until = 0
+            text = "Start lockdown until it's turned off."
+        if until and live.timed_until >= until:
+            raise Refused("Nothing would change: the timer already runs until %s." % when(live.timed_until, n))
+        return {"text": text, "commands": [command("start", until=until)], "kind": "start", "loosens": False}
+    if what == "add":
+        ms = parse_length(args.length or "")
+        return {"text": "Add %s to lockdown." % length(ms), "commands": [command("add", ms=ms)], "kind": "add", "loosens": False}
+    if what == "end":
+        why, _ = live.reason_now()
+        if why is None:
+            raise Refused("Lockdown is already off.")
+        if not live.manual and live.timed_until <= n:
+            raise Refused("Lockdown is on from a schedule or screen time, which ending early doesn't stop. Change or remove that rule instead.")
+        text = "End lockdown now: %s ends; schedules and screen time locks carry on." % (
+            "on until turned off" if live.manual and live.timed_until <= n else
+            "the timer" if not live.manual else "on until turned off and the timer")
+        return {"text": text, "commands": [command("end")], "kind": "end", "loosens": True}
+    if what == "break":
+        b = live.breaks()
+        if b["minutes"] <= 0:
+            raise Refused("Breaks are off.")
+        if not live.is_on():
+            raise Refused("Lockdown is off, so there's nothing to take a break from.")
+        if live.break_until > n:
+            raise Refused("A break is already running until %s." % when(live.break_until, n))
+        pool = int(live.raw.get("breakPool") or 0)
+        if pool < MIN:
+            raise Refused("There's no break time saved (%s)." % length(pool))
+        return {"text": "Take a break now, using up to %s of saved break time." % length(pool),
+                "commands": [command("break", ms=pool)], "kind": "break", "loosens": True}
+    if what == "end-break":
+        if live.break_until <= n:
+            raise Refused("No break is running.")
+        return {"text": "End the break now; what's left goes back into saved break time.",
+                "commands": [command("endBreak")], "kind": "endBreak", "loosens": False}
+    if what == "schedule-add":
+        if not (args.days and args.start and args.end):
+            raise Refused("Give --days, --from and --to.")
+        s = (parse_days(args.days), parse_clock(args.start), parse_clock(args.end))
+        old = parse_schedules(live.rules["schedules"])
+        if s in old:
+            raise Refused("That schedule is already there.")
+        return set_plan(live, "schedules", format_schedules(old + [s]), "Add a lockdown schedule: %s." % schedule_text(s))
+    if what == "schedule-remove":
+        old = parse_schedules(live.rules["schedules"])
+        i = pick(args.number, old, "schedule")
+        return set_plan(live, "schedules", format_schedules(old[:i] + old[i + 1:]), "Remove the lockdown schedule %s." % schedule_text(old[i]))
+    if what == "trigger-add":
+        if not (args.after and args.until):
+            raise Refused("Give --after and --until.")
+        t = (parse_length(args.after) // MIN, parse_clock(args.until))
+        old = parse_triggers(live.rules["triggers"])
+        return set_plan(live, "triggers", format_triggers(old + [t]), "Add a screen time lock: lockdown %s." % trigger_text(t))
+    if what == "trigger-remove":
+        old = parse_triggers(live.rules["triggers"])
+        i = pick(args.number, old, "screen time lock")
+        return set_plan(live, "triggers", format_triggers(old[:i] + old[i + 1:]), "Remove the screen time lock %s." % trigger_text(old[i]))
+    if what == "challenge":
+        c = parse_challenge(args.value or "")
+        if not c:
+            raise Refused("Unknown challenge %r: one of %s, with an amount where it has one." % (args.value, ", ".join(CHALLENGE_TYPES)))
+        if c[0] == "PASSWORD" and not (live.raw.get("rules") or {}).get("passwordSet"):
+            raise Refused("No lockdown password is set; only the phone can set one.")
+        return set_plan(live, "challenge", challenge_code(c), "Change what ending early needs to %s." % challenge_text(c))
+    if what == "phrase":
+        value = re.sub(r"\s+", " ", (args.value or "").strip())
+        if len(value) < 4:
+            raise Refused("The phrase needs at least 4 characters.")
+        return set_plan(live, "phrase", value, "Change the phrase to %r." % value)
+    if what == "breaks":
+        b = live.breaks()
+        for pair in args.settings:
+            if "=" not in pair:
+                raise Refused("Write break settings as key=value.")
+            k, v = pair.split("=", 1)
+            if k not in BREAK_DEFAULTS:
+                raise Refused("Unknown break setting %r: one of %s." % (k, ", ".join(BREAK_DEFAULTS)))
+            if k in ("reset", "makeUp"):
+                b[k] = v.lower() in ("1", "true", "yes", "on")
+            elif k == "off":
+                b[k] = v
+            elif k == "challenge":
+                b[k] = v
+            else:
+                b[k] = int(v)
+        b = parse_breaks(json.dumps(b))
+        return set_plan(live, "breaks", encode_breaks(b), "Change breaks to: %s." % breaks_text(b))
+    if what in ("block", "unblock"):
+        return item_plan(live, args, what == "block")
+    raise Refused("Unknown change %r." % what)
+
+
+def pick(number, items, noun):
+    if not items:
+        raise Refused("There's no %s to remove." % noun)
+    if number is None or not 1 <= number <= len(items):
+        raise Refused("Say which %s by its number (1 to %d), as status lists them." % (noun, len(items)))
+    return number - 1
+
+
+def item_plan(live, args, block):
+    n = live.now
+    devices = [d for d in DEVICES if getattr(args, d)] or list(DEVICES)
+    target = "hard" if args.hard else "on" if block else "off"
+    found = find_items(live.items, args.name)
+    if len(found) > 1:
+        raise Refused("%r matches several: %s. Use the full name." % (args.name, ", ".join(sorted(item_name(v) for _, v in found))))
+    if found:
+        key, item = found[0]
+    elif block and re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", args.name.strip().lower()):
+        name = args.name.strip().lower()
+        key, item = site_key(name), {"k": "site", "n": name, "p": "", "m": "", "t": "", "ph": False, "tph": 0, "mc": False,
+                                     "tmc": 0, "tv": False, "ttv": 0, "hph": False, "hmc": False, "htv": False}
+    else:
+        raise Refused("%r isn't on the block list. Apps are added on the phone; a website can be added by its address." % args.name)
+    body = {}
+    changes = []
+    loosens = False
+    for d in devices:
+        if not item_can(item, d):
+            if getattr(args, d):
+                raise Refused("%s can't be blocked on %s." % (item_name(item), DEVICE_NAMES[d]))
+            continue
+        old = item_state(item, d)
+        if old == target or (block and not args.hard and old == "hard"):
+            continue
+        on_key, at_key, hard_key = ITEM_KEYS[d]
+        body[on_key] = target != "off"
+        body[hard_key] = target == "hard"
+        body[at_key] = n
+        loosens = loosens or STATES.index(target) < STATES.index(old)
+        changes.append(d)
+    if not changes:
+        raise Refused("Nothing would change: %s is already like that." % item_name(item))
+    if key not in live.items:
+        body.update({k: item[k] for k in ("k", "n", "p", "m", "t") })
+    where = " and ".join(DEVICE_NAMES[d] for d in changes)
+    verb = "Block %s on %s in lockdown%s." % (item_name(item), where, ", even during breaks" if args.hard else "") if block else \
+        "Stop blocking %s on %s." % (item_name(item), where)
+    return {"text": verb, "item": {"key": key, "body": body}, "commands": [], "kind": "item", "loosens": loosens}
+
+
+def gate_for(live, plan, state):
+    n = live.now
+    if not plan["loosens"]:
+        return "free", None
+    if plan["kind"] == "break":
+        c = parse_challenge(live.breaks()["challenge"]) or ("NONE", 0)
+        return ("free", None) if c[0] == "NONE" else ("unlock", c)
+    if plan["kind"] == "end":
+        return ("free", None) if live.challenge()[0] == "NONE" else ("unlock", live.challenge())
+    rule, until = loosen_rule(live.is_on(), n, int(state.get("graceUntil") or 0), live.locked_until, live.challenge()[0] == "NONE")
+    if rule == "locked":
+        raise Refused("Lockdown can't be loosened while a timer runs: locked until %s." % when(until, n))
+    return (rule, live.challenge() if rule == "unlock" else None)
+
+
+def wait_state(state, minutes, now):
+    at = int(state.get("waitAt") or 0)
+    if at <= 0:
+        return "none", 0
+    ready = at + minutes * MIN
+    if now < ready:
+        return "waiting", ready - now
+    if now < ready + WAIT_OPEN_MS:
+        return "ready", ready + WAIT_OPEN_MS - now
+    return "none", 0
+
+
+def unlock_instructions(live, plan, challenge, state):
+    kind, a = challenge
+    n = live.now
+    phrase = live.rules["phrase"]
+    if kind == "NONE":
+        return "Needs only James's yes."
+    if kind == "NEVER":
+        raise Refused("Lockdown is set so this can't be done early.")
+    if kind == "PASSWORD":
+        if not live.password_hash:
+            plan["challenge"] = ("NONE", 0)
+            return "Needs only James's yes (no password is set)."
+        return "Needs the lockdown password: ask James for it with a secret card (request_secret, delivery file) and pass that file as --password-file."
+    if kind in ("HOLD", "TAPS"):
+        wait = effort_seconds(challenge)
+        plan["readyAt"] = n + wait * 1000
+        return "Needs a wait: it can be confirmed from %s (%s after this plan)." % (when(plan["readyAt"], n), length(wait * 1000) if wait >= 60 else "%ds" % wait)
+    if kind == "PHRASE":
+        return "Needs James to type this phrase %s, exactly, one per line:\n  %s\nSave his answer to a file and pass it as --answer-file." % (
+            "once" if a == 1 else "%d times" % a, phrase)
+    if kind == "RANDOM":
+        text = "".join(secrets.choice(RANDOM_ALPHABET) for _ in range(a))
+        plan["random"] = text
+        shown = " ".join(text[i:i + 5] for i in range(0, len(text), 5))
+        return "Needs James to type these %d characters exactly (spaces don't matter):\n  %s\nSave his answer to a file and pass it as --answer-file." % (a, shown)
+    if kind == "WAIT":
+        st, left = wait_state(state, a, n)
+        if st == "ready":
+            return "The wait is done: it can be confirmed in the next %s." % length(left)
+        if st == "none":
+            state["waitAt"] = n
+            left = a * MIN
+        return "Needs a wait: started; it can be confirmed from %s, for 10 minutes." % when(n + left, n)
+    raise Refused("Unknown challenge.")
+
+
+def check_unlock(live, plan, state, args):
+    kind, a = tuple(plan["challenge"])
+    n = live.now
+    if kind == "NONE":
+        return
+    if kind == "NEVER":
+        raise Refused("This can't be done early.")
+    if kind == "PASSWORD":
+        if not args.password_file:
+            raise Refused("Needs the lockdown password: pass --password-file.")
+        with open(args.password_file, encoding="utf-8") as f:
+            pw = f.read().rstrip("\r\n")
+        if not live.password_hash or hashlib.sha256(pw.encode()).hexdigest() != live.password_hash:
+            raise Refused("Wrong password.")
+        return
+    if kind in ("HOLD", "TAPS"):
+        if n < int(plan.get("readyAt") or 0):
+            raise Refused("Not yet: it can be confirmed from %s." % when(plan["readyAt"], n))
+        return
+    if kind == "WAIT":
+        st, left = wait_state(state, a, n)
+        if st == "waiting":
+            raise Refused("Still waiting: %s left." % length(left))
+        if st == "none":
+            raise Refused("The wait has run out or wasn't started. Plan the change again to start a new wait.")
+        return
+    if not args.answer_file:
+        raise Refused("Needs James's typed answer: pass --answer-file.")
+    with open(args.answer_file, encoding="utf-8") as f:
+        answer = f.read()
+    if kind == "PHRASE":
+        lines = [l.rstrip("\r") for l in answer.split("\n") if l.strip()]
+        phrase = live.rules["phrase"]
+        if len(lines) < a or any(l.strip() != phrase for l in lines[:a]) or not phrase:
+            raise Refused("The phrase doesn't match.")
+        return
+    if kind == "RANDOM":
+        if re.sub(r"\s+", "", answer) != plan.get("random"):
+            raise Refused("The characters don't match.")
+        return
+    raise Refused("Unknown challenge.")
+
+
+# --- Commands ---
+
+def cmd_status(db, args):
+    live = read_live(db)
+    if args.json:
+        print(json.dumps({"on": live.is_on(), "reason": live.reason_now()[0], "until": live.reason_now()[1],
+                          "nextStart": live.next_start(), "rules": {k: v for k, v in live.rules.items() if k != "phrase"},
+                          "breakPool": live.raw.get("breakPool"), "updatedAt": live.updated}, indent=1))
+        return
+    print("\n".join(status_lines(live)))
+
+
+def cmd_plan(db, args):
+    live = read_live(db)
+    state = load_state()
+    n = live.now
+    state["plans"] = {k: v for k, v in state.get("plans", {}).items() if v.get("expires", 0) > n}
+    plan = plan_change(live, args)
+    gate, challenge = gate_for(live, plan, state)
+    plan["gate"] = gate
+    plan["challenge"] = challenge or ("NONE", 0)
+    plan["created"] = n
+    plan["expires"] = n + PLAN_TTL_MS
+    lines = ["Change: " + plan["text"]]
+    if gate == "unlock":
+        lines.append("This loosens lockdown. " + unlock_instructions(live, plan, tuple(plan["challenge"]), state))
+        if plan["challenge"][0] == "WAIT":
+            plan["expires"] = n + (plan["challenge"][1] + 10) * MIN + PLAN_TTL_MS
+    else:
+        lines.append("Needs only James's yes.")
+    pid = secrets.token_hex(3)
+    state["plans"][pid] = plan
+    save_state(state)
+    lines.append("Plan %s. Repeat the change to James word for word; only after he says yes run: confirm %s" % (pid, pid))
+    lines.append("It reaches the phone the next time he uses it (it checks at most once a minute).")
+    print("\n".join(lines))
+
+
+def cmd_confirm(db, args):
+    state = load_state()
+    plan = state.get("plans", {}).get(args.plan)
+    n = now_ms()
+    if not plan or plan.get("expires", 0) <= n:
+        raise Refused("No such plan, or it has run out. Plan the change again.")
+    live = read_live(db)
+    gate, challenge = gate_for(live, plan, state)
+    if gate == "unlock" and (plan["gate"] != "unlock" or tuple(challenge) != tuple(plan["challenge"])):
+        del state["plans"][args.plan]
+        save_state(state)
+        raise Refused("Lockdown has changed since this was planned, so it now needs %s. Plan it again." % challenge_text(challenge))
+    if plan["gate"] == "unlock":
+        check_unlock(live, plan, state, args)
+        if plan["kind"] not in ("end", "break"):
+            state["graceUntil"] = n + GRACE_MS
+        if tuple(plan["challenge"])[0] == "WAIT":
+            state["waitAt"] = 0
+    for c in plan["commands"]:
+        c["at"] = n
+        db.call("POST", "mac/commands", c)
+    if plan.get("item"):
+        db.call("PATCH", "items/" + plan["item"]["key"], plan["item"]["body"])
+    del state["plans"][args.plan]
+    sets = {c["key"]: c["value"] for c in plan["commands"] if c["type"] == "set"}
+    state["sent"] = (state.get("sent", []) + [{"plan": args.plan, "ids": [c["id"] for c in plan["commands"]], "at": n,
+                                               "text": plan["text"], "item": bool(plan.get("item")), "sets": sets}])[-30:]
+    save_state(state)
+    print("Sent: %s" % plan["text"])
+    if plan["commands"]:
+        print("It happens the next time James uses his phone (it checks at most once a minute). Check with: check %s" % args.plan)
+    else:
+        print("The block list is shared at once; the phone takes it the next time it's used.")
+
+
+def cmd_check(db, args):
+    state = load_state()
+    sent = [s for s in state.get("sent", []) if not args.plan or s["plan"] == args.plan]
+    if not sent:
+        raise Refused("Nothing sent%s." % (" under that plan" if args.plan else ""))
+    live = read_live(db)
+    for s in sent[-5:]:
+        print("%s · %s: %s" % (when(s["at"]), s["text"], sent_result(live, s)))
+
+
+def sent_result(live, s):
+    if s["item"] and not s["ids"]:
+        items_seen = live.updated >= s["at"]
+        return "on the shared list; the phone has picked it up" if items_seen else "on the shared list; the phone takes it the next time it's used"
+    if not all(i in live.applied for i in s["ids"]):
+        return "waiting for the phone"
+    if live.updated and live.updated < s["at"]:
+        return "taken by the phone"
+    raw = live.raw.get("rules") or {}
+    current = {"schedules": raw.get("schedules", ""), "triggers": raw.get("triggers", ""), "breaks": live.raw.get("breaks", ""),
+               "challenge": live.raw.get("challenge", ""), "phrase": live.raw.get("phrase", "")}
+    for key, value in (s.get("sets") or {}).items():
+        if key == "breaks":
+            same = parse_breaks(current[key]) == parse_breaks(value)
+        elif key == "schedules":
+            same = parse_schedules(current[key]) == parse_schedules(value)
+        elif key == "triggers":
+            same = parse_triggers(current[key]) == parse_triggers(value)
+        else:
+            same = current[key] == value
+        if not same:
+            return "not taken: the phone kept a newer change of its own"
+    return "done on the phone"
+
+
+def cmd_cancel(db, args):
+    state = load_state()
+    if state.get("plans", {}).pop(args.plan, None) is None:
+        raise Refused("No such plan.")
+    save_state(state)
+    print("Cancelled.")
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="lockdown.py")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("status")
+    s.add_argument("--json", action="store_true")
+    pl = sub.add_parser("plan")
+    psub = pl.add_subparsers(dest="change", required=True)
+    st = psub.add_parser("start")
+    st.add_argument("--for", dest="length")
+    st.add_argument("--until")
+    ad = psub.add_parser("add")
+    ad.add_argument("length")
+    psub.add_parser("end")
+    psub.add_parser("break")
+    psub.add_parser("end-break")
+    sa = psub.add_parser("schedule-add")
+    sa.add_argument("--days", default="daily")
+    sa.add_argument("--from", dest="start")
+    sa.add_argument("--to", dest="end")
+    for name in ("schedule-remove", "trigger-remove"):
+        r = psub.add_parser(name)
+        r.add_argument("number", type=int)
+    ta = psub.add_parser("trigger-add")
+    ta.add_argument("--after")
+    ta.add_argument("--until")
+    ch = psub.add_parser("challenge")
+    ch.add_argument("value")
+    ph = psub.add_parser("phrase")
+    ph.add_argument("value")
+    br = psub.add_parser("breaks")
+    br.add_argument("settings", nargs="+")
+    for name in ("block", "unblock"):
+        b = psub.add_parser(name)
+        b.add_argument("name")
+        for d in DEVICES:
+            b.add_argument("--" + d, action="store_true")
+        b.add_argument("--hard", action="store_true") if name == "block" else b.set_defaults(hard=False)
+    for name in ("days", "start", "end", "length", "until", "after", "number", "value", "settings", "name", "phone", "mac", "tv", "hard"):
+        pl.set_defaults(**{name: None})
+    co = sub.add_parser("confirm")
+    co.add_argument("plan")
+    co.add_argument("--answer-file")
+    co.add_argument("--password-file")
+    ck = sub.add_parser("check")
+    ck.add_argument("plan", nargs="?")
+    ca = sub.add_parser("cancel")
+    ca.add_argument("plan")
+    return p
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        db = Db()
+        {"status": cmd_status, "plan": cmd_plan, "confirm": cmd_confirm, "check": cmd_check, "cancel": cmd_cancel}[args.cmd](db, args)
+    except Refused as e:
+        print("Refused: %s" % e)
+        return 2
+    except OSError as e:
+        print("Couldn't reach the lockdown database: %s" % e)
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

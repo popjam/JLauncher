@@ -269,6 +269,8 @@ object LockdownSync {
             // The phone's, to show on the Mac
             .put("phone", JSONObject()
                 .put("on", phoneOn)
+                .put("manual", shared.manual)
+                .put("windows", windowsJson(shared, zone, today, now))
                 .put("until", if (phoneOn) Lockdown.activeUntil(context, prefs) ?: 0L else 0L)
                 // When the timed lockdown ends, or 0: while it runs, nothing is unblocked one at a time
                 .put("timedUntil", Lockdown.timedEnd(context, prefs) ?: 0L)
@@ -287,6 +289,10 @@ object LockdownSync {
             .put("sites", JSONArray(sites))
             .put("macApps", JSONArray(BlockItems.macApps(items).sorted()))
             .put("appLocks", AppLocks.remoteJson(AppLocks.remote(context, prefs)))
+            .put("phoneLocks", phoneLocks(context, prefs))
+            .put("macOn", macOn)
+            .put("tvOn", tvOn)
+            .put("earlyEnds", EarlyEnds.json(EarlyEnds.list(context)))
             .put("t3Lock", T3Lock.publishJson(T3Lock.current(context)))
             .put("t3Settings", T3Lock.settings(context).json())
             .put("lockMinutes", prefs.lockdownWidgetMinutes)
@@ -319,6 +325,35 @@ object LockdownSync {
             })
             .put("waitMinutes", if (challenge.type == Challenge.Type.WAIT) challenge.amount else 15)
             .put("appliedCommand", store(context).getString("command", "").orEmpty())
+    }
+
+    private fun phoneLocks(context: Context, prefs: Prefs): JSONArray = JSONArray().apply {
+        val pm = context.packageManager
+        AppLocks.active(context, prefs).toSortedMap().forEach { (pkg, until) ->
+            val name = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+            put(JSONObject().put("pkg", pkg).put("name", name).put("until", until))
+        }
+    }
+
+    const val HISTORY_EVERY_MS = 30 * 60_000L
+    const val HISTORY_DAYS = 31L
+
+    fun historyJson(days: Map<LocalDate, LockdownLog.Day>, today: LocalDate): JSONObject = JSONObject().put("days", JSONObject().apply {
+        days.filterKeys { it > today.minusDays(HISTORY_DAYS) && it <= today }.toSortedMap().forEach { (date, d) ->
+            put(date.toString(), JSONObject().put("p", d.phoneMs).put("m", d.macMs).put("t", d.tvMs).put("b", d.breakMs))
+        }
+    })
+
+    private fun pushHistory(context: Context, prefs: Prefs, base: String) {
+        val s = store(context)
+        val now = System.currentTimeMillis()
+        if (now - s.getLong("sentHistoryAt", 0L) in 0 until HISTORY_EVERY_MS) return
+        val text = runCatching { historyJson(LockdownLog.days(prefs), LocalDate.now()).toString() }.getOrNull() ?: return
+        s.edit().putLong("sentHistoryAt", now).apply()
+        if (s.getString("sentHistory", null) == text) return
+        thread {
+            if (runCatching { request(context, "PUT", "$base/history.json", text) }.isSuccess) s.edit().putString("sentHistory", text).apply()
+        }
     }
 
     /** The phone's apps, for choosing what to block from the Mac */
@@ -354,6 +389,7 @@ object LockdownSync {
             }
         }
         pushItems(context, prefs)
+        pushHistory(context, prefs, base)
         // The phone's apps, now and then
         val day = LocalDate.now().toString()
         if (s.getString("sentAppsDay", null) != day) {
@@ -477,7 +513,7 @@ object LockdownSync {
             val command = commands.optJSONObject(pushId) ?: return@forEach
             val id = command.optString("id").ifEmpty { pushId }
             if (id !in done) {
-                if (AppLocks.runsFromMac(macOn, command.optString("type"))) runCommand(context, prefs, command)
+                if (AppLocks.runsFromMac(macOn, command.optString("type"), command.optString("from"))) runCommand(context, prefs, command)
                 done += id
             }
             toRemove.put(pushId, JSONObject.NULL)
@@ -486,7 +522,7 @@ object LockdownSync {
             val id = command.optString("id")
             if (id.isNotEmpty() && id != s.getString("command", null)) {
                 s.edit().putString("command", id).apply()
-                if (AppLocks.runsFromMac(macOn, command.optString("type"))) runCommand(context, prefs, command)
+                if (AppLocks.runsFromMac(macOn, command.optString("type"), command.optString("from"))) runCommand(context, prefs, command)
             }
         }
         s.edit().putString("applied", JSONArray(done.takeLast(50)).toString()).apply()
@@ -513,11 +549,13 @@ object LockdownSync {
             "add" -> Lockdown.addTime(context, command.optLong("ms"), prefs)
             // The Mac checked what ending early needs before asking
             "end" -> {
+                EarlyEnds.record(context, prefs, if (command.optString("from") == AppLocks.ASSISTANT) EarlyEnds.ASSISTANT else EarlyEnds.MAC)
                 Lockdown.turnOff(prefs)
                 Lockdown.endTimed(prefs)
             }
             "break" -> if (Lockdown.breakLog(prefs).none { it.id == command.optString("id") })
-                Lockdown.startBreak(context, prefs, Lockdown.Device.MAC, command.optString("id"), at)
+                Lockdown.startBreak(context, prefs, Lockdown.Device.MAC, command.optString("id"),
+                    if (command.optString("from") == AppLocks.ASSISTANT) System.currentTimeMillis() else at)
             // Not one asked before the break running now started (taken on the phone after the Mac asked)
             "endBreak" -> if (at <= 0L || at >= prefs.lockdownBreakStart) Lockdown.endBreak(context, prefs, at)
             "set" -> setFromMac(context, prefs, command.optString("key"), command.optString("value"), at)

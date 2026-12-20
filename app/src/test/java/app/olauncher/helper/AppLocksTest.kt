@@ -130,4 +130,10 @@ class AppLocksTest {
         assertTrue(!AppLocks.runsFromMac(macOn = false, type = "break"))
         assertTrue(!AppLocks.runsFromMac(macOn = false, type = "start"))
     }
+
+    @Test fun assistantCommandsRunEvenWithTheMacSwitchedOff() {
+        assertTrue(AppLocks.runsFromMac(macOn = false, type = "start", from = "assistant"))
+        assertTrue(AppLocks.runsFromMac(macOn = false, type = "set", from = "assistant"))
+        assertTrue(!AppLocks.runsFromMac(macOn = false, type = "set", from = "mac"))
+    }
 }

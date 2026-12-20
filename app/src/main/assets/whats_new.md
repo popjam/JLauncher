@@ -1,4 +1,5 @@
 # 2026-12-21
+- You can ask the Personal Assistant about your lockdown, or ask it to change lockdown, such as adding a nightly lockdown. It repeats the change and waits for your yes. Anything that loosens lockdown needs the same unlock as on the phone.
 - T3 › Shared inbox has a new Watchdog section: turn Watchdog and each of its checks on or off, and set its quiet hours and morning digest.
 
 # 2026-12-20

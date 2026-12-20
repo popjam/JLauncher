@@ -65,6 +65,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
     fun endEarly() {
         val prefs = prefs
         val end = {
+            app.olauncher.helper.EarlyEnds.record(context, prefs, app.olauncher.helper.EarlyEnds.PHONE)
             Lockdown.turnOff(prefs)
             Lockdown.endTimed(prefs)
             if (Lockdown.challenge(prefs).type == Challenge.Type.WAIT) Lockdown.cancelWait(prefs)
