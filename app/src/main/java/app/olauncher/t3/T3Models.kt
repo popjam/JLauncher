@@ -134,6 +134,8 @@ data class T3Mockup(val id: String, val kind: String, val mime: String, val byte
     val isHtml get() = kind == "html"
 }
 
+data class T3Explanation(val term: String, val text: String)
+
 data class T3Option(val id: String, val label: String, val description: String?, val recommended: Boolean, val mockupId: String?)
 
 /** A question as Ultraquiz asks it; [options] are in the order sent, [ordered] in `displayOrder` when it names one */
@@ -150,6 +152,8 @@ data class T3Question(
     /** A follow-up: shown right after its parent question only while [parentOptionId] is ticked (in any set) */
     val parentQuestionId: String? = null,
     val parentOptionId: String? = null,
+    val pictureId: String? = null,
+    val explanations: List<T3Explanation> = emptyList(),
 ) {
     val isFollowUp get() = parentQuestionId != null
     /** The options as they're shown: `displayOrder` first (ids it doesn't know are skipped), then any it left out */
@@ -445,6 +449,11 @@ object T3Models {
             options = options,
             parentQuestionId = o.str("parentQuestionId"),
             parentOptionId = o.str("parentOptionId"),
+            pictureId = o.str("pictureId"),
+            explanations = o.optJSONArray("explanations").objects().mapNotNull { e ->
+                val term = e.str("term")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                T3Explanation(term, e.str("text").orEmpty())
+            },
         )
     }
 

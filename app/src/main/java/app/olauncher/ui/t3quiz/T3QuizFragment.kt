@@ -466,6 +466,21 @@ class T3QuizFragment : Fragment(), QuizHost {
         showOverlay(QuizFullScreen.answers(requireContext(), answers, list.indexOfFirst { it.id == optionId }) { closeOverlay() })
     }
 
+    override fun openPicture(mockupId: String) {
+        val bitmap = current?.bitmap(mockupId) ?: return
+        hideKeyboard()
+        showOverlay(QuizFullScreen.picture(requireContext(), bitmap) { closeOverlay() })
+    }
+
+    override fun explain(explanation: app.olauncher.t3.T3Explanation) {
+        hideKeyboard()
+        app.olauncher.ui.Sheet(requireContext())
+            .setMascot(app.olauncher.ui.Mascot.SETTINGS)
+            .setTitle(explanation.term)
+            .setMessage(explanation.text)
+            .show()
+    }
+
     override fun drawOn(questionId: String, optionId: String) {
         if (current?.isShuffling(questionId) != false) return
         startDrawing(questionId, optionId)

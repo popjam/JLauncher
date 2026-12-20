@@ -54,6 +54,10 @@ internal interface QuizHost {
 
     fun openMockup(questionId: String, optionId: String)
 
+    fun openPicture(mockupId: String)
+
+    fun explain(explanation: app.olauncher.t3.T3Explanation)
+
     fun drawOn(questionId: String, optionId: String)
 
     fun done(questionId: String)
@@ -129,7 +133,7 @@ internal class OptionRow(context: Context, private val host: QuizHost) : LinearL
     private val mark = TextView(context, null, 0, R.style.TextSmall)
     private val label = TextView(context, null, 0, R.style.TextLarge)
     private val star = TextView(context, null, 0, R.style.TextSmall)
-    private val description = TextView(context, null, 0, R.style.TextSmall)
+    private val description = TermTextView(context, R.style.TextSmall)
     private val extra = TextView(context, null, 0, R.style.TextSmall)
     private val ink = context.getColorFromAttr(R.attr.primaryColor)
     private val texts = LinearLayout(context).apply { orientation = VERTICAL }
@@ -252,7 +256,8 @@ internal class OptionRow(context: Context, private val host: QuizHost) : LinearL
         label.setTextColor(labelInk)
         star.visibility = if (option.recommended && session.quiz.showRecommended) VISIBLE else GONE
         val about = option.description?.takeIf { it.isNotBlank() }
-        description.text = about?.let { MarkdownText.of(context, it, ink, QuizStyle.AMBER) }
+        description.text = about?.let { QuizTerms.mark(MarkdownText.of(context, it, ink, QuizStyle.AMBER), q.explanations) }
+        description.onTerm = if (q.explanations.isEmpty()) null else { e -> host.explain(e) }
         description.visibility = if (about == null) GONE else VISIBLE
         description.maxLines = if (hasPicture) QuizStyle.DESCRIPTION_LINES else Int.MAX_VALUE
         description.ellipsize = if (hasPicture) TextUtils.TruncateAt.END else null
@@ -347,7 +352,8 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     private val ink = context.getColorFromAttr(R.attr.primaryColor)
     var qid = ""
         private set
-    private val ask = TextView(context, null, 0, R.style.TextSmall)
+    private val ask = QuestionText(context)
+    private var askFor: Pair<String, Any>? = null
     private val askScroll = CappedScrollView(context)
     private var unfolded = false
     private val waiting = TextView(context, null, 0, R.style.TextSmall)
@@ -394,11 +400,12 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     init {
         orientation = VERTICAL
         ask.apply {
-            textSize = Style.TEXT_BODY + 4
+            setTextSize(Style.TEXT_BODY + 4)
             setTextColor(ink)
             maxLines = QuizStyle.QUESTION_LINES
-            ellipsize = TextUtils.TruncateAt.END
             setPadding(18.dpToPx(), 4.dpToPx(), 18.dpToPx(), 10.dpToPx())
+            onTerm = { e -> host.explain(e) }
+            onPicture = { host.session.question(qid)?.pictureId?.let { host.openPicture(it) } }
             setOnClickListener { toggleQuestion() }
             setOnLongClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -510,7 +517,13 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
     override fun refresh() {
         val session = host.session
         val q = session.question(qid) ?: return
-        ask.text = MarkdownText.of(context, q.question, ink, QuizStyle.AMBER)
+        val askKey = q.question to (q.explanations as Any)
+        if (askFor != askKey) {
+            askFor = askKey
+            ask.text = QuizTerms.mark(MarkdownText.of(context, q.question, ink, QuizStyle.AMBER), q.explanations)
+        }
+        session.ensureMockup(q.pictureId)
+        ask.setPicture(session.bitmap(q.pictureId))
         val isWaiting = session.isShuffling(qid)
         waiting.text = if (isWaiting) waitingText(context, session, qid) else ""
         waiting.visibility = if (isWaiting) VISIBLE else GONE

@@ -316,6 +316,13 @@ Behaviours (keep them on every page):
   text with the files and drawings (up to `T3Draft.MAX_FILES`) to the quiz's thread through `T3Outbox`. The user's own Stop
   update and Clear discard (`dropRequest(discard = true)`). t3-mock: `/_stopped/<t>/<r>` (shuffle 410, `{"hide": true}` also
   turns `shuffleAvailable` off), `/_vanish/<t>/<r>`, `/_state` `progress`.
+- Question picture and word explanations (T3 Mod spec `t3mod-quiz-context`): a question's `pictureId` (a key into the quiz's
+  `mockups`, fetched and drawn like option mockups) shows as a ~60 dp thumbnail at the top end of the question (height capped
+  at 100 dp); the text wraps beside it and runs full width under it (`QuestionText` in `ui/t3quiz/QuizTerms.kt`, a
+  StaticLayout with per-line right indents). Tap = full screen (`QuizFullScreen.picture`, no drawing), tap or Back closes. A
+  picture that fails is left out. `explanations` `[{term, text}]`: matches in the question text and option descriptions
+  (`t3/T3Explain.kt`, mirrors T3 Mod's `splitExplained`, tested) get a dotted underline; tapping one opens a Sheet with the
+  term and its text and never ticks the option. T3 Mod drops both when its settings are off, so the phone has no setting.
 - Follow-ups: picking an option with a follow-up question inserts it as the very next page (several in option order);
   unticking it, or shuffling its parent, removes it and its answer. Hidden when the Follow-ups setting is off.
 - Only the arrow sends (never a pick or a swipe); sending closes the quiz at once with a toast, no Undo, and returns to

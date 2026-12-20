@@ -67,6 +67,24 @@ internal object QuizFullScreen {
         }
     }
 
+    fun picture(context: Context, bitmap: Bitmap, onClose: () -> Unit): PullDismissLayout {
+        val view = ZoomImageView(context).apply {
+            setImageBitmap(bitmap)
+            setOnClickListener { onClose() }
+        }
+        return frame(context, onClose).apply {
+            setBackgroundColor(0xFF000000.toInt())
+            setOnClickListener { onClose() }
+            addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+            doOnAttach { ViewCompat.requestApplyInsets(it) }
+        }
+    }
+
     private class AnswerPage(context: Context) : ScrollView(context) {
         private val ink = Style.INK_ON_DARK
         private val picture = ZoomImageView(context)
@@ -172,6 +190,10 @@ internal class ZoomImageView(context: Context) : ImageView(context) {
         }
         override fun onLongPress(e: MotionEvent) {
             if (isLongClickable) performLongClick()
+        }
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            if (isClickable) performClick()
+            return true
         }
         override fun onDoubleTap(e: MotionEvent): Boolean {
             if (zoom > 1.01f) reset() else zoomBy(DOUBLE_TAP_ZOOM, e.x, e.y)
