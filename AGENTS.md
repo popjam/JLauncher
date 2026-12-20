@@ -68,6 +68,8 @@ which update sizes use the emulator are set in T3 Mod's Machines settings: read 
 - Never run more emulators at once than `machines` allows on that machine, in any project (on the PC, two at once
   use up its RAM and freeze T3). If that limit is reached, shut one down before starting JLauncher_Pixel or
   JLauncher_Small.
+- `.dev/bin/emu-lock` enforces that limit across emulators: with a limit of 1, taking any emulator's lock waits while
+  another emulator's lock is held, and `capture --both` refuses.
 - On the PC use Windows adb (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`); WSL's adb can't see the
   emulator. On the Mac use `~/Library/Android/sdk/platform-tools/adb`. For
   screenshots, `adb shell screencap -p /sdcard/s.png` then `adb pull`; PowerShell's `>` corrupts `exec-out` output.
@@ -356,4 +358,4 @@ Behaviours (keep them on every page):
 - The `.dev/bin` helpers are local and untracked on both machines (`.dev/` is in `.git/info/exclude`): on the Mac in
   `~/projects/JLauncher/.dev/bin`, on the PC in WSL `~/JLauncher/.dev/bin`; their README lists them. The Mac needs
   Homebrew's `coreutils`, `gnu-sed`, `flock` and `bash`, and the Python venv in `.dev/venv`.
-- Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs as many builds at once as `machines` allows there (Mac 2, PC 1). A global init script on the PC refuses unlocked builds.
+- Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs as many builds at once as T3 Mod's Machines settings allow on that machine (read from T3 Mod's settings on disk; 1 if it can't read them). A global init script on the PC refuses unlocked builds.
