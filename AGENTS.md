@@ -159,7 +159,7 @@ Behaviours (keep them on every page):
   look (icon over a short word on the dark band), laid over the held row; tap elsewhere, Back or holding another row
   closes it; too many buttons scroll sideways; refused buttons are faded and do nothing. Each action's icon, short word
   and stable id come from `HoldButtons` (add new actions there). Holding a button and sliding it reorders it, saved per
-  list (`helper/HoldRowOrder.kt`, tested; Home's row and the app list share one order). Pickers and other choices keep
+  list (`helper/HoldRowOrder.kt`, tested; Home's row and the app list share one order). A `HoldList` inside a card page (not a `ListPageFragment` or `SettingsBaseFragment`) still shows the `Sheet`. Pickers and other choices keep
   `Sheet`. Hold-drag = reorder (rows and cards).
 - Tap a row's hint (the right ~40% of the row, no visual change) = the one item the hint is about, opened like any
   other jump (`Nav.open`): Back returns to the page you tapped it on, swipe up climbs the item's folders (Projects ›
