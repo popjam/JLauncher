@@ -37,5 +37,28 @@ written out before it sends. It should send instantly instead, like the Personal
 - Unit tests for any pure rules added (e.g. pending-words bookkeeping); `whats_new.md` dot point; AGENTS.md T3 section
   updated.
 
+## Review notes to build in (Neon second opinion, accepted)
+1. `VoiceNotes.textOnly` skips `VoiceNotes.queue` (two recognisers at once on back-to-back) and never clears `working`
+   (kept failures hidden from Journal's not-written list until restart). Route it through the queue, clear `working`
+   and fire the pending listeners when it finishes. `Dictation.done` must capture `onEnded`, `onText` and the file per
+   recording.
+2. Quizzes don't go through `T3Outbox`; they send from `QuizSession` (no queue). Add pending-voice bookkeeping to
+   `QuizSession`: a "send when ready" state treated like SENDING (`T3QuizFragment`, `WhereIWasPages` never restore it),
+   `QuizLogic.readyToSend` (unfinished shuffles) checked before closing, and `sendNow()` deferring while any question
+   still has words pending. Failure after close: back to idle, keep `QuizDraftStore` and attachments, notify. Ignore late
+   words once the quiz is answered elsewhere (409 / sweep).
+3. Middle question: only set `ComposeBar.writing` in the wait-then-send branch (otherwise the arrow locks); don't mark an
+   empty question SKIPPED when moving on with words pending; capture the question and the box's target (own answer or a
+   ticked option's note) at stop time so the words land there.
+4. `T3Push.voiceNotSent` opens the quick sheet with one notification id: give it the destination (the quiz, the reply
+   page's thread, New update's project draft) and its own id. Reply / New update: check signed in before closing; stop
+   the page's `onPause` save from writing the emptied draft back; move `T3OldMail.repliedTo` to when the message
+   actually goes; `unreachableWaits = true`; no toast on SENT; restore a failed draft merged with anything typed since.
+5. Share one helper (e.g. `t3/T3VoiceSend.kt`) between the quick sheet, replies and New update: snapshot the draft, touch
+   its files' mtimes, clear the draft, redirect the words, send or restore + notify. Pure parts unit-tested.
+6. Setting: move "Send voice in background" to Settings › Projects › T3 (same pref key). Explanation (Neon's draft, final
+   wording in the Neon text pass): "Tapping the arrow while recording moves on or closes the page at once, then turns it
+   into text and sends it in the background. Personal Assistant's Stay open keeps the sheet open."
+
 ## Progress
-- Quiz done, spec written.
+- Quiz done, spec written, second opinion (Neon) folded in. Build delegated to the Mac.
