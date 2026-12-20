@@ -1,4 +1,6 @@
 # 2026-12-20
+- Defensive mode, in Lockdown settings: when screen time, late nights, mornings, one app or spending get out of hand, Home suggests a lockdown or an app lock. Nothing changes unless you pick a length.
+- An app you lock stays locked when lockdown starts, unless lockdown runs at least as long.
 - A T3 quiz question can show a small picture beside it. Tap to view full screen.
 - Tap any word with a dotted underline in a T3 quiz to see what it means.
 - T3 quiz answers are saved as you go, so they're still there if you open the quiz on another device.

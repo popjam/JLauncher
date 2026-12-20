@@ -178,6 +178,9 @@
         <receiver
             android:name=".t3.T3TestReceiver"
             android:exported="true" />
+        <receiver
+            android:name=".helper.DefensiveTestReceiver"
+            android:exported="true" />
         <activity
             android:name=".t3.T3PairActivity"
             android:excludeFromRecents="true"

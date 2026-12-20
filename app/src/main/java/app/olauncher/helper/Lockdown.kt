@@ -419,7 +419,7 @@ object Lockdown {
             manual = modeOn(prefs),
             timedEnd = timedEnd(context, prefs)?.let { localTime(it) },
             schedules = schedules(prefs),
-            windows = triggerWindows(prefs),
+            windows = triggerWindows(prefs) + DefensiveStore.windows(context),
             // Turning lockdown off doesn't end being at a place, so it isn't sent as on until turned off
             open = placeActive(context, prefs),
         )
@@ -448,7 +448,7 @@ object Lockdown {
     fun isActive(context: Context, prefs: Prefs = Prefs(context)) = isOn(context, prefs) && !onBreak(prefs)
 
     /** Why lockdown is on, the first that applies, or null when it's off */
-    enum class Why { MANUAL, TIMER, SCHEDULE, PLACE, SCREEN_TIME }
+    enum class Why { MANUAL, TIMER, SCHEDULE, PLACE, SCREEN_TIME, DEFENSIVE }
 
     fun why(context: Context, prefs: Prefs = Prefs(context)): Why? {
         val time = now()
@@ -458,7 +458,8 @@ object Lockdown {
             plan.timedEnd?.isAfter(time) == true -> Why.TIMER
             plan.schedules.any { it.covers(time) } -> Why.SCHEDULE
             placeActive(context, prefs) -> Why.PLACE
-            plan.windows.any { it.covers(time) } -> Why.SCREEN_TIME
+            triggerWindows(prefs).any { it.covers(time) } -> Why.SCREEN_TIME
+            plan.windows.any { it.covers(time) } -> Why.DEFENSIVE
             else -> null
         }
     }

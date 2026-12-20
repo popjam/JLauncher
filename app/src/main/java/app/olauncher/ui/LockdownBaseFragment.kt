@@ -14,6 +14,10 @@ import androidx.core.os.bundleOf
 import app.olauncher.helper.Formats
 import app.olauncher.R
 import app.olauncher.helper.AppLocks
+import app.olauncher.helper.Defensive
+import app.olauncher.helper.DefensiveCheck
+import app.olauncher.helper.DefensiveStore
+import app.olauncher.helper.Spending
 import app.olauncher.helper.BlockItems
 import app.olauncher.helper.Breaks
 import app.olauncher.helper.Challenge
@@ -58,9 +62,10 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         const val SECRET = "secret"
         const val ON_SCREEN = "onScreen"
         const val DEVICES = "devices"
+        const val DEFENSIVE = "defensive"
 
         /** Lockdown's sections, each a page, in the order they're on the Lockdown page */
-        val SECTIONS = listOf(SCHEDULES, PLACES, SCREEN_TIME, BLOCKS, UNLOCK, BREAKS, SECRET, ON_SCREEN, DEVICES)
+        val SECTIONS = listOf(SCHEDULES, PLACES, SCREEN_TIME, DEFENSIVE, BLOCKS, UNLOCK, BREAKS, SECRET, ON_SCREEN, DEVICES)
     }
 
     internal val gate by lazy { LockdownGate(this) { render() } }
@@ -111,6 +116,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         UNLOCK -> R.string.lockdown_ending_early
         SECRET -> R.string.lockdown_phrase_and_password
         ON_SCREEN -> R.string.lockdown_reminders
+        DEFENSIVE -> R.string.defensive_mode
         else -> R.string.lockdown_devices
     })
 
@@ -123,6 +129,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         UNLOCK -> R.string.info_lockdown_unlock
         SECRET -> R.string.info_lockdown_secret
         ON_SCREEN -> R.string.info_lockdown_on_screen
+        DEFENSIVE -> R.string.info_defensive_mode
         else -> R.string.info_lockdown_devices
     }
 
@@ -136,6 +143,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         UNLOCK -> unlockRows(secrets = false)
         SECRET -> secretRows()
         ON_SCREEN -> onScreenRows()
+        DEFENSIVE -> defensiveRows()
         else -> devicesRows()
     }
 
@@ -158,6 +166,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             SECRET -> listOfNotNull(getString(R.string.challenge_the_phrase).takeIf { prefs.lockdownPhrase.isNotEmpty() },
                 getString(R.string.lockdown_password).takeIf { prefs.isLockdownPasswordSet }).joinToString(" · ").ifEmpty { getString(R.string.lockdown_not_set) }
             ON_SCREEN -> onScreenValue()
+            DEFENSIVE -> if (DefensiveStore.on(context)) strictnessName(DefensiveStore.strictness(context)) else getString(R.string.off)
             else -> LockdownGate.deviceName(context, Lockdown.deviceList(context).fold(0) { mask, device -> mask or device.bit })
         }
     }
@@ -179,7 +188,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val limits = Limits.appsWithRules(context, prefs)
         return Rows(statusRows() + listOf(
             SettingLabel(getString(R.string.lockdown_when_it_turns_on)),
-            sectionRow(SCHEDULES), sectionRow(PLACES), sectionRow(SCREEN_TIME),
+            sectionRow(SCHEDULES), sectionRow(PLACES), sectionRow(SCREEN_TIME), sectionRow(DEFENSIVE),
             SettingLabel(getString(R.string.lockdown_what_it_blocks)),
             appsRow(), sectionRow(BLOCKS),
             switch("blockNew", getString(R.string.lockdown_block_new_apps), R.string.info_lockdown_block_new_apps, prefs.lockdownBlockNew) {
@@ -615,6 +624,75 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     private fun removeTriggers(picked: Set<Lockdown.Trigger>) {
         val change = { prefs.lockdownTriggers = Lockdown.formatTriggers(Lockdown.triggers(prefs) - picked); render() }
         if (picked.all { it.key in addedHere }) change() else gate.loosen(change)
+    }
+
+    // --- Defensive mode ---
+
+    private fun strictnessName(s: Defensive.Strictness) = getString(when (s) {
+        Defensive.Strictness.GENTLE -> R.string.defensive_gentle
+        Defensive.Strictness.STANDARD -> R.string.defensive_standard
+        Defensive.Strictness.FIRM -> R.string.defensive_firm
+    })
+
+    private fun defensiveChange(change: () -> Unit) {
+        val context = requireContext()
+        if (Lockdown.isOn(context, prefs)) {
+            Sheet(context).setMascot(Mascot.RESTRICTIVE).setTitle(R.string.defensive_locked_in_lockdown).setPositiveButton(R.string.okay, null).show()
+            render()
+            return
+        }
+        change()
+        DefensiveCheck.forget()
+        render()
+    }
+
+    internal fun defensiveRows(): Rows {
+        val context = requireContext()
+        val on = DefensiveStore.on(context)
+        val habits = DefensiveStore.habits(context)
+        fun habit(h: Defensive.Habit, title: Int, about: Int) =
+            switch("defensive.${h.id}", getString(title), about, h in habits, enabled = on) { v ->
+                defensiveChange {
+                    DefensiveStore.setHabit(context, h, v)
+                    if (v && h == Defensive.Habit.SPEND && !Spending.isEnabled(context)) Spending.openSettings(context)
+                }
+            }
+        val spending = Defensive.Habit.SPEND in habits
+        val shop = if (spending) DefensiveStore.shopApps(context) else emptySet()
+        return Rows(listOf(
+            switch("defensive.on", getString(R.string.defensive_mode), R.string.info_defensive_on, on) { v -> defensiveChange { DefensiveStore.setOn(context, v) } },
+            row("defensive.strictness", getString(R.string.defensive_strictness), R.string.info_defensive_strictness,
+                value = strictnessName(DefensiveStore.strictness(context)), enabled = on) {
+                defensiveChange {
+                    val all = Defensive.Strictness.values().toList()
+                    choose(getString(R.string.defensive_strictness), all.map { strictnessName(it) }, all.indexOf(DefensiveStore.strictness(context))) {
+                        defensiveChange { DefensiveStore.setStrictness(context, all[it]) }
+                    }
+                }
+            },
+            SettingLabel(getString(R.string.defensive_watch)),
+            habit(Defensive.Habit.SCREEN, R.string.defensive_screen_time, R.string.info_defensive_screen_time),
+            habit(Defensive.Habit.LATE, R.string.defensive_late_nights, R.string.info_defensive_late_nights),
+            habit(Defensive.Habit.MORNING, R.string.defensive_mornings, R.string.info_defensive_mornings),
+            habit(Defensive.Habit.APP, R.string.defensive_one_app, R.string.info_defensive_one_app),
+            habit(Defensive.Habit.SPEND, R.string.defensive_spending, R.string.info_defensive_spending),
+            row("defensive.shop", getString(R.string.defensive_shopping_apps), R.string.info_defensive_shopping_apps,
+                value = shop.size.toString(), level = 1, enabled = on && spending) { defensiveChange { pickShopApps() } },
+        ))
+    }
+
+    private fun pickShopApps() {
+        val context = requireContext()
+        val chosen = DefensiveStore.shopApps(context)
+        val apps = DefensiveCheck.launchable(context).entries.filter { AppLocks.canLock(context, it.value) }
+            .sortedWith(compareBy({ it.value !in chosen }, { it.key.lowercase() }))
+        val checked = BooleanArray(apps.size) { apps[it].value in chosen }
+        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(R.string.defensive_shopping_apps)
+            .setMultiChoiceItems(apps.map { it.key }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+            .setPositiveButton(R.string.okay) { _, _ ->
+                defensiveChange { DefensiveStore.setShopApps(context, apps.indices.filter { checked[it] }.map { apps[it].value }.toSet()) }
+            }
+            .setNegativeButton(R.string.cancel, null).show()
     }
 
     // --- Limits' "Before opening" ---

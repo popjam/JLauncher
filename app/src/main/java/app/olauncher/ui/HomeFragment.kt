@@ -140,6 +140,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         else hideStatusBar()
         showMoodPromptIfDue()
         WhatsNewSheet.showIfUpdated(requireContext())
+        DefensivePrompt.showIfDue(this)
         app.olauncher.t3.T3AppUpdate.onChange = { if (_binding != null) showAppUpdate() }
         showAppUpdate()
         app.olauncher.t3.T3AppUpdate.check(requireContext())

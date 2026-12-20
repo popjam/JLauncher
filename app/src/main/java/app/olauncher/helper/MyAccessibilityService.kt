@@ -142,6 +142,7 @@ class MyAccessibilityService : AccessibilityService() {
         if (pkg == packageName) {
             // Only the home screen counts, not the launcher's other windows such as the overlay
             if (event.className != MainActivity::class.java.name) return
+            foregroundPackage?.takeIf { it != pkg }?.let { lastApp = it; lastAppLeft = System.currentTimeMillis() }
             foregroundPackage = pkg
             systemOnTop = false
             AppPause.onHomeShown()
@@ -772,6 +773,8 @@ class MyAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        @Volatile var lastApp: String? = null
+        @Volatile var lastAppLeft: Long = 0L
 
         private const val SYSTEM_UI = "com.android.systemui"
         private const val RECHECK_MS = 15_000L

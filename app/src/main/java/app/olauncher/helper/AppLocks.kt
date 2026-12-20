@@ -24,14 +24,23 @@ object AppLocks {
         return locks + (pkg to Lock(now.wall + total, now.elapsed + total, now.boot))
     }
 
+    fun lockAtLeast(locks: Map<String, Lock>, pkg: String, ms: Long, now: Now): Map<String, Lock> {
+        val left = locks.filterKeys { Limits.sameFamily(it, pkg) }.values.maxOfOrNull { msLeft(it, now) }?.coerceAtLeast(0L) ?: 0L
+        val total = maxOf(left, ms)
+        return locks + (pkg to Lock(now.wall + total, now.elapsed + total, now.boot))
+    }
+
     fun live(locks: Map<String, Lock>, now: Now): Map<String, Long> =
         locks.mapNotNull { (pkg, lock) -> msLeft(lock, now).takeIf { it > 0L }?.let { pkg to now.wall + it } }.toMap()
 
     fun familyUntil(live: Map<String, Long>, pkg: String): Long? =
         live.filterKeys { Limits.sameFamily(it, pkg) }.values.maxOrNull()
 
-    fun prune(locks: Map<String, Lock>, now: Now, lockdownOn: Boolean, lockdownBlocked: Set<String>): Map<String, Lock> =
-        locks.filter { (pkg, lock) -> msLeft(lock, now) > 0L && !(lockdownOn && Limits.anyOf(lockdownBlocked, pkg)) }
+    fun prune(locks: Map<String, Lock>, now: Now, lockdownOn: Boolean, lockdownBlocked: Set<String>, lockdownUntil: Long? = null): Map<String, Lock> =
+        locks.filter { (pkg, lock) ->
+            val left = msLeft(lock, now)
+            left > 0L && !(lockdownOn && Limits.anyOf(lockdownBlocked, pkg) && lockdownUntil != null && lockdownUntil >= now.wall + left)
+        }
 
     fun siteUntil(live: Map<String, Long>, host: String, sitesOf: (String) -> Collection<String>, matches: (String, String) -> Boolean): Long? =
         live.filter { (pkg, _) -> sitesOf(pkg).any { matches(host, it) } }.values.maxOrNull()
@@ -111,7 +120,8 @@ object AppLocks {
         val locks = stored(context)
         if (locks.isEmpty()) return emptyMap()
         val now = now(context)
-        val kept = prune(locks, now, Lockdown.isOn(context, prefs), prefs.lockdownBlockedApps)
+        val on = Lockdown.isOn(context, prefs)
+        val kept = prune(locks, now, on, prefs.lockdownBlockedApps, if (on) Lockdown.activeUntil(context, prefs) else null)
         if (kept.size != locks.size) save(context, kept)
         return live(kept, now)
     }
@@ -126,6 +136,13 @@ object AppLocks {
         val locks = lock(stored(context), pkg, addMs, now)
         save(context, locks)
         return now.wall + msLeft(locks.getValue(pkg), now)
+    }
+
+    fun addAtLeast(context: Context, pkgs: Collection<String>, ms: Long) {
+        val now = now(context)
+        var locks = stored(context)
+        pkgs.forEach { locks = lockAtLeast(locks, it, ms, now) }
+        save(context, locks)
     }
 
     fun canLock(context: Context, pkg: String) = pkg.isNotEmpty() && pkg != context.packageName && Lockdown.canBlock(context, pkg)

@@ -537,6 +537,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
                     ?.let { context.getString(R.string.lockdown_why_schedule, scheduleName(context, it)) }
                 Lockdown.Why.PLACE -> placeName(context, Social.currentPlace(context))?.let { context.getString(R.string.lockdown_why_place, it) }
                 Lockdown.Why.SCREEN_TIME -> context.getString(R.string.lockdown_why_screen_time)
+                Lockdown.Why.DEFENSIVE -> context.getString(R.string.lockdown_why_defensive)
                 null -> null
             }
         }

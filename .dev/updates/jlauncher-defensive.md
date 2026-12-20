@@ -87,5 +87,18 @@ only on Home, when no other sheet is open and the What's new sheet isn't showing
 - spending: spending rule + shopping app list
 - sync: check windows and app locks reach Mac/TV (no new fields)
 
+## Second opinion (Neon, 20 Dec) — acted on
+- Long app locks were dropped when lockdown took the app over: `AppLocks.prune` now drops only when lockdown's known end ≥ the
+  lock's; Defensive uses `AppLocks.addAtLeast` (never adds on top).
+- Late window starts at the earlier of 11 pm and the usual bedtime, so it covers the use that triggered it; title says "after 11 pm".
+- Screen time totals from MoodStore's daily totals plus today's live total (not the capped per-app lists).
+- One app locks every installed package of the combined group; rideshare (Uber) not seeded in shopping apps.
+- Settings refuse with the RESTRICTIVE sheet inside each handler (covers Settings search too). Own prefs file (no backup churn).
+- `Why.DEFENSIVE` so the Lockdown page doesn't say "After screen time". Three length buttons auto-shrink on the small phone.
+- Morning start clamped to at most an hour before the usual wake; screen-time options capped at 12 h; covered = the middle option.
+- Call check via AudioManager mode; last app tracked by the accessibility service when Home shows.
+
 ## Progress
-- 20 Dec: quiz done, spec written.
+- 20 Dec: quiz done, spec written, second opinion folded in.
+- 20 Dec: built on the PC; unit tests pass (DefensiveTest, AppLocksTest, full suite), debug build OK. Next: emulator check
+  and phone build on the Mac (heavy-work machine).

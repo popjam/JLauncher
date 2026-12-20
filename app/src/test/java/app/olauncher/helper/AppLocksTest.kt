@@ -16,6 +16,12 @@ class AppLocksTest {
         assertEquals(mapOf("a" to now.wall + hour), AppLocks.live(locks, now))
     }
 
+    @Test fun lockAtLeastNeverAddsOnTop() {
+        val long = AppLocks.lock(emptyMap(), "a", 12 * hour, now)
+        assertEquals(now.wall + 12 * hour, AppLocks.live(AppLocks.lockAtLeast(long, "a", 3 * hour, now), now)["a"])
+        assertEquals(now.wall + 72 * hour, AppLocks.live(AppLocks.lockAtLeast(long, "a", 72 * hour, now), now)["a"])
+    }
+
     @Test fun lockAgainAddsToTheEnd() {
         val once = AppLocks.lock(emptyMap(), "a", hour, now)
         val later = now.copy(wall = now.wall + 10 * 60_000L, elapsed = now.elapsed + 10 * 60_000L)
@@ -47,7 +53,9 @@ class AppLocksTest {
         locks = AppLocks.lock(locks, "b", hour, now)
         locks = locks + ("c" to AppLocks.Lock(now.wall - 1, now.elapsed - 1, 3))
         assertEquals(setOf("a", "b"), AppLocks.prune(locks, now, lockdownOn = false, lockdownBlocked = setOf("a")).keys)
-        assertEquals(setOf("b"), AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("a")).keys)
+        assertEquals(setOf("a", "b"), AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("a")).keys)
+        assertEquals(setOf("b"), AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("a"), lockdownUntil = now.wall + 2 * hour).keys)
+        assertEquals(setOf("a", "b"), AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("a"), lockdownUntil = now.wall + hour / 2).keys)
     }
 
     @Test fun encodeDecodeRoundTrip() {
@@ -101,6 +109,6 @@ class AppLocksTest {
 
     @Test fun lockdownOnYouTubeTakesOverReVancedsLock() {
         val locks = AppLocks.lock(emptyMap(), "app.revanced.android.youtube", hour, now)
-        assertTrue(AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("com.google.android.youtube")).isEmpty())
+        assertTrue(AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("com.google.android.youtube"), lockdownUntil = now.wall + 2 * hour).isEmpty())
     }
 }

@@ -201,12 +201,31 @@ Behaviours (keep them on every page):
   time left as its label (no toast), so it can be pressed again. No early unlock; breaks don't lift it.
   Kept clock-proof (wall end + elapsedRealtime + boot count) in its own prefs file; rules in `helper/AppLocks.kt`
   (tested), checked in `Lockdown.blockFor`/`blockForSite`. Locking an app lockdown already blocks while it is on says
-  "Locked by lockdown"; when lockdown takes an app over, its single lock is dropped.
+  "Locked by lockdown"; when lockdown takes an app over, its single lock is dropped only if lockdown's known end is at least the
+  lock's (an open-ended lockdown keeps it, so ending lockdown early never frees a long lock). `AppLocks.addAtLeast` locks for at
+  least an amount without adding on top (Defensive mode).
 - Home shows a locked app faded with the lock and the time left, refreshed by its own tick only while one is shown.
 - Settings › Lockdown › Lock one app: its website on the phone, on the Mac, on the TV (all on). The phone sends live locks
   as `appLocks` `[{until, bundle, sites, tv}]` in /phone; Firebase may return the list as an index-keyed object, so the
   Mac app and tools/tv-time read both. Both block them whatever lockdown or a break is doing.
 - The emulator's Google keyboard swallows Back on every page: disable it (`ime disable`) before testing Back.
+
+## Defensive mode
+- Settings › Lockdown › Defensive mode (off by default): Strictness (Gentle / Standard / Firm) and a switch per habit:
+  Screen time, Late nights, Mornings, One app too much, Spending (off by default; needs notification access and a weekly
+  limit) with its Shopping apps list. Settings can't be changed at all while lockdown is on.
+- Pure rules in `helper/Defensive.kt` (tested); signals, store (own prefs file `defensive`) and fixes in
+  `helper/DefensiveSystem.kt`; the prompt in `ui/DefensivePrompt.kt`, shown from Home's `onResume` only: a `Sheet` with the
+  WARNING mascot, three lengths in a row and Not now. Never during a call or within a minute of leaving a maps or camera app.
+- It only suggests; nothing changes until a length is tapped. Fixes always end: a timed lockdown (`lockForTotal`), app locks
+  (`AppLocks.addAtLeast`), or nightly/morning lockdown windows for a number of days, merged into `Lockdown.sharedPlan` windows
+  (so the Mac and TV follow; `Why.DEFENSIVE`). Not now snoozes by strictness (24 h / 8 h / 3 h); a tap beside asks again next
+  trip Home; accepting quietens the habit while the fix runs plus a day and then counts only days after it.
+- One app counts apps combined in Screen time (`AppGroups`) across phone, Mac and TV, and locks every installed phone package
+  of the group. Calls, messages, contacts, clock, camera, calendar and maps are never suggested.
+- Debug builds fake suggestions: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.DefensiveTestReceiver --es
+  habit screen,late,morning,app,spend` (optionally `--es pkg <package>`; `--es habit none` clears), then go Home with Defensive
+  mode on.
 
 ## T3 project
 - T3 (`ui/T3Folders.kt`, `ui/T3Pages.kt`, `ui/T3NewUpdateFragment.kt`, package `t3/`, quiz screens in `ui/t3quiz/`) is a
