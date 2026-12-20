@@ -113,6 +113,9 @@
     <string name="t3_snooze">Snooze</string>
     <string name="t3_snooze_for">Snooze %s</string>
     <string name="t3_unsnooze">Unsnooze</string>
+    <string name="t3_stop_update">Stop update</string>
+    <string name="t3_stop_update_title">Stop update?</string>
+    <string name="t3_stop">Stop</string>
     <string name="t3_machine_offline">%s offline</string>
     <string name="t3_machine_outdated">%s needs a T3 update</string>
     <string name="t3_channel_quiet">Quiet hours</string>

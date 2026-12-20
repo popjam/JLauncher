@@ -225,22 +225,39 @@ internal object T3Lists {
         ongoing = context.getString(R.string.t3_kind_ongoing),
     )
 
-    /**
-     * An Inbox row: its project's icon from the shared set (an older server sends none: the kind's icon), the thread's name, and
-     * the hint ("Quiz · Mac", "Mac offline", "Snoozed"). Held: Snooze for each of the inbox's choices, or Unsnooze.
-     */
     fun inboxRow(context: Context, item: T3Item, meta: T3InboxMeta = T3Sync.meta(context), words: T3HintWords = hintWords(context)): DataRow {
         val (kindIcon, kindColor, _) = look(item)
         val icon = if (meta.icons.isEmpty()) null else T3Inbox.resolve(meta.icons, item.iconId, item.projectTitle)
-        val actions = when {
+        val snoozeActions = when {
             item.key.isBlank() || item.environmentId == null -> emptyList()
             T3Inbox.snoozed(item) -> listOf(DataAction(context.getString(R.string.t3_unsnooze)) { f -> snooze(f, item, null); false })
             else -> meta.snoozeMinutes.map { m ->
                 DataAction(context.getString(R.string.t3_snooze_for, T3Inbox.duration(m))) { f -> snooze(f, item, m); false }
             }
         }
+        val stoppable = item.key.isNotBlank() && item.requestId != null && (item.kind == T3Kind.QUIZ || item.kind == T3Kind.APPROVAL)
+        val actions = if (!stoppable) snoozeActions else snoozeActions + DataAction(context.getString(R.string.t3_stop_update)) { f ->
+            val app = f.requireContext().applicationContext
+            Sheet(f.requireContext())
+                .setMascot(Mascot.WARNING)
+                .setTitle(R.string.t3_stop_update_title)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.t3_stop) { _, _ -> stopUpdate(app, item) }
+                .setDestructive()
+                .show()
+            false
+        }
         return DataRow(item.key, item.threadTitle.ifBlank { item.projectTitle }, icon?.grid ?: kindIcon, icon?.color ?: kindColor,
             T3Inbox.hint(item, meta.machines, words), searchText = item.title, onTap = { f -> T3Open.open(f, item) }, actions = actions)
+    }
+
+    private fun stopUpdate(app: Context, item: T3Item) {
+        thread(name = "t3-stop-update") {
+            val failure = T3Sync.dismiss(app, item) ?: return@thread
+            val text = if (failure.ownerOffline) app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" })
+                else app.getString(R.string.t3_cant_reach)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { app.showToast(text) }
+        }
     }
 
     /** Snoozes [item] for [minutes] (null: wakes it) off the main thread; says so when it can't */

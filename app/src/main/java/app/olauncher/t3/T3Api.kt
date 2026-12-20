@@ -224,6 +224,10 @@ class T3Api(server: String, private val token: String? = null) {
         call("POST", "/items/snooze", JSONObject().put("key", key).put("minutes", minutes ?: JSONObject.NULL).toString())
     }
 
+    fun dismiss(key: String) {
+        call("POST", "/items/dismiss", JSONObject().put("key", key).toString())
+    }
+
     /** `GET /inbox/settings`: the shared settings with the machines and projects they name */
     fun inboxSettingsJson(): String = call("GET", "/inbox/settings")
 

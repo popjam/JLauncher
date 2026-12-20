@@ -70,6 +70,24 @@ object T3Sync {
         }
     }
 
+    fun dismiss(context: Context, item: T3Item): T3Failure? {
+        val app = context.applicationContext
+        val api = T3Api.from(app) ?: return T3Failure(0, "Not signed in")
+        return try {
+            api.dismiss(item.key)
+            item.requestId?.let { dropRequest(app, item.threadId, it) }
+            refresh(app, force = true)
+            null
+        } catch (e: T3Failure) {
+            if (e.unauthorized) signedOut(app)
+            if (e.answered) {
+                item.requestId?.let { dropRequest(app, item.threadId, it) }
+                return null
+            }
+            e
+        }
+    }
+
     /** Whether T3 Mod answered last time; null when never asked or not signed in */
     fun online(context: Context): Boolean? = T3Store(context).takeIf { it.signedIn }?.online
 

@@ -1,4 +1,5 @@
 # 2026-12-20
+- Holding a quiz or approval in the T3 inbox now offers Stop update, which stops that update and clears it from the inbox.
 - Replying to a Personal Assistant notification now takes it away a moment later, instead of leaving it behind with your reply under it.
 - Tapping beside the Personal Assistant sheet while it records throws the recording away and closes the sheet.
 - T3 notifications arrive again after updating to a build signed on a different computer.
