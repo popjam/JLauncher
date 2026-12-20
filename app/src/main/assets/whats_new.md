@@ -1,5 +1,6 @@
 # 2026-12-20
 - Back closes the row of buttons you get by holding an app on the home screen.
+- Locking YouTube ReVanced (or another YouTube app) now also blocks YouTube and SmartTube on the TV and youtube.com on the Mac.
 - The T3 inbox has a Clear button beside its title. It moves every reply to Old mail, stops the updates waiting on a quiz or approval, and cancels messages still waiting to send.
 - Answering a quiz or closing a reply you opened from a notification takes you back to the app or page you were on, not the home screen.
 - Holding an app on the home screen turns its name into a row of buttons: Lock, Replace, Rename, Remove, Info and Uninstall.

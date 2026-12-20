@@ -181,4 +181,11 @@ class BlockItemsTest {
         val known = BlockItems.known(items, mapOf("com.same.id" to "Something Else"), emptyList())
         assertEquals("com.same.id", known.values.single().bundle)
     }
+
+    @Test
+    fun youtubeReVancedIsYouTubeOnTheTv() {
+        val items = BlockItems.set(emptyMap(), Kind.APP, "YouTube ReVanced", phone = true, mac = true, now = 1, pkg = "app.revanced.android.youtube")
+        val known = BlockItems.known(items, emptyMap(), listOf("YouTube", "SmartTube"))
+        assertEquals("YouTube", known.values.single().tvName)
+    }
 }

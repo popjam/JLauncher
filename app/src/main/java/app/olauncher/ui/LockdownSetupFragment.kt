@@ -88,7 +88,7 @@ class LockdownSetupFragment : LockdownBaseFragment() {
         val context = requireContext()
         val all = apps ?: return
         val blocked = prefs.lockdownBlockedApps
-        val suggested = all.filter { Lockdown.canBlock(context, it.appPackage) && (it.appPackage in Limits.APP_SITES || it.appPackage in blocked) }
+        val suggested = all.filter { Lockdown.canBlock(context, it.appPackage) && (Limits.appSites(it.appPackage).isNotEmpty() || it.appPackage in blocked) }
         if (suggested.isEmpty()) return
         show(SettingLabel(getString(R.string.lockdown_blocked_count_title, all.count { it.appPackage in blocked })),
             SettingView(FlowLayout(context).apply {

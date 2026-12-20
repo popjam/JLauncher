@@ -237,6 +237,28 @@ object Limits {
         "com.tinder" to listOf("tinder.com"),
     )
 
+    val SAME_APP = mapOf(
+        "app.revanced.android.youtube" to "com.google.android.youtube",
+        "app.rvx.android.youtube" to "com.google.android.youtube",
+        "com.vanced.android.youtube" to "com.google.android.youtube",
+        "org.schabi.newpipe" to "com.google.android.youtube",
+        "org.polymorphicshade.tubular" to "com.google.android.youtube",
+        "app.revanced.android.apps.youtube.music" to "com.google.android.apps.youtube.music",
+        "com.vanced.android.apps.youtube.music" to "com.google.android.apps.youtube.music",
+    )
+
+    val TV_NAMES = mapOf(
+        "com.google.android.youtube" to "YouTube",
+        "com.netflix.mediaclient" to "Netflix",
+        "tv.twitch.android.app" to "Twitch",
+    )
+
+    fun sameApp(pkg: String?): String? = pkg?.let { SAME_APP[it] ?: it }
+
+    fun appSites(pkg: String?): List<String> = APP_SITES[sameApp(pkg)].orEmpty()
+
+    fun tvName(pkg: String?): String? = TV_NAMES[sameApp(pkg)]
+
     // --- Today, on this phone ---
 
     private fun today(context: Context) = context.getSharedPreferences(TODAY_PREFS, Context.MODE_PRIVATE).also { prefs ->

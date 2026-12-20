@@ -290,7 +290,7 @@ object BlockItems {
             if (it.kind != Kind.APP) it
             // By name, or by an id that's the same on both (com.t3tools.t3code)
             else it.copy(bundle = it.bundle ?: bundles[key(it.name)] ?: it.pkg?.takeIf { pkg -> pkg in macApps },
-                tvName = it.tvName ?: tv[key(it.name)])
+                tvName = it.tvName ?: tv[key(it.name)] ?: Limits.tvName(it.pkg)?.let { n -> tv[key(n)] })
         }
     }
 

@@ -131,7 +131,7 @@ object AppLocks {
         if (!switch(context, PHONE_SITES)) return null
         val live = active(context, prefs)
         if (live.isEmpty()) return null
-        return siteUntil(live, host, { Limits.APP_SITES[it].orEmpty() }, Limits::matches)
+        return siteUntil(live, host, { Limits.appSites(it) }, Limits::matches)
     }
 
     fun remote(context: Context, prefs: Prefs = Prefs(context)): List<Remote> {
@@ -150,8 +150,8 @@ object AppLocks {
             val label by lazy { runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull() }
             val key by lazy { (item?.name ?: label)?.let { BlockItems.key(it) } }
             val bundle = if (!mac) null else item?.bundle ?: key?.let { macByName[it] } ?: pkg.takeIf { it in macInstalled }
-            val sites = if (!mac) emptyList() else Limits.APP_SITES[pkg].orEmpty().toList()
-            val tvName = if (!tv) null else item?.tvName ?: key?.let { tvByName[it] }
+            val sites = if (!mac) emptyList() else Limits.appSites(pkg)
+            val tvName = if (!tv) null else item?.tvName ?: key?.let { tvByName[it] } ?: Limits.tvName(pkg)?.let { tvByName[BlockItems.key(it)] ?: it }
             if (bundle == null && sites.isEmpty() && tvName == null) null else Remote(until, bundle, sites, tvName)
         }
     }

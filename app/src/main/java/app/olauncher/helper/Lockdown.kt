@@ -598,14 +598,14 @@ object Lockdown {
     const val ALLOW = 1
 
     /** The sites that go with [apps] */
-    fun sitesOf(apps: Collection<String>) = apps.flatMap { Limits.APP_SITES[it].orEmpty() }.toSet()
+    fun sitesOf(apps: Collection<String>) = apps.flatMap { Limits.appSites(it) }.toSet()
 
     /** Whether the site at [host] can't be opened now, and why */
     fun blockForSite(context: Context, host: String, prefs: Prefs = Prefs(context)): Block? {
         fun has(sites: Collection<String>) = sites.any { Limits.matches(host, it) }
         AppLocks.siteBlock(context, host, prefs)?.let { return Block(Reason.BLOCKED, it) }
         // Apps over a limit take their sites with them, lockdown or not
-        Limits.APP_SITES.filterValues { has(it) }.keys.forEach { pkg ->
+        (Limits.APP_SITES.keys + Limits.SAME_APP.keys).filter { has(Limits.appSites(it)) }.forEach { pkg ->
             blockFor(context, pkg, opening = false, prefs)?.takeIf { it.reason != Reason.BLOCKED && it.reason != Reason.NOT_ALLOWED }?.let { return it }
         }
         if (isActive(context, prefs)) {

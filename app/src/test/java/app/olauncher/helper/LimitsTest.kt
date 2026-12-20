@@ -211,4 +211,14 @@ class LimitsTest {
         // Strict with no limits is still dropped
         assertEquals("", Limits.formatRules(mapOf("a.b" to Rule())))
     }
+
+    @Test
+    fun youtubeClientsTakeYouTubesSitesAndTvName() {
+        assertEquals(listOf("youtube.com", "youtu.be"), Limits.appSites("app.revanced.android.youtube"))
+        assertEquals(listOf("youtube.com", "youtu.be"), Limits.appSites("org.schabi.newpipe"))
+        assertEquals("YouTube", Limits.tvName("app.revanced.android.youtube"))
+        assertEquals("YouTube", Limits.tvName("com.google.android.youtube"))
+        assertEquals(emptyList<String>(), Limits.appSites("com.example.other"))
+        assertEquals(null, Limits.tvName(null))
+    }
 }

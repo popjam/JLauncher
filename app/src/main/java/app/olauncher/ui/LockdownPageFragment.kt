@@ -171,7 +171,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
             val site = entry.kind == BlockItems.Kind.SITE
             val pkg = entry.pkg
             val phone = site || (pkg != null && pkg in installed && Lockdown.canBlock(context, pkg))
-            val mac = site || entry.bundle != null || Limits.APP_SITES[pkg].orEmpty().isNotEmpty()
+            val mac = site || entry.bundle != null || Limits.appSites(pkg).isNotEmpty()
             val tv = !site && entry.tvName != null
             (if (phone) 1 else 0) or (if (mac) 2 else 0) or (if (tv) 4 else 0)
         }
@@ -361,7 +361,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
                 usable = canBlockOn(entry, device) && device in paired,
                 onTap = { tap(entry.id, device) }, onHold = { hold(entry.id, device) })
         }
-        val sites = Limits.APP_SITES[entry.pkg].orEmpty().takeIf { entry.kind == BlockItems.Kind.APP }.orEmpty()
+        val sites = Limits.appSites(entry.pkg).takeIf { entry.kind == BlockItems.Kind.APP }.orEmpty()
         val time = entry.pkg?.let { use[it] }?.takeIf { it >= 60_000L }?.let { getString(R.string.lockdown_a_day, Formats.duration(it)) }
         val where = if (entry.kind == BlockItems.Kind.APP && entry.pkg == null)
             listOfNotNull(getString(R.string.lockdown_device_mac).takeIf { entry.bundle != null }, getString(R.string.lockdown_device_tv).takeIf { entry.tvName != null }).joinToString(", ")
