@@ -179,7 +179,8 @@ internal object HoldRow {
 
         row.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         val rowHeight = row.measuredHeight
-        val room = (host.height - rowHeight).coerceAtLeast(0)
+        val inset = androidx.core.view.ViewCompat.getRootWindowInsets(host)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())?.bottom ?: 0
+        val room = (host.height - inset - rowHeight).coerceAtLeast(0)
         var top = topOver(held, host, rowHeight)
         if (top > room && scroll != null) {
             scroll.scrollBy(0, top - room + 8.dpToPx())

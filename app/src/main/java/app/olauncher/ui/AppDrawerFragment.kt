@@ -234,6 +234,10 @@ class AppDrawerFragment : Fragment() {
         adapter.appLockListener = { appModel -> HomeFragment.lockApp(requireContext(), appModel.appPackage, prefs) }
         adapter.openSingleMatch = prefs.openSingleMatch
         binding.recyclerView.adapter = adapter
+        binding.root.setOnTouchListener { _, e ->
+            if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) AppDrawerAdapter.closeOpenMenu()
+            false
+        }
         binding.recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
             override fun onInterceptTouchEvent(rv: RecyclerView, e: android.view.MotionEvent): Boolean {
                 if (e.actionMasked != android.view.MotionEvent.ACTION_DOWN) return false
