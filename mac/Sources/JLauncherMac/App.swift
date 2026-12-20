@@ -172,6 +172,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(label("Break pool · \(pool)"))
         }
         menu.addItem(.separator())
+        menu.addItem(action(T3Lock.menuTitle(lockMinutes: model.lockMinutes, locked: model.t3Locked)) { [model] in model.lockT3() })
+        let locked = model.lockedApps
+        let nowMs = Date().ms
+        menu.addItem(submenu("Locked apps", enabled: !locked.isEmpty, items: locked.map { label("\($0.name) · \(Format.duration($0.until - nowMs))") }))
         let count = model.items.values.filter(\.blocked).count
         menu.addItem(action(count == 0 ? "Apps and websites…" : "Apps and websites · \(count)…") { ItemsSession.open() })
         menu.addItem(RulesMenu.item())
@@ -255,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func action(_ title: String, _ run: @escaping () -> Void) -> NSMenuItem { Menus.action(title, run) }
 
-    private func submenu(_ title: String, items: [NSMenuItem]) -> NSMenuItem { Menus.submenu(title, items: items) }
+    private func submenu(_ title: String, enabled: Bool = true, items: [NSMenuItem]) -> NSMenuItem { Menus.submenu(title, enabled: enabled, items: items) }
 }
 
 /// Building menu items

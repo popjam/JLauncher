@@ -57,7 +57,7 @@ final class Blocker {
 
     private func checkApp(_ app: NSRunningApplication?) {
         guard let app, let id = app.bundleIdentifier, model.blockedApps.contains(id),
-              !Self.protected.contains(id), !app.isTerminated else { return }
+              !Self.protected.contains(id), !T3Lock.blockerSkips(id), !app.isTerminated else { return }
         let name = app.localizedName ?? id
         app.terminate()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if !app.isTerminated { app.forceTerminate() } }
@@ -71,15 +71,29 @@ final class Blocker {
 
     private func checkBrowser() {
         let sites = model.blockedSites
-        guard !sites.isEmpty, Self.accessibilityOn, !Sheet.shared.showing,
+        let t3Hosts = model.t3BlockedHosts
+        guard !sites.isEmpty || !t3Hosts.isEmpty, Self.accessibilityOn, !Sheet.shared.showing,
               Date().timeIntervalSince(lastBlock) > 1.5,
               let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier,
               Self.browsers.contains(id) else { return }
-        guard let address = BrowserAddress.read(pid: app.processIdentifier, bundleID: id),
-              let host = Sites.host(address), Sites.blocked(host, by: sites) else { return }
+        guard let address = BrowserAddress.read(pid: app.processIdentifier, bundleID: id, exact: t3Hosts) else { return }
+        if Sites.blockedExact(address, by: t3Hosts), let hostPort = Sites.hostPort(address) {
+            lastBlock = Date()
+            closeTab(pid: app.processIdentifier)
+            Sheet.shared.show(title: hostPort, lines: t3ReasonLines())
+            return
+        }
+        guard let host = Sites.host(address), Sites.blocked(host, by: sites) else { return }
         lastBlock = Date()
         closeTab(pid: app.processIdentifier)
         Sheet.shared.show(title: host, lines: reasonLines(lockedBy: Sites.blocked(host, by: model.lockdownSites) ? nil : AppLock.until(model.appLocks, host: host, at: Date().ms)))
+    }
+
+    private func t3ReasonLines() -> [String] {
+        let cover = model.t3Cover
+        if cover.covers && cover.until == nil { return ["Blocked", "Until lockdown is turned off"] }
+        let until = [cover.until, model.t3Until].compactMap { $0 }.max()
+        return until.map { ["Blocked until \(Format.time($0))"] } ?? ["Blocked"]
     }
 
     /// Cmd-W to the browser: closes the tab with the blocked site.
@@ -107,7 +121,7 @@ final class Blocker {
 enum BrowserAddress {
     private static var madeAccessible = Set<pid_t>()
 
-    static func read(pid: pid_t, bundleID: String) -> String? {
+    static func read(pid: pid_t, bundleID: String, exact: [String] = []) -> String? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.3)
         // Chromium-based browsers only build their web page tree when asked
@@ -132,7 +146,7 @@ enum BrowserAddress {
                 continue // never the page's own content
             }
             if role == kAXTextFieldRole || role == kAXComboBoxRole {
-                if let value: String = attribute(element, kAXValueAttribute), Sites.host(value) != nil {
+                if let value: String = attribute(element, kAXValueAttribute), Sites.host(value) != nil || Sites.blockedExact(value, by: exact) {
                     let label = [attribute(element, kAXDescriptionAttribute) as String?, attribute(element, "AXIdentifier") as String?,
                                  attribute(element, kAXTitleAttribute) as String?].compactMap { $0 }.joined(separator: " ").lowercased()
                     let named = ["address", "url", "location", "search"].contains { label.contains($0) }

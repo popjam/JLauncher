@@ -40,6 +40,43 @@ public enum Sites {
         return labels[labels.count - (twoPart ? 3 : 2)]
     }
 
+    public static func hostPort(_ address: String) -> String? {
+        var text = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let space = text.firstIndex(where: { $0 == " " }) { text = String(text[..<space]) }
+        var scheme: String?
+        if let r = text.range(of: "://") { scheme = String(text[..<r.lowerBound]); text = String(text[r.upperBound...]) }
+        if let cut = text.firstIndex(where: { "/?#".contains($0) }) { text = String(text[..<cut]) }
+        if let at = text.lastIndex(of: "@") { text = String(text[text.index(after: at)...]) }
+        var host: String, port: String?
+        if text.hasPrefix("[") {
+            guard let close = text.firstIndex(of: "]") else { return nil }
+            host = String(text[...close])
+            let rest = text[text.index(after: close)...]
+            if rest.hasPrefix(":") { port = String(rest.dropFirst()) } else if !rest.isEmpty { return nil }
+        } else {
+            let parts = text.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count <= 2 else { return nil }
+            host = parts[0]
+            port = parts.count == 2 ? parts[1] : nil
+            while host.hasSuffix(".") { host.removeLast() }
+            guard !host.isEmpty, host.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }) else { return nil }
+        }
+        if let p = port {
+            guard let n = Int(p), (1...65535).contains(n) else { return nil }
+            return "\(host):\(n)"
+        }
+        switch scheme {
+        case "https": return "\(host):443"
+        case "http", nil: return "\(host):80"
+        default: return nil
+        }
+    }
+
+    public static func blockedExact(_ address: String, by hosts: [String]) -> Bool {
+        guard !hosts.isEmpty, let hp = hostPort(address) else { return false }
+        return hosts.contains { hostPort($0) == hp }
+    }
+
     /// Whether `host` is any of `sites`.
     public static func blocked(_ host: String, by sites: [String]) -> Bool {
         sites.contains { matches(host, $0) }

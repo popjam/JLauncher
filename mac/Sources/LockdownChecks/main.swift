@@ -692,6 +692,187 @@ do {
     eq(try? JSONDecoder().decode(RunNote.self, from: data), RunNote(lastBeat: 7, locked: true))
 }
 
+// --- T3 lock ---
+do {
+    eq(Sites.hostPort("http://192.168.1.5:3773/inbox?x=1"), "192.168.1.5:3773")
+    eq(Sites.hostPort("192.168.1.5:3773"), "192.168.1.5:3773")
+    eq(Sites.hostPort("localhost:3773"), "localhost:3773")
+    eq(Sites.hostPort("http://LOCALHOST:3773"), "localhost:3773")
+    eq(Sites.hostPort("https://mac.tail.ts.net/"), "mac.tail.ts.net:443")
+    eq(Sites.hostPort("http://[::1]:3773/x"), "[::1]:3773")
+    eq(Sites.hostPort("http://user@host.lan:8080"), "host.lan:8080")
+    eq(Sites.hostPort("ftp://x.com"), nil)
+    eq(Sites.hostPort("a:b:c"), nil)
+    eq(Sites.hostPort("x.com:99999"), nil)
+    let hosts = ["192.168.1.5:3773", "100.64.0.3:3773", "localhost:3773"]
+    check(Sites.blockedExact("http://192.168.1.5:3773/", by: hosts), "exact host:port")
+    check(Sites.blockedExact("http://localhost:3773/thread/1", by: hosts), "localhost with port")
+    check(!Sites.blockedExact("http://192.168.1.5:3000/", by: hosts), "other port")
+    check(!Sites.blockedExact("http://192.168.1.5/", by: hosts), "no port")
+    check(!Sites.blockedExact("http://192.168.1.50:3773/", by: hosts), "other ip")
+    check(!Sites.blockedExact("http://192.168.1.5:3773/", by: []), "no hosts")
+    check(!Sites.blockedExact("search words", by: hosts), "not an address")
+
+    check(T3Lock.blockerSkips("com.t3tools.t3mod"), "Blocker skips T3 Mod")
+    check(!T3Lock.blockerSkips("com.t3tools.t3code"), "official T3 Code stays blockable")
+    check(!T3Lock.blockerSkips("com.hnc.Discord"), "other apps blockable")
+    eq(T3Lock.lockBundle(forPkg: "com.t3tools.t3code"), "com.t3tools.t3mod")
+    eq(T3Lock.lockBundle(forPkg: "com.hnc.Discord"), "com.hnc.Discord")
+    eq(T3Lock.lockBundle(forPkg: nil), nil)
+
+    let lock = Command(id: "L1", type: .lockApp, devices: Devices.both, ms: 30 * 60_000, at: 1_000_000, pkg: T3Lock.family)
+    eq(lock.json["pkg"] as? String, "com.t3tools.t3code")
+    eq(lock.json["type"] as? String, "lockApp")
+    let decoded = try! JSONDecoder().decode(Command.self, from: JSONSerialization.data(withJSONObject: lock.json))
+    eq(decoded, lock)
+    let base = PhoneState(json: ["mac": [:], "updatedAt": 500 as Int64, "applied": []])!
+    var eff = Lockdown.effective(phone: base, pending: [lock], now: 1_000_100)
+    eq(T3Lock.appLockUntil(eff.appLocks, now: 1_000_100), 1_000_000 + 30 * 60_000)
+    let lock2 = Command(id: "L2", type: .lockApp, devices: Devices.both, ms: 30 * 60_000, at: 1_100_000, pkg: T3Lock.family)
+    eff = Lockdown.effective(phone: base, pending: [lock2, lock], now: 1_100_100)
+    eq(T3Lock.appLockUntil(eff.appLocks, now: 1_100_100), 1_000_000 + 60 * 60_000)
+    eq(eff.appLocks.filter { $0.bundle == T3Lock.macBundle }.count, 1)
+    let live = PhoneState(json: ["mac": [:], "updatedAt": 500 as Int64, "applied": [],
+                                 "appLocks": [["until": 5_000_000 as Int64, "bundle": "com.t3tools.t3mod"]]])!
+    eff = Lockdown.effective(phone: live, pending: [lock], now: 1_000_100)
+    eq(T3Lock.appLockUntil(eff.appLocks, now: 1_000_100), 5_000_000 + 30 * 60_000)
+    let expiredLock = PhoneState(json: ["mac": [:], "updatedAt": 500 as Int64, "applied": [],
+                                        "appLocks": [["until": 900_000 as Int64, "bundle": "com.t3tools.t3mod"]]])!
+    eff = Lockdown.effective(phone: expiredLock, pending: [lock], now: 1_000_100)
+    eq(T3Lock.appLockUntil(eff.appLocks, now: 1_000_100), 1_000_000 + 30 * 60_000)
+    let done = PhoneState(json: ["mac": [:], "updatedAt": 2_000_000 as Int64, "applied": ["L1"],
+                                 "appLocks": [["until": 2_800_000 as Int64, "bundle": "com.t3tools.t3mod"]]])!
+    eff = Lockdown.effective(phone: done, pending: [lock], now: 2_000_100)
+    eq(T3Lock.appLockUntil(eff.appLocks, now: 2_000_100), 2_800_000)
+    eff = Lockdown.effective(phone: nil, pending: [lock], now: 1_000_100)
+    eq(T3Lock.appLockUntil(eff.appLocks, now: 1_000_100), 1_000_000 + 30 * 60_000)
+    let zero = Command(id: "L3", type: .lockApp, ms: 0, at: 1_000_000, pkg: T3Lock.family)
+    eq(Lockdown.effective(phone: base, pending: [zero], now: 1_000_100).appLocks, [])
+
+    let phoneT3 = PhoneState(json: ["mac": [:], "lockMinutes": 45,
+                                    "t3Lock": ["until": 9_000 as Int64, "byLockdown": false, "startedAt": 100 as Int64,
+                                               "settings": ["browser": false, "notifications": "hold"]],
+                                    "t3Settings": ["raycast": false, "notifications": "bogus", "updatedAt": 50 as Int64]])!
+    eq(phoneT3.lockMinutes, 45)
+    eq(phoneT3.t3Lock?.until, 9_000)
+    eq(phoneT3.t3Lock?.startedAt, 100)
+    eq(phoneT3.t3Lock?.settings?.browser, false)
+    eq(phoneT3.t3Lock?.settings?.notifications, "hold")
+    eq(phoneT3.t3Settings?.raycast, false)
+    eq(phoneT3.t3Settings?.notifications, "urgent")
+    eq(phoneT3.t3Settings?.updatedAt, 50)
+    eq(PhoneState(json: ["mac": [:]])!.lockMinutes, 30)
+    eq(PhoneState(json: ["mac": [:]])!.t3Lock, nil)
+    let nullLock = PhoneState(json: ["mac": [:], "t3Lock": NSNull()])!
+    eq(nullLock.t3Lock, nil)
+    let defaults = T3Lock.Settings()
+    eq(defaults.json["notifications"] as? String, "urgent")
+    eq((defaults.json["byType"] as? [String: String])?["finished"], "hold")
+    eq((defaults.json["byType"] as? [String: String])?["approvals"], "normal")
+    eq(T3Lock.Settings(json: ["byType": ["approvals": "hold", "finished": "x"]])?.approvals, "hold")
+    eq(T3Lock.Settings(json: ["byType": ["approvals": "hold", "finished": "x"]])?.finished, "hold")
+
+    let modData = #"{"v":1,"webHosts":["192.168.1.5:3773","192.168.1.5:3773","http://100.64.0.3:3773/","bad host"],"settings":{"browser":false},"updatedAt":200}"#.data(using: .utf8)!
+    let mod = T3Lock.ModFile(data: modData)!
+    eq(mod.webHosts, ["192.168.1.5:3773", "100.64.0.3:3773"])
+    eq(mod.settings?.browser, false)
+    eq(mod.updatedAt, 200)
+    eq(T3Lock.ModFile(data: Data("nope".utf8)), nil)
+    var phoneNewer = T3Lock.Settings(); phoneNewer.raycast = false; phoneNewer.updatedAt = 300
+    var phoneOlder = phoneNewer; phoneOlder.updatedAt = 100
+    var phoneUndated = phoneNewer; phoneUndated.updatedAt = nil
+    eq(T3Lock.currentSettings(mod: mod, phone: phoneNewer).raycast, false)
+    eq(T3Lock.currentSettings(mod: mod, phone: phoneOlder).browser, false)
+    eq(T3Lock.currentSettings(mod: mod, phone: phoneUndated).browser, false)
+    eq(T3Lock.currentSettings(mod: nil, phone: phoneUndated).raycast, false)
+    eq(T3Lock.currentSettings(mod: nil, phone: nil), T3Lock.Settings())
+
+    func item(_ name: String, pkg: String? = nil, bundle: String? = nil, mac: Bool, hard: Bool = false) -> [String: BlockItem] {
+        var it = BlockItem(kind: .app, name: name, pkg: pkg, bundle: bundle)
+        it.mac = mac; it.macHard = hard
+        return [it.id: it]
+    }
+    check(T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: true), blocking: true, onBreak: false), "phone T3 Code item")
+    check(T3Lock.lockdownCovers(item("T3 Code (Beta)", bundle: "com.t3tools.t3code", mac: true), blocking: true, onBreak: false), "Mac T3 Code item")
+    check(T3Lock.lockdownCovers(item("T3 Mod", bundle: "com.t3tools.t3mod", mac: true), blocking: true, onBreak: false), "T3 Mod item")
+    check(!T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: false), blocking: true, onBreak: false), "Mac switch off")
+    check(!T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: true), blocking: false, onBreak: false), "lockdown off")
+    check(!T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: true), blocking: false, onBreak: true), "break lifts it")
+    check(T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: true, hard: true), blocking: false, onBreak: true), "hardcore on a break")
+    check(!T3Lock.lockdownCovers(item("Discord", bundle: "com.hnc.Discord", mac: true), blocking: true, onBreak: false), "other app")
+
+    let clock = T3Lock.Clock(wall: 1_000_000, mono: 50_000, boot: "A")
+    let s0 = T3Lock.Settings()
+    eq(T3Lock.step(record: nil, appUntil: nil, lockdown: .none, phoneLock: nil, current: s0, clock: clock), nil)
+    eq(T3Lock.step(record: nil, appUntil: 900_000, lockdown: .none, phoneLock: nil, current: s0, clock: clock), nil)
+    var cur = T3Lock.Settings(); cur.browser = false
+    let r1 = T3Lock.step(record: nil, appUntil: 2_800_000, lockdown: .none, phoneLock: nil, current: cur, clock: clock)!
+    eq(r1.appUntil, 2_800_000)
+    eq(r1.monoEnd, 50_000 + 1_800_000)
+    eq(r1.startedAt, 1_000_000)
+    eq(r1.settings.browser, false)
+    let later = T3Lock.Clock(wall: 1_060_000, mono: 110_000, boot: "A")
+    let r2 = T3Lock.step(record: r1, appUntil: 2_800_000, lockdown: .none, phoneLock: nil, current: s0, clock: later)!
+    eq(r2.settings.browser, false)
+    eq(r2.startedAt, 1_000_000)
+    eq(r2.appUntil, 2_800_000)
+    let jumped = T3Lock.Clock(wall: 5_000_000, mono: 110_000, boot: "A")
+    let r3 = T3Lock.step(record: r2, appUntil: 2_800_000, lockdown: .none, phoneLock: nil, current: s0, clock: jumped)!
+    eq(r3.appUntil, 5_000_000 + 1_740_000)
+    let back = T3Lock.Clock(wall: 500_000, mono: 110_000, boot: "A")
+    eq(T3Lock.step(record: r2, appUntil: 2_800_000, lockdown: .none, phoneLock: nil, current: s0, clock: back)!.appUntil, 2_800_000)
+    let rebooted = T3Lock.Clock(wall: 5_000_000, mono: 1_000, boot: "B")
+    eq(T3Lock.step(record: r2, appUntil: 2_800_000, lockdown: .none, phoneLock: nil, current: s0, clock: rebooted), nil)
+    let rebootedEarly = T3Lock.Clock(wall: 2_000_000, mono: 1_000, boot: "B")
+    eq(T3Lock.step(record: r2, appUntil: nil, lockdown: .none, phoneLock: nil, current: s0, clock: rebootedEarly)!.appUntil, 2_800_000)
+    eq(T3Lock.step(record: r2, appUntil: nil, lockdown: .none, phoneLock: nil, current: s0, clock: later)!.appUntil, 2_800_000)
+    let extended = T3Lock.step(record: r2, appUntil: 4_600_000, lockdown: .none, phoneLock: nil, current: s0, clock: later)!
+    eq(extended.appUntil, 4_600_000)
+    eq(extended.settings.browser, false)
+    let phoneLock = T3Lock.PhoneLock(until: 2_800_000, byLockdown: false, startedAt: 900_000, settings: s0)
+    let fromPhone = T3Lock.step(record: r1, appUntil: 2_800_000, lockdown: .none, phoneLock: phoneLock, current: cur, clock: later)!
+    eq(fromPhone.startedAt, 900_000)
+    eq(fromPhone.settings, s0)
+    let byLd = T3Lock.step(record: nil, appUntil: nil, lockdown: T3Lock.Cover(covers: true, until: nil), phoneLock: nil, current: cur, clock: clock)!
+    eq(byLd.appUntil, 0)
+    let ended = T3Lock.Clock(wall: 2_900_000, mono: 1_950_000, boot: "A")
+    eq(T3Lock.step(record: r1, appUntil: 2_800_000, lockdown: .none, phoneLock: nil, current: s0, clock: ended), nil)
+
+    let f1 = T3Lock.fileState(record: r1, lockdown: .none, current: s0, lockMinutes: 30, clock: clock)
+    eq(f1, T3Lock.FileState(locked: true, until: 2_800_000, byLockdown: false, startedAt: 1_000_000, settings: cur, lockMinutes: 30))
+    let j1 = f1.json(writtenAt: 7)
+    eq(j1["v"] as? Int, 1)
+    eq(j1["locked"] as? Bool, true)
+    eq((j1["until"] as? NSNumber)?.int64Value, 2_800_000)
+    eq(j1["writtenAt"] as? Ms, 7)
+    eq(j1["lockMinutes"] as? Int, 30)
+    eq((j1["settings"] as? [String: Any])?["browser"] as? Bool, false)
+    eq(Set(j1.keys), ["v", "locked", "until", "byLockdown", "startedAt", "settings", "lockMinutes", "writtenAt"])
+    let parsed = (try? JSONSerialization.jsonObject(with: f1.data(writtenAt: 7))) as? [String: Any]
+    eq((parsed?["until"] as? NSNumber)?.int64Value, 2_800_000)
+    let fManual = T3Lock.fileState(record: r1, lockdown: T3Lock.Cover(covers: true, until: nil), current: s0, lockMinutes: 30, clock: clock)
+    eq(fManual.until, nil)
+    eq(fManual.byLockdown, true)
+    check(fManual.json(writtenAt: 0)["until"] is NSNull, "until null")
+    eq(T3Lock.fileState(record: r1, lockdown: T3Lock.Cover(covers: true, until: 9_000_000), current: s0, lockMinutes: 30, clock: clock).until, 9_000_000)
+    eq(T3Lock.fileState(record: r1, lockdown: T3Lock.Cover(covers: true, until: 2_000_000), current: s0, lockMinutes: 30, clock: clock).until, 2_800_000)
+    let off = T3Lock.fileState(record: nil, lockdown: .none, current: s0, lockMinutes: 45, clock: clock)
+    eq(off.locked, false)
+    eq(off.until, nil)
+    eq(off.lockMinutes, 45)
+
+    let others = [AppLock(until: 2_000_000, bundle: "com.hnc.Discord", sites: ["discord.com"]),
+                  AppLock(until: 3_000_000, sites: ["reddit.com"], tv: "Reddit"),
+                  AppLock(until: 4_000_000, bundle: "com.t3tools.t3mod"),
+                  AppLock(until: 500, bundle: "com.old.App")]
+    eq(T3Lock.lockedApps(others, t3Until: 4_000_000, names: ["com.hnc.Discord": "Discord"], now: 1_000_000),
+       [T3Lock.Locked(name: "Discord", until: 2_000_000), T3Lock.Locked(name: "Reddit", until: 3_000_000), T3Lock.Locked(name: "T3", until: 4_000_000)])
+    eq(T3Lock.lockedApps([], t3Until: nil, names: [:], now: 0), [])
+    eq(T3Lock.menuTitle(lockMinutes: 30, locked: false), "Lock T3 · 30m")
+    eq(T3Lock.menuTitle(lockMinutes: 30, locked: true), "+30m")
+    eq(T3Lock.menuTitle(lockMinutes: 60, locked: false), "Lock T3 · 1h")
+}
+
 // `LockdownChecks live <dbUrl> <key>`: reads the phone's state and streams it briefly. Writes nothing.
 let args = CommandLine.arguments
 if args.count == 4, args[1] == "live" {

@@ -117,6 +117,9 @@ only urgent ones (approvals, sign-ins), per-kind (finished threads, questions, a
 
 ## Progress
 - 20 Dec: quizzes done (PA thread + this thread). Spec written.
+- 20 Dec MacApp: Mac app built (not installed): Blocker skips T3 Mod, `lockApp` command (pkg, applied in Lockdown.effective),
+  "Lock T3 · 30m"/"+30m" + "Locked apps" menu, `t3-lock.json` (until null whenever lockdown covers T3 with no end, even
+  with an app lock), reads `t3-mod.json`, exact host:port browser blocking, `t3Hosts` patched into `/mac`. LockdownChecks pass.
 
 ## Needs you
 (none yet)

@@ -78,6 +78,7 @@ final class Model: ObservableObject {
             defaults.set(data, forKey: "uncleanReport")
         }
         defaults.removeObject(forKey: "runNote")
+        t3Record = defaults.data(forKey: "t3Record").flatMap { try? JSONDecoder().decode(T3Lock.Record.self, from: $0) }
         if paired { connect() }
     }
 
@@ -102,8 +103,8 @@ final class Model: ObservableObject {
     /// The apps and sites blocked now: everything in lockdown, only the hardcore ones on a break
     var lockdownApps: Set<String> { blocking ? macApps : onBreak ? hardApps : [] }
     var lockdownSites: [String] { blocking ? sites : onBreak ? hardSites : [] }
-    var appLocks: [AppLock] { paired ? (phone?.appLocks ?? []) : [] }
-    var blockedApps: Set<String> { lockdownApps.union(AppLock.bundles(appLocks, at: now.ms)) }
+    var appLocks: [AppLock] { paired ? state.appLocks : [] }
+    var blockedApps: Set<String> { lockdownApps.union(AppLock.bundles(appLocks, at: now.ms)).filter { !T3Lock.blockerSkips($0) } }
     var blockedSites: [String] { Array(Set(lockdownSites).union(AppLock.sites(appLocks, at: now.ms))).sorted() }
     /// The Mac's requests haven't all reached the phone yet
     var waitingForPhone: Bool { pending.contains { !$0.applied(by: phone) && !$0.expired(now: now.ms) } }
@@ -115,6 +116,7 @@ final class Model: ObservableObject {
 
     private func tick() {
         now = Date()
+        tickT3()
         // Lockdown turning on ends what was free to undo in Apps and websites
         ItemsSession.lockdown(on: status.on || phone?.phoneOn == true)
         // Also as soon as lockdown turns on or off, so the note says so: a kill in the first minute of a
@@ -165,6 +167,8 @@ final class Model: ObservableObject {
     }
 
     func unpair() {
+        setT3Record(nil)
+        lastT3Hosts = nil
         streamTask?.cancel(); streamTask = nil
         itemsTask?.cancel(); itemsTask = nil
         url = ""; key = ""; phone = nil; lastHeard = nil; syncError = nil
@@ -212,6 +216,8 @@ final class Model: ObservableObject {
             self.takeItems(value)
         }
         sendPending()
+        lastT3Hosts = nil
+        sendT3Hosts()
         sendInstalled()
         pushItems()
         loadPhoneApps()
@@ -417,6 +423,107 @@ final class Model: ObservableObject {
     func end() {
         request(Command(type: .end, devices: Devices.both, at: Date().ms))
         cancelWait()
+    }
+
+    // --- T3 ---
+
+    @Published private(set) var t3Record: T3Lock.Record?
+    private(set) var t3Mod: T3Lock.ModFile?
+    private var t3ModRead = Date.distantPast
+    private var t3ModModified: Date?
+    private var t3Written: (data: Data, at: Date)?
+    private var lastT3Hosts: [String]?
+
+    static let configDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/jlauncher")
+    static let t3LockFile = configDir.appendingPathComponent("t3-lock.json")
+    static let t3ModFile = configDir.appendingPathComponent("t3-mod.json")
+
+    var lockMinutes: Int { state.lockMinutes }
+    var t3Cover: T3Lock.Cover {
+        guard paired else { return .none }
+        let covers = T3Lock.lockdownCovers(items, blocking: blocking, onBreak: onBreak)
+        return T3Lock.Cover(covers: covers, until: covers ? status.until : nil)
+    }
+    var t3Settings: T3Lock.Settings { T3Lock.currentSettings(mod: t3Mod, phone: state.t3Settings) }
+    var t3Locked: Bool { t3Record != nil }
+    var t3Until: Ms? {
+        guard let r = t3Record, r.appUntil > now.ms else { return nil }
+        return r.appUntil
+    }
+    var t3BlockedHosts: [String] {
+        guard let r = t3Record, r.settings.browser else { return [] }
+        return t3Mod?.webHosts ?? []
+    }
+    var lockedApps: [T3Lock.Locked] {
+        let names = Dictionary(InstalledApps.list().map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        return T3Lock.lockedApps(appLocks, t3Until: t3Until, names: names, now: now.ms)
+    }
+
+    func lockT3() {
+        request(Command(type: .lockApp, devices: Devices.both, ms: Ms(lockMinutes) * 60_000, at: Date().ms, pkg: T3Lock.family))
+        tickT3()
+    }
+
+    static func clock() -> T3Lock.Clock {
+        var size = 0
+        sysctlbyname("kern.bootsessionuuid", nil, &size, nil, 0)
+        var buf = [CChar](repeating: 0, count: max(size, 1))
+        sysctlbyname("kern.bootsessionuuid", &buf, &size, nil, 0)
+        let mono = Ms(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1_000_000)
+        return T3Lock.Clock(wall: Date().ms, mono: mono, boot: String(cString: buf))
+    }
+
+    private func readT3Mod() {
+        guard now.timeIntervalSince(t3ModRead) >= 5 else { return }
+        t3ModRead = now
+        let modified = (try? FileManager.default.attributesOfItem(atPath: Self.t3ModFile.path))?[.modificationDate] as? Date
+        guard modified != t3ModModified else { return }
+        t3ModModified = modified
+        t3Mod = (try? Data(contentsOf: Self.t3ModFile)).flatMap { T3Lock.ModFile(data: $0) }
+        sendT3Hosts()
+    }
+
+    private func tickT3() {
+        readT3Mod()
+        let clock = Self.clock()
+        let cover = t3Cover
+        let current = t3Settings
+        let record = paired ? T3Lock.step(record: t3Record, appUntil: T3Lock.appLockUntil(appLocks, now: clock.wall), lockdown: cover,
+                                          phoneLock: state.t3Lock, current: current, clock: clock) : nil
+        if record != t3Record { setT3Record(record) }
+        let file = T3Lock.fileState(record: record, lockdown: cover, current: current, lockMinutes: lockMinutes, clock: clock)
+        let body = file.data(writtenAt: 0)
+        let due = record != nil && Date().timeIntervalSince(t3Written?.at ?? .distantPast) >= 60
+        if body != t3Written?.data || due {
+            if writeAtomically(file.data(writtenAt: clock.wall), to: Self.t3LockFile) { t3Written = (body, Date()) }
+        }
+    }
+
+    private func setT3Record(_ record: T3Lock.Record?) {
+        t3Record = record
+        if let record, let data = try? JSONEncoder().encode(record) { defaults.set(data, forKey: "t3Record") }
+        else { defaults.removeObject(forKey: "t3Record") }
+    }
+
+    private func writeAtomically(_ data: Data, to url: URL) -> Bool {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(getpid()).tmp")
+        guard (try? data.write(to: tmp)) != nil else { return false }
+        guard rename(tmp.path, url.path) == 0 else { try? fm.removeItem(at: tmp); return false }
+        return true
+    }
+
+    private func sendT3Hosts() {
+        guard paired else { return }
+        let hosts = t3Mod?.webHosts ?? []
+        guard hosts != lastT3Hosts else { return }
+        let base = firebase
+        let box = UnsafeValue(hosts.isEmpty ? NSNull() : hosts)
+        Task { [weak self] in
+            guard (try? await base.patch("mac", ["t3Hosts": box.value as Any])) != nil else { return }
+            await MainActor.run { self?.lastT3Hosts = hosts }
+        }
     }
 
     // --- Breaks ---

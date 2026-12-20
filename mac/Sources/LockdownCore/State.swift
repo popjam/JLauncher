@@ -159,6 +159,9 @@ public struct PhoneState: Equatable {
     public var sites: [String] = []
     public var macApps: [String] = []
     public var appLocks: [AppLock] = []
+    public var t3Lock: T3Lock.PhoneLock?
+    public var t3Settings: T3Lock.Settings?
+    public var lockMinutes = T3Lock.defaultMinutes
     public var challenge = Challenge(type: .nothing)
     public var phrase = ""
     public var passwordHash = ""
@@ -195,6 +198,9 @@ public struct PhoneState: Equatable {
         updatedAt = ms(o["updatedAt"])
         sites = strings(o["sites"])
         appLocks = AppLock.decodeList(o["appLocks"])
+        t3Lock = T3Lock.PhoneLock(json: o["t3Lock"])
+        t3Settings = T3Lock.Settings(json: o["t3Settings"])
+        if let m = (o["lockMinutes"] as? NSNumber)?.intValue, m > 0 { lockMinutes = m }
         passwordHash = o["passwordHash"] as? String ?? ""
         appliedCommand = o["appliedCommand"] as? String
         if let mac = o["mac"] as? [String: Any] {
@@ -253,7 +259,7 @@ public struct PhoneState: Equatable {
 
 /// A request from the Mac, queued at /lockdown/<key>/mac/commands, for `devices`.
 public struct Command: Equatable, Codable {
-    public enum Kind: String, Codable { case start, add, end, `break`, endBreak, set }
+    public enum Kind: String, Codable { case start, add, end, `break`, endBreak, set, lockApp }
     public var id: String
     public var type: Kind
     public var devices: Int
@@ -265,11 +271,12 @@ public struct Command: Equatable, Codable {
     /// set: which setting (see LockdownSettings) and its whole new value
     public var key: String?
     public var value: String?
+    public var pkg: String?
 
     public init(id: String = UUID().uuidString, type: Kind, devices: Int = Devices.mac, until: Ms = 0, ms: Ms = 0, at: Ms,
-                key: String? = nil, value: String? = nil) {
+                key: String? = nil, value: String? = nil, pkg: String? = nil) {
         (self.id, self.type, self.devices, self.until, self.ms, self.at) = (id, type, devices, until, ms, at)
-        (self.key, self.value) = (key, value)
+        (self.key, self.value, self.pkg) = (key, value, pkg)
     }
 
     public init(from decoder: Decoder) throws {
@@ -282,12 +289,14 @@ public struct Command: Equatable, Codable {
         at = try c.decode(Ms.self, forKey: .at)
         key = try c.decodeIfPresent(String.self, forKey: .key)
         value = try c.decodeIfPresent(String.self, forKey: .value)
+        pkg = try c.decodeIfPresent(String.self, forKey: .pkg)
     }
 
     public var json: [String: Any] {
         var o: [String: Any] = ["id": id, "type": type.rawValue, "devices": devices, "until": until, "ms": ms, "at": at]
         if let key { o["key"] = key }
         if let value { o["value"] = value }
+        if let pkg { o["pkg"] = pkg }
         return o
     }
 
@@ -339,9 +348,7 @@ public enum Lockdown {
     public static func effective(phone: PhoneState?, pending: [Command], now: Ms) -> PhoneState {
         var state = phone ?? PhoneState()
         let waiting = pending.sorted(by: { $0.at < $1.at }).filter { !$0.applied(by: phone) && !$0.expired(now: now) }
-        // Break time earned since the phone last sent, up to the first request it hasn't done (a break from
-        // here would otherwise take time earned after it)
-        (state.breakPool, state.breakPoolNext) = Breaks.pool(state, now: min(now, waiting.first?.at ?? now))
+        (state.breakPool, state.breakPoolNext) = Breaks.pool(state, now: min(now, waiting.first { $0.type != .lockApp }?.at ?? now))
         for command in waiting {
             apply(command, to: &state)
         }
@@ -387,6 +394,15 @@ public enum Lockdown {
         case .set:
             // Shown straight away; what has lockdown on (the windows) changes once the phone takes it
             if let key = command.key, let value = command.value { LockdownSettings.apply(key, value, to: &state) }
+        case .lockApp:
+            guard let bundle = T3Lock.lockBundle(forPkg: command.pkg), command.ms > 0 else { return }
+            let current = state.appLocks.filter { $0.bundle == bundle }.map(\.until).max() ?? 0
+            let until = max(current, command.at) + command.ms
+            if let i = state.appLocks.firstIndex(where: { $0.bundle == bundle && $0.until == current }) {
+                state.appLocks[i].until = until
+            } else {
+                state.appLocks.append(AppLock(until: until, bundle: bundle))
+            }
         }
     }
 
