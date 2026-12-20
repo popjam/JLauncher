@@ -64,7 +64,13 @@ which update sizes use the emulator are set in T3 Mod's Machines settings: read 
 `machines` tool first (see the global AGENTS.md).
 - Use it for the update sizes `machines` lists (`emulatorFor`), or when I ask. Otherwise test with the unit tests
   and the build. When layout changes
-  are checked on it, also check the small 480×854 emulator (`.dev/bin/emu-small start`, `JL_EMU=emulator-5556`).
+  are checked on it, also check the small 480×854 emulator (`JL_EMU=emulator-5556`).
+- Take `emu-lock`, run `.dev/bin/emu-up`, and give the lock back as soon as you're done. `emu-up` reuses a healthy
+  emulator at once, restarts a sick one and boots a stopped one; `reset-emu`, `capture` and `nav --clean` run it
+  themselves. Never start the emulator by hand. It stops by itself after 10 minutes with its lock free and nobody
+  queued; at the end of an update run `emu-up --stop <your lock name>` if nothing else is queued.
+- To try a new debug build, install it over the seeded app with `adb install -r`; use `reset-emu` only when the
+  app's state matters (a fresh seed), and `reset-emu --quick` when the installed build is fine.
 - Never run more emulators at once than `machines` allows on that machine, in any project (on the PC, two at once
   use up its RAM and freeze T3). If that limit is reached, shut one down before starting JLauncher_Pixel or
   JLauncher_Small.
@@ -74,9 +80,8 @@ which update sizes use the emulator are set in T3 Mod's Machines settings: read 
   emulator. On the Mac use `~/Library/Android/sdk/platform-tools/adb`. For
   screenshots, `adb shell screencap -p /sdcard/s.png` then `adb pull`; PowerShell's `>` corrupts `exec-out` output.
 - If it stops responding (`adb shell` hangs, or the device tools say they can't communicate), fix it yourself: stop
-  the stuck adb shell processes and the emulator/qemu processes, `adb kill-server`, start the AVD again the way it
-  was launched (e.g. `emulator -avd JLauncher_Pixel -no-window -no-snapshot-load -no-audio`), and wait for
-  `getprop sys.boot_completed` to be 1.
+  the stuck adb shell processes, `adb kill-server`, then `emu-up` (it restarts a sick emulator), or
+  `restart-emu --force` if it still claims to be healthy (the small one: `emu-small stop`, then `emu-up`).
 - If another device session holds the emulator, you have my standing OK to close it, but only once you've checked
   nothing is using it: no running thread of mine (on either machine) opened it or is driving it, and it has done
   nothing for a few minutes. If a running thread might still be using it, wait for that thread or ask me.
