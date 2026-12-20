@@ -34,6 +34,7 @@
     <string name="gp_built">%1$d built</string>
     <string name="gp_phase">Phase</string>
     <string name="gp_step">Step</string>
+    <string name="gp_machine">Machine</string>
     <string name="gp_updated">Updated</string>
     <string name="gp_lanes">Lanes</string>
     <string name="gp_working">Working</string>

@@ -26,12 +26,13 @@ object GoosepipeUpdates {
         val healthText: String? = null,
         val summary: String? = null,
         val waiting: String? = null,
+        val machine: String? = null,
     ) {
         val finished get() = percent >= 100
     }
 
     /** One worker on an update: its [name], what it's doing ([step]), its [state] (working, waiting, stuck, failed, done) and when it said so */
-    class Lane(val name: String, val step: String?, val state: String?, val at: String?)
+    class Lane(val name: String, val step: String?, val state: String?, val at: String?, val machine: String? = null)
 
     /** The file's text out of a contents API answer (base64 in its `content`), or null */
     fun fromApi(body: String): String? {
@@ -53,9 +54,9 @@ object GoosepipeUpdates {
             val total = u.optInt("total")
             val percent = if (u.has("percent") && !u.isNull("percent")) u.optInt("percent") else percent(done, total)
             val lanes = u.optJSONArray("lanes")?.let { a ->
-                (0 until a.length()).mapNotNull { j -> a.optJSONObject(j)?.let { l -> l.str("name")?.let { Lane(it, l.str("step"), l.str("state"), l.str("at")) } } }
+                (0 until a.length()).mapNotNull { j -> a.optJSONObject(j)?.let { l -> l.str("name")?.let { Lane(it, l.str("step"), l.str("state"), l.str("at"), l.str("machine")) } } }
             }.orEmpty()
-            Update(name, done, total, percent.coerceIn(0, 100), u.str("phase"), u.str("step"), u.str("updated"), u.optInt("built"), lanes, u.str("healthText"), u.str("summary"), u.str("waiting"))
+            Update(name, done, total, percent.coerceIn(0, 100), u.str("phase"), u.str("step"), u.str("updated"), u.optInt("built"), lanes, u.str("healthText"), u.str("summary"), u.str("waiting"), u.str("machine"))
         }
     }
 

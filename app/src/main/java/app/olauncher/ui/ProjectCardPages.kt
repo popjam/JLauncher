@@ -150,6 +150,7 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 2.dpToPx(); bottomMargin = 6.dpToPx() })
         }
         u.phase?.let { fact(card, body, getString(R.string.gp_phase), it.replaceFirstChar { c -> c.titlecase() }) }
+        u.machine?.let { fact(card, body, getString(R.string.gp_machine), it) }
         if (!u.finished && waiting == null) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
         u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), ago(it)) } }
 
@@ -178,7 +179,7 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(card.textView(Style.TEXT_BODY, 255).apply {
-                text = lane.name
+                text = listOfNotNull(lane.name, lane.machine).joinToString(" · ")
                 setTypeface(typeface, Typeface.BOLD)
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
