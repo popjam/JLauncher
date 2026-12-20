@@ -47,11 +47,16 @@ object T3Push {
     const val EXTRA_TITLE = "t3.title"
     const val EXTRA_ICON = "t3.icon"
 
-    /** Quiet hours: items still arrive, on a channel without a sound */
-    const val QUIET_CHANNEL = "t3_quiet"
+    const val QUIET_CHANNEL = "t3_quiet_w"
+    const val LIGHT = android.graphics.Color.WHITE
+    private val OLD_CHANNELS = T3Kind.entries.flatMap { listOf("t3_${it.wire}_sound", "t3_${it.wire}_quiet") } + "t3_quiet"
 
-    /** The channel for [kind] with its sound on or off: a channel's sound can't be changed once made, so each state has its own */
-    fun channelId(kind: T3Kind, sound: Boolean) = "t3_${kind.wire}_${if (sound) "sound" else "quiet"}"
+    fun lit(channel: android.app.NotificationChannel) = channel.apply {
+        enableLights(true)
+        lightColor = LIGHT
+    }
+
+    fun channelId(kind: T3Kind, sound: Boolean) = "t3_${kind.wire}_${if (sound) "sound" else "quiet"}_w"
 
     private fun channelName(context: Context, kind: T3Kind) = context.getString(when (kind) {
         T3Kind.QUIZ -> R.string.t3_channel_quiz
@@ -66,10 +71,11 @@ object T3Push {
         val sound = T3Store(context).sound(kind)
         val id = channelId(kind, sound)
         manager.deleteNotificationChannel(channelId(kind, !sound))
+        OLD_CHANNELS.forEach { manager.deleteNotificationChannel(it) }
         if (manager.getNotificationChannel(id) == null) {
             val urgent = kind == T3Kind.QUIZ || kind == T3Kind.APPROVAL
             val importance = if (!sound) NotificationManager.IMPORTANCE_LOW else if (urgent) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
-            manager.createNotificationChannel(NotificationChannel(id, channelName(context, kind), importance).apply {
+            manager.createNotificationChannel(lit(NotificationChannel(id, channelName(context, kind), importance)).apply {
                 if (!sound) {
                     setSound(null, null)
                     enableVibration(false)
@@ -81,8 +87,9 @@ object T3Push {
 
     private fun ensureQuietChannel(context: Context): String {
         val manager = context.getSystemService(NotificationManager::class.java)
+        OLD_CHANNELS.forEach { manager.deleteNotificationChannel(it) }
         if (manager.getNotificationChannel(QUIET_CHANNEL) == null) {
-            manager.createNotificationChannel(NotificationChannel(QUIET_CHANNEL, context.getString(R.string.t3_channel_quiet), NotificationManager.IMPORTANCE_LOW).apply {
+            manager.createNotificationChannel(lit(NotificationChannel(QUIET_CHANNEL, context.getString(R.string.t3_channel_quiet), NotificationManager.IMPORTANCE_LOW)).apply {
                 setSound(null, null)
                 enableVibration(false)
             })

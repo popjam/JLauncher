@@ -22,8 +22,8 @@ class T3HintsTest {
     }
 
     @Test fun eachSoundStateHasItsOwnChannel() {
-        assertEquals("t3_quiz_sound", T3Push.channelId(T3Kind.QUIZ, true))
-        assertEquals("t3_quiz_quiet", T3Push.channelId(T3Kind.QUIZ, false))
+        assertEquals("t3_quiz_sound_w", T3Push.channelId(T3Kind.QUIZ, true))
+        assertEquals("t3_quiz_quiet_w", T3Push.channelId(T3Kind.QUIZ, false))
         assertEquals(T3Kind.entries.size * 2, T3Kind.entries.flatMap { listOf(T3Push.channelId(it, true), T3Push.channelId(it, false)) }.toSet().size)
     }
 

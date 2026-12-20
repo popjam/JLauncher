@@ -27,7 +27,7 @@ import org.json.JSONObject
 object MacWatch {
 
     private const val PREFS = "mac_watch"
-    private const val CHANNEL = "mac_watch"
+    private const val CHANNEL = "mac_watch_w"
     private const val NOTIFICATION_ID = 7311
 
     /** How long the log keeps stretches */
@@ -147,7 +147,8 @@ object MacWatch {
     private fun notify(context: Context, title: String, text: String) {
         if (!LockdownSystem.canNotify(context)) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.mac_watch_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        manager.deleteNotificationChannel("mac_watch")
+        manager.createNotificationChannel(app.olauncher.t3.T3Push.lit(NotificationChannel(CHANNEL, context.getString(R.string.mac_watch_channel), NotificationManager.IMPORTANCE_DEFAULT)))
         val open = PendingIntent.getActivity(context, 3, Intent(context, MainActivity::class.java).putExtra(LockdownSystem.EXTRA_OPEN, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)

@@ -1,4 +1,5 @@
 # 2026-12-20
+- JLauncher's notifications blink the notification light white, so you can tell them apart from other apps.
 - Holding a quiz or approval in the T3 inbox now offers Stop update, which stops that update and clears it from the inbox.
 - Replying to a Personal Assistant notification now takes it away a moment later, instead of leaving it behind with your reply under it.
 - Tapping beside the Personal Assistant sheet while it records throws the recording away and closes the sheet.
