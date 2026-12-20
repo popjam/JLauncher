@@ -301,6 +301,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     private var appRow: View? = null
     private var appRowBackdrop: View? = null
     private var appRowHeld: View? = null
+    private var lockedInRow = false
 
     private val closeRowOnBack = object : androidx.activity.OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -317,6 +318,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         appRowBackdrop = null
         appRowHeld = null
         closeRowOnBack.isEnabled = false
+        if (lockedInRow) {
+            lockedInRow = false
+            if (_binding != null) populateHomeApps()
+        }
         return true
     }
 
@@ -347,7 +352,14 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 }
             }
         }
-        button(menu.homeAppLock, isApp && app.olauncher.helper.AppLocks.canLock(context, pkg), false) { lockApp(context, pkg, prefs); populateHomeApps() }
+        menu.homeAppLock.isVisible = isApp && app.olauncher.helper.AppLocks.canLock(context, pkg)
+        showLockLeft(menu.homeAppLock, context, pkg, prefs)
+        menu.homeAppLock.setOnClickListener {
+            if (lockApp(context, pkg, prefs) == null) return@setOnClickListener
+            lockedInRow = true
+            showLockLeft(menu.homeAppLock, context, pkg, prefs)
+            fitLabels(menu.root as ViewGroup)
+        }
         button(menu.homeAppReplace, true, true) { showAppList(flag, true, true) }
         button(menu.homeAppRename, true, true) { renameHomeApp(slot, name) }
         button(menu.homeAppRemove, true, true) {
@@ -2090,15 +2102,21 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             }
         }
 
-        fun lockApp(context: Context, pkg: String, prefs: Prefs) {
+        fun lockApp(context: Context, pkg: String, prefs: Prefs): Long? {
             if (app.olauncher.helper.AppLocks.takenByLockdown(context, pkg, prefs)) {
                 context.showToast(context.getString(R.string.app_locked_by_lockdown))
-                return
+                return null
             }
             val until = app.olauncher.helper.AppLocks.add(context, pkg, prefs.lockdownWidgetMinutes * 60_000L)
             buzzOnce(context)
-            context.showToast(context.getString(R.string.lockdown_locked_until, LockdownGate.time(context, until)))
             app.olauncher.helper.LockdownSystem.syncLater(context)
+            return until
+        }
+
+        fun showLockLeft(button: TextView, context: Context, pkg: String, prefs: Prefs) {
+            val until = app.olauncher.helper.AppLocks.until(context, pkg, prefs)
+            button.text = if (until == null) context.getString(R.string.lock)
+                else app.olauncher.helper.AppLocks.left(until - System.currentTimeMillis())
         }
 
         private fun buzzOnce(context: Context) = runCatching {

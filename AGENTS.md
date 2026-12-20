@@ -187,7 +187,8 @@ Behaviours (keep them on every page):
 - Holding a Home app (and letting go) turns its name into a row: Lock, Replace, Rename, Remove, Info, Uninstall; the long
   app list's held row also has Lock. With lockdown's Changing apps on, every button but Lock is faded and refuses, and
   dragging a Home app to Remove refuses too.
-- Lock blocks just that app for the lockdown widget's amount; again adds another. No early unlock; breaks don't lift it.
+- Lock blocks just that app for the lockdown widget's amount; again adds another. Lock keeps its row open and shows the
+  time left as its label (no toast), so it can be pressed again. No early unlock; breaks don't lift it.
   Kept clock-proof (wall end + elapsedRealtime + boot count) in its own prefs file; rules in `helper/AppLocks.kt`
   (tested), checked in `Lockdown.blockFor`/`blockForSite`. Locking an app lockdown already blocks while it is on says
   "Locked by lockdown"; when lockdown takes an app over, its single lock is dropped.

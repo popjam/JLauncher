@@ -109,7 +109,7 @@ class AppDrawerAdapter(
 
     var longPressEnabled: Boolean = true
     var changesLocked: Boolean = false
-    var appLockListener: (AppModel, Int) -> Unit = { _, _ -> }
+    var appLockListener: (AppModel) -> Long? = { null }
     /** Off: a single match waits for a tap or Enter */
     var openSingleMatch: Boolean = true
     var appsList: MutableList<AppModel> = mutableListOf()
@@ -288,7 +288,7 @@ class AppDrawerAdapter(
         private var appRenameListener: (AppModel, String) -> Unit = { _, _ -> }
         private var appAddressListener: (AppModel) -> Unit = {}
         private var changesLocked = false
-        private var appLockListener: (AppModel, Int) -> Unit = { _, _ -> }
+        private var appLockListener: (AppModel) -> Long? = { null }
 
         fun bind(
             flag: Int,
@@ -304,7 +304,7 @@ class AppDrawerAdapter(
             appAddressListener: (AppModel) -> Unit,
             website: Boolean,
             changesLocked: Boolean,
-            appLockListener: (AppModel, Int) -> Unit,
+            appLockListener: (AppModel) -> Long?,
         ) = with(binding) {
             this@ViewHolder.changesLocked = changesLocked
             this@ViewHolder.appLockListener = appLockListener
@@ -363,6 +363,7 @@ class AppDrawerAdapter(
                 appDelete.setText(if (appModel is AppModel.PinnedShortcut) R.string.action_delete else R.string.delete)
                 appInfo.setCompoundDrawablesRelativeWithIntrinsicBounds(0, if (website) R.drawable.ic_link else R.drawable.ic_info, 0, 0)
                 appLock.isVisible = appModel is AppModel.App && app.olauncher.helper.AppLocks.canLock(root.context, appModel.appPackage)
+                if (appLock.isVisible) HomeFragment.showLockLeft(appLock, root.context, appModel.appPackage, app.olauncher.data.Prefs(root.context))
                 if (changesLocked) listOf(appDelete, appRename, appHide, appInfo).forEach { it.alpha = 0.4f }
                 else listOf(appRename, appInfo).forEach { it.alpha = 1f }
             }
@@ -376,9 +377,10 @@ class AppDrawerAdapter(
             menu = m
             m.appLock.setOnClickListener {
                 val appModel = appModel ?: return@setOnClickListener
-                m.root.visibility = View.GONE
-                binding.appTitle.visibility = View.VISIBLE
-                appLockListener(appModel, bindingAdapterPosition)
+                if (appLockListener(appModel) == null) return@setOnClickListener
+                HomeFragment.showLockLeft(m.appLock, it.context, appModel.appPackage, app.olauncher.data.Prefs(it.context))
+                HomeFragment.fitLabels(m.root as ViewGroup)
+                binding.appTitle.alpha = 0.4f
             }
             m.appRename.setOnClickListener {
                 if (refused(it)) return@setOnClickListener
