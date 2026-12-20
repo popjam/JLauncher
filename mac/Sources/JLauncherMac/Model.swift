@@ -100,8 +100,11 @@ final class Model: ObservableObject {
     var hardApps: Set<String> { BlockItems.macHardApps(effectiveItems) }
     var hardSites: [String] { Array(BlockItems.macHardSites(effectiveItems).union(BlockItems.macAppSites(items, hard: true))).sorted() }
     /// The apps and sites blocked now: everything in lockdown, only the hardcore ones on a break
-    var blockedApps: Set<String> { blocking ? macApps : onBreak ? hardApps : [] }
-    var blockedSites: [String] { blocking ? sites : onBreak ? hardSites : [] }
+    var lockdownApps: Set<String> { blocking ? macApps : onBreak ? hardApps : [] }
+    var lockdownSites: [String] { blocking ? sites : onBreak ? hardSites : [] }
+    var appLocks: [AppLock] { paired ? (phone?.appLocks ?? []) : [] }
+    var blockedApps: Set<String> { lockdownApps.union(AppLock.bundles(appLocks, at: now.ms)) }
+    var blockedSites: [String] { Array(Set(lockdownSites).union(AppLock.sites(appLocks, at: now.ms))).sorted() }
     /// The Mac's requests haven't all reached the phone yet
     var waitingForPhone: Bool { pending.contains { !$0.applied(by: phone) && !$0.expired(now: now.ms) } }
 

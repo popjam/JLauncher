@@ -63,7 +63,7 @@ final class Blocker {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if !app.isTerminated { app.forceTerminate() } }
         if !(Sheet.shared.showing && Date().timeIntervalSince(lastBlock) < 2) {
             lastBlock = Date()
-            Sheet.shared.show(title: name, lines: reasonLines())
+            Sheet.shared.show(title: name, lines: reasonLines(lockedBy: model.lockdownApps.contains(id) ? nil : AppLock.until(model.appLocks, bundle: id, at: Date().ms)))
         }
     }
 
@@ -79,7 +79,7 @@ final class Blocker {
               let host = Sites.host(address), Sites.blocked(host, by: sites) else { return }
         lastBlock = Date()
         closeTab(pid: app.processIdentifier)
-        Sheet.shared.show(title: host, lines: reasonLines())
+        Sheet.shared.show(title: host, lines: reasonLines(lockedBy: Sites.blocked(host, by: model.lockdownSites) ? nil : AppLock.until(model.appLocks, host: host, at: Date().ms)))
     }
 
     /// Cmd-W to the browser: closes the tab with the blocked site.
@@ -94,7 +94,8 @@ final class Blocker {
     }
 
     /// "Blocked until 3:45 pm", or "Blocked" and "Until lockdown is turned off"
-    func reasonLines() -> [String] {
+    func reasonLines(lockedBy appLock: Ms? = nil) -> [String] {
+        if let appLock { return ["Blocked until \(Format.time(appLock))"] }
         let status = model.status
         if let until = status.until { return ["Blocked until \(Format.time(until))"] }
         if status.why == .manual { return ["Blocked", "Until lockdown is turned off"] }

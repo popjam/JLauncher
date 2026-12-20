@@ -34,6 +34,27 @@ check(Sites.matches("youtube-nocookie.com", "youtube.com"), "nocookie")
 check(!Sites.matches("redditor.example.com", "reddit.com"), "other domain")
 check(!Sites.matches("google.com", "reddit.com"), "unrelated")
 
+// --- Single app locks (phone: AppLocksTest) ---
+let lockState = PhoneState(json: ["mac": [:], "appLocks": [
+    ["until": 2_000 as Int64, "bundle": "com.hnc.Discord", "sites": ["discord.com"], "tv": NSNull()],
+    ["until": 5_000 as Int64, "bundle": NSNull(), "sites": ["discord.com", "discordapp.com"], "tv": "Discord"],
+    ["until": 500 as Int64, "bundle": "com.old.App", "sites": [], "tv": NSNull()],
+]])!
+eq(lockState.appLocks.count, 3)
+eq(AppLock.bundles(lockState.appLocks, at: 1_000), ["com.hnc.Discord"])
+eq(AppLock.sites(lockState.appLocks, at: 1_000), ["discord.com", "discordapp.com"])
+eq(AppLock.sites(lockState.appLocks, at: 3_000), ["discord.com", "discordapp.com"])
+eq(AppLock.bundles(lockState.appLocks, at: 3_000), [])
+eq(AppLock.until(lockState.appLocks, host: "www.discord.com", at: 1_000), 5_000)
+eq(AppLock.until(lockState.appLocks, bundle: "com.hnc.Discord", at: 1_000), 2_000)
+eq(AppLock.until(lockState.appLocks, bundle: "com.old.App", at: 1_000), nil)
+eq(lockState.appLocks[1].tv, "Discord")
+eq(lockState.appLocks[1].bundle, nil)
+let keyedLocks = PhoneState(json: ["mac": [:], "appLocks": ["1": ["until": 9 as Int64, "sites": ["0": "b.com"]], "0": ["until": 7 as Int64, "bundle": "a"]]])!
+eq(keyedLocks.appLocks.map(\.until), [7, 9])
+eq(keyedLocks.appLocks[1].sites, ["b.com"])
+eq(PhoneState(json: ["mac": [:]])!.appLocks, [])
+
 // --- Password (phone: PasswordHelper) ---
 eq(Password.hash("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 check(Password.verify("abc", hash: Password.hash("abc")), "verify")

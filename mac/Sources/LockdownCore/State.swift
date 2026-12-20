@@ -85,6 +85,61 @@ public struct Window: Equatable {
     public func covers(_ t: Ms) -> Bool { t >= start && t < end }
 }
 
+public struct AppLock: Equatable {
+    public var until: Ms
+    public var bundle: String?
+    public var sites: [String]
+    public var tv: String?
+
+    public init(until: Ms, bundle: String? = nil, sites: [String] = [], tv: String? = nil) {
+        self.until = until
+        self.bundle = bundle
+        self.sites = sites
+        self.tv = tv
+    }
+
+    public func live(at now: Ms) -> Bool { until > now }
+
+    public static func decodeList(_ v: Any?) -> [AppLock] {
+        let list: [Any]
+        if let a = v as? [Any] { list = a }
+        else if let m = v as? [String: Any] { list = m.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }.map { $0.value } }
+        else { return [] }
+        return list.compactMap { item in
+            guard let o = item as? [String: Any] else { return nil }
+            let until = (o["until"] as? NSNumber)?.int64Value ?? 0
+            guard until > 0 else { return nil }
+            let sites: [String]
+            if let a = o["sites"] as? [Any] { sites = a.compactMap { $0 as? String } }
+            else if let m = o["sites"] as? [String: Any] { sites = m.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }.compactMap { $0.value as? String } }
+            else { sites = [] }
+            let bundle = (o["bundle"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let tv = (o["tv"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            return AppLock(until: until, bundle: bundle, sites: sites, tv: tv)
+        }
+    }
+
+    public static func bundles(_ locks: [AppLock], at now: Ms) -> Set<String> {
+        Set(locks.filter { $0.live(at: now) }.compactMap { $0.bundle })
+    }
+
+    public static func sites(_ locks: [AppLock], at now: Ms) -> Set<String> {
+        Set(locks.filter { $0.live(at: now) }.flatMap { $0.sites })
+    }
+
+    public static func until(_ locks: [AppLock], bundle: String, at now: Ms) -> Ms? {
+        locks.filter { $0.live(at: now) && $0.bundle == bundle }.map { $0.until }.max()
+    }
+
+    public static func until(_ locks: [AppLock], host: String, at now: Ms) -> Ms? {
+        locks.filter { $0.live(at: now) && $0.sites.contains { Sites.matches(host, $0) } }.map { $0.until }.max()
+    }
+
+    public static func nextEnd(_ locks: [AppLock], at now: Ms) -> Ms? {
+        locks.filter { $0.live(at: now) }.map { $0.until }.min()
+    }
+}
+
 /// What the phone says, from /lockdown/<key>/phone: the Mac's lockdown as the phone works it out,
 /// the phone's own for showing, breaks, what ending early needs and what the Mac blocks.
 public struct PhoneState: Equatable {
@@ -103,6 +158,7 @@ public struct PhoneState: Equatable {
     public var matched = false
     public var sites: [String] = []
     public var macApps: [String] = []
+    public var appLocks: [AppLock] = []
     public var challenge = Challenge(type: .nothing)
     public var phrase = ""
     public var passwordHash = ""
@@ -138,6 +194,7 @@ public struct PhoneState: Equatable {
         }
         updatedAt = ms(o["updatedAt"])
         sites = strings(o["sites"])
+        appLocks = AppLock.decodeList(o["appLocks"])
         passwordHash = o["passwordHash"] as? String ?? ""
         appliedCommand = o["appliedCommand"] as? String
         if let mac = o["mac"] as? [String: Any] {
