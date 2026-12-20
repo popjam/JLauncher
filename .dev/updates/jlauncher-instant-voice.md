@@ -70,3 +70,9 @@ written out before it sends. It should send instantly instead, like the Personal
   wait path. "Voice message not sent" opens the page it came from (`T3Push.EXTRA_PAGE`), one notification per page.
   Switch moved to Settings › Projects › T3 (same key). No toast on SENT for reply / New update; WAIT and refusals still
   toast. Unit tests: `T3VoiceSendTest`, `QuizVoiceWordsTest`; all unit tests pass.
+- 2026-12-20 emulator (master c3280fc7 + docs): speech fed by writing `say` PCM into the live recording. Quiz middle
+  question moved on at once, words landed in its own answer; last question closed at once and the mock got both answers
+  (silent first question went as skipped); reply page and New update closed at once and reached the mock; silent New
+  update: "Voice message not sent" notification, tap reopened New update with the typed text back; switch off: reply page
+  waited then sent. Small emulator: setting row and explanation fit. Not checked: the quick sheet path (refactored onto
+  the shared helper), a quiz failure after close, an offline machine (WAIT) after close.

@@ -1,4 +1,5 @@
 # 2026-12-20
+- Tapping the red arrow while recording in a quiz, a reply or a new update no longer waits for your words to be written out: a quiz moves on to the next question and your words drop into the answer when ready, and everything else closes at once and sends by itself. The "Send voice in background" switch, now in T3 settings, turns this off.
 - The screen stays on while a voice note is recording, so it no longer dims partway through.
 - YouTube, YouTube ReVanced and SmartTube now count as one app everywhere. Locking or blocking any of them, or reaching a limit on one, blocks all of them on the phone and the TV, and YouTube on the Mac. YouTube Music stays separate.
 - T3 Stats now shows each computer's heat and battery, including when it's running hot, charging or on battery.

@@ -251,6 +251,21 @@ Behaviours (keep them on every page):
   again, empty space or the question = back to the own answer. Tap the tick mark = untick. No note sheet. Typed text is
   never lost: the own answer goes next to any picks. A single-select pick moves on by itself only when it's a new pick made
   with the box empty.
+- Instant voice send (Settings › Projects › T3 › Send voice in background, on by default; off = the old wait-then-send,
+  `ComposeBar.stopThenSend`): the arrow tapped while a T3 box records never waits for the words. `ComposeBar.onStopAndSend`
+  decides; it doesn't lock the arrow. Reply pages and New update close at once; `T3VoiceSend.send` moves the draft into the
+  send (files' mtimes touched so the sweep keeps them), redirects the words and sends through `T3Outbox`
+  (`unreachableWaits`) when they're in; no toast on SENT, WAIT and refusals still toast. A quiz question moves on at once:
+  `QuizSession.voiceWords` captures the question and the box's target (own answer or a ticked option's note) at stop time
+  and `QuizLogic.addWords` (tested) puts the words there; a question with words pending isn't marked skipped. Any send
+  while words are pending (arrow on the last question, You decide, Shuffle or Mock it up at once) waits in
+  `QuizPhase.WAITING_VOICE` (closed like SENDING, never restored by Where I was) and goes once all words are in; late
+  words after the quiz is answered elsewhere are dropped. Writing out failing after the page closed: the draft (merged
+  with anything typed since) or the quiz's picks stay, the recording stays in Journal's not-written list, and "Voice
+  message not sent" (one notification per page) opens that page (`T3Push.EXTRA_PAGE` + args). `Dictation.done` captures
+  its own `onEnded`, and `VoiceNotes.textOnly` goes through the one-at-a-time queue, so back-to-back recordings work.
+  Testing on the emulator: its mic is silent; write a `say -o x.wav --data-format=LEI16@16000` clip's PCM into the
+  recording with `run-as … dd bs=4 seek=11 conv=notrunc` while it records (record longer than the clip).
 - Tap the arrow = answer this question and go to the next (nothing typed or picked = skipped); on the last question it
   sends. Hold the arrow = the actions grid (`ui/t3ui/HoldMenu.kt`, every T3 arrow menu): three across, each a ~52 dp dark
   circle with the action's pixel icon in its own colour (`HoldMenu.colorOf`) and its word under it, the first action in
@@ -363,10 +378,9 @@ Behaviours (keep them on every page):
 - Rules live in `t3/T3Quick.kt` (pure, tested in `T3QuickTest`), state in `t3/T3QuickStore.kt` (prefs `t3quick`). It
   always opens on a new message (an unfinished draft kept), never on unread replies or waiting quizzes, and with Record on
   open (on by default) the mic starts at once. A tap beside the sheet closes it, throwing away a recording in progress.
-- Send voice in background (on by default; not with Stay open): stopping with the side key or the arrow closes the sheet at
-  once; the words are written out and sent through `T3Outbox` with the draft as it was. If writing out fails, the draft
-  comes back, a "Voice message not sent" notification shows, and the recording stays in Journal's not-written list.
-  Sign-in and the project are checked before the sheet closes. Not done yet: nothing keeps the process in the foreground
+- Send voice in background (Settings › Projects › T3, on by default; not with Stay open): stopping with the side key or the
+  arrow closes the sheet at once and sends through `t3/T3VoiceSend.kt`, shared with every T3 box (see "Instant voice
+  send" in the T3 section). Sign-in and the project are checked before the sheet closes. Not done yet: nothing keeps the process in the foreground
   while the words are written out (JLauncher is the home app, so it is rarely killed).
 - A press while the sheet is open (the side key's repeat launch, or the accessibility key catch): transcribing = nothing;
   listening = stop and send; a menu or the project list = close it; a reply or quiz showing = new chat; otherwise the mic.
