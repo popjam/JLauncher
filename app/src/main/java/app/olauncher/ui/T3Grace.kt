@@ -20,6 +20,7 @@ import app.olauncher.t3.T3Lock
 
 internal class T3Grace(
     private val activity: Activity,
+    private val watched: () -> Boolean,
     private val topLocked: () -> T3Lock.State?,
     private val close: (T3Lock.State) -> Unit,
 ) {
@@ -31,8 +32,9 @@ internal class T3Grace(
 
     private val tick = object : Runnable {
         override fun run() {
-            CrashLog.guard { check() }
-            if (running) handler.postDelayed(this, if (counting) 1_000L else 5_000L)
+            var watching = false
+            CrashLog.guard { watching = check() }
+            if (running && watching) handler.postDelayed(this, if (counting) 1_000L else 5_000L)
         }
     }
 
@@ -55,7 +57,12 @@ internal class T3Grace(
         handler.post(tick)
     }
 
-    private fun check() {
+    private fun check(): Boolean {
+        if (!watched()) {
+            counting = false
+            hide()
+            return false
+        }
         val lock = T3Lock.current(activity)
         val window = lock?.let { T3Lock.grace(T3Lock.graceWindow, it, System.currentTimeMillis(), SystemClock.elapsedRealtime()) }
         T3Lock.graceWindow = window
@@ -63,16 +70,18 @@ internal class T3Grace(
         if (state == null || window == null) {
             counting = false
             hide()
-            return
+            return true
         }
         val left = T3Lock.graceLeft(window, SystemClock.elapsedRealtime())
         if (left > 0L) {
             counting = true
-            return show(left)
+            show(left)
+            return true
         }
         counting = false
         hide()
         close(state)
+        return true
     }
 
     private fun show(left: Long) {
@@ -96,13 +105,15 @@ internal class T3Grace(
 
     companion object {
         fun forNav(activity: FragmentActivity, nav: NavController): T3Grace {
-            fun topLocked(): T3Lock.State? {
+            fun top(): Pair<Int, android.os.Bundle?>? {
                 val entry = nav.currentBackStackEntry ?: return null
                 val host = activity.supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as? NavHostFragment
                 val args = host?.childFragmentManager?.findFragmentByTag(entry.id)?.arguments ?: entry.arguments
-                return T3Gate.lockedPage(activity, entry.destination.id, args)
+                return entry.destination.id to args
             }
-            return T3Grace(activity, ::topLocked) { state ->
+            fun topLocked(): T3Lock.State? = top()?.let { (destination, args) -> T3Gate.lockedPage(activity, destination, args) }
+            fun watched(): Boolean = nav.currentDestination?.id.let { it != null && it != R.id.mainFragment }
+            return T3Grace(activity, ::watched, ::topLocked) { state ->
                 var guard = 0
                 while (guard++ < 32 && nav.currentDestination?.id != R.id.mainFragment && topLocked() != null) {
                     if (!nav.popBackStack()) break

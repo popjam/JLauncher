@@ -45,7 +45,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
 
     private var shown = false
 
-    private val grace = app.olauncher.ui.T3Grace(this, { app.olauncher.t3.T3Lock.lockedFor(this, app.olauncher.t3.T3Lock.Surface.QUICK_SHEET) }) { state ->
+    private val grace = app.olauncher.ui.T3Grace(this, { true }, { app.olauncher.t3.T3Lock.lockedFor(this, app.olauncher.t3.T3Lock.Surface.QUICK_SHEET) }) { state ->
         app.olauncher.ui.T3Gate.showBlock(applicationContext, state)
         finish()
     }
