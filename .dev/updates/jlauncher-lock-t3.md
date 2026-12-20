@@ -120,6 +120,10 @@ only urgent ones (approvals, sign-ins), per-kind (finished threads, questions, a
 - 20 Dec MacApp: Mac app built (not installed): Blocker skips T3 Mod, `lockApp` command (pkg, applied in Lockdown.effective),
   "Lock T3 · 30m"/"+30m" + "Locked apps" menu, `t3-lock.json` (until null whenever lockdown covers T3 with no end, even
   with an app lock), reads `t3-mod.json`, exact host:port browser blocking, `t3Hosts` patched into `/mac`. LockdownChecks pass.
+- 20 Dec Notifs: phone-notifs built (5e228eee), unit tests pass, not device-tested. `t3/T3Hold.kt` routes pushes by the
+  lock snapshot (route table tested) and keeps a persisted hold queue released at the lock's end (alarm, boot, next push,
+  every `LockdownSystem` sync). Phone lane: `T3Hold.check(context)` is the hook to call whenever the lock may have started
+  or ended (already called from `LockdownSystem.syncState` and every push); it also strips PA's inline Reply at lock start.
 
 ## Needs you
 (none yet)
