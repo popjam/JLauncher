@@ -126,6 +126,14 @@ only urgent ones (approvals, sign-ins), per-kind (finished threads, questions, a
   or ended (already called from `LockdownSystem.syncState` and every push); it also strips PA's inline Reply at lock start.
 
 - 20 Dec Phone: phone-family, phone-surfaces, phone-settings built and unit-tested (6c0b85e3): T3Lock rules + cache, T3Gate (Nav.open, inbox items, notification taps, Where I was), locked folder rows, grace minute (T3Grace), quick sheet refusal, Lock one app switches + Notifications (t3Lock in inbox settings, local copy), /phone t3Lock/t3Settings/lockMinutes, Mac lockApp, t3Hosts exact host:port. AppLocks.prune keeps covered locks (merged over Defensive mode's partial rule). Not done: PA replies shown inside an open quick sheet aren't hidden when only PA replies are locked.
+- 20 Dec T3Mod: t3-mod pushed (cfd09cf9c6 server, c86c27ddb7 web, 49547fb96b Raycast, 7c883a776a notes). Reads
+  t3-lock.json every 2 s; writes t3-mod.json `{v:1, webHosts:["127.0.0.1:PORT","localhost:PORT", LAN/Tailscale host:port],
+  settings, updatedAt}` atomically on start, every minute and on change. Lock screen + one-minute countdown (web/desktop,
+  Settings reachable, approvals and secret requests answerable), computer-use runs step it aside, desktop alerts follow the
+  snapshot (held in memory, lost on restart), Raycast `GET /lock` `{locked, until, byLockdown, raycast, message}` + 423 on
+  other routes, extension refuses. `runningTotal` on GET /inbox. Settings `mods.inbox.t3Lock` via GET/PATCH /inbox/settings.
+  Tested: unit tests, live dev server with fake lock file (screenshots in .dev/shots/lock-t3/t3mod-*), Raycast routes by curl.
+  Not tested: Electron window, real computer-use step-aside, Raycast UI inside Raycast.
 
 ## Needs you
 (none yet)
