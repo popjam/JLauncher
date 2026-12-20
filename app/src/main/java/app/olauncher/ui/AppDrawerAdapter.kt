@@ -368,6 +368,7 @@ class AppDrawerAdapter(
             }
             binding.appTitle.visibility = View.INVISIBLE
             menu.root.visibility = View.VISIBLE
+            HomeFragment.fitLabels(menu.root as ViewGroup)
         }
 
         /** The menu, its buttons acting on whatever the row shows when they're tapped */

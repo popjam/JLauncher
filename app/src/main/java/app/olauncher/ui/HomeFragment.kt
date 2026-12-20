@@ -371,6 +371,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val mainAt = IntArray(2).also { main.getLocationInWindow(it) }
         val top = (at[1] - mainAt[1] + view.height / 2 - row.measuredHeight / 2).coerceIn(0, (main.height - row.measuredHeight).coerceAtLeast(0))
         main.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = top })
+        fitLabels(row as ViewGroup)
         view.visibility = View.INVISIBLE
         appRow = row
         appRowBackdrop = backdrop
@@ -2069,6 +2070,25 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         const val BOTTOM = "bottom"
 
         var closeAppRowHook: (() -> Boolean)? = null
+
+        fun fitLabels(row: ViewGroup) {
+            val labels = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<TextView>().filter { it.isVisible }
+            labels.forEach { label ->
+                val base = (label.getTag(R.id.homeAppLock) as? Float) ?: label.textSize.also { label.setTag(R.id.homeAppLock, it) }
+                label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, base)
+            }
+            row.post {
+                val scale = labels.filter { it.width > 0 }.minOfOrNull { label ->
+                    val room = (label.width - label.paddingLeft - label.paddingRight).toFloat()
+                    val need = label.paint.measureText(label.text.toString())
+                    if (need <= room || need <= 0f) 1f else room / need
+                } ?: 1f
+                if (scale < 1f) labels.forEach { label ->
+                    val base = label.getTag(R.id.homeAppLock) as Float
+                    label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, base * maxOf(scale, 0.6f))
+                }
+            }
+        }
 
         fun lockApp(context: Context, pkg: String, prefs: Prefs) {
             if (app.olauncher.helper.AppLocks.takenByLockdown(context, pkg, prefs)) {
