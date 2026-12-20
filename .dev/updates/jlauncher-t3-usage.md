@@ -100,3 +100,13 @@ Phone (JLauncher):
 - 2026-12-21: quiz done, spec written; Neon spec review merged (Build rules). Build delegated to the Mac.
 </content>
 </invoke>
+- 2026-12-21 (Mac delegate): t1 done: T3 Mod `GET /usage` + `POST /usage/reset` (`PhoneUsage.ts`, link routes `usage`,
+  `usage/reset`; a Mac server forwards to its linked peer), 11 tests, pushed to main `2f5b329a`. Built T3 Mod 0.1.58 dmg on the Mac.
+- 2026-12-21 (Mac delegate): t2 done: Usage row after Stats, Usage list, provider pages (siblings), kept copy
+  `filesDir/t3-usage.json`, reset Sheet and toasts; rules in `t3/T3UsageRules.kt` (10 tests); `DataLists.Source.shown` (refresh on
+  show) and `DataRow.dim`/`dimHint` added; t3-mock `/usage`, `/usage/reset`, `/_usage`. The usage lists are not `loadsWhenShown`:
+  their load only reads the kept copy, the network refresh runs from `shown`, so neighbours cost nothing and redraw on changes.
+- 2026-12-21 (Mac delegate): t3 done against t3-mock on the normal and the 480×854 emulator: row and hint, hint jump to the main
+  provider, list, swiping providers, swipe up/back, Checked refresh ("Checking…"), PC offline with and without kept numbers, cold,
+  hold title → Settings › Projects › T3, reset Sheet with reset / warning / nothing to reset / no credit / failure. Not yet tried
+  against the real PC server (needs T3 Mod installed on the PC).

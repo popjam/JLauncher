@@ -148,7 +148,7 @@ internal object T3Lists {
 
     fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource(),
         ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source(),
-        STATS to statsSource(), OLD to oldSource())
+        STATS to statsSource(), OLD to oldSource()) + T3UsageLists.sources()
 
     private fun statsSource() = DataLists.Source(
         title = { context, _ -> context.getString(R.string.t3_stats) },
@@ -582,6 +582,8 @@ internal fun t3Folders(): Folder = with(ProjectFolders) {
         data("old", R.string.t3_old_mail, T3Icons.ARCHIVE, T3Lists.OLD, hint = T3FolderHints::old),
         data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = T3FolderHints::running, hintTarget = GoosepipeLists::target),
         data("stats", R.string.t3_stats, T3Icons.GAUGE, T3Lists.STATS, hint = T3StatsPeak::hint),
+        data("usage", R.string.t3_usage, T3UsageIcons.USAGE, T3UsageLists.USAGE, hint = T3UsageLists::hint, hintTarget = T3UsageLists::hintTarget,
+            projectSettings = true),
     ))
 }
 

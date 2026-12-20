@@ -53,6 +53,7 @@ class T3Api(server: String, private val token: String? = null) {
         private const val READ_MS = 20_000
         private const val RECEIPT_MS = 4_000
         private const val UPLOAD_READ_MS = 120_000
+        private const val USAGE_READ_MS = 50_000
 
         /** [server] (an address or URL, as the QR gives it) as the API's base: no trailing slash, the path added once */
         fun base(server: String): String {
@@ -186,6 +187,15 @@ class T3Api(server: String, private val token: String? = null) {
 
     fun statsJson(): String = call("GET", "/stats")
 
+    fun usageJson(provider: String?, refresh: Boolean): String {
+        val query = listOfNotNull(if (refresh) "refresh=1" else null, provider?.let { "provider=${enc(it)}" }).joinToString("&")
+        return call("GET", "/usage" + (if (query.isEmpty()) "" else "?$query"), readMs = USAGE_READ_MS)
+    }
+
+    fun usageReset(provider: String, creditId: String?): String =
+        call("POST", "/usage/reset", JSONObject().put("provider", provider).apply { creditId?.let { put("creditId", it) } }.toString(),
+            readMs = UPLOAD_READ_MS)
+
     /** `POST /updates`: starts a thread; its id */
     fun startUpdate(projectId: String, text: String, size: T3Size): String =
         JSONObject(call("POST", "/updates", T3Models.updateJson(projectId, text, size).toString())).optString("threadId")
@@ -314,10 +324,10 @@ class T3Api(server: String, private val token: String? = null) {
         }
     }
 
-    private fun call(method: String, path: String, body: String? = null, auth: Boolean = true): String =
-        String(raw(method, path, body, auth).bytes, Charsets.UTF_8).ifBlank { "{}" }
+    private fun call(method: String, path: String, body: String? = null, auth: Boolean = true, readMs: Int = READ_MS): String =
+        String(raw(method, path, body, auth, readMs = readMs).bytes, Charsets.UTF_8).ifBlank { "{}" }
 
-    private fun raw(method: String, path: String, body: String?, auth: Boolean = true, timeoutMs: Int? = null): T3Body {
+    private fun raw(method: String, path: String, body: String?, auth: Boolean = true, timeoutMs: Int? = null, readMs: Int = READ_MS): T3Body {
         val conn = try {
             (URL(base + path).openConnection() as HttpURLConnection)
         } catch (e: Exception) {
@@ -332,7 +342,7 @@ class T3Api(server: String, private val token: String? = null) {
                 conn.setRequestProperty("X-HTTP-Method-Override", method)
             }
             conn.connectTimeout = timeoutMs ?: CONNECT_MS
-            conn.readTimeout = timeoutMs ?: READ_MS
+            conn.readTimeout = timeoutMs ?: readMs
             conn.setRequestProperty("Accept", "application/json, */*")
             if (auth && token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {

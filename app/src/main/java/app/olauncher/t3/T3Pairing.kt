@@ -20,6 +20,7 @@ object T3Pairing {
         return try {
             val token = T3Api(url).pair(code, Build.MODEL ?: "Phone")
             val store = T3Store(app)
+            T3Usage.clear(app)
             store.server = url
             store.token = token
             store.online = true

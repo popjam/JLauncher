@@ -40,6 +40,7 @@ internal class Folder(
     /** Cross-tree search rows for a folder whose search box is always shown (e.g. Tama Encyclopedia) */
     val searchRows: ((Context, String) -> List<DataRow>)? = null,
     val hintTarget: ((Context) -> HintTarget?)? = null,
+    val projectSettings: Boolean = false,
 ) {
     sealed class Kind {
         class Children(val children: List<Folder>) : Kind()
@@ -186,6 +187,7 @@ internal object ProjectFolders {
     /** The settings page (a path) for [path]: its own, or its project's ([FolderPaths.settingsOf]) */
     fun settingsPath(context: Context, path: String): String {
         val folder = find(path) ?: return FolderPaths.project(path)
+        if (folder.projectSettings) return FolderPaths.project(path)
         val kind = when {
             FolderPaths.isProject(path) -> FolderPaths.Kind.PROJECT
             folder.kind is Folder.Kind.Data -> FolderPaths.Kind.DATA
@@ -229,6 +231,7 @@ internal object ProjectFolders {
         searchRows = { context, path, query -> find(path)?.searchRows?.invoke(context, query) },
         searchId = { path -> searchId(path) },
         loadsWhenShown = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.loadsWhenShown?.invoke(d.key) } ?: false },
+        shown = { f, path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.shown?.invoke(f, d.key) } },
         reorder = { context, path, keys -> data(path)?.let { d -> DataLists.source(d.sourceId)?.reorder?.invoke(context, d.key, keys) } },
         reorders = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.reorders?.invoke(d.key) } ?: false },
         load = { context, path ->
@@ -287,8 +290,9 @@ internal object ProjectFolders {
 
     fun data(name: String, title: Int, icon: String, sourceId: String, key: String = "", hint: ((Context) -> String?)? = null,
              actions: (Context) -> List<ListAction> = { emptyList() }, settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null,
-             hintTarget: ((Context) -> HintTarget?)? = null) =
-        Folder(name, { it.getString(title) }, icon, Folder.Kind.Data(sourceId, key), hint = hint, actions = actions, settings = settings, hintTarget = hintTarget)
+             hintTarget: ((Context) -> HintTarget?)? = null, projectSettings: Boolean = false) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Data(sourceId, key), hint = hint, actions = actions, settings = settings, hintTarget = hintTarget,
+            projectSettings = projectSettings)
 
     fun page(name: String, title: Int, icon: String, hint: ((Context) -> String?)? = null, hintTarget: ((Context) -> HintTarget?)? = null,
              route: (Fragment) -> NavRoute?) =

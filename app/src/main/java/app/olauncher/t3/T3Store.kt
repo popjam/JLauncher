@@ -43,6 +43,7 @@ class T3Store(context: Context) {
         prefs.edit().remove("server").remove("token").remove("inbox").remove("inboxAt").remove("projects").remove("fcmSent").remove("fcmCert").remove("online")
             .remove("inboxSettings").remove("inboxSettingsAt").apply()
         T3OldMail.clear(appContext)
+        T3Usage.clear(appContext)
     }
 
     /** Whether a sound is on for [kind]'s notifications (default: all four) */

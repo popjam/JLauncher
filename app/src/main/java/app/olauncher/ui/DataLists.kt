@@ -51,6 +51,8 @@ internal class DataRow(
     val iconTap: ((Fragment) -> Unit)? = null,
     val fixed: Boolean = false,
     val locked: Boolean = false,
+    val dim: Boolean = false,
+    val dimHint: Boolean = false,
 )
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -141,6 +143,7 @@ internal object DataLists {
         val reorder: ((Context, String, List<String>) -> Unit)? = null,
         val reorders: (String) -> Boolean = { reorder != null },
         val loadsWhenShown: (String) -> Boolean = { false },
+        val shown: ((Fragment, String) -> Unit)? = null,
         val load: (Context, String) -> List<DataRow>,
     )
 
@@ -222,6 +225,10 @@ internal object DataLists {
     fun cached(id: String, key: String): List<DataRow>? = cache[id to key]
 
     fun loadedTime(id: String, key: String): Long? = loadedWall[id to key]
+
+    fun invalidate(id: String, key: String) {
+        loadedAt.remove(id to key)
+    }
 
     private const val FRESH_MS = 15_000L
 
@@ -419,6 +426,7 @@ class DataListPageFragment : ListPageFragment() {
     override fun onResume() {
         super.onResume()
         if (loadsWhenShown && (rowsLoaded == null || !DataLists.fresh(sourceId, key))) load()
+        source?.shown?.invoke(this, key)
     }
 
     override fun onStart() {
@@ -541,6 +549,8 @@ class DataListPageFragment : ListPageFragment() {
                 maxLines = 4
                 textSize = Style.TEXT_BODY
             }
+            if (r.dim) row.alpha = 0.45f
+            if (r.dimHint) ((row as? ViewGroup)?.getChildAt(2) as? TextView)?.alpha = 0.3f
             list.addView(row)
             val tap: (() -> Unit)? = when {
                 r.open != null -> ({ Nav.open(this, r.open) })
