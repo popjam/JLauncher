@@ -12,11 +12,11 @@
     <string name="defensive_screen_time">Screen time</string>
     <string name="info_defensive_screen_time">Phone, Mac and TV time added up, over 6 hours a day on 3 of the last 4 days.</string>
     <string name="defensive_late_nights">Late nights</string>
-    <string name="info_defensive_late_nights">Phone use after 11 pm on 3 of the last 7 nights.</string>
+    <string name="info_defensive_late_nights">Over 15 minutes on your phone after 11 pm on 3 of the last 7 nights.</string>
     <string name="defensive_mornings">Mornings</string>
-    <string name="info_defensive_mornings">Phone use in the first hour after waking on 3 of the last 7 mornings.</string>
+    <string name="info_defensive_mornings">Over 20 minutes on your phone in the first hour after waking on 3 of the last 7 mornings.</string>
     <string name="defensive_one_app">One app too much</string>
-    <string name="info_defensive_one_app">One app over 2 hours a day on 3 of the last 4 days, counting the phone, Mac and TV and apps combined in Screen time. Calls, messages, maps, camera, clock, contacts and calendar are never suggested.</string>
+    <string name="info_defensive_one_app">One app over 2 hours a day on 3 of the last 4 days across phone, Mac and TV, counting combined apps together. Calls, messages, maps, camera, clock, contacts and calendar are never suggested.</string>
     <string name="defensive_spending">Spending</string>
     <string name="info_defensive_spending">Spending over your weekly limit, or over a seventh of it 3 days in a row. Essentials don\'t count. Needs notification access and a weekly limit.</string>
     <string name="defensive_shopping_apps">Shopping apps</string>
@@ -29,12 +29,12 @@
     <string name="defensive_title_late">Phone after %1$s · %2$d of %3$d nights</string>
     <string name="defensive_title_morning">Phone after waking · %1$d of %2$d mornings</string>
     <string name="defensive_title_spend_run">Spending over your daily share · %1$d days in a row</string>
-    <string name="defensive_title_spend_week">Spending: %1$s in 7 days · limit %2$s</string>
+    <string name="defensive_title_spend_week">Spending: %1$s in 7 days</string>
 
     <string name="defensive_ask_app">Lock %1$s for how long?</string>
     <string name="defensive_ask_screen">Lockdown now for how long?</string>
-    <string name="defensive_ask_late">Lockdown %1$s each night, for how many nights?</string>
-    <string name="defensive_ask_morning">Lockdown each morning from %1$s for 7 days, until when?</string>
+    <string name="defensive_ask_late">Lockdown %1$s for how many nights?</string>
+    <string name="defensive_ask_morning">Lockdown from %1$s for 7 mornings, until when?</string>
     <string name="defensive_ask_spend">Lock shopping apps for how long?</string>
 
     <plurals name="defensive_days">

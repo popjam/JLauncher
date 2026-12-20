@@ -114,7 +114,7 @@ object DefensivePrompt {
         Habit.LATE -> context.getString(R.string.defensive_title_late, Formats.time(context, LocalTime.of(Sleep.LATE_HOUR, 0)), s.days, s.of)
         Habit.MORNING -> context.getString(R.string.defensive_title_morning, s.days, s.of)
         Habit.SPEND -> if (s.days >= 3) context.getString(R.string.defensive_title_spend_run, s.days)
-            else context.getString(R.string.defensive_title_spend_week, dollars(s.amount), dollars(app.olauncher.helper.Spending.weekLimitCents(context)))
+            else context.getString(R.string.defensive_title_spend_week, dollars(s.amount))
     }
 
     fun ask(context: Context, s: Defensive.Suggestion): String = when (val fix = s.options.first()) {
