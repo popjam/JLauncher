@@ -39,6 +39,47 @@ warnings/notifications, not shown anywhere else on the phone.
 - The Usage list is a data source that `loadsWhenShown` (like Stats) so it costs nothing as a neighbour; the T3 row's
   hint reads only the kept copy (no network to draw the T3 list).
 
+- "Main provider": New update's default agent is per project and per machine (`GET /models` `default`), so the main
+  provider is the provider of the PC's own default model for new threads (T3 Mod's default model setting); the
+  server returns it as `main` in `/usage`.
+
+## Build rules (from Neon's spec review, accepted by the orchestrator)
+API (T3 Mod, mod `jlauncher-quiz`; reads the **PC's** local provider snapshots only, no fan-out like `/stats`; if the
+phone's paired server isn't the PC, forward to the PC peer):
+- `GET /usage[?refresh=1][&provider=<id>]` → `{ main, providers: [{ id: claudeAgent|codex|antigravity, status,
+  checkedAt, windows: [{ id, kind, label, usedPercent, resetsAt?, modelIds? }], resetCredits: { availableCount,
+  nextCreditId?, options: [{ creditId, label, description, availableCount }] } | null }] }`. Always all three
+  providers. Absolute ISO timestamps; the phone computes countdowns and ages. `status` ∈ ok, signedOut,
+  needsUsageAccess, zeroSpendCap, unsupported, probeFailed (may still carry the last good windows), cold (no reading
+  since restart). `refresh=1` probes in parallel with per-provider timeouts; one failing never aborts the others.
+  `main` = provider of the PC's default model for new threads, else `claudeAgent`.
+- `POST /usage/reset { provider, creditId? }` → 200 `{ outcome: reset|nothingToReset|noCredit|alreadyRedeemed,
+  warning?, provider: <that provider's refreshed entry> }`; 400 unknown/unsupported; 502/503 upstream or offline.
+Phone (JLauncher):
+- Selection (one pure tested helper): keep `kind` session|weekly. Claude/ChatGPT: account-wide windows only (no
+  `modelIds`; if none, all). Gemini: all session and weekly buckets. Labels: a provider's single session/weekly window
+  = "5-hour" / "Weekly"; several of one kind = short labels from `window.label` ("Pro · 5h"), ellipsized ~16 chars.
+  Lowest limit = least left; tie → soonest reset (latest when both 0%), then session before weekly. T3 row hint = main
+  provider's lowest session window, else its lowest window.
+- Format: left = floor(100 − clamp(usedPercent)); countdown omitted when no `resetsAt` or it has passed. Age (clamped ≥0):
+  "Just now", "Nm ago", "Nh ago", "Nd ago"; "Checking…" while a refresh runs.
+- A dim last "Checked" row on the Usage list **and** each provider page; tapping it refreshes. The list, the provider pages
+  and the T3 hint share one store and one in-flight request (pager neighbours never refresh twice). Render the kept copy
+  at once; refresh each provider in parallel (read timeout ≥40 s); a cold/empty answer never wipes kept numbers.
+- PC offline with kept numbers: keep them, add a dim "PC offline" row. No kept numbers: dim reason rows.
+- Kept copy: `filesDir/t3-usage.json` (atomic, like `t3-old-mail.json`); deleted on sign-out/re-pair. T3 row hint empty
+  when nothing is kept or the kept session window's reset has passed; a short dim reason when the last check was
+  unavailable.
+- Banked resets: a row per credit option with `availableCount > 0` (one row "Banked resets" with the count when there is a
+  single kind). Tap → Sheet (WARNING mascot): title "Use a reset?", body = the option's short description, buttons Use /
+  Cancel; Use disabled while sending; the reply updates the kept copy. Toasts: warning → "Reset used, couldn't refresh";
+  nothingToReset → "Nothing to reset"; noCredit/alreadyRedeemed → "No resets left"; error → "Reset failed".
+- Usage stays open during a T3 lock (like Stats and Updates); a reset during a T3 lock is allowed.
+- Rows are fixed order, no hold-drag or hold menu. Provider pages' and the list's `settingsRoute` = Settings › Projects › T3.
+  The T3 Usage row's `hintTarget` = the main provider's page when known.
+- Copy (never show raw server messages): Signed out, PC offline, Access off (needsUsageAccess), $0 cap (zeroSpendCap),
+  Unavailable (unsupported), Couldn't check (probeFailed), Not checked yet (cold), Not signed in (phone not paired).
+
 ## T3 Mod facts (from the code, 2026-12-21)
 - Every provider snapshot carries `usageLimits = { checkedAt, windows[{id, kind session|weekly|monthly|other, label,
   usedPercent, resetsAt?, windowDurationMins?, modelIds?}], resetCredits?, unavailable?{reason,message},
@@ -56,6 +97,6 @@ warnings/notifications, not shown anywhere else on the phone.
 | t3 | Test on the emulator (normal and 480×854) against t3-mock; then against the real PC server | Mac delegate |
 
 ## Progress
-- 2026-12-21: quiz done, spec written.
+- 2026-12-21: quiz done, spec written; Neon spec review merged (Build rules). Build delegated to the Mac.
 </content>
 </invoke>
