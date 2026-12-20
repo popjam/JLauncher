@@ -197,7 +197,9 @@ internal object T3Lists {
             else context.getString(R.string.t3_stats_gb, app.olauncher.t3.T3Stats.gb(bytes))
         fun ofTotal(a: app.olauncher.t3.T3StatAmount) =
             context.getString(R.string.t3_stats_of_gb, app.olauncher.t3.T3Stats.gb(a.used), app.olauncher.t3.T3Stats.wholeGb(a.total))
-        return app.olauncher.t3.T3Stats.parse(json).flatMap { machine ->
+        val machines = app.olauncher.t3.T3Stats.parse(json)
+        T3StatsPeak.save(context, app.olauncher.t3.T3Stats.peak(machines))
+        return machines.flatMap { machine ->
             val id = machine.environmentId
             val header = DataRow("m:$id", machine.name, section = true)
             val stats = machine.stats ?: return@flatMap listOf(header,
@@ -551,13 +553,33 @@ private object T3FolderHints {
     }
 }
 
+internal object T3StatsPeak {
+    private const val PREFS = "t3stats"
+    private const val FRESH_MS = 60_000L
+
+    fun save(context: Context, peak: Int?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt("peak", peak ?: -1).putLong("at", System.currentTimeMillis()).apply()
+    }
+
+    fun hint(context: Context): String? {
+        if (!T3Store(context).signedIn) return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (System.currentTimeMillis() - prefs.getLong("at", 0L) > FRESH_MS) {
+            runCatching { T3Api.from(context)?.statsJson()?.let { save(context, app.olauncher.t3.T3Stats.peak(app.olauncher.t3.T3Stats.parse(it))) } }
+        }
+        val peak = prefs.getInt("peak", -1).takeIf { it >= 0 } ?: return null
+        return context.getString(R.string.t3_stats_percent, peak)
+    }
+}
+
 internal fun t3Folders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.T3, hint = T3FolderHints::project, hintTarget = T3FolderHints::projectTarget, actions = ::t3Actions, children = listOf(
         data("inbox", R.string.t3_inbox, T3Icons.INBOX, T3Lists.INBOX, hint = T3FolderHints::inbox,
             settings = ::t3InboxSettingsRows),
         data("old", R.string.t3_old_mail, T3Icons.ARCHIVE, T3Lists.OLD, hint = T3FolderHints::old),
         data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = T3FolderHints::running, hintTarget = GoosepipeLists::target),
-        data("stats", R.string.t3_stats, T3Icons.GAUGE, T3Lists.STATS),
+        data("stats", R.string.t3_stats, T3Icons.GAUGE, T3Lists.STATS, hint = T3StatsPeak::hint),
     ))
 }
 

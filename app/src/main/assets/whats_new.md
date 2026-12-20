@@ -1,4 +1,5 @@
 # 2026-12-21
+- The Stats row in T3 shows the highest load on your computers, such as 100% when a processor is maxed out.
 - You can ask the Personal Assistant about your lockdown or to change it, such as adding a nightly schedule. It repeats the change and waits for your yes. Loosening lockdown needs the same unlock as on the phone.
 - T3 › Shared inbox has a new Watchdog section: turn Watchdog and each of its checks on or off, and set its quiet hours and morning digest.
 

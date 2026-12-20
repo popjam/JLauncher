@@ -90,6 +90,10 @@ object T3Stats {
         return if (g >= 100) g.roundToLong().toString() else String.format(Locale.US, "%.1f", g)
     }
 
+    fun peak(machines: List<T3StatsMachine>): Int? = machines.mapNotNull { it.stats }.flatMap { s ->
+        listOfNotNull(s.cpuPercent?.toDouble(), s.memory?.let { it.used * 100 / it.total }, s.wsl?.let { it.used * 100 / it.total })
+    }.maxOrNull()?.roundToLong()?.toInt()?.coerceIn(0, 100)
+
     fun wholeGb(bytes: Double): Long = (bytes / GB).roundToLong()
 
     fun underGb(bytes: Double): Boolean = bytes < GB

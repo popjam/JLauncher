@@ -67,4 +67,18 @@ class T3StatsTest {
         assertNull(old.heat)
         assertNull(old.battery)
     }
+
+    @Test
+    fun peakIsTheHighestLoadOfAnyMachine() {
+        val json = """
+            {"machines":[
+              {"name":"Jomes","online":true,"stats":{"cpuPercent":100,"memory":{"used":${4 * gb},"total":${32 * gb}},"disks":[],"programs":[]}},
+              {"name":"Mac","online":true,"stats":{"cpuPercent":10,"memory":{"used":${12 * gb},"total":${16 * gb}},"disks":[],"programs":[]}}
+            ]}
+        """.trimIndent()
+        val machines = T3Stats.parse(json)
+        assertEquals(100, T3Stats.peak(machines))
+        assertEquals(75, T3Stats.peak(machines.drop(1)))
+        assertNull(T3Stats.peak(T3Stats.parse("""{"machines":[{"name":"Mac","online":false}]}""")))
+    }
 }
