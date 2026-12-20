@@ -262,10 +262,10 @@ internal object T3Lists {
     }
 
     private fun clearInbox(app: Context) {
-        thread(name = t3-clear) {
+        thread(name = "t3-clear") {
             val failures = T3Sync.clearAll(app)
             val (item, failure) = failures.firstOrNull() ?: return@thread
-            val text = if (failure.ownerOffline) app.getString(R.string.t3_machine_offline, item.machine.ifBlank { T3 })
+            val text = if (failure.ownerOffline) app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" })
                 else app.getString(R.string.t3_cant_reach)
             android.os.Handler(android.os.Looper.getMainLooper()).post { app.showToast(text) }
         }
