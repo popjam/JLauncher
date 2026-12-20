@@ -76,3 +76,4 @@ written out before it sends. It should send instantly instead, like the Personal
   update: "Voice message not sent" notification, tap reopened New update with the typed text back; switch off: reply page
   waited then sent. Small emulator: setting row and explanation fit. Not checked: the quick sheet path (refactored onto
   the shared helper), a quiz failure after close, an offline machine (WAIT) after close.
+- 2026-12-20 phone build from master 1180b8f4 on Drive, sha256 134db634…cdfc (Mac key, push in). Emulators stopped, locks given back.
