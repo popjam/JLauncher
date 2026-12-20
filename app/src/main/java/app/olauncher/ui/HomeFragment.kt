@@ -309,7 +309,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
     }
 
-    private fun closeAppRow(): Boolean {
+    fun closeAppRow(): Boolean {
         val row = appRow ?: return false
         (row.parent as? ViewGroup)?.removeView(row)
         appRowBackdrop?.let { (it.parent as? ViewGroup)?.removeView(it) }

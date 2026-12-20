@@ -100,14 +100,9 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
         val onBackPressedCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (navController.currentDestination?.id != R.id.mainFragment) {
-                    // then we might want to finish the activity or disable this callback.
-                    if (navController.popBackStack()) {
-                        // Successfully popped back
-                    } else {
-                        // if you want other system/activity level handling
-                    }
-                }
+                if (navController.currentDestination?.id != R.id.mainFragment) navController.popBackStack()
+                else (supportFragmentManager.findFragmentById(R.id.nav_host_fragment)?.childFragmentManager
+                    ?.primaryNavigationFragment as? app.olauncher.ui.HomeFragment)?.closeAppRow()
             }
         }
         onBackPressedDispatcher.addCallback(this, onBackPressedCallback)
