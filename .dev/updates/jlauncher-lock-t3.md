@@ -125,6 +125,8 @@ only urgent ones (approvals, sign-ins), per-kind (finished threads, questions, a
   every `LockdownSystem` sync). Phone lane: `T3Hold.check(context)` is the hook to call whenever the lock may have started
   or ended (already called from `LockdownSystem.syncState` and every push); it also strips PA's inline Reply at lock start.
 
+- 20 Dec Phone: phone-family, phone-surfaces, phone-settings built and unit-tested (6c0b85e3): T3Lock rules + cache, T3Gate (Nav.open, inbox items, notification taps, Where I was), locked folder rows, grace minute (T3Grace), quick sheet refusal, Lock one app switches + Notifications (t3Lock in inbox settings, local copy), /phone t3Lock/t3Settings/lockMinutes, Mac lockApp, t3Hosts exact host:port. AppLocks.prune keeps covered locks (merged over Defensive mode's partial rule). Not done: PA replies shown inside an open quick sheet aren't hidden when only PA replies are locked.
+
 ## Needs you
 (none yet)
 
