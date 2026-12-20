@@ -1522,6 +1522,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     private fun populateHomeApps() {
         fillHomeApps()
+        appRowHeld?.visibility = View.INVISIBLE
         scheduleAppLockTick()
     }
 
