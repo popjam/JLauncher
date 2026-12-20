@@ -226,6 +226,40 @@ Behaviours (keep them on every page):
   habit screen,late,morning,app,spend` (optionally `--es pkg <package>`; `--es habit none` clears), then go Home with Defensive
   mode on.
 
+## Personal Assistant runs lockdown
+The Personal Assistant (or any agent on the PC) answers questions about lockdown and changes it with
+`tools/lockdown-pa/lockdown.py`, run in WSL: `wsl -e python3 ~/JLauncher/tools/lockdown-pa/lockdown.py <command>`.
+It uses the same shared database and command queue as the Mac app (pairing from tv-time's
+`~/.local/share/jlauncher-tv/lockdown.json`; never print or copy the key). Its own state (plans, waits) is in
+`~/.local/share/jlauncher-pa/state.json`. Tests: `python3 -m unittest test_lockdown` in that folder.
+- Questions: `status` gives on/off and why, when it ends, the next lockdown, schedules and screen time locks
+  (numbered), what ending early needs, breaks and saved break time, what's blocked on each device, app locks, time in
+  lockdown (today, 7 and 30 days) and early ends. Answer from it; don't guess.
+- Changes are always two steps. `plan <change>` prints the exact change and a plan id; repeat that change to James
+  word for word and wait for his yes in the chat. Only then `confirm <id>`. Never confirm without a yes given after
+  the change was shown, never bundle changes he didn't ask for, and `cancel <id>` a plan he turns down.
+  Changes: `start [--for 2h | --until 22:30]`, `add 30m`, `end`, `break`, `end-break`,
+  `schedule-add --days daily|weekdays|weekends|mon,tue --from 22:00 --to 07:00`, `schedule-remove <n>`,
+  `trigger-add --after 3h --until 07:00`, `trigger-remove <n>`, `challenge <TYPE[:amount]>`, `phrase "<text>"`,
+  `breaks key=value …`, `block <name> [--phone] [--mac] [--tv] [--hard]`, `unblock <name> [devices]` (apps on the
+  block list by name; a new website by its address; new apps are added on the phone).
+- Loosening follows the phone and the Mac: ending early and breaks always need the unlock (breaks their own); other
+  loosening is free while lockdown is off or for 5 minutes after an unlock, refused while a timer runs, else the
+  unlock. In chat: a password through `request_secret` (`delivery: "file"`, then `--password-file`); a phrase or random
+  characters typed by James into the chat, saved to a file for `--answer-file`; hold and taps become a wait from the
+  plan (taps count a quarter second each); a wait starts at `plan` and `confirm` works from its end for 10 minutes;
+  "can't be ended early" refuses. The agent never answers a challenge itself. `confirm` checks the unlock again
+  against the live state and refuses if lockdown changed since the plan.
+- Timing: the phone reads the queue only while it is used, at most once a minute, never with the screen off, so a
+  change lands the next time James uses his phone. Say so. `check [<id>]` says whether the phone has done it, or kept
+  a newer change of its own (the latest change of a setting wins). Block list changes go straight to the shared list.
+- `end` only ends "until turned off" and timers; a lockdown from a schedule or screen time can only be changed through
+  that rule. Commands sent `from: "assistant"` run even with the Mac switched off (`AppLocks.runsFromMac`), as long as
+  the phone's link to the Mac or TV is on. A break asked by the assistant starts when the phone receives it.
+- What the phone sends for this (`LockdownSync.phoneState`): `phone.manual`, `phone.windows` (its own lockdown
+  windows for the week, schedules and places included), `phoneLocks`, `macOn`, `tvOn`, `earlyEnds` (`helper/EarlyEnds.kt`,
+  last 100, tested) and `/lockdown/<key>/history` (last 31 days of `LockdownLog`, at most every 30 minutes).
+
 ## T3 lock
 - T3 is one app family for locking: T3 Code (`com.t3tools.t3code`, `T3Lock.FAMILY`) on the phone, T3 Mod
   (`com.t3tools.t3mod`) on the Mac, and JLauncher's T3 pages. Locked by an app lock on T3 Code (hold it → Lock; the Mac menu's

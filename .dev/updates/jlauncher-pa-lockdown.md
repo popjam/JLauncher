@@ -74,12 +74,12 @@ Loosening rules, ported from the Mac (`LockdownCore/LockdownSettings.swift`, `Gu
 ## Tasks
 | id | what | owner | state |
 |---|---|---|---|
-| tool | PC tool + its tests (pure rules tested with sample states) | orchestrator | todo |
-| state | phone changes + unit tests, debug build | orchestrator | todo |
-| docs | both AGENTS.md files | orchestrator | todo |
+| tool | PC tool + its tests (pure rules tested with sample states) | orchestrator | done, 23 tests pass |
+| state | phone changes + unit tests, debug build | orchestrator (Mac agent builds) | built, testing |
+| docs | both AGENTS.md files | orchestrator | done |
 
 ## Progress notes
-- 2026-12-21: spec written; Neon second opinion next.
+- 2026-12-21: spec written; Neon second opinion merged (re-check the unlock at confirm, check reports a kept phone change, end refuses schedule-only lockdown, assistant breaks start on receipt, phone also sends manual, windows, phone-only locks, macOn/tvOn). Tool, phone code and docs written (c2adc008); Mac agent building, testing and making the phone build.
 
 ## Needs James
 - Nothing yet. The phone part reaches the phone with the next phone build (Drive + self-update).
