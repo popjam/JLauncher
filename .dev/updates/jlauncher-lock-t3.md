@@ -204,3 +204,20 @@ only urgent ones (approvals, sign-ins), per-kind (finished threads, questions, a
 "1 agent working" / "N agents working", switches "Personal Assistant quick sheet", "Personal Assistant replies and
 quizzes", "T3 in browser", "T3 in Raycast"; notification choices "Normal", "Silent", "Hold until lock ends",
 "Urgent only", "By type" (kinds "Finished", "Questions", "Approvals").
+
+## Second opinions on the diff (Opus + Neon, 20 Dec) — merged, being fixed
+- T3 Mod: lock screen shows secret/sign-in requests; Mac "urgent" holds (not drops), held desktop alerts persisted;
+  PA desktop alerts follow paReplies; ThreadNotificationCoordinator gated; only /settings while locked, no command
+  palette, pop-outs closed; computer-use check cached; more webHosts ([::1], .local, MagicDNS); missing lock file
+  keeps the last live lock.
+- Mac app: a phone lockdown item for T3 Code covers T3 on the Mac; "Lock T3 · +30m"; T3 browser sheet "T3 locked" /
+  "Until …"; lock file rewritten at once when missing.
+- Phone: grace tied to the lock (startedAt, elapsedRealtime; no fresh minute per visit; locked siblings refused on
+  swipe); T3 family ignores the per-device Mac switch and always applies lockApp; T3Lock.compute cost (early return
+  with no hosts, cached parsed settings); open quick sheet closes with grace when a lock starts, inline Reply refuses
+  while PA replies are locked, PA replies hidden in the sheet; until = null under untimed lockdown; snapshot kept
+  while locked (no wall-clock compare); host:port default 80/443; settings page refresh; T3 Code and T3 Mod paired as
+  one lockdown item; block sheet title "T3 locked" without the duplicate "Blocked"; What's new wording; T3 family left
+  out of Defensive mode suggestions.
+- Declined: blocking the official T3 Code Mac app during a T3 lock (agents may run in it; it stays blockable through
+  lockdown on its own).
