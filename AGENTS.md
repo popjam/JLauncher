@@ -22,6 +22,11 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
   The first self-update on a phone asks for "Install unknown apps" and Android's confirm.
   A Mac build is published there by a thread on the PC (Jomes), once
   `G:\My Drive\JLauncher\JLauncher-debug.apk` has synced and its sha256 matches the Mac's.
+- Both machines sign with the same key: `~/.android/debug.keystore` is the Mac's (cert SHA-256 `10b0043f…96bb`; a copy
+  is in Drive `My Drive/Agents/android-keys/mac-debug.keystore`). A build signed with any other key can't install over
+  the phone's app, by hand or as an update. Check with `apksigner verify --print-certs` before publishing. The PC's old
+  key (`5f49f4b1…f8c9`) was retired on 2026-12-20 with a v3 key-rotation build (lineage `pc-to-mac.lineage` in the same
+  folder).
 - Make sure the APK was built after the last source edit.
 - Say in your reply that the new build is on Drive.
 - What's new: every change the user can see adds one short, plain-English dot point to
