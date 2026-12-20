@@ -221,6 +221,7 @@ internal object ProjectFolders {
             val list = data(path)?.let { d -> DataLists.source(d.sourceId)?.actions?.invoke(context, d.key) }.orEmpty()
             own + list
         },
+        headerAction = { context, path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.headerAction?.invoke(context, d.key) } },
         searchable = { path -> find(path)?.searchRows != null || (data(path)?.let { d -> DataLists.source(d.sourceId)?.searchable?.invoke(d.key) } ?: false) },
         searchAlways = { path -> find(path)?.searchRows != null },
         searchRows = { context, path, query -> find(path)?.searchRows?.invoke(context, query) },

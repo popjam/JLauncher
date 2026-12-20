@@ -302,6 +302,9 @@ abstract class ListPageFragment : Fragment() {
                     setPadding(16.dpToPx(), 0, 0, 0)
                     isClickable = true
                     setOnClickListener { action.onTap(this@ListPageFragment) }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = -12.dpToPx()
+                    bottomMargin = -12.dpToPx()
                 })
             }
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
