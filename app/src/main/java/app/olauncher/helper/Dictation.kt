@@ -1,12 +1,17 @@
 package app.olauncher.helper
 
+import android.app.Activity
+import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import app.olauncher.R
@@ -79,6 +84,7 @@ object Dictation {
         this.textOnly = textOnly
         ContextCompat.startForegroundService(app, Intent(app, DictationService::class.java))
         main.post(fullCheck)
+        Awake.hold(context)
         changed()
         return true
     }
@@ -142,7 +148,46 @@ object Dictation {
         main.removeCallbacks(fullCheck)
         HeadsetMic.release(app)
         app.stopService(Intent(app, DictationService::class.java))
+        Awake.release()
         changed()
+    }
+
+    private object Awake {
+        private val windows = mutableListOf<java.lang.ref.WeakReference<Activity>>()
+        private var registered = false
+
+        fun hold(context: Context) {
+            context.activity()?.let(::keep)
+            if (registered) return
+            val app = context.applicationContext as? Application ?: return
+            registered = true
+            app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityResumed(activity: Activity) { if (active) keep(activity) }
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+                override fun onActivityStarted(activity: Activity) {}
+                override fun onActivityPaused(activity: Activity) {}
+                override fun onActivityStopped(activity: Activity) {}
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+                override fun onActivityDestroyed(activity: Activity) {}
+            })
+        }
+
+        private fun keep(activity: Activity) {
+            if (windows.any { it.get() === activity }) return
+            activity.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            windows += java.lang.ref.WeakReference(activity)
+        }
+
+        fun release() {
+            windows.forEach { it.get()?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            windows.clear()
+        }
+
+        private tailrec fun Context.activity(): Activity? = when (this) {
+            is Activity -> this
+            is ContextWrapper -> baseContext.activity()
+            else -> null
+        }
     }
 
     /**

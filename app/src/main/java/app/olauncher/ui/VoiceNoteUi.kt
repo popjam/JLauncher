@@ -80,7 +80,7 @@ fun Fragment.startDictation(onText: (String) -> Unit): Boolean {
  */
 fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((String) -> Unit)? = null, onClosed: () -> Unit = {}, textOnly: Boolean = false) {
     val context = ui.applicationContext
-    if (!Dictation.start(context, date, onText, textOnly)) {
+    if (!Dictation.start(ui, date, onText, textOnly)) {
         Toast.makeText(context, R.string.voice_cant_record, Toast.LENGTH_SHORT).show()
         return onClosed()
     }
