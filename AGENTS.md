@@ -126,7 +126,7 @@ Lists:
   opens as a list page of that data, never as a card.
 - Folder lists and fixed lists are hand-ordered (hold-drag). Data lists (clients, appointments) keep their natural order
   (name, date); holding a row gives its options sheet, no drag.
-- A list mixing both (T3 Stats: each machine's Processor, Memory, WSL and disks, then its biggest programs) hand-orders
+- A list mixing both (T3 Stats: each machine's Processor, Memory, WSL, Heat, Battery and disks, then its biggest programs) hand-orders
   the fixed rows and keeps the data rows in their natural order below them (`DataRow.fixed`). In any list a dragged row
   stays under its own section heading. Fixed lists from a server (Meowfia's lab) are hand-ordered too.
 - Action rows ("Add place", "Add voucher", "Add times", "Sign in") are pinned at the top of their list, in a
