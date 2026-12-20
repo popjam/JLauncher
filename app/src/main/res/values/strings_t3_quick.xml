@@ -44,9 +44,9 @@
     <string name="t3s_record_on_open">Record on open</string>
     <string name="info_t3s_record_on_open">The side key opens a new message and starts recording straight away.</string>
     <string name="t3s_send_in_background">Send voice in background</string>
-    <string name="info_t3s_send_in_background">Stopping a recording with the arrow (or Personal Assistant\'s side key) moves on or closes the page at once, then turns it into text and sends it in the background. Personal Assistant\'s Stay open keeps the sheet open.</string>
-    <string name="t3s_voice_not_sent">Voice message not sent</string>
-    <string name="t3s_voice_not_sent_detail">Couldn\'t turn the recording into text. It\'s saved in Journal.</string>
+    <string name="info_t3s_send_in_background">Tapping the arrow while recording (or Personal Assistant\'s side key) moves on or closes at once, then turns it into text and sends it in the background. Stay open still keeps Personal Assistant open.</string>
+    <string name="t3s_voice_not_sent">Voice recording not sent</string>
+    <string name="t3s_voice_not_sent_detail">Couldn\'t turn the recording into text. Saved in Journal.</string>
     <string name="t3s_voice_not_sent_lost">Couldn\'t turn the recording into text.</string>
     <string name="t3_menu_order_reset">Menu order reset</string>
     <string name="t3_mic_busy">Already recording</string>
