@@ -39,9 +39,16 @@ drag highlight "grow", mic beside arrow, screenshot thumbnail in the corner).
 - Closing: a tap anywhere that isn't a circle (gaps and words included), a tap on the arrow, a swipe down on the dim, Back,
   Home, leaving the page.
 
-### m1 Mic button (`ui/t3ui/ComposeBar.kt`, every T3 box)
-- The small grey mic inside the box goes; a dark circle the size of the arrow with an orange mic sits just left of the
-  arrow. While recording it fills orange (mic dark) so it's clear it's listening; tap again = stop as today.
+### m1 Mic and recording (`ui/t3ui/ComposeBar.kt`, every T3 box; re-asked from scratch, 20 Dec)
+- At rest: the small grey mic inside the box goes; a dark circle the size of the arrow with an orange mic sits just left
+  of the arrow (mockup `mic.png`).
+- While recording there is no pop-up (the Journal keeps its own recorder): the message line becomes a rounded strip with
+  an orange edge and dark-orange fill holding a red blinking dot, the timer and moving level bars; the mic circle turns
+  orange with a dark stop square; the red arrow stays (mockup `recording.png`).
+- Red arrow = stop and send. Orange circle tap = stop, words into the box (to check, then send). Hold the orange circle =
+  pause / resume (strip dims while paused). Tap the strip = throw the recording away and bring up the keyboard. Back =
+  throw away (the sheet stays open). A tap beside the quick sheet does nothing while recording. Throwing away a recording
+  longer than 10 s asks first (`Sheet.confirmDelete`, as the old popup did). Side key = stop and send (as today).
 
 ### s1 Recent screenshot
 - When the newest screenshot is under 5 minutes old and not already added to this draft, a small thumbnail (~22×39 dp,
@@ -60,9 +67,8 @@ drag highlight "grow", mic beside arrow, screenshot thumbnail in the corner).
 - The settings for which replies and how many (Replies / Several) go away for now (the reply mode stays for "Ask about it",
   notifications and Stay open).
 
-### v2 Tap the box to throw away
-- Tapping the message box while recording throws the recording away (nothing written out or sent) and brings up the
-  keyboard.
+### v2 Tap the strip to throw away
+- Covered in m1: tapping the recording strip throws the recording away and brings up the keyboard.
 
 ### v3 Send in background
 - Setting "Send in background" (Personal Assistant settings), on by default. When on, stopping with the side key or a tap
@@ -90,4 +96,7 @@ Testing: unit tests (HoldOrder, T3Quick opening/press rules), debug build, emula
 reorder, mic circle and the sheet (normal + small emulator), then the fast build to Drive and T3 Mod.
 
 ## Progress notes
-- 20 Dec: quiz done, spec written.
+- 20 Dec: quiz done, spec written. Mic re-asked from scratch (m1 above replaces the first mic answers).
+- HoldMenu grid, drag-to-pick and reorder written (untested); `t3/HoldOrder.kt` + `HoldOrderTest`.
+- v3 with Stay open on: the sheet keeps today's flow (waits for the words, then shows Working), since Stay open means the
+  sheet stays.
