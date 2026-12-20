@@ -19,6 +19,11 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
   The first self-update on a phone asks for "Install unknown apps" and Android's confirm.
 - Make sure the APK was built after the last source edit.
 - Say in your reply that the new build is on Drive.
+- What's new: every change the user can see adds one short, plain-English dot point to
+  `app/src/main/assets/whats_new.md` under today's `# YYYY-MM-DD` heading (newest heading at the top; add it if
+  missing), in the same commit. After an update, the first Home shows the points that phone hasn't seen in a sheet
+  (`ui/WhatsNewSheet.kt`, rules in `helper/WhatsNew.kt`, tested). Write them for someone who doesn't know the code:
+  what they'll see, no file or setting names.
 
 ## Tama's two cores
 - `libtama.so` is built from `tama.dir` (default `../tama`, branch `main`); `libtama_exp.so` from
