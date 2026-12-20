@@ -432,6 +432,7 @@ final class Model: ObservableObject {
     private var t3ModRead = Date.distantPast
     private var t3ModModified: Date?
     private var t3Written: (data: Data, at: Date)?
+    private var t3OnDisk: (data: Data, modified: Date?)?
     private var lastT3Hosts: [String]?
 
     static let configDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/jlauncher")
@@ -494,9 +495,28 @@ final class Model: ObservableObject {
         let file = T3Lock.fileState(record: record, lockdown: cover, current: current, lockMinutes: lockMinutes, clock: clock)
         let body = file.data(writtenAt: 0)
         let due = record != nil && Date().timeIntervalSince(t3Written?.at ?? .distantPast) >= 60
-        if body != t3Written?.data || due {
-            if writeAtomically(file.data(writtenAt: clock.wall), to: Self.t3LockFile) { t3Written = (body, Date()) }
+        if body != t3Written?.data || due || t3FileChanged() {
+            let full = file.data(writtenAt: clock.wall)
+            if writeAtomically(full, to: Self.t3LockFile) {
+                t3Written = (body, Date())
+                t3OnDisk = (full, Self.modified(Self.t3LockFile))
+            }
         }
+    }
+
+    private static func modified(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    }
+
+    private func t3FileChanged() -> Bool {
+        guard let onDisk = t3OnDisk else { return true }
+        guard let modified = Self.modified(Self.t3LockFile) else { return true }
+        if modified == onDisk.modified { return false }
+        if (try? Data(contentsOf: Self.t3LockFile)) == onDisk.data {
+            t3OnDisk = (onDisk.data, modified)
+            return false
+        }
+        return true
     }
 
     private func setT3Record(_ record: T3Lock.Record?) {

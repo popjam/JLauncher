@@ -77,23 +77,16 @@ final class Blocker {
               let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier,
               Self.browsers.contains(id) else { return }
         guard let address = BrowserAddress.read(pid: app.processIdentifier, bundleID: id, exact: t3Hosts) else { return }
-        if Sites.blockedExact(address, by: t3Hosts), let hostPort = Sites.hostPort(address) {
+        if Sites.blockedExact(address, by: t3Hosts) {
             lastBlock = Date()
             closeTab(pid: app.processIdentifier)
-            Sheet.shared.show(title: hostPort, lines: t3ReasonLines())
+            Sheet.shared.show(title: "T3 locked", lines: T3Lock.blockLines(cover: model.t3Cover, appUntil: model.t3Until, time: Format.time))
             return
         }
         guard let host = Sites.host(address), Sites.blocked(host, by: sites) else { return }
         lastBlock = Date()
         closeTab(pid: app.processIdentifier)
         Sheet.shared.show(title: host, lines: reasonLines(lockedBy: Sites.blocked(host, by: model.lockdownSites) ? nil : AppLock.until(model.appLocks, host: host, at: Date().ms)))
-    }
-
-    private func t3ReasonLines() -> [String] {
-        let cover = model.t3Cover
-        if cover.covers && cover.until == nil { return ["Blocked", "Until lockdown is turned off"] }
-        let until = [cover.until, model.t3Until].compactMap { $0 }.max()
-        return until.map { ["Blocked until \(Format.time($0))"] } ?? ["Blocked"]
     }
 
     /// Cmd-W to the browser: closes the tab with the blocked site.

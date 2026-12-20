@@ -119,9 +119,11 @@ public enum T3Lock {
         guard blocking || onBreak else { return false }
         return items.values.contains { item in
             guard item.kind == .app else { return false }
-            let isT3 = item.pkg == family || item.bundle == family || item.bundle == macBundle
-            guard isT3 else { return false }
-            return blocking ? item.mac : item.hard(.mac)
+            let phoneT3 = item.pkg == family || item.pkg == macBundle
+            let macT3 = item.bundle == family || item.bundle == macBundle
+            guard phoneT3 || macT3 else { return false }
+            let devices: [BlockDevice] = phoneT3 ? [.mac, .phone] : [.mac]
+            return devices.contains { blocking ? item.on($0) : item.hard($0) }
         }
     }
 
@@ -233,6 +235,12 @@ public enum T3Lock {
 
     public static func menuTitle(lockMinutes: Int, locked: Bool) -> String {
         let amount = lockMinutes % 60 == 0 && lockMinutes >= 60 ? "\(lockMinutes / 60)h" : "\(lockMinutes)m"
-        return locked ? "+" + amount : "Lock T3 · " + amount
+        return locked ? "Lock T3 · +" + amount : "Lock T3 · " + amount
+    }
+
+    public static func blockLines(cover: Cover, appUntil: Ms?, time: (Ms) -> String) -> [String] {
+        if cover.covers && cover.until == nil { return ["Until lockdown is turned off"] }
+        let until = [cover.until, appUntil].compactMap { $0 }.max()
+        return until.map { ["Until \(time($0))"] } ?? []
     }
 }

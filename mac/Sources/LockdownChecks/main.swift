@@ -795,7 +795,18 @@ do {
     check(T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: true), blocking: true, onBreak: false), "phone T3 Code item")
     check(T3Lock.lockdownCovers(item("T3 Code (Beta)", bundle: "com.t3tools.t3code", mac: true), blocking: true, onBreak: false), "Mac T3 Code item")
     check(T3Lock.lockdownCovers(item("T3 Mod", bundle: "com.t3tools.t3mod", mac: true), blocking: true, onBreak: false), "T3 Mod item")
-    check(!T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: false), blocking: true, onBreak: false), "Mac switch off")
+    check(!T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: false), blocking: true, onBreak: false), "both switches off")
+    func phoneItem(_ name: String, pkg: String? = nil, bundle: String? = nil, hard: Bool = false) -> [String: BlockItem] {
+        var it = BlockItem(kind: .app, name: name, pkg: pkg, bundle: bundle)
+        it.phone = true; it.phoneHard = hard
+        return [it.id: it]
+    }
+    check(T3Lock.lockdownCovers(phoneItem("T3 Code", pkg: "com.t3tools.t3code"), blocking: true, onBreak: false), "phone-only T3 Code item covers the Mac")
+    check(T3Lock.lockdownCovers(phoneItem("T3 Mod", pkg: "com.t3tools.t3mod"), blocking: true, onBreak: false), "phone-only T3 Mod item")
+    check(!T3Lock.lockdownCovers(phoneItem("T3 Code", pkg: "com.t3tools.t3code"), blocking: false, onBreak: true), "phone item lifted by a break")
+    check(T3Lock.lockdownCovers(phoneItem("T3 Code", pkg: "com.t3tools.t3code", hard: true), blocking: false, onBreak: true), "phone hardcore on a break")
+    check(!T3Lock.lockdownCovers(phoneItem("T3 Code", bundle: "com.t3tools.t3code"), blocking: true, onBreak: false), "phone switch on a Mac-only item")
+    check(!T3Lock.lockdownCovers(phoneItem("Discord", pkg: "com.discord"), blocking: true, onBreak: false), "other phone app")
     check(!T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: true), blocking: false, onBreak: false), "lockdown off")
     check(!T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: true), blocking: false, onBreak: true), "break lifts it")
     check(T3Lock.lockdownCovers(item("T3 Code", pkg: "com.t3tools.t3code", mac: true, hard: true), blocking: false, onBreak: true), "hardcore on a break")
@@ -869,7 +880,12 @@ do {
        [T3Lock.Locked(name: "Discord", until: 2_000_000), T3Lock.Locked(name: "Reddit", until: 3_000_000), T3Lock.Locked(name: "T3", until: 4_000_000)])
     eq(T3Lock.lockedApps([], t3Until: nil, names: [:], now: 0), [])
     eq(T3Lock.menuTitle(lockMinutes: 30, locked: false), "Lock T3 · 30m")
-    eq(T3Lock.menuTitle(lockMinutes: 30, locked: true), "+30m")
+    eq(T3Lock.menuTitle(lockMinutes: 30, locked: true), "Lock T3 · +30m")
+    let at = { (ms: Ms) in "t\(ms)" }
+    eq(T3Lock.blockLines(cover: T3Lock.Cover(covers: true, until: nil), appUntil: 5_000, time: at), ["Until lockdown is turned off"])
+    eq(T3Lock.blockLines(cover: T3Lock.Cover(covers: true, until: 3_000), appUntil: 5_000, time: at), ["Until t5000"])
+    eq(T3Lock.blockLines(cover: .none, appUntil: 5_000, time: at), ["Until t5000"])
+    eq(T3Lock.blockLines(cover: .none, appUntil: nil, time: at), [])
     eq(T3Lock.menuTitle(lockMinutes: 60, locked: false), "Lock T3 · 1h")
 }
 
