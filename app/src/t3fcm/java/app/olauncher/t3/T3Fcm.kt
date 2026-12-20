@@ -17,6 +17,13 @@ object T3Fcm {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task -> onToken(if (task.isSuccessful) task.result else null) }
         }.onFailure { onToken(null) }
     }
+
+    fun renewToken(context: Context, onToken: (String?) -> Unit) {
+        if (!available(context)) return onToken(null)
+        runCatching {
+            FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { token(context, onToken) }
+        }.onFailure { onToken(null) }
+    }
 }
 
 /** Data messages from T3 Mod (no notification block: [T3Push] builds the notification) */

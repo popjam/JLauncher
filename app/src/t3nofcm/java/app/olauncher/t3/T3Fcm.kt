@@ -12,6 +12,9 @@ object T3Fcm {
 
     @Suppress("UNUSED_PARAMETER")
     fun token(context: Context, onToken: (String?) -> Unit) = onToken(null)
+
+    @Suppress("UNUSED_PARAMETER")
+    fun renewToken(context: Context, onToken: (String?) -> Unit) = onToken(null)
 }
 
 /** Stands in for the Firebase service the manifest names, so a build without Firebase has the same manifest */

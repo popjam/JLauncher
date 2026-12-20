@@ -40,7 +40,7 @@ class T3Store(context: Context) {
 
     /** Forgets the pairing and what was read with it */
     fun signOut() {
-        prefs.edit().remove("server").remove("token").remove("inbox").remove("inboxAt").remove("projects").remove("fcmSent").remove("online")
+        prefs.edit().remove("server").remove("token").remove("inbox").remove("inboxAt").remove("projects").remove("fcmSent").remove("fcmCert").remove("online")
             .remove("inboxSettings").remove("inboxSettingsAt").apply()
         T3OldMail.clear(appContext)
     }
@@ -82,6 +82,10 @@ class T3Store(context: Context) {
     var fcmSent: String?
         get() = prefs.getString("fcmSent", null)
         set(value) = prefs.edit().putString("fcmSent", value).apply()
+
+    var fcmCert: String?
+        get() = prefs.getString("fcmCert", null)
+        set(value) = prefs.edit().putString("fcmCert", value).apply()
 
     /** The update text typed and not started, per project ("": none) */
     fun draft(projectId: String): String = JSONObject(prefs.getString("drafts", "{}") ?: "{}").optString(projectId)

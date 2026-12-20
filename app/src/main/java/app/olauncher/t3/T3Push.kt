@@ -240,12 +240,35 @@ object T3Push {
         thread(name = "t3-token") { send(app, token) }
     }
 
-    /** Tells T3 Mod this phone's push token, if there is one and it wasn't sent already. Blocks: call off the main thread. */
     fun register(context: Context) {
         val app = context.applicationContext
         if (!T3Fcm.available(app) || !T3Store(app).signedIn) return
-        T3Fcm.token(app) { token -> if (token != null && token != T3Store(app).fcmSent) thread(name = "t3-token") { send(app, token) } }
+        val cert = signingCert(app)
+        val sendIfNew = { token: String? -> if (token != null && token != T3Store(app).fcmSent) thread(name = "t3-token") { send(app, token) } }
+        if (T3TokenRules.needsNewToken(T3Store(app).fcmCert, cert)) {
+            T3Fcm.renewToken(app) { token ->
+                if (token != null) T3Store(app).fcmCert = cert
+                sendIfNew(token)
+            }
+            return
+        }
+        T3Fcm.token(app, sendIfNew)
     }
+
+    private fun signingCert(app: Context): String? = runCatching {
+        val pm = app.packageManager
+        val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+                ?: return@runCatching null
+            val signers = if (info.hasMultipleSigners()) info.apkContentsSigners else info.signingCertificateHistory
+            (if (info.hasMultipleSigners()) signers.first() else signers.last()).toByteArray()
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_SIGNATURES).signatures?.firstOrNull()?.toByteArray()
+                ?: return@runCatching null
+        }
+        java.security.MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") { "%02x".format(it) }
+    }.getOrNull()
 
     private fun send(app: Context, token: String) {
         val api = T3Api.from(app) ?: return

@@ -1,4 +1,5 @@
 # 2026-12-20
+- T3 notifications arrive again after updating to a build signed on a different computer.
 - Update ready now sits under the date.
 - After an update, JLauncher lists what changed.
 - Updates show which computer is working on them.
