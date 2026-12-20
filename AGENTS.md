@@ -438,6 +438,14 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   Inbox (`POST /old/unread`: unread on every device, no new alert), Copy reply, Remove (confirm sheet; `POST /old/remove`).
   A reply sent from it hides that thread here at once. Machines that can't answer show as a dim "<machine> offline" or
   "<machine> needs a T3 update" row. t3-mock has these routes (reading an item moves it to Old mail).
+- Usage (T3 › Usage, `ui/T3UsagePages.kt`, store `t3/T3Usage.kt`, rules `t3/T3UsageRules.kt`, tested): how much of each AI
+  provider's limits is left, from T3 Mod's `GET /usage` (the PC's readings only). List: Claude, ChatGPT, Gemini, each
+  hinted with its lowest limit; a provider's page: its 5-hour and weekly limits (Gemini: every bucket), Banked resets
+  (only with some; tap = confirm Sheet, `POST /usage/reset`) and a dim Checked row (tap = refresh). Format everywhere
+  `45% 3d` = percent left and countdown to reset, never the word "left". The T3 row's hint is the main provider's 5-hour
+  limit (`main` = the PC's default model's provider). Kept in `filesDir/t3-usage.json`, shown at once; refreshed per
+  provider in parallel only when a page is shown (`DataLists` shown hook), and a cold answer never wipes kept numbers.
+  Reasons are dim rows with fixed words, never the server's message. Stays open during a T3 lock. t3-mock has the routes.
 - A finished or stopped reply's page swipes left/right to the Inbox's other finished and stopped replies, in Inbox order
   (`T3SummaryPagerFragment`); quizzes and approvals are left out of the swipe.
 - Summary page: the short summary (`shortMessage`, else `message`) with a "Show full" / "Show short" card button; Settings
