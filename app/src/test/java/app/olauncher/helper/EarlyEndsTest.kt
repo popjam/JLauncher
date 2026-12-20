@@ -36,7 +36,7 @@ class EarlyEndsTest {
             today.minusDays(31) to LockdownLog.Day(phoneMs = 6),
         )
         val o = LockdownSync.historyJson(days, today).getJSONObject("days")
-        assertEquals(setOf("2026-12-21", "2026-11-21"), o.keySet())
+        assertEquals(setOf("2026-12-21", "2026-11-21"), o.keys().asSequence().toSet())
         val d = o.getJSONObject("2026-12-21")
         assertEquals(listOf(1L, 2L, 4L, 3L), listOf(d.getLong("p"), d.getLong("m"), d.getLong("t"), d.getLong("b")))
     }
