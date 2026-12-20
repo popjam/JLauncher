@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.olauncher.MainActivity
+import app.olauncher.QuickSheetActivity
 import app.olauncher.R
 import kotlin.concurrent.thread
 
@@ -128,7 +129,7 @@ object T3Push {
     fun voiceNotSent(context: Context) {
         val app = context.applicationContext
         val channel = ensureChannel(app, T3Kind.STOPPED)
-        val open = Intent(app, app.olauncher.QuickSheetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val open = Intent(app, QuickSheetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val tap = PendingIntent.getActivity(app, VOICE_NOT_SENT, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(app, channel)
             .setSmallIcon(R.drawable.ic_notify_t3)
