@@ -262,7 +262,7 @@ Behaviours (keep them on every page):
   `QuizPhase.WAITING_VOICE` (closed like SENDING, never restored by Where I was) and goes once all words are in; late
   words after the quiz is answered elsewhere are dropped. Writing out failing after the page closed: the draft (merged
   with anything typed since) or the quiz's picks stay, the recording stays in Journal's not-written list, and "Voice
-  message not sent" (one notification per page) opens that page (`T3Push.EXTRA_PAGE` + args). `Dictation.done` captures
+  recording not sent" (one notification per page) opens that page (`T3Push.EXTRA_PAGE` + args). `Dictation.done` captures
   its own `onEnded`, and `VoiceNotes.textOnly` goes through the one-at-a-time queue, so back-to-back recordings work.
   Testing on the emulator: its mic is silent; write a `say -o x.wav --data-format=LEI16@16000` clip's PCM into the
   recording with `run-as … dd bs=4 seek=11 conv=notrunc` while it records (record longer than the clip).
