@@ -100,3 +100,45 @@ reorder, mic circle and the sheet (normal + small emulator), then the fast build
 - HoldMenu grid, drag-to-pick and reorder written (untested); `t3/HoldOrder.kt` + `HoldOrderTest`.
 - v3 with Stay open on: the sheet keeps today's flow (waits for the words, then shows Working), since Stay open means the
   sheet stays.
+- All tasks written and pushed in 96ed9f11, **not compiled yet** (JLauncher builds moved to the Mac).
+
+## Fixes from Neon's spec/code review (orchestrator's picks; the Mac build agent applies them)
+1. Order: index 0 of each caller's list lands bottom-right beside the arrow. Check every caller (`QuickSheetFragment`,
+   `T3NewUpdateFragment`, `T3Pages`, `QuizPages`) lists nearest-the-arrow first: quiz actions (Mock it up, Shuffle, You
+   decide) nearest on quiz pages, then the add actions; New update: Quiz me first and the add actions nearest, Machine /
+   Agent / Size / Skills above. Give every caller's `HoldAction` an explicit `key` (no icon-hash fallback in practice).
+2. `Grid` animations: `pop()` sets start delay and overshoot on each cell's `animate()`, which later `place`/`startHold`/
+   `dropHeld` animations inherit. Reset `.setStartDelay(0).setInterpolator(null)` (or a plain decelerate) there. When
+   `track()` lights a cell still popping, cancel its pop and snap alpha/scale to 1.
+3. `track()`: hit-test only inside the ScrollView's visible rect (a clipped, scrolled-away cell can't be picked); use
+   `circleHit` (circle + small slop), not the whole cell, so gaps and words stay "lift = menu stays open"; add a
+   `cancel` flag so ACTION_CANCEL never runs an action. `creep` scrolls both ways near the top/bottom edges and re-tests
+   the cell under the still finger. Reorder drag (`dragHeld`) auto-scrolls near the edges too.
+4. Swipe down on the grid area (not only the dim) closes the menu when nothing is held and the scroll is at its top.
+   `place()` keeps the rows nearest the arrow in view when the keyboard changes the room.
+5. Jelly Star width (320 dp): `ComposeBar` gaps tight enough that the box keeps ≥ ~120 dp; the recording strip's
+   `LevelBars` must not get a negative bar width: bar count from the measured width (or a minimum bar width).
+6. Mic permission from a T3 box sets `FilePicking.active` while the system dialog shows (so the quick sheet doesn't finish
+   under it); a denied mic permission is not re-asked on every open (Record on open skips when denied). The one-time photos
+   ask (`ScreenshotAccess.askOnce`) waits while the mic permission is being asked or a recording runs, marks "asked" only
+   when its dialog actually shows, and shows no denial toast.
+7. `Dictation` already running for someone else (the Journal): a T3 box doesn't take it over (toast, no strip). Quiz pages:
+   `showField(false)` also hides the mic circle; while recording, the quiz pager's swipes and the pull-to-close are blocked
+   (or leaving the page throws the recording away cleanly so `DictationService` never keeps recording). The arrow while
+   recording on a quiz page = stop, words into the current box/note, then the usual arrow step. While words are being
+   written out after the arrow, a second arrow tap does nothing.
+8. Quick sheet while recording: holding the arrow and holding the project name do nothing. Record on open runs only on a
+   fresh new-message open (not Share, not Stay open's reply view) and then doesn't raise the keyboard. Throwing away past
+   10 s pauses first and stays paused on Cancel.
+9. v3 safety: check sign-in and project before closing the sheet (else today's flow); keep `DictationService` (or a short
+   foreground notification) alive until the words are written out and queued, so the process isn't killed with the sheet
+   gone; make sure `T3Files.sweep` can't delete the draft's added files while they wait in memory (queue them first or
+   skip sweep for them). "Voice message not sent" detail mentions Journal only when the recording file was really kept.
+10. Recent screenshot thumbnail: touch area ≥ 44 dp around the small picture; hidden when the draft is full (`MAX_FILES`);
+    hides itself when its 5 minutes run out while the page stays open.
+11. Strings: `info_t3s_settings` / `info_t3s_open_settings` no longer mention which replies it opens on; delete the unused
+    `t3s_replies*` / `t3s_several*` strings. Rename "Send in background" → "Send voice in background". Reset menu order
+    shows a "Menu order reset" toast.
+Not taken: moving the folded question into the scroll (q1 keeps the folded question fixed; only the unfolded one moves into
+the scroll) — but check: an unfolded question taller than the screen on a mockup quiz must still scroll through its middle
+(`SnapScrollView` stops: add a free zone from 0 to the first option, or don't snap while unfolded).
