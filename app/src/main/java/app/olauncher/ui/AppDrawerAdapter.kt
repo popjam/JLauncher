@@ -364,8 +364,7 @@ class AppDrawerAdapter(
                 appInfo.setCompoundDrawablesRelativeWithIntrinsicBounds(0, if (website) R.drawable.ic_link else R.drawable.ic_info, 0, 0)
                 appLock.isVisible = appModel is AppModel.App && app.olauncher.helper.AppLocks.canLock(root.context, appModel.appPackage)
                 if (appLock.isVisible) HomeFragment.showLockLeft(appLock, root.context, appModel.appPackage, app.olauncher.data.Prefs(root.context))
-                if (changesLocked) listOf(appDelete, appRename, appHide, appInfo).forEach { it.alpha = 0.4f }
-                else listOf(appRename, appInfo).forEach { it.alpha = 1f }
+                fade(this, appModel)
             }
             binding.appTitle.visibility = View.INVISIBLE
             menu.root.visibility = View.VISIBLE
@@ -379,6 +378,7 @@ class AppDrawerAdapter(
                 val appModel = appModel ?: return@setOnClickListener
                 if (appLockListener(appModel) == null) return@setOnClickListener
                 HomeFragment.showLockLeft(m.appLock, it.context, appModel.appPackage, app.olauncher.data.Prefs(it.context))
+                fade(m, appModel)
                 HomeFragment.fitLabels(m.root as ViewGroup)
                 binding.appTitle.alpha = 0.4f
             }
@@ -413,9 +413,21 @@ class AppDrawerAdapter(
             m.appHide.setOnClickListener { if (!refused(it)) appModel?.let { appHideListener(it, bindingAdapterPosition) } }
         }
 
+        private fun appLocked(context: android.content.Context, appModel: AppModel?): String? =
+            if (appModel is AppModel.App) HomeFragment.appLockRefusal(context, appModel.appPackage, app.olauncher.data.Prefs(context)) else null
+
+        private fun fade(m: AdapterAppDrawerMenuBinding, appModel: AppModel) {
+            if (changesLocked || appLocked(m.root.context, appModel) != null) listOf(m.appDelete, m.appRename, m.appHide, m.appInfo).forEach { it.alpha = 0.4f }
+            else listOf(m.appRename, m.appInfo).forEach { it.alpha = 1f }
+        }
+
         private fun refused(view: View): Boolean {
-            if (!changesLocked) return false
-            LockdownGate.locked(view.context, LockdownGate.lockedMessage(view.context))
+            if (changesLocked) {
+                LockdownGate.locked(view.context, LockdownGate.lockedMessage(view.context))
+                return true
+            }
+            val message = appLocked(view.context, appModel) ?: return false
+            LockdownGate.locked(view.context, message)
             return true
         }
 

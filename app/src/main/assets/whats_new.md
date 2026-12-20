@@ -1,4 +1,5 @@
 # 2026-12-20
+- A locked app can only be locked for longer: Replace, Rename, Remove, Hide, Info and Uninstall are faded and refuse until the lock ends, and it can't be dragged off the home screen.
 - Back closes the row of buttons you get by holding an app on the home screen.
 - Locking YouTube ReVanced (or another YouTube app) now also blocks YouTube and SmartTube on the TV and youtube.com on the Mac.
 - The T3 inbox has a Clear button beside its title. It moves every reply to Old mail, stops the updates waiting on a quiz or approval, and cancels messages still waiting to send.

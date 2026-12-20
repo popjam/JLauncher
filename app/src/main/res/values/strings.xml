@@ -1489,6 +1489,7 @@
     <string name="app_lock_tv">On the TV</string>
     <string name="info_app_lock_tv">Closes the matching TV app.</string>
     <string name="app_locked_by_lockdown">Locked by lockdown</string>
+    <string name="app_locked_for">Locked for %1$s</string>
     <string name="info_lock_hidden">Prevents opening hidden apps while lockdown is on.</string>
     <string name="info_lock_launcher">Blocks switching to another launcher and closes the default home app prompt. Stays active during breaks. Requires accessibility.</string>
     <string name="info_lock_protect">Closes JLauncher\'s app info, storage, accessibility and uninstall screens during lockdown. Requires accessibility.</string>

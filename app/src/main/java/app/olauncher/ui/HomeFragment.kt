@@ -340,12 +340,15 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val restricted = Lockdown.isLocked(context, Lockdown.Lock.APP_CHANGES, prefs)
         val main = binding.mainLayout
         val menu = app.olauncher.databinding.HomeAppMenuBinding.inflate(layoutInflater, main, false)
+        val guardedButtons = mutableListOf<TextView>()
+        fun fade() = guardedButtons.forEach { it.alpha = if (restricted || appLockRefusal(context, if (isApp) pkg else "", prefs) != null) 0.4f else 1f }
         fun button(button: TextView, shown: Boolean, guarded: Boolean, run: () -> Unit) {
             button.isVisible = shown
-            val locked = guarded && restricted
-            button.alpha = if (locked) 0.4f else 1f
+            if (guarded) guardedButtons += button
             button.setOnClickListener {
-                if (locked) LockdownGate.locked(context, LockdownGate.lockedMessage(context))
+                val appLocked = if (guarded) appLockRefusal(context, if (isApp) pkg else "", prefs) else null
+                if (guarded && restricted) LockdownGate.locked(context, LockdownGate.lockedMessage(context))
+                else if (appLocked != null) LockdownGate.locked(context, appLocked)
                 else {
                     closeAppRow()
                     run()
@@ -358,6 +361,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             if (lockApp(context, pkg, prefs) == null) return@setOnClickListener
             lockedInRow = true
             showLockLeft(menu.homeAppLock, context, pkg, prefs)
+            fade()
             fitLabels(menu.root as ViewGroup)
         }
         button(menu.homeAppReplace, true, true) { showAppList(flag, true, true) }
@@ -372,6 +376,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             if (user != android.os.Process.myUserHandle()) app.olauncher.helper.openAppInfo(context, user, pkg)
             else context.uninstall(pkg)
         }
+        fade()
         val backdrop = View(context).apply {
             isClickable = true
             setOnClickListener { closeAppRow() }
@@ -868,7 +873,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             when {
                 key == HIDE && Lockdown.isLocked(requireContext(), Lockdown.Lock.APP_CHANGES, prefs) ->
                     LockdownGate.locked(requireContext(), LockdownGate.lockedMessage(requireContext()))
-                key == HIDE -> prefs.removeHomeSlot(from, slot)
+                key == HIDE -> appLockRefusal(requireContext(), prefs.homeSlot(from, slot)["APP_PACKAGE"] as? String ?: "", prefs)
+                    ?.let { LockdownGate.locked(requireContext(), it) } ?: prefs.removeHomeSlot(from, slot)
                 shownPage == from -> {
                     val order = shown.mapNotNull { it.tag.toString().toIntOrNull() }
                     HomeDrag.orderAfterDrop(order)?.let { prefs.reorderHomeSlots(from, it) }
@@ -2111,6 +2117,12 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             buzzOnce(context)
             app.olauncher.helper.LockdownSystem.syncLater(context)
             return until
+        }
+
+        fun appLockRefusal(context: Context, pkg: String, prefs: Prefs): String? {
+            if (pkg.isEmpty()) return null
+            val until = app.olauncher.helper.AppLocks.until(context, pkg, prefs) ?: return null
+            return context.getString(R.string.app_locked_for, app.olauncher.helper.AppLocks.left(until - System.currentTimeMillis()))
         }
 
         fun showLockLeft(button: TextView, context: Context, pkg: String, prefs: Prefs) {
