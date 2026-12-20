@@ -50,6 +50,7 @@ internal class DataRow(
     /** What tapping its icon does instead of opening it (a sound row's icon plays the sound) */
     val iconTap: ((Fragment) -> Unit)? = null,
     val fixed: Boolean = false,
+    val locked: Boolean = false,
 )
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -64,6 +65,7 @@ internal class ListAction(
     val label: String,
     val icon: String = ADD_ICON,
     val status: ((DataListPageFragment) -> Pair<String, String?>)? = null,
+    val locked: Boolean = false,
     val onTap: (Fragment) -> Unit,
 )
 
@@ -476,7 +478,7 @@ class DataListPageFragment : ListPageFragment() {
         }
         source?.actions?.invoke(context, key).orEmpty().forEach { action ->
             val (label, value) = action.status?.invoke(this) ?: (action.label to null)
-            this.rows.addView(row(label, action.icon, color, value, faded = true) { action.onTap(this) })
+            this.rows.addView(row(label, action.icon, color, value, faded = true, locked = action.locked) { action.onTap(this) })
         }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         this.rows.addView(list)
@@ -521,7 +523,7 @@ class DataListPageFragment : ListPageFragment() {
                 return@forEach
             }
             val color = r.color ?: ink
-            val row = if (r.placeIcon) placeIconRow(r.name, r.icon, color, r.value) else row(r.name, r.icon, color, r.value)
+            val row = if (r.placeIcon) placeIconRow(r.name, r.icon, color, r.value) else row(r.name, r.icon, color, r.value, locked = r.locked)
             r.iconDrawable?.invoke(context)?.let { drawable ->
                 (row as? ViewGroup)?.getChildAt(0)?.background = drawable
             }

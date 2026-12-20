@@ -1,6 +1,11 @@
 # 2026-12-20
 - Defensive mode, in Lockdown settings: when screen time, late nights, mornings, one app or spending get out of hand, Home suggests a lockdown or an app lock. Nothing changes unless you pick a length.
-- An app you lock stays locked when lockdown starts, unless lockdown runs at least as long.
+- Hold T3 Code on the home screen and tap Lock to lock T3 for a while, or add T3 Code to lockdown's blocked apps. Agents keep working; only you are kept out.
+- While T3 is locked, Inbox, Old mail and New update are faded with a lock. Tapping them shows when the lock ends and how many agents are working. Updates and Stats stay open.
+- If T3 locks while you're in it, you get one minute to finish before the page closes. What you typed or picked is kept.
+- You can choose what T3's notifications do during a lock, and whether the Personal Assistant, T3 in the browser and Raycast lock too.
+- A T3 lock started on the Mac now locks T3 on the phone too.
+- Locking an app no longer ends early when lockdown starts blocking it as well.
 - A T3 quiz question can show a small picture beside it. Tap to view full screen.
 - Tap any word with a dotted underline in a T3 quiz to see what it means.
 - T3 quiz answers are saved as you go, so they're still there if you open the quiz on another device.

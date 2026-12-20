@@ -1597,7 +1597,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         // An app that can't be opened now (lockdown or a strict limit) is faded with a lock by its name;
         // tapping it still shows why
         val locked = packageName.isNotEmpty() && !isShortcut && Lockdown.blockFor(requireContext(), packageName, opening = false, prefs)?.gentle == false
-        val lockedUntil = if (locked) app.olauncher.helper.AppLocks.until(requireContext(), packageName, prefs) else null
+        val lockedUntil = if (locked) app.olauncher.helper.AppLocks.shownUntil(requireContext(), packageName, prefs) else null
         textView.alpha = if (locked) 0.4f else 1f
         if (locked) {
             val size = (textView.textSize * 0.8f).toInt()
@@ -2123,11 +2123,12 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         fun appLockRefusal(context: Context, pkg: String, prefs: Prefs): String? {
             if (pkg.isEmpty()) return null
             val until = app.olauncher.helper.AppLocks.until(context, pkg, prefs) ?: return null
+            if (app.olauncher.helper.AppLocks.takenByLockdown(context, pkg, prefs)) return context.getString(R.string.app_locked_by_lockdown)
             return context.getString(R.string.app_locked_for, app.olauncher.helper.AppLocks.left(until - System.currentTimeMillis()))
         }
 
         fun showLockLeft(button: TextView, context: Context, pkg: String, prefs: Prefs) {
-            val until = app.olauncher.helper.AppLocks.until(context, pkg, prefs)
+            val until = app.olauncher.helper.AppLocks.shownUntil(context, pkg, prefs)
             button.text = if (until == null) context.getString(R.string.lock)
                 else app.olauncher.helper.AppLocks.left(until - System.currentTimeMillis())
         }

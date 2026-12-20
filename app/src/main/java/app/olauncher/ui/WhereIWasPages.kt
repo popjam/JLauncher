@@ -131,8 +131,12 @@ object WhereIWasPages {
         return true
     }
 
-    /** Which pages come back: not the pause page or a quiz that has gone; a page lockdown now locks is asked again (and cut) */
-    private fun keep(activity: FragmentActivity, page: WhereIWas.Page<Bundle>): WhereIWas.Keep = when (page.destination) {
+    private fun keep(activity: FragmentActivity, page: WhereIWas.Page<Bundle>): WhereIWas.Keep = when {
+        T3Gate.lockedPage(activity, page.destination, page.args) != null -> WhereIWas.Keep.CUT
+        else -> keepOpen(activity, page)
+    }
+
+    private fun keepOpen(activity: FragmentActivity, page: WhereIWas.Page<Bundle>): WhereIWas.Keep = when (page.destination) {
         R.id.pauseFragment -> WhereIWas.Keep.SKIP
         R.id.t3QuizFragment -> {
             val thread = page.args.getString(app.olauncher.ui.t3quiz.T3QuizFragment.THREAD)

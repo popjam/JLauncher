@@ -143,6 +143,7 @@ object T3Sync {
                 if (store.fcmSent == null) T3Push.register(app)
                 // Updates and replies waiting for their machine are tried again with each refresh
                 T3Outbox.drainSoon(app)
+                if (T3Lock.settingsDirty(app)) kotlin.concurrent.thread(name = "t3-lock-settings") { T3LockSync.push(app) }
                 items
             } catch (e: T3Failure) {
                 if (e.unauthorized) {

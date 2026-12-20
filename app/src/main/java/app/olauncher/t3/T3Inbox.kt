@@ -12,7 +12,7 @@ data class T3Icon(val id: String, val name: String, val aliases: List<String>, v
 
 /** The inbox response's extras: [machines] (names), the snooze choices in minutes, the icon set, and the threads running now ([running]) */
 data class T3InboxMeta(val machines: List<String> = emptyList(), val snoozeMinutes: List<Int> = T3Inbox.DEFAULT_SNOOZE, val icons: List<T3Icon> = emptyList(),
-                       val running: List<T3Running> = emptyList())
+                       val running: List<T3Running> = emptyList(), val runningTotal: Int? = null)
 
 /** A thread running now (Personal Assistant's, for its Working face): its project's icon and title, its machine */
 data class T3Running(val threadId: String, val projectTitle: String, val iconId: String?, val environmentId: String?)
@@ -60,7 +60,8 @@ object T3Inbox {
             val thread = r.optString("threadId").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             T3Running(thread, r.optString("projectTitle"), r.optString("iconId").takeIf { it.isNotEmpty() }, r.optString("environmentId").takeIf { it.isNotEmpty() })
         }
-        return T3InboxMeta(root.optJSONArray("machines").strings(), snooze?.takeIf { it.isNotEmpty() } ?: DEFAULT_SNOOZE, icons(root.optJSONArray("icons")), running)
+        return T3InboxMeta(root.optJSONArray("machines").strings(), snooze?.takeIf { it.isNotEmpty() } ?: DEFAULT_SNOOZE, icons(root.optJSONArray("icons")), running,
+            if (root.has("runningTotal")) root.optInt("runningTotal", 0) else null)
     }
 
     private fun norm(s: String?) = s?.trim()?.lowercase().orEmpty()
@@ -241,6 +242,8 @@ object T3InboxPatch {
     fun quiz(key: String, value: Any) = JSONObject().put("quiz", JSONObject().put(key, value))
 
     /** [patch] applied to the `settings` of a kept `GET /inbox/settings` reply, as the server would (shown before it answers) */
+    fun t3Lock(settings: JSONObject) = JSONObject().put("t3Lock", settings)
+
     fun applied(reply: JSONObject, patch: JSONObject): JSONObject {
         val copy = JSONObject(reply.toString())
         val settings = copy.optJSONObject("settings") ?: JSONObject().also { copy.put("settings", it) }

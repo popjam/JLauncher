@@ -36,11 +36,10 @@ object AppLocks {
     fun familyUntil(live: Map<String, Long>, pkg: String): Long? =
         live.filterKeys { Limits.sameFamily(it, pkg) }.values.maxOrNull()
 
-    fun prune(locks: Map<String, Lock>, now: Now, lockdownOn: Boolean, lockdownBlocked: Set<String>, lockdownUntil: Long? = null): Map<String, Lock> =
-        locks.filter { (pkg, lock) ->
-            val left = msLeft(lock, now)
-            left > 0L && !(lockdownOn && Limits.anyOf(lockdownBlocked, pkg) && lockdownUntil != null && lockdownUntil >= now.wall + left)
-        }
+    fun prune(locks: Map<String, Lock>, now: Now): Map<String, Lock> =
+        locks.filter { (_, lock) -> msLeft(lock, now) > 0L }
+
+    fun shown(until: Long?, takenByLockdown: Boolean): Long? = until.takeIf { !takenByLockdown }
 
     fun siteUntil(live: Map<String, Long>, host: String, sitesOf: (String) -> Collection<String>, matches: (String, String) -> Boolean): Long? =
         live.filter { (pkg, _) -> sitesOf(pkg).any { matches(host, it) } }.values.maxOrNull()
@@ -120,8 +119,7 @@ object AppLocks {
         val locks = stored(context)
         if (locks.isEmpty()) return emptyMap()
         val now = now(context)
-        val on = Lockdown.isOn(context, prefs)
-        val kept = prune(locks, now, on, prefs.lockdownBlockedApps, if (on) Lockdown.activeUntil(context, prefs) else null)
+        val kept = prune(locks, now)
         if (kept.size != locks.size) save(context, kept)
         return live(kept, now)
     }
@@ -131,10 +129,14 @@ object AppLocks {
     fun takenByLockdown(context: Context, pkg: String, prefs: Prefs = Prefs(context)) =
         Lockdown.isOn(context, prefs) && Limits.anyOf(prefs.lockdownBlockedApps, pkg)
 
+    fun shownUntil(context: Context, pkg: String, prefs: Prefs = Prefs(context)): Long? =
+        shown(until(context, pkg, prefs), takenByLockdown(context, pkg, prefs))
+
     fun add(context: Context, pkg: String, addMs: Long): Long {
         val now = now(context)
         val locks = lock(stored(context), pkg, addMs, now)
         save(context, locks)
+        app.olauncher.t3.T3Lock.invalidate()
         return now.wall + msLeft(locks.getValue(pkg), now)
     }
 
@@ -143,9 +145,19 @@ object AppLocks {
         var locks = stored(context)
         pkgs.forEach { locks = lockAtLeast(locks, it, ms, now) }
         save(context, locks)
+        app.olauncher.t3.T3Lock.invalidate()
     }
 
-    fun canLock(context: Context, pkg: String) = pkg.isNotEmpty() && pkg != context.packageName && Lockdown.canBlock(context, pkg)
+    fun addT3From(context: Context, at: Long, ms: Long) {
+        val now = now(context)
+        val before = stored(context)
+        val after = app.olauncher.t3.T3Lock.applyLockCommand(before, at, ms, now)
+        if (after != before) save(context, after)
+        app.olauncher.t3.T3Lock.invalidate()
+    }
+
+    fun canLock(context: Context, pkg: String) = pkg.isNotEmpty() && pkg != context.packageName &&
+        (Limits.sameFamily(pkg, app.olauncher.t3.T3Lock.FAMILY) || Lockdown.canBlock(context, pkg))
 
     fun siteBlock(context: Context, host: String, prefs: Prefs = Prefs(context)): Long? {
         if (!switch(context, PHONE_SITES)) return null
@@ -166,6 +178,7 @@ object AppLocks {
         val macByName = macInstalled.entries.associate { (bundle, name) -> BlockItems.key(name) to bundle }
         val tvByName = tvInstalled.associateBy { BlockItems.key(it) }
         return live.mapNotNull { (pkg, until) ->
+            if (Limits.sameFamily(pkg, app.olauncher.t3.T3Lock.FAMILY)) return@mapNotNull if (mac) Remote(until, app.olauncher.t3.T3Lock.MAC_BUNDLE, emptyList(), null) else null
             val item = items.firstOrNull { it.pkg == pkg }
             val label by lazy { runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull() }
             val key by lazy { (item?.name ?: label)?.let { BlockItems.key(it) } }

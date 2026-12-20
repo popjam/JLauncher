@@ -221,4 +221,9 @@ class T3InboxTest {
         assertEquals(T3Kind.QUIZ to 1, T3Hints.top(listOf(mac, done), tenOClock))
         assertNull(T3Hints.top(listOf(done), tenOClock))
     }
+
+    @Test fun runningTotalIsReadWhenThere() {
+        assertEquals(4, T3Inbox.meta("""{"items":[],"runningTotal":4}""").runningTotal)
+        assertNull(T3Inbox.meta("""{"items":[]}""").runningTotal)
+    }
 }

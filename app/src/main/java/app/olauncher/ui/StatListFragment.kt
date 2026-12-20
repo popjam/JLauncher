@@ -194,7 +194,7 @@ class StatListFragment : ListPageFragment() {
 
     /** A row: the icon in its colour, the name, and today's value on the right. */
     private fun line(name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false, onTap: () -> Unit): View =
-        statRow(requireContext(), name, icon, color, value, home, faded, onTap)
+        statRow(requireContext(), name, icon, color, value, home, faded, onTap = onTap)
 
     /** Each stat's today in a few words: a time or amount where it has one, else its face's name. */
     private fun todayValues(context: Context, stats: List<StatInfo>, data: MoodStore.Data): Map<String, String> {
@@ -236,7 +236,7 @@ class StatListFragment : ListPageFragment() {
 
         /** A stats list row: the icon in its colour, the name, and [value] on the right */
         fun statRow(context: Context, name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false,
-                    onTap: () -> Unit): View {
+                    locked: Boolean = false, onTap: () -> Unit): View {
             val ripple = TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
             val ink = context.getColorFromAttr(R.attr.primaryColor)
             return FlatRow(context).apply {
@@ -244,7 +244,11 @@ class StatListFragment : ListPageFragment() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(24.dpToPx(), (if (home) 16 else 13).dpToPx(), 24.dpToPx(), (if (home) 16 else 13).dpToPx())
                 setBackgroundResource(ripple)
-                alpha = if (faded) 0.6f else 1f
+                alpha = when {
+                    locked -> 0.4f
+                    faded -> 0.6f
+                    else -> 1f
+                }
                 addView(View(context).apply { background = StatIcons.drawable(icon, color, 22.dpToPx()) },
                     LinearLayout.LayoutParams(22.dpToPx(), 22.dpToPx()).apply { marginEnd = 18.dpToPx() })
                 addView(TextView(context, null, 0, R.style.TextLarge).apply {
@@ -253,6 +257,11 @@ class StatListFragment : ListPageFragment() {
                     setTextColor(ink)
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
+                    if (locked) {
+                        val size = (textSize * 0.8f).toInt()
+                        setCompoundDrawablesRelative(StatIcons.drawable(StatIcons.LOCK, ink, size).apply { setBounds(0, 0, size, size) }, null, null, null)
+                        compoundDrawablePadding = (size * 0.6f).toInt()
+                    }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 if (value != null) addView(FlatTextView(context, R.style.TextSmall).apply {
                     text = value

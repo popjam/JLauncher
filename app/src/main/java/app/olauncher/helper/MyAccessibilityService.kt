@@ -413,10 +413,12 @@ class MyAccessibilityService : AccessibilityService() {
         // Not while an address is being typed
         if (bar?.isFocused == true) return
         // Newer Firefox reads its address and hint together ("reddit.com/… Search or enter address"); the address comes first
-        val host = bar?.let { textIn(it, 0)?.trim()?.substringBefore(' ')?.let { shown -> Limits.host(shown) } }
-            // Any layout: the first address among the browser's own controls, outside the page
+        val shown = bar?.let { textIn(it, 0)?.trim()?.substringBefore(' ') }
+        if (blockView != null) return
+        Lockdown.blockForT3Site(this, shown)?.let { return showBlock(app.olauncher.t3.T3Lock.hostPort(shown) ?: shown.orEmpty(), it, null) }
+        val host = shown?.let { Limits.host(it) }
             ?: hostInControls(root, 0)
-        if (host == null || blockView != null) return
+        if (host == null) return
         Lockdown.blockForSite(this, host)?.let { showBlock(host, it, null) }
     }
 
@@ -831,6 +833,12 @@ class MyAccessibilityService : AccessibilityService() {
             val service = instance ?: return false
             service.showSheet(service.getString(R.string.lockdown), listOf(message), BlockScreen.BLOCKED, BlockScreen.SHADE_DIM, null,
                 toHome = false, sticky = true, quiet = false)
+            return true
+        }
+
+        fun showT3Block(title: String, lines: List<String>): Boolean {
+            val service = instance ?: return false
+            service.showSheet(title, lines, BlockScreen.BLOCKED, BlockScreen.SHADE_DIM, null, toHome = false, sticky = true, quiet = false)
             return true
         }
 

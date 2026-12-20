@@ -48,14 +48,17 @@ class AppLocksTest {
         assertEquals(30 * 60_000L, AppLocks.msLeft(locks.getValue("a"), rebooted))
     }
 
-    @Test fun pruneDropsExpiredAndLockdownTakeovers() {
+    @Test fun pruneDropsOnlyExpired() {
         var locks = AppLocks.lock(emptyMap(), "a", hour, now)
         locks = AppLocks.lock(locks, "b", hour, now)
         locks = locks + ("c" to AppLocks.Lock(now.wall - 1, now.elapsed - 1, 3))
-        assertEquals(setOf("a", "b"), AppLocks.prune(locks, now, lockdownOn = false, lockdownBlocked = setOf("a")).keys)
-        assertEquals(setOf("a", "b"), AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("a")).keys)
-        assertEquals(setOf("b"), AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("a"), lockdownUntil = now.wall + 2 * hour).keys)
-        assertEquals(setOf("a", "b"), AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("a"), lockdownUntil = now.wall + hour / 2).keys)
+        assertEquals(setOf("a", "b"), AppLocks.prune(locks, now).keys)
+    }
+
+    @Test fun aLockLockdownCoversIsKeptButNotShown() {
+        assertNull(AppLocks.shown(now.wall + hour, takenByLockdown = true))
+        assertEquals(now.wall + hour, AppLocks.shown(now.wall + hour, takenByLockdown = false))
+        assertNull(AppLocks.shown(null, takenByLockdown = false))
     }
 
     @Test fun encodeDecodeRoundTrip() {
@@ -107,8 +110,8 @@ class AppLocksTest {
         assertEquals(now.wall + 2 * hour, AppLocks.familyUntil(AppLocks.live(again, now), "com.google.android.youtube"))
     }
 
-    @Test fun lockdownOnYouTubeTakesOverReVancedsLock() {
+    @Test fun lockdownOnYouTubeKeepsReVancedsLock() {
         val locks = AppLocks.lock(emptyMap(), "app.revanced.android.youtube", hour, now)
-        assertTrue(AppLocks.prune(locks, now, lockdownOn = true, lockdownBlocked = setOf("com.google.android.youtube"), lockdownUntil = now.wall + 2 * hour).isEmpty())
+        assertEquals(locks.keys, AppLocks.prune(locks, now).keys)
     }
 }

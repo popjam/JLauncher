@@ -77,21 +77,7 @@ class BreakBubble(private val context: Context) {
     @SuppressLint("ClickableViewAccessibility")
     private fun show(prefs: Prefs): TextView? = runCatching {
         val size = prefs.lockdownBreakBubbleSize.coerceIn(0, SIZES.lastIndex)
-        val (textSp, padH, padV) = SIZES[size]
-        val bubble = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
-            setTextColor(0xFFFFFFFF.toInt())
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            fontFeatureSettings = "tnum"
-            gravity = Gravity.CENTER
-            setPadding(padH.dpToPx(), padV.dpToPx(), padH.dpToPx(), padV.dpToPx())
-            background = GradientDrawable().apply {
-                setColor(0xF2000000.toInt())
-                setStroke(1.dpToPx(), 0x66FFFFFF)
-                cornerRadius = 3.dpToPx().toFloat()
-            }
-            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
+        val bubble = look(context, size)
         val metrics = context.resources.displayMetrics
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -159,6 +145,24 @@ class BreakBubble(private val context: Context) {
     }
 
     companion object {
+        fun look(context: Context, size: Int): TextView {
+            val (textSp, padH, padV) = SIZES[size.coerceIn(0, SIZES.lastIndex)]
+            return TextView(context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+                setTextColor(0xFFFFFFFF.toInt())
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                fontFeatureSettings = "tnum"
+                gravity = Gravity.CENTER
+                setPadding(padH.dpToPx(), padV.dpToPx(), padH.dpToPx(), padV.dpToPx())
+                background = GradientDrawable().apply {
+                    setColor(0xF2000000.toInt())
+                    setStroke(1.dpToPx(), 0x66FFFFFF)
+                    cornerRadius = 3.dpToPx().toFloat()
+                }
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        }
+
         /** Text size (sp) and padding across and down (dp), small to large */
         private val SIZES = listOf(Triple(12f, 8, 3), Triple(15f, 10, 5), Triple(20f, 14, 7))
     }

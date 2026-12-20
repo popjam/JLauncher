@@ -322,8 +322,8 @@ abstract class ListPageFragment : Fragment() {
     }
 
     /** A row: [icon] in [color], [name], and [value] on the right; [faded] for the quieter ones (Settings, New) */
-    internal fun row(name: String, icon: String, color: Int, value: String?, faded: Boolean = false, onTap: () -> Unit = {}): View =
-        StatListFragment.statRow(requireContext(), name, icon, color, value, faded = faded, onTap = onTap)
+    internal fun row(name: String, icon: String, color: Int, value: String?, faded: Boolean = false, locked: Boolean = false, onTap: () -> Unit = {}): View =
+        StatListFragment.statRow(requireContext(), name, icon, color, value, faded = faded, locked = locked, onTap = onTap)
 
     // --- Order and hidden rows, by [arrangeName] ---
 

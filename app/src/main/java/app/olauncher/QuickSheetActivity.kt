@@ -78,6 +78,10 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
             Toast.makeText(this, R.string.lockdown, Toast.LENGTH_SHORT).show()
             return false
         }
+        app.olauncher.t3.T3Lock.lockedFor(this, app.olauncher.t3.T3Lock.Surface.QUICK_SHEET)?.let { state ->
+            app.olauncher.ui.T3Gate.showBlock(applicationContext, state)
+            return false
+        }
         return true
     }
 

@@ -3,6 +3,7 @@ package app.olauncher.helper
 import android.content.Context
 import android.os.SystemClock
 import app.olauncher.data.Prefs
+import app.olauncher.t3.T3Lock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -286,6 +287,9 @@ object LockdownSync {
             .put("sites", JSONArray(sites))
             .put("macApps", JSONArray(BlockItems.macApps(items).sorted()))
             .put("appLocks", AppLocks.remoteJson(AppLocks.remote(context, prefs)))
+            .put("t3Lock", T3Lock.publishJson(T3Lock.current(context)))
+            .put("t3Settings", T3Lock.settings(context).json())
+            .put("lockMinutes", prefs.lockdownWidgetMinutes)
             .put("challenge", challenge.encode())
             .put("phrase", prefs.lockdownPhrase)
             .put("passwordHash", prefs.lockdownPasswordHash)
@@ -435,6 +439,7 @@ object LockdownSync {
         if (mac != null) s.edit().putLong("macSeen", System.currentTimeMillis()).apply()
         // When it was connected, from its heartbeats, for whole days in lockdown
         mac?.optJSONArray("alive")?.let { MacHeartbeat.take(context, it) }
+        if (mac != null) T3Lock.setHosts(context, mac.optJSONArray("t3Hosts"))
         // Its apps
         mac?.optJSONArray("installed")?.let { list ->
             val o = JSONObject()
@@ -518,6 +523,8 @@ object LockdownSync {
             // Not one asked before the break running now started (taken on the phone after the Mac asked)
             "endBreak" -> if (at <= 0L || at >= prefs.lockdownBreakStart) Lockdown.endBreak(context, prefs, at)
             "set" -> setFromMac(context, prefs, command.optString("key"), command.optString("value"), at)
+            "lockApp" -> if (Limits.sameFamily(command.optString("pkg").ifEmpty { T3Lock.FAMILY }, T3Lock.FAMILY))
+                AppLocks.addT3From(context, at, command.optLong("ms"))
         }
     }
 

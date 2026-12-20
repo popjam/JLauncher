@@ -50,6 +50,7 @@ object LockdownSystem {
         runCatching { syncGrayscale(context, prefs) }
         runCatching { syncNotification(context, prefs) }
         runCatching { TileService.requestListeningState(context, ComponentName(context, LockdownTileService::class.java)) }
+        runCatching { app.olauncher.t3.T3Lock.invalidate(); app.olauncher.t3.T3Lock.current(context) }
         runCatching { LockdownSync.push(context) }
         runCatching { app.olauncher.t3.T3Hold.check(context) }
     }

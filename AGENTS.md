@@ -201,8 +201,7 @@ Behaviours (keep them on every page):
   time left as its label (no toast), so it can be pressed again. No early unlock; breaks don't lift it.
   Kept clock-proof (wall end + elapsedRealtime + boot count) in its own prefs file; rules in `helper/AppLocks.kt`
   (tested), checked in `Lockdown.blockFor`/`blockForSite`. Locking an app lockdown already blocks while it is on says
-  "Locked by lockdown"; when lockdown takes an app over, its single lock is dropped only if lockdown's known end is at least the
-  lock's (an open-ended lockdown keeps it, so ending lockdown early never frees a long lock). `AppLocks.addAtLeast` locks for at
+  "Locked by lockdown"; when lockdown takes an app over, its single lock is kept (it can outlast lockdown) but not shown. `AppLocks.addAtLeast` locks for at
   least an amount without adding on top (Defensive mode).
 - Home shows a locked app faded with the lock and the time left, refreshed by its own tick only while one is shown.
 - Settings › Lockdown › Lock one app: its website on the phone, on the Mac, on the TV (all on). The phone sends live locks

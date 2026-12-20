@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     private lateinit var prefs: Prefs
     private lateinit var navController: NavController
+    private var t3Grace: app.olauncher.ui.T3Grace? = null
     private lateinit var viewModel: MainViewModel
     private lateinit var binding: ActivityMainBinding
     private var timerJob: Job? = null
@@ -92,6 +93,8 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         // Pages opened a day, for JLauncher's project page (a counter, nothing more)
         navController.addOnDestinationChangedListener { _, destination, _ -> if (destination.id != R.id.mainFragment) app.olauncher.helper.OwnUse.pageOpened(this) }
         app.olauncher.ui.WhereIWasPages.watch(navController)
+        t3Grace = app.olauncher.ui.T3Grace(this, navController)
+        navController.addOnDestinationChangedListener { _, _, _ -> t3Grace?.recheck() }
         navController.addOnDestinationChangedListener { _, destination, _ ->
             app.olauncher.ui.t3ui.BackToApp.onPage(this, destination.id == R.id.mainFragment, isResumed)
         }
@@ -167,9 +170,11 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         app.olauncher.t3.T3Outbox.drainSoon(this)
         queueRetry.removeCallbacks(retryQueue)
         queueRetry.postDelayed(retryQueue, QUEUE_RETRY_MS)
+        t3Grace?.start()
     }
 
     override fun onPause() {
+        t3Grace?.stop()
         queueRetry.removeCallbacks(retryQueue)
         super.onPause()
     }
@@ -253,6 +258,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
             intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_OPEN)
             intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_PAGE)
             intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_PAGE_ARGS)
+            if (app.olauncher.ui.T3Gate.refuses(this, page, args)) return true
             if (navController.currentDestination?.id != R.id.mainFragment) navController.popBackStack(R.id.mainFragment, false)
             runCatching { navController.navigate(page, args, app.olauncher.ui.Nav.FADE) }
             return true

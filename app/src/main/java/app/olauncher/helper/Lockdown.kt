@@ -576,21 +576,26 @@ object Lockdown {
      */
     fun blockFor(context: Context, packageName: String, opening: Boolean, prefs: Prefs = Prefs(context)): Block? {
         if (!canBlock(context, packageName)) return null
-        AppLocks.until(context, packageName, prefs)?.let { return Block(Reason.BLOCKED, it) }
+        AppLocks.until(context, packageName, prefs)?.let { appUntil ->
+            val lockdown = lockdownBlock(context, packageName, prefs)
+            return if (lockdown != null && laterEnd(lockdown.until, appUntil)) lockdown else Block(Reason.BLOCKED, appUntil)
+        }
         val rule = Limits.ruleFor(prefs, packageName)
         val limit = if (rule.isEmpty) null else limitBlock(
             Limits.over(rule, Limits.usedByFamily(context, packageName), Limits.opensByFamily(context, packageName), opening),
             rule.gentle, rule.gentle && Limits.gentleAllowed(context, packageName), midnight(), packageName)
         if (limit != null && !limit.gentle) return limit
         NewApps.check(context, packageName, prefs)
-        val lockdown = when {
-            isActive(context, prefs) -> if (Limits.anyOf(prefs.lockdownBlockedApps, packageName)) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
-            // Hardcore apps stay blocked through a break
-            hardActive(context, prefs) -> if (Limits.anyOf(prefs.lockdownHardApps, packageName)) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
-            else -> null
-        }
-        return lockdown ?: limit
+        return lockdownBlock(context, packageName, prefs) ?: limit
     }
+
+    private fun lockdownBlock(context: Context, packageName: String, prefs: Prefs): Block? = when {
+        isActive(context, prefs) -> if (Limits.anyOf(prefs.lockdownBlockedApps, packageName)) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
+        hardActive(context, prefs) -> if (Limits.anyOf(prefs.lockdownHardApps, packageName)) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
+        else -> null
+    }
+
+    fun laterEnd(lockdownUntil: Long?, appUntil: Long): Boolean = lockdownUntil == null || lockdownUntil > appUntil
 
     /** Whether lockdown is on but lifted by a break, when only hardcore items are blocked */
     fun hardActive(context: Context, prefs: Prefs = Prefs(context)) = isOn(context, prefs) && onBreak(prefs)
@@ -602,6 +607,9 @@ object Lockdown {
     fun sitesOf(apps: Collection<String>) = apps.flatMap { Limits.appSites(it) }.toSet()
 
     /** Whether the site at [host] can't be opened now, and why */
+    fun blockForT3Site(context: Context, address: String?): Block? =
+        app.olauncher.t3.T3Lock.siteBlock(context, address)?.let { Block(Reason.BLOCKED, it.until) }
+
     fun blockForSite(context: Context, host: String, prefs: Prefs = Prefs(context)): Block? {
         fun has(sites: Collection<String>) = sites.any { Limits.matches(host, it) }
         AppLocks.siteBlock(context, host, prefs)?.let { return Block(Reason.BLOCKED, it) }

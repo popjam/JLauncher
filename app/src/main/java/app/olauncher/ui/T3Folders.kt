@@ -14,6 +14,7 @@ import app.olauncher.t3.T3Inbox
 import app.olauncher.t3.T3InboxMeta
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
+import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3OldMail
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
@@ -499,7 +500,10 @@ internal fun t3SignInAction(context: Context): List<ListAction> =
 /** T3's pinned actions: New update once signed in, else Sign in */
 private fun t3Actions(context: Context): List<ListAction> =
     if (!T3Store(context).signedIn) t3SignInAction(context)
-    else listOf(ListAction(context.getString(R.string.t3_new_update)) { f -> Nav.open(f, DataLists.route(f.requireContext(), T3Lists.PROJECTS)) })
+    else listOf(ListAction(context.getString(R.string.t3_new_update),
+        locked = T3Lock.lockedFor(context, T3Lock.Surface.NEW_UPDATE) != null) { f ->
+        Nav.open(f, DataLists.route(f.requireContext(), T3Lists.PROJECTS))
+    })
 
 /** The hints, from what [T3Sync] and goosepipe's updates kept (they run off the main thread) */
 private object T3FolderHints {
@@ -568,6 +572,7 @@ internal object T3Open {
     }
 
     fun open(from: Fragment, item: T3Item) {
+        from.context?.let { if (T3Gate.refusesItem(it, item)) return }
         if (item.kind == T3Kind.APPROVAL) {
             val activity = from.activity ?: return
             T3ApprovalSheet.show(activity, item)
@@ -581,6 +586,7 @@ internal object T3Open {
             ?: items.firstOrNull { it.threadId == threadId && (requestId == null || it.requestId == requestId) && (turnId == null || it.turnId == turnId) }
         fun show(item: T3Item?) {
             if (item == null) return app.showToast(app.getString(R.string.t3_item_gone))
+            if (item.kind != T3Kind.APPROVAL && T3Gate.refusesItem(activity, item)) return
             if (item.kind == T3Kind.APPROVAL) {
                 if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
                 return T3ApprovalSheet.show(activity, item)
@@ -600,6 +606,7 @@ internal object T3Open {
 
 /** From the digest's notification: Home, then the Inbox */
 internal fun openT3Inbox(activity: androidx.fragment.app.FragmentActivity, nav: androidx.navigation.NavController) {
+    if (T3Gate.refusesSurface(activity, T3Lock.Surface.INBOX)) return
     if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
     // The T3 › Inbox folder itself, so holding its title opens its settings and swiping up climbs to T3
     val route = ProjectFolders.route(activity, app.olauncher.helper.FolderPaths.child(ProjectRegistry.T3, "inbox"))

@@ -5,6 +5,7 @@ import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.FolderPaths
+import app.olauncher.t3.T3Lock
 import app.olauncher.helper.ListSearch
 
 /**
@@ -170,7 +171,8 @@ internal object ProjectFolders {
         val parent = find(parentPath) ?: return listOf(path)
         val order = Arrangement.order(context, arrangeName(parentPath), parent.children.map { it.name })
         val lists = parent.children.filter { it.isList }.mapTo(HashSet()) { it.name }
-        return FolderPaths.siblings(parentPath, order, hidden(context, parent), lists, path)
+        val locked = parent.children.filter { it.path != path && lockedSurface(context, it) != null }.mapTo(HashSet()) { it.name }
+        return FolderPaths.siblings(parentPath, order, hidden(context, parent) + locked, lists, path)
     }
 
     /** Where pulling up from [path] goes: its parent folder, or for a project the Projects list */
@@ -245,10 +247,18 @@ internal object ProjectFolders {
     }
 
     /** A child's row: its icon in its colour, its title and its hint; tapped, its page (or what it does) */
+    private fun lockedSurface(context: Context, folder: Folder): T3Lock.Surface? =
+        T3Gate.folderSurface(folder.path)?.takeIf { T3Lock.lockedFor(context, it) != null }
+
     private fun childRow(context: Context, child: Folder): DataRow {
         val hint = child.hint?.let { h -> runCatching { h(context) }.getOrNull() }
         val color = color(child.path)
         val title = child.title(context)
+        lockedSurface(context, child)?.let { surface ->
+            val route = route(context, child.path)
+            return DataRow(child.name, title, child.icon, color, hint, locked = true,
+                onTap = { f -> if (f.context?.let { T3Gate.refusesSurface(it, surface) } == false) Nav.open(f, route) })
+        }
         val hintTap = hintTap(context, child, hint)
         return when (val kind = child.kind) {
             is Folder.Kind.Children, is Folder.Kind.Data, is Folder.Kind.Custom -> DataRow(child.name, title, child.icon, color, hint, open = route(context, child.path), hintTap = hintTap)
