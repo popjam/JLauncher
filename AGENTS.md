@@ -245,6 +245,8 @@ Behaviours (keep them on every page):
   `~/.config/jlauncher/t3-lock.json` (atomic, every change and each minute while locked); T3 Mod writes
   `~/.config/jlauncher/t3-mod.json` (its web `host:port`s and current settings), which the Mac app blocks in browsers
   (exact host:port) and publishes as `t3Hosts` for the phone. Firebase `/phone` carries `t3Lock`, `t3Settings`, `lockMinutes`.
+- The official T3 Code Mac app (`com.t3tools.t3code` on the Mac) isn't part of a T3 lock (agents may run in it); lockdown can
+  still block it on its own. The PC's T3 Mod never locks.
 - Testing: the emulator has no T3 Code; install `.dev/bin/t3-code-stub.apk` (package `com.t3tools.t3code`) and lock it from the app
   list. t3-mock sends `runningTotal` (POST `/_run {"total": N}`).
 

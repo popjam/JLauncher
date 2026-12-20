@@ -104,6 +104,6 @@ internal object T3Gate {
         if (activity != null && !activity.isFinishing) {
             Sheet(activity).setMascot(Mascot.RESTRICTIVE).setTitle(title).setMessage(lines.joinToString("\n"))
                 .setPositiveButton(R.string.close, null).show()
-        } else context.showToast(lines.joinToString(" · "))
+        } else context.showToast((listOf(title) + lines).joinToString(" · "))
     }
 }
