@@ -108,10 +108,22 @@ object T3Push {
     fun notificationId(key: String?, threadId: String?, requestId: String?) =
         key?.hashCode() ?: "${threadId.orEmpty()}/${requestId ?: "turn"}".hashCode()
 
-    fun onMessage(context: Context, data: Map<String, String>) {
+    fun onMessage(context: Context, data: Map<String, String>, priority: Int? = null, originalPriority: Int? = null) {
         val app = context.applicationContext
         val message = T3PushMessage.parse(data) ?: return
-        if (!T3Store(app).signedIn) return
+        val store = T3Store(app)
+        if (!store.signedIn) return
+        val pushId = message.pushId
+        try {
+            if (pushId != null && !T3PushIds.firstTime(app, pushId)) return
+            if (T3PushIds.alreadyRead(message, store.readTurns())) return
+            handle(app, message, data)
+        } finally {
+            if (pushId != null) runCatching { T3Api.from(app)?.pushReceived(pushId, priority, originalPriority) }
+        }
+    }
+
+    private fun handle(app: Context, message: T3PushMessage, data: Map<String, String>) {
         val manager = app.getSystemService(NotificationManager::class.java)
         if (message.resolved) {
             cancel(app, message.threadId, message.requestId, message.turnId, message.key)

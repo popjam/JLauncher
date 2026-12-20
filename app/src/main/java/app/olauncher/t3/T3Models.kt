@@ -611,6 +611,7 @@ data class T3PushMessage(
     val machine: String? = null,
     val iconId: String? = null,
     val quiet: Boolean = false,
+    val pushId: String? = null,
 ) {
     /** "resolved": a quiz or approval was answered elsewhere */
     val resolved get() = kind == "resolved"
@@ -641,7 +642,7 @@ data class T3PushMessage(
             val updateOnly = data["updateOnly"] == "true" || (!data.containsKey("updateOnly") && !quiet && data["silent"] == "true")
             return T3PushMessage(kind, threadId, get("requestId"), get("turnId"), updateOnly && kind != DIGEST,
                 data["title"].orEmpty(), data["body"].orEmpty(), get("key"), get("environmentId"), get("machine"), get("iconId"),
-                quiet)
+                quiet, get("pushId"))
         }
     }
 }

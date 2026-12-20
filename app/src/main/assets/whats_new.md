@@ -1,4 +1,5 @@
 # 2026-12-21
+- T3 alerts are more reliable: if one doesn't reach your phone, your computer sends it again, and you never get the same alert twice.
 - T3 › Updates now comes from T3 Mod on your computers. Tap an update to open its thread, or its percent to see its progress.
 - When an update is waiting on you, it shows in the T3 inbox and alerts you like an approval.
 - The Stats row in T3 shows the highest load on your computers, such as 100% when a processor is maxed out.
