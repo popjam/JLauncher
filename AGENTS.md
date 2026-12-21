@@ -47,10 +47,23 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
 
 - Tama auto-build (`tools/tama-build`): when popjam/tama main changes the game, `check.sh` builds the phone build and
   copies it to Drive. It runs every 15 minutes on both machines (Windows task from `install-windows.ps1`, Mac launchd job
-  from `install-mac.sh`) but builds only on the Mac, the Machines settings' heavy work machine; on the PC it never builds
-  (exit 4), and while the Mac is away the build waits until the Mac is back. It goes through `gradle-locked`, one run at
-  a time, never with an emulator, and stops the Gradle daemon afterwards. `TAMA_BUILD_FORCE=1` runs it on any machine,
+  from `install-mac.sh`) but builds only on the Machines settings' heavy work machine (exit 4 elsewhere; a machine that
+  was away catches up when it's back; none when the settings can't be read), through `gradle-locked`, one run at a
+  time, never with an emulator, and stops the Gradle daemon afterwards. `TAMA_BUILD_FORCE=1` runs it on any machine,
   only when James asks for that.
+
+## Machines settings in scripts
+T3 Mod's Machines settings are the only place machine limits live: which machine may build JLauncher and run the
+emulator, how many Gradle builds and emulators each runs at once, emulator cores and low priority. Every script reads
+them through `tools/machines/machines.py` (`limit`, `may`, `role`; tests: `python3 -m unittest test_machines` in that
+folder), which reads T3 Mod's settings file the way the `machines` tool does. No script keeps its own numbers and none
+has an override that raises a limit.
+- `gradle-locked`, `restart-emu`, `emu-small start` and Tama's `check.sh` refuse (exit 4) on a machine that isn't the
+  heavy work machine, and always on the always-on machine, even with Machines off. `JL_HERE_OK=1` lets one run go
+  ahead, only when James asked for a build or the emulator on that machine in that thread.
+- `emu-lock`, `capture --both` and `gradle-locked` take their counts from it; the emulator scripts start the emulator
+  with that machine's emulator cores and low priority.
+- `.dev/bin` is local to each machine: when you change a helper there, make the same change on the other machine.
 
 ## Tama's two cores
 - `libtama.so` is built from `tama.dir` (default `../tama`, branch `main`); `libtama_exp.so` from
@@ -81,11 +94,10 @@ the T3 `machines` tool first (see the global AGENTS.md).
   queued; at the end of an update run `emu-up --stop <your lock name>` if nothing else is queued.
 - To try a new debug build, install it over the seeded app with `adb install -r`; use `reset-emu` only when the
   app's state matters (a fresh seed), and `reset-emu --quick` when the installed build is fine.
-- Never run more emulators at once than `machines` allows on that machine, in any project (on the PC, two at once
-  use up its RAM and freeze T3). If that limit is reached, shut one down before starting JLauncher_Pixel or
-  JLauncher_Small.
-- `.dev/bin/emu-lock` enforces that limit across emulators: with a limit of 1, taking any emulator's lock waits while
-  another emulator's lock is held, and `capture --both` refuses.
+- Never run more emulators at once than `machines` allows on that machine, in any project. If that limit is reached,
+  shut one down before starting JLauncher_Pixel or JLauncher_Small.
+- `.dev/bin/emu-lock` enforces that limit across emulators: at the limit, taking another emulator's lock waits while
+  the others are held, and `capture --both` refuses unless the limit allows two.
 - On the PC (only when asked) use Windows adb (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`); WSL's adb can't see the
   emulator. On the Mac use `~/Library/Android/sdk/platform-tools/adb`. For
   screenshots, `adb shell screencap -p /sdcard/s.png` then `adb pull`; PowerShell's `>` corrupts `exec-out` output.
@@ -652,4 +664,4 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - The `.dev/bin` helpers are local and untracked on both machines (`.dev/` is in `.git/info/exclude`): on the Mac in
   `~/projects/JLauncher/.dev/bin`, on the PC in WSL `~/JLauncher/.dev/bin`; their README lists them. The Mac needs
   Homebrew's `coreutils`, `gnu-sed`, `flock` and `bash`, and the Python venv in `.dev/venv`.
-- Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs as many builds at once as T3 Mod's Machines settings allow on that machine (read from T3 Mod's settings on disk; 1 if it can't read them). A global init script on the PC refuses unlocked builds. Run `./gradlew --stop` after every build.
+- Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs as many builds at once as T3 Mod's Machines settings allow on that machine (see "Machines settings in scripts"). A global init script on the PC refuses unlocked builds. Run `./gradlew --stop` after every build.
