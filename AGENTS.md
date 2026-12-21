@@ -290,9 +290,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   block list by name; a new website by its address; new apps are added on the phone), `t3-lock <length>`
   (5m–24h; can't be ended early), `app-lock <app> --for 2h | --until 10:00` (5m–7d; the phone's Lock one app: no
   early end, breaks don't lift it, its site and Mac/TV versions follow the Lock one app switches; `<app>` is a name
-  from the phone's locks, the block list or a few known apps such as Reddit, or the Android package). It sends
-  `lockApp` `{pkg, until, ms}`, which the phone applies with `AppLocks.lockFrom` (at least until `until`, never on
-  top); phones before 2026-12-21 drop it, and `check` says so. `status` lists live app locks from `phoneLocks`.
+  from the phone's locks, the block list, `phoneApps`, a few known apps such as Reddit, or the Android package). It
+  sends `lockApp` `{pkg, until, ms: 0}`, which the phone applies with `AppLocks.lockFrom` (at least until `until`,
+  never on top); `ms` stays 0 because the Mac app previews any `lockApp` with `ms > 0` as a lock on its own. Phones
+  before 2026-12-21 drop it, and `check` says so. `status` lists live app locks from `phoneLocks`.
 - Loosening follows the phone and the Mac: ending early and breaks always need the unlock (breaks their own); other
   loosening is free while lockdown is off or for 5 minutes after an unlock, refused while a timer runs, else the
   unlock. In chat: a password through `request_secret` (`delivery: "file"`, then `--password-file`); a phrase or random

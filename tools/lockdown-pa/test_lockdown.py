@@ -184,7 +184,7 @@ class Plans(unittest.TestCase):
         p = L.plan_change(lv, args("app-lock", name="Reddit", until="10:00"))
         c = p["commands"][0]
         self.assertEqual((c["type"], c["pkg"], c["until"], c["ms"], c["from"]),
-                         ("lockApp", "com.reddit.frontpage", at(1, 10), at(1, 10) - at(0, 20, 40), "assistant"))
+                         ("lockApp", "com.reddit.frontpage", at(1, 10), 0, "assistant"))
         self.assertFalse(p["loosens"])
         self.assertEqual(L.gate_for(lv, p, {})[0], "free")
         self.assertTrue(p["text"].startswith("Lock Reddit on the phone until tomorrow 10:00 (13h 20m from now)."))
@@ -196,6 +196,12 @@ class Plans(unittest.TestCase):
         p = L.plan_change(lv, args("app-lock", name="com.chess", length="2h"))
         self.assertEqual(p["commands"][0]["until"], at(0, 14))
         self.assertTrue(p["text"].startswith("Lock Chess "))
+
+    def test_app_lock_finds_phone_apps(self):
+        lv = L.Live(phone(), {}, {}, {}, at(0, 12), [{"n": "Letterboxd", "p": "com.letterboxd.letterboxd"}])
+        p = L.plan_change(lv, args("app-lock", name="letterboxd", length="1h"))
+        self.assertEqual(p["commands"][0]["pkg"], "com.letterboxd.letterboxd")
+        self.assertTrue(p["text"].startswith("Lock Letterboxd "))
 
     def test_app_lock_refusals(self):
         lv = live(at(0, 12), phoneLocks=[{"pkg": "com.reddit.frontpage", "name": "Reddit", "until": at(1, 12)}])
@@ -221,6 +227,8 @@ class Plans(unittest.TestCase):
         new = live(at(0, 13), applied=["A"], updatedAt=at(0, 13),
                    phoneLocks=[{"pkg": "com.reddit.frontpage", "name": "Reddit", "until": at(1, 10)}])
         self.assertEqual(L.sent_result(new, s), "done on the phone")
+        ended = live(at(1, 11), applied=["A"], updatedAt=at(1, 11), phoneLocks=[])
+        self.assertEqual(L.sent_result(ended, s), "the lock has ended")
 
     def test_block_item(self):
         items = {"s_reddit,com": {"k": "site", "n": "reddit.com", "ph": True, "tph": 1, "mc": False, "tmc": 0, "hph": False}}

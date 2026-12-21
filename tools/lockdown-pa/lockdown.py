@@ -438,12 +438,15 @@ def find_app(live, name):
     for v in live.items.values():
         if isinstance(v, dict) and v.get("k") == "app" and v.get("p"):
             known.setdefault(str(v.get("n") or "").lower(), set()).add(v["p"])
+    for a in live.apps:
+        known.setdefault(str(a.get("n") or "").lower(), set()).add(a["p"])
     for k, pkg in KNOWN_APPS.items():
         known.setdefault(k, set()).add(pkg)
     names = {pkg: label for label, pkgs in known.items() for pkg in pkgs}
     if re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+", n):
         label = next((l.get("name") for l in as_list(live.raw.get("phoneLocks")) if isinstance(l, dict) and l.get("pkg") == n and l.get("name")), None)
         label = label or next((item_name(v) for v in live.items.values() if isinstance(v, dict) and v.get("p") == n), None)
+        label = label or next((a.get("n") for a in live.apps if a["p"] == n and a.get("n")), None)
         return n, label or n
     pkgs = known.get(n)
     if not pkgs:
@@ -458,6 +461,7 @@ def find_app(live, name):
         raise Refused("%r is more than one app: %s. Give the package." % (name, ", ".join(sorted(pkgs))))
     pkg = next(iter(pkgs))
     label = next((item_name(v) for v in live.items.values() if isinstance(v, dict) and v.get("p") == pkg), None)
+    label = label or next((a.get("n") for a in live.apps if a["p"] == pkg and a.get("n")), None)
     return pkg, label or name.strip()
 
 
@@ -517,8 +521,9 @@ def as_list(v):
 # --- The phone's state, read ---
 
 class Live:
-    def __init__(self, phone, items, commands, history, now):
+    def __init__(self, phone, items, commands, history, now, apps=None):
         self.raw = phone or {}
+        self.apps = [a for a in as_list(apps) if isinstance(a, dict) and a.get("p")]
         self.items = items or {}
         self.commands = commands or {}
         self.history = history or {}
@@ -607,7 +612,11 @@ def read_live(db):
     items = db.get("items") or {}
     commands = db.get("mac/commands") or {}
     history = db.get("history") or {}
-    return Live(phone, items, commands, history, now)
+    try:
+        apps = db.get("phoneApps")
+    except OSError:
+        apps = None
+    return Live(phone, items, commands, history, now, apps)
 
 
 # --- Status ---
@@ -843,7 +852,7 @@ def app_lock_plan(live, args):
         raise Refused("Nothing would change: %s is already locked until %s." % (label, when(current, n)))
     text = ("Lock %s on the phone until %s (%s from now). Its website and its Mac and TV versions are blocked "
             "too, as Settings › Lockdown › Lock one app is set. It can't be ended early and breaks don't lift it.") % (label, when(until, n), length(until - n))
-    return {"text": text, "commands": [command("lockApp", ms=until - n, until=until, pkg=pkg)], "kind": "applock", "loosens": False}
+    return {"text": text, "commands": [command("lockApp", ms=0, until=until, pkg=pkg)], "kind": "applock", "loosens": False}
 
 
 def pick(number, items, noun):
@@ -1097,6 +1106,8 @@ def sent_result(live, s):
     if live.updated and live.updated < s["at"]:
         return "picked up by the phone"
     for pkg, until in s.get("locks") or []:
+        if until <= live.now:
+            return "the lock has ended"
         if "phoneLocks" in live.raw and not any(l["pkg"] == pkg and int(l["until"]) >= until - MIN for l in phone_locks(live)):
             return "the phone took it but didn't lock the app: it needs the latest JLauncher, or the app can't be locked"
     raw = live.raw.get("rules") or {}
