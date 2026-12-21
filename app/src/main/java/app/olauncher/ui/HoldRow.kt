@@ -54,6 +54,7 @@ internal object HoldButtons {
         Kind(R.string.t3_snooze_for, "snooze", R.drawable.ic_hold_snooze, R.string.hold_snooze),
         Kind(R.string.t3_unsnooze, "unsnooze", R.drawable.ic_hold_sun),
         Kind(R.string.t3_stop_update, "stop", R.drawable.ic_hold_stop, R.string.hold_stop),
+        Kind(R.string.t3r_decline, "decline", R.drawable.ic_close),
         Kind(R.string.t3_old_back_to_inbox, "to-inbox", R.drawable.ic_hold_inbox, R.string.hold_to_inbox),
         Kind(R.string.t3_old_copy, "copy", R.drawable.ic_hold_copy, R.string.hold_copy),
         Kind(R.string.t3p_switch_machine, "switch", R.drawable.ic_hold_machine, R.string.hold_switch),

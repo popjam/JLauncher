@@ -103,7 +103,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     override val folderPath get() = if (requireArguments().getBoolean(OLD)) "t3/old" else "t3/inbox"
     override val title get() = requireArguments().getString(TITLE).orEmpty()
     override val icon get() = when {
-        isRequestPage -> if (requireArguments().getString(KIND) == T3Kind.YESNO.wire) T3Icons.QUESTION else FolderIcons.KEY
+        isRequestPage -> if ((pendingNow()?.kind?.wire ?: requireArguments().getString(KIND)) == T3Kind.YESNO.wire) T3Icons.QUESTION else FolderIcons.KEY
         requireArguments().getString(KIND) == T3Kind.STOPPED.wire -> StatIcons.CROSS
         requireArguments().getBoolean(ONGOING) || requireArguments().getString(KIND) == T3Kind.WAITING.wire -> FolderIcons.CLOCK
         else -> StatIcons.CHECK
@@ -282,7 +282,10 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         }
         request = next
         bind(next)
-        if (isRequestPage) rebuild()
+        if (isRequestPage) {
+            refreshHeader()
+            rebuild()
+        }
         showChrome()
     }
 
@@ -506,8 +509,8 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         started = true
         app.olauncher.helper.FilePicking.active = false
         showDraft()
-        shotView?.refresh()
         showRequest()
+        if (request == null && pendingNow() == null) shotView?.refresh()
         handler.removeCallbacks(poll)
         handler.postDelayed(poll, POLL_MS)
     }
