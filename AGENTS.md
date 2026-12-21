@@ -46,7 +46,7 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
   copies it to Drive. It runs every 15 minutes on both machines (Windows task from `install-windows.ps1`, Mac launchd job
   from `install-mac.sh`) but builds only on the Machines settings' heavy work machine (exit 4 elsewhere; a machine that
   was away catches up when it's back), through `gradle-locked`, one run at a time, never with an emulator, and stops
-  the Gradle daemon afterwards. `TAMA_BUILD_FORCE=1` builds anyway.
+  the Gradle daemon afterwards. `TAMA_BUILD_FORCE=1` runs it on any machine.
 
 ## Tama's two cores
 - `libtama.so` is built from `tama.dir` (default `../tama`, branch `main`); `libtama_exp.so` from
