@@ -21,6 +21,12 @@ class T3HintsTest {
         assertEquals(T3Kind.DONE to 2, T3Hints.top(items.filter { it.kind == T3Kind.DONE }))
     }
 
+    @Test fun yesNoCountsWithQuizzesButNamesItselfWhenAlone() {
+        val yesNo = listOf(item(T3Kind.YESNO, 1), item(T3Kind.YESNO, 2), item(T3Kind.APPROVAL, 3))
+        assertEquals(T3Kind.YESNO to 2, T3Hints.top(yesNo))
+        assertEquals(T3Kind.QUIZ to 3, T3Hints.top(yesNo + item(T3Kind.QUIZ, 4)))
+    }
+
     @Test fun eachSoundStateHasItsOwnChannel() {
         assertEquals("t3_quiz_sound_w", T3Push.channelId(T3Kind.QUIZ, true))
         assertEquals("t3_quiz_quiet_w", T3Push.channelId(T3Kind.QUIZ, false))

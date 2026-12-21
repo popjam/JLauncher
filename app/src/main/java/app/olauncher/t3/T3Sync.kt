@@ -238,6 +238,8 @@ object T3Hints {
 
     fun top(items: List<T3Item>, now: Long = System.currentTimeMillis(), requestsOnly: Boolean = false): Pair<T3Kind, Int>? {
         val waiting = items.filterNot { T3Inbox.snoozed(it, now) }.filter { !requestsOnly || T3Requests.isRequest(it) }
-        return URGENCY.firstNotNullOfOrNull { kind -> waiting.count { counted(it.kind) == kind }.takeIf { it > 0 }?.let { kind to it } }
+        val (kind, count) = URGENCY.firstNotNullOfOrNull { kind -> waiting.count { counted(it.kind) == kind }.takeIf { it > 0 }?.let { kind to it } } ?: return null
+        val onlyYesNo = kind == T3Kind.QUIZ && waiting.none { it.kind == T3Kind.QUIZ }
+        return (if (onlyYesNo) T3Kind.YESNO else kind) to count
     }
 }

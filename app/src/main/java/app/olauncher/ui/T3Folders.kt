@@ -559,7 +559,8 @@ private object T3FolderHints {
 
     private fun topText(context: Context, kind: T3Kind, count: Int): String = when (kind) {
         T3Kind.SECRET -> context.resources.getQuantityString(R.plurals.t3_hint_passwords, count, count)
-        T3Kind.QUIZ, T3Kind.YESNO -> context.resources.getQuantityString(R.plurals.t3_hint_quizzes, count, count)
+        T3Kind.QUIZ -> context.resources.getQuantityString(R.plurals.t3_hint_quizzes, count, count)
+        T3Kind.YESNO -> context.resources.getQuantityString(R.plurals.t3_hint_questions, count, count)
         T3Kind.APPROVAL -> context.resources.getQuantityString(R.plurals.t3_hint_approvals, count, count)
         T3Kind.STOPPED -> context.getString(R.string.t3_hint_stopped, count)
         T3Kind.DONE -> context.getString(R.string.t3_hint_done, count)

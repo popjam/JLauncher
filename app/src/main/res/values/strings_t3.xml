@@ -70,6 +70,10 @@
         <item quantity="one">%d quiz</item>
         <item quantity="other">%d quizzes</item>
     </plurals>
+    <plurals name="t3_hint_questions">
+        <item quantity="one">%d question</item>
+        <item quantity="other">%d questions</item>
+    </plurals>
     <plurals name="t3_hint_approvals">
         <item quantity="one">%d approval</item>
         <item quantity="other">%d approvals</item>

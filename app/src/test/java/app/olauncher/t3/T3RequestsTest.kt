@@ -183,7 +183,7 @@ class T3RequestsTest {
         val now = T3Inbox.millis("2026-12-21T12:00:00Z")!!
         assertEquals(T3Kind.SECRET to 2, T3Hints.top(items, now))
         val noSecrets = items.filter { it.kind != T3Kind.SECRET }
-        assertEquals(T3Kind.QUIZ to 1, T3Hints.top(noSecrets, now))
+        assertEquals(T3Kind.YESNO to 1, T3Hints.top(noSecrets, now))
         assertEquals(T3Kind.APPROVAL to 1, T3Hints.top(noSecrets.filter { it.kind != T3Kind.YESNO }, now))
         assertNull(T3Hints.top(items.filter { it.kind == T3Kind.DONE }, now, requestsOnly = true))
     }
