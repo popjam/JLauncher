@@ -244,32 +244,66 @@ Behaviours (keep them on every page):
 
 ## Assistant
 `wsl -e python3 /home/james/JLauncher/tools/assistant/jlauncher.py <action>` (on the PC; `help` lists every action). Tests:
-`python3 -m unittest test_jlauncher` in `tools/assistant`.
+`python3 -m unittest` in `tools/assistant` and in `tools/lockdown-pa`.
 - Rules (James, 2026-12-21): everything James can do in the app gets an assistant action, new features included, unless
   it truly needs the phone's screen (say why here). Only lockdown changes need his yes first. The assistant obeys the
   same lockdown rules as the phone: what the phone refuses during lockdown it refuses too, or asks for the same unlock.
   Settings reach the assistant automatically through one registry, and tests fail when a Settings row or data action
   has no assistant entry or phone-only reason.
-- What it reaches: the phone's share in lockdown's database (lockdown, Defensive mode, journal, mood and stats, the
-  check-in, T3 lock) and, read only, the files on Google Drive: the phone's backup (screen time, steps, sleep, music,
-  spending), the Mac's and TV's screen time and both machines' coding time. Writes reach the phone the next time it's
-  used (at most once a minute) and only while its link to the Mac or TV is on; reads show writes it hasn't picked up yet as
-  "waiting for the phone". Backup data is as fresh as the phone's last backup, which each answer names.
-- Actions: `lockdown …` (lockdown.py, below) and `defensive …` (defensive.py, see Defensive mode); `t3-lock <length>`
-  plans a T3 lock (5m–24h) and `app-lock <app> --for|--until` locks one app (5m–7d), both through lockdown's plan
-  and confirm; `journal list | read <date> | search <words> | add
-  <date> --text|--file` (adds to the end of the day's note); `stats list | show | set <date> <stat> <answer> | clear`;
-  `checkin status | do <date> <stat>=<answer> … [--note]`; read only: `screen-time`, `steps`, `sleep`, `music`,
-  `spending`, `coding-time` (all `--days N`).
-- Needs James's yes first: every lockdown change, `app-lock` and `t3-lock` (plan, his yes, confirm), changing or clearing a stat
-  answer he already gave (`--yes`), redoing a done check-in (`--yes`), `defensive suggest` and `defensive clear`.
-  Adding to the journal, a first answer for a stat and a check-in for a day not yet done need none.
+- What it reaches: the phone's share in lockdown's database. The phone publishes its settings (`/assistant/schema`, with
+  the ops its build takes) and its lists and data by area (`/assistant/state/<area>`: home, apps, lists, places, people,
+  stats, checkin, limits, money, defensive, projects, lockdown, tama), and takes changes from `/assistant/commands`,
+  answering at `/assistant/results/<id>` (shapes in `.dev/updates/assistant-parity.md` Protocol notes while that update
+  runs; `tools/lockdown-pa/assistant_queue.py` is the PC side). Read only, from Google Drive: the phone's backup (screen
+  time, steps, sleep, music, spending, and the fallback for areas an older phone build doesn't share, with its age), the
+  Mac's and TV's screen time and both machines' coding time. Changes reach the phone the next time it's used (at most once
+  a minute) and only while Lockdown › Devices › Assistant is on (on by default; only the phone can switch it). With it
+  off every write is refused before it's sent, lockdown ones included; reads keep working.
+- One list of actions: `app/src/main/assets/assistant/ops.json` (owned by the phone side). Every op in it has a CLI action
+  in `tools/assistant/areas.py` (`ACTS`, or `ROUTED` for `setting.set`, `restore` and lockdown places), taking its argument
+  types from ops.json; `test_areas` fails when one is missing. A new op needs a row there and a line in `help`.
+- Actions:
+  - The phone: `phone` (what it shares, how fresh, which actions its build takes), `changes [--days 7]` (each change by
+    number: done, waiting for the phone, or refused with the phone's reason), `undo <n|last>` (any change from the last
+    30 days: one still waiting is cancelled; a setting goes back to its old value; anything else is restored exactly from
+    the phone's snapshot, deletes included; a check-in can't be undone), `unlock <n>` (a change the phone refused as
+    needing the lockdown unlock: makes a lockdown plan, then `lockdown confirm` resends it with the unlock).
+  - Settings: `settings find <words>`, `settings get <id|words>`, `settings set <id|words> <value>`. Words are matched
+    against every setting's page, name, id and choices; when more than one fits it lists them with their ids and exits
+    non-zero: ask James which, then use the id. Lockdown's own switches, Defensive mode's switches and the Personal
+    Assistant sheet's are settings too.
+  - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
+    `set|rename|remove|move`; `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
+    `order`; `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
+    `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |
+    `add|edit|delete|taken|not-taken`; `limits` | `set|remove|pause`; `money` | `icon|merge|split|add|delete|essential|
+    not-essential|group-essential|group-not-essential|subscription|not-subscription`; `journal replace|delete`; read only:
+    `tama`, `defensive settings`.
+  - Unchanged: `lockdown …` (lockdown.py, below, now with `plan place-add|place-remove <place>`), `defensive …`
+    (defensive.py, see Defensive mode), `t3-lock <length>` and `app-lock <app> --for|--until` (lockdown's plan and
+    confirm), `journal list | read <date> | search <words> | add <date> --text|--file`, `stats list | show | set <date>
+    <stat> <answer> | clear`, `checkin status | do <date> <stat>=<answer> … [--note]`, and read only `screen-time`,
+    `steps`, `sleep`, `music`, `spending`, `coding-time` (all `--days N`).
+- Needs James's yes first: only lockdown changes, through `lockdown plan`, his yes, `lockdown confirm`: lockdown itself,
+  `t3-lock`, `app-lock`, the block list, lockdown places and `unlock <n>`; plus `defensive suggest` / `defensive clear` as before.
+  Everything else (settings, Home, apps, places, deletes, journal, stats, check-ins) happens at once without asking,
+  at James's request; `undo` takes it back. The phone enforces lockdown on every change: what it refuses during lockdown
+  is refused (`changes` says why), and loosening it would allow after the unlock goes through `unlock <n>`.
+- Phone only (no action, by design):
+  - Playing with Tama (feeding, games, loading saves): James chose to keep it on the phone; the assistant reads Tama's state only.
+  - Tama's sprite and sound editors: drawing and sound editing need the screen.
+  - Recording voice notes: needs the phone's microphone; typed journal text goes through journal actions.
+  - Backup folder, export and import: Android's own folder and file pickers.
+  - Setting or changing the lockdown password, and password recovery: changing it from the PC would be a way around lockdown.
+  - Sign-ins (T3, Massage, Claude key) and Android permissions: need James on the phone.
+  - The Assistant switch itself and pairing the Mac or TV: turning the assistant's own switch from the PC would defeat it; pairing shows a code to scan.
+  - Dragging widgets and the clock on Home, and setting a place's spot on the map by finger: placed by finger on the screen; a place's position can still be set by coordinates with places.edit.
+  - Default launcher, tutorial, app info, uninstalling apps and the side key: Android's own screens, or a key press only the phone can learn.
+  - Making a report and summarising every journal day: run on the phone and shown there.
+  - T3, Massage and newsletter content: their own projects' tools cover them.
 - Never output: the database URL or pairing key, the lockdown password or a password file's contents, the unlock
   phrase or challenge answers. Journal, mood, medicine and health stats, sleep, places and spending are private: show
   them to James only, never pass them to another service or person.
-- Out of reach: everything else lives only on the phone (Home and its apps, places, people, Tama, weather, the other
-  settings); it would need the phone to share it first. T3 pages are T3 Mod's tool, Massage is the Massage project's tool, the newsletter is the
-  Reddit-Newsletter project's.
 
 ## Personal Assistant runs lockdown
 The Personal Assistant (or any agent on the PC) answers questions about lockdown and changes it with
@@ -287,7 +321,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `schedule-add --days daily|weekdays|weekends|mon,tue --from 22:00 --to 07:00`, `schedule-remove <n>`,
   `trigger-add --after 3h --until 07:00`, `trigger-remove <n>`, `challenge <TYPE[:amount]>`, `phrase "<text>"`,
   `breaks key=value …`, `block <name> [--phone] [--mac] [--tv] [--hard]`, `unblock <name> [devices]` (apps on the
-  block list by name; a new website by its address; new apps are added on the phone), `t3-lock <length>`
+  block list by name; a new website by its address; new apps are added on the phone; sent as a `blockItem` command, never
+  written to `/items` directly, so the Assistant switch can stop it), `place-add <place>` / `place-remove <place>`
+  (a place that starts lockdown while James is there; sent as `lockdown.places.add|remove` on the assistant queue,
+  removing counts as loosening), `t3-lock <length>`
   (5m–24h; can't be ended early), `app-lock <app> --for 2h | --until 10:00` (5m–7d; the phone's Lock one app: no
   early end, breaks don't lift it, its site and Mac/TV versions follow the Lock one app switches; `<app>` is a name
   from the phone's locks, the block list, `phoneApps`, a few known apps such as Reddit, or the Android package). It
@@ -303,10 +340,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   against the live state and refuses if lockdown changed since the plan.
 - Timing: the phone reads the queue only while it is used, at most once a minute, never with the screen off, so a
   change lands the next time James uses his phone. Say so. `check [<id>]` says whether the phone has done it, or kept
-  a newer change of its own (the latest change of a setting wins). Block list changes go straight to the shared list.
+  a newer change of its own (the latest change of a setting wins), or refused it (the Assistant switch is off).
 - `end` only ends "until turned off" and timers; a lockdown from a schedule or screen time can only be changed through
-  that rule. Commands sent `from: "assistant"` run even with the Mac switched off (`AppLocks.runsFromMac`), as long as
-  the phone's link to the Mac or TV is on. A break asked by the assistant starts when the phone receives it.
+  that rule. Commands sent `from: "assistant"` run whatever the Mac and TV switches say, only while the phone's Assistant
+  switch is on (`AppLocks.runsFromMac`); `plan` and `confirm` refuse when it's off (`/phone.assistantOn`). A break asked by the assistant starts when the phone receives it.
 - What the phone sends for this (`LockdownSync.phoneState`): `phone.manual`, `phone.windows` (its own lockdown
   windows for the week, schedules and places included), `phoneLocks`, `macOn`, `tvOn`, `earlyEnds` (`helper/EarlyEnds.kt`,
   last 100, tested) and `/lockdown/<key>/history` (last 31 days of `LockdownLog`, at most every 30 minutes).

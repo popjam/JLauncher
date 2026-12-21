@@ -252,6 +252,8 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
 - 2026-12-21 (PC lane): slices 3–4 done: one subcommand per area (`areas.py`, table keyed by ops.json op names; arg types
   come from ops.json), `phone`, reads from `/assistant/state/<area>` with the backup as fallback, tests incl. "every op
   in ops.json is reachable" (`test_areas.py`). Stats/check-in no longer need --yes (Decision 2).
+- 2026-12-21 (PC lane): AGENTS.md `## Assistant` rewritten (actions, yes rules, phone-only list from ops.json) and the
+  lockdown section updated (block list as `blockItem`, `place-add|place-remove`, the Assistant switch).
 
 - 2026-12-21 (phone lane): slice phone-sync committed (switch, queue, results, lockdown checks, stamp, blockItem,
   journal/stats/checks gating, schema/state publishing frame, tombstones). Registry and op areas next.
