@@ -42,6 +42,12 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
   (`ui/WhatsNewSheet.kt`, rules in `helper/WhatsNew.kt`, tested). Write them for someone who doesn't know the code:
   what they'll see, no file or setting names.
 
+- Tama auto-build (`tools/tama-build`): when popjam/tama main changes the game, `check.sh` builds the phone build and
+  copies it to Drive. It runs every 15 minutes on both machines (Windows task from `install-windows.ps1`, Mac launchd job
+  from `install-mac.sh`) but builds only on the Machines settings' heavy work machine (exit 4 elsewhere; a machine that
+  was away catches up when it's back), through `gradle-locked`, one run at a time, never with an emulator, and stops
+  the Gradle daemon afterwards. `TAMA_BUILD_FORCE=1` builds anyway.
+
 ## Tama's two cores
 - `libtama.so` is built from `tama.dir` (default `../tama`, branch `main`); `libtama_exp.so` from
   `tama.exp.dir` (default `../tama-experimental`, branch `experimental`), only when that checkout exists
