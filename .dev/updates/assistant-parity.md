@@ -187,6 +187,15 @@ All under the existing lockdown database `/lockdown/<key>/`.
 
 ## Progress notes
 - 2026-12-21: quiz done, spec written. Neon second opinion folded in (section above). ops.json is a DRAFT until the phone lane audits it.
+- 2026-12-21 (phone lane): ops.json audited against the UI and final (version 2). Changes from the draft: no
+  people rename/combine (people only hide, through `lists.row.hide`), no place merge/split (places have bubble size,
+  Wi-Fi, tag, map spot: all `places.edit` changes), no `apps.rename` (only Home slots rename), no `home.pages.set`
+  (Home pages and apps on Home are settings), Defensive mode's switches, habits and shopping apps are settings
+  (rule `defensive`), added `places.add|night.set|suggestion.dismiss|history.delete`, `lists.row.hide|order.set`,
+  `cards.hide`, `supplements.*`, `money.purchase.add|essential`, `money.group.essential`, `money.subscription.set|remove`,
+  `money.icon.set`, `lockdown.places.add|remove`. `rules` explains each loosens id; `existing` lists actions that
+  keep their own queues; `holdButtons` maps every HoldButtons id to ops or a phone-only reason. From now on the
+  phone lane only adds to it.
 
 ## Waiting on James
 (none)
