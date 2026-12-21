@@ -104,6 +104,72 @@ All under the existing lockdown database `/lockdown/<key>/`.
 - AGENTS.md `## Assistant` rewritten: actions, what needs a yes (lockdown only), phone-only list
   with reasons, never-output list unchanged.
 
+### Changes after the second opinion (Neon, 2026-12-21). These override the sections above.
+- **Lockdown checks live on the phone.** Every op re-checks the phone's own state before applying,
+  whatever the PC says: hard refusals (timed lockdown running, challenge "can't be ended early",
+  Defensive mode settings while lockdown is on, Changing apps) answer `lockdown`. Loosening that
+  the phone would allow after the unlock needs `unlocked: {plan, at, lockdownStamp}` from
+  `lockdown.py confirm`. The phone accepts it only if lockdown hasn't changed since `lockdownStamp`
+  (the same trust the Mac's commands get today). The Assistant switch is phone only; no op changes it.
+- **One switch for everything the assistant writes.** With Assistant off the phone ignores *every*
+  assistant write: `/assistant/commands`, `from: "assistant"` commands in `/mac/commands` (app locks,
+  lockdown, T3 lock), and the journal, stats and check-in writes, which get a `from: "assistant"` tag
+  in `jlauncher.py`. `lockdown.py`'s block-list edits move from writing `/items` directly to a
+  command. Sync runs when `linked && (macOn || tvOn || assistantOn)`. JournalSync and StatsSync accept
+  assistant-tagged writes with only Assistant on. The Assistant row pairs like Mac and TV when
+  the phone isn't linked yet. Turning it off during lockdown follows the Mac and TV rule (it counts as
+  loosening).
+- **Conflicts.** Each command carries `expect` (the value, or a hash of the object, the PC read). If
+  the phone's current value differs it answers `conflict` and changes nothing. Undo carries the
+  `after` value as `expect`.
+- **Undo of deletes uses phone tombstones.** Deletes keep a full tombstone on the phone for 30 days
+  (stat plus every day's values, order, hidden, compared; place plus its painted history, nights,
+  former homes, dismissed suggestions; shop merges and splits both maps). The result returns
+  `tombstone: <id>`. `restore {tombstone}` puts it back exactly, with the same ids. Ops that change
+  several stores at once snapshot all of them in `before`.
+- **State split by area.** `/assistant/state/<area>` (home, apps, places, people, stats, checkin,
+  limits, money, defensive, projects, settings, tama), each with its own `at` and hash, PATCHed only
+  when it changes. Tama at most every 30 minutes. Results are pruned after 30 days. Run command ids
+  are kept by time (30 days), not a fixed count.
+- **Permissions and live UI.** Settings that need an Android permission answer `permission` (naming
+  it) when it isn't granted. Settings that restyle the running UI (text size, theme, status bar)
+  apply the way the Settings row does, including recreating the activity when that is safe.
+- **Old builds.** The schema publishes `version` and `ops` (the op names this build supports).
+  `jlauncher.py` refuses before queuing anything the phone doesn't list: "The phone needs a newer
+  JLauncher build for this action."
+- **Coverage that can't drift.** `AssistantSettings` holds typed `SettingDef`s, and the Settings
+  helpers take a `SettingDef` (`switch(Setting.X)`), so a row and its assistant entry are one thing.
+  A JVM source-scan test over `ui/*Settings*.kt`, `ui/Lockdown*.kt`, `ui/ItemSettings*.kt`,
+  `StatSettingsPage`, `ProjectSettingsPage` and `QuickSheetSettings` fails on any row key that isn't a
+  `SettingDef`, a `phoneOnly` entry or marked navigation-only. A second test checks `HoldButtons`
+  action ids against `ops.json` plus `phoneOnly`.
+- **ops.json gets audited against the real UI first** (the draft guesses: places have no merge or
+  split but do have bubble size, Wi-Fi, tag and nights; people only hide, and counting calls needs a
+  permission; categories only icon and hide; missing: adding a purchase by hand, marking a purchase
+  essential). The phone lane owns the audit and commits the final ops.json before the op batches.
+- **Names.** No `lockdown-extras` or `pa-sheet` commands: lockdown's extra switches and the Personal
+  Assistant sheet's switches are settings (`settings`). Lockdown places become `lockdown place-add`
+  and `place-remove` in `lockdown.py`. Stats: `stats create|edit|delete`.
+- **Switch row:** title "Assistant", note "Changes from the Personal Assistant", like Mac and TV.
+- **Refusal messages** (relayed by the assistant, plain):
+  - off: "Assistant changes are turned off on the phone (Lockdown › Devices › Assistant)."
+  - lockdown: "Blocked by lockdown on the phone." / "Can't change during a timed lockdown (until 22:30)."
+    / "Defensive mode can't be changed while lockdown is on."
+  - unlock: "Needs the lockdown unlock first."
+  - conflict: "Not applied: changed on the phone since this was sent."
+  - permission: "Needs the <name> permission on the phone."
+  - old build: "The phone needs a newer JLauncher build for this action."
+
+### Build order (vertical slices)
+1. Phone: audit and finalize `ops.json`; phone-sync (switch, decoupled sync, split state, command and
+   result queue, conflict, lockdown checks, version/ops publishing, tombstones). PC: plumbing (queue,
+   results, `changes`, `undo`, old-build gate, `from` tags, `lockdown.py` block list via commands).
+2. Phone: registry + coverage tests. PC: `settings find|get|set`.
+3. Ops in batches, phone and PC together: (a) Home, apps, limits and pauses, Defensive mode,
+   lockdown places; (b) money, places, people, projects and lists; (c) stats, check-in, supplements,
+   journal replace and delete, Tama (read only).
+4. Docs, second opinion on the diff (Neon), one device pass, measurements, release.
+
 ## Tasks and owners
 | id | task | owner | state |
 |---|---|---|---|
@@ -120,7 +186,7 @@ All under the existing lockdown database `/lockdown/<key>/`.
 | release | fast build to Drive + PC self-update | Mac + PC | |
 
 ## Progress notes
-- 2026-12-21: quiz done, spec written.
+- 2026-12-21: quiz done, spec written. Neon second opinion folded in (section above). ops.json is a DRAFT until the phone lane audits it.
 
 ## Waiting on James
 (none)

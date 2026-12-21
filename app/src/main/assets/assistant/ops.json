@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "ops": [
+    {"op": "setting.set", "area": "settings", "args": {"id": "text", "value": "any"}, "loosens": "per-setting", "undo": true},
+
+    {"op": "home.slot.set", "area": "home", "args": {"page": "int", "slot": "int", "package": "text", "label": "text?"}, "loosens": "changing-apps", "undo": true},
+    {"op": "home.slot.move", "area": "home", "args": {"page": "int", "slot": "int", "toPage": "int", "toSlot": "int"}, "loosens": "changing-apps", "undo": true},
+    {"op": "home.slot.remove", "area": "home", "args": {"page": "int", "slot": "int"}, "loosens": "changing-apps", "undo": true},
+    {"op": "home.slot.rename", "area": "home", "args": {"page": "int", "slot": "int", "label": "text"}, "loosens": "changing-apps", "undo": true},
+    {"op": "home.pages.set", "area": "home", "args": {"count": "int"}, "loosens": "changing-apps", "undo": true},
+
+    {"op": "apps.hide", "area": "apps", "args": {"package": "text"}, "loosens": "never", "undo": true},
+    {"op": "apps.unhide", "area": "apps", "args": {"package": "text"}, "loosens": "changing-apps", "undo": true},
+    {"op": "apps.rename", "area": "apps", "args": {"package": "text", "label": "text"}, "loosens": "changing-apps", "undo": true},
+    {"op": "apps.combine", "area": "apps", "args": {"packages": "list", "label": "text"}, "loosens": "changing-apps", "undo": true},
+    {"op": "apps.split", "area": "apps", "args": {"group": "text"}, "loosens": "changing-apps", "undo": true},
+
+    {"op": "places.rename", "area": "places", "args": {"place": "text", "name": "text"}, "loosens": "never", "undo": true},
+    {"op": "places.style", "area": "places", "args": {"place": "text", "color": "text?", "icon": "text?"}, "loosens": "never", "undo": true},
+    {"op": "places.merge", "area": "places", "args": {"places": "list", "into": "text"}, "loosens": "never", "undo": true},
+    {"op": "places.split", "area": "places", "args": {"place": "text"}, "loosens": "never", "undo": true},
+    {"op": "places.delete", "area": "places", "args": {"place": "text"}, "loosens": "lockdown-place", "undo": true},
+    {"op": "places.hide", "area": "places", "args": {"place": "text", "hidden": "bool"}, "loosens": "never", "undo": true},
+    {"op": "places.home", "area": "places", "args": {"place": "text", "home": "bool"}, "loosens": "never", "undo": true},
+
+    {"op": "people.rename", "area": "people", "args": {"person": "text", "name": "text"}, "loosens": "never", "undo": true},
+    {"op": "people.combine", "area": "people", "args": {"people": "list", "into": "text"}, "loosens": "never", "undo": true},
+    {"op": "people.hide", "area": "people", "args": {"person": "text", "hidden": "bool"}, "loosens": "never", "undo": true},
+
+    {"op": "stats.create", "area": "stats", "args": {"def": "object"}, "loosens": "never", "undo": true},
+    {"op": "stats.edit", "area": "stats", "args": {"stat": "text", "changes": "object"}, "loosens": "never", "undo": true},
+    {"op": "stats.delete", "area": "stats", "args": {"stat": "text"}, "loosens": "never", "undo": true},
+    {"op": "stats.hide", "area": "stats", "args": {"stat": "text", "hidden": "bool"}, "loosens": "never", "undo": true},
+    {"op": "supplements.set", "area": "stats", "args": {"stat": "text", "schedule": "object"}, "loosens": "never", "undo": true},
+
+    {"op": "limits.set", "area": "limits", "args": {"package": "text", "limit": "object"}, "loosens": "limit-loosen", "undo": true},
+    {"op": "limits.remove", "area": "limits", "args": {"package": "text"}, "loosens": "limit-loosen", "undo": true},
+    {"op": "pauses.set", "area": "limits", "args": {"package": "text", "pause": "object"}, "loosens": "limit-loosen", "undo": true},
+    {"op": "pauses.remove", "area": "limits", "args": {"package": "text"}, "loosens": "limit-loosen", "undo": true},
+
+    {"op": "money.shop.edit", "area": "money", "args": {"shop": "text", "changes": "object"}, "loosens": "never", "undo": true},
+    {"op": "money.shop.merge", "area": "money", "args": {"shops": "list", "into": "text"}, "loosens": "never", "undo": true},
+    {"op": "money.category.edit", "area": "money", "args": {"category": "text", "changes": "object"}, "loosens": "never", "undo": true},
+    {"op": "money.category.merge", "area": "money", "args": {"categories": "list", "into": "text"}, "loosens": "never", "undo": true},
+    {"op": "money.subscription.edit", "area": "money", "args": {"subscription": "text", "changes": "object"}, "loosens": "never", "undo": true},
+    {"op": "money.subscription.delete", "area": "money", "args": {"subscription": "text"}, "loosens": "never", "undo": true},
+    {"op": "money.purchase.delete", "area": "money", "args": {"purchase": "text"}, "loosens": "never", "undo": true},
+
+    {"op": "defensive.set", "area": "defensive", "args": {"on": "bool?", "habits": "list?", "shopApps": "list?"}, "loosens": "defensive-settings", "undo": true},
+
+    {"op": "journal.replace", "area": "journal", "args": {"date": "text", "text": "text"}, "loosens": "never", "undo": true},
+    {"op": "journal.delete", "area": "journal", "args": {"date": "text"}, "loosens": "never", "undo": true},
+
+    {"op": "projects.show", "area": "projects", "args": {"project": "text", "shown": "bool"}, "loosens": "never", "undo": true},
+    {"op": "projects.folder.hide", "area": "projects", "args": {"project": "text", "folder": "text", "hidden": "bool"}, "loosens": "never", "undo": true},
+
+    {"op": "lockdown.places.set", "area": "lockdown", "args": {"place": "text", "on": "bool"}, "loosens": "lockdown-place", "undo": true},
+
+    {"op": "restore", "area": "undo", "args": {"kind": "text", "object": "object"}, "loosens": "per-object", "undo": false}
+  ],
+  "phoneOnly": [
+    {"what": "Playing with Tama (feeding, games)", "why": "James chose to keep it on the phone; the assistant reads Tama's state only."},
+    {"what": "Tama's sprite and sound editors", "why": "Drawing and sound editing need the screen."},
+    {"what": "Recording voice notes", "why": "Needs the phone's microphone; typed journal text goes through journal actions."},
+    {"what": "Backup folder, export and import", "why": "Android's own folder and file pickers."},
+    {"what": "Setting or changing the lockdown password", "why": "Changing it from the PC would be a way around lockdown."},
+    {"what": "Sign-ins (T3, Massage, Claude key) and Android permissions", "why": "Need James on the phone."},
+    {"what": "T3, Massage and newsletter content", "why": "Their own projects' tools cover them."}
+  ]
+}
