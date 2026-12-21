@@ -18,6 +18,7 @@ for d in sys.argv[1:]:
     break
 PY
 )
+grep -qi microsoft /proc/version 2>/dev/null && role=other
 [ "$role" = other ] && [ -z "${TAMA_BUILD_FORCE:-}" ] && exit 4
 
 exec 8>"$STATE/run.lock"

@@ -1,6 +1,9 @@
 # JLauncher
 
 ## Releasing builds
+Gradle builds and the emulator run on the Mac. The PC runs them only when James asks for it in that thread, even when
+the Mac is away (then queue the work for the Mac with the T3 `machines` tool). The PC steps below are for that case.
+
 While working, check changes with the debug build (`.dev/bin/gradle-locked . assembleDebug`); the
 emulator tools use it. Build the phone build (`.dev/bin/gradle-locked . assembleFast`) once, when the
 update is finished, and copy `app/build/outputs/apk/fast/app-fast.apk` to `JLauncher/JLauncher-debug.apk`
@@ -12,7 +15,7 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
 - Mac (builds happen here): copy it to
   `~/Library/CloudStorage/GoogleDrive-*/My Drive/JLauncher/JLauncher-debug.apk` and report its sha256
   (`shasum -a 256`).
-- Windows PC: `G:\My Drive\JLauncher\JLauncher-debug.apk`. WSL can't see `G:`, so copy
+- Windows PC (only when asked): `G:\My Drive\JLauncher\JLauncher-debug.apk`. WSL can't see `G:`, so copy
   with PowerShell.
 - Also publish it to the PC for the phone's self-update: copy it to
   `C:\Users\james\.config\t3-mod\jlauncher.apk.tmp`, then rename it to `jlauncher.apk` (a rename,
@@ -44,9 +47,10 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
 
 - Tama auto-build (`tools/tama-build`): when popjam/tama main changes the game, `check.sh` builds the phone build and
   copies it to Drive. It runs every 15 minutes on both machines (Windows task from `install-windows.ps1`, Mac launchd job
-  from `install-mac.sh`) but builds only on the Machines settings' heavy work machine (exit 4 elsewhere; a machine that
-  was away catches up when it's back), through `gradle-locked`, one run at a time, never with an emulator, and stops
-  the Gradle daemon afterwards. `TAMA_BUILD_FORCE=1` runs it on any machine.
+  from `install-mac.sh`) but builds only on the Mac, the Machines settings' heavy work machine; on the PC it never builds
+  (exit 4), and while the Mac is away the build waits until the Mac is back. It goes through `gradle-locked`, one run at
+  a time, never with an emulator, and stops the Gradle daemon afterwards. `TAMA_BUILD_FORCE=1` runs it on any machine,
+  only when James asks for that.
 
 ## Tama's two cores
 - `libtama.so` is built from `tama.dir` (default `../tama`, branch `main`); `libtama_exp.so` from
@@ -65,9 +69,9 @@ carry-over, work days, Compare's grouping, finding places from locations, lockdo
 
 ## Emulator
 JLauncher is the only project that uses the Android emulator (Tama runs inside it).
-Which machine builds JLauncher and runs the emulator, how many emulators it may run at once, and
-which update sizes use the emulator are set in T3 Mod's Machines settings: read them with the T3
-`machines` tool first (see the global AGENTS.md).
+It runs on the Mac (the heavy work machine), never on the PC unless James asks for it in that thread. How many
+emulators may run at once and which update sizes use the emulator are set in T3 Mod's Machines settings: read them with
+the T3 `machines` tool first (see the global AGENTS.md).
 - Use it for the update sizes `machines` lists (`emulatorFor`), or when I ask. Otherwise test with the unit tests
   and the build. When layout changes
   are checked on it, also check the small 480×854 emulator (`JL_EMU=emulator-5556`).
@@ -82,7 +86,7 @@ which update sizes use the emulator are set in T3 Mod's Machines settings: read 
   JLauncher_Small.
 - `.dev/bin/emu-lock` enforces that limit across emulators: with a limit of 1, taking any emulator's lock waits while
   another emulator's lock is held, and `capture --both` refuses.
-- On the PC use Windows adb (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`); WSL's adb can't see the
+- On the PC (only when asked) use Windows adb (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`); WSL's adb can't see the
   emulator. On the Mac use `~/Library/Android/sdk/platform-tools/adb`. For
   screenshots, `adb shell screencap -p /sdcard/s.png` then `adb pull`; PowerShell's `>` corrupts `exec-out` output.
 - If it stops responding (`adb shell` hangs, or the device tools say they can't communicate), fix it yourself: stop
@@ -552,4 +556,4 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - The `.dev/bin` helpers are local and untracked on both machines (`.dev/` is in `.git/info/exclude`): on the Mac in
   `~/projects/JLauncher/.dev/bin`, on the PC in WSL `~/JLauncher/.dev/bin`; their README lists them. The Mac needs
   Homebrew's `coreutils`, `gnu-sed`, `flock` and `bash`, and the Python venv in `.dev/venv`.
-- Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs as many builds at once as T3 Mod's Machines settings allow on that machine (read from T3 Mod's settings on disk; 1 if it can't read them). A global init script on the PC refuses unlocked builds.
+- Every Gradle build goes through `.dev/bin/gradle-locked <dir> <tasks>`, never plain `./gradlew`: it runs as many builds at once as T3 Mod's Machines settings allow on that machine (read from T3 Mod's settings on disk; 1 if it can't read them). A global init script on the PC refuses unlocked builds. Run `./gradlew --stop` after every build.
