@@ -66,3 +66,180 @@ My picks (You decide)
 
 ## Progress
 - 2026-12-21: quiz finished; decisions above.
+
+## Technical design
+
+Written 2026-12-21 (Mac). Covers both lanes; the decisions above are fixed.
+
+### Shapes chosen
+- **Password** = a new inbox kind `secret`, built from upstream `secret_request` turn items (`request_secret`). Answered
+  through the existing `SecretRequests.answer` (same path the desktop card uses), so the desktop card flips to
+  "Saved securely" by itself.
+- **Yes/no** = a new orchestrator tool `ask_yes_no` that records an **ultraquiz** with one question, options `no`/`yes`
+  and a `yesNo` marker. Reuses storage, runtime request, cancel-on-run-end, inbox, pushes, `Stop update`, the T3 lock
+  screen and the desktop panel. On the wire it stays `kind: "quiz"` with `quiz.yesNo: true`, so an old phone and Raycast
+  still show and answer it as a one-question quiz.
+- **Permission** = the existing `approval` kind; only its phone UI moves (sheet → thread page card) and it gains a note.
+
+### API (T3 Mod `jlauncher-quiz`, all under `/api/mods/jlauncher-quiz`, `?env=` as today)
+- `GET /inbox` items gain:
+  - `secret`: `{kind:"secret", id:"secret:<thread>:<turnItemId>", requestId:<turnItemId>, label, reason, url?,
+    placeholder?, fields?:[{name,label,placeholder?,secret}], delivery?:"file", ...ItemBase, ...InboxItemCommon}`.
+    Listed only while `secretStatus == "pending"` and its run is live (same rule as `waitsOnUser`). Key is the usual
+    `requestKey(env, thread, requestId)`, so snooze, `dismissedRequests` and hub routing work unchanged.
+  - `quiz` items of a yes/no: `quiz.yesNo: true`, `quiz.detail?` (Markdown the agent gave); one question id `q`,
+    options `no`, `yes`, `allowCustomAnswer: true`; `shuffleAvailable` false, `youDecide` false.
+  - `secret`, yes/no `quiz` and `approval` all gain `message?`: the run's latest assistant message (cut at 8 000 chars),
+    for the page body when the request has no text of its own.
+- `POST /secrets/<thread>/<requestId>?env=`, body (max 16 KB) mirrors `SecretRequestAnswerInput.answer` plus a note:
+  `{answer:"save", secret:"…"}` | `{answer:"save", values:{<field>:"…"}}` | `{answer:"decline"}`, each with optional
+  `note` (≤ 2 000 chars). `200 {}`. Errors: 409 `already_answered` / `not_found` / `agent_stopped` (their upstream
+  sentences), 400 `fields_mismatch`, 503 `<machine> is offline.`, 404 mod off. Never queued, never retried by the phone.
+- `POST /quizzes/<thread>/<request>/answers` (unchanged) answers a yes/no: `[{questionId:"q", status:"answered",
+  picks:[{optionId:"yes"|"no"}], customAnswer?:<note>}]`.
+- `POST /approvals/<thread>/<request>` body gains `note?` (≤ 2 000). After the decision the owner sends the note to the
+  thread as an ordinary phone reply (`creationSource: "mobile"`, same intake as `POST /threads/<id>/reply`):
+  `About "<summary>" (Allowed | Always allowed | Denied): <note>`.
+- Peer link: `POST link/secret {key, answer…, note?}` (owner check like `link/approval`); `link/approval` gains `note`.
+  The hub reports a peer's 404 as 409 `"<machine> needs a T3 update."`.
+- Note for a password: the owner keeps it in an in-memory `SecretNotes` map (turnItemId → note, 15 min TTL, cleared on
+  read) set just before `SecretRequests.answer`; `requestSecret` (hook `mod:jlauncher-quiz` in
+  `OrchestratorMcpService.ts`) adds `userNote` to whichever result it returns (`saved` or `declined`). Contract:
+  optional `userNote` on every `OrchestratorMcpRequestSecretResult` variant ("What the user wrote with the answer").
+- Pushes: new `PushKind` `"secret"` (title `<Project> · <thread>`, body = the request's `label`), yes/no goes as
+  `quiz` with body = the question; both carry `pushId` and take part in receipts/resends; `resolved` clears them.
+  AlertRouter: `secret` follows the `quiz` alert rule (no new setting). Mac `t3LockAlertAction` "Urgent only" lets
+  `secret` and yes/no quizzes through like approvals; "By type" uses the approvals switch for them.
+- Logging: the secret route logs only `{answer type, field names, hasNote}`; body decode errors are replaced with a
+  fixed sentence (no echo); no span attributes from the body; `SecretNotes` never logged.
+- Raycast: `raycast/src/lib/inbox.ts` leaves `secret` items out (answer on the phone or in T3).
+
+### Old peers
+- New phone + old server: no `secret` items, no yes/no (tool missing), `note` on approvals silently dropped (Schema
+  ignores extra keys). Nothing breaks.
+- Old phone + new server: `secret` items and pushes are skipped by `T3Models.item` / `T3Kind.of` (unknown kind);
+  yes/no shows as a plain one-question quiz; approvals unchanged.
+- Machines on mixed builds: an old peer never lists secrets; answering through a peer that lacks `link/secret` → 409
+  "needs a T3 update".
+
+### Yes/no ask for agents (T3 Mod)
+- Tool `ask_yes_no` (orchestrator toolkit, `mod:ultraquiz`, `alwaysLoad`, hidden like `ultraquiz`): input
+  `{question (≤300), detail? (Markdown ≤4 000), timeoutMs?, clientRequestId?}`. Description: "Ask the user one yes/no
+  question. Blocks until answered. Returns yes or no plus anything the user wrote."
+- Handler: same active-run checks as `ultraquiz`; `UltraquizService.record({… questions:[q], yesNo:{detail?}})` then
+  `await`. Result: `{status:"answered", answer:"yes"|"no"|"other", note?}` (`other` = only a note) |
+  `{status:"cancelled"|"timed_out", note}`. Fails `capability_denied` when Ultraquiz is off ("Ask in chat instead.").
+- `UltraquizItemState.yesNo?: {detail?}`; shuffle, mockups and You decide refused (400) for it.
+- Desktop (`apps/web/src/mods/ultraquiz/UltraquizPanel.tsx`, `PendingInputPanel.tsx`): a yes/no quiz renders as a
+  compact card in the thread: the question, `detail` as Markdown, the panel's own-answer box as the note, No (outlined)
+  and Yes (filled) buttons that send at once. No nav, shuffle or You decide. Tool row in
+  `packages/shared/src/t3McpToolPresentation.ts` and `packages/client-runtime/src/t3ToolSummary.ts`.
+
+### JLauncher: the thread's page
+- "The thread's page" is `T3SummaryPageFragment` for every kind. `T3Open.route`: `SECRET`, `YESNO`, `APPROVAL` →
+  `T3SummaryPageFragment.route(item)` (no pager; left out of the finished-replies swipe). `T3ApprovalSheet` is deleted.
+- The page asks `T3Requests.pendingFor(items, threadId)` (oldest `at` first) on start and on every inbox change, so a
+  finished reply's page of the same thread shows the request too. Body text: the request's own text (secret `reason`,
+  yes/no `detail`, approval `detail`) else `message`; Markdown as in replies. Header icon: `T3Icons.KEY`
+  (password/permission) or `QUESTION` (yes/no).
+- Slot: new `ui/t3ui/RequestSlot.kt` (a vertical `LinearLayout`) inserted into the page's existing `bottom` bar
+  directly above the `ComposeBar` (below the amber "N added" line). The bar already rides on the keyboard through the
+  page's IME padding, so the slot rides with it; the cards' scroll view's bottom margin follows the bar's height (the
+  existing layout listener). The slot is capped at 45% of the space above the keyboard and scrolls inside
+  (focused field kept in view), so 8 fields or a long command still fit at Jelly Star.
+  - Password: one `SecretField` per field (or one for a no-fields request): orange 1.5 dp rounded outline
+    (`T3Colors.AMBER`), the field label (or `placeholder`/`label`) as the hint inside, eye toggle and X (clears, does
+    not decline) at the end. `secret: false` fields (e.g. email) show plain text without the eye.
+  - Yes/no: outlined card: question (Markdown, bold), No (outlined) and Yes (filled, page colour) standard card buttons.
+  - Permission: outlined card: title by `approvalKind` ("Run a command", "Change files", else "Allow?"), `summary` in
+    monospace on a dark amber box (max 6 lines, scrolls), Deny / Always (only when `canAlwaysAllow`) / Allow.
+- Arrow and voice: with a password slot the arrow sends the password (refuses with a toast while any secret field is
+  empty) and the box's text as `note`; with a card the arrow toasts "Tap an answer" and the buttons send. While
+  recording, any of these sends uses `ComposeBar.stopThenSend` (waits for the words, no background send), so the note
+  is in before the answer goes; Instant voice send is off on these pages while a slot shows.
+- Arrow hold menu adds "Open sign-in page" (secret with a safe `url`, `T3Links.safe`), opened with
+  `FilePicking.active` set so Back returns to the page.
+- After a successful answer: toast "Sent", draft cleared, page closes and returns where you were (the quiz's close path
+  and `BackToApp`). 409 → slot removed, toast "Request closed". 503 → toast "<machine> offline", page and typed values
+  stay (still in memory). Other errors → toast with the server's sentence.
+- Answered elsewhere / agent stopped: while a slot shows the page refreshes the inbox every 5 s (only while started)
+  and on `resolved` pushes; when the request is gone the slot is removed, fields wiped, toast "Request closed".
+
+### JLauncher: keeping the password only in memory
+- `ui/t3ui/SecretField.kt` (`AppCompatEditText`): `isSaveEnabled = false`, `freezesText = false`, input type password
+  (eye → visible password, still no suggestions), `IME_FLAG_NO_PERSONALIZED_LEARNING`, `importantForAutofill = NO`
+  (no "save password?" prompts), copy/cut removed from its selection menu (paste kept), `wipe()` clears the Editable.
+- Wiped in the fragment's `onStop` (Home, another app, screen off, theme `recreate()`), `onDestroyView`, after a send
+  and when the request goes. No field, static, prefs, draft (`T3Drafts`), outbox (`T3Outbox`), progress or kept item
+  ever holds a value; `T3Drafts.keepItem` keeps only the request's description.
+- `WhereIWasPages.boxOf`/`applyBox` skip `SecretField`, so Where I was keeps only the message box.
+- Sent only by `T3Api.answerSecret` → `raw()` with the paired token (no `Log`, `T3Failure` carries only the server's
+  error sentence); the JSON string is built in the call and dropped. FLAG_SECURE not set (decision).
+
+### Inbox, hints, hold menu, lock, notifications (JLauncher)
+- `T3Kind` gains `SECRET("secret")` and `YESNO("yesno")` (`YESNO` = a parsed `quiz` with `yesNo`). Hint words
+  `Password`, `Yes or no`, `Allow?` (approval's word changes), never with "· machine" (`T3Inbox.hint`); offline and
+  snoozed hints as today. Inbox summary plurals for the T3 row: passwords and yes/no count with quizzes.
+- Hold menu: `SECRET` → Snooze… + Decline (`answer:"decline"`, no confirm sheet, toast "Declined"); `YESNO` and
+  `APPROVAL` keep Snooze + Stop update.
+- T3 lock: new `T3Lock.Surface.REQUEST`, never locked; `T3Gate.refusesItem` maps the three kinds to it; summary pages
+  showing a request pass `lockedPage` and `T3Grace`. During a lock the Inbox list opens when it has a request and shows
+  only those rows (`T3Inbox.duringLock`); the T3 folder's Inbox row stays tappable then. Everything else in T3 stays
+  locked. `T3Hold.route`: `SECRET`/`YESNO` follow the approvals rule (Urgent only lets them through).
+- Notifications: `SECRET` and `YESNO` post on the quiz channel with quiz loudness, no action buttons; tap opens the
+  thread page (`T3Open.fromNotification`, over the current app with `BackToApp`). Approval notifications keep Allow /
+  Deny / Snooze.
+
+### t3-mock (`.dev/bin/t3-mock`, local)
+- Sample items: PA "Bank sign-in" secret (label "Bank password", reason with a link, `url`), a Mac secret with fields
+  `email` (secret false) + `password`, a yes/no quiz with `detail`; each with `message`.
+- `POST /secrets/{t}/{r}?env=`: logs and records in `/_state.secrets` only `{answer, fields:[names], hasValue, note}`,
+  never values; 409 after `/_answered/…` or `/_vanish/…`; `/_stopped/{t}/{r}` makes it 409 `agent_stopped`; 503 while
+  the Mac is offline; 400 when field names differ. Approvals record `note`.
+- `POST /_add {"kind":"secret"|"yesno"}`; `GET /_push?kind=secret|yesno` prints the test broadcast.
+
+### Tests
+- T3 Mod: `inbox.test.ts` (secret items listed only while pending and live, fields, `message`, dismissed hidden;
+  approval note sent as a reply after the decision); new `SecretNotes.test.ts` (set/read-once/TTL); answer route mapping
+  of every `SecretRequestError` to status, body limit, no value in logged annotations; hub forwarding and peer-404 → 409
+  (`routing.test.ts`); `UltraquizService.test.ts` (yes/no record, result mapping yes/no/other/cancelled/timed_out,
+  shuffle refused); `OrchestratorMcpService.activity.test.ts` (`userNote` on saved and declined); `t3Lock.test.ts`
+  (urgent lets secret and yes/no through); `UltraquizPanel.browser.test.tsx` (compact yes/no card sends with note).
+- JLauncher (`app/src/test`): `T3ModelsTest` (secret single/fields, yes/no → YESNO, unknown kinds skipped);
+  `T3InboxTest` (three hints without machine, `duringLock`); new `T3RequestsTest` (oldest pending per thread, secret
+  body: `secret` vs `values`, blank field refused, blank note left out; yes/no and approval bodies; outcome by status:
+  200 close, 409 closed, 503 keep); `T3HoldTest`, `T3LockTest` (REQUEST never locked).
+
+### Files
+- T3 Mod: `packages/contracts/src/mods/ultraquiz.ts`, `packages/contracts/src/orchestratorMcp.ts` (`userNote`),
+  `packages/contracts/src/mods/t3Lock.ts`; `apps/server/src/mcp/{OrchestratorMcpService.ts,toolkits/orchestrator/tools.ts,
+  toolkits/orchestrator/handlers.ts}`; `apps/server/src/mods/ultraquiz/{UltraquizService.ts,quizState.ts}`;
+  `apps/server/src/mods/jlauncher-quiz/{phoneWire.ts,http.ts,PhoneService.ts,PushService.ts,SecretNotes.ts (new)}`;
+  `apps/server/src/mods/inbox/{items.ts,LocalInbox.ts,InboxHub.ts,linkHttp.ts,linkWire.ts,AlertRouter.ts}`;
+  `apps/web/src/mods/ultraquiz/{UltraquizPanel.tsx,PendingInputPanel.tsx}`; `packages/shared/src/t3McpToolPresentation.ts`,
+  `packages/client-runtime/src/t3ToolSummary.ts`; `raycast/src/lib/inbox.ts`; `AGENTS.md` (phone API, upstream touch points).
+- JLauncher: `t3/{T3Models.kt,T3Api.kt,T3Inbox.kt,T3Push.kt,T3Hold.kt,T3Lock.kt,T3Requests.kt (new)}`;
+  `ui/{T3Pages.kt,T3Folders.kt,T3Gate.kt,T3Grace.kt,WhereIWasPages.kt}`; `ui/t3ui/{ComposeBar.kt,RequestSlot.kt (new),
+  SecretField.kt (new)}`; delete `ui/t3quiz/T3ApprovalSheet.kt`; `res/values/strings.xml`; `assets/whats_new.md`;
+  tests above; `AGENTS.md` (T3 project section); `.dev/bin/t3-mock` + its README.
+
+### Tasks
+- [ ] T3 Mod lane (Opus subagent on the Mac checkout, then PC + Mac installs): secret items + route + link + SecretNotes +
+  `userNote`; approval note; `ask_yes_no` + desktop card; pushes/alerts/lock rule; Raycast filter; tests; AGENTS.md.
+- [ ] JLauncher lane (Opus subagent): kinds and parsing, `T3Requests`, slot/fields on the thread page, ComposeBar hooks,
+  wipe + Where I was, Inbox hints/Decline, lock pass, notifications, strings, What's new, tests, t3-mock.
+- [ ] Orchestrator: Neon pass on user-visible text, emulator check against t3-mock (normal + Jelly Star), release.
+
+### Risks and open questions
+- Plain http on the LAN: the password crosses the same channel as the token today (Tailscale is encrypted, home Wi-Fi
+  is not). Option: refuse secrets unless the server URL is Tailscale (`100.64.0.0/10`, `*.ts.net`) or loopback/emulator.
+  Not in the decisions; left as is unless James says otherwise.
+- Approval note as a follow-up reply: it reaches the agent as a steer after the decision; on providers whose steer
+  restarts the run it may interrupt the step just allowed. Fallback if testing shows that: send it with
+  `explicitQueue` (arrives after the run).
+- `requestSecret` result change touches upstream code (one marked hook + optional contract field); keep it tiny for
+  `t3-patch`.
+- The decisions say notifications have no answer buttons; this design keeps the approval notification's existing
+  Allow / Deny (applies the "no buttons" rule to the two new kinds only). Confirm.
+- "Tap an answer" toast for the arrow with a card showing is a new UI string; alternative is sending the box text as
+  the own answer (yes/no `other`). Picked the toast to keep the answer explicit.
