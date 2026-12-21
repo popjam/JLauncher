@@ -13,8 +13,8 @@ import urllib.error
 import urllib.request
 import uuid
 
-PAIRING = os.path.expanduser("~/.local/share/jlauncher-tv/lockdown.json")
-STATE = os.path.expanduser("~/.local/share/jlauncher-pa/state.json")
+PAIRING = os.environ.get("JL_LOCKDOWN_PAIRING") or os.path.expanduser("~/.local/share/jlauncher-tv/lockdown.json")
+STATE = os.path.join(os.environ.get("JL_PA_STATE_DIR") or os.path.expanduser("~/.local/share/jlauncher-pa"), "state.json")
 MIN = 60_000
 HOUR = 60 * MIN
 DAY = 24 * HOUR

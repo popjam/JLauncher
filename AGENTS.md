@@ -302,6 +302,8 @@ Behaviours (keep them on every page):
   - Default launcher, tutorial, app info, uninstalling apps and the side key: Android's own screens, or a key press only the phone can learn.
   - Making a report and summarising every journal day: run on the phone and shown there.
   - T3, Massage and newsletter content: their own projects' tools cover them.
+- Testing against an emulator, never the real phone: `JL_LOCKDOWN_PAIRING=<file with {url, key}>` points both tools at
+  the emulator's own pairing key, and `JL_PA_STATE_DIR=<dir>` keeps their plans and change log apart from the real ones.
 - Never output: the database URL or pairing key, the lockdown password or a password file's contents, the unlock
   phrase or challenge answers. Journal, mood, medicine and health stats, sleep, places and spending are private: show
   them to James only, never pass them to another service or person.

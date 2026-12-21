@@ -9,7 +9,7 @@ Refused = L.Refused
 DAY = L.DAY
 KEEP_MS = 30 * DAY
 COMMAND_TTL_MS = DAY
-CHANGES = os.path.expanduser("~/.local/share/jlauncher-pa/changes.json")
+CHANGES = os.path.join(os.environ.get("JL_PA_STATE_DIR") or os.path.expanduser("~/.local/share/jlauncher-pa"), "changes.json")
 OPS_FILE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main",
                                          "assets", "assistant", "ops.json"))
 
