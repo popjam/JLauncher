@@ -1,32 +1,37 @@
 package app.olauncher.helper
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 object Defensive {
 
-    enum class Habit(val id: String) { SCREEN("screen"), LATE("late"), MORNING("morning"), APP("app"), SPEND("spend") }
-
-    enum class Strictness(val id: String, val threshold: Double, val length: Double, val reaskMs: Long) {
-        GENTLE("gentle", 1.25, 0.5, 24 * HOUR),
-        STANDARD("standard", 1.0, 1.0, 8 * HOUR),
-        FIRM("firm", 0.8, 2.0, 3 * HOUR);
+    enum class Habit(val id: String) {
+        SCREEN("screen"), LATE("late"), MORNING("morning"), APP("app"), SPEND("spend");
 
         companion object {
-            fun of(id: String?) = values().firstOrNull { it.id == id } ?: STANDARD
+            fun of(id: String?) = values().firstOrNull { it.id == id }
         }
     }
 
     sealed class Fix {
         data class Lockdown(val ms: Long) : Fix()
         data class Nightly(val start: LocalTime, val end: LocalTime, val nights: Int) : Fix()
-        data class Mornings(val start: LocalTime, val end: LocalTime, val mornings: Int) : Fix()
         data class Lock(val pkgs: List<String>, val days: Int) : Fix()
     }
+
+    data class Option(val label: String, val fix: Fix)
+
+    data class Suggestion(
+        val id: String,
+        val habit: Habit,
+        val title: String,
+        val body: String,
+        val options: List<Option>,
+        val expires: Long,
+    )
 
     data class Night(val bedtime: LocalDateTime, val wake: LocalDateTime, val lateMs: Long, val morningMs: Long)
 
@@ -38,170 +43,124 @@ object Defensive {
         val nights: Map<LocalDate, Night> = emptyMap(),
         val spend: Map<LocalDate, Long> = emptyMap(),
         val weekLimitCents: Long = 0L,
-        val shopApps: List<String> = emptyList(),
+        val shopApps: Map<String, String> = emptyMap(),
     )
-
-    data class Suggestion(
-        val habit: Habit,
-        val key: String,
-        val subject: String?,
-        val amount: Long,
-        val days: Int,
-        val of: Int,
-        val options: List<Fix>,
-        val severity: Double,
-    )
-
-    data class RuleState(val snoozedUntil: Long = 0L, val quietUntil: Long = 0L, val countFrom: LocalDate? = null)
 
     const val HOUR = 60 * 60_000L
     const val DAY = 24 * HOUR
 
-    const val SCREEN_MS = 6 * HOUR
-    const val LATE_MS = 15 * 60_000L
-    const val MORNING_MS = 20 * 60_000L
-    const val APP_MS = 2 * HOUR
-    const val NIGHTS = 7
-    const val MORNINGS = 7
+    const val DIGEST_DAYS = 14
+    const val APP_FLOOR_MS = 10 * 60_000L
+    const val LOCKABLE_MS = 30 * 60_000L
+    const val MAX_OPTIONS = 3
+    const val MAX_TITLE = 60
+    const val MAX_BODY = 140
+    const val MAX_LABEL = 12
+    const val DEFAULT_LIFE = DAY
+    const val MAX_LIFE = 2 * DAY
+    const val MAX_ANSWERED = 30
 
-    private val FALLBACK_BED = LocalTime.of(23, 0)
-    private val FALLBACK_WAKE = LocalTime.of(6, 0)
-
-    fun due(signals: Signals, strictness: Strictness, on: Set<Habit>, state: Map<String, RuleState>, now: Long): List<Suggestion> {
-        val all = mutableListOf<Suggestion>()
-        fun from(key: String) = state[key]?.countFrom
-        if (Habit.SCREEN in on) screen(signals, strictness, from(Habit.SCREEN.id))?.let { all += it }
-        if (Habit.LATE in on) late(signals, strictness, from(Habit.LATE.id))?.let { all += it }
-        if (Habit.MORNING in on) morning(signals, strictness, from(Habit.MORNING.id))?.let { all += it }
-        if (Habit.APP in on) all += apps(signals, strictness) { from(appKey(it)) }
-        if (Habit.SPEND in on) spend(signals, strictness, from(Habit.SPEND.id))?.let { all += it }
-        return all.filter { s -> state[s.key].let { it == null || (now >= it.snoozedUntil && now >= it.quietUntil) } }
-            .sortedByDescending { it.severity }
-    }
-
-    fun appKey(name: String) = "app:$name"
+    val NIGHT_START: LocalTime = LocalTime.of(22, 0)
+    val NIGHT_END: LocalTime = LocalTime.of(9, 0)
 
     val NEVER_LOCKED = setOf("com.t3tools.t3code")
 
     fun neverLocked(pkg: String) = NEVER_LOCKED.any { Limits.sameFamily(it, pkg) }
 
-    private fun lastDays(today: LocalDate, n: Int, from: LocalDate?) =
-        (0 until n).map { today.minusDays(it.toLong()) }.filter { from == null || !it.isBefore(from) }
-
-    fun screen(signals: Signals, strictness: Strictness, from: LocalDate?): Suggestion? {
-        val limit = (SCREEN_MS * strictness.threshold).roundToLong()
-        val days = lastDays(signals.today, 4, from)
-        val over = days.mapNotNull { signals.totals[it]?.takeIf { ms -> ms > limit } }
-        if (over.size < 3) return null
-        val average = over.average().roundToLong()
-        val ratio = average.toDouble() / limit
-        val baseHours = (2 + ((ratio - 1) / 0.25).toInt()).coerceAtMost(8) * strictness.length
-        val baseMs = (baseHours * HOUR).roundToLong()
-        val options = trio(baseMs, 30 * 60_000L, 12 * HOUR, 30 * 60_000L).map { Fix.Lockdown(it) }
-        return Suggestion(Habit.SCREEN, Habit.SCREEN.id, null, average, over.size, 4, options, ratio)
-    }
-
-    fun apps(signals: Signals, strictness: Strictness, from: (String) -> LocalDate?): List<Suggestion> {
-        val limit = (APP_MS * strictness.threshold).roundToLong()
-        return signals.lockable.mapNotNull { (name, all) ->
-            val pkgs = all.filterNot { neverLocked(it) }
-            if (pkgs.isEmpty()) return@mapNotNull null
-            val days = lastDays(signals.today, 4, from(name))
-            val over = days.mapNotNull { signals.apps[it]?.get(name)?.takeIf { ms -> ms > limit } }
-            if (over.size < 3) return@mapNotNull null
-            val average = over.average().roundToLong()
-            val ratio = average.toDouble() / limit
-            val base = when {
-                ratio < 1.5 -> 2.0
-                ratio < 2.0 -> 3.0
-                else -> 5.0
-            } * strictness.length
-            val options = trio(base.roundToLong().coerceAtLeast(1), 1, 30, 1).map { Fix.Lock(pkgs, it.toInt()) }
-            Suggestion(Habit.APP, appKey(name), name, average, over.size, 4, options, ratio)
+    fun digest(signals: Signals, habits: Set<Habit>, zone: String, at: Long): JSONObject {
+        val from = signals.today.minusDays(DIGEST_DAYS - 1L)
+        val dates = (signals.totals.keys + signals.apps.keys + signals.nights.keys + signals.spend.keys)
+            .filter { !it.isBefore(from) && !it.isAfter(signals.today) }.toSortedSet()
+        val days = JSONObject()
+        dates.forEach { d ->
+            val day = JSONObject()
+            if (Habit.SCREEN in habits) signals.totals[d]?.let { day.put("screen", minutes(it)) }
+            if (Habit.APP in habits) signals.apps[d]?.filterValues { it >= APP_FLOOR_MS }?.takeIf { it.isNotEmpty() }?.let { apps ->
+                day.put("apps", JSONObject().apply { apps.toList().sortedByDescending { it.second }.forEach { (n, ms) -> put(n, minutes(ms)) } })
+            }
+            if (Habit.LATE in habits || Habit.MORNING in habits) signals.nights[d]?.let { n ->
+                if (Habit.LATE in habits) day.put("late", minutes(n.lateMs)).put("bed", clock(n.bedtime.toLocalTime()))
+                if (Habit.MORNING in habits) day.put("morning", minutes(n.morningMs)).put("wake", clock(n.wake.toLocalTime()))
+            }
+            if (Habit.SPEND in habits) signals.spend[d]?.let { day.put("spend", it) }
+            if (day.length() > 0) days.put(d.toString(), day)
         }
+        return JSONObject()
+            .put("at", at)
+            .put("tz", zone)
+            .put("habits", JSONArray(Habit.values().filter { it in habits }.map { it.id }))
+            .put("days", days)
+            .put("lockable", JSONObject().apply {
+                if (Habit.APP in habits) signals.lockable.toSortedMap().forEach { (n, pkgs) -> put(n, JSONArray(pkgs)) }
+            })
+            .put("weekLimitCents", if (Habit.SPEND in habits) signals.weekLimitCents else 0L)
+            .put("shopApps", JSONArray().apply {
+                if (Habit.SPEND in habits) signals.shopApps.toSortedMap().forEach { (p, n) -> put(JSONObject().put("p", p).put("n", n)) }
+            })
     }
 
-    fun late(signals: Signals, strictness: Strictness, from: LocalDate?): Suggestion? {
-        val limit = (LATE_MS * strictness.threshold).roundToLong()
-        val days = lastDays(signals.today, 7, from)
-        val over = days.mapNotNull { d -> signals.nights[d]?.takeIf { it.lateMs > limit } }
-        if (over.size < 3) return null
-        val recent = lastDays(signals.today, 14, null).mapNotNull { signals.nights[it] }
-        val bed = (usual(recent.map { it.bedtime.toLocalTime() }) ?: FALLBACK_BED).let { if (evening(it) > evening(FALLBACK_BED)) FALLBACK_BED else it }
-        val wake = usual(recent.map { it.wake.toLocalTime() }) ?: FALLBACK_WAKE
-        val nights = listOf(3, NIGHTS, 14)
-        val average = over.map { it.lateMs }.average().roundToLong()
-        return Suggestion(Habit.LATE, Habit.LATE.id, null, average, over.size, 7,
-            nights.map { Fix.Nightly(bed, wake, it) }, over.size / 3.0 * (average.toDouble() / limit).coerceAtLeast(1.0))
+    private fun minutes(ms: Long) = (ms + 30_000L) / 60_000L
+
+    fun lockableNames(apps: Map<LocalDate, Map<String, Long>>): Set<String> =
+        apps.values.flatMap { day -> day.filterValues { it >= LOCKABLE_MS }.keys }.toSet()
+
+    fun parse(json: JSONObject?, now: Long, canLock: (String) -> Boolean): Suggestion? {
+        if (json == null) return null
+        val id = json.optString("id").trim().takeIf { it.isNotEmpty() && it.length <= 64 } ?: return null
+        val habit = Habit.of(json.optString("habit")) ?: return null
+        val title = json.optString("title").trim().takeIf { it.isNotEmpty() && it.length <= MAX_TITLE } ?: return null
+        val body = json.optString("body").trim().takeIf { it.length <= MAX_BODY } ?: return null
+        val at = json.optLong("at", now)
+        val expires = json.optLong("expires", at + DEFAULT_LIFE).coerceAtMost(at + MAX_LIFE)
+        if (now >= expires) return null
+        val raw = json.optJSONArray("options") ?: return null
+        val options = (0 until raw.length()).mapNotNull { i -> raw.optJSONObject(i)?.let { option(it, canLock) }?.takeIf { fits(habit, it.fix) } }
+            .distinctBy { it.fix }.take(MAX_OPTIONS)
+        if (options.isEmpty()) return null
+        return Suggestion(id, habit, title, body, options, expires)
     }
 
-    fun morning(signals: Signals, strictness: Strictness, from: LocalDate?): Suggestion? {
-        val limit = (MORNING_MS * strictness.threshold).roundToLong()
-        val days = lastDays(signals.today, 7, from)
-        val over = days.mapNotNull { d -> signals.nights[d]?.takeIf { it.morningMs > limit } }
-        if (over.size < 3) return null
-        val recent = lastDays(signals.today, 14, null).mapNotNull { signals.nights[it]?.wake?.toLocalTime() }
-        val wake = usual(recent) ?: FALLBACK_WAKE
-        val earliest = roundDown(maxOf(recent.minOrNull() ?: wake, wake.minusMinutes(60).takeIf { it.isBefore(wake) } ?: LocalTime.MIDNIGHT), 30)
-        val ends = listOf(30L, 60L, 90L).map { roundUp(wake.plusMinutes(it), 30) }.distinct()
-        val average = over.map { it.morningMs }.average().roundToLong()
-        return Suggestion(Habit.MORNING, Habit.MORNING.id, null, average, over.size, 7,
-            ends.map { Fix.Mornings(earliest, it, MORNINGS) }, over.size / 3.0 * (average.toDouble() / limit).coerceAtLeast(1.0))
+    private fun option(o: JSONObject, canLock: (String) -> Boolean): Option? {
+        val label = o.optString("label").trim().takeIf { it.isNotEmpty() && it.length <= MAX_LABEL } ?: return null
+        val f = o.optJSONObject("fix") ?: return null
+        val fix = when (f.optString("kind")) {
+            "lock" -> {
+                val days = f.optInt("days").takeIf { it in 1..7 } ?: return null
+                val all = f.optJSONArray("pkgs") ?: return null
+                val pkgs = (0 until all.length()).map { all.optString(it) }.filter { it.isNotEmpty() }.distinct()
+                if (pkgs.isEmpty() || pkgs.any { neverLocked(it) || !canLock(it) }) return null
+                Fix.Lock(pkgs, days)
+            }
+            "lockdown" -> Fix.Lockdown((f.optLong("minutes").takeIf { it in 30..240 } ?: return null) * 60_000L)
+            "overnight" -> Fix.Nightly(NIGHT_START, NIGHT_END, f.optInt("days").takeIf { it in 1..14 } ?: return null)
+            else -> return null
+        }
+        return Option(label, fix)
     }
 
-    fun spend(signals: Signals, strictness: Strictness, from: LocalDate?): Suggestion? {
-        if (signals.weekLimitCents <= 0 || signals.shopApps.isEmpty()) return null
-        val week = (signals.weekLimitCents * strictness.threshold).roundToLong()
-        val day = week / 7
-        val days = lastDays(signals.today, 7, from)
-        var run = 0
-        var best = 0
-        days.sorted().forEach { d -> if ((signals.spend[d] ?: 0L) > day) { run++; best = maxOf(best, run) } else run = 0 }
-        val total = days.sumOf { signals.spend[it] ?: 0L }
-        if (best < 3 && total <= week) return null
-        val ratio = total.toDouble() / week
-        val base = (3 * strictness.length).roundToInt().coerceAtLeast(1)
-        val options = trio(base.toLong(), 1, 30, 1).map { Fix.Lock(signals.shopApps, it.toInt()) }
-        return Suggestion(Habit.SPEND, Habit.SPEND.id, null, total, best, 7, options, ratio.coerceAtLeast(1.0))
+    fun fits(habit: Habit, fix: Fix) = when (fix) {
+        is Fix.Lock -> habit == Habit.APP || habit == Habit.SPEND
+        is Fix.Lockdown -> habit == Habit.SCREEN
+        is Fix.Nightly -> habit == Habit.LATE || habit == Habit.MORNING
     }
 
-    fun trio(base: Long, min: Long, max: Long, step: Long): List<Long> {
-        fun fit(v: Long) = ((v + step / 2) / step * step).coerceIn(min, max)
-        val mid = fit(base).coerceIn(min + step, max - step)
-        val low = fit(mid / 2).coerceAtMost(mid - step)
-        val high = fit(mid * 2).coerceAtLeast(mid + step)
-        return listOf(low, mid, high)
-    }
+    fun clock(t: LocalTime): String = "%02d:%02d".format(t.hour, t.minute)
 
-    fun usual(times: List<LocalTime>): LocalTime? {
-        if (times.isEmpty()) return null
-        val offsets = times.map { ((it.hour + 24 - 12) % 24) * 60 + it.minute }
-        val minutes = (offsets.average().roundToInt() + 12 * 60) % (24 * 60)
-        return roundNearest(LocalTime.of(minutes / 60, minutes % 60), 15)
-    }
+    fun parseClock(text: String): LocalTime? = runCatching {
+        val (h, m) = text.trim().split(':').map { it.toInt() }
+        LocalTime.of(h, m)
+    }.getOrNull()
 
-    private fun evening(t: LocalTime) = ((t.hour + 24 - 12) % 24) * 60 + t.minute
+    fun answer(s: Suggestion, pick: Int, at: Long): JSONObject = JSONObject()
+        .put("pick", pick)
+        .put("label", s.options.getOrNull(pick)?.label ?: "Not now")
+        .put("at", at)
 
-    private fun roundNearest(t: LocalTime, step: Int): LocalTime {
-        val m = t.hour * 60 + t.minute
-        val r = ((m + step / 2) / step * step) % (24 * 60)
-        return LocalTime.of(r / 60, r % 60)
-    }
-
-    private fun roundDown(t: LocalTime, step: Int): LocalTime {
-        val m = (t.hour * 60 + t.minute) / step * step
-        return LocalTime.of(m / 60, m % 60)
-    }
-
-    private fun roundUp(t: LocalTime, step: Int): LocalTime {
-        val m = ((t.hour * 60 + t.minute + step - 1) / step * step) % (24 * 60)
-        return LocalTime.of(m / 60, m % 60)
-    }
+    fun remember(answered: List<String>, id: String): List<String> = (answered - id + id).takeLast(MAX_ANSWERED)
 
     fun windows(fix: Fix, now: LocalDateTime): List<Lockdown.Window> {
         val (start, end, count) = when (fix) {
             is Fix.Nightly -> Triple(fix.start, fix.end, fix.nights)
-            is Fix.Mornings -> Triple(fix.start, fix.end, fix.mornings)
             else -> return emptyList()
         }
         val today = now.toLocalDate()
@@ -219,33 +178,7 @@ object Defensive {
         else -> windows(fix, now).maxOfOrNull { epoch(it.end) } ?: nowMs
     }
 
-    fun accepted(state: Map<String, RuleState>, key: String, fixEnd: Long, today: LocalDate): Map<String, RuleState> =
-        state + (key to RuleState(quietUntil = fixEnd + DAY, countFrom = today.plusDays(1)))
-
-    fun declined(state: Map<String, RuleState>, key: String, strictness: Strictness, now: Long): Map<String, RuleState> =
-        state + (key to (state[key] ?: RuleState()).copy(snoozedUntil = now + strictness.reaskMs))
-
-    fun covered(state: Map<String, RuleState>, key: String, until: Long): Map<String, RuleState> =
-        state + (key to (state[key] ?: RuleState()).copy(quietUntil = until))
-
-    fun prune(state: Map<String, RuleState>, now: Long, today: LocalDate): Map<String, RuleState> =
-        state.filterValues { it.snoozedUntil > now || it.quietUntil > now || (it.countFrom != null && it.countFrom.isAfter(today.minusDays(14))) }
-
-    fun encode(state: Map<String, RuleState>): String = JSONObject().apply {
-        state.forEach { (key, s) ->
-            put(key, JSONObject().put("s", s.snoozedUntil).put("q", s.quietUntil).put("f", s.countFrom?.toString() ?: ""))
-        }
-    }.toString()
-
-    fun decode(text: String?): Map<String, RuleState> = runCatching {
-        val o = JSONObject(text ?: return emptyMap())
-        o.keys().asSequence().associateWith { key ->
-            val s = o.getJSONObject(key)
-            RuleState(s.optLong("s"), s.optLong("q"), s.optString("f").takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it) })
-        }
-    }.getOrDefault(emptyMap())
-
     fun encodeHabits(habits: Set<Habit>) = habits.joinToString(",") { it.id }
 
-    fun decodeHabits(text: String?): Set<Habit> = text.orEmpty().split(',').mapNotNull { id -> Habit.values().firstOrNull { it.id == id } }.toSet()
+    fun decodeHabits(text: String?): Set<Habit> = text.orEmpty().split(',').mapNotNull { Habit.of(it) }.toSet()
 }

@@ -170,7 +170,11 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             SECRET -> listOfNotNull(getString(R.string.challenge_the_phrase).takeIf { prefs.lockdownPhrase.isNotEmpty() },
                 getString(R.string.lockdown_password).takeIf { prefs.isLockdownPasswordSet }).joinToString(" · ").ifEmpty { getString(R.string.lockdown_not_set) }
             ON_SCREEN -> onScreenValue()
-            DEFENSIVE -> if (DefensiveStore.on(context)) strictnessName(DefensiveStore.strictness(context)) else getString(R.string.off)
+            DEFENSIVE -> when {
+                !DefensiveStore.on(context) -> getString(R.string.off)
+                !LockdownSync.isOn(context) -> getString(R.string.defensive_needs_link)
+                else -> getString(R.string.on)
+            }
             else -> LockdownGate.deviceName(context, Lockdown.deviceList(context).fold(0) { mask, device -> mask or device.bit })
         }
     }
@@ -690,12 +694,6 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
 
     // --- Defensive mode ---
 
-    private fun strictnessName(s: Defensive.Strictness) = getString(when (s) {
-        Defensive.Strictness.GENTLE -> R.string.defensive_gentle
-        Defensive.Strictness.STANDARD -> R.string.defensive_standard
-        Defensive.Strictness.FIRM -> R.string.defensive_firm
-    })
-
     private fun defensiveChange(change: () -> Unit) {
         val context = requireContext()
         if (Lockdown.isOn(context, prefs)) {
@@ -704,7 +702,6 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             return
         }
         change()
-        DefensiveCheck.forget()
         render()
     }
 
@@ -723,15 +720,6 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val shop = if (spending) DefensiveStore.shopApps(context) else emptySet()
         return Rows(listOf(
             switch("defensive.on", getString(R.string.defensive_mode), R.string.info_defensive_on, on) { v -> defensiveChange { DefensiveStore.setOn(context, v) } },
-            row("defensive.strictness", getString(R.string.defensive_strictness), R.string.info_defensive_strictness,
-                value = strictnessName(DefensiveStore.strictness(context)), enabled = on) {
-                defensiveChange {
-                    val all = Defensive.Strictness.values().toList()
-                    choose(getString(R.string.defensive_strictness), all.map { strictnessName(it) }, all.indexOf(DefensiveStore.strictness(context))) {
-                        defensiveChange { DefensiveStore.setStrictness(context, all[it]) }
-                    }
-                }
-            },
             SettingLabel(getString(R.string.defensive_watch)),
             habit(Defensive.Habit.SCREEN, R.string.defensive_screen_time, R.string.info_defensive_screen_time),
             habit(Defensive.Habit.LATE, R.string.defensive_late_nights, R.string.info_defensive_late_nights),

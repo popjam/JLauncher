@@ -2,8 +2,10 @@ package app.olauncher.helper
 
 import app.olauncher.helper.Defensive.Fix
 import app.olauncher.helper.Defensive.Habit
-import app.olauncher.helper.Defensive.Strictness
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,111 +19,125 @@ class DefensiveTest {
     private val today = LocalDate.of(2026, 12, 20)
     private val now = 1_000_000_000_000L
     private val all = Habit.values().toSet()
+    private val any: (String) -> Boolean = { true }
 
-    private fun days(vararg ms: Long) = ms.mapIndexed { i, v -> today.minusDays(i.toLong()) to v }.toMap()
+    private fun option(label: String, fix: JSONObject) = JSONObject().put("label", label).put("fix", fix)
+    private fun lock(days: Int, vararg pkgs: String) = JSONObject().put("kind", "lock").put("pkgs", JSONArray(pkgs.toList())).put("days", days)
+    private fun window(kind: String, start: String, end: String, days: Int = 7) =
+        JSONObject().put("kind", kind).put("start", start).put("end", end).put("days", days)
 
-    @Test fun screenNeedsThreeOfFourDays() {
-        val two = Defensive.Signals(today, totals = days(7 * hour, 7 * hour, 1 * hour, 1 * hour))
-        assertNull(Defensive.screen(two, Strictness.STANDARD, null))
-        val three = Defensive.Signals(today, totals = days(7 * hour, 7 * hour, 1 * hour, 7 * hour))
-        val s = Defensive.screen(three, Strictness.STANDARD, null)!!
-        assertEquals(3, s.days)
-        assertEquals(listOf(Fix.Lockdown(hour), Fix.Lockdown(2 * hour), Fix.Lockdown(4 * hour)), s.options)
+    private fun suggestion(vararg options: JSONObject, habit: String = "app") = JSONObject()
+        .put("id", "s-1").put("at", now).put("habit", habit)
+        .put("title", "You've been on Reddit a lot this week")
+        .put("body", "About 3 hours a day. Block it for a few days?")
+        .put("options", JSONArray(options.toList()))
+
+    @Test fun parsesAPlainSuggestion() {
+        val s = Defensive.parse(suggestion(option("1 day", lock(1, "r")), option("2 days", lock(2, "r"))), now, any)!!
+        assertEquals("s-1", s.id)
+        assertEquals(Habit.APP, s.habit)
+        assertEquals(listOf("1 day", "2 days"), s.options.map { it.label })
+        assertEquals(Fix.Lock(listOf("r"), 2), s.options[1].fix)
+        assertEquals(now + Defensive.DAY, s.expires)
     }
 
-    @Test fun strictnessMovesTheLine() {
-        val signals = Defensive.Signals(today, totals = days(5 * hour, 5 * hour, 5 * hour, 0))
-        assertNull(Defensive.screen(signals, Strictness.STANDARD, null))
-        val firm = Defensive.screen(signals, Strictness.FIRM, null)!!
-        assertEquals(Fix.Lockdown(4 * hour), firm.options[1])
-        assertNull(Defensive.screen(Defensive.Signals(today, totals = days(7 * hour, 7 * hour, 7 * hour)), Strictness.GENTLE, null))
+    @Test fun expiredOrTooLongLived() {
+        val json = suggestion(option("1 day", lock(1, "r"))).put("expires", now + 10 * Defensive.DAY)
+        assertEquals(now + Defensive.MAX_LIFE, Defensive.parse(json, now, any)!!.expires)
+        assertNull(Defensive.parse(json, now + Defensive.MAX_LIFE, any))
     }
 
-    @Test fun furtherOverMeansLonger() {
-        val s = Defensive.screen(Defensive.Signals(today, totals = days(9 * hour, 9 * hour, 9 * hour)), Strictness.STANDARD, null)!!
-        assertEquals(Fix.Lockdown(4 * hour), s.options[1])
+    @Test fun dropsBadOptions() {
+        val s = Defensive.parse(suggestion(
+            option("forever", lock(60, "r")),
+            option("nope", lock(1, "blocked")),
+            option("T3", lock(1, "com.t3tools.t3code")),
+            option("odd", JSONObject().put("kind", "wipe")),
+            option("a very long label indeed", lock(1, "r")),
+            option("1 day", lock(1, "r")),
+        ), now) { it != "blocked" }!!
+        assertEquals(listOf("1 day"), s.options.map { it.label })
     }
 
-    @Test fun countFromIgnoresOlderDays() {
-        val signals = Defensive.Signals(today, totals = days(7 * hour, 7 * hour, 7 * hour, 7 * hour))
-        assertNull(Defensive.screen(signals, Strictness.STANDARD, today.minusDays(1)))
+    @Test fun noGoodOptionsMeansNothing() {
+        assertNull(Defensive.parse(suggestion(option("x", lock(1, "blocked"))), now) { false })
+        assertNull(Defensive.parse(suggestion(option("1 day", lock(1, "r")), habit = "other"), now, any))
+        assertNull(Defensive.parse(suggestion(option("1 day", lock(1, "r"))).put("title", ""), now, any))
     }
 
-    @Test fun oneAppCountsCombinedNameAndLocksItsPackages() {
-        val apps = (0..3).associate { today.minusDays(it.toLong()) to mapOf("YouTube" to 3 * hour, "Phone" to 5 * hour) }
-        val signals = Defensive.Signals(today, apps = apps, lockable = mapOf("YouTube" to listOf("com.google.android.youtube", "com.teamsmart.videomanager.tv")))
-        val list = Defensive.apps(signals, Strictness.STANDARD) { null }
-        assertEquals(1, list.size)
-        val s = list.first()
-        assertEquals("app:YouTube", s.key)
-        assertEquals(listOf(1, 3, 6), s.options.map { (it as Fix.Lock).days })
-        assertEquals(2, (s.options.first() as Fix.Lock).pkgs.size)
+    @Test fun atMostThreeDistinctOptions() {
+        val s = Defensive.parse(suggestion(option("1 day", lock(1, "r")), option("Also 1", lock(1, "r")),
+            option("2 days", lock(2, "r")), option("3 days", lock(3, "r")), option("4 days", lock(4, "r"))), now, any)!!
+        assertEquals(listOf("1 day", "2 days", "3 days"), s.options.map { it.label })
     }
 
-    @Test fun lateNightsUseUsualTimes() {
-        val nights = (0..6).associate { i ->
-            val d = today.minusDays(i.toLong())
-            d to Defensive.Night(d.minusDays(1).atTime(23, 50), d.atTime(7, 10), if (i < 3) 40 * 60_000L else 0, 0)
-        }
-        val s = Defensive.late(Defensive.Signals(today, nights = nights), Strictness.STANDARD, null)!!
-        val fix = s.options[1] as Fix.Nightly
-        assertEquals(LocalTime.of(23, 0), fix.start)
-        assertEquals(LocalTime.of(7, 15), fix.end)
-        assertEquals(7, fix.nights)
+    @Test fun lockdownLengthsAreBounded() {
+        fun ld(min: Int) = JSONObject().put("kind", "lockdown").put("minutes", min)
+        val s = Defensive.parse(suggestion(option("10m", ld(10)), option("2 hours", ld(120)), option("4 hours", ld(240)), option("5 hours", ld(300)), habit = "screen"), now, any)!!
+        assertEquals(listOf(Fix.Lockdown(2 * hour), Fix.Lockdown(4 * hour)), s.options.map { it.fix })
     }
 
-    @Test fun earlyBedtimeStartsEarlier() {
-        val nights = (0..6).associate { i ->
-            val d = today.minusDays(i.toLong())
-            d to Defensive.Night(d.minusDays(1).atTime(22, 30), d.atTime(6, 30), if (i < 3) 40 * 60_000L else 0, 0)
-        }
-        assertEquals(LocalTime.of(22, 30), (Defensive.late(Defensive.Signals(today, nights = nights), Strictness.STANDARD, null)!!.options[0] as Fix.Nightly).start)
+    @Test fun overnightIsTenToNine() {
+        fun on(days: Int) = JSONObject().put("kind", "overnight").put("days", days)
+        val s = Defensive.parse(suggestion(option("3 days", on(3)), option("1 week", on(7)), option("too long", on(30)), habit = "late"), now, any)!!
+        assertEquals(listOf(Fix.Nightly(LocalTime.of(22, 0), LocalTime.of(9, 0), 3), Fix.Nightly(LocalTime.of(22, 0), LocalTime.of(9, 0), 7)), s.options.map { it.fix })
+        assertEquals(Habit.MORNING, Defensive.parse(suggestion(option("1 week", on(7)), habit = "morning"), now, any)!!.habit)
     }
 
-    @Test fun usualTimeAcrossMidnight() {
-        assertEquals(LocalTime.of(0, 0), Defensive.usual(listOf(LocalTime.of(23, 30), LocalTime.of(0, 30))))
+    @Test fun fixMustFitTheHabit() {
+        val overnight = JSONObject().put("kind", "overnight").put("days", 7)
+        assertNull(Defensive.parse(suggestion(option("1 week", overnight), habit = "app"), now, any))
+        assertNull(Defensive.parse(suggestion(option("1 day", lock(1, "r")), habit = "late"), now, any))
+        assertNull(Defensive.parse(suggestion(option("1 hour", JSONObject().put("kind", "lockdown").put("minutes", 60)), habit = "app"), now, any))
+        assertTrue(Defensive.parse(suggestion(option("2 days", lock(2, "r")), habit = "spend"), now, any) != null)
     }
 
-    @Test fun morningsEndAfterUsualWake() {
-        val nights = (0..6).associate { i ->
-            val d = today.minusDays(i.toLong())
-            d to Defensive.Night(d.minusDays(1).atTime(23, 0), d.atTime(6, 40), 0, if (i < 3) 30 * 60_000L else 0)
-        }
-        val s = Defensive.morning(Defensive.Signals(today, nights = nights), Strictness.STANDARD, null)!!
-        assertEquals(listOf(LocalTime.of(7, 30), LocalTime.of(8, 0), LocalTime.of(8, 30)), s.options.map { (it as Fix.Mornings).end })
-        assertEquals(LocalTime.of(6, 30), (s.options.first() as Fix.Mornings).start)
+    @Test fun locksAreAtMostAWeek() {
+        val s = Defensive.parse(suggestion(option("7 days", lock(7, "r")), option("8 days", lock(8, "r"))), now, any)!!
+        assertEquals(listOf("7 days"), s.options.map { it.label })
     }
 
-    @Test fun spendingNeedsALimitAndARun() {
-        val limit = 700_00L
-        val run = Defensive.Signals(today, spend = days(150_00, 150_00, 150_00), weekLimitCents = limit, shopApps = listOf("uber"))
-        assertEquals(3, Defensive.spend(run, Strictness.STANDARD, null)!!.days)
-        val spread = Defensive.Signals(today, spend = days(150_00, 0, 150_00, 0, 150_00), weekLimitCents = limit, shopApps = listOf("uber"))
-        assertNull(Defensive.spend(spread, Strictness.STANDARD, null))
-        assertNull(Defensive.spend(run.copy(weekLimitCents = 0), Strictness.STANDARD, null))
-        val week = Defensive.Signals(today, spend = days(800_00), weekLimitCents = limit, shopApps = listOf("uber"))
-        assertTrue(Defensive.spend(week, Strictness.STANDARD, null) != null)
+    @Test fun digestKeepsOnlyHabitsSwitchedOn() {
+        val signals = Defensive.Signals(today,
+            totals = mapOf(today to 7 * hour),
+            apps = mapOf(today to mapOf("Reddit" to 3 * hour, "Clock" to 60_000L)),
+            lockable = mapOf("Reddit" to listOf("com.reddit.frontpage")),
+            nights = mapOf(today to Defensive.Night(LocalDateTime.of(2026, 12, 19, 23, 40), LocalDateTime.of(2026, 12, 20, 6, 50), 50 * 60_000L, 35 * 60_000L)),
+            spend = mapOf(today to 6000L), weekLimitCents = 20000L, shopApps = mapOf("com.ubercab.eats" to "Uber Eats"))
+        val d = Defensive.digest(signals, setOf(Habit.APP, Habit.MORNING), "Australia/Sydney", now)
+        val day = d.getJSONObject("days").getJSONObject(today.toString())
+        assertEquals(180L, day.getJSONObject("apps").getLong("Reddit"))
+        assertFalse(day.getJSONObject("apps").has("Clock"))
+        assertEquals(35L, day.getLong("morning"))
+        assertEquals("06:50", day.getString("wake"))
+        assertFalse(day.has("screen"))
+        assertFalse(day.has("late"))
+        assertFalse(day.has("bed"))
+        assertFalse(day.has("spend"))
+        assertEquals(0, d.getJSONArray("shopApps").length())
+        assertEquals(0L, d.getLong("weekLimitCents"))
+        assertEquals("com.reddit.frontpage", d.getJSONObject("lockable").getJSONArray("Reddit").getString(0))
     }
 
-    @Test fun declineSnoozesByStrictnessAcceptQuietens() {
-        val signals = Defensive.Signals(today, totals = days(7 * hour, 7 * hour, 7 * hour))
-        val declined = Defensive.declined(emptyMap(), "screen", Strictness.FIRM, now)
-        assertTrue(Defensive.due(signals, Strictness.STANDARD, all, declined, now + 2 * hour).isEmpty())
-        assertEquals(1, Defensive.due(signals, Strictness.STANDARD, all, declined, now + 3 * hour).size)
-        val accepted = Defensive.accepted(emptyMap(), "screen", now + 2 * hour, today)
-        assertTrue(Defensive.due(signals, Strictness.STANDARD, all, accepted, now + 30 * hour).isEmpty())
-        assertTrue(Defensive.due(signals, Strictness.STANDARD, all, accepted, now + 27 * hour).isEmpty())
+    @Test fun digestDropsOldDays() {
+        val signals = Defensive.Signals(today, totals = mapOf(today to hour, today.minusDays(20) to hour))
+        val days = Defensive.digest(signals, all, "UTC", now).getJSONObject("days")
+        assertEquals(setOf(today.toString()), days.keys().asSequence().toSet())
     }
 
-    @Test fun switchedOffHabitsAreSkipped() {
-        val signals = Defensive.Signals(today, totals = days(7 * hour, 7 * hour, 7 * hour))
-        assertTrue(Defensive.due(signals, Strictness.STANDARD, all - Habit.SCREEN, emptyMap(), now).isEmpty())
+    @Test fun lockableNeedsHalfAnHourOnADay() {
+        val apps = mapOf(today to mapOf("A" to 31 * 60_000L, "B" to 10 * 60_000L), today.minusDays(1) to mapOf("B" to 20 * 60_000L))
+        assertEquals(setOf("A"), Defensive.lockableNames(apps))
     }
 
-    @Test fun worstFirst() {
-        val apps = (0..3).associate { today.minusDays(it.toLong()) to mapOf("A" to 3 * hour, "B" to 5 * hour) }
-        val signals = Defensive.Signals(today, apps = apps, lockable = mapOf("A" to listOf("a"), "B" to listOf("b")))
-        assertEquals(listOf("B", "A"), Defensive.due(signals, Strictness.STANDARD, all, emptyMap(), now).map { it.subject })
+    @Test fun answersAreRemembered() {
+        val s = Defensive.parse(suggestion(option("1 day", lock(1, "r"))), now, any)!!
+        assertEquals("1 day", Defensive.answer(s, 0, now).getString("label"))
+        assertEquals("Not now", Defensive.answer(s, -1, now).getString("label"))
+        val many = (1..40).fold(emptyList<String>()) { acc, i -> Defensive.remember(acc, "s-$i") }
+        assertEquals(Defensive.MAX_ANSWERED, many.size)
+        assertEquals("s-40", many.last())
+        assertEquals(listOf("a", "b"), Defensive.remember(listOf("b", "a"), "b"))
     }
 
     @Test fun nightlyWindowsStartTonight() {
@@ -138,30 +154,20 @@ class DefensiveTest {
         assertEquals(LocalDateTime.of(2026, 12, 20, 23, 30), w.first().start)
     }
 
-    @Test fun morningWindowsSkipPastOnes() {
-        val at = LocalDateTime.of(2026, 12, 20, 9, 0)
-        val w = Defensive.windows(Fix.Mornings(LocalTime.of(6, 30), LocalTime.of(8, 0), 7), at)
-        assertEquals(7, w.size)
-        assertEquals(LocalDateTime.of(2026, 12, 21, 6, 30), w.first().start)
+    @Test fun overnightAcceptedAtEightStartsTonight() {
+        val at = LocalDateTime.of(2026, 12, 20, 20, 0)
+        val w = Defensive.windows(Fix.Nightly(Defensive.NIGHT_START, Defensive.NIGHT_END, 3), at)
+        assertEquals(3, w.size)
+        assertEquals(LocalDateTime.of(2026, 12, 20, 22, 0), w.first().start)
+        assertEquals(LocalDateTime.of(2026, 12, 23, 9, 0), w.last().end)
     }
 
-    @Test fun trioStaysDistinct() {
-        assertEquals(listOf(1L, 2L, 4L), Defensive.trio(1, 1, 30, 1))
-        assertEquals(listOf(1L, 3L, 6L), Defensive.trio(3, 1, 30, 1))
-        assertEquals(listOf(14L, 29L, 30L), Defensive.trio(40, 1, 30, 1))
-    }
-
-    @Test fun stateRoundTrips() {
-        val state = mapOf("screen" to Defensive.RuleState(1, 2, today), "app:YouTube" to Defensive.RuleState(3, 0, null))
-        assertEquals(state, Defensive.decode(Defensive.encode(state)))
+    @Test fun habitsRoundTrip() {
         assertEquals(setOf(Habit.LATE, Habit.APP), Defensive.decodeHabits(Defensive.encodeHabits(setOf(Habit.LATE, Habit.APP))))
     }
 
-    @Test fun neverSuggestsLockingT3() {
-        val apps = (0..3).associate { today.minusDays(it.toLong()) to mapOf("T3 Code" to 5 * hour, "YouTube" to 3 * hour) }
-        val signals = Defensive.Signals(today, apps = apps, lockable = mapOf("T3 Code" to listOf("com.t3tools.t3code"), "YouTube" to listOf("com.google.android.youtube")))
-        assertEquals(listOf("app:YouTube"), Defensive.apps(signals, Strictness.STANDARD) { null }.map { it.key })
+    @Test fun neverLocksT3() {
         assertTrue(Defensive.neverLocked("com.t3tools.t3code"))
-        assertTrue(!Defensive.neverLocked("com.google.android.youtube"))
+        assertFalse(Defensive.neverLocked("com.google.android.youtube"))
     }
 }

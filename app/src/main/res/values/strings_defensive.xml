@@ -1,49 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="defensive_mode">Defensive mode</string>
-    <string name="info_defensive_mode">Watches for habits getting out of hand and suggests a lockdown or an app lock the next time you go Home. Nothing changes unless you pick one.</string>
+    <string name="info_defensive_mode">Each evening the Personal Assistant looks at your usage and may suggest a lockdown or an app lock the next time you go Home. Nothing changes unless you pick one. Needs the link to your Mac or TV.</string>
     <string name="info_defensive_on">Turns the suggestions on or off. Fixes already running keep going.</string>
-    <string name="defensive_strictness">Strictness</string>
-    <string name="info_defensive_strictness">Gentle waits until a habit is well over and suggests shorter fixes, asking again after a day. Firm speaks up earlier, suggests longer fixes and asks again after 3 hours.</string>
-    <string name="defensive_gentle">Gentle</string>
-    <string name="defensive_standard">Standard</string>
-    <string name="defensive_firm">Firm</string>
-    <string name="defensive_watch">Watch</string>
+    <string name="defensive_needs_link">Needs Mac or TV link</string>
+    <string name="defensive_watch">Can suggest about</string>
     <string name="defensive_screen_time">Screen time</string>
-    <string name="info_defensive_screen_time">Phone, Mac and TV time added up, over 6 hours a day on 3 of the last 4 days.</string>
+    <string name="info_defensive_screen_time">Phone, Mac and TV time added up.</string>
     <string name="defensive_late_nights">Late nights</string>
-    <string name="info_defensive_late_nights">Over 15 minutes on your phone after 11 pm on 3 of the last 7 nights.</string>
+    <string name="info_defensive_late_nights">Time on your phone after 11 pm.</string>
     <string name="defensive_mornings">Mornings</string>
-    <string name="info_defensive_mornings">Over 20 minutes on your phone in the first hour after waking on 3 of the last 7 mornings.</string>
+    <string name="info_defensive_mornings">Time on your phone in the first hour after waking.</string>
     <string name="defensive_one_app">One app too much</string>
-    <string name="info_defensive_one_app">One app over 2 hours a day on 3 of the last 4 days across phone, Mac and TV, counting combined apps together. Calls, messages, maps, camera, clock, contacts and calendar are never suggested.</string>
+    <string name="info_defensive_one_app">One app across phone, Mac and TV, counting combined apps together. Calls, messages, maps, camera, clock, contacts and calendar are never suggested.</string>
     <string name="defensive_spending">Spending</string>
-    <string name="info_defensive_spending">Spending over your weekly limit, or over a seventh of it 3 days in a row. Essentials don\'t count. Needs notification access and a weekly limit.</string>
+    <string name="info_defensive_spending">Spending against your weekly limit. Essentials don\'t count. Needs notification access and a weekly limit.</string>
     <string name="defensive_shopping_apps">Shopping apps</string>
-    <string name="info_defensive_shopping_apps">The apps the spending suggestion locks.</string>
+    <string name="info_defensive_shopping_apps">The apps a spending suggestion can lock.</string>
     <string name="defensive_locked_in_lockdown">Can\'t change Defensive mode during lockdown</string>
     <string name="defensive_not_now">Not now</string>
-
-    <string name="defensive_title_app">%1$s: %2$s a day · %3$d of %4$d days</string>
-    <string name="defensive_title_screen">Screen time: %1$s a day · %2$d of %3$d days</string>
-    <string name="defensive_title_late">Phone after %1$s · %2$d of %3$d nights</string>
-    <string name="defensive_title_morning">Phone after waking · %1$d of %2$d mornings</string>
-    <string name="defensive_title_spend_run">Spending over your daily share · %1$d days in a row</string>
-    <string name="defensive_title_spend_week">Spending: %1$s in 7 days</string>
-
-    <string name="defensive_ask_app">Lock %1$s for how long?</string>
-    <string name="defensive_ask_screen">Lockdown now for how long?</string>
-    <string name="defensive_ask_late">Lockdown %1$s for how many nights?</string>
-    <string name="defensive_ask_morning">Lockdown from %1$s for 7 mornings, until when?</string>
-    <string name="defensive_ask_spend">Lock shopping apps for how long?</string>
-
-    <plurals name="defensive_days">
-        <item quantity="one">%d day</item>
-        <item quantity="other">%d days</item>
-    </plurals>
-    <plurals name="defensive_nights">
-        <item quantity="one">%d night</item>
-        <item quantity="other">%d nights</item>
-    </plurals>
     <string name="lockdown_why_defensive">Defensive mode</string>
 </resources>

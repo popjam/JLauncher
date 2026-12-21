@@ -2,8 +2,6 @@ package app.olauncher.ui
 
 import android.content.Context
 import android.media.AudioManager
-import android.os.Handler
-import android.os.Looper
 import android.util.TypedValue
 import android.view.ViewGroup
 import android.widget.Button
@@ -14,18 +12,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.helper.Defensive
-import app.olauncher.helper.Defensive.Fix
-import app.olauncher.helper.Defensive.Habit
 import app.olauncher.helper.DefensiveCheck
 import app.olauncher.helper.DefensiveStore
-import app.olauncher.helper.Formats
 import app.olauncher.helper.MyAccessibilityService
-import app.olauncher.helper.Sleep
 import app.olauncher.helper.dpToPx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalTime
 
 object DefensivePrompt {
 
@@ -41,9 +34,9 @@ object DefensivePrompt {
         checking = true
         val app = context.applicationContext
         fragment.viewLifecycleOwner.lifecycleScope.launch {
-            val due = withContext(Dispatchers.IO) { runCatching { DefensiveCheck.due(app) }.getOrDefault(emptyList()) }
+            val due = withContext(Dispatchers.IO) { runCatching { DefensiveCheck.current(app) }.getOrNull() }
             checking = false
-            if (due.isNotEmpty()) show(fragment, due)
+            if (due != null) show(fragment, due)
         }
     }
 
@@ -58,20 +51,15 @@ object DefensivePrompt {
         fragment.isResumed && fragment.view != null && !Sheet.anyShown() &&
             runCatching { fragment.findNavController().currentDestination?.id == R.id.mainFragment }.getOrDefault(false)
 
-    private fun show(fragment: Fragment, queue: List<Defensive.Suggestion>) {
-        if (queue.isEmpty() || !canShow(fragment)) return
+    private fun show(fragment: Fragment, s: Defensive.Suggestion) {
+        if (!canShow(fragment)) return
         val context = fragment.requireContext()
-        val s = queue.first()
-        val rest = queue.drop(1)
-        val next = {
-            Handler(Looper.getMainLooper()).postDelayed({ if (fragment.isAdded) show(fragment, rest) }, 250)
-        }
         lateinit var sheet: Sheet
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            s.options.forEachIndexed { i, fix ->
+            s.options.forEachIndexed { i, option ->
                 addView(Button(context, null, 0, R.style.AppDialogButton_Boxed).apply {
-                    text = label(context, fix)
+                    text = option.label
                     stateListAnimator = null
                     isSingleLine = true
                     minWidth = 0
@@ -79,48 +67,19 @@ object DefensivePrompt {
                     setPadding(4.dpToPx(), paddingTop, 4.dpToPx(), paddingBottom)
                     TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 15, 1, TypedValue.COMPLEX_UNIT_SP)
                     setOnClickListener {
-                        DefensiveCheck.accept(context.applicationContext, s, fix)
+                        DefensiveCheck.accept(context.applicationContext, s, i)
                         sheet.dismiss()
-                        next()
                     }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = 8.dpToPx() })
             }
         }
         sheet = Sheet(context)
             .setMascot(Mascot.WARNING)
-            .setTitle(title(context, s))
-            .setMessage(ask(context, s))
+            .setTitle(s.title)
+            .apply { if (s.body.isNotEmpty()) setMessage(s.body) }
             .setView(row)
-            .setNegativeButton(R.string.defensive_not_now) { _, _ ->
-                DefensiveCheck.decline(context.applicationContext, s)
-                next()
-            }
+            .setNegativeButton(R.string.defensive_not_now) { _, _ -> DefensiveCheck.decline(context.applicationContext, s) }
             .setOnDismissListener { if (showing === sheet) showing = null }
         showing = sheet.show()
-    }
-
-    private fun label(context: Context, fix: Fix): String = when (fix) {
-        is Fix.Lockdown -> Formats.duration(fix.ms)
-        is Fix.Lock -> context.resources.getQuantityString(R.plurals.defensive_days, fix.days, fix.days)
-        is Fix.Nightly -> context.resources.getQuantityString(R.plurals.defensive_nights, fix.nights, fix.nights)
-        is Fix.Mornings -> Formats.time(context, fix.end)
-    }
-
-    private fun dollars(cents: Long) = "$" + (cents + 50) / 100
-
-    fun title(context: Context, s: Defensive.Suggestion): String = when (s.habit) {
-        Habit.APP -> context.getString(R.string.defensive_title_app, s.subject, Formats.duration(s.amount), s.days, s.of)
-        Habit.SCREEN -> context.getString(R.string.defensive_title_screen, Formats.duration(s.amount), s.days, s.of)
-        Habit.LATE -> context.getString(R.string.defensive_title_late, Formats.time(context, LocalTime.of(Sleep.LATE_HOUR, 0)), s.days, s.of)
-        Habit.MORNING -> context.getString(R.string.defensive_title_morning, s.days, s.of)
-        Habit.SPEND -> if (s.days >= 3) context.getString(R.string.defensive_title_spend_run, s.days)
-            else context.getString(R.string.defensive_title_spend_week, dollars(s.amount))
-    }
-
-    fun ask(context: Context, s: Defensive.Suggestion): String = when (val fix = s.options.first()) {
-        is Fix.Lock -> if (s.habit == Habit.SPEND) context.getString(R.string.defensive_ask_spend) else context.getString(R.string.defensive_ask_app, s.subject)
-        is Fix.Lockdown -> context.getString(R.string.defensive_ask_screen)
-        is Fix.Nightly -> context.getString(R.string.defensive_ask_late, Formats.timeRange(context, fix.start, fix.end))
-        is Fix.Mornings -> context.getString(R.string.defensive_ask_morning, Formats.time(context, fix.start))
     }
 }

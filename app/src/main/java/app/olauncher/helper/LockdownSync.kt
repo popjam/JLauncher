@@ -390,6 +390,8 @@ object LockdownSync {
         }
         pushItems(context, prefs)
         pushHistory(context, prefs, base)
+        if (DefensiveStore.on(context)) DefensiveCheck.pushDigest(context, base) else DefensiveCheck.forgetDigest(context, base)
+        DefensiveCheck.pushAnswers(context, base)
         // The phone's apps, now and then
         val day = LocalDate.now().toString()
         if (s.getString("sentAppsDay", null) != day) {
@@ -447,6 +449,7 @@ object LockdownSync {
         lastPull = now
         val app = context.applicationContext
         val base = "${url(context)}/lockdown/${key(context)}"
+        DefensiveCheck.pull(app, base)
         thread {
             // Only the parts read here: the rest (the journal, the newsletter) can be large
             val root = JSONObject()

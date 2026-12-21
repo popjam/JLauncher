@@ -9,33 +9,37 @@ import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.MediaStore
+import android.os.SystemClock
 import android.provider.Telephony
 import app.olauncher.data.MoodStore
 import app.olauncher.data.Prefs
 import app.olauncher.helper.Defensive.Fix
 import app.olauncher.helper.Defensive.Habit
-import app.olauncher.helper.Defensive.Strictness
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.concurrent.thread
 
 object DefensiveStore {
 
     private const val FILE = "defensive"
     private const val ON = "on"
-    private const val STRICTNESS = "strictness"
     private const val OFF = "off"
     private const val SHOP = "shopApps"
     private const val SHOP_SEEDED = "shopSeeded"
-    private const val STATE = "state"
     private const val WINDOWS = "windows."
+    private const val SUGGESTION = "suggestion"
+    private const val ANSWERED = "answered"
+    private const val UNSENT = "unsentAnswers"
+    private const val SENT_DIGEST = "sentDigest"
+    private const val SENT_DIGEST_AT = "sentDigestAt"
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     fun on(context: Context) = prefs(context).getBoolean(ON, false)
     fun setOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean(ON, on).apply()
-
-    fun strictness(context: Context) = Strictness.of(prefs(context).getString(STRICTNESS, null))
-    fun setStrictness(context: Context, s: Strictness) = prefs(context).edit().putString(STRICTNESS, s.id).apply()
 
     fun habits(context: Context): Set<Habit> =
         Habit.values().toSet() - Defensive.decodeHabits(prefs(context).getString(OFF, Habit.SPEND.id))
@@ -58,9 +62,32 @@ object DefensiveStore {
 
     fun setShopApps(context: Context, pkgs: Set<String>) = prefs(context).edit().putStringSet(SHOP, pkgs).putBoolean(SHOP_SEEDED, true).apply()
 
-    fun state(context: Context) = Defensive.decode(prefs(context).getString(STATE, null))
-    fun setState(context: Context, state: Map<String, Defensive.RuleState>) =
-        prefs(context).edit().putString(STATE, Defensive.encode(Defensive.prune(state, System.currentTimeMillis(), LocalDate.now()))).apply()
+    fun suggestion(context: Context): JSONObject? = prefs(context).getString(SUGGESTION, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+    fun setSuggestion(context: Context, json: JSONObject?) = prefs(context).edit().putString(SUGGESTION, json?.toString()).apply()
+
+    fun answered(context: Context): List<String> = prefs(context).getString(ANSWERED, "").orEmpty().split('\n').filter { it.isNotEmpty() }
+
+    fun unsent(context: Context): JSONObject = runCatching { JSONObject(prefs(context).getString(UNSENT, null) ?: "{}") }.getOrDefault(JSONObject())
+
+    @Synchronized
+    fun addAnswer(context: Context, id: String, answer: JSONObject) {
+        val unsent = unsent(context).put(id, answer)
+        prefs(context).edit()
+            .putString(ANSWERED, Defensive.remember(answered(context), id).joinToString("\n"))
+            .putString(UNSENT, unsent.toString()).apply()
+    }
+
+    @Synchronized
+    fun sentAnswer(context: Context, id: String) {
+        val unsent = unsent(context).apply { remove(id) }
+        prefs(context).edit().putString(UNSENT, unsent.toString()).apply()
+    }
+
+    fun sentDigest(context: Context) = prefs(context).getString(SENT_DIGEST, null)
+    fun sentDigestAt(context: Context) = prefs(context).getLong(SENT_DIGEST_AT, 0L)
+    fun setDigestTried(context: Context, at: Long) = prefs(context).edit().putLong(SENT_DIGEST_AT, at).apply()
+    fun setDigestSent(context: Context, text: String) = prefs(context).edit().putString(SENT_DIGEST, text).apply()
+    fun clearDigest(context: Context) = prefs(context).edit().remove(SENT_DIGEST).remove(SENT_DIGEST_AT).apply()
 
     fun windows(context: Context, habit: Habit): List<Lockdown.Window> {
         val now = LocalDateTime.now()
@@ -83,13 +110,8 @@ object DefensiveStore {
 
 object DefensiveCheck {
 
-    private const val EVERY_MS = 15 * 60_000L
-
-    @Volatile private var cached: Pair<Long, List<Defensive.Suggestion>>? = null
-
-    @Volatile var fake: List<Defensive.Suggestion>? = null
-
-    fun forget() { cached = null }
+    private const val DIGEST_EVERY_MS = 30 * 60_000L
+    private const val PULL_EVERY_MS = 10 * 60_000L
 
     fun launchable(context: Context): Map<String, String> {
         val pm = context.packageManager
@@ -123,14 +145,17 @@ object DefensiveCheck {
         return set
     }
 
-    fun signals(context: Context, habits: Set<Habit>, strictness: Strictness): Defensive.Signals {
+    fun canLock(context: Context, installed: Set<String>, never: Set<String>, pkg: String) =
+        pkg in installed && pkg !in never && AppLocks.canLock(context, pkg)
+
+    fun signals(context: Context, habits: Set<Habit>): Defensive.Signals {
         val today = LocalDate.now()
+        val from = today.minusDays(Defensive.DIGEST_DAYS.toLong())
         val totals = mutableMapOf<LocalDate, Long>()
         if (Habit.SCREEN in habits) {
-            val store = MoodStore(context)
-            runCatching { store.load() }.getOrNull()?.days?.forEach { (key, day) ->
+            runCatching { MoodStore(context).load() }.getOrNull()?.days?.forEach { (key, day) ->
                 val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@forEach
-                if (date.isAfter(today.minusDays(5))) day.totalUsageMs?.let { totals[date] = it }
+                if (date.isAfter(from)) day.totalUsageMs?.let { totals[date] = it }
             }
             totals[today] = maxOf(totals[today] ?: 0L, Lockdown.totalScreenTimeToday(context))
         }
@@ -141,13 +166,12 @@ object DefensiveCheck {
             val shown = AppGroups.resolve(AppGroups.totals(usage), AppGroups.manual(context))
             usage.values.forEach { byDay ->
                 byDay.forEach { (date, raw) ->
-                    if (date.isBefore(today.minusDays(4))) return@forEach
+                    if (!date.isAfter(from)) return@forEach
                     val day = apps.getOrPut(date) { mutableMapOf() }
                     raw.forEach { (name, ms) -> val n = shown[name] ?: name; day[n] = (day[n] ?: 0L) + ms }
                 }
             }
-            val floor = (Defensive.APP_MS * strictness.threshold).toLong()
-            val candidates = apps.values.flatMap { it.filterValues { ms -> ms > floor }.keys }.groupingBy { it }.eachCount().filterValues { it >= 3 }.keys
+            val candidates = Defensive.lockableNames(apps)
             if (candidates.isNotEmpty()) {
                 val installed = launchable(context)
                 val byKey = installed.entries.groupBy({ BlockItems.key(it.key) }, { it.value })
@@ -161,102 +185,149 @@ object DefensiveCheck {
                 }
             }
         }
-        val nights = if (Habit.LATE in habits || Habit.MORNING in habits) Sleep.nights(context).mapValues { (_, n) ->
-            Defensive.Night(n.bedtime, n.wake, n.lateMs, n.morningMs)
-        } else emptyMap()
+        val nights = if (Habit.LATE in habits || Habit.MORNING in habits) Sleep.nights(context)
+            .filterKeys { it.isAfter(from) }
+            .mapValues { (_, n) -> Defensive.Night(n.bedtime, n.wake, n.lateMs, n.morningMs) } else emptyMap()
         val spendOn = Habit.SPEND in habits && Spending.isEnabled(context)
-        val shop = if (spendOn) DefensiveStore.shopApps(context).filter { AppLocks.canLock(context, it) } else emptyList()
+        val shop = if (spendOn) {
+            val names = launchable(context).entries.associate { (n, p) -> p to n }
+            DefensiveStore.shopApps(context).filter { AppLocks.canLock(context, it) && it in names }.associateWith { names.getValue(it) }
+        } else emptyMap()
         return Defensive.Signals(
             today, totals, apps, lockable, nights,
-            spend = if (spendOn) Spending.dailyCents(context) else emptyMap(),
+            spend = if (spendOn) Spending.dailyCents(context).filterKeys { it.isAfter(from) } else emptyMap(),
             weekLimitCents = if (spendOn) Spending.weekLimitCents(context) else 0L,
             shopApps = shop,
         )
     }
 
-    fun due(context: Context, force: Boolean = false): List<Defensive.Suggestion> {
-        if (!DefensiveStore.on(context)) return emptyList()
+    fun pushDigest(context: Context, base: String) {
         val now = System.currentTimeMillis()
-        val hit = cached
-        val list = fake ?: if (!force && hit != null && now - hit.first < EVERY_MS) hit.second else {
-            val strictness = DefensiveStore.strictness(context)
-            val habits = DefensiveStore.habits(context)
-            Defensive.due(signals(context, habits, strictness), strictness, habits, DefensiveStore.state(context), now)
-                .also { cached = now to it }
+        if (!DefensiveStore.on(context)) return
+        if (now - DefensiveStore.sentDigestAt(context) in 0 until DIGEST_EVERY_MS) return
+        DefensiveStore.setDigestTried(context, now)
+        val app = context.applicationContext
+        thread {
+            val habits = DefensiveStore.habits(app)
+            val text = runCatching {
+                Defensive.digest(signals(app, habits), habits, ZoneId.systemDefault().id, now).toString()
+            }.getOrNull() ?: return@thread
+            if (strip(DefensiveStore.sentDigest(app)) == strip(text)) return@thread
+            if (runCatching { LockdownSync.request(app, "PUT", "$base/usage.json", text) }.isSuccess) DefensiveStore.setDigestSent(app, text)
         }
-        var state = DefensiveStore.state(context)
-        val left = list.filter { s ->
-            val st = state[s.key]
-            if (st != null && (now < st.snoozedUntil || now < st.quietUntil)) return@filter false
-            val cover = coveredUntil(context, s, now)
-            when {
-                cover == null -> true
-                cover == Long.MAX_VALUE -> false
-                else -> { state = Defensive.covered(state, s.key, cover); false }
-            }
-        }
-        if (state != DefensiveStore.state(context)) DefensiveStore.setState(context, state)
-        return left
     }
 
-    private fun coveredUntil(context: Context, s: Defensive.Suggestion, now: Long): Long? {
+    private fun strip(text: String?) = text?.replace(Regex("\"at\":\\d+"), "")
+
+    fun pushAnswers(context: Context, base: String) {
+        val unsent = DefensiveStore.unsent(context)
+        if (unsent.length() == 0) return
+        val app = context.applicationContext
+        thread {
+            unsent.keys().asSequence().toList().forEach { id ->
+                val body = unsent.optJSONObject(id)?.toString() ?: return@forEach
+                if (runCatching { LockdownSync.request(app, "PUT", "$base/defensiveAnswers/${Uri.encode(id)}.json", body) }.isSuccess)
+                    DefensiveStore.sentAnswer(app, id)
+            }
+        }
+    }
+
+    @Volatile private var lastPull = 0L
+
+    fun pull(context: Context, base: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (!DefensiveStore.on(context)) return
+        if (lastPull != 0L && now - lastPull < PULL_EVERY_MS) return
+        lastPull = now
+        val app = context.applicationContext
+        thread {
+            val text = runCatching { LockdownSync.request(app, "GET", "$base/defensive.json", null) }.getOrNull() ?: return@thread
+            val json = runCatching { JSONObject(text) }.getOrNull()
+            DefensiveStore.setSuggestion(app, json?.optJSONObject("suggestion"))
+        }
+    }
+
+    fun forgetDigest(context: Context, base: String) {
+        if (DefensiveStore.sentDigest(context) == null) return
+        val app = context.applicationContext
+        thread {
+            if (runCatching { LockdownSync.request(app, "DELETE", "$base/usage.json", null) }.isSuccess) DefensiveStore.clearDigest(app)
+        }
+    }
+
+    fun current(context: Context): Defensive.Suggestion? {
+        if (!DefensiveStore.on(context)) return null
+        val json = DefensiveStore.suggestion(context) ?: return null
+        val installed = launchable(context).values.toSet()
+        val never = neverSuggested(context)
+        val s = Defensive.parse(json, System.currentTimeMillis()) { canLock(context, installed, never, it) } ?: return null
+        if (s.id in DefensiveStore.answered(context)) return null
+        if (s.habit !in DefensiveStore.habits(context)) return null
+        if (covered(context, s)) return null
+        return s
+    }
+
+    private fun covered(context: Context, s: Defensive.Suggestion): Boolean {
         val prefs = Prefs(context)
-        val fix = s.options.getOrNull(s.options.size / 2) ?: return null
-        val lockdownOn = Lockdown.isOn(context, prefs)
-        val lockdownUntil = if (lockdownOn) Lockdown.activeUntil(context, prefs) ?: Long.MAX_VALUE else null
+        val now = System.currentTimeMillis()
+        val fix = s.options[s.options.size / 2].fix
+        val lockdownUntil = if (Lockdown.isOn(context, prefs)) Lockdown.activeUntil(context, prefs) ?: Long.MAX_VALUE else null
         val end = Defensive.endOf(fix, LocalDateTime.now(), now) { Lockdown.epoch(it) }
         return when (fix) {
-            is Fix.Lockdown -> lockdownUntil?.takeIf { it >= end }
-            is Fix.Lock -> {
-                val untils = fix.pkgs.map { pkg ->
-                    maxOf(AppLocks.until(context, pkg, prefs) ?: 0L,
-                        if (lockdownUntil != null && Limits.anyOf(prefs.lockdownBlockedApps, pkg)) lockdownUntil else 0L)
-                }
-                untils.minOrNull()?.takeIf { it >= end }
+            is Fix.Lockdown -> lockdownUntil != null && lockdownUntil >= end
+            is Fix.Lock -> fix.pkgs.all { pkg ->
+                maxOf(AppLocks.until(context, pkg, prefs) ?: 0L,
+                    if (lockdownUntil != null && Limits.anyOf(prefs.lockdownBlockedApps, pkg)) lockdownUntil else 0L) >= end
             }
-            else -> DefensiveStore.windows(context, s.habit).maxOfOrNull { Lockdown.epoch(it.end) }
+            is Fix.Nightly -> DefensiveStore.windows(context).isNotEmpty()
         }
     }
 
-    fun accept(context: Context, s: Defensive.Suggestion, fix: Fix) {
-        val now = System.currentTimeMillis()
+    fun accept(context: Context, s: Defensive.Suggestion, pick: Int) {
+        val fix = s.options.getOrNull(pick)?.fix ?: return
         val at = LocalDateTime.now()
         when (fix) {
             is Fix.Lockdown -> Lockdown.lockForTotal(context, fix.ms)
             is Fix.Lock -> AppLocks.addAtLeast(context, fix.pkgs, fix.days * Defensive.DAY)
-            else -> DefensiveStore.addWindows(context, s.habit, Defensive.windows(fix, at))
+            is Fix.Nightly -> DefensiveStore.addWindows(context, s.habit, Defensive.windows(fix, at))
         }
-        val end = Defensive.endOf(fix, at, now) { Lockdown.epoch(it) }
-        DefensiveStore.setState(context, Defensive.accepted(DefensiveStore.state(context), s.key, end, LocalDate.now()))
-        forget()
-        LockdownSystem.syncLater(context)
+        answered(context, s, pick)
     }
 
-    fun decline(context: Context, s: Defensive.Suggestion) {
-        DefensiveStore.setState(context, Defensive.declined(DefensiveStore.state(context), s.key, DefensiveStore.strictness(context), System.currentTimeMillis()))
+    fun decline(context: Context, s: Defensive.Suggestion) = answered(context, s, -1)
+
+    private fun answered(context: Context, s: Defensive.Suggestion, pick: Int) {
+        DefensiveStore.addAnswer(context, s.id, Defensive.answer(s, pick, System.currentTimeMillis()))
+        LockdownSystem.syncLater(context)
     }
 }
 
 class DefensiveTestReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (!app.olauncher.BuildConfig.DEBUG) return
-        val hour = Defensive.HOUR
-        val pkg = intent.getStringExtra("pkg") ?: "com.google.android.youtube"
-        val today = LocalDate.now()
-        val strictness = DefensiveStore.strictness(context)
-        val night = (0..6).associate { i ->
-            val d = today.minusDays(i.toLong())
-            d to Defensive.Night(d.minusDays(1).atTime(23, 40), d.atTime(6, 50), 50 * 60_000L, 35 * 60_000L)
+        val habit = intent.getStringExtra("habit").orEmpty()
+        if (habit.isEmpty() || habit == "none") {
+            DefensiveStore.setSuggestion(context, null)
+            return
         }
-        val signals = Defensive.Signals(today,
-            totals = (0..3).associate { today.minusDays(it.toLong()) to 8 * hour },
-            apps = (0..3).associate { today.minusDays(it.toLong()) to mapOf("YouTube" to 160 * 60_000L) },
-            lockable = mapOf("YouTube" to listOf(pkg)),
-            nights = night,
-            spend = (0..2).associate { today.minusDays(it.toLong()) to 60_00L },
-            weekLimitCents = 200_00L,
-            shopApps = listOf(pkg))
-        val wanted = intent.getStringExtra("habit").orEmpty().split(',').mapNotNull { id -> Habit.values().firstOrNull { it.id == id } }.toSet()
-        DefensiveCheck.fake = if (wanted.isEmpty()) null else Defensive.due(signals, strictness, wanted, emptyMap(), System.currentTimeMillis())
+        val pkg = intent.getStringExtra("pkg") ?: "com.google.android.youtube"
+        val now = System.currentTimeMillis()
+        fun opt(label: String, fix: JSONObject) = JSONObject().put("label", label).put("fix", fix)
+        fun lock(days: Int) = JSONObject().put("kind", "lock").put("pkgs", JSONArray().put(pkg)).put("days", days)
+        fun plural(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
+        val overnight = listOf(3 to "3 days", 7 to "1 week", 14 to "2 weeks").map { (d, label) -> opt(label, JSONObject().put("kind", "overnight").put("days", d)) }
+        val (title, body, options) = when (habit) {
+            "screen" -> Triple("You've been on your phone a lot this week", "Over 7 hours a day for 4 days. Lock down your phone now?",
+                listOf(1, 2, 4).map { opt(plural(it, "hour"), JSONObject().put("kind", "lockdown").put("minutes", it * 60)) })
+            "late" -> Triple("You've been up late on your phone", "Lock it every night from 10 pm to 9 am, for how long?", overnight)
+            "morning" -> Triple("You've been on your phone most mornings", "Lock it every night from 10 pm to 9 am, for how long?", overnight)
+            "spend" -> Triple("You've spent \$240 this week", "Block your shopping apps for a few days?",
+                listOf(2, 4, 7).map { opt(plural(it, "day"), lock(it)) })
+            else -> Triple("You've been on YouTube a lot this week", "Want to block it for a few days?",
+                listOf(1, 2, 4).map { opt(plural(it, "day"), lock(it)) })
+        }
+        val id = "test-$now"
+        DefensiveStore.setSuggestion(context, JSONObject().put("id", id).put("at", now).put("expires", now + Defensive.DAY)
+            .put("habit", Defensive.Habit.of(habit)?.id ?: "app").put("title", title).put("body", body).put("options", JSONArray(options)))
     }
 }

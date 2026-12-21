@@ -210,21 +210,27 @@ Behaviours (keep them on every page):
 - The emulator's Google keyboard swallows Back on every page: disable it (`ime disable`) before testing Back.
 
 ## Defensive mode
-- Settings › Lockdown › Defensive mode (off by default): Strictness (Gentle / Standard / Firm) and a switch per habit:
-  Screen time, Late nights, Mornings, One app too much, Spending (off by default; needs notification access and a weekly
-  limit) with its Shopping apps list. Settings can't be changed at all while lockdown is on.
-- Pure rules in `helper/Defensive.kt` (tested); signals, store (own prefs file `defensive`) and fixes in
-  `helper/DefensiveSystem.kt`; the prompt in `ui/DefensivePrompt.kt`, shown from Home's `onResume` only: a `Sheet` with the
-  WARNING mascot, three lengths in a row and Not now. Never during a call or within a minute of leaving a maps or camera app.
-- It only suggests; nothing changes until a length is tapped. Fixes always end: a timed lockdown (`lockForTotal`), app locks
-  (`AppLocks.addAtLeast`), or nightly/morning lockdown windows for a number of days, merged into `Lockdown.sharedPlan` windows
-  (so the Mac and TV follow; `Why.DEFENSIVE`). Not now snoozes by strictness (24 h / 8 h / 3 h); a tap beside asks again next
-  trip Home; accepting quietens the habit while the fix runs plus a day and then counts only days after it.
-- One app counts apps combined in Screen time (`AppGroups`) across phone, Mac and TV, and locks every installed phone package
-  of the group. Calls, messages, contacts, clock, camera, calendar and maps are never suggested.
-- Debug builds fake suggestions: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.DefensiveTestReceiver --es
-  habit screen,late,morning,app,spend` (optionally `--es pkg <package>`; `--es habit none` clears), then go Home with Defensive
-  mode on.
+- Suggestions are written by the Personal Assistant, not by rules on the phone. Settings › Lockdown › Defensive mode:
+  on/off, the habits it may bring up (Screen time, Late nights, Mornings, One app too much, Spending, off by default)
+  and Shopping apps. Settings can't be changed while lockdown is on. Needs the phone's link to the Mac or TV.
+- Phone → PC: `/lockdown/<key>/usage` (`Defensive.digest`, tested): last 14 days in whole minutes, only switched-on
+  habits, `lockable` app groups (30+ min on a day, never-suggested apps left out), shopping apps; sent at most every
+  30 minutes when changed, deleted when Defensive mode is turned off. Answers go to `defensiveAnswers/<id>`
+  (`{pick, label, at}`, -1 = Not now), kept until sent.
+- PC → phone: `/lockdown/<key>/defensive` `{suggestion: {id, at, expires, habit, title, body, options: [{label, fix}]}}`,
+  read every 10 minutes while the phone is used and Defensive mode is on. Fixes: `lock` {pkgs, days 1–7} (app, spend),
+  `lockdown` {minutes 30–240} (screen), `overnight` {days 1–14} (late, morning: every night 10 pm to 9 am, kept in
+  Defensive mode's own windows, `Why.DEFENSIVE`). `Defensive.parse` (tested) drops options that don't fit the habit,
+  are out of range or lock apps that can't be locked; none left = nothing shown. At most 3 options; 48 h at most.
+- Shown from Home's `onResume` only (`ui/DefensivePrompt.kt`): a `Sheet` with the WARNING mascot, the title, body, the
+  option buttons and Not now. Never during a call or within a minute of leaving a maps or camera app. Hidden when
+  answered, expired, its habit switched off, or its middle option is already in force. A tap beside asks again next trip.
+- PC side: `tools/lockdown-pa/defensive.py` (`usage`, `suggest <file>`, `answers`, `clear`; tests in
+  `test_defensive.py`), run each evening by the Personal Assistant's `PA: Defensive check` (rules and wording in its
+  `notes/defensive-mode.md`, preferences in `notes/lockdown.md`).
+- Debug builds fake a suggestion: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.DefensiveTestReceiver
+  --es habit screen|late|morning|app|spend` (optionally `--es pkg <package>`; `--es habit none` clears), then go Home
+  with Defensive mode on.
 
 ## Personal Assistant runs lockdown
 The Personal Assistant (or any agent on the PC) answers questions about lockdown and changes it with
