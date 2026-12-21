@@ -183,7 +183,7 @@ class MoodStore(context: Context) {
      * Nothing is saved while the stats can't be read, so a bad read can never wipe them; [force] (a
      * restore) starts afresh instead.
      */
-    fun update(sync: Boolean = true, force: Boolean = false, block: (Data) -> Unit) {
+    fun update(sync: Boolean = true, force: Boolean = false, replace: ((Data) -> Data)? = null, block: (Data) -> Unit) {
         synchronized(LOCK) {
             val (loaded, fileReads) = loadChecked()
             val data = loaded ?: if (force) {
@@ -195,14 +195,14 @@ class MoodStore(context: Context) {
                 return
             }
             block(data)
+            val saved = replace?.invoke(data) ?: data
             file.parentFile?.mkdirs()
             // The file as it was goes aside first, if it reads
             if (fileReads) runCatching { file.copyTo(previous, overwrite = true) }
             val tmp = File(file.parentFile, "$FILE_NAME.tmp")
-            tmp.writeText(toJson(data).toString())
+            tmp.writeText(toJson(saved).toString())
             tmp.renameTo(file)
-            // What was just written is what the next load would read
-            cached = data
+            cached = saved
             cachedStamp = file.lastModified() to file.length()
             cachedPath = file.path
         }
@@ -214,6 +214,10 @@ class MoodStore(context: Context) {
             runCatching { app.olauncher.helper.StatsSync.changed(appContext) }
         }
     }
+
+    fun json(): JSONObject = synchronized(LOCK) { toJson(load()) }
+
+    fun patch(edit: (JSONObject) -> Unit) = update(replace = { data -> fromJson(toJson(data).also(edit)) }) {}
 
     fun getDay(date: LocalDate): Day? = load().days[date.toString()]
 

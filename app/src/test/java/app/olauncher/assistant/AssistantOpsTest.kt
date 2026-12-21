@@ -1,7 +1,10 @@
 package app.olauncher.assistant
 
+import app.olauncher.data.MoodStore
+import app.olauncher.data.Supplement
 import app.olauncher.helper.Limits
 import app.olauncher.helper.PlaceMath
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -183,5 +186,121 @@ class AssistantOpsTest {
     fun moneyText() {
         assertEquals("$12.05", ListMoney.text(1205))
         assertEquals("-$0.50", ListMoney.text(-50))
+    }
+
+    private fun mood(vararg stats: String, days: JSONObject = JSONObject()) = JSONObject()
+        .put("version", 2)
+        .put("order", org.json.JSONArray(stats.toList()))
+        .put("stats", org.json.JSONArray(stats.map { JSONObject().put("id", it).put("name", it.uppercase()) }))
+        .put("days", days)
+
+    @Test
+    fun aDeletedStatComesBackInItsPlaceWithItsHistory() {
+        val days = JSONObject().put("2026-12-01", JSONObject().put("mood", 1).put("values", JSONObject().put("b", 2).put("c", 3)))
+        val before = mood("a", "b", "c", days = days)
+        val after = mood("a", "c", days = JSONObject().put("2026-12-01", JSONObject().put("mood", 1).put("values", JSONObject().put("c", 3))))
+        val diff = JSONArray(MoodDiff.diff(before, after).toString())
+        val later = JSONObject(after.toString())
+        later.getJSONObject("days").getJSONObject("2026-12-01").put("usageMs", 5000)
+        later.getJSONObject("days").put("2026-12-02", JSONObject().put("note", "new"))
+        val back = MoodDiff.apply(diff, later)
+        val ids = back.getJSONArray("stats").let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("id") } }
+        assertEquals(listOf("a", "b", "c"), ids)
+        assertEquals(2, back.getJSONObject("days").getJSONObject("2026-12-01").getJSONObject("values").getInt("b"))
+        assertEquals(5000, back.getJSONObject("days").getJSONObject("2026-12-01").getInt("usageMs"))
+        assertEquals("new", back.getJSONObject("days").getJSONObject("2026-12-02").getString("note"))
+        assertEquals(listOf("a", "b", "c"), back.getJSONArray("order").let { a -> (0 until a.length()).map { a.getString(it) } })
+    }
+
+    @Test
+    fun anAddedStatGoesAgain() {
+        val before = mood("a")
+        val after = mood("a", "z")
+        val back = MoodDiff.apply(MoodDiff.diff(before, after), JSONObject(after.toString()))
+        assertEquals(1, back.getJSONArray("stats").length())
+    }
+
+    @Test
+    fun aJournalEntryChangedSinceIsAConflict() {
+        val before = mood(days = JSONObject().put("2026-12-01", JSONObject().put("note", "one")))
+        val after = mood(days = JSONObject().put("2026-12-01", JSONObject().put("note", "two")))
+        val diff = MoodDiff.diff(before, after)
+        try {
+            MoodDiff.apply(diff, mood(days = JSONObject().put("2026-12-01", JSONObject().put("note", "three"))))
+            fail("restored over a newer note")
+        } catch (e: MoodDiff.Conflict) {
+        }
+        val back = MoodDiff.apply(diff, after)
+        assertEquals("one", back.getJSONObject("days").getJSONObject("2026-12-01").getString("note"))
+    }
+
+    @Test
+    fun aDayEmptiedByADeleteComesBackWhole() {
+        val before = mood(days = JSONObject().put("2026-12-01", JSONObject().put("note", "one")))
+        val after = mood()
+        val back = MoodDiff.apply(MoodDiff.diff(before, after), after)
+        assertEquals("one", back.getJSONObject("days").getJSONObject("2026-12-01").getString("note"))
+    }
+
+    private val stat = MoodStore.Stat("s1", "Sleep", 1, true, 5, labels = listOf("a", "b", "c", "d", "e"))
+
+    @Test
+    fun statEditsChangeOnlyWhatIsGiven() {
+        val e = StatOps.edited(stat, JSONObject().put("name", "Rest").put("daily", false).put("labels", "1,2,3,4,5"))
+        assertEquals("Rest", e.name)
+        assertFalse(e.daily)
+        assertEquals(listOf("1", "2", "3", "4", "5"), e.labels)
+        assertEquals(stat.color, e.color)
+        for (bad in listOf(JSONObject().put("scale", 3), JSONObject().put("owner", "x"), JSONObject().put("name", " "))) {
+            try {
+                StatOps.edited(stat, bad)
+                fail("took $bad")
+            } catch (r: AssistantRules.Refused) {
+                assertEquals(AssistantRules.Code.INVALID, r.code)
+            }
+        }
+    }
+
+    @Test
+    fun supplementSchedules() {
+        val s = SupplementOps.schedule(JSONObject().put("kind", "weekdays").put("weekdays", JSONArray(listOf("mon", "Friday"))))
+        assertEquals(Supplement.Kind.WEEKDAYS, s.kind)
+        assertEquals(setOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.FRIDAY), s.weekdays)
+        assertEquals(Supplement.Schedule(Supplement.Kind.DAILY), SupplementOps.schedule(JSONObject()))
+        for (bad in listOf(JSONObject().put("kind", "hourly"), JSONObject().put("kind", "weekdays"), JSONObject().put("on", 0), JSONObject().put("kind", "weekdays").put("weekdays", JSONArray(listOf("xx"))))) {
+            try {
+                SupplementOps.schedule(bad)
+                fail("took $bad")
+            } catch (r: AssistantRules.Refused) {
+                assertEquals(AssistantRules.Code.INVALID, r.code)
+            }
+        }
+    }
+
+    private val today = java.time.LocalDate.of(2026, 12, 21)
+    private val vitamin = Supplement("p1", "Vitamin D", "IU", 1, listOf(Supplement.Change(today.minusDays(10), 1000f, Supplement.Schedule(Supplement.Kind.DAILY))))
+
+    @Test
+    fun supplementChangesStartToday() {
+        val more = SupplementOps.applyChanges(vitamin, JSONObject().put("amount", 2000), today)
+        assertEquals(1000f, more.changeOn(today.minusDays(1))!!.amount)
+        assertEquals(2000f, more.changeOn(today)!!.amount)
+        val stopped = SupplementOps.applyChanges(vitamin, JSONObject().put("stopped", true), today)
+        assertTrue(stopped.isStopped(today))
+        assertFalse(stopped.isStopped(today.minusDays(1)))
+        assertEquals("D3", SupplementOps.applyChanges(vitamin, JSONObject().put("name", "D3"), today).name)
+    }
+
+    @Test
+    fun supplementDaysOnlyKeepMarksThatDiffer() {
+        val missed = SupplementOps.dayFixed(vitamin, today.minusDays(1), false)
+        assertEquals(false, missed.fixes[today.minusDays(1)])
+        assertTrue(SupplementOps.dayFixed(missed, today.minusDays(1), true).fixes.isEmpty())
+        try {
+            SupplementOps.dayFixed(vitamin, today.minusDays(30), true)
+            fail("marked a day before it started")
+        } catch (r: AssistantRules.Refused) {
+            assertEquals(AssistantRules.Code.INVALID, r.code)
+        }
     }
 }

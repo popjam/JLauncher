@@ -1,4 +1,5 @@
 # 2026-12-21
+- The Personal Assistant can now change your settings, Home apps, places, limits, lists, stats, supplements and the rest for you, and undo any of it. It follows lockdown's rules like the phone does. To stop it, turn off Lockdown › Devices › Assistant.
 - The Personal Assistant can now lock one app for you, such as Reddit until 10 am tomorrow. It works like Lock on the app: no early unlock, and breaks don't lift it.
 - When an agent asks for a password, you can type it on your phone: tap it in the T3 inbox or its notification and an orange box shows above the message box. Tap the eye to see what you typed. Anything in the message box goes along as a note.
 - Passwords you type are never saved, and leaving the page clears them. They're only sent over Tailscale or a secure connection.

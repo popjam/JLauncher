@@ -25,6 +25,9 @@ internal object AssistantState {
             Area("people", AssistantRules.SLOW_EVERY_MS, ListOps::people),
             Area("projects", build = ListOps::projects),
             Area("money", AssistantRules.SLOW_EVERY_MS, MoneyOps::state),
+            Area("stats", build = StatOps::state),
+            Area("checkin", build = SupplementOps::state),
+            Area(TAMA, AssistantRules.TAMA_EVERY_MS, TamaState::state),
         )
     }
 

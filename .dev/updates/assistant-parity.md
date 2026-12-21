@@ -287,6 +287,19 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
   subscriptions, weekLimitCents}`. `places.edit` changes: name, icon, colour, range, lat, lon, wifi, tag (home/work/none).
   `money.icon.set` kind: shop, category, project. Undo of a place delete puts it back with its id, colour, nights and
   visits; undo of `places.history.delete` merges the old visits back with any recorded since.
+- 2026-12-21 (phone lane): ops batch (c) committed: `stats.create|edit|delete`, `supplements.add|edit|delete|day.set`,
+  `journal.replace|delete`; every op in ops.json now has a phone handler (`AssistantCoverageTest` checks both ways).
+  State areas: `stats` = `{stats: [{id, name, colour, daily, scale, question, labels, inverted, phrases, medicine,
+  nextDay, hash}]}` with Mood and Screen time first (`builtIn: true`; only colour, question and inverted change);
+  `checkin` = `{on, time, missedDay, missedUntil, asks, supplements: [{id, name, unit, colour, amount, schedule {kind:
+  daily|days|weeks|weekdays, on, off, weekdays: [mon…]}, stopped, startsLater, hash}]}`; `tama` = `{lastSaved,
+  snapshots}` every 30 minutes. No `journal` area: journal reads stay on the Drive backup. `stats.edit` and
+  `supplements.edit` take `changes` (stats: name, colour, daily, question, labels, phrases, inverted, medicine, nextDay;
+  supplements: name, unit, amount, schedule, stopped; amount and schedule changes start today, like the phone's
+  dialog). Undo for these is a diff of the stats file (per day field, per stat and supplement by id), so undoing one
+  change never reverts check-ins or notes written since; an entry changed since is a `conflict`.
+- 2026-12-21 (phone lane): what's new line added. Not done by the phone lane: emulator check, measurements, release
+  (orchestrator's tasks).
 
 ## Waiting on James
 (none)

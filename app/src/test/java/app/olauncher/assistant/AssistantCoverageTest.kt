@@ -88,4 +88,13 @@ class AssistantCoverageTest {
         }
         assertTrue("holdButtons names ops that don't exist: $unknown", unknown.isEmpty())
     }
+
+    @Test
+    fun everyOpInOpsJsonHasAPhoneHandler() {
+        val handled = AssistantOps.names.toSet()
+        val missing = opNames - handled
+        assertTrue("ops.json ops without a phone handler: $missing", missing.isEmpty())
+        val extra = handled - opNames
+        assertTrue("Phone handlers missing from ops.json: $extra", extra.isEmpty())
+    }
 }
