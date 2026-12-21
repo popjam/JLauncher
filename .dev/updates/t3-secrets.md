@@ -88,7 +88,7 @@ My picks (You decide)
 - 2026-12-21 JLauncher lane (Mac): built c072ffb3 (everything the spec gives the phone), 1ee0bd45 (no photos prompt on
   request pages, header icon follows the request shown, Decline's hold icon), 23e688f0 (refusals keyed on T3 Mod's `reason`;
   `outdated` and `insecure_link` keep the page and values; a 403 `insecure_link` no longer signs the phone out), and the
-  last commit (slot cap counts the page header; a card or first password box stays whole). 1008 unit tests pass.
+  8cc4a0c6 (slot cap counts the page header; a card or first password box stays whole). 1008 unit tests pass.
   Tested on the emulator against t3-mock (normal size, then 480x854): passwords single and two-field (eye, X, blank
   refused, note sent, Mac offline keeps values, leaving wipes), yes/no (Yes/No, own words, Yes while recording waits for
   the words), permission (Deny with note, Allow, Always; no Always when the agent can't offer it), two requests in one
