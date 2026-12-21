@@ -305,6 +305,12 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
   again." while a schedule's lockdown began after the last `/phone`), R5 PC half (`defensive suggest|clear` refuse with
   the switch off), G1 (`money icon … none` sends no icon), G2 (`essential|group-essential … auto` sends `null`), G3
   (`places night … nowhere` sends `-1`), G5 (list settings match and show choice labels), PC text and help. Tests added.
+- 2026-12-21 (phone fix lane, resumed after the first one died): review items done on the phone side (00e76365): R1,
+  R3 phone half (24 h, ±2 min skew, non-empty matching stamp), R4 (pull awaits its main-thread apply before the
+  assistant sync, sync locked, results kept pending until sent, commands removed only after), R5 phone half (no
+  Defensive suggestion with the switch off), R6, R7 (schema digest, `stateBuilt` only after a send,
+  `/assistant/state/settings` dropped, per-op area rebuilds, place suggestions hourly), G4, G6, G7, phone texts, and
+  `essential: null` (or "auto") = automatic. Unit tests added; testDebugUnitTest and assembleDebug pass. No emulator run.
 
 ## Waiting on James
 (none)
