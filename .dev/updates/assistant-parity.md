@@ -262,6 +262,18 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
 
 - 2026-12-21 (phone lane): slice phone-sync committed (switch, queue, results, lockdown checks, stamp, blockItem,
   journal/stats/checks gating, schema/state publishing frame, tombstones). Registry and op areas next.
+- 2026-12-21 (phone lane): registry committed. Deviation: Settings rows aren't rewritten as `switch(Setting.X)`;
+  instead `AssistantCoverageTest` scans every settings page's rows both ways (each row has a registry entry or an
+  `elsewhere` reason; each registry entry is a real row), which keeps the pages and the registry in step without
+  touching every page.
+- 2026-12-21 (phone lane): ops batch (a) committed: `home.slot.*`, `apps.hide|unhide|combine|split`, `limits.set|remove`,
+  `pauses.set`, `lockdown.places.add|remove`; state areas `home` (`pages[].apps[]`, 1-based `page`, `slot`, id `p1s2`,
+  `empty: true` for empty slots), `apps` (`apps[]` {id = package, package, label, user?, hidden}, `groups[]` {name,
+  combined}), `limits` (`limits[]` {id = package, label, minutes[7], opens[7] from Monday, gentle, paused, useFor}),
+  `defensive` ({on, habits, shoppingApps, suggestion}). `apps` and `limits` are rebuilt at most every 10 minutes unless a
+  command was just applied. Undo: settings-file changes keep a snapshot of the keys they changed (sets and JSON maps
+  undo only their own items; a value changed since = `conflict`); limits keep the app's limit before/after. A restore
+  checks the reverse change's own lockdown rule (undoing a tightening loosens).
 
 ## Waiting on James
 (none)

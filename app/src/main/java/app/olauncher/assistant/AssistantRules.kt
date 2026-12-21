@@ -14,6 +14,7 @@ object AssistantRules {
     const val MAX_AGE_MS = 24L * 60 * 60_000L
     const val UNLOCK_MS = 10L * 60_000L
     const val TAMA_EVERY_MS = 30L * 60_000L
+    const val SLOW_EVERY_MS = 10L * 60_000L
 
     enum class Code(val wire: String) {
         OFF("off"), LOCKDOWN("lockdown"), UNLOCK("unlock"), CONFLICT("conflict"), INVALID("invalid"),
@@ -173,7 +174,9 @@ object AssistantRules {
     fun changedAreas(hashes: Map<String, String>, sent: Map<String, String>): Set<String> =
         hashes.filter { (area, h) -> sent[area] != h }.keys
 
-    fun tamaDue(lastSent: Long, now: Long) = lastSent <= 0L || now - lastSent >= TAMA_EVERY_MS
+    fun tamaDue(lastSent: Long, now: Long) = due(lastSent, now, TAMA_EVERY_MS, false)
+
+    fun due(last: Long, now: Long, every: Long, force: Boolean) = force || every <= 0L || last <= 0L || now - last >= every || now < last
 
     fun oldResults(written: Map<String, Long>, now: Long): Set<String> = written.filterValues { now - it > KEEP_MS }.keys
 

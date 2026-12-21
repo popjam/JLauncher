@@ -1227,6 +1227,8 @@ class Prefs(context: Context) {
         }
     }
 
+    fun setHomeSlot(page: Int, slot: Int, values: Map<String, Any?>) = prefs.edit { putHomeSlot(this, page, slot, values) }
+
     /** Empties [slot] on [page] when it still holds [packageName] (its app was uninstalled); true when it did */
     fun clearHomeSlotApp(page: Int, slot: Int, packageName: String): Boolean {
         if (prefs.getString(slotKey("APP_PACKAGE_$slot", page), "") != packageName) return false

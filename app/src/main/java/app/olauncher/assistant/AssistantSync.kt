@@ -111,6 +111,7 @@ object AssistantSync {
         val text = runCatching { LockdownSync.request(app, "GET", "$base/assistant/commands.json", null) }.getOrNull()
         val commands = AssistantRules.commands(text?.let { runCatching { JSONObject(it) }.getOrNull() })
         val results = JSONObject()
+        var applied = false
         if (commands.isNotEmpty()) {
             val latch = CountDownLatch(1)
             var out: Map<String, JSONObject> = emptyMap()
@@ -120,6 +121,7 @@ object AssistantSync {
             }
             if (!latch.await(60, TimeUnit.SECONDS)) return
             out.forEach { (id, r) -> results.put(id, r) }
+            applied = out.values.any { it.optBoolean("ok") }
         }
         val ignored = AssistantRules.ran(s.getString("ignored", null))
         ignored.keys.forEach { id -> results.put(id, AssistantRules.result(false, now, AssistantRules.Code.OFF, AssistantRules.Messages.OFF)) }
@@ -138,7 +140,7 @@ object AssistantSync {
             runCatching { LockdownSync.request(app, "PATCH", "$base/assistant/commands.json", remove.toString()) }
         }
         Tombstones.prune(app, now)
-        publish(app, base, now)
+        publish(app, base, now, applied)
     }
 
     fun schema(context: Context): JSONObject = JSONObject()
@@ -147,7 +149,7 @@ object AssistantSync {
         .put("ops", JSONArray(AssistantOps.names))
         .put("settings", AssistantSettings.export(context))
 
-    private fun publish(context: Context, base: String, now: Long) {
+    private fun publish(context: Context, base: String, now: Long, force: Boolean) {
         val s = store(context)
         runCatching {
             val schema = schema(context)
@@ -156,24 +158,24 @@ object AssistantSync {
                 runCatching { LockdownSync.request(context, "PUT", "$base/assistant/schema.json", schema.put("at", now).put("hash", hash).toString()) }.isSuccess)
                 s.edit().putString("schemaHash", hash).apply()
         }
-        val sent = AssistantRules.ran(s.getString("stateSent", null))
+        val built = AssistantRules.ran(s.getString("stateBuilt", null)).toMutableMap()
         val hashes = s.getString("stateHashes", null).let { t -> runCatching { JSONObject(t ?: "{}") }.getOrDefault(JSONObject()) }
-        val tamaDue = AssistantRules.tamaDue(sent["tama"] ?: 0L, now)
         val body = JSONObject()
         val newHashes = mutableMapOf<String, String>()
-        AssistantState.areas.forEach { (area, build) ->
-            if (area == AssistantState.TAMA && !tamaDue) return@forEach
-            val json = runCatching { build(context) }.getOrNull() ?: return@forEach
+        AssistantState.areas.forEach { area ->
+            if (!AssistantRules.due(built[area.name] ?: 0L, now, area.every, force && area.name != AssistantState.TAMA)) return@forEach
+            val json = runCatching { area.build(context) }.getOrNull() ?: return@forEach
+            built[area.name] = now
             val hash = AssistantRules.hashOf(json)
-            if (hashes.optString(area) == hash) return@forEach
-            body.put(area, json.put("at", now).put("hash", hash))
-            newHashes[area] = hash
+            if (hashes.optString(area.name) == hash) return@forEach
+            body.put(area.name, json.put("at", now).put("hash", hash))
+            newHashes[area.name] = hash
         }
+        s.edit().putString("stateBuilt", AssistantRules.writeRan(built)).apply()
         if (body.length() == 0) return
         if (runCatching { LockdownSync.request(context, "PATCH", "$base/assistant/state.json", body.toString()) }.isSuccess) {
             newHashes.forEach { (k, v) -> hashes.put(k, v) }
-            val stamps = sent + newHashes.keys.associateWith { now }
-            s.edit().putString("stateHashes", hashes.toString()).putString("stateSent", AssistantRules.writeRan(stamps)).apply()
+            s.edit().putString("stateHashes", hashes.toString()).apply()
         }
     }
 }

@@ -10,10 +10,16 @@ internal object AssistantState {
 
     const val TAMA = "tama"
 
-    val areas: List<Pair<String, (Context) -> JSONObject>> by lazy {
+    class Area(val name: String, val every: Long = 0L, val build: (Context) -> JSONObject)
+
+    val areas: List<Area> by lazy {
         listOf(
-            "lockdown" to ::lockdown,
-            "settings" to { c: Context -> AssistantSettings.values(c) },
+            Area("lockdown", build = ::lockdown),
+            Area("settings") { c -> AssistantSettings.values(c) },
+            Area("home", build = HomeOps::state),
+            Area("apps", AssistantRules.SLOW_EVERY_MS, AppOps::state),
+            Area("limits", AssistantRules.SLOW_EVERY_MS, LimitOps::state),
+            Area("defensive", build = DefensiveState::state),
         )
     }
 
