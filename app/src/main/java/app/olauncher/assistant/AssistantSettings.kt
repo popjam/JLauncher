@@ -1,12 +1,522 @@
 package app.olauncher.assistant
 
 import android.content.Context
+import androidx.appcompat.app.AppCompatDelegate
+import app.olauncher.R
+import app.olauncher.assistant.AssistantRules.Guard
+import app.olauncher.data.Constants
+import app.olauncher.data.MoodStore
+import app.olauncher.data.Prefs
+import app.olauncher.helper.AppLocks
+import app.olauncher.helper.AppPause
+import app.olauncher.helper.Arrangement
+import app.olauncher.helper.Defensive
+import app.olauncher.helper.DefensiveStore
+import app.olauncher.helper.DeviceTime
+import app.olauncher.helper.DictationAudio
+import app.olauncher.helper.ListSearch
+import app.olauncher.helper.Lockdown
+import app.olauncher.helper.LockdownSystem
+import app.olauncher.helper.NewApps
+import app.olauncher.helper.Places
+import app.olauncher.helper.Routes
+import app.olauncher.helper.Spending
+import app.olauncher.helper.Steps
+import app.olauncher.helper.SwipeTargets
+import app.olauncher.helper.VoiceNotes
+import app.olauncher.helper.Weather
+import app.olauncher.helper.Week
+import app.olauncher.helper.WhereIWas
+import app.olauncher.helper.appUsagePermissionGranted
+import app.olauncher.helper.isAccessServiceEnabled
+import app.olauncher.t3.T3QuickStore
+import app.olauncher.ui.CardControls
+import app.olauncher.ui.CardLook
+import app.olauncher.ui.ControlStyle
+import app.olauncher.ui.ListPages
+import app.olauncher.ui.StatsHomeFragment
+import app.olauncher.ui.TagMode
+import app.olauncher.ui.TagSize
+import app.olauncher.ui.TitleSide
+import app.olauncher.ui.TitleSize
+import app.olauncher.ui.TitleStyle
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.DayOfWeek
+
+class Choice(val value: String, val label: Int = 0, val text: String? = null)
+
+enum class SettingType(val wire: String) { BOOL("bool"), CHOICE("choice"), INT("int"), TIME("time"), LIST("list") }
+
+class SettingDef(
+    val id: String,
+    val row: String,
+    val page: List<Int>,
+    val label: Int,
+    val type: SettingType,
+    val get: (Context) -> Any?,
+    val set: (Context, Any) -> Unit,
+    val choices: (Context) -> List<Choice> = { emptyList() },
+    val min: Int? = null,
+    val max: Int? = null,
+    val loosens: String = "never",
+    val guard: (Context, Any?, Any) -> Guard = { _, _, _ -> Guard.NONE },
+    val permission: (Context, Any) -> String? = { _, _ -> null },
+    val restyles: Boolean = false,
+)
 
 object AssistantSettings {
 
-    fun export(context: Context): JSONArray = JSONArray()
+    private val SETTINGS = R.string.settings
+    private val HOME = listOf(SETTINGS, R.string.home_screen)
+    private val GESTURES = listOf(SETTINGS, R.string.gestures)
+    private val APPS = listOf(SETTINGS, R.string.apps)
+    private val CHECK_IN = listOf(SETTINGS, R.string.check_in)
+    private val LISTS = listOf(SETTINGS, R.string.settings_lists)
+    private val CARDS = listOf(SETTINGS, R.string.settings_cards)
+    private val STATS = listOf(SETTINGS, R.string.stats_title)
+    private val PLACES = listOf(SETTINGS, R.string.places_title_short)
+    private val MONEY = listOf(SETTINGS, R.string.settings_spending)
+    private val NOTES = listOf(SETTINGS, R.string.settings_notes)
+    private val PROJECTS_PA = listOf(SETTINGS, R.string.settings_projects, R.string.t3s_settings)
+    private val LOCKDOWN = listOf(SETTINGS, R.string.lockdown)
+    private val LOCKDOWN_GUARDS = LOCKDOWN + R.string.lockdown_phone_settings
+    private val LOCKDOWN_LIMITS = LOCKDOWN + R.string.lockdown_app_limits
+    private val LOCKDOWN_BREAKS = LOCKDOWN + R.string.lockdown_breaks
+    private val LOCKDOWN_SCREEN = LOCKDOWN + R.string.lockdown_reminders
+    private val LOCKDOWN_DEFENSIVE = LOCKDOWN + R.string.defensive_mode
 
-    fun values(context: Context): JSONObject = JSONObject()
+    private fun prefs(c: Context) = Prefs(c)
+
+    private fun bool(v: Any) = v as Boolean
+
+    private fun str(v: Any) = v as String
+
+    private fun int(v: Any) = (v as Number).toInt()
+
+    private val offLoosens: (Context, Any?, Any) -> Guard = { _, old, new -> if (old == true && new == false) Guard.LOOSENS else Guard.NONE }
+
+    private val onOff = listOf(Choice("on", R.string.on), Choice("off", R.string.off))
+
+    private fun <T> pick(map: List<Pair<String, T>>, value: T, fallback: String) = map.firstOrNull { it.second == value }?.first ?: fallback
+
+    private fun <T> valueOf(map: List<Pair<String, T>>, key: Any) = map.first { it.first == key }.second
+
+    private val CLOCK = listOf("on" to Constants.DateTime.ON, "dateOnly" to Constants.DateTime.DATE_ONLY, "off" to Constants.DateTime.OFF)
+    private val ALIGN = listOf("left" to android.view.Gravity.START, "center" to android.view.Gravity.CENTER, "right" to android.view.Gravity.END)
+    private val THEME = listOf("dark" to AppCompatDelegate.MODE_NIGHT_YES, "light" to AppCompatDelegate.MODE_NIGHT_NO,
+        "system" to AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+    private val TEXT = listOf("smallest" to 0.8f, "small" to 0.9f, "normal" to 1.0f, "large" to 1.15f, "larger" to 1.3f)
+    private val T3_TEXT = listOf("normal" to 1.0f, "15" to 1.15f, "30" to 1.3f, "50" to 1.5f)
+    private val DOWN = listOf("notifications" to Constants.SwipeDownAction.NOTIFICATIONS, "search" to Constants.SwipeDownAction.SEARCH)
+    private val HOME_ON_HOME = listOf("nothing" to WhereIWas.Choice.NOTHING, "recents" to WhereIWas.Choice.RECENTS, "whereIWas" to WhereIWas.Choice.WHERE_I_WAS)
+    private val WEEK = listOf("monday" to DayOfWeek.MONDAY, "sunday" to DayOfWeek.SUNDAY, "saturday" to DayOfWeek.SATURDAY)
+    private val WIDGET = listOf("off" to 0, "15" to 15, "30" to 30, "60" to 60, "120" to 120)
+    private val PAUSES = listOf(5, 10, 15, 20, 30, 45, 60)
+    private val UNITS = listOf("auto" to 0, "c" to 1, "f" to 2)
+
+    private fun swipe(left: Boolean) = SettingDef(
+        id = if (left) "gestures.swipeLeft" else "gestures.swipeRight", row = if (left) "swipeLeft" else "swipeRight", page = GESTURES,
+        label = if (left) R.string.swipe_left else R.string.swipe_right, type = SettingType.CHOICE,
+        choices = { listOf(Choice("stats", R.string.stats_title), Choice("statsHome", R.string.swipe_stats_home), Choice("nothing", R.string.nothing)) },
+        get = { c ->
+            val p = prefs(c)
+            if (!(if (left) p.swipeLeftEnabled else p.swipeRightEnabled)) "nothing"
+            else when (SwipeTargets.get(c, left)) {
+                SwipeTargets.Target.STATS -> "stats"
+                SwipeTargets.Target.STATS_HOME -> "statsHome"
+                SwipeTargets.Target.APP -> "app"
+            }
+        },
+        set = { c, v ->
+            val p = prefs(c)
+            val on = v != "nothing"
+            if (left) p.swipeLeftEnabled = on else p.swipeRightEnabled = on
+            if (v == "stats") SwipeTargets.set(c, left, SwipeTargets.Target.STATS)
+            if (v == "statsHome") SwipeTargets.set(c, left, SwipeTargets.Target.STATS_HOME)
+        },
+    )
+
+    private fun guardSwitch(lock: Lockdown.Lock, label: Int) = SettingDef(
+        id = "lockdown.guard.${lock.name}", row = "lock.${lock.name}", page = LOCKDOWN_GUARDS, label = label, type = SettingType.BOOL,
+        get = { c -> Lockdown.enabled(prefs(c), lock) }, set = { c, v -> Lockdown.setEnabled(prefs(c), lock, bool(v)) },
+        loosens = "off", guard = offLoosens,
+        permission = { c, v ->
+            val needs = lock == Lockdown.Lock.PROTECT || lock == Lockdown.Lock.SYSTEM_SETTINGS || lock == Lockdown.Lock.LAUNCHER
+            if (v == true && needs && !isAccessServiceEnabled(c)) "accessibility" else null
+        },
+    )
+
+    private fun appLock(key: String, label: Int) = SettingDef(
+        id = "lockdown.appLock.$key", row = "appLock.$key", page = LOCKDOWN_GUARDS + R.string.app_lock_group, label = label, type = SettingType.BOOL,
+        get = { c -> AppLocks.switch(c, key) }, set = { c, v -> AppLocks.setSwitch(c, key, bool(v)) }, loosens = "off",
+        guard = { c, old, new -> if (old == true && new == false && AppLocks.active(c, prefs(c)).isNotEmpty()) Guard.LOOSENS else Guard.NONE },
+    )
+
+    private fun habit(h: Defensive.Habit, label: Int) = SettingDef(
+        id = "lockdown.defensive.${h.id}", row = "defensive.${h.id}", page = LOCKDOWN_DEFENSIVE, label = label, type = SettingType.BOOL,
+        get = { c -> h in DefensiveStore.habits(c) }, set = { c, v -> DefensiveStore.setHabit(c, h, bool(v)) }, loosens = "defensive",
+        guard = { _, _, _ -> Guard.DEFENSIVE },
+        permission = { c, v -> if (v == true && h == Defensive.Habit.SPEND && !Spending.isEnabled(c)) "notification access" else null },
+    )
+
+    val defs: List<SettingDef> by lazy {
+        listOf(
+            SettingDef("home.appsOnHome", "appsOnHome", HOME, R.string.apps_on_home_screen, SettingType.INT, min = 0, max = 8,
+                get = { c -> prefs(c).homeAppsNum }, set = { c, v -> prefs(c).homeAppsNum = int(v) }),
+            SettingDef("home.pages", "homePages", HOME, R.string.home_pages, SettingType.INT, min = 1, max = Prefs.MAX_HOME_PAGES,
+                get = { c -> prefs(c).homePages },
+                set = { c, v ->
+                    val p = prefs(c)
+                    p.homePages = int(v)
+                    if (p.homePage >= p.homePages) p.homePage = p.homePages - 1
+                }),
+            SettingDef("home.clock", "clock", HOME, R.string.clock, SettingType.CHOICE,
+                choices = { listOf(Choice("on", R.string.on), Choice("dateOnly", R.string.date_only), Choice("off", R.string.off)) },
+                get = { c -> pick(CLOCK, prefs(c).dateTimeVisibility, "on") }, set = { c, v -> prefs(c).dateTimeVisibility = valueOf(CLOCK, v) }),
+            SettingDef("home.alignment", "alignment", HOME, R.string.home_layout_alignment, SettingType.CHOICE,
+                choices = { listOf(Choice("left", R.string.left), Choice("center", R.string.center), Choice("right", R.string.right)) },
+                get = { c -> pick(ALIGN, prefs(c).homeAlignment, "left") }, set = { c, v -> prefs(c).homeAlignment = valueOf(ALIGN, v) }),
+            SettingDef("home.appsAtBottom", "bottom", HOME, R.string.apps_at_bottom, SettingType.BOOL,
+                get = { c -> prefs(c).homeBottomAlignment }, set = { c, v -> prefs(c).homeBottomAlignment = bool(v) }),
+            SettingDef("home.textSize", "textSize", HOME, R.string.text_size, SettingType.CHOICE, restyles = true,
+                choices = { listOf(Choice("smallest", R.string.size_smallest), Choice("small", R.string.size_small), Choice("normal", R.string.size_normal),
+                    Choice("large", R.string.size_large), Choice("larger", R.string.size_larger)) },
+                get = { c -> TEXT.firstOrNull { Math.abs(it.second - prefs(c).textSizeScale) < 0.05f }?.first ?: prefs(c).textSizeScale.toString() },
+                set = { c, v -> prefs(c).textSizeScale = valueOf(TEXT, v) }),
+            SettingDef("home.t3TextSize", "home.t3TextSize", HOME, R.string.t3_text_size, SettingType.CHOICE,
+                choices = { listOf(Choice("normal", R.string.size_normal), Choice("15", R.string.t3_text_15), Choice("30", R.string.t3_text_30),
+                    Choice("50", R.string.t3_text_50)) },
+                get = { c -> T3_TEXT.firstOrNull { Math.abs(it.second - prefs(c).t3TextScale) < 0.02f }?.first ?: "normal" },
+                set = { c, v -> prefs(c).t3TextScale = valueOf(T3_TEXT, v) }),
+            SettingDef("home.theme", "theme", HOME, R.string.theme_mode, SettingType.CHOICE, restyles = true,
+                choices = { listOf(Choice("dark", R.string.dark), Choice("light", R.string.light), Choice("system", R.string.system_default)) },
+                get = { c -> pick(THEME, prefs(c).appTheme, "system") },
+                set = { c, v ->
+                    prefs(c).appTheme = valueOf(THEME, v)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { AppCompatDelegate.setDefaultNightMode(valueOf(THEME, v)) }
+                }),
+            SettingDef("home.statusBar", "statusBar", HOME, R.string.notification_bar, SettingType.BOOL, restyles = true,
+                get = { c -> prefs(c).showStatusBar }, set = { c, v -> prefs(c).showStatusBar = bool(v) }),
+            SettingDef("home.screenTime", "screenTime", HOME, R.string.screen_time, SettingType.BOOL, loosens = "off",
+                get = { c -> c.appUsagePermissionGranted() && Arrangement.SCREEN_TIME !in Arrangement.hidden(c, Arrangement.HOME) },
+                set = { c, v ->
+                    val hidden = Arrangement.hidden(c, Arrangement.HOME)
+                    Arrangement.save(c, Arrangement.HOME, Arrangement.order(c, Arrangement.HOME, Arrangement.HOME_ITEMS),
+                        if (bool(v)) hidden - Arrangement.SCREEN_TIME else hidden + Arrangement.SCREEN_TIME)
+                },
+                guard = offLoosens, permission = { c, v -> if (v == true && !c.appUsagePermissionGranted()) "usage access" else null }),
+            SettingDef("home.weather", "weather", HOME, R.string.weather, SettingType.BOOL,
+                get = { c -> Weather.isEnabled(c) }, set = { c, v -> prefs(c).weatherOn = bool(v) },
+                permission = { c, v -> if (v == true && !Weather.hasLocationPermission(c)) "location" else null }),
+            SettingDef("home.temperature", "temperature", HOME, R.string.temperature, SettingType.CHOICE,
+                choices = { listOf(Choice("auto", R.string.units_auto_short), Choice("c", text = "°C"), Choice("f", text = "°F")) },
+                get = { c -> pick(UNITS, Weather.unit(c), "auto") }, set = { c, v -> Weather.setUnit(c, valueOf(UNITS, v)) }),
+
+            swipe(true),
+            swipe(false),
+            SettingDef("gestures.swipeDown", "swipeDown", GESTURES, R.string.swipe_down, SettingType.CHOICE,
+                choices = { listOf(Choice("notifications", R.string.notifications), Choice("search", R.string.search)) },
+                get = { c -> pick(DOWN, prefs(c).swipeDownAction, "notifications") }, set = { c, v -> prefs(c).swipeDownAction = valueOf(DOWN, v) }),
+            SettingDef("gestures.doubleTap", "doubleTap", GESTURES, R.string.double_tap_to_lock_screen, SettingType.BOOL,
+                get = { c -> prefs(c).lockModeOn && isAccessServiceEnabled(c) }, set = { c, v -> prefs(c).lockModeOn = bool(v) },
+                permission = { c, v -> if (v == true && !isAccessServiceEnabled(c)) "accessibility" else null }),
+            SettingDef("gestures.homeOnHome", "homeOnHome", GESTURES, R.string.home_on_home, SettingType.CHOICE,
+                choices = { listOf(Choice("nothing", R.string.nothing), Choice("recents", R.string.home_on_home_recents),
+                    Choice("whereIWas", R.string.home_on_home_where)) },
+                get = { c -> pick(HOME_ON_HOME, prefs(c).homeOnHome, "nothing") }, set = { c, v -> prefs(c).homeOnHome = valueOf(HOME_ON_HOME, v) },
+                permission = { c, v -> if (v == "recents" && !isAccessServiceEnabled(c)) "accessibility" else null }),
+
+            SettingDef("apps.autoKeyboard", "keyboard", APPS, R.string.auto_show_keyboard, SettingType.BOOL,
+                get = { c -> prefs(c).autoShowKeyboard }, set = { c, v -> prefs(c).autoShowKeyboard = bool(v) }),
+            SettingDef("apps.openSingleMatch", "singleMatch", APPS, R.string.open_single_match, SettingType.BOOL,
+                get = { c -> prefs(c).openSingleMatch }, set = { c, v -> prefs(c).openSingleMatch = bool(v) }),
+
+            SettingDef("checkIn.on", "checkIn", CHECK_IN, R.string.check_in_on, SettingType.BOOL,
+                get = { c -> MoodStore(c).load().promptEnabled },
+                set = { c, v -> MoodStore(c).update { it.promptEnabled = bool(v); it.promptSnoozedUntil = "" } }),
+            SettingDef("checkIn.time", "time", CHECK_IN, R.string.prompt_time, SettingType.TIME, min = 0, max = 1439,
+                get = { c -> MoodStore(c).load().promptMinutes }, set = { c, v -> MoodStore(c).setPromptTimes(promptMinutes = int(v)) }),
+            SettingDef("checkIn.asks", "asks", CHECK_IN, R.string.check_in_asks, SettingType.LIST,
+                choices = { c -> MoodStore(c).load().stats.filter { it.id != MoodStore.USAGE }.map { Choice(it.id, text = it.name) } },
+                get = { c -> MoodStore(c).load().stats.filter { it.id != MoodStore.USAGE && it.daily }.map { it.id } },
+                set = { c, v -> @Suppress("UNCHECKED_CAST") MoodStore(c).setDaily((v as List<String>).toSet()) }),
+            SettingDef("checkIn.missedDay", "missed", CHECK_IN, R.string.ask_missed_day, SettingType.BOOL,
+                get = { c -> MoodStore(c).load().catchUpEnabled }, set = { c, v -> MoodStore(c).setPromptTimes(catchUpEnabled = bool(v)) }),
+            SettingDef("checkIn.missedUntil", "until", CHECK_IN, R.string.ask_missed_day_until, SettingType.TIME, min = 0, max = 1439,
+                get = { c -> MoodStore(c).load().catchUpMinutes }, set = { c, v -> MoodStore(c).setPromptTimes(catchUpMinutes = int(v)) }),
+
+            SettingDef("lists.pages", "list.", LISTS, R.string.settings_lists, SettingType.LIST,
+                choices = { c -> ListPages.arranged(c).first.filter { it != ListPages.STATS }.map { id ->
+                    Choice(id, ListPages.entry(id)?.title ?: 0, if (ListPages.entry(id) == null) id else null) } },
+                get = { c -> ListPages.arranged(c).let { (order, off) -> order.filter { it !in off } } },
+                set = { c, v ->
+                    @Suppress("UNCHECKED_CAST") val on = (v as List<String>).toSet() + ListPages.STATS
+                    val order = ListPages.arranged(c).first
+                    ListPages.save(c, order, order.filter { it !in on }.toSet())
+                }),
+            SettingDef("lists.autoSearch", "autoSearch", LISTS, R.string.auto_search, SettingType.BOOL,
+                get = { c -> ListSearch.autoOn(c) }, set = { c, v -> ListSearch.setAutoOn(c, bool(v)) }),
+
+            SettingDef("cards.titleStyle", "cardTitle", CARDS, R.string.card_title_style, SettingType.CHOICE,
+                choices = { TitleStyle.entries.map { Choice(it.name.lowercase(), it.label) } },
+                get = { c -> CardLook.titleStyle(c).name.lowercase() }, set = { c, v -> CardLook.setTitleStyle(c, TitleStyle.valueOf(str(v).uppercase())) }),
+            SettingDef("cards.titleSize", "cardTitleSize", CARDS, R.string.card_title_size, SettingType.CHOICE,
+                choices = { TitleSize.entries.map { Choice(it.name.lowercase(), it.label) } },
+                get = { c -> CardLook.titleSize(c).name.lowercase() }, set = { c, v -> CardLook.setTitleSize(c, TitleSize.valueOf(str(v).uppercase())) }),
+            SettingDef("cards.titleSide", "cardTitleSide", CARDS, R.string.card_title_side, SettingType.CHOICE,
+                choices = { TitleSide.entries.map { Choice(it.name.lowercase(), it.label) } },
+                get = { c -> CardLook.titleSide(c).name.lowercase() }, set = { c, v -> CardLook.setTitleSide(c, TitleSide.valueOf(str(v).uppercase())) }),
+            SettingDef("cards.controls", "cardControls", CARDS, R.string.card_controls, SettingType.CHOICE,
+                choices = { ControlStyle.entries.map { Choice(it.name.lowercase(), it.label) } },
+                get = { c -> CardControls.style(c).name.lowercase() }, set = { c, v -> CardControls.set(c, ControlStyle.valueOf(str(v).uppercase())) }),
+            SettingDef("cards.tags", "cardTags", CARDS, R.string.card_tags_layout, SettingType.CHOICE,
+                choices = { TagMode.entries.map { Choice(it.name.lowercase(), it.label) } },
+                get = { c -> CardLook.tagMode(c).name.lowercase() }, set = { c, v -> CardLook.setTagMode(c, TagMode.valueOf(str(v).uppercase())) }),
+            SettingDef("cards.tagSize", "cardTagSize", CARDS, R.string.card_tags_size, SettingType.CHOICE,
+                choices = { TagSize.entries.map { Choice(it.name.lowercase(), it.label) } },
+                get = { c -> CardLook.tagSize(c).name.lowercase() }, set = { c, v -> CardLook.setTagSize(c, TagSize.valueOf(str(v).uppercase())) }),
+
+            SettingDef("stats.weekStarts", "weekStarts", STATS, R.string.week_starts, SettingType.CHOICE,
+                choices = { WEEK.map { (k, d) -> Choice(k, text = d.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())) } },
+                get = { _ -> pick(WEEK, Week.first, "monday") }, set = { c, v -> Week.set(c, valueOf(WEEK, v)) }),
+            SettingDef("stats.newOnHome", "newOnHome", STATS, R.string.settings_new_on_home, SettingType.BOOL,
+                get = { c -> StatsHomeFragment.showsNewStats(c) }, set = { c, v -> StatsHomeFragment.setShowsNewStats(c, bool(v)) }),
+            SettingDef("stats.stepGoal", "stepGoal", STATS, R.string.step_goal, SettingType.INT, min = 1000, max = 50000,
+                get = { c -> Steps.goal(c) }, set = { c, v -> Steps.setGoal(c, int(v)) }),
+            SettingDef("stats.pornFromMac", "pornFromMac", STATS, R.string.porn_from_mac, SettingType.BOOL,
+                get = { c -> DeviceTime.pornOn(c) }, set = { c, v -> DeviceTime.setPornOn(c, bool(v)) }),
+
+            SettingDef("places.find", "find", PLACES, R.string.places_find, SettingType.BOOL, loosens = "off",
+                get = { c -> Places.enabled(c) }, set = { c, v -> Places.setEnabled(c, bool(v)) }, guard = offLoosens,
+                permission = { c, v -> if (v == true && !Weather.hasLocationPermission(c)) "location" else null }),
+            SettingDef("places.routes", "routes", PLACES, R.string.routes_record, SettingType.BOOL,
+                get = { c -> Routes.recording(c) }, set = { c, v -> Routes.setRecording(c, bool(v)) }),
+            SettingDef("places.dayPlaces", "dayPlaces", PLACES, R.string.routes_day_places, SettingType.BOOL,
+                get = { c -> Routes.placesOnDayMap(c) }, set = { c, v -> Routes.setPlacesOnDayMap(c, bool(v)) }),
+
+            SettingDef("money.weekLimit", "limit", MONEY, R.string.week_limit, SettingType.INT, min = 0, max = 10_000_000,
+                loosens = "raise",
+                get = { c -> Spending.weekLimitCents(c) }, set = { c, v -> Spending.setWeekLimitCents(c, (v as Number).toLong()) },
+                guard = { _, old, new ->
+                    val o = (old as? Number)?.toLong() ?: 0L
+                    val n = (new as Number).toLong()
+                    if (o > 0 && (n <= 0 || n > o)) Guard.LOOSENS else Guard.NONE
+                }),
+            SettingDef("money.carryOver", "carryOver", MONEY, R.string.settings_carry_over, SettingType.BOOL, loosens = "off",
+                get = { c -> Spending.carryOver(c) }, set = { c, v -> Spending.setCarryOver(c, bool(v)) }, guard = offLoosens),
+            SettingDef("money.leftOnHome", "onHome", MONEY, R.string.money_left_on_home, SettingType.BOOL,
+                get = { c -> Spending.showOnHome(c) }, set = { c, v -> Spending.setShowOnHome(c, bool(v)) }),
+
+            SettingDef("notes.dictationLanguage", "dictationLanguage", NOTES, R.string.dictation_language, SettingType.CHOICE,
+                choices = { listOf(Choice("phone", R.string.dictation_language_phone)) + DictationAudio.LANGUAGES.map { Choice(it, text = it) } },
+                get = { c -> VoiceNotes.language(c) ?: "phone" }, set = { c, v -> VoiceNotes.setLanguage(c, str(v).takeIf { it != "phone" }) }),
+
+            SettingDef("pa.afterSending", "t3s.after", PROJECTS_PA, R.string.t3s_after_sending, SettingType.CHOICE,
+                choices = { listOf(Choice("close", R.string.t3s_close), Choice("stayOpen", R.string.t3s_stay_open)) },
+                get = { c -> if (T3QuickStore.stayOpen(c)) "stayOpen" else "close" }, set = { c, v -> T3QuickStore.setStayOpen(c, v == "stayOpen") }),
+            SettingDef("pa.recordOnOpen", "t3s.recordOnOpen", PROJECTS_PA, R.string.t3s_record_on_open, SettingType.BOOL,
+                get = { c -> T3QuickStore.recordOnOpen(c) }, set = { c, v -> T3QuickStore.setRecordOnOpen(c, bool(v)) }),
+            SettingDef("pa.openInLockdown", "t3s.lockdown", PROJECTS_PA, R.string.t3s_open_in_lockdown, SettingType.BOOL,
+                get = { c -> T3QuickStore.openInLockdown(c) }, set = { c, v -> T3QuickStore.setOpenInLockdown(c, bool(v)) },
+                loosens = "on", guard = { _, old, new -> if (old == false && new == true) Guard.LOOSENS else Guard.NONE }),
+
+            SettingDef("lockdown.blockNewApps", "blockNew", LOCKDOWN, R.string.lockdown_block_new_apps, SettingType.BOOL, loosens = "off",
+                get = { c -> prefs(c).lockdownBlockNew }, set = { c, v -> NewApps.setOn(prefs(c), bool(v)) }, guard = offLoosens),
+            guardSwitch(Lockdown.Lock.APP_LIST, R.string.lockdown_lock_app_list),
+            guardSwitch(Lockdown.Lock.APP_CHANGES, R.string.lockdown_lock_app_changes),
+            guardSwitch(Lockdown.Lock.HIDDEN_APPS, R.string.lockdown_lock_hidden_apps),
+            guardSwitch(Lockdown.Lock.LAUNCHER, R.string.lockdown_lock_launcher),
+            guardSwitch(Lockdown.Lock.PROTECT, R.string.lockdown_lock_protect),
+            guardSwitch(Lockdown.Lock.SYSTEM_SETTINGS, R.string.lockdown_lock_system),
+            SettingDef("lockdown.keepHome", "keepHome", LOCKDOWN_GUARDS, R.string.lockdown_keep_home, SettingType.BOOL, loosens = "off",
+                get = { c -> prefs(c).lockdownKeepHome }, set = { c, v -> prefs(c).lockdownKeepHome = bool(v) }, guard = offLoosens),
+            appLock(AppLocks.PHONE_SITES, R.string.app_lock_phone_sites),
+            appLock(AppLocks.MAC, R.string.app_lock_mac),
+            appLock(AppLocks.TV, R.string.app_lock_tv),
+            SettingDef("lockdown.defensive.on", "defensive.on", LOCKDOWN_DEFENSIVE, R.string.defensive_mode, SettingType.BOOL, loosens = "defensive",
+                get = { c -> DefensiveStore.on(c) }, set = { c, v -> DefensiveStore.setOn(c, bool(v)) }, guard = { _, _, _ -> Guard.DEFENSIVE }),
+            habit(Defensive.Habit.SCREEN, R.string.defensive_screen_time),
+            habit(Defensive.Habit.LATE, R.string.defensive_late_nights),
+            habit(Defensive.Habit.MORNING, R.string.defensive_mornings),
+            habit(Defensive.Habit.APP, R.string.defensive_one_app),
+            habit(Defensive.Habit.SPEND, R.string.defensive_spending),
+            SettingDef("lockdown.defensive.shoppingApps", "defensive.shop", LOCKDOWN_DEFENSIVE, R.string.defensive_shopping_apps, SettingType.LIST,
+                loosens = "defensive",
+                get = { c -> DefensiveStore.shopApps(c).sorted() },
+                set = { c, v -> @Suppress("UNCHECKED_CAST") DefensiveStore.setShopApps(c, (v as List<String>).toSet()) },
+                guard = { _, _, _ -> Guard.DEFENSIVE }),
+            SettingDef("lockdown.pauseLength", "pauseLength", LOCKDOWN_LIMITS, R.string.pause_length, SettingType.CHOICE, loosens = "lower",
+                choices = { c -> PAUSES.map { Choice(it.toString(), text = c.getString(R.string.seconds_value, it)) } },
+                get = { c -> prefs(c).pauseSeconds.toString() }, set = { c, v -> prefs(c).pauseSeconds = str(v).toInt() },
+                guard = { _, old, new -> if ((new as String).toInt() < ((old as? String)?.toIntOrNull() ?: 0)) Guard.LOOSENS else Guard.NONE }),
+            SettingDef("lockdown.pauseGrows", "pauseGrows", LOCKDOWN_LIMITS, R.string.pause_grows, SettingType.BOOL, loosens = "off",
+                get = { c -> prefs(c).pauseGrows }, set = { c, v -> prefs(c).pauseGrows = bool(v) }, guard = offLoosens),
+            SettingDef("lockdown.useForLengths", "useFor", LOCKDOWN_LIMITS, R.string.use_for_lengths, SettingType.CHOICE, loosens = "longer",
+                choices = { c -> AppPause.USE_FOR_SETS.mapIndexed { i, set -> Choice(i.toString(), text = set.joinToString(", ") { c.getString(R.string.minutes_short, it) }) } },
+                get = { c -> AppPause.USE_FOR_SETS.indexOf(AppPause.useForLengths(c)).coerceAtLeast(0).toString() },
+                set = { c, v -> AppPause.setUseForSet(c, str(v).toInt()) },
+                guard = { _, old, new ->
+                    val o = AppPause.USE_FOR_SETS.getOrNull((old as? String)?.toIntOrNull() ?: 0)?.max() ?: 0
+                    if (AppPause.USE_FOR_SETS[(new as String).toInt()].max() > o) Guard.LOOSENS else Guard.NONE
+                }),
+            SettingDef("lockdown.breakBubble", "bubble", LOCKDOWN_BREAKS, R.string.lockdown_break_bubble, SettingType.BOOL,
+                get = { c -> prefs(c).lockdownBreakBubble }, set = { c, v -> prefs(c).lockdownBreakBubble = bool(v) }),
+            SettingDef("lockdown.breakBubbleSize", "bubbleSize", LOCKDOWN_BREAKS, R.string.lockdown_break_bubble_size, SettingType.CHOICE,
+                choices = { listOf(Choice("small", R.string.size_small), Choice("normal", R.string.size_normal), Choice("large", R.string.size_large)) },
+                get = { c -> listOf("small", "normal", "large")[prefs(c).lockdownBreakBubbleSize.coerceIn(0, 2)] },
+                set = { c, v -> prefs(c).lockdownBreakBubbleSize = listOf("small", "normal", "large").indexOf(str(v)) }),
+            SettingDef("lockdown.homeWidget", "widget", LOCKDOWN_SCREEN, R.string.lockdown_home_widget, SettingType.CHOICE,
+                choices = { c -> WIDGET.map { (k, m) -> Choice(k, if (m == 0) R.string.off else 0, if (m == 0) null else c.getString(R.string.lockdown_a_tap, "${m}m")) } },
+                get = { c -> if (prefs(c).lockdownHomeWidget) pick(WIDGET, prefs(c).lockdownWidgetMinutes, "off") else "off" },
+                set = { c, v ->
+                    val m = valueOf(WIDGET, v)
+                    prefs(c).lockdownHomeWidget = m > 0
+                    if (m > 0) prefs(c).lockdownWidgetMinutes = m
+                }),
+            SettingDef("lockdown.greyscale", "greyscale", LOCKDOWN_SCREEN, R.string.lockdown_greyscale, SettingType.BOOL, loosens = "off",
+                get = { c -> prefs(c).lockdownGrayscale }, set = { c, v -> prefs(c).lockdownGrayscale = bool(v) }, guard = offLoosens,
+                permission = { c, v -> if (v == true && !LockdownSystem.canGrayscale(c)) "secure settings (greyscale setup)" else null }),
+            SettingDef("lockdown.notification", "notification", LOCKDOWN_SCREEN, R.string.lockdown_notification, SettingType.BOOL,
+                get = { c -> prefs(c).lockdownNotification && LockdownSystem.canNotify(c) }, set = { c, v -> prefs(c).lockdownNotification = bool(v) },
+                permission = { c, v -> if (v == true && !LockdownSystem.canNotify(c)) "notifications" else null }),
+        )
+    }
+
+    val elsewhere: Map<String, String> = linkedMapOf(
+        "hidden" to "nav", "moveWidgets" to "phoneOnly", "hiddenApps" to "apps.unhide", "homes" to "nav", "today" to "nav",
+        "delete" to "places.history.delete", "calls" to "phoneOnly", "report" to "phoneOnly", "claudeKey" to "phoneOnly", "summarise" to "phoneOnly",
+        "item." to "phoneOnly", "holdOrder" to "phoneOnly", "hidden." to "lists.row.hide", "stat." to "nav", "newStat" to "stats.create",
+        "folder" to "phoneOnly", "export" to "phoneOnly", "import" to "phoneOnly", "launcher" to "phoneOnly", "tutorial" to "phoneOnly",
+        "appInfo" to "phoneOnly", "version" to "nav", "lastError" to "nav", "update" to "phoneOnly", "app:" to "apps.unhide", "none" to "nav",
+        "section." to "nav", "limits" to "nav", "setup" to "nav", "stats" to "nav", "status" to "nav", "device." to "nav",
+        "start" to "lockdown.py", "addTime" to "lockdown.py", "endBreak" to "lockdown.py", "takeBreak" to "lockdown.py", "keepOn" to "lockdown.py",
+        "endEarly" to "lockdown.py", "appsAndSites" to "lockdown.py", "accessibility" to "phoneOnly", "t3Lock." to "project-tool",
+        "schedule." to "lockdown.py", "schedules" to "lockdown.py", "addSchedule" to "lockdown.py", "place." to "lockdown.places.remove",
+        "places" to "nav", "addPlace" to "lockdown.places.add", "trigger." to "lockdown.py", "running." to "nav", "lockAfter" to "lockdown.py",
+        "addTrigger" to "lockdown.py", "pool" to "lockdown.py", "off." to "lockdown.py", "earn" to "lockdown.py", "every" to "lockdown.py",
+        "cap" to "lockdown.py", "reset" to "lockdown.py", "needs" to "lockdown.py", "makeUp" to "lockdown.py", "screenOff" to "lockdown.py",
+        "noBreaks" to "nav", "addOff" to "lockdown.py", "auto" to "lockdown.py", "phrase" to "lockdown.py", "changePassword" to "phoneOnly",
+        "setPassword" to "phoneOnly", "recovery" to "phoneOnly", "phone" to "nav", "mac" to "phoneOnly", "tv" to "phoneOnly", "assistant" to "phoneOnly",
+        "addSite" to "lockdown.py", "usageAccess" to "phoneOnly", "noBlocked" to "nav", "noApps" to "nav", "columns" to "nav", "add:" to "limits.set",
+        "usage" to "phoneOnly", "blocks" to "nav", "turnsOn" to "nav", "unlock" to "nav", "permissions" to "nav",
+        "showInList" to "lists.row.hide", "name" to "places.edit", "icon" to "places.edit", "colour" to "places.edit", "bubbleSize" to "places.edit",
+        "map" to "places.edit", "wifi." to "places.edit", "addWifi" to "places.edit", "kind" to "places.edit", "remove" to "places.delete",
+        "name." to "nav", "merge" to "money.shop.merge", "split" to "money.shop.split", "combine" to "apps.combine",
+        "daily" to "stats.edit", "medicine" to "stats.edit", "nextDay" to "stats.edit", "invert" to "stats.edit", "scale" to "stats.create",
+        "labels" to "stats.edit", "phrases" to "stats.edit", "inList" to "lists.row.hide", "card:" to "cards.hide", "folder:" to "lists.row.hide",
+        "project." to "nav", "t3s.key" to "phoneOnly", "t3.textSize" to "setting:home.t3TextSize", "essentials" to "money.group.essential",
+        "t3." to "project-tool", "nl." to "project-tool", "own." to "project-tool", "subs" to "project-tool",
+    )
+
+    val PHONE_ONLY_REASON = mapOf(
+        "phoneOnly" to "Needs the phone: a picker, a permission, a sign-in, or an Android screen.",
+        "nav" to "Opens a page or shows information; nothing to change.",
+        "lockdown.py" to "Lockdown's own rules: changed through lockdown.py plan and confirm.",
+        "project-tool" to "T3, Massage and the newsletter have their own tools (T3 Mod's shared settings included).",
+    )
+
+    fun def(id: String): SettingDef? = defs.firstOrNull { it.id == id }
+
+    fun label(context: Context, res: Int) = if (res == 0) "" else context.getString(res)
+
+    fun valueJson(value: Any?): Any = when (value) {
+        null -> JSONObject.NULL
+        is Collection<*> -> JSONArray(value)
+        else -> value
+    }
+
+    fun export(context: Context): JSONArray = JSONArray().apply {
+        defs.forEach { d ->
+            val o = JSONObject()
+                .put("id", d.id)
+                .put("page", JSONArray(d.page.map { label(context, it) }))
+                .put("label", label(context, d.label))
+                .put("type", d.type.wire)
+                .put("loosens", d.loosens)
+                .put("value", valueJson(runCatching { d.get(context) }.getOrNull()))
+            val choices = runCatching { d.choices(context) }.getOrDefault(emptyList())
+            if (choices.isNotEmpty()) o.put("choices", JSONArray(choices.map { ch ->
+                JSONObject().put("value", ch.value).put("label", ch.text ?: label(context, ch.label).ifEmpty { ch.value })
+            }))
+            d.min?.let { o.put("min", it) }
+            d.max?.let { o.put("max", it) }
+            put(o)
+        }
+    }
+
+    fun values(context: Context): JSONObject = JSONObject().apply {
+        defs.forEach { d -> put(d.id, valueJson(runCatching { d.get(context) }.getOrNull())) }
+    }
+
+    fun convert(context: Context, d: SettingDef, raw: Any?): Any {
+        if (raw == null || raw == JSONObject.NULL) AssistantRules.invalid("A value is needed")
+        val choices = d.choices(context).map { it.value }
+        return when (d.type) {
+            SettingType.BOOL -> when (raw) {
+                is Boolean -> raw
+                else -> when (raw.toString().lowercase()) {
+                    "true", "on", "yes", "1" -> true
+                    "false", "off", "no", "0" -> false
+                    else -> AssistantRules.invalid("${d.id} is on or off")
+                }
+            }
+            SettingType.CHOICE -> raw.toString().let { v -> if (v in choices) v else AssistantRules.invalid("${d.id} takes one of: ${choices.joinToString()}") }
+            SettingType.INT -> {
+                val n = (raw as? Number)?.toLong() ?: raw.toString().trim().toLongOrNull() ?: AssistantRules.invalid("${d.id} takes a whole number")
+                if ((d.min != null && n < d.min) || (d.max != null && n > d.max)) AssistantRules.invalid("${d.id} goes from ${d.min} to ${d.max}")
+                if (n in Int.MIN_VALUE..Int.MAX_VALUE) n.toInt() else n
+            }
+            SettingType.TIME -> {
+                val m = (raw as? Number)?.toInt() ?: SettingValues.clock(raw.toString()) ?: AssistantRules.invalid("${d.id} takes a time like 22:00")
+                if (m !in 0..1439) AssistantRules.invalid("${d.id} takes a time like 22:00")
+                m
+            }
+            SettingType.LIST -> {
+                val list = SettingValues.list(raw)
+                if (choices.isNotEmpty()) list.firstOrNull { it !in choices }?.let { AssistantRules.invalid("$it isn't one of ${d.id}'s choices") }
+                list.distinct()
+            }
+        }
+    }
+
+    internal val op: OpArea = object : OpArea {
+        override val ops = listOf(Op(
+            name = "setting.set",
+            guard = { c ->
+                val d = def(c.str("id")) ?: AssistantRules.missing("No setting ${c.str("id")}")
+                val new = convert(c.context, d, c.args.opt("value"))
+                d.permission(c.context, new)?.let { AssistantRules.needsPermission(it) }
+                d.guard(c.context, runCatching { d.get(c.context) }.getOrNull(), new)
+            },
+            current = { c -> def(c.str("id"))?.let { valueJson(it.get(c.context)) } },
+            apply = { c ->
+                val d = def(c.str("id")) ?: AssistantRules.missing("No setting ${c.str("id")}")
+                val new = convert(c.context, d, c.args.opt("value"))
+                val before = valueJson(runCatching { d.get(c.context) }.getOrNull())
+                d.set(c.context, new)
+                if (d.restyles) AssistantSync.restyle()
+                Applied(before, valueJson(d.get(c.context)))
+            },
+        ))
+    }
+}
+
+object SettingValues {
+    fun clock(text: String): Int? {
+        val m = Regex("""^\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\s*$""", RegexOption.IGNORE_CASE).find(text) ?: return null
+        var h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].ifEmpty { "0" }.toInt()
+        val ampm = m.groupValues[3].lowercase()
+        if (ampm.startsWith("p") && h < 12) h += 12
+        if (ampm.startsWith("a") && h == 12) h = 0
+        if (h !in 0..23 || min !in 0..59) return null
+        return h * 60 + min
+    }
+
+    fun list(raw: Any): List<String> = when (raw) {
+        is JSONArray -> (0 until raw.length()).map { raw.optString(it) }
+        is Collection<*> -> raw.map { it.toString() }
+        else -> raw.toString().split(',').map { it.trim() }
+    }.filter { it.isNotEmpty() }
 }

@@ -100,6 +100,11 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         }
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         if (prefs.dailyWallpaper) viewModel.cancelWallpaperWorker()
+        app.olauncher.assistant.AssistantSync.onApplied = assistantApplied
+        navController.addOnDestinationChangedListener { _, destination, _ ->
+            if (destination.id == R.id.mainFragment && app.olauncher.assistant.AssistantSync.restylePending)
+                binding.root.post { restyleForAssistant() }
+        }
 
         val onBackPressedCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -399,7 +404,24 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         }
     }
 
+    private val assistantApplied: () -> Unit = {
+        if (!isFinishing && !isDestroyed) {
+            viewModel.refreshHome(true)
+            viewModel.toggleDateTime()
+            viewModel.updateHomeAlignment(prefs.homeAlignment)
+            if (app.olauncher.assistant.AssistantSync.restylePending && (!isResumed || navController.currentDestination?.id == R.id.mainFragment))
+                restyleForAssistant()
+        }
+    }
+
+    private fun restyleForAssistant() {
+        if (isFinishing || isDestroyed || !app.olauncher.assistant.AssistantSync.restylePending) return
+        app.olauncher.assistant.AssistantSync.restylePending = false
+        recreate()
+    }
+
     override fun onDestroy() {
+        if (app.olauncher.assistant.AssistantSync.onApplied === assistantApplied) app.olauncher.assistant.AssistantSync.onApplied = null
         profileReceiver?.let {
             try {
                 unregisterReceiver(it)

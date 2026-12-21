@@ -24,6 +24,12 @@ object AssistantSync {
 
     var onApplied: (() -> Unit)? = null
 
+    @Volatile var restylePending = false
+
+    fun restyle() {
+        restylePending = true
+    }
+
     fun lockState(context: Context, prefs: Prefs = Prefs(context)): AssistantRules.LockState {
         val on = Lockdown.isOn(context, prefs)
         val timedEnd = if (on) Lockdown.timedEnd(context, prefs) else null
