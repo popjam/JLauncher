@@ -45,6 +45,13 @@ internal object PrefsDiff {
 
     private fun same(a: Any?, b: Any?) = AssistantRules.canonical(a) == AssistantRules.canonical(b)
 
+    private fun jsonSet(value: Any?): List<String>? {
+        if (value == null) return emptyList()
+        if (value !is String || !value.trimStart().startsWith("[")) return null
+        val a = runCatching { JSONArray(value) }.getOrNull() ?: return null
+        return (0 until a.length()).map { a.opt(it) as? String ?: return null }
+    }
+
     fun diff(before: Map<String, Any?>, after: Map<String, Any?>): JSONObject {
         val out = JSONObject()
         (before.keys + after.keys).forEach { key ->
@@ -57,6 +64,15 @@ internal object PrefsDiff {
                 out.put(key, JSONObject().put("t", "setDelta")
                     .put("add", JSONArray((asSet - bs).sorted()))
                     .put("del", JSONArray((bs - asSet).sorted()))
+                    .put("absent", b == null))
+                return@forEach
+            }
+            val bl = jsonSet(b)
+            val al = jsonSet(a)
+            if (bl != null && al != null) {
+                out.put(key, JSONObject().put("t", "jsonSetDelta")
+                    .put("add", JSONArray((al.toSet() - bl.toSet()).sorted()))
+                    .put("del", JSONArray((bl.toSet() - al.toSet()).sorted()))
                     .put("absent", b == null))
                 return@forEach
             }
@@ -91,6 +107,12 @@ internal object PrefsDiff {
                     val restored = set - strings(e.optJSONArray("add")).toSet() + strings(e.optJSONArray("del"))
                     out[key] = if (restored.isEmpty() && e.optBoolean("absent")) REMOVE else restored
                 }
+                "jsonSetDelta" -> {
+                    val list = jsonSet(now) ?: throw Conflict
+                    val add = strings(e.optJSONArray("add")).toSet()
+                    val restored = list.filter { it !in add } + strings(e.optJSONArray("del")).filter { it !in list }
+                    out[key] = if (restored.isEmpty() && e.optBoolean("absent")) REMOVE else JSONArray(restored).toString()
+                }
                 "jsonDelta" -> {
                     val map = (if (now is String || now == null) jsonMap(now) else null) ?: throw Conflict
                     val keys = e.getJSONObject("keys")
@@ -112,6 +134,9 @@ internal object PrefsDiff {
     }
 }
 
+internal fun storedGuard(@Suppress("UNUSED_PARAMETER") c: Ctx, data: JSONObject): Guard =
+    runCatching { Guard.valueOf(data.optString("guard")) }.getOrDefault(Guard.NONE)
+
 internal object Snap {
 
     const val KIND = "prefs"
@@ -130,7 +155,7 @@ internal object Snap {
         return value to Tombstones.put(c.context, KIND, JSONObject().put("guard", reverse.name).put("files", diffs))
     }
 
-    val restorer = Restorer(KIND, { data -> runCatching { Guard.valueOf(data.optString("guard")) }.getOrDefault(Guard.NONE) }) { c, data ->
+    val restorer = Restorer(KIND, ::storedGuard) { c, data ->
         val files = data.optJSONObject("files") ?: JSONObject()
         val writes = files.keys().asSequence().associateWith { f ->
             try {

@@ -1,6 +1,7 @@
 package app.olauncher.assistant
 
 import app.olauncher.helper.Limits
+import app.olauncher.helper.PlaceMath
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,5 +127,61 @@ class AssistantOpsTest {
         assertTrue(AssistantRules.due(1_000L, 1_000L + every, every, false))
         assertTrue(AssistantRules.due(5_000L, 1_000L, every, false))
         assertTrue(AssistantRules.due(1_000L, 2_000L, 0L, false))
+    }
+
+    @Test
+    fun jsonStringListsOnlyUndoTheirOwnItems() {
+        val before = mapOf<String, Any?>("dismissed" to """["a"]""")
+        val after = mapOf<String, Any?>("dismissed" to """["a","b"]""")
+        val later = mapOf<String, Any?>("dismissed" to """["a","b","c"]""")
+        assertEquals("""["a","c"]""", roundTrip(before, after, later)["dismissed"])
+    }
+
+    @Test
+    fun jsonListsOfObjectsAreWholeValues() {
+        val d = PrefsDiff.diff(mapOf("v" to """[{"a":1}]"""), mapOf("v" to """[{"a":2}]"""))
+        assertEquals("value", d.getJSONObject("v").getString("t"))
+    }
+
+    private val place = PlaceMath.Place(3, "Gym", "place", 1, -33.0, 151.0)
+
+    @Test
+    fun placeEditsChangeOnlyWhatIsGiven() {
+        val p = PlaceOps.edited(place, JSONObject().put("name", "New gym").put("range", 10_000.0).put("wifi", org.json.JSONArray(listOf("Net", " "))).put("tag", "work"))
+        assertEquals("New gym", p.name)
+        assertEquals(PlaceMath.MAX_RANGE_M, p.range, 0.0)
+        assertEquals(setOf("Net"), p.ssids)
+        assertEquals(PlaceMath.Tag.WORK, p.tag)
+        assertEquals(place.lat, p.lat)
+    }
+
+    @Test
+    fun placeEditsRefuseUnknownOrHalfLocations() {
+        for (changes in listOf(JSONObject().put("owner", "x"), JSONObject().put("lat", JSONObject.NULL), JSONObject().put("lat", 100.0), JSONObject().put("tag", "school"))) {
+            try {
+                PlaceOps.edited(place, changes)
+                fail("took $changes")
+            } catch (r: AssistantRules.Refused) {
+                assertEquals(AssistantRules.Code.INVALID, r.code)
+            }
+        }
+    }
+
+    @Test
+    fun cardPagesAndCardsAreFoundByIdOrName() {
+        val pages = mapOf("page.app" to CardNames.title("page.app"), "page.massage.client" to CardNames.title("page.massage.client"))
+        assertEquals("App page", pages["page.app"])
+        assertEquals("Massage client page", pages["page.massage.client"])
+        assertEquals("page.app", CardNames.find(pages, "page.app"))
+        assertEquals("page.massage.client", CardNames.find(pages, "massage client"))
+        assertEquals(null, CardNames.find(pages, "shop"))
+        assertEquals("Visits#2", CardNames.card(listOf("Time", "Visits#2"), "visits"))
+        assertEquals("Time", CardNames.card(listOf("Time"), "TIME"))
+    }
+
+    @Test
+    fun moneyText() {
+        assertEquals("$12.05", ListMoney.text(1205))
+        assertEquals("-$0.50", ListMoney.text(-50))
     }
 }

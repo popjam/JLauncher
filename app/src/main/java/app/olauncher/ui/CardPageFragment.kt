@@ -118,6 +118,7 @@ abstract class CardPageFragment : Fragment() {
         val byKey = keyed.associateBy { cardKeys.getValue(it) }
         val order = Arrangement.merge(keyed.map { cardKeys.getValue(it) }, prefsOrder(name))
         val hidden = Arrangement.hidden(context, name)
+        app.olauncher.assistant.AssistantCards.seen(context, name, keyed.map { cardKeys.getValue(it) })
         val places = keyed.map { cards.indexOfChild(it) }.sorted()
         if (order != keyed.map { cardKeys.getValue(it) }) {
             keyed.forEach { cards.removeView(it) }

@@ -324,7 +324,7 @@ internal object LimitOps : OpArea {
     )
 
     override val restorers = listOf(
-        Restorer(KIND, { data -> runCatching { Guard.valueOf(data.optString("guard")) }.getOrDefault(Guard.NONE) }) { c, data ->
+        Restorer(KIND, ::storedGuard) { c, data ->
             val pkg = data.optString("package")
             val now = limit(c.prefs, pkg)
             if (now != Limit.of(data.getJSONObject("a"))) AssistantRules.refuse(AssistantRules.Code.CONFLICT, AssistantRules.Messages.CONFLICT)

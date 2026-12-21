@@ -20,6 +20,11 @@ internal object AssistantState {
             Area("apps", AssistantRules.SLOW_EVERY_MS, AppOps::state),
             Area("limits", AssistantRules.SLOW_EVERY_MS, LimitOps::state),
             Area("defensive", build = DefensiveState::state),
+            Area("lists", AssistantRules.SLOW_EVERY_MS, ListOps::state),
+            Area("places", AssistantRules.SLOW_EVERY_MS, PlaceOps::state),
+            Area("people", AssistantRules.SLOW_EVERY_MS, ListOps::people),
+            Area("projects", build = ListOps::projects),
+            Area("money", AssistantRules.SLOW_EVERY_MS, MoneyOps::state),
         )
     }
 

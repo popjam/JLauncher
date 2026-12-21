@@ -274,6 +274,19 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
   command was just applied. Undo: settings-file changes keep a snapshot of the keys they changed (sets and JSON maps
   undo only their own items; a value changed since = `conflict`); limits keep the app's limit before/after. A restore
   checks the reverse change's own lockdown rule (undoing a tightening loosens).
+- 2026-12-21 (phone lane): ops batch (b) committed: `lists.row.hide|order.set`, `cards.hide`, `places.*`, `money.*`.
+  State areas: `lists` = `{lists: [{id, name, rows: [{key, name, hidden, hash}]}], cards: [{id, name, cards: [{key,
+  name, hidden}]}]}`; list ids are the phone's own arrangement names (`statsList`, `list.places`, `list.projects`,
+  `list.shops`, `list.categories`, `folder.<path>` for each project folder that has sub-folders); `lists.row.hide` and
+  `lists.order.set` also take a list's name. `cards` lists each card page the phone has shown since this build (card
+  keys are the cards' titles); `cards.hide` takes the page's id or name and the card's key or title. `people` =
+  `{list: "list.people", people: [{key, name, hidden, hash}]}`, `projects` = `{list: "list.projects", projects: [...]}`,
+  `places` = `{places: [{id, name, icon, colour, lat, lon, range, wifi, tag, lockdown?, hash}], suggestions, nights}`
+  (nights for the last 60 days), `money` = `{purchases (last 90 days, at most 400): [{id = key@time, name, shop,
+  merchant, category, cents, date, essential, manual, hash}], shops: [{name, merchants}], groups: [{name, essential}],
+  subscriptions, weekLimitCents}`. `places.edit` changes: name, icon, colour, range, lat, lon, wifi, tag (home/work/none).
+  `money.icon.set` kind: shop, category, project. Undo of a place delete puts it back with its id, colour, nights and
+  visits; undo of `places.history.delete` merges the old visits back with any recorded since.
 
 ## Waiting on James
 (none)

@@ -164,6 +164,13 @@ object Places {
         setNights(context, nights(context).filterValues { it != id })
     }
 
+    fun putBack(context: Context, place: Place) = synchronized(LOCK) {
+        val places = all(context)
+        save(context, if (places.any { it.id == place.id }) places.map { if (it.id == place.id) place else it } else places + place)
+        paintHistory(context, place)
+        Social.check(context)
+    }
+
     /** Places that were homes, by id, with when they stopped being one: days before that count their time as at home */
     fun formerHomes(context: Context): Map<Int, Long> {
         val json = prefs(context).getString(FORMER_HOMES, null) ?: return emptyMap()
@@ -392,6 +399,34 @@ object Places {
         val array = prefs(context).getString(DISMISSED, null)?.let { runCatching { JSONArray(it) }.getOrNull() } ?: JSONArray()
         array.put(JSONObject().put("lat", suggestion.lat).put("lon", suggestion.lon).put("nets", JSONArray(suggestion.nets.toList())))
         prefs(context).edit().putString(DISMISSED, array.toString()).apply()
+    }
+
+    fun undismiss(context: Context, lat: Double, lon: Double) = synchronized(LOCK) {
+        val array = prefs(context).getString(DISMISSED, null)?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return
+        val at = (array.length() - 1 downTo 0).firstOrNull { val o = array.optJSONObject(it); o != null && o.optDouble("lat") == lat && o.optDouble("lon") == lon } ?: return
+        array.remove(at)
+        prefs(context).edit().putString(DISMISSED, array.toString()).apply()
+    }
+
+    fun history(context: Context): JSONObject = prefs(context).let { p ->
+        JSONObject().put("visits", p.getString(VISITS, null) ?: JSONObject.NULL).put("stay", p.getString(STAY, null) ?: JSONObject.NULL)
+            .put("dismissed", p.getString(DISMISSED, null) ?: JSONObject.NULL)
+    }
+
+    fun putHistoryBack(context: Context, old: JSONObject) = synchronized(LOCK) {
+        val p = prefs(context)
+        fun joined(key: String): String? {
+            val before = old.optString(key).takeIf { !old.isNull(key) }?.let { runCatching { JSONArray(it) }.getOrNull() }
+            val now = p.getString(key, null)?.let { runCatching { JSONArray(it) }.getOrNull() }
+            if (before == null) return now?.toString()
+            now?.let { for (i in 0 until it.length()) before.put(it.get(i)) }
+            return before.toString()
+        }
+        val e = p.edit()
+        joined(VISITS)?.let { e.putString(VISITS, it) }
+        joined(DISMISSED)?.let { e.putString(DISMISSED, it) }
+        if (p.getString(STAY, null) == null && !old.isNull("stay")) e.putString(STAY, old.optString("stay"))
+        e.apply()
     }
 
     private fun dismissed(context: Context): List<Spot> {

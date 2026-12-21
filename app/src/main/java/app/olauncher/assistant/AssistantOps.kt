@@ -2,7 +2,7 @@ package app.olauncher.assistant
 
 import app.olauncher.assistant.AssistantRules.Guard
 
-internal class Restorer(val kind: String, val guard: (org.json.JSONObject) -> Guard = { Guard.NONE }, val run: (Ctx, org.json.JSONObject) -> Any?)
+internal class Restorer(val kind: String, val guard: (Ctx, org.json.JSONObject) -> Guard = { _, _ -> Guard.NONE }, val run: (Ctx, org.json.JSONObject) -> Any?)
 
 internal interface OpArea {
     val ops: List<Op>
@@ -12,14 +12,14 @@ internal interface OpArea {
 internal object AssistantOps {
 
     private val areas: List<OpArea> by lazy {
-        listOf(AssistantSettings.op, HomeOps, AppOps, LimitOps, LockdownPlaceOps)
+        listOf(AssistantSettings.op, HomeOps, AppOps, LimitOps, LockdownPlaceOps, ListOps, PlaceOps, MoneyOps)
     }
 
     val restorers: Map<String, Restorer> by lazy { areas.flatMap { it.restorers }.associateBy { it.kind } }
 
     private val restore = Op(
         name = "restore",
-        guard = { c -> Tombstones.peek(c.context, c.str("tombstone"))?.let { (kind, data) -> restorers[kind]?.guard?.invoke(data) } ?: Guard.NONE },
+        guard = { c -> Tombstones.peek(c.context, c.str("tombstone"))?.let { (kind, data) -> restorers[kind]?.guard?.invoke(c, data) } ?: Guard.NONE },
         apply = { c ->
             val id = c.str("tombstone")
             val (kind, data) = Tombstones.peek(c.context, id) ?: AssistantRules.missing("Nothing to restore: it's over 30 days old or already restored.")

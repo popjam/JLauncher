@@ -116,6 +116,8 @@ object Arrangement {
     private fun saved(context: Context, name: String): List<String> =
         prefs(context).getString("$name.order", null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
 
+    fun savedOrder(context: Context, name: String): List<String> = saved(context, name)
+
     fun saveDragged(context: Context, name: String, keys: List<String>) =
         save(context, name, dragged(saved(context, name), keys), hidden(context, name))
 
