@@ -168,6 +168,17 @@ class Plans(unittest.TestCase):
         p = L.plan_change(lv, args("break"))
         self.assertEqual(L.gate_for(lv, p, {}), ("unlock", ("HOLD", 30)))
 
+    def test_t3_lock(self):
+        lv = live(at(0, 12))
+        p = L.plan_change(lv, args("t3-lock", length="45m"))
+        self.assertFalse(p["loosens"])
+        c = p["commands"][0]
+        self.assertEqual((c["type"], c["ms"], c["pkg"], c["from"]), ("lockApp", 45 * L.MIN, "com.t3tools.t3code", "assistant"))
+        self.assertEqual(L.gate_for(lv, p, {})[0], "free")
+        for bad in ("2m", "25h"):
+            with self.assertRaises(L.Refused):
+                L.plan_change(lv, args("t3-lock", length=bad))
+
     def test_block_item(self):
         items = {"s_reddit,com": {"k": "site", "n": "reddit.com", "ph": True, "tph": 1, "mc": False, "tmc": 0, "hph": False}}
         lv = live(at(0, 12), items=items)

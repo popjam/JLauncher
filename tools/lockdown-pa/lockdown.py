@@ -37,6 +37,7 @@ DEVICES = ("phone", "mac", "tv")
 DEVICE_NAMES = {"phone": "the phone", "mac": "the Mac", "tv": "the TV"}
 ITEM_KEYS = {"phone": ("ph", "tph", "hph"), "mac": ("mc", "tmc", "hmc"), "tv": ("tv", "ttv", "htv")}
 STATES = ["off", "on", "hard"]
+T3_FAMILY = "com.t3tools.t3code"
 
 
 class Refused(Exception):
@@ -762,6 +763,12 @@ def plan_change(live, args):
         return set_plan(live, "breaks", encode_breaks(b), "Change breaks to: %s." % breaks_text(b))
     if what in ("block", "unblock"):
         return item_plan(live, args, what == "block")
+    if what == "t3-lock":
+        ms = parse_length(args.length or "")
+        if ms < 5 * MIN or ms > DAY:
+            raise Refused("T3 lock must be between 5m and 24h.")
+        return {"text": "Lock T3 for %s: T3 Code on the phone and T3 Mod on the Mac. It can't be ended early; agents keep running." % length(ms),
+                "commands": [command("lockApp", ms=ms, pkg=T3_FAMILY)], "kind": "t3lock", "loosens": False}
     raise Refused("Unknown change %r." % what)
 
 
@@ -1070,6 +1077,8 @@ def parser():
     ph.add_argument("value")
     br = psub.add_parser("breaks")
     br.add_argument("settings", nargs="+")
+    t3 = psub.add_parser("t3-lock")
+    t3.add_argument("length")
     for name in ("block", "unblock"):
         b = psub.add_parser(name)
         b.add_argument("name")
@@ -1098,7 +1107,7 @@ def main(argv=None):
         print("Refused: %s" % e)
         return 2
     except OSError as e:
-        print("Couldn't reach the lockdown database: %s" % e)
+        print("Couldn't reach the lockdown database%s. Try again in a minute." % (" (HTTP %s)" % e.code if hasattr(e, "code") else ""))
         return 3
     return 0
 

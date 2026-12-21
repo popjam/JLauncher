@@ -232,6 +232,30 @@ Behaviours (keep them on every page):
   --es habit screen|late|morning|app|spend` (optionally `--es pkg <package>`; `--es habit none` clears), then go Home
   with Defensive mode on.
 
+## Assistant
+`wsl -e python3 /home/james/JLauncher/tools/assistant/jlauncher.py <action>` (on the PC; `help` lists every action). Tests:
+`python3 -m unittest test_jlauncher` in `tools/assistant`.
+- What it reaches: the phone's share in lockdown's database (lockdown, Defensive mode, journal, mood and stats, the
+  check-in, T3 lock) and, read only, the files on Google Drive: the phone's backup (screen time, steps, sleep, music,
+  spending), the Mac's and TV's screen time and both machines' coding time. Writes reach the phone the next time it's
+  used (at most once a minute) and only while its link to the Mac or TV is on; reads show writes it hasn't picked up yet as
+  "waiting for the phone". Backup data is as fresh as the phone's last backup, which each answer names.
+- Actions: `lockdown …` (lockdown.py, below) and `defensive …` (defensive.py, see Defensive mode); `t3-lock <length>`
+  plans a T3 lock (5m–24h) through lockdown's plan and confirm; `journal list | read <date> | search <words> | add
+  <date> --text|--file` (adds to the end of the day's note); `stats list | show | set <date> <stat> <answer> | clear`;
+  `checkin status | do <date> <stat>=<answer> … [--note]`; read only: `screen-time`, `steps`, `sleep`, `music`,
+  `spending`, `coding-time` (all `--days N`).
+- Needs James's yes first: every lockdown change and `t3-lock` (plan, his yes, confirm), changing or clearing a stat
+  answer he already gave (`--yes`), redoing a done check-in (`--yes`), `defensive suggest` and `defensive clear`.
+  Adding to the journal, a first answer for a stat and a check-in for a day not yet done need none.
+- Never output: the database URL or pairing key, the lockdown password or a password file's contents, the unlock
+  phrase or challenge answers. Journal, mood, medicine and health stats, sleep, places and spending are private: show
+  them to James only, never pass them to another service or person.
+- Out of reach: everything else lives only on the phone (Home and its apps, places, people, Tama, weather, the other
+  settings); it would need the phone to share it first. Locking other apps from afar isn't possible (the phone only
+  takes T3 locks remotely). T3 pages are T3 Mod's tool, Massage is the Massage project's tool, the newsletter is the
+  Reddit-Newsletter project's.
+
 ## Personal Assistant runs lockdown
 The Personal Assistant (or any agent on the PC) answers questions about lockdown and changes it with
 `tools/lockdown-pa/lockdown.py`, run in WSL: `wsl -e python3 ~/JLauncher/tools/lockdown-pa/lockdown.py <command>`.
@@ -248,7 +272,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `schedule-add --days daily|weekdays|weekends|mon,tue --from 22:00 --to 07:00`, `schedule-remove <n>`,
   `trigger-add --after 3h --until 07:00`, `trigger-remove <n>`, `challenge <TYPE[:amount]>`, `phrase "<text>"`,
   `breaks key=value …`, `block <name> [--phone] [--mac] [--tv] [--hard]`, `unblock <name> [devices]` (apps on the
-  block list by name; a new website by its address; new apps are added on the phone).
+  block list by name; a new website by its address; new apps are added on the phone), `t3-lock <length>`
+  (5m–24h; can't be ended early).
 - Loosening follows the phone and the Mac: ending early and breaks always need the unlock (breaks their own); other
   loosening is free while lockdown is off or for 5 minutes after an unlock, refused while a timer runs, else the
   unlock. In chat: a password through `request_secret` (`delivery: "file"`, then `--password-file`); a phrase or random
