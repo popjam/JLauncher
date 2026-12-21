@@ -68,11 +68,20 @@ object T3Requests {
     fun approvalBody(decision: String, note: String?): JSONObject =
         JSONObject().put("decision", decision).apply { note(note)?.let { put("note", it) } }
 
-    enum class Outcome { SENT, ALREADY, STOPPED, GONE, OFFLINE, FAILED }
+    const val INSECURE_LINK = "insecure_link"
 
-    fun outcome(status: Int, message: String?): Outcome = when {
+    enum class Outcome(val keeps: Boolean = false) {
+        SENT, ALREADY, STOPPED, GONE, OFFLINE(true), FAILED(true), OUTDATED(true), INSECURE(true)
+    }
+
+    fun outcome(status: Int, message: String?, reason: String? = null): Outcome = when {
         status in 200..299 -> Outcome.SENT
         status == 0 || status == 503 -> Outcome.OFFLINE
+        reason == "agent_stopped" -> Outcome.STOPPED
+        reason == "already_answered" -> Outcome.ALREADY
+        reason == "not_found" -> Outcome.GONE
+        reason == "outdated" -> Outcome.OUTDATED
+        reason == INSECURE_LINK -> Outcome.INSECURE
         status == 410 -> Outcome.STOPPED
         status == 409 -> closedReason(message)
         else -> Outcome.FAILED

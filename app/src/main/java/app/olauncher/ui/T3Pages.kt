@@ -373,17 +373,19 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         slot?.busy = true
         bar?.busy = true
         thread(name = "t3-request") {
-            val (status, message) = try {
+            val failure = try {
                 call(T3Api.from(app) ?: throw T3Failure(0, app.getString(R.string.t3_sign_in)))
-                200 to null
+                null
             } catch (e: T3Failure) {
                 if (e.unauthorized) T3Sync.signedOut(app)
-                e.status to e.message
+                e
             }
-            val outcome = T3Requests.outcome(status, message)
-            if (outcome != T3Requests.Outcome.OFFLINE && outcome != T3Requests.Outcome.FAILED) r.requestId?.let { ownAnswered += it }
+            val status = failure?.status ?: 200
+            val message = failure?.message
+            val outcome = T3Requests.outcome(status, message, failure?.reason)
+            if (!outcome.keeps) r.requestId?.let { ownAnswered += it }
             handler.post { answered(app, r, outcome, status, message) }
-            if (outcome != T3Requests.Outcome.OFFLINE && outcome != T3Requests.Outcome.FAILED) r.requestId?.let { T3Sync.dropRequest(app, r.threadId, it) }
+            if (!outcome.keeps) r.requestId?.let { T3Sync.dropRequest(app, r.threadId, it) }
         }
     }
 
@@ -398,11 +400,13 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             T3Requests.Outcome.GONE -> app.getString(R.string.t3_item_gone)
             T3Requests.Outcome.OFFLINE -> if (status == 503 && r.machine.isNotBlank()) app.getString(R.string.t3_machine_offline, r.machine)
                 else app.getString(R.string.t3_cant_reach)
+            T3Requests.Outcome.OUTDATED -> app.getString(R.string.t3_machine_outdated, r.machine.ifBlank { "T3" })
+            T3Requests.Outcome.INSECURE -> app.getString(R.string.t3r_tailscale)
             T3Requests.Outcome.FAILED -> message?.takeIf { it.isNotBlank() } ?: app.getString(R.string.t3q_send_failed)
         }
         app.showToast(text)
         if (view == null) return
-        if (outcome == T3Requests.Outcome.OFFLINE || outcome == T3Requests.Outcome.FAILED) return
+        if (outcome.keeps) return
         if (outcome == T3Requests.Outcome.SENT) {
             slot?.wipe()
             bar?.text = ""

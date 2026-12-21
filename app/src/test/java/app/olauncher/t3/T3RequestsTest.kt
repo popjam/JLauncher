@@ -134,6 +134,26 @@ class T3RequestsTest {
         assertEquals(T3Requests.Outcome.FAILED, T3Requests.outcome(404, "Not found"))
     }
 
+    @Test fun outcomeByReason() {
+        assertEquals(T3Requests.Outcome.ALREADY, T3Requests.outcome(409, "Done.", "already_answered"))
+        assertEquals(T3Requests.Outcome.GONE, T3Requests.outcome(409, "Gone.", "not_found"))
+        assertEquals(T3Requests.Outcome.STOPPED, T3Requests.outcome(409, "It ended.", "agent_stopped"))
+        assertEquals(T3Requests.Outcome.OUTDATED, T3Requests.outcome(409, "Mac needs a T3 update.", "outdated"))
+        assertEquals(T3Requests.Outcome.INSECURE, T3Requests.outcome(403, "Not Tailscale.", "insecure_link"))
+        assertEquals(T3Requests.Outcome.FAILED, T3Requests.outcome(400, "Mismatch.", "fields_mismatch"))
+        assertEquals(T3Requests.Outcome.OFFLINE, T3Requests.outcome(503, "Mac offline", "agent_stopped"))
+        assertTrue(listOf(T3Requests.Outcome.OFFLINE, T3Requests.Outcome.FAILED, T3Requests.Outcome.OUTDATED, T3Requests.Outcome.INSECURE).all { it.keeps })
+        assertFalse(T3Requests.Outcome.SENT.keeps || T3Requests.Outcome.ALREADY.keeps || T3Requests.Outcome.GONE.keeps)
+    }
+
+    @Test fun reasonReadAndInsecureLinkKeepsSignIn() {
+        assertEquals("insecure_link", T3Models.reasonOf("""{"error":"x","reason":"insecure_link"}"""))
+        assertNull(T3Models.reasonOf("""{"error":"x"}"""))
+        assertNull(T3Models.reasonOf("not json"))
+        assertFalse(T3Failure(403, "x", "insecure_link").unauthorized)
+        assertTrue(T3Failure(403, "x").unauthorized)
+    }
+
     @Test fun passwordsOnlyOverTailscaleHttpsOrLoopback() {
         listOf("https://pc.example.com", "http://100.64.0.1:3773", "http://100.101.5.9:3773/", "100.127.255.255:3773",
             "http://jomes.tail1234.ts.net:3773", "http://127.0.0.1:8787", "http://localhost:3773", "http://[::1]:3773",

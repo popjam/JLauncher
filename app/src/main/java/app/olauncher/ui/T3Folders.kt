@@ -340,8 +340,10 @@ internal object T3Lists {
                 app.getString(R.string.t3r_declined)
             } catch (e: T3Failure) {
                 if (e.unauthorized) T3Sync.signedOut(app)
-                when (T3Requests.outcome(e.status, e.message)) {
+                when (T3Requests.outcome(e.status, e.message, e.reason)) {
                     T3Requests.Outcome.OFFLINE -> if (e.status == 503) app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" }) else app.getString(R.string.t3_cant_reach)
+                    T3Requests.Outcome.OUTDATED -> app.getString(R.string.t3_machine_outdated, item.machine.ifBlank { "T3" })
+                    T3Requests.Outcome.INSECURE -> app.getString(R.string.t3r_tailscale)
                     T3Requests.Outcome.FAILED -> e.message?.takeIf { it.isNotBlank() } ?: app.getString(R.string.t3q_send_failed)
                     else -> {
                         T3Sync.dropRequest(app, item.threadId, requestId)

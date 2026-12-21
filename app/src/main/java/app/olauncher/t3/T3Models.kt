@@ -601,6 +601,12 @@ object T3Models {
     fun started(body: String): T3Started = JSONObject(body).let { T3Started(it.optString("threadId"), it.str("environmentId")) }
 
     /** `{ error }` of a failed call, else null */
+    fun reasonOf(body: String?): String? = try {
+        body?.takeIf { it.isNotBlank() }?.let { JSONObject(it).str("reason") }
+    } catch (_: JSONException) {
+        null
+    }
+
     fun errorOf(body: String?): String? = try {
         body?.takeIf { it.isNotBlank() }?.let { JSONObject(it).str("error") }
     } catch (_: JSONException) {

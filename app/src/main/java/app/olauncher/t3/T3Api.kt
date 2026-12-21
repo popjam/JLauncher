@@ -7,8 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** A failed call: [status] is the HTTP status (0 when the server couldn't be reached), [message] its plain text */
-class T3Failure(val status: Int, message: String) : Exception(message) {
+class T3Failure(val status: Int, message: String, val reason: String? = null) : Exception(message) {
     /** Already answered elsewhere (409) */
     val answered get() = status == 409
 
@@ -18,7 +17,7 @@ class T3Failure(val status: Int, message: String) : Exception(message) {
     val agentStopped get() = status == 410
 
     /** The phone isn't (or is no longer) signed in */
-    val unauthorized get() = status == 401 || status == 403
+    val unauthorized get() = (status == 401 || status == 403) && reason != T3Requests.INSECURE_LINK
 
     /** Too large for the server (413) */
     val tooLarge get() = status == 413
@@ -314,7 +313,7 @@ class T3Api(server: String, private val token: String? = null) {
             val status = conn.responseCode
             if (status !in 200..299) {
                 val err = conn.errorStream?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
-                throw T3Failure(status, T3Models.errorOf(err) ?: "HTTP $status")
+                throw T3Failure(status, T3Models.errorOf(err) ?: "HTTP $status", T3Models.reasonOf(err))
             }
             val body = T3MediaBody(conn.contentType.orEmpty(), conn.contentLengthLong, conn.getHeaderField("x-t3-resized") == "1")
             conn.inputStream.use { read(body, it) }
@@ -359,7 +358,7 @@ class T3Api(server: String, private val token: String? = null) {
                 ByteArrayOutputStream().also { out -> s.copyTo(out) }.toByteArray()
             } ?: ByteArray(0)
             if (status !in 200..299) {
-                throw T3Failure(status, T3Models.errorOf(String(bytes, Charsets.UTF_8)) ?: "HTTP $status")
+                String(bytes, Charsets.UTF_8).let { throw T3Failure(status, T3Models.errorOf(it) ?: "HTTP $status", T3Models.reasonOf(it)) }
             }
             return T3Body(conn.contentType.orEmpty(), bytes)
         } catch (e: T3Failure) {
