@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="t3_kind_password">Password</string>
+    <string name="t3_kind_yesno">Yes or no</string>
+    <plurals name="t3_hint_passwords">
+        <item quantity="one">%d password</item>
+        <item quantity="other">%d passwords</item>
+    </plurals>
+    <string name="t3r_sent">Sent</string>
+    <string name="t3r_declined">Declined</string>
+    <string name="t3r_decline">Decline</string>
+    <string name="t3r_agent_stopped">Agent stopped</string>
+    <string name="t3r_pick_yes_no">Pick Yes or No</string>
+    <string name="t3r_pick_allow_deny">Pick Allow or Deny</string>
+    <string name="t3r_enter">Enter %s</string>
+    <string name="t3r_fill_all">Fill in all fields</string>
+    <string name="t3r_tailscale">Connect to Tailscale to send passwords</string>
+    <string name="t3r_run_command">Run a command</string>
+    <string name="t3r_change_files">Change files</string>
+    <string name="t3r_permission">Permission</string>
+    <string name="t3r_yes">Yes</string>
+    <string name="t3r_no">No</string>
+    <string name="t3r_allow">Allow</string>
+    <string name="t3r_deny">Deny</string>
+    <string name="t3r_always">Always</string>
+    <string name="t3r_open_sign_in">Open sign-in page</string>
+    <string name="t3r_show">Show</string>
+    <string name="t3r_hide">Hide</string>
+    <string name="t3r_clear">Clear</string>
+</resources>

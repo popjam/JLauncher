@@ -7,9 +7,8 @@ import org.json.JSONObject
 // The phone API's data (`<server>/api/mods/jlauncher-quiz`, the contract in the T3 Mod spec): read from and
 // written to JSON with org.json, no other library. Shapes are stable: the quiz screens build on them.
 
-/** What an Inbox item is about; [wire] is the API's `kind` */
 enum class T3Kind(val wire: String) {
-    QUIZ("quiz"), APPROVAL("approval"), STOPPED("stopped"), DONE("done"), WAITING("waiting");
+    QUIZ("quiz"), APPROVAL("approval"), STOPPED("stopped"), DONE("done"), WAITING("waiting"), SECRET("secret"), YESNO("yesno");
 
     companion object {
         fun of(wire: String?): T3Kind? = entries.firstOrNull { it.wire == wire }
@@ -153,6 +152,8 @@ data class T3Mockup(val id: String, val kind: String, val mime: String, val byte
 
 data class T3Explanation(val term: String, val text: String)
 
+data class T3SecretField(val name: String, val label: String?, val placeholder: String?, val secret: Boolean)
+
 data class T3Option(val id: String, val label: String, val description: String?, val recommended: Boolean, val mockupId: String?)
 
 /** A question as Ultraquiz asks it; [options] are in the order sent, [ordered] in `displayOrder` when it names one */
@@ -186,11 +187,6 @@ data class T3Question(
     val hasMockups get() = options.any { it.mockupId != null }
 }
 
-/**
- * A quiz: its questions, its pictures by id, the shuffles still being made ([pendingShuffles] their question ids,
- * [pendingShuffleKinds] with their kinds), the user's Ultraquiz settings, and each question's earlier option lists
- * ([shuffleHistory], oldest first; "‹ 2 of 3 ›" pages over these and the current list)
- */
 data class T3Quiz(
     val title: String?,
     val questions: List<T3Question>,
@@ -202,17 +198,14 @@ data class T3Quiz(
     val youDecide: Boolean,
     val pendingShuffleKinds: List<T3PendingShuffle> = pendingShuffles.map { T3PendingShuffle(it) },
     val shuffleHistory: Map<String, List<T3OptionSet>> = emptyMap(),
+    val yesNo: Boolean = false,
+    val detail: String? = null,
 ) {
     /** Every option [questionId] has had, earlier lists first then the current one (picks may name any of them) */
     fun allOptions(questionId: String): List<T3Option> =
         shuffleHistory[questionId].orEmpty().flatMap { it.options } + questions.firstOrNull { it.id == questionId }?.options.orEmpty()
 }
 
-/**
- * One Inbox row. The fields after the common ones belong to its [kind]: a quiz has [requestId] and [quiz]; an
- * approval [requestId], [approvalKind], [summary], [detail] and [canAlwaysAllow]; stopped and done [turnId],
- * [message], [needsYou] and (stopped) [reason].
- */
 data class T3Item(
     val id: String,
     val kind: T3Kind,
@@ -249,6 +242,11 @@ data class T3Item(
     /** Done/stopped: the pictures and files the full reply shows (the server's manifest); null from a server without one */
     val media: List<T3Media>? = null,
     val progress: T3Progress? = null,
+    val label: String? = null,
+    val url: String? = null,
+    val placeholder: String? = null,
+    val fields: List<T3SecretField> = emptyList(),
+    val delivery: String? = null,
 ) {
     /** What a summary shows first: the short one when there is one */
     val summaryText get() = shortMessage?.takeIf { it.isNotBlank() } ?: message
@@ -405,7 +403,8 @@ object T3Models {
     fun inbox(body: String): List<T3Item> = JSONObject(body).optJSONArray("items").objects().mapNotNull { runCatching { item(it) }.getOrNull() }
 
     fun item(o: JSONObject): T3Item? {
-        val kind = T3Kind.of(o.str("kind")) ?: return null
+        val wire = T3Kind.of(o.str("kind")) ?: return null
+        val kind = if (wire == T3Kind.QUIZ && o.optJSONObject("quiz")?.optBoolean("yesNo", false) == true) T3Kind.YESNO else wire
         val threadId = o.str("threadId") ?: return null
         val id = o.str("id") ?: o.str("key") ?: "$threadId/${o.str("requestId") ?: o.str("turnId") ?: kind.wire}"
         val named = o.str("title")?.takeIf { kind == T3Kind.WAITING && o.str("threadTitle") == null }?.let { t ->
@@ -420,7 +419,7 @@ object T3Models {
             threadTitle = o.str("threadTitle") ?: named?.second.orEmpty(),
             at = o.str("at").orEmpty(),
             requestId = o.str("requestId"),
-            quiz = if (kind == T3Kind.QUIZ) o.optJSONObject("quiz")?.let { quiz(it) } else null,
+            quiz = if (kind == T3Kind.QUIZ || kind == T3Kind.YESNO) o.optJSONObject("quiz")?.let { quiz(it) } else null,
             approvalKind = o.str("approvalKind"),
             summary = o.str("summary"),
             detail = o.str("detail"),
@@ -441,7 +440,21 @@ object T3Models {
             userMessage = o.str("userMessage"),
             media = T3ReplyMedia.parse(o.optJSONArray("media")),
             progress = if (kind == T3Kind.QUIZ) (o.optJSONObject("progress") ?: o.optJSONObject("quiz")?.optJSONObject("progress"))?.let { progress(it) } else null,
-        ).takeIf { kind != T3Kind.QUIZ || (it.quiz != null && it.requestId != null) }
+            label = o.str("label"),
+            url = o.str("url"),
+            placeholder = o.str("placeholder"),
+            fields = o.optJSONArray("fields").objects().mapNotNull { f ->
+                val name = f.str("name") ?: return@mapNotNull null
+                T3SecretField(name, f.str("label"), f.str("placeholder"), f.optBoolean("secret", true))
+            },
+            delivery = o.str("delivery"),
+        ).takeIf {
+            when (kind) {
+                T3Kind.QUIZ, T3Kind.YESNO -> it.quiz != null && it.requestId != null
+                T3Kind.SECRET, T3Kind.APPROVAL -> it.requestId != null
+                else -> true
+            }
+        }
     }
 
     fun quiz(o: JSONObject): T3Quiz {
@@ -474,6 +487,8 @@ object T3Models {
             showRecommended = o.optBoolean("showRecommended", true),
             notes = o.optBoolean("notes", true),
             youDecide = o.optBoolean("youDecide", true),
+            yesNo = o.optBoolean("yesNo", false),
+            detail = o.str("detail"),
         )
     }
 
@@ -593,11 +608,6 @@ object T3Models {
     }
 }
 
-/**
- * A push (FCM data message): what it says and which item it is about. [key] is the item's (notifications are numbered by it),
- * [environmentId] and [machine] its owner, [iconId] its project's icon. [quiet]: quiet hours, a new notification without a
- * sound; [updateOnly]: news of a notification already there (a shuffle), never a new one. A `digest` has no thread.
- */
 data class T3PushMessage(
     val kind: String,
     val threadId: String?,
@@ -612,6 +622,7 @@ data class T3PushMessage(
     val iconId: String? = null,
     val quiet: Boolean = false,
     val pushId: String? = null,
+    val yesNo: Boolean = false,
 ) {
     /** "resolved": a quiz or approval was answered elsewhere */
     val resolved get() = kind == "resolved"
@@ -619,8 +630,7 @@ data class T3PushMessage(
     /** "digest": finished runs that gave no alert, summed up; it opens the Inbox */
     val digest get() = kind == DIGEST
 
-    /** The item kind it announces; null for "resolved", "digest" or something unknown */
-    val itemKind get() = T3Kind.of(kind)
+        val itemKind get() = T3Kind.of(kind)?.let { if (it == T3Kind.QUIZ && yesNo) T3Kind.YESNO else it }
 
     /** Kept for older pushes */
     val silent get() = updateOnly
@@ -642,7 +652,7 @@ data class T3PushMessage(
             val updateOnly = data["updateOnly"] == "true" || (!data.containsKey("updateOnly") && !quiet && data["silent"] == "true")
             return T3PushMessage(kind, threadId, get("requestId"), get("turnId"), updateOnly && kind != DIGEST,
                 data["title"].orEmpty(), data["body"].orEmpty(), get("key"), get("environmentId"), get("machine"), get("iconId"),
-                quiet, get("pushId"))
+                quiet, get("pushId"), data["yesNo"] == "true")
         }
     }
 }

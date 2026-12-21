@@ -13,6 +13,8 @@ object T3Hold {
 
     enum class Route { NORMAL, SILENT, HOLD }
 
+    private val URGENT = setOf(T3Kind.APPROVAL, T3Kind.WAITING, T3Kind.SECRET, T3Kind.YESNO)
+
     data class Held(val id: Int, val at: Long, val data: Map<String, String>)
 
     fun route(state: T3Lock.State?, kind: T3Kind?, pa: Boolean): Route {
@@ -22,9 +24,9 @@ object T3Hold {
             T3Lock.Notify.NORMAL -> Route.NORMAL
             T3Lock.Notify.SILENT -> Route.SILENT
             T3Lock.Notify.HOLD -> Route.HOLD
-            T3Lock.Notify.URGENT -> if (kind == T3Kind.APPROVAL || kind == T3Kind.WAITING) Route.NORMAL else Route.HOLD
+            T3Lock.Notify.URGENT -> if (kind in URGENT) Route.NORMAL else Route.HOLD
             T3Lock.Notify.BY_TYPE -> of(when (kind) {
-                T3Kind.APPROVAL, T3Kind.WAITING -> s.approvals
+                T3Kind.APPROVAL, T3Kind.WAITING, T3Kind.SECRET, T3Kind.YESNO -> s.approvals
                 T3Kind.QUIZ -> s.questions
                 else -> s.finished
             })

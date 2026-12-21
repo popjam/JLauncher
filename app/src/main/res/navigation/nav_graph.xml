@@ -349,6 +349,10 @@
         android:name="app.olauncher.ui.T3SummaryPagerFragment"
         android:label="T3SummaryPagerFragment" />
     <fragment
+        android:id="@+id/t3RequestFragment"
+        android:name="app.olauncher.ui.T3SummaryPageFragment"
+        android:label="T3RequestFragment" />
+    <fragment
         android:id="@+id/t3NewUpdateFragment"
         android:name="app.olauncher.ui.T3NewUpdateFragment"
         android:label="T3NewUpdateFragment" />

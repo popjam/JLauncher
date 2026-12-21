@@ -12,6 +12,7 @@ import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3Pa
 import app.olauncher.t3.T3Store
+import app.olauncher.t3.T3Requests
 import app.olauncher.t3.T3Sync
 import app.olauncher.ui.t3quiz.T3QuizFragment
 
@@ -27,8 +28,12 @@ internal object T3Gate {
         else -> null
     }
 
-    private fun surface(destination: Int, args: Bundle?): T3Lock.Surface? = when (destination) {
+    private fun surface(context: Context, destination: Int, args: Bundle?): T3Lock.Surface? = when (destination) {
         R.id.t3QuizFragment -> T3Lock.Surface.QUIZ
+        R.id.t3RequestFragment -> {
+            val thread = args?.getString(T3SummaryPageFragment.THREAD)
+            if (thread != null && T3Requests.pendingFor(T3Sync.cached(context), thread) != null) T3Lock.Surface.REQUEST else T3Lock.Surface.REPLY
+        }
         R.id.t3SummaryFragment -> T3Lock.Surface.REPLY
         R.id.t3NewUpdateFragment -> T3Lock.Surface.NEW_UPDATE
         R.id.dataListFragment -> {
@@ -48,15 +53,16 @@ internal object T3Gate {
     private fun paOf(context: Context, destination: Int, args: Bundle?): Boolean {
         val item = when (destination) {
             R.id.t3QuizFragment -> args?.getString(T3QuizFragment.THREAD)?.let { t -> T3Sync.cached(context).firstOrNull { it.threadId == t } }
-            R.id.t3SummaryFragment -> args?.getString(T3SummaryPageFragment.KEY)?.let { k -> T3Sync.byKey(context, k) ?: T3Drafts.keptItem(context, k) }
+            R.id.t3SummaryFragment, R.id.t3RequestFragment -> args?.getString(T3SummaryPageFragment.KEY)?.let { k -> T3Sync.byKey(context, k) ?: T3Drafts.keptItem(context, k) }
             else -> null
         }
         return item?.let { T3Pa.isPa(it) } ?: false
     }
 
     fun lockedPage(context: Context, destination: Int, args: Bundle?): T3Lock.State? {
-        val surface = surface(destination, args) ?: return null
+        val surface = surface(context, destination, args) ?: return null
         val state = T3Lock.current(context) ?: return null
+        if (surface == T3Lock.Surface.INBOX && T3Lock.inboxOpen(context)) return null
         if (T3Lock.locks(state, surface)) {
             val paMatters = !state.settings.paReplies && surface in setOf(T3Lock.Surface.QUIZ, T3Lock.Surface.REPLY)
             if (!paMatters || !paOf(context, destination, args)) return state
@@ -73,7 +79,8 @@ internal object T3Gate {
     fun refusesItem(context: Context, item: T3Item): Boolean {
         val surface = when (item.kind) {
             T3Kind.QUIZ -> T3Lock.Surface.QUIZ
-            T3Kind.APPROVAL, T3Kind.WAITING -> T3Lock.Surface.APPROVAL
+            T3Kind.SECRET, T3Kind.YESNO, T3Kind.APPROVAL -> T3Lock.Surface.REQUEST
+            T3Kind.WAITING -> T3Lock.Surface.APPROVAL
             T3Kind.STOPPED, T3Kind.DONE -> T3Lock.Surface.REPLY
         }
         val state = T3Lock.lockedFor(context, surface, T3Pa.isPa(item)) ?: return false

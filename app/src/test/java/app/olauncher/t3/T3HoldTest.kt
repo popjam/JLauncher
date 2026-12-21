@@ -112,4 +112,14 @@ class T3HoldTest {
         assertEquals(emptyList<T3Hold.Held>(), T3Hold.decode("not json"))
         assertEquals(emptyList<T3Hold.Held>(), T3Hold.decode(T3Hold.encode(emptyList())))
     }
+
+    @Test fun urgentOnlyLetsPasswordsAndYesNoThrough() {
+        val s = locked()
+        assertEquals(Route.NORMAL, T3Hold.route(s, T3Kind.SECRET, false))
+        assertEquals(Route.NORMAL, T3Hold.route(s, T3Kind.YESNO, false))
+        val byType = locked(T3Lock.Settings(notifications = Notify.BY_TYPE, approvals = KindRule.SILENT, questions = KindRule.HOLD))
+        assertEquals(Route.SILENT, T3Hold.route(byType, T3Kind.SECRET, false))
+        assertEquals(Route.SILENT, T3Hold.route(byType, T3Kind.YESNO, false))
+        assertEquals(Route.HOLD, T3Hold.route(byType, T3Kind.QUIZ, false))
+    }
 }

@@ -312,7 +312,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   notification choice, default Urgent only), shown in Settings › Lockdown › Lock one app and in T3 Mod's Shared inbox page.
 - Phone: Inbox, Old mail and New update (and the quiz, reply, approval, queue, Added and summary pages under them) are
   faded and refuse with the block sheet ("T3 locked", until, "N agents working" from the inbox's `runningTotal`);
-  Updates, Stats and T3 settings stay open. Every entry goes through `ui/T3Gate.kt`; Where I was cuts locked pages. A page
+  Updates, Stats and T3 settings stay open. Requests (passwords, yes/no, permissions) are never locked (`Surface.REQUEST`): their
+  pages open, and the Inbox opens showing only them (no Clear, queued or closed rows; `T3Lock.inboxOpen`), the T3 row's hint
+  counting only them. Every entry goes through `ui/T3Gate.kt`; Where I was cuts locked pages. A page
   already open gets one grace minute per lock (`ui/T3Grace.kt`, keyed by `startedAt`, elapsedRealtime), then closes.
   Notifications route through `t3/T3Hold.kt` (tested): held ones persist and are released one by one when the lock ends,
   dropped when resolved. A T3 family lock ignores the per-device "on the Mac" switches.
@@ -336,6 +338,26 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   through `GET/PATCH /inbox/settings`. Opening a finished item marks it read on every device, and T3 Mod settles its thread (not when it is running, waiting on a
   question or approval, pinned, or has a newer turn); a reply unsettles it.
   Sign in by QR (Google code scanner), a pasted `t3jl://pair?url=…&code=…` link, or that link opened from another app.
+- Requests (spec `t3-secrets`): passwords (`kind: "secret"`, from `request_secret`), yes/no (a `quiz` with `quiz.yesNo`, parsed as
+  `T3Kind.YESNO`; pushes carry `yesNo: "true"`) and permissions (`approval`). Rules in `t3/T3Requests.kt` (tested): the oldest
+  pending request per thread, bodies, the answer outcome by status. Each opens its own non-pager page, `t3RequestFragment`
+  (`T3SummaryPageFragment` with `REQUEST_PAGE`; never swipes into replies). A finished reply's page of the same thread shows the
+  request too. `ui/t3ui/RequestSlot.kt` sits in the page's bottom bar above the `ComposeBar` and rides the keyboard, capped
+  (45% of the room, at least 72 dp of body left) and scrolling inside: password = one orange `SecretField` box per field (label as
+  placeholder, eye unless `secret: false`, X clears); yes/no and permission = an outlined card with No/Yes or Deny/Always/Allow
+  (Always wraps to its own row when the words don't fit). The arrow sends a password with the box's text as `note`; on a card it
+  sends a yes/no's text as `other` or toasts. While recording, every answer waits for the words (`ComposeBar.stopThenSend(action)`);
+  buttons and the arrow are dead while transcribing or posting. Sent → "Sent", next request of the thread or the page closes;
+  409 → closed toast; 503 and unreachable keep the page and values. While a request shows the page polls the inbox every 5 s;
+  a request that goes says "No longer waiting" (during a T3 lock the page closes instead). The hold menu then has only Open
+  sign-in page and Copy all; the "N added" line and the screenshot thumbnail hide.
+- Passwords live only in the `SecretField`s (no autofill, suggestions, copy, cut, share, drag, saved state): wiped on `onStop`,
+  after sending and when the request goes; never in drafts, the outbox, Where I was (`WhereIWasPages` skips password fields and
+  never keeps request pages) or logs. Sent only when the server URL is https, Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48,
+  `*.ts.net`) or loopback (plus `10.0.2.2` in debug builds), else "Connect to Tailscale to send passwords". Hints: Password, Yes
+  or no, Allow? (never with the machine); the T3 row counts "N passwords" on their own, yes/no with quizzes. Hold a password row
+  = Snooze + Decline; Clear skips passwords. Notifications for passwords and yes/no use the quiz channel, no buttons; approvals
+  keep Allow/Deny. t3-mock has the routes (its README).
 - The server only speaks plain http on the LAN or Tailscale, so the manifest allows cleartext (debug builds list their hosts
   in `src/debug/res/xml/test_network.xml`, including the emulator's `10.0.2.2`).
 - Push is Firebase and only compiled in when `app/google-services.json` exists (`src/t3fcm` vs `src/t3nofcm`; build.gradle

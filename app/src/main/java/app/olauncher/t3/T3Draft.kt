@@ -343,7 +343,6 @@ object T3Sections {
     }
 }
 
-/** A finished item as JSON the way the inbox sends it (what a summary page reads back by key) */
 object T3ItemJson {
     fun of(i: T3Item): JSONObject = JSONObject().put("id", i.id).put("kind", i.kind.wire).put("threadId", i.threadId)
         .put("projectId", i.projectId).put("projectTitle", i.projectTitle).put("threadTitle", i.threadTitle).put("at", i.at)
@@ -359,5 +358,30 @@ object T3ItemJson {
             i.userMessage?.let { put("userMessage", it) }
             i.media?.let { put("media", T3ReplyMedia.toJson(it)) }
             i.model?.let { m -> put("model", JSONObject().put("instanceId", m.instanceId).put("model", m.model).apply { m.label?.let { put("label", it) } }) }
+            i.requestId?.let { put("requestId", it) }
+            i.label?.let { put("label", it) }
+            i.url?.let { put("url", it) }
+            i.placeholder?.let { put("placeholder", it) }
+            i.delivery?.let { put("delivery", it) }
+            i.approvalKind?.let { put("approvalKind", it) }
+            i.summary?.let { put("summary", it) }
+            i.detail?.let { put("detail", it) }
+            if (i.canAlwaysAllow) put("canAlwaysAllow", true)
+            if (i.fields.isNotEmpty()) put("fields", org.json.JSONArray(i.fields.map { f ->
+                JSONObject().put("name", f.name).put("secret", f.secret).apply {
+                    f.label?.let { put("label", it) }
+                    f.placeholder?.let { put("placeholder", it) }
+                }
+            }))
+            if (i.kind == T3Kind.YESNO) i.quiz?.let { q -> put("quiz", yesNoJson(q)) }
         }
+
+    private fun yesNoJson(q: T3Quiz): JSONObject = JSONObject().put("yesNo", true).apply {
+        q.title?.let { put("title", it) }
+        q.detail?.let { put("detail", it) }
+        put("questions", org.json.JSONArray(q.questions.map { question ->
+            JSONObject().put("id", question.id).put("header", question.header).put("question", question.question)
+                .put("options", org.json.JSONArray(question.options.map { o -> JSONObject().put("id", o.id).put("label", o.label) }))
+        }))
+    }
 }

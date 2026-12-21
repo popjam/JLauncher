@@ -1,4 +1,9 @@
 # 2026-12-21
+- When an agent asks for a password, you can type it on your phone: tap its Inbox row or its notification and an orange box shows above the message box. Tap the eye to see what you typed. Anything in the message box goes along as a note.
+- Passwords you type are never saved, and leaving the page clears them. They're only sent over Tailscale or a secure connection.
+- Agents can now ask you a yes or no question. Tap Yes or No on the thread's page, or type in the message box to answer in your own words.
+- Allowing a command now happens on the thread's page instead of a pop-up: Deny, Always or Allow, with an optional note from the message box.
+- Hold a password request in the Inbox to Decline it. During a T3 lock, passwords, yes or no questions and permission requests still get through.
 - A "Waiting on you" card in the T3 inbox can now be cleared: hold it and tap Clear, or use Clear at the top of the inbox.
 - Defensive mode suggestions now come from the Personal Assistant, once a day at most, in plain words such as "You've been on Reddit a lot this week. Want to block it for a few days?" The Strictness setting is gone.
 - Tapping an update in T3 › Updates opens its progress again: phase, step, workers, and swipe left or right to the next update. Open chat goes to its thread.

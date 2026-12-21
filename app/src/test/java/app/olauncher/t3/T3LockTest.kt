@@ -93,11 +93,12 @@ class T3LockTest {
         val state = T3Lock.State(now + min, false, T3Lock.Settings(quickSheet = false, paReplies = false), now)
         listOf(T3Lock.Surface.INBOX, T3Lock.Surface.OLD_MAIL, T3Lock.Surface.NEW_UPDATE, T3Lock.Surface.QUIZ, T3Lock.Surface.REPLY,
             T3Lock.Surface.APPROVAL, T3Lock.Surface.QUEUE, T3Lock.Surface.ADDED).forEach { assertTrue(it.name, T3Lock.locks(state, it)) }
-        listOf(T3Lock.Surface.UPDATES, T3Lock.Surface.STATS, T3Lock.Surface.SETTINGS, T3Lock.Surface.QUICK_SHEET).forEach { assertFalse(it.name, T3Lock.locks(state, it)) }
+        listOf(T3Lock.Surface.UPDATES, T3Lock.Surface.STATS, T3Lock.Surface.SETTINGS, T3Lock.Surface.QUICK_SHEET, T3Lock.Surface.REQUEST).forEach { assertFalse(it.name, T3Lock.locks(state, it)) }
         assertFalse(T3Lock.locks(state, T3Lock.Surface.QUIZ, pa = true))
         assertFalse(T3Lock.locks(state, T3Lock.Surface.REPLY, pa = true))
         val all = state.copy(settings = T3Lock.Settings())
         assertTrue(T3Lock.locks(all, T3Lock.Surface.QUICK_SHEET))
+        assertFalse(T3Lock.locks(all, T3Lock.Surface.REQUEST, pa = true))
         assertTrue(T3Lock.locks(all, T3Lock.Surface.QUIZ, pa = true))
         assertTrue(T3Lock.locks(all, T3Lock.Surface.INBOX, pa = true))
         assertFalse(T3Lock.locks(null, T3Lock.Surface.INBOX))

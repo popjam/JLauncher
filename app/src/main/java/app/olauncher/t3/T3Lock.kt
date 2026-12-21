@@ -88,12 +88,12 @@ object T3Lock {
         return State(until, lockdown, snap.settings, snap.startedAt) to snap
     }
 
-    enum class Surface { INBOX, OLD_MAIL, NEW_UPDATE, QUIZ, REPLY, APPROVAL, QUEUE, ADDED, QUICK_SHEET, UPDATES, STATS, SETTINGS }
+    enum class Surface { INBOX, OLD_MAIL, NEW_UPDATE, QUIZ, REPLY, APPROVAL, QUEUE, ADDED, QUICK_SHEET, UPDATES, STATS, SETTINGS, REQUEST }
 
     fun locks(state: State?, surface: Surface, pa: Boolean = false): Boolean {
         if (state == null) return false
         return when (surface) {
-            Surface.UPDATES, Surface.STATS, Surface.SETTINGS -> false
+            Surface.UPDATES, Surface.STATS, Surface.SETTINGS, Surface.REQUEST -> false
             Surface.QUICK_SHEET -> state.settings.quickSheet
             Surface.QUIZ, Surface.REPLY, Surface.APPROVAL -> !pa || state.settings.paReplies
             else -> true
@@ -273,7 +273,9 @@ object T3Lock {
     }
 
     fun lockedFor(context: Context, surface: Surface, pa: Boolean = false): State? =
-        current(context)?.takeIf { locks(it, surface, pa) }
+        current(context)?.takeIf { locks(it, surface, pa) && !(surface == Surface.INBOX && inboxOpen(context)) }
+
+    fun inboxOpen(context: Context): Boolean = T3Inbox.duringLock(T3Sync.cached(context)).isNotEmpty()
 
     fun publishJson(state: State?): Any = state?.let {
         JSONObject().put("until", it.until ?: JSONObject.NULL).put("byLockdown", it.byLockdown).put("startedAt", it.startedAt)

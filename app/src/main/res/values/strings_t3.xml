@@ -81,7 +81,7 @@
 
     <!-- Inbox rows' hints -->
     <string name="t3_kind_quiz">Quiz</string>
-    <string name="t3_kind_approve">Approve</string>
+    <string name="t3_kind_approve">Allow?</string>
     <string name="t3_kind_waiting">Waiting</string>
     <string name="t3_kind_stopped">Stopped</string>
     <string name="t3_kind_done">Done</string>

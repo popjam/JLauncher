@@ -50,6 +50,7 @@ object Nav {
         R.id.newsletterStoriesFragment to NewsletterStoriesFragment.FILE,
         R.id.tamaEncyclopediaPageFragment to TamaEncyclopediaPageFragment.SLUG,
         R.id.tamaViewerFragment to TamaViewerFragment.SLUG,
+        R.id.t3RequestFragment to T3SummaryPageFragment.THREAD,
     )
 
     /** Arguments that never make two pages different (which way a swipe came from, a row to light up) */

@@ -84,19 +84,18 @@ object T3Inbox {
 
     fun snoozed(item: T3Item, now: Long = System.currentTimeMillis()): Boolean = millis(item.snoozedUntil)?.let { it > now } ?: false
 
-    /**
-     * A row's hint: "<machine> offline" when its owner can't be reached, "Snoozed" while snoozed, else the kind ("Quiz"),
-     * with " · <machine>" when the inbox knows more than one machine
-     */
     fun hint(item: T3Item, machines: List<String>, words: T3HintWords, now: Long = System.currentTimeMillis()): String = when {
         item.offline -> item.machine.takeIf { it.isNotBlank() }?.let(words.offline) ?: words.offlineAlone
         snoozed(item, now) -> words.snoozed
+        item.kind in T3Requests.KINDS -> kindWord(item, words)
         machines.size > 1 && item.machine.isNotBlank() -> "${kindWord(item, words)} · ${item.machine}"
         else -> kindWord(item, words)
     }
 
     /** "Done", or "In progress" for a reply that only reports work still going on */
     private fun kindWord(item: T3Item, words: T3HintWords) = if (item.ongoing) words.ongoing else words.kind(item.kind)
+
+    fun duringLock(items: List<T3Item>): List<T3Item> = items.filter { T3Requests.isRequest(it) }
 
     /** Newest first; items whose time can't be read go last, in the order sent */
     fun newestFirst(items: List<T3Item>): List<T3Item> = items.withIndex()

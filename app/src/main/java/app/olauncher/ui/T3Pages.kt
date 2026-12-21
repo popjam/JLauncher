@@ -42,6 +42,11 @@ import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
 import app.olauncher.ui.t3ui.ComposeBar
+import app.olauncher.ui.t3ui.RequestSlot
+import app.olauncher.t3.T3Api
+import app.olauncher.t3.T3Failure
+import app.olauncher.t3.T3Lock
+import app.olauncher.t3.T3Requests
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.ScreenshotAccess
 import app.olauncher.ui.t3ui.ScreenshotsPage
@@ -55,18 +60,6 @@ import kotlin.concurrent.thread
 
 // T3's own pages: the summary of a finished or stopped update (opened from the Inbox or a notification), and signing in.
 
-/**
- * What a stopped or finished update ended with: the short summary (the server's plain-English rewrite) with a card button to
- * show the full text and back, and the Needs you list; a stopped one starts with why. Summary cards (Settings › Projects › T3):
- * everything in one card, or a card per heading of the text shown. Text is selectable; tapping a code block copies it.
- *
- * At the bottom a reply box and arrow continue the thread on its machine (hold the arrow: Quiz me first, Skills, Agent,
- * Attach file, Take photo, Attach image, Copy all), with the amber "N added" line above it. Sending closes the page with a
- * toast; 409 and 404 say why and keep the draft; an offline machine queues it (T3 › Inbox shows it).
- *
- * The item is read from what the phone kept by its key ([T3Drafts.keptItem]), not from the page's arguments. Opening it
- * marks the turn read, so it leaves the Inbox here and on every phone.
- */
 class T3SummaryPageFragment : ProjectCardPageFragment() {
     // T3 text size: views built from this context scale their text on top of the main size
     private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
@@ -75,14 +68,22 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
 
     companion object {
         private const val KIND = "t3Kind"
-        private const val THREAD = "t3Thread"
+        internal const val THREAD = "t3Thread"
         private const val TURN = "t3Turn"
         private const val TITLE = "t3Title"
         private const val ENV = "t3Env"
         internal const val KEY = "t3Key"
         private const val ONGOING = "t3Ongoing"
         internal const val OLD = "t3Old"
+        private const val REQUEST_PAGE = "t3RequestPage"
+        private const val POLL_MS = 5_000L
         private const val SAVE_DELAY_MS = 600L
+
+        internal fun requestRoute(context: Context, item: T3Item): NavRoute {
+            T3Drafts.keepItem(context, item)
+            return NavRoute(R.id.t3RequestFragment, bundleOf(KIND to item.kind.wire, THREAD to item.threadId, TITLE to item.title,
+                ENV to item.environmentId, KEY to item.key, REQUEST_PAGE to true), item.title)
+        }
 
         /** Keeps [item] (the page reads it back by key) and gives its page */
         internal fun route(context: Context, item: T3Item, old: Boolean = false): NavRoute {
@@ -102,6 +103,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     override val folderPath get() = if (requireArguments().getBoolean(OLD)) "t3/old" else "t3/inbox"
     override val title get() = requireArguments().getString(TITLE).orEmpty()
     override val icon get() = when {
+        isRequestPage -> if (requireArguments().getString(KIND) == T3Kind.YESNO.wire) T3Icons.QUESTION else FolderIcons.KEY
         requireArguments().getString(KIND) == T3Kind.STOPPED.wire -> StatIcons.CROSS
         requireArguments().getBoolean(ONGOING) || requireArguments().getString(KIND) == T3Kind.WAITING.wire -> FolderIcons.CLOCK
         else -> StatIcons.CHECK
@@ -109,6 +111,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     override val arrangeName = "page.t3.summary"
     override val scrollKey: String? get() = requireArguments().getString(THREAD) + "/" + requireArguments().getString(TURN)
 
+    private val isRequestPage get() = arguments?.getBoolean(REQUEST_PAGE) == true
     private val itemKey get() = requireArguments().getString(KEY).orEmpty()
     private val threadId get() = requireArguments().getString(THREAD).orEmpty()
     private val draftKey get() = T3Drafts.replyKey(threadId)
@@ -125,6 +128,24 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private val handler = Handler(Looper.getMainLooper())
     private val saveSoon = Runnable { saveText() }
     private val onDraft: (String) -> Unit = { k -> if (k == draftKey && view != null) showDraft() }
+    private var slot: RequestSlot? = null
+    private var topRow: View? = null
+    private var request: T3Item? = null
+    private var inFlight = false
+    private var started = false
+    private var closing = false
+    private val ownAnswered = HashSet<String>()
+    private val onInbox: () -> Unit = { if (view != null) showRequest() }
+    private val poll = object : Runnable {
+        override fun run() {
+            if (!started) return
+            if (request != null && !inFlight) {
+                val app = requireContext().applicationContext
+                thread(name = "t3-request-poll") { T3Sync.refresh(app, force = true) }
+            }
+            handler.postDelayed(this, POLL_MS)
+        }
+    }
 
     private fun item(): T3Item? = item ?: requireContext().let { c -> T3Drafts.keptItem(c, itemKey) ?: T3Sync.byKey(c, itemKey) ?: T3OldMail.byKey(c, itemKey) }?.also { item = it }
 
@@ -141,6 +162,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private fun hasShort(i: T3Item) = !i.shortMessage.isNullOrBlank() && !i.message.isNullOrBlank() && i.shortMessage != i.message
 
     override fun ownCards() {
+        if (isRequestPage) return requestCard()
         val context = requireContext()
         val i = item()
         val stopped = (i?.kind?.wire ?: requireArguments().getString(KIND)) == T3Kind.STOPPED.wire
@@ -212,6 +234,201 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         })
     }
 
+    private fun pendingNow(): T3Item? = context?.let { c ->
+        T3Requests.pending(T3Sync.cached(c), threadId).firstOrNull { it.requestId !in ownAnswered }
+    }
+
+    private fun requestCard() {
+        val context = requireContext()
+        val r = request ?: pendingNow() ?: item()
+        val card = Card(getString(when (r?.kind) {
+            T3Kind.SECRET -> R.string.t3_kind_password
+            T3Kind.YESNO -> R.string.t3_kind_yesno
+            else -> R.string.t3r_permission
+        }))
+        val text = r?.let { T3Requests.body(it) }
+        if (text == null) return card.showNote(getString(R.string.t3_no_message))
+        card.addBody(MarkdownView(context).apply {
+            ink = context.getColorFromAttr(R.attr.primaryColor)
+            accent = ProjectRegistry.T3_AMBER
+            selectable = true
+            setMarkdown(text)
+        })
+    }
+
+    private fun permissionTitle(r: T3Item) = getString(when (r.approvalKind) {
+        "command" -> R.string.t3r_run_command
+        "file-change" -> R.string.t3r_change_files
+        else -> R.string.t3r_permission
+    })
+
+    private fun showRequest() {
+        val s = slot ?: return
+        if (view == null || inFlight || closing) return
+        val context = requireContext()
+        val next = pendingNow()
+        val current = request
+        if (next?.key == current?.key && s.showing == (next != null)) return
+        if (current != null && next?.key != current.key) {
+            s.clear()
+            val own = current.requestId in ownAnswered
+            if (!own) {
+                if (T3Lock.current(context) != null && next == null) {
+                    request = null
+                    return closePage()
+                }
+                context.showToast(getString(R.string.t3_item_gone))
+            }
+        }
+        request = next
+        bind(next)
+        if (isRequestPage) rebuild()
+        showChrome()
+    }
+
+    private fun bind(r: T3Item?) {
+        val s = slot ?: return
+        val color = cardColor()
+        when (r?.kind) {
+            T3Kind.SECRET -> s.showSecret(r) { answerArrow() }
+            T3Kind.YESNO -> s.showYesNo(T3Requests.question(r) ?: r.threadTitle, color, onNo = { act { answerYesNo(r, T3Requests.NO) } },
+                onYes = { act { answerYesNo(r, T3Requests.YES) } })
+            T3Kind.APPROVAL -> s.showPermission(permissionTitle(r), r.summary, r.canAlwaysAllow, color,
+                onDeny = { act { approve(r, "deny") } }, onAlways = { act { approve(r, "always") } }, onAllow = { act { approve(r, "allow") } })
+            else -> s.clear()
+        }
+        s.busy = inFlight
+        capSlot()
+    }
+
+    private fun showChrome() {
+        val on = request != null
+        topRow?.visibility = if (on) View.GONE else View.VISIBLE
+        bar?.menu?.refresh()
+    }
+
+    private fun capSlot() {
+        val s = slot ?: return
+        val page = (view as? ViewGroup)?.getChildAt(0) as? ViewGroup ?: return
+        val avail = page.height - page.paddingBottom
+        if (avail <= 0) return
+        val top = pageScroll()?.top ?: 0
+        val others = (s.parent as? View)?.height?.minus(s.height) ?: 0
+        val cap = minOf((avail * 0.45f).toInt(), avail - top - others - 72.dpToPx())
+        s.maxHeightPx = cap.coerceAtLeast(56.dpToPx())
+    }
+
+    private fun act(run: () -> Unit) {
+        val b = bar ?: return
+        if (inFlight || b.transcribing) return
+        if (b.recording) b.stopThenSend(run) else run()
+    }
+
+    private fun answerArrow() {
+        val r = request ?: return
+        val context = requireContext()
+        when (r.kind) {
+            T3Kind.SECRET -> sendSecret(r)
+            T3Kind.YESNO -> if (T3Requests.note(bar?.text) != null) answerYesNo(r, null) else context.showToast(getString(R.string.t3r_pick_yes_no))
+            else -> context.showToast(getString(R.string.t3r_pick_allow_deny))
+        }
+    }
+
+    private fun sendSecret(r: T3Item) {
+        val context = requireContext()
+        val s = slot ?: return
+        if (!T3Requests.safeForSecrets(T3Store(context).server, app.olauncher.BuildConfig.DEBUG))
+            return context.showToast(getString(R.string.t3r_tailscale))
+        when (val body = T3Requests.secretBody(r, s.values(), bar?.text)) {
+            is T3Requests.SecretBody.Missing -> context.showToast(body.label?.let { getString(R.string.t3r_enter, it) } ?: getString(R.string.t3r_fill_all))
+            is T3Requests.SecretBody.Ready -> {
+                var json: String? = body.json
+                post(r) { api ->
+                    try {
+                        api.answerSecret(r.threadId, r.requestId.orEmpty(), json.orEmpty(), r.environmentId)
+                    } finally {
+                        json = null
+                    }
+                }
+            }
+        }
+    }
+
+    private fun answerYesNo(r: T3Item, pick: String?) {
+        val answers = T3Requests.yesNoAnswers(r, pick, bar?.text)
+        post(r) { it.answer(r.threadId, r.requestId.orEmpty(), answers, r.environmentId) }
+    }
+
+    private fun approve(r: T3Item, decision: String) {
+        val note = T3Requests.note(bar?.text)
+        post(r) { it.approve(r.threadId, r.requestId.orEmpty(), decision, r.environmentId, note) }
+    }
+
+    private fun post(r: T3Item, call: (T3Api) -> Unit) {
+        val app = requireContext().applicationContext
+        inFlight = true
+        slot?.busy = true
+        bar?.busy = true
+        thread(name = "t3-request") {
+            val (status, message) = try {
+                call(T3Api.from(app) ?: throw T3Failure(0, app.getString(R.string.t3_sign_in)))
+                200 to null
+            } catch (e: T3Failure) {
+                if (e.unauthorized) T3Sync.signedOut(app)
+                e.status to e.message
+            }
+            val outcome = T3Requests.outcome(status, message)
+            if (outcome != T3Requests.Outcome.OFFLINE && outcome != T3Requests.Outcome.FAILED) r.requestId?.let { ownAnswered += it }
+            handler.post { answered(app, r, outcome, status, message) }
+            if (outcome != T3Requests.Outcome.OFFLINE && outcome != T3Requests.Outcome.FAILED) r.requestId?.let { T3Sync.dropRequest(app, r.threadId, it) }
+        }
+    }
+
+    private fun answered(app: Context, r: T3Item, outcome: T3Requests.Outcome, status: Int, message: String?) {
+        inFlight = false
+        bar?.busy = false
+        slot?.busy = false
+        val text = when (outcome) {
+            T3Requests.Outcome.SENT -> app.getString(R.string.t3r_sent)
+            T3Requests.Outcome.ALREADY -> app.getString(R.string.t3_already_answered)
+            T3Requests.Outcome.STOPPED -> app.getString(R.string.t3r_agent_stopped)
+            T3Requests.Outcome.GONE -> app.getString(R.string.t3_item_gone)
+            T3Requests.Outcome.OFFLINE -> if (status == 503 && r.machine.isNotBlank()) app.getString(R.string.t3_machine_offline, r.machine)
+                else app.getString(R.string.t3_cant_reach)
+            T3Requests.Outcome.FAILED -> message?.takeIf { it.isNotBlank() } ?: app.getString(R.string.t3q_send_failed)
+        }
+        app.showToast(text)
+        if (view == null) return
+        if (outcome == T3Requests.Outcome.OFFLINE || outcome == T3Requests.Outcome.FAILED) return
+        if (outcome == T3Requests.Outcome.SENT) {
+            slot?.wipe()
+            bar?.text = ""
+            savedText = ""
+            handler.removeCallbacks(saveSoon)
+            T3Drafts.update(app, draftKey) { it.copy(text = "") }
+        }
+        val next = pendingNow()
+        if (outcome == T3Requests.Outcome.SENT && next == null) return closePage()
+        showRequest()
+    }
+
+    private fun closePage() {
+        if (closing || view == null) return
+        closing = true
+        slot?.clear()
+        bar?.box?.hideKeyboard()
+        findNavController().popBackStack()
+    }
+
+    private fun openSignIn(url: String) {
+        val context = requireContext()
+        val safe = app.olauncher.t3.T3Links.safe(url) ?: return
+        app.olauncher.helper.FilePicking.active = true
+        runCatching {
+            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(safe)))
+        }.onFailure { app.olauncher.helper.FilePicking.active = false }
+    }
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val root = super.onCreateView(inflater, container, savedInstanceState)
         val context = requireContext()
@@ -236,11 +453,14 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
                 handler.removeCallbacks(saveSoon)
                 handler.postDelayed(saveSoon, SAVE_DELAY_MS)
             }
-            onSend = { send() }
-            onStopAndSend = { voiceSend() }
+            onSend = { if (request != null) answerArrow() else send() }
+            onStopAndSend = { if (request != null) act { answerArrow() } else voiceSend() }
+            onWriting = { slot?.busy = it || inFlight }
             actions = { holdActions() }
         }
         bar = compose
+        val requestSlot = RequestSlot(context)
+        slot = requestSlot
         val bottom = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
@@ -249,11 +469,12 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
                 gravity = Gravity.BOTTOM
                 addView(amber, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(shot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 18.dpToPx() })
+                topRow = this
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(requestSlot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(compose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         page.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        // The cards' scroll view ends above the bar (the page is see-through, so nothing may scroll under it)
         bottom.addOnLayoutChangeListener { v, _, top, _, b, _, oldTop, _, oldB ->
             if (b - top != oldB - oldTop) v.post {
                 if (view == null) return@post
@@ -267,12 +488,13 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
                 }
             }
         }
-        // The keyboard takes the bottom of the page: the bar rides on top of it
         ViewCompat.setOnApplyWindowInsetsListener(page) { v, insets ->
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             v.updatePadding(bottom = (ime - 12.dpToPx()).coerceAtLeast(0))
+            v.post { capSlot() }
             insets
         }
+        page.addOnLayoutChangeListener { _, _, top, _, b, _, oldTop, _, oldB -> if (b - top != oldB - oldTop) page.post { capSlot() } }
         showDraft()
         return root
     }
@@ -280,11 +502,21 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     override fun onStart() {
         super.onStart()
         T3Drafts.addListener(onDraft)
+        T3Sync.addListener(onInbox)
+        started = true
+        app.olauncher.helper.FilePicking.active = false
         showDraft()
         shotView?.refresh()
+        showRequest()
+        handler.removeCallbacks(poll)
+        handler.postDelayed(poll, POLL_MS)
     }
 
     override fun onStop() {
+        started = false
+        handler.removeCallbacks(poll)
+        slot?.wipe()
+        T3Sync.removeListener(onInbox)
         T3Drafts.removeListener(onDraft)
         super.onStop()
     }
@@ -297,6 +529,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         val words = t3DraftLine(requireContext(), d, null)
         line?.text = words
         line?.visibility = if (words == null) View.GONE else View.VISIBLE
+        topRow?.visibility = if (request != null) View.GONE else View.VISIBLE
         b.menu?.refresh()
     }
 
@@ -312,6 +545,15 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private fun holdActions(): List<HoldAction> {
         val context = requireContext()
         saveText()
+        request?.let { r ->
+            val url = r.url?.takeIf { r.kind == T3Kind.SECRET }?.let { app.olauncher.t3.T3Links.safe(it) }
+            return listOfNotNull(
+                url?.let { HoldAction(getString(R.string.t3r_open_sign_in), FolderIcons.GLOBE, key = "openSignIn") { openSignIn(it) } },
+                HoldAction(getString(R.string.t3p_copy_all), T3PageIcons.COPY, key = "copyAll") {
+                    T3Requests.body(r)?.let { MarkdownView.copy(context, it) }
+                },
+            )
+        }
         val pickers = T3Pickers.of(this)
         val draft = { T3Drafts.get(context, draftKey) }
         return listOf(
@@ -429,15 +671,17 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
 
     override fun onDestroyView() {
         handler.removeCallbacksAndMessages(null)
+        slot?.clear()
+        slot = null
+        topRow = null
         bar = null
         line = null
         super.onDestroyView()
     }
 
-    // Opened = read: it leaves the Inbox here and on every phone
     override fun onResume() {
         super.onResume()
-        if (markedRead) return
+        if (markedRead || isRequestPage) return
         markedRead = true
         if (requireArguments().getBoolean(OLD)) return
         val app = requireContext().applicationContext

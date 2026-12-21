@@ -24,7 +24,7 @@ import app.olauncher.t3.T3Project
 import app.olauncher.t3.T3DraftRules
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3ProjectOrder
-import app.olauncher.ui.t3quiz.T3ApprovalSheet
+import app.olauncher.t3.T3Requests
 import app.olauncher.ui.t3quiz.t3Quiz
 import kotlin.concurrent.thread
 
@@ -254,6 +254,8 @@ internal object T3Lists {
         T3Kind.STOPPED -> Triple(StatIcons.CROSS, Style.Palette.RED, R.string.t3_kind_stopped)
         T3Kind.DONE -> Triple(StatIcons.CHECK, Style.Palette.GREEN, R.string.t3_kind_done)
         T3Kind.WAITING -> Triple(FolderIcons.CLOCK, ProjectRegistry.T3_AMBER, R.string.t3_kind_waiting)
+        T3Kind.SECRET -> Triple(FolderIcons.KEY, ProjectRegistry.T3_AMBER, R.string.t3_kind_password)
+        T3Kind.YESNO -> Triple(T3Icons.QUESTION, ProjectRegistry.T3_AMBER, R.string.t3_kind_yesno)
     }
 
     /** The words of the rows' hints: "Quiz", "Mac offline", "Snoozed" */
@@ -275,9 +277,12 @@ internal object T3Lists {
                 DataAction(context.getString(R.string.t3_snooze_for, T3Inbox.duration(m))) { f -> snooze(f, item, m); false }
             }
         }
-        val stoppable = item.key.isNotBlank() && item.requestId != null && (item.kind == T3Kind.QUIZ || item.kind == T3Kind.APPROVAL)
+        val stoppable = item.key.isNotBlank() && item.requestId != null && (item.kind == T3Kind.QUIZ || item.kind == T3Kind.APPROVAL || item.kind == T3Kind.YESNO)
         val clearable = item.key.isNotBlank() && item.kind == T3Kind.WAITING
-        val actions = if (clearable) snoozeActions + DataAction(context.getString(R.string.clear)) { f ->
+        val actions = if (item.kind == T3Kind.SECRET && item.requestId != null) snoozeActions + DataAction(context.getString(R.string.t3r_decline)) { f ->
+            decline(f.requireContext().applicationContext, item)
+            false
+        } else if (clearable) snoozeActions + DataAction(context.getString(R.string.clear)) { f ->
             stopUpdate(f.requireContext().applicationContext, item)
             false
         } else if (!stoppable) snoozeActions else snoozeActions + DataAction(context.getString(R.string.t3_stop_update)) { f ->
@@ -326,6 +331,28 @@ internal object T3Lists {
         }
     }
 
+    private fun decline(app: Context, item: T3Item) {
+        val requestId = item.requestId ?: return
+        thread(name = "t3-decline") {
+            val text = try {
+                T3Api.from(app)?.answerSecret(item.threadId, requestId, T3Requests.declineBody(), item.environmentId) ?: throw T3Failure(0, "")
+                T3Sync.dropRequest(app, item.threadId, requestId)
+                app.getString(R.string.t3r_declined)
+            } catch (e: T3Failure) {
+                if (e.unauthorized) T3Sync.signedOut(app)
+                when (T3Requests.outcome(e.status, e.message)) {
+                    T3Requests.Outcome.OFFLINE -> if (e.status == 503) app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" }) else app.getString(R.string.t3_cant_reach)
+                    T3Requests.Outcome.FAILED -> e.message?.takeIf { it.isNotBlank() } ?: app.getString(R.string.t3q_send_failed)
+                    else -> {
+                        T3Sync.dropRequest(app, item.threadId, requestId)
+                        app.getString(R.string.t3_item_gone)
+                    }
+                }
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { app.showToast(text) }
+        }
+    }
+
     private fun clearInbox(app: Context) {
         thread(name = "t3-clear") {
             val failures = T3Sync.clearAll(app)
@@ -357,20 +384,20 @@ internal object T3Lists {
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
         actions = { context, _ -> t3SignInAction(context) },
         headerAction = { context, _ ->
-            val any = T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).isNotEmpty())
+            val any = T3Lock.current(context) == null && T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).isNotEmpty())
             if (!any) null else ListAction(context.getString(R.string.clear)) { f -> clearInbox(f.requireContext().applicationContext) }
         },
         searchable = { false },
         load = { context, _ ->
-            val items = T3Sync.refresh(context) ?: T3Sync.cached(context)
+            val all = T3Sync.refresh(context) ?: T3Sync.cached(context)
+            val locked = T3Lock.current(context) != null
+            val items = if (locked) T3Inbox.duringLock(all) else all
             val meta = T3Sync.meta(context)
             val words = hintWords(context)
-            // One row that can't be drawn is left out and said, not the whole list lost
             var failed: Throwable? = null
-            // Updates and replies waiting for their machine (or refused) come first
-            val queued = runCatching { T3QueueRows.rows(context, meta) }.getOrDefault(emptyList())
+            val queued = if (locked) emptyList() else runCatching { T3QueueRows.rows(context, meta) }.getOrDefault(emptyList())
             val open = items.map { "${it.threadId}/${it.requestId}" }.toSet()
-            val closed = runCatching {
+            val closed = if (locked) emptyList() else runCatching {
                 app.olauncher.ui.t3quiz.QuizSession.closedItems(context).filter { "${it.threadId}/${it.requestId}" !in open }.map { closedRow(context, it, meta) }
             }.getOrDefault(emptyList())
             val rows = queued + closed + T3Inbox.newestFirst(items).mapNotNull { item ->
@@ -521,13 +548,16 @@ private object T3FolderHints {
         val store = T3Store(context)
         if (store.signedIn && store.online == false) return context.getString(R.string.t3_offline)
         if (store.signedIn) {
-            T3Hints.top(T3Sync.cached(context))?.let { (kind, count) -> return topText(context, kind, count) }
+            val locked = T3Lock.current(context) != null
+            T3Hints.top(T3Sync.cached(context), requestsOnly = locked)?.let { (kind, count) -> return topText(context, kind, count) }
+            if (locked) return null
         }
         return running(context)
     }
 
     private fun topText(context: Context, kind: T3Kind, count: Int): String = when (kind) {
-        T3Kind.QUIZ -> context.resources.getQuantityString(R.plurals.t3_hint_quizzes, count, count)
+        T3Kind.SECRET -> context.resources.getQuantityString(R.plurals.t3_hint_passwords, count, count)
+        T3Kind.QUIZ, T3Kind.YESNO -> context.resources.getQuantityString(R.plurals.t3_hint_quizzes, count, count)
         T3Kind.APPROVAL -> context.resources.getQuantityString(R.plurals.t3_hint_approvals, count, count)
         T3Kind.STOPPED -> context.getString(R.string.t3_hint_stopped, count)
         T3Kind.DONE -> context.getString(R.string.t3_hint_done, count)
@@ -546,7 +576,7 @@ private object T3FolderHints {
         if (store.signedIn && store.online == false) return null
         if (store.signedIn) {
             val items = T3Sync.cached(context)
-            T3Hints.top(items)?.let { (kind, _) -> items.firstOrNull { it.kind == kind }?.let { item -> return HintTarget("t3/inbox", open = { f -> T3Open.open(f, item) }) } }
+            T3Hints.top(items, requestsOnly = T3Lock.current(context) != null)?.let { (kind, _) -> items.firstOrNull { it.kind == kind || (kind == T3Kind.QUIZ && it.kind == T3Kind.YESNO) }?.let { item -> return HintTarget("t3/inbox", open = { f -> T3Open.open(f, item) }) } }
         }
         return if (running(context) != null) GoosepipeLists.target(context) else null
     }
@@ -556,7 +586,8 @@ private object T3FolderHints {
     }
 
     fun inbox(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
-        T3Sync.cached(context).count { item -> !T3Inbox.snoozed(item) }.takeIf { n -> n > 0 }?.toString()
+        val items = T3Sync.cached(context).let { all -> if (T3Lock.current(context) != null) T3Inbox.duringLock(all) else all }
+        items.count { item -> !T3Inbox.snoozed(item) }.takeIf { n -> n > 0 }?.toString()
     }
 }
 
@@ -589,22 +620,17 @@ internal fun t3Folders(): Folder = with(ProjectFolders) {
     ))
 }
 
-/** Opens inbox items: a quiz's pages, an approval's sheet, a stopped or finished update's summary */
 internal object T3Open {
 
-    /** The page that opens for [item]; null for an approval (a sheet) */
     fun route(context: Context, item: T3Item): NavRoute? = when (item.kind) {
         T3Kind.QUIZ -> item.requestId?.let { Routes.t3Quiz(item.threadId, it) }
-        T3Kind.APPROVAL -> null
+        T3Kind.APPROVAL, T3Kind.SECRET, T3Kind.YESNO -> T3SummaryPageFragment.requestRoute(context, item)
         T3Kind.STOPPED, T3Kind.DONE, T3Kind.WAITING -> T3SummaryPageFragment.route(context, item)
     }
 
     fun open(from: Fragment, item: T3Item) {
         from.context?.let { if (T3Gate.refusesItem(it, item)) return }
-        if (item.kind == T3Kind.APPROVAL) {
-            val activity = from.activity ?: return
-            T3ApprovalSheet.show(activity, item)
-        } else Nav.open(from, route(from.requireContext(), item))
+        Nav.open(from, route(from.requireContext(), item))
     }
 
     fun fromNotification(activity: androidx.fragment.app.FragmentActivity, nav: androidx.navigation.NavController, threadId: String, requestId: String?, turnId: String?,
@@ -614,11 +640,7 @@ internal object T3Open {
             ?: items.firstOrNull { it.threadId == threadId && (requestId == null || it.requestId == requestId) && (turnId == null || it.turnId == turnId) }
         fun show(item: T3Item?) {
             if (item == null) return app.showToast(app.getString(R.string.t3_item_gone))
-            if (item.kind != T3Kind.APPROVAL && T3Gate.refusesItem(activity, item)) return
-            if (item.kind == T3Kind.APPROVAL) {
-                if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
-                return T3ApprovalSheet.show(activity, item)
-            }
+            if (T3Gate.refusesItem(activity, item)) return
             val route = route(app, item) ?: return
             BackToApp.arm(fromApp?.takeIf { nav.currentDestination?.id == R.id.mainFragment })
             runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }.onFailure { BackToApp.clear() }

@@ -77,6 +77,16 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     var onStopAndSend: (() -> Unit)? = null
 
+    var onWriting: (Boolean) -> Unit = {}
+
+    var busy = false
+        set(value) {
+            field = value
+            send.alpha = if (value) 0.4f else 1f
+        }
+
+    val transcribing: Boolean get() = writing
+
     private var picking = false
 
     private var writing = false
@@ -191,7 +201,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(T3Colors.RED) }
             setImageDrawable(StatIcons.drawable(ARROW, Color.WHITE, 22.dpToPx(), liftDark = false))
             setOnClickListener {
-                if (writing) return@setOnClickListener
+                if (writing || busy) return@setOnClickListener
                 if (!recording) return@setOnClickListener onSend()
                 val own = onStopAndSend
                 if (own != null) own() else stopThenSend()
@@ -293,10 +303,15 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         return true
     }
 
-    fun stopThenSend() {
+    fun stopThenSend(action: () -> Unit = { onSend() }) {
         if (!recording) return
         writing = true
-        Dictation.onEnded = { ok -> writing = false; if (ok && isAttachedToWindow) onSend() }
+        onWriting(true)
+        Dictation.onEnded = { ok ->
+            writing = false
+            onWriting(false)
+            if (ok && isAttachedToWindow) action()
+        }
         Dictation.done(context)
     }
 

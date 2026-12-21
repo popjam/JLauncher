@@ -223,9 +223,12 @@ class T3Api(server: String, private val token: String? = null) {
         call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/progress${envQuery(env)}", T3Models.progressJson(answers).toString())
     }
 
-    /** `POST /approvals/…`: [decision] is allow, deny or always */
-    fun approve(threadId: String, requestId: String, decision: String, env: String? = null) {
-        call("POST", "/approvals/${enc(threadId)}/${enc(requestId)}${envQuery(env)}", JSONObject().put("decision", decision).toString())
+    fun approve(threadId: String, requestId: String, decision: String, env: String? = null, note: String? = null) {
+        call("POST", "/approvals/${enc(threadId)}/${enc(requestId)}${envQuery(env)}", T3Requests.approvalBody(decision, note).toString())
+    }
+
+    fun answerSecret(threadId: String, requestId: String, body: String, env: String? = null) {
+        raw("POST", "/secrets/${enc(threadId)}/${enc(requestId)}${envQuery(env)}", body)
     }
 
     /** `POST /read/{threadId}`: marks a done or stopped turn read, on every phone */

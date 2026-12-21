@@ -94,6 +94,7 @@ object T3Sync {
         val api = T3Api.from(app) ?: return emptyList()
         val failures = mutableListOf<Pair<T3Item, T3Failure>>()
         for (item in cached(app)) {
+            if (item.kind == T3Kind.SECRET) continue
             val requestId = item.requestId
             if (requestId == null && item.kind != T3Kind.WAITING) {
                 markRead(app, item.threadId, item.turnId, item.environmentId, item.key)
@@ -229,15 +230,14 @@ object T3Sync {
     }
 }
 
-/** The Projects list's and the folders' hints, as pure rules over what [T3Sync] kept */
 object T3Hints {
 
-    /** Most urgent first */
-    private val URGENCY = listOf(T3Kind.QUIZ, T3Kind.APPROVAL, T3Kind.WAITING, T3Kind.STOPPED, T3Kind.DONE)
+    private val URGENCY = listOf(T3Kind.SECRET, T3Kind.QUIZ, T3Kind.APPROVAL, T3Kind.WAITING, T3Kind.STOPPED, T3Kind.DONE)
 
-    /** The most urgent kind in [items] and how many of it there are; null for an empty inbox */
-    fun top(items: List<T3Item>, now: Long = System.currentTimeMillis()): Pair<T3Kind, Int>? {
-        val waiting = items.filterNot { T3Inbox.snoozed(it, now) }
-        return URGENCY.firstNotNullOfOrNull { kind -> waiting.count { it.kind == kind }.takeIf { it > 0 }?.let { kind to it } }
+    private fun counted(kind: T3Kind) = if (kind == T3Kind.YESNO) T3Kind.QUIZ else kind
+
+    fun top(items: List<T3Item>, now: Long = System.currentTimeMillis(), requestsOnly: Boolean = false): Pair<T3Kind, Int>? {
+        val waiting = items.filterNot { T3Inbox.snoozed(it, now) }.filter { !requestsOnly || T3Requests.isRequest(it) }
+        return URGENCY.firstNotNullOfOrNull { kind -> waiting.count { counted(it.kind) == kind }.takeIf { it > 0 }?.let { kind to it } }
     }
 }

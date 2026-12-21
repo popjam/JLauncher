@@ -137,7 +137,7 @@ object WhereIWasPages {
     }
 
     private fun keepOpen(activity: FragmentActivity, page: WhereIWas.Page<Bundle>): WhereIWas.Keep = when (page.destination) {
-        R.id.pauseFragment -> WhereIWas.Keep.SKIP
+        R.id.pauseFragment, R.id.t3RequestFragment -> WhereIWas.Keep.SKIP
         R.id.t3QuizFragment -> {
             val thread = page.args.getString(app.olauncher.ui.t3quiz.T3QuizFragment.THREAD)
             val request = page.args.getString(app.olauncher.ui.t3quiz.T3QuizFragment.REQUEST)
@@ -203,7 +203,7 @@ object WhereIWasPages {
 
     private fun applyBox(page: View, box: Box, waited: Long): Boolean {
         val boxes = ArrayList<EditText>()
-        collect(page) { if (it is EditText && it.isShown) boxes += it }
+        collect(page) { if (it is EditText && it.isShown && !secret(it)) boxes += it }
         val field = boxes.firstOrNull { box.id != View.NO_ID && it.id == box.id } ?: boxes.singleOrNull()
             ?: return waited >= SETTLE_MS
         val text = WhereIWas.textToRestore(box.text, field.text?.toString().orEmpty()) ?: return true
@@ -212,12 +212,18 @@ object WhereIWasPages {
         return true
     }
 
-    /** The text in the page's box: the one being typed in, else the first one with text in it */
+    private fun secret(field: EditText): Boolean {
+        if (field is app.olauncher.ui.t3ui.SecretField) return true
+        val variation = field.inputType and android.text.InputType.TYPE_MASK_VARIATION
+        return variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+    }
+
     private fun boxOf(activity: FragmentActivity, page: View): Box? {
-        val focused = activity.currentFocus as? EditText
+        val focused = (activity.currentFocus as? EditText)?.takeIf { !secret(it) }
         val field = focused?.takeIf { isInside(it, page) && it.text.isNotEmpty() } ?: run {
             var found: EditText? = null
-            collect(page) { if (found == null && it is EditText && it.isShown && it.text.isNotEmpty()) found = it }
+            collect(page) { if (found == null && it is EditText && it.isShown && it.text.isNotEmpty() && !secret(it)) found = it }
             found
         } ?: return null
         return Box(field.id, field.text.toString(), field.selectionEnd.coerceAtLeast(0))

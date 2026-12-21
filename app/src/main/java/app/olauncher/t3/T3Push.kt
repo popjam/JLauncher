@@ -16,14 +16,6 @@ import app.olauncher.QuickSheetActivity
 import app.olauncher.R
 import kotlin.concurrent.thread
 
-/**
- * T3's notifications: what the push says ([T3PushMessage]) as a notification on the channel of its kind (quiz, approval,
- * stopped, done), whose sound follows the switch in JLauncher's settings, with its project's icon from the shared set;
- * quiet hours' pushes go on the quiet channel. Approvals get Allow, Deny and Snooze; the rest Snooze buttons (the inbox's
- * snooze choices). "resolved" takes one away; an update-only message only updates one already showing; a digest opens the
- * Inbox. Notifications are numbered by the item's key. The push itself comes from [T3MessagingService] (a build with
- * Firebase set up, `src/t3fcm`); without it [T3Fcm.available] is false and nothing arrives.
- */
 object T3Push {
 
     private const val TAG = "t3"
@@ -62,15 +54,15 @@ object T3Push {
     fun channelId(kind: T3Kind, sound: Boolean) = "t3_${kind.wire}_${if (sound) "sound" else "quiet"}_w"
 
     private fun channelName(context: Context, kind: T3Kind) = context.getString(when (kind) {
-        T3Kind.QUIZ -> R.string.t3_channel_quiz
+        T3Kind.QUIZ, T3Kind.SECRET, T3Kind.YESNO -> R.string.t3_channel_quiz
         T3Kind.APPROVAL -> R.string.t3_channel_approval
         T3Kind.STOPPED -> R.string.t3_channel_stopped
         T3Kind.DONE -> R.string.t3_channel_done
         T3Kind.WAITING -> R.string.t3_channel_waiting
     })
 
-    /** Makes (and, when the switch changed, swaps) the channel [kind] posts on; its id */
-    fun ensureChannel(context: Context, kind: T3Kind): String {
+    fun ensureChannel(context: Context, posted: T3Kind): String {
+        val kind = if (posted == T3Kind.SECRET || posted == T3Kind.YESNO) T3Kind.QUIZ else posted
         val manager = context.getSystemService(NotificationManager::class.java)
         val sound = T3Store(context).sound(kind)
         val id = channelId(kind, sound)
@@ -211,7 +203,7 @@ object T3Push {
         else open.putExtra(EXTRA_THREAD, message.threadId).putExtra(EXTRA_REQUEST, message.requestId).putExtra(EXTRA_TURN, message.turnId)
             .putExtra(EXTRA_KEY, message.key).putExtra(EXTRA_ENV, message.environmentId)
         val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val urgent = kind == T3Kind.QUIZ || kind == T3Kind.APPROVAL || kind == T3Kind.WAITING
+        val urgent = kind == T3Kind.QUIZ || kind == T3Kind.APPROVAL || kind == T3Kind.WAITING || kind == T3Kind.SECRET || kind == T3Kind.YESNO
         val builder = NotificationCompat.Builder(context, channel)
             .setContentTitle(message.title)
             .setContentText(message.body)
@@ -242,7 +234,7 @@ object T3Push {
             builder.addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.t3p_reply_hint), reply)
                 .addRemoteInput(input).setAllowGeneratedReplies(false).build())
         }
-        if (kind != null && key != null) {
+        if (kind != null && key != null && kind != T3Kind.SECRET && kind != T3Kind.YESNO) {
             T3Inbox.snoozeButtons(kind, T3Sync.meta(context).snoozeMinutes).take(if (canReply) 2 else T3Inbox.MAX_ACTIONS).forEachIndexed { i, minutes ->
                 val label = if (kind == T3Kind.APPROVAL) context.getString(R.string.t3_snooze)
                 else context.getString(R.string.t3_snooze_for, T3Inbox.duration(minutes))
@@ -464,6 +456,7 @@ class T3TestReceiver : BroadcastReceiver() {
             "title" to intent.getStringExtra("title").orEmpty(),
             "body" to intent.getStringExtra("body").orEmpty(),
             "pushId" to intent.getStringExtra("pushId").orEmpty(),
+            "yesNo" to (intent.getStringExtra("yesNo") ?: "false"),
         )
         val pending = goAsync()
         val app = context.applicationContext
