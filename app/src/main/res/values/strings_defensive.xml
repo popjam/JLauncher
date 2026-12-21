@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="defensive_mode">Defensive mode</string>
-    <string name="info_defensive_mode">Each evening the Personal Assistant looks at your usage and may suggest a lockdown or an app lock the next time you go Home. Nothing changes unless you pick one. Needs the link to your Mac or TV.</string>
-    <string name="info_defensive_on">Turns the suggestions on or off. Fixes already running keep going.</string>
+    <string name="info_defensive_mode">Each evening the Personal Assistant checks your usage and may suggest a lockdown or an app lock on Home. Nothing changes unless you pick one, and it needs the link to your Mac or TV.</string>
+    <string name="info_defensive_on">Turns suggestions on or off. Any lockdown or app lock already running keeps going.</string>
     <string name="defensive_needs_link">Needs Mac or TV link</string>
-    <string name="defensive_watch">Can suggest about</string>
+    <string name="defensive_watch">Watch for</string>
     <string name="defensive_screen_time">Screen time</string>
     <string name="info_defensive_screen_time">Phone, Mac and TV time added up.</string>
     <string name="defensive_late_nights">Late nights</string>
@@ -12,9 +12,9 @@
     <string name="defensive_mornings">Mornings</string>
     <string name="info_defensive_mornings">Time on your phone in the first hour after waking.</string>
     <string name="defensive_one_app">One app too much</string>
-    <string name="info_defensive_one_app">One app across phone, Mac and TV, counting combined apps together. Calls, messages, maps, camera, clock, contacts and calendar are never suggested.</string>
+    <string name="info_defensive_one_app">Time in one app across phone, Mac and TV, counting combined apps together. Calls, messages, maps, camera, clock, contacts and calendar are never suggested.</string>
     <string name="defensive_spending">Spending</string>
-    <string name="info_defensive_spending">Spending against your weekly limit. Essentials don\'t count. Needs notification access and a weekly limit.</string>
+    <string name="info_defensive_spending">Spending against your weekly limit, not counting essentials. Needs notification access and a limit set.</string>
     <string name="defensive_shopping_apps">Shopping apps</string>
     <string name="info_defensive_shopping_apps">The apps a spending suggestion can lock.</string>
     <string name="defensive_locked_in_lockdown">Can\'t change Defensive mode during lockdown</string>
