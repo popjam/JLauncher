@@ -243,3 +243,47 @@ Written 2026-12-21 (Mac). Covers both lanes; the decisions above are fixed.
   Allow / Deny (applies the "no buttons" rule to the two new kinds only). Confirm.
 - "Tap an answer" toast for the arrow with a card showing is a new UI string; alternative is sending the box text as
   the own answer (yes/no `other`). Picked the toast to keep the answer explicit.
+
+## Second opinion (Neon, 2026-12-21): what we act on
+Full review: T3 thread "Second opinion: T3 secrets spec" on the PC. These override the Technical design where they differ.
+1. Request pages get their own non-pager destination for `T3SummaryPageFragment` (the summary destination is
+   `T3SummaryPagerFragment`, whose `pagerOrder` would swipe into DONE/STOPPED replies, leaking them during a T3 lock).
+2. Yes/no pushes carry `yesNo: "true"` in the FCM data; the phone parses `quiz`+`yesNo` as YESNO before routing (so
+   `T3Hold` lets it through a lock); `AlertRouter` checks `item.quiz.yesNo` before `t3LockAlertAction`.
+3. `InboxHub.isRequestEvent` also refreshes on `secret_request` turn items (live push and resolved). Check AlertRouterCore,
+   `desktopUrl`, `alertText` handle `secret`.
+4. Transport: the phone sends a password only when the server URL is https, Tailscale (100.64.0.0/10,
+   fd7a:115c:a1e0::/48, *.ts.net) or loopback (plus 10.0.2.2 in debug builds). Otherwise the arrow toasts
+   "Connect to Tailscale to send passwords" and nothing is sent. The PC-Mac peer link for `link/secret` must also be
+   Tailscale or loopback, else refuse.
+5. Logging: strip Schema ParseError `cause` from errors on `POST /secrets` and `link/secret` (it embeds the input);
+   `InboxHub.callPeer` never logs bodies. `SecretField`: `TYPE_TEXT_FLAG_NO_SUGGESTIONS` too, no drag-and-drop or
+   share/process-text, overwrite the Editable before clearing; zero the request bytes after writing. The Where I was
+   snapshot runs before `onStop`: skip `SecretField` (and any password inputType) and never keep request pages.
+   Autofill stays off for all fields (decision: values never kept; leaving the page wipes).
+6. While a request shows: hide `RecentShotView` and the "N added" line, and the arrow's hold menu keeps only Copy all
+   and Open sign-in page. `FilePicking.active` is cleared on resume after Open sign-in page. `T3Drafts.keepItem` and
+   `T3ItemJson` round-trip the new descriptive fields (never values). The icon is `FolderIcons.KEY`.
+7. `ComposeBar.stopThenSend(action)` takes the action to run when the words are in (so Yes, No, Allow, Always, Deny work
+   while recording); request buttons and the arrow are disabled while transcribing and while the POST is in flight.
+   Status 0 (unreachable) keeps the page and values like 503. Non-secret fields must not be blank either.
+8. Several requests in one thread: after a successful answer, if `pendingFor` still has one for this thread, stay,
+   toast "Sent" and show it; close and go back only when none is left.
+9. Inbox Clear skips SECRET items; during a T3 lock the Clear button, queued and closed rows are hidden;
+   `T3Gate.lockedPage` allows INBOX when `T3Inbox.duringLock` is non-empty; the T3 row hint counts only requests then.
+   A slot that disappears during a lock closes the page at once (`T3Grace.recheck`). No "gone" toast for this
+   phone's own answer.
+10. `SecretNotes`: set inside `SecretRequests.answer`'s lock right before dispatch; deleted if dispatch fails.
+11. Jelly Star with the keyboard up: the slot is capped so at least ~72 dp of body stays visible; the request header is
+   compact; Deny, Always, Allow wrap (Always to a second row) rather than clip at +30-50% T3 text size. Check the
+   hold-menu word "Open sign-in page" wraps acceptably; if not, use "Sign-in page".
+12. Approval notifications keep their existing Allow and Deny buttons (an existing feature; the "no buttons" pick covers
+   the two new kinds). `SECRET` and `YESNO` use the quiz channel; no new channels.
+13. Approval note: Deny sends it as a normal reply; Allow and Always use `explicitQueue` (after the run). A failed note
+   send still returns 200 and is logged without its text. The arrow on a yes/no card with text in the box sends it as
+   `other` (note only); with an empty box, or on a permission card, it toasts.
+14. Words: Inbox hints Password, Yes or no, Allow?. Toasts: Sent, Declined, "No longer waiting" (vanished), "Already
+   answered" (409 already_answered), "Agent stopped" (409 agent_stopped), "Pick Yes or No" (yes/no card, empty box),
+   "Pick Allow or Deny" (permission card), "Enter <label>" or "Fill in all fields" (empty password), "Connect to
+   Tailscale to send passwords". Permission card titles: Run a command, Change files, else Permission. The T3 row's
+   hint counts passwords on their own ("1 password", "2 passwords"). Placeholders prefer the request label.
