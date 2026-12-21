@@ -270,7 +270,7 @@ private fun watchdog(page: SettingsFragment, settings: T3InboxSettings): List<Se
     val w = settings.watchdog ?: return emptyList()
     val context = page.requireContext()
     val checkNames = listOf(R.string.t3_wd_idle, R.string.t3_wd_stuck, R.string.t3_wd_usage, R.string.t3_wd_outages,
-        R.string.t3_wd_machines, R.string.t3_wd_alarms, R.string.t3_wd_errors, R.string.t3_wd_goosepipe)
+        R.string.t3_wd_machines, R.string.t3_wd_alarms, R.string.t3_wd_errors, R.string.t3_wd_updates)
     fun time(key: String, title: Int, now: String, enabled: Boolean, patch: (String) -> JSONObject) =
         page.row(key, context.getString(title), R.string.info_t3_wd_time, value = now, level = 1, enabled = enabled) {
             Sheet.pickTime(context, context.getString(title), T3Clock.minutes(now)) { picked -> change(page, patch(T3Clock.text(picked))) }

@@ -91,7 +91,7 @@ which update sizes use the emulator are set in T3 Mod's Machines settings: read 
 - Releasing without the device check: if the emulator still fails after the fix above, and no running thread holds
   it or is waiting for it, you may push and release without it, as long as the unit tests pass and the build
   succeeds; the change doesn't touch launching, the home screen, lockdown or anything else that could leave the
-  phone unusable; and the goosepipe entry shows the work as built, not tested (`gp-update built`), with the reply
+  phone unusable; and its T3 Mod Updates entry shows the work as built, not tested (the T3 `updates` tool's `built`), with the reply
   saying the device check was skipped.
 - Large updates: after the merge, **one device agent** checks only what needs a running app: gestures, navigation,
   back/scroll behaviour, state that carries across pages, and a few key screens at normal and Jelly Star size. It
@@ -122,7 +122,7 @@ folder's title opens that folder's own settings (Settings › Projects › Massa
 folder has none. Projects have no vibecoding cards.
 
 Lists:
-- Anything that is itself a list of data (vouchers, Goosepipe updates, a newsletter's issues, a client's appointments)
+- Anything that is itself a list of data (vouchers, T3 Mod updates, a newsletter's issues, a client's appointments)
   opens as a list page of that data, never as a card.
 - Folder lists and fixed lists are hand-ordered (hold-drag). Data lists (clients, appointments) keep their natural order
   (name, date); holding a row gives its options sheet, no drag.
@@ -163,7 +163,7 @@ Behaviours (keep them on every page):
   `Sheet`. Hold-drag = reorder (rows and cards).
 - Tap a row's hint (the right ~40% of the row, no visual change) = the one item the hint is about, opened like any
   other jump (`Nav.open`): Back returns to the page you tapped it on, swipe up climbs the item's folders (Projects ›
-  Goosepipe "88%" → that update). Folders declare it with `hintTarget` (`.dev/folders/API.md`); count hints ("42")
+  T3 › Updates, an update's "88%" → that update). Folders declare it with `hintTarget` (`.dev/folders/API.md`); count hints ("42")
   have none.
 - Hold a data point (a day, a stat, a place, a shop...) = its own page.
 - Hold the header (card page band / list page title) = the settings page of exactly that thing (this place, this
@@ -286,7 +286,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 
 ## T3 project
 - T3 (`ui/T3Folders.kt`, `ui/T3Pages.kt`, `ui/T3NewUpdateFragment.kt`, package `t3/`, quiz screens in `ui/t3quiz/`) is a
-  phone client of T3 Mod's `/api/mods/jlauncher-quiz` API: Inbox, Updates (the Goosepipe updates live here), New update.
+  phone client of T3 Mod's `/api/mods/jlauncher-quiz` API: Inbox, Updates (T3 Mod's Updates list), New update.
 - The Inbox is T3 Mod's shared inbox (both machines): one list, newest first, each row the project's pixel icon from the
   server's `icons` (resolve iconId, then name/alias, then folder), hint "Quiz · Mac" / "Mac offline" / "Snoozed". Every
   thread call carries `?env=` (the item's machine); 409 = answered elsewhere, 503 = "<machine> offline" (answers kept).

@@ -134,7 +134,7 @@
     <string name="t3_wd_machines">Machine health</string>
     <string name="t3_wd_alarms">Scheduled tasks</string>
     <string name="t3_wd_errors">Errors</string>
-    <string name="t3_wd_goosepipe">Progress page</string>
+    <string name="t3_wd_updates">Stale updates</string>
     <string name="info_t3_wd_check">Whether Watchdog runs this check.</string>
     <string name="info_t3_wd_quiet">Watchdog holds its alerts during these hours.</string>
     <string name="info_t3_wd_time">A time of day, on the machine running Watchdog.</string>

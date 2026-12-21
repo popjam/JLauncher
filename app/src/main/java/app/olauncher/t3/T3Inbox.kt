@@ -300,7 +300,7 @@ data class T3WatchdogSettings(
     fun checkOn(id: String) = checks[id] ?: true
 
     companion object {
-        val CHECKS = listOf("idleWaiting", "noProgress", "usage", "outages", "machineHealth", "alarms", "errors", "goosepipe")
+        val CHECKS = listOf("idleWaiting", "noProgress", "usage", "outages", "machineHealth", "alarms", "errors", "updates")
         private val TIME = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 
         private fun time(json: JSONObject?, key: String, fallback: String) =

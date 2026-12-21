@@ -1,4 +1,5 @@
 # 2026-12-21
+- In the T3 inbox settings, the Watchdog check "Progress page" is now "Stale updates". It watches the T3 Updates list.
 - The T3 page opens at once. The Stats number fills in a moment later instead of holding up the page.
 - T3 alerts are more reliable: if one doesn't reach your phone, your computer sends it again, and you never get the same alert twice.
 - T3 › Usage shows how much is left of your Claude, ChatGPT and Gemini limits and when each resets. Tap a provider to see its limits or use a banked reset.
