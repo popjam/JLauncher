@@ -1,0 +1,71 @@
+# Assistant protocol (phone and PC)
+
+How the phone (`app/src/main/java/app/olauncher/assistant/`) and the PC tools (`tools/assistant`,
+`tools/lockdown-pa/assistant_queue.py`) talk, under the lockdown database `/lockdown/<key>/`. The list of actions is
+`app/src/main/assets/assistant/ops.json`; both sides' tests read it.
+
+## Messages
+- **Switch.** `/phone` carries `assistantOn` (beside `macOn`, `tvOn`). When it is `false` the PC refuses every write
+  before sending (the "off" message); missing = on (older builds). A command the phone ignores because the switch is
+  off: result `{ok: false, error: "off"}`, then the command is deleted.
+- **Old builds.** The PC reads only `/assistant/schema/ops` (array of op names) before queuing; no schema or op not
+  listed = "The phone needs a newer JLauncher build for this action."
+- **Command** `/assistant/commands/<pushId>` = `{id, at, op, args, from: "assistant", expect?, unlocked?}`. `id` is an
+  upper-case UUID, `at` ms. Args carry ids, never names: the PC resolves James's words against the state.
+- **expect.** `setting.set`: the setting's `value` from the schema. Ops on one object: that object's `hash` from
+  `/assistant/state/<area>` (opaque string the phone computes; the PC never computes hashes). Missing = no check.
+  Undo sends the change's `after` as `expect` (`after.hash` when `after` is an object with a hash).
+- **State** `/assistant/state/<area>` = `{at, hash, ...}`. Every object the PC can name carries `id` (apps:
+  `package`), `name` (apps: `label`) and `hash`; the PC walks the whole area for such objects, so lists can sit under
+  any key. Places also carry `lockdown: true` when lockdown starts there. `at` is shown as the area's freshness.
+  Shapes the PC relies on beyond that: `/assistant/state/lists` = `{lists: [{id, name, rows: [{key, name, hidden}]}]}`
+  (the `id` and `key` go into `lists.row.hide` / `lists.order.set`); `/assistant/state/people` and `/projects` carry
+  `list` (the list id their rows hide through; `people` / `projects` if missing) and rows with `key` + `name`; apps carry
+  `user` when not the main profile (sent with `apps.*`); `checkin` keeps supplements under `supplements` and `money`
+  purchases under `purchases` (each with `id`, `name`). Anything else in an area is shown as it is.
+- **Result** `/assistant/results/<id>` = `{at, ok, error?, reason?, until?, permission?, message?, before?, after?,
+  tombstone?}`. `error` codes as in the spec; `lockdown` may add `reason: "timed"` + `until` (ms) or
+  `reason: "defensive"`; `permission` names the permission in plain words; `invalid` may add `message`. The PC
+  keeps results in `~/.local/share/jlauncher-pa/changes.json`, so the phone's 30-day pruning doesn't lose them.
+- **Undo** (PC builds it): `setting.set` → `setting.set {id, value: before}`; every other op → `restore {tombstone}`
+  from its result. So **every undoable op except `setting.set` returns `tombstone`** (a snapshot of what it changed,
+  not only for deletes). No tombstone = the PC says it can't be undone. A change still queued is cancelled instead
+  (the PC deletes the command). Journal add and stats set (old queues) are undone through the same old queues;
+  check-ins can't be undone.
+- **Unlock.** A result `error: "unlock"` → `jlauncher.py unlock <n>` makes a lockdown plan; James's yes and the unlock;
+  `lockdown confirm <plan>` sends the same op again (new id) with `unlocked: {plan, at, lockdownStamp}`.
+  `lockdownStamp` = `/phone.lockStamp` (ms when the phone's lockdown state last changed: on/off, timer, break,
+  challenge, rules), 0 when the phone doesn't publish it. The phone accepts `unlocked` only if it equals its current
+  `lockStamp`. `unlocked` is also sent for `lockdown.places.remove` planned through `lockdown.py`.
+- **Block list.** `lockdown.py plan block|unblock` + confirm posts `/mac/commands` `{id, at, type: "blockItem", key,
+  item, from: "assistant", devices: 3, until: 0, ms: 0}`: `key` is the `/items` key, `item` the fields to merge
+  (`ph/tph/hph`, `mc/tmc/hmc`, `tv/ttv/htv`; plus `k, n, p, m, t` when the item is new). The phone merges it into its
+  block list and shares `/items` as after a phone edit, and marks the id in `applied`. It no longer PATCHes `/items`.
+- **Lockdown places.** `lockdown.py plan place-add|place-remove <place>` → on confirm `/assistant/commands`
+  `lockdown.places.add|remove {place: <id>}` with `expect` = the place's hash.
+- **Old queues.** `/mac/journal`, `/mac/stats`, `/mac/checks` entries now carry `from: "assistant"`.
+- **Schema settings, as the PC reads them.** `page` is a string or a list of page names (shown joined with ›);
+  `choices` is a list of plain values or of `{value, label}`; `setting.set` sends the choice's `value`. `time` values
+  are minutes after midnight (int); `list` values are arrays of strings; `int` honours `min`/`max`; `phoneOnly` is
+  `true` or a plain reason. The PC matches James's words against `page`, `label`, `id` and the choices' labels.
+
+- **Phone amendments (phone lane, 2026-12-21).** `/phone.lockStamp` is a number (ms the lockdown state last
+  changed: on/off, why, timer running, break, challenge, schedules, triggers, breaks, places); the phone compares
+  `unlocked.lockdownStamp` with it as text and accepts it for 24 hours from `unlocked.at`, allowing 2 minutes of clock skew either way, and only with a non-empty stamp. `/assistant/state/lockdown`
+  = `{assistantOn, on, open, timedEnd, lockdownStamp, changingApps, hiddenApps, why}`. A write on an old queue
+  (`/mac/journal|stats|checks|commands` with `from: "assistant"`) that arrives while the switch is off is removed and
+  answered at `/assistant/results/<its id>` `{ok: false, error: "off"}`. `/assistant/schema` = `{version, versionName,
+  ops, settings, at, hash}`. `blockItem` is merged into the phone's list with `BlockItems.withFields` (fields override).
+- **Review fixes (2026-12-21).** The switch off still publishes state and schema and answers queued commands `off`
+  (reads keep working with Mac and TV off). Results that fail to send stay pending and the commands stay queued until
+  they're sent. The PC refuses to plan an unlock with "Open the phone once, then try again." when a schedule's lockdown
+  began after the last `/phone`. `null` in `changes` clears a field; `essential: null` (or "auto") means automatic.
+  `/assistant/state/settings` doesn't exist (the PC reads the schema). Home actions send the slot's hash as `expect`.
+
+## State areas
+- Rebuilt at most every 10 minutes (apps, limits, lists, places, people, money), Tama every 30, place suggestions
+  hourly; the areas an applied command touches are rebuilt at once. The schema is rebuilt only when a digest of the
+  setting values changes.
+- Home, apps, limits, Defensive mode: `home.slot.*`, `apps.hide|unhide|combine|split`, `limits.set|remove`, `pauses.set`, `lockdown.places.add|remove`; state areas `home` (`pages[].apps[]`, 1-based `page`, `slot`, id `p1s2`, `empty: true` for empty slots), `apps` (`apps[]` {id = package, package, label, user?, hidden}, `groups[]` {name, combined}), `limits` (`limits[]` {id = package, label, minutes[7], opens[7] from Monday, gentle, paused, useFor}), `defensive` ({on, habits, shoppingApps, suggestion}). `apps` and `limits` are rebuilt at most every 10 minutes unless a command was just applied. Undo: settings-file changes keep a snapshot of the keys they changed (sets and JSON maps undo only their own items; a value changed since = `conflict`); limits keep the app's limit before/after. A restore checks the reverse change's own lockdown rule (undoing a tightening loosens).
+- Lists, cards, people, projects, places, money: `lists.row.hide|order.set`, `cards.hide`, `places.*`, `money.*`. State areas: `lists` = `{lists: [{id, name, rows: [{key, name, hidden, hash}]}], cards: [{id, name, cards: [{key, name, hidden}]}]}`; list ids are the phone's own arrangement names (`statsList`, `list.places`, `list.projects`, `list.shops`, `list.categories`, `folder.<path>` for each project folder that has sub-folders); `lists.row.hide` and `lists.order.set` also take a list's name. `cards` lists each card page the phone has shown since this build (card keys are the cards' titles); `cards.hide` takes the page's id or name and the card's key or title. `people` = `{list: "list.people", people: [{key, name, hidden, hash}]}`, `projects` = `{list: "list.projects", projects: [...]}`, `places` = `{places: [{id, name, icon, colour, lat, lon, range, wifi, tag, lockdown?, hash}], suggestions, nights}` (nights for the last 60 days), `money` = `{purchases (last 90 days, at most 400): [{id = key@time, name, shop, merchant, category, cents, date, essential, manual, hash}], shops: [{name, merchants}], groups: [{name, essential}], subscriptions, weekLimitCents}`. `places.edit` changes: name, icon, colour, range, lat, lon, wifi, tag (home/work/none). `money.icon.set` kind: shop, category, project. Undo of a place delete puts it back with its id, colour, nights and visits; undo of `places.history.delete` merges the old visits back with any recorded since.
+- Stats, check-in, supplements, journal, Tama: `stats.create|edit|delete`, `supplements.add|edit|delete|day.set`, `journal.replace|delete`; every op in ops.json now has a phone handler (`AssistantCoverageTest` checks both ways). State areas: `stats` = `{stats: [{id, name, colour, daily, scale, question, labels, inverted, phrases, medicine, nextDay, hash}]}` with Mood and Screen time first (`builtIn: true`; only colour, question and inverted change); `checkin` = `{on, time, missedDay, missedUntil, asks, supplements: [{id, name, unit, colour, amount, schedule {kind: daily|days|weeks|weekdays, on, off, weekdays: [mon…]}, stopped, startsLater, hash}]}`; `tama` = `{lastSaved, snapshots}` every 30 minutes. No `journal` area: journal reads stay on the Drive backup. `stats.edit` and `supplements.edit` take `changes` (stats: name, colour, daily, question, labels, phrases, inverted, medicine, nextDay; supplements: name, unit, amount, schedule, stopped; amount and schedule changes start today, like the phone's dialog). Undo for these is a diff of the stats file (per day field, per stat and supplement by id), so undoing one change never reverts check-ins or notes written since; an entry changed since is a `conflict`.

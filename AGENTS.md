@@ -253,8 +253,8 @@ Behaviours (keep them on every page):
 - What it reaches: the phone's share in lockdown's database. The phone publishes its settings (`/assistant/schema`, with
   the ops its build takes) and its lists and data by area (`/assistant/state/<area>`: home, apps, lists, places, people,
   stats, checkin, limits, money, defensive, projects, lockdown, tama), and takes changes from `/assistant/commands`,
-  answering at `/assistant/results/<id>` (shapes in `.dev/updates/assistant-parity.md` Protocol notes while that update
-  runs; `tools/lockdown-pa/assistant_queue.py` is the PC side). Read only, from Google Drive: the phone's backup (screen
+  answering at `/assistant/results/<id>` (shapes, undo, unlock and refresh rules in `tools/assistant/PROTOCOL.md`;
+  `tools/lockdown-pa/assistant_queue.py` is the PC side, `app/.../assistant/` the phone side). Read only, from Google Drive: the phone's backup (screen
   time, steps, sleep, music, spending, and the fallback for areas an older phone build doesn't share, with its age), the
   Mac's and TV's screen time and both machines' coding time. Changes reach the phone the next time it's used (at most once
   a minute) and only while Lockdown › Devices › Assistant is on (on by default; only the phone can switch it). With it
@@ -262,6 +262,11 @@ Behaviours (keep them on every page):
 - One list of actions: `app/src/main/assets/assistant/ops.json` (owned by the phone side). Every op in it has a CLI action
   in `tools/assistant/areas.py` (`ACTS`, or `ROUTED` for `setting.set`, `restore` and lockdown places), taking its argument
   types from ops.json; `test_areas` fails when one is missing. A new op needs a row there and a line in `help`.
+- A new feature: a new setting gets a `SettingDef` in `assistant/AssistantSettings.kt` (`AssistantCoverageTest` fails
+  on a Settings row without one, or without an `elsewhere` reason); a new data action gets an op in ops.json, a phone
+  handler in `assistant/*Ops.kt` with a tombstone for undo and its lockdown rule, its state in `AssistantState`, and a
+  row in `areas.py`; a new hold button maps to an op or a `phoneOnly` reason in ops.json `holdButtons`. Test it
+  end to end on the emulator with the test pairing below, never the real phone.
 - Actions:
   - The phone: `phone` (what it shares, how fresh, which actions its build takes), `changes [--days 7]` (each change by
     number: done, waiting for the phone, or refused with the phone's reason), `undo <n|last>` (any change from the last
