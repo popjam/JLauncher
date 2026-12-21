@@ -664,10 +664,10 @@ object Lockdown {
         return end
     }
 
-    /** The next scheduled start, on the wall clock, when lockdown is off */
-    fun nextScheduled(prefs: Prefs): Long? {
+    fun nextScheduled(prefs: Prefs, windows: List<Window> = emptyList()): Long? {
         val time = now()
-        return schedules(prefs).mapNotNull { it.nextStart(time) }.minOrNull()?.let { epoch(it, ZoneId.systemDefault()) }
+        return (schedules(prefs).mapNotNull { it.nextStart(time) } + windows.map { it.start }.filter { it.isAfter(time) })
+            .minOrNull()?.let { epoch(it, ZoneId.systemDefault()) }
     }
 
     fun localTime(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMs), zone)

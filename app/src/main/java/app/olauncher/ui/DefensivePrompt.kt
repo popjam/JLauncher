@@ -27,7 +27,7 @@ object DefensivePrompt {
     private var showing: Sheet? = null
     private var checking = false
 
-    fun showIfDue(fragment: Fragment) {
+    fun showIfDue(fragment: Fragment, onApplied: () -> Unit = {}) {
         val context = fragment.context ?: return
         if (checking || showing?.isShowing == true || !DefensiveStore.on(context)) return
         if (quiet(context)) return
@@ -36,7 +36,7 @@ object DefensivePrompt {
         fragment.viewLifecycleOwner.lifecycleScope.launch {
             val due = withContext(Dispatchers.IO) { runCatching { DefensiveCheck.current(app) }.getOrNull() }
             checking = false
-            if (due != null) show(fragment, due)
+            if (due != null) show(fragment, due, onApplied)
         }
     }
 
@@ -51,7 +51,7 @@ object DefensivePrompt {
         fragment.isResumed && fragment.view != null && !Sheet.anyShown() &&
             runCatching { fragment.findNavController().currentDestination?.id == R.id.mainFragment }.getOrDefault(false)
 
-    private fun show(fragment: Fragment, s: Defensive.Suggestion) {
+    private fun show(fragment: Fragment, s: Defensive.Suggestion, onApplied: () -> Unit) {
         if (!canShow(fragment)) return
         val context = fragment.requireContext()
         lateinit var sheet: Sheet
@@ -69,6 +69,7 @@ object DefensivePrompt {
                     setOnClickListener {
                         DefensiveCheck.accept(context.applicationContext, s, i)
                         sheet.dismiss()
+                        onApplied()
                     }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = 8.dpToPx() })
             }

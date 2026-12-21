@@ -633,7 +633,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
         fun status(context: Context): String {
             val prefs = Prefs(context)
             if (!Lockdown.isOn(context, prefs)) {
-                return Lockdown.nextScheduled(prefs)?.let { context.getString(R.string.lockdown_off_next, time(context, it)) }
+                return Lockdown.nextScheduled(prefs, app.olauncher.helper.DefensiveStore.windows(context))?.let { context.getString(R.string.lockdown_off_next, time(context, it)) }
                     ?: context.getString(R.string.off)
             }
             if (Lockdown.onBreak(prefs)) return deviceStatus(context, Lockdown.Device.PHONE)
