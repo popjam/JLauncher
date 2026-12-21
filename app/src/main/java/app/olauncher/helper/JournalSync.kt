@@ -3,11 +3,13 @@ package app.olauncher.helper
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import app.olauncher.assistant.AssistantRules
+import app.olauncher.assistant.AssistantSync
 import app.olauncher.data.MoodStore
-import org.json.JSONArray
-import org.json.JSONObject
 import java.time.LocalDate
 import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * The journal on the Mac: every note, its mood and its summary copied to lockdown's database, and
@@ -30,7 +32,7 @@ object JournalSync {
 
     private fun store(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun isOn(context: Context) = LockdownSync.linked(context) && LockdownSync.deviceOn(context, Lockdown.Device.MAC)
+    fun isOn(context: Context) = LockdownSync.linked(context) && (LockdownSync.deviceOn(context, Lockdown.Device.MAC) || LockdownSync.assistantOn(context))
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
@@ -93,12 +95,12 @@ object JournalSync {
     // --- Notes written on the Mac ---
 
     /** A note written on the Mac */
-    internal class Edit(val pushId: String, val id: String, val date: LocalDate, val text: String, val base: String)
+    internal class Edit(val pushId: String, val id: String, val date: LocalDate, val text: String, val base: String, val from: String = "")
 
     internal fun edits(json: JSONObject?): List<Edit> = json?.keys()?.asSequence()?.toList()?.sorted()?.mapNotNull { pushId ->
         val o = json.optJSONObject(pushId) ?: return@mapNotNull null
         val date = runCatching { LocalDate.parse(o.optString("date")) }.getOrNull() ?: return@mapNotNull null
-        Edit(pushId, o.optString("id").ifEmpty { pushId }, date, o.optString("t"), o.optString("b"))
+        Edit(pushId, o.optString("id").ifEmpty { pushId }, date, o.optString("t"), o.optString("b"), o.optString("from"))
     }.orEmpty()
 
     /**
@@ -152,10 +154,17 @@ object JournalSync {
         val changedDays = mutableSetOf<LocalDate>()
         // A note page open here saves what's typed first, so it goes in with the Mac's
         beforeListeners.toList().forEach { runCatching { it() } }
+        val macOn = LockdownSync.deviceOn(app, Lockdown.Device.MAC)
+        val assistantOn = LockdownSync.assistantOn(app)
         list.forEach { edit ->
             toRemove.put(edit.pushId, JSONObject.NULL)
             if (edit.id in done) return@forEach
             done += edit.id
+            if (!AssistantRules.allowsAssistant(edit.from, assistantOn)) {
+                AssistantSync.ignored(app, edit.id)
+                return@forEach
+            }
+            if (edit.from != AssistantRules.FROM && !macOn) return@forEach
             val current = moods.getDay(edit.date)?.note.orEmpty()
             val merged = merge(current, edit.base, edit.text)
             if (merged != current) {

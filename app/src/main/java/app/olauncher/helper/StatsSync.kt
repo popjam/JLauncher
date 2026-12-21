@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import app.olauncher.R
+import app.olauncher.assistant.AssistantRules
+import app.olauncher.assistant.AssistantSync
 import app.olauncher.data.MoodStore
 import app.olauncher.data.Supplements
 import app.olauncher.ui.StatIcons
@@ -173,11 +175,11 @@ object StatsSync {
     // --- From the Mac ---
 
     /** A face set on the Mac; [face] null clears it */
-    internal data class FaceEdit(val pushId: String, val id: String, val date: LocalDate, val stat: String, val face: Int?)
+    internal data class FaceEdit(val pushId: String, val id: String, val date: LocalDate, val stat: String, val face: Int?, val from: String = "")
 
     /** The daily check done on the Mac */
     internal data class Check(val pushId: String, val id: String, val date: LocalDate, val mood: Int?, val values: Map<String, Int>,
-                              val note: String, val supplementsChanged: Boolean?)
+                              val note: String, val supplementsChanged: Boolean?, val from: String = "")
 
     private fun face(raw: Int): Int? = raw.takeIf { it in 0..4 }
 
@@ -185,7 +187,7 @@ object StatsSync {
         val o = json.optJSONObject(pushId) ?: return@mapNotNull null
         val date = runCatching { LocalDate.parse(o.optString("date")) }.getOrNull() ?: return@mapNotNull null
         val stat = o.optString("stat").ifEmpty { return@mapNotNull null }
-        FaceEdit(pushId, o.optString("id").ifEmpty { pushId }, date, stat, face(o.optInt("face", -1)))
+        FaceEdit(pushId, o.optString("id").ifEmpty { pushId }, date, stat, face(o.optInt("face", -1)), o.optString("from"))
     }.orEmpty()
 
     internal fun checks(json: JSONObject?): List<Check> = json?.keys()?.asSequence()?.toList()?.sorted()?.mapNotNull { pushId ->
@@ -193,7 +195,7 @@ object StatsSync {
         val date = runCatching { LocalDate.parse(o.optString("date")) }.getOrNull() ?: return@mapNotNull null
         val values = o.optJSONObject("values")?.let { v -> v.keys().asSequence().mapNotNull { k -> face(v.optInt(k, -1))?.let { k to it } }.toMap() }.orEmpty()
         Check(pushId, o.optString("id").ifEmpty { pushId }, date, face(o.optInt("mood", -1)), values, o.optString("note"),
-            if (o.has("sc")) o.optBoolean("sc") else null)
+            if (o.has("sc")) o.optBoolean("sc") else null, o.optString("from"))
     }.orEmpty()
 
     /** [current] with [added] at the end, a blank line between; the same text isn't added twice */
@@ -234,8 +236,13 @@ object StatsSync {
         val s = store(app)
         val taken = readList(s.getString("taken", null))
         val today = LocalDate.now()
-        val newEdits = edits.filter { it.id !in taken && inRange(it.date, today) }
-        val newChecks = done.filter { it.id !in taken && inRange(it.date, today) }
+        val macOn = LockdownSync.deviceOn(app, Lockdown.Device.MAC)
+        val assistantOn = LockdownSync.assistantOn(app)
+        val allowed = { from: String -> if (from == AssistantRules.FROM) assistantOn else macOn }
+        (edits.filter { it.id !in taken && !allowed(it.from) && it.from == AssistantRules.FROM }.map { it.id } +
+            done.filter { it.id !in taken && !allowed(it.from) && it.from == AssistantRules.FROM }.map { it.id }).forEach { AssistantSync.ignored(app, it) }
+        val newEdits = edits.filter { it.id !in taken && inRange(it.date, today) && allowed(it.from) }
+        val newChecks = done.filter { it.id !in taken && inRange(it.date, today) && allowed(it.from) }
         val checked = (checkedOnMac(app) + newChecks.map { it.date }).filter { it >= today.minusDays(KEEP_CHECKED_DAYS) }
         // Remembered before saving, so a crash in between can't apply one twice
         s.edit().putString("taken", JSONArray(remember(taken, edits.map { it.id } + done.map { it.id })).toString())

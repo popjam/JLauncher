@@ -2,16 +2,17 @@ package app.olauncher.helper
 
 import android.content.Context
 import android.os.SystemClock
+import app.olauncher.assistant.AssistantSync
 import app.olauncher.data.Prefs
 import app.olauncher.t3.T3Lock
-import org.json.JSONArray
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.concurrent.thread
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Lockdown shared with the Mac and the TV, each switched on or off on its own; the connection stays
@@ -47,8 +48,22 @@ object LockdownSync {
 
     private fun store(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Whether the connection is on: the database is set and the Mac or the TV is switched on */
-    fun isOn(context: Context) = deviceOn(context, Lockdown.Device.MAC) || deviceOn(context, Lockdown.Device.TV)
+    fun isOn(context: Context) = deviceOn(context, Lockdown.Device.MAC) || deviceOn(context, Lockdown.Device.TV) || assistantOn(context)
+
+    fun assistantOn(context: Context) = linked(context) && store(context).getBoolean("assistantOn", true)
+
+    fun setAssistantOn(context: Context, on: Boolean) {
+        store(context).edit().putBoolean("assistantOn", on).apply()
+        if (on) pull(context, force = true)
+    }
+
+    fun link(context: Context, url: String) {
+        val clean = url.trim().trimEnd('/')
+        val key = key(context).ifEmpty { newKey() }
+        store(context).edit().putString("url", clean).putString("key", key).putBoolean("assistantOn", true).remove("sent").remove("sentApps").apply()
+        push(context)
+        pull(context, force = true)
+    }
 
     /** Whether the database and pairing key are set */
     fun linked(context: Context) = url(context).isNotEmpty() && key(context).isNotEmpty()
@@ -292,6 +307,8 @@ object LockdownSync {
             .put("phoneLocks", phoneLocks(context, prefs))
             .put("macOn", macOn)
             .put("tvOn", tvOn)
+            .put("assistantOn", assistantOn(context))
+            .put("lockStamp", runCatching { AssistantSync.lockStamp(context, prefs) }.getOrDefault(0L))
             .put("earlyEnds", EarlyEnds.json(EarlyEnds.list(context)))
             .put("t3Lock", T3Lock.publishJson(T3Lock.current(context)))
             .put("t3Settings", T3Lock.settings(context).json())
@@ -467,6 +484,7 @@ object LockdownSync {
             // Notes changed while the Mac was switched off, or before it was paired
             JournalSync.send(app)
             StatsSync.send(app)
+            runCatching { AssistantSync.sync(app, base) }
         }
     }
 
@@ -509,6 +527,7 @@ object LockdownSync {
         s.edit().putString("remoteItems", BlockItems.encode(BlockItems.decodeExact(itemsJson)))
             .putStringSet("staleItems", BlockItems.staleKeys(itemsJson)).apply()
         val macOn = deviceOn(context, Lockdown.Device.MAC)
+        val assistantOn = assistantOn(context)
         val commands = mac?.optJSONObject("commands")
         val done = applied(context).toMutableList()
         val toRemove = JSONObject()
@@ -516,7 +535,8 @@ object LockdownSync {
             val command = commands.optJSONObject(pushId) ?: return@forEach
             val id = command.optString("id").ifEmpty { pushId }
             if (id !in done) {
-                if (AppLocks.runsFromMac(macOn, command.optString("type"), command.optString("from"))) runCommand(context, prefs, command)
+                if (AppLocks.runsFromMac(macOn, command.optString("type"), command.optString("from"), assistantOn)) runCommand(context, prefs, command)
+                else if (command.optString("from") == AppLocks.ASSISTANT) AssistantSync.ignored(context, id)
                 done += id
             }
             toRemove.put(pushId, JSONObject.NULL)
@@ -525,7 +545,7 @@ object LockdownSync {
             val id = command.optString("id")
             if (id.isNotEmpty() && id != s.getString("command", null)) {
                 s.edit().putString("command", id).apply()
-                if (AppLocks.runsFromMac(macOn, command.optString("type"), command.optString("from"))) runCommand(context, prefs, command)
+                if (AppLocks.runsFromMac(macOn, command.optString("type"), command.optString("from"), assistantOn)) runCommand(context, prefs, command)
             }
         }
         s.edit().putString("applied", JSONArray(done.takeLast(50)).toString()).apply()
@@ -562,6 +582,12 @@ object LockdownSync {
             // Not one asked before the break running now started (taken on the phone after the Mac asked)
             "endBreak" -> if (at <= 0L || at >= prefs.lockdownBreakStart) Lockdown.endBreak(context, prefs, at)
             "set" -> setFromMac(context, prefs, command.optString("key"), command.optString("value"), at)
+            "blockItem" -> {
+                val key = command.optString("key").ifEmpty { return }
+                val fields = command.optJSONObject("item") ?: return
+                val next = BlockItems.withFields(prefs.lockdownItems, key, fields)
+                if (next != prefs.lockdownItems) prefs.lockdownItems = next
+            }
             "lockApp" -> {
                 val pkg = command.optString("pkg").ifEmpty { T3Lock.FAMILY }
                 if (Limits.sameFamily(pkg, T3Lock.FAMILY)) AppLocks.addT3From(context, at, command.optLong("ms"))

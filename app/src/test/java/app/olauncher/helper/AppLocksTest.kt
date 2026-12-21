@@ -135,6 +135,9 @@ class AppLocksTest {
         assertTrue(AppLocks.runsFromMac(macOn = false, type = "start", from = "assistant"))
         assertTrue(AppLocks.runsFromMac(macOn = false, type = "set", from = "assistant"))
         assertTrue(!AppLocks.runsFromMac(macOn = false, type = "set", from = "mac"))
+        assertTrue(!AppLocks.runsFromMac(macOn = true, type = "start", from = "assistant", assistantOn = false))
+        assertTrue(!AppLocks.runsFromMac(macOn = true, type = "lockApp", from = "assistant", assistantOn = false))
+        assertTrue(AppLocks.runsFromMac(macOn = true, type = "start", from = "mac", assistantOn = false))
     }
 
     @Test fun remoteLockRunsUntilItsEnd() {

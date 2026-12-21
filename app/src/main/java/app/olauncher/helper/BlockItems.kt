@@ -136,6 +136,13 @@ object BlockItems {
             if (x != null && y != null) merge(x, y) else (x ?: y)!!
         }
 
+    fun withFields(items: Map<String, Item>, key: String, fields: JSONObject): Map<String, Item> {
+        val o = items[key]?.json() ?: JSONObject()
+        fields.keys().forEach { o.put(it, fields.get(it)) }
+        val item = fromJson(o) ?: return items
+        return items + (key to item)
+    }
+
     fun encode(items: Map<String, Item>): String = JSONObject().apply { items.forEach { (id, item) -> put(id, item.json()) } }.toString()
 
     /**

@@ -1036,7 +1036,23 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             note = getString(R.string.lockdown_blocks_mac)) { deviceOptions(Lockdown.Device.MAC) },
         row("tv", getString(R.string.lockdown_tv), R.string.info_lockdown_tv, value = deviceValue(Lockdown.Device.TV),
             note = getString(R.string.lockdown_blocks_tv)) { deviceOptions(Lockdown.Device.TV) },
+        row("assistant", getString(R.string.lockdown_assistant), R.string.info_lockdown_assistant,
+            value = onOff(LockdownSync.assistantOn(requireContext())), note = getString(R.string.lockdown_assistant_note)) { assistantOptions() },
     )
+
+    private fun assistantOptions() {
+        val context = requireContext()
+        if (!LockdownSync.linked(context)) return askServer(null)
+        if (!LockdownSync.assistantOn(context)) return gate.setAssistantOn(true)
+        Sheet(context)
+            .setMascot(Mascot.SETTINGS)
+            .setTitle(R.string.lockdown_assistant)
+            .setItems(arrayOf(getString(R.string.lockdown_mac_code), getString(R.string.turn_off))) { _, which ->
+                if (which == 0) showPairingCode() else gate.setAssistantOn(false)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
 
     /** Off, or On with when it last checked in */
     private fun deviceValue(device: Lockdown.Device): String {
@@ -1069,7 +1085,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     }
 
     /** The server the devices share, once; then the pairing code to type on the Mac or the TV's computer */
-    private fun askServer(device: Lockdown.Device) {
+    private fun askServer(device: Lockdown.Device?) {
         val context = requireContext()
         val input = EditText(context).apply {
             hint = getString(R.string.lockdown_mac_url)
@@ -1086,7 +1102,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             .setPositiveButton(R.string.save) { _, _ ->
                 val url = input.text.toString().trim()
                 if (!url.startsWith("https://")) return@setPositiveButton context.showToast(getString(R.string.lockdown_mac_bad_url))
-                LockdownSync.turnOn(context, url, device)
+                if (device == null) LockdownSync.link(context, url) else LockdownSync.turnOn(context, url, device)
                 render()
                 showPairingCode()
             }

@@ -201,4 +201,18 @@ class BlockItemsTest {
         val other = BlockItems.set(emptyMap(), Kind.APP, "Discord", phone = true, mac = true, now = 1, pkg = "com.discord")
         assertEquals(null, BlockItems.known(other, emptyMap(), emptyList()).values.single().bundle)
     }
+
+    @Test
+    fun assistantBlockItemMergesFields() {
+        val items = BlockItems.set(emptyMap(), Kind.APP, "Discord", phone = true, mac = false, now = 1, pkg = "com.discord")
+        val key = items.keys.single()
+        val off = BlockItems.withFields(items, key, org.json.JSONObject().put("ph", false).put("tph", 5).put("mc", true).put("tmc", 5))
+        assertEquals(false, off.getValue(key).phone)
+        assertEquals(true, off.getValue(key).mac)
+        assertEquals("com.discord", off.getValue(key).pkg)
+        val added = BlockItems.withFields(items, "s_reddit,com", org.json.JSONObject().put("k", "site").put("n", "reddit.com").put("ph", true).put("tph", 9))
+        assertEquals(2, added.size)
+        assertEquals(true, added.getValue("s_reddit,com").phone)
+        assertEquals(items, BlockItems.withFields(items, "a_x", org.json.JSONObject().put("ph", true)))
+    }
 }

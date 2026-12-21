@@ -95,6 +95,14 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
         if (on) change() else loosen(change)
     }
 
+    fun setAssistantOn(on: Boolean) {
+        val change = {
+            app.olauncher.helper.LockdownSync.setAssistantOn(context, on)
+            onChanged()
+        }
+        if (on) change() else loosen(change)
+    }
+
     private fun confirmEnd(end: () -> Unit) {
         Sheet(context)
             .setTitle(R.string.lockdown_end_title)
