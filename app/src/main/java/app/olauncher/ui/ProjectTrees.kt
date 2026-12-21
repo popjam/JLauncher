@@ -155,9 +155,7 @@ internal object GoosepipeLists {
                         waiting -> context.getString(R.string.gp_waiting)
                         else -> context.getString(R.string.proj_hint_percent, u.percent)
                     },
-                    open = if (u.threadId == null) GoosepipeUpdatePageFragment.route(u.name) else null, searchText = u.name,
-                    onTap = if (u.threadId != null) { f -> f.context?.let { c -> threadRoute(c, u) }?.let { Nav.open(f, it) } } else null,
-                    hintTap = if (u.threadId != null) { f -> Nav.open(f, GoosepipeUpdatePageFragment.route(u.name)) } else null)
+                    open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name)
             }
         },
     )

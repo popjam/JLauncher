@@ -36,7 +36,8 @@
     <string name="gp_step">Step</string>
     <string name="gp_machine">Machine</string>
     <string name="gp_updated">Updated</string>
-    <string name="gp_lanes">Lanes</string>
+    <string name="gp_lanes">Workers</string>
+    <string name="gp_open_thread">Open chat</string>
     <string name="gp_working">Working</string>
     <string name="gp_waiting">Waiting</string>
     <string name="gp_waiting_on_you">Waiting on you</string>

@@ -1,6 +1,7 @@
 # 2026-12-21
 - A "Waiting on you" card in the T3 inbox can now be cleared: hold it and tap Clear, or use Clear at the top of the inbox.
 - Defensive mode suggestions now come from the Personal Assistant, once a day at most, in plain words such as "You've been on Reddit a lot this week. Want to block it for a few days?" The Strictness setting is gone.
+- Tapping an update in T3 › Updates opens its progress again: phase, step, workers, and swipe left or right to the next update. Open chat goes to its thread.
 - In the T3 inbox settings, the Watchdog check "Progress page" is now "Stale updates". It watches the T3 Updates list.
 - The Usage row in T3 and the Claude, ChatGPT and Gemini rows show only the percent left. The time until a limit resets is on each provider's page.
 - The T3 page opens at once. The Stats number fills in a moment later instead of holding up the page.

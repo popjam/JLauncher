@@ -153,8 +153,17 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         u.machine?.let { fact(card, body, getString(R.string.gp_machine), it) }
         if (!u.finished && waiting == null) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
         u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), ago(it)) } }
+        if (u.threadId != null) card.buttons(card.button(getString(R.string.gp_open_thread)) {
+            GoosepipeLists.threadRoute(requireContext(), u)?.let { Nav.open(this, it) }
+        })
 
-        // Finished: how it ended, as the orchestrator wrote it when it finished
+        if (u.lanes.isNotEmpty()) {
+            val lanes = Card(getString(R.string.gp_lanes))
+            val list = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
+            lanes.addBody(list)
+            u.lanes.forEachIndexed { i, lane -> list.addView(laneRow(lanes, lane, i == 0)) }
+        }
+
         if (u.finished) u.healthText?.let { Card(getString(R.string.t3_summary)).showNote(it) }
     }
 
