@@ -210,6 +210,13 @@ class ReviewFixes(unittest.TestCase):
         code, out, _ = run(["home", "remove", "2", "1"], db=db)
         self.assertNotIn("expect", db.calls[-1][2])
 
+    def test_home_lists_each_slot(self):
+        code, out, _ = run(["home"], db=self.home_db())
+        self.assertEqual(code, 0, out)
+        self.assertIn("Page 1, slot 1: Phone", out)
+        self.assertIn("Page 1, slot 2: empty", out)
+        self.assertNotIn("hs1", out)
+
     def test_money_icon_none_sends_no_icon(self):
         code, out, db = run(["money", "icon", "shop", "Woolworths", "none"], db=state_db())
         self.assertEqual(code, 0, out)

@@ -468,6 +468,17 @@ def walk(node, indent, out):
     return out
 
 
+def home_lines(s):
+    out = ["Apps on Home: %s, pages: %s" % (s.get("appsOnHome", "?"), s.get("pageCount", "?"))]
+    for p in L.as_list(s.get("pages")):
+        if not isinstance(p, dict):
+            continue
+        for o in L.as_list(p.get("apps")):
+            if isinstance(o, dict):
+                out.append("Page %s, slot %s: %s" % (p.get("page"), o.get("slot"), "empty" if o.get("empty") else o.get("name") or o.get("package") or "?"))
+    return out
+
+
 def show(ctx, area, only=None):
     s = state(ctx, area)
     if s:
@@ -476,7 +487,7 @@ def show(ctx, area, only=None):
             lists = [o for o in L.as_list(s.get("lists")) if isinstance(o, dict)]
             node = Q.find(lists, only, "list") if lists else s
         lines = ["%s on the phone, as of %s:" % (TITLES.get(area, area), L.when(int(s["at"]), ctx.now_ms()) if s.get("at") else "unknown")]
-        lines += walk(node, 0, [])
+        lines += home_lines(node) if area == "home" and not only else walk(node, 0, [])
         if len(lines) > MAX_LINES:
             lines = lines[:MAX_LINES] + ["…%d more lines." % (len(lines) - MAX_LINES)]
         print("\n".join(lines))
