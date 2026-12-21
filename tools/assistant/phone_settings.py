@@ -41,7 +41,8 @@ def shown(setting, value):
     if t == "time" and isinstance(value, (int, float)):
         return L.clock(int(value))
     if t == "list":
-        return ", ".join(str(v) for v in L.as_list(value)) or "none"
+        labels = dict((str(v), label) for v, label in choices(setting))
+        return ", ".join(labels.get(str(v), str(v)) for v in L.as_list(value)) or "none"
     return str(value)
 
 
@@ -119,6 +120,8 @@ def details(s):
     if t == "time":
         return "A time of day, like 22:00."
     if t == "list":
+        if s.get("choices"):
+            return "Any of: %s. Separate several with commas." % ", ".join(label for _, label in choices(s))
         return "A list, separated by commas."
     return "Text."
 
@@ -134,6 +137,14 @@ def one(settings, text):
     return found[0]
 
 
+def pick(opts, text):
+    low = text.strip().lower()
+    hit = [v for v, label in opts if label.lower() == low or str(v).lower() == low]
+    if not hit:
+        hit = [v for v, label in opts if label.lower().startswith(low)]
+    return hit
+
+
 def convert(s, raw):
     t = s.get("type")
     text = str(raw).strip()
@@ -145,10 +156,7 @@ def convert(s, raw):
         raise Refused("%s is on or off." % s.get("label"))
     if t == "choice":
         opts = choices(s)
-        low = text.lower()
-        hit = [v for v, label in opts if label.lower() == low or str(v).lower() == low]
-        if not hit:
-            hit = [v for v, label in opts if label.lower().startswith(low)]
+        hit = pick(opts, text)
         if len(hit) != 1:
             raise Refused("%s takes one of: %s." % (s.get("label"), ", ".join(label for _, label in opts)))
         return hit[0]
@@ -169,7 +177,20 @@ def convert(s, raw):
     if t == "time":
         return L.parse_clock(text)
     if t == "list":
-        return [x.strip() for x in text.split(",") if x.strip()]
+        items = [x.strip() for x in text.split(",") if x.strip()]
+        if [x.lower() for x in items] in ([], ["none"]):
+            return []
+        opts = choices(s)
+        if not opts:
+            return items
+        out = []
+        for x in items:
+            hit = pick(opts, x)
+            if len(hit) != 1:
+                raise Refused("%s isn't a choice for %s. It takes any of: %s." % (x, s.get("label"), ", ".join(label for _, label in opts)))
+            if hit[0] not in out:
+                out.append(hit[0])
+        return out
     return text
 
 

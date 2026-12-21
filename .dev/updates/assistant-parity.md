@@ -300,6 +300,11 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
   change never reverts check-ins or notes written since; an entry changed since is a `conflict`.
 - 2026-12-21 (phone lane): what's new line added. Not done by the phone lane: emulator check, measurements, release
   (orchestrator's tasks).
+- 2026-12-21 (PC fix lane): review items done on the PC side: R2 (Home actions send the slot's hash as `expect`),
+  R3 PC half (`Live.began`: a loosening assistant op is refused at plan and confirm with "Open the phone once, then try
+  again." while a schedule's lockdown began after the last `/phone`), R5 PC half (`defensive suggest|clear` refuse with
+  the switch off), G1 (`money icon … none` sends no icon), G2 (`essential|group-essential … auto` sends `null`), G3
+  (`places night … nowhere` sends `-1`), G5 (list settings match and show choice labels), PC text and help. Tests added.
 
 ## Waiting on James
 (none)

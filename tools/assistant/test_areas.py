@@ -188,6 +188,73 @@ class Values(unittest.TestCase):
         self.assertEqual(run(["stats", "edit", "e1", "nonsense"], db=state_db())[0], 2)
 
 
+class ReviewFixes(unittest.TestCase):
+    def home_db(self):
+        db = state_db()
+        db.data["assistant"]["state"]["home"] = {"at": MS, "hash": "H", "pages": [{"page": 1, "apps": [
+            {"id": "p1s1", "page": 1, "slot": 1, "name": "Phone", "package": "com.phone", "hash": "hs1"},
+            {"id": "p1s2", "page": 1, "slot": 2, "empty": True, "hash": "hs2"}]}]}
+        return db
+
+    def test_home_ops_expect_the_slot_hash(self):
+        db = self.home_db()
+        code, out, _ = run(["home", "set", "1", "2", "reddit"], db=db)
+        self.assertEqual(code, 0, out)
+        body = db.calls[-1][2]
+        self.assertEqual(body["args"]["package"], "com.reddit.frontpage")
+        self.assertEqual(body["expect"], "hs2")
+        for argv in (["home", "rename", "1", "1", "Calls"], ["home", "remove", "1", "1"], ["home", "move", "1", "1", "1", "2"]):
+            code, out, _ = run(argv, db=db)
+            self.assertEqual(code, 0, out)
+            self.assertEqual(db.calls[-1][2]["expect"], "hs1", argv)
+        code, out, _ = run(["home", "remove", "2", "1"], db=db)
+        self.assertNotIn("expect", db.calls[-1][2])
+
+    def test_money_icon_none_sends_no_icon(self):
+        code, out, db = run(["money", "icon", "shop", "Woolworths", "none"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"kind": "shop", "name": "Woolworths"})
+        self.assertIn("default icon", out)
+        run(["money", "icon", "project", "Massage", "leaf"], db=db)
+        self.assertEqual(db.calls[-1][2]["args"], {"kind": "project", "name": "Massage", "icon": "leaf"})
+
+    def test_essential_auto_sends_null(self):
+        code, out, db = run(["money", "essential", "chemist", "auto"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"purchase": "pu1", "essential": None})
+        run(["money", "group-essential", "Food", "auto"], db=db)
+        self.assertEqual(db.calls[-1][2]["args"], {"group": "Food", "essential": None})
+        run(["money", "group-essential", "Food"], db=db)
+        self.assertEqual(db.calls[-1][2]["args"], {"group": "Food", "essential": True})
+        self.assertEqual(run(["money", "not-essential", "chemist", "auto"], db=db)[0], 2)
+
+    def test_night_nowhere_sends_minus_one(self):
+        code, out, db = run(["places", "night", "yesterday", "nowhere"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"date": "2026-12-20", "place": -1})
+        run(["places", "night", "yesterday", "home"], db=db)
+        self.assertEqual(db.calls[-1][2]["args"], {"date": "2026-12-20", "place": 7})
+        run(["places", "night", "yesterday"], db=db)
+        self.assertEqual(db.calls[-1][2]["args"], {"date": "2026-12-20"})
+
+    def test_messages_use_plain_names(self):
+        code, out, _ = run(["stats", "edit", "e1", "{not json"], db=state_db())
+        self.assertEqual(code, 2)
+        self.assertIn("Couldn't read those changes.", out)
+        act = next(a for a in A.ACTS if a.op == "home.slot.set")
+        ns = J.argparse.Namespace(page="1", slot="1", package=None, user=None, label=None)
+        with self.assertRaises(A.Refused) as e:
+            A.build(J.Ctx(db=state_db(), files={}, now=J.dt.datetime.now(J.ZONE)), act, ns)
+        self.assertEqual(str(e.exception), "Give the app.")
+
+    def test_help_wording(self):
+        text = J.help_text(OPS)
+        self.assertIn("set a shop's, category's or project's icon (leave off for default)", text)
+        self.assertIn("mark a subscription (weekly, fortnightly, monthly, yearly)", text)
+        self.assertIn("(home, apps, lists, cards, people,", text)
+        self.assertIn("money essential <purchase> [auto]", text)
+
+
 class Gates(unittest.TestCase):
     def test_old_build_refuses_area_actions(self):
         db = state_db()

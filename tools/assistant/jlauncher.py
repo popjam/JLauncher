@@ -82,7 +82,7 @@ Phone, Mac and TV data (read only)
   coding-time [--days 7]          time spent prompting coding agents, per machine and project
   tama                            Tama's state (read only: playing with Tama stays on the phone)
 
-Each area alone (home, apps, lists, people, projects, places, supplements, limits, money) shows what the phone has.
+Each area alone (home, apps, lists, cards, people, projects, places, supplements, limits, money) shows what the phone has.
 Names (apps, places, stats, rows) can be any words that fit one thing; several fit = they're listed.
 Dates: yyyy-mm-dd, today, yesterday, or a weekday name (the last one before today)."""
 
@@ -103,6 +103,8 @@ def help_text(ops=None):
                 if A.bare(t) == "list":
                     n += "..."
                 words.append("[%s]" % n if A.optional(t) or name == "icon" else n)
+        if act.auto:
+            words.append("[auto]")
         if act.rest:
             words.append("<name=value>...")
         usage = " ".join(words)

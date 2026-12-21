@@ -450,6 +450,44 @@ class Places(unittest.TestCase):
         self.assertIn("more than one place", str(e.exception))
 
 
+class StalePhone(unittest.TestCase):
+    def setUp(self):
+        Places.setUp(self)
+        self.now = L.now_ms()
+
+    def db(self, **over):
+        return Places.db(self, **over)
+
+    def run_cmd(self, db, argv):
+        return EndToEnd.run_cmd(self, db, argv)
+
+    def test_unlock_refused_when_a_schedule_started_since_the_phone_last_sent(self):
+        win = [[self.now - 10 * L.MIN, self.now + L.HOUR]]
+        db = self.db(updatedAt=self.now - L.HOUR, phone={"windows": win}, challenge="PHRASE:1")
+        with self.assertRaises(L.Refused) as e:
+            self.run_cmd(db, ["plan", "place-remove", "home"])
+        self.assertEqual(str(e.exception), "Open the phone once, then try again.")
+        db = self.db(updatedAt=self.now - L.MIN, phone={"windows": win}, challenge="PHRASE:1")
+        self.assertIn("let me out please", self.run_cmd(db, ["plan", "place-remove", "home"]))
+
+    def test_confirm_refused_when_a_schedule_started_after_the_plan(self):
+        db = self.db(updatedAt=self.now - L.HOUR)
+        out = self.run_cmd(db, ["plan", "place-remove", "home"])
+        pid = out.split("Plan ")[1].split(".")[0]
+        db.data["phone"] = phone(updatedAt=self.now - L.HOUR, phone={"windows": [[self.now - 10 * L.MIN, self.now + L.HOUR]]})
+        with self.assertRaises(L.Refused) as e:
+            self.run_cmd(db, ["confirm", pid])
+        self.assertEqual(str(e.exception), "Open the phone once, then try again.")
+        self.assertEqual(db.calls, [])
+
+    def test_tightening_and_manual_lockdown_are_not_held_up(self):
+        win = [[self.now - 10 * L.MIN, self.now + L.HOUR]]
+        db = self.db(updatedAt=self.now - L.HOUR, phone={"windows": win})
+        self.assertIn("Needs only James's yes", self.run_cmd(db, ["plan", "place-add", "gym"]))
+        db = self.db(updatedAt=self.now - L.HOUR, phone={"manual": True, "on": True}, challenge="PHRASE:1")
+        self.assertIn("let me out please", self.run_cmd(db, ["plan", "place-remove", "home"]))
+
+
 class FakeT3Mod:
     store = None
 

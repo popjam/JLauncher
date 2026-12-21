@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -99,6 +101,37 @@ class DefensiveTest(unittest.TestCase):
         s = D.build(spec(opt("1 day", lock(1, "com.reddit.frontpage"))), usage(), NOW, {})
         s["answer"] = {"pick": -1, "label": "Not now", "at": NOW}
         self.assertIn("Not now", "\n".join(D.history_lines({"suggestions": [s]}, NOW, None)))
+
+
+class SwitchDb:
+    def __init__(self, phone):
+        self.data = {"phone": phone}
+        self.calls = []
+
+    def get(self, path):
+        return self.data.get(path)
+
+    def call(self, method, path, body=None):
+        self.calls.append((method, path, body))
+
+
+class Switch(unittest.TestCase):
+    def test_suggest_and_clear_refuse_with_the_switch_off(self):
+        import argparse
+        db = SwitchDb({"assistantOn": False})
+        for cmd in (D.cmd_suggest, D.cmd_clear):
+            with self.assertRaises(L.Refused) as e:
+                cmd(db, argparse.Namespace(file="unused.json", force=False))
+            self.assertEqual(str(e.exception), "Assistant changes are turned off on the phone (Lockdown › Devices › Assistant).")
+        self.assertEqual(db.calls, [])
+
+    def test_clear_works_with_the_switch_on_or_unknown(self):
+        import argparse
+        for phone in ({"assistantOn": True}, {}):
+            db = SwitchDb(phone)
+            with contextlib.redirect_stdout(io.StringIO()):
+                D.cmd_clear(db, argparse.Namespace())
+            self.assertEqual(db.calls, [("DELETE", "defensive", None)])
 
 
 if __name__ == "__main__":

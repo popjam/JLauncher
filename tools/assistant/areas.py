@@ -19,8 +19,9 @@ TITLES = {
 
 
 class Act:
-    def __init__(self, op, cmd, verb, pos=(), fixed=None, rest=None, help=""):
+    def __init__(self, op, cmd, verb, pos=(), fixed=None, rest=None, help="", auto=None):
         self.op = op
+        self.auto = auto
         self.cmd = cmd
         self.verb = verb
         self.pos = tuple(pos)
@@ -50,7 +51,7 @@ ACTS = [
     Act("places.add", "places", "add", ("name",), help="add a place (--lat --lon --range --wifi)"),
     Act("places.edit", "places", "edit", ("place",), rest="changes", help="change a place: name=… colour=… range=… wifi=… tag=…"),
     Act("places.delete", "places", "delete", ("place",), help="delete a place"),
-    Act("places.night.set", "places", "night", ("date", "place"), help="say where a night was spent (no place = clear it)"),
+    Act("places.night.set", "places", "night", ("date", "place"), help="say where a night was spent (nowhere = away; no place = clear it)"),
     Act("places.suggestion.dismiss", "places", "dismiss", ("lat", "lon"), help="dismiss a suggested place"),
     Act("places.history.delete", "places", "clear-history", (), help="delete the location history"),
     Act("stats.create", "stats", "create", ("name",), help="make a stat (--question --daily --scale --labels …)"),
@@ -64,16 +65,16 @@ ACTS = [
     Act("limits.set", "limits", "set", ("package",), help="set an app's limit (--minutes, --opens, --gentle on|off)"),
     Act("limits.remove", "limits", "remove", ("package",), help="take an app's limit off"),
     Act("pauses.set", "limits", "pause", ("package",), help="pause before opening (--pause on|off, --use-for on|off)"),
-    Act("money.icon.set", "money", "icon", ("kind", "name", "icon"), help="set a shop's or category's icon (none = default)"),
+    Act("money.icon.set", "money", "icon", ("kind", "name", "icon"), help="set a shop's, category's or project's icon (leave off for default)"),
     Act("money.shop.merge", "money", "merge", ("into", "shops"), help="merge shops into one"),
     Act("money.shop.split", "money", "split", ("shop",), help="undo a shop merge"),
     Act("money.purchase.add", "money", "add", ("cents", "title"), help="add a purchase by hand (--category, --time)"),
     Act("money.purchase.delete", "money", "delete", ("purchase",), help="delete a purchase"),
-    Act("money.purchase.essential", "money", "essential", ("purchase",), {"essential": True}, help="mark a purchase essential"),
+    Act("money.purchase.essential", "money", "essential", ("purchase",), {"essential": True}, auto="essential", help="mark a purchase essential (auto = back to automatic)"),
     Act("money.purchase.essential", "money", "not-essential", ("purchase",), {"essential": False}, help="mark it not essential"),
-    Act("money.group.essential", "money", "group-essential", ("group",), {"essential": True}, help="mark a shop or category essential"),
+    Act("money.group.essential", "money", "group-essential", ("group",), {"essential": True}, auto="essential", help="mark a shop or category essential (auto = back to automatic)"),
     Act("money.group.essential", "money", "group-not-essential", ("group",), {"essential": False}, help="mark it not essential"),
-    Act("money.subscription.set", "money", "subscription", ("merchant", "cents", "period"), help="mark a subscription (weekly, monthly, yearly)"),
+    Act("money.subscription.set", "money", "subscription", ("merchant", "cents", "period"), help="mark a subscription (weekly, fortnightly, monthly, yearly)"),
     Act("money.subscription.remove", "money", "not-subscription", ("merchant",), help="it isn't a subscription"),
     Act("journal.replace", "journal", "replace", ("date",), help="replace a day's whole note (--text or --file)"),
     Act("journal.delete", "journal", "delete", ("date",), help="delete a day's note"),
@@ -98,6 +99,10 @@ RESOLVE = {
     "purchase": ("money", "purchases", "purchase"),
 }
 
+
+NO_ICON = {"none", "default"}
+NOWHERE_WORDS = {"nowhere", "away"}
+NOWHERE = -1
 
 DISPLAY = {"package": "app", "cents": "amount", "keys": "rows", "names": "apps", "shown": "name"}
 
@@ -138,6 +143,8 @@ def add_parsers(subs, ops, cmds):
                 p.add_argument(name, nargs="*" if optional(t) else "+", metavar=display(act, name))
             else:
                 p.add_argument(name, nargs="?" if optional(t) or name == "icon" else None, metavar=display(act, name))
+        if act.auto:
+            p.add_argument("auto", nargs="?", choices=["auto"])
         if act.rest:
             p.add_argument(act.rest, nargs="*")
         for name, t in types.items():
@@ -228,7 +235,7 @@ def as_object(raw):
         try:
             return json.loads(pairs[0])
         except ValueError:
-            raise Refused("Can't read %r as JSON." % pairs[0])
+            raise Refused("Couldn't read those changes.")
     out = {}
     for pair in pairs:
         if "=" not in str(pair):
@@ -289,6 +296,17 @@ def resolve(ctx, area, sub, words, noun, numeric):
     return value, o
 
 
+def home_slot(ctx, page, slot):
+    s = state(ctx, "home") or {}
+    for p in L.as_list(s.get("pages")):
+        if not isinstance(p, dict) or str(p.get("page")) != str(page):
+            continue
+        for o in L.as_list(p.get("apps")):
+            if isinstance(o, dict) and str(o.get("slot")) == str(slot):
+                return o
+    return None
+
+
 def list_rows(ctx, list_id, fixed_area):
     if fixed_area:
         s = state(ctx, fixed_area) or {}
@@ -328,7 +346,14 @@ def build(ctx, act, args):
         if raw is None or raw == []:
             if optional(t) or name == "icon":
                 continue
-            raise Refused("Give the %s." % kebab(name).replace("-", " "))
+            raise Refused("Give the %s." % display(act, name).replace("-", " "))
+        if name == "icon" and str(raw).strip().lower() in NO_ICON:
+            shown.append("default icon")
+            continue
+        if name == "place" and act.op == "places.night.set" and str(raw).strip().lower() in NOWHERE_WORDS:
+            values[name] = NOWHERE
+            shown.append("nowhere")
+            continue
         if name in RESOLVE and not isinstance(raw, list):
             area, sub, noun = RESOLVE[name]
             v, o = resolve(ctx, area, sub, raw, noun, bare(t) == "int")
@@ -375,6 +400,11 @@ def build(ctx, act, args):
             values[name] = plain(t, raw, kebab(name).replace("-", " "))
             if name != "text":
                 shown.append("%s %s" % (kebab(name).replace("-", " "), json.dumps(values[name], ensure_ascii=False) if not isinstance(values[name], str) else values[name]))
+    if act.auto and getattr(args, "auto", None) == "auto":
+        values[act.auto] = None
+        shown.append("auto")
+    if act.op.startswith("home.slot."):
+        target = home_slot(ctx, values.get("page"), values.get("slot"))
     words = act.help.split(" (")[0] if act.help else act.verb
     text = "%s %s: %s" % (act.cmd.capitalize(), act.verb, ", ".join(shown)) if shown else "%s %s" % (act.cmd.capitalize(), act.verb)
     return values, (target or {}).get("hash"), text, words

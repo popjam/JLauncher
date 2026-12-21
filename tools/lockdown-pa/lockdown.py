@@ -707,6 +707,15 @@ class Live:
     def is_on(self):
         return self.reason_now()[0] is not None
 
+    def began(self):
+        n = self.now
+        if self.reason_now()[0] != "window":
+            return None
+        for s, e in merge_windows(self.all_windows(n - 8 * DAY, n + 8 * DAY)):
+            if s <= n < e:
+                return s
+        return None
+
     def next_start(self):
         n = self.now
         for s, e in merge_windows(self.all_windows(n, n + 8 * DAY)):
@@ -1181,6 +1190,17 @@ def check_switch(live):
         raise Refused(OFF)
 
 
+STALE_PHONE = "Open the phone once, then try again."
+
+
+def check_fresh(live, plan):
+    if not (plan.get("assistant") and plan.get("loosens")):
+        return
+    began = live.began()
+    if began is not None and live.updated < began:
+        raise Refused(STALE_PHONE)
+
+
 def cmd_plan(db, args):
     live = read_live(db)
     if args.change in ("place-add", "place-remove"):
@@ -1194,6 +1214,7 @@ def cmd_plan(db, args):
 
 def offer(live, plan):
     check_switch(live)
+    check_fresh(live, plan)
     state = load_state()
     n = live.now
     state["plans"] = {k: v for k, v in state.get("plans", {}).items() if v.get("expires", 0) > n}
@@ -1229,6 +1250,7 @@ def cmd_confirm(db, args):
         raise Refused("No such plan, or it has run out. Plan the change again.")
     live = read_live(db)
     check_switch(live)
+    check_fresh(live, plan)
     gate, challenge = gate_for(live, plan, state)
     if gate == "unlock" and (plan["gate"] != "unlock" or tuple(challenge) != tuple(plan["challenge"])):
         del state["plans"][args.plan]

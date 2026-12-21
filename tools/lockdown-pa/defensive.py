@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lockdown as L
+import assistant_queue as Q
 
 try:
     from zoneinfo import ZoneInfo
@@ -278,7 +279,13 @@ def cmd_usage(db, args):
     return 0
 
 
+def check_switch(db):
+    if not Q.assistant_on(db):
+        raise L.Refused(Q.OFF)
+
+
 def cmd_suggest(db, args):
+    check_switch(db)
     usage = db.get("usage")
     if not usage:
         raise L.Refused("No usage from the phone, so nothing to check against.")
@@ -308,6 +315,7 @@ def cmd_answers(db, args):
 
 
 def cmd_clear(db, args):
+    check_switch(db)
     db.call("DELETE", "defensive")
     print("Cleared the current suggestion.")
     return 0

@@ -236,7 +236,7 @@ Behaviours (keep them on every page):
   option buttons and Not now. Never during a call or within a minute of leaving a maps or camera app. Hidden when
   answered, expired, its habit switched off, or its middle option is already in force. A tap beside asks again next trip.
 - PC side: `tools/lockdown-pa/defensive.py` (`usage`, `suggest <file>`, `answers`, `clear`; tests in
-  `test_defensive.py`), run each evening by the Personal Assistant's `PA: Defensive check` (rules and wording in its
+  `test_defensive.py`; `suggest` and `clear` refuse while the phone's Assistant switch is off), run each evening by the Personal Assistant's `PA: Defensive check` (rules and wording in its
   `notes/defensive-mode.md`, preferences in `notes/lockdown.md`).
 - Debug builds fake a suggestion: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.DefensiveTestReceiver
   --es habit screen|late|morning|app|spend` (optionally `--es pkg <package>`; `--es habit none` clears), then go Home
@@ -278,7 +278,10 @@ Behaviours (keep them on every page):
     `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |
     `add|edit|delete|taken|not-taken`; `limits` | `set|remove|pause`; `money` | `icon|merge|split|add|delete|essential|
     not-essential|group-essential|group-not-essential|subscription|not-subscription`; `journal replace|delete`; read only:
-    `tama`, `defensive settings`.
+    `tama`, `defensive settings`. `places night <date> nowhere` = a night away (no place = clear it); `money essential`
+    and `group-essential` take `auto` (back to the phone's own choice); `money icon` without an icon (or `none`) = the
+    default. Home actions check the Home slot hasn't changed since the phone shared it. List settings take their choices'
+    names, comma separated (`none` = empty).
   - Unchanged: `lockdown …` (lockdown.py, below, now with `plan place-add|place-remove <place>`), `defensive …`
     (defensive.py, see Defensive mode), `t3-lock <length>` and `app-lock <app> --for|--until` (lockdown's plan and
     confirm), `t3-settings` (what a T3 lock covers and what its notifications do) and `t3-settings key=value …` (a
@@ -348,7 +351,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   characters typed by James into the chat, saved to a file for `--answer-file`; hold and taps become a wait from the
   plan (taps count a quarter second each); a wait starts at `plan` and `confirm` works from its end for 10 minutes;
   "can't be ended early" refuses. The agent never answers a challenge itself. `confirm` checks the unlock again
-  against the live state and refuses if lockdown changed since the plan.
+  against the live state and refuses if lockdown changed since the plan. A loosening assistant op (`unlock <n>`,
+  `place-remove`) is refused at `plan` and `confirm` with "Open the phone once, then try again." while a schedule's
+  lockdown began after the phone's last `/phone` update (`Live.began`): the phone's lock stamp would no longer match.
 - Timing: the phone reads the queue only while it is used, at most once a minute, never with the screen off, so a
   change lands the next time James uses his phone. Say so. `check [<id>]` says whether the phone has done it, or kept
   a newer change of its own (the latest change of a setting wins), or refused it (the Assistant switch is off).

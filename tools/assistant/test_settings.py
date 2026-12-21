@@ -25,6 +25,43 @@ def db_with_settings(**phone):
     return db
 
 
+ASKS = {"id": "checkIn.asks", "page": ["Check-in"], "label": "Asks", "type": "list", "value": ["e1"], "loosens": "never",
+        "choices": [{"value": "e1", "label": "Energy"}, {"value": "x1", "label": "Exercise"}, {"value": "s1", "label": "Sleep"}]}
+
+
+class ListSettings(unittest.TestCase):
+    def db(self):
+        db = phone_db()
+        db.data["assistant"]["schema"]["settings"] = [ASKS]
+        return db
+
+    def test_get_shows_labels_and_choices(self):
+        code, out, _ = run(["settings", "get", "asks"], db=self.db())
+        self.assertEqual(code, 0, out)
+        self.assertIn("Check-in › Asks: Energy  [checkIn.asks]", out)
+        self.assertIn("Any of: Energy, Exercise, Sleep.", out)
+
+    def test_found_by_a_choice(self):
+        _, out, _ = run(["settings", "find", "sleep"], db=self.db())
+        self.assertIn("[checkIn.asks]", out)
+
+    def test_set_matches_choices_by_label(self):
+        code, out, db = run(["settings", "set", "asks", "energy, sleep"], db=self.db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"id": "checkIn.asks", "value": ["e1", "s1"]})
+        self.assertIn("to Energy, Sleep (was Energy)", out)
+        code, out, db = run(["settings", "set", "asks", "none"], db=self.db())
+        self.assertEqual(db.calls[-1][2]["args"]["value"], [])
+
+    def test_set_refuses_what_isnt_a_choice(self):
+        code, out, db = run(["settings", "set", "asks", "walks"], db=self.db())
+        self.assertEqual(code, 2)
+        self.assertIn("walks isn't a choice for Asks.", out)
+        self.assertEqual(db.calls, [])
+        code, out, _ = run(["settings", "set", "asks", "e"], db=self.db())
+        self.assertEqual(code, 2)
+
+
 class Settings(unittest.TestCase):
     def test_find_by_any_words(self):
         code, out, _ = run(["settings", "find", "clock"], db=db_with_settings())
