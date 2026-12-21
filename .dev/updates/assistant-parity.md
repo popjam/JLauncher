@@ -201,6 +201,14 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
   are minutes after midnight (int); `list` values are arrays of strings; `int` honours `min`/`max`; `phoneOnly` is
   `true` or a plain reason. The PC matches James's words against `page`, `label`, `id` and the choices' labels.
 
+- **Phone amendments (phone lane, 2026-12-21).** `/phone.lockStamp` is a number (ms the lockdown state last
+  changed: on/off, why, timer running, break, challenge, schedules, triggers, breaks, places); the phone compares
+  `unlocked.lockdownStamp` with it as text and accepts it for 10 minutes from `unlocked.at`. `/assistant/state/lockdown`
+  = `{assistantOn, on, open, timedEnd, lockdownStamp, changingApps, hiddenApps, why}`. A write on an old queue
+  (`/mac/journal|stats|checks|commands` with `from: "assistant"`) that arrives while the switch is off is removed and
+  answered at `/assistant/results/<its id>` `{ok: false, error: "off"}`. `/assistant/schema` = `{version, versionName,
+  ops, settings, at, hash}`. `blockItem` is merged into the phone's list with `BlockItems.withFields` (fields override).
+
 ### Build order (vertical slices)
 1. Phone: audit and finalize `ops.json`; phone-sync (switch, decoupled sync, split state, command and
    result queue, conflict, lockdown checks, version/ops publishing, tombstones). PC: plumbing (queue,
@@ -241,6 +249,9 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
   `jlauncher.py changes | undo | unlock`, `from` tags on the old queues, block list as `blockItem` commands,
   `lockdown.py plan place-add|place-remove`. Shapes in "Protocol notes" above.
 - 2026-12-21 (PC lane): slice 2 done: `settings find|get|set` over `/assistant/schema` (`phone_settings.py`).
+
+- 2026-12-21 (phone lane): slice phone-sync committed (switch, queue, results, lockdown checks, stamp, blockItem,
+  journal/stats/checks gating, schema/state publishing frame, tombstones). Registry and op areas next.
 
 ## Waiting on James
 (none)
