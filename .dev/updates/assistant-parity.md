@@ -196,6 +196,10 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
 - **Lockdown places.** `lockdown.py plan place-add|place-remove <place>` → on confirm `/assistant/commands`
   `lockdown.places.add|remove {place: <id>}` with `expect` = the place's hash.
 - **Old queues.** `/mac/journal`, `/mac/stats`, `/mac/checks` entries now carry `from: "assistant"`.
+- **Schema settings, as the PC reads them.** `page` is a string or a list of page names (shown joined with ›);
+  `choices` is a list of plain values or of `{value, label}`; `setting.set` sends the choice's `value`. `time` values
+  are minutes after midnight (int); `list` values are arrays of strings; `int` honours `min`/`max`; `phoneOnly` is
+  `true` or a plain reason. The PC matches James's words against `page`, `label`, `id` and the choices' labels.
 
 ### Build order (vertical slices)
 1. Phone: audit and finalize `ops.json`; phone-sync (switch, decoupled sync, split state, command and
@@ -236,6 +240,7 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
 - 2026-12-21 (PC lane): slice 1 plumbing done: `assistant_queue.py` (queue, results, gate, changes store, undo),
   `jlauncher.py changes | undo | unlock`, `from` tags on the old queues, block list as `blockItem` commands,
   `lockdown.py plan place-add|place-remove`. Shapes in "Protocol notes" above.
+- 2026-12-21 (PC lane): slice 2 done: `settings find|get|set` over `/assistant/schema` (`phone_settings.py`).
 
 ## Waiting on James
 (none)

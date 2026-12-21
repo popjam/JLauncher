@@ -14,6 +14,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "lockdown-pa"))
 import lockdown as L  # noqa: E402
 import defensive as D  # noqa: E402
 import assistant_queue as Q  # noqa: E402
+sys.path.insert(0, HERE)
+import phone_settings as S  # noqa: E402
 
 Refused = L.Refused
 ZONE = ZoneInfo("Australia/Melbourne")
@@ -702,6 +704,9 @@ def parser():
     cd.add_argument("--yes", action="store_true")
     for name in ("screen-time", "steps", "sleep", "music", "spending", "coding-time"):
         sub.add_parser(name).add_argument("--days", type=int, default=7)
+    st = sub.add_parser("settings").add_subparsers(dest="what", required=True)
+    for name in ("find", "get", "set"):
+        st.add_parser(name).add_argument("words", nargs="+")
     sub.add_parser("changes").add_argument("--days", type=int, default=7)
     sub.add_parser("undo").add_argument("which")
     sub.add_parser("unlock").add_argument("change", type=int)
@@ -710,7 +715,7 @@ def parser():
 
 COMMANDS = {"journal": cmd_journal, "stats": cmd_stats, "checkin": cmd_checkin, "screen-time": cmd_screen_time,
             "steps": cmd_steps, "sleep": cmd_sleep, "music": cmd_music, "spending": cmd_spending, "coding-time": cmd_coding,
-            "changes": cmd_changes, "undo": cmd_undo, "unlock": cmd_unlock}
+            "changes": cmd_changes, "undo": cmd_undo, "unlock": cmd_unlock, "settings": S.cmd}
 
 
 def main(argv=None, ctx=None):
