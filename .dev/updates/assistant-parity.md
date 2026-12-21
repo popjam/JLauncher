@@ -160,6 +160,43 @@ All under the existing lockdown database `/lockdown/<key>/`.
   - permission: "Needs the <name> permission on the phone."
   - old build: "The phone needs a newer JLauncher build for this action."
 
+### Protocol notes (PC lane's side, 2026-12-21; the phone lane amends here if it differs)
+What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` send and expect.
+- **Switch.** `/phone` carries `assistantOn` (beside `macOn`, `tvOn`). When it is `false` the PC refuses every write
+  before sending (the "off" message); missing = on (older builds). A command the phone ignores because the switch is
+  off: result `{ok: false, error: "off"}`, then the command is deleted.
+- **Old builds.** The PC reads only `/assistant/schema/ops` (array of op names) before queuing; no schema or op not
+  listed = "The phone needs a newer JLauncher build for this action."
+- **Command** `/assistant/commands/<pushId>` = `{id, at, op, args, from: "assistant", expect?, unlocked?}`. `id` is an
+  upper-case UUID, `at` ms. Args carry ids, never names: the PC resolves James's words against the state.
+- **expect.** `setting.set`: the setting's `value` from the schema. Ops on one object: that object's `hash` from
+  `/assistant/state/<area>` (opaque string the phone computes; the PC never computes hashes). Missing = no check.
+  Undo sends the change's `after` as `expect` (`after.hash` when `after` is an object with a hash).
+- **State** `/assistant/state/<area>` = `{at, hash, ...}`. Every object the PC can name carries `id` (apps:
+  `package`), `name` (apps: `label`) and `hash`; the PC walks the whole area for such objects, so lists can sit under
+  any key. Places also carry `lockdown: true` when lockdown starts there. `at` is shown as the area's freshness.
+- **Result** `/assistant/results/<id>` = `{at, ok, error?, reason?, until?, permission?, message?, before?, after?,
+  tombstone?}`. `error` codes as in the spec; `lockdown` may add `reason: "timed"` + `until` (ms) or
+  `reason: "defensive"`; `permission` names the permission in plain words; `invalid` may add `message`. The PC
+  keeps results in `~/.local/share/jlauncher-pa/changes.json`, so the phone's 30-day pruning doesn't lose them.
+- **Undo** (PC builds it): `setting.set` → `setting.set {id, value: before}`; every other op → `restore {tombstone}`
+  from its result. So **every undoable op except `setting.set` returns `tombstone`** (a snapshot of what it changed,
+  not only for deletes). No tombstone = the PC says it can't be undone. A change still queued is cancelled instead
+  (the PC deletes the command). Journal add and stats set (old queues) are undone through the same old queues;
+  check-ins can't be undone.
+- **Unlock.** A result `error: "unlock"` → `jlauncher.py unlock <n>` makes a lockdown plan; James's yes and the unlock;
+  `lockdown confirm <plan>` sends the same op again (new id) with `unlocked: {plan, at, lockdownStamp}`.
+  `lockdownStamp` = `/phone.lockStamp` (ms when the phone's lockdown state last changed: on/off, timer, break,
+  challenge, rules), 0 when the phone doesn't publish it. The phone accepts `unlocked` only if it equals its current
+  `lockStamp`. `unlocked` is also sent for `lockdown.places.remove` planned through `lockdown.py`.
+- **Block list.** `lockdown.py plan block|unblock` + confirm posts `/mac/commands` `{id, at, type: "blockItem", key,
+  item, from: "assistant", devices: 3, until: 0, ms: 0}`: `key` is the `/items` key, `item` the fields to merge
+  (`ph/tph/hph`, `mc/tmc/hmc`, `tv/ttv/htv`; plus `k, n, p, m, t` when the item is new). The phone merges it into its
+  block list and shares `/items` as after a phone edit, and marks the id in `applied`. It no longer PATCHes `/items`.
+- **Lockdown places.** `lockdown.py plan place-add|place-remove <place>` → on confirm `/assistant/commands`
+  `lockdown.places.add|remove {place: <id>}` with `expect` = the place's hash.
+- **Old queues.** `/mac/journal`, `/mac/stats`, `/mac/checks` entries now carry `from: "assistant"`.
+
 ### Build order (vertical slices)
 1. Phone: audit and finalize `ops.json`; phone-sync (switch, decoupled sync, split state, command and
    result queue, conflict, lockdown checks, version/ops publishing, tombstones). PC: plumbing (queue,
@@ -196,6 +233,9 @@ All under the existing lockdown database `/lockdown/<key>/`.
   `money.icon.set`, `lockdown.places.add|remove`. `rules` explains each loosens id; `existing` lists actions that
   keep their own queues; `holdButtons` maps every HoldButtons id to ops or a phone-only reason. From now on the
   phone lane only adds to it.
+- 2026-12-21 (PC lane): slice 1 plumbing done: `assistant_queue.py` (queue, results, gate, changes store, undo),
+  `jlauncher.py changes | undo | unlock`, `from` tags on the old queues, block list as `blockItem` commands,
+  `lockdown.py plan place-add|place-remove`. Shapes in "Protocol notes" above.
 
 ## Waiting on James
 (none)

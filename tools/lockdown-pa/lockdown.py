@@ -903,7 +903,33 @@ def item_plan(live, args, block):
     where = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     verb = "Block %s on %s in lockdown%s." % (item_name(item), where, ", even during breaks" if args.hard else "") if block else \
         "Stop blocking %s on %s." % (item_name(item), where)
-    return {"text": verb, "item": {"key": key, "body": body}, "commands": [], "kind": "item", "loosens": loosens}
+    return {"text": verb, "commands": [command("blockItem", key=key, item=body)], "kind": "item", "loosens": loosens}
+
+
+def place_plan(db, live, args):
+    import assistant_queue as Q
+    on = args.change == "place-add"
+    op = "lockdown.places.add" if on else "lockdown.places.remove"
+    Q.gate(db, op)
+    places = Q.named(db.get("assistant/state/places"))
+    if not places:
+        raise Refused("The phone hasn't shared its places yet.")
+    p = Q.find(places, args.name or "", "place")
+    if bool(p.get("lockdown")) == on:
+        raise Refused("Nothing would change: %s %s lockdown." % (Q.label(p), "already starts" if on else "doesn't start"))
+    text = ("Start lockdown whenever James is at %s." if on else "Stop %s starting lockdown.") % Q.label(p)
+    return assistant_plan(op, {"place": p["id"]}, text, expect=p.get("hash"), loosens=not on)
+
+
+def assistant_plan(op, op_args, text, expect=None, loosens=True, undo_of=None, redo=None):
+    a = {"op": op, "args": op_args, "text": text}
+    if expect is not None:
+        a["expect"] = expect
+    if undo_of:
+        a["undoOf"] = undo_of
+    if redo:
+        a["redo"] = redo
+    return {"text": text, "commands": [], "assistant": a, "kind": "assistant", "loosens": loosens}
 
 
 def gate_for(live, plan, state):
@@ -1024,12 +1050,28 @@ def cmd_status(db, args):
     print("\n".join(status_lines(live)))
 
 
+OFF = "Assistant changes are turned off on the phone (Lockdown › Devices › Assistant)."
+
+
+def check_switch(live):
+    if live.raw.get("assistantOn") is False:
+        raise Refused(OFF)
+
+
 def cmd_plan(db, args):
     live = read_live(db)
+    if args.change in ("place-add", "place-remove"):
+        plan = place_plan(db, live, args)
+    else:
+        plan = plan_change(live, args)
+    offer(live, plan)
+
+
+def offer(live, plan):
+    check_switch(live)
     state = load_state()
     n = live.now
     state["plans"] = {k: v for k, v in state.get("plans", {}).items() if v.get("expires", 0) > n}
-    plan = plan_change(live, args)
     gate, challenge = gate_for(live, plan, state)
     plan["gate"] = gate
     plan["challenge"] = challenge or ("NONE", 0)
@@ -1048,6 +1090,7 @@ def cmd_plan(db, args):
     lines.append("Plan %s. Repeat the change to James word for word; only after he says yes run: confirm %s" % (pid, pid))
     lines.append("It reaches the phone the next time he uses it (it checks at most once a minute).")
     print("\n".join(lines))
+    return pid
 
 
 def cmd_confirm(db, args):
@@ -1057,6 +1100,7 @@ def cmd_confirm(db, args):
     if not plan or plan.get("expires", 0) <= n:
         raise Refused("No such plan, or it has run out. Plan the change again.")
     live = read_live(db)
+    check_switch(live)
     gate, challenge = gate_for(live, plan, state)
     if gate == "unlock" and (plan["gate"] != "unlock" or tuple(challenge) != tuple(plan["challenge"])):
         del state["plans"][args.plan]
@@ -1069,22 +1113,24 @@ def cmd_confirm(db, args):
             state["graceUntil"] = n + GRACE_MS
         if tuple(plan["challenge"])[0] == "WAIT":
             state["waitAt"] = 0
+    change = None
+    if plan.get("assistant"):
+        import assistant_queue as Q
+        a = plan["assistant"]
+        unlocked = {"plan": args.plan, "at": n, "lockdownStamp": int(live.raw.get("lockStamp") or 0)} if plan["loosens"] else None
+        change = Q.send(db, Q.Store(), n, a["op"], a["args"], a["text"], expect=a.get("expect"), unlocked=unlocked,
+                        undo_of=a.get("undoOf"), plan=args.plan, redo=a.get("redo"))
     for c in plan["commands"]:
         c["at"] = n
         db.call("POST", "mac/commands", c)
-    if plan.get("item"):
-        db.call("PATCH", "items/" + plan["item"]["key"], plan["item"]["body"])
     del state["plans"][args.plan]
     sets = {c["key"]: c["value"] for c in plan["commands"] if c["type"] == "set"}
     state["sent"] = (state.get("sent", []) + [{"plan": args.plan, "ids": [c["id"] for c in plan["commands"]], "at": n,
-                                               "text": plan["text"], "item": bool(plan.get("item")), "sets": sets,
+                                               "text": plan["text"], "change": change, "sets": sets,
                                                "locks": [[c["pkg"], c["until"]] for c in plan["commands"] if c["type"] == "lockApp" and c.get("until")]}])[-30:]
     save_state(state)
-    print("Sent: %s" % plan["text"])
-    if plan["commands"]:
-        print("It takes effect the next time James uses his phone (it checks at most once a minute). Check with: check %s" % args.plan)
-    else:
-        print("The block list is shared at once; the phone picks it up the next time it's used.")
+    print("Sent: %s%s" % (plan["text"], " (change %d)" % change if change else ""))
+    print("It takes effect the next time James uses his phone (it checks at most once a minute). Check with: check %s" % args.plan)
 
 
 def cmd_check(db, args):
@@ -1094,13 +1140,21 @@ def cmd_check(db, args):
         raise Refused("Nothing sent%s." % (" under that plan" if args.plan else ""))
     live = read_live(db)
     for s in sent[-5:]:
-        print("%s · %s: %s" % (when(s["at"]), s["text"], sent_result(live, s)))
+        print("%s · %s: %s" % (when(s["at"]), s["text"], sent_result(live, s, db)))
 
 
-def sent_result(live, s):
-    if s["item"] and not s["ids"]:
-        items_seen = live.updated >= s["at"]
-        return "on the shared list; the phone has picked it up" if items_seen else "on the shared list; the phone picks it up the next time it's used"
+def sent_result(live, s, db=None):
+    if s.get("change") and db is not None:
+        import assistant_queue as Q
+        store = Q.Store()
+        entry = store.find(s["change"])
+        if entry:
+            said = Q.status(db, store, entry, live.now)[1]
+            if store.dirty:
+                store.save()
+            return said
+    if s.get("item") and not s["ids"]:
+        return "on the shared list"
     if not all(i in live.applied for i in s["ids"]):
         return "waiting for the phone"
     if live.updated and live.updated < s["at"]:
@@ -1172,6 +1226,8 @@ def parser():
     al.add_argument("name")
     al.add_argument("--for", dest="length")
     al.add_argument("--until")
+    for name in ("place-add", "place-remove"):
+        psub.add_parser(name).add_argument("name")
     for name in ("block", "unblock"):
         b = psub.add_parser(name)
         b.add_argument("name")

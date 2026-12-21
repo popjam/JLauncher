@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lockdown-pa"))
 import lockdown as L  # noqa: E402
 import defensive as D  # noqa: E402
+import assistant_queue as Q  # noqa: E402
 
 Refused = L.Refused
 ZONE = ZoneInfo("Australia/Melbourne")
@@ -61,11 +62,26 @@ Dates: yyyy-mm-dd, today, yesterday, or a weekday name (the last one before toda
 
 
 class Ctx:
-    def __init__(self, db=None, files=None, now=None):
+    def __init__(self, db=None, files=None, now=None, store=None, ops_path=None):
         self._db = db
         self._files = files
         self.now = now or dt.datetime.now(ZONE)
         self._cache = {}
+        self._store = store
+        self._ops = None
+        self.ops_path = ops_path or Q.OPS_FILE
+
+    @property
+    def store(self):
+        if self._store is None:
+            self._store = Q.Store()
+        return self._store
+
+    @property
+    def ops(self):
+        if self._ops is None:
+            self._ops = Q.load_ops(self.ops_path)
+        return self._ops
 
     @property
     def db(self):
@@ -79,7 +95,11 @@ class Ctx:
         return self._cache[path]
 
     def post(self, path, body):
-        self.db.call("POST", path, body)
+        return self.call("POST", path, body)
+
+    def call(self, method, path, body=None):
+        self._cache.clear()
+        return self.db.call(method, path, body)
 
     def file(self, name):
         if self._files is not None:
@@ -347,7 +367,9 @@ def cmd_journal(ctx, args):
         text = (base.rstrip() + "\n\n" + added) if base.strip() else added
         if current.rstrip().endswith(added):
             raise Refused("The note for %s already ends with that." % d.isoformat())
-        ctx.post("mac/journal", {"id": str(uuid.uuid4()).upper(), "date": d.isoformat(), "t": text, "b": base, "at": ctx.now_ms()})
+        Q.post_legacy(ctx, ctx.store, ctx.now_ms(), "journal", "mac/journal",
+                      {"id": str(uuid.uuid4()).upper(), "date": d.isoformat(), "t": text, "b": base, "at": ctx.now_ms()},
+                      "Add to the journal note for %s: %s" % (d.isoformat(), first_line(added, 60)), before=base, after=text)
         print("Added to the note for %s. The phone picks it up the next time it's used." % day_label(d, ctx.today))
 
 
@@ -398,7 +420,9 @@ def cmd_stats(ctx, args):
             raise Refused("%s on %s is already %s. Ask James before changing it to %s, then run it again with --yes." % (
                 s.name, d.isoformat(), s.word(old), s.word(face)))
         text = "Set %s on %s to %s%s." % (s.name, day_label(d, ctx.today), s.word(face), " (was %s)" % s.word(old) if old is not None else "")
-    ctx.post("mac/stats", {"id": str(uuid.uuid4()).upper(), "date": d.isoformat(), "stat": s.id, "face": face, "at": ctx.now_ms()})
+    Q.post_legacy(ctx, ctx.store, ctx.now_ms(), "stats", "mac/stats",
+                  {"id": str(uuid.uuid4()).upper(), "date": d.isoformat(), "stat": s.id, "face": face, "at": ctx.now_ms()},
+                  text.rstrip("."), before=old, after=face)
     print(text + " The phone picks it up the next time it's used.")
 
 
@@ -468,8 +492,8 @@ def cmd_checkin(ctx, args):
             "note": (args.note or "").strip(), "at": ctx.now_ms()}
     if SUPPLEMENTS in answers:
         body["sc"] = answers[SUPPLEMENTS][1] == 0
-    ctx.post("mac/checks", body)
     said = ", ".join("%s %s" % (s.name, s.word(f)) for s, f in answers.values())
+    Q.post_legacy(ctx, ctx.store, ctx.now_ms(), "checkin", "mac/checks", body, "Check-in for %s: %s" % (d.isoformat(), said))
     print("Check-in for %s sent: %s%s. The phone picks it up the next time it's used." % (
         day_label(d, ctx.today), said, " (with a note)" if body["note"] else ""))
 
@@ -614,6 +638,31 @@ def cmd_coding(ctx, args):
     print("\n".join(lines) if lines else "No coding time in the last %d days." % args.days)
 
 
+# --- Changes, undo, unlock ---
+
+def cmd_changes(ctx, args):
+    out = Q.lines(ctx, ctx.store, ctx.now_ms(), args.days)
+    print("\n".join(out) if out else "No changes by the assistant in the last %d days." % args.days)
+
+
+def cmd_undo(ctx, args):
+    print(Q.undo(ctx, ctx.store, args.which, ctx.now_ms(), ctx.ops[0]))
+
+
+def cmd_unlock(ctx, args):
+    e = ctx.store.find(args.change)
+    if not e or e["kind"] != "op":
+        raise Refused("No change %d in the last 30 days." % args.change)
+    Q.status(ctx, ctx.store, e, ctx.now_ms())
+    if ctx.store.dirty:
+        ctx.store.save()
+    if (e.get("result") or {}).get("error") != "unlock":
+        raise Refused("Change %d doesn't need the lockdown unlock." % args.change)
+    live = L.read_live(ctx)
+    plan = L.assistant_plan(e["op"], e["args"], e["text"], expect=e.get("expect"), loosens=True, undo_of=e.get("undoOf"), redo=e["n"])
+    L.offer(live, plan)
+
+
 # --- Entry ---
 
 def parser():
@@ -653,11 +702,15 @@ def parser():
     cd.add_argument("--yes", action="store_true")
     for name in ("screen-time", "steps", "sleep", "music", "spending", "coding-time"):
         sub.add_parser(name).add_argument("--days", type=int, default=7)
+    sub.add_parser("changes").add_argument("--days", type=int, default=7)
+    sub.add_parser("undo").add_argument("which")
+    sub.add_parser("unlock").add_argument("change", type=int)
     return p
 
 
 COMMANDS = {"journal": cmd_journal, "stats": cmd_stats, "checkin": cmd_checkin, "screen-time": cmd_screen_time,
-            "steps": cmd_steps, "sleep": cmd_sleep, "music": cmd_music, "spending": cmd_spending, "coding-time": cmd_coding}
+            "steps": cmd_steps, "sleep": cmd_sleep, "music": cmd_music, "spending": cmd_spending, "coding-time": cmd_coding,
+            "changes": cmd_changes, "undo": cmd_undo, "unlock": cmd_unlock}
 
 
 def main(argv=None, ctx=None):

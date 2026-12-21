@@ -234,14 +234,15 @@ class Plans(unittest.TestCase):
         items = {"s_reddit,com": {"k": "site", "n": "reddit.com", "ph": True, "tph": 1, "mc": False, "tmc": 0, "hph": False}}
         lv = live(at(0, 12), items=items)
         p = L.plan_change(lv, args("block", name="reddit.com", mac=True))
-        self.assertEqual(p["item"]["body"]["mc"], True)
+        c = p["commands"][0]
+        self.assertEqual((c["type"], c["key"], c["item"]["mc"], c["from"]), ("blockItem", "s_reddit,com", True, "assistant"))
         self.assertFalse(p["loosens"])
         p = L.plan_change(lv, args("unblock", name="reddit.com"))
         self.assertTrue(p["loosens"])
         self.assertEqual(p["text"], "Stop blocking reddit.com on the phone.")
         p = L.plan_change(lv, args("block", name="example.org"))
-        self.assertEqual(p["item"]["key"], "s_example,org")
-        self.assertEqual(p["item"]["body"]["n"], "example.org")
+        self.assertEqual(p["commands"][0]["key"], "s_example,org")
+        self.assertEqual(p["commands"][0]["item"]["n"], "example.org")
 
 
 class Unlock(unittest.TestCase):
@@ -304,8 +305,10 @@ class FakeDb:
 
 class EndToEnd(unittest.TestCase):
     def setUp(self):
+        import assistant_queue as Q
         self.dir = tempfile.mkdtemp()
         L.STATE = os.path.join(self.dir, "state.json")
+        Q.CHANGES = os.path.join(self.dir, "changes.json")
         self.now = L.now_ms()
 
     def run_cmd(self, db, argv, capsys=None):
@@ -358,6 +361,93 @@ class EndToEnd(unittest.TestCase):
             h.write("let me out please\n")
         self.run_cmd(db, ["confirm", pid, "--answer-file", f])
         self.assertEqual(db.calls[0][2]["type"], "end")
+
+    def pid(self, out):
+        return out.split("Plan ")[1].split(".")[0]
+
+    def test_block_list_goes_as_a_command(self):
+        db = FakeDb({"phone": phone(), "items": {}})
+        pid = self.pid(self.run_cmd(db, ["plan", "block", "example.org"]))
+        self.run_cmd(db, ["confirm", pid])
+        self.assertEqual([(m, p) for m, p, _ in db.calls], [("POST", "mac/commands")])
+        body = db.calls[0][2]
+        self.assertEqual((body["type"], body["key"], body["from"]), ("blockItem", "s_example,org", "assistant"))
+        self.assertIn("waiting for the phone", self.run_cmd(db, ["check", pid]))
+        db.data["phone"] = phone(updatedAt=L.now_ms() + 10, applied=[body["id"]])
+        self.assertIn("done on the phone", self.run_cmd(db, ["check", pid]))
+
+    def test_assistant_switch_off_refuses(self):
+        db = FakeDb({"phone": phone(assistantOn=False), "items": {}})
+        with self.assertRaises(L.Refused) as e:
+            self.run_cmd(db, ["plan", "start"])
+        self.assertIn("Lockdown › Devices › Assistant", str(e.exception))
+        db = FakeDb({"phone": phone(), "items": {}})
+        pid = self.pid(self.run_cmd(db, ["plan", "start"]))
+        db.data["phone"] = phone(assistantOn=False)
+        with self.assertRaises(L.Refused):
+            self.run_cmd(db, ["confirm", pid])
+        self.assertEqual(db.calls, [])
+
+
+class Places(unittest.TestCase):
+    def setUp(self):
+        import assistant_queue as Q
+        self.Q = Q
+        self.dir = tempfile.mkdtemp()
+        L.STATE = os.path.join(self.dir, "state.json")
+        Q.CHANGES = os.path.join(self.dir, "changes.json")
+
+    def db(self, **over):
+        return FakeDb({"phone": phone(**over), "items": {},
+                       "assistant/schema/ops": ["lockdown.places.add", "lockdown.places.remove"],
+                       "assistant/state/places": {"at": 1, "places": [
+                           {"id": 7, "name": "Home", "hash": "h7", "lockdown": True},
+                           {"id": 9, "name": "Gym", "hash": "h9"},
+                           {"id": 11, "name": "Gym car park", "hash": "h11"}]}})
+
+    def run_cmd(self, db, argv):
+        return EndToEnd.run_cmd(self, db, argv)
+
+    def test_add_needs_only_yes(self):
+        db = self.db()
+        out = self.run_cmd(db, ["plan", "place-add", "gym"])
+        self.assertIn("Start lockdown whenever James is at Gym.", out)
+        self.assertIn("Needs only James's yes", out)
+        self.run_cmd(db, ["confirm", out.split("Plan ")[1].split(".")[0]])
+        method, path, body = db.calls[0]
+        self.assertEqual((method, path, body["op"], body["args"], body["expect"], body["from"]),
+                         ("POST", "assistant/commands", "lockdown.places.add", {"place": 9}, "h9", "assistant"))
+        self.assertNotIn("unlocked", body)
+        self.assertEqual(self.Q.Store().changes[0]["op"], "lockdown.places.add")
+
+    def test_remove_in_lockdown_needs_the_unlock(self):
+        db = self.db(phone={"manual": True, "on": True}, challenge="PHRASE:1", lockStamp=555)
+        out = self.run_cmd(db, ["plan", "place-remove", "home"])
+        self.assertIn("Stop Home starting lockdown.", out)
+        self.assertIn("let me out please", out)
+        pid = out.split("Plan ")[1].split(".")[0]
+        f = os.path.join(self.dir, "answer")
+        with open(f, "w") as h:
+            h.write("let me out please\n")
+        self.run_cmd(db, ["confirm", pid, "--answer-file", f])
+        body = db.calls[0][2]
+        self.assertEqual((body["op"], body["args"]), ("lockdown.places.remove", {"place": 7}))
+        self.assertEqual(body["unlocked"]["plan"], pid)
+        self.assertEqual(body["unlocked"]["lockdownStamp"], 555)
+
+    def test_refusals(self):
+        with self.assertRaises(L.Refused) as e:
+            self.run_cmd(self.db(), ["plan", "place-add", "home"])
+        self.assertIn("Nothing would change", str(e.exception))
+        db = self.db()
+        db.data["assistant/schema/ops"] = []
+        with self.assertRaises(L.Refused) as e:
+            self.run_cmd(db, ["plan", "place-add", "gym"])
+        self.assertIn("newer JLauncher build", str(e.exception))
+        self.assertIn("at Gym car park.", self.run_cmd(self.db(), ["plan", "place-add", "park"]))
+        with self.assertRaises(L.Refused) as e:
+            self.run_cmd(self.db(), ["plan", "place-add", "Gy"])
+        self.assertIn("more than one place", str(e.exception))
 
 
 if __name__ == "__main__":

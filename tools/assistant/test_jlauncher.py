@@ -1,8 +1,10 @@
 import contextlib
+import copy
 import datetime as dt
 import io
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,20 +17,36 @@ class FakeDb:
     def __init__(self, data):
         self.data = data
         self.posts = []
+        self.calls = []
+        self.store = J.Q.Store(os.path.join(tempfile.mkdtemp(), "changes.json"))
 
     def get(self, path):
         node = self.data
         for part in path.split("/"):
             node = (node or {}).get(part) if isinstance(node, dict) else None
-        return node
+        return copy.deepcopy(node)
 
     def call(self, method, path, body=None):
-        assert method == "POST"
-        self.posts.append((path, body))
-        node = self.data
-        for part in path.split("/"):
-            node = node.setdefault(part, {})
-        node["p%d" % len(self.posts)] = body
+        self.calls.append((method, path, body))
+        parts = path.split("/")
+        if method == "POST":
+            self.posts.append((path, body))
+            node = self.data
+            for part in parts:
+                node = node.setdefault(part, {})
+            key = "p%d" % len(self.calls)
+            node[key] = body
+            return {"name": key}
+        parent = self.data
+        for part in parts[:-1]:
+            parent = parent.setdefault(part, {})
+        if method == "DELETE":
+            parent.pop(parts[-1], None)
+        elif method == "PUT":
+            parent[parts[-1]] = body
+        elif method == "PATCH":
+            parent.setdefault(parts[-1], {}).update(body)
+        return None
 
 
 def data():
@@ -56,7 +74,7 @@ def run(argv, db=None, files=None, now=NOW):
     db = db or FakeDb(data())
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        code = J.main(argv, J.Ctx(db=db, files=files if files is not None else {}, now=now))
+        code = J.main(argv, J.Ctx(db=db, files=files if files is not None else {}, now=now, store=db.store))
     return code, out.getvalue(), db
 
 
