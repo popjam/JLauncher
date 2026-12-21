@@ -338,7 +338,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   through `GET/PATCH /inbox/settings`. Opening a finished item marks it read on every device, and T3 Mod settles its thread (not when it is running, waiting on a
   question or approval, pinned, or has a newer turn); a reply unsettles it.
   Sign in by QR (Google code scanner), a pasted `t3jl://pair?url=…&code=…` link, or that link opened from another app.
-- Requests (spec `t3-secrets`): passwords (`kind: "secret"`, from `request_secret`), yes/no (a `quiz` with `quiz.yesNo`, parsed as
+- Requests: passwords (`kind: "secret"`, from `request_secret`), yes/no (a `quiz` with `quiz.yesNo`, parsed as
   `T3Kind.YESNO`; pushes carry `yesNo: "true"`) and permissions (`approval`). Rules in `t3/T3Requests.kt` (tested): the oldest
   pending request per thread, bodies, the answer outcome (T3 Mod's `reason` first, then the status). Each opens its own non-pager page, `t3RequestFragment`
   (`T3SummaryPageFragment` with `REQUEST_PAGE`; never swipes into replies). A finished reply's page of the same thread shows the
@@ -353,11 +353,15 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   signs the phone out) keep the page and values. While a request shows the page polls the inbox every 5 s;
   a request that goes says "No longer waiting" (during a T3 lock the page closes instead). The hold menu then has only Open
   sign-in page and Copy all; the "N added" line and the screenshot thumbnail hide.
+- Request wire gotchas: a password's `requestId` (the turn item id) contains `%` and `:`, so URL-encode both path segments of
+  `POST /secrets/<thread>/<request>`; a yes/no stays `kind: "quiz"` with `quiz.yesNo` so an older phone or Raycast answers it as a
+  one-question quiz; a password is never queued or retried by the phone, and an old peer never lists passwords (answering through
+  it is a 409 `outdated`).
 - Passwords live only in the `SecretField`s (no autofill, suggestions, copy, cut, share, drag, saved state): wiped on `onStop`,
   after sending and when the request goes; never in drafts, the outbox, Where I was (`WhereIWasPages` skips password fields and
   never keeps request pages) or logs. Sent only when the server URL is https, Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48,
   `*.ts.net`) or loopback (plus `10.0.2.2` in debug builds), else "Connect to Tailscale to send passwords". Hints: Password, Yes
-  or no, Allow? (never with the machine); the T3 row counts "N passwords" on their own, yes/no with quizzes. Hold a password row
+  or no, Allow? (never with the machine); the T3 row counts "N passwords" on their own, yes/no with quizzes ("N questions" when only yes/no wait). Hold a password row
   = Snooze + Decline; Clear skips passwords. Notifications for passwords and yes/no use the quiz channel, no buttons; approvals
   keep Allow/Deny. t3-mock has the routes (its README).
 - The server only speaks plain http on the LAN or Tailscale, so the manifest allows cleartext (debug builds list their hosts
