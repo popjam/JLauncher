@@ -63,6 +63,8 @@ has an override that raises a limit.
   ahead, only when James asked for a build or the emulator on that machine in that thread.
 - `emu-lock`, `capture --both` and `gradle-locked` take their counts from it; the emulator scripts start the emulator
   with that machine's emulator cores and low priority.
+- `-cores` caps only the emulator's guest; on the Mac the core cap holds through a cold boot only because low priority
+  runs it under `taskpolicy -b` (efficiency cores). Without it a cold boot reached ~630% CPU with `-cores 2`.
 - `.dev/bin` is local to each machine: when you change a helper there, make the same change on the other machine.
 
 ## Tama's two cores
