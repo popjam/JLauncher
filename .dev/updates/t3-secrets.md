@@ -66,6 +66,24 @@ My picks (You decide)
 
 ## Progress
 - 2026-12-21: quiz finished; decisions above.
+- 2026-12-21 T3 Mod lane (Mac): server side done and pushed to t3-mod main: 698662f79c (ask_yes_no + desktop card),
+  42ca7d0083 (T3 lock rule), 9d4b1331c6 (phone routes, SecretNotes, userNote, pushes), 5330779697 (inbox items, link/secret,
+  approval note, alerts), b734153c5a (Raycast filter), 50ba0587fa (AGENTS.md), eca048751f (note fix found by hand).
+  Checked by hand on a scratch server: secret item shape (fields, delivery, message), POST /secrets with fields mismatch
+  (400), bad JSON (400), save with note (200, agent got userNote), second answer (409 already_answered), yes/no item
+  (quiz.yesNo, detail, options no/yes) answered with a note (agent got yes + note); no value or note in any log.
+  Differences from the spec, for the JLauncher lane:
+  - Every refusal of POST /secrets is `{error, reason}`; reasons: already_answered, not_found, agent_stopped (409),
+    fields_mismatch (400), outdated (409 "<machine> needs a T3 update."), insecure_link (403, peer link not
+    Tailscale/loopback). 503 offline and 404 mod off stay `{error}` only. Key the toasts on `reason`.
+  - requestId (turn item id) contains `%` and `:`; URL-encode both path segments.
+  - A body that isn't valid JSON is 400 "The request body is not valid JSON."; a body that doesn't decode is 400
+    "The answer is not valid." (no echo). Over 16 KB: 413.
+  - SecretNotes is set just before SecretRequests.answer, not inside its lock (keeps upstream untouched); a note is
+    placed only if none waits for that request, and a failed answer removes only its own.
+  - ask_yes_no's tool row reuses the quiz summary kind (no t3ToolSummary change).
+  - Evals (evals/) not run for the new tool description.
+  - Approval note checked by unit test only (no live approval prompt on the scratch server).
 
 ## Technical design
 
