@@ -276,7 +276,11 @@ internal object T3Lists {
             }
         }
         val stoppable = item.key.isNotBlank() && item.requestId != null && (item.kind == T3Kind.QUIZ || item.kind == T3Kind.APPROVAL)
-        val actions = if (!stoppable) snoozeActions else snoozeActions + DataAction(context.getString(R.string.t3_stop_update)) { f ->
+        val clearable = item.key.isNotBlank() && item.kind == T3Kind.WAITING
+        val actions = if (clearable) snoozeActions + DataAction(context.getString(R.string.clear)) { f ->
+            stopUpdate(f.requireContext().applicationContext, item)
+            false
+        } else if (!stoppable) snoozeActions else snoozeActions + DataAction(context.getString(R.string.t3_stop_update)) { f ->
             val app = f.requireContext().applicationContext
             Sheet(f.requireContext())
                 .setMascot(Mascot.WARNING)

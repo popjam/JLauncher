@@ -95,19 +95,19 @@ object T3Sync {
         val failures = mutableListOf<Pair<T3Item, T3Failure>>()
         for (item in cached(app)) {
             val requestId = item.requestId
-            if (requestId == null) {
+            if (requestId == null && item.kind != T3Kind.WAITING) {
                 markRead(app, item.threadId, item.turnId, item.environmentId, item.key)
                 continue
             }
             try {
                 api.dismiss(item.key)
-                dropRequest(app, item.threadId, requestId, discard = true)
+                requestId?.let { dropRequest(app, item.threadId, it, discard = true) }
             } catch (e: T3Failure) {
                 if (e.unauthorized) {
                     signedOut(app)
                     return failures + (item to e)
                 }
-                if (e.answered) dropRequest(app, item.threadId, requestId, discard = true) else failures += item to e
+                if (e.answered) requestId?.let { dropRequest(app, item.threadId, it, discard = true) } else failures += item to e
             }
         }
         refresh(app, force = true)
