@@ -48,6 +48,7 @@ class T3UsageRulesTest {
         assertEquals("45% 0m", T3UsageRules.value(w("a", "session", 55.0, 30_000), now))
         assertEquals("45%", T3UsageRules.value(w("a", "session", 55.0), now))
         assertEquals("45%", T3UsageRules.value(w("a", "session", 55.0, -min), now))
+        assertEquals("45%", T3UsageRules.percent(w("a", "weekly", 55.0, 3 * day)))
     }
 
     @Test fun keepsAccountWideLimitsForClaudeAndChatGpt() {

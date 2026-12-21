@@ -185,8 +185,10 @@ object T3UsageRules {
         }
     }
 
+    fun percent(w: T3UsageWindow): String = "${left(w.usedPercent)}%"
+
     fun value(w: T3UsageWindow, now: Long): String {
-        val pct = "${left(w.usedPercent)}%"
+        val pct = percent(w)
         return countdown(w.resetsAt, now)?.let { "$pct $it" } ?: pct
     }
 

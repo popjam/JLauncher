@@ -191,7 +191,7 @@ internal object T3UsageLists {
 
     private fun providerHint(context: Context, p: T3UsageProvider?, now: Long): Pair<String?, Boolean> {
         if (p == null) return (failureText(context, T3Usage.failure()) ?: context.getString(R.string.t3_usage_not_checked)) to true
-        T3UsageRules.lowest(p, now)?.let { return T3UsageRules.value(it, now) to false }
+        T3UsageRules.lowest(p, now)?.let { return T3UsageRules.percent(it) to false }
         return (reason(context, p.status) ?: failureText(context, T3Usage.failure(p.id)) ?: context.getString(R.string.t3_usage_unavailable)) to true
     }
 
@@ -292,7 +292,7 @@ internal object T3UsageLists {
         if (!T3Store(context).signedIn) return null
         val data: T3UsageData = T3Usage.kept(context) ?: return null
         val now = System.currentTimeMillis()
-        T3UsageRules.rowHint(data, now)?.let { return T3UsageRules.value(it, now) }
+        T3UsageRules.rowHint(data, now)?.let { return T3UsageRules.percent(it) }
         val p = data.provider(data.main)
         if (p != null && T3UsageRules.shown(p).isNotEmpty()) return null
         return p?.let { reason(context, it.status) }

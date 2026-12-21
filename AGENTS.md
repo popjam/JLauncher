@@ -441,8 +441,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Usage (T3 › Usage, `ui/T3UsagePages.kt`, store `t3/T3Usage.kt`, rules `t3/T3UsageRules.kt`, tested): how much of each AI
   provider's limits is left, from T3 Mod's `GET /usage` (the PC's readings only). List: Claude, ChatGPT, Gemini, each
   hinted with its lowest limit; a provider's page: its 5-hour and weekly limits (Gemini: every bucket), Banked resets
-  (only with some; tap = confirm Sheet, `POST /usage/reset`) and a dim Checked row (tap = refresh). Format everywhere
-  `45% 3d` = percent left and countdown to reset, never the word "left". The T3 row's hint is the main provider's 5-hour
+  (only with some; tap = confirm Sheet, `POST /usage/reset`) and a dim Checked row (tap = refresh). Limit rows on a
+  provider's page read `45% 3d` = percent left and countdown to reset; the provider rows and the T3 row show only `45%`.
+  Never the word "left". The T3 row's hint is the main provider's 5-hour
   limit (`main` = the PC's default model's provider). Kept in `filesDir/t3-usage.json`, shown at once; refreshed per
   provider in parallel only when a page is shown (`DataLists` shown hook), and a cold answer never wipes kept numbers.
   Reasons are dim rows with fixed words, never the server's message. Stays open during a T3 lock. t3-mock has the routes.
