@@ -84,6 +84,7 @@ My picks (You decide)
   - ask_yes_no's tool row reuses the quiz summary kind (no t3ToolSummary change).
   - Evals (evals/) not run for the new tool description.
   - Approval note checked by unit test only (no live approval prompt on the scratch server).
+  Installed on the Mac as T3 Mod 0.1.68 (t3-mod main eca048751f), running. PC install left to the orchestrator.
 
 ## Technical design
 
