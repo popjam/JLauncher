@@ -6,6 +6,7 @@ import app.olauncher.data.Prefs
 import app.olauncher.helper.ItemIcons
 import app.olauncher.helper.PlaceMath
 import app.olauncher.helper.Places
+import app.olauncher.helper.Social
 import app.olauncher.helper.Spending
 import app.olauncher.helper.Subscriptions
 import org.json.JSONArray
@@ -21,12 +22,28 @@ internal object PlaceOps : OpArea {
     fun state(context: Context): JSONObject {
         val prefs = Prefs(context)
         val places = JSONArray(Places.all(context).map { hashed(PlaceState.obj(context, prefs, it)) })
-        val suggestions = JSONArray(runCatching { Places.suggestions(context) }.getOrDefault(emptyList()).map {
-            JSONObject().put("lat", it.lat).put("lon", it.lon).put("visits", it.visits).put("days", it.days)
-        })
+        val suggestions = suggestions(context)
         val from = LocalDate.now().minusDays(60)
         val nights = JSONObject().apply { Places.nights(context).filterKeys { it >= from }.toSortedMap().forEach { (d, id) -> put(d.toString(), id) } }
         return JSONObject().put("places", places).put("suggestions", suggestions).put("nights", nights)
+    }
+
+    @Volatile private var suggestionsAt = 0L
+    @Volatile private var suggestionsKept: JSONArray? = null
+
+    private fun suggestions(context: Context): JSONArray {
+        val now = System.currentTimeMillis()
+        suggestionsKept?.let { if (AssistantRules.due(suggestionsAt, now, AssistantRules.PLACES_EVERY_MS, false).not()) return JSONArray(it.toString()) }
+        val out = JSONArray(runCatching { Places.suggestions(context) }.getOrDefault(emptyList()).map {
+            JSONObject().put("lat", it.lat).put("lon", it.lon).put("visits", it.visits).put("days", it.days)
+        })
+        suggestionsKept = out
+        suggestionsAt = now
+        return JSONArray(out.toString())
+    }
+
+    private fun forgetSuggestions() {
+        suggestionsKept = null
     }
 
     private fun placeJson(p: PlaceMath.Place): JSONObject = JSONArray(PlaceMath.toJson(listOf(p))).getJSONObject(0)
@@ -42,15 +59,14 @@ internal object PlaceOps : OpArea {
         changes.keys().forEach { k ->
             fun num() = changes.optDouble(k).takeIf { !it.isNaN() } ?: AssistantRules.invalid("$k must be a number")
             out = when (k) {
-                "name" -> out.copy(name = changes.optString(k).trim().ifEmpty { AssistantRules.invalid("name is empty") })
-                "icon" -> out.copy(icon = changes.optString(k).trim().ifEmpty { AssistantRules.invalid("icon is empty") })
+                "name" -> out.copy(name = changes.text(k).trim().ifEmpty { AssistantRules.invalid("name is empty") })
+                "icon" -> out.copy(icon = changes.text(k).trim().ifEmpty { AssistantRules.invalid("icon is empty") })
                 "colour", "color" -> out.copy(color = changes.optInt(k))
                 "range" -> out.copy(range = num().coerceIn(PlaceMath.MIN_RANGE_M, PlaceMath.MAX_RANGE_M))
-                "lat" -> out.copy(lat = if (changes.isNull(k)) null else num().also { if (it < -90 || it > 90) AssistantRules.invalid("lat must be -90 to 90") })
-                "lon" -> out.copy(lon = if (changes.isNull(k)) null else num().also { if (it < -180 || it > 180) AssistantRules.invalid("lon must be -180 to 180") })
-                "wifi", "ssids" -> out.copy(ssids = changes.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }.toSet() }
-                    ?: changes.optString(k).split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet())
-                "tag" -> out.copy(tag = when (changes.optString(k).lowercase()) {
+                "lat" -> out.copy(lat = if (changes.isNull(k)) null else num().also { if (it < -90 || it > 90) AssistantRules.invalid("Latitude must be between -90 and 90.") })
+                "lon" -> out.copy(lon = if (changes.isNull(k)) null else num().also { if (it < -180 || it > 180) AssistantRules.invalid("Longitude must be between -180 and 180.") })
+                "wifi", "ssids" -> out.copy(ssids = changes.textList(k).toSet())
+                "tag" -> out.copy(tag = when (changes.text(k).lowercase()) {
                     "home" -> PlaceMath.Tag.HOME
                     "work" -> PlaceMath.Tag.WORK
                     "", "none", "null" -> null
@@ -59,7 +75,7 @@ internal object PlaceOps : OpArea {
                 else -> AssistantRules.invalid("A place has no $k to change (name, icon, colour, range, lat, lon, wifi, tag).")
             }
         }
-        if ((out.lat == null) != (out.lon == null)) AssistantRules.invalid("Give lat and lon together.")
+        if ((out.lat == null) != (out.lon == null)) AssistantRules.invalid("Give latitude and longitude together.")
         return out
     }
 
@@ -70,10 +86,11 @@ internal object PlaceOps : OpArea {
         Op("places.add") { c ->
             val lat = c.optDouble("lat")
             val lon = c.optDouble("lon")
-            if ((lat == null) != (lon == null)) AssistantRules.invalid("Give lat and lon together.")
+            if ((lat == null) != (lon == null)) AssistantRules.invalid("Give latitude and longitude together.")
             val name = c.str("name").trim()
             val wifi = c.optList("wifi").orEmpty().toSet()
             val p = Places.create(c.context, name, lat, lon, c.optDouble("range") ?: PlaceMath.DEFAULT_RANGE_M, ssids = wifi)
+            forgetSuggestions()
             Applied(null, PlaceState.obj(c.context, c.prefs, p), tomb(c, p.id, null, p))
         },
         Op("places.edit", current = ::current) { c ->
@@ -87,8 +104,16 @@ internal object PlaceOps : OpArea {
             val old = place(c)
             val nights = JSONObject().apply { Places.nights(c.context).filterValues { it == old.id }.forEach { (d, id) -> put(d.toString(), id) } }
             val before = PlaceState.obj(c.context, c.prefs, old)
+            val at = System.currentTimeMillis()
+            val spans = JSONArray(Social.spans(c.context, old.id).map { (start, end) -> JSONArray().put(start).put(minOf(end, at)) })
+            val former = Places.formerHomes(c.context)[old.id]
             Places.remove(c.context, old.id)
-            Applied(before, null, tomb(c, old.id, old, null) { put("nights", nights) })
+            forgetSuggestions()
+            Applied(before, null, tomb(c, old.id, old, null) {
+                put("nights", nights)
+                put("spans", spans)
+                put("formerHome", former ?: JSONObject.NULL)
+            })
         },
         Op("places.night.set") { c ->
             val date = runCatching { LocalDate.parse(c.str("date")) }.getOrNull() ?: AssistantRules.invalid("date must be YYYY-MM-DD")
@@ -102,17 +127,20 @@ internal object PlaceOps : OpArea {
             val lat = c.double("lat")
             val lon = c.double("lon")
             Places.dismiss(c.context, Places.Suggestion(lat, lon, emptySet(), 0, 0, 0L, 0L))
+            forgetSuggestions()
             Applied(null, jsonOf("lat" to lat, "lon" to lon), Tombstones.put(c.context, UNDISMISS, jsonOf("lat" to lat, "lon" to lon)))
         },
         Op("places.history.delete") { c ->
             val old = Places.history(c.context)
             Places.deleteHistory(c.context)
+            forgetSuggestions()
             Applied(null, null, Tombstones.put(c.context, HISTORY, old))
         },
     )
 
     override val restorers = listOf(
         Restorer(KIND, { c, data -> if (data.isNull("b") && data.optInt("id") in c.prefs.lockdownPlaces) Guard.LOOSENS else Guard.NONE }) { c, data ->
+            forgetSuggestions()
             val id = data.getInt("id")
             val a = data.optJSONObject("a")?.let(::fromJson)
             val b = data.optJSONObject("b")?.let(::fromJson)
@@ -122,13 +150,20 @@ internal object PlaceOps : OpArea {
                 a == null -> {
                     Places.putBack(c.context, b)
                     data.optJSONObject("nights")?.let { n -> n.keys().forEach { d -> Places.setNight(c.context, LocalDate.parse(d), n.getInt(d)) } }
+                    data.optJSONArray("spans")?.let { a ->
+                        for (i in 0 until a.length()) a.optJSONArray(i)?.let { span -> Social.paint(c.context, span.getLong(0), span.getLong(1), Social.OUT, id) }
+                    }
+                    if (data.has("spans")) Places.setFormerHome(c.context, id, if (data.isNull("formerHome")) null else data.optLong("formerHome"))
+                    val lat = b.lat
+                    val lon = b.lon
+                    if (lat != null && lon != null) Places.undismiss(c.context, lat, lon)
                 }
                 else -> Places.update(c.context, b)
             }
             b?.let { PlaceState.obj(c.context, c.prefs, it) }
         },
-        Restorer(UNDISMISS) { c, data -> Places.undismiss(c.context, data.getDouble("lat"), data.getDouble("lon")) },
-        Restorer(HISTORY) { c, data -> Places.putHistoryBack(c.context, data) },
+        Restorer(UNDISMISS) { c, data -> Places.undismiss(c.context, data.getDouble("lat"), data.getDouble("lon")).also { forgetSuggestions() } },
+        Restorer(HISTORY) { c, data -> Places.putHistoryBack(c.context, data).also { forgetSuggestions() } },
         Snap.restorer,
     )
 }
@@ -191,7 +226,19 @@ internal object MoneyOps : OpArea {
     private fun period(text: String) = Subscriptions.Period.values().firstOrNull { it.name.equals(text, true) }
         ?: AssistantRules.invalid("period must be weekly, fortnightly, monthly or yearly")
 
-    private fun optEssential(c: Ctx) = if (c.has("essential")) c.bool("essential") else null
+    fun essential(args: JSONObject): Boolean? = when (val v = args.opt("essential")) {
+        null, JSONObject.NULL -> null
+        is Boolean -> v
+        is String -> when (v.trim().lowercase()) {
+            "", "auto", "automatic", "null" -> null
+            "true", "on", "yes" -> true
+            "false", "off", "no" -> false
+            else -> AssistantRules.invalid("essential must be true, false or automatic")
+        }
+        else -> AssistantRules.invalid("essential must be true, false or automatic")
+    }
+
+    private fun optEssential(c: Ctx) = essential(c.args)
 
     override val ops = listOf(
         Op("money.icon.set") { c ->
@@ -216,7 +263,7 @@ internal object MoneyOps : OpArea {
         },
         Op("money.purchase.add") { c ->
             val cents = c.long("cents")
-            if (cents == 0L) AssistantRules.invalid("cents can't be 0")
+            if (cents == 0L) AssistantRules.invalid("The amount can't be zero.")
             val p = Spending.addManual(c.context, cents, c.str("title").trim(), c.optStr("category"), c.optLong("time") ?: System.currentTimeMillis())
             Applied(null, obj(p), Tombstones.put(c.context, PURCHASE, JSONObject().put("b", JSONObject.NULL).put("a", raw(p)).put("id", id(p))))
         },
@@ -241,7 +288,7 @@ internal object MoneyOps : OpArea {
         Op("money.subscription.set") { c ->
             val m = c.str("merchant")
             val cents = c.long("cents")
-            if (cents <= 0) AssistantRules.invalid("cents must be more than 0")
+            if (cents <= 0) AssistantRules.invalid("The amount must be more than zero.")
             val p = period(c.str("period"))
             Applied(null, jsonOf("merchant" to m, "cents" to cents, "period" to p.name.lowercase()), snap(c) { Subscriptions.mark(c.context, m, cents, p) })
         },

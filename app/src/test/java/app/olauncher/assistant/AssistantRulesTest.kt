@@ -94,7 +94,7 @@ class AssistantRulesTest {
     fun looseningNeedsAFreshUnlockForThisLockdown() {
         assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, null, now) }!!.code)
         assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now, "other"), now) }!!.code)
-        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - AssistantRules.UNLOCK_MS - 1, "s1"), now) }!!.code)
+        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - AssistantRules.UNLOCK_MS - AssistantRules.SKEW_MS - 1, "s1"), now) }!!.code)
         assertNull(refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - 60_000, "s1"), now) })
     }
 
@@ -203,5 +203,36 @@ class AssistantRulesTest {
         } catch (r: AssistantRules.Refused) {
             assertEquals(Code.INVALID, r.code)
         }
+    }
+
+    @Test
+    fun anUnlockLastsADayWithTwoMinutesOfSkew() {
+        val day = AssistantRules.UNLOCK_MS
+        val skew = AssistantRules.SKEW_MS
+        assertNull(refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - day, "s1"), now) })
+        assertNull(refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - day - skew, "s1"), now) })
+        assertNull(refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now + skew, "s1"), now) })
+        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now + skew + 1, "s1"), now) }!!.code)
+        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - day - skew - 1, "s1"), now) }!!.code)
+    }
+
+    @Test
+    fun anUnlockNeedsTheSameStamp() {
+        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now, ""), now) }!!.code)
+        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked.copy(stamp = ""), Guard.LOOSENS, Unlocked("p", now, ""), now) }!!.code)
+        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked.copy(stamp = "s2"), Guard.LOOSENS, Unlocked("p", now, "s1"), now) }!!.code)
+    }
+
+    private fun cmd(push: String, id: String) = AssistantRules.Command(push, id, now, "x", JSONObject(), "assistant", false, null, null)
+
+    @Test
+    fun resultsThatFailToSendAreSentAgainAndTheirCommandsKept() {
+        val commands = listOf(cmd("-a", "1"), cmd("-b", "2"))
+        val pending = mapOf("1" to "{}", "2" to "{}")
+        assertEquals(pending, AssistantRules.unanswered(pending, sent = false, sentIds = setOf("1", "2")))
+        assertEquals(emptyList<String>(), AssistantRules.removable(commands, setOf("1", "2"), sent = false))
+        assertEquals(mapOf("2" to "{}"), AssistantRules.unanswered(pending, sent = true, sentIds = setOf("1")))
+        assertEquals(listOf("-a", "-b"), AssistantRules.removable(commands, setOf("1", "2"), sent = true))
+        assertEquals(listOf("-a"), AssistantRules.removable(commands, setOf("1"), sent = true))
     }
 }

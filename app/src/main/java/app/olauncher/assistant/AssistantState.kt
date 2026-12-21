@@ -10,12 +10,14 @@ internal object AssistantState {
 
     const val TAMA = "tama"
 
-    class Area(val name: String, val every: Long = 0L, val build: (Context) -> JSONObject)
+    const val LOCKDOWN = "lockdown"
+    const val SETTINGS = "settings"
+
+    class Area(val name: String, val every: Long = AssistantRules.FAST_EVERY_MS, val build: (Context) -> JSONObject)
 
     val areas: List<Area> by lazy {
         listOf(
-            Area("lockdown", build = ::lockdown),
-            Area("settings") { c -> AssistantSettings.values(c) },
+            Area(LOCKDOWN, 0L, ::lockdown),
             Area("home", build = HomeOps::state),
             Area("apps", AssistantRules.SLOW_EVERY_MS, AppOps::state),
             Area("limits", AssistantRules.SLOW_EVERY_MS, LimitOps::state),
@@ -30,6 +32,32 @@ internal object AssistantState {
             Area(TAMA, AssistantRules.TAMA_EVERY_MS, TamaState::state),
         )
     }
+
+    fun touched(op: String, args: JSONObject): Set<String> {
+        val all = names - TAMA
+        return when (op.substringBefore('.')) {
+            "setting" -> when (args.optString("id").substringBefore('.')) {
+                "home", "gestures" -> setOf(LOCKDOWN, "home")
+                "lists" -> setOf(LOCKDOWN, "lists", "people", "projects")
+                "lockdown" -> setOf(LOCKDOWN, "defensive", "limits")
+                "checkIn" -> setOf(LOCKDOWN, "checkin")
+                else -> setOf(LOCKDOWN)
+            }
+            "home" -> setOf(LOCKDOWN, "home")
+            "apps" -> setOf(LOCKDOWN, "apps", "home", "limits")
+            "limits", "pauses" -> setOf(LOCKDOWN, "limits")
+            "lockdown" -> setOf(LOCKDOWN, "places")
+            "lists", "cards" -> setOf(LOCKDOWN, "lists", "people", "projects")
+            "places" -> setOf(LOCKDOWN, "places", "lists")
+            "money" -> setOf(LOCKDOWN, "money", "lists")
+            "stats" -> setOf(LOCKDOWN, "stats", "checkin", "lists")
+            "supplements" -> setOf(LOCKDOWN, "checkin")
+            "journal" -> setOf(LOCKDOWN)
+            else -> all
+        }
+    }
+
+    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", TAMA)
 
     fun lockdown(context: Context): JSONObject {
         val prefs = Prefs(context)

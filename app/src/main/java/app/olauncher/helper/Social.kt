@@ -222,6 +222,8 @@ object Social {
         if (painted != changes) save(context, painted)
     }
 
+    fun spans(context: Context, place: Int): List<Pair<Long, Long>> = PlaceMath.spans(changes(context), place)
+
     private fun changes(context: Context): List<Pair<Long, Int>> = synchronized(LOCK) {
         val json = prefs(context).getString(KEY, null) ?: return emptyList()
         // Read once for each list saved: the same string comes back until it changes

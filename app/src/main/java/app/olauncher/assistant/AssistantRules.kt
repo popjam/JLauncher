@@ -12,9 +12,12 @@ object AssistantRules {
     const val FROM = "assistant"
     const val KEEP_MS = 30L * 24 * 60 * 60_000L
     const val MAX_AGE_MS = 24L * 60 * 60_000L
-    const val UNLOCK_MS = 10L * 60_000L
+    const val UNLOCK_MS = 24L * 60 * 60_000L
+    const val SKEW_MS = 2L * 60_000L
+    const val PLACES_EVERY_MS = 60L * 60_000L
     const val TAMA_EVERY_MS = 30L * 60_000L
     const val SLOW_EVERY_MS = 10L * 60_000L
+    const val FAST_EVERY_MS = 5L * 60_000L
 
     enum class Code(val wire: String) {
         OFF("off"), LOCKDOWN("lockdown"), UNLOCK("unlock"), CONFLICT("conflict"), INVALID("invalid"),
@@ -27,6 +30,7 @@ object AssistantRules {
         const val DEFENSIVE = "Defensive mode can't be changed while lockdown is on."
         const val UNLOCK = "Needs the lockdown unlock first."
         const val CONFLICT = "Not applied: changed on the phone since this was sent."
+        const val FAILED = "Something went wrong on the phone."
         const val OLD_BUILD = "The phone needs a newer JLauncher build for this action."
         fun timed(until: String) = "Can't change during a timed lockdown (until $until)."
         fun permission(name: String) = "Needs the $name permission on the phone."
@@ -111,7 +115,7 @@ object AssistantRules {
         DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(zone))
 
     fun unlockedOk(state: LockState, unlocked: Unlocked?, now: Long) =
-        unlocked != null && unlocked.stamp == state.stamp && unlocked.at > 0L && now - unlocked.at in 0..UNLOCK_MS
+        unlocked != null && unlocked.stamp.isNotEmpty() && unlocked.stamp == state.stamp && unlocked.at > 0L && now - unlocked.at in -SKEW_MS..UNLOCK_MS + SKEW_MS
 
     fun check(state: LockState, guard: Guard, unlocked: Unlocked?, now: Long, zone: ZoneId = ZoneId.systemDefault()) {
         when (guard) {
@@ -177,6 +181,12 @@ object AssistantRules {
     fun tamaDue(lastSent: Long, now: Long) = due(lastSent, now, TAMA_EVERY_MS, false)
 
     fun due(last: Long, now: Long, every: Long, force: Boolean) = force || every <= 0L || last <= 0L || now - last >= every || now < last
+
+    fun unanswered(pending: Map<String, String>, sent: Boolean, sentIds: Set<String>): Map<String, String> =
+        if (sent) pending - sentIds else pending
+
+    fun removable(commands: List<Command>, ran: Set<String>, sent: Boolean): List<String> =
+        if (sent) commands.filter { it.id in ran }.map { it.pushId } else emptyList()
 
     fun oldResults(written: Map<String, Long>, now: Long): Set<String> = written.filterValues { now - it > KEEP_MS }.keys
 

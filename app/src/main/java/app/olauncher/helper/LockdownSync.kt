@@ -54,7 +54,8 @@ object LockdownSync {
 
     fun setAssistantOn(context: Context, on: Boolean) {
         store(context).edit().putBoolean("assistantOn", on).apply()
-        if (on) pull(context, force = true)
+        push(context, final = true)
+        pull(context, force = true)
     }
 
     fun link(context: Context, url: String) {
@@ -460,12 +461,19 @@ object LockdownSync {
      * sharing on, opening the Lockdown page).
      */
     fun pull(context: Context, force: Boolean = false) {
-        if (!isOn(context)) return
+        if (!linked(context)) return
         val now = SystemClock.elapsedRealtime()
         if (!force && lastPull != 0L && now - lastPull < READ_EVERY_MS) return
         lastPull = now
         val app = context.applicationContext
         val base = "${url(context)}/lockdown/${key(context)}"
+        if (!isOn(app)) {
+            thread {
+                runCatching { answerAssistantOff(app, base) }
+                runCatching { AssistantSync.sync(app, base) }
+            }
+            return
+        }
         DefensiveCheck.pull(app, base)
         thread {
             // Only the parts read here: the rest (the journal, the newsletter) can be large
@@ -474,18 +482,37 @@ object LockdownSync {
                 val text = runCatching { request(app, "GET", "$base/$part.json", null) }.getOrNull() ?: return@thread
                 runCatching { JSONObject(text) }.getOrNull()?.let { root.put(part, it) }
             }
+            val taken = java.util.concurrent.CountDownLatch(1)
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                runCatching { apply(app, root) }
-                runCatching { JournalSync.take(app, root.optJSONObject("mac")) }
-                runCatching { StatsSync.take(app, root.optJSONObject("mac")) }
-                runCatching { MacWatch.check(app, root.optJSONObject("mac")) }
-                runCatching { onPulled?.invoke() }
+                try {
+                    runCatching { apply(app, root) }
+                    runCatching { JournalSync.take(app, root.optJSONObject("mac")) }
+                    runCatching { StatsSync.take(app, root.optJSONObject("mac")) }
+                    runCatching { MacWatch.check(app, root.optJSONObject("mac")) }
+                    runCatching { onPulled?.invoke() }
+                } finally {
+                    taken.countDown()
+                }
             }
+            if (!taken.await(60, java.util.concurrent.TimeUnit.SECONDS)) return@thread
             // Notes changed while the Mac was switched off, or before it was paired
             JournalSync.send(app)
             StatsSync.send(app)
             runCatching { AssistantSync.sync(app, base) }
         }
+    }
+
+    private fun answerAssistantOff(context: Context, base: String) {
+        val text = request(context, "GET", "$base/mac/commands.json", null)
+        val commands = runCatching { JSONObject(text) }.getOrNull() ?: return
+        val remove = JSONObject()
+        commands.keys().asSequence().toList().forEach { pushId ->
+            val command = commands.optJSONObject(pushId) ?: return@forEach
+            if (command.optString("from") != AppLocks.ASSISTANT) return@forEach
+            AssistantSync.ignored(context, command.optString("id").ifEmpty { pushId })
+            remove.put(pushId, JSONObject.NULL)
+        }
+        if (remove.length() > 0) request(context, "PATCH", "$base/mac/commands.json", remove.toString())
     }
 
     /** Takes in the Mac's side: its requests, its changes to the shared list, its apps */

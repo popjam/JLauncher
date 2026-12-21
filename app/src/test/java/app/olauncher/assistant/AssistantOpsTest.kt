@@ -303,4 +303,107 @@ class AssistantOpsTest {
             assertEquals(AssistantRules.Code.INVALID, r.code)
         }
     }
+
+    @Test
+    fun nullClearsTextAndLists() {
+        val wifi = place.copy(ssids = setOf("Home net"))
+        assertEquals(emptySet<String>(), PlaceOps.edited(wifi, JSONObject().put("wifi", JSONObject.NULL)).ssids)
+        assertEquals(null, PlaceOps.edited(place.copy(tag = PlaceMath.Tag.HOME), JSONObject().put("tag", JSONObject.NULL)).tag)
+        val asked = stat.copy(question = "How did you sleep?", phrases = listOf("ok"))
+        val e = StatOps.edited(asked, JSONObject().put("question", JSONObject.NULL).put("phrases", JSONObject.NULL))
+        assertEquals("", e.question)
+        assertEquals(emptyList<String>(), e.phrases)
+        assertEquals("", SupplementOps.applyChanges(vitamin, JSONObject().put("unit", JSONObject.NULL), today).unit)
+        try {
+            PlaceOps.edited(place, JSONObject().put("name", JSONObject.NULL))
+            fail("took a null name")
+        } catch (r: AssistantRules.Refused) {
+            assertEquals(AssistantRules.Code.INVALID, r.code)
+        }
+    }
+
+    @Test
+    fun removingALimitKeepsPausesAndUseFor() {
+        val strict = LimitOps.Limit(Limits.Rule.every(minutes = 30), paused = true, useFor = true)
+        val removed = LimitOps.removed(strict)
+        assertEquals(Limits.Rule(), removed.rule)
+        assertTrue(removed.paused)
+        assertTrue(removed.useFor)
+        assertTrue(LimitOps.loosens(strict, removed))
+        val none = LimitOps.Limit(Limits.Rule(), paused = true, useFor = false)
+        assertFalse(LimitOps.loosens(none, LimitOps.removed(none)))
+    }
+
+    private fun setting(id: String) = AssistantSettings.defs.single { it.id == id }
+
+    private fun convert(id: String, raw: Any, choices: List<String>, labels: List<String> = choices): Any {
+        val d = setting(id)
+        return SettingValues.convert(d.type, "x", raw, choices, labels, d.accepts, d.min, d.max)
+    }
+
+    @Test
+    fun undoTakesEverySwipeValueTheSettingCanHave() {
+        val choices = listOf("stats", "statsHome", "nothing")
+        listOf("stats", "statsHome", "nothing", "app").forEach { v ->
+            assertEquals(v, convert("gestures.swipeLeft", v, choices))
+            assertEquals(v, convert("gestures.swipeRight", v, choices))
+        }
+    }
+
+    @Test
+    fun undoTakesTheListsPagesValueWithStats() {
+        val choices = listOf("days", "places", "people")
+        assertEquals(listOf("stats", "days", "places"), convert("lists.pages", JSONArray(listOf("stats", "days", "places")), choices))
+        try {
+            convert("lists.pages", JSONArray(listOf("stats", "nope")), choices)
+            fail("took nope")
+        } catch (r: AssistantRules.Refused) {
+            assertEquals("nope isn't a choice for x.", r.message)
+        }
+    }
+
+    @Test
+    fun settingsMessagesNameTheSettingAndItsChoices() {
+        fun message(block: () -> Unit) = try { block(); null } catch (r: AssistantRules.Refused) { r.message }
+        assertEquals("Theme takes one of: Dark, Light.",
+            message { SettingValues.convert(SettingType.CHOICE, "Theme", "blue", listOf("dark", "light"), listOf("Dark", "Light"), emptyList(), null, null) })
+        assertEquals("light", SettingValues.convert(SettingType.CHOICE, "Theme", "Light", listOf("dark", "light"), listOf("Dark", "Light"), emptyList(), null, null))
+        assertEquals("Apps goes from 0 to 8.", message { SettingValues.convert(SettingType.INT, "Apps", 9, emptyList(), emptyList(), emptyList(), 0, 8) })
+        assertEquals("Wifi is on or off.", message { SettingValues.convert(SettingType.BOOL, "Wifi", "maybe", emptyList(), emptyList(), emptyList(), null, null) })
+        assertEquals("Bedtime takes a time like 22:00.", message { SettingValues.convert(SettingType.TIME, "Bedtime", "late", emptyList(), emptyList(), emptyList(), null, null) })
+    }
+
+    @Test
+    fun aDeletedPlacesTimeComesBack() {
+        val out = -1
+        val changes = listOf(0L to out, 10L to 5, 20L to out, 30L to 7, 40L to 5)
+        val spans = PlaceMath.spans(changes, 5)
+        assertEquals(listOf(10L to 20L, 40L to Long.MAX_VALUE), spans)
+        var painted = PlaceMath.paint(changes, 0L, Long.MAX_VALUE, 5, out)
+        spans.forEach { (start, end) -> painted = PlaceMath.paint(painted, start, end, out, 5) }
+        assertEquals(changes, painted)
+    }
+
+    @Test
+    fun aCommandRebuildsOnlyTheAreasItTouches() {
+        assertEquals(setOf("lockdown", "money", "lists"), AssistantState.touched("money.icon.set", JSONObject()))
+        assertEquals(setOf("lockdown", "home"), AssistantState.touched("setting.set", JSONObject().put("id", "home.theme")))
+        assertFalse("tama" in AssistantState.touched("restore", JSONObject()))
+        assertTrue(AssistantState.touched("restore", JSONObject()).containsAll(setOf("home", "places", "money")))
+    }
+
+    @Test
+    fun anEssentialOfNullGoesBackToAutomatic() {
+        assertEquals(null, MoneyOps.essential(JSONObject().put("essential", JSONObject.NULL)))
+        assertEquals(null, MoneyOps.essential(JSONObject()))
+        assertEquals(null, MoneyOps.essential(JSONObject().put("essential", "auto")))
+        assertEquals(true, MoneyOps.essential(JSONObject().put("essential", true)))
+        assertEquals(false, MoneyOps.essential(JSONObject().put("essential", "no")))
+        try {
+            MoneyOps.essential(JSONObject().put("essential", "maybe"))
+            fail("took maybe")
+        } catch (r: AssistantRules.Refused) {
+            assertEquals(AssistantRules.Code.INVALID, r.code)
+        }
+    }
 }

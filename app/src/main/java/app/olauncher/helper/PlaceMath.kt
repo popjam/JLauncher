@@ -295,6 +295,9 @@ object PlaceMath {
         return painted.filterIndexed { i, (_, p) -> i == 0 || painted[i - 1].second != p }
     }
 
+    fun spans(changes: List<Pair<Long, Int>>, place: Int): List<Pair<Long, Long>> =
+        changes.mapIndexedNotNull { i, (time, p) -> if (p == place) time to (changes.getOrNull(i + 1)?.first ?: Long.MAX_VALUE) else null }
+
     /**
      * Hours at a place on each day from [from] to [to] (both included, 0 on days not there), from its
      * [stays] (start to end, as [joinStays] gives them), split at midnight in [zone]. The daily number

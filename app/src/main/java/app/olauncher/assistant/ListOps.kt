@@ -135,7 +135,7 @@ internal object ListOps : OpArea {
 
     private fun listDef(c: Ctx): ListDef {
         val id = c.str("list")
-        val all = defs(c.context, id == PEOPLE)
+        val all = defs(c.context, true)
         return all.firstOrNull { it.id == id } ?: all.firstOrNull { it.name.equals(id, true) || it.id.removePrefix("list.").equals(id, true) }
             ?: AssistantRules.missing("There's no list called $id on the phone.")
     }

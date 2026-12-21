@@ -417,6 +417,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     private fun restyleForAssistant() {
         if (isFinishing || isDestroyed || !app.olauncher.assistant.AssistantSync.restylePending) return
         app.olauncher.assistant.AssistantSync.restylePending = false
+        AppCompatDelegate.setDefaultNightMode(prefs.appTheme)
         recreate()
     }
 

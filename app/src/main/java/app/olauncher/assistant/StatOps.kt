@@ -77,7 +77,8 @@ internal object StatOps : OpArea {
 
     private fun strings(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
 
-    private fun listArg(o: JSONObject, k: String): List<String> = o.optJSONArray(k)?.let(::strings) ?: o.optString(k).split(',').map { it.trim() }
+    private fun listArg(o: JSONObject, k: String): List<String> =
+        if (o.isNull(k)) emptyList() else o.optJSONArray(k)?.let(::strings) ?: o.optString(k).split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
     data class StatEdit(val name: String, val color: Int, val daily: Boolean, val question: String, val labels: List<String>, val inverted: Boolean,
                         val phrases: List<String>, val medicine: Boolean, val nextDay: Boolean)
@@ -86,17 +87,17 @@ internal object StatOps : OpArea {
         var e = StatEdit(s.name, s.color, s.daily, s.question, s.labels, s.inverted, s.phrases, s.medicine, s.nextDay)
         changes.keys().forEach { k ->
             e = when (k) {
-                "name" -> e.copy(name = changes.optString(k).trim().ifEmpty { AssistantRules.invalid("name is empty") })
+                "name" -> e.copy(name = changes.text(k).trim().ifEmpty { AssistantRules.invalid("name is empty") })
                 "colour", "color" -> e.copy(color = changes.optInt(k))
                 "daily" -> e.copy(daily = changes.optBoolean(k))
-                "question" -> e.copy(question = changes.optString(k))
+                "question" -> e.copy(question = changes.text(k))
                 "labels" -> e.copy(labels = listArg(changes, k))
                 "phrases" -> e.copy(phrases = listArg(changes, k))
                 "inverted" -> e.copy(inverted = changes.optBoolean(k))
                 "medicine" -> e.copy(medicine = changes.optBoolean(k))
                 "nextDay" -> e.copy(nextDay = changes.optBoolean(k))
                 "scale" -> AssistantRules.invalid("A stat's scale can't change once it's made.")
-                else -> AssistantRules.invalid("A stat has no $k to change (name, colour, daily, question, labels, phrases, inverted, medicine, nextDay).")
+                else -> AssistantRules.invalid("A stat has no $k to change (name, colour, daily, question, labels, phrases, inverted, medicine, next day).")
             }
         }
         return e
@@ -131,7 +132,8 @@ internal object StatOps : OpArea {
                 } else {
                     changes.keys().forEach { k -> if (k !in setOf("colour", "color", "question", "inverted")) AssistantRules.invalid("Only the colour, question and inverted can change for ${before.getString("name")}.") }
                     store.editBuiltIn(id, changes.optInt("colour", changes.optInt("color", before.getInt("colour"))),
-                        changes.optString("question", before.optString("question")), changes.optBoolean("inverted", before.optBoolean("inverted")))
+                        if (changes.has("question")) changes.text("question") else before.optString("question"),
+                        changes.optBoolean("inverted", before.optBoolean("inverted")))
                 }
             }
             Applied(before, after(c, id), t)
@@ -160,7 +162,7 @@ internal object SupplementOps : OpArea {
         }.toSet()
         val on = o.optInt("on", 1)
         val off = o.optInt("off", 0)
-        if (on < 1 || off < 0) AssistantRules.invalid("schedule on must be 1 or more and off 0 or more")
+        if (on < 1 || off < 0) AssistantRules.invalid("Days on must be at least 1, and days off at least 0.")
         if (kind == Supplement.Kind.WEEKDAYS && days.isEmpty()) AssistantRules.invalid("Give the weekdays it's taken on.")
         return Supplement.Schedule(kind, on, off, days)
     }
@@ -203,8 +205,8 @@ internal object SupplementOps : OpArea {
         changes.keys().forEach { k ->
             if (k !in setOf("name", "unit", "amount", "schedule", "stopped")) AssistantRules.invalid("A supplement has no $k to change (name, unit, amount, schedule, stopped).")
         }
-        if (changes.has("name")) out = out.copy(name = MoodStore.sanitizeName(changes.optString("name")).ifEmpty { AssistantRules.invalid("name is empty") })
-        if (changes.has("unit")) out = out.copy(unit = MoodStore.sanitizeUnit(changes.optString("unit")))
+        if (changes.has("name")) out = out.copy(name = MoodStore.sanitizeName(changes.text("name")).ifEmpty { AssistantRules.invalid("name is empty") })
+        if (changes.has("unit")) out = out.copy(unit = MoodStore.sanitizeUnit(changes.text("unit")))
         val now = out.changeOn(today) ?: out.changes.lastOrNull()
         val stop = if (changes.has("stopped")) changes.optBoolean("stopped") else null
         if (stop == true) return Supplements.stop(out, today)
@@ -229,7 +231,7 @@ internal object SupplementOps : OpArea {
             if (amount <= 0f) AssistantRules.invalid("amount must be more than 0")
             val schedule = if (c.has("schedule")) schedule(c.obj("schedule")) else Supplement.Schedule(Supplement.Kind.DAILY)
             val (s, t) = Mood.run(c) { store ->
-                store.addSupplement(c.str("name"), c.optStr("unit").orEmpty(), amount, schedule, today).also { store.markSupplementsChanged(today) }
+                store.addSupplement(c.str("name"), c.optStr("unit").orEmpty(), amount, schedule, today).also { if (it != null) store.markSupplementsChanged(today) }
             }
             Applied(null, s?.let { obj(it, today) }, t)
         },

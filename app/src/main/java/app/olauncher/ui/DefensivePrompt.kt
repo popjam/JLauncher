@@ -14,6 +14,7 @@ import app.olauncher.R
 import app.olauncher.helper.Defensive
 import app.olauncher.helper.DefensiveCheck
 import app.olauncher.helper.DefensiveStore
+import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.dpToPx
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,7 @@ object DefensivePrompt {
 
     fun showIfDue(fragment: Fragment, onApplied: () -> Unit = {}) {
         val context = fragment.context ?: return
-        if (checking || showing?.isShowing == true || !DefensiveStore.on(context)) return
+        if (checking || showing?.isShowing == true || !DefensiveStore.on(context) || !LockdownSync.assistantOn(context)) return
         if (quiet(context)) return
         checking = true
         val app = context.applicationContext

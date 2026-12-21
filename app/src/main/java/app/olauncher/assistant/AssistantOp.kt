@@ -47,6 +47,14 @@ internal class Ctx(val context: Context, val prefs: Prefs, val args: JSONObject,
     fun obj(name: String): JSONObject = args.optJSONObject(name) ?: AssistantRules.invalid("$name must be an object")
 }
 
+internal fun JSONObject.text(name: String): String = if (isNull(name)) "" else optString(name)
+
+internal fun JSONObject.textList(name: String): List<String> {
+    if (isNull(name)) return emptyList()
+    val a = optJSONArray(name) ?: return optString(name).split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    return (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }
+}
+
 internal class Applied(val before: Any?, val after: Any?, val tombstone: String? = null)
 
 internal class Op(

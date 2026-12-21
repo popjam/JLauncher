@@ -270,6 +270,8 @@ internal object LimitOps : OpArea {
         }
     }
 
+    fun removed(old: Limit) = old.copy(rule = Limits.Rule())
+
     fun loosens(old: Limit, new: Limit) = Limits.loosens(old.rule, new.rule) || (old.paused && !new.paused) || (old.useFor && !new.useFor)
 
     fun days(values: List<String>?, name: String): List<Int>? {
@@ -317,7 +319,9 @@ internal object LimitOps : OpArea {
         Op("limits.set", { c -> val old = limit(c.prefs, c.str("package")); if (loosens(old, wanted(c, old))) Guard.LOOSENS else Guard.NONE }, ::app) { c ->
             change(c) { wanted(c, it) }
         },
-        Op("limits.remove", { Guard.LOOSENS }, ::app) { c -> change(c) { Limit(Limits.Rule(), paused = false, useFor = false) } },
+        Op("limits.remove", { c -> val old = limit(c.prefs, c.str("package")); if (loosens(old, removed(old))) Guard.LOOSENS else Guard.NONE }, ::app) { c ->
+            change(c, ::removed)
+        },
         Op("pauses.set", { c -> val old = limit(c.prefs, c.str("package")); if (loosens(old, pauses(c, old))) Guard.LOOSENS else Guard.NONE }, ::app) { c ->
             change(c) { pauses(c, it) }
         },

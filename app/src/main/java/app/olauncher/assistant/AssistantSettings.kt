@@ -63,6 +63,7 @@ class SettingDef(
     val guard: (Context, Any?, Any) -> Guard = { _, _, _ -> Guard.NONE },
     val permission: (Context, Any) -> String? = { _, _ -> null },
     val restyles: Boolean = false,
+    val accepts: List<String> = emptyList(),
 )
 
 object AssistantSettings {
@@ -119,6 +120,7 @@ object AssistantSettings {
         id = if (left) "gestures.swipeLeft" else "gestures.swipeRight", row = if (left) "swipeLeft" else "swipeRight", page = GESTURES,
         label = if (left) R.string.swipe_left else R.string.swipe_right, type = SettingType.CHOICE,
         choices = { listOf(Choice("stats", R.string.stats_title), Choice("statsHome", R.string.swipe_stats_home), Choice("nothing", R.string.nothing)) },
+        accepts = listOf("app"),
         get = { c ->
             val p = prefs(c)
             if (!(if (left) p.swipeLeftEnabled else p.swipeRightEnabled)) "nothing"
@@ -134,6 +136,7 @@ object AssistantSettings {
             if (left) p.swipeLeftEnabled = on else p.swipeRightEnabled = on
             if (v == "stats") SwipeTargets.set(c, left, SwipeTargets.Target.STATS)
             if (v == "statsHome") SwipeTargets.set(c, left, SwipeTargets.Target.STATS_HOME)
+            if (v == "app") SwipeTargets.set(c, left, SwipeTargets.Target.APP)
         },
     )
 
@@ -192,10 +195,7 @@ object AssistantSettings {
             SettingDef("home.theme", "theme", HOME, R.string.theme_mode, SettingType.CHOICE, restyles = true,
                 choices = { listOf(Choice("dark", R.string.dark), Choice("light", R.string.light), Choice("system", R.string.system_default)) },
                 get = { c -> pick(THEME, prefs(c).appTheme, "system") },
-                set = { c, v ->
-                    prefs(c).appTheme = valueOf(THEME, v)
-                    android.os.Handler(android.os.Looper.getMainLooper()).post { AppCompatDelegate.setDefaultNightMode(valueOf(THEME, v)) }
-                }),
+                set = { c, v -> prefs(c).appTheme = valueOf(THEME, v) }),
             SettingDef("home.statusBar", "statusBar", HOME, R.string.notification_bar, SettingType.BOOL, restyles = true,
                 get = { c -> prefs(c).showStatusBar }, set = { c, v -> prefs(c).showStatusBar = bool(v) }),
             SettingDef("home.screenTime", "screenTime", HOME, R.string.screen_time, SettingType.BOOL, loosens = "off",
@@ -249,6 +249,7 @@ object AssistantSettings {
             SettingDef("lists.pages", "list.", LISTS, R.string.settings_lists, SettingType.LIST,
                 choices = { c -> ListPages.arranged(c).first.filter { it != ListPages.STATS }.map { id ->
                     Choice(id, ListPages.entry(id)?.title ?: 0, if (ListPages.entry(id) == null) id else null) } },
+                accepts = listOf(ListPages.STATS),
                 get = { c -> ListPages.arranged(c).let { (order, off) -> order.filter { it !in off } } },
                 set = { c, v ->
                     @Suppress("UNCHECKED_CAST") val on = (v as List<String>).toSet() + ListPages.STATS
@@ -376,7 +377,7 @@ object AssistantSettings {
                 }),
             SettingDef("lockdown.greyscale", "greyscale", LOCKDOWN_SCREEN, R.string.lockdown_greyscale, SettingType.BOOL, loosens = "off",
                 get = { c -> prefs(c).lockdownGrayscale }, set = { c, v -> prefs(c).lockdownGrayscale = bool(v) }, guard = offLoosens,
-                permission = { c, v -> if (v == true && !LockdownSystem.canGrayscale(c)) "secure settings (greyscale setup)" else null }),
+                permission = { c, v -> if (v == true && !LockdownSystem.canGrayscale(c)) "greyscale" else null }),
             SettingDef("lockdown.notification", "notification", LOCKDOWN_SCREEN, R.string.lockdown_notification, SettingType.BOOL,
                 get = { c -> prefs(c).lockdownNotification && LockdownSystem.canNotify(c) }, set = { c, v -> prefs(c).lockdownNotification = bool(v) },
                 permission = { c, v -> if (v == true && !LockdownSystem.canNotify(c)) "notifications" else null }),
@@ -450,48 +451,24 @@ object AssistantSettings {
     }
 
     fun convert(context: Context, d: SettingDef, raw: Any?): Any {
-        if (raw == null || raw == JSONObject.NULL) AssistantRules.invalid("A value is needed")
-        val choices = d.choices(context).map { it.value }
-        return when (d.type) {
-            SettingType.BOOL -> when (raw) {
-                is Boolean -> raw
-                else -> when (raw.toString().lowercase()) {
-                    "true", "on", "yes", "1" -> true
-                    "false", "off", "no", "0" -> false
-                    else -> AssistantRules.invalid("${d.id} is on or off")
-                }
-            }
-            SettingType.CHOICE -> raw.toString().let { v -> if (v in choices) v else AssistantRules.invalid("${d.id} takes one of: ${choices.joinToString()}") }
-            SettingType.INT -> {
-                val n = (raw as? Number)?.toLong() ?: raw.toString().trim().toLongOrNull() ?: AssistantRules.invalid("${d.id} takes a whole number")
-                if ((d.min != null && n < d.min) || (d.max != null && n > d.max)) AssistantRules.invalid("${d.id} goes from ${d.min} to ${d.max}")
-                if (n in Int.MIN_VALUE..Int.MAX_VALUE) n.toInt() else n
-            }
-            SettingType.TIME -> {
-                val m = (raw as? Number)?.toInt() ?: SettingValues.clock(raw.toString()) ?: AssistantRules.invalid("${d.id} takes a time like 22:00")
-                if (m !in 0..1439) AssistantRules.invalid("${d.id} takes a time like 22:00")
-                m
-            }
-            SettingType.LIST -> {
-                val list = SettingValues.list(raw)
-                if (choices.isNotEmpty()) list.firstOrNull { it !in choices }?.let { AssistantRules.invalid("$it isn't one of ${d.id}'s choices") }
-                list.distinct()
-            }
-        }
+        val name = label(context, d.label).ifEmpty { d.id }
+        val choices = runCatching { d.choices(context) }.getOrDefault(emptyList())
+        val labels = choices.map { it.text ?: label(context, it.label).ifEmpty { it.value } }
+        return SettingValues.convert(d.type, name, raw, choices.map { it.value }, labels, d.accepts, d.min, d.max)
     }
 
     internal val op: OpArea = object : OpArea {
         override val ops = listOf(Op(
             name = "setting.set",
             guard = { c ->
-                val d = def(c.str("id")) ?: AssistantRules.missing("No setting ${c.str("id")}")
+                val d = def(c.str("id")) ?: AssistantRules.missing(SettingValues.MISSING)
                 val new = convert(c.context, d, c.args.opt("value"))
                 d.permission(c.context, new)?.let { AssistantRules.needsPermission(it) }
                 d.guard(c.context, runCatching { d.get(c.context) }.getOrNull(), new)
             },
             current = { c -> def(c.str("id"))?.let { valueJson(it.get(c.context)) } },
             apply = { c ->
-                val d = def(c.str("id")) ?: AssistantRules.missing("No setting ${c.str("id")}")
+                val d = def(c.str("id")) ?: AssistantRules.missing(SettingValues.MISSING)
                 val new = convert(c.context, d, c.args.opt("value"))
                 val before = valueJson(runCatching { d.get(c.context) }.getOrNull())
                 d.set(c.context, new)
@@ -503,6 +480,47 @@ object AssistantSettings {
 }
 
 object SettingValues {
+    const val MISSING = "That setting isn't on the phone."
+
+    fun convert(type: SettingType, name: String, raw: Any?, choices: List<String>, labels: List<String>, accepts: List<String>,
+                min: Int?, max: Int?): Any {
+        if (raw == null || raw == JSONObject.NULL) AssistantRules.invalid("$name needs a value.")
+        val allowed = choices + accepts
+        fun notAChoice(v: String): Nothing = AssistantRules.invalid("$v isn't a choice for $name.")
+        return when (type) {
+            SettingType.BOOL -> when (raw) {
+                is Boolean -> raw
+                else -> when (raw.toString().lowercase()) {
+                    "true", "on", "yes", "1" -> true
+                    "false", "off", "no", "0" -> false
+                    else -> AssistantRules.invalid("$name is on or off.")
+                }
+            }
+            SettingType.CHOICE -> raw.toString().let { v ->
+                if (v in allowed) v
+                else labels.indexOfFirst { it.equals(v, true) }.takeIf { it >= 0 }?.let { choices[it] }
+                    ?: AssistantRules.invalid("$name takes one of: ${labels.joinToString()}.")
+            }
+            SettingType.INT -> {
+                val n = (raw as? Number)?.toLong() ?: raw.toString().trim().toLongOrNull() ?: AssistantRules.invalid("$name takes a whole number.")
+                if ((min != null && n < min) || (max != null && n > max)) AssistantRules.invalid("$name goes from $min to $max.")
+                if (n in Int.MIN_VALUE..Int.MAX_VALUE) n.toInt() else n
+            }
+            SettingType.TIME -> {
+                val m = (raw as? Number)?.toInt() ?: clock(raw.toString()) ?: AssistantRules.invalid("$name takes a time like 22:00.")
+                if (m !in 0..1439) AssistantRules.invalid("$name takes a time like 22:00.")
+                m
+            }
+            SettingType.LIST -> {
+                val list = list(raw).map { v ->
+                    if (choices.isEmpty() || v in allowed) v
+                    else labels.indexOfFirst { it.equals(v, true) }.takeIf { it >= 0 }?.let { choices[it] } ?: notAChoice(v)
+                }
+                list.distinct()
+            }
+        }
+    }
+
     fun clock(text: String): Int? {
         val m = Regex("""^\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\s*$""", RegexOption.IGNORE_CASE).find(text) ?: return null
         var h = m.groupValues[1].toInt()

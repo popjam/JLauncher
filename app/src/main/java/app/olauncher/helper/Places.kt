@@ -178,6 +178,14 @@ object Places {
         return o.keys().asSequence().mapNotNull { k -> k.toIntOrNull()?.let { it to o.optLong(k) } }.toMap()
     }
 
+    fun setFormerHome(context: Context, id: Int, at: Long?) = synchronized(LOCK) {
+        val former = formerHomes(context).toMutableMap()
+        if (at == null) former.remove(id) else former[id] = at
+        val o = JSONObject()
+        former.forEach { (k, v) -> o.put(k.toString(), v) }
+        prefs(context).edit().putString(FORMER_HOMES, o.toString()).apply()
+    }
+
     private fun addFormerHome(context: Context, id: Int, at: Long = System.currentTimeMillis()) {
         val former = formerHomes(context).toMutableMap()
         former[id] = maxOf(former[id] ?: 0L, at)
