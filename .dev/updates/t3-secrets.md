@@ -85,6 +85,20 @@ My picks (You decide)
   - Evals (evals/) not run for the new tool description.
   - Approval note checked by unit test only (no live approval prompt on the scratch server).
   Installed on the Mac as T3 Mod 0.1.68 (t3-mod main eca048751f), running. PC install left to the orchestrator.
+- 2026-12-21 JLauncher lane (Mac): built c072ffb3 (everything the spec gives the phone), 1ee0bd45 (no photos prompt on
+  request pages, header icon follows the request shown, Decline's hold icon), 23e688f0 (refusals keyed on T3 Mod's `reason`;
+  `outdated` and `insecure_link` keep the page and values; a 403 `insecure_link` no longer signs the phone out), and the
+  last commit (slot cap counts the page header; a card or first password box stays whole). 1008 unit tests pass.
+  Tested on the emulator against t3-mock (normal size, then 480x854): passwords single and two-field (eye, X, blank
+  refused, note sent, Mac offline keeps values, leaving wipes), yes/no (Yes/No, own words, Yes while recording waits for
+  the words), permission (Deny with note, Allow, Always; no Always when the agent can't offer it), two requests in one
+  thread, answered elsewhere, no longer waiting, agent stopped, Inbox hints, hold Decline, Clear keeps passwords,
+  password and yes/no notifications (no buttons) open their page, T3 lock (requests open and answerable, Inbox only
+  requests, the rest refused). Non-Tailscale refusal by unit test only. Shots in `.dev/updates/t3-secrets-shots/`.
+  Deviations: Yes/Allow text is white on amber (the standard card button), not black as in the mockup. On the Jelly Star
+  with the keyboard up there isn't room for the request text and the controls, so the slot keeps its first control whole
+  (up to 85% of the free room) and the request text and header slide behind it until the keyboard closes. t3-mock now
+  sends `reason` on secret refusals. Left: nothing on the phone side; not tested against a real T3 Mod.
 
 ## Technical design
 
