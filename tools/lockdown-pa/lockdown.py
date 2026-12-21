@@ -1155,6 +1155,12 @@ def sent_result(live, s, db=None):
             return said
     if s.get("item") and not s["ids"]:
         return "on the shared list"
+    if db is not None:
+        import assistant_queue as Q
+        for i in s["ids"]:
+            r = db.get("assistant/results/" + i)
+            if isinstance(r, dict) and not r.get("ok"):
+                return "refused: " + Q.refusal(r)
     if not all(i in live.applied for i in s["ids"]):
         return "waiting for the phone"
     if live.updated and live.updated < s["at"]:

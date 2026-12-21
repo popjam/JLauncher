@@ -16,6 +16,7 @@ import defensive as D  # noqa: E402
 import assistant_queue as Q  # noqa: E402
 sys.path.insert(0, HERE)
 import phone_settings as S  # noqa: E402
+import areas as A  # noqa: E402
 
 Refused = L.Refused
 ZONE = ZoneInfo("Australia/Melbourne")
@@ -29,16 +30,30 @@ MOOD = "mood"
 SUPPLEMENTS = "supplements"
 MAX_AGE_DAYS = 400
 
-HELP = """JLauncher actions (run: wsl -e python3 /home/james/JLauncher/tools/assistant/jlauncher.py <action>)
+HELP_TOP = """JLauncher actions (run: wsl -e python3 /home/james/JLauncher/tools/assistant/jlauncher.py <action>)
+Only lockdown changes need James's yes (lockdown plan, his yes, lockdown confirm). Everything else happens at once
+and reaches the phone the next time it's used; changes shows when it has, undo takes it back.
+
+The phone
+  phone                           what the phone shares, how fresh, and which actions its build takes
+  changes [--days 7]              the assistant's recent changes: done, waiting for the phone, or refused and why
+  undo <n|last>                   take back a change from the last 30 days (a waiting one is cancelled)
+  unlock <n>                      a change the phone refused as needing the lockdown unlock: plan it through lockdown
+  settings find <words>           settings whose page, name or choices fit the words, with their values
+  settings get <id|words>         one setting, its value and what it takes
+  settings set <id|words> <value> change a setting (several fit = they're listed; ask James which)
 
 Lockdown and locks
   lockdown status | plan <change> | confirm <id> | check [<id>] | cancel <id>
                                   lockdown on the phone, Mac and TV (two steps: plan, James's yes, confirm)
+  lockdown plan place-add <place> | place-remove <place>   a place that starts lockdown while James is there
+  lockdown plan block <name> | unblock <name> [--phone] [--mac] [--tv] [--hard]   the block list
   t3-lock <length>                plan a T3 lock (phone and Mac) for 5m–24h; then lockdown confirm <id>
   app-lock <app> --for <length> | --until <time>
                                   plan locking one app (name or package) for 5m–7d; then lockdown confirm <id>
   defensive usage | answers       Defensive mode: habits sent by the phone, answers to suggestions
   defensive suggest <file> | clear   send or withdraw a suggestion
+  defensive settings              Defensive mode's switches as the phone has them (change them with settings set)
 
 Journal
   journal list [--days 14]        each note: date, mood, first line
@@ -49,18 +64,46 @@ Journal
 Mood and stats
   stats list                      every stat, its answers, and whether the check-in asks it
   stats show [<date>] [--days 7]  each day's answers
-  stats set <date> <stat> <answer> [--yes]   set one answer (--yes to change an existing one)
-  stats clear <date> <stat> --yes            remove one answer
+  stats set <date> <stat> <answer>    set one answer
+  stats clear <date> <stat>           remove one answer
   checkin status                  whether the daily check-in is due, and what it asks
-  checkin do <date> <stat>=<answer> ... [--note "..."] [--yes]   do the check-in for a day
+  checkin do <date> <stat>=<answer> ... [--note "..."]   do the check-in for a day
+"""
 
+HELP_BOTTOM = """
 Phone, Mac and TV data (read only)
   screen-time [--days 7]          time on the phone (top apps), the Mac and the TV
   steps [--days 7] | sleep [--days 7] | music [--days 7]
   spending [--days 7]             purchases and this week's total against the weekly limit
   coding-time [--days 7]          time spent prompting coding agents, per machine and project
+  tama                            Tama's state (read only: playing with Tama stays on the phone)
 
+Each area alone (home, apps, lists, people, projects, places, supplements, limits, money) shows what the phone has.
+Names (apps, places, stats, rows) can be any words that fit one thing; several fit = they're listed.
 Dates: yyyy-mm-dd, today, yesterday, or a weekday name (the last one before today)."""
+
+
+def help_text(ops=None):
+    ops = ops if ops is not None else Q.load_ops()[0]
+    lines = [HELP_TOP, "Phone data and lists (each takes effect at once; undo with undo)"]
+    for act in A.ACTS:
+        spec = ops.get(act.op)
+        if not spec:
+            continue
+        types = spec.get("args") or {}
+        words = [act.cmd, act.verb]
+        for name in act.pos:
+            if name in types:
+                t = types[name]
+                n = "<%s>" % A.display(act, name)
+                if A.bare(t) == "list":
+                    n += "..."
+                words.append("[%s]" % n if A.optional(t) or name == "icon" else n)
+        if act.rest:
+            words.append("<name=value>...")
+        usage = " ".join(words)
+        lines.append("  %-34s %s" % (usage, act.help) if len(usage) < 34 else "  %s\n  %-34s %s" % (usage, "", act.help))
+    return "\n".join(lines) + "\n" + HELP_BOTTOM
 
 
 class Ctx:
@@ -410,17 +453,12 @@ def cmd_stats(ctx, args):
     if args.what == "clear":
         if old is None:
             raise Refused("%s has no %s answer." % (d.isoformat(), s.name))
-        if not args.yes:
-            raise Refused("This removes %s %s on %s. Ask James first, then run it again with --yes." % (s.name, s.word(old), d.isoformat()))
         face = -1
         text = "Removed %s on %s (it was %s)." % (s.name, day_label(d, ctx.today), s.word(old))
     else:
         face = s.face_for(args.answer)
         if old == face:
             raise Refused("Nothing would change: %s on %s is already %s." % (s.name, d.isoformat(), s.word(face)))
-        if old is not None and not args.yes:
-            raise Refused("%s on %s is already %s. Ask James before changing it to %s, then run it again with --yes." % (
-                s.name, d.isoformat(), s.word(old), s.word(face)))
         text = "Set %s on %s to %s%s." % (s.name, day_label(d, ctx.today), s.word(face), " (was %s)" % s.word(old) if old is not None else "")
     Q.post_legacy(ctx, ctx.store, ctx.now_ms(), "stats", "mac/stats",
                   {"id": str(uuid.uuid4()).upper(), "date": d.isoformat(), "stat": s.id, "face": face, "at": ctx.now_ms()},
@@ -476,8 +514,6 @@ def cmd_checkin(ctx, args):
     if d > ctx.today or d < ctx.today - dt.timedelta(days=MAX_AGE_DAYS):
         raise Refused("A check-in can only be for today or an earlier day in the last %d days." % MAX_AGE_DAYS)
     day = days.get(d.isoformat())
-    if done(d) and not args.yes:
-        raise Refused("The check-in for %s is already done. Ask James before doing it again, then run it with --yes." % d.isoformat())
     wanted = steps(stats, check, day)
     answers = {}
     for pair in args.answers:
@@ -667,7 +703,8 @@ def cmd_unlock(ctx, args):
 
 # --- Entry ---
 
-def parser():
+def parser(ops=None):
+    ops = ops if ops is not None else Q.load_ops()[0]
     p = argparse.ArgumentParser(prog="jlauncher.py", add_help=False)
     sub = p.add_subparsers(dest="cmd")
     j = sub.add_parser("journal").add_subparsers(dest="what", required=True)
@@ -707,6 +744,7 @@ def parser():
     st = sub.add_parser("settings").add_subparsers(dest="what", required=True)
     for name in ("find", "get", "set"):
         st.add_parser(name).add_argument("words", nargs="+")
+    A.add_parsers({"journal": j, "stats": s, "checkin": c, "settings": st}, ops, sub)
     sub.add_parser("changes").add_argument("--days", type=int, default=7)
     sub.add_parser("undo").add_argument("which")
     sub.add_parser("unlock").add_argument("change", type=int)
@@ -716,15 +754,18 @@ def parser():
 COMMANDS = {"journal": cmd_journal, "stats": cmd_stats, "checkin": cmd_checkin, "screen-time": cmd_screen_time,
             "steps": cmd_steps, "sleep": cmd_sleep, "music": cmd_music, "spending": cmd_spending, "coding-time": cmd_coding,
             "changes": cmd_changes, "undo": cmd_undo, "unlock": cmd_unlock, "settings": S.cmd}
+COMMANDS.update({name: A.cmd_area for name in A.AREA_CMDS + ["tama", "phone"]})
 
 
 def main(argv=None, ctx=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("help", "-h", "--help"):
-        print(HELP)
+        print(help_text())
         return 0
     if argv[0] == "lockdown":
         return L.main(argv[1:])
+    if argv[0] == "defensive" and argv[1:2] == ["settings"]:
+        argv = ["defensive-settings"]
     if argv[0] == "defensive":
         try:
             return D.main(argv[1:])
@@ -735,15 +776,22 @@ def main(argv=None, ctx=None):
         return L.main(["plan", "app-lock"] + argv[1:])
     if argv[0] == "t3-lock":
         return L.main(["plan", "t3-lock"] + argv[1:])
-    if argv[0] not in COMMANDS:
+    if argv[0] not in COMMANDS and argv[0] != "defensive-settings":
         print("Unknown action %r. Run help for the list." % argv[0])
         return 2
+    ctx = ctx or Ctx()
     try:
-        args = parser().parse_args(argv)
-    except SystemExit:
-        return 2
-    try:
-        COMMANDS[args.cmd](ctx or Ctx(), args)
+        if argv[0] == "defensive-settings":
+            A.show(ctx, "defensive")
+            return 0
+        try:
+            args = parser(ctx.ops[0]).parse_args(argv)
+        except SystemExit:
+            return 2
+        if getattr(args, "act", None):
+            A.run(ctx, args)
+        else:
+            COMMANDS[args.cmd](ctx, args)
     except Refused as e:
         print("Refused: %s" % e)
         return 2

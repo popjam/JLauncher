@@ -1,0 +1,256 @@
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jlauncher as J  # noqa: E402
+from test_jlauncher import run  # noqa: E402
+from test_queue import phone_db, MS  # noqa: E402
+
+A = J.A
+OPS, PHONE_ONLY = J.Q.load_ops()
+
+
+def sample(act, name, t):
+    b = A.bare(t)
+    if name == "date":
+        return ["today"]
+    if name == "cents":
+        return ["12.50"]
+    if name == "time":
+        return ["today", "10:00"]
+    if b in ("int",):
+        return ["1"]
+    if b == "number":
+        return ["1.5"]
+    if b == "bool":
+        return ["on"]
+    if b == "list":
+        return ["a", "b"]
+    if b == "object":
+        return ["k=v"]
+    return ["x"]
+
+
+def argv_for(act):
+    types = OPS[act.op].get("args") or {}
+    argv = [act.cmd, act.verb]
+    for name in act.pos:
+        if name in types:
+            argv += sample(act, name, types[name])
+    if act.rest:
+        argv += ["name=New"]
+    for name, t in types.items():
+        if name in act.pos or name in act.fixed or name == act.rest or A.optional(t):
+            continue
+        if name == "text":
+            argv += ["--text", "Hello."]
+        else:
+            argv += ["--" + A.kebab(name)] + sample(act, name, t)[:1]
+    return argv
+
+
+def state_db(**phone):
+    db = phone_db(**phone)
+    db.data["assistant"]["state"] = {
+        "places": {"at": MS - 60_000, "hash": "P", "places": [
+            {"id": 9, "name": "Gym", "hash": "h9", "lockdown": False},
+            {"id": 11, "name": "Gym car park", "hash": "h11"},
+            {"id": 7, "name": "Home", "hash": "h7"}]},
+        "apps": {"at": MS, "installed": [
+            {"package": "com.reddit.frontpage", "label": "Reddit", "hash": "ra"},
+            {"package": "com.whatsapp", "label": "WhatsApp", "user": "10", "hash": "wa"}]},
+        "people": {"at": MS, "list": "list.people", "people": [{"key": "p:sam", "name": "Sam", "hash": "s1"},
+                                                                {"key": "p:sue", "name": "Sue Smith"}]},
+        "lists": {"at": MS, "lists": [{"id": "stats", "name": "Stats", "rows": [{"key": "sleep", "name": "Sleep"},
+                                                                                  {"key": "steps", "name": "Steps"}]}]},
+        "money": {"at": MS, "purchases": [{"id": "pu1", "name": "Chemist A$9.34", "hash": "m1"}]},
+        "home": {"at": MS, "pages": 2, "slots": [{"page": 1, "slot": 1, "label": "Phone", "package": "com.phone"}]},
+        "tama": {"at": MS, "name": "Pip", "age": 4, "hungry": True},
+        "defensive": {"at": MS, "on": True, "habits": ["screen", "late"]},
+    }
+    return db
+
+
+class Coverage(unittest.TestCase):
+    def test_every_op_is_reachable(self):
+        missing = sorted(set(OPS) - set(A.reachable(OPS)))
+        self.assertEqual(missing, [], "ops in ops.json with no CLI action: wire them in areas.ACTS or ROUTED")
+
+    def test_table_has_no_stale_ops(self):
+        stale = sorted({a.op for a in A.ACTS if a.op not in OPS} | {op for op in A.ROUTED if op not in OPS})
+        self.assertEqual(stale, [], "areas.py names ops that ops.json no longer has")
+
+    def test_every_action_runs_and_queues_its_op(self):
+        for act in A.ACTS:
+            with self.subTest(action="%s %s" % (act.cmd, act.verb)):
+                db = phone_db()
+                code, out, _ = run(argv_for(act), db=db)
+                self.assertEqual(code, 0, "%s -> %s" % (argv_for(act), out))
+                body = db.calls[-1][2]
+                self.assertEqual(body["op"], act.op)
+                self.assertTrue(set(body["args"]) <= set(OPS[act.op]["args"]), body["args"])
+                for k, v in act.fixed.items():
+                    if not str(v).startswith("@"):
+                        self.assertEqual(body["args"][k], v)
+
+    def test_help_lists_every_action(self):
+        text = J.help_text(OPS)
+        for act in A.ACTS:
+            self.assertIn("%s %s" % (act.cmd, act.verb), text)
+        for how in A.ROUTED.values():
+            self.assertIn(how.split()[-1], text)
+        for cmd in ("phone", "changes", "undo", "unlock", "settings find", "tama", "defensive settings"):
+            self.assertIn(cmd, text)
+
+    def test_phone_only_list_has_reasons(self):
+        self.assertTrue(PHONE_ONLY)
+        for p in PHONE_ONLY:
+            self.assertTrue(p.get("what") and p.get("why"))
+
+
+class Names(unittest.TestCase):
+    def test_place_by_words_sends_id_and_expect(self):
+        code, out, db = run(["places", "edit", "home", "name=House", "range=150"], db=state_db())
+        self.assertEqual(code, 0, out)
+        body = db.calls[-1][2]
+        self.assertEqual(body["args"], {"place": 7, "changes": {"name": "House", "range": 150}})
+        self.assertEqual(body["expect"], "h7")
+        self.assertIn("place Home", out)
+
+    def test_ambiguous_place_lists_and_fails(self):
+        code, out, db = run(["places", "delete", "gy"], db=state_db())
+        self.assertEqual(code, 2)
+        self.assertIn("Gym (9)", out)
+        self.assertIn("Gym car park (11)", out)
+        self.assertEqual(db.calls, [])
+
+    def test_app_by_label_takes_user(self):
+        code, out, db = run(["apps", "hide", "whatsapp"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"package": "com.whatsapp", "user": "10"})
+        self.assertEqual(db.calls[-1][2]["expect"], "wa")
+        self.assertEqual(run(["limits", "set", "instagram", "--minutes", "30"], db=state_db())[0], 2)
+
+    def test_people_and_lists_rows(self):
+        code, out, db = run(["people", "hide", "sue"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"list": "list.people", "key": "p:sue", "hidden": True})
+        code, out, db = run(["lists", "unhide", "stats", "sleep"], db=state_db())
+        self.assertEqual(db.calls[-1][2]["args"], {"list": "stats", "key": "sleep", "hidden": False})
+        run(["lists", "order", "stats", "steps", "sleep"], db=db)
+        self.assertEqual(db.calls[-1][2]["args"], {"list": "stats", "keys": ["steps", "sleep"]})
+
+    def test_without_state_words_pass_through_but_numbers_are_needed(self):
+        code, out, db = run(["apps", "hide", "Reddit"], db=phone_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"package": "Reddit"})
+        code, out, _ = run(["places", "delete", "gym"], db=phone_db())
+        self.assertEqual(code, 2)
+        self.assertIn("give the place's number", out)
+
+
+class Values(unittest.TestCase):
+    def test_money_amount_and_time(self):
+        code, out, db = run(["money", "add", "$12.5", "Lunch", "--time", "yesterday 13:15", "--category", "Food"], db=state_db())
+        self.assertEqual(code, 0, out)
+        args = db.calls[-1][2]["args"]
+        self.assertEqual(args["cents"], 1250)
+        self.assertEqual(args["title"], "Lunch")
+        self.assertEqual(args["time"], int(J.dt.datetime(2026, 12, 20, 13, 15, tzinfo=J.ZONE).timestamp() * 1000))
+        run(["money", "essential", "chemist"], db=db)
+        self.assertEqual(db.calls[-1][2]["args"], {"purchase": "pu1", "essential": True})
+
+    def test_lists_and_bools(self):
+        code, out, db = run(["limits", "set", "reddit", "--minutes", "30,45", "--gentle", "off"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"package": "com.reddit.frontpage", "minutes": [30, 45], "gentle": False})
+        self.assertEqual(run(["limits", "pause", "reddit", "--pause", "maybe"], db=state_db())[0], 2)
+
+    def test_journal_replace_and_delete(self):
+        code, out, db = run(["journal", "replace", "yesterday", "--text", "Only this."], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"date": "2026-12-20", "text": "Only this."})
+        f = os.path.join(tempfile.mkdtemp(), "note.txt")
+        with open(f, "w") as h:
+            h.write("From a file.")
+        run(["journal", "replace", "today", "--file", f], db=db)
+        self.assertEqual(db.calls[-1][2]["args"]["text"], "From a file.")
+        run(["journal", "delete", "2026-12-01"], db=db)
+        self.assertEqual(db.calls[-1][2]["args"], {"date": "2026-12-01"})
+        self.assertEqual(run(["journal", "replace", "today"], db=db)[0], 2)
+
+    def test_object_as_json(self):
+        code, out, db = run(["stats", "edit", "e1", '{"name": "Energy level", "daily": true}'], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"]["changes"], {"name": "Energy level", "daily": True})
+        self.assertEqual(run(["stats", "edit", "e1", "nonsense"], db=state_db())[0], 2)
+
+
+class Gates(unittest.TestCase):
+    def test_old_build_refuses_area_actions(self):
+        db = state_db()
+        db.data["assistant"]["schema"]["ops"] = ["setting.set"]
+        code, out, _ = run(["apps", "hide", "reddit"], db=db)
+        self.assertEqual(code, 2)
+        self.assertIn("newer JLauncher build", out)
+        self.assertEqual(db.calls, [])
+
+    def test_switch_off_refuses_area_actions(self):
+        code, out, db = run(["places", "delete", "home"], db=state_db(assistantOn=False))
+        self.assertEqual(code, 2)
+        self.assertIn("turned off on the phone", out)
+        self.assertEqual(db.calls, [])
+
+
+class Reading(unittest.TestCase):
+    def test_area_shows_state_with_age(self):
+        code, out, _ = run(["places"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertIn("Places on the phone, as of", out)
+        self.assertIn("Gym car park", out)
+        self.assertNotIn("h11", out)
+        _, out, _ = run(["lists", "show", "stats"], db=state_db())
+        self.assertIn("Sleep", out)
+
+    def test_tama_and_defensive(self):
+        _, out, _ = run(["tama"], db=state_db())
+        self.assertIn("name: Pip", out)
+        self.assertIn("hungry: on", out)
+        _, out, _ = run(["defensive", "settings"], db=state_db())
+        self.assertIn("Defensive mode on the phone", out)
+        self.assertIn("screen", out)
+
+    def test_fallback_to_backup_names_its_age(self):
+        ms = MS - 3 * 3600_000
+        files = {"backup": {"savedAt": ms, "settings": {"APP_NAME_1": "Phone", "APP_NAME_2_P1": "Maps", "HIDDEN_APPS": ["com.a|0"]}}}
+        code, out, _ = run(["home"], db=phone_db(), files=files)
+        self.assertEqual(code, 0, out)
+        self.assertIn("hasn't shared its home yet", out)
+        self.assertIn("From the phone's backup of", out)
+        self.assertIn("Page 1, slot 1: Phone", out)
+        self.assertIn("Page 2, slot 2: Maps", out)
+        _, out, _ = run(["apps"], db=phone_db(), files=files)
+        self.assertIn("Hidden apps: com.a", out)
+        _, out, _ = run(["people"], db=phone_db(), files={})
+        self.assertIn("hasn't shared its people yet", out)
+
+    def test_phone_summary(self):
+        db = state_db()
+        db.data["assistant"]["schema"]["ops"] = [o for o in OPS if o != "money.purchase.add"]
+        db.data["assistant"]["schema"]["settings"] = [{"id": "a"}]
+        code, out, _ = run(["phone"], db=db)
+        self.assertEqual(code, 0, out)
+        self.assertIn("takes %d of the %d assistant actions (not yet: money.purchase.add); 1 settings." % (len(OPS) - 1, len(OPS)), out)
+        self.assertIn("Places: shared today", out)
+        self.assertIn("Projects: not shared yet.", out)
+        db = phone_db(assistantOn=False)
+        del db.data["assistant"]
+        _, out, _ = run(["phone"], db=db)
+        self.assertIn("turned off on the phone", out)
+        self.assertIn("doesn't share settings", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

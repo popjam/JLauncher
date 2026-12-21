@@ -249,6 +249,9 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
   `jlauncher.py changes | undo | unlock`, `from` tags on the old queues, block list as `blockItem` commands,
   `lockdown.py plan place-add|place-remove`. Shapes in "Protocol notes" above.
 - 2026-12-21 (PC lane): slice 2 done: `settings find|get|set` over `/assistant/schema` (`phone_settings.py`).
+- 2026-12-21 (PC lane): slices 3–4 done: one subcommand per area (`areas.py`, table keyed by ops.json op names; arg types
+  come from ops.json), `phone`, reads from `/assistant/state/<area>` with the backup as fallback, tests incl. "every op
+  in ops.json is reachable" (`test_areas.py`). Stats/check-in no longer need --yes (Decision 2).
 
 - 2026-12-21 (phone lane): slice phone-sync committed (switch, queue, results, lockdown checks, stamp, blockItem,
   journal/stats/checks gating, schema/state publishing frame, tombstones). Registry and op areas next.

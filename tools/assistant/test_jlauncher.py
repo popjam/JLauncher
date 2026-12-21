@@ -141,23 +141,20 @@ class Stats(unittest.TestCase):
         _, _, db = run(["stats", "set", "today", "mood", "terrible"])
         self.assertEqual(db.posts[0][1]["face"], 4)
 
-    def test_change_needs_yes(self):
+    def test_change_existing_answer(self):
         code, out, db = run(["stats", "set", "yesterday", "energy", "bad"])
-        self.assertEqual(code, 2)
-        self.assertIn("already Great", out)
-        self.assertFalse(db.posts)
-        code, _, db = run(["stats", "set", "yesterday", "energy", "bad", "--yes"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("(was Great)", out)
         self.assertEqual(db.posts[0][1]["face"], 3)
 
     def test_same_answer_refused(self):
         self.assertEqual(run(["stats", "set", "yesterday", "mood", "good"])[0], 2)
 
-    def test_clear_needs_yes(self):
+    def test_clear(self):
         code, _, db = run(["stats", "clear", "yesterday", "energy"])
-        self.assertEqual(code, 2)
-        self.assertFalse(db.posts)
-        _, _, db = run(["stats", "clear", "yesterday", "energy", "--yes"])
+        self.assertEqual(code, 0)
         self.assertEqual(db.posts[0][1]["face"], -1)
+        self.assertEqual(run(["stats", "clear", "today", "energy"])[0], 2)
 
     def test_unknown_answer_and_stat(self):
         self.assertEqual(run(["stats", "set", "today", "energy", "5"])[0], 2)
@@ -205,12 +202,10 @@ class Checkin(unittest.TestCase):
         _, out, _ = run(["journal", "read", "today"], db=db)
         self.assertIn("Long day.", out)
 
-    def test_done_day_needs_yes(self):
+    def test_done_day_can_be_redone(self):
         code, _, db = run(["checkin", "do", "yesterday", "mood=good", "exercise=no"])
-        self.assertEqual(code, 2)
-        self.assertFalse(db.posts)
-        code, _, db = run(["checkin", "do", "yesterday", "mood=good", "exercise=no", "--yes"])
         self.assertEqual(code, 0)
+        self.assertEqual(db.posts[0][0], "mac/checks")
 
     def test_switched_off(self):
         d = data()

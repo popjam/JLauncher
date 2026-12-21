@@ -42,6 +42,8 @@ def clock_at(ms):
 
 def refusal(result):
     err = result.get("error")
+    if result.get("message") and err != "invalid":
+        return str(result["message"])
     if err == "off":
         return OFF
     if err == "lockdown":
@@ -61,7 +63,7 @@ def refusal(result):
     if err == "missing":
         return MISSING
     if err == "invalid":
-        return INVALID % (": %s" % result["message"] if result.get("message") else "")
+        return INVALID % (": %s" % str(result["message"]).rstrip(".") if result.get("message") else "")
     return str(err or "The phone couldn't apply it.")
 
 
@@ -171,16 +173,18 @@ def queued(db, path, cid):
 def status(db, store, entry, now):
     if entry.get("cancelled"):
         return "cancelled", "cancelled before the phone took it"
-    if entry["kind"] != "op":
-        if queued(db, entry["path"], entry["id"]):
-            return "waiting", WAITING
-        return "done", "picked up by the phone"
     r = entry.get("result")
     if r is None:
         r = db.get("assistant/results/" + entry["id"])
         if isinstance(r, dict):
             entry["result"] = r
             store.dirty = True
+    if entry["kind"] != "op":
+        if isinstance(r, dict) and not r.get("ok"):
+            return "refused", "refused: " + refusal(r)
+        if queued(db, entry["path"], entry["id"]):
+            return "waiting", WAITING
+        return "done", "picked up by the phone"
     if isinstance(r, dict):
         if r.get("ok"):
             return "done", "done on the phone"
@@ -298,7 +302,7 @@ def lines(db, store, now, days=7):
 def named(node, out=None):
     out = [] if out is None else out
     if isinstance(node, dict):
-        if (node.get("id") is not None or node.get("package")) and any(isinstance(node.get(k), str) for k in ("name", "label", "package")):
+        if (node.get("id") is not None or node.get("package") or node.get("key")) and any(isinstance(node.get(k), str) for k in ("name", "label", "package")):
             out.append(node)
         for v in node.values():
             if isinstance(v, (dict, list)):
@@ -317,17 +321,18 @@ def find(items, words, noun):
     w = str(words).strip().lower()
     if not w:
         raise Refused("Say which %s." % noun)
-    keys = ("id", "package", "name", "label")
+    keys = ("id", "key", "package", "name", "label")
     exact = [o for o in items if any(str(o.get(k) or "").lower() == w for k in keys if o.get(k) is not None)]
     if not exact:
         exact = [o for o in items if any(w in str(o.get(k) or "").lower() for k in ("name", "label", "package"))]
     unique = []
     for o in exact:
-        if not any(o is u or (o.get("id") is not None and o.get("id") == u.get("id")) for u in unique):
+        ident = o.get("id", o.get("key", o.get("package")))
+        if not any(o is u or (ident is not None and ident == u.get("id", u.get("key", u.get("package")))) for u in unique):
             unique.append(o)
     if not unique:
         raise Refused("No %s called %r." % (noun, words))
     if len(unique) > 1:
         raise Refused("%r fits more than one %s: %s. Ask James which one." % (
-            words, noun, "; ".join("%s (%s)" % (label(o), o.get("id", o.get("package"))) for o in unique[:12])))
+            words, noun, "; ".join("%s (%s)" % (label(o), o.get("id", o.get("key", o.get("package")))) for o in unique[:12])))
     return unique[0]

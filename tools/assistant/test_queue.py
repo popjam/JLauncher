@@ -122,6 +122,20 @@ class Changes(unittest.TestCase):
         self.assertIn("To go ahead: unlock 3", out)
         self.assertIn("result", db.store.find(a))
 
+    def test_phone_message_is_relayed(self):
+        self.assertEqual(Q.refusal({"error": "missing", "message": "No place 9 on the phone."}), "No place 9 on the phone.")
+        self.assertEqual(Q.refusal({"error": "invalid", "message": "Range must be 50–500 m."}),
+                         "The phone couldn't apply it: Range must be 50–500 m.")
+
+    def test_old_queue_refused_by_the_switch(self):
+        db = phone_db()
+        run(["journal", "add", "today", "--text", "Hi."], db=db)
+        e = db.store.changes[-1]
+        db.data["mac"]["journal"] = {}
+        db.data["assistant"]["results"] = {e["id"]: {"at": MS, "ok": False, "error": "off", "message": Q.OFF}}
+        _, out, _ = run(["changes"], db=db)
+        self.assertIn("refused: " + Q.OFF, out)
+
     def test_stale_command(self):
         db = phone_db()
         Q.send(ctx(db), db.store, MS - 2 * L.DAY, "apps.hide", {"package": "a"}, "Hide A")
