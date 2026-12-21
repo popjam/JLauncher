@@ -51,6 +51,10 @@ class RequestSlot(context: Context) : ScrollView(context) {
 
     val showing: Boolean get() = column.childCount > 0
 
+    val firstBlockPx: Int get() = column.getChildAt(0)?.let { paddingTop + it.bottom } ?: 0
+
+    var onContentResized: () -> Unit = {}
+
     init {
         isFillViewport = false
         isVerticalScrollBarEnabled = true
@@ -58,6 +62,9 @@ class RequestSlot(context: Context) : ScrollView(context) {
         clipToPadding = false
         setPadding(18.dpToPx(), 10.dpToPx(), 18.dpToPx(), 0)
         addView(column, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) post { onContentResized() }
+        }
         visibility = GONE
     }
 

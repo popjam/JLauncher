@@ -315,10 +315,13 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         val page = (view as? ViewGroup)?.getChildAt(0) as? ViewGroup ?: return
         val avail = page.height - page.paddingBottom
         if (avail <= 0) return
-        val top = pageScroll()?.top ?: 0
+        val scroll = pageScroll()
+        val header = headerSlot?.takeIf { h -> scroll != null && generateSequence(h.parent) { it.parent }.any { it === scroll } }?.bottom ?: 0
+        val top = (scroll?.top ?: 0) + header
         val others = (s.parent as? View)?.height?.minus(s.height) ?: 0
-        val cap = minOf((avail * 0.45f).toInt(), avail - top - others - 72.dpToPx())
-        s.maxHeightPx = cap.coerceAtLeast(56.dpToPx())
+        val most = (avail * 0.45f).toInt()
+        val cap = minOf(most, avail - top - others - 72.dpToPx())
+        s.maxHeightPx = maxOf(cap, minOf(s.firstBlockPx, ((avail - others) * 0.85f).toInt()), 56.dpToPx())
     }
 
     private fun act(run: () -> Unit) {
@@ -467,6 +470,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         }
         bar = compose
         val requestSlot = RequestSlot(context)
+        requestSlot.onContentResized = { capSlot() }
         slot = requestSlot
         val bottom = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL

@@ -340,15 +340,17 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   Sign in by QR (Google code scanner), a pasted `t3jl://pair?url=…&code=…` link, or that link opened from another app.
 - Requests (spec `t3-secrets`): passwords (`kind: "secret"`, from `request_secret`), yes/no (a `quiz` with `quiz.yesNo`, parsed as
   `T3Kind.YESNO`; pushes carry `yesNo: "true"`) and permissions (`approval`). Rules in `t3/T3Requests.kt` (tested): the oldest
-  pending request per thread, bodies, the answer outcome by status. Each opens its own non-pager page, `t3RequestFragment`
+  pending request per thread, bodies, the answer outcome (T3 Mod's `reason` first, then the status). Each opens its own non-pager page, `t3RequestFragment`
   (`T3SummaryPageFragment` with `REQUEST_PAGE`; never swipes into replies). A finished reply's page of the same thread shows the
   request too. `ui/t3ui/RequestSlot.kt` sits in the page's bottom bar above the `ComposeBar` and rides the keyboard, capped
-  (45% of the room, at least 72 dp of body left) and scrolling inside: password = one orange `SecretField` box per field (label as
+  (45% of the room, at least 72 dp of body left, but never below its first control: one password box or a whole card, up to 85%
+  of the free room; the page header counts, it sits inside the page's scroll) and scrolling inside: password = one orange `SecretField` box per field (label as
   placeholder, eye unless `secret: false`, X clears); yes/no and permission = an outlined card with No/Yes or Deny/Always/Allow
   (Always wraps to its own row when the words don't fit). The arrow sends a password with the box's text as `note`; on a card it
   sends a yes/no's text as `other` or toasts. While recording, every answer waits for the words (`ComposeBar.stopThenSend(action)`);
   buttons and the arrow are dead while transcribing or posting. Sent → "Sent", next request of the thread or the page closes;
-  409 → closed toast; 503 and unreachable keep the page and values. While a request shows the page polls the inbox every 5 s;
+  409 → closed toast; 503, unreachable, `outdated` ("<machine> needs a T3 update") and `insecure_link` (the Tailscale toast; never
+  signs the phone out) keep the page and values. While a request shows the page polls the inbox every 5 s;
   a request that goes says "No longer waiting" (during a T3 lock the page closes instead). The hold menu then has only Open
   sign-in page and Copy all; the "N added" line and the screenshot thumbnail hide.
 - Passwords live only in the `SecretField`s (no autofill, suggestions, copy, cut, share, drag, saved state): wiped on `onStop`,

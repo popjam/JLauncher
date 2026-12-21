@@ -94,7 +94,8 @@ abstract class DetailPageFragment : CardPageFragment() {
     internal open val onIconTap: (() -> Unit)? = null
 
     private var cardList: LinearLayout? = null
-    private var headerSlot: LinearLayout? = null
+    internal var headerSlot: LinearLayout? = null
+        private set
     override val cards: LinearLayout get() = cardList!!
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
