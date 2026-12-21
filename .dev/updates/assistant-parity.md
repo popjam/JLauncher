@@ -175,6 +175,11 @@ What `tools/lockdown-pa/assistant_queue.py`, `lockdown.py` and `jlauncher.py` se
 - **State** `/assistant/state/<area>` = `{at, hash, ...}`. Every object the PC can name carries `id` (apps:
   `package`), `name` (apps: `label`) and `hash`; the PC walks the whole area for such objects, so lists can sit under
   any key. Places also carry `lockdown: true` when lockdown starts there. `at` is shown as the area's freshness.
+  Shapes the PC relies on beyond that: `/assistant/state/lists` = `{lists: [{id, name, rows: [{key, name, hidden}]}]}`
+  (the `id` and `key` go into `lists.row.hide` / `lists.order.set`); `/assistant/state/people` and `/projects` carry
+  `list` (the list id their rows hide through; `people` / `projects` if missing) and rows with `key` + `name`; apps carry
+  `user` when not the main profile (sent with `apps.*`); `checkin` keeps supplements under `supplements` and `money`
+  purchases under `purchases` (each with `id`, `name`). Anything else in an area is shown as it is.
 - **Result** `/assistant/results/<id>` = `{at, ok, error?, reason?, until?, permission?, message?, before?, after?,
   tombstone?}`. `error` codes as in the spec; `lockdown` may add `reason: "timed"` + `until` (ms) or
   `reason: "defensive"`; `permission` names the permission in plain words; `invalid` may add `message`. The PC
