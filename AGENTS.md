@@ -245,6 +245,11 @@ Behaviours (keep them on every page):
 ## Assistant
 `wsl -e python3 /home/james/JLauncher/tools/assistant/jlauncher.py <action>` (on the PC; `help` lists every action). Tests:
 `python3 -m unittest test_jlauncher` in `tools/assistant`.
+- Rules (James, 2026-12-21): everything James can do in the app gets an assistant action, new features included, unless
+  it truly needs the phone's screen (say why here). Only lockdown changes need his yes first. The assistant obeys the
+  same lockdown rules as the phone: what the phone refuses during lockdown it refuses too, or asks for the same unlock.
+  Settings reach the assistant automatically through one registry, and tests fail when a Settings row or data action
+  has no assistant entry or phone-only reason.
 - What it reaches: the phone's share in lockdown's database (lockdown, Defensive mode, journal, mood and stats, the
   check-in, T3 lock) and, read only, the files on Google Drive: the phone's backup (screen time, steps, sleep, music,
   spending), the Mac's and TV's screen time and both machines' coding time. Writes reach the phone the next time it's

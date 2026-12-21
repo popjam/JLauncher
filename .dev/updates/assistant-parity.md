@@ -1,0 +1,126 @@
+# Assistant parity: the Personal Assistant can do everything in JLauncher
+
+Large update. Orchestrator: thread "Assistant parity" on the PC (Jomes), Claude Opus 5.5.
+Started 2026-12-21. Heavy work (Gradle, emulator) on the Mac.
+
+## Goal
+Everything James can do in the running phone app (every setting, list and piece of data) gets a PC
+assistant action in `tools/assistant/jlauncher.py`, unless it truly needs the phone's screen. The
+lock-one-app action is already done (5325f8f4, `lockdown.py plan app-lock`); don't redo it.
+
+## Decisions (quiz, 2026-12-21)
+1. Scope: everything in the app, in this one update.
+2. Asking first: only lockdown changes need James's yes in the chat (the existing plan/confirm).
+   Everything else (settings, Home apps, places, deletes) happens straight away. This overrides the
+   global "deleting needs a yes" rule for this tool, at James's request.
+3. Lockdown rules: the assistant obeys exactly what the phone enforces. Anything the phone refuses
+   during lockdown (Changing apps, Defensive mode settings, loosening limits...) is refused from the
+   PC too, or goes through the same unlock as lockdown changes (plan, unlock, confirm). No way around
+   lockdown from the PC.
+4. On the phone: nothing is shown when a change lands. The assistant tells James in the chat once the
+   phone has picked it up (`changes` / `check`).
+5. Naming settings: any words James likes. The tool searches labels, pages and choices and the agent
+   checks with James when more than one setting fits.
+6. Link: a new **Assistant** switch, on by default, in Lockdown › Devices under Mac and TV
+   (mockup: `assistant-parity-mockups/switch.html`). Assistant changes need only this switch, not the
+   Mac or TV link. During lockdown it follows the same rule as the Mac and TV links.
+   Turning it off stops all assistant changes (lockdown ones included); reads keep working.
+7. Speed: as now, picked up the next time the phone is used (at most once a minute). No push.
+8. Reading: the phone shares a fresh copy of its settings and lists (private data included: places,
+   people, spending), sent when it changes. The assistant still shows private data to James only.
+   The Drive backup stays the fallback for an old phone build.
+9. Undo: any change the assistant made in the last 30 days can be undone, deletions included.
+10. Phone only (not actions): playing with Tama, Tama's editors, recording voice notes, picking the
+    backup folder and importing a backup, setting or changing the lockdown password, sign-ins (T3,
+    Massage, Claude key) and Android permissions. The assistant can read Tama's state.
+11. Projects: T3, Massage and the newsletter keep their own tools. JLauncher's tool covers only
+    phone-side things: which projects show, hidden folders, the Personal Assistant sheet's settings.
+12. Staying complete: settings are reachable automatically (one registry, no per-setting PC code), and
+    tests fail when a Settings row or a data action has no assistant entry or explicit phone-only reason.
+
+## Design
+
+### Protocol (shared by both lanes, don't change without updating this file)
+All under the existing lockdown database `/lockdown/<key>/`.
+
+- **Ops list.** `app/src/main/assets/assistant/ops.json` is the single list of everything the
+  assistant can do: `[{op, args: {name: type}, area, loosens: "never"|"always"|"<rule id>", undo: true}]`
+  plus `phoneOnly: [{what, why}]`. Both the phone (Kotlin tests) and the PC tool (Python tests) read it.
+- **Schema (settings).** The phone publishes `/assistant/schema`
+  `{version, settings: [{id, page, label, type: bool|choice|int|text|time|list, choices?, min?, max?,
+  value, loosens, phoneOnly?}]}`: every setting from the registry (below) with its current value.
+  Sent when the app version changes or any value changes.
+- **State (lists and data).** `/assistant/state` `{at, version, home: {pages, slots[...]},
+  hiddenApps, apps (installed, label+package), places, people, stats (defs), checkin, supplements,
+  limits, pauses, money (weekly limit, carry over, essentials, shops, categories, subscriptions),
+  defensive (settings), projects (shown, hidden folders), paSheet, tama (read only status)}`.
+  Sent at most once a minute while the phone is used and only when something changed (hash).
+- **Commands.** The PC pushes to `/assistant/commands/<pushId>`:
+  `{id, at, op, args, from: "assistant"}`. The phone runs each once by id (ids kept 30 days), only
+  while the Assistant switch is on, ignores ones older than 24 h, and deletes it after writing
+  `/assistant/results/<id>` `{at, ok, error?: "lockdown"|"unlock"|"invalid"|"missing"|"old-build"|
+  <text>, before?: <the value or the whole deleted object>, after?}`.
+  Lockdown-family ops keep using the existing `/mac/commands` queue and `lockdown.py`.
+- **Lockdown rules on the phone.** Each op runs through the same checks the phone's own UI uses (e.g.
+  Changing apps for Home edits, Defensive mode settings locked in lockdown, limits loosening). A
+  refused op answers `error: "lockdown"`. An op the phone would allow only after the unlock answers
+  `error: "unlock"` unless the command carries `unlocked: <plan id>`, which `lockdown.py` grants
+  through its existing plan / unlock / confirm (James's yes + the unlock).
+- **Undo.** The PC keeps every command, its result and `before` in
+  `~/.local/share/jlauncher-pa/changes.json` for 30 days. `undo <n|last>` sends the reverse op
+  (`restore` for deletes, with the saved object). Undo of a loosening goes through the same rules.
+
+### Phone (Kotlin)
+- `assistant/AssistantSettings.kt`: a registry of every setting on every Settings page (and each
+  thing's own settings pages: a stat, a place, a shop, a project), each with id, page path, label,
+  type, choices, get/set through the same code the Settings row uses, and its lockdown rule. Prefer
+  making the Settings rows read their key from the registry so the two can't drift.
+- `assistant/AssistantOps.kt`: data ops (Home slots: set, move, remove, rename, page count; hide/unhide
+  app; combine/rename apps; places: rename, colour, icon, merge, split, delete, hide, add home;
+  people: rename, combine, hide, count calls; stats: create, edit, delete, hide; check-in settings;
+  supplements; app limits and pauses: add, change, remove; money: weekly limit, carry over,
+  essentials, shops and categories rename/merge/icon/hide, subscriptions, delete purchase; Defensive
+  mode on/off, habits, shop apps; journal replace and delete a day's note; projects shown and hidden
+  folders; lockdown extras the Mac can't reach today: greyscale, notification, block new apps, keep
+  Home, break bubble, widget, places that start lockdown). Pure rules (validation, lockdown checks,
+  before/after) in tested helpers.
+- `assistant/AssistantSync.kt`: publishes schema and state, runs commands, writes results; hooked
+  into `LockdownSync.pull` (same once-a-minute rhythm), independent of the Mac/TV link.
+- The Assistant switch row in Lockdown › Devices.
+- Tests: every Settings row key maps to a registry setting or a `phoneOnly` entry; every op in
+  `ops.json` has a phone handler and vice versa; lockdown rules per op; undo round trips.
+- `whats_new.md`: one plain dot point for the switch / the assistant reaching everything.
+
+### PC (`tools/assistant/jlauncher.py`)
+- `phone` (state summary, freshness), `settings find <words>`, `settings get <id|words>`,
+  `settings set <id|words> <value>` (ambiguous words list candidates and exit non-zero),
+  and one subcommand per area in `ops.json` (`home`, `apps`, `places`, `people`, `stats define|edit|
+  delete`, `checkin settings`, `supplements`, `limits`, `pauses`, `money`, `defensive settings`,
+  `journal replace|delete`, `projects`, `pa-sheet`, `lockdown-extras`, `tama`), `changes` (recent
+  changes, landed or waiting), `undo <n|last>`.
+- Reads prefer `/assistant/state` and fall back to the backup with its age.
+- Loosening ops during lockdown: hand off to `lockdown.py plan` (the same plan/unlock/confirm).
+- Tests: every op in `ops.json` reachable from the CLI; matching; undo; refusal messages.
+- AGENTS.md `## Assistant` rewritten: actions, what needs a yes (lockdown only), phone-only list
+  with reasons, never-output list unchanged.
+
+## Tasks and owners
+| id | task | owner | state |
+|---|---|---|---|
+| spec | this spec + second opinion (Neon) | orchestrator (PC) | |
+| ops | `ops.json` + protocol | orchestrator | |
+| phone-registry | settings registry + coverage test | Mac lane (Opus) | |
+| phone-ops | data ops + lockdown rules + tests | Mac lane (Opus) | |
+| phone-sync | schema/state publishing, commands, results, switch | Mac lane (Opus) | |
+| pc-tool | jlauncher.py actions, undo, tests | PC lane (Opus subagent) | |
+| docs | AGENTS.md Assistant section, whats_new | orchestrator | |
+| review | second opinions on the diff (Neon) | orchestrator | |
+| device | one device agent on the Mac emulator after merge | Mac | |
+| measure | lag and battery before/after (`.dev/bin/measure`) | Mac | |
+| release | fast build to Drive + PC self-update | Mac + PC | |
+
+## Progress notes
+- 2026-12-21: quiz done, spec written.
+
+## Waiting on James
+(none)
