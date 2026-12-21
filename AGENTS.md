@@ -281,11 +281,12 @@ Behaviours (keep them on every page):
     `tama`, `defensive settings`.
   - Unchanged: `lockdown …` (lockdown.py, below, now with `plan place-add|place-remove <place>`), `defensive …`
     (defensive.py, see Defensive mode), `t3-lock <length>` and `app-lock <app> --for|--until` (lockdown's plan and
-    confirm), `journal list | read <date> | search <words> | add <date> --text|--file`, `stats list | show | set <date>
+    confirm), `t3-settings` (what a T3 lock covers and what its notifications do) and `t3-settings key=value …` (a
+    lockdown plan and confirm; see below), `journal list | read <date> | search <words> | add <date> --text|--file`, `stats list | show | set <date>
     <stat> <answer> | clear`, `checkin status | do <date> <stat>=<answer> … [--note]`, and read only `screen-time`,
     `steps`, `sleep`, `music`, `spending`, `coding-time` (all `--days N`).
 - Needs James's yes first: only lockdown changes, through `lockdown plan`, his yes, `lockdown confirm`: lockdown itself,
-  `t3-lock`, `app-lock`, the block list, lockdown places and `unlock <n>`; plus `defensive suggest` / `defensive clear` as before.
+  `t3-lock`, `app-lock`, `t3-settings` changes, the block list, lockdown places and `unlock <n>`; plus `defensive suggest` / `defensive clear` as before.
   Everything else (settings, Home, apps, places, deletes, journal, stats, check-ins) happens at once without asking,
   at James's request; `undo` takes it back. The phone enforces lockdown on every change: what it refuses during lockdown
   is refused (`changes` says why), and loosening it would allow after the unlock goes through `unlock <n>`.
@@ -331,6 +332,14 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   sends `lockApp` `{pkg, until, ms: 0}`, which the phone applies with `AppLocks.lockFrom` (at least until `until`,
   never on top); `ms` stays 0 because the Mac app previews any `lockApp` with `ms > 0` as a lock on its own. Phones
   before 2026-12-21 drop it, and `check` says so. `status` lists live app locks from `phoneLocks`.
+- `plan t3-settings key=value …`: `notifications=normal|silent|hold|urgent|by-type`, `quickSheet`, `paReplies`,
+  `browser`, `raycast` = on|off (on = covered by the lock), `finished`/`questions`/`approvals` = normal|silent|hold (for
+  by-type); `t3-settings [--json]` reads them. They live in T3 Mod's shared inbox settings (`mods.inbox.t3Lock`), not the
+  lockdown database or the phone's settings registry (which leaves `t3Lock.` to the project tool): lockdown.py reads and
+  PATCHes them through the phone API (`/api/mods/jlauncher-quiz/inbox/settings`) with T3 Mod's assistant pairing
+  (`C:\Users\james\.config\t3-mod\assistant.json`; never print its token). WSL can't reach Windows' 127.0.0.1, so it
+  falls back to Windows `curl.exe` with the headers on stdin. A change is shared at once; `check` says when the phone has
+  it (its `t3Settings` in /phone). It applies from the next T3 lock: a running one keeps the settings it started with.
 - Loosening follows the phone and the Mac: ending early and breaks always need the unlock (breaks their own); other
   loosening is free while lockdown is off or for 5 minutes after an unlock, refused while a timer runs, else the
   unlock. In chat: a password through `request_secret` (`delivery: "file"`, then `--password-file`); a phrase or random

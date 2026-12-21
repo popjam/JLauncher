@@ -450,5 +450,73 @@ class Places(unittest.TestCase):
         self.assertIn("more than one place", str(e.exception))
 
 
+class FakeT3Mod:
+    store = None
+
+    def __init__(self):
+        pass
+
+    def t3_settings(self):
+        return L.t3_full(FakeT3Mod.store)
+
+    def patch_t3_settings(self, patch):
+        s = dict(FakeT3Mod.store or {})
+        by = dict(s.get("byType") or {}, **patch.get("byType", {}))
+        s.update({k: v for k, v in patch.items() if k != "byType"})
+        s["byType"] = by
+        FakeT3Mod.store = s
+        return L.t3_full(s)
+
+
+class T3Settings(unittest.TestCase):
+    run_cmd = EndToEnd.run_cmd
+
+    def setUp(self):
+        EndToEnd.setUp(self)
+        self.real = L.T3Mod
+        L.T3Mod = FakeT3Mod
+        FakeT3Mod.store = None
+
+    def tearDown(self):
+        L.T3Mod = self.real
+
+    def test_defaults_and_lines(self):
+        s = L.t3_full(None)
+        self.assertEqual(s, L.T3_DEFAULTS)
+        lines = L.t3_settings_lines(dict(s, notifications="byType", quickSheet=False))
+        self.assertIn("Personal Assistant quick sheet during a T3 lock: open.", lines)
+        self.assertIn("Notifications during a T3 lock: By type (Finished Hold until lock ends, Questions Hold until lock ends, Approvals Normal).", lines)
+
+    def test_plan_parsing(self):
+        cur = L.t3_full(None)
+        p = L.t3_settings_plan(cur, ["notifications=normal"])
+        self.assertEqual(p["t3patch"], {"notifications": "normal"})
+        self.assertFalse(p["loosens"])
+        self.assertIn("Notifications during a T3 lock: Normal", p["text"])
+        p = L.t3_settings_plan(cur, ["notifications=by-type", "finished=silent", "raycast=off"])
+        self.assertEqual(p["t3patch"], {"notifications": "byType", "byType": {"finished": "silent"}, "raycast": False})
+        for bad in (["notifications=loud"], ["finished=urgent"], ["raycast=maybe"], ["colour=red"], ["notifications"], []):
+            with self.assertRaises(L.Refused):
+                L.t3_settings_plan(cur, bad)
+        with self.assertRaises(L.Refused):
+            L.t3_settings_plan(cur, ["notifications=urgent"])
+
+    def test_plan_confirm_check(self):
+        db = FakeDb({"phone": phone(updatedAt=self.now - 1000), "items": {}})
+        out = self.run_cmd(db, ["plan", "t3-settings", "notifications=normal"])
+        self.assertIn("Needs only James's yes", out)
+        pid = out.split("Plan ")[1].split(".")[0]
+        self.assertIsNone(FakeT3Mod.store)
+        out = self.run_cmd(db, ["confirm", pid])
+        self.assertIn("Saved in T3 Mod", out)
+        self.assertEqual(db.calls, [])
+        self.assertEqual(L.t3_full(FakeT3Mod.store)["notifications"], "normal")
+        self.assertIn("the phone shows it the next time", self.run_cmd(db, ["check", pid]))
+        db.data["phone"] = phone(t3Settings=L.t3_full(FakeT3Mod.store))
+        self.assertIn("the phone has it", self.run_cmd(db, ["check", pid]))
+        FakeT3Mod.store["notifications"] = "silent"
+        self.assertIn("changed again", self.run_cmd(db, ["check", pid]))
+
+
 if __name__ == "__main__":
     unittest.main()

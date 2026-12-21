@@ -8,6 +8,8 @@ import re
 import secrets
 import sys
 import time
+import subprocess
+import urllib.error
 import urllib.request
 import uuid
 
@@ -48,6 +50,14 @@ KNOWN_APPS = {
     "twitter": "com.twitter.android",
     "facebook": "com.facebook.katana",
 }
+T3MOD_ACCESS = os.environ.get("T3MOD_ASSISTANT", "/mnt/c/Users/james/.config/t3-mod/assistant.json")
+T3_SWITCHES = {"quickSheet": "Personal Assistant quick sheet", "paReplies": "Personal Assistant replies and quizzes",
+               "browser": "T3 in browser", "raycast": "T3 in Raycast"}
+T3_NOTIFY = {"normal": "Normal", "silent": "Silent", "hold": "Hold until lock ends", "urgent": "Urgent only", "byType": "By type"}
+T3_KINDS = {"finished": "Finished", "questions": "Questions", "approvals": "Approvals"}
+T3_KIND_RULES = ("normal", "silent", "hold")
+T3_DEFAULTS = {"quickSheet": True, "paReplies": True, "browser": True, "raycast": True, "notifications": "urgent",
+               "byType": {"finished": "hold", "questions": "hold", "approvals": "normal"}}
 
 
 class Refused(Exception):
@@ -496,6 +506,117 @@ class Db:
         return self.call("GET", path)
 
 
+class T3Mod:
+    def __init__(self, path=T3MOD_ACCESS):
+        try:
+            with open(path, encoding="utf-8") as f:
+                c = json.load(f)
+            self.origin, self.token = c["origin"].rstrip("/"), c["token"]
+        except Exception:
+            raise Refused("T3 Mod's assistant access isn't set up on this PC (%s is missing)." % path)
+
+    def call(self, method, path, body=None):
+        url = "%s/api/mods/jlauncher-quiz%s" % (self.origin, path)
+        headers = "Authorization: Bearer %s\nContent-Type: application/json\n" % self.token
+        try:
+            req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method,
+                                         headers=dict(h.split(": ", 1) for h in headers.strip().split("\n")))
+            with urllib.request.urlopen(req, timeout=15) as r:
+                return json.loads(r.read().decode() or "null")
+        except urllib.error.HTTPError as e:
+            raise self.failed(e.code)
+        except OSError:
+            pass
+        cmd = ["curl.exe", "-sS", "-X", method, "-H", "@-", "-w", "\n%{http_code}", url]
+        if body is not None:
+            cmd[1:1] = ["--data-binary", json.dumps(body)]
+        try:
+            p = subprocess.run(cmd, input=headers, capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.TimeoutExpired):
+            raise Refused("Couldn't reach T3 Mod on this PC.")
+        out, _, code = p.stdout.rpartition("\n")
+        if p.returncode != 0 or not code.isdigit() or code == "000":
+            raise Refused("Couldn't reach T3 Mod on this PC.")
+        if int(code) >= 400:
+            raise self.failed(int(code))
+        return json.loads(out or "null")
+
+    @staticmethod
+    def failed(code):
+        if code == 401:
+            return Refused("T3 Mod no longer accepts the assistant's pairing; pair it again with T3 Mod's assistant tool.")
+        if code == 404:
+            return Refused("T3 Mod's shared inbox or phone link is off.")
+        return Refused("T3 Mod refused the request (HTTP %d)." % code)
+
+    def t3_settings(self):
+        return t3_full((self.call("GET", "/inbox/settings") or {}).get("settings", {}).get("t3Lock"))
+
+    def patch_t3_settings(self, patch):
+        return t3_full((self.call("PATCH", "/inbox/settings", {"t3Lock": patch}) or {}).get("settings", {}).get("t3Lock"))
+
+
+def t3_full(raw):
+    raw = raw if isinstance(raw, dict) else {}
+    out = {k: raw.get(k, v) if isinstance(raw.get(k, v), bool) else v for k, v in T3_DEFAULTS.items() if k in T3_SWITCHES}
+    out["notifications"] = raw.get("notifications") if raw.get("notifications") in T3_NOTIFY else T3_DEFAULTS["notifications"]
+    by = raw.get("byType") if isinstance(raw.get("byType"), dict) else {}
+    out["byType"] = {k: by.get(k) if by.get(k) in T3_KIND_RULES else T3_DEFAULTS["byType"][k] for k in T3_KINDS}
+    return out
+
+
+def t3_settings_lines(s):
+    out = ["%s during a T3 lock: %s." % (name, "locked" if s[k] else "open") for k, name in T3_SWITCHES.items()]
+    line = "Notifications during a T3 lock: %s" % T3_NOTIFY[s["notifications"]]
+    if s["notifications"] == "byType":
+        line += " (%s)" % ", ".join("%s %s" % (T3_KINDS[k], T3_NOTIFY[s["byType"][k]]) for k in T3_KINDS)
+    return out + [line + "."]
+
+
+def t3_settings_plan(current, pairs):
+    if not pairs:
+        raise Refused("Say what to change, e.g. notifications=normal.")
+    patch, words = {}, []
+    by = {}
+    for pair in pairs:
+        if "=" not in pair:
+            raise Refused("Write T3 lock settings as key=value.")
+        k, v = pair.split("=", 1)
+        key, v = k.strip(), v.strip().lower()
+        if key in T3_SWITCHES:
+            if v not in ("on", "off", "locked", "open", "true", "false", "yes", "no"):
+                raise Refused("%s takes on (locked during a T3 lock) or off (open)." % key)
+            patch[key] = v in ("on", "locked", "true", "yes")
+            words.append("%s %s during a T3 lock" % (T3_SWITCHES[key], "locked" if patch[key] else "open"))
+        elif key == "notifications":
+            value = {"bytype": "byType", "by-type": "byType", "always": "normal"}.get(v, v)
+            if value not in T3_NOTIFY:
+                raise Refused("notifications is one of normal, silent, hold, urgent, by-type.")
+            patch[key] = value
+            words.append("Notifications during a T3 lock: %s" % T3_NOTIFY[value])
+        elif key in T3_KINDS:
+            if v not in T3_KIND_RULES:
+                raise Refused("%s is one of normal, silent, hold." % key)
+            by[key] = v
+            words.append("%s notifications (By type): %s" % (T3_KINDS[key], T3_NOTIFY[v]))
+        else:
+            raise Refused("Unknown T3 lock setting %r: one of %s." % (key, ", ".join(list(T3_SWITCHES) + ["notifications"] + list(T3_KINDS))))
+    if by:
+        patch["byType"] = by
+    if t3_patch_done(current, patch):
+        raise Refused("T3 lock settings already say that.")
+    return {"text": "Change T3 lock settings: %s" % "; ".join(words),
+            "commands": [], "t3patch": patch, "kind": "t3settings", "loosens": False}
+
+
+def t3_patch_done(settings, patch):
+    if not isinstance(settings, dict):
+        return False
+    s = t3_full(settings)
+    return (all(s[k] == v for k, v in patch.items() if k != "byType")
+            and all(s["byType"][k] == v for k, v in patch.get("byType", {}).items()))
+
+
 def load_state():
     try:
         with open(STATE, encoding="utf-8") as f:
@@ -826,6 +947,8 @@ def plan_change(live, args):
         return set_plan(live, "breaks", encode_breaks(b), "Change breaks to: %s." % breaks_text(b))
     if what in ("block", "unblock"):
         return item_plan(live, args, what == "block")
+    if what == "t3-settings":
+        return t3_settings_plan(args.t3_current, args.settings)
     if what == "t3-lock":
         ms = parse_length(args.length or "")
         if ms < 5 * MIN or ms > DAY:
@@ -1063,6 +1186,8 @@ def cmd_plan(db, args):
     if args.change in ("place-add", "place-remove"):
         plan = place_plan(db, live, args)
     else:
+        if args.change == "t3-settings":
+            args.t3_current = T3Mod().t3_settings()
         plan = plan_change(live, args)
     offer(live, plan)
 
@@ -1088,7 +1213,10 @@ def offer(live, plan):
     state["plans"][pid] = plan
     save_state(state)
     lines.append("Plan %s. Repeat the change to James word for word; only after he says yes run: confirm %s" % (pid, pid))
-    lines.append("It reaches the phone the next time he uses it (it checks at most once a minute).")
+    if plan["kind"] == "t3settings":
+        lines.append("T3 Mod shares it with the Mac and the phone as soon as it's confirmed. It applies from the next T3 lock; one already running keeps the settings it started with.")
+    else:
+        lines.append("It reaches the phone the next time he uses it (it checks at most once a minute).")
     print("\n".join(lines))
     return pid
 
@@ -1123,14 +1251,21 @@ def cmd_confirm(db, args):
     for c in plan["commands"]:
         c["at"] = n
         db.call("POST", "mac/commands", c)
+    if plan.get("t3patch"):
+        saved = T3Mod().patch_t3_settings(plan["t3patch"])
+        if not t3_patch_done(saved, plan["t3patch"]):
+            raise Refused("T3 Mod didn't keep the change.")
     del state["plans"][args.plan]
     sets = {c["key"]: c["value"] for c in plan["commands"] if c["type"] == "set"}
     state["sent"] = (state.get("sent", []) + [{"plan": args.plan, "ids": [c["id"] for c in plan["commands"]], "at": n,
-                                               "text": plan["text"], "change": change, "sets": sets,
+                                               "text": plan["text"], "change": change, "sets": sets, "t3patch": plan.get("t3patch"),
                                                "locks": [[c["pkg"], c["until"]] for c in plan["commands"] if c["type"] == "lockApp" and c.get("until")]}])[-30:]
     save_state(state)
     print("Sent: %s%s" % (plan["text"], " (change %d)" % change if change else ""))
-    print("It takes effect the next time James uses his phone (it checks at most once a minute). Check with: check %s" % args.plan)
+    if plan.get("t3patch"):
+        print("Saved in T3 Mod's shared settings (Mac and phone). The phone shows it once it has synced; check with: check %s" % args.plan)
+    else:
+        print("It takes effect the next time James uses his phone (it checks at most once a minute). Check with: check %s" % args.plan)
 
 
 def cmd_check(db, args):
@@ -1144,6 +1279,17 @@ def cmd_check(db, args):
 
 
 def sent_result(live, s, db=None):
+    if s.get("t3patch"):
+        try:
+            server = t3_patch_done(T3Mod().t3_settings(), s["t3patch"])
+        except Refused:
+            server = None
+        phone = t3_patch_done(live.raw.get("t3Settings"), s["t3patch"])
+        if server is False:
+            return "changed again since in T3 Mod"
+        if phone:
+            return "saved in T3 Mod; the phone has it"
+        return "saved in T3 Mod; the phone shows it the next time it syncs (it has to be in use)"
     if s.get("change") and db is not None:
         import assistant_queue as Q
         store = Q.Store()
@@ -1187,6 +1333,22 @@ def sent_result(live, s, db=None):
     return "done on the phone"
 
 
+def cmd_t3_settings(db, args):
+    s = T3Mod().t3_settings()
+    if args.json:
+        print(json.dumps(s, indent=1))
+        return
+    lines = t3_settings_lines(s)
+    try:
+        phone = read_live(db).raw.get("t3Settings")
+    except OSError:
+        phone = None
+    if isinstance(phone, dict) and t3_full(phone) != s:
+        lines.append("The phone hasn't picked up the latest of these yet.")
+    lines.append("Changes apply from the next T3 lock; one already running keeps the settings it started with.")
+    print("\n".join(lines))
+
+
 def cmd_cancel(db, args):
     state = load_state()
     if state.get("plans", {}).pop(args.plan, None) is None:
@@ -1226,6 +1388,8 @@ def parser():
     ph.add_argument("value")
     br = psub.add_parser("breaks")
     br.add_argument("settings", nargs="+")
+    ts = psub.add_parser("t3-settings")
+    ts.add_argument("settings", nargs="+")
     t3 = psub.add_parser("t3-lock")
     t3.add_argument("length")
     al = psub.add_parser("app-lock")
@@ -1242,6 +1406,9 @@ def parser():
         b.add_argument("--hard", action="store_true") if name == "block" else b.set_defaults(hard=False)
     for name in ("days", "start", "end", "length", "until", "after", "number", "value", "settings", "name", "phone", "mac", "tv", "hard"):
         pl.set_defaults(**{name: None})
+    pl.set_defaults(t3_current=None)
+    tsr = sub.add_parser("t3-settings")
+    tsr.add_argument("--json", action="store_true")
     co = sub.add_parser("confirm")
     co.add_argument("plan")
     co.add_argument("--answer-file")
@@ -1257,7 +1424,8 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         db = Db()
-        {"status": cmd_status, "plan": cmd_plan, "confirm": cmd_confirm, "check": cmd_check, "cancel": cmd_cancel}[args.cmd](db, args)
+        {"status": cmd_status, "plan": cmd_plan, "confirm": cmd_confirm, "check": cmd_check, "cancel": cmd_cancel,
+         "t3-settings": cmd_t3_settings}[args.cmd](db, args)
     except Refused as e:
         print("Refused: %s" % e)
         return 2

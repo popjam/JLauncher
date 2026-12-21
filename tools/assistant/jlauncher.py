@@ -51,6 +51,10 @@ Lockdown and locks
   t3-lock <length>                plan a T3 lock (phone and Mac) for 5m–24h; then lockdown confirm <id>
   app-lock <app> --for <length> | --until <time>
                                   plan locking one app (name or package) for 5m–7d; then lockdown confirm <id>
+  t3-settings [--json]            what a T3 lock covers and how its notifications behave
+  t3-settings key=value ...       plan a change; then lockdown confirm <id>. Keys: quickSheet, paReplies,
+                                  browser, raycast (on|off); notifications (normal|silent|hold|urgent|by-type);
+                                  finished, questions, approvals (normal|silent|hold, used by by-type)
   defensive usage | answers       Defensive mode: habits sent by the phone, answers to suggestions
   defensive suggest <file> | clear   send or withdraw a suggestion
   defensive settings              Defensive mode's switches as the phone has them (change them with settings set)
@@ -776,6 +780,9 @@ def main(argv=None, ctx=None):
         return L.main(["plan", "app-lock"] + argv[1:])
     if argv[0] == "t3-lock":
         return L.main(["plan", "t3-lock"] + argv[1:])
+    if argv[0] == "t3-settings":
+        rest = argv[1:]
+        return L.main(["plan", "t3-settings"] + rest if any("=" in x for x in rest) else ["t3-settings"] + rest)
     if argv[0] not in COMMANDS and argv[0] != "defensive-settings":
         print("Unknown action %r. Run help for the list." % argv[0])
         return 2
