@@ -562,8 +562,11 @@ object LockdownSync {
             // Not one asked before the break running now started (taken on the phone after the Mac asked)
             "endBreak" -> if (at <= 0L || at >= prefs.lockdownBreakStart) Lockdown.endBreak(context, prefs, at)
             "set" -> setFromMac(context, prefs, command.optString("key"), command.optString("value"), at)
-            "lockApp" -> if (Limits.sameFamily(command.optString("pkg").ifEmpty { T3Lock.FAMILY }, T3Lock.FAMILY))
-                AppLocks.addT3From(context, at, command.optLong("ms"))
+            "lockApp" -> {
+                val pkg = command.optString("pkg").ifEmpty { T3Lock.FAMILY }
+                if (Limits.sameFamily(pkg, T3Lock.FAMILY)) AppLocks.addT3From(context, at, command.optLong("ms"))
+                else AppLocks.lockFrom(context, pkg, at, command.optLong("ms"), command.optLong("until"))
+            }
         }
     }
 

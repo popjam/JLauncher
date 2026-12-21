@@ -251,19 +251,19 @@ Behaviours (keep them on every page):
   used (at most once a minute) and only while its link to the Mac or TV is on; reads show writes it hasn't picked up yet as
   "waiting for the phone". Backup data is as fresh as the phone's last backup, which each answer names.
 - Actions: `lockdown …` (lockdown.py, below) and `defensive …` (defensive.py, see Defensive mode); `t3-lock <length>`
-  plans a T3 lock (5m–24h) through lockdown's plan and confirm; `journal list | read <date> | search <words> | add
+  plans a T3 lock (5m–24h) and `app-lock <app> --for|--until` locks one app (5m–7d), both through lockdown's plan
+  and confirm; `journal list | read <date> | search <words> | add
   <date> --text|--file` (adds to the end of the day's note); `stats list | show | set <date> <stat> <answer> | clear`;
   `checkin status | do <date> <stat>=<answer> … [--note]`; read only: `screen-time`, `steps`, `sleep`, `music`,
   `spending`, `coding-time` (all `--days N`).
-- Needs James's yes first: every lockdown change and `t3-lock` (plan, his yes, confirm), changing or clearing a stat
+- Needs James's yes first: every lockdown change, `app-lock` and `t3-lock` (plan, his yes, confirm), changing or clearing a stat
   answer he already gave (`--yes`), redoing a done check-in (`--yes`), `defensive suggest` and `defensive clear`.
   Adding to the journal, a first answer for a stat and a check-in for a day not yet done need none.
 - Never output: the database URL or pairing key, the lockdown password or a password file's contents, the unlock
   phrase or challenge answers. Journal, mood, medicine and health stats, sleep, places and spending are private: show
   them to James only, never pass them to another service or person.
 - Out of reach: everything else lives only on the phone (Home and its apps, places, people, Tama, weather, the other
-  settings); it would need the phone to share it first. Locking other apps from afar isn't possible (the phone only
-  takes T3 locks remotely). T3 pages are T3 Mod's tool, Massage is the Massage project's tool, the newsletter is the
+  settings); it would need the phone to share it first. T3 pages are T3 Mod's tool, Massage is the Massage project's tool, the newsletter is the
   Reddit-Newsletter project's.
 
 ## Personal Assistant runs lockdown
@@ -283,7 +283,11 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `trigger-add --after 3h --until 07:00`, `trigger-remove <n>`, `challenge <TYPE[:amount]>`, `phrase "<text>"`,
   `breaks key=value …`, `block <name> [--phone] [--mac] [--tv] [--hard]`, `unblock <name> [devices]` (apps on the
   block list by name; a new website by its address; new apps are added on the phone), `t3-lock <length>`
-  (5m–24h; can't be ended early).
+  (5m–24h; can't be ended early), `app-lock <app> --for 2h | --until 10:00` (5m–7d; the phone's Lock one app: no
+  early end, breaks don't lift it, its site and Mac/TV versions follow the Lock one app switches; `<app>` is a name
+  from the phone's locks, the block list or a few known apps such as Reddit, or the Android package). It sends
+  `lockApp` `{pkg, until, ms}`, which the phone applies with `AppLocks.lockFrom` (at least until `until`, never on
+  top); phones before 2026-12-21 drop it, and `check` says so. `status` lists live app locks from `phoneLocks`.
 - Loosening follows the phone and the Mac: ending early and breaks always need the unlock (breaks their own); other
   loosening is free while lockdown is off or for 5 minutes after an unlock, refused while a timer runs, else the
   unlock. In chat: a password through `request_secret` (`delivery: "file"`, then `--password-file`); a phrase or random

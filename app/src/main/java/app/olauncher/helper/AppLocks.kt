@@ -156,6 +156,15 @@ object AppLocks {
         app.olauncher.t3.T3Lock.invalidate()
     }
 
+    fun remoteMs(at: Long, ms: Long, until: Long, wallNow: Long): Long =
+        (if (until > 0L) until else if (at > 0L && ms > 0L) at + ms else 0L) - wallNow
+
+    fun lockFrom(context: Context, pkg: String, at: Long, ms: Long, until: Long) {
+        if (!canLock(context, pkg)) return
+        val left = remoteMs(at, ms, until, System.currentTimeMillis())
+        if (left > 0L) addAtLeast(context, listOf(pkg), left)
+    }
+
     fun canLock(context: Context, pkg: String) = pkg.isNotEmpty() && pkg != context.packageName &&
         (Limits.sameFamily(pkg, app.olauncher.t3.T3Lock.FAMILY) || Lockdown.canBlock(context, pkg))
 

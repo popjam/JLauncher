@@ -38,6 +38,16 @@ DEVICE_NAMES = {"phone": "the phone", "mac": "the Mac", "tv": "the TV"}
 ITEM_KEYS = {"phone": ("ph", "tph", "hph"), "mac": ("mc", "tmc", "hmc"), "tv": ("tv", "ttv", "htv")}
 STATES = ["off", "on", "hard"]
 T3_FAMILY = "com.t3tools.t3code"
+APP_LOCK_MAX = 7 * DAY
+KNOWN_APPS = {
+    "reddit": "com.reddit.frontpage",
+    "youtube": "com.google.android.youtube",
+    "instagram": "com.instagram.android",
+    "tiktok": "com.zhiliaoapp.musically",
+    "x": "com.twitter.android",
+    "twitter": "com.twitter.android",
+    "facebook": "com.facebook.katana",
+}
 
 
 class Refused(Exception):
@@ -106,6 +116,14 @@ def parse_clock(text):
     if h > 23 or mi > 59:
         raise Refused("Can't read the time %r." % text)
     return h * 60 + mi
+
+
+def until_clock(text, n):
+    minute = parse_clock(text)
+    t = local(n).replace(hour=minute // 60, minute=minute % 60, second=0, microsecond=0)
+    if epoch(t) <= n:
+        t += dt.timedelta(days=1)
+    return epoch(t)
 
 
 def parse_days(text):
@@ -407,6 +425,42 @@ def site_key(domain):
     return "s_" + "".join("," if c in ".$#[]/%" else c for c in domain.lower())
 
 
+def phone_locks(live):
+    return [l for l in as_list(live.raw.get("phoneLocks")) if isinstance(l, dict) and l.get("pkg") and int(l.get("until") or 0) > live.now]
+
+
+def find_app(live, name):
+    n = name.strip().lower()
+    known = {}
+    for l in as_list(live.raw.get("phoneLocks")):
+        if isinstance(l, dict) and l.get("pkg"):
+            known.setdefault(str(l.get("name") or "").lower(), set()).add(l["pkg"])
+    for v in live.items.values():
+        if isinstance(v, dict) and v.get("k") == "app" and v.get("p"):
+            known.setdefault(str(v.get("n") or "").lower(), set()).add(v["p"])
+    for k, pkg in KNOWN_APPS.items():
+        known.setdefault(k, set()).add(pkg)
+    names = {pkg: label for label, pkgs in known.items() for pkg in pkgs}
+    if re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+", n):
+        label = next((l.get("name") for l in as_list(live.raw.get("phoneLocks")) if isinstance(l, dict) and l.get("pkg") == n and l.get("name")), None)
+        label = label or next((item_name(v) for v in live.items.values() if isinstance(v, dict) and v.get("p") == n), None)
+        return n, label or n
+    pkgs = known.get(n)
+    if not pkgs:
+        partial = sorted({p for label, ps in known.items() if label and n in label for p in ps})
+        if len(partial) == 1:
+            pkgs = set(partial)
+        elif partial:
+            raise Refused("%r matches several apps: %s. Use the full name or the package." % (name, ", ".join(sorted({names[p] for p in partial}))))
+    if not pkgs:
+        raise Refused("Don't know the app %r: give its Android package (like com.reddit.frontpage)." % name)
+    if len(pkgs) > 1:
+        raise Refused("%r is more than one app: %s. Give the package." % (name, ", ".join(sorted(pkgs))))
+    pkg = next(iter(pkgs))
+    label = next((item_name(v) for v in live.items.values() if isinstance(v, dict) and v.get("p") == pkg), None)
+    return pkg, label or name.strip()
+
+
 def find_items(items, name):
     n = name.strip().lower()
     exact = [(k, v) for k, v in items.items() if isinstance(v, dict)
@@ -594,10 +648,14 @@ def status_lines(live):
             line += ", next earned %s" % when(nxt_earn, n)
         out.append(line + ".")
     out.extend(block_lines(live))
-    locks = [l for l in as_list(live.raw.get("appLocks")) if isinstance(l, dict) and int(l.get("until") or 0) > n]
-    for l in locks:
-        what = l.get("bundle") or l.get("tv") or ", ".join(as_list(l.get("sites"))) or "an app"
-        out.append("Locked separately: %s until %s." % (what, when(int(l["until"]), n)))
+    mine = phone_locks(live)
+    if mine:
+        for l in sorted(mine, key=lambda l: int(l["until"])):
+            out.append("App lock: %s until %s (%s left)." % (l.get("name") or l["pkg"], when(int(l["until"]), n), length(int(l["until"]) - n)))
+    else:
+        for l in [l for l in as_list(live.raw.get("appLocks")) if isinstance(l, dict) and int(l.get("until") or 0) > n]:
+            what = l.get("bundle") or l.get("tv") or ", ".join(as_list(l.get("sites"))) or "an app"
+            out.append("Locked separately: %s until %s." % (what, when(int(l["until"]), n)))
     t3 = live.raw.get("t3Lock")
     if isinstance(t3, dict) and t3.get("locked", t3.get("until")):
         out.append("T3 is locked%s." % (" until " + when(int(t3["until"]), n) if t3.get("until") else ""))
@@ -663,11 +721,7 @@ def plan_change(live, args):
     what = args.change
     if what == "start":
         if args.until:
-            minute = parse_clock(args.until)
-            t = local(n).replace(hour=minute // 60, minute=minute % 60, second=0, microsecond=0)
-            if epoch(t) <= n:
-                t += dt.timedelta(days=1)
-            until = epoch(t)
+            until = until_clock(args.until, n)
             text = "Start lockdown until %s." % when(until, n)
         elif args.length:
             until = n + parse_length(args.length)
@@ -769,7 +823,27 @@ def plan_change(live, args):
             raise Refused("T3 lock must be between 5m and 24h.")
         return {"text": "Lock T3 for %s: T3 Code on the phone and T3 Mod on the Mac. It can't be ended early; agents keep running." % length(ms),
                 "commands": [command("lockApp", ms=ms, pkg=T3_FAMILY)], "kind": "t3lock", "loosens": False}
+    if what == "app-lock":
+        return app_lock_plan(live, args)
     raise Refused("Unknown change %r." % what)
+
+
+def app_lock_plan(live, args):
+    n = live.now
+    pkg, label = find_app(live, args.name or "")
+    if pkg == T3_FAMILY or pkg.startswith("com.t3tools."):
+        raise Refused("Use t3-lock for T3.")
+    if bool(args.until) == bool(args.length):
+        raise Refused("Give either --for or --until.")
+    until = until_clock(args.until, n) if args.until else n + parse_length(args.length)
+    if until - n < 5 * MIN or until - n > APP_LOCK_MAX:
+        raise Refused("An app lock must be between 5m and 7d.")
+    current = max([int(l["until"]) for l in phone_locks(live) if l["pkg"] == pkg] or [0])
+    if current >= until:
+        raise Refused("Nothing would change: %s is already locked until %s." % (label, when(current, n)))
+    text = ("Lock %s on the phone until %s (%s from now). Its website and its Mac and TV versions are blocked "
+            "too, as Settings › Lockdown › Lock one app is set. It can't be ended early and breaks don't lift it.") % (label, when(until, n), length(until - n))
+    return {"text": text, "commands": [command("lockApp", ms=until - n, until=until, pkg=pkg)], "kind": "applock", "loosens": False}
 
 
 def pick(number, items, noun):
@@ -994,7 +1068,8 @@ def cmd_confirm(db, args):
     del state["plans"][args.plan]
     sets = {c["key"]: c["value"] for c in plan["commands"] if c["type"] == "set"}
     state["sent"] = (state.get("sent", []) + [{"plan": args.plan, "ids": [c["id"] for c in plan["commands"]], "at": n,
-                                               "text": plan["text"], "item": bool(plan.get("item")), "sets": sets}])[-30:]
+                                               "text": plan["text"], "item": bool(plan.get("item")), "sets": sets,
+                                               "locks": [[c["pkg"], c["until"]] for c in plan["commands"] if c["type"] == "lockApp" and c.get("until")]}])[-30:]
     save_state(state)
     print("Sent: %s" % plan["text"])
     if plan["commands"]:
@@ -1021,6 +1096,9 @@ def sent_result(live, s):
         return "waiting for the phone"
     if live.updated and live.updated < s["at"]:
         return "picked up by the phone"
+    for pkg, until in s.get("locks") or []:
+        if "phoneLocks" in live.raw and not any(l["pkg"] == pkg and int(l["until"]) >= until - MIN for l in phone_locks(live)):
+            return "the phone took it but didn't lock the app: it needs the latest JLauncher, or the app can't be locked"
     raw = live.raw.get("rules") or {}
     current = {"schedules": raw.get("schedules", ""), "triggers": raw.get("triggers", ""), "breaks": live.raw.get("breaks", ""),
                "challenge": live.raw.get("challenge", ""), "phrase": live.raw.get("phrase", "")}
@@ -1079,6 +1157,10 @@ def parser():
     br.add_argument("settings", nargs="+")
     t3 = psub.add_parser("t3-lock")
     t3.add_argument("length")
+    al = psub.add_parser("app-lock")
+    al.add_argument("name")
+    al.add_argument("--for", dest="length")
+    al.add_argument("--until")
     for name in ("block", "unblock"):
         b = psub.add_parser(name)
         b.add_argument("name")

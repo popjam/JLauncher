@@ -32,6 +32,8 @@ Lockdown and locks
   lockdown status | plan <change> | confirm <id> | check [<id>] | cancel <id>
                                   lockdown on the phone, Mac and TV (two steps: plan, James's yes, confirm)
   t3-lock <length>                plan a T3 lock (phone and Mac) for 5m–24h; then lockdown confirm <id>
+  app-lock <app> --for <length> | --until <time>
+                                  plan locking one app (name or package) for 5m–7d; then lockdown confirm <id>
   defensive usage | answers       Defensive mode: habits sent by the phone, answers to suggestions
   defensive suggest <file> | clear   send or withdraw a suggestion
 
@@ -671,6 +673,8 @@ def main(argv=None, ctx=None):
         except OSError:
             print("Couldn't reach the phone's shared database. Try again in a minute.")
             return 3
+    if argv[0] == "app-lock":
+        return L.main(["plan", "app-lock"] + argv[1:])
     if argv[0] == "t3-lock":
         return L.main(["plan", "t3-lock"] + argv[1:])
     if argv[0] not in COMMANDS:

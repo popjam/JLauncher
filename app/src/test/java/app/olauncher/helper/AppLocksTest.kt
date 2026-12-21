@@ -136,4 +136,11 @@ class AppLocksTest {
         assertTrue(AppLocks.runsFromMac(macOn = false, type = "set", from = "assistant"))
         assertTrue(!AppLocks.runsFromMac(macOn = false, type = "set", from = "mac"))
     }
+
+    @Test fun remoteLockRunsUntilItsEnd() {
+        assertEquals(2 * hour, AppLocks.remoteMs(at = 0L, ms = 0L, until = now.wall + 2 * hour, wallNow = now.wall))
+        assertEquals(hour, AppLocks.remoteMs(at = now.wall - hour, ms = 2 * hour, until = 0L, wallNow = now.wall))
+        assertTrue(AppLocks.remoteMs(at = now.wall - 3 * hour, ms = 2 * hour, until = 0L, wallNow = now.wall) < 0L)
+        assertTrue(AppLocks.remoteMs(at = 0L, ms = 0L, until = 0L, wallNow = now.wall) < 0L)
+    }
 }

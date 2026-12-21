@@ -179,6 +179,49 @@ class Plans(unittest.TestCase):
             with self.assertRaises(L.Refused):
                 L.plan_change(lv, args("t3-lock", length=bad))
 
+    def test_app_lock_until(self):
+        lv = live(at(0, 20, 40))
+        p = L.plan_change(lv, args("app-lock", name="Reddit", until="10:00"))
+        c = p["commands"][0]
+        self.assertEqual((c["type"], c["pkg"], c["until"], c["ms"], c["from"]),
+                         ("lockApp", "com.reddit.frontpage", at(1, 10), at(1, 10) - at(0, 20, 40), "assistant"))
+        self.assertFalse(p["loosens"])
+        self.assertEqual(L.gate_for(lv, p, {})[0], "free")
+        self.assertTrue(p["text"].startswith("Lock Reddit on the phone until tomorrow 10:00 (13h 20m from now)."))
+
+    def test_app_lock_by_package_and_block_list(self):
+        items = {"a1": {"k": "app", "n": "Chess", "p": "com.chess"}}
+        lv = live(at(0, 12), items=items)
+        self.assertEqual(L.plan_change(lv, args("app-lock", name="chess", length="2h"))["commands"][0]["pkg"], "com.chess")
+        p = L.plan_change(lv, args("app-lock", name="com.chess", length="2h"))
+        self.assertEqual(p["commands"][0]["until"], at(0, 14))
+        self.assertTrue(p["text"].startswith("Lock Chess "))
+
+    def test_app_lock_refusals(self):
+        lv = live(at(0, 12), phoneLocks=[{"pkg": "com.reddit.frontpage", "name": "Reddit", "until": at(1, 12)}])
+        for kw in ({"name": "Reddit", "until": "10:00"}, {"name": "Reddit"}, {"name": "Reddit", "length": "2m"},
+                   {"name": "Reddit", "length": "8d"}, {"name": "Nothing here", "length": "1h"},
+                   {"name": "com.t3tools.t3code", "length": "1h"}):
+            with self.assertRaises(L.Refused):
+                L.plan_change(lv, args("app-lock", **kw))
+        self.assertEqual(L.plan_change(lv, args("app-lock", name="Reddit", length="2d"))["commands"][0]["until"], at(2, 12))
+
+    def test_status_lists_app_locks(self):
+        lv = live(at(0, 12), phoneLocks=[{"pkg": "com.reddit.frontpage", "name": "Reddit", "until": at(1, 10)},
+                                       {"pkg": "old", "name": "Old", "until": at(0, 11)}])
+        lines = L.status_lines(lv)
+        self.assertIn("App lock: Reddit until tomorrow 10:00 (22h left).", lines)
+        self.assertFalse(any("Old" in l for l in lines))
+
+    def test_app_lock_check_spots_an_old_phone(self):
+        s = {"plan": "x", "ids": ["A"], "at": at(0, 12), "text": "", "item": False, "sets": {},
+             "locks": [["com.reddit.frontpage", at(1, 10)]]}
+        old = live(at(0, 13), applied=["A"], updatedAt=at(0, 13), phoneLocks=[])
+        self.assertIn("didn't lock", L.sent_result(old, s))
+        new = live(at(0, 13), applied=["A"], updatedAt=at(0, 13),
+                   phoneLocks=[{"pkg": "com.reddit.frontpage", "name": "Reddit", "until": at(1, 10)}])
+        self.assertEqual(L.sent_result(new, s), "done on the phone")
+
     def test_block_item(self):
         items = {"s_reddit,com": {"k": "site", "n": "reddit.com", "ph": True, "tph": 1, "mc": False, "tmc": 0, "hph": False}}
         lv = live(at(0, 12), items=items)
