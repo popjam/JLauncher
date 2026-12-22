@@ -138,6 +138,7 @@ object T3Push {
             thread(name = "t3-assistant-refresh") { T3AssistantStore.refresh(app) }
             return
         }
+        T3AssistantStore.notified(app, message.messageId)
         val state = T3Lock.current(app)
         val id = T3AssistantNotify.ID
         val route = T3Hold.route(state, T3Kind.DONE, true)

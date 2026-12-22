@@ -157,10 +157,11 @@ internal object T3Lists {
     const val ORDER = "t3.order"
     const val STATS = "t3.stats"
     const val OLD = "t3.old"
+    const val CHANGES = "t3.changes"
 
     fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource(),
         ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source(),
-        STATS to statsSource(), OLD to oldSource(), T3SettingsLists.SETTINGS to T3SettingsLists.source()) + T3UsageLists.sources()
+        STATS to statsSource(), OLD to oldSource(), T3SettingsLists.SETTINGS to T3SettingsLists.source(), CHANGES to AssistantChangesList.source()) + T3UsageLists.sources()
 
     private fun statsSource() = DataLists.Source(
         title = { context, _ -> context.getString(R.string.t3_stats) },

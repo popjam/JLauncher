@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.View
 import app.olauncher.t3.AssistantFace
+import app.olauncher.t3.AssistantLook
 
 class AssistantDrawingView(context: Context, private val ink: Int) : View(context) {
 
@@ -20,7 +21,20 @@ class AssistantDrawingView(context: Context, private val ink: Int) : View(contex
         textAlign = Paint.Align.CENTER
     }
 
-    fun show(face: AssistantFace, unread: Int, badge: String) {
+    val motion = FaceMotion(this, "home")
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        motion.schedule()
+    }
+
+    override fun onDetachedFromWindow() {
+        motion.stop()
+        super.onDetachedFromWindow()
+    }
+
+    fun show(face: AssistantFace, unread: Int, badge: String, look: AssistantLook?) {
+        motion.look = look
         if (this.face == face && this.unread == unread && this.badge == badge) return
         this.face = face
         this.unread = unread
@@ -33,7 +47,7 @@ class AssistantDrawingView(context: Context, private val ink: Int) : View(contex
         val side = cell * AssistantFace.SIZE
         val left = (width - side) / 2
         val top = (height - side) / 2
-        AssistantFaceDraw.draw(canvas, face, left.toFloat(), top.toFloat(), side.toFloat(), ink, paint)
+        AssistantFaceDraw.drawLook(canvas, face, motion, left.toFloat(), top.toFloat(), side.toFloat(), ink, paint)
         if (unread <= 0 || badge == "off") return
         val right = (left + side).toFloat()
         var below = top.toFloat()

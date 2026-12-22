@@ -18,6 +18,13 @@ object AssistantFaceDraw {
         }
     }
 
+    fun drawLook(canvas: Canvas, face: AssistantFace, motion: FaceMotion, left: Float, top: Float, size: Float, ink: Int?, paint: Paint) {
+        val look = motion.look
+        val frame = motion.frame()
+        draw(canvas, if (look != null && !look.over && frame != null) frame else face, left, top, size, ink, paint)
+        if (look != null && look.over && frame != null) draw(canvas, frame, left, top, size, null, paint)
+    }
+
     fun bitmap(face: AssistantFace, size: Int, background: Int? = null, inset: Float = 0.12f): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -42,7 +49,7 @@ object AssistantFaceDraw {
     }
 }
 
-class AssistantFaceView(context: Context) : View(context) {
+class AssistantFaceView(context: Context, surface: String) : View(context) {
 
     var face: AssistantFace = AssistantFace.DEFAULT
         set(value) {
@@ -57,10 +64,22 @@ class AssistantFaceView(context: Context) : View(context) {
             invalidate()
         }
 
+    val motion = FaceMotion(this, surface)
+
     private val paint = Paint()
 
     override fun onDraw(canvas: Canvas) {
         val size = minOf(width, height).toFloat()
-        AssistantFaceDraw.draw(canvas, face, (width - size) / 2f, (height - size) / 2f, size, ink, paint)
+        AssistantFaceDraw.drawLook(canvas, face, motion, (width - size) / 2f, (height - size) / 2f, size, ink, paint)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        motion.schedule()
+    }
+
+    override fun onDetachedFromWindow() {
+        motion.stop()
+        super.onDetachedFromWindow()
     }
 }

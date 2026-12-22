@@ -285,6 +285,20 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         addView(send, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 8.dpToPx() })
     }
 
+    fun dress(fill: Int?, words: Int, edge: Int?, corner: Int) {
+        setPadding(16.dpToPx(), 4.dpToPx(), 16.dpToPx(), 16.dpToPx())
+        line.visibility = GONE
+        boxArea.background = GradientDrawable().apply {
+            cornerRadius = corner.dpToPx().toFloat()
+            setColor(fill ?: Color.TRANSPARENT)
+            if (edge != null) setStroke(1.dpToPx(), edge)
+        }
+        boxArea.setPadding(14.dpToPx(), 0, 4.dpToPx(), 0)
+        box.setTextColor(words)
+        box.setHintTextColor(ColorUtils.setAlphaComponent(words, 130))
+        clear.setImageDrawable(StatIcons.drawable(CLEAR, ColorUtils.setAlphaComponent(words, 170), 16.dpToPx()))
+    }
+
     private fun show(value: String) {
         if (box.text?.toString() == value) return
         binding = true

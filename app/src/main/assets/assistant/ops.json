@@ -96,6 +96,7 @@
     "Lockdown's own switches (greyscale, notification, block new apps, keep Home, guards, break bubble, widget, Defensive mode and its habits and shopping apps, pause lengths, Lock one app's devices) are settings."
   ],
   "holdButtons": {
+    "undo": "phoneOnly:T3 assistant changes: T3 Mod's chat-undo.",
     "select": "Picks several rows for the actions below (no change of its own).",
     "hide": ["lists.row.hide", "apps.hide", "cards.hide"],
     "unhide": ["apps.unhide"],

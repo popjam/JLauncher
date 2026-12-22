@@ -66,6 +66,24 @@ object T3AssistantStore {
 
     fun nextFaceAt(context: Context, now: Long): Long? = T3Assistant.nextFaceAt(chat(context), inboxRow(context), now)
 
+    fun look(context: Context): AssistantLook? = T3Assistant.lookNow(chat(context), System.currentTimeMillis())
+
+    fun style(context: Context): AssistantStyle? = chat(context)?.styleJson?.let { T3AssistantStyles.parse(it) }
+
+    fun nextStateAt(context: Context, now: Long): Long? = chat(context)?.let { T3AssistantLooks.nextChangeAt(it.states, now) }
+
+    fun notified(context: Context, messageId: String?) {
+        messageId ?: return
+        prefs(context).edit().putString("notified", messageId).putLong("notifiedAt", System.currentTimeMillis()).apply()
+    }
+
+    private fun dropGone(context: Context, chat: AssistantChat, askedAt: Long) {
+        val p = prefs(context)
+        if (!T3Assistant.gone(p.getString("notified", null), p.getLong("notifiedAt", 0), askedAt, chat.chat)) return
+        p.edit().remove("notified").remove("notifiedAt").apply()
+        T3AssistantNotify.cancel(context)
+    }
+
     fun unread(context: Context): Int = T3Assistant.unreadNow(chat(context), inboxRow(context), chatFresher(context))
 
     fun keep(context: Context, json: String) {
@@ -85,10 +103,12 @@ object T3AssistantStore {
     fun refresh(context: Context): Result {
         val app = context.applicationContext
         val api = T3Api.from(app) ?: return Result.Unreachable
+        val askedAt = System.currentTimeMillis()
         return try {
             val body = api.assistantJson()
             val chat = T3Assistant.parse(body) ?: return Result.Unreachable
             keep(app, body)
+            dropGone(app, chat, askedAt)
             T3Assistant.machineState(chat)?.let { T3Restart.learn(app, listOf(it)) }
             if (chat.availability == T3Availability.ONLINE.wire) T3Outbox.drainSoon(app)
             changed()

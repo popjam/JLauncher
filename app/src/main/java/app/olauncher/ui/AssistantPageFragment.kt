@@ -31,6 +31,9 @@ import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.showToast
 import app.olauncher.t3.AssistantChat
 import app.olauncher.t3.AssistantFace
+import app.olauncher.t3.AssistantHeader
+import app.olauncher.t3.T3AssistantLooks
+import app.olauncher.t3.T3AssistantStyles
 import app.olauncher.t3.AssistantMessage
 import app.olauncher.t3.AssistantThreadLink
 import app.olauncher.t3.T3Assistant
@@ -46,7 +49,9 @@ import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3VoiceSend
+import app.olauncher.ui.t3ui.AssistantDots
 import app.olauncher.ui.t3ui.AssistantFaceView
+import app.olauncher.ui.t3ui.AssistantHeaderViews
 import app.olauncher.ui.t3ui.ComposeBar
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.MarkdownView
@@ -65,6 +70,7 @@ class AssistantPageFragment : Fragment() {
     override fun getContext(): android.content.Context? = t3Text.of(super.getContext())
 
     companion object {
+        private const val TOP_DP = 20
         private const val SAVE_DELAY_MS = 600L
         private const val SLOW_MS = 10_000L
         private const val FAST_MS = 3_000L
@@ -78,7 +84,16 @@ class AssistantPageFragment : Fragment() {
     private lateinit var bar: ComposeBar
     private lateinit var line: TextView
     private lateinit var face: AssistantFaceView
-    private lateinit var title: TextView
+    private lateinit var header: FrameLayout
+    private lateinit var content: LinearLayout
+    private lateinit var page: FrameLayout
+    private var style = T3AssistantStyles.DEFAULT
+    private var pageInk = 0
+    private var headerSig: Any? = null
+    private var headerMode = AssistantHeader.FULL
+    private var keyboard = false
+    private var dots: AssistantDots? = null
+    private val changeLook = Runnable { if (view != null) render() }
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
     private lateinit var scroll: ScrollView
@@ -128,19 +143,10 @@ class AssistantPageFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
         val ink = context.getColorFromAttr(R.attr.primaryColor)
-        face = AssistantFaceView(context).apply { this.ink = ink }
-        title = TextView(context, null, 0, R.style.TextLarge).apply {
-            textSize = Style.TEXT_LARGE
-            setTextColor(ink)
-            isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(24.dpToPx(), 0, 20.dpToPx(), 12.dpToPx())
-            addView(face, LinearLayout.LayoutParams(30.dpToPx(), 30.dpToPx()).apply { marginEnd = 14.dpToPx() })
-            addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        face = AssistantFaceView(context, "chat")
+        header = FrameLayout(context).apply {
+            clipChildren = false
+            setPadding(0, 0, 0, 6.dpToPx())
             setOnLongClickListener {
                 performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 saveText()
@@ -148,15 +154,20 @@ class AssistantPageFragment : Fragment() {
                 true
             }
         }
+        headerSig = null
+        shownSig = null
+        keyboard = false
+        headerMode = AssistantHeader.FULL
         status = TextView(context, null, 0, R.style.TextSmall).apply {
             textSize = Style.TEXT_SMALL
-            setTextColor(ColorUtils.setAlphaComponent(ink, 150))
+            gravity = Gravity.CENTER
             setPadding(24.dpToPx(), 0, 24.dpToPx(), 6.dpToPx())
             visibility = View.GONE
         }
         list = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16.dpToPx(), 4.dpToPx(), 16.dpToPx(), 12.dpToPx())
+            gravity = Gravity.BOTTOM
+            setPadding(16.dpToPx(), 4.dpToPx(), 16.dpToPx(), 6.dpToPx())
             addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
                 val before = oldBottom - oldTop
                 if (before > 0 && bottom - top > before && before - (scroll.height + scroll.scrollY) < 80.dpToPx()) toBottom()
@@ -204,9 +215,10 @@ class AssistantPageFragment : Fragment() {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        val content = LinearLayout(context).apply {
+        content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 48.dpToPx(), 0, 0)
+            clipChildren = false
+            setPadding(0, TOP_DP.dpToPx(), 0, 0)
             addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -215,14 +227,18 @@ class AssistantPageFragment : Fragment() {
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            view.updatePadding(bottom = (maxOf(ime, bars) - (if (ime > 0) 12 else 0).dpToPx()).coerceAtLeast(0))
+            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            view.updatePadding(top = maxOf(TOP_DP.dpToPx(), top + 8.dpToPx()),
+                bottom = (maxOf(ime, bars) - (if (ime > 0) 12 else 0).dpToPx()).coerceAtLeast(0))
+            keyboard = ime > 0
+            view.post { if (this@AssistantPageFragment.view != null) placeHeader() }
             insets
         }
-        val page = FrameLayout(context).apply {
-            setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
+        page = FrameLayout(context).apply {
             isClickable = true
             addView(content)
         }
+        dots = null
         showDraft()
         render()
         return PullDismissLayout(context).apply {
@@ -257,9 +273,22 @@ class AssistantPageFragment : Fragment() {
         super.onStop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        moving(true)
+        render()
+    }
+
     override fun onPause() {
+        moving(false)
         saveText()
         super.onPause()
+    }
+
+    private fun moving(on: Boolean) {
+        face.motion.running = on
+        dots?.running = on
+        if (!on) handler.removeCallbacks(changeLook)
     }
 
     override fun onDestroyView() {
@@ -309,31 +338,64 @@ class AssistantPageFragment : Fragment() {
         val app = context.applicationContext
         val chat = T3AssistantStore.chat(app)
         face.face = AssistantFace.orDefault(T3AssistantStore.face(app))
-        title.text = T3AssistantStore.name(app)
+        val now = System.currentTimeMillis()
+        face.motion.look = T3Assistant.lookNow(chat, now, unavailable)
+        handler.removeCallbacks(changeLook)
+        if (isResumed) chat?.let { T3AssistantLooks.nextChangeAt(it.states, now) }?.let { handler.postDelayed(changeLook, it - now + 200) }
+        dress(chat)
+        placeHeader()
         composeHost.visibility = if (T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
         showStatus(chat)
         val held = T3Outbox.list(app).filter { it.assistant }
         val sig = listOf(chat?.chat?.map { listOf(it.id, it.read, it.answer, it.text, it.pictures) }, chat?.environmentId, chat?.answering, chat?.fixing,
-            held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, face.face)
+            held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk)
         if (sig == shownSig) return
         val first = shownSig == null
         shownSig = sig
         val rows = T3Assistant.rows(chat?.chat.orEmpty(), held, System.currentTimeMillis()) { java.util.TimeZone.getDefault().getOffset(it).toLong() }
         val atBottom = atBottom()
         list.removeAllViews()
-        val ink = context.getColorFromAttr(R.attr.primaryColor)
+        dots = null
+        val ink = T3AssistantStyles.readable(pageInk)
         rows.forEach { row ->
             when (row) {
-                is T3Assistant.Row.Stamp -> list.addView(stamp(row.at, ink))
-                is T3Assistant.Row.Bubble -> list.addView(bubble(row.message, chat?.environmentId, ink))
+                is T3Assistant.Row.Stamp -> if (style.time.shown) list.addView(stamp(row.at, ink))
+                is T3Assistant.Row.Bubble -> list.addView(bubble(row.message, chat?.environmentId))
                 is T3Assistant.Row.Held -> list.addView(heldBubble(row.out, ink))
             }
         }
-        if (chat?.answering == true) list.addView(note(getString(R.string.t3s_working), ink))
+        if (chat?.answering == true && style.working.shown) list.addView(working())
         chat?.fixing?.takeIf { it.isNotBlank() }?.let { list.addView(note(it, ink)) }
         if (first || atBottom || stick) toBottom()
         stick = false
         markRead(chat)
+    }
+
+    private fun dress(chat: AssistantChat?) {
+        val context = requireContext()
+        style = chat?.styleJson?.let { T3AssistantStyles.parse(it) } ?: T3AssistantStyles.DEFAULT
+        val shade = context.getColorFromAttr(R.attr.primaryShadeDarkColor)
+        val themePage = ColorUtils.compositeColors(shade, ColorUtils.setAlphaComponent(context.getColorFromAttr(R.attr.primaryInverseColor), 255))
+        pageInk = style.pageFill ?: themePage
+        page.setBackgroundColor(style.pageFill ?: shade)
+        status.setTextColor(ColorUtils.setAlphaComponent(T3AssistantStyles.readable(pageInk), 150))
+        val input = style.input
+        bar.dress(input.fill, T3AssistantStyles.textOn(input.text, input.fill, pageInk), input.border, input.corner)
+    }
+
+    private fun placeHeader() {
+        val name = T3AssistantStore.name(requireContext())
+        val full = style.avatar.let { a -> if (a.shown) a.size + 30 else 40 }
+        val room = ((content.height - content.paddingTop - content.paddingBottom - composeHost.height) / resources.displayMetrics.density).toInt()
+        headerMode = if (content.height == 0) AssistantHeader.FULL else T3AssistantLooks.header(keyboard, room, full)
+        val sig = listOf(style, name, pageInk, headerMode)
+        if (sig == headerSig) return
+        headerSig = sig
+        header.removeAllViews()
+        header.visibility = if (headerMode == AssistantHeader.HIDDEN) View.GONE else View.VISIBLE
+        if (headerMode == AssistantHeader.HIDDEN) return
+        header.addView(AssistantHeaderViews.build(requireContext(), style, face, name, pageInk, if (headerMode == AssistantHeader.HALF) 0.5f else 1f),
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     private var readSent: String? = null
@@ -377,11 +439,33 @@ class AssistantPageFragment : Fragment() {
         val time = DateFormat.getTimeFormat(context).format(Date(at)).lowercase()
         return TextView(context, null, 0, R.style.TextSmall).apply {
             text = "$day, $time"
-            textSize = Style.TEXT_SMALL
+            textSize = style.time.size.toFloat()
             gravity = Gravity.CENTER
-            setTextColor(ColorUtils.setAlphaComponent(ink, 130))
-            setPadding(0, 14.dpToPx(), 0, 6.dpToPx())
+            setTextColor(style.time.text ?: ColorUtils.setAlphaComponent(ink, 130))
+            setPadding(0, 10.dpToPx(), 0, 0)
+            layoutParams = rowParams()
         }
+    }
+
+    private fun rowParams() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        .apply { topMargin = style.gap.dpToPx() }
+
+    private fun working(): View {
+        val part = style.theirs
+        val words = T3AssistantStyles.textOn(part.text, part.fill, pageInk)
+        val box = bubbleBox(false)
+        if (style.working.kind == "dots") {
+            box.addView(AssistantDots(requireContext(), words, style.working.ms).also {
+                dots = it
+                it.running = isResumed
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            box.contentDescription = style.working.words.ifBlank { getString(R.string.t3s_working) }
+        } else box.addView(TextView(requireContext(), null, 0, R.style.TextSmall).apply {
+            text = style.working.words.ifBlank { getString(R.string.t3s_working) }
+            textSize = part.size.toFloat()
+            setTextColor(words)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return wrap(box, false)
     }
 
     private fun note(text: String, ink: Int) = TextView(requireContext(), null, 0, R.style.TextSmall).apply {
@@ -389,34 +473,46 @@ class AssistantPageFragment : Fragment() {
         textSize = Style.TEXT_SMALL
         setTextColor(ColorUtils.setAlphaComponent(ink, 150))
         setPadding(6.dpToPx(), 10.dpToPx(), 0, 0)
+        layoutParams = rowParams()
     }
 
-    private fun bubbleBox(user: Boolean, ink: Int): LinearLayout {
-        val context = requireContext()
-        val wide = (resources.displayMetrics.widthPixels * 0.14f).toInt()
-        return LinearLayout(context).apply {
+    private class Inks(val text: Int, val accent: Int)
+
+    private fun inks(user: Boolean): Inks {
+        val part = if (user) style.mine else style.theirs
+        val text = T3AssistantStyles.textOn(part.text, part.fill, pageInk)
+        return Inks(text, T3AssistantStyles.accentOn(T3Colors.AMBER, text, part.fill, pageInk))
+    }
+
+    private fun bubbleBox(user: Boolean): LinearLayout {
+        val part = if (user) style.mine else style.theirs
+        return LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                cornerRadius = 18.dpToPx().toFloat()
-                setColor(if (user) ColorUtils.setAlphaComponent(T3Colors.AMBER, 80) else ColorUtils.setAlphaComponent(ink, 30))
+                cornerRadius = part.corner.dpToPx().toFloat()
+                setColor(part.fill ?: android.graphics.Color.TRANSPARENT)
+                part.border?.let { setStroke(1.dpToPx(), it) }
             }
-            setPadding(14.dpToPx(), 10.dpToPx(), 14.dpToPx(), 10.dpToPx())
-            tag = wide
+            val down = (part.pad * 0.75f).toInt()
+            setPadding(part.pad.dpToPx(), down.dpToPx(), part.pad.dpToPx(), down.dpToPx())
         }
     }
 
     private fun wrap(box: View, user: Boolean): View {
         val wide = (resources.displayMetrics.widthPixels * 0.14f).toInt()
         return FrameLayout(requireContext()).apply {
-            setPadding(if (user) wide else 0, 6.dpToPx(), if (user) 0 else wide, 0)
+            setPadding(if (user) wide else 0, 0, if (user) 0 else wide, 0)
             addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, if (user) Gravity.END else Gravity.START))
+            layoutParams = rowParams()
         }
     }
 
-    private fun words(box: LinearLayout, text: String, ink: Int, select: Boolean = true) {
+    private fun words(box: LinearLayout, text: String, user: Boolean, select: Boolean = true) {
+        val colors = inks(user)
         box.addView(MarkdownView(requireContext()).apply {
-            this.ink = ink
-            accent = T3Colors.AMBER
+            ink = colors.text
+            accent = colors.accent
+            textSizeSp = (if (user) style.mine else style.theirs).size.toFloat()
             selectable = select
             setMarkdown(text)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -430,17 +526,17 @@ class AssistantPageFragment : Fragment() {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
-    private fun fileNames(box: LinearLayout, names: List<String>) = names.forEach { name ->
-        box.addView(small(name, T3Colors.AMBER).apply {
+    private fun fileNames(box: LinearLayout, names: List<String>, color: Int) = names.forEach { name ->
+        box.addView(small(name, color).apply {
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.MIDDLE
         })
     }
 
-    private fun pictures(box: LinearLayout, m: AssistantMessage, env: String?, ink: Int) {
+    private fun pictures(box: LinearLayout, m: AssistantMessage, env: String?, colors: Inks) {
         val rc = ReplyMediaContext(env, T3Assistant.ROUTE_KEY, m.id, m.pictures) { file, _ -> askAbout(file) }
         m.pictures.forEach { p ->
-            box.addView(ReplyMediaViews.view(requireContext(), rc, p, T3Colors.AMBER, ink),
+            box.addView(ReplyMediaViews.view(requireContext(), rc, p, colors.accent, colors.text),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     if (box.childCount > 0) topMargin = 8.dpToPx()
@@ -459,16 +555,17 @@ class AssistantPageFragment : Fragment() {
         focusBox()
     }
 
-    private fun bubble(m: AssistantMessage, env: String?, ink: Int): View {
-        val box = bubbleBox(m.fromUser, ink)
-        if (m.text.isNotBlank()) words(box, m.text, ink)
-        if (!m.fromUser) pictures(box, m, env, ink)
-        fileNames(box, m.files)
+    private fun bubble(m: AssistantMessage, env: String?): View {
+        val colors = inks(m.fromUser)
+        val box = bubbleBox(m.fromUser)
+        if (m.text.isNotBlank()) words(box, m.text, m.fromUser)
+        if (!m.fromUser) pictures(box, m, env, colors)
+        fileNames(box, m.files, colors.accent)
         m.threads.forEach { t ->
-            box.addView(small(t.title.ifBlank { t.threadId }, T3Colors.AMBER, 8).apply { setOnClickListener { openThread(t) } })
+            box.addView(small(t.title.ifBlank { t.threadId }, colors.accent, 8).apply { setOnClickListener { openThread(t) } })
         }
         if (m.fromUser && m.answer == "failed" && m.text.isNotBlank() && !sentAgain(m)) {
-            box.addView(small(getString(R.string.t3a_send_again), T3Colors.AMBER, 8).apply { setOnClickListener { sendAgain(m) } })
+            box.addView(small(getString(R.string.t3a_send_again), colors.accent, 8).apply { setOnClickListener { sendAgain(m) } })
         }
         return wrap(box, m.fromUser).also { v ->
             v.setOnLongClickListener {
@@ -479,10 +576,10 @@ class AssistantPageFragment : Fragment() {
     }
 
     private fun heldBubble(o: T3Outgoing, ink: Int): View {
-        val box = bubbleBox(true, ink)
+        val box = bubbleBox(true)
         box.alpha = 0.6f
-        if (o.draft.text.isNotBlank()) words(box, o.draft.text, ink, select = false)
-        fileNames(box, o.draft.files.map { it.name })
+        if (o.draft.text.isNotBlank()) words(box, o.draft.text, true, select = false)
+        fileNames(box, o.draft.files.map { it.name }, inks(true).accent)
         val failed = o.state == T3OutState.NOT_SENT
         val state = if (failed && !o.error.isNullOrBlank()) getString(R.string.t3_not_sent_why, o.error) else T3QueueRows.hint(requireContext(), o)
         val column = LinearLayout(requireContext()).apply {

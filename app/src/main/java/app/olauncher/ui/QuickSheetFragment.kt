@@ -190,7 +190,7 @@ class QuickSheetFragment : Fragment() {
         face = PixelFaceView(context).apply {
             setOnLongClickListener { haptic(it); openSettings(); true }
         }
-        assistantFace = app.olauncher.ui.t3ui.AssistantFaceView(context).apply {
+        assistantFace = app.olauncher.ui.t3ui.AssistantFaceView(context, "sheet").apply {
             this.ink = ink
             visibility = View.GONE
             setOnClickListener { openAssistantPage() }
@@ -349,7 +349,15 @@ class QuickSheetFragment : Fragment() {
         super.onStop()
     }
 
+    private val onAssistantLook: () -> Unit = {
+        if (view != null && assistantFace.visibility == View.VISIBLE) {
+            assistantFace.motion.look = T3AssistantStore.look(requireContext())
+        }
+    }
+
     override fun onPause() {
+        T3AssistantStore.removeListener(onAssistantLook)
+        if (view != null) assistantFace.motion.running = false
         saveText()
         order.end()
         if (activity?.isFinishing == true) endRecording()
@@ -375,6 +383,9 @@ class QuickSheetFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        T3AssistantStore.addListener(onAssistantLook)
+        assistantFace.motion.running = true
+        onAssistantLook()
         if (awaiting != null) handler.post(poll)
         if (assistantAwait) {
             handler.removeCallbacks(assistantPoll)
@@ -563,6 +574,7 @@ class QuickSheetFragment : Fragment() {
         face.visibility = View.VISIBLE
         val own = if (assistantHere()) T3AssistantStore.face(requireContext()) else null
         assistantFace.visibility = if (own != null) View.VISIBLE else View.GONE
+        assistantFace.motion.look = if (own != null) T3AssistantStore.look(requireContext()) else null
         if (own != null) {
             assistantFace.face = own
             face.visibility = View.INVISIBLE

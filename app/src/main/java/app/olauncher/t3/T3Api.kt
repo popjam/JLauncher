@@ -300,6 +300,14 @@ class T3Api(server: String, private val token: String? = null) {
         call("POST", "/assistant/snooze", JSONObject().put("minutes", minutes ?: JSONObject.NULL).toString())
     }
 
+    fun assistantStyle(name: String) {
+        call("POST", "/assistant/style", JSONObject().put("name", name).toString())
+    }
+
+    fun assistantChanges(): String = call("POST", "/assistant/changes", "{}")
+
+    fun assistantUndo(id: String): String = call("POST", "/assistant/undo", JSONObject().put("id", id).toString())
+
     fun settingsJson(): String = call("GET", "/settings")
 
     fun patchSettings(changes: Map<String, Any?>): String = call("PATCH", "/settings", T3ServerSettingsRules.patch(changes).toString())

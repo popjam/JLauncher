@@ -126,6 +126,9 @@ data class AssistantChat(
     val chat: List<AssistantMessage>,
     val restartingUntil: Long? = null,
     val faceSchedule: List<AssistantFaceAt> = emptyList(),
+    val styleJson: String? = null,
+    val states: List<AssistantState> = emptyList(),
+    val looks: List<AssistantLook> = emptyList(),
 )
 
 data class AssistantInboxRow(
@@ -183,7 +186,8 @@ object T3Assistant {
         return AssistantChat(o.optBoolean("enabled", true), o.str("name") ?: DEFAULT_NAME, o.str("environmentId"), o.str("machine"),
             o.str("availability") ?: "online", AssistantFace.parse(o.optJSONObject("face")), o.str("messages") ?: "all", o.str("pausedUntil"),
             o.str("snoozedUntil"), o.optInt("unread", 0), o.optBoolean("answering", false), o.str("fixing"), chat,
-            T3Inbox.millis(o.str("restartingUntil")), schedule(o))
+            T3Inbox.millis(o.str("restartingUntil")), schedule(o), o.optJSONObject("style")?.toString(),
+            T3AssistantLooks.states(o.optJSONArray("states")), T3AssistantLooks.looks(o.optJSONArray("looks")))
     }
 
     fun parseInbox(inboxBody: String?): AssistantInboxRow? {
@@ -225,6 +229,12 @@ object T3Assistant {
         current(chat, inbox, chatFresher, now)?.name
             ?: (if (chatFresher) chat?.name ?: inbox?.name else inbox?.name ?: chat?.name)
             ?: DEFAULT_NAME
+
+    fun lookNow(chat: AssistantChat?, now: Long, unreachable: Boolean = false): AssistantLook? =
+        chat?.let { T3AssistantLooks.current(it.states, it.looks, now, if (unreachable) "offline" else availabilityNow(it, now)) }
+
+    fun gone(notified: String?, notifiedAt: Long, askedAt: Long, chat: List<AssistantMessage>): Boolean =
+        notified != null && askedAt >= notifiedAt && chat.none { it.id == notified }
 
     fun sameDay(a: Long, b: Long, zoneOffsetA: Long = 0, zoneOffsetB: Long = 0): Boolean =
         (a + zoneOffsetA).floorDiv(DAY_MS) == (b + zoneOffsetB).floorDiv(DAY_MS)
@@ -292,6 +302,9 @@ object T3Assistant {
         chat.restartingUntil?.let { put("restartingUntil", iso(it)) }
         chat.face?.let { put("face", faceJson(it)) }
         if (chat.faceSchedule.isNotEmpty()) put("faceSchedule", JSONArray(chat.faceSchedule.map { JSONObject().put("at", iso(it.at)).put("face", faceJson(it.face)).apply { it.name?.let { n -> put("name", n) } } }))
+        chat.styleJson?.let { put("style", JSONObject(it)) }
+        if (chat.states.isNotEmpty()) put("states", T3AssistantLooks.statesJson(chat.states))
+        if (chat.looks.isNotEmpty()) put("looks", T3AssistantLooks.looksJson(chat.looks))
         put("messages", chat.messages)
         chat.pausedUntil?.let { put("pausedUntil", it) }
         chat.snoozedUntil?.let { put("snoozedUntil", it) }
@@ -311,7 +324,7 @@ object T3Assistant {
         }))
     }.toString()
 
-    private fun faceJson(f: AssistantFace) = JSONObject().put("colors", JSONArray(f.colors.map { "#%06X".format(it and 0xFFFFFF) })).put("rows", JSONArray(f.rows))
+    internal fun faceJson(f: AssistantFace) = JSONObject().put("colors", JSONArray(f.colors.map { "#%06X".format(it and 0xFFFFFF) })).put("rows", JSONArray(f.rows))
 
     fun iso(ms: Long): String = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
         timeZone = java.util.TimeZone.getTimeZone("UTC")

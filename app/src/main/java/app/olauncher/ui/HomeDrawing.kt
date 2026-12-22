@@ -46,6 +46,7 @@ class HomeDrawing(
 
     fun resume() {
         resumed = true
+        view.motion.running = true
         T3AssistantStore.addListener(changed)
         T3Sync.addListener(changed)
         show()
@@ -58,6 +59,7 @@ class HomeDrawing(
 
     fun pause() {
         resumed = false
+        view.motion.running = false
         view.removeCallbacks(turn)
         T3AssistantStore.removeListener(changed)
         T3Sync.removeListener(changed)
@@ -68,11 +70,12 @@ class HomeDrawing(
         view.isVisible = shown
         if (!shown) return
         val unread = T3AssistantStore.unread(context)
-        view.show(T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge)
+        view.show(T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge, T3AssistantStore.look(context))
         val name = T3AssistantStore.name(context)
         view.removeCallbacks(turn)
         val now = System.currentTimeMillis()
-        if (resumed) T3AssistantStore.nextFaceAt(context, now)?.let { view.postDelayed(turn, it - now + 500) }
+        if (resumed) listOfNotNull(T3AssistantStore.nextFaceAt(context, now), T3AssistantStore.nextStateAt(context, now)).minOrNull()
+            ?.let { view.postDelayed(turn, it - now + 500) }
         view.contentDescription = if (unread > 0) context.getString(R.string.drawing_unread, name, unread) else name
         place()
     }

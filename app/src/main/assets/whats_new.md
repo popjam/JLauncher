@@ -3,7 +3,7 @@
 - The mic now turns speech into text while you speak, everywhere including the side key, so the words are ready moments after you stop. The recording is kept until the words are in, and used if anything goes wrong.
 - In Settings › Notes, you can choose when voice to text runs and whether words show as you speak or all at the end. Your assistant can change both.
 - Leaving the side key sheet or a T3 page the instant it starts recording no longer makes JLauncher close itself.
-
+- The assistant's chat has a new look, with its face in a bubble at the top. Saved looks can be picked in its settings, where there is also a list of what it has changed, with Undo. With the newer T3 on your computers its face can also show what it is doing.
 # 2026-12-22
 - The Personal Assistant can send pictures. They show in its chat: tap one to see it full screen, or hold it to save, share or ask about it.
 - Leaving the side key sheet while it records, by tapping the face, going Home or turning the screen off, now stops the recording. What you said is kept: in the chat's box if you tapped the face, otherwise in the sheet the next time you open it.

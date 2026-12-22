@@ -8,6 +8,8 @@ import app.olauncher.R
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3Failure
+import app.olauncher.t3.T3Sync
 import app.olauncher.t3.T3Pa
 import app.olauncher.t3.T3ServerSetting
 import app.olauncher.t3.T3ServerSettings
@@ -89,7 +91,10 @@ internal object T3SettingsPage {
         val app = page.requireContext().applicationContext
         if (System.currentTimeMillis() - pulledAt < 10_000 || !pulling.compareAndSet(false, true)) return
         thread(name = "t3-settings-pull") {
+            val style = T3AssistantStore.style(app)
             val fresh = try {
+                T3AssistantStore.refresh(app)
+                if (T3AssistantStore.style(app) != style) page.view?.post { if (page.isAdded) page.render() }
                 T3Settings.refresh(app)
             } finally {
                 pulledAt = System.currentTimeMillis()
@@ -112,9 +117,42 @@ internal object T3SettingsPage {
         drawn[page] = settings
         T3SettingsLists.settingOf(path)?.let { id -> settings.get(id)?.let { return subRows(page, settings, it) } }
         val group = T3SettingsLists.groupOf(path)
-        return SettingsBaseFragment.Rows(T3ServerSettingsRules.sections(settings.inGroup(group)).flatMap { (heading, inside) ->
+        val own = if (group == "assistant") assistantRows(page) else emptyList()
+        return SettingsBaseFragment.Rows(own + T3ServerSettingsRules.sections(settings.inGroup(group)).flatMap { (heading, inside) ->
             listOf<SettingItem?>(SettingLabel(heading)) + inside.map { row(page, settings, it) }
         })
+    }
+
+    private fun assistantRows(page: SettingsFragment): List<SettingItem?> {
+        val context = page.requireContext()
+        val style = T3AssistantStore.style(context) ?: return emptyList()
+        return listOf(
+            page.rowText("t3.assistant.look", context.getString(R.string.t3a_look), null, value = style.name, control = Control.Opens) {
+                pick(page, context.getString(R.string.t3a_look), style.saved.map { T3SettingOption(it, it) }, style.name) { name, _ -> look(page, name) }
+            },
+            page.rowText("t3.assistant.changes", context.getString(R.string.t3a_changes), null, control = Control.Opens) {
+                Nav.open(page, DataLists.route(context, T3Lists.CHANGES))
+            },
+        )
+    }
+
+    private fun look(page: SettingsFragment, name: String) {
+        val app = page.requireContext().applicationContext
+        val api = T3Api.from(app) ?: return
+        thread(name = "t3-assistant-look") {
+            val failure = try {
+                api.assistantStyle(name)
+                T3AssistantStore.refresh(app)
+                null
+            } catch (e: T3Failure) {
+                if (e.unauthorized) T3Sync.signedOut(app)
+                e.message?.takeIf { e.status != 0 } ?: app.getString(R.string.t3_cant_reach)
+            }
+            page.activity?.runOnUiThread {
+                if (failure != null) app.showToast(failure)
+                if (page.isAdded && page.view != null) page.render()
+            }
+        }
     }
 
     private fun row(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting): SettingItem? {

@@ -73,6 +73,7 @@ internal object HoldButtons {
         Kind(R.string.tama_exp_about, "about", R.drawable.ic_info),
         Kind(R.string.tama_ed_duplicate, "duplicate", R.drawable.ic_hold_copy_plus),
         Kind(R.string.tama_ed_revert, "revert", R.drawable.ic_hold_undo),
+        Kind(R.string.undo, "undo", R.drawable.ic_hold_undo),
         Kind(R.string.tama_ed_move, "move", R.drawable.ic_hold_move, R.string.hold_move),
     )
 
