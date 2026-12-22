@@ -125,9 +125,16 @@ class Wake(unittest.TestCase):
         code, out, _ = run(["sound", "silent"], db=db)
         self.assertEqual(code, 2, out)
         self.assertIn("didn't answer", out)
-        self.assertIn("cancelled", out)
+        self.assertIn("withdrawn", out)
         self.assertEqual(db.calls[-1][0], "DELETE")
         self.assertTrue(db.store.changes[-1]["cancelled"])
+
+    def test_a_late_answer_shows_in_changes(self):
+        db = phone_db()
+        run(["torch", "on"], db=db)
+        self.assertIn("cancelled before the phone took it", run(["changes"], db=db)[1])
+        self.answering(db, ok=True, after=True)
+        self.assertIn("done on the phone", run(["changes"], db=db)[1])
 
     def test_failed_push_is_cancelled(self):
         os.environ["JL_WAKE_FAIL"] = "send"

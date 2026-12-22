@@ -179,7 +179,12 @@ def queued(db, path, cid):
 
 def status(db, store, entry, now):
     if entry.get("cancelled"):
-        return "cancelled", "cancelled before the phone took it"
+        late = db.get("assistant/results/" + entry["id"]) if entry["kind"] == "op" and entry.get("expiresAt") else None
+        if not (isinstance(late, dict) and late.get("ok")):
+            return "cancelled", "cancelled before the phone took it"
+        entry.pop("cancelled")
+        entry["result"] = late
+        store.dirty = True
     r = entry.get("result")
     if r is None:
         r = db.get("assistant/results/" + entry["id"])

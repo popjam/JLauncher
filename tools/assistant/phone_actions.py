@@ -206,7 +206,7 @@ def send(ctx, op, args, text, expect=None, undo_of=None):
         entry.pop("cancelled", None)
         ctx.store.save()
         return report(n, entry, r)
-    raise Refused("Change %d: %s It was cancelled, so nothing changes." % (n, why))
+    raise Refused("Change %d: %s It was withdrawn; if the phone had already taken it, changes will say so." % (n, why))
 
 
 def cmd(ctx, args):
