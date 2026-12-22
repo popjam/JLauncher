@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.text.InputType
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -16,6 +17,7 @@ import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.ScreenGrab
+import app.olauncher.helper.isAccessServiceEnabled
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
@@ -28,6 +30,8 @@ object T3Screen {
     private const val USED = "used"
     private const val TAG = "t3"
     private val ID = T3ScreenRules.KIND.hashCode()
+    private const val SERVICE_WAIT_MS = 5_000L
+    private const val SERVICE_POLL_MS = 100L
     private val main = Handler(Looper.getMainLooper())
 
     var homeInFront: (() -> Boolean)? = null
@@ -37,6 +41,7 @@ object T3Screen {
         if (!T3ScreenRules.validId(id) || !T3ScreenRules.fresh(sentAt, System.currentTimeMillis())) return
         if (!firstUse(app, id)) return
         val api = T3Api.from(app) ?: return
+        awaitService(app)
         val done = CountDownLatch(1)
         main.post {
             val refused = refusal(app)
@@ -56,6 +61,14 @@ object T3Screen {
         }
         if (Looper.myLooper() != Looper.getMainLooper()) done.await(18, TimeUnit.SECONDS)
     }
+
+    private fun awaitService(context: Context) {
+        if (Looper.myLooper() == Looper.getMainLooper() || !isAccessServiceEnabled(context)) return
+        val end = SystemClock.elapsedRealtime() + SERVICE_WAIT_MS
+        while (SystemClock.elapsedRealtime() < end && !serviceReady()) Thread.sleep(SERVICE_POLL_MS)
+    }
+
+    private fun serviceReady() = runCatching { MyAccessibilityService.service?.rootInActiveWindow != null }.getOrDefault(false)
 
     private fun finish(done: CountDownLatch, work: () -> Unit) {
         thread(name = "t3-screen") {
