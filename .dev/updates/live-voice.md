@@ -58,3 +58,10 @@ Only his phone can show: his recogniser with long silences, accuracy on his voic
 - The shared build also carries the smarter assistant's phone parts (thread 6af39c84, 18518c29): tell that thread the published commit too. "Not responding"
   was seen on the emulator by three threads on a busy Mac; the live voice agent is checking the traces.
 
+
+## Round 2 results (2026-12-23, emulator, 8 s clip)
+- Stop to words, side key sheet: cold live 6.6, 9.3, 6.8, 6.5, 7.1 s; warm live 7.7, 5.8, 6.0, 6.0, 6.0 s; cold "After I stop" 11.6, 14.5, 18.6 s. All live runs stayed live.
+- Warm under 3 s not reached on the emulator. Partial results, names and catch-up speed switched off one at a time made no real difference.
+- 60 s in the chat box: app CPU 46% live, 54% "After I stop"; recogniser 49% while recording live; stop to words 29 s live, 47 s after.
+- Seen once: a session that never reported ready for over 60 s, just after the app was force-stopped.
+- Not run: the assistant settings end to end (the emulator has no assistant pairing).
