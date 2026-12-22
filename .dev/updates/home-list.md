@@ -124,3 +124,7 @@ A setting whose change could loosen lockdown is read-only there. Not shown when 
 ## Progress
 - 2026-12-23: spec written; Neon's second opinion merged. Kept against it: the T3 Mod page ("changeable from either app"), the per-part settings (undo and the T3 page
   come free), icons the assistant draws, and `home.rowTap` = `page` (with eight rows the whole-row tap would leave no way to turn the page).
+- 2026-12-23: the T3 Mod Phone page is on T3 Mod's main (46840c90b8), checked in a preview with made-up settings; goes out with the next T3 Mod build. `settings json` is on master (0108bbf6) and reads all 79 settings.
+- Open, needs James's yes: the page and the Personal Assistant run the tool from the PC's shared checkout `/home/james/JLauncher`, which is 8 commits
+  ahead and 92 behind; all 8 are published in rebased form. Until it is moved to origin/master, the page stays hidden, and `drawing`, `settings json` and `home look` are missing there.
+- After the install: try the page against the real tool (read, one harmless change and back) and from the Mac over the link.
