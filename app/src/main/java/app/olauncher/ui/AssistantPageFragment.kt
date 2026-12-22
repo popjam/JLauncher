@@ -451,7 +451,7 @@ class AssistantPageFragment : Fragment() {
         .apply { topMargin = style.gap.dpToPx() }
 
     private fun working(): View {
-        val part = style.theirs
+        val part = style.assistant
         val words = T3AssistantStyles.textOn(part.text, part.fill, pageInk)
         val box = bubbleBox(false)
         if (style.working.kind == "dots") {
@@ -479,13 +479,13 @@ class AssistantPageFragment : Fragment() {
     private class Inks(val text: Int, val accent: Int)
 
     private fun inks(user: Boolean): Inks {
-        val part = if (user) style.mine else style.theirs
+        val part = if (user) style.user else style.assistant
         val text = T3AssistantStyles.textOn(part.text, part.fill, pageInk)
         return Inks(text, T3AssistantStyles.accentOn(T3Colors.AMBER, text, part.fill, pageInk))
     }
 
     private fun bubbleBox(user: Boolean): LinearLayout {
-        val part = if (user) style.mine else style.theirs
+        val part = if (user) style.user else style.assistant
         return LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
@@ -512,7 +512,7 @@ class AssistantPageFragment : Fragment() {
         box.addView(MarkdownView(requireContext()).apply {
             ink = colors.text
             accent = colors.accent
-            textSizeSp = (if (user) style.mine else style.theirs).size.toFloat()
+            textSizeSp = (if (user) style.user else style.assistant).size.toFloat()
             selectable = select
             setMarkdown(text)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))

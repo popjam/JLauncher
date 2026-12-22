@@ -24,21 +24,21 @@ class T3AssistantLookTest {
         assertEquals(58, s.avatar.face)
         assertEquals("edge", s.label.place)
         assertEquals(400, s.working.ms)
-        assertEquals(0xFF4F3710.toInt(), s.mine.fill)
+        assertEquals(0xFF4F3710.toInt(), s.user.fill)
         assertNull(s.input.fill)
     }
 
     @Test fun aGivenStyleIsUsedAndUnknownThingsIgnored() {
         val s = T3AssistantStyles.parse("""{"name":"Sea","saved":["Sea","Classic",3,""],"extra":1,"parts":{"nope":{},
-            "mine":{"fill":"#1F6F68","size":18,"wobble":true},"theirs":{"fill":"none","border":"#FFFFFF"},
+            "user":{"fill":"#1F6F68","size":18,"wobble":true},"assistant":{"fill":"none","border":"#FFFFFF"},
             "avatar":{"shape":"none","size":30,"face":30,"place":"left"},"label":{"place":"beside"},
             "working":{"kind":"words","words":"Hmm"},"page":{"fill":"#000000","gap":10}}}""")
         assertEquals("Sea", s.name)
         assertEquals(listOf("Sea", "Classic"), s.saved)
-        assertEquals(0xFF1F6F68.toInt(), s.mine.fill)
-        assertEquals(18, s.mine.size)
-        assertNull(s.theirs.fill)
-        assertEquals(0xFFFFFFFF.toInt(), s.theirs.border)
+        assertEquals(0xFF1F6F68.toInt(), s.user.fill)
+        assertEquals(18, s.user.size)
+        assertNull(s.assistant.fill)
+        assertEquals(0xFFFFFFFF.toInt(), s.assistant.border)
         assertEquals("none", s.avatar.shape)
         assertEquals("beside", s.label.place)
         assertEquals("Hmm", s.working.words)
@@ -46,11 +46,11 @@ class T3AssistantLookTest {
     }
 
     @Test fun wrongTypesAndLimitsFallBack() {
-        val s = T3AssistantStyles.parse("""{"parts":{"mine":{"size":40,"corner":"3","pad":2,"fill":"red","text":5},
+        val s = T3AssistantStyles.parse("""{"parts":{"user":{"size":40,"corner":"3","pad":2,"fill":"red","text":5},
             "page":{"gap":100},"avatar":{"size":500,"face":10,"shown":"no","shape":"star"},"label":{"corner":21},
             "working":{"ms":100,"words":"${"x".repeat(31)}"},"time":{"size":9},"input":"x"}}""")
         val d = T3AssistantStyles.DEFAULT
-        assertEquals(d.mine, s.mine)
+        assertEquals(d.user, s.user)
         assertEquals(d.gap, s.gap)
         assertEquals(d.avatar, s.avatar)
         assertEquals(d.label, s.label)
@@ -113,7 +113,7 @@ class T3AssistantLookTest {
     }
 
     @Test fun styleStatesAndLooksSurviveTheStoredCopy() {
-        val c = chat(""""style":{"name":"Sea","saved":["Sea"],"parts":{"mine":{"fill":"#1F6F68"}}},
+        val c = chat(""""style":{"name":"Sea","saved":["Sea"],"parts":{"user":{"fill":"#1F6F68"}}},
             "states":[{"name":"a","until":"2030-01-01T00:00:00.000Z"}],"looks":[${look("a", ""","over":true,"ms":300,"loops":2""")}]""")
         val again = T3Assistant.parse(T3Assistant.json(c))!!
         assertEquals(c.states, again.states)
