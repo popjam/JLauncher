@@ -52,6 +52,13 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
   time, never with an emulator, and stops the Gradle daemon afterwards. `TAMA_BUILD_FORCE=1` runs it on any machine,
   only when James asks for that.
 
+## Settings have one home
+Any choice James might want to change (a model, limit, time, threshold, default, which machine or project, what alerts) is a
+setting, never a value written into code, a script or a rule file. One that concerns T3, its machines or agents goes in T3
+Mod's settings catalogue (T3 Mod's AGENTS.md) and shows here from the server's list. One that only makes sense on this phone
+is an ordinary JLauncher setting with its `/assistant` action. Code reads it when it is used. Name models by role or
+"newest", never by version. Protocol details, safety limits and retry timing stay in code.
+
 ## Machines settings in scripts
 T3 Mod's Machines settings are the only place machine limits live: which machine may build JLauncher and run the
 emulator, how many Gradle builds and emulators each runs at once, emulator cores and low priority. Every script reads
