@@ -279,7 +279,7 @@ Behaviours (keep them on every page):
   with Defensive mode on.
 
 ## Assistant
-`wsl -e python3 /home/james/JLauncher/tools/assistant/jlauncher.py <action>` (on the PC; `help` lists every action). Tests:
+`wsl -e /home/james/jl-tools/tools/assistant/run.sh assistant/jlauncher <action>` (on the PC; `help` lists every action). Tests:
 `python3 -m unittest` in `tools/assistant` and in `tools/lockdown-pa`.
 - Rules (James, 2026-12-21): everything James can do in the app gets an assistant action, new features included, unless
   it truly needs the phone's screen (say why here). Only lockdown changes need his yes first. The assistant obeys the
@@ -358,6 +358,7 @@ Behaviours (keep them on every page):
 - Never output: the database URL or pairing key, the lockdown password or a password file's contents, the unlock
   phrase or challenge answers. Journal, mood, medicine and health stats, sleep, places and spending are private: show
   them to James only, never pass them to another service or person.
+- `run.sh` runs a tool from `~/jl-tools`, a worktree on the PC used only for this: it moves itself to the latest `origin/master` first (at most every 5 minutes), so never work in it or leave changes there. The shared `~/JLauncher` checkout may be behind.
 
 ## Voice to text
 - One recording path for every mic (T3 boxes, the side key sheet, the Journal's popup, Voice note): `helper/Dictation.kt`. `VoiceNotes.Recorder`
@@ -395,7 +396,7 @@ Behaviours (keep them on every page):
 
 ## Personal Assistant runs lockdown
 The Personal Assistant (or any agent on the PC) answers questions about lockdown and changes it with
-`tools/lockdown-pa/lockdown.py`, run in WSL: `wsl -e python3 ~/JLauncher/tools/lockdown-pa/lockdown.py <command>`.
+`tools/lockdown-pa/lockdown.py`, run in WSL: `wsl -e /home/james/jl-tools/tools/assistant/run.sh lockdown-pa/lockdown <command>`.
 It uses the same shared database and command queue as the Mac app (pairing from tv-time's
 `~/.local/share/jlauncher-tv/lockdown.json`; never print or copy the key). Its own state (plans, waits) is in
 `~/.local/share/jlauncher-pa/state.json`. Tests: `python3 -m unittest test_lockdown` in that folder.

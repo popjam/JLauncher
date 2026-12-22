@@ -31,7 +31,7 @@ MOOD = "mood"
 SUPPLEMENTS = "supplements"
 MAX_AGE_DAYS = 400
 
-HELP_TOP = """JLauncher actions (run: wsl -e python3 /home/james/JLauncher/tools/assistant/jlauncher.py <action>)
+HELP_TOP = """JLauncher actions (run: wsl -e /home/james/jl-tools/tools/assistant/run.sh assistant/jlauncher <action>)
 Only lockdown changes need James's yes (lockdown plan, his yes, lockdown confirm). Everything else happens at once
 and reaches the phone the next time it's used; changes shows when it has, undo takes it back.
 
