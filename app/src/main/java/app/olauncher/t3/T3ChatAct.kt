@@ -64,7 +64,7 @@ object T3ChatAct {
             if (failure.unauthorized) return@thread main.post { T3Sync.signedOut(app) }.let {}
             if (hold != null && T3Restart.learn(app, item.environmentId, item.machine, failure)) return@thread main.post { held(app, item, hold) }.let {}
             if (T3ChatRequests.removes(failure.status, failure.reason)) {
-                main.post { app.showToast(app.getString(if (failure.reason == "already_answered") R.string.t3_already_answered else R.string.t3_item_gone)) }
+                main.post { app.showToast(app.getString(when (failure.reason) { "already_answered" -> R.string.t3_already_answered; "agent_stopped" -> R.string.t3r_agent_stopped; else -> R.string.t3_item_gone })) }
                 return@thread done(app, item)
             }
             fail(key, failure.message?.takeIf { failure.status != 0 && it.isNotBlank() } ?: app.getString(R.string.t3_cant_reach))

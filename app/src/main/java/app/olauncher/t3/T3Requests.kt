@@ -47,11 +47,11 @@ object T3Requests {
 
     fun secretBody(item: T3Item, values: List<String>, note: String?): SecretBody {
         val fields = fields(item)
-        val blank = fields.indices.filter { values.getOrNull(it).isNullOrBlank() }
+        val blank = fields.indices.filter { !fields[it].optional && values.getOrNull(it).isNullOrBlank() }
         if (blank.isNotEmpty()) return SecretBody.Missing(if (fields.size == 1) placeholder(item, fields[0]).ifBlank { null } else null)
         val o = JSONObject().put("answer", "save")
         if (item.fields.isEmpty()) o.put("secret", values[0])
-        else o.put("values", JSONObject().apply { fields.forEachIndexed { i, f -> put(f.name, values[i]) } })
+        else o.put("values", JSONObject().apply { fields.forEachIndexed { i, f -> values.getOrNull(i)?.takeIf { !f.optional || it.isNotBlank() }?.let { put(f.name, it) } } })
         note(note)?.let { o.put("note", it) }
         return SecretBody.Ready(o.toString())
     }

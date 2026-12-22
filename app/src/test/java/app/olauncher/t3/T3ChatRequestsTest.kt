@@ -68,11 +68,21 @@ class T3ChatRequestsTest {
         assertTrue(T3ChatRequests.removes(409, "already_answered"))
         assertTrue(T3ChatRequests.removes(409, "not_found"))
         assertTrue(T3ChatRequests.removes(409, null))
-        assertFalse(T3ChatRequests.removes(409, "agent_stopped"))
+        assertTrue(T3ChatRequests.removes(409, "agent_stopped"))
+        assertFalse(T3ChatRequests.removes(409, "outdated"))
         assertFalse(T3ChatRequests.removes(403, "link_not_private"))
         assertFalse(T3ChatRequests.removes(400, "insecure_link"))
         assertFalse(T3ChatRequests.removes(503, null))
         assertFalse(T3ChatRequests.removes(0, null))
+    }
+
+    @Test fun emptyOptionalFieldsAreLeftOut() {
+        val s = item(secret.dropLast(1) + ""","fields":[{"name":"user","secret":false},{"name":"code","optional":true}]}""")
+        val body = T3Requests.secretBody(s, listOf("me", ""), null) as T3Requests.SecretBody.Ready
+        val values = org.json.JSONObject(body.json).getJSONObject("values")
+        assertEquals("me", values.getString("user"))
+        assertFalse(values.has("code"))
+        assertTrue(T3Requests.secretBody(s, listOf("", "1"), null) is T3Requests.SecretBody.Missing)
     }
 
     @Test fun onlyPasswordsYesNoAndApprovalsShowWhileLocked() {

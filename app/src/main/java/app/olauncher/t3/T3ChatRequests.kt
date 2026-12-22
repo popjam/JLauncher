@@ -45,7 +45,7 @@ object T3ChatRequests {
     }
 
     fun removes(status: Int, reason: String?): Boolean =
-        status == 404 || status == 409 && (reason == null || reason == "already_answered" || reason == "not_found")
+        status == 404 || reason == "agent_stopped" || status == 409 && reason in setOf(null, "already_answered", "not_found")
 
     fun shown(requests: List<T3Item>, gone: Set<String>): List<T3Item> = requests.filterNot { it.key in gone }
 

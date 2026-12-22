@@ -152,7 +152,7 @@ data class T3Mockup(val id: String, val kind: String, val mime: String, val byte
 
 data class T3Explanation(val term: String, val text: String)
 
-data class T3SecretField(val name: String, val label: String?, val placeholder: String?, val secret: Boolean)
+data class T3SecretField(val name: String, val label: String?, val placeholder: String?, val secret: Boolean, val optional: Boolean = false)
 
 data class T3Option(val id: String, val label: String, val description: String?, val recommended: Boolean, val mockupId: String?)
 
@@ -445,7 +445,7 @@ object T3Models {
             placeholder = o.str("placeholder"),
             fields = o.optJSONArray("fields").objects().mapNotNull { f ->
                 val name = f.str("name") ?: return@mapNotNull null
-                T3SecretField(name, f.str("label"), f.str("placeholder"), f.optBoolean("secret", true))
+                T3SecretField(name, f.str("label"), f.str("placeholder"), f.optBoolean("secret", true), f.optBoolean("optional", false))
             },
             delivery = o.str("delivery"),
         ).takeIf {
