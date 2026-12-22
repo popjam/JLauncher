@@ -18,6 +18,7 @@ import app.olauncher.t3.machineWords
 import app.olauncher.t3.T3Cards
 import app.olauncher.t3.T3Tone
 import app.olauncher.t3.T3Outbox
+import app.olauncher.t3.T3OutState
 import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Hints
 import app.olauncher.t3.T3Pa
@@ -653,6 +654,7 @@ private object T3FolderHints {
 
     fun inbox(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
         val locked = T3Lock.current(context) != null
+        if (!locked && T3Outbox.list(context).any { o -> o.state == T3OutState.NOT_SENT }) return context.getString(R.string.t3p_not_sent)
         val cards = T3Sync.cards(context)
         if (cards != null) {
             val shown = if (locked) T3Cards.duringLock(cards, T3Sync.rawItems(context)) else cards

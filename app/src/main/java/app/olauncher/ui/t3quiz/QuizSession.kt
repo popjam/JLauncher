@@ -385,13 +385,13 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         }
         phase = QuizPhase.SENDING
         stopWatching()
-        changed()
         val answers = QuizLogic.answers(quiz, drafts, deferred, settings.followUps)
         val ifStopped = stopped?.invoke()
-        sentWithFiles = hasAttached
         val files = quiz.questions.filter { q -> q.id !in deferred && QuizLogic.shows(quiz, drafts, q, settings.followUps) }
             .associate { q -> q.id to attached(q.id) }.filterValues { it.isNotEmpty() }
         if (first == null && T3Held.holds(app, item.environmentId)) return hold(answers, files)
+        sentWithFiles = files.isNotEmpty()
+        changed()
         val api = T3Api.from(app)
         val env = item.environmentId
         NET.execute {
