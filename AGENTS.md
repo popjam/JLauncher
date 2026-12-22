@@ -355,9 +355,10 @@ Behaviours (keep them on every page):
   Lockdown › Devices; alarms and timers need the accessibility service. Targeting Android 15, the app can't turn off
   Do Not Disturb that James turned on himself on Android 15+: the op reads it back and refuses.
 - Commands may carry `expiresAt`; push `kind: "assistant-sync"` runs only the assistant's sync, shows nothing and skips
-  the one-minute limit. The PC tool, inside a T3 thread (`T3CODE_THREAD_ID`), asks `assistant.ts phone-wake --check`
+  the one-minute limit. The PC tool always asks `assistant.ts phone-wake --check`
   first, queues, wakes the phone and waits 15 s (`JL_PHONE_WAKE` replaces the command in tests). Unanswered commands are
-  cancelled, except `alarm.set`, which stays until the alarm's time. Outside a thread it queues without a wake.
+  cancelled, except `alarm.set`, which stays until the alarm's time. T3 Mod
+  refuses unless `T3CODE_THREAD_ID` names a turn James's own message started, so a missing id queues nothing.
 - Testing on the emulator: a debug build takes the push as `adb shell am broadcast -n
   app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind assistant-sync`.
 

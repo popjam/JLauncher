@@ -111,14 +111,14 @@ class Wake(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(db.calls, [])
 
-    def test_outside_a_thread_it_queues_without_a_wake(self):
+    def test_it_asks_even_without_a_thread_id(self):
         del os.environ["T3CODE_THREAD_ID"]
+        os.environ["JL_WAKE_FAIL"] = "check"
         db = phone_db()
-        code, out, _ = run(["torch", "on"], db=db)
-        self.assertEqual(code, 0, out)
-        self.assertIn("Waiting for the phone", out)
-        self.assertEqual(self.asked(), [])
-        self.assertEqual(self.posted(db)[0]["expiresAt"], MS + 120_000)
+        code, _, _ = run(["torch", "on"], db=db)
+        self.assertEqual(code, 2)
+        self.assertEqual(len(self.asked()), 1)
+        self.assertEqual(db.calls, [])
 
     def test_no_answer_is_cancelled(self):
         db = phone_db()

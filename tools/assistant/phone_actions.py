@@ -177,16 +177,12 @@ def report(n, entry, r):
 
 def send(ctx, op, args, text, expect=None, undo_of=None):
     Q.gate(ctx, op)
-    in_thread = bool(os.environ.get("T3CODE_THREAD_ID"))
-    if in_thread:
-        ok, reason = wake(True)
-        if not ok:
-            raise Refused(reason)
+    ok, reason = wake(True)
+    if not ok:
+        raise Refused(reason)
     until = expires_at(ctx, op, args)
     n = Q.send(ctx, ctx.store, ctx.now_ms(), op, args, text, expect=expect, undo_of=undo_of, expires_at=until)
     entry = ctx.store.find(n)
-    if not in_thread:
-        return "Change %d: %s. Waiting for the phone: it has until %s, or it does nothing." % (n, text, L.when(until, ctx.now_ms()))
     ok, reason = wake(False)
     r = answer(ctx, entry, WAIT_SECONDS + 1) if ok else None
     if r:
