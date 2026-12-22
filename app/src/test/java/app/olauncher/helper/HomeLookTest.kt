@@ -126,6 +126,9 @@ class HomeLookTest {
     @Test
     fun severalChangesAtOnceAreAllOrNothing() {
         val look = HomeLook.start(Layout.FACE_RIGHT)
+        assertEquals("screen time colour", LookArgs.words("screenTime.color"))
+        assertEquals("icon colours", LookArgs.words("iconColors"))
+        assertEquals("tap beside a name", LookArgs.words("rowTap"))
         val changes = LookArgs.changes(JSONObject("""{"order":["money"],"parts":{"clock":{"place":"middle","size":120,"color":"teal"}},"apps":{"icons":false,"rowTap":"open"}}"""))
         val next = LookArgs.apply(look, changes, black, "faint")
         assertEquals(Part.MONEY, next.order.first())

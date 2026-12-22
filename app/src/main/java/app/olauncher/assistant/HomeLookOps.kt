@@ -26,9 +26,9 @@ internal object LookArgs {
         args.optJSONObject("parts")?.let { parts ->
             parts.keys().asSequence().sorted().forEach { id ->
                 val part = Part.of(id) ?: throw Bad("$id isn't a part of Home.")
-                val o = parts.optJSONObject(id) ?: throw Bad("$id needs a place, size or color.")
+                val o = parts.optJSONObject(id) ?: throw Bad("$id needs a place, size or colour.")
                 o.keys().asSequence().sorted().forEach { p ->
-                    if (p !in HomeLook.PROPERTIES) throw Bad("$p isn't something a part has: place, size or color.")
+                    if (p !in HomeLook.PROPERTIES) throw Bad("$p isn't something a part has: place, size or colour.")
                     out += HomeLook.key(part, p) to o.opt(p).toString()
                 }
             }
@@ -39,9 +39,12 @@ internal object LookArgs {
         return out
     }
 
+    fun words(key: String): String = if (key == HomeLook.ROW_TAP) "tap beside a name" else
+        key.replace('.', ' ').replace(Regex("[A-Z]")) { " " + it.value.lowercase() }.replace("color", "colour")
+
     fun apply(look: HomeLook.Look, changes: List<Pair<String, String>>, page: Int, faint: String): HomeLook.Look =
         changes.fold(look) { now, (key, value) ->
-            val next = HomeLook.set(now, key, value) ?: throw Bad("$value doesn't fit $key.")
+            val next = HomeLook.set(now, key, value) ?: throw Bad("$value doesn't fit ${words(key)}.")
             val isColor = key == HomeLook.ICON_COLOR || key == HomeLook.TEXT_COLOR || key.endsWith("." + HomeLook.COLOR)
             if (isColor && !HomeColors.readable(HomeLook.get(next, key)!!, page)) throw Bad(faint)
             next
@@ -66,7 +69,7 @@ internal object HomeLookOps : OpArea {
     private fun now(context: Context) = values(HomeLooks.look(context), HomeLooks.layout(context))
 
     private fun set(c: Ctx): Applied {
-        val layout = c.optStr("layout")?.let { HomeLook.Layout.of(it) ?: AssistantRules.invalid("$it isn't a layout: faceRight, faceMiddle or classic.") }
+        val layout = c.optStr("layout")?.let { HomeLook.Layout.of(it) ?: AssistantRules.invalid("$it isn't a layout: Face on the right, Face in the middle or Classic.") }
             ?: HomeLooks.layout(c.context)
         val changes = read { LookArgs.changes(c.args) }
         if (changes.isEmpty() && !c.has("layout")) AssistantRules.invalid("Nothing to change.")

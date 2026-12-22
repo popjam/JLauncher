@@ -4,9 +4,9 @@
 - The mic now turns speech into text while you speak, everywhere including the side key, so the words are ready moments after you stop. The recording is kept until the words are in, and used if anything goes wrong.
 - In Settings › Notes, you can choose when voice to text runs and whether words show as you speak or all at the end. Your assistant can change both.
 - Home has a new look: pixel icons beside your apps, your assistant's face at the top, and small pixel widgets. Choose Face on the right, Face in the middle or Classic (the old Home) in Settings › Home screen › Layout.
-- Everything at the top of Home can be moved, resized and coloured: hold and drag a part on Home, or use Settings › Home screen › Parts.
+- Everything at the top of Home can be moved, hidden, resized and coloured: hold and drag a part on Home to move or hide it, or use Settings › Home screen › Parts.
 - Hold an app on Home and tap Icon to choose its icon and colour. Sizes, colours and what a tap beside a name does are in Settings › Home screen › App list.
-- Home can show how many notifications each app has. It's off until you turn it on in App list.
+- Home can show how many notifications each app has. Turn it on in Settings › Home screen › App list.
 - Your assistant can change how Home looks for you, and undo it.
 - The clock on Home can show only the time.
 - Leaving the side key sheet or a T3 page the instant it starts recording no longer makes JLauncher close itself.

@@ -842,7 +842,7 @@
     <string name="version">Version</string>
     <string name="info_home_apps">Number of apps shown on each home screen page.</string>
     <string name="info_home_pages">Number of app pages on the home screen. Tap the left or right edge of the home screen to switch between them.</string>
-    <string name="info_clock">Shows the time and date at the top of the home screen, or the date only.</string>
+    <string name="info_clock">Shows the time and date at the top of the home screen, the date only, or the time only.</string>
     <string name="info_alignment">Aligns the app list on the home screen to the left, centre or right.</string>
     <string name="info_bottom">Places the home screen apps near the bottom of the screen.</string>
     <string name="info_text_size">Sets the text size across JLauncher.</string>
