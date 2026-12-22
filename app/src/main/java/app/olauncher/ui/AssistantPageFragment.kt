@@ -217,7 +217,6 @@ class AssistantPageFragment : Fragment() {
         }
         content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            clipChildren = false
             setPadding(0, TOP_DP.dpToPx(), 0, 0)
             addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
