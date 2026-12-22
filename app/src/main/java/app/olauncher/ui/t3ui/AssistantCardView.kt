@@ -1,9 +1,11 @@
 package app.olauncher.ui.t3ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.method.ScrollingMovementMethod
 import android.view.Gravity
@@ -11,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -38,6 +41,10 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         private set
 
     var onAct: (T3Item, T3CardAct, List<String>) -> Unit = { _, _, _ -> }
+
+    var pictureOf: (T3Item, String) -> Bitmap? = { _, _ -> null }
+
+    var onPicture: (Bitmap) -> Unit = {}
 
     var maxHeightPx = Int.MAX_VALUE
         set(value) {
@@ -108,12 +115,15 @@ class AssistantCardView(context: Context) : ScrollView(context) {
 
     fun show(item: T3Item, card: T3ChatCard, count: String?, ink: Int, page: Int) {
         val title = card.title ?: context.getString(if (item.kind == T3Kind.APPROVAL) R.string.t3c_allow else R.string.t3c_password)
-        val signature = listOf(item.key, title, card, ink, page)
+        val picture = card.pictureId?.let { pictureOf(item, it) }
+        val signature = listOf(item.key, title, card, ink, page, picture)
         if (signature != built) {
             val wasTyping = typing && key == item.key
             val focus = fields.indexOfFirst { it.hasFocus() }
             if (key != item.key) hideKeyboardFromFields()
-            build(item, card, title, ink, page)
+            val at = if (key == item.key) scrollY else 0
+            build(item, card, title, ink, page, picture)
+            post { scrollTo(0, at) }
             built = signature
             key = item.key
             if (wasTyping) fields.getOrNull(focus)?.requestFocus()
@@ -146,7 +156,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         stroke?.let { setStroke((1.5f * resources.displayMetrics.density).toInt().coerceAtLeast(1), it) }
     }
 
-    private fun build(item: T3Item, card: T3ChatCard, title: String, ink: Int, page: Int) {
+    private fun build(item: T3Item, card: T3ChatCard, title: String, ink: Int, page: Int, picture: Bitmap?) {
         drop()
         controls.clear()
         column.removeAllViews()
@@ -167,7 +177,9 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         }
         box.addView(head, wrapping())
         card.line?.takeIf { it.isNotBlank() }?.let { words ->
-            box.addView(label(words, Style.TEXT_SMALL, faint).apply {
+            val asked = card.options.isNotEmpty()
+            box.addView(label(words, if (asked) Style.TEXT_BODY else Style.TEXT_SMALL, if (asked) ink else faint).apply {
+                if (asked) text = MarkdownText.of(context, words, ink, T3Colors.AMBER)
                 if (card.command) {
                     typeface = Typeface.MONOSPACE
                     maxLines = 4
@@ -210,6 +222,41 @@ class AssistantCardView(context: Context) : ScrollView(context) {
             controls += field
             box.addView(field, wrapping(if (i == 0) 12 else 8))
         }
+        picture?.let { bitmap ->
+            box.addView(ImageView(context).apply {
+                setImageBitmap(bitmap)
+                adjustViewBounds = true
+                maxHeight = 320.dpToPx()
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = item.quiz?.mockups?.get(card.pictureId)?.alt
+                setOnClickListener { onPicture(bitmap) }
+            }, wrapping(10))
+        }
+        card.options.forEachIndexed { i, option ->
+            fun ticked() = T3CardMemory.typed(item.key, 0).split('\n').filter { it.isNotEmpty() }
+            val row = label(option.label, Style.TEXT_BODY, ink).apply {
+                option.description?.takeIf { it.isNotBlank() }?.let { text = TextUtils.concat(option.label, "\n", MarkdownText.of(context, it, faint, T3Colors.AMBER)) }
+                minHeight = 44.dpToPx()
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(14.dpToPx(), 8.dpToPx(), 14.dpToPx(), 8.dpToPx())
+                isFocusable = true
+            }
+            fun paint() {
+                val on = card.multi && option.id in ticked()
+                row.background = rounded(12, grey, if (on) T3Colors.AMBER else null)
+                row.isSelected = on
+            }
+            paint()
+            row.setOnClickListener {
+                if (T3CardMemory.busy(item.key)) return@setOnClickListener
+                if (!card.multi) return@setOnClickListener onAct(item, T3CardAct.PICK, listOf(option.id))
+                val now = ticked()
+                T3CardMemory.type(item.key, 0, (if (option.id in now) now - option.id else now + option.id).joinToString("\n"))
+                paint()
+            }
+            controls += row
+            box.addView(row, wrapping(if (i == 0) 12 else 8))
+        }
         error = label("", Style.TEXT_SMALL, T3Colors.RED).also { box.addView(it, wrapping(8)) }
         val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         card.rows.forEachIndexed { r, acts ->
@@ -236,7 +283,10 @@ class AssistantCardView(context: Context) : ScrollView(context) {
     }
 
     private fun act(item: T3Item, what: T3CardAct) {
-        if (!T3CardMemory.busy(item.key)) onAct(item, what, fields.map { it.value() })
+        if (T3CardMemory.busy(item.key)) return
+        val values = if (item.kind != T3Kind.QUIZ) fields.map { it.value() }
+        else T3CardMemory.typed(item.key, 0).split('\n').filter { it.isNotEmpty() }
+        if (item.kind != T3Kind.QUIZ || what != T3CardAct.SEND || values.isNotEmpty()) onAct(item, what, values)
     }
 
     private fun word(what: T3CardAct) = when (what) {
@@ -249,6 +299,6 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         T3CardAct.ALWAYS -> R.string.t3c_always
         T3CardAct.ANSWER -> R.string.t3_answer
         T3CardAct.DONE -> R.string.t3c_done
-        T3CardAct.OPEN, T3CardAct.LINK -> R.string.t3c_open
+        T3CardAct.OPEN, T3CardAct.LINK, T3CardAct.PICK -> R.string.t3c_open
     }
 }

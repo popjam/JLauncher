@@ -938,7 +938,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   tested; view `ui/t3ui/AssistantCardView.kt`; sends `t3/T3ChatAct.kt`). The inbox is read with `?chat=1`, which leaves those
   items out and gives `assistant.requests` (counted in the row's and badge's unread); `GET /assistant` has them in `requests`,
   oldest first (none on an older server). One card shows above the reply box ("1 of 2"): password, yes/no, approval, quiz
-  (Answer opens the quiz screen) or waiting (Done, Open). A card is answered at the address that gave it, the PC or the backup
+  or waiting (Done, Open). A one-question quiz without option pictures shows its question, picture (`ui/t3ui/CardPictures.kt`,
+  tap = full screen) and options in the card (a pick sends; multi-select ticks then Send; Open = the quiz screen); any other
+  quiz has Answer. A card is answered at the address that gave it, the PC or the backup
   (`T3AssistantStore.apiFor`). 404, 409 `already_answered`/`not_found` and `agent_stopped` remove it; any other refusal shows the server's words
   in the card and keeps what was typed. A typed password lives only in the field and `T3CardMemory` (memory only).
 - Their pushes carry `assistant: "true"` and the item's `key` and use the assistant's one notification (message and card

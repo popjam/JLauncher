@@ -57,6 +57,9 @@ import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3VoiceSend
 import app.olauncher.ui.t3ui.AssistantCardView
+import app.olauncher.ui.t3ui.T3Overlay
+import app.olauncher.ui.t3ui.CardPictures
+import app.olauncher.ui.t3quiz.QuizFullScreen
 import app.olauncher.ui.t3ui.AssistantDots
 import app.olauncher.ui.t3ui.AssistantFaceView
 import app.olauncher.ui.t3ui.AssistantHeaderViews
@@ -225,7 +228,12 @@ class AssistantPageFragment : Fragment() {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        cardView = AssistantCardView(context).apply { onAct = ::cardAct }
+        cardView = AssistantCardView(context).apply {
+            onAct = ::cardAct
+            val pictures = CardPictures(context, { view as? ViewGroup }) { T3AssistantStore.redraw() }
+            pictureOf = pictures::get
+            onPicture = ::showPicture
+        }
         content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, TOP_DP.dpToPx(), 0, 0)
@@ -403,6 +411,11 @@ class AssistantPageFragment : Fragment() {
         else cardView.show(item, T3ChatRequests.card(item), if (shown.size > 1) getString(R.string.t3c_count, 1, shown.size) else null,
             T3AssistantStyles.readable(pageInk), pageInk)
         return true
+    }
+
+    private fun showPicture(bitmap: android.graphics.Bitmap) {
+        var close: () -> Unit = {}
+        close = T3Overlay.show(this, QuizFullScreen.picture(requireContext(), bitmap) { close() })
     }
 
     private fun cardAct(item: T3Item, act: T3CardAct, values: List<String>) {

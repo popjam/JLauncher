@@ -55,7 +55,11 @@ class T3ChatRequestsTest {
         val q = T3ChatRequests.card(item(quiz))
         assertEquals("Voucher design", q.title)
         assertEquals("Which colour?", q.line)
-        assertEquals(listOf(listOf(T3CardAct.ANSWER)), q.rows)
+        assertEquals(listOf("Red"), q.options.map { it.label })
+        assertEquals(listOf(listOf(T3CardAct.OPEN)), q.rows)
+        val two = T3ChatRequests.card(item(quiz.replace("\"questions\":[", "\"questions\":[{\"id\":\"b\",\"question\":\"Which size?\",\"options\":[{\"id\":\"1\",\"label\":\"A4\"}]},")))
+        assertEquals(listOf(listOf(T3CardAct.ANSWER)), two.rows)
+        assertTrue(two.options.isEmpty())
     }
 
     @Test fun signInLinkIsItsOwnButton() {

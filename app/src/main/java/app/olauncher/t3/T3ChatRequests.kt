@@ -3,7 +3,7 @@ package app.olauncher.t3
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class T3CardAct { DECLINE, SEND, NO, YES, DENY, ALLOW, ALWAYS, ANSWER, DONE, OPEN, LINK }
+enum class T3CardAct { DECLINE, SEND, NO, YES, DENY, ALLOW, ALWAYS, ANSWER, DONE, OPEN, LINK, PICK }
 
 data class T3ChatCard(
     val title: String?,
@@ -12,6 +12,9 @@ data class T3ChatCard(
     val fields: List<T3SecretField>,
     val hints: List<String>,
     val rows: List<List<T3CardAct>>,
+    val options: List<T3Option> = emptyList(),
+    val multi: Boolean = false,
+    val pictureId: String? = null,
 )
 
 object T3ChatRequests {
@@ -33,7 +36,10 @@ object T3ChatRequests {
             emptyList(), emptyList(), listOf(listOf(T3CardAct.NO, T3CardAct.YES)))
         T3Kind.APPROVAL -> T3ChatCard(null, item.summary.said() ?: item.detail.said(), true, emptyList(), emptyList(),
             listOfNotNull(listOf(T3CardAct.DENY, T3CardAct.ALLOW), listOf(T3CardAct.ALWAYS).takeIf { item.canAlwaysAllow }))
-        T3Kind.QUIZ -> {
+        T3Kind.QUIZ -> single(item)?.let { q ->
+            T3ChatCard(item.quiz?.title.said() ?: item.threadTitle.said(), q.question, false, emptyList(), emptyList(),
+                listOf(if (q.multiSelect) listOf(T3CardAct.OPEN, T3CardAct.SEND) else listOf(T3CardAct.OPEN)), q.ordered, q.multiSelect, q.pictureId)
+        } ?: run {
             val named = item.quiz?.title.said()
             val question = T3Requests.question(item)
             T3ChatCard(named ?: question ?: item.threadTitle.said(), if (named != null) question else item.title.said(), false,
@@ -43,6 +49,9 @@ object T3ChatRequests {
             item.reason.said() ?: item.needsYou.said() ?: item.message.said(), false,
             emptyList(), emptyList(), listOf(listOf(T3CardAct.DONE, T3CardAct.OPEN)))
     }
+
+    fun single(item: T3Item): T3Question? = item.quiz?.questions?.singleOrNull()
+        ?.takeIf { q -> q.options.isNotEmpty() && q.parentQuestionId == null && q.options.all { it.mockupId == null } }
 
     fun removes(status: Int, reason: String?): Boolean =
         status == 404 || reason == "agent_stopped" || status == 409 && reason in setOf(null, "already_answered", "not_found")
