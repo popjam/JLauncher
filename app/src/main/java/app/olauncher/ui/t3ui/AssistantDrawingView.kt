@@ -37,9 +37,9 @@ class AssistantDrawingView(context: Context, private val ink: Int) : View(contex
         if (unread <= 0 || badge == "off") return
         val right = (left + side).toFloat()
         var below = top.toFloat()
-        paint.color = AMBER
+        val edge = cell / 2f
         if (badge != "number") {
-            canvas.drawRect(right - 2 * cell, below, right, below + 2 * cell, paint)
+            badgeBox(canvas, right - 2 * cell, below, right, below + 2 * cell, edge)
             below += 2 * cell + cell / 2
         }
         if (badge == "dot") return
@@ -47,8 +47,15 @@ class AssistantDrawingView(context: Context, private val ink: Int) : View(contex
         words.textSize = maxOf(cell * 3f, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 11f, resources.displayMetrics))
         val high = words.textSize * 1.1f
         val wide = maxOf(high, words.measureText(text) + words.textSize * 0.4f)
-        canvas.drawRect(right - wide, below, right, below + high, paint)
+        badgeBox(canvas, right - wide, below, right, below + high, edge)
         canvas.drawText(text, right - wide / 2, below + high / 2 - (words.ascent() + words.descent()) / 2, words)
+    }
+
+    private fun badgeBox(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, edge: Float) {
+        paint.color = android.graphics.Color.BLACK
+        canvas.drawRect(left - edge, top - edge, right + edge, bottom + edge, paint)
+        paint.color = AMBER
+        canvas.drawRect(left, top, right, bottom, paint)
     }
 
     private companion object {

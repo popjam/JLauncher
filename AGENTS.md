@@ -227,15 +227,15 @@ Behaviours (keep them on every page):
 ## Assistant's drawing on Home
 - The assistant's current chat face on Home (`ui/HomeDrawing.kt`, `ui/t3ui/AssistantDrawingView.kt`), its own view in
   Home's main layout, not part of the widget rows. The character is temporary: nothing may assume an animal or a name.
-  Shown when the assistant is usable, its chat is enabled and `home.drawing` is on. No timers or animation: drawn on
-  Home's resume and, while resumed, on `T3AssistantStore` and `T3Sync` changes; `/assistant` is read on resume when the
+  Shown when the assistant is usable, its chat is enabled and `home.drawing` is on. No animation or polling: drawn on
+  Home's resume and, while resumed, on `T3AssistantStore` and `T3Sync` changes and once at the next schedule entry's time; `/assistant` is read on resume when the
   kept copy is over an hour old.
 - Placing is pure (`helper/DrawingPlace.kt`, tested): beside the widget rows on their inner side at the upper row's top,
   shrunk (to 32dp at least) rather than covering the clock, date or an app; else the other top corner, else under or over
   the widgets (moved widgets and centred Home skip "beside"). Sizes 32/44/64/80dp, whole-pixel cells.
 - Tap = the chat (through `T3Gate`, so lockdown and T3 lock rules are the chat's). Hold = Settings › Home screen.
   Hold-drag = anywhere (`Arrangement.drawingAt`, fractions, in the backup); the Hide zone is at the bottom.
-- Unread badge: dot, number ("9+"), both or off. Unread and the face come from the fresher of the chat copy (`chatAt`,
+- Unread badge: dot, number ("9+"), both or off, with a black edge so it shows on a face of its own colour. Unread and the face come from the fresher of the chat copy (`chatAt`,
   bumped by reading) and the inbox copy (`inboxAt`); `T3Sync.dropRequest` keeps `inboxAt`.
 - The pictures and their rotation belong to T3 Mod (`faceSchedule`); the phone has no collection or picker.
 
