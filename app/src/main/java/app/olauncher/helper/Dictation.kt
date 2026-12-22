@@ -153,7 +153,6 @@ object Dictation {
         appContext = null
         main.removeCallbacks(fullCheck)
         HeadsetMic.release(app)
-        app.stopService(Intent(app, DictationService::class.java))
         Awake.release()
         changed()
     }

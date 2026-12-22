@@ -20,15 +20,11 @@ import androidx.core.app.ServiceCompat
 import app.olauncher.R
 import app.olauncher.VoiceNoteActivity
 
-/**
- * Keeps a [Dictation] recording going with the screen off, with a notification to pause or finish it
- * (on the lock screen too), and listens for headphones' play/pause button, a press of which finishes
- * it. Runs only while there's a recording.
- */
 class DictationService : Service() {
 
     private var session: MediaSession? = null
-    private val update: () -> Unit = { if (Dictation.active) show() else stopSelf() }
+    private var started = false
+    private val update: () -> Unit = { if (Dictation.active) show() else if (started) stopSelf() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -45,13 +41,11 @@ class DictationService : Service() {
             PAUSE -> Dictation.togglePause()
             DONE -> Dictation.done(this)
         }
-        if (!Dictation.active) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         runCatching { ServiceCompat.startForeground(this, ID, notification(), type) }
             .onFailure { e -> e.printStackTrace() }
+        started = true
+        if (!Dictation.active) stopSelf()
         return START_NOT_STICKY
     }
 
