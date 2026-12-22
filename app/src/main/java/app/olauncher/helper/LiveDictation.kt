@@ -113,6 +113,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun listen(file: RandomAccessFile): String? {
         var tries = 0
+        var noise = true
         var from = nextSound(file, 0L) ?: return null
         while (!stopped) {
             val s = Session(attempts.getOrNull(attempt) ?: return "none")
@@ -123,8 +124,10 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
             s.waitUntil(FINISH_MS) { s.ended }
             if (stopped) return null
             val failure = settle(s, stretch)
-            if (failure == null || failure == "nothing" && tries > 0) {
+            noise = noise && failure == "nothing"
+            if (failure == null || noise && tries > 0) {
                 tries = 0
+                noise = true
                 reached = end
                 from = nextSound(file, end) ?: return null
                 continue
@@ -134,6 +137,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
             if (unsupported && words.segments.isEmpty() && attempt < attempts.lastIndex) {
                 attempt++
                 tries = 0
+                noise = true
             } else if (tries >= if (s.busy) LiveRules.BUSY_TRIES else LiveRules.TRIES) return failure
             Thread.sleep(RETRY_MS)
         }
