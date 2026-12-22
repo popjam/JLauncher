@@ -159,6 +159,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     override fun onStart() {
         super.onStart()
+        app.olauncher.t3.SecretMemory.sweepLater()
         restartLauncherOrCheckTheme()
     }
 
@@ -168,6 +169,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         app.olauncher.helper.UsageAccess.invalidate()
         app.olauncher.helper.Tracking.invalidate()
         isResumed = true
+        app.olauncher.ui.KeptText.back()
         viewModel.isPrivateSpaceToggling = false
         viewModel.isPickingFile = false
         app.olauncher.ui.finishAccessibilityAsk(this, prefs)
@@ -203,6 +205,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         app.olauncher.helper.Lockdown.endGrace()
         val power = getSystemService(android.os.PowerManager::class.java)
         if (power?.isInteractive != false && !isChangingConfigurations) backToHomeScreen()
+        else app.olauncher.ui.KeptText.leaving(staying = true)
         super.onStop()
     }
 
@@ -220,6 +223,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     }
 
     override fun onNewIntent(intent: Intent?) {
+        app.olauncher.ui.KeptText.leaving()
         if (openLockdownIfAsked(intent) || openT3IfAsked(intent)) return super.onNewIntent(intent)
         // Shared to JLauncher from another app: into a T3 project's draft
         if (app.olauncher.ui.T3Share.isShare(intent)) {

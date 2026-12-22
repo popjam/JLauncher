@@ -711,7 +711,7 @@ class TamaSpriteEditorFragment : Fragment(), TamaSpriteCanvas.Listener {
         val f = cl?.frames?.getOrNull(frame)
         if (cl != null && f != null) {
             list.addView(row(c, getString(R.string.tama_ed_duration), TamaEditorIcons.DURATION, "${f.ms} ms") {
-                TamaEditorSheets.askNumber(c, getString(R.string.tama_ed_duration_ms), f.ms, 1, MAX_FRAME_MS) { v -> checkpoint(); f.ms = v; changed() }
+                TamaEditorSheets.askNumber(c, getString(R.string.tama_ed_duration_ms), f.ms, 1, MAX_FRAME_MS, "frame $frame") { v -> checkpoint(); f.ms = v; changed() }
             })
             list.addView(row(c, getString(R.string.tama_ed_loop), TamaEditorIcons.LOOP, getString(if (cl.loops) R.string.tama_ed_loop else R.string.tama_ed_once)) {
                 checkpoint(); cl.mode = if (cl.loops) "once" else "loop"; changed()

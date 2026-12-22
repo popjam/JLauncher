@@ -17,11 +17,11 @@
 - While T3 is locked, you can still answer your assistant's quiz cards for any project when the assistant isn't locked, and an alert that says something needs you shows what it needs.
 - When a job you gave your assistant needs a password, a yes or no, an approval or you, you get one notification from the assistant, and a card waits above the reply box in its chat until you answer. It needs the newer T3 on your computers.
 - A locked app on Home, or a locked row in a list, shows the lock in place of its icon, so its name lines up with the others.
+- Password cards keep what you typed in every box when you switch to another app and come back, for 5 minutes and never saved to the phone. Change the time in Settings › Projects › T3 › Keep typed passwords for.
+- Popups, searches and forms keep what you typed if you leave JLauncher before saving: open the same one again and it's still there.
 - Money coming in and money you send are now read from CommBank notifications and kept separate from spending, so they don't affect your weekly limit. Ask your assistant to list, add or fix them.
 - A subscription stays in the list when its price changes.
 - "Lock Personal Assistant" in Settings › Lockdown › Lock one app now covers the assistant everywhere on your phone during a T3 lock. On, its chat, replies and alerts wait; off, you can still use it while the rest of T3 is locked.
-- What you type is still there when you switch to another app and come back, including both boxes of a password card. Passwords are kept for 5 minutes and never saved to the phone. Change the time in Settings › Projects › T3 › Keep typed passwords for.
-- Popups, searches and forms also keep what you typed if you leave JLauncher before saving: open the same one again and it's filled in.
 - Stats is now in Projects, with Days, Places, People, Shops and Categories under Lists in the order you had them.
 - Settings is now in JLauncher. Holding the Projects title opens it too, and holding Home still does.
 - Swiping from Home opens Projects. In Settings › Gestures you can make a swipe open Stats instead.

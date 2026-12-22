@@ -25,10 +25,13 @@ object KeptText {
 
     private const val FILE = "kept-text.json"
 
-    private class Bound(val key: String, val original: String, val lasting: Boolean)
+    private class Bound(val key: String, val original: String, val lasting: Boolean) {
+        var held = false
+    }
 
     private val store = TextStore()
     private val bound = WeakHashMap<EditText, Bound>()
+    private val secrets = WeakHashMap<EditText, Boolean>()
     private val disk = Executors.newSingleThreadExecutor()
     private var file: File? = null
 
@@ -76,15 +79,27 @@ object KeptText {
 
     fun bind(box: EditText, key: String, original: String = "", lasting: Boolean = true) {
         bound[box] = Bound(key, original, lasting)
-        box.post { if (bound[box]?.key == key) take(box.context, key)?.let { put(box, it) } }
+        box.post { if (box.isAttachedToWindow && bound[box]?.key == key) take(box.context, key)?.let { put(box, it) } }
     }
 
     private fun attached() = bound.entries.filter { (box, _) -> box.isAttachedToWindow && box.isShown && box.isEnabled }
 
-    fun leaving() = attached().forEach { (box, b) -> remember(box.context, b.key, box.text.toString(), b.original, b.lasting) }
+    fun leaving(staying: Boolean = false) = attached().forEach { (box, b) ->
+        remember(box.context, b.key, box.text.toString(), b.original, b.lasting)
+        b.held = staying
+    }
+
+    fun back() = attached().filter { it.value.held }.forEach { (box, b) ->
+        b.held = false
+        forget(box.context, b.key)
+    }
+
+    fun keepSecret(box: EditText) {
+        secrets[box] = true
+    }
 
     fun secret(box: EditText): Boolean {
-        if (box is SecretField) return true
+        if (box is SecretField || box in secrets) return true
         val variation = box.inputType and InputType.TYPE_MASK_VARIATION
         return if (box.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER) variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
         else variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||

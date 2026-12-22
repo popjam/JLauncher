@@ -564,7 +564,6 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         T3VoiceSend.showing(draftKey, onLateWords)
         T3Sync.addListener(onInbox)
         started = true
-        slot?.start()
         app.olauncher.helper.FilePicking.active = false
         showDraft()
         showRequest()
@@ -728,6 +727,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
 
     override fun onPause() {
         saveText()
+        if (activity?.lifecycle?.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) slot?.stop()
         super.onPause()
     }
 
@@ -743,6 +743,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
 
     override fun onResume() {
         super.onResume()
+        slot?.start()
         if (markedRead || isRequestPage) return
         markedRead = true
         if (requireArguments().getBoolean(OLD)) return
@@ -762,6 +763,7 @@ internal fun Fragment.t3SignIn(done: () -> Unit) {
         hint = getString(R.string.t3_paste_hint)
         isSingleLine = true
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        KeptText.keepSecret(this)
     }
     Sheet(context).setMascot(Mascot.SETTINGS).setTitle(R.string.t3_sign_in).setView(field)
         .setNegativeButton(R.string.cancel, null)

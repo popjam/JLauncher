@@ -40,7 +40,7 @@ object SecretMemory {
 
     fun clearRequests() = store.retain(REQUEST, emptySet())
 
-    private fun sweepLater() {
+    fun sweepLater() {
         main.removeCallbacks(sweep)
         store.sweep()?.let { main.postDelayed(sweep, it.coerceAtLeast(0) + 50) }
     }

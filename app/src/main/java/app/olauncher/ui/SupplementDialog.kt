@@ -116,8 +116,9 @@ object SupplementDialog {
         box.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         var dialog: Sheet? = null
 
+        fun typedCycle() = (cycleOn.text.toString().toIntOrNull() ?: 0) to (cycleOff.text.toString().toIntOrNull() ?: -1)
         fun currentCycle() = if (kind == Supplement.Kind.DAYS || kind == Supplement.Kind.WEEKS)
-            (cycleOn.text.toString().toIntOrNull() ?: 0) to (cycleOff.text.toString().toIntOrNull() ?: -1) else 1 to 0
+            typedCycle() else 1 to 0
         fun schedule(): Supplement.Schedule {
             val (on, off) = currentCycle()
             return when (kind) {
@@ -161,8 +162,12 @@ object SupplementDialog {
             ).forEach { (k, text) ->
                 kinds.addView(chip(context.getString(text), k == kind) {
                     if (k != kind) {
-                        // Keep what was typed for the cycle being left
-                        if (kind == Supplement.Kind.DAYS || kind == Supplement.Kind.WEEKS) cycles[kind] = currentCycle()
+                        val typed = cycleOn.text.isNotEmpty() || cycleOff.text.isNotEmpty()
+                        if (kind == Supplement.Kind.DAYS || kind == Supplement.Kind.WEEKS) {
+                            cycles[kind] = currentCycle()
+                            cycleOn.text.clear()
+                            cycleOff.text.clear()
+                        } else if (typed && k in cycles) cycles[k] = typedCycle()
                         kind = k
                         drawSchedule()
                     }

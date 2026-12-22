@@ -397,7 +397,7 @@ internal object TamaEditorSheets {
     }
 
     /** A number popup ([low]..[high]) */
-    fun askNumber(c: Context, title: String, value: Int, low: Int, high: Int, onOk: (Int) -> Unit) {
+    fun askNumber(c: Context, title: String, value: Int, low: Int, high: Int, id: String? = null, onOk: (Int) -> Unit) {
         val ink = c.getColorFromAttr(R.attr.primaryColor)
         val input = EditText(c).apply {
             setText(value.toString())
@@ -405,7 +405,7 @@ internal object TamaEditorSheets {
             setTextColor(ink)
             inputType = InputType.TYPE_CLASS_NUMBER
         }
-        val sheet = Sheet(c).setTitle(title).setView(input).showKeyboard()
+        val sheet = Sheet(c).setTitle(title).setView(input).keepsTextFor(id).showKeyboard()
             .setNegativeButton(c.getString(R.string.tama_ed_cancel), null)
             .setPositiveButton(c.getString(R.string.tama_ed_save), null)
             .show()

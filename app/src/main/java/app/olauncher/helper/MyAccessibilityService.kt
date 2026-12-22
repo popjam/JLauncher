@@ -70,7 +70,10 @@ class MyAccessibilityService : AccessibilityService() {
 
     /** The phone was unlocked: a moment the Mac's requests are read, as it's in use */
     private val unlocked = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = LockdownSync.pull(context)
+        override fun onReceive(context: Context, intent: Intent) {
+            app.olauncher.t3.SecretMemory.sweepLater()
+            LockdownSync.pull(context)
+        }
     }
 
     /**

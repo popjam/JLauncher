@@ -332,7 +332,7 @@ class TamaSoundEditorFragment : Fragment(), TamaPianoRoll.Listener {
             fun number(key: String, label: String, format: (Int) -> String) {
                 val s = TamaEditData.SETTINGS.getValue(e.kind).first { it.key == key }
                 row(label, format(e.int(key))) {
-                    TamaEditorSheets.askNumber(c, label, e.int(key), s.low, s.high) { v ->
+                    TamaEditorSheets.askNumber(c, label, e.int(key), s.low, s.high, "effect $index $key") { v ->
                         current()?.copy()?.let { ne -> ne.values[key] = v; setEffect(ne) }
                         draw()
                     }

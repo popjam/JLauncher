@@ -81,6 +81,7 @@ class Sheet(val context: Context) : DialogInterface {
     private var staysOnHome = false
     private var forgetsText = false
     private var keptText: SheetText? = null
+    private var textId: String? = null
     private var wasImeUp = false
     private var faceView: PixelFaceView? = null
     private var picture: AvatarDrawing? = null
@@ -176,6 +177,8 @@ class Sheet(val context: Context) : DialogInterface {
     /** The Home button leaves it open (the check-in, which belongs to Home) */
     fun staysOnHome() = apply { staysOnHome = true }
 
+    fun keepsTextFor(id: String?) = apply { textId = id }
+
     fun forgetsText() = apply { forgetsText = true }
 
     fun setOnDismissListener(listener: DialogInterface.OnDismissListener?) = apply { onDismiss = listener }
@@ -199,6 +202,7 @@ class Sheet(val context: Context) : DialogInterface {
         val d = dialog ?: return
         if (closing) return
         closing = true
+        endText(keep = false)
         val c = card
         if (c == null || !c.isAttachedToWindow) return finish(d)
         hideKeyboard()
@@ -275,7 +279,7 @@ class Sheet(val context: Context) : DialogInterface {
         shown.add(this)
         val fields = if (forgetsText) emptyList() else KeptText.boxes(view)
         if (fields.isNotEmpty()) {
-            val name = (listOf(KeptText.place(context)) + under + heading()).joinToString("|")
+            val name = (listOf(KeptText.place(context)) + under + heading() + textId.orEmpty()).joinToString("|")
             root.post { if (!closing) keptText = SheetText(context, fields, name) { cancel() } }
         }
         // The status bar stays as the page has it (hidden unless it's turned on)
@@ -580,7 +584,7 @@ class Sheet(val context: Context) : DialogInterface {
         fun anyShown() = shown.isNotEmpty()
 
         /** Closes every sheet that can be closed, as a tap outside would (the Home button) */
-        fun dismissAll() = shown.toList().filter { it.cancelable && !it.staysOnHome }.forEach { sheet ->
+        fun dismissAll() = shown.toList().filter { it.cancelable && !it.staysOnHome && !it.closing }.forEach { sheet ->
             sheet.endText(keep = true)
             sheet.onCancel?.onCancel(sheet)
             sheet.closing = true
