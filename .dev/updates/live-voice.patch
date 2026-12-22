@@ -1,0 +1,133 @@
+From 6e3d5e2e9c9a9ba8db6ade1af8033cf18742616d Mon Sep 17 00:00:00 2001
+From: popjam <jamesthomasxyz01@gmail.com>
+Date: Wed, 23 Dec 2026 01:50:19 +1100
+Subject: [PATCH] Start the live recogniser with the recording, and wait longer
+ for a cold one
+
+The first use after a while needs time to load the recogniser. It began loading only at the first sound, and 10 s after
+stopping the nearly finished words were thrown away for a fallback that had to load and listen all over again.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ AGENTS.md                                            |  2 +-
+ .../main/java/app/olauncher/helper/LiveDictation.kt  | 12 ++++++++----
+ app/src/main/java/app/olauncher/helper/LiveRules.kt  |  5 +++++
+ .../test/java/app/olauncher/helper/LiveRulesTest.kt  |  7 +++++++
+ 4 files changed, 21 insertions(+), 5 deletions(-)
+
+diff --git a/AGENTS.md b/AGENTS.md
+index 346b438d..850fd626 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -366,7 +366,7 @@ Behaviours (keep them on every page):
+ - Live (`helper/LiveDictation.kt`, rules in `LiveRules.kt`, tested): Android's `SpeechRecognizer` is fed from the WAV as it grows
+   (`EXTRA_AUDIO_SOURCE`), so it never competes for the mic. The WAV is cut at 2 s pauses into stretches, one recogniser session each, closed by us; at
+   most 1.25x speed when behind (bursts lost words). A stretch whose session ended before we closed it, left words half heard or gave far too few words for
+-  its sound (or that hadn't ended 30 s after being fed: a cold recogniser can take that long or never end) is tried again from the WAV once (no words twice = it was noise); then live is given up and the whole WAV goes through the after-stop queue (`VoiceNotes.next`).
++  its sound, or that hadn't ended 30 s after being fed: a cold recogniser can take that long or never end, is tried again from the WAV once (no words twice = it was noise); then live is given up and the whole WAV goes through the after-stop queue (`VoiceNotes.next`).
+ - The WAV is deleted only when its words are delivered. One recogniser at a time: the queue waits while a live one runs, and a
+   recording started while the queue is transcribing isn't live.
+ - Words shown while speaking come from `Dictation.words` and never touch the box or draft; callers still get them once, through `onText`.
+diff --git a/app/src/main/java/app/olauncher/helper/LiveDictation.kt b/app/src/main/java/app/olauncher/helper/LiveDictation.kt
+index ca62425d..14e37593 100644
+--- a/app/src/main/java/app/olauncher/helper/LiveDictation.kt
++++ b/app/src/main/java/app/olauncher/helper/LiveDictation.kt
+@@ -33,6 +33,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
+     @Volatile private var attempt = 0
+     @Volatile private var stopped = false
+     @Volatile private var reached = 0L
++    @Volatile private var answered = false
+ 
+     @Volatile var sessions = 0
+         private set
+@@ -72,7 +73,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
+         onDone = done
+         if (complete) return close(words.segments)
+         val left = (recorder.writtenBytes - reached) * 1000 / (VoiceNotes.RATE * 2)
+-        main.postDelayed(tooLate, FINISH_MS + left.coerceIn(0L, BACKLOG_MS))
++        main.postDelayed(tooLate, LiveRules.finishMs(left, recorder.recordedMs, answered))
+         VoiceNotes.pendingChanged()
+     }
+ 
+@@ -114,7 +115,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
+     private fun listen(file: RandomAccessFile): String? {
+         var tries = 0
+         var noise = true
+-        var from = nextSound(file, 0L) ?: return null
++        var from = 0L
+         while (!stopped) {
+             val s = Session(attempts.getOrNull(attempt) ?: return "none")
+             sessions++
+@@ -124,6 +125,10 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
+             s.waitUntil(END_MS) { s.ended }
+             if (stopped) return null
+             val failure = settle(s, stretch)
++            if (stretch.sound == 0) {
++                from = nextSound(file, end) ?: return null
++                continue
++            }
+             noise = noise && failure == "nothing"
+             if (failure == null || noise && tries > 0) {
+                 tries = 0
+@@ -160,6 +165,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
+                 }
+                 if (session === s) session = null
+                 if (failure == null) words.keep() else words.drop()
++                if (s.ended && s.heard) answered = true
+             }
+             s.end()
+             synchronized(s) { done = true }
+@@ -329,9 +335,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
+         private const val POLL_MS = 20L
+         private const val RETRY_MS = 300L
+         private const val READY_MS = 20_000L
+-        private const val FINISH_MS = 10_000L
+         private const val END_MS = 30_000L
+-        private const val BACKLOG_MS = 30_000L
+ 
+         private var current: LiveDictation? = null
+ 
+diff --git a/app/src/main/java/app/olauncher/helper/LiveRules.kt b/app/src/main/java/app/olauncher/helper/LiveRules.kt
+index d2397eff..b70f6e6b 100644
+--- a/app/src/main/java/app/olauncher/helper/LiveRules.kt
++++ b/app/src/main/java/app/olauncher/helper/LiveRules.kt
+@@ -6,6 +6,8 @@ object LiveRules {
+     const val SPEEDUP_PERCENT = 125
+     const val TRIES = 2
+     const val BUSY_TRIES = 10
++    private const val FINISH_MS = 10_000L
++    private const val MOST_MS = 30_000L
+     private const val RECENT_CHUNKS = 600
+     private const val QUIET_MOST = 400
+     private const val SILENT_CHUNKS = 5
+@@ -91,6 +93,9 @@ object LiveRules {
+         private fun plain(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
+     }
+ 
++    fun finishMs(backlogMs: Long, recordedMs: Long, answered: Boolean): Long =
++        FINISH_MS + backlogMs.coerceIn(0L, MOST_MS) + if (answered) 0L else recordedMs.coerceIn(0L, MOST_MS)
++
+     fun believable(words: Int, soundChunks: Int): Boolean = when {
+         words == 0 -> soundChunks < SILENT_CHUNKS
+         soundChunks < JUDGED_CHUNKS -> true
+diff --git a/app/src/test/java/app/olauncher/helper/LiveRulesTest.kt b/app/src/test/java/app/olauncher/helper/LiveRulesTest.kt
+index a5b36869..481b71d6 100644
+--- a/app/src/test/java/app/olauncher/helper/LiveRulesTest.kt
++++ b/app/src/test/java/app/olauncher/helper/LiveRulesTest.kt
+@@ -80,6 +80,13 @@ class LiveRulesTest {
+         assertEquals(listOf("Kept."), words.segments)
+     }
+ 
++    @Test fun aColdRecogniserGetsAsLongAsTheRecordingWouldTake() {
++        assertEquals(10_000L, LiveRules.finishMs(0, 180_000, answered = true))
++        assertEquals(18_000L, LiveRules.finishMs(0, 8_000, answered = false))
++        assertEquals(40_500L, LiveRules.finishMs(500, 180_000, answered = false))
++        assertEquals(10_000L, LiveRules.finishMs(-5, 0, answered = false))
++    }
++
+     @Test fun missingWordsAreNotBelieved() {
+         assertTrue(LiveRules.believable(0, 2))
+         assertFalse(LiveRules.believable(0, 5))
+-- 
+2.53.0
+
