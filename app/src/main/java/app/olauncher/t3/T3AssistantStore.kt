@@ -60,7 +60,7 @@ object T3AssistantStore {
         return !unsupported(context) && chat(context) != null
     }
 
-    fun name(context: Context): String = T3Assistant.nameOf(chat(context), inboxRow(context))
+    fun name(context: Context): String = T3Assistant.nameOf(chat(context), inboxRow(context), chatFresher(context))
 
     fun face(context: Context): AssistantFace? = T3Assistant.faceNow(chat(context), inboxRow(context), chatFresher(context))
 

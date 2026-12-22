@@ -17,7 +17,6 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
 import app.olauncher.t3.AssistantFace
-import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Sync
 import app.olauncher.ui.t3ui.AssistantDrawingView
@@ -65,7 +64,7 @@ class HomeDrawing(
         if (!shown) return
         val unread = T3AssistantStore.unread(context)
         view.show(T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge)
-        val name = T3Assistant.nameOf(T3AssistantStore.chat(context), T3AssistantStore.inboxRow(context))
+        val name = T3AssistantStore.name(context)
         view.contentDescription = if (unread > 0) context.getString(R.string.drawing_unread, name, unread) else name
         place()
     }

@@ -233,6 +233,28 @@ class T3AssistantTest {
         assertEquals(0, T3Assistant.unreadNow(null, null, true))
     }
 
+    @Test fun theNameComesFromTheSameEntryAsTheFace() {
+        val c = chat().copy(face = face("000000"), faceSchedule = listOf(AssistantFaceAt(100, face("111111"), "Robo"), AssistantFaceAt(200, face("222222"))))
+        assertEquals("Pip", T3Assistant.nameOf(c, null, now = 50))
+        assertEquals("Robo", T3Assistant.nameOf(c, null, now = 150))
+        assertEquals("Pip", T3Assistant.nameOf(c, null, now = 250))
+        val inbox = AssistantInboxRow("Row", 0, null, null, null, false, null, null, listOf(AssistantFaceAt(100, face("333333"), "Owl")))
+        assertEquals("Robo", T3Assistant.nameOf(c, inbox, true, 150))
+        assertEquals("Owl", T3Assistant.nameOf(c, inbox, false, 150))
+        assertEquals(face("333333"), T3Assistant.faceNow(c, inbox, false, 150))
+        assertEquals("Row", T3Assistant.nameOf(c, inbox, false, 50))
+        assertEquals(T3Assistant.DEFAULT_NAME, T3Assistant.nameOf(null, null))
+    }
+
+    @Test fun aBlankScheduleNameCountsAsMissing() {
+        val body = """{"enabled":true,"name":"Pip","chat":[],"faceSchedule":[
+            {"at":"2026-12-22T08:00:00.000Z","name":"  ","plans":1,"face":${faceText("111111")}},
+            {"at":"2026-12-22T09:00:00.000Z","name":"Robo","face":${faceText("222222")}}]}"""
+        val parsed = T3Assistant.parse(body)!!
+        assertEquals(listOf(null, "Robo"), parsed.faceSchedule.map { it.name })
+        assertEquals(parsed.faceSchedule, T3Assistant.parse(T3Assistant.json(parsed))!!.faceSchedule)
+    }
+
     @Test fun theFacePushNeedsNoThread() {
         val push = T3PushMessage.parse(mapOf("kind" to "assistant-face"))!!
         assertTrue(push.assistantFace)

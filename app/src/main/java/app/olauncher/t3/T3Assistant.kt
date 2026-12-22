@@ -89,7 +89,7 @@ class AssistantFace(val colors: List<Int>, val rows: List<String>) {
     }
 }
 
-data class AssistantFaceAt(val at: Long, val face: AssistantFace)
+data class AssistantFaceAt(val at: Long, val face: AssistantFace, val name: String? = null)
 
 data class AssistantThreadLink(val environmentId: String, val threadId: String, val title: String)
 
@@ -169,7 +169,8 @@ object T3Assistant {
     private fun schedule(o: JSONObject): List<AssistantFaceAt> {
         val a = o.optJSONArray("faceSchedule") ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { e ->
-            AssistantFaceAt(T3Inbox.millis(e.str("at")) ?: return@mapNotNull null, AssistantFace.parse(e.optJSONObject("face")) ?: return@mapNotNull null)
+            AssistantFaceAt(T3Inbox.millis(e.str("at")) ?: return@mapNotNull null, AssistantFace.parse(e.optJSONObject("face")) ?: return@mapNotNull null,
+                e.str("name")?.takeIf { it.isNotBlank() })
         }.sortedBy { it.at }
     }
 
@@ -200,18 +201,27 @@ object T3Assistant {
 
     fun chatFresher(chatAt: Long, inboxAt: Long): Boolean = chatAt >= inboxAt
 
-    fun faceNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean = true, now: Long = System.currentTimeMillis()): AssistantFace? {
-        val fromChat = chat?.let { scheduled(it.faceSchedule, now) ?: it.face }
-        val fromInbox = inbox?.let { scheduled(it.faceSchedule, now) ?: it.face }
+    private class Current(val face: AssistantFace?, val name: String?)
+
+    private fun current(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean, now: Long): Current? {
+        val fromChat = chat?.let { current(it.faceSchedule, it.face, now) }
+        val fromInbox = inbox?.let { current(it.faceSchedule, it.face, now) }
         return if (chatFresher) fromChat ?: fromInbox else fromInbox ?: fromChat
     }
 
-    private fun scheduled(schedule: List<AssistantFaceAt>, now: Long): AssistantFace? = schedule.lastOrNull { it.at <= now }?.face
+    private fun current(schedule: List<AssistantFaceAt>, face: AssistantFace?, now: Long): Current? =
+        schedule.lastOrNull { it.at <= now }?.let { Current(it.face, it.name) } ?: face?.let { Current(it, null) }
+
+    fun faceNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean = true, now: Long = System.currentTimeMillis()): AssistantFace? =
+        current(chat, inbox, chatFresher, now)?.face
 
     fun unreadNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean): Int =
         (if (chatFresher) chat?.unread ?: inbox?.unread else inbox?.unread ?: chat?.unread) ?: 0
 
-    fun nameOf(chat: AssistantChat?, inbox: AssistantInboxRow?): String = chat?.name ?: inbox?.name ?: DEFAULT_NAME
+    fun nameOf(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean = true, now: Long = System.currentTimeMillis()): String =
+        current(chat, inbox, chatFresher, now)?.name
+            ?: (if (chatFresher) chat?.name ?: inbox?.name else inbox?.name ?: chat?.name)
+            ?: DEFAULT_NAME
 
     fun sameDay(a: Long, b: Long, zoneOffsetA: Long = 0, zoneOffsetB: Long = 0): Boolean =
         (a + zoneOffsetA).floorDiv(DAY_MS) == (b + zoneOffsetB).floorDiv(DAY_MS)
@@ -278,7 +288,7 @@ object T3Assistant {
         put("availability", chat.availability)
         chat.restartingUntil?.let { put("restartingUntil", iso(it)) }
         chat.face?.let { put("face", faceJson(it)) }
-        if (chat.faceSchedule.isNotEmpty()) put("faceSchedule", JSONArray(chat.faceSchedule.map { JSONObject().put("at", iso(it.at)).put("face", faceJson(it.face)) }))
+        if (chat.faceSchedule.isNotEmpty()) put("faceSchedule", JSONArray(chat.faceSchedule.map { JSONObject().put("at", iso(it.at)).put("face", faceJson(it.face)).apply { it.name?.let { n -> put("name", n) } } }))
         put("messages", chat.messages)
         chat.pausedUntil?.let { put("pausedUntil", it) }
         chat.snoozedUntil?.let { put("snoozedUntil", it) }

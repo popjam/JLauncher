@@ -758,8 +758,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   key `icon:<iconId>` (unless `folder`) else `title:<lowercase>` (`T3ProjectOrder.key`), stored as `projectOrder` in the
   inbox settings (PATCH replaces it whole; `T3OrderSync`). Only the phone changes it: drag in any phone project list or
   Settings › Projects › T3 › Project order.
-- `faceSchedule: [{at, face}]` (ascending, about 24 h) comes in `GET /assistant` and the `/inbox` `assistant` block: the
-  face is the last entry whose `at` has passed (`T3Assistant.faceNow`, tested), else `face`. The `assistant-face` push
+- `faceSchedule: [{at, face, name?}]` (ascending, about 24 h) comes in `GET /assistant` and the `/inbox` `assistant` block: the
+  face is the last entry whose `at` has passed (`T3Assistant.faceNow`, tested), else `face`. That entry's `name`, when not
+  blank, is the current name (`T3AssistantStore.name`), else the fresher copy's `name`. The `assistant-face` push
   is silent (no notification, no T3 lock hold): it only reads `/assistant` again.
 - Personal Assistant is `iconId == "personal-assistant"` (else title "Personal Assistant"); the phone draws its own face
   (`T3Pa`, `ui/t3ui/PaFace.kt`) when the icon set lacks it. The header face shows idle / working (a run in the inbox's

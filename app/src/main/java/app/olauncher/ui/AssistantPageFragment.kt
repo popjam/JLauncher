@@ -308,9 +308,8 @@ class AssistantPageFragment : Fragment() {
         val context = context ?: return
         val app = context.applicationContext
         val chat = T3AssistantStore.chat(app)
-        val inbox = T3AssistantStore.inboxRow(app)
-        face.face = AssistantFace.orDefault(T3Assistant.faceNow(chat, inbox))
-        title.text = T3Assistant.nameOf(chat, inbox)
+        face.face = AssistantFace.orDefault(T3AssistantStore.face(app))
+        title.text = T3AssistantStore.name(app)
         composeHost.visibility = if (T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
         showStatus(chat)
         val held = T3Outbox.list(app).filter { it.assistant }
