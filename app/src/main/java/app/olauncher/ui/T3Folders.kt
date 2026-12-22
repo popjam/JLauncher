@@ -779,7 +779,7 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
             Nav.open(page, DataLists.route(context, T3Lists.ORDER))
         },
     ) else emptyList()
-    val assistant = page.row("t3.assistant", context.getString(R.string.t3s_settings), R.string.info_t3s_open_settings, control = Control.Opens) {
+    val assistant = page.row("t3.assistant", app.olauncher.t3.T3AssistantStore.name(context), R.string.info_t3s_open_settings, control = Control.Opens) {
         Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, QuickSheetSettings.PATH))
     }
     val menuOrder = page.row("t3.menuOrder", context.getString(R.string.t3_reset_menu_order), R.string.info_t3_reset_menu_order, control = Control.Opens) {

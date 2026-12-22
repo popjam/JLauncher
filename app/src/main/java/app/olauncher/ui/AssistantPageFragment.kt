@@ -82,6 +82,7 @@ class AssistantPageFragment : Fragment() {
     private var started = false
     private var unavailable = false
     private var shownSig: Any? = null
+    private var stick = false
     private val handler = Handler(Looper.getMainLooper())
     private val saveSoon = Runnable { saveText() }
     private val onDraft: (String) -> Unit = { k -> if (k == KEY && view != null) showDraft() }
@@ -293,7 +294,8 @@ class AssistantPageFragment : Fragment() {
         }
         if (chat?.answering == true) list.addView(note(getString(R.string.t3s_working), ink))
         chat?.fixing?.takeIf { it.isNotBlank() }?.let { list.addView(note(it, ink)) }
-        if (first || atBottom) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        if (first || atBottom || stick) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        stick = false
         markRead(chat)
     }
 
@@ -417,8 +419,13 @@ class AssistantPageFragment : Fragment() {
             o.machine.isNotBlank() -> getString(R.string.t3p_waiting_for, o.machine)
             else -> getString(R.string.t3p_waiting)
         }
-        box.addView(small(state, ColorUtils.setAlphaComponent(ink, 170)))
-        val view = wrap(box, true)
+        val column = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+            addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(small(state, ColorUtils.setAlphaComponent(ink, 170), 4).apply { setPadding(0, 4.dpToPx(), 6.dpToPx(), 0) })
+        }
+        val view = wrap(column, true)
         view.setOnLongClickListener {
             val app = requireContext().applicationContext
             Sheet(requireContext()).setMascot(Mascot.WARNING).setTitle(R.string.t3p_cancel_send)
@@ -484,6 +491,7 @@ class AssistantPageFragment : Fragment() {
         bar.text = ""
         savedText = ""
         shownSig = null
+        stick = true
         render()
     }
 

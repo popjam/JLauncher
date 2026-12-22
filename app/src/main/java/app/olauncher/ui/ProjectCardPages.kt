@@ -194,8 +194,8 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         Sheet(requireContext())
             .setMascot(Mascot.WARNING)
             .setTitle(if (action == "cancel") R.string.t3_wait_confirm_cancel else R.string.t3_wait_confirm_stop)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(if (action == "cancel") R.string.t3_wait_cancel else R.string.t3_wait_stop) { _, _ -> run() }
+            .setNegativeButton(R.string.t3_keep, null)
+            .setPositiveButton(if (action == "cancel") R.string.t3_wait_cancel else R.string.t3_stop) { _, _ -> run() }
             .setDestructive()
             .show()
     }

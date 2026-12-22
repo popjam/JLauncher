@@ -96,8 +96,27 @@ internal object T3SettingsPage {
     fun siblings(context: Context): List<String> =
         T3SettingsLists.kept(context)?.groups?.map { T3SettingsLists.groupPath(it.id) }.orEmpty()
 
+    private val pulling = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var pulledAt = 0L
+
+    private fun pull(page: SettingsFragment) {
+        val app = page.requireContext().applicationContext
+        if (System.currentTimeMillis() - pulledAt < 10_000 || !pulling.compareAndSet(false, true)) return
+        thread(name = "t3-settings-pull") {
+            val before = T3Store(app).serverSettingsJson
+            val fresh = try {
+                T3SettingsLists.refresh(app)
+            } finally {
+                pulledAt = System.currentTimeMillis()
+                pulling.set(false)
+            }
+            if (fresh != null && T3Store(app).serverSettingsJson != before) page.view?.post { if (page.isAdded) page.render() }
+        }
+    }
+
     fun rows(page: SettingsFragment, path: String): SettingsBaseFragment.Rows {
         val context = page.requireContext()
+        pull(page)
         val settings = T3SettingsLists.kept(context) ?: return SettingsBaseFragment.Rows()
         T3SettingsLists.settingOf(path)?.let { id -> settings.get(id)?.let { return subRows(page, settings, it) } }
         val group = T3SettingsLists.groupOf(path)
@@ -118,13 +137,14 @@ internal object T3SettingsPage {
     private fun row(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting): SettingItem? {
         val key = "t3.set.${s.id}"
         val label = T3ServerSettingsRules.rowLabel(s, all.machines)
+        val shown = if (s.type.kind == "models") T3ServerSettingsRules.texts(s.value).joinToString(", ") { T3ServerSettingsRules.modelLabel(it) } else s.valueLabel
         return when {
             s.type.kind == "switch" -> page.rowText(key, label, s.help, control = Control.Switch(s.value == true) { on -> change(page, s, on) })
-            !T3ServerSettingsRules.editable(s) -> page.rowText(key, label, s.help, value = s.valueLabel)
-            s.type.kind in OPENS -> page.rowText(key, label, s.help, value = s.valueLabel, control = Control.Opens) {
+            !T3ServerSettingsRules.editable(s) -> page.rowText(key, label, s.help, value = shown)
+            s.type.kind in OPENS -> page.rowText(key, label, s.help, value = shown, control = Control.Opens) {
                 Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, T3SettingsLists.settingPath(s.group, s.id)))
             }
-            else -> page.rowText(key, label, s.help, value = s.valueLabel, control = Control.Opens) { edit(page, all, s) }
+            else -> page.rowText(key, label, s.help, value = shown, control = Control.Opens) { edit(page, all, s) }
         }
     }
 
@@ -188,6 +208,7 @@ internal object T3SettingsPage {
         thread(name = "t3-settings") {
             val failure = try {
                 T3Store(context).serverSettingsJson = api.patchSettings(mapOf(s.id to value))
+                if (s.id.startsWith("assistant.")) T3AssistantStore.refresh(context)
                 null
             } catch (e: T3Failure) {
                 e

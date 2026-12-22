@@ -22,7 +22,7 @@ internal object QuickSheetSettings {
 
     const val PATH = "t3/assistant"
 
-    fun title(context: Context) = context.getString(R.string.t3s_settings)
+    fun title(context: Context) = app.olauncher.t3.T3AssistantStore.name(context)
 
     /** The face, as an 11x11 icon */
     val icon get() = T3Pa.GRID

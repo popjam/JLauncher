@@ -324,6 +324,7 @@ Behaviours (keep them on every page):
   - Default launcher, tutorial, app info, uninstalling apps and the side key: Android's own screens, or a key press only the phone can learn.
   - Making a report and summarising every journal day: run on the phone and shown there.
   - T3, Massage and newsletter content: their own projects' tools cover them.
+  - The Personal Assistant chat, its replies and its settings (name, personality, message length, topics, what it may do alone, Keep this face) and the T3 server settings: T3 Mod's own tools serve them (`/assistant`, `/settings`), not this tool.
 - Testing against an emulator, never the real phone: `JL_LOCKDOWN_PAIRING=<file with {url, key}>` points both tools at
   the emulator's own pairing key, and `JL_PA_STATE_DIR=<dir>` keeps their plans and change log apart from the real ones.
 - Never output: the database URL or pairing key, the lockdown password or a password file's contents, the unlock
@@ -683,6 +684,29 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   open" polls the inbox every 3 s while the sheet is open; otherwise sending closes the sheet.
 - Add screen uses the accessibility service's `takeScreenshot` (Android 11+), taken with the sheet hidden. Personal
   Assistant's done/stopped notifications carry an inline Reply (`T3InlineReply`), queued like the sheet when offline.
+
+### Assistant page and T3 server settings
+- The Assistant page (`ui/AssistantPageFragment.kt`, store `t3/T3AssistantStore.kt`, rules `t3/T3Assistant.kt`, tested) is one ongoing chat with
+  the Personal Assistant, first row of the T3 folder (hint = unread). The chat lives on one machine of T3 Mod: `GET /assistant`,
+  `POST /assistant/messages|read|snooze`; the `/inbox` `assistant` block feeds the unread count. Messages older than a week are not
+  shown. The last copy (`t3assistant` prefs) shows when the PC can't be reached; a send that gets 503 (offline or restarting) is held in
+  `T3Outbox` (`T3Outgoing.assistant`) and sent once, never doubled, shown as a faint bubble with "Waiting for <machine>"; 409 `off`
+  drops it ("Not sent") and hides the box. A 404 marks an older server for 10 minutes: the Assistant row is hidden and the quick
+  sheet keeps today's behaviour (new message to the project's thread).
+- The side key sheet shows the assistant's face and name; what it sends goes to the chat and appears on the page; tapping the face
+  opens the page. The name, face and colour come from the server, so a renamed assistant shows its name everywhere on the phone
+  (`T3AssistantStore.name`); the launcher entry's label can't change.
+- Faces are drawn natively from the message's 12x12 grid (`ui/t3ui/AssistantFaceView.kt`), the old `T3Pa` face when there is none.
+- Notification (`t3/T3AssistantNotify.kt`, push `kind: "assistant"`, `key: "assistant"`): the message, its face, Reply, Mark read, Snooze;
+  `resolved` with that key clears it (read on another device). Quiet hours use the silent channel.
+- T3 server settings (Settings › T3 › T3 settings, `ui/T3SettingsPages.kt`, rules `t3/T3ServerSettings.kt`, tested): every row kind is
+  editable: switch, choice, number, time, text, project, model, machine, and the lists (`list` opens its switches, `models`, `machines`,
+  `numbers`, `texts` open an ordered page: tap a row = Move up / Move down / Remove, Add row). A model is Newest Opus / Sonnet / Haiku /
+  Neon or an exact model from `GET /models`. Holding a setting row shows the server's `help` text, nothing when there is none.
+  Neon writes the hold-for-info text of every setting on the T3 Mod side.
+- The Journal summaries model default is the newest Opus (`claude-opus-5-6`), never `claude-opus-5-5`.
+- Testing: t3-mock has `/_assistant {mode on|old|off|offline|restarting, say, unreadSay, face, name, autoAnswer, clear}`,
+  `/_push?kind=assistant`, `/_cards`, `/_settings` (the last two off = an older server).
 
 ## Tools for large updates
 - Lag and battery, measured before and after: `.dev/bin/measure`.

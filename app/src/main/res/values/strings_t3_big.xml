@@ -18,8 +18,9 @@
     <string name="t3_wait_over">Already over</string>
     <string name="t3_wait_confirm_cancel">Cancel the job?</string>
     <string name="t3_wait_confirm_stop">Stop waiting?</string>
-    <string name="t3_wait_cancel">Cancel the job</string>
+    <string name="t3_wait_cancel">Cancel job</string>
     <string name="t3_wait_stop">Stop waiting</string>
+    <string name="t3_keep">Keep</string>
     <string name="t3_answer">Answer</string>
     <string name="t3_mark_read">Mark read</string>
     <string name="t3_needs_you_n">Needs you: %d questions</string>
