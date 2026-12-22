@@ -224,6 +224,12 @@ object T3Assistant {
     fun availabilityNow(chat: AssistantChat?, now: Long): String? =
         if (chat?.availability == "restarting" && chat.restartingUntil != null && chat.restartingUntil <= now) "online" else chat?.availability
 
+    fun machineState(chat: AssistantChat): T3MachineState? {
+        val env = chat.environmentId?.takeIf { it.isNotBlank() } ?: return null
+        val until = chat.restartingUntil?.let { java.time.Instant.ofEpochMilli(it).toString() }
+        return T3MachineState(env, chat.machine.orEmpty(), T3Availability.of(chat.availability), until)
+    }
+
     fun showsSendBox(chat: AssistantChat?): Boolean = chat?.enabled != false
 
     fun supported(inboxBody: String?): Boolean = parseInbox(inboxBody) != null

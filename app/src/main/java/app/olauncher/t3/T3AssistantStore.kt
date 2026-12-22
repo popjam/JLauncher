@@ -77,6 +77,8 @@ object T3AssistantStore {
             val body = api.assistantJson()
             val chat = T3Assistant.parse(body) ?: return Result.Unreachable
             keep(app, body)
+            T3Assistant.machineState(chat)?.let { T3Restart.learn(app, listOf(it)) }
+            if (chat.availability == T3Availability.ONLINE.wire) T3Outbox.drainSoon(app)
             changed()
             Result.Fresh(chat)
         } catch (e: T3Failure) {

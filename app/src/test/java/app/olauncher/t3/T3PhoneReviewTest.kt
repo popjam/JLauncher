@@ -51,6 +51,15 @@ class T3PhoneReviewTest {
         assertTrue(T3RestartRules.holds(listOf(T3Notice("pc", "PC", 10_000)), "pc", 5_000, "mac"))
     }
 
+    @Test fun theAssistantsMachineComingBackEndsItsHold() {
+        fun state(availability: String, until: String = "") =
+            T3Assistant.machineState(T3Assistant.parse("""{"enabled":true,"environmentId":"mac","machine":"Mac","availability":"$availability"$until,"chat":[]}""")!!)!!
+        val held = T3RestartRules.fromStates(emptyList(), listOf(state("restarting", ""","restartingUntil":"2026-12-22T10:05:00Z"""")))
+        assertEquals(listOf(T3Notice("mac", "Mac", 1_797_933_900_000L)), held)
+        assertEquals(held, T3RestartRules.fromStates(held, listOf(state("offline"))))
+        assertEquals(emptyList<T3Notice>(), T3RestartRules.fromStates(held, listOf(state("online"))))
+    }
+
     @Test fun aRefusalWithoutATimeHoldsForAMinute() {
         val now = 1_000_000L
         assertEquals(now + T3RestartRules.UNKNOWN_MS, T3RestartRules.untilOf(null, now))

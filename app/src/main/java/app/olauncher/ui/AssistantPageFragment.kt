@@ -18,6 +18,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
@@ -148,6 +149,10 @@ class AssistantPageFragment : Fragment() {
             isFillViewport = true
             addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             setOnClickListener { focusBox() }
+            addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                val before = oldBottom - oldTop
+                if (before > 0 && bottom - top < before && list.bottom - (before + scrollY) < 80.dpToPx()) toBottom()
+            }
         }
         line = TextView(context, null, 0, R.style.TextSmall).apply {
             textSize = Style.TEXT_BODY
@@ -190,11 +195,9 @@ class AssistantPageFragment : Fragment() {
             addView(composeHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
-            val atBottom = atBottom()
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             view.updatePadding(bottom = (maxOf(ime, bars) - (if (ime > 0) 12 else 0).dpToPx()).coerceAtLeast(0))
-            if (ime > 0 && atBottom) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             insets
         }
         val page = FrameLayout(context).apply {
@@ -245,6 +248,11 @@ class AssistantPageFragment : Fragment() {
     }
 
     private fun atBottom() = scroll.childCount == 0 || scroll.getChildAt(0).bottom - (scroll.height + scroll.scrollY) < 80.dpToPx()
+
+    private fun toBottom() {
+        scroll.doOnPreDraw { scroll.scrollTo(0, (list.bottom - scroll.height).coerceAtLeast(0)) }
+        scroll.invalidate()
+    }
 
     private fun focusBox() {
         if (composeHost.visibility != View.VISIBLE) return
@@ -304,7 +312,7 @@ class AssistantPageFragment : Fragment() {
         }
         if (chat?.answering == true) list.addView(note(getString(R.string.t3s_working), ink))
         chat?.fixing?.takeIf { it.isNotBlank() }?.let { list.addView(note(it, ink)) }
-        if (first || atBottom || stick) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        if (first || atBottom || stick) toBottom()
         stick = false
         markRead(chat)
     }
