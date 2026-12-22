@@ -1732,9 +1732,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (_binding != null) populateScreenTime()
     }
 
+    private fun wantsCounts() = top != null && HomeLooks.counts(requireContext())
+
     private fun listenForCounts() {
-        val on = top != null && HomeLooks.counts(requireContext())
-        app.olauncher.helper.NotificationCounts.listen(if (on) ({ if (_binding != null) populateHomeApps() }) else null)
+        app.olauncher.helper.NotificationCounts.listen(if (wantsCounts()) ({ if (_binding != null) populateHomeApps() }) else null)
     }
 
     private fun populateHomeScreen(appCountUpdated: Boolean) {
@@ -1752,6 +1753,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         top?.held = false
         if (top == null) drawing?.show() else top?.refresh()
         top?.relayout()
+        if (isResumed && app.olauncher.helper.NotificationCounts.listening != wantsCounts()) listenForCounts()
     }
 
     private fun populateHomeApps() {

@@ -60,7 +60,7 @@ class HomePartView(context: Context, val part: Part) : View(context) {
         }
     var slackX = 0
     var slackY = 0
-    private val words = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val words = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG)
     private val fill = Paint()
     private var drawing: AssistantDrawingView? = null
     private var drawingInk = 0
