@@ -88,6 +88,14 @@ class AssistantPageFragment : Fragment() {
     private var stick = false
     private val handler = Handler(Looper.getMainLooper())
     private val saveSoon = Runnable { saveText() }
+    private val onLateWords: (String) -> Boolean = { words ->
+        if (view == null || sending) false
+        else {
+            bar.append(words)
+            saveText()
+            true
+        }
+    }
     private val onDraft: (String) -> Unit = { k -> if (k == KEY && view != null) showDraft() }
     private val onStore: () -> Unit = { if (view != null) render() }
     private var pollGen = 0
@@ -219,6 +227,7 @@ class AssistantPageFragment : Fragment() {
         started = true
         app.olauncher.helper.FilePicking.active = false
         T3Drafts.addListener(onDraft)
+        T3VoiceSend.showing(KEY, onLateWords)
         T3AssistantStore.addListener(onStore)
         shotView?.refresh()
         showDraft()
@@ -233,6 +242,7 @@ class AssistantPageFragment : Fragment() {
         pollGen++
         handler.removeCallbacks(poll)
         T3Drafts.removeListener(onDraft)
+        T3VoiceSend.gone(KEY, onLateWords)
         T3AssistantStore.removeListener(onStore)
         super.onStop()
     }

@@ -27,6 +27,27 @@ object T3VoiceSend {
         Dictation.done(app, keepOnFailure = keepOnFailure)
     }
 
+    private val boxes = mutableMapOf<String, (String) -> Boolean>()
+
+    fun showing(key: String, box: (String) -> Boolean) { boxes[key] = box }
+
+    fun gone(key: String, box: (String) -> Boolean) { if (boxes[key] === box) boxes.remove(key) }
+
+    fun left(context: Context, key: String) {
+        val recorder = Dictation.recorder ?: return
+        val app = context.applicationContext
+        val keep = recorder.recordedMs >= T3PhoneSettings.discardAskMs(app)
+        words(app, keepOnFailure = keep) { file, words ->
+            if (words == null) {
+                if (keep && file?.exists() == true) T3Push.voiceNotSent(app, true)
+                return@words
+            }
+            if (boxes[key]?.invoke(words) == true) return@words
+            T3Drafts.update(app, key) { it.copy(text = join(it.text, words)) }
+            if (key == T3QuickRules.DRAFT_KEY) T3QuickStore.setWordsWaiting(app, true)
+        }
+    }
+
     fun send(
         context: Context,
         out: T3Outgoing,

@@ -12,7 +12,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.WindowCompat
 import app.olauncher.data.Prefs
-import app.olauncher.helper.Dictation
 import app.olauncher.helper.FilePicking
 import app.olauncher.helper.Lockdown
 import app.olauncher.t3.T3QuickStore
@@ -26,8 +25,7 @@ import app.olauncher.ui.T3Pickers
  * press of the key while it's open arrives in [onNewIntent] as a press ([QuickSheetFragment.press]). Locked phone: nothing.
  * Lockdown: opens unless Settings says to follow it. Android's Share to JLauncher opens it too, with the item added.
  *
- * It hosts the pickers itself, stays while a picker, dictation or a screenshot is going, and otherwise ends when it's left
- * (the draft is kept).
+ * It hosts the pickers itself, stays while a picker or a screenshot is going, and otherwise ends when it's left.
  */
 class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
 
@@ -106,7 +104,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         shown = false
         grace.stop()
         super.onStop()
-        if (!isChangingConfigurations && !isFinishing && !FilePicking.active && !Dictation.active && sheet?.busy != true) finish()
+        if (!isChangingConfigurations && !isFinishing && !FilePicking.active && sheet?.busy != true) finish()
     }
 
     override fun onResume() {

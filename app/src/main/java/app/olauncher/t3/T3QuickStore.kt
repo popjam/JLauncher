@@ -55,6 +55,9 @@ object T3QuickStore {
     fun setSending(context: Context) = prefs(context).edit().putLong("sending", System.currentTimeMillis()).apply()
     fun sending(context: Context): Boolean = System.currentTimeMillis() - prefs(context).getLong("sending", 0) < 2 * 60_000L
 
+    fun wordsWaiting(context: Context) = prefs(context).getBoolean("wordsWaiting", false)
+    fun setWordsWaiting(context: Context, on: Boolean) = prefs(context).edit().putBoolean("wordsWaiting", on).apply()
+
     // --- Settings ---
 
     /** After sending: stay open showing Working until the reply comes (else the sheet closes) */

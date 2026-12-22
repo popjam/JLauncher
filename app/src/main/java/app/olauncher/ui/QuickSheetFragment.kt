@@ -314,13 +314,14 @@ class QuickSheetFragment : Fragment() {
         T3Drafts.addListener(onDraft)
         T3Sync.addListener(onInbox)
         Dictation.addListener(onDictation)
-        // Back after the mic ended elsewhere (its end went to a view that's gone): not listening or writing any more
+        T3VoiceSend.showing(key, onLateWords)
         if (!Dictation.active && Dictation.onEnded !== micEnded) {
             micStarted = false
             transcribing = false
             sendAfterMic = false
         }
         if (view != null) {
+            if (!sending) bar.text = draft.text
             render()
             shot.refresh()
         }
@@ -335,7 +336,9 @@ class QuickSheetFragment : Fragment() {
     }
 
     override fun onStop() {
-        saveText()
+        if (activity?.isFinishing != true) saveText()
+        endRecording()
+        T3VoiceSend.gone(key, onLateWords)
         T3Drafts.removeListener(onDraft)
         T3Sync.removeListener(onInbox)
         Dictation.removeListener(onDictation)
@@ -347,7 +350,25 @@ class QuickSheetFragment : Fragment() {
     override fun onPause() {
         saveText()
         order.end()
+        if (activity?.isFinishing == true) endRecording()
         super.onPause()
+    }
+
+    private fun endRecording(to: String = key) {
+        if (!bar.recording) return
+        micStarted = false
+        if (Dictation.onEnded === micEnded) Dictation.onEnded = null
+        micEnded = null
+        T3VoiceSend.left(requireContext(), to)
+    }
+
+    private val onLateWords: (String) -> Boolean = { words ->
+        if (view == null || sending || activity?.isFinishing != false) false
+        else {
+            bar.append(words)
+            saveText()
+            true
+        }
     }
 
     override fun onResume() {
@@ -376,14 +397,15 @@ class QuickSheetFragment : Fragment() {
         if (opening) open(fresh = true) else press()
     }
 
-    /** Opens on what's waiting: the draft being written, else an unread reply, else a waiting quiz, else a new message */
     private fun open(fresh: Boolean) {
         val app = requireContext().applicationContext
         touched = false
         loadKept()
         decide(app)
         render()
-        if (fresh && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && micAllowed(app)) startMic() else focusBox()
+        val unseen = T3QuickStore.wordsWaiting(app) && draft.text.isNotBlank()
+        T3QuickStore.setWordsWaiting(app, false)
+        if (fresh && !unseen && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && micAllowed(app)) startMic() else focusBox()
         // Fresh copies of the inbox and the projects; a reply that was missed takes over only while nothing was done yet
         thread(name = "t3-quick-open") {
             val signedIn = T3Store(app).signedIn
@@ -1320,6 +1342,7 @@ class QuickSheetFragment : Fragment() {
     private fun openAssistantPage() {
         val app = requireContext().applicationContext
         saveText()
+        endRecording(T3AssistantSend.DRAFT_KEY)
         finishNow()
         val intent = OwnIntents.marked(app, Intent(app, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(T3Push.EXTRA_OPEN, true).putExtra(T3Push.EXTRA_PAGE, R.id.assistantFragment).putExtra(T3Push.EXTRA_PAGE_ARGS, Bundle())

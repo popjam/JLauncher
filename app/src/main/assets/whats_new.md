@@ -1,4 +1,5 @@
 # 2026-12-22
+- Leaving the side key sheet while it records, by tapping the face, going Home or turning the screen off, now stops the recording. What you said is kept: in the chat's box if you tapped the face, otherwise in the sheet the next time you open it.
 - An update's page under T3 is now a timeline of its steps, with when each finished, what's being worked on or failed, any work added along the way, and when each computer was last active. Older finished steps fold away. It needs the newer T3 on your computers.
 - What a T3 lock covers, changed on the computer or by your assistant, now reaches the phone by itself within moments. Before, you had to open its settings page. A lock already running still keeps what it started with until it ends or you take a break.
 - Nothing you send to T3 is lost any more: a quiz answer, permission or message that couldn't go through stays at the top of the inbox as "Not sent". Hold it to send it again or cancel it.

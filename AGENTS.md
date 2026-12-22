@@ -691,12 +691,18 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 ### Personal Assistant quick sheet
 - `QuickSheetActivity` (JLauncher's second launcher entry, "Personal Assistant", so the side key can open it): translucent,
   singleTask in its own task (`app.olauncher.quick`), not in recents. It hosts `ui/QuickSheetFragment` (the mic, agent
-  picker and sign-in need a Fragment). It finishes when it leaves the screen, except while a file picker, dictation or
+  picker and sign-in need a Fragment). It finishes when it leaves the screen, except while a file picker or
   Add screen is running. On a locked phone it closes at once; lockdown blocks it unless Settings › Projects › T3 ›
   Quick sheet › Open in lockdown is on. Share (SEND / SEND_MULTIPLE) opens the sheet with the items added.
 - Rules live in `t3/T3Quick.kt` (pure, tested in `T3QuickTest`), state in `t3/T3QuickStore.kt` (prefs `t3quick`). It
   always opens on a new message (an unfinished draft kept), never on unread replies or waiting quizzes, and with Record on
   open (on by default) the mic starts at once. A tap beside the sheet closes it, throwing away a recording in progress.
+- Leaving the sheet any other way (the face, a reply, settings, Home, another app, screen off, T3 lock) ends its recording at
+  once, notification included (`QuickSheetFragment.endRecording`, `T3VoiceSend.left`): only the Journal's recorder goes on in
+  the background. The words land in the assistant page's box when the face was tapped, else in the sheet's draft, and
+  the next open then shows them instead of starting the mic. Words arriving late go through the box on screen
+  (`T3VoiceSend.showing`) so typing isn't overwritten. If they can't be written out, a recording longer than the
+  "ask before discarding" time is kept in the Journal's not-written list with a "Voice recording not sent" notification.
 - Send voice in background (Settings › Projects › T3, on by default; not with Stay open): stopping with the side key or the
   arrow closes the sheet at once and sends through `t3/T3VoiceSend.kt`, shared with every T3 box (see "Instant voice
   send" in the T3 section). Sign-in and the project are checked before the sheet closes. Not done yet: nothing keeps the process in the foreground
