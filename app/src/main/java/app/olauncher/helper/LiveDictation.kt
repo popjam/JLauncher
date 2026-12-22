@@ -121,7 +121,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
             main.post { if (over) s.failure = "over" else { session = s; s.begin() } }
             val stretch = LiveRules.Stretch()
             val end = s.feed(file, from, stretch)
-            s.waitUntil(FINISH_MS) { s.ended }
+            s.waitUntil(END_MS) { s.ended }
             if (stopped) return null
             val failure = settle(s, stretch)
             noise = noise && failure == "nothing"
@@ -330,6 +330,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
         private const val RETRY_MS = 300L
         private const val READY_MS = 20_000L
         private const val FINISH_MS = 10_000L
+        private const val END_MS = 30_000L
         private const val BACKLOG_MS = 30_000L
 
         private var current: LiveDictation? = null
