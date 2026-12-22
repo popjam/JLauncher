@@ -50,3 +50,8 @@ Only his phone can show: his recogniser with long silences, accuracy on his voic
   nothing lost or doubled and 0.9 s wait; side key twice, pause/resume, recogniser killed mid-recording, After I stop,
   Journal in the background all right. Not run there: quiz, New update, screen off, assistant settings end to end.
   Only the phone can show: long silences, accuracy, real wait, and whether the first stretch ever hangs.
+- Second round on the Mac: cold start patch (`live-voice.patch`), timings, two messages in a row, settings through the assistant, CPU.
+- Release: one shared phone build with the recording fix (thread fca14d1f, still testing) and automatic updates (thread 29042624, 4cb7906b).
+  Only after the recording fix thread says its checks passed. Build from a clean origin/master, copy to Drive, then in WSL
+  `python3 tools/release/publish.py --tested "<what>" --sha256 <Mac's>`; tell thread 29042624 the commit. Don't publish 252b5d06….
+
