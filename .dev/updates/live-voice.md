@@ -55,3 +55,6 @@ Only his phone can show: his recogniser with long silences, accuracy on his voic
   Only after the recording fix thread says its checks passed. Build from a clean origin/master, copy to Drive, then in WSL
   `python3 tools/release/publish.py --tested "<what>" --sha256 <Mac's>`; tell thread 29042624 the commit. Don't publish 252b5d06….
 
+- The shared build also carries the smarter assistant's phone parts (thread 6af39c84, 18518c29): tell that thread the published commit too. "Not responding"
+  was seen on the emulator by three threads on a busy Mac; the live voice agent is checking the traces.
+
