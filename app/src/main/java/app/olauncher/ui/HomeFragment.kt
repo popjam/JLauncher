@@ -146,6 +146,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         app.olauncher.t3.T3AppUpdate.onChange = { if (_binding != null) showAppUpdate() }
         showAppUpdate()
         app.olauncher.t3.T3AppUpdate.check(requireContext())
+        app.olauncher.t3.T3AutoInstall.schedule(requireContext())
         // The check done on the Mac: the prompt here goes
         app.olauncher.helper.StatsSync.onTaken = { if (_binding != null && isResumed) showMoodPromptIfDue() }
         scheduleMidnightRefresh()

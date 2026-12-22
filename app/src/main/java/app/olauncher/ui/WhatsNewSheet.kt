@@ -8,6 +8,8 @@ import app.olauncher.R
 import app.olauncher.helper.WhatsNew
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.t3.AutoInstallRules
+import app.olauncher.t3.T3AutoInstall
 
 object WhatsNewSheet {
 
@@ -16,16 +18,24 @@ object WhatsNewSheet {
     private const val SEEN = "seen"
     private const val ASSET = "whats_new.md"
 
+    fun entries(context: Context): List<WhatsNew.Entry> =
+        runCatching { context.assets.open(ASSET).bufferedReader().use { WhatsNew.parse(it.readText()) } }.getOrDefault(emptyList())
+
+    fun seen(context: Context): Set<String>? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).let { if (it.contains(SEEN)) it.getStringSet(SEEN, emptySet()).orEmpty().toSet() else null }
+
     fun showIfUpdated(context: Context) {
         if (Sheet.anyShown()) return
         val pkg = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull() ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val stamp = pkg.lastUpdateTime
         if (prefs.getLong(SHOWN_FOR, 0L) == stamp) return
-        val entries = runCatching { context.assets.open(ASSET).bufferedReader().use { WhatsNew.parse(it.readText()) } }.getOrDefault(emptyList())
+        val told = T3AutoInstall.sheet(context)
+        if (told == AutoInstallRules.Sheet.LATER) return
+        val entries = entries(context)
         val freshInstall = pkg.firstInstallTime == pkg.lastUpdateTime
-        val seen = if (prefs.contains(SEEN)) prefs.getStringSet(SEEN, emptySet()).orEmpty() else null
-        val points = if (freshInstall) emptyList() else WhatsNew.toShow(entries, seen)
+        val seen = seen(context)
+        val points = if (freshInstall || told == AutoInstallRules.Sheet.SKIP) emptyList() else WhatsNew.toShow(entries, seen)
         prefs.edit()
             .putLong(SHOWN_FOR, stamp)
             .putStringSet(SEEN, WhatsNew.allKeys(entries) + seen.orEmpty())

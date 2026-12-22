@@ -13,6 +13,7 @@ internal object AssistantState {
 
     const val LOCKDOWN = "lockdown"
     const val CLOCK = "clock"
+    const val UPDATE = "update"
     const val SETTINGS = "settings"
 
     class Area(val name: String, val every: Long = AssistantRules.FAST_EVERY_MS, val build: (Context) -> JSONObject)
@@ -33,6 +34,7 @@ internal object AssistantState {
             Area("checkin", build = SupplementOps::state),
             Area(CLOCK, build = PhoneActionOps::clockState),
             Area("voice", build = VoiceLog::state),
+            Area(UPDATE, build = app.olauncher.t3.T3AutoInstall::state),
             Area(TAMA, AssistantRules.TAMA_EVERY_MS, TamaState::state),
         )
     }
@@ -62,7 +64,7 @@ internal object AssistantState {
         }
     }
 
-    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", CLOCK, "voice", TAMA)
+    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", CLOCK, "voice", UPDATE, TAMA)
 
     fun lockdown(context: Context): JSONObject {
         val prefs = Prefs(context)

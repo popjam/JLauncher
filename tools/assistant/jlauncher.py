@@ -18,6 +18,7 @@ sys.path.insert(0, HERE)
 import phone_settings as S  # noqa: E402
 import areas as A  # noqa: E402
 import phone_actions as P  # noqa: E402
+import app_update as U  # noqa: E402
 
 Refused = L.Refused
 ZONE = ZoneInfo("Australia/Melbourne")
@@ -40,6 +41,7 @@ The phone
   changes [--days 7]              the assistant's recent changes: done, waiting for the phone, or refused and why
   undo <n|last>                   take back a change from the last 30 days (a waiting one is cancelled)
   unlock <n>                      a change the phone refused as needing the lockdown unlock: plan it through lockdown
+  app-update                      JLauncher's published build, the phone's build, and why an update is waiting
   settings find <words>           settings whose page, name or choices fit the words, with their values
   settings get <id|words>         one setting, its value and what it takes
   settings set <id|words> <value> change a setting (several fit = they're listed; ask James which)
@@ -785,13 +787,14 @@ def parser(ops=None):
     P.add_parsers(sub)
     sub.add_parser("changes").add_argument("--days", type=int, default=7)
     sub.add_parser("undo").add_argument("which")
+    sub.add_parser("app-update")
     sub.add_parser("unlock").add_argument("change", type=int)
     return p
 
 
 COMMANDS = {"journal": cmd_journal, "stats": cmd_stats, "checkin": cmd_checkin, "screen-time": cmd_screen_time,
             "steps": cmd_steps, "sleep": cmd_sleep, "music": cmd_music, "spending": cmd_spending, "coding-time": cmd_coding,
-            "changes": cmd_changes, "undo": cmd_undo, "unlock": cmd_unlock, "settings": S.cmd}
+            "changes": cmd_changes, "undo": cmd_undo, "unlock": cmd_unlock, "settings": S.cmd, "app-update": U.cmd}
 COMMANDS.update({name: A.cmd_area for name in A.AREA_CMDS + ["tama", "phone"]})
 COMMANDS.update({name: P.cmd for name in P.COMMANDS})
 

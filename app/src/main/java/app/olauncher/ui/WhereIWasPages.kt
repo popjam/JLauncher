@@ -39,6 +39,8 @@ object WhereIWasPages {
     )
 
     private var snap: Snap? = null
+
+    val keepsText: Boolean get() = !snap?.box?.text.isNullOrBlank()
     private var restoring = false
 
     /** Restored scroll and text wait this long at most for a page's rows to load */

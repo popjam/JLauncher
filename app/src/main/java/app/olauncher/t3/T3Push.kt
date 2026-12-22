@@ -641,6 +641,10 @@ object T3AssistantSend {
 class T3TestReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (!app.olauncher.BuildConfig.DEBUG) return
+        if (intent.getStringExtra("kind") == "auto-install") {
+            androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<AutoInstallWorker>().build())
+            return
+        }
         val data = mapOf(
             "kind" to intent.getStringExtra("kind").orEmpty(),
             "threadId" to intent.getStringExtra("thread").orEmpty(),

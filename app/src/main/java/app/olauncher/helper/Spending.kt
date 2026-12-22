@@ -602,6 +602,15 @@ object Spending {
  */
 class SpendingListener : NotificationListenerService() {
 
+    companion object {
+        @Volatile private var ref: java.lang.ref.WeakReference<SpendingListener>? = null
+        var running: SpendingListener?
+            get() = ref?.get()
+            private set(value) {
+                ref = value?.let { java.lang.ref.WeakReference(it) }
+            }
+    }
+
     private var music: MusicTracker? = null
     private var wifi: WifiWatcher? = null
     private var steps: StepWatcher? = null
@@ -623,6 +632,7 @@ class SpendingListener : NotificationListenerService() {
 
     // Catches purchases notified while it wasn't connected, if they're still showing
     override fun onListenerConnected() {
+        running = this
         Week.load(applicationContext)
         Tracking.listenerConnected(applicationContext)
         runCatching { activeNotifications?.forEach { Spending.record(applicationContext, it) } }
@@ -639,6 +649,7 @@ class SpendingListener : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        running = null
         Tracking.listenerDisconnected(applicationContext)
         music?.stop()
         music = null

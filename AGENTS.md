@@ -17,14 +17,17 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
   (`shasum -a 256`).
 - Windows PC (only when asked): `G:\My Drive\JLauncher\JLauncher-debug.apk`. WSL can't see `G:`, so copy
   with PowerShell.
-- Also publish it to the PC for the phone's self-update: copy it to
-  `C:\Users\james\.config\t3-mod\jlauncher.apk.tmp`, then rename it to `jlauncher.apk` (a rename,
-  so T3 Mod never serves a half-copied file). T3 Mod serves it to the paired phone at
-  `/api/mods/jlauncher-quiz/app(.apk)`; JLauncher (`t3/T3AppUpdate.kt`) compares its sha256 with
-  the installed APK's and shows "Update ready" on the home screen, installing only when tapped.
-  The first self-update on a phone asks for "Install unknown apps" and Android's confirm.
-  A Mac build is published there by a thread on the PC (Jomes), once
-  `G:\My Drive\JLauncher\JLauncher-debug.apk` has synced and its sha256 matches the Mac's.
+- Also publish it to the PC for the phone's self-update, always with `tools/release/publish.py` in WSL, never by copying
+  the file: `python3 ~/JLauncher/tools/release/publish.py --tested "<what was checked>" --sha256 <the Mac's sha256>` (takes
+  the APK from Drive, or a path given first). It checks the key, push and the commit stamped into the APK
+  (`assets/build.json`), then writes `C:\Users\james\.config\t3-mod\jlauncher.apk` and its record `jlauncher.json`.
+  - `--tested` lets the phone install it by itself. Use it only when the unit tests passed and the change was checked the
+    way "Emulator" below asks for its size; not when a device check was skipped. It refuses a build with uncommitted
+    changes, one not on `origin/master`, or one missing the commit of the build published before it.
+  - `--untested` for anything else (a skipped check, a rollback): the phone shows "Update ready" and waits for a tap. A
+    file copied there by hand counts as untested.
+  T3 Mod serves it to the paired phone at `/api/mods/jlauncher-quiz/app(.apk)`; a Mac build is published by a thread on
+  the PC (Jomes) once Drive has synced. The first self-update on a phone asks for "Install unknown apps".
 - Both machines sign with the same key: `~/.android/debug.keystore` is the Mac's (cert SHA-256 `10b0043f…96bb`; a copy
   is in Drive `My Drive/Agents/android-keys/mac-debug.keystore`). A build signed with any other key can't install over
   the phone's app, by hand or as an update. Check with `apksigner verify --print-certs` before publishing. The PC's old
@@ -58,6 +61,24 @@ setting, never a value written into code, a script or a rule file. One that conc
 Mod's settings catalogue (T3 Mod's AGENTS.md) and shows here from the server's list. One that only makes sense on this phone
 is an ordinary JLauncher setting with its `/assistant` action. Code reads it when it is used. Name models by role or
 "newest", never by version. Protocol details, safety limits and retry timing stay in code.
+
+## Installing updates by itself
+- `t3/T3AutoInstall.kt` looks every 15 minutes (WorkManager); rules in `t3/AutoInstallRules.kt` (tested), download and
+  install in `t3/T3AppUpdate.kt`, shared with the tap. It installs a published build only when it's marked tested and not
+  older than the phone's, with the screen off for the set time, enough battery, the set connection, and no call,
+  recording, alarm (ringing or within 20 minutes), running timer, message being sent or unsent text. It looks again right
+  before installing and stops when the screen turns on.
+- Settings are T3 Mod's `phone.autoInstall`, `phone.autoInstallIdleMinutes`, `phone.autoInstallBattery` and
+  `phone.autoInstallWifiOnly` (page Updates; on the phone Settings › Projects › T3 › Updates). Off = "Update ready" on Home,
+  installed on a tap.
+- If Android wants to ask, or the install fails, the session is dropped without showing anything and that build waits for a
+  tap. A broken download is tried 3 times, an install that never lands twice, a build whose hash is wrong once.
+- It needs usage access (how long the screen has been off) and "Install unknown apps". `versionCode` stays the same on every
+  build, so a rollback can still be installed by hand.
+- After every install the phone posts the unseen What's new points to `/app/installed`, once per build, as a silent message
+  in the assistant's chat. The What's new sheet is skipped once the chat has them, and shows if the chat can't take them.
+- Debug builds look at once with `adb shell am broadcast -n app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind
+  auto-install`; the outcome is in logcat (`AutoInstall`).
 
 ## Machines settings in scripts
 T3 Mod's Machines settings are the only place machine limits live: which machine may build JLauncher and run the
@@ -288,13 +309,17 @@ Behaviours (keep them on every page):
   has no assistant entry or phone-only reason.
 - What it reaches: the phone's share in lockdown's database. The phone publishes its settings (`/assistant/schema`, with
   the ops its build takes) and its lists and data by area (`/assistant/state/<area>`: home, apps, lists, places, people,
-  stats, checkin, limits, money, defensive, projects, lockdown, tama), and takes changes from `/assistant/commands`,
+  stats, checkin, limits, money, defensive, projects, lockdown, tama, update), and takes changes from `/assistant/commands`,
   answering at `/assistant/results/<id>` (shapes, undo, unlock and refresh rules in `tools/assistant/PROTOCOL.md`;
   `tools/lockdown-pa/assistant_queue.py` is the PC side, `app/.../assistant/` the phone side). Read only, from Google Drive: the phone's backup (screen
   time, steps, sleep, music, spending, and the fallback for areas an older phone build doesn't share, with its age), the
   Mac's and TV's screen time and both machines' coding time. Changes reach the phone the next time it's used (at most once
   a minute) and only while Lockdown › Devices › Assistant is on (on by default; only the phone can switch it). With it
   off every write is refused before it's sent, lockdown ones included; reads keep working.
+- `app-update` (read only): the published build and whether it's tested, the phone's build (area `update`), and why an update
+  is waiting. The automatic install's settings are changed with T3 Mod's `settings` tool or its assistant tool. Installing
+  at once from afar stays phone-only: with the screen on, Android may need a confirm on the phone, and the install closes
+  whatever is open.
 - One list of actions: `app/src/main/assets/assistant/ops.json` (owned by the phone side). Every op in it has a CLI action
   in `tools/assistant/areas.py` (`ACTS`, or `ROUTED` for `setting.set`, `restore` and lockdown places), taking its argument
   types from ops.json; `test_areas` fails when one is missing. A new op needs a row there and a line in `help`.

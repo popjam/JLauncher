@@ -204,6 +204,10 @@ class T3HoldReceiver : BroadcastReceiver() {
                 val pending = goAsync()
                 kotlin.concurrent.thread(name = "t3-hold") {
                     try {
+                        if (intent.action != T3Hold.ACTION_RELEASE) runCatching {
+                            T3AutoInstall.noteInstalled(context)
+                            T3AutoInstall.schedule(context)
+                        }
                         runCatching { T3Hold.check(context) }
                         T3Outbox.drainNow(context)
                     } finally {

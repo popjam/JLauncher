@@ -41,7 +41,7 @@ fun T3Failure.machineWords(context: Context, machine: String?): String = context
     if (restarting) app.olauncher.R.string.t3_machine_restarting else app.olauncher.R.string.t3_machine_offline, machine?.ifBlank { null } ?: "T3")
 
 /** The JLauncher build T3 Mod publishes: its hash and size */
-class T3AppInfo(val sha256: String, val size: Long)
+class T3AppInfo(val sha256: String, val size: Long, val tested: Boolean = false, val commitAt: String? = null)
 
 /** A reply's picture or file as it arrives: its type, length (-1 unknown) and whether the computer shrank it */
 class T3MediaBody(val contentType: String, val length: Long, val resized: Boolean)
@@ -72,7 +72,10 @@ class T3Api(server: String, private val token: String? = null) {
             return if (withScheme.endsWith(PATH)) withScheme else withScheme + PATH
         }
 
-        /** The API of the paired server, or null while not signed in */
+        private val writesNow = java.util.concurrent.atomic.AtomicInteger()
+
+        val writing get() = writesNow.get() > 0
+
         fun from(context: Context): T3Api? {
             val store = T3Store(context)
             val url = store.server ?: return null
@@ -159,6 +162,7 @@ class T3Api(server: String, private val token: String? = null) {
         } catch (e: Exception) {
             throw T3Failure(0, e.message ?: "Bad address")
         }
+        writesNow.incrementAndGet()
         try {
             conn.requestMethod = "POST"
             conn.connectTimeout = CONNECT_MS
@@ -180,6 +184,7 @@ class T3Api(server: String, private val token: String? = null) {
         } catch (e: Exception) {
             throw T3Failure(0, e.message ?: "Can't reach T3")
         } finally {
+            writesNow.decrementAndGet()
             conn.disconnect()
         }
     }
@@ -312,7 +317,12 @@ class T3Api(server: String, private val token: String? = null) {
         } catch (e: T3Failure) {
             if (e.status == 404) return null else throw e
         }
-        return T3AppInfo(json.getString("sha256"), json.getLong("size"))
+        return T3AppInfo(json.getString("sha256"), json.getLong("size"), json.optBoolean("tested", false),
+            if (json.isNull("commitAt")) null else json.optString("commitAt").takeIf { it.isNotEmpty() })
+    }
+
+    fun appInstalled(sha256: String, points: List<String>, byItself: Boolean) {
+        call("POST", "/app/installed", JSONObject().put("sha256", sha256).put("points", org.json.JSONArray(points)).put("byItself", byItself).toString())
     }
 
     /** `GET /app.apk`: hands the body to [read] as it arrives (too big to hold in memory) */
@@ -369,8 +379,15 @@ class T3Api(server: String, private val token: String? = null) {
         }
     }
 
-    private fun call(method: String, path: String, body: String? = null, auth: Boolean = true, readMs: Int = READ_MS): String =
-        String(raw(method, path, body, auth, readMs = readMs).bytes, Charsets.UTF_8).ifBlank { "{}" }
+    private fun call(method: String, path: String, body: String? = null, auth: Boolean = true, readMs: Int = READ_MS): String {
+        val writes = method != "GET"
+        if (writes) writesNow.incrementAndGet()
+        try {
+            return String(raw(method, path, body, auth, readMs = readMs).bytes, Charsets.UTF_8).ifBlank { "{}" }
+        } finally {
+            if (writes) writesNow.decrementAndGet()
+        }
+    }
 
     private fun raw(method: String, path: String, body: String?, auth: Boolean = true, timeoutMs: Int? = null, readMs: Int = READ_MS): T3Body {
         val conn = try {

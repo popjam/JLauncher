@@ -29,6 +29,8 @@ object T3Outbox {
     @Volatile private var draining = false
     @Volatile private var watching = false
 
+    val sending get() = draining || inFlight.isNotEmpty()
+
     fun list(context: Context): List<T3Outgoing> = synchronized(lock) {
         T3Outgoing.list(context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("list", null))
     }

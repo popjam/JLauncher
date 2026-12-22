@@ -16,7 +16,7 @@ TITLES = {
     "settings": "Settings", "home": "Home", "apps": "Apps", "lists": "Lists and cards", "places": "Places",
     "people": "People", "stats": "Stats", "checkin": "Check-in and supplements", "limits": "App limits and pauses",
     "money": "Money", "defensive": "Defensive mode", "projects": "Projects", "journal": "Journal",
-    "lockdown": "Lockdown", "clock": "Clock", "voice": "Voice to text", "tama": "Tama",
+    "lockdown": "Lockdown", "clock": "Clock", "voice": "Voice to text", "tama": "Tama", "update": "JLauncher update",
 }
 
 

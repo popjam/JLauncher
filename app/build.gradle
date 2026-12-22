@@ -155,6 +155,42 @@ def writeChangelog = tasks.register('writeChangelog', ChangelogTask) {
     repoDir.set(rootProject.layout.projectDirectory)
 }
 
+abstract class BuildInfoTask extends DefaultTask {
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @Internal
+    abstract DirectoryProperty getRepoDir()
+
+    BuildInfoTask() {
+        outputs.upToDateWhen { false }
+    }
+
+    private String git(String... args) {
+        def process = new ProcessBuilder(['git', '-C', repoDir.get().asFile.absolutePath] + args.toList())
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        def out = process.inputStream.getText('UTF-8').trim()
+        return process.waitFor() == 0 ? out : null
+    }
+
+    @TaskAction
+    void write() {
+        def info = [commit: '', commitAt: '', clean: false]
+        try {
+            def changed = git('status', '--porcelain', '--', 'app', 'gradle', 'build.gradle', 'settings.gradle', 'gradle.properties')
+            info = [commit: git('rev-parse', 'HEAD') ?: '', commitAt: git('log', '-1', '--format=%cI') ?: '', clean: changed == '']
+        } catch (Exception ignored) {
+        }
+        def dir = outputDir.get().asFile
+        dir.mkdirs()
+        new File(dir, 'build.json').setText(groovy.json.JsonOutput.toJson(info), 'UTF-8')
+    }
+}
+
+def writeBuildInfo = tasks.register('writeBuildInfo', BuildInfoTask) {
+    repoDir.set(rootProject.layout.projectDirectory)
+}
+
 // Tama's encyclopedia: structured JSON + deduplicated 1-bit PNGs generated from the sibling checkout
 // (tama.dir in local.properties, default ../tama). Cached by revision inside export_app.py.
 abstract class TamaEncyclopediaTask extends DefaultTask {
@@ -271,6 +307,7 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(exportTamaEditor, { it.outputDir })
         variant.sources.assets?.addGeneratedSourceDirectory(writeChangelog, { it.outputDir })
+        variant.sources.assets?.addGeneratedSourceDirectory(writeBuildInfo, { it.outputDir })
         variant.sources.assets?.addGeneratedSourceDirectory(exportTamaEncyclopedia, { it.outputDir })
         variant.sources.assets?.addGeneratedSourceDirectory(exportTamaExperiments, { it.outputDir })
     }
