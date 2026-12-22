@@ -67,7 +67,8 @@ is an ordinary JLauncher setting with its `/assistant` action. Code reads it whe
   install in `t3/T3AppUpdate.kt`, shared with the tap. It installs a published build only when it's marked tested and not
   older than the phone's, with the screen off for the set time, enough battery, the set connection, and no call,
   recording, alarm (ringing or within 20 minutes), running timer, message being sent or unsent text. It looks again right
-  before installing and stops when the screen turns on.
+  before installing and stops when the screen turns on. A running timer = the clock app's ongoing notification, or the clock
+  app being the last app open (it shows no notification then).
 - Settings are T3 Mod's `phone.autoInstall`, `phone.autoInstallIdleMinutes`, `phone.autoInstallBattery` and
   `phone.autoInstallWifiOnly` (page Updates; on the phone Settings › Projects › T3 › Updates). Off = "Update ready" on Home,
   installed on a tap.

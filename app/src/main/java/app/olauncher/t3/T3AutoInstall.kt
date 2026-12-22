@@ -135,17 +135,21 @@ object T3AutoInstall {
         }
     }
 
-    private fun screenOffMs(app: Context): Long? {
+    private class Use(val screenOffMs: Long, val lastApp: String?)
+
+    private fun use(app: Context): Use? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !app.appUsagePermissionGranted()) return null
         val stats = app.getSystemService(UsageStatsManager::class.java) ?: return null
         val now = System.currentTimeMillis()
         val events = stats.queryEvents(now - 5 * 60 * 60_000L, now + 1_000) ?: return null
         val event = UsageEvents.Event()
         var last: Long? = null
+        var lastApp: String? = null
         while (events.getNextEvent(event)) {
             if (event.eventType == UsageEvents.Event.SCREEN_INTERACTIVE || event.eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE) last = event.timeStamp
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) lastApp = event.packageName
         }
-        return last?.let { now - it } ?: Long.MAX_VALUE
+        return Use(last?.let { now - it } ?: Long.MAX_VALUE, lastApp)
     }
 
     private fun phone(app: Context): AutoInstallRules.Phone {
@@ -157,10 +161,11 @@ object T3AutoInstall {
         val alarms = app.getSystemService(AlarmManager::class.java)
         val now = System.currentTimeMillis()
         val (busy, text) = onMain { (Dictation.active || VoiceNotes.writing > 0 || FilePicking.active) to unsentText() } ?: (true to true)
+        val use = use(app)
         return AutoInstallRules.Phone(
             allowed = T3AppUpdate.allowed(app),
             screenOn = app.getSystemService(PowerManager::class.java).isInteractive,
-            screenOffMs = screenOffMs(app),
+            screenOffMs = use?.screenOffMs,
             battery = (battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0) * 100 / scale,
             charging = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0,
             online = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true,
@@ -171,15 +176,16 @@ object T3AutoInstall {
                 it.audioAttributes.usage == AudioAttributes.USAGE_ALARM || it.audioAttributes.usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE
             },
             nextAlarmInMs = alarms.nextAlarmClock?.let { it.triggerTime - now },
-            clockRunning = clockRunning(app, alarms),
+            clockRunning = clockRunning(app, alarms, use?.lastApp),
             sending = T3Outbox.sending || T3Api.writing,
             unsentText = text,
         )
     }
 
-    private fun clockRunning(app: Context, alarms: AlarmManager): Boolean {
+    private fun clockRunning(app: Context, alarms: AlarmManager, lastApp: String?): Boolean {
         val clocks = app.packageManager.queryIntentActivities(Intent(AlarmClock.ACTION_SHOW_ALARMS), 0).map { it.activityInfo.packageName }.toSet() +
             listOfNotNull(alarms.nextAlarmClock?.showIntent?.creatorPackage)
+        if (lastApp != null && lastApp in clocks) return true
         val shown = runCatching { SpendingListener.running?.activeNotifications }.getOrNull().orEmpty()
         return shown.any { it.packageName in clocks && (it.isOngoing || it.notification.fullScreenIntent != null || it.notification.category == Notification.CATEGORY_ALARM) }
     }
