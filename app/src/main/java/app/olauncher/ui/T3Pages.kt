@@ -129,6 +129,14 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private var savedText: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private val saveSoon = Runnable { saveText() }
+    private val onLateWords: (String) -> Boolean = { words ->
+        if (view == null || sending) false
+        else {
+            bar?.append(words)
+            saveText()
+            true
+        }
+    }
     private val onDraft: (String) -> Unit = { k -> if (k == draftKey && view != null) showDraft() }
     private var slot: RequestSlot? = null
     private var topRow: View? = null
@@ -502,6 +510,10 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             onSend = { if (request != null) answerArrow() else send() }
             onStopAndSend = { if (request != null) act { answerArrow() } else voiceSend() }
             onWriting = { slot?.busy = it || inFlight }
+            val to = draftKey
+            val args = Bundle(requireArguments())
+            val id = if (isRequestPage) R.id.t3RequestFragment else R.id.t3SummaryFragment
+            keepsWords({ to }) { id to args }
             actions = { holdActions() }
         }
         bar = compose
@@ -549,6 +561,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     override fun onStart() {
         super.onStart()
         T3Drafts.addListener(onDraft)
+        T3VoiceSend.showing(draftKey, onLateWords)
         T3Sync.addListener(onInbox)
         started = true
         app.olauncher.helper.FilePicking.active = false
@@ -565,6 +578,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         slot?.wipe()
         T3Sync.removeListener(onInbox)
         T3Drafts.removeListener(onDraft)
+        T3VoiceSend.gone(draftKey, onLateWords)
         super.onStop()
     }
 

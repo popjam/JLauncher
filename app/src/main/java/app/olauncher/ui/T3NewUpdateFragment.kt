@@ -85,6 +85,14 @@ class T3NewUpdateFragment : Fragment() {
     private var savedText: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private val saveSoon = Runnable { saveText() }
+    private val onLateWords: (String) -> Boolean = { words ->
+        if (view == null || sending) false
+        else {
+            bar.append(words)
+            saveText()
+            true
+        }
+    }
     private val onDraft: (String) -> Unit = { k -> if (k == key && view != null) showDraft() }
 
     private val draft: T3Draft get() = T3Drafts.get(requireContext(), key)
@@ -122,6 +130,9 @@ class T3NewUpdateFragment : Fragment() {
             }
             onSend = { send() }
             onStopAndSend = { voiceSend() }
+            val to = key
+            val args = Bundle(requireArguments())
+            keepsWords({ to }) { R.id.t3NewUpdateFragment to args }
             actions = { holdActions() }
         }
         // Tapping the empty page puts the cursor in the box
@@ -171,11 +182,13 @@ class T3NewUpdateFragment : Fragment() {
         super.onStart()
         shotView?.refresh()
         T3Drafts.addListener(onDraft)
+        T3VoiceSend.showing(key, onLateWords)
         showDraft()
     }
 
     override fun onStop() {
         T3Drafts.removeListener(onDraft)
+        T3VoiceSend.gone(key, onLateWords)
         super.onStop()
     }
 

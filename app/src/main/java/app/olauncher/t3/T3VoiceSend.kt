@@ -33,18 +33,19 @@ object T3VoiceSend {
 
     fun gone(key: String, box: (String) -> Boolean) { if (boxes[key] === box) boxes.remove(key) }
 
-    fun left(context: Context, key: String) {
+    fun arrived(context: Context, key: String, words: String) {
+        if (boxes[key]?.invoke(words) == true) return
+        T3Drafts.update(context, key) { it.copy(text = join(it.text, words)) }
+        if (key == T3QuickRules.DRAFT_KEY) T3QuickStore.setWordsWaiting(context, true)
+    }
+
+    fun left(context: Context, key: String, page: Pair<Int, Bundle>? = null) {
         val recorder = Dictation.recorder ?: return
         val app = context.applicationContext
         val keep = recorder.recordedMs >= T3PhoneSettings.discardAskMs(app)
         words(app, keepOnFailure = keep) { file, words ->
-            if (words == null) {
-                if (keep && file?.exists() == true) T3Push.voiceNotSent(app, true)
-                return@words
-            }
-            if (boxes[key]?.invoke(words) == true) return@words
-            T3Drafts.update(app, key) { it.copy(text = join(it.text, words)) }
-            if (key == T3QuickRules.DRAFT_KEY) T3QuickStore.setWordsWaiting(app, true)
+            if (words != null) arrived(app, key, words)
+            else if (keep && file?.exists() == true) T3Push.voiceNotSent(app, true, page, key.takeIf { page != null }.orEmpty())
         }
     }
 

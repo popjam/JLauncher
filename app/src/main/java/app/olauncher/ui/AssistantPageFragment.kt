@@ -192,6 +192,7 @@ class AssistantPageFragment : Fragment() {
             }
             onSend = { send() }
             onStopAndSend = { voiceSend() }
+            keepsWords({ KEY }) { R.id.assistantFragment to Bundle() }
             actions = { holdActions() }
         }
         composeHost = LinearLayout(context).apply {

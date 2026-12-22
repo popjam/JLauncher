@@ -120,6 +120,13 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         T3VoiceSend.words(app) { file, words -> voiceIn(id, target, file, words) }
     }
 
+    fun addWords(id: String, words: String) {
+        if (sessions[key] !== this || closed || phase == QuizPhase.ANSWERED_ELSEWHERE) return
+        val q = answerable(id) ?: return
+        drafts = drafts + (id to QuizLogic.addWords(q, draft(id), QuizLogic.boxTarget(q, draft(id)), words))
+        changed()
+    }
+
     private fun voiceIn(id: String, target: String?, file: java.io.File?, words: String?) {
         val left = (voicePending[id] ?: 1) - 1
         if (left > 0) voicePending[id] = left else voicePending.remove(id)

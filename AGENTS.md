@@ -506,6 +506,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   its own `onEnded`, and `VoiceNotes.textOnly` goes through the one-at-a-time queue, so back-to-back recordings work.
   Testing on the emulator: its mic is silent; write a `say -o x.wav --data-format=LEI16@16000` clip's PCM into the
   recording with `run-as … dd bs=4 seek=11 conv=notrunc` while it records (record longer than the clip).
+- Leaving a T3 page while its box records (Back, Home, a jump, a swipe to the next reply, screen off) ends the recording at
+  once and keeps the words (`ComposeBar.watchLeaving`; `keepsWords` for pages with a draft, `onLeft`/`onWordsGone` in the quiz):
+  they go to that page's draft or question, never sent by themselves. The mic tapped to stop just before leaving keeps
+  its words the same way.
 - Tap the arrow = answer this question and go to the next (nothing typed or picked = skipped); on the last question it
   sends. Hold the arrow = the actions grid (`ui/t3ui/HoldMenu.kt`, every T3 arrow menu): three across, each a ~52 dp dark
   circle with the action's pixel icon in its own colour (`HoldMenu.colorOf`) and its word under it, the first action in

@@ -510,6 +510,9 @@ internal class QuestionPageView(context: Context, private val host: QuizHost) : 
             askScroll.scrollTo(0, 0)
         }
         qid = page.id
+        val session = host.session
+        bar.onLeft = { session.voiceWords(page.id) }
+        bar.onWordsGone = { session.addWords(page.id, it) }
         if (fresh) host.bindShot(shot) { qid }
         refresh()
     }

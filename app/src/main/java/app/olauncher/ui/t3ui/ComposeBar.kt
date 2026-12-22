@@ -34,6 +34,7 @@ import androidx.fragment.app.FragmentManager
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.t3.T3VoiceSend
 import app.olauncher.ui.StatIcons
 import app.olauncher.ui.Style
 
@@ -93,6 +94,39 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     private var writing = false
 
     var dropOnDetach = false
+
+    var onLeft: (() -> Unit)? = null
+
+    var onWordsGone: ((String) -> Unit)? = null
+
+    private var leaving: Pair<androidx.lifecycle.Lifecycle, androidx.lifecycle.LifecycleObserver>? = null
+
+    fun keepsWords(key: () -> String, page: () -> Pair<Int, android.os.Bundle>?) {
+        val to = context.applicationContext
+        onLeft = { T3VoiceSend.left(to, key(), page()) }
+        onWordsGone = { T3VoiceSend.arrived(to, key(), it) }
+    }
+
+    private fun endLeft() {
+        val end = onLeft ?: return
+        if (!recording || writing) return
+        end()
+        if (recording) Dictation.done(context)
+    }
+
+    private fun watchLeaving(host: Fragment) {
+        leaving?.let { (lifecycle, observer) -> lifecycle.removeObserver(observer) }
+        val lifecycle = host.viewLifecycleOwnerLiveData.value?.lifecycle ?: return
+        val observer = object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onPause(owner: androidx.lifecycle.LifecycleOwner) {
+                if (host.activity?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true) endLeft()
+            }
+
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) { endLeft() }
+        }
+        lifecycle.addObserver(observer)
+        leaving = lifecycle to observer
+    }
 
     val recording: Boolean get() = mine && Dictation.active
 
@@ -294,12 +328,18 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
                 }
             })
         }
+        val gone = onWordsGone
         val started = host.startDictation { words ->
-            if (onWords != null) onWords(words)
-            else if (isAttachedToWindow && words.isNotBlank()) append(words.trim())
+            when {
+                onWords != null -> onWords(words)
+                words.isBlank() -> {}
+                isAttachedToWindow -> append(words.trim())
+                else -> gone?.invoke(words.trim())
+            }
         }
         if (!started) return false
         mine = true
+        watchLeaving(host)
         showRecording()
         return true
     }
