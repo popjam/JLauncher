@@ -1365,6 +1365,14 @@
     </plurals>
     <string name="dictation_language">Dictation language</string>
     <string name="info_dictation_language">The language voice notes and the mic listen for.</string>
+    <string name="voice_to_text">Voice to text</string>
+    <string name="info_voice_to_text">When the mic turns speech into text. If it can’t while you speak, it uses the recording after you stop.</string>
+    <string name="voice_to_text_live">While I speak</string>
+    <string name="voice_to_text_after">After I stop</string>
+    <string name="live_words">Show words</string>
+    <string name="info_live_words">When the words appear on screen.</string>
+    <string name="live_words_end">All at the end</string>
+    <string name="live_words_speaking">As I speak</string>
     <string name="dictation_language_phone">Phone\'s language</string>
     <string name="dictation_language_au">English (Australia)</string>
     <string name="dictation_language_gb">English (UK)</string>

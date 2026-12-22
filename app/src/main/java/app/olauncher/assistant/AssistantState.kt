@@ -4,6 +4,7 @@ import android.content.Context
 import app.olauncher.data.Prefs
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
+import app.olauncher.helper.VoiceLog
 import org.json.JSONObject
 
 internal object AssistantState {
@@ -31,6 +32,7 @@ internal object AssistantState {
             Area("stats", build = StatOps::state),
             Area("checkin", build = SupplementOps::state),
             Area(CLOCK, build = PhoneActionOps::clockState),
+            Area("voice", build = VoiceLog::state),
             Area(TAMA, AssistantRules.TAMA_EVERY_MS, TamaState::state),
         )
     }
@@ -60,7 +62,7 @@ internal object AssistantState {
         }
     }
 
-    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", CLOCK, TAMA)
+    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", CLOCK, "voice", TAMA)
 
     fun lockdown(context: Context): JSONObject {
         val prefs = Prefs(context)

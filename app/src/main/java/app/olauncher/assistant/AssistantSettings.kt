@@ -330,6 +330,12 @@ object AssistantSettings {
             SettingDef("notes.dictationLanguage", "dictationLanguage", NOTES, R.string.dictation_language, SettingType.CHOICE,
                 choices = { listOf(Choice("phone", R.string.dictation_language_phone)) + DictationAudio.LANGUAGES.map { Choice(it, text = it) } },
                 get = { c -> VoiceNotes.language(c) ?: "phone" }, set = { c, v -> VoiceNotes.setLanguage(c, str(v).takeIf { it != "phone" }) }),
+            SettingDef("notes.voiceToText", "voiceToText", NOTES, R.string.voice_to_text, SettingType.CHOICE,
+                choices = { listOf(Choice("live", R.string.voice_to_text_live), Choice("after", R.string.voice_to_text_after)) },
+                get = { c -> if (VoiceNotes.live(c)) "live" else "after" }, set = { c, v -> VoiceNotes.setLive(c, v == "live") }),
+            SettingDef("notes.liveWords", "liveWords", NOTES, R.string.live_words, SettingType.CHOICE,
+                choices = { listOf(Choice("end", R.string.live_words_end), Choice("speaking", R.string.live_words_speaking)) },
+                get = { c -> if (VoiceNotes.liveWords(c)) "speaking" else "end" }, set = { c, v -> VoiceNotes.setLiveWords(c, v == "speaking") }),
 
             SettingDef("pa.afterSending", "t3s.after", PROJECTS_PA, R.string.t3s_after_sending, SettingType.CHOICE,
                 choices = { listOf(Choice("close", R.string.t3s_close), Choice("stayOpen", R.string.t3s_stay_open)) },

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -33,7 +34,11 @@ object Dictation {
     /** Whether its words only go to [onText], not into the day's note (T3's New update) */
     private var textOnly = false
 
+    private var live: LiveDictation? = null
+
     val active get() = recorder != null
+
+    val words: String get() = live?.shown.orEmpty()
 
     var lastFile: java.io.File? = null
         private set
@@ -87,6 +92,7 @@ object Dictation {
         this.date = date
         this.onText = onText
         this.textOnly = textOnly
+        live = if (VoiceNotes.live(app)) LiveDictation(app, r).also { it.start() } else null
         ContextCompat.startForegroundService(app, Intent(app, DictationService::class.java))
         main.post(fullCheck)
         Awake.hold(context)
@@ -109,7 +115,6 @@ object Dictation {
         changed()
     }
 
-    /** Keeps what was said and writes it out into the day's note */
     fun redirect(onText: ((String) -> Unit)?, onEnded: ((Boolean) -> Unit)?) {
         if (recorder == null) return
         this.onText = onText
@@ -123,24 +128,35 @@ object Dictation {
         val callback = onText
         val endedCallback = onEnded
         val only = textOnly
+        val heard = live
+        val stoppedAt = SystemClock.elapsedRealtime()
         end(app)
         Thread {
             val file = r.stop()
             main.post {
                 lastFile = file
                 if (file == null) {
+                    heard?.cancel()
                     Toast.makeText(app, R.string.voice_too_short, Toast.LENGTH_SHORT).show()
                     return@post ended(endedCallback, false)
                 }
-                if (only) VoiceNotes.textOnly(app, file, keepOnFailure) { text -> if (text != null) callback?.invoke(text); ended(endedCallback, text != null) }
-                else VoiceNotes.writeOut(app, day, file) { text -> if (text != null) callback?.invoke(text); ended(endedCallback, text != null) }
+                val length = r.recordedMs
+                fun out(words: List<String>?) {
+                    val got: (String?) -> Unit = { text ->
+                        VoiceLog.add(app, length, heard, live = words != null, worked = text != null, SystemClock.elapsedRealtime() - stoppedAt)
+                        if (text != null) callback?.invoke(text)
+                        ended(endedCallback, text != null)
+                    }
+                    if (only) VoiceNotes.textOnly(app, file, keepOnFailure, words, got) else VoiceNotes.writeOut(app, day, file, words, got)
+                }
+                if (heard == null) out(null) else heard.finish(::out)
             }
         }.start()
     }
 
-    /** Throws it away */
     fun cancel(context: Context) {
         val r = recorder ?: return
+        live?.cancel()
         end(context.applicationContext)
         Thread { r.cancel() }.start()
         ended(false)
@@ -148,6 +164,7 @@ object Dictation {
 
     private fun end(app: Context) {
         recorder = null
+        live = null
         onText = null
         textOnly = false
         appContext = null

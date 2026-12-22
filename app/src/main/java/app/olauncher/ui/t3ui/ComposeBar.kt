@@ -21,6 +21,8 @@ import app.olauncher.helper.Dictation
 import app.olauncher.ui.LevelBars
 import app.olauncher.ui.Sheet
 import app.olauncher.ui.clockOf
+import app.olauncher.ui.showSaid
+import app.olauncher.ui.styleSaid
 import app.olauncher.ui.startDictation
 import android.view.View
 import android.view.ViewGroup
@@ -49,6 +51,8 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     val mic = ImageView(context)
     private val strip = LinearLayout(context)
+    private val said = TextView(context)
+    private val recordArea = LinearLayout(context)
     private val dot = ImageView(context)
     private val timer = TextView(context, null, 0, R.style.TextSmall)
     private val bars = LevelBars(context, T3Colors.AMBER)
@@ -176,7 +180,6 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
                 setColor(0xFF2A1A05.toInt())
                 setStroke(1.dpToPx(), T3Colors.AMBER)
             }
-            visibility = GONE
             isClickable = true
             setOnClickListener { throwAway(keyboard = true) }
             timer.apply {
@@ -270,7 +273,13 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         line.setBackgroundColor(accent)
         boxArea.addView(line, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 2.dpToPx()))
         fieldArea.addView(boxArea, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
-        fieldArea.addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx(), Gravity.CENTER_VERTICAL))
+        styleSaid(said, ink, lines = 3)
+        recordArea.orientation = VERTICAL
+        recordArea.visibility = GONE
+        recordArea.isClickable = true
+        recordArea.addView(said, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8.dpToPx() })
+        recordArea.addView(strip, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx()))
+        fieldArea.addView(recordArea, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         addView(fieldArea, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(mic, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 8.dpToPx() })
         addView(send, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 8.dpToPx() })
@@ -385,6 +394,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             val r = Dictation.recorder
             if (!recording || r == null) return
             timer.text = clockOf(r.recordedMs)
+            showSaid(said)
             bars.paused = r.paused
             bars.push(if (r.paused) 0f else r.level)
             dot.alpha = if (r.paused || System.currentTimeMillis() / 600 % 2 == 0L) 1f else 0.25f
@@ -395,7 +405,8 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     private fun showRecording() {
         val on = recording
         val paused = Dictation.recorder?.paused == true
-        strip.visibility = if (on) VISIBLE else GONE
+        recordArea.visibility = if (on) VISIBLE else GONE
+        showSaid(said)
         boxArea.alpha = if (on) 0f else 1f
         strip.alpha = if (on && paused) 0.55f else 1f
         dot.setImageDrawable(StatIcons.drawable(if (paused) StatIcons.PAUSE else StatIcons.RECORD, if (paused) T3Colors.AMBER else T3Colors.RED, 9.dpToPx()))

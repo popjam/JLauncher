@@ -16,7 +16,7 @@ TITLES = {
     "settings": "Settings", "home": "Home", "apps": "Apps", "lists": "Lists and cards", "places": "Places",
     "people": "People", "stats": "Stats", "checkin": "Check-in and supplements", "limits": "App limits and pauses",
     "money": "Money", "defensive": "Defensive mode", "projects": "Projects", "journal": "Journal",
-    "lockdown": "Lockdown", "clock": "Clock", "tama": "Tama",
+    "lockdown": "Lockdown", "clock": "Clock", "voice": "Voice to text", "tama": "Tama",
 }
 
 
@@ -91,10 +91,10 @@ ROUTED = {
     **P.OPS,
 }
 
-AREA_CMDS = ["home", "apps", "lists", "cards", "people", "projects", "places", "supplements", "limits", "money", "clock", "drawing"]
+AREA_CMDS = ["home", "apps", "lists", "cards", "people", "projects", "places", "supplements", "limits", "money", "clock", "voice", "drawing"]
 DRAWING_SETTINGS = {"on": "home.drawing", "size": "home.drawingSize", "sign": "home.drawingBadge"}
 SHOWS = {"home": "home", "apps": "apps", "lists": "lists", "cards": "lists", "people": "people", "projects": "projects",
-         "places": "places", "supplements": "checkin", "limits": "limits", "money": "money", "tama": "tama", "defensive": "defensive", "clock": "clock"}
+         "places": "places", "supplements": "checkin", "limits": "limits", "money": "money", "tama": "tama", "defensive": "defensive", "clock": "clock", "voice": "voice"}
 
 RESOLVE = {
     "package": ("apps", None, "app"),

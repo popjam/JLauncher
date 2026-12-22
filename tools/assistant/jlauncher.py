@@ -54,6 +54,7 @@ Now on the phone (wakes it and waits; a command the phone doesn't take in 2 minu
   torch on|off
   dnd on|off                      Do Not Disturb
   clock                           the phone's next alarm
+  voice                           how the last 20 recordings became text: live or from the recording, why, and the wait (no words)
 
 Lockdown and locks
   lockdown status | plan <change> | confirm <id> | check [<id>] | cancel <id>

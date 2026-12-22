@@ -1158,15 +1158,26 @@ class SettingsFragment : LockdownBaseFragment() {
 
     private fun notesRows(): Rows {
         val tidy = app.olauncher.helper.AiTidy.isOn(requireContext())
+        val live = app.olauncher.helper.VoiceNotes.live(requireContext())
+        val shown = app.olauncher.helper.VoiceNotes.liveWords(requireContext())
         return Rows(
             row("claudeKey", getString(R.string.voice_tidy), R.string.info_voice_tidy, value = onOff(tidy)) { setTidyKey() },
             row("summarise", getString(R.string.journal_summarise_all), R.string.info_journal_summarise_all, value = summarising, level = 1, enabled = tidy) { summariseAll() },
             T3PhoneSettingRows.row(this, app.olauncher.t3.T3PhoneKey.JOURNAL_WORDS, level = 1),
             row("dictationLanguage", getString(R.string.dictation_language), R.string.info_dictation_language, value = dictationLanguages()[dictationLanguageIndex()]) { pickDictationLanguage() },
+            row("voiceToText", getString(R.string.voice_to_text), R.string.info_voice_to_text, value = voiceToText()[if (live) 0 else 1]) {
+                choose(getString(R.string.voice_to_text), voiceToText(), if (live) 0 else 1) { app.olauncher.helper.VoiceNotes.setLive(requireContext(), it == 0); render() }
+            },
+            row("liveWords", getString(R.string.live_words), R.string.info_live_words, value = liveWords()[if (shown) 1 else 0], level = 1, enabled = live) {
+                choose(getString(R.string.live_words), liveWords(), if (shown) 1 else 0) { app.olauncher.helper.VoiceNotes.setLiveWords(requireContext(), it == 1); render() }
+            },
         )
     }
 
-    /** The phone's language, then [app.olauncher.helper.DictationAudio.LANGUAGES] */
+    private fun voiceToText() = listOf(getString(R.string.voice_to_text_live), getString(R.string.voice_to_text_after))
+
+    private fun liveWords() = listOf(getString(R.string.live_words_end), getString(R.string.live_words_speaking))
+
     private fun dictationLanguages() = listOf(getString(R.string.dictation_language_phone), getString(R.string.dictation_language_au),
         getString(R.string.dictation_language_gb), getString(R.string.dictation_language_us))
 

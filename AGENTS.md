@@ -359,6 +359,19 @@ Behaviours (keep them on every page):
   phrase or challenge answers. Journal, mood, medicine and health stats, sleep, places and spending are private: show
   them to James only, never pass them to another service or person.
 
+## Voice to text
+- One recording path for every mic (T3 boxes, the side key sheet, the Journal's popup, Voice note): `helper/Dictation.kt`. `VoiceNotes.Recorder`
+  alone opens the mic and always writes the WAV. Settings › Notes: Voice to text (`notes.voiceToText`: live, the default, or after) and
+  Show words (`notes.liveWords`: end, the default, or speaking).
+- Live (`helper/LiveDictation.kt`, rules in `LiveRules.kt`, tested): Android's `SpeechRecognizer` is fed from the WAV as it grows
+  (`EXTRA_AUDIO_SOURCE`), so it never competes for the mic. The WAV is cut at 2 s pauses into stretches, one recogniser session each, closed by us; at
+  most 1.25x speed when behind (bursts lost words). A stretch whose session ended before we closed it, left words half heard or gave far too few words for
+  its sound is tried again from the WAV once (no words twice = it was noise); then live is given up and the whole WAV goes through the after-stop queue (`VoiceNotes.next`).
+- The WAV is deleted only when its words are delivered. One recogniser at a time: the queue waits while a live one runs, and a
+  recording started while the queue is transcribing isn't live.
+- Words shown while speaking come from `Dictation.words` and never touch the box or draft; callers still get them once, through `onText`.
+- `VoiceLog` keeps how the last 20 recordings went, never their words; the assistant's `voice` action reads it.
+
 ## Phone actions
 - Ops `alarm.set`, `timer.set`, `sound.mode`, `volume.set`, `brightness.set`, `torch.set`, `dnd.set`
   (`assistant/PhoneActionOps.kt`, rules in `PhoneRules.kt`, tested; PC side `tools/assistant/phone_actions.py`). None

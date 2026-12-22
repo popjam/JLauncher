@@ -123,8 +123,12 @@ object VoiceNotes {
         /** Paused: the mic is off and nothing is written until it's unpaused */
         @Volatile var paused = false
 
-        /** Bytes of sound written so far */
         @Volatile private var written = 0L
+
+        val writtenBytes get() = written
+
+        @Volatile var finished = false
+            private set
 
         /** How loud the last moment was, 0 to 1 (0 while paused) */
         @Volatile var level = 0f
@@ -180,6 +184,7 @@ object VoiceNotes {
                     }
                 }
                 record.release()
+                finished = true
             }.also { it.start() }
             return true
         }
@@ -221,8 +226,7 @@ object VoiceNotes {
     /** How long the recogniser has to say it's listening before it's fed anyway */
     private const val READY_WAIT_MS = 20_000L
 
-    /** One tenth of a second of the recording, in bytes */
-    private const val CHUNK_BYTES = RATE * 2 / 10
+    const val CHUNK_BYTES = RATE * 2 / 10
 
     /** The language dictation listens for: one of [DictationAudio.LANGUAGES], or null for the phone's own */
     fun language(context: Context): String? = prefs(context).getString(LANGUAGE, null)
@@ -236,8 +240,7 @@ object VoiceNotes {
     /** Languages already asked for this run, so a failing one isn't asked for on every recording */
     private val downloadsAsked = mutableSetOf<String>()
 
-    /** Asks the on-device recogniser to fetch [tag]'s offline pack, if it hasn't been asked this run. Main thread. */
-    private fun downloadLanguage(context: Context, tag: String) {
+    fun downloadLanguage(context: Context, tag: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !downloadsAsked.add(tag)) return
         val app = context.applicationContext
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(app)) return
@@ -251,6 +254,23 @@ object VoiceNotes {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("voice_notes", Context.MODE_PRIVATE)
     private const val LANGUAGE = "language"
+    private const val LIVE = "live"
+    private const val LIVE_WORDS = "liveWords"
+
+    fun live(context: Context): Boolean = prefs(context).getBoolean(LIVE, true)
+
+    fun setLive(context: Context, on: Boolean) = prefs(context).edit().putBoolean(LIVE, on).apply()
+
+    fun liveWords(context: Context): Boolean = prefs(context).getBoolean(LIVE_WORDS, false)
+
+    fun setLiveWords(context: Context, on: Boolean) = prefs(context).edit().putBoolean(LIVE_WORDS, on).apply()
+
+    fun namesFor(context: Context, done: (ArrayList<String>) -> Unit) {
+        background.execute {
+            val names = runCatching { expectedNames(context) }.getOrDefault(ArrayList())
+            main.post { done(names) }
+        }
+    }
 
     /**
      * Names said often here, for the recogniser to expect: places, T3 projects, the projects and apps.
@@ -326,10 +346,7 @@ object VoiceNotes {
      */
     private fun transcribe(context: Context, file: File, peaks: IntArray, names: ArrayList<String>, attempt: DictationAudio.Attempt, done: (List<String>?) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return done(null)
-        val recognizer = runCatching {
-            if (attempt.onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-            else SpeechRecognizer.createSpeechRecognizer(context)
-        }.getOrNull() ?: return done(null)
+        val recognizer = runCatching { recognizer(context, attempt) }.getOrNull() ?: return done(null)
         val pipe = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull() ?: return done(null).also { recognizer.destroy() }
         val main = Handler(Looper.getMainLooper())
         val parts = mutableListOf<String>()
@@ -378,19 +395,7 @@ object VoiceNotes {
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, attempt.language)
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
-            // The whole recording, not just up to the first pause
-            putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
-            if (names.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, names)
-            // Punctuation and capitals, where the recogniser can
-            if (attempt.formatted) putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
-        }
+        val intent = speechIntent(pipe[0], attempt, names, partial = false)
         runCatching { recognizer.startListening(intent) }.onFailure { return finish(complete = false) }
         val keep = DictationAudio.kept(peaks)
         val keptMs = keep.count { it } * 100L
@@ -438,8 +443,26 @@ object VoiceNotes {
         main.postDelayed(giveUp, keptMs * 2 + 120_000L)
     }
 
-    /** The loudest 16-bit sample in the first [read] bytes of [buffer], 0 to 32768 */
-    private fun peakOf(buffer: ByteArray, read: Int): Int {
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun recognizer(context: Context, attempt: DictationAudio.Attempt): SpeechRecognizer =
+        if (attempt.onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun speechIntent(audio: ParcelFileDescriptor, attempt: DictationAudio.Attempt, names: ArrayList<String>, partial: Boolean): Intent =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, attempt.language)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, audio)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
+            putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+            if (partial) putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            if (names.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, names)
+            if (attempt.formatted) putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+        }
+
+    fun peakOf(buffer: ByteArray, read: Int): Int {
         var max = 0
         var i = 0
         while (i + 1 < read) {
@@ -466,41 +489,47 @@ object VoiceNotes {
     private val background = Executors.newSingleThreadExecutor()
 
     /** Recordings waiting their turn: one is written out at a time */
-    private class Job(val date: LocalDate?, val file: File, val keepOnFailure: Boolean, val done: ((String?) -> Unit)?)
+    private class Job(val date: LocalDate?, val file: File, val keepOnFailure: Boolean, val heard: List<String>?, val done: ((String?) -> Unit)?)
 
     private val queue = ArrayDeque<Job>()
     private var busy = false
 
-    /** How many recordings are being written out or waiting to be. Main thread. */
-    val writing get() = queue.size + if (busy) 1 else 0
+    val writing get() = queue.size + (if (busy) 1 else 0) + if (LiveDictation.writing) 1 else 0
 
-    /**
-     * Writes [file] out as text and adds it to the end of [date]'s note, whatever page is open by
-     * then, then deletes the recording; [done] gets the words. It gets null if it couldn't be written out
-     * (the recording is kept, [pending]) or no words were heard (the recording is deleted). Call on the
-     * main thread.
-     */
-    fun writeOut(context: Context, date: LocalDate, file: File, done: ((String?) -> Unit)? = null) {
+    private var delivering = false
+
+    val transcribing get() = queue.any { it.heard == null } || (busy && !delivering)
+
+    fun pendingChanged() = pendingListeners.toList().forEach { it() }
+
+    fun resume(context: Context) {
+        if (!busy && queue.isNotEmpty()) next(context.applicationContext)
+    }
+
+    private fun add(job: Job) = if (job.heard != null) queue.addFirst(job) else queue.addLast(job)
+
+    fun writeOut(context: Context, date: LocalDate, file: File, heard: List<String>? = null, done: ((String?) -> Unit)? = null) {
         val app = context.applicationContext
         synchronized(working) { working += file.name }
-        queue.addLast(Job(date, file, keepOnFailure = true, done = done))
-        pendingListeners.toList().forEach { it() }
+        add(Job(date, file, keepOnFailure = true, heard = heard, done = done))
+        pendingChanged()
         if (!busy) next(app)
     }
 
-    /**
-     * Writes [file] out as text without adding it to any note, then deletes the recording; [done] gets the words
-     * (null when none were heard or it couldn't be written out). Call on the main thread.
-     */
-    fun textOnly(context: Context, file: File, keepOnFailure: Boolean = false, done: (String?) -> Unit) {
+    fun textOnly(context: Context, file: File, keepOnFailure: Boolean = false, heard: List<String>? = null, done: (String?) -> Unit) {
         val app = context.applicationContext
         synchronized(working) { working += file.name }
-        queue.addLast(Job(null, file, keepOnFailure, done))
-        pendingListeners.toList().forEach { it() }
+        add(Job(null, file, keepOnFailure, heard, done))
+        pendingChanged()
         if (!busy) next(app)
     }
 
     private fun next(app: Context) {
+        if (LiveDictation.running && queue.firstOrNull()?.heard == null) {
+            busy = false
+            pendingChanged()
+            return
+        }
         val job = queue.removeFirstOrNull() ?: run {
             busy = false
             pendingListeners.toList().forEach { it() }
@@ -509,6 +538,7 @@ object VoiceNotes {
         val file = job.file
         val done = job.done
         busy = true
+        delivering = job.heard != null
         fun failed() {
             if (!job.keepOnFailure) file.delete()
             synchronized(working) { working -= file.name }
@@ -522,9 +552,10 @@ object VoiceNotes {
             done?.invoke(null)
             return next(app)
         }
+        val date = job.date
+        if (job.heard != null) return if (date == null) textOut(app, job, job.heard) else add(app, date, file, job.heard, done)
         if (!canTranscribe(app)) return failed()
         Toast.makeText(app, R.string.voice_writing, Toast.LENGTH_SHORT).show()
-        val date = job.date
         transcribeBest(app, file) { parts ->
             when {
                 parts == null -> failed()

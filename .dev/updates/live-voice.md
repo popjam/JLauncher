@@ -19,21 +19,18 @@ recording fixes (1bdd12c0, 6da222e5). They must keep working.
 - Unknown until his phone runs it: silences longer than 1.5 s inside one live session, and how long the last words take.
 
 ## Design
-- `helper/LiveDictation.kt`, one per recording, main thread + one feeder thread. Reads the recording's file up to
-  `Recorder.written`. All sound is fed in real time, silence too. When behind (recogniser loading) pauses over 1.5 s are skipped
-  to catch up; never faster than speech otherwise (a burst lost words before).
-- He pauses the recording: 1.5 s of silence is fed so the last words settle, then nothing.
-- Session ends by itself: if at least 1 s of quiet had been fed and no words are half-heard, what was heard is kept and a new
-  session starts at the next sound (3 chunks early). Anything else = live is given up for this recording.
-- An error before any words = the next of `DictationAudio.attempts` from the file's start; none left = given up.
-- Stop: rest of file + 1 s silence fed, pipe closed, segments joined with `Transcript.raw`. Not finished 15 s after that = given up.
-- Given up, no words, or far too few words for the amount of sound (`LiveRules.believable`) = the file goes through today's queue
-  unchanged. The file is deleted only when words are delivered.
+- `helper/LiveDictation.kt`, one per recording. One thread reads the recording's file up to what is written and cuts it into stretches: one starts
+  just before a sound and ends at a 2 s pause, when the recording is paused, or at the end. Each stretch is one recogniser session, fed whole in real
+  time (1.25x when behind) plus 1 s of silence, then closed by us, so the recogniser never sees a long silence and always gets to finish.
+- A stretch counts only if the session ended after we closed it, nothing is half-heard and there are enough words for the sound. Otherwise it is
+  tried again from the file once (no words twice = it was noise; a busy recogniser gets more tries; an unsupported way of listening moves to the next of `DictationAudio.attempts`), then live is given up.
+- Stop: not all in 10 s after the last sound was due = given up.
+- Given up = the file goes through today's queue unchanged. The file is deleted only when words are delivered.
 - One recogniser at a time: no live while a recording is being written out; the queue waits while live is running.
 - `Dictation.done`, `redirect`, `onEnded` keep their meaning, so leaving a page, background send and quizzes need no change.
 - As he speaks: words so far (settled + half-heard) above the recording strip in `ComposeBar` (3 lines, newest in view) and in the
   Journal popup. Never in the box or draft until he stops.
-- Settings › Notes, beside Dictation language; `SettingDef`s `notes.transcribe` (live|after) and `notes.liveWords` (end|speaking), so
+- Settings › Notes, beside Dictation language; `SettingDef`s `notes.voiceToText` (live|after) and `notes.liveWords` (end|speaking), so
   the assistant can change them. Kept on the phone in prefs `voice_notes`.
 - Log of the last 20 recordings without any words (when, length, live or the recording and why, wait after stop), shared with the
   assistant, so the result on his phone can be read without asking him to test.
@@ -45,3 +42,6 @@ Only his phone can show: his recogniser with long silences, accuracy on his voic
 
 ## Progress
 - Spec written.
+- Second opinion (Neon): reopening after the recogniser ended by itself could drop a short word unseen, skipping pauses while behind could skip soft
+  speech, and a blocked pipe could hang. Taken: we end each stretch ourselves, nothing inside a stretch is skipped, the pipe never blocks.
+- Code written on the PC, not compiled yet.

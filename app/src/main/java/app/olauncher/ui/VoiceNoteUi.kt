@@ -104,6 +104,7 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
         fontFeatureSettings = "tnum"
     }
     val bars = LevelBars(ui, ink)
+    val said = TextView(ui).also { styleSaid(it, ink, lines = 4) }
     val cancel = roundButton(ui, StatIcons.CROSS, ui.getString(R.string.cancel), ink, filled = false, sizeDp = 54)
     val pause = roundButton(ui, StatIcons.PAUSE, ui.getString(R.string.voice_pause), ink, filled = true, sizeDp = 72)
     val done = roundButton(ui, StatIcons.CHECK, ui.getString(R.string.save), ink, filled = false, sizeDp = 54)
@@ -120,6 +121,7 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
         gravity = Gravity.CENTER_HORIZONTAL
         addView(timer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(bars, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx()).apply { topMargin = 18.dpToPx() })
+        addView(said, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
         addView(LinearLayout(ui).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -171,6 +173,7 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
             val recorder = Dictation.recorder ?: return close()
             timer.text = clockOf(recorder.recordedMs)
             bars.push(recorder.level)
+            showSaid(said)
             // The red dot blinks while it's listening
             dot.alpha = when {
                 recorder.paused -> 1f
@@ -277,6 +280,29 @@ internal class LevelBars(context: Context, private val ink: Int) : View(context)
                 canvas.drawRect(x, y, x + cell, y + cell, paint)
             }
         }
+    }
+}
+
+internal fun styleSaid(view: TextView, ink: Int, lines: Int) = view.run {
+    textSize = Style.TEXT_BODY
+    setTextColor(ink)
+    maxLines = lines
+    gravity = Gravity.BOTTOM or Gravity.START
+    movementMethod = android.text.method.ScrollingMovementMethod()
+    isClickable = false
+    isLongClickable = false
+    isFocusable = false
+    visibility = View.GONE
+}
+
+internal fun showSaid(view: TextView) {
+    val words = if (Dictation.active && VoiceNotes.live(view.context) && VoiceNotes.liveWords(view.context)) Dictation.words else ""
+    view.visibility = if (words.isEmpty()) View.GONE else View.VISIBLE
+    if (view.text.toString() == words) return
+    view.text = words
+    view.post {
+        val layout = view.layout ?: return@post
+        view.scrollTo(0, maxOf(0, layout.height - (view.height - view.paddingTop - view.paddingBottom)))
     }
 }
 
