@@ -609,6 +609,13 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   with every other photo and screenshot from the minute before it (`T3Screenshots.burst`, tested), the badge showing the
   count when there is more than one. Photos access
   for it is asked once, the first time a T3 box opens without it (`ScreenshotAccess.askOnce`).
+- Refusals: only a 401 means the phone is signed out (`T3Failure.unauthorized`); a 403 is the server refusing that one call
+  (guarded settings, an agent writing as the user), so it is shown and a queued send becomes "Not sent".
+- A held assistant message goes as soon as the server says the assistant's machine is online again, not when the restart
+  notice runs out (`T3AssistantStore.refresh` feeds `T3Restart.learn`). An approval doesn't survive a real restart of its
+  machine (its agent died), so a held answer to one ends as "Not sent".
+- T3 settings switches flip in place (`Control.Switch(inPlace = true)`) and the page is rebuilt only when what it shows
+  changed, so quick taps all count; the words of a pending edit must match the server's `valueLabel` (`T3RealSettingsTest`).
 - Screenshots (every T3 box's hold menu): photos access is otherwise asked only when it is pressed. It opens the Screenshots page over whatever is on screen (`ui/t3ui/ScreenshotsPage.kt`, `T3Overlay`): the
   newest 30 screenshots two across at screen shape, tap = tick (never more than the draft has room for), hold = full
   screen, "Add N" adds the ticked ones and closes. Added images and files show only as an amber "N added" above the box;
