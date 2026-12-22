@@ -226,8 +226,7 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
                 if (apps.rowTap == HomeLook.TAP_OPEN) 1 else 0, enabled = on) { set(HomeLook.ROW_TAP, if (it == 1) HomeLook.TAP_OPEN else HomeLook.TAP_PAGE) },
             page.switch("counts", getString(R.string.home_counts), R.string.info_home_counts, HomeLooks.counts(context) && access, enabled = on,
                 locked = !access && page.systemPagesLocked()) {
-                HomeLooks.setCounts(context, it)
-                if (it && !access) Spending.openSettings(context)
+                if (it && !access) Spending.openSettings(context) else HomeLooks.setCounts(context, it)
                 page.render()
             },
         )

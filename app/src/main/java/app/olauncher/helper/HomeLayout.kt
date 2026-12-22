@@ -9,6 +9,7 @@ object HomeLayout {
     const val ROW_LEAST = 22f
     const val HEADER_SHARE = 0.45f
     const val SCALE_LEAST = 0.5f
+    const val SCALE_SMALLEST = 0.1f
     const val TOP = 18.7f
     const val STACK_GAP = 4.5f
     const val NAME_OVERLAP = 16f
@@ -92,7 +93,7 @@ object HomeLayout {
 
     fun plan(items: List<Item>, page: Page): Plan {
         val u = page.unit
-        val room = page.width - 2 * page.margin
+        val room = (page.width - 2 * page.margin).coerceAtLeast(1f)
         val top = listOf(Zone.LEFT, Zone.MIDDLE, Zone.RIGHT).associateWith { z -> stack(items.filter { it.zone == z }, z, u) }
         val shownTop = top.filterValues { it.spots.isNotEmpty() }
         val line = items.filter { it.zone == Zone.LINE }
@@ -102,13 +103,14 @@ object HomeLayout {
         val belowHigh = below.maxOfOrNull { it.height } ?: 0f
         val headerShown = shownTop.isNotEmpty() || line.isNotEmpty()
 
+        fun fit(free: Float, wide: Float) = if (wide <= 0f) 1f else (free / wide).coerceIn(SCALE_SMALLEST, 1f)
         fun rowScale(row: List<Item>): Float {
             if (row.isEmpty()) return 1f
             val free = room - (row.size - 1) * LINE_ITEM_GAP * page.dp
-            return (free / row.sumOf { it.width.toDouble() }.toFloat()).coerceAtMost(1f)
+            return fit(free, row.sumOf { it.width.toDouble() }.toFloat())
         }
         val gaps = (shownTop.size - 1).coerceAtLeast(0) * ZONE_GAP * page.dp
-        val topWide = if (shownTop.isEmpty()) 1f else ((room - gaps) / shownTop.values.sumOf { it.width.toDouble() }.toFloat()).coerceAtMost(1f)
+        val topWide = if (shownTop.isEmpty()) 1f else fit(room - gaps, shownTop.values.sumOf { it.width.toDouble() }.toFloat())
         val lineWide = rowScale(line)
         val belowWide = rowScale(below)
 
@@ -123,7 +125,7 @@ object HomeLayout {
         }
         val share = if (header <= 0f) 1f else (page.height * HEADER_SHARE - fixedTop) / header
         val soft = minOf(share, scaleFor(ROW_MIN)).coerceAtLeast(SCALE_LEAST)
-        val s = minOf(1f, soft, scaleFor(ROW_LEAST)).coerceAtLeast(0.1f)
+        val s = minOf(1f, soft, scaleFor(ROW_LEAST)).coerceAtLeast(SCALE_SMALLEST)
 
         val topScale = topWide * s
         val lineScale = lineWide * s

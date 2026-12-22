@@ -45,6 +45,7 @@ class HomeDrawing(
     }
 
     fun resume() {
+        if (resumed) return
         resumed = true
         view.motion.running = true
         T3AssistantStore.addListener(changed)

@@ -354,7 +354,7 @@ FACE_SIZES = {"small": "70", "medium": "85", "large": "100", "extra large": "125
 
 def drawing_size_argv(ctx, argv):
     look = H.state(ctx)
-    if argv[:3] != ["settings", "set", DRAWING_SETTINGS["size"]] or not look or look.get("layout") == "classic":
+    if len(argv) < 4 or argv[:3] != ["settings", "set", DRAWING_SETTINGS["size"]] or not look or look.get("layout") == "classic":
         return argv
     size = argv[3].strip().lower()
     return ["home", "look", "face", "size", FACE_SIZES.get(size, size)]

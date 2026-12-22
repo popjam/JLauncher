@@ -111,10 +111,9 @@ internal object HomeLookOps : OpArea {
         val app = AppList.find(c.context, c.str("package"), c.optStr("user"))
         val key = HomeLooks.appKey(app.pkg, app.user.toString())
         val saved = HomeLooks.apps(c.context)[key] ?: HomeLook.AppIcon()
-        val icon = c.optStr("icon")
+        val icon = c.optStr("icon")?.let { AppIcons.named(it)?.name ?: AssistantRules.invalid("There's no icon called $it.") }
         val grid = c.optStr("grid")
         if (icon != null && grid != null) AssistantRules.invalid("Give an icon name or a drawing, not both.")
-        if (icon != null && AppIcons.named(icon) == null) AssistantRules.invalid("There's no icon called $icon.")
         val drawn = grid?.let { HomeLook.cleanGrid(it) ?: AssistantRules.invalid("A drawing is 11 lines of 11 characters: X for a dot, . for none.") }
         val color = c.optStr("color")?.let { HomeColors.clean(it) ?: AssistantRules.invalid("$it isn't a colour: a name, #RRGGBB or auto.") }
         if (color != null && !HomeColors.readable(color, HomeLooks.page(c.context))) AssistantRules.invalid(faint(c.context))
@@ -155,7 +154,7 @@ internal object HomeLookOps : OpArea {
             icons.put(iconJson(context, pkg, key.substringAfter('|', ""), AppList.label(context, pkg)))
         }
         return JSONObject().put("layout", layout.id).put("changed", JSONArray(changed)).put("battery", look.battery)
-            .put("counts", HomeLooks.counts(context)).put("widgetDetails", HomeLooks.details(context)).put("parts", parts)
+            .put("counts", HomeLooks.counts(context) && app.olauncher.helper.Spending.isEnabled(context)).put("widgetDetails", HomeLooks.details(context)).put("parts", parts)
             .put("apps", JSONObject().put("icons", look.apps.icons).put("iconSize", look.apps.iconSize).put("iconColors", look.apps.iconColors)
                 .put("iconColor", HomeColors.nameOf(look.apps.iconColor)).put("textSize", look.apps.textSize)
                 .put("textColor", HomeColors.nameOf(look.apps.textColor)).put("rowTap", look.apps.rowTap))

@@ -1856,7 +1856,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     private fun homeLock(color: Int, size: Int): android.graphics.drawable.Drawable {
         val key = (color.toLong() shl 32) or size.toLong()
-        homeLockDrawable?.takeIf { homeLockKey == key }?.let { return it }
+        homeLockDrawable?.takeIf { homeLockKey == key }?.let { return it.apply { setBounds(0, 0, size, size) } }
         return StatIcons.drawable(StatIcons.LOCK, color, size).apply { setBounds(0, 0, size, size) }
             .also { homeLockDrawable = it; homeLockKey = key }
     }

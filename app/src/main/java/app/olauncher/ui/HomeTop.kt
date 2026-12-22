@@ -75,6 +75,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
     }
 
     fun resume() {
+        if (resumed) return
         resumed = true
         header.running = true
         runCatching {

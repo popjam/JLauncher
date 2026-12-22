@@ -257,6 +257,7 @@ class HomeHeader(context: Context, private val page: (width: Int, height: Int, u
         val wide = MeasureSpec.getSize(widthMeasureSpec)
         val high = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(wide, high)
+        if (wide <= 0 || high <= 0) return
         val dp = resources.displayMetrics.density
         val unit = dp * (minOf(wide, high) / dp / 320f).coerceIn(0.85f, 1.35f)
         val font = resources.configuration.fontScale

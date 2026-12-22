@@ -48,6 +48,13 @@ class Look(unittest.TestCase):
         for s in ("Layout: Face on the right (changed)", "Clock: shown, place left, size 120%", "Reddit: reddit", "dark red", "turns the page"):
             self.assertIn(s, out)
 
+    def test_changes_are_said_in_plain_words(self):
+        for words, said in ((["apps", "icon-size", "120", "icon-colours", "one", "tap", "open"], "app list icon size 120%, icon colours one, a tap beside a name opens the app"),
+                            (["money", "place", "line", "under", "the", "top", "size", "80", "colour", "red"], "money place line under the top, size 80%, colour red")):
+            code, out, _ = run(["home", "look"] + words, db=look_db())
+            self.assertEqual(code, 0, out)
+            self.assertIn(said, out)
+
     def test_layout(self):
         for words, layout in ((["layout", "middle"], "faceMiddle"), (["layout", "classic"], "classic"), (["layout", "face", "on", "the", "right"], "faceRight")):
             self.assertEqual(self.sent(words), [("home.look.set", {"layout": layout})])
@@ -85,6 +92,9 @@ class Look(unittest.TestCase):
         self.assertEqual(self.sent(["app", "reddit", "count", "off"]), [("home.app.look", {"package": "com.reddit.frontpage", "count": False})])
         self.assertEqual(self.sent(["app", "reddit", "reset"]), [("home.app.look", {"package": "com.reddit.frontpage"})])
         self.refused(["app", "reddit", "icon", "teapot"], "no icon called teapot")
+        with open(f.name, "w") as blank:
+            blank.write("\n".join(["." * 11] * 11))
+        self.refused(["app", "reddit", "grid", f.name], "A drawing is 11 lines")
 
     def test_classic_refuses_all_but_the_layout(self):
         for words in (["clock", "size", "120"], ["order", "clock"], ["apps", "icons", "off"], ["reset"]):
@@ -100,6 +110,8 @@ class Look(unittest.TestCase):
         code, out, db = run(["drawing", "size", "extra", "large"], db=look_db())
         self.assertEqual(code, 0, out)
         self.assertEqual(db.calls[-1][2]["args"], {"parts": {"face": {"size": 125}}})
+        code, out, db = run(["settings", "set", "home.drawingSize"], db=look_db())
+        self.assertEqual((code, db.calls), (2, []), out)
         code, out, db = run(["drawing", "size", "small"], db=look_db("classic"))
         self.assertEqual(db.calls[-1][2]["args"], {"id": "home.drawingSize", "value": "small"}, out)
 

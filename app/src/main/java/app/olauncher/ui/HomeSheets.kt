@@ -125,7 +125,7 @@ internal object HomeSheets {
             draw()
         }
         val views = mutableListOf<View>(icons, colors.view)
-        if (HomeLooks.counts(context)) views += androidx.appcompat.widget.SwitchCompat(context).apply {
+        if (HomeLooks.counts(context) && app.olauncher.helper.Spending.isEnabled(context)) views += androidx.appcompat.widget.SwitchCompat(context).apply {
             setText(R.string.home_count_this_app)
             setTextColor(ink)
             textSize = Style.TEXT_BODY

@@ -114,7 +114,7 @@ object AppLooks {
             else -> drawn.color
         }
         val count = if (locked || shortcut || own?.count == false || !HomeLooks.counts(c)) null
-            else app.olauncher.helper.NotificationCounts.text(app.olauncher.helper.NotificationCounts.of(pkg, user))
+            else app.olauncher.helper.NotificationCounts.text(app.olauncher.helper.NotificationCounts.of(pkg, user.ifEmpty { android.os.Process.myUserHandle().toString() }))
         return HomeAppView.Row(drawn?.grid, color, textColor, count, apps.iconSize / 100f, apps.textSize / 100f, apps.rowTap == HomeLook.TAP_OPEN, indent = apps.icons)
     }
 }

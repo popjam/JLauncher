@@ -67,13 +67,13 @@ class HomeAppView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private fun textFor(row: Row): Float {
         val wanted = px(TypedValue.COMPLEX_UNIT_SP, Style.TEXT_TITLE) * row.textScale
         val room = height.takeIf { it > 0 } ?: measuredHeight
-        return if (room <= 0) wanted else minOf(wanted, (room - px(TypedValue.COMPLEX_UNIT_DIP, 6f)) / 1.2f)
+        return if (room <= 0) wanted else minOf(wanted, (room - px(TypedValue.COMPLEX_UNIT_DIP, 6f)) / 1.2f).coerceAtLeast(1f)
     }
 
     private fun build(row: Row): Built {
         val size = textFor(row)
         val icon = if (row.icon == null && !row.indent) 0f else minOf(px(TypedValue.COMPLEX_UNIT_DIP, StatListFragment.ROW_ICON_DP.toFloat()) * row.iconScale,
-            height - px(TypedValue.COMPLEX_UNIT_DIP, 6f))
+            height - px(TypedValue.COMPLEX_UNIT_DIP, 6f)).coerceAtLeast(0f)
         val gap = if (icon == 0f) 0f else px(TypedValue.COMPLEX_UNIT_DIP, StatListFragment.ROW_GAP_DP.toFloat())
         val lockWide = if (lock == null) 0f else size * 0.8f
         val lockGap = lockWide * 0.6f
@@ -90,7 +90,7 @@ class HomeAppView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val content = icon + gap + lockWide + lockGap + wide
         val left = when (side) {
             Gravity.END -> width - edge - content
-            Gravity.CENTER -> ((width - content) / 2).coerceAtLeast(edge)
+            Gravity.CENTER -> minOf((width - content) / 2, width - edge - count - content).coerceAtLeast(edge)
             else -> edge
         }
         return Built(label, wide, size, icon, gap, lockWide, lockGap, count, left, content)

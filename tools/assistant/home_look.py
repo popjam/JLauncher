@@ -15,7 +15,7 @@ LAYOUT_NAMES = {k: v[0].capitalize() for k, v in LAYOUTS.items()}
 PARTS = {"clock": ("clock", "time"), "date": ("date",), "battery": ("battery",), "face": ("face", "drawing", "avatar"),
          "name": ("name",), "screenTime": ("screen time", "screentime", "screen-time", "mood"), "weather": ("weather",),
          "lockdown": ("lockdown",), "money": ("money", "money left")}
-PLACES = {"left": ("left",), "middle": ("middle", "center", "centre"), "right": ("right",), "line": ("line", "under the top"),
+PLACES = {"left": ("left",), "middle": ("middle", "center", "centre"), "right": ("right",), "line": ("line", "under the top", "line under the top"),
           "below": ("below", "bottom", "under the apps")}
 PLACE_NAMES = {"left": "left", "middle": "middle", "right": "right", "line": "line under the top", "below": "under the apps"}
 SHOWS = {"face": "home.drawing", "name": "home.name", "screenTime": "home.screenTime", "weather": "home.weather", "money": "money.leftOnHome"}
@@ -263,7 +263,7 @@ def grid(path):
             rows = [r.strip() for r in f.read().strip("\n").splitlines()]
     except OSError:
         raise Refused("Can't read the drawing %s." % path)
-    if len(rows) != 11 or any(len(r) != 11 or set(r) - set("X.x#") for r in rows):
+    if len(rows) != 11 or any(len(r) != 11 or set(r) - set("X.x#") for r in rows) or not set("".join(rows)) - {"."}:
         raise Refused("A drawing is 11 lines of 11 characters: X for a dot, . for none.")
     return "\n".join(re.sub("[x#]", "X", r) for r in rows)
 

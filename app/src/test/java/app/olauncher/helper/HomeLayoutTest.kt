@@ -81,6 +81,17 @@ class HomeLayoutTest {
     }
 
     @Test
+    fun aWindowTooSmallToDrawInNeverGivesNegativeSizes() {
+        for (s in listOf(Screen("nothing", 0f, 0f), Screen("sliver", 30f, 570f), Screen("strip", 320f, 20f))) for (zone in Zone.entries) for (wide in listOf(0f, 60f)) {
+            val plan = HomeLayout.plan(Part.entries.map { Item(it, zone, wide, 20f) }, HomeLayout.Page(s.width, s.height, 0f, 28f, 24f, 1f, 1f, 8, 60f))
+            plan.parts.forEach { (part, b) ->
+                assertTrue("${s.name} ${zone.id} $part ${b.width}x${b.height}", b.width >= 0f && b.height >= 0f && b.scale > 0f && b.left.isFinite() && b.top.isFinite())
+            }
+            assertTrue(plan.rowHeight >= 0f)
+        }
+    }
+
+    @Test
     fun emptyZonesTakeNoRoom() {
         val plan = HomeLayout.plan(emptyList(), page(screens[0], 8))
         assertTrue(plan.zones.isEmpty())
