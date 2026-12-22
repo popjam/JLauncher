@@ -14,7 +14,7 @@ class T3RealSettingsTest {
     private val mac = "7145fb64-c74a-4479-ab20-b9fffa099888"
 
     @Test fun everyRowOfTheServerIsReadAndEditable() {
-        assertEquals(188, real.settings.size)
+        assertEquals(190, real.settings.size)
         assertEquals(7, real.groups.size)
         assertTrue(real.settings.all { s -> real.groups.any { it.id == s.group } && s.label.isNotBlank() && T3ServerSettingsRules.editable(s) })
     }

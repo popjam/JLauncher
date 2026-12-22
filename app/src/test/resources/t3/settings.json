@@ -3165,94 +3165,94 @@
    "help": "How many days finished entries stay visible in Updates before they are cleared automatically."
   },
   {
-   "id": "updates.phases.plan",
-   "label": "Plan",
+   "id": "updates.steps.small",
+   "label": "Small step weight",
    "group": "updates",
-   "section": "Share of the %",
-   "machine": null,
-   "shared": true,
-   "type": {
-    "kind": "number",
-    "min": 0,
-    "max": 100,
-    "unit": ""
-   },
-   "value": 5,
-   "valueLabel": "5",
-   "default": 5,
-   "help": "How much the Plan phase counts toward an update's progress percentage compared with the other phases."
-  },
-  {
-   "id": "updates.phases.build",
-   "label": "Build",
-   "group": "updates",
-   "section": "Share of the %",
+   "section": "Steps",
    "machine": null,
    "shared": true,
    "type": {
     "kind": "number",
     "min": 1,
-    "max": 100,
+    "max": 20,
     "unit": ""
    },
-   "value": 60,
-   "valueLabel": "60",
-   "default": 60,
-   "help": "How much the Build phase counts toward an update's progress percentage compared with the other phases."
+   "value": 1,
+   "valueLabel": "1",
+   "default": 1,
+   "help": "How much a small step counts toward an update's percentage compared with the other sizes."
   },
   {
-   "id": "updates.phases.test",
-   "label": "Test",
+   "id": "updates.steps.medium",
+   "label": "Medium step weight",
    "group": "updates",
-   "section": "Share of the %",
+   "section": "Steps",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 20,
+    "unit": ""
+   },
+   "value": 2,
+   "valueLabel": "2",
+   "default": 2,
+   "help": "How much a medium step counts toward an update's percentage compared with the other sizes."
+  },
+  {
+   "id": "updates.steps.large",
+   "label": "Large step weight",
+   "group": "updates",
+   "section": "Steps",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 20,
+    "unit": ""
+   },
+   "value": 4,
+   "valueLabel": "4",
+   "default": 4,
+   "help": "How much a large step counts toward an update's percentage compared with the other sizes."
+  },
+  {
+   "id": "updates.steps.reported",
+   "label": "Reported step weight",
+   "group": "updates",
+   "section": "Steps",
    "machine": null,
    "shared": true,
    "type": {
     "kind": "number",
     "min": 0,
     "max": 100,
-    "unit": ""
+    "unit": "%"
    },
-   "value": 15,
-   "valueLabel": "15",
-   "default": 15,
-   "help": "How much the Test phase counts toward an update's progress percentage compared with the other phases."
+   "value": 50,
+   "valueLabel": "50%",
+   "default": 50,
+   "help": "How much of a step counts once a worker reports it done, before the main agent confirms it."
   },
   {
-   "id": "updates.phases.check",
-   "label": "Check",
+   "id": "updates.steps.recent",
+   "label": "Finished steps shown",
    "group": "updates",
-   "section": "Share of the %",
+   "section": "Steps",
    "machine": null,
    "shared": true,
    "type": {
     "kind": "number",
-    "min": 0,
-    "max": 100,
+    "min": 1,
+    "max": 20,
     "unit": ""
    },
-   "value": 10,
-   "valueLabel": "10",
-   "default": 10,
-   "help": "How much the Check phase counts toward an update's progress percentage compared with the other phases."
-  },
-  {
-   "id": "updates.phases.release",
-   "label": "Release",
-   "group": "updates",
-   "section": "Share of the %",
-   "machine": null,
-   "shared": true,
-   "type": {
-    "kind": "number",
-    "min": 0,
-    "max": 100,
-    "unit": ""
-   },
-   "value": 10,
-   "valueLabel": "10",
-   "default": 10,
-   "help": "How much the Release phase counts toward an update's progress percentage compared with the other phases."
+   "value": 3,
+   "valueLabel": "3",
+   "default": 3,
+   "help": "How many of the latest finished steps an update shows before older ones fold into one line."
   },
   {
    "id": "updates.sizes.spec",
@@ -3837,7 +3837,25 @@
    "value": false,
    "valueLabel": "Off",
    "default": false,
-   "help": "Keeps the Personal Assistant's current pixel face instead of drawing a new one on unprompted messages."
+   "help": "Keeps the Personal Assistant's current face. Plans and messages it sends on its own won't change it."
+  },
+  {
+   "id": "assistant.faceHoldMinutes",
+   "label": "New face stays for",
+   "group": "assistant",
+   "section": "Personality",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 10080,
+    "unit": "min"
+   },
+   "value": 60,
+   "valueLabel": "60 min",
+   "default": 60,
+   "help": "How many minutes a face set by hand or sent with a message stays before face plans resume."
   },
   {
    "id": "assistant.project",
@@ -3942,6 +3960,25 @@
    "valueLabel": "3",
    "default": 3,
    "help": "Maximum written rule edits the Personal Assistant may make by itself in one day. None stops automatic edits."
+  },
+  {
+   "id": "assistant.planRunsPerDay",
+   "label": "Planned tasks a day",
+   "group": "assistant",
+   "section": "Details",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 100,
+    "unit": "",
+    "none": "None"
+   },
+   "value": 24,
+   "valueLabel": "24",
+   "default": 24,
+   "help": "Maximum planned tasks the Personal Assistant can run in a day. Face plans don't count."
   },
   {
    "id": "assistant.keepDays",

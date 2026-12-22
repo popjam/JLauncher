@@ -57,7 +57,7 @@
     <string name="gp_added">Added</string>
     <string name="gp_show">Show</string>
     <string name="gp_hide">Hide</string>
-    <string name="gp_reported">Reported</string>
+    <string name="gp_reported">Reported done</string>
     <string name="gp_offline">Offline</string>
     <string name="gp_active">Active %1$s</string>
     <string name="gp_now">now</string>
