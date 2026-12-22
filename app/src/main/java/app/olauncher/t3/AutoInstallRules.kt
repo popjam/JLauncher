@@ -73,6 +73,12 @@ object AutoInstallRules {
         else -> null
     }
 
+    private val TIMING_CHANNELS = listOf("timer", "stopwatch")
+
+    fun timing(ongoing: Boolean, fullScreen: Boolean, category: String?, channel: String?): Boolean =
+        ongoing || fullScreen || category == "alarm" || category == "stopwatch" ||
+            TIMING_CHANNELS.any { channel?.contains(it, ignoreCase = true) == true }
+
     enum class Offer(val wire: String) { INSTALL("install"), NONE("up-to-date"), UNTESTED("untested"), OLDER("older"), GAVE_UP("gave-up") }
 
     data class Tries(val sha: String = "", val downloads: Int = 0, val commits: Int = 0, val refused: Boolean = false) {

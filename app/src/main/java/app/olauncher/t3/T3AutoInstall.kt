@@ -1,7 +1,6 @@
 package app.olauncher.t3
 
 import android.app.AlarmManager
-import android.app.Notification
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -187,7 +186,10 @@ object T3AutoInstall {
             listOfNotNull(alarms.nextAlarmClock?.showIntent?.creatorPackage)
         if (lastApp != null && lastApp in clocks) return true
         val shown = runCatching { SpendingListener.running?.activeNotifications }.getOrNull().orEmpty()
-        return shown.any { it.packageName in clocks && (it.isOngoing || it.notification.fullScreenIntent != null || it.notification.category == Notification.CATEGORY_ALARM) }
+        return shown.any {
+            it.packageName in clocks && AutoInstallRules.timing(it.isOngoing, it.notification.fullScreenIntent != null, it.notification.category,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) it.notification.channelId else null)
+        }
     }
 
     private fun unsentText(): Boolean {

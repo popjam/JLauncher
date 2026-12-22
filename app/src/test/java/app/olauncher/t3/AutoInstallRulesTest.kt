@@ -105,4 +105,13 @@ class AutoInstallRulesTest {
         assertEquals(Sheet.SHOW, AutoInstallRules.sheet(true, Chat.WAITING, AutoInstallRules.CHAT_WAIT_MS))
         assertEquals(Sheet.SHOW, AutoInstallRules.sheet(true, Chat.FAILED, 1_000))
     }
+
+    @Test fun clockNotifications() {
+        assertTrue(AutoInstallRules.timing(false, false, null, "Timers"))
+        assertTrue(AutoInstallRules.timing(false, false, null, "Stopwatch"))
+        assertTrue(AutoInstallRules.timing(true, false, null, null))
+        assertTrue(AutoInstallRules.timing(false, true, null, null))
+        assertFalse(AutoInstallRules.timing(false, false, null, "Upcoming alarm"))
+        assertFalse(AutoInstallRules.timing(false, false, null, null))
+    }
 }
