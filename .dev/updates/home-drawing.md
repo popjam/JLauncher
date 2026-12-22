@@ -23,41 +23,37 @@ and changes now and then. Everything about it can be changed by asking the assis
 - Moving: hold and drag puts it anywhere on Home, saved as fractions of the screen like `Arrangement.widgetsAt`; the Hide zone
   works as for the widgets. Settings › Home screen › Move widgets' Reset doesn't affect it; its own Reset place row does. Hold and
   let go = its settings page. The clamp keeps it on screen after a rotation or size change.
-- Drawings: 12x12, up to 4 colours, the chat face's format (`AssistantFace`). A stored collection (at most 40), each:
-  `{id, name, colors, rows, unread?: bool, from?: "HH:MM", to?: "HH:MM", days?: [mon..sun], dates?: ["12-25" or "2026-12-25"], weight?: 1-10}`.
-  `from > to` crosses midnight; `dates` belong to the evening the window began.
-- Which one shows (`helper/HomeDrawing.kt`, pure, tested):
-  1. With unread messages, drawings marked `unread` that fit now, when there are any. Those never show otherwise.
-  2. Else drawings with `dates` that fit now; else a weighted pick from all others that fit now, plus the chat's current face when
-     `chatFace` is on (default on, weight 3).
-  3. Nothing fits: the chat's current face, else `AssistantFace.DEFAULT`.
-  The pick holds for `every`: `open` (each time Home is shown after leaving it), `hour` (default), `day`. It never repeats
-  the last one when there is another choice. It never changes while being looked at, except when unread starts or ends.
+- What it shows: the assistant's current face, the same one as in the chat. There is ONE collection, on T3 Mod's server (thread
+  "Assistant's face changes by itself every hour", e06fd1b1), which also owns the rotation, how often, "Keep this face" and the
+  actions to add or remove drawings. The phone has no collection and no picker of its own.
+- `faceSchedule: [{at: ISO, face}]` (ascending, about 24 h, first = current) comes in `GET /assistant` and the `/inbox` `assistant`
+  block. The phone shows the last entry whose `at` has passed, from the newer of the two copies; after the end, the last one. Missing
+  or empty = `face`, else `AssistantFace.DEFAULT`. Invalid entries are skipped. Pure rule in `T3Assistant` (tested), used by
+  `T3AssistantStore.face`, so the quick sheet, the chat page's current face and Home agree. Faces on old messages stay as they were.
+- Push `kind: "assistant-face"`: silent, no notification, reads `/assistant` again. It is not held or shown by a T3 lock.
 - Unread sign: `dot` (default, amber 0xFFFFB300 square in the top corner, whole cells), `count` (number under it), `both`, `none`.
 - Shown when the assistant is usable (`T3AssistantStore.usable` and chat enabled) and the switch is on (default on).
-- Reads only what is already kept on the phone: no new network calls, timers or animation. Redrawn on Home's resume, on
+- Reads what is already kept on the phone: no timers or animation. One network read, off the main thread, when Home shows and the kept
+  copy is over an hour old. Redrawn on Home's resume, on
   `T3AssistantStore` changes while Home shows (listener removed on pause) and on Home's existing tick.
 - Tap: `Nav.open(AssistantPageFragment.route())`, through `T3Gate.refuses` as every entry. Lockdown and T3 lock rules are
   unchanged: with "Open in lockdown" and the T3 lock's assistant switch as James has them it opens; otherwise it refuses as today.
 - Accessibility text: the assistant's name plus "N unread".
 
 ## Settings (Settings › Home screen › Assistant drawing)
-On/off, Size, New messages (Dot / Number / Both / Off), Change (Every time / Hourly / Daily), Chat face (on/off), Reset place. Each has a
-`SettingDef`. Kept in backups. Drawings themselves are managed by asking the assistant.
+On/off, Size, New messages (Dot / Number / Both / Off), Reset place. Each has a `SettingDef`. Kept in backups.
 
 ## Assistant actions
-Ops in ops.json, handlers in `assistant/HomeDrawingOps.kt` with undo; none loosens lockdown:
-- `homeDrawing.add` {drawing}, same id replaces; `homeDrawing.remove` {id}; `homeDrawing.clear`;
-- `homeDrawing.place` {x, y} as 0-1 fractions, or none = back to the default place.
-State is in the `home` area: settings, place, and each drawing with its grid, plus which one is showing.
-CLI (`jlauncher.py`): `drawing` (show, with grids) | `add --file <json>` | `remove <name>` | `clear` | `place <x> <y>|reset` |
-`size|sign|every|chat-face|on|off` (routed to settings). A drawing that isn't valid is refused before sending, naming the reason.
+- Op `home.drawing.place` {x, y} as 0-1 fractions, or none = back to the default place; handler with undo; doesn't loosen lockdown.
+- The `home` state area gets the drawing's settings and place.
+- CLI (`jlauncher.py`): `drawing` (show) | `place <x> <y>|reset` | `size` | `sign` | `on|off` (routed to settings). The drawings
+  themselves are T3 Mod's assistant tool; `help` and AGENTS.md say so.
 
 ## Tasks
-- phone: view, placing, dragging, settings, picker + tests (Mac lane)
+- phone: view, placing, dragging, settings, face schedule + tests (Mac lane)
 - ops: ops.json, handler, state, CLI, tests, AGENTS.md (Mac lane)
 - device: emulator at Jelly Star and normal size (Mac lane)
-- notes: Personal Assistant repo knows it can add drawings (orchestrator)
+- notes: Personal Assistant repo knows how to change size, sign and place (orchestrator)
 - release: fast build on Drive and self-update (Mac builds, PC publishes)
 
 ## Overlap
