@@ -18,7 +18,7 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
 - Windows PC (only when asked): `G:\My Drive\JLauncher\JLauncher-debug.apk`. WSL can't see `G:`, so copy
   with PowerShell.
 - Also publish it to the PC for the phone's self-update, always with `tools/release/publish.py` in WSL, never by copying
-  the file: `python3 ~/JLauncher/tools/release/publish.py --tested "<what was checked>" --sha256 <the Mac's sha256>` (takes
+  the file: `~/jl-tools/tools/assistant/run.sh release/publish --tested "<what was checked>" --sha256 <the Mac's sha256>` (takes
   the APK from Drive, or a path given first). It checks the key, push and the commit stamped into the APK
   (`assets/build.json`), then writes `C:\Users\james\.config\t3-mod\jlauncher.apk` and its record `jlauncher.json`.
   - `--tested` lets the phone install it by itself. Use it only when the unit tests passed and the change was checked the
