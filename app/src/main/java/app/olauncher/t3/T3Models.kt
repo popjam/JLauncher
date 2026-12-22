@@ -634,6 +634,7 @@ data class T3PushMessage(
     val until: String? = null,
     val messageId: String? = null,
     val face: String? = null,
+    val fromAssistant: Boolean = false,
 ) {
     val restarting get() = kind == RESTARTING
 
@@ -644,6 +645,8 @@ data class T3PushMessage(
     val ref get() = T3ShownRef(key, requestId, turnId)
 
     val assistant get() = kind == ASSISTANT || (resolved && key == ASSISTANT)
+
+    val card get() = fromAssistant && !assistant && !key.isNullOrEmpty()
 
     /** "resolved": a quiz or approval was answered elsewhere */
     val resolved get() = kind == "resolved"
@@ -667,13 +670,13 @@ data class T3PushMessage(
             fun get(name: String) = data[name]?.takeIf { it.isNotBlank() }
             val kind = get("kind")?.takeIf { it == "resolved" || it == DIGEST || it == RESTARTING || it == SETTINGS || it == ASSISTANT || it == ASSISTANT_FACE || T3Kind.of(it) != null } ?: return null
             val threadId = get("threadId")
-            if (threadId == null && kind != DIGEST && kind != RESTARTING && kind != SETTINGS && kind != ASSISTANT && kind != ASSISTANT_FACE && !(kind == "resolved" && get("key") == ASSISTANT)) return null
+            if (threadId == null && kind != DIGEST && kind != RESTARTING && kind != SETTINGS && kind != ASSISTANT && kind != ASSISTANT_FACE && !(kind == "resolved" && (get("key") == ASSISTANT || (data["assistant"] == "true" && get("key") != null)))) return null
             // The server sends updateOnly only when true; a quiet-hours push is a new notification even if it says silent
             val quiet = data["quiet"] == "true"
             val updateOnly = data["updateOnly"] == "true" || (!data.containsKey("updateOnly") && !quiet && data["silent"] == "true")
             return T3PushMessage(kind, threadId, get("requestId"), get("turnId"), updateOnly && kind != DIGEST,
                 data["title"].orEmpty(), data["body"].orEmpty(), get("key"), get("environmentId"), get("machine"), get("iconId"),
-                quiet, get("pushId"), data["yesNo"] == "true", get("until"), get("messageId"), get("face"))
+                quiet, get("pushId"), data["yesNo"] == "true", get("until"), get("messageId"), get("face"), data["assistant"] == "true")
         }
     }
 }

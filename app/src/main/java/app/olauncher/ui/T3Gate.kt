@@ -6,6 +6,8 @@ import android.os.Bundle
 import app.olauncher.R
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.showToast
+import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3ChatRequests
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
@@ -54,7 +56,7 @@ internal object T3Gate {
     private fun paOf(context: Context, destination: Int, args: Bundle?): Boolean {
         if (destination == R.id.assistantFragment) return true
         val item = when (destination) {
-            R.id.t3QuizFragment -> args?.getString(T3QuizFragment.THREAD)?.let { t -> T3Sync.cached(context).firstOrNull { it.threadId == t } }
+            R.id.t3QuizFragment -> args?.getString(T3QuizFragment.THREAD)?.let { t -> T3Sync.everyItem(context).firstOrNull { it.threadId == t } }
             R.id.t3SummaryFragment, R.id.t3RequestFragment -> args?.getString(T3SummaryPageFragment.KEY)?.let { k -> T3Sync.byKey(context, k) ?: T3Drafts.keptItem(context, k) }
             else -> null
         }
@@ -64,6 +66,7 @@ internal object T3Gate {
     fun lockedPage(context: Context, destination: Int, args: Bundle?): T3Lock.State? {
         val surface = surface(context, destination, args) ?: return null
         val state = T3Lock.current(context) ?: return null
+        if (destination == R.id.assistantFragment && cardsWaiting(context)) return null
         if (surface == T3Lock.Surface.INBOX && T3Lock.inboxOpen(context)) return null
         if (T3Lock.locks(state, surface)) {
             val paMatters = !state.settings.paReplies && surface in setOf(T3Lock.Surface.QUIZ, T3Lock.Surface.REPLY)
@@ -73,7 +76,7 @@ internal object T3Gate {
     }
 
     fun refuses(context: Context, destination: Int, args: Bundle?): Boolean {
-        if (destination == R.id.assistantFragment && !app.olauncher.t3.T3QuickStore.openInLockdown(context) && app.olauncher.helper.Lockdown.isActive(context)) {
+        if (destination == R.id.assistantFragment && assistantShut(context) && !cardsWaiting(context)) {
             context.showToast(context.getString(R.string.lockdown))
             return true
         }
@@ -81,6 +84,14 @@ internal object T3Gate {
         showBlock(context, state)
         return true
     }
+
+    private fun assistantShut(context: Context) =
+        !app.olauncher.t3.T3QuickStore.openInLockdown(context) && app.olauncher.helper.Lockdown.isActive(context)
+
+    private fun cardsWaiting(context: Context) = T3ChatRequests.locked(T3AssistantStore.requests(context)).isNotEmpty()
+
+    fun cardsOnly(context: Context): Boolean =
+        assistantShut(context) || T3Lock.current(context)?.let { T3Lock.locks(it, T3Lock.Surface.REPLY) && it.settings.paReplies } == true
 
     fun refusesItem(context: Context, item: T3Item): Boolean {
         val surface = when (item.kind) {

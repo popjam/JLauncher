@@ -1,0 +1,97 @@
+package app.olauncher.t3
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import app.olauncher.BuildConfig
+import app.olauncher.R
+import app.olauncher.helper.showToast
+import kotlin.concurrent.thread
+
+object T3ChatAct {
+
+    private val main = Handler(Looper.getMainLooper())
+
+    fun run(context: Context, item: T3Item, act: T3CardAct, values: List<String>) {
+        val app = context.applicationContext
+        val key = item.key
+        if (!T3CardMemory.start(key)) return
+        val server = T3AssistantStore.serverFor(app, key)
+        var secret: String? = null
+        if (act == T3CardAct.SEND) {
+            if (!T3Requests.safeForSecrets(server, BuildConfig.DEBUG)) return fail(key, app.getString(R.string.t3r_tailscale))
+            when (val body = T3Requests.secretBody(item, values, null)) {
+                is T3Requests.SecretBody.Missing -> return fail(key, body.label?.let { app.getString(R.string.t3r_enter, it) } ?: app.getString(R.string.t3r_fill_all))
+                is T3Requests.SecretBody.Ready -> secret = body.json
+            }
+        }
+        val answers = when (act) {
+            T3CardAct.YES -> T3Requests.yesNoAnswers(item, T3Requests.YES, null)
+            T3CardAct.NO -> T3Requests.yesNoAnswers(item, T3Requests.NO, null)
+            else -> null
+        }
+        val decision = when (act) {
+            T3CardAct.ALLOW -> "allow"
+            T3CardAct.DENY -> "deny"
+            T3CardAct.ALWAYS -> "always"
+            else -> null
+        }
+        val hold: (() -> Unit)? = when {
+            answers != null -> { { T3Held.holdAnswers(app, item, answers, emptyMap()) } }
+            decision != null -> { { T3Held.holdApproval(app, item, decision, null) } }
+            else -> null
+        }
+        if (hold != null && T3Held.holds(app, item.environmentId)) return held(app, item, hold)
+        val api = T3AssistantStore.apiFor(app, key) ?: return fail(key, app.getString(R.string.t3_cant_reach))
+        T3AssistantStore.redraw()
+        thread(name = "t3-card") {
+            val request = item.requestId.orEmpty()
+            val failure = try {
+                when {
+                    act == T3CardAct.SEND -> api.answerSecret(item.threadId, request, secret.orEmpty(), item.environmentId)
+                    act == T3CardAct.DECLINE -> api.answerSecret(item.threadId, request, T3Requests.declineBody(), item.environmentId)
+                    answers != null -> api.answer(item.threadId, request, answers, item.environmentId)
+                    decision != null -> api.approve(item.threadId, request, decision, item.environmentId)
+                    else -> api.dismiss(key)
+                }
+                null
+            } catch (e: T3Failure) {
+                e
+            } finally {
+                secret = null
+            }
+            if (failure == null) return@thread done(app, item)
+            if (failure.unauthorized) return@thread main.post { T3Sync.signedOut(app) }.let {}
+            if (hold != null && T3Restart.learn(app, item.environmentId, item.machine, failure)) return@thread main.post { held(app, item, hold) }.let {}
+            if (T3ChatRequests.removes(failure.status, failure.reason)) {
+                main.post { app.showToast(app.getString(if (failure.reason == "already_answered") R.string.t3_already_answered else R.string.t3_item_gone)) }
+                return@thread done(app, item)
+            }
+            fail(key, failure.message?.takeIf { failure.status != 0 && it.isNotBlank() } ?: app.getString(R.string.t3_cant_reach))
+        }
+    }
+
+    private fun fail(key: String, words: String) {
+        T3CardMemory.failed(key, words)
+        T3AssistantStore.redraw()
+    }
+
+    private fun held(app: Context, item: T3Item, hold: () -> Unit) {
+        hold()
+        T3CardMemory.released(item.key)
+        T3Push.cancel(app, null, null, null, item.key)
+        app.showToast(app.getString(R.string.t3_sends_after_restart))
+        T3AssistantStore.redraw()
+    }
+
+    private fun done(app: Context, item: T3Item) {
+        T3Outbox.dropHeld(app, item.key)
+        T3Push.cancel(app, null, null, null, item.key)
+        T3AssistantStore.dropRequest(app, item.key)
+        T3CardMemory.finished(item.key)
+        item.requestId?.let { T3Sync.dropRequest(app, item.threadId, it) }
+        T3AssistantStore.redraw()
+        T3AssistantStore.refresh(app)
+        T3Sync.refresh(app, force = true)
+    }
+}

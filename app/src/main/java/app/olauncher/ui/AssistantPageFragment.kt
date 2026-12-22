@@ -28,6 +28,7 @@ import app.olauncher.helper.copyToClipboard
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hideKeyboard
+import app.olauncher.helper.openUrl
 import app.olauncher.helper.showToast
 import app.olauncher.t3.AssistantChat
 import app.olauncher.t3.AssistantFace
@@ -36,6 +37,11 @@ import app.olauncher.t3.T3AssistantLooks
 import app.olauncher.t3.T3AssistantStyles
 import app.olauncher.t3.AssistantMessage
 import app.olauncher.t3.AssistantThreadLink
+import app.olauncher.t3.T3CardAct
+import app.olauncher.t3.T3ChatAct
+import app.olauncher.t3.T3ChatRequests
+import app.olauncher.t3.T3Item
+import app.olauncher.t3.T3Links
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantSend
 import app.olauncher.t3.T3AssistantStore
@@ -50,6 +56,7 @@ import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3VoiceSend
+import app.olauncher.ui.t3ui.AssistantCardView
 import app.olauncher.ui.t3ui.AssistantDots
 import app.olauncher.ui.t3ui.AssistantFaceView
 import app.olauncher.ui.t3ui.AssistantHeaderViews
@@ -99,6 +106,8 @@ class AssistantPageFragment : Fragment() {
     private lateinit var list: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var composeHost: View
+    private lateinit var cardView: AssistantCardView
+    private var cardsOnly = false
     private val shotAccess = ScreenshotAccess(this)
     private var shotView: app.olauncher.ui.t3ui.RecentShotView? = null
     private var sending = false
@@ -216,14 +225,17 @@ class AssistantPageFragment : Fragment() {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        cardView = AssistantCardView(context).apply { onAct = ::cardAct }
         content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, TOP_DP.dpToPx(), 0, 0)
             addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(cardView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(composeHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        content.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.post { if (view != null) placeHeader() } }
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
@@ -295,6 +307,7 @@ class AssistantPageFragment : Fragment() {
 
     override fun onDestroyView() {
         handler.removeCallbacksAndMessages(null)
+        cardView.drop()
         super.onDestroyView()
     }
 
@@ -345,8 +358,10 @@ class AssistantPageFragment : Fragment() {
         handler.removeCallbacks(changeLook)
         if (isResumed) chat?.let { T3AssistantLooks.nextChangeAt(it.states, now) }?.let { handler.postDelayed(changeLook, it - now + 200) }
         dress(chat)
+        if (!showCards(app)) return
         placeHeader()
-        composeHost.visibility = if (T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
+        composeHost.visibility = if (!cardsOnly && T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
+        scroll.visibility = if (cardsOnly) View.INVISIBLE else View.VISIBLE
         showStatus(chat)
         val held = T3Outbox.list(app).filter { it.assistant }
         val sig = listOf(chat?.chat?.map { listOf(it.id, it.read, it.answer, it.text, it.pictures) }, chat?.environmentId, chat?.answering, chat?.fixing,
@@ -370,7 +385,35 @@ class AssistantPageFragment : Fragment() {
         chat?.fixing?.takeIf { it.isNotBlank() }?.let { list.addView(note(it, ink)) }
         if (first || atBottom || stick) toBottom()
         stick = false
-        markRead(chat)
+        if (!cardsOnly) markRead(chat)
+    }
+
+    private fun showCards(app: android.content.Context): Boolean {
+        val only = T3Gate.cardsOnly(app)
+        val all = T3AssistantStore.requests(app)
+        val shown = if (only) T3ChatRequests.locked(all) else all
+        if (only && shown.isEmpty() && cardsOnly && isResumed) {
+            cardsOnly = false
+            handler.post { if (view != null && isAdded) close() }
+            return false
+        }
+        cardsOnly = only && shown.isNotEmpty()
+        val item = shown.firstOrNull()
+        if (item == null) cardView.clear()
+        else cardView.show(item, T3ChatRequests.card(item), if (shown.size > 1) getString(R.string.t3c_count, 1, shown.size) else null,
+            T3AssistantStyles.readable(pageInk), pageInk)
+        return true
+    }
+
+    private fun cardAct(item: T3Item, act: T3CardAct, values: List<String>) {
+        when (act) {
+            T3CardAct.ANSWER, T3CardAct.OPEN -> {
+                saveText()
+                T3Open.open(this, item)
+            }
+            T3CardAct.LINK -> item.url?.let { T3Links.safe(it) }?.let { requireContext().openUrl(it) }
+            else -> T3ChatAct.run(requireContext(), item, act, values)
+        }
     }
 
     private fun dress(chat: AssistantChat?) {
@@ -388,8 +431,15 @@ class AssistantPageFragment : Fragment() {
     private fun placeHeader() {
         val name = T3AssistantStore.name(requireContext())
         val full = style.avatar.let { a -> if (a.shown) a.size + 30 else 40 }
-        val room = ((content.height - content.paddingTop - content.paddingBottom - composeHost.height) / resources.displayMetrics.density).toInt()
+        val inner = content.height - content.paddingTop - content.paddingBottom - (if (composeHost.visibility == View.GONE) 0 else composeHost.height)
+        val cardWant = if (cardView.visibility == View.GONE) 0 else (cardView.getChildAt(0)?.height ?: 0) + cardView.paddingTop + cardView.paddingBottom
+        val room = ((inner - cardWant) / resources.displayMetrics.density).toInt()
         headerMode = if (content.height == 0) AssistantHeader.FULL else T3AssistantLooks.header(keyboard, room, full)
+        if (content.height > 0) {
+            val top = if (headerMode == AssistantHeader.HIDDEN || header.visibility == View.GONE) 0 else header.height
+            val words = if (status.visibility == View.GONE) 0 else status.height
+            cardView.maxHeightPx = (inner - top - words).coerceAtLeast(96.dpToPx())
+        }
         val sig = listOf(style, name, pageInk, headerMode)
         if (sig == headerSig) return
         headerSig = sig

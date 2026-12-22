@@ -15,6 +15,7 @@ import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Added
 import app.olauncher.t3.T3Api
+import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Draft
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Files
@@ -206,7 +207,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         val answers = progressNow()
         val sig = T3Models.progressJson(answers).toString()
         if (sig == meta.sentSig || answers.isEmpty() && meta.sentSig == null) return
-        val api = T3Api.from(app) ?: return
+        val api = T3AssistantStore.apiFor(app, null, threadId, requestId) ?: return
         val env = item.environmentId
         NET.execute {
             val ok = runCatching { api.progress(threadId, requestId, answers, env) }.isSuccess
@@ -399,7 +400,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         if (first == null && T3Held.holds(app, item.environmentId)) return hold(answers, files)
         sentWithFiles = files.isNotEmpty()
         changed()
-        val api = T3Api.from(app)
+        val api = T3AssistantStore.apiFor(app, null, threadId, requestId)
         val env = item.environmentId
         NET.execute {
             var failure: T3Failure? = null
@@ -512,7 +513,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         }
         changed()
         startWatching()
-        val api = T3Api.from(app)
+        val api = T3AssistantStore.apiFor(app, null, threadId, requestId)
         NET.execute {
             val failure = try {
                 api?.shuffle(threadId, requestId, id, steer, item.environmentId, kind) ?: throw T3Failure(0, "Not signed in")
@@ -627,7 +628,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
     private var watching = false
     private val inboxChanged: () -> Unit = {
-        T3Sync.cached(app).firstOrNull { it.threadId == threadId && it.requestId == requestId }?.let { update(it) }
+        T3Sync.everyItem(app).firstOrNull { it.threadId == threadId && it.requestId == requestId }?.let { update(it) }
     }
 
     private val poll = object : Runnable {
@@ -687,7 +688,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     fun ensureMockup(mockupId: String?) {
         if (mockupId == null || mockupId in bitmaps || mockupId in failed || !loading.add(mockupId)) return
         val meta = quiz.mockups[mockupId]
-        val api = T3Api.from(app)
+        val api = T3AssistantStore.apiFor(app, null, threadId, requestId)
         val env = item.environmentId
         NET.execute {
             val body = try { api?.mockup(threadId, requestId, mockupId, env) } catch (e: T3Failure) { null }
@@ -762,7 +763,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
             if (item.quiz == null) return null
             val existing = sessions[key(item.threadId, requestId)]
             if (existing != null) { existing.update(item); return existing }
-            val closed = QuizDraftStore.closedItem(context, key(item.threadId, requestId)) != null && T3Sync.cached(context).none { it.threadId == item.threadId && it.requestId == requestId }
+            val closed = QuizDraftStore.closedItem(context, key(item.threadId, requestId)) != null && T3Sync.everyItem(context).none { it.threadId == item.threadId && it.requestId == requestId }
             return QuizSession(context.applicationContext, item.threadId, requestId, item, closed).also { sessions[it.key] = it }
         }
 
@@ -782,7 +783,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
         /** The kept inbox's copy of the quiz asked for, or the session's own when the inbox no longer has it */
         fun find(context: Context, threadId: String, requestId: String): T3Item? =
-            T3Sync.cached(context).firstOrNull { it.threadId == threadId && it.requestId == requestId && it.quiz != null }
+            T3Sync.everyItem(context).firstOrNull { it.threadId == threadId && it.requestId == requestId && it.quiz != null }
 
         fun existing(threadId: String, requestId: String): QuizSession? = sessions[key(threadId, requestId)]
 

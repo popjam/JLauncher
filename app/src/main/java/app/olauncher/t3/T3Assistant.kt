@@ -130,6 +130,8 @@ data class AssistantChat(
     val states: List<AssistantState> = emptyList(),
     val looks: List<AssistantLook> = emptyList(),
     val backupFor: String? = null,
+    val requests: List<T3Item> = emptyList(),
+    val requestsJson: String? = null,
 )
 
 data class AssistantInboxRow(
@@ -142,6 +144,7 @@ data class AssistantInboxRow(
     val fixing: String?,
     val snoozedUntil: String?,
     val faceSchedule: List<AssistantFaceAt> = emptyList(),
+    val requests: Int = 0,
 )
 
 object T3Assistant {
@@ -188,14 +191,15 @@ object T3Assistant {
             o.str("availability") ?: "online", AssistantFace.parse(o.optJSONObject("face")), o.str("messages") ?: "all", o.str("pausedUntil"),
             o.str("snoozedUntil"), o.optInt("unread", 0), o.optBoolean("answering", false), o.str("fixing"), chat,
             T3Inbox.millis(o.str("restartingUntil")), schedule(o), o.optJSONObject("style")?.toString(),
-            T3AssistantLooks.states(o.optJSONArray("states")), T3AssistantLooks.looks(o.optJSONArray("looks")), o.str("backupFor"))
+            T3AssistantLooks.states(o.optJSONArray("states")), T3AssistantLooks.looks(o.optJSONArray("looks")), o.str("backupFor"),
+            T3ChatRequests.parse(o.optJSONArray("requests")), o.optJSONArray("requests")?.toString())
     }
 
     fun parseInbox(inboxBody: String?): AssistantInboxRow? {
         val root = runCatching { JSONObject(inboxBody ?: return null) }.getOrNull() ?: return null
         val a = root.optJSONObject("assistant") ?: return null
         return AssistantInboxRow(a.str("name") ?: DEFAULT_NAME, a.optInt("unread", 0), T3Inbox.millis(a.str("at")), a.str("text"),
-            AssistantFace.parse(a.optJSONObject("face")), a.optBoolean("answering", false), a.str("fixing"), a.str("snoozedUntil"), schedule(a))
+            AssistantFace.parse(a.optJSONObject("face")), a.optBoolean("answering", false), a.str("fixing"), a.str("snoozedUntil"), schedule(a), a.optInt("requests", 0))
     }
 
     fun visible(chat: List<AssistantMessage>, now: Long): List<AssistantMessage> = chat.filter { now - it.at <= WEEK_MS }.sortedBy { it.at }
@@ -224,7 +228,10 @@ object T3Assistant {
         current(chat, inbox, chatFresher, now)?.face
 
     fun unreadNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean): Int =
-        (if (chatFresher) chat?.unread ?: inbox?.unread else inbox?.unread ?: chat?.unread) ?: 0
+        ((if (chatFresher) chat?.unread ?: inbox?.unread else inbox?.unread ?: chat?.unread) ?: 0) + requestsNow(chat, inbox, chatFresher)
+
+    fun requestsNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean): Int =
+        (if (chatFresher) chat?.requests?.size ?: inbox?.requests else inbox?.requests ?: chat?.requests?.size) ?: 0
 
     fun nameOf(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean = true, now: Long = System.currentTimeMillis()): String =
         current(chat, inbox, chatFresher, now)?.name
@@ -313,6 +320,7 @@ object T3Assistant {
         put("answering", chat.answering)
         chat.fixing?.let { put("fixing", it) }
         chat.backupFor?.let { put("backupFor", it) }
+        chat.requestsJson?.let { put("requests", JSONArray(it)) }
         put("chat", JSONArray(chat.chat.map { m ->
             JSONObject().put("id", m.id).put("at", iso(m.at)).put("from", if (m.fromUser) "user" else "assistant").put("text", m.text).put("kind", m.kind)
                 .put("read", m.read).put("answer", m.answer).put("urgent", m.urgent).apply {

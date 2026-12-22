@@ -14,6 +14,7 @@ object T3Sync {
 
     /** A refresh of the same inbox is skipped when the kept copy is younger than this (a list shown again) */
     const val FRESH_MS = 10_000L
+    private const val CHAT_FRESH_MS = 2_000L
 
     private val main = Handler(Looper.getMainLooper())
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
@@ -76,7 +77,7 @@ object T3Sync {
      */
     fun snooze(context: Context, key: String, minutes: Int?): T3Failure? {
         val app = context.applicationContext
-        val api = T3Api.from(app) ?: return T3Failure(0, "Not signed in")
+        val api = T3AssistantStore.apiFor(app, key) ?: return T3Failure(0, "Not signed in")
         return try {
             api.snooze(key, minutes)
             if (minutes != null) T3Push.cancel(app, null, null, null, key)
@@ -90,7 +91,7 @@ object T3Sync {
 
     fun dismiss(context: Context, item: T3Item): T3Failure? {
         val app = context.applicationContext
-        val api = T3Api.from(app) ?: return T3Failure(0, "Not signed in")
+        val api = T3AssistantStore.apiFor(app, item.key) ?: return T3Failure(0, "Not signed in")
         return try {
             api.dismiss(item.key)
             item.requestId?.let { dropRequest(app, item.threadId, it, discard = true) }
@@ -160,10 +161,12 @@ object T3Sync {
                 T3Backup.learn(app, json)
                 T3Backup.failover.primaryAnswered()
                 T3Cards.parse(json)?.let { T3Restart.learn(app, it.machines) }
-                if (before != json || wasOnline != true) changed()
+                val asked = refreshRequests(app, json)
+                if (before != json || wasOnline != true || asked) changed()
                 val items = cached(app)
                 // Quizzes the server no longer holds were answered or cancelled elsewhere
-                main.post { QuizSession.sweep(app, items, before) }
+                val every = items + T3AssistantStore.requests(app)
+                main.post { QuizSession.sweep(app, every, before) }
                 if (store.fcmSent == null) T3Push.register(app)
                 // Updates and replies waiting for their machine are tried again with each refresh
                 T3Outbox.drainSoon(app)
@@ -183,6 +186,16 @@ object T3Sync {
             }
         }
     }
+
+    private fun refreshRequests(app: Context, inboxJson: String): Boolean {
+        val before = T3AssistantStore.chat(app)?.requestsJson
+        val counted = T3Assistant.parseInbox(inboxJson)?.requests ?: 0
+        if (counted == 0 && T3AssistantStore.chat(app)?.requests.isNullOrEmpty()) return false
+        if (System.currentTimeMillis() - T3AssistantStore.chatAt(app) > CHAT_FRESH_MS) T3AssistantStore.refresh(app)
+        return T3AssistantStore.chat(app)?.requestsJson != before
+    }
+
+    fun everyItem(context: Context): List<T3Item> = cached(context) + T3AssistantStore.requests(context)
 
     /** Asks whether T3 Mod answers (cheap: no inbox); keeps and returns the answer */
     fun ping(context: Context): Boolean {
@@ -221,7 +234,10 @@ object T3Sync {
         runCatching { T3Api.from(app)?.markRead(threadId, turnId, env) }
     }
 
-    fun rawItem(context: Context, threadId: String, requestId: String, json: String? = T3Store(context.applicationContext).inboxJson): org.json.JSONObject? {
+    fun rawItem(context: Context, threadId: String, requestId: String, json: String? = T3Store(context.applicationContext).inboxJson): org.json.JSONObject? =
+        inboxItem(threadId, requestId, json) ?: T3AssistantStore.rawRequest(context, threadId, requestId)
+
+    private fun inboxItem(threadId: String, requestId: String, json: String?): org.json.JSONObject? {
         json ?: return null
         return runCatching {
             val items = org.json.JSONObject(json).optJSONArray("items") ?: return null
@@ -232,8 +248,9 @@ object T3Sync {
     /** Takes the answered item out of the kept inbox at once (the server's next copy confirms it) */
     fun dropRequest(context: Context, threadId: String, requestId: String, discard: Boolean = false) {
         val app = context.applicationContext
-        val key = cached(app).firstOrNull { it.threadId == threadId && it.requestId == requestId }?.key
+        val key = everyItem(app).firstOrNull { it.threadId == threadId && it.requestId == requestId }?.key
         T3Push.cancel(app, threadId, requestId, null, key)
+        T3AssistantStore.dropRequest(app, key, threadId, requestId)
         main.post { if (discard) QuizSession.discard(app, threadId, requestId) else QuizSession.existing(threadId, requestId)?.answeredElsewhere() }
         val store = T3Store(app)
         synchronized(storeLock) {

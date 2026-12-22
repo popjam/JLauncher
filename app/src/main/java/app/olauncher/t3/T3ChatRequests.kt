@@ -1,0 +1,124 @@
+package app.olauncher.t3
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class T3CardAct { DECLINE, SEND, NO, YES, DENY, ALLOW, ALWAYS, ANSWER, DONE, OPEN, LINK }
+
+data class T3ChatCard(
+    val title: String?,
+    val line: String?,
+    val command: Boolean,
+    val fields: List<T3SecretField>,
+    val hints: List<String>,
+    val rows: List<List<T3CardAct>>,
+)
+
+object T3ChatRequests {
+
+    fun parse(array: JSONArray?): List<T3Item> = if (array == null) emptyList()
+    else (0 until array.length()).mapNotNull { array.optJSONObject(it) }.mapNotNull { runCatching { T3Models.item(it) }.getOrNull() }
+
+    private fun String?.said() = this?.takeIf { it.isNotBlank() }
+
+    fun card(item: T3Item): T3ChatCard = when (item.kind) {
+        T3Kind.SECRET -> {
+            val fields = T3Requests.fields(item)
+            val hints = if (item.fields.isEmpty()) listOf(item.placeholder.said().orEmpty()) else fields.map { T3Requests.placeholder(item, it) }
+            val link = item.url.said()?.let { T3Links.safe(it) }?.let { listOf(T3CardAct.LINK) }
+            T3ChatCard(item.label.said() ?: item.placeholder.said(), T3Requests.body(item), false, fields, hints,
+                listOfNotNull(link, listOf(T3CardAct.DECLINE, T3CardAct.SEND)))
+        }
+        T3Kind.YESNO -> T3ChatCard(T3Requests.question(item) ?: item.threadTitle.said(), T3Requests.body(item), false,
+            emptyList(), emptyList(), listOf(listOf(T3CardAct.NO, T3CardAct.YES)))
+        T3Kind.APPROVAL -> T3ChatCard(null, item.summary.said() ?: item.detail.said(), true, emptyList(), emptyList(),
+            listOfNotNull(listOf(T3CardAct.DENY, T3CardAct.ALLOW), listOf(T3CardAct.ALWAYS).takeIf { item.canAlwaysAllow }))
+        T3Kind.QUIZ -> {
+            val named = item.quiz?.title.said()
+            val question = T3Requests.question(item)
+            T3ChatCard(named ?: question ?: item.threadTitle.said(), if (named != null) question else item.title.said(), false,
+                emptyList(), emptyList(), listOf(listOf(T3CardAct.ANSWER)))
+        }
+        else -> T3ChatCard(item.threadTitle.said() ?: item.projectTitle.said(),
+            item.reason.said() ?: item.needsYou.said() ?: item.message.said(), false,
+            emptyList(), emptyList(), listOf(listOf(T3CardAct.DONE, T3CardAct.OPEN)))
+    }
+
+    fun removes(status: Int, reason: String?): Boolean =
+        status == 404 || status == 409 && (reason == null || reason == "already_answered" || reason == "not_found")
+
+    fun shown(requests: List<T3Item>, gone: Set<String>): List<T3Item> = requests.filterNot { it.key in gone }
+
+    fun locked(requests: List<T3Item>): List<T3Item> = requests.filter { T3Requests.isRequest(it) }
+
+    fun matches(item: T3Item, key: String?, threadId: String?, requestId: String?): Boolean =
+        (!key.isNullOrBlank() && item.key == key) || (!threadId.isNullOrBlank() && !requestId.isNullOrBlank() && item.threadId == threadId && item.requestId == requestId)
+
+    fun without(chatJson: String, key: String): String? {
+        val root = runCatching { JSONObject(chatJson) }.getOrNull() ?: return null
+        val array = root.optJSONArray("requests") ?: return null
+        val kept = JSONArray()
+        var found = false
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val item = runCatching { T3Models.item(o) }.getOrNull()
+            if (item?.key == key) found = true else kept.put(o)
+        }
+        return if (found) root.put("requests", kept).toString() else null
+    }
+}
+
+object T3CardMemory {
+
+    private val typed = HashMap<String, MutableMap<Int, String>>()
+    private val errors = HashMap<String, String>()
+    private val busy = HashSet<String>()
+    private val gone = HashSet<String>()
+
+    @Synchronized fun typed(key: String, field: Int): String = typed[key]?.get(field).orEmpty()
+
+    @Synchronized fun type(key: String, field: Int, value: String) {
+        if (value.isEmpty()) typed[key]?.remove(field) else typed.getOrPut(key) { HashMap() }[field] = value
+    }
+
+    @Synchronized fun error(key: String): String? = errors[key]
+
+    @Synchronized fun busy(key: String): Boolean = key in busy
+
+    @Synchronized fun start(key: String): Boolean {
+        if (!busy.add(key)) return false
+        errors.remove(key)
+        return true
+    }
+
+    @Synchronized fun failed(key: String, words: String) {
+        busy.remove(key)
+        errors[key] = words
+    }
+
+    @Synchronized fun finished(key: String) {
+        forget(key)
+        gone.add(key)
+    }
+
+    @Synchronized fun released(key: String) { busy.remove(key) }
+
+    @Synchronized fun gone(): Set<String> = gone.toSet()
+
+    private fun forget(key: String) {
+        typed.remove(key)
+        errors.remove(key)
+        busy.remove(key)
+    }
+
+    @Synchronized fun keep(keys: Set<String>) {
+        (typed.keys + errors.keys).filter { it !in keys }.toList().forEach { forget(it) }
+    }
+
+    @Synchronized fun clear() {
+        typed.clear()
+        errors.clear()
+        busy.clear()
+        gone.clear()
+    }
+}

@@ -237,7 +237,7 @@ object T3Outbox {
         val body = api.assistantJson()
         val chat = T3Assistant.parse(body) ?: return null
         if (!onBackup) T3Backup.learn(app, body)
-        T3AssistantStore.keep(app, body)
+        T3AssistantStore.keep(app, body, if (onBackup) T3Store(app).backup?.url else null)
         return chat.environmentId
     }
 

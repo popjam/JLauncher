@@ -218,7 +218,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
     fun inbox(): List<T3Item> = T3Models.inbox(inboxJson())
 
     /** The inbox as the server sent it (what [T3Sync] keeps) */
-    fun inboxJson(): String = call("GET", "/inbox")
+    fun inboxJson(): String = call("GET", "/inbox?chat=1")
 
     /** `GET …/mockups/{id}`: the picture's raw body */
     fun mockup(threadId: String, requestId: String, mockupId: String, env: String? = null): T3Body =

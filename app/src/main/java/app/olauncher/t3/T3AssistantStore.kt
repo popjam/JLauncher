@@ -3,12 +3,14 @@ package app.olauncher.t3
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 object T3AssistantStore {
 
     private const val FILE = "t3assistant"
     private const val RECHECK_MS = 10 * 60_000L
+    private const val KEPT_QUIZZES = 10
 
     private val main = Handler(Looper.getMainLooper())
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
@@ -33,6 +35,7 @@ object T3AssistantStore {
     fun clear(context: Context) {
         prefs(context).edit().clear().apply()
         parsed = null
+        T3CardMemory.clear()
         changed()
     }
 
@@ -86,9 +89,61 @@ object T3AssistantStore {
 
     fun unread(context: Context): Int = T3Assistant.unreadNow(chat(context), inboxRow(context), chatFresher(context))
 
-    fun keep(context: Context, json: String) {
-        prefs(context).edit().putString("chat", json).putLong("chatAt", System.currentTimeMillis()).remove("unsupportedAt").apply()
+    fun keep(context: Context, json: String, from: String? = null) {
+        synchronized(lock) {
+            val edit = prefs(context).edit().putString("chat", json).putString("chatFrom", from)
+                .putLong("chatAt", System.currentTimeMillis()).remove("unsupportedAt")
+            val requests = T3Assistant.parse(json)?.requests.orEmpty()
+            T3CardMemory.keep(requests.map { it.key }.toSet())
+            val quizzes = JSONObject(prefs(context).getString("quizzes", null) ?: "{}")
+            runCatching { JSONObject(json).optJSONArray("requests") }.getOrNull()?.let { a ->
+                for (i in 0 until a.length()) {
+                    val o = a.optJSONObject(i) ?: continue
+                    if (o.optJSONObject("quiz") != null) quizzes.put("${o.optString("threadId")}/${o.optString("requestId")}", o)
+                }
+            }
+            while (quizzes.length() > KEPT_QUIZZES) quizzes.remove(quizzes.keys().next())
+            edit.putString("quizzes", quizzes.toString()).apply()
+        }
     }
+
+    fun requests(context: Context): List<T3Item> {
+        val all = chat(context)?.requests.orEmpty()
+        if (all.isEmpty()) return all
+        val held = T3Outbox.list(context).filter { it.payload != null && it.state != T3OutState.NOT_SENT }.mapNotNull { it.itemKey }
+        return T3ChatRequests.shown(all, T3CardMemory.gone() + held)
+    }
+
+    fun rawRequest(context: Context, threadId: String, requestId: String): JSONObject? =
+        runCatching { JSONObject(prefs(context).getString("quizzes", null) ?: "{}").optJSONObject("$threadId/$requestId") }.getOrNull()
+
+    private fun from(context: Context, key: String?, threadId: String?, requestId: String?): String? =
+        prefs(context).getString("chatFrom", null)?.takeIf { _ -> chat(context)?.requests.orEmpty().any { T3ChatRequests.matches(it, key, threadId, requestId) } }
+
+    fun serverFor(context: Context, key: String? = null, threadId: String? = null, requestId: String? = null): String? =
+        from(context, key, threadId, requestId) ?: T3Store(context).server
+
+    fun apiFor(context: Context, key: String? = null, threadId: String? = null, requestId: String? = null): T3Api? {
+        val token = T3Store(context).token ?: return null
+        return serverFor(context, key, threadId, requestId)?.let { T3Api(it, token) }
+    }
+
+    fun dropRequest(context: Context, key: String?, threadId: String? = null, requestId: String? = null) {
+        val app = context.applicationContext
+        synchronized(lock) {
+            var json = prefs(app).getString("chat", null) ?: return
+            val gone = chat(app)?.requests.orEmpty().filter { T3ChatRequests.matches(it, key, threadId, requestId) }
+            if (gone.isEmpty()) return
+            gone.forEach {
+                T3CardMemory.finished(it.key)
+                json = T3ChatRequests.without(json, it.key) ?: json
+            }
+            prefs(app).edit().putString("chat", json).putLong("chatAt", System.currentTimeMillis()).apply()
+        }
+        changed()
+    }
+
+    fun redraw() { changed() }
 
     private fun keepChat(context: Context, chat: AssistantChat) {
         prefs(context).edit().putString("chat", T3Assistant.json(chat)).apply()
@@ -108,7 +163,7 @@ object T3AssistantStore {
             var backedUp = false
             val body = T3Backup.call(app) { api, onBackup -> api.assistantJson().also { backedUp = onBackup; if (!onBackup) T3Backup.learn(app, it) } }
             val chat = T3Assistant.parse(body) ?: return Result.Unreachable
-            keep(app, body)
+            keep(app, body, if (backedUp) T3Store(app).backup?.url else null)
             if (!backedUp) dropGone(app, chat, askedAt)
             T3Assistant.machineState(chat)?.let { T3Restart.learn(app, listOf(it)) }
             if (chat.availability == T3Availability.ONLINE.wire) T3Outbox.drainSoon(app)

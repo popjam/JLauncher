@@ -161,9 +161,45 @@ object T3Push {
         thread(name = "t3-assistant-refresh") { T3AssistantStore.refresh(app) }
     }
 
+    private fun handleCard(app: Context, message: T3PushMessage, data: Map<String, String>) {
+        fun refresh() = thread(name = "t3-push-refresh") {
+            T3AssistantStore.refresh(app)
+            T3Sync.refresh(app, force = true)
+        }
+        if (message.resolved) {
+            cancel(app, message.threadId, message.requestId, message.turnId, message.key)
+            val thread = message.threadId
+            val request = message.requestId
+            if (thread != null && request != null) T3Sync.dropRequest(app, thread, request)
+            T3AssistantStore.dropRequest(app, message.key, thread, request)
+            refresh()
+            return
+        }
+        val kind = message.itemKind ?: return
+        val state = T3Lock.current(app)
+        val id = T3AssistantNotify.ID
+        val route = T3Hold.route(state, kind, true)
+        if (message.updateOnly) {
+            if (!T3AssistantNotify.shows(app, message.key)) {
+                refresh()
+                return
+            }
+        } else if (route == T3Hold.Route.HOLD && state != null) {
+            T3Hold.hold(app, id, data, state)
+            refresh()
+            return
+        }
+        T3Hold.check(app)
+        T3Hold.drop(app, setOf(id), null, null)
+        val quiet = message.quiet || route == T3Hold.Route.SILENT || T3Quiet.now(app) == true
+        T3AssistantNotify.showItem(app, message.copy(quiet = quiet))
+        refresh()
+    }
+
     private fun handle(app: Context, message: T3PushMessage, data: Map<String, String>) {
         val manager = app.getSystemService(NotificationManager::class.java)
         if (message.assistant) return handleAssistant(app, message, data)
+        if (message.card) return handleCard(app, message, data)
         if (message.resolved) {
             cancel(app, message.threadId, message.requestId, message.turnId, message.key)
             val thread = message.threadId
@@ -205,6 +241,7 @@ object T3Push {
         val message = T3PushMessage.parse(data) ?: return
         if (!T3Store(app).signedIn || message.resolved) return
         if (message.assistant) return T3AssistantNotify.show(app, message, quiet = message.quiet, noReply = false)
+        if (message.card) return T3AssistantNotify.showItem(app, message)
         if (!message.digest && message.itemKind == null) return
         val quiet = if (message.digest) message.quiet else T3Quiet.now(app) ?: message.quiet
         show(app, message.copy(quiet = quiet), message.itemKind, id, noReply = false)
@@ -348,6 +385,7 @@ object T3Push {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     fun cancel(context: Context, threadId: String?, requestId: String?, turnId: String? = null, key: String? = null) {
+        T3AssistantNotify.cancelItem(context, key, threadId, requestId)
         val manager = context.getSystemService(NotificationManager::class.java)
         val ref = T3ShownRef(key, requestId, turnId)
         val remaining = if (threadId != null && requestId != null) otherRequests(context, threadId, requestId, key) else emptyList()
@@ -471,7 +509,7 @@ class T3ActionReceiver : BroadcastReceiver() {
                 val decision = intent.getStringExtra(T3Push.EXTRA_DECISION) ?: return
                 val pending = goAsync()
                 fun hold() {
-                    val item = T3Sync.rawItems(app).firstOrNull { it.threadId == threadId && it.requestId == request }
+                    val item = (T3Sync.rawItems(app) + T3AssistantStore.requests(app)).firstOrNull { it.threadId == threadId && it.requestId == request }
                         ?: T3HeldRules.item(threadId, request, key, env, machine, intent.getStringExtra(T3Push.EXTRA_TITLE).orEmpty(), intent.getStringExtra(T3Push.EXTRA_ICON))
                     T3Held.holdApproval(app, item, decision, null)
                     T3Push.cancel(app, threadId, request, null, key)
@@ -480,7 +518,7 @@ class T3ActionReceiver : BroadcastReceiver() {
                 thread(name = "t3-decide") {
                     try {
                         if (T3Held.holds(app, env)) return@thread hold()
-                        T3Api.from(app)?.approve(threadId, request, decision, env)
+                        T3AssistantStore.apiFor(app, key, threadId, request)?.approve(threadId, request, decision, env)
                         T3Outbox.dropHeld(app, key ?: "$threadId/$request")
                         T3Push.cancel(app, threadId, request, null, key)
                         T3Sync.dropRequest(app, threadId, request)
@@ -583,7 +621,7 @@ private fun BroadcastReceiver.assistantAction(app: Context, intent: Intent, say:
                     T3AssistantReply.send(app, text)?.let(say)
                 } finally {
                     try {
-                        T3Push.dismissAfterReply(app, T3AssistantNotify.ID, title, text, since)
+                        if (!T3AssistantNotify.showsCard(app)) T3Push.dismissAfterReply(app, T3AssistantNotify.ID, title, text, since)
                         T3AssistantNotify.cancel(app)
                     } finally {
                         pending.finish()
@@ -665,6 +703,7 @@ class T3TestReceiver : BroadcastReceiver() {
             "key" to intent.getStringExtra("key").orEmpty(),
             "iconId" to intent.getStringExtra("iconId").orEmpty(),
             "quiet" to (intent.getStringExtra("quiet") ?: "false"),
+            "assistant" to intent.getStringExtra("assistant").orEmpty(),
             "title" to intent.getStringExtra("title").orEmpty(),
             "body" to intent.getStringExtra("body").orEmpty(),
             "pushId" to intent.getStringExtra("pushId").orEmpty(),
