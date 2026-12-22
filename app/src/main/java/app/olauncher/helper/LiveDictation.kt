@@ -33,6 +33,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
     @Volatile private var attempt = 0
     @Volatile private var stopped = false
     @Volatile private var reached = 0L
+    @Volatile private var answered = false
 
     @Volatile var sessions = 0
         private set
@@ -72,7 +73,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
         onDone = done
         if (complete) return close(words.segments)
         val left = (recorder.writtenBytes - reached) * 1000 / (VoiceNotes.RATE * 2)
-        main.postDelayed(tooLate, FINISH_MS + left.coerceIn(0L, BACKLOG_MS))
+        main.postDelayed(tooLate, LiveRules.finishMs(left, recorder.recordedMs, answered))
         VoiceNotes.pendingChanged()
     }
 
@@ -114,7 +115,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
     private fun listen(file: RandomAccessFile): String? {
         var tries = 0
         var noise = true
-        var from = nextSound(file, 0L) ?: return null
+        var from = 0L
         while (!stopped) {
             val s = Session(attempts.getOrNull(attempt) ?: return "none")
             sessions++
@@ -124,6 +125,10 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
             s.waitUntil(END_MS) { s.ended }
             if (stopped) return null
             val failure = settle(s, stretch)
+            if (stretch.sound == 0) {
+                from = nextSound(file, end) ?: return null
+                continue
+            }
             noise = noise && failure == "nothing"
             if (failure == null || noise && tries > 0) {
                 tries = 0
@@ -160,6 +165,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
                 }
                 if (session === s) session = null
                 if (failure == null) words.keep() else words.drop()
+                if (s.ended && s.heard) answered = true
             }
             s.end()
             synchronized(s) { done = true }
@@ -329,9 +335,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
         private const val POLL_MS = 20L
         private const val RETRY_MS = 300L
         private const val READY_MS = 20_000L
-        private const val FINISH_MS = 10_000L
         private const val END_MS = 30_000L
-        private const val BACKLOG_MS = 30_000L
 
         private var current: LiveDictation? = null
 

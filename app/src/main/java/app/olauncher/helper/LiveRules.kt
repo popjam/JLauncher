@@ -6,6 +6,8 @@ object LiveRules {
     const val SPEEDUP_PERCENT = 125
     const val TRIES = 2
     const val BUSY_TRIES = 10
+    private const val FINISH_MS = 10_000L
+    private const val MOST_MS = 30_000L
     private const val RECENT_CHUNKS = 600
     private const val QUIET_MOST = 400
     private const val SILENT_CHUNKS = 5
@@ -90,6 +92,9 @@ object LiveRules {
 
         private fun plain(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
     }
+
+    fun finishMs(backlogMs: Long, recordedMs: Long, answered: Boolean): Long =
+        FINISH_MS + backlogMs.coerceIn(0L, MOST_MS) + if (answered) 0L else recordedMs.coerceIn(0L, MOST_MS)
 
     fun believable(words: Int, soundChunks: Int): Boolean = when {
         words == 0 -> soundChunks < SILENT_CHUNKS

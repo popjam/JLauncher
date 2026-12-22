@@ -80,6 +80,13 @@ class LiveRulesTest {
         assertEquals(listOf("Kept."), words.segments)
     }
 
+    @Test fun aColdRecogniserGetsAsLongAsTheRecordingWouldTake() {
+        assertEquals(10_000L, LiveRules.finishMs(0, 180_000, answered = true))
+        assertEquals(18_000L, LiveRules.finishMs(0, 8_000, answered = false))
+        assertEquals(40_500L, LiveRules.finishMs(500, 180_000, answered = false))
+        assertEquals(10_000L, LiveRules.finishMs(-5, 0, answered = false))
+    }
+
     @Test fun missingWordsAreNotBelieved() {
         assertTrue(LiveRules.believable(0, 2))
         assertFalse(LiveRules.believable(0, 5))
