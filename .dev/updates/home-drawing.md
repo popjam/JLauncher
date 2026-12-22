@@ -99,3 +99,5 @@ page. Each has a `SettingDef` (or an `elsewhere` reason for Reset position: the 
 
 ## Progress
 - 2026-12-22: spec reviewed by Neon, merged above. T3 Mod thread e06fd1b1 agreed to the `faceSchedule` shape.
+- Later, not in this update: T3 Mod thread 6af39c84 adds optional `states` and `looks` (animated faces per state). Send that thread
+  one line when this work is on origin/master.
