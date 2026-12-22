@@ -639,18 +639,26 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Inbox: `GET /inbox` `cards` (one per thread; `t3/T3Cards.kt`, tested). With `cards` the Inbox lists cards, otherwise items. A card's page is its first
   request item, else its unread item; a card with neither disappears (`T3Cards.visible`). Hints: Question / N questions / Allow? / N to allow / Password /
   Sign in in amber, Done / Stopped grey, "<machine> restarting" and "Sends after restart" blue; "· <machine>" only with more than one machine.
-- Restarts (`t3/T3Restart.kt`, `T3Held.kt`): a `restarting` push or `machineStates` makes a notice (prefs `t3restart`). While the server's own machine (the
-  `local` one in `/projects`, or any when unknown) has a live notice, quiz answers (files included) and approvals are kept as `T3Outgoing` entries with a
-  `payload` file (`filesDir/t3-held/`), shown "Sends after restart", and sent once by `T3Outbox` when the notice ends or `machineStates` says online.
-  Passwords are never held. After `until` the row is offline as before.
+- Restarts (`t3/T3Restart.kt`, `T3Held.kt`): a `restarting` push, `machineStates` or a refusal with `reason: "restarting"` makes a notice (prefs
+  `t3restart`; no `until` = one minute). While the item's machine or the server's own (the `local` one in `/projects`, or any when unknown) has a live
+  notice, quiz answers (files included) and approvals are kept as `T3Outgoing` entries with a `payload` file (`filesDir/t3-held/`), shown "Sends after
+  restart", and sent once by `T3Outbox` when the notice ends (an alarm covers a killed app) or `machineStates` says online. A held answer the server
+  refuses stays at the top of the Inbox as "Not sent": hold = Send again, Reply (its text and files to the thread), Cancel. Clear keeps answers still
+  waiting. Passwords are never held. Every refusal is read with `T3Failure.of` (`reason`, `until`) and worded by `machineWords`.
 - Waiting work: `GET /updates` `wait` and `build`; the Updates row hint is the reason ("Usage, 4:00 pm", `T3Waits.hint`) or the place in the build line; the
   update page shows a wait card with the server's actions (`POST /waits/<id>`, `/builds/<leaseId>`, 409 = over; cancel and stop ask first).
 - Notifications: one per thread (id from the thread), replaced in place, subText = project, title = thread, body starts with its reason in bold; finished =
-  Reply, Mark read, Snooze; quiz = Answer, Snooze; approval = Allow, Deny. A push marked quiet, or inside the kept `quietHours`, is silent.
-- T3 settings (`ui/T3SettingsPages.kt`, `t3/T3ServerSettings.kt`, tested): `GET/PATCH /settings` drawn as the groups it names (Settings › Projects › T3 ›
-  T3 settings, and the long press on a T3 page's title); a later server setting needs no phone build. switch, choice, list, number, time, text, model
-  (newest choices), machine and project rows are editable; numbers, texts, models and machines lists show their value only. When the server has a
-  `quiet…` setting the Inbox page's own quiet-hours rows hide (one shared schedule).
+  Reply, Mark read, Snooze; quiz = Answer, Snooze; approval = Allow, Deny. The assistant's pushes follow the push's `quiet` alone; every other is silent
+  when it says `quiet` or inside the shared quiet hours (`T3Quiet`: `quiet.*` of the kept `/settings`, else the inbox settings). The item shown is kept in
+  the notification's extras, so a late `resolved` never clears a newer one of the same thread (`T3NotifyRules.sameItem`, tested).
+- T3 settings (`ui/T3SettingsPages.kt`, `t3/T3ServerSettings.kt`, `t3/T3Settings.kt`, tested against the real server's JSON in `src/test/resources/t3`):
+  `GET/PATCH /settings` drawn as the groups it names (Settings › Projects › T3 › T3 settings, and the long press on a T3 page's title); a later server
+  setting needs no phone build. When the server has a `quiet…` setting the Inbox page's own quiet-hours rows hide (one shared schedule).
+- `T3Settings` keeps the last copy, parsed once: read it with `kept` (or `shown`, with edits on their way laid over it), never by parsing the stored text.
+  Edits go through `T3Settings.edit` one at a time and list edits (`T3SettingEdit`) are applied to the latest list, so quick taps and edits from another
+  device don't undo each other. The copy is refreshed after an inbox refresh when it is over 10 minutes old; it has no timer of its own.
+- MainActivity is exported (it is the home app), so an intent may open a page only when the app made it: build it with `OwnIntents.marked` (a secret kept
+  in `noBackupFilesDir`, so notifications still work after the process was killed); `MainActivity` ignores the extras of any other intent.
 - Phone-only settings `t3p.*` (`t3/T3PhoneSettings.kt`, rows in `ui/T3PhoneSettings.kt`, `SettingDef`s in `AssistantSettings`): screenshot offered for (5 min),
   photos grouped within (60 s), reply pictures kept for (30 days) and space (250 MB), photo size (2000 px), ask before discarding a recording after (10 s) and
   the shortest note summarised (150 words, Settings › Notes). The T3 lock countdown reads `t3Lock.graceSeconds` and journal summaries `models.journal`
@@ -662,7 +670,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   singleTask in its own task (`app.olauncher.quick`), not in recents. It hosts `ui/QuickSheetFragment` (the mic, agent
   picker and sign-in need a Fragment). It finishes when it leaves the screen, except while a file picker, dictation or
   Add screen is running. On a locked phone it closes at once; lockdown blocks it unless Settings › Projects › T3 ›
-  Personal Assistant › Open in lockdown is on. Share (SEND / SEND_MULTIPLE) opens the sheet with the items added.
+  Quick sheet › Open in lockdown is on. Share (SEND / SEND_MULTIPLE) opens the sheet with the items added.
 - Rules live in `t3/T3Quick.kt` (pure, tested in `T3QuickTest`), state in `t3/T3QuickStore.kt` (prefs `t3quick`). It
   always opens on a new message (an unfinished draft kept), never on unread replies or waiting quizzes, and with Record on
   open (on by default) the mic starts at once. A tap beside the sheet closes it, throwing away a recording in progress.
@@ -690,19 +698,21 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   the Personal Assistant, first row of the T3 folder (hint = unread). The chat lives on one machine of T3 Mod: `GET /assistant`,
   `POST /assistant/messages|read|snooze`; the `/inbox` `assistant` block feeds the unread count. Messages older than a week are not
   shown. The last copy (`t3assistant` prefs) shows when the PC can't be reached; a send that gets 503 (offline or restarting) is held in
-  `T3Outbox` (`T3Outgoing.assistant`) and sent once, never doubled, shown as a faint bubble with "Waiting for <machine>"; 409 `off`
-  drops it ("Not sent") and hides the box. A 404 marks an older server for 10 minutes: the Assistant row is hidden and the quick
+  `T3Outbox` (`T3Outgoing.assistant`) and sent once, never doubled, shown as a faint bubble with "Waiting for <machine>" or "Sends after
+  restart"; one refused later stays as "Not sent" with Send again (hold = Cancel). 409 `off` puts the words back in the box, which hides. A 404 marks an older server for 10 minutes: the Assistant row is hidden and the quick
   sheet keeps today's behaviour (new message to the project's thread).
 - The side key sheet shows the assistant's face and name; what it sends goes to the chat and appears on the page; tapping the face
   opens the page. The name, face and colour come from the server, so a renamed assistant shows its name everywhere on the phone
   (`T3AssistantStore.name`); the launcher entry's label can't change.
-- Faces are drawn natively from the message's 12x12 grid (`ui/t3ui/AssistantFaceView.kt`), the old `T3Pa` face when there is none.
+- Faces are drawn natively from the message's 12x12 grid (`ui/t3ui/AssistantFaceView.kt`), the default face when there is none. The notification's small icon
+  leaves out the face's most used colour (`AssistantFace.mono`, tested), the default face when what is left can't be read.
 - Notification (`t3/T3AssistantNotify.kt`, push `kind: "assistant"`, `key: "assistant"`): the message, its face, Reply, Mark read, Snooze;
-  `resolved` with that key clears it (read on another device). Quiet hours use the silent channel.
+  `resolved` with that key clears it (read on another device). A push marked `quiet` uses the silent channel.
 - T3 server settings (Settings › T3 › T3 settings, `ui/T3SettingsPages.kt`, rules `t3/T3ServerSettings.kt`, tested): every row kind is
-  editable: switch, choice, number, time, text, project, model, machine, and the lists (`list` opens its switches, `models`, `machines`,
-  `numbers`, `texts` open an ordered page: tap a row = Move up / Move down / Remove, Add row). A model is Newest Opus / Sonnet / Haiku /
-  Neon or an exact model from `GET /models`. Holding a setting row shows the server's `help` text, nothing when there is none.
+  editable: switch, choice, number, time, text, project, model, machine, `numbers` and `texts` (typed), and the lists: `list` opens its switches;
+  an ordered `list`, `models` and `machines` open a page of rows dragged with `HoldList` (hold without dragging = Remove, not for an ordered
+  `list`, whose entries always belong to it; Add row at the end). A model is Newest Opus / Sonnet / Haiku / Neon (Astra for computer use only) or an exact
+  model from `GET /models`; the Journal offers Claude models only. A heading that a row under it repeats is left out. Holding a setting row shows the server's `help` text, nothing when there is none.
   Neon writes the hold-for-info text of every setting on the T3 Mod side.
 - The Journal summaries model default is the newest Opus (`claude-opus-5-6`), never `claude-opus-5-5`.
 - Testing: t3-mock has `/_assistant {mode on|old|off|offline|restarting, say, unreadSay, face, name, autoAnswer, clear}`,

@@ -1,5 +1,7 @@
 package app.olauncher.ui
 
+import app.olauncher.helper.GoosepipeUpdates
+import app.olauncher.t3.T3OldMail
 import app.olauncher.t3.T3PhoneKey
 import app.olauncher.ui.t3ui.BackToApp
 import android.content.Context
@@ -12,6 +14,7 @@ import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Card
 import app.olauncher.t3.T3CardList
 import app.olauncher.t3.T3CardWords
+import app.olauncher.t3.machineWords
 import app.olauncher.t3.T3Cards
 import app.olauncher.t3.T3Tone
 import app.olauncher.t3.T3Outbox
@@ -24,7 +27,6 @@ import app.olauncher.t3.T3InboxMeta
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Lock
-import app.olauncher.t3.T3OldMail
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
 import app.olauncher.t3.T3Api
@@ -305,9 +307,11 @@ internal object T3Lists {
                         cardWords: T3CardWords, held: List<T3Outgoing>): DataRow? {
         val item = T3Cards.primary(card, items) ?: return null
         val base = inboxRow(context, item, meta, words)
-        val hint = T3Cards.hint(card, list.machines, meta.machines.size > 1 || list.machines.size > 1, cardWords, T3Cards.hasHeldAnswer(card, held))
+        val answer = T3Cards.heldAnswer(card, held)
+        val hint = T3Cards.hint(card, list.machines, meta.machines.size > 1 || list.machines.size > 1, cardWords, answer != null)
         return DataRow(card.key, card.threadTitle.ifBlank { card.projectTitle }.ifBlank { base.name }, base.icon, base.color, hint.text,
-            searchText = base.searchText, onTap = base.onTap, actions = base.actions, valueColor = toneColor(hint.tone))
+            searchText = base.searchText, onTap = base.onTap,
+            actions = base.actions + listOfNotNull(answer?.let { T3QueueRows.cancelAction(context, it) }), valueColor = toneColor(hint.tone))
     }
 
     fun inboxRow(context: Context, item: T3Item, meta: T3InboxMeta = T3Sync.meta(context), words: T3HintWords = hintWords(context)): DataRow {
@@ -368,7 +372,7 @@ internal object T3Lists {
     private fun stopUpdate(app: Context, item: T3Item) {
         thread(name = "t3-stop-update") {
             val failure = T3Sync.dismiss(app, item) ?: return@thread
-            val text = if (failure.ownerOffline) app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" })
+            val text = if (failure.ownerOffline) failure.machineWords(app, item.machine)
                 else app.getString(R.string.t3_cant_reach)
             android.os.Handler(android.os.Looper.getMainLooper()).post { app.showToast(text) }
         }
@@ -384,7 +388,7 @@ internal object T3Lists {
             } catch (e: T3Failure) {
                 if (e.unauthorized) T3Sync.signedOut(app)
                 when (T3Requests.outcome(e.status, e.message, e.reason)) {
-                    T3Requests.Outcome.OFFLINE -> if (e.status == 503) app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" }) else app.getString(R.string.t3_cant_reach)
+                    T3Requests.Outcome.OFFLINE -> if (e.status == 503) e.machineWords(app, item.machine) else app.getString(R.string.t3_cant_reach)
                     T3Requests.Outcome.OUTDATED -> app.getString(R.string.t3_machine_outdated, item.machine.ifBlank { "T3" })
                     T3Requests.Outcome.INSECURE -> app.getString(R.string.t3r_tailscale)
                     T3Requests.Outcome.FAILED -> e.message?.takeIf { it.isNotBlank() } ?: app.getString(R.string.t3q_send_failed)
@@ -402,7 +406,7 @@ internal object T3Lists {
         thread(name = "t3-clear") {
             val failures = T3Sync.clearAll(app)
             val (item, failure) = failures.firstOrNull() ?: return@thread
-            val text = if (failure.ownerOffline) app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" })
+            val text = if (failure.ownerOffline) failure.machineWords(app, item.machine)
                 else app.getString(R.string.t3_cant_reach)
             android.os.Handler(android.os.Looper.getMainLooper()).post { app.showToast(text) }
         }
@@ -415,7 +419,7 @@ internal object T3Lists {
             val failure = T3Sync.snooze(app, item.key, minutes) ?: return@thread
             val text = when {
                 failure.answered -> app.getString(R.string.t3_item_gone)
-                failure.ownerOffline -> app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" })
+                failure.ownerOffline -> failure.machineWords(app, item.machine)
                 else -> app.getString(R.string.t3_cant_reach)
             }
             android.os.Handler(android.os.Looper.getMainLooper()).post { app.showToast(text) }
@@ -440,7 +444,7 @@ internal object T3Lists {
             val meta = T3Sync.meta(context)
             val words = hintWords(context)
             var failed: Throwable? = null
-            val queued = if (locked) emptyList() else runCatching { T3QueueRows.rows(context, meta) }.getOrDefault(emptyList())
+            val queued = if (locked) emptyList() else runCatching { T3QueueRows.rows(context, meta, all.map { it.key }.toSet()) }.getOrDefault(emptyList())
             val open = items.map { "${it.threadId}/${it.requestId}" }.toSet()
             val closed = if (locked) emptyList() else runCatching {
                 app.olauncher.ui.t3quiz.QuizSession.closedItems(context).filter { "${it.threadId}/${it.requestId}" !in open }.map { closedRow(context, it, meta) }
@@ -530,7 +534,7 @@ internal object T3Lists {
                 }
                 app.showToast(when {
                     failure.answered -> app.getString(R.string.t3_old_gone)
-                    failure.ownerOffline -> app.getString(R.string.t3_machine_offline, item.machine.ifBlank { "T3" })
+                    failure.ownerOffline -> failure.machineWords(app, item.machine)
                     else -> app.getString(R.string.t3_cant_reach)
                 })
             }
@@ -703,6 +707,33 @@ internal object T3Open {
         Nav.open(from, route(from.requireContext(), item))
     }
 
+    fun thread(from: Fragment, environmentId: String, threadId: String) {
+        val app = from.requireContext().applicationContext
+        fun mine(i: T3Item) = i.threadId == threadId && (i.environmentId == null || i.environmentId == environmentId)
+        fun openKept(): Boolean {
+            val waiting = T3Sync.cached(app).filter(::mine).maxByOrNull { it.at }
+            if (waiting != null) {
+                open(from, waiting)
+                return true
+            }
+            val old = T3OldMail.cached(app)?.items?.filter(::mine)?.maxByOrNull { it.at }
+            if (old != null) {
+                if (!T3Gate.refusesItem(from.requireContext(), old)) Nav.open(from, T3SummaryPageFragment.route(app, old, old = true))
+                return true
+            }
+            val update = GoosepipeLists.updates(app).firstOrNull { it.threadId == threadId && (it.environmentId == null || it.environmentId == environmentId) } ?: return false
+            Nav.open(from, GoosepipeUpdatePageFragment.route(update.name))
+            return true
+        }
+        if (openKept()) return
+        thread(name = "t3-open-thread") {
+            T3Sync.refresh(app, force = true)
+            T3OldMail.refresh(app)
+            runCatching { GoosepipeUpdates.fetch(app, force = true) }
+            from.view?.post { if (from.isResumed && !openKept()) app.showToast(app.getString(R.string.t3_item_gone)) }
+        }
+    }
+
     fun fromNotification(activity: androidx.fragment.app.FragmentActivity, nav: androidx.navigation.NavController, threadId: String, requestId: String?, turnId: String?,
                          key: String? = null, fromApp: String? = null) {
         val app = activity.applicationContext
@@ -779,7 +810,7 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
             Nav.open(page, DataLists.route(context, T3Lists.ORDER))
         },
     ) else emptyList()
-    val assistant = page.row("t3.assistant", app.olauncher.t3.T3AssistantStore.name(context), R.string.info_t3s_open_settings, control = Control.Opens) {
+    val assistant = page.row("t3.assistant", context.getString(R.string.t3_quick_sheet), R.string.info_t3s_open_settings, control = Control.Opens) {
         Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, QuickSheetSettings.PATH))
     }
     val menuOrder = page.row("t3.menuOrder", context.getString(R.string.t3_reset_menu_order), R.string.info_t3_reset_menu_order, control = Control.Opens) {

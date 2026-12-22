@@ -7,7 +7,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-class T3Failure(val status: Int, message: String, val reason: String? = null) : Exception(message) {
+class T3Failure(val status: Int, message: String, val reason: String? = null, val until: String? = null) : Exception(message) {
+    val restarting get() = status == 503 && reason == RESTARTING
+
     /** Already answered elsewhere (409) */
     val answered get() = status == 409
 
@@ -27,7 +29,17 @@ class T3Failure(val status: Int, message: String, val reason: String? = null) : 
 
     /** The PC can't be reached (off, no network, the official app running instead) */
     val offline get() = status == 0 || status == 404 || status in 502..504
+
+    companion object {
+        const val RESTARTING = "restarting"
+
+        fun of(status: Int, body: String) =
+            T3Failure(status, T3Models.errorOf(body) ?: "HTTP $status", T3Models.reasonOf(body), T3Models.untilOf(body))
+    }
 }
+
+fun T3Failure.machineWords(context: Context, machine: String?): String = context.getString(
+    if (restarting) app.olauncher.R.string.t3_machine_restarting else app.olauncher.R.string.t3_machine_offline, machine?.ifBlank { null } ?: "T3")
 
 /** The JLauncher build T3 Mod publishes: its hash and size */
 class T3AppInfo(val sha256: String, val size: Long)
@@ -162,7 +174,7 @@ class T3Api(server: String, private val token: String? = null) {
             val status = conn.responseCode
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
-            if (status !in 200..299) throw T3Failure(status, T3Models.errorOf(text) ?: "HTTP $status")
+            if (status !in 200..299) throw T3Failure.of(status, text)
             return T3Models.attachment(text)
         } catch (e: T3Failure) {
             throw e
@@ -345,7 +357,7 @@ class T3Api(server: String, private val token: String? = null) {
             val status = conn.responseCode
             if (status !in 200..299) {
                 val err = conn.errorStream?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
-                throw T3Failure(status, T3Models.errorOf(err) ?: "HTTP $status", T3Models.reasonOf(err))
+                throw T3Failure.of(status, err)
             }
             val body = T3MediaBody(conn.contentType.orEmpty(), conn.contentLengthLong, conn.getHeaderField("x-t3-resized") == "1")
             conn.inputStream.use { read(body, it) }
@@ -390,7 +402,7 @@ class T3Api(server: String, private val token: String? = null) {
                 ByteArrayOutputStream().also { out -> s.copyTo(out) }.toByteArray()
             } ?: ByteArray(0)
             if (status !in 200..299) {
-                String(bytes, Charsets.UTF_8).let { throw T3Failure(status, T3Models.errorOf(it) ?: "HTTP $status", T3Models.reasonOf(it)) }
+                throw T3Failure.of(status, String(bytes, Charsets.UTF_8))
             }
             return T3Body(conn.contentType.orEmpty(), bytes)
         } catch (e: T3Failure) {

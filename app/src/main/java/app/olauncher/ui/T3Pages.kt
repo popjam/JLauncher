@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import app.olauncher.t3.T3Restart
 import android.content.Context
 import android.Manifest
 import android.content.pm.PackageManager
@@ -33,6 +34,7 @@ import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Files
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
+import app.olauncher.t3.machineWords
 import app.olauncher.t3.T3Outbox
 import app.olauncher.t3.T3VoiceSend
 import app.olauncher.t3.T3Outgoing
@@ -362,31 +364,38 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
 
     private fun heldNow(r: T3Item, hold: (Context) -> Unit): Boolean {
         val ctx = requireContext().applicationContext
-        if (!app.olauncher.t3.T3Held.holds(ctx)) return false
+        if (!app.olauncher.t3.T3Held.holds(ctx, r.environmentId)) return false
         hold(ctx)
+        heldDone(ctx)
+        return true
+    }
+
+    private fun heldDone(ctx: Context) {
         ctx.showToast(ctx.getString(R.string.t3_sends_after_restart))
+        T3Drafts.update(ctx, draftKey) { it.copy(text = "") }
+        if (view == null) return
         slot?.wipe()
         bar?.text = ""
         savedText = ""
         handler.removeCallbacks(saveSoon)
-        T3Drafts.update(ctx, draftKey) { it.copy(text = "") }
         closePage()
-        return true
     }
 
     private fun answerYesNo(r: T3Item, pick: String?) {
         val answers = T3Requests.yesNoAnswers(r, pick, bar?.text)
-        if (heldNow(r) { app.olauncher.t3.T3Held.holdAnswers(it, r, answers, emptyMap()) }) return
-        post(r) { it.answer(r.threadId, r.requestId.orEmpty(), answers, r.environmentId) }
+        val hold = { ctx: Context -> app.olauncher.t3.T3Held.holdAnswers(ctx, r, answers, emptyMap()); Unit }
+        if (heldNow(r, hold)) return
+        post(r, hold) { it.answer(r.threadId, r.requestId.orEmpty(), answers, r.environmentId) }
     }
 
     private fun approve(r: T3Item, decision: String) {
         val note = T3Requests.note(bar?.text)
-        if (heldNow(r) { app.olauncher.t3.T3Held.holdApproval(it, r, decision, note) }) return
-        post(r) { it.approve(r.threadId, r.requestId.orEmpty(), decision, r.environmentId, note) }
+        val hold = { ctx: Context -> app.olauncher.t3.T3Held.holdApproval(ctx, r, decision, note); Unit }
+        if (heldNow(r, hold)) return
+        post(r, hold) { it.approve(r.threadId, r.requestId.orEmpty(), decision, r.environmentId, note) }
     }
 
-    private fun post(r: T3Item, call: (T3Api) -> Unit) {
+    private fun post(r: T3Item, hold: ((Context) -> Unit)? = null, call: (T3Api) -> Unit) {
         val app = requireContext().applicationContext
         inFlight = true
         slot?.busy = true
@@ -399,16 +408,27 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
                 if (e.unauthorized) T3Sync.signedOut(app)
                 e
             }
+            if (failure != null && hold != null && T3Restart.learn(app, r.environmentId, r.machine, failure)) {
+                hold(app)
+                handler.post {
+                    inFlight = false
+                    bar?.busy = false
+                    slot?.busy = false
+                    heldDone(app)
+                }
+                return@thread
+            }
             val status = failure?.status ?: 200
             val message = failure?.message
             val outcome = T3Requests.outcome(status, message, failure?.reason)
             if (!outcome.keeps) r.requestId?.let { ownAnswered += it }
-            handler.post { answered(app, r, outcome, status, message) }
+            if (!outcome.keeps) T3Outbox.dropHeld(app, r.key)
+            handler.post { answered(app, r, outcome, status, message, failure) }
             if (!outcome.keeps) r.requestId?.let { T3Sync.dropRequest(app, r.threadId, it) }
         }
     }
 
-    private fun answered(app: Context, r: T3Item, outcome: T3Requests.Outcome, status: Int, message: String?) {
+    private fun answered(app: Context, r: T3Item, outcome: T3Requests.Outcome, status: Int, message: String?, failure: T3Failure?) {
         inFlight = false
         bar?.busy = false
         slot?.busy = false
@@ -417,7 +437,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             T3Requests.Outcome.ALREADY -> app.getString(R.string.t3_already_answered)
             T3Requests.Outcome.STOPPED -> app.getString(R.string.t3r_agent_stopped)
             T3Requests.Outcome.GONE -> app.getString(R.string.t3_item_gone)
-            T3Requests.Outcome.OFFLINE -> if (status == 503 && r.machine.isNotBlank()) app.getString(R.string.t3_machine_offline, r.machine)
+            T3Requests.Outcome.OFFLINE -> if (failure?.ownerOffline == true && r.machine.isNotBlank()) failure.machineWords(app, r.machine)
                 else app.getString(R.string.t3_cant_reach)
             T3Requests.Outcome.OUTDATED -> app.getString(R.string.t3_machine_outdated, r.machine.ifBlank { "T3" })
             T3Requests.Outcome.INSECURE -> app.getString(R.string.t3r_tailscale)
@@ -685,7 +705,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private fun sent(app: Context, out: T3Outgoing, outcome: T3SendOutcome, failure: app.olauncher.t3.T3Failure?) {
         when (outcome) {
             T3SendOutcome.SENT -> app.showToast(app.getString(R.string.t3p_reply_sent))
-            T3SendOutcome.WAIT -> app.showToast((if (out.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, out.machine)))
+            T3SendOutcome.WAIT -> app.showToast(T3QueueRows.waitingWords(app, out))
             // 409 busy, 404 gone: said, and the draft is back for next time
             T3SendOutcome.REFUSED -> app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
         }

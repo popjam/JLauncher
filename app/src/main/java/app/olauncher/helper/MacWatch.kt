@@ -149,7 +149,7 @@ object MacWatch {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.deleteNotificationChannel("mac_watch")
         manager.createNotificationChannel(app.olauncher.t3.T3Push.lit(NotificationChannel(CHANNEL, context.getString(R.string.mac_watch_channel), NotificationManager.IMPORTANCE_DEFAULT)))
-        val open = PendingIntent.getActivity(context, 3, Intent(context, MainActivity::class.java).putExtra(LockdownSystem.EXTRA_OPEN, true)
+        val open = PendingIntent.getActivity(context, 3, OwnIntents.marked(context, Intent(context, MainActivity::class.java)).putExtra(LockdownSystem.EXTRA_OPEN, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_lock)

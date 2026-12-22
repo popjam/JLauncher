@@ -61,7 +61,16 @@ object T3Drafts {
         return next
     }
 
-    /** Every file a draft holds (so the sweep keeps them) */
+    fun dropAll(context: Context, prefix: String) {
+        val keys = synchronized(lock) {
+            JSONObject(prefs(context).getString("drafts", "{}") ?: "{}").keys().asSequence().filter { it.startsWith(prefix) }.toList()
+        }
+        keys.forEach { key ->
+            T3Files.delete(get(context, key).files)
+            update(context, key) { T3Draft() }
+        }
+    }
+
     fun allPaths(context: Context): Set<String> = synchronized(lock) {
         val all = JSONObject(prefs(context).getString("drafts", "{}") ?: "{}")
         all.keys().asSequence().flatMap { k -> T3Draft.of(all.optJSONObject(k)).files.mapNotNull { it.path } }.toSet()

@@ -239,7 +239,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     /** From a T3 notification: opens the quiz, approval or summary it is about */
     private fun openT3IfAsked(intent: Intent?): Boolean {
-        if (intent?.getBooleanExtra(app.olauncher.t3.T3Push.EXTRA_OPEN, false) != true) return false
+        if (intent?.getBooleanExtra(app.olauncher.t3.T3Push.EXTRA_OPEN, false) != true || !app.olauncher.helper.OwnIntents.isOwn(this, intent)) return false
         if (intent.getBooleanExtra(app.olauncher.t3.T3Push.EXTRA_INBOX, false)) {
             intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_OPEN)
             intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_INBOX)
@@ -281,7 +281,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     /** From lockdown's notification or tile: opens the Lockdown page, at "Lock for a set time" if asked */
     private fun openLockdownIfAsked(intent: Intent?): Boolean {
-        if (intent?.getBooleanExtra(app.olauncher.helper.LockdownSystem.EXTRA_OPEN, false) != true) return false
+        if (intent?.getBooleanExtra(app.olauncher.helper.LockdownSystem.EXTRA_OPEN, false) != true || !app.olauncher.helper.OwnIntents.isOwn(this, intent)) return false
         val lockFor = intent.getBooleanExtra(app.olauncher.helper.LockdownSystem.EXTRA_LOCK_FOR, false)
         intent.removeExtra(app.olauncher.helper.LockdownSystem.EXTRA_OPEN)
         if (navController.currentDestination?.id != R.id.mainFragment) navController.popBackStack(R.id.mainFragment, false)

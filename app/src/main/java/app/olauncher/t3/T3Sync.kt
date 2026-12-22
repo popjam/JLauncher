@@ -108,11 +108,13 @@ object T3Sync {
 
     fun clearAll(context: Context): List<Pair<T3Item, T3Failure>> {
         val app = context.applicationContext
-        T3Outbox.list(app).filter { !it.assistant }.forEach { T3Outbox.cancel(app, it.id) }
+        val waiting = T3Outbox.list(app)
+        waiting.filter { T3Queue.clearedWithInbox(it) }.forEach { T3Outbox.cancel(app, it.id) }
+        val answered = waiting.filter { it.payload != null && it.state != T3OutState.NOT_SENT }.mapNotNull { it.itemKey }.toSet()
         val api = T3Api.from(app) ?: return emptyList()
         val failures = mutableListOf<Pair<T3Item, T3Failure>>()
         for (item in cached(app)) {
-            if (item.kind == T3Kind.SECRET) continue
+            if (item.kind == T3Kind.SECRET || item.key in answered) continue
             val requestId = item.requestId
             if (requestId == null && item.kind != T3Kind.WAITING) {
                 markRead(app, item.threadId, item.turnId, item.environmentId, item.key)
@@ -164,6 +166,7 @@ object T3Sync {
                 // Updates and replies waiting for their machine are tried again with each refresh
                 T3Outbox.drainSoon(app)
                 if (T3Lock.settingsDirty(app)) kotlin.concurrent.thread(name = "t3-lock-settings") { T3LockSync.push(app) }
+                if (T3Settings.stale(app)) kotlin.concurrent.thread(name = "t3-settings-stale") { T3Settings.refresh(app) }
                 if (store.localOptionStyle != null) kotlin.concurrent.thread(name = "t3-option-style") { T3OptionStyleMigration.run(app) }
                 items
             } catch (e: T3Failure) {

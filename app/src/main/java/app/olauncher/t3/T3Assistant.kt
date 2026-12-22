@@ -16,11 +16,32 @@ class AssistantFace(val colors: List<Int>, val rows: List<String>) {
 
     fun grid(): String = rows.joinToString("\n") { r -> r.map { if (it == '.') '.' else 'X' }.joinToString("") }
 
+    fun mono(): List<String> {
+        val cells = rows.joinToString("").filter { it != '.' }
+        val counts = cells.groupingBy { it }.eachCount()
+        val most = if (counts.size > 1) counts.maxByOrNull { it.value }?.key else null
+        val kept = rows.map { r -> r.map { if (it == '.' || it == most) '.' else 'X' }.joinToString("") }
+        return if (readable(kept)) kept else DEFAULT.rows.map { r -> r.map { if (it == '.') '.' else 'X' }.joinToString("") }
+    }
+
+    private fun readable(shown: List<String>): Boolean {
+        val lines = shown.indices.filter { r -> 'X' in shown[r] }
+        val across = (0 until SIZE).filter { c -> shown.any { it[c] == 'X' } }
+        if (lines.isEmpty() || across.isEmpty()) return false
+        val high = lines.last() - lines.first() + 1
+        val wide = across.last() - across.first() + 1
+        val filled = shown.sumOf { r -> r.count { it == 'X' } }
+        return filled >= MIN_CELLS && high >= MIN_HIGH && wide >= MIN_WIDE && filled * 10 <= high * wide * 7
+    }
+
     override fun equals(other: Any?) = other is AssistantFace && other.colors == colors && other.rows == rows
     override fun hashCode() = colors.hashCode() * 31 + rows.hashCode()
 
     companion object {
         const val SIZE = 12
+        private const val MIN_CELLS = 8
+        private const val MIN_HIGH = 4
+        private const val MIN_WIDE = 5
 
         val DEFAULT = AssistantFace(listOf(Color.WHITE), listOf(
             "...aaaaaa...",
@@ -100,6 +121,7 @@ data class AssistantChat(
     val answering: Boolean,
     val fixing: String?,
     val chat: List<AssistantMessage>,
+    val restartingUntil: Long? = null,
 )
 
 data class AssistantInboxRow(
@@ -146,7 +168,8 @@ object T3Assistant {
         val chat = o.optJSONArray("chat")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull(::message) }.orEmpty()
         return AssistantChat(o.optBoolean("enabled", true), o.str("name") ?: DEFAULT_NAME, o.str("environmentId"), o.str("machine"),
             o.str("availability") ?: "online", AssistantFace.parse(o.optJSONObject("face")), o.str("messages") ?: "all", o.str("pausedUntil"),
-            o.str("snoozedUntil"), o.optInt("unread", 0), o.optBoolean("answering", false), o.str("fixing"), chat)
+            o.str("snoozedUntil"), o.optInt("unread", 0), o.optBoolean("answering", false), o.str("fixing"), chat,
+            T3Inbox.millis(o.str("restartingUntil")))
     }
 
     fun parseInbox(inboxBody: String?): AssistantInboxRow? {
@@ -198,6 +221,9 @@ object T3Assistant {
         return out
     }
 
+    fun availabilityNow(chat: AssistantChat?, now: Long): String? =
+        if (chat?.availability == "restarting" && chat.restartingUntil != null && chat.restartingUntil <= now) "online" else chat?.availability
+
     fun showsSendBox(chat: AssistantChat?): Boolean = chat?.enabled != false
 
     fun supported(inboxBody: String?): Boolean = parseInbox(inboxBody) != null
@@ -220,6 +246,7 @@ object T3Assistant {
         chat.environmentId?.let { put("environmentId", it) }
         chat.machine?.let { put("machine", it) }
         put("availability", chat.availability)
+        chat.restartingUntil?.let { put("restartingUntil", iso(it)) }
         chat.face?.let { put("face", faceJson(it)) }
         put("messages", chat.messages)
         chat.pausedUntil?.let { put("pausedUntil", it) }

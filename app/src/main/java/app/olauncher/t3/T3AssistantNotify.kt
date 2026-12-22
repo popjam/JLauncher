@@ -1,5 +1,6 @@
 package app.olauncher.t3
 
+import app.olauncher.helper.OwnIntents
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -44,7 +45,7 @@ object T3AssistantNotify {
         val manager = context.getSystemService(NotificationManager::class.java)
         val face = AssistantFace.parseText(message.face) ?: T3AssistantStore.face(context) ?: AssistantFace.DEFAULT
         val title = message.title.ifBlank { T3AssistantStore.name(context) }
-        val open = Intent(context, MainActivity::class.java)
+        val open = OwnIntents.marked(context, Intent(context, MainActivity::class.java))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(T3Push.EXTRA_OPEN, true)
             .putExtra(T3Push.EXTRA_PAGE, R.id.assistantFragment)

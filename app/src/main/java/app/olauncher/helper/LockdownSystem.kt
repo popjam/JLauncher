@@ -119,7 +119,7 @@ object LockdownSystem {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.lockdown), NotificationManager.IMPORTANCE_LOW).apply {
             setShowBadge(false)
         })
-        val open = PendingIntent.getActivity(context, 1, Intent(context, MainActivity::class.java).putExtra(EXTRA_OPEN, true)
+        val open = PendingIntent.getActivity(context, 1, OwnIntents.marked(context, Intent(context, MainActivity::class.java)).putExtra(EXTRA_OPEN, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val addHour = PendingIntent.getBroadcast(context, 2, Intent(context, LockdownReceiver::class.java).setAction(ACTION_ADD_HOUR),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -140,7 +140,7 @@ object LockdownSystem {
 
     // --- Opening the Lockdown page from outside ---
 
-    fun openIntent(context: Context, lockFor: Boolean) = Intent(context, MainActivity::class.java)
+    fun openIntent(context: Context, lockFor: Boolean) = OwnIntents.marked(context, Intent(context, MainActivity::class.java))
         .putExtra(EXTRA_OPEN, true).putExtra(EXTRA_LOCK_FOR, lockFor)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 }

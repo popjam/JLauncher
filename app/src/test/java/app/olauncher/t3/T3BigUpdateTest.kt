@@ -176,9 +176,9 @@ class T3BigUpdateTest {
     @Test
     fun quietHoursReadFromTheKeptSettings() {
         val json = """{"settings":{"quietHours":{"enabled":true,"start":"22:00","end":"07:00"}}}"""
-        assertTrue(T3Quiet.now(json, 23 * 60))
-        assertFalse(T3Quiet.now(json, 12 * 60))
-        assertFalse(T3Quiet.now(null, 23 * 60))
+        assertEquals(true, T3Quiet.now(null, json, 23 * 60))
+        assertEquals(false, T3Quiet.now(null, json, 12 * 60))
+        assertNull(T3Quiet.now(null, null, 23 * 60))
     }
 
     private val settingsBody = """{"groups":[{"id":"inbox","label":"Inbox","value":"3"}],
@@ -216,10 +216,10 @@ class T3BigUpdateTest {
 
     @Test
     fun graceComesFromTheSharedSettingElseSixtySeconds() {
-        assertEquals(45, T3PhoneSettings.graceSeconds(settingsBody))
-        assertEquals(60, T3PhoneSettings.graceSeconds(null))
-        assertEquals(60, T3PhoneSettings.graceSeconds("""{"groups":[],"settings":[]}"""))
-        assertEquals(3600, T3PhoneSettings.graceSeconds(settingsBody.replace("\"value\":45", "\"value\":99999")))
+        assertEquals(45, T3PhoneSettings.graceSeconds(T3ServerSettingsRules.parse(settingsBody)))
+        assertEquals(60, T3PhoneSettings.graceSeconds(T3ServerSettingsRules.parse(null)))
+        assertEquals(60, T3PhoneSettings.graceSeconds(T3ServerSettingsRules.parse("""{"groups":[],"settings":[]}""")))
+        assertEquals(3600, T3PhoneSettings.graceSeconds(T3ServerSettingsRules.parse(settingsBody.replace("\"value\":45", "\"value\":99999"))))
     }
 
     @Test

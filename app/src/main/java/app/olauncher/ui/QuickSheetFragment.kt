@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import app.olauncher.helper.OwnIntents
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -329,6 +330,7 @@ class QuickSheetFragment : Fragment() {
         // The mic's end mustn't call into a sheet that's gone
         if (Dictation.onEnded === micEnded) Dictation.onEnded = null
         micEnded = null
+        stopAwaitingAssistant()
         super.onDestroyView()
     }
 
@@ -338,6 +340,7 @@ class QuickSheetFragment : Fragment() {
         T3Sync.removeListener(onInbox)
         Dictation.removeListener(onDictation)
         handler.removeCallbacks(poll)
+        handler.removeCallbacks(assistantPoll)
         super.onStop()
     }
 
@@ -350,6 +353,10 @@ class QuickSheetFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         if (awaiting != null) handler.post(poll)
+        if (assistantAwait) {
+            handler.removeCallbacks(assistantPoll)
+            handler.post(assistantPoll)
+        }
     }
 
     // --- Arriving: opened, a press of the key, a share ---
@@ -429,6 +436,7 @@ class QuickSheetFragment : Fragment() {
         assistantReply = null
         working = null
         awaiting = null
+        stopAwaitingAssistant()
         T3QuickStore.setLastShownAt(app, T3Inbox.millis(item.at) ?: System.currentTimeMillis())
         T3Drafts.keepItem(app, item)
         thread(name = "t3-quick-read") { T3Sync.markRead(app, item.threadId, item.turnId, item.environmentId, item.key) }
@@ -721,6 +729,7 @@ class QuickSheetFragment : Fragment() {
         assistantReply = null
         working = null
         awaiting = null
+        stopAwaitingAssistant()
         projectKey = if (T3Pa.isPa(p)) null else T3ProjectOrder.key(p)
         T3QuickStore.setProject(app, projectKey)
         T3Drafts.update(app, key) { T3QuickRules.moved(it) }
@@ -945,6 +954,7 @@ class QuickSheetFragment : Fragment() {
         assistantReply = null
         working = null
         awaiting = null
+        stopAwaitingAssistant()
         handler.removeCallbacks(poll)
         projectKey = null
         T3QuickStore.setProject(requireContext(), null)
@@ -968,6 +978,7 @@ class QuickSheetFragment : Fragment() {
         assistantReply = null
         working = null
         awaiting = null
+        stopAwaitingAssistant()
         projectKey = null
         T3QuickStore.setProject(app, null)
         render()
@@ -1039,7 +1050,7 @@ class QuickSheetFragment : Fragment() {
         T3VoiceSend.send(app, out, page = null, beforeSend = { if (pa) T3QuickStore.setSending(app) }) { o, outcome, failure ->
             when (outcome) {
                 T3SendOutcome.SENT -> {}
-                T3SendOutcome.WAIT -> app.showToast(if (o.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, o.machine))
+                T3SendOutcome.WAIT -> app.showToast(T3QueueRows.waitingWords(app, o))
                 T3SendOutcome.REFUSED -> app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
             }
         }
@@ -1176,17 +1187,29 @@ class QuickSheetFragment : Fragment() {
             .copy(draftKey = key, state = T3OutState.SENDING, title = T3AssistantStore.name(requireContext()))
     }
 
-    private val assistantPoll = object : Runnable {
+    private fun stopAwaitingAssistant() {
+        assistantAwait = false
+        handler.removeCallbacks(assistantPoll)
+    }
+
+    private val assistantPoll: Runnable = object : Runnable {
         override fun run() {
             if (!assistantAwait) return
             val app = context?.applicationContext ?: return
             val again = this
+            val from = since
+            if (System.currentTimeMillis() - from > ASSISTANT_WAIT_MS) {
+                stopAwaitingAssistant()
+                workingText = null
+                working = null
+                return render()
+            }
             thread(name = "t3-quick-assistant") {
                 T3AssistantStore.refresh(app)
-                val message = T3AssistantStore.chat(app)?.chat?.lastOrNull { !it.fromUser && it.at >= since - T3QuickRules.CLOCK_SLACK_MS }
+                val message = T3AssistantStore.chat(app)?.chat?.lastOrNull { !it.fromUser && it.at >= from - T3QuickRules.CLOCK_SLACK_MS }
                 handler.post {
-                    if (view == null || !assistantAwait) return@post
-                    if (message == null) return@post run { handler.postDelayed(again, POLL_MS) }
+                    if (view == null || !assistantAwait || since != from) return@post
+                    if (message == null) return@post run { if (isResumed) handler.postDelayed(again, POLL_MS) }
                     assistantAwait = false
                     assistantReply = message.text
                     workingText = null
@@ -1210,7 +1233,7 @@ class QuickSheetFragment : Fragment() {
                 handler.postDelayed(poll, POLL_MS)
             }
             T3SendOutcome.WAIT -> {
-                app.showToast((if (out.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, out.machine)))
+                app.showToast(T3QueueRows.waitingWords(app, out))
                 if (stay && view != null) finishNow()
             }
             T3SendOutcome.REFUSED -> {
@@ -1288,7 +1311,7 @@ class QuickSheetFragment : Fragment() {
         val app = requireContext().applicationContext
         saveText()
         finishNow()
-        val intent = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val intent = OwnIntents.marked(app, Intent(app, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(T3Push.EXTRA_OPEN, true).putExtra(T3Push.EXTRA_THREAD, item.threadId).putExtra(T3Push.EXTRA_REQUEST, item.requestId)
             .putExtra(T3Push.EXTRA_TURN, item.turnId).putExtra(T3Push.EXTRA_KEY, item.key).putExtra(T3Push.EXTRA_ENV, item.environmentId)
         runCatching { app.startActivity(intent) }
@@ -1298,7 +1321,7 @@ class QuickSheetFragment : Fragment() {
         val app = requireContext().applicationContext
         saveText()
         finishNow()
-        val intent = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val intent = OwnIntents.marked(app, Intent(app, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(T3Push.EXTRA_OPEN, true).putExtra(T3Push.EXTRA_PAGE, R.id.assistantFragment).putExtra(T3Push.EXTRA_PAGE_ARGS, Bundle())
         runCatching { app.startActivity(intent) }
     }
@@ -1308,7 +1331,7 @@ class QuickSheetFragment : Fragment() {
         val app = requireContext().applicationContext
         saveText()
         finishNow()
-        val intent = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val intent = OwnIntents.marked(app, Intent(app, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(T3Push.EXTRA_OPEN, true).putExtra(T3Push.EXTRA_SETTINGS, QuickSheetSettings.PATH)
         runCatching { app.startActivity(intent) }
     }
@@ -1337,6 +1360,7 @@ class QuickSheetFragment : Fragment() {
 
     companion object {
         private const val POLL_MS = 3_000L
+        private const val ASSISTANT_WAIT_MS = 10 * 60_000L
     }
 }
 

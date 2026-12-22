@@ -275,7 +275,8 @@ object T3Queue {
         else -> T3SendOutcome.REFUSED
     }
 
-    /** The rows at the top of the Inbox: newest first */
+    fun clearedWithInbox(o: T3Outgoing): Boolean = !o.assistant && (o.payload == null || o.state == T3OutState.NOT_SENT)
+
     fun rows(list: List<T3Outgoing>): List<T3Outgoing> = list.sortedByDescending { it.at }
 
     /** Those to send now, oldest first: waiting, and any left "sending" when the app stopped ([inFlight] are being sent) */
@@ -289,8 +290,7 @@ object T3Queue {
         else -> o.machine.takeIf { it.isNotBlank() }?.let(words.waitingFor) ?: words.waiting
     }
 
-    /** A row's name: a reply's thread, else the update's first line, else its project */
-    fun name(o: T3Outgoing): String = if (o.reply) o.title.ifBlank { o.projectTitle }
+    fun name(o: T3Outgoing): String = if (o.reply || o.payload != null) o.title.ifBlank { o.projectTitle }
     else o.draft.text.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(80) ?: o.projectTitle.ifBlank { o.title }
 
     /**

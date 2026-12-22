@@ -142,7 +142,7 @@ object AssistantSettings {
         },
     )
 
-    private val PROJECTS_T3 = listOf(SETTINGS, R.string.settings_projects, R.string.t3_settings_title)
+    private val PROJECTS_T3 = listOf(SETTINGS, R.string.settings_projects, R.string.t3_name)
 
     private fun phoneNumber(key: T3PhoneKey, label: Int, page: List<Int> = PROJECTS_T3) = SettingDef(
         "t3p.${key.id}", "t3p.${key.id}", page, label, SettingType.INT, min = key.min, max = key.max,

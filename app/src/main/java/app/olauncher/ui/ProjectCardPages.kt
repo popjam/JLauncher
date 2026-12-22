@@ -126,7 +126,7 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         val u = update ?: return run { Card(getString(R.string.project_updates)).showNote(getString(R.string.project_loading)) }
         if (!u.finished) {
             u.wait?.let { waitCard(it) }
-            u.build?.takeIf { it.place >= 1 }?.let { buildCard(it) }
+            u.build?.takeIf { it.place >= 1 && u.wait?.kind != "build" }?.let { buildCard(it) }
         }
         val card = Card(getString(R.string.gp_progress))
         card.headline(if (u.finished) getString(R.string.project_done) else getString(R.string.proj_hint_percent, u.percent),
@@ -174,7 +174,9 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
 
     private fun waitCard(w: app.olauncher.t3.T3Wait) {
         val context = requireContext()
-        val card = Card(app.olauncher.t3.T3Waits.title(w, getString(R.string.t3_waiting_for)))
+        val title = app.olauncher.t3.T3Waits.cardTitle(w, getString(R.string.t3_waiting_for))
+        val card = Card(title)
+        app.olauncher.t3.T3Waits.detail(w, title)?.let { words -> card.addBody(card.textView(Style.TEXT_BODY, 255).apply { text = words }) }
         GoosepipeLists.clock(context, w.since)?.let { since -> card.addBody(card.textView(Style.TEXT_BODY, 255).apply { text = getString(R.string.t3_since, since) }) }
         w.actions.forEach { a ->
             card.buttons(card.secondaryButton(a.label) { confirmed(a.action) { runAct { it.waitAct(w.id, w.environmentId, a.action) } } })

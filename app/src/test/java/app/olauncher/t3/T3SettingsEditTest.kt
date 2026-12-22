@@ -38,15 +38,6 @@ class T3SettingsEditTest {
         assertEquals("claude-sonnet-5-5", T3ServerSettingsRules.modelLabel("claudeAgent/claude-sonnet-5-5"))
     }
 
-    @Test fun movingStopsAtTheEnds() {
-        val l = listOf("a", "b", "c")
-        assertEquals(listOf("b", "a", "c"), T3ServerSettingsRules.moved(l, 1, -1))
-        assertEquals(listOf("a", "c", "b"), T3ServerSettingsRules.moved(l, 1, 1))
-        assertEquals(l, T3ServerSettingsRules.moved(l, 0, -1))
-        assertEquals(l, T3ServerSettingsRules.moved(l, 2, 1))
-        assertEquals(l, T3ServerSettingsRules.moved(l, 5, 1))
-    }
-
     @Test fun togglingKeepsTheOptionsOrder() {
         val options = listOf(T3SettingOption("a", "A"), T3SettingOption("b", "B"), T3SettingOption("c", "C"))
         assertEquals(listOf("a", "b"), T3ServerSettingsRules.toggled(options, listOf("b"), "a", true))

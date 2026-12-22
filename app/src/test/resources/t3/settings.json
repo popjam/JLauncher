@@ -1,0 +1,3975 @@
+{
+ "groups": [
+  {
+   "id": "models",
+   "label": "Models",
+   "value": null
+  },
+  {
+   "id": "inbox",
+   "label": "Inbox",
+   "value": null
+  },
+  {
+   "id": "quizzes",
+   "label": "Quizzes",
+   "value": null
+  },
+  {
+   "id": "machines",
+   "label": "Machines",
+   "value": null
+  },
+  {
+   "id": "watchdog",
+   "label": "Watchdog",
+   "value": "On"
+  },
+  {
+   "id": "updates",
+   "label": "Updates",
+   "value": null
+  },
+  {
+   "id": "assistant",
+   "label": "Assistant",
+   "value": "On"
+  }
+ ],
+ "settings": [
+  {
+   "id": "models.orchestrator",
+   "label": "Main agent",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "model"
+   },
+   "value": "newest:opus",
+   "valueLabel": "Newest Opus",
+   "default": "newest:opus",
+   "help": "The model that plans work, talks to you, coordinates helpers, and checks the final result."
+  },
+  {
+   "id": "models.routine",
+   "label": "Routine work",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "model"
+   },
+   "value": "newest:sonnet",
+   "valueLabel": "Newest Sonnet",
+   "default": "newest:sonnet",
+   "help": "The model helpers use for everyday work such as builds, refactors, tests, and device checks."
+  },
+  {
+   "id": "models.writing",
+   "label": "Writing and design",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "model"
+   },
+   "value": "newest:neon",
+   "valueLabel": "Newest Neon",
+   "default": "newest:neon",
+   "help": "The model used for wording, naming, design ideas, and polishing text shown to you."
+  },
+  {
+   "id": "models.computerUse",
+   "label": "Computer use and images",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "model"
+   },
+   "value": "newest:astra",
+   "valueLabel": "Newest Astra",
+   "default": "newest:astra",
+   "help": "The model used when an agent has to look at or click the screen, or create images."
+  },
+  {
+   "id": "models.secondOpinions",
+   "label": "Second opinions",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "models",
+    "max": 10
+   },
+   "value": [
+    "newest:opus",
+    "newest:neon"
+   ],
+   "valueLabel": "Newest Opus, Newest Neon",
+   "default": [
+    "newest:opus",
+    "newest:neon"
+   ],
+   "help": "Models asked independently to review plans and finished changes alongside the main agent."
+  },
+  {
+   "id": "models.newThread",
+   "label": "New threads",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "model"
+   },
+   "value": "newest:haiku",
+   "valueLabel": "Newest Haiku",
+   "default": "newest:opus",
+   "help": "The model used for new threads started from your phone or Raycast when a project has no default."
+  },
+  {
+   "id": "models.assistant",
+   "label": "Personal Assistant",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "model"
+   },
+   "value": "newest:haiku",
+   "valueLabel": "Newest Haiku",
+   "default": "newest:opus",
+   "help": "The model the Personal Assistant uses for replies, morning messages, and background fixes."
+  },
+  {
+   "id": "summaryModel",
+   "label": "Inbox summaries",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "model"
+   },
+   "value": "newest:haiku",
+   "valueLabel": "Newest Haiku",
+   "default": "newest:opus",
+   "help": "The model that turns long replies into short Inbox summaries and writes missing Updates summaries."
+  },
+  {
+   "id": "models.journal",
+   "label": "Journal",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "model"
+   },
+   "value": "newest:opus",
+   "valueLabel": "Newest Opus",
+   "default": "newest:opus",
+   "help": "The model your phone uses to tidy up Journal entries and write short summaries of them."
+  },
+  {
+   "id": "models.fallbackOrder",
+   "label": "When usage runs out",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "models",
+    "max": 10
+   },
+   "value": [
+    "newest:opus",
+    "newest:neon"
+   ],
+   "valueLabel": "Newest Opus, Newest Neon",
+   "default": [
+    "newest:opus",
+    "newest:neon"
+   ],
+   "help": "Backup models tried in order when a thread or the Personal Assistant runs out of usage."
+  },
+  {
+   "id": "models.reserved",
+   "label": "Kept for special jobs",
+   "group": "models",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "texts",
+    "max": 10
+   },
+   "value": [
+    "codex"
+   ],
+   "valueLabel": "codex",
+   "default": [
+    "codex"
+   ],
+   "help": "Providers held back from backups and background work so their usage stays free for special jobs."
+  },
+  {
+   "id": "rules.quiz.phone",
+   "label": "Questions on the phone",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "always",
+      "label": "Always"
+     },
+     {
+      "value": "present",
+      "label": "When I'm at it"
+     },
+     {
+      "value": "away",
+      "label": "When I'm away"
+     },
+     {
+      "value": "starter",
+      "label": "If started there"
+     },
+     {
+      "value": "never",
+      "label": "Never"
+     }
+    ]
+   },
+   "value": "always",
+   "valueLabel": "Always",
+   "default": "always",
+   "help": "When your phone alerts for quizzes and password requests. \"When I'm away\" alerts only while you are off the computer."
+  },
+  {
+   "id": "rules.quiz.desktop",
+   "label": "Questions on the computer",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "always",
+      "label": "Always"
+     },
+     {
+      "value": "present",
+      "label": "When I'm at it"
+     },
+     {
+      "value": "away",
+      "label": "When I'm away"
+     },
+     {
+      "value": "starter",
+      "label": "If started there"
+     },
+     {
+      "value": "never",
+      "label": "Never"
+     }
+    ]
+   },
+   "value": "present",
+   "valueLabel": "When I'm at it",
+   "default": "present",
+   "help": "When your computer alerts for quizzes and password requests. \"When I'm at it\" alerts only while you are active there."
+  },
+  {
+   "id": "rules.approval.phone",
+   "label": "Approvals on the phone",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "always",
+      "label": "Always"
+     },
+     {
+      "value": "present",
+      "label": "When I'm at it"
+     },
+     {
+      "value": "away",
+      "label": "When I'm away"
+     },
+     {
+      "value": "starter",
+      "label": "If started there"
+     },
+     {
+      "value": "never",
+      "label": "Never"
+     }
+    ]
+   },
+   "value": "always",
+   "valueLabel": "Always",
+   "default": "always",
+   "help": "When your phone alerts for permission requests. \"If started there\" alerts only for threads started on your phone."
+  },
+  {
+   "id": "rules.approval.desktop",
+   "label": "Approvals on the computer",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "always",
+      "label": "Always"
+     },
+     {
+      "value": "present",
+      "label": "When I'm at it"
+     },
+     {
+      "value": "away",
+      "label": "When I'm away"
+     },
+     {
+      "value": "starter",
+      "label": "If started there"
+     },
+     {
+      "value": "never",
+      "label": "Never"
+     }
+    ]
+   },
+   "value": "present",
+   "valueLabel": "When I'm at it",
+   "default": "present",
+   "help": "When your computer alerts for permission requests. \"When I'm at it\" alerts only while you are active there."
+  },
+  {
+   "id": "rules.stopped.phone",
+   "label": "Stopped on the phone",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "always",
+      "label": "Always"
+     },
+     {
+      "value": "present",
+      "label": "When I'm at it"
+     },
+     {
+      "value": "away",
+      "label": "When I'm away"
+     },
+     {
+      "value": "starter",
+      "label": "If started there"
+     },
+     {
+      "value": "never",
+      "label": "Never"
+     }
+    ]
+   },
+   "value": "always",
+   "valueLabel": "Always",
+   "default": "always",
+   "help": "When your phone alerts if a thread stops early. \"If started there\" alerts only for threads started on your phone."
+  },
+  {
+   "id": "rules.stopped.desktop",
+   "label": "Stopped on the computer",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "always",
+      "label": "Always"
+     },
+     {
+      "value": "present",
+      "label": "When I'm at it"
+     },
+     {
+      "value": "away",
+      "label": "When I'm away"
+     },
+     {
+      "value": "starter",
+      "label": "If started there"
+     },
+     {
+      "value": "never",
+      "label": "Never"
+     }
+    ]
+   },
+   "value": "present",
+   "valueLabel": "When I'm at it",
+   "default": "present",
+   "help": "When your computer alerts if a thread stops early. \"When I'm at it\" alerts only while you are active there."
+  },
+  {
+   "id": "rules.done.phone",
+   "label": "Finished on the phone",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "always",
+      "label": "Always"
+     },
+     {
+      "value": "present",
+      "label": "When I'm at it"
+     },
+     {
+      "value": "away",
+      "label": "When I'm away"
+     },
+     {
+      "value": "starter",
+      "label": "If started there"
+     },
+     {
+      "value": "never",
+      "label": "Never"
+     }
+    ]
+   },
+   "value": "always",
+   "valueLabel": "Always",
+   "default": "always",
+   "help": "When your phone alerts after a thread finishes a reply. \"If started there\" alerts only for threads started on your phone."
+  },
+  {
+   "id": "rules.done.desktop",
+   "label": "Finished on the computer",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "always",
+      "label": "Always"
+     },
+     {
+      "value": "present",
+      "label": "When I'm at it"
+     },
+     {
+      "value": "away",
+      "label": "When I'm away"
+     },
+     {
+      "value": "starter",
+      "label": "If started there"
+     },
+     {
+      "value": "never",
+      "label": "Never"
+     }
+    ]
+   },
+   "value": "present",
+   "valueLabel": "When I'm at it",
+   "default": "present",
+   "help": "When your computer alerts after a thread finishes a reply. \"When I'm at it\" alerts only while you are active there."
+  },
+  {
+   "id": "rules.waiting.phone",
+   "label": "Waiting on you on the phone",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "always",
+      "label": "Always"
+     },
+     {
+      "value": "present",
+      "label": "When I'm at it"
+     },
+     {
+      "value": "away",
+      "label": "When I'm away"
+     },
+     {
+      "value": "starter",
+      "label": "If started there"
+     },
+     {
+      "value": "never",
+      "label": "Never"
+     }
+    ]
+   },
+   "value": "always",
+   "valueLabel": "Always",
+   "default": "always",
+   "help": "When your phone alerts if an update is marked Waiting on you. \"When I'm away\" alerts only while you are off the computer."
+  },
+  {
+   "id": "rules.waiting.desktop",
+   "label": "Waiting on you on the computer",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "always",
+      "label": "Always"
+     },
+     {
+      "value": "present",
+      "label": "When I'm at it"
+     },
+     {
+      "value": "away",
+      "label": "When I'm away"
+     },
+     {
+      "value": "starter",
+      "label": "If started there"
+     },
+     {
+      "value": "never",
+      "label": "Never"
+     }
+    ]
+   },
+   "value": "present",
+   "valueLabel": "When I'm at it",
+   "default": "present",
+   "help": "When your computer alerts if an update is marked Waiting on you. \"When I'm at it\" alerts only while you are active there."
+  },
+  {
+   "id": "presenceMinutes",
+   "label": "Counts as at the computer for",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 120,
+    "unit": "min"
+   },
+   "value": 3,
+   "valueLabel": "3 min",
+   "default": 3,
+   "help": "Minutes since your last input on an unlocked computer before alerts treat you as away from it."
+  },
+  {
+   "id": "escalateMinutes",
+   "label": "Alert the other device after",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 1440,
+    "unit": "min",
+    "none": "Off"
+   },
+   "value": 0,
+   "valueLabel": "Off",
+   "default": 0,
+   "help": "Minutes an unanswered item waits before a device whose alert was held back notifies you anyway. Off disables this."
+  },
+  {
+   "id": "digest.enabled",
+   "label": "Digest of finished threads",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Combines silent finished threads into one summary alert once no other work is running."
+  },
+  {
+   "id": "desktop.notifications",
+   "label": "Computer notifications",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Turns system notifications from the Inbox and Personal Assistant on or off on your computers."
+  },
+  {
+   "id": "desktop.clickOpensOnMac",
+   "label": "Notifications on the Mac open",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "raycast",
+      "label": "Raycast"
+     },
+     {
+      "value": "app",
+      "label": "T3 Mod"
+     }
+    ]
+   },
+   "value": "raycast",
+   "valueLabel": "Raycast",
+   "default": "raycast",
+   "help": "Chooses whether clicking a Mac notification opens the item in Raycast or straight in T3 Mod."
+  },
+  {
+   "id": "snoozeMinutes",
+   "label": "Snooze choices",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "numbers",
+    "min": 1,
+    "unit": "min"
+   },
+   "value": [
+    15,
+    60
+   ],
+   "valueLabel": "15 min, 60 min",
+   "default": [
+    15,
+    60
+   ],
+   "help": "The list of minute lengths offered whenever you snooze an Inbox item or notification."
+  },
+  {
+   "id": "holdForCommandMinutes",
+   "label": "Hold a finished alert for a running command",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 240,
+    "unit": "min",
+    "none": "Off"
+   },
+   "value": 20,
+   "valueLabel": "20 min",
+   "default": 20,
+   "help": "Minutes a finished alert waits if the turn left a command running before sending anyway. Off sends it right away."
+  },
+  {
+   "id": "alertAfterRestartMinutes",
+   "label": "Oldest alert after a restart",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 240,
+    "unit": "min",
+    "none": "None"
+   },
+   "value": 15,
+   "valueLabel": "15 min",
+   "default": 15,
+   "help": "After T3 Mod restarts, items older than this many minutes appear in the Inbox silently instead of alerting."
+  },
+  {
+   "id": "oldMailDays",
+   "label": "Old mail goes back",
+   "group": "inbox",
+   "section": "Alerts",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 90,
+    "unit": "days"
+   },
+   "value": 30,
+   "valueLabel": "30 days",
+   "default": 30,
+   "help": "How many days read replies stay listed in Old mail before they drop off the list."
+  },
+  {
+   "id": "quiet.enabled",
+   "label": "Quiet hours",
+   "group": "inbox",
+   "section": "Quiet hours",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Silences Inbox alerts and holds non-urgent Personal Assistant messages during your quiet window."
+  },
+  {
+   "id": "quiet.start",
+   "label": "Start",
+   "group": "inbox",
+   "section": "Quiet hours",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "time"
+   },
+   "value": "22:00",
+   "valueLabel": "22:00",
+   "default": "22:00",
+   "help": "The time of day when quiet hours begin and Inbox alerts turn silent."
+  },
+  {
+   "id": "quiet.end",
+   "label": "End",
+   "group": "inbox",
+   "section": "Quiet hours",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "time"
+   },
+   "value": "08:00",
+   "valueLabel": "08:00",
+   "default": "08:00",
+   "help": "The time of day when quiet hours end and normal alerts and assistant messages resume."
+  },
+  {
+   "id": "summarySize",
+   "label": "Summary size",
+   "group": "inbox",
+   "section": "Summaries",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "sentence",
+      "label": "Sentence"
+     },
+     {
+      "value": "paragraphs",
+      "label": "Paragraphs"
+     },
+     {
+      "value": "off",
+      "label": "Off"
+     }
+    ]
+   },
+   "value": "paragraphs",
+   "valueLabel": "Paragraphs",
+   "default": "paragraphs",
+   "help": "How short finished replies are rewritten in the Inbox. Off shows the agent's own message without rewriting."
+  },
+  {
+   "id": "summaryStyle",
+   "label": "Summary style",
+   "group": "inbox",
+   "section": "Summaries",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "chat",
+      "label": "Chat"
+     },
+     {
+      "value": "report",
+      "label": "Report"
+     },
+     {
+      "value": "bullets",
+      "label": "Bullets"
+     }
+    ]
+   },
+   "value": "chat",
+   "valueLabel": "Chat",
+   "default": "chat",
+   "help": "How Inbox summaries read: Chat writes a plain reply, Report adds a Needs you list, and Bullets uses short points."
+  },
+  {
+   "id": "summaryWords.sentence",
+   "label": "Words in a sentence summary",
+   "group": "inbox",
+   "section": "Summaries",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 10,
+    "max": 100,
+    "unit": "words"
+   },
+   "value": 30,
+   "valueLabel": "30 words",
+   "default": 30,
+   "help": "The maximum words allowed in a Sentence summary before extra details are left out."
+  },
+  {
+   "id": "summaryWords.paragraphs",
+   "label": "Words in a paragraphs summary",
+   "group": "inbox",
+   "section": "Summaries",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 30,
+    "max": 400,
+    "unit": "words"
+   },
+   "value": 100,
+   "valueLabel": "100 words",
+   "default": 100,
+   "help": "The maximum words allowed in a Paragraphs summary before extra details are left out."
+  },
+  {
+   "id": "summaryWaitMinutes",
+   "label": "Longest an alert waits for its summary",
+   "group": "inbox",
+   "section": "Summaries",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 30,
+    "unit": "min"
+   },
+   "value": 5,
+   "valueLabel": "5 min",
+   "default": 5,
+   "help": "Minutes a finished alert waits for its summary before sending the agent's original message instead."
+  },
+  {
+   "id": "raycast.scope",
+   "label": "Raycast shows",
+   "group": "inbox",
+   "section": "Raycast",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "all",
+      "label": "Everything"
+     },
+     {
+      "value": "own",
+      "label": "Started in Raycast"
+     }
+    ]
+   },
+   "value": "all",
+   "valueLabel": "Everything",
+   "default": "all",
+   "help": "Whether Raycast's Inbox shows items from all threads or only threads you started in Raycast."
+  },
+  {
+   "id": "threadList.look",
+   "label": "Show states",
+   "group": "inbox",
+   "section": "Thread list",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "headings",
+      "label": "Under headings"
+     },
+     {
+      "value": "word",
+      "label": "As a coloured word"
+     },
+     {
+      "value": "dot",
+      "label": "As a coloured dot"
+     },
+     {
+      "value": "off",
+      "label": "Off"
+     }
+    ]
+   },
+   "value": "headings",
+   "valueLabel": "Under headings",
+   "default": "headings",
+   "help": "How thread states appear in the sidebar: grouped under headings, as a word or dot, or Off for the standard list."
+  },
+  {
+   "id": "threadList.headings",
+   "label": "Headings",
+   "group": "inbox",
+   "section": "Thread list",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "needsYou",
+      "label": "Needs you"
+     },
+     {
+      "value": "working",
+      "label": "Working"
+     },
+     {
+      "value": "waiting",
+      "label": "Waiting"
+     },
+     {
+      "value": "toRead",
+      "label": "To read"
+     },
+     {
+      "value": "openChat",
+      "label": "Open chats"
+     },
+     {
+      "value": "settled",
+      "label": "Settled"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "needsYou",
+    "working",
+    "waiting",
+    "toRead",
+    "settled"
+   ],
+   "valueLabel": "Needs you, Working, Waiting, To read, Settled",
+   "default": [
+    "needsYou",
+    "working",
+    "waiting",
+    "toRead",
+    "settled"
+   ],
+   "help": "Which state headings appear in the sidebar. Threads in unchecked states sit at the bottom without a heading."
+  },
+  {
+   "id": "threadList.order",
+   "label": "Order",
+   "group": "inbox",
+   "section": "Thread list",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "needsYou",
+      "label": "Needs you"
+     },
+     {
+      "value": "working",
+      "label": "Working"
+     },
+     {
+      "value": "waiting",
+      "label": "Waiting"
+     },
+     {
+      "value": "toRead",
+      "label": "To read"
+     },
+     {
+      "value": "openChat",
+      "label": "Open chats"
+     },
+     {
+      "value": "settled",
+      "label": "Settled"
+     }
+    ],
+    "ordered": true
+   },
+   "value": [
+    "needsYou",
+    "working",
+    "waiting",
+    "toRead",
+    "openChat",
+    "settled"
+   ],
+   "valueLabel": "Needs you, Working, Waiting, To read, Open chats, Settled",
+   "default": [
+    "needsYou",
+    "working",
+    "waiting",
+    "toRead",
+    "openChat",
+    "settled"
+   ],
+   "help": "The top-to-bottom order of state headings in the sidebar when threads are grouped under headings."
+  },
+  {
+   "id": "threadList.folded",
+   "label": "Start folded",
+   "group": "inbox",
+   "section": "Thread list",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "needsYou",
+      "label": "Needs you"
+     },
+     {
+      "value": "working",
+      "label": "Working"
+     },
+     {
+      "value": "waiting",
+      "label": "Waiting"
+     },
+     {
+      "value": "toRead",
+      "label": "To read"
+     },
+     {
+      "value": "openChat",
+      "label": "Open chats"
+     },
+     {
+      "value": "settled",
+      "label": "Settled"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "working",
+    "settled"
+   ],
+   "valueLabel": "Working, Settled",
+   "default": [
+    "working",
+    "settled"
+   ],
+   "help": "Which sidebar state headings start collapsed until you click to open them."
+  },
+  {
+   "id": "threadList.waitingAs",
+   "label": "Count waiting work as",
+   "group": "inbox",
+   "section": "Thread list",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "working",
+      "label": "Working"
+     },
+     {
+      "value": "waiting",
+      "label": "Waiting"
+     }
+    ]
+   },
+   "value": "working",
+   "valueLabel": "Working",
+   "default": "working",
+   "help": "Places threads waiting on a machine, build, thread, or usage reset under Working or in their own Waiting group."
+  },
+  {
+   "id": "threadList.showWaitReason",
+   "label": "Show what it waits for",
+   "group": "inbox",
+   "section": "Thread list",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Shows a short label beside each waiting thread in the sidebar saying what it is waiting for."
+  },
+  {
+   "id": "t3Lock.quickSheet",
+   "label": "Lock the quick sheet",
+   "group": "inbox",
+   "section": "T3 lock",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "When on, the Personal Assistant quick sheet on your phone won't open while T3 is locked."
+  },
+  {
+   "id": "t3Lock.paReplies",
+   "label": "Lock Personal Assistant replies",
+   "group": "inbox",
+   "section": "T3 lock",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "When on, the Personal Assistant's replies, quizzes, and alerts wait like the rest of T3 while it is locked."
+  },
+  {
+   "id": "t3Lock.browser",
+   "label": "Lock the browser",
+   "group": "inbox",
+   "section": "T3 lock",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Also locks T3 Mod when opened in a web browser, not just the desktop app."
+  },
+  {
+   "id": "t3Lock.raycast",
+   "label": "Lock Raycast",
+   "group": "inbox",
+   "section": "T3 lock",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Blocks T3 commands in Raycast until T3 lock ends instead of letting you send prompts there."
+  },
+  {
+   "id": "t3Lock.notifications",
+   "label": "Notifications while locked",
+   "group": "inbox",
+   "section": "T3 lock",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "normal",
+      "label": "Normal"
+     },
+     {
+      "value": "silent",
+      "label": "Silent"
+     },
+     {
+      "value": "hold",
+      "label": "Hold until it ends"
+     },
+     {
+      "value": "urgent",
+      "label": "Urgent only"
+     },
+     {
+      "value": "byType",
+      "label": "By type"
+     }
+    ]
+   },
+   "value": "urgent",
+   "valueLabel": "Urgent only",
+   "default": "urgent",
+   "help": "How notifications behave during T3 lock. Urgent only lets approvals, passwords, and yes or no questions through and holds the rest."
+  },
+  {
+   "id": "t3Lock.byType.finished",
+   "label": "Finished while locked",
+   "group": "inbox",
+   "section": "T3 lock",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "normal",
+      "label": "Normal"
+     },
+     {
+      "value": "silent",
+      "label": "Silent"
+     },
+     {
+      "value": "hold",
+      "label": "Hold until it ends"
+     }
+    ]
+   },
+   "value": "hold",
+   "valueLabel": "Hold until it ends",
+   "default": "hold",
+   "help": "Used with By type: whether finished and stopped alerts arrive normally, silently, or wait until T3 lock ends."
+  },
+  {
+   "id": "t3Lock.byType.questions",
+   "label": "Questions while locked",
+   "group": "inbox",
+   "section": "T3 lock",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "normal",
+      "label": "Normal"
+     },
+     {
+      "value": "silent",
+      "label": "Silent"
+     },
+     {
+      "value": "hold",
+      "label": "Hold until it ends"
+     }
+    ]
+   },
+   "value": "hold",
+   "valueLabel": "Hold until it ends",
+   "default": "hold",
+   "help": "Used with By type: whether quiz alerts arrive normally, silently, or wait until T3 lock ends."
+  },
+  {
+   "id": "t3Lock.byType.approvals",
+   "label": "Approvals while locked",
+   "group": "inbox",
+   "section": "T3 lock",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "normal",
+      "label": "Normal"
+     },
+     {
+      "value": "silent",
+      "label": "Silent"
+     },
+     {
+      "value": "hold",
+      "label": "Hold until it ends"
+     }
+    ]
+   },
+   "value": "normal",
+   "valueLabel": "Normal",
+   "default": "normal",
+   "help": "Used with By type: whether approval, password, and yes or no alerts arrive normally, silently, or wait until T3 lock ends."
+  },
+  {
+   "id": "t3Lock.graceSeconds",
+   "label": "Countdown before it locks",
+   "group": "inbox",
+   "section": "T3 lock",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 600,
+    "unit": "s",
+    "none": "None"
+   },
+   "value": 60,
+   "valueLabel": "60 s",
+   "default": 60,
+   "help": "Seconds an open window stays usable after T3 lock starts before locking. None locks immediately."
+  },
+  {
+   "id": "quiz.shuffle",
+   "label": "After a shuffle",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "stay",
+      "label": "Stay on the question"
+     },
+     {
+      "value": "move",
+      "label": "Move on"
+     }
+    ]
+   },
+   "value": "stay",
+   "valueLabel": "Stay on the question",
+   "default": "stay",
+   "help": "After asking for new options, chooses whether to stay and wait on that question or move to the next one."
+  },
+  {
+   "id": "quiz.mockups",
+   "label": "After asking for mockups",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "stay",
+      "label": "Stay on the question"
+     },
+     {
+      "value": "move",
+      "label": "Move on"
+     }
+    ]
+   },
+   "value": "move",
+   "valueLabel": "Move on",
+   "default": "move",
+   "help": "After asking for new mockups, chooses whether to stay and wait on that question or move to the next one."
+  },
+  {
+   "id": "quiz.unfinishedShuffle",
+   "label": "Sending with a shuffle unfinished",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "wait",
+      "label": "Wait for it"
+     },
+     {
+      "value": "sendRest",
+      "label": "Send the rest"
+     }
+    ]
+   },
+   "value": "wait",
+   "valueLabel": "Wait for it",
+   "default": "wait",
+   "help": "If you send while new options are still loading, either waits for them or sends the rest and asks that question later."
+  },
+  {
+   "id": "quiz.followUps",
+   "label": "Follow-up questions",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Allows agents to add a follow-up question that appears only when you pick a particular option."
+  },
+  {
+   "id": "quiz.youDecide",
+   "label": "You decide",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Shows a You decide button on quiz questions so you can let the agent make that choice for you."
+  },
+  {
+   "id": "quiz.maxQuestionsPerRound",
+   "label": "Questions at once",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 100,
+    "unit": "",
+    "none": "No limit"
+   },
+   "value": null,
+   "valueLabel": "No limit",
+   "default": null,
+   "help": "The most questions an agent should ask in one quiz round before saving the rest for later. No limit removes the cap."
+  },
+  {
+   "id": "quiz.defaultMockupCount",
+   "label": "Mockups for each question",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 12,
+    "unit": ""
+   },
+   "value": 4,
+   "valueLabel": "4",
+   "default": 4,
+   "help": "How many visual mockup options an agent creates for a question when it shows mockups."
+  },
+  {
+   "id": "quiz.mockupEagerness",
+   "label": "How often to show mockups",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "low",
+      "label": "Rarely"
+     },
+     {
+      "value": "normal",
+      "label": "Normal"
+     },
+     {
+      "value": "high",
+      "label": "Often"
+     }
+    ]
+   },
+   "value": "normal",
+   "valueLabel": "Normal",
+   "default": "normal",
+   "help": "How readily agents include visual mockups with quiz options instead of text-only choices."
+  },
+  {
+   "id": "quiz.showRecommended",
+   "label": "Show recommended",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": false,
+   "valueLabel": "Off",
+   "default": false,
+   "help": "Marks the agent's suggested option with a star. When off, stars are hidden and options are shuffled."
+  },
+  {
+   "id": "quiz.notes",
+   "label": "Notes on options",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Lets you attach a short written note to any option you pick in a quiz."
+  },
+  {
+   "id": "quiz.forwardChildQuizzes",
+   "label": "Show helpers' quizzes",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Shows quizzes from helper agents in the parent thread and Inbox so you do not have to open each helper."
+  },
+  {
+   "id": "quiz.writeConventionsToAgentsMd",
+   "label": "Save conventions to AGENTS.md",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Lets agents save lasting decisions from your quiz answers into the project's rules file for future threads."
+  },
+  {
+   "id": "quiz.questionPictures",
+   "label": "Question pictures",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "never",
+      "label": "Never"
+     },
+     {
+      "value": "whenNeeded",
+      "label": "When needed"
+     },
+     {
+      "value": "screens",
+      "label": "Screens"
+     },
+     {
+      "value": "always",
+      "label": "Always"
+     }
+    ]
+   },
+   "value": "screens",
+   "valueLabel": "Screens",
+   "default": "screens",
+   "help": "When quiz questions include a reference picture beside them. Screens adds one whenever a question is about a screen."
+  },
+  {
+   "id": "quiz.explanations",
+   "label": "Explain project words",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Highlights unfamiliar project terms in quiz questions so you can tap or hover to read a plain explanation."
+  },
+  {
+   "id": "quiz.optionStyle",
+   "label": "Option style",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "plain",
+      "label": "Plain"
+     },
+     {
+      "value": "lines",
+      "label": "Lines"
+     },
+     {
+      "value": "boxes",
+      "label": "Boxes"
+     }
+    ]
+   },
+   "value": "plain",
+   "valueLabel": "Plain",
+   "default": "plain",
+   "help": "How quiz choices are framed: Plain has no dividers, Lines puts a rule between rows, and Boxes puts each choice in a card."
+  },
+  {
+   "id": "quiz.waitMinutes",
+   "label": "How long an agent waits",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 60,
+    "unit": "min"
+   },
+   "value": 55,
+   "valueLabel": "55 min",
+   "default": 55,
+   "help": "Minutes an agent waits for your quiz answers before timing out its wait. Your quiz stays open either way."
+  },
+  {
+   "id": "quiz.afterWrapUp",
+   "label": "After a Quiz me first quiz",
+   "group": "quizzes",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "build",
+      "label": "Build straight away"
+     },
+     {
+      "value": "ask",
+      "label": "Ask before building"
+     }
+    ]
+   },
+   "value": "build",
+   "valueLabel": "Build straight away",
+   "default": "build",
+   "help": "What the agent does after you finish a Quiz me first interview: start building right away or ask for your go-ahead first."
+  },
+  {
+   "id": "machines.enabled",
+   "label": "Machines",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": false,
+   "valueLabel": "Off",
+   "default": false,
+   "help": "Turns on splitting work between linked machines, build limits, waiting jobs, and wake-up restarts."
+  },
+  {
+   "id": "machines.heavy",
+   "label": "Heavy work",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "machine"
+   },
+   "value": "",
+   "valueLabel": "Automatic",
+   "default": "",
+   "help": "Which linked machine handles heavy work such as project builds, emulators, and large updates."
+  },
+  {
+   "id": "machines.alwaysOn",
+   "label": "Always-on work",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "machine"
+   },
+   "value": "",
+   "valueLabel": "Automatic",
+   "default": "",
+   "help": "Which linked machine stays running for always-on work, background checks, and the Personal Assistant."
+  },
+  {
+   "id": "machines.heavyWork.android",
+   "label": "Android counts as heavy",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Routes Android builds and emulator runs to the heavy work machine whenever it is available."
+  },
+  {
+   "id": "machines.heavyWork.largeUpdates",
+   "label": "Large updates count as heavy",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Routes large multi-agent updates to the heavy work machine whenever it is available."
+  },
+  {
+   "id": "machines.heavyWork.projectBuilds",
+   "label": "Project builds count as heavy",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Routes project builds to the heavy work machine whenever it is available."
+  },
+  {
+   "id": "machines.heavyWork.xcode",
+   "label": "Xcode counts as heavy",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Routes Xcode and Apple app builds to the heavy work machine whenever it is available."
+  },
+  {
+   "id": "machines.heavyWork.other",
+   "label": "Other heavy work",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "text",
+    "max": 2000
+   },
+   "value": "",
+   "valueLabel": "",
+   "default": "",
+   "help": "Extra kinds of work, in your own words, that agents should send to the heavy work machine."
+  },
+  {
+   "id": "machines.alwaysOnWork",
+   "label": "Other always-on work",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "text",
+    "max": 2000
+   },
+   "value": "",
+   "valueLabel": "",
+   "default": "",
+   "help": "Extra kinds of work, in your own words, that agents should keep on the always-on machine."
+  },
+  {
+   "id": "machines.whenAway",
+   "label": "When the heavy work machine is away",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "queue",
+      "label": "Queue the job"
+     },
+     {
+      "value": "alwaysOn",
+      "label": "Use the always-on machine"
+     }
+    ]
+   },
+   "value": "queue",
+   "valueLabel": "Queue the job",
+   "default": "queue",
+   "help": "What happens to heavy work when the heavy machine is offline: hold it in a queue until it returns or run it on the always-on machine."
+  },
+  {
+   "id": "machines.smallFixesWhenAway",
+   "label": "Small fixes on the other machine while it's away",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Allows agents to do small fixes on the always-on machine while the heavy machine is offline instead of waiting."
+  },
+  {
+   "id": "machines.noEmulatorOnAlwaysOn",
+   "label": "No emulator on the always-on machine",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Prevents agents from starting an Android emulator on the always-on machine, even while the heavy machine is offline."
+  },
+  {
+   "id": "machines.buildsOnAlwaysOn",
+   "label": "Builds on the always-on machine",
+   "group": "machines",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": false,
+   "valueLabel": "Off",
+   "default": false,
+   "help": "Allows agents to run project builds on the always-on machine. When off, builds stay off that machine."
+  },
+  {
+   "id": "machines.limits.93187f7c-ce9f-4722-9ffb-cdf5bd769073.gradleBuilds",
+   "label": "Builds at once",
+   "group": "machines",
+   "section": "Limits",
+   "machine": {
+    "environmentId": "93187f7c-ce9f-4722-9ffb-cdf5bd769073",
+    "name": "Scratch PC"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 4,
+    "unit": ""
+   },
+   "value": 1,
+   "valueLabel": "1",
+   "default": 1,
+   "help": "How many Gradle builds can run at once on this machine. Extra builds wait in line until one finishes."
+  },
+  {
+   "id": "machines.limits.7145fb64-c74a-4479-ab20-b9fffa099888.gradleBuilds",
+   "label": "Builds at once",
+   "group": "machines",
+   "section": "Limits",
+   "machine": {
+    "environmentId": "7145fb64-c74a-4479-ab20-b9fffa099888",
+    "name": "Scratch Mac"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 4,
+    "unit": ""
+   },
+   "value": 1,
+   "valueLabel": "1",
+   "default": 1,
+   "help": "How many Gradle builds can run at once on this machine. Extra builds wait in line until one finishes."
+  },
+  {
+   "id": "machines.limits.93187f7c-ce9f-4722-9ffb-cdf5bd769073.emulators",
+   "label": "Emulators at once",
+   "group": "machines",
+   "section": "Limits",
+   "machine": {
+    "environmentId": "93187f7c-ce9f-4722-9ffb-cdf5bd769073",
+    "name": "Scratch PC"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 4,
+    "unit": ""
+   },
+   "value": 1,
+   "valueLabel": "1",
+   "default": 1,
+   "help": "How many Android emulators can run at once on this machine. Extra runs wait in line for a free slot."
+  },
+  {
+   "id": "machines.limits.7145fb64-c74a-4479-ab20-b9fffa099888.emulators",
+   "label": "Emulators at once",
+   "group": "machines",
+   "section": "Limits",
+   "machine": {
+    "environmentId": "7145fb64-c74a-4479-ab20-b9fffa099888",
+    "name": "Scratch Mac"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 4,
+    "unit": ""
+   },
+   "value": 1,
+   "valueLabel": "1",
+   "default": 1,
+   "help": "How many Android emulators can run at once on this machine. Extra runs wait in line for a free slot."
+  },
+  {
+   "id": "machines.limits.93187f7c-ce9f-4722-9ffb-cdf5bd769073.emulatorCores",
+   "label": "Cores for each emulator",
+   "group": "machines",
+   "section": "Limits",
+   "machine": {
+    "environmentId": "93187f7c-ce9f-4722-9ffb-cdf5bd769073",
+    "name": "Scratch PC"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 16,
+    "unit": "",
+    "none": "Default"
+   },
+   "value": 0,
+   "valueLabel": "Default",
+   "default": 0,
+   "help": "How many processor cores each Android emulator may use on this machine. Default lets the emulator choose."
+  },
+  {
+   "id": "machines.limits.7145fb64-c74a-4479-ab20-b9fffa099888.emulatorCores",
+   "label": "Cores for each emulator",
+   "group": "machines",
+   "section": "Limits",
+   "machine": {
+    "environmentId": "7145fb64-c74a-4479-ab20-b9fffa099888",
+    "name": "Scratch Mac"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 16,
+    "unit": "",
+    "none": "Default"
+   },
+   "value": 0,
+   "valueLabel": "Default",
+   "default": 0,
+   "help": "How many processor cores each Android emulator may use on this machine. Default lets the emulator choose."
+  },
+  {
+   "id": "machines.limits.93187f7c-ce9f-4722-9ffb-cdf5bd769073.gradleWorkers",
+   "label": "Gradle workers",
+   "group": "machines",
+   "section": "Limits",
+   "machine": {
+    "environmentId": "93187f7c-ce9f-4722-9ffb-cdf5bd769073",
+    "name": "Scratch PC"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 32,
+    "unit": "",
+    "none": "Default"
+   },
+   "value": 0,
+   "valueLabel": "Default",
+   "default": 0,
+   "help": "How many parallel workers a Gradle build may use on this machine. Default lets Gradle choose."
+  },
+  {
+   "id": "machines.limits.7145fb64-c74a-4479-ab20-b9fffa099888.gradleWorkers",
+   "label": "Gradle workers",
+   "group": "machines",
+   "section": "Limits",
+   "machine": {
+    "environmentId": "7145fb64-c74a-4479-ab20-b9fffa099888",
+    "name": "Scratch Mac"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 32,
+    "unit": "",
+    "none": "Default"
+   },
+   "value": 0,
+   "valueLabel": "Default",
+   "default": 0,
+   "help": "How many parallel workers a Gradle build may use on this machine. Default lets Gradle choose."
+  },
+  {
+   "id": "machines.limits.93187f7c-ce9f-4722-9ffb-cdf5bd769073.lowPriority",
+   "label": "Low priority",
+   "group": "machines",
+   "section": "Limits",
+   "machine": {
+    "environmentId": "93187f7c-ce9f-4722-9ffb-cdf5bd769073",
+    "name": "Scratch PC"
+   },
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": false,
+   "valueLabel": "Off",
+   "default": false,
+   "help": "Runs emulators and Gradle builds at lower processor priority on this machine so other apps stay responsive."
+  },
+  {
+   "id": "machines.limits.7145fb64-c74a-4479-ab20-b9fffa099888.lowPriority",
+   "label": "Low priority",
+   "group": "machines",
+   "section": "Limits",
+   "machine": {
+    "environmentId": "7145fb64-c74a-4479-ab20-b9fffa099888",
+    "name": "Scratch Mac"
+   },
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": false,
+   "valueLabel": "Off",
+   "default": false,
+   "help": "Runs emulators and Gradle builds at lower processor priority on this machine so other apps stay responsive."
+  },
+  {
+   "id": "machines.emulatorFor.small",
+   "label": "Small updates",
+   "group": "machines",
+   "section": "Emulator",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Whether agents should test small updates on the Android emulator."
+  },
+  {
+   "id": "machines.emulatorFor.moderate",
+   "label": "Moderate updates",
+   "group": "machines",
+   "section": "Emulator",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Whether agents should test moderate updates on the Android emulator."
+  },
+  {
+   "id": "machines.emulatorFor.large",
+   "label": "Large updates",
+   "group": "machines",
+   "section": "Emulator",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Whether agents should test large updates on the Android emulator."
+  },
+  {
+   "id": "machines.comeBack.restartFailed",
+   "label": "Restart failed threads",
+   "group": "machines",
+   "section": "When a machine comes back",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Automatically restarts threads that failed while this machine was asleep once it wakes up."
+  },
+  {
+   "id": "machines.comeBack.startQueued",
+   "label": "Start queued jobs",
+   "group": "machines",
+   "section": "When a machine comes back",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Automatically starts jobs that were queued for this machine while it was offline as soon as it returns."
+  },
+  {
+   "id": "machines.comeBack.tries",
+   "label": "Tries in a row",
+   "group": "machines",
+   "section": "When a machine comes back",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 5,
+    "unit": ""
+   },
+   "value": 1,
+   "valueLabel": "1",
+   "default": 1,
+   "help": "How many times in a row a failed thread is restarted after wakes before T3 Mod stops trying."
+  },
+  {
+   "id": "machines.comeBack.message",
+   "label": "Message",
+   "group": "machines",
+   "section": "When a machine comes back",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "text",
+    "max": 2000
+   },
+   "value": "Carry on from where you stopped.",
+   "valueLabel": "Carry on from where you stopped.",
+   "default": "Carry on from where you stopped.",
+   "help": "The message sent to a thread to tell the agent to pick up where it stopped after the machine wakes."
+  },
+  {
+   "id": "stats.93187f7c-ce9f-4722-9ffb-cdf5bd769073.warmCelsius",
+   "label": "Counts as warm",
+   "group": "machines",
+   "section": "Stats",
+   "machine": {
+    "environmentId": "93187f7c-ce9f-4722-9ffb-cdf5bd769073",
+    "name": "Scratch PC"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 40,
+    "max": 110,
+    "unit": "°C"
+   },
+   "value": 90,
+   "valueLabel": "90 °C",
+   "default": 90,
+   "help": "The processor temperature in degrees Celsius at which this machine is marked as warm."
+  },
+  {
+   "id": "stats.7145fb64-c74a-4479-ab20-b9fffa099888.warmCelsius",
+   "label": "Counts as warm",
+   "group": "machines",
+   "section": "Stats",
+   "machine": {
+    "environmentId": "7145fb64-c74a-4479-ab20-b9fffa099888",
+    "name": "Scratch Mac"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 40,
+    "max": 110,
+    "unit": "°C"
+   },
+   "value": 80,
+   "valueLabel": "80 °C",
+   "default": 80,
+   "help": "The processor temperature in degrees Celsius at which this machine is marked as warm."
+  },
+  {
+   "id": "stats.93187f7c-ce9f-4722-9ffb-cdf5bd769073.hotCelsius",
+   "label": "Counts as hot",
+   "group": "machines",
+   "section": "Stats",
+   "machine": {
+    "environmentId": "93187f7c-ce9f-4722-9ffb-cdf5bd769073",
+    "name": "Scratch PC"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 40,
+    "max": 120,
+    "unit": "°C"
+   },
+   "value": 100,
+   "valueLabel": "100 °C",
+   "default": 100,
+   "help": "The processor temperature in degrees Celsius at which this machine is marked hot and flagged by Watchdog."
+  },
+  {
+   "id": "stats.7145fb64-c74a-4479-ab20-b9fffa099888.hotCelsius",
+   "label": "Counts as hot",
+   "group": "machines",
+   "section": "Stats",
+   "machine": {
+    "environmentId": "7145fb64-c74a-4479-ab20-b9fffa099888",
+    "name": "Scratch Mac"
+   },
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 40,
+    "max": 120,
+    "unit": "°C"
+   },
+   "value": 95,
+   "valueLabel": "95 °C",
+   "default": 95,
+   "help": "The processor temperature in degrees Celsius at which this machine is marked hot and flagged by Watchdog."
+  },
+  {
+   "id": "watchdog.enabled",
+   "label": "Watchdog",
+   "group": "watchdog",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Turns on automatic background checks that watch for stuck, idle, or failed work across your machines."
+  },
+  {
+   "id": "watchdog.everyMinutes",
+   "label": "Check every",
+   "group": "watchdog",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 60,
+    "unit": "min"
+   },
+   "value": 5,
+   "valueLabel": "5 min",
+   "default": 5,
+   "help": "How many minutes pass between each automatic Watchdog check of your threads and machines."
+  },
+  {
+   "id": "watchdog.staleAfterMinutes",
+   "label": "Counts as not running after",
+   "group": "watchdog",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 240,
+    "unit": "min"
+   },
+   "value": 15,
+   "valueLabel": "15 min",
+   "default": 15,
+   "help": "Minutes without a Watchdog check before long jobs treat Watchdog as stopped and set up a backup resume task."
+  },
+  {
+   "id": "watchdog.logDays",
+   "label": "Keep the log",
+   "group": "watchdog",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 90,
+    "unit": "days"
+   },
+   "value": 14,
+   "valueLabel": "14 days",
+   "default": 14,
+   "help": "How many days Watchdog keeps past log entries before older records are removed."
+  },
+  {
+   "id": "watchdog.checks.idleWaiting.enabled",
+   "label": "Idle threads",
+   "group": "watchdog",
+   "section": "Idle threads",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Watches for threads with a resume schedule that finished a turn and went idle while still waiting."
+  },
+  {
+   "id": "watchdog.checks.idleWaiting.afterMinutes",
+   "label": "Idle for",
+   "group": "watchdog",
+   "section": "Idle threads",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 10,
+   "valueLabel": "10 min",
+   "default": 10,
+   "help": "Minutes a waiting thread sits idle after its last turn before Watchdog flags it."
+  },
+  {
+   "id": "watchdog.checks.noProgress.enabled",
+   "label": "No progress",
+   "group": "watchdog",
+   "section": "No progress",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Watches for active threads, helper agents, open waits, and builds that stop making progress."
+  },
+  {
+   "id": "watchdog.checks.noProgress.runningMinutes",
+   "label": "Stuck for",
+   "group": "watchdog",
+   "section": "No progress",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 45,
+   "valueLabel": "45 min",
+   "default": 45,
+   "help": "Minutes a running thread or build can go without activity or output before Watchdog flags it as stuck."
+  },
+  {
+   "id": "watchdog.checks.noProgress.childMinutes",
+   "label": "Helper stuck for",
+   "group": "watchdog",
+   "section": "No progress",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 90,
+   "valueLabel": "90 min",
+   "default": 90,
+   "help": "Minutes a helper agent can run without showing activity before Watchdog flags it as stuck."
+  },
+  {
+   "id": "watchdog.checks.usage.enabled",
+   "label": "Usage limits",
+   "group": "watchdog",
+   "section": "Usage limits",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Watches for low provider usage and for threads stopped by a usage limit that can now continue."
+  },
+  {
+   "id": "watchdog.checks.usage.limitStops",
+   "label": "Threads stopped by a limit",
+   "group": "watchdog",
+   "section": "Usage limits",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Flags threads paused by a usage limit once the limit resets so the Personal Assistant can restart them."
+  },
+  {
+   "id": "watchdog.checks.usage.lowPercent",
+   "label": "Low usage left",
+   "group": "watchdog",
+   "section": "Usage limits",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 100,
+    "unit": "%"
+   },
+   "value": 10,
+   "valueLabel": "10%",
+   "default": 10,
+   "help": "Flags low usage when a provider has this percentage or less remaining in its current window."
+  },
+  {
+   "id": "watchdog.checks.usage.afterResetMinutes",
+   "label": "Wait after a reset",
+   "group": "watchdog",
+   "section": "Usage limits",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 240,
+    "unit": "min",
+    "none": "None"
+   },
+   "value": 10,
+   "valueLabel": "10 min",
+   "default": 10,
+   "help": "Minutes to wait after a usage limit resets before flagging a stopped thread to resume. None flags at once."
+  },
+  {
+   "id": "watchdog.checks.outages.enabled",
+   "label": "Outages",
+   "group": "watchdog",
+   "section": "Outages",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Checks provider status pages for outages that could explain stalled or failing threads."
+  },
+  {
+   "id": "watchdog.checks.outages.sources",
+   "label": "Services",
+   "group": "watchdog",
+   "section": "Outages",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "Claude",
+      "label": "Claude"
+     },
+     {
+      "value": "OpenAI",
+      "label": "OpenAI"
+     },
+     {
+      "value": "GitHub",
+      "label": "GitHub"
+     },
+     {
+      "value": "Google Cloud",
+      "label": "Google Cloud"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "Claude",
+    "OpenAI",
+    "GitHub",
+    "Google Cloud"
+   ],
+   "valueLabel": "Claude, OpenAI, GitHub, Google Cloud",
+   "default": [
+    "Claude",
+    "OpenAI",
+    "GitHub",
+    "Google Cloud"
+   ],
+   "help": "Which service status pages Watchdog monitors when the outage check is turned on."
+  },
+  {
+   "id": "watchdog.checks.outages.everyMinutes",
+   "label": "Check every",
+   "group": "watchdog",
+   "section": "Outages",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 240,
+    "unit": "min"
+   },
+   "value": 15,
+   "valueLabel": "15 min",
+   "default": 15,
+   "help": "How many minutes Watchdog waits between fetching service status pages for outages."
+  },
+  {
+   "id": "watchdog.checks.machineHealth.enabled",
+   "label": "Machine health",
+   "group": "watchdog",
+   "section": "Machine health",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Watches processor load, memory use, free disk space, heat, and linked machines going offline."
+  },
+  {
+   "id": "watchdog.checks.machineHealth.cpuPercent",
+   "label": "Processor above",
+   "group": "watchdog",
+   "section": "Machine health",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 100,
+    "unit": "%"
+   },
+   "value": 95,
+   "valueLabel": "95%",
+   "default": 95,
+   "help": "Flags a machine when processor usage stays at or above this percentage for the sustained time."
+  },
+  {
+   "id": "watchdog.checks.machineHealth.memoryPercent",
+   "label": "Memory above",
+   "group": "watchdog",
+   "section": "Machine health",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 100,
+    "unit": "%"
+   },
+   "value": 92,
+   "valueLabel": "92%",
+   "default": 92,
+   "help": "Flags a machine when memory usage stays at or above this percentage for the sustained time."
+  },
+  {
+   "id": "watchdog.checks.machineHealth.diskFreePercent",
+   "label": "Free disk below",
+   "group": "watchdog",
+   "section": "Machine health",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 100,
+    "unit": "%"
+   },
+   "value": 5,
+   "valueLabel": "5%",
+   "default": 5,
+   "help": "Flags a drive right away when its free space drops below this percentage."
+  },
+  {
+   "id": "watchdog.checks.machineHealth.heat",
+   "label": "Heat",
+   "group": "watchdog",
+   "section": "Machine health",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Flags a machine as urgent when its temperature stays hot for the sustained time."
+  },
+  {
+   "id": "watchdog.checks.machineHealth.sustainedMinutes",
+   "label": "High for at least",
+   "group": "watchdog",
+   "section": "Machine health",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 240,
+    "unit": "min"
+   },
+   "value": 15,
+   "valueLabel": "15 min",
+   "default": 15,
+   "help": "Minutes high processor load, memory use, or heat must last before Watchdog flags it."
+  },
+  {
+   "id": "watchdog.checks.machineHealth.offlineMinutes",
+   "label": "Offline for",
+   "group": "watchdog",
+   "section": "Machine health",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 30,
+   "valueLabel": "30 min",
+   "default": 30,
+   "help": "Minutes a machine expected to stay online can be offline before Watchdog flags it."
+  },
+  {
+   "id": "watchdog.checks.machineHealth.stayOnline",
+   "label": "Should stay online",
+   "group": "watchdog",
+   "section": "Machine health",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "machines"
+   },
+   "value": [],
+   "valueLabel": "None",
+   "default": [],
+   "help": "Linked machines that Watchdog flags if they go offline. When empty, it watches the always-on machine."
+  },
+  {
+   "id": "watchdog.checks.alarms.enabled",
+   "label": "Scheduled tasks",
+   "group": "watchdog",
+   "section": "Scheduled tasks",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Watches scheduled tasks for repeated failures and for tasks still turned on after a thread settles."
+  },
+  {
+   "id": "watchdog.checks.alarms.failuresInARow",
+   "label": "Failures in a row",
+   "group": "watchdog",
+   "section": "Scheduled tasks",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 50,
+    "unit": ""
+   },
+   "value": 3,
+   "valueLabel": "3",
+   "default": 3,
+   "help": "How many times in a row a scheduled task can fail before Watchdog flags it."
+  },
+  {
+   "id": "watchdog.checks.alarms.leftOn",
+   "label": "Left on after the thread settled",
+   "group": "watchdog",
+   "section": "Scheduled tasks",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Flags scheduled tasks that are still turned on even though their thread is settled or archived."
+  },
+  {
+   "id": "watchdog.checks.errors.enabled",
+   "label": "Failures",
+   "group": "watchdog",
+   "section": "Failures",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Watches for unsettled threads whose latest run failed with an error."
+  },
+  {
+   "id": "watchdog.checks.errors.failedTurns",
+   "label": "Failed turns",
+   "group": "watchdog",
+   "section": "Failures",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Flags unsettled threads that failed with an error and have not been touched since."
+  },
+  {
+   "id": "watchdog.checks.errors.afterMinutes",
+   "label": "Failed for",
+   "group": "watchdog",
+   "section": "Failures",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 10,
+   "valueLabel": "10 min",
+   "default": 10,
+   "help": "Minutes a failed thread must sit untouched after the error before Watchdog flags it."
+  },
+  {
+   "id": "watchdog.checks.errors.afterWakeMinutes",
+   "label": "Quiet after a machine wakes",
+   "group": "watchdog",
+   "section": "Failures",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 240,
+    "unit": "min",
+    "none": "None"
+   },
+   "value": 10,
+   "valueLabel": "10 min",
+   "default": 10,
+   "help": "Minutes after a machine wakes during which Watchdog skips failed runs so restarts can finish. None checks right away."
+  },
+  {
+   "id": "watchdog.checks.updates.enabled",
+   "label": "Stale updates",
+   "group": "watchdog",
+   "section": "Stale updates",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Watches for unfinished Updates entries whose thread stopped working and is not waiting on you."
+  },
+  {
+   "id": "watchdog.checks.updates.staleMinutes",
+   "label": "Stale for",
+   "group": "watchdog",
+   "section": "Stale updates",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 30,
+   "valueLabel": "30 min",
+   "default": 30,
+   "help": "Minutes an unfinished update's thread sits idle after its last run before Watchdog flags it as stale."
+  },
+  {
+   "id": "watchdog.agent.models",
+   "label": "More models to try",
+   "group": "assistant",
+   "section": "Agent",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "models",
+    "max": 10
+   },
+   "value": [],
+   "valueLabel": "None",
+   "default": [],
+   "help": "Backup models the Personal Assistant tries if its main model is unavailable, before the general backup list."
+  },
+  {
+   "id": "watchdog.agent.skipDrivers",
+   "label": "Providers to skip",
+   "group": "assistant",
+   "section": "Agent",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "texts",
+    "max": 10
+   },
+   "value": [
+    "codex"
+   ],
+   "valueLabel": "codex",
+   "default": [
+    "codex"
+   ],
+   "help": "Providers the Personal Assistant will never use, even as a backup when its main model is out of usage."
+  },
+  {
+   "id": "watchdog.agent.wakeGapMinutes",
+   "label": "Time between wakes",
+   "group": "assistant",
+   "section": "Agent",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 15,
+   "valueLabel": "15 min",
+   "default": 15,
+   "help": "Minimum minutes between non-urgent Personal Assistant background checks so it does not wake too often."
+  },
+  {
+   "id": "watchdog.agent.repeatAfterMinutes",
+   "label": "Repeat after",
+   "group": "assistant",
+   "section": "Agent",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 10080,
+    "unit": "min"
+   },
+   "value": 120,
+   "valueLabel": "120 min",
+   "default": 120,
+   "help": "Minutes after a problem clears before the Personal Assistant can bring it up again if it returns."
+  },
+  {
+   "id": "watchdog.agent.maxWakesPerDay",
+   "label": "Wakes a day",
+   "group": "assistant",
+   "section": "Agent",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 500,
+    "unit": ""
+   },
+   "value": 24,
+   "valueLabel": "24",
+   "default": 24,
+   "help": "Safety cap on how many background runs the Personal Assistant can start in one day, separate from message limits."
+  },
+  {
+   "id": "watchdog.agent.brief",
+   "label": "Extra instructions",
+   "group": "assistant",
+   "section": "Agent",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "text",
+    "max": 4000
+   },
+   "value": "",
+   "valueLabel": "",
+   "default": "",
+   "help": "Extra instructions in your own words added to every Personal Assistant turn."
+  },
+  {
+   "id": "watchdog.scripts.enabled",
+   "label": "Run my own checks",
+   "group": "watchdog",
+   "section": "Own checks",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Runs your own check scripts on every Watchdog check and reports any problems they output."
+  },
+  {
+   "id": "usageCheck.days",
+   "label": "Days covered",
+   "group": "watchdog",
+   "section": "Usage check",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 30,
+    "unit": "days"
+   },
+   "value": 7,
+   "valueLabel": "7 days",
+   "default": 7,
+   "help": "How many past days a Usage check report covers when you do not ask for a specific number."
+  },
+  {
+   "id": "usageCheck.leftRunningHours",
+   "label": "Process counts as left running",
+   "group": "watchdog",
+   "section": "Usage check",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 72,
+    "unit": "h"
+   },
+   "value": 2,
+   "valueLabel": "2 h",
+   "default": 2,
+   "help": "Hours an agent or terminal process must stay alive before Usage check flags it as left running."
+  },
+  {
+   "id": "usageCheck.unusedSignInDays",
+   "label": "Sign-in counts as unused",
+   "group": "watchdog",
+   "section": "Usage check",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 365,
+    "unit": "days"
+   },
+   "value": 30,
+   "valueLabel": "30 days",
+   "default": 30,
+   "help": "Days since a signed-in device last connected before Usage check flags the sign-in as unused."
+  },
+  {
+   "id": "updates.summaryFromCharacters",
+   "label": "Shortest summary",
+   "group": "updates",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 40,
+    "max": 240,
+    "unit": "characters"
+   },
+   "value": 120,
+   "valueLabel": "120 characters",
+   "default": 120,
+   "help": "The shortest target length in characters for summaries written on entries in Updates."
+  },
+  {
+   "id": "updates.summaryToCharacters",
+   "label": "Longest summary",
+   "group": "updates",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 40,
+    "max": 240,
+    "unit": "characters"
+   },
+   "value": 160,
+   "valueLabel": "160 characters",
+   "default": 160,
+   "help": "The longest target length in characters for summaries written on entries in Updates."
+  },
+  {
+   "id": "updates.summaryAfterMinutes",
+   "label": "Write a missing summary after",
+   "group": "updates",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 60,
+    "unit": "min"
+   },
+   "value": 2,
+   "valueLabel": "2 min",
+   "default": 2,
+   "help": "Minutes an entry in Updates waits without a summary before T3 Mod writes one automatically."
+  },
+  {
+   "id": "updates.keepDays",
+   "label": "Finished updates stay for",
+   "group": "updates",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 60,
+    "unit": "days"
+   },
+   "value": 7,
+   "valueLabel": "7 days",
+   "default": 7,
+   "help": "How many days finished entries stay visible in Updates before they are cleared automatically."
+  },
+  {
+   "id": "updates.phases.plan",
+   "label": "Plan",
+   "group": "updates",
+   "section": "Share of the %",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 100,
+    "unit": ""
+   },
+   "value": 5,
+   "valueLabel": "5",
+   "default": 5,
+   "help": "How much the Plan phase counts toward an update's progress percentage compared with the other phases."
+  },
+  {
+   "id": "updates.phases.build",
+   "label": "Build",
+   "group": "updates",
+   "section": "Share of the %",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 100,
+    "unit": ""
+   },
+   "value": 60,
+   "valueLabel": "60",
+   "default": 60,
+   "help": "How much the Build phase counts toward an update's progress percentage compared with the other phases."
+  },
+  {
+   "id": "updates.phases.test",
+   "label": "Test",
+   "group": "updates",
+   "section": "Share of the %",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 100,
+    "unit": ""
+   },
+   "value": 15,
+   "valueLabel": "15",
+   "default": 15,
+   "help": "How much the Test phase counts toward an update's progress percentage compared with the other phases."
+  },
+  {
+   "id": "updates.phases.check",
+   "label": "Check",
+   "group": "updates",
+   "section": "Share of the %",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 100,
+    "unit": ""
+   },
+   "value": 10,
+   "valueLabel": "10",
+   "default": 10,
+   "help": "How much the Check phase counts toward an update's progress percentage compared with the other phases."
+  },
+  {
+   "id": "updates.phases.release",
+   "label": "Release",
+   "group": "updates",
+   "section": "Share of the %",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 100,
+    "unit": ""
+   },
+   "value": 10,
+   "valueLabel": "10",
+   "default": 10,
+   "help": "How much the Release phase counts toward an update's progress percentage compared with the other phases."
+  },
+  {
+   "id": "updates.sizes.spec",
+   "label": "Gets a written plan",
+   "group": "updates",
+   "section": "Update sizes",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "small",
+      "label": "Small"
+     },
+     {
+      "value": "moderate",
+      "label": "Moderate"
+     },
+     {
+      "value": "large",
+      "label": "Large"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "moderate",
+    "large"
+   ],
+   "valueLabel": "Moderate, Large",
+   "default": [
+    "moderate",
+    "large"
+   ],
+   "help": "Which update sizes require a written plan before agents start building."
+  },
+  {
+   "id": "updates.sizes.secondOpinions",
+   "label": "Gets second opinions",
+   "group": "updates",
+   "section": "Update sizes",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "small",
+      "label": "Small"
+     },
+     {
+      "value": "moderate",
+      "label": "Moderate"
+     },
+     {
+      "value": "large",
+      "label": "Large"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "moderate",
+    "large"
+   ],
+   "valueLabel": "Moderate, Large",
+   "default": [
+    "moderate",
+    "large"
+   ],
+   "help": "Which update sizes get independent reviews from your second-opinion models."
+  },
+  {
+   "id": "updates.sizes.textPass",
+   "label": "Gets a text pass",
+   "group": "updates",
+   "section": "Update sizes",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "small",
+      "label": "Small"
+     },
+     {
+      "value": "moderate",
+      "label": "Moderate"
+     },
+     {
+      "value": "large",
+      "label": "Large"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "moderate",
+    "large"
+   ],
+   "valueLabel": "Moderate, Large",
+   "default": [
+    "moderate",
+    "large"
+   ],
+   "help": "Which update sizes get a review of all user-visible wording from your writing model."
+  },
+  {
+   "id": "jobs.longRunningMinutes",
+   "label": "Counts as long-running after",
+   "group": "updates",
+   "section": "Long jobs",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 480,
+    "unit": "min"
+   },
+   "value": 30,
+   "valueLabel": "30 min",
+   "default": 30,
+   "help": "Expected minutes of work at which a job counts as long-running and leaves questions for the end."
+  },
+  {
+   "id": "jobs.resumeEveryMinutes",
+   "label": "Backup resume every",
+   "group": "updates",
+   "section": "Long jobs",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 240,
+    "unit": "min"
+   },
+   "value": 20,
+   "valueLabel": "20 min",
+   "default": 20,
+   "help": "Minutes between backup auto-resume checks when a long job runs while Watchdog is not active."
+  },
+  {
+   "id": "jobs.deviceDeadlineMinutes",
+   "label": "Device check deadline",
+   "group": "updates",
+   "section": "Long jobs",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 10,
+    "max": 240,
+    "unit": "min"
+   },
+   "value": 45,
+   "valueLabel": "45 min",
+   "default": 45,
+   "help": "Minutes an agent is given to test an app on a simulator or emulator before wrapping up."
+  },
+  {
+   "id": "threads.access",
+   "label": "Access for new threads",
+   "group": "updates",
+   "section": "Threads",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "approval-required",
+      "label": "Ask first"
+     },
+     {
+      "value": "auto-accept-edits",
+      "label": "Accept edits"
+     },
+     {
+      "value": "auto",
+      "label": "Auto"
+     },
+     {
+      "value": "full-access",
+      "label": "Full access"
+     }
+    ]
+   },
+   "value": "full-access",
+   "valueLabel": "Full access",
+   "default": "full-access",
+   "help": "Permissions for threads started by your phone, Raycast, queued jobs, or the Personal Assistant. Ask first checks before acting."
+  },
+  {
+   "id": "threads.freshAfterItems",
+   "label": "Start a fresh thread after",
+   "group": "updates",
+   "section": "Threads",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 100,
+    "max": 10000,
+    "unit": "items"
+   },
+   "value": 1000,
+   "valueLabel": "1000 items",
+   "default": 1000,
+   "help": "How many messages and steps a thread can grow to before agents move to a fresh thread to stay fast."
+  },
+  {
+   "id": "assistant.enabled",
+   "label": "On",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Turns the Personal Assistant chat, proactive messages, and background fixes on or off."
+  },
+  {
+   "id": "assistant.messages",
+   "label": "Messages",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "all",
+      "label": "All"
+     },
+     {
+      "value": "problems",
+      "label": "Only problems"
+     },
+     {
+      "value": "morning",
+      "label": "Only the morning message"
+     },
+     {
+      "value": "silent",
+      "label": "Silent helper"
+     }
+    ]
+   },
+   "value": "all",
+   "valueLabel": "All",
+   "default": "all",
+   "help": "Which unprompted messages the Personal Assistant may send. Silent helper still fixes problems in the background without writing."
+  },
+  {
+   "id": "assistant.mostPerDay",
+   "label": "Most in a day",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 50,
+    "unit": "",
+    "none": "No limit"
+   },
+   "value": 0,
+   "valueLabel": "No limit",
+   "default": 0,
+   "help": "Most non-urgent messages the Personal Assistant may start in a day; replies and urgent news still arrive. No limit removes the cap."
+  },
+  {
+   "id": "assistant.morning",
+   "label": "Morning message",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Sends a morning roundup when something happened overnight or needs you. Stays silent if nothing is new."
+  },
+  {
+   "id": "assistant.morningTime",
+   "label": "Morning message at",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "time"
+   },
+   "value": "08:00",
+   "valueLabel": "08:00",
+   "default": "08:00",
+   "help": "The earliest time of day the Personal Assistant sends its morning message when there is news."
+  },
+  {
+   "id": "assistant.ownHours",
+   "label": "Own hours",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": false,
+   "valueLabel": "Off",
+   "default": false,
+   "help": "Gives the Personal Assistant its own active hours instead of following your Inbox quiet hours."
+  },
+  {
+   "id": "assistant.hoursStart",
+   "label": "Hours start",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "time"
+   },
+   "value": "08:00",
+   "valueLabel": "08:00",
+   "default": "08:00",
+   "help": "When Own hours is on, the time of day the Personal Assistant begins sending non-urgent messages."
+  },
+  {
+   "id": "assistant.hoursEnd",
+   "label": "Hours end",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "time"
+   },
+   "value": "22:00",
+   "valueLabel": "22:00",
+   "default": "22:00",
+   "help": "When Own hours is on, the time of day non-urgent Personal Assistant messages pause until tomorrow."
+  },
+  {
+   "id": "assistant.topics",
+   "label": "Topics",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "stuck",
+      "label": "Stuck or failed work"
+     },
+     {
+      "value": "progress",
+      "label": "How big jobs are going"
+     },
+     {
+      "value": "questions",
+      "label": "Questions waiting for you"
+     },
+     {
+      "value": "patterns",
+      "label": "Repeated problems and ideas"
+     },
+     {
+      "value": "machines",
+      "label": "Computers and usage limits"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "stuck",
+    "progress",
+    "questions",
+    "patterns",
+    "machines"
+   ],
+   "valueLabel": "Stuck or failed work, How big jobs are going, Questions waiting for you, Repeated problems and ideas, Computers and usage limits",
+   "default": [
+    "stuck",
+    "progress",
+    "questions",
+    "patterns",
+    "machines"
+   ],
+   "help": "Which subjects the Personal Assistant may bring up on its own. Unchecked topics stay quiet."
+  },
+  {
+   "id": "assistant.alone",
+   "label": "May do alone",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "remind",
+      "label": "Remind a stuck thread"
+     },
+     {
+      "value": "restart",
+      "label": "Restart stopped work"
+     },
+     {
+      "value": "stop",
+      "label": "Stop frozen work"
+     },
+     {
+      "value": "restartT3",
+      "label": "Restart T3"
+     },
+     {
+      "value": "fixes",
+      "label": "Start small fixes"
+     },
+     {
+      "value": "rules",
+      "label": "Change the written rules"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "remind",
+    "restart",
+    "stop",
+    "restartT3",
+    "fixes",
+    "rules"
+   ],
+   "valueLabel": "Remind a stuck thread, Restart stopped work, Stop frozen work, Restart T3, Start small fixes, Change the written rules",
+   "default": [
+    "remind",
+    "restart",
+    "stop",
+    "restartT3",
+    "fixes",
+    "rules"
+   ],
+   "help": "Which actions the Personal Assistant may carry out automatically without asking you first."
+  },
+  {
+   "id": "assistant.paused",
+   "label": "Pause until tomorrow",
+   "group": "assistant",
+   "section": null,
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": false,
+   "valueLabel": "Off",
+   "default": false,
+   "help": "Pauses unprompted Personal Assistant messages until tomorrow's active hours start, then turns off automatically."
+  },
+  {
+   "id": "assistant.name",
+   "label": "Name",
+   "group": "assistant",
+   "section": "Personality",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "text",
+    "max": 40
+   },
+   "value": "Personal Assistant",
+   "valueLabel": "Personal Assistant",
+   "default": "Personal Assistant",
+   "help": "The name shown for the Personal Assistant in its chat, notifications, and sidebar."
+  },
+  {
+   "id": "assistant.style",
+   "label": "Personality",
+   "group": "assistant",
+   "section": "Personality",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "friendly",
+      "label": "Friendly"
+     },
+     {
+      "value": "direct",
+      "label": "Direct"
+     },
+     {
+      "value": "calm",
+      "label": "Calm"
+     },
+     {
+      "value": "playful",
+      "label": "Playful"
+     }
+    ]
+   },
+   "value": "friendly",
+   "valueLabel": "Friendly",
+   "default": "friendly",
+   "help": "Sets the overall tone the Personal Assistant uses in its messages, from warm and friendly to direct or calm."
+  },
+  {
+   "id": "assistant.personality",
+   "label": "In your own words",
+   "group": "assistant",
+   "section": "Personality",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "text",
+    "max": 1000
+   },
+   "value": "",
+   "valueLabel": "",
+   "default": "",
+   "help": "Your own description of how the Personal Assistant should sound and behave, added to its personality."
+  },
+  {
+   "id": "assistant.length",
+   "label": "Message length",
+   "group": "assistant",
+   "section": "Personality",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "short",
+      "label": "Short"
+     },
+     {
+      "value": "medium",
+      "label": "Medium"
+     },
+     {
+      "value": "long",
+      "label": "Long"
+     }
+    ]
+   },
+   "value": "short",
+   "valueLabel": "Short",
+   "default": "short",
+   "help": "Sets how brief or detailed Personal Assistant messages are, from a few sentences to short paragraphs."
+  },
+  {
+   "id": "assistant.keepFace",
+   "label": "Keep this face",
+   "group": "assistant",
+   "section": "Personality",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": false,
+   "valueLabel": "Off",
+   "default": false,
+   "help": "Keeps the Personal Assistant's current pixel face instead of drawing a new one on unprompted messages."
+  },
+  {
+   "id": "assistant.project",
+   "label": "Project",
+   "group": "assistant",
+   "section": "Details",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "project"
+   },
+   "value": "icon:personal-assistant",
+   "valueLabel": "icon:personal-assistant",
+   "default": "icon:personal-assistant",
+   "help": "Which project holds the Personal Assistant's notes and memory and opens from quick shortcuts."
+  },
+  {
+   "id": "assistant.machine",
+   "label": "Machine",
+   "group": "assistant",
+   "section": "Details",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "machine"
+   },
+   "value": "",
+   "valueLabel": "Automatic",
+   "default": "",
+   "help": "Which machine hosts the Personal Assistant's chat and memory. Automatic uses the always-on machine."
+  },
+  {
+   "id": "assistant.collectMinutes",
+   "label": "Collect news for",
+   "group": "assistant",
+   "section": "Details",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 120,
+    "unit": "min"
+   },
+   "value": 10,
+   "valueLabel": "10 min",
+   "default": 10,
+   "help": "Minutes the Personal Assistant waits after non-urgent news arrives so related items are grouped into one check."
+  },
+  {
+   "id": "assistant.questionHours",
+   "label": "Mention an open question after",
+   "group": "assistant",
+   "section": "Details",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 72,
+    "unit": "h"
+   },
+   "value": 2,
+   "valueLabel": "2 h",
+   "default": 2,
+   "help": "Hours an unanswered question must sit open before the Personal Assistant may bring it up."
+  },
+  {
+   "id": "assistant.fixesPerDay",
+   "label": "Small fixes a day",
+   "group": "assistant",
+   "section": "Details",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 20,
+    "unit": "",
+    "none": "None"
+   },
+   "value": 2,
+   "valueLabel": "2",
+   "default": 2,
+   "help": "Maximum small fix threads the Personal Assistant may start by itself in one day. None stops automatic fixes."
+  },
+  {
+   "id": "assistant.rulesPerDay",
+   "label": "Rule changes a day",
+   "group": "assistant",
+   "section": "Details",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 20,
+    "unit": "",
+    "none": "None"
+   },
+   "value": 3,
+   "valueLabel": "3",
+   "default": 3,
+   "help": "Maximum written rule edits the Personal Assistant may make by itself in one day. None stops automatic edits."
+  },
+  {
+   "id": "assistant.keepDays",
+   "label": "Messages stay for",
+   "group": "assistant",
+   "section": "Details",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 60,
+    "unit": "days"
+   },
+   "value": 7,
+   "valueLabel": "7 days",
+   "default": 7,
+   "help": "How many days messages stay visible in the Personal Assistant chat before disappearing. Its saved memory stays."
+  }
+ ],
+ "machines": [
+  {
+   "environmentId": "93187f7c-ce9f-4722-9ffb-cdf5bd769073",
+   "name": "Scratch PC"
+  },
+  {
+   "environmentId": "7145fb64-c74a-4479-ab20-b9fffa099888",
+   "name": "Scratch Mac"
+  }
+ ]
+}

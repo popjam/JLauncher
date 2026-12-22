@@ -148,8 +148,8 @@ object T3Cards {
              now: Long = System.currentTimeMillis()): T3CardHint {
         val machine = card.machine.takeIf { it.isNotBlank() }
         val availability = availability(card, machines, now)
-        if (availability == T3Availability.RESTARTING) return T3CardHint(machine?.let(words.restarting) ?: words.restartingAlone, T3Tone.INFO)
         if (held) return T3CardHint(words.sendsAfterRestart, T3Tone.INFO)
+        if (availability == T3Availability.RESTARTING) return T3CardHint(machine?.let(words.restarting) ?: words.restartingAlone, T3Tone.INFO)
         if (availability == T3Availability.OFFLINE) return T3CardHint(machine?.let(words.offline) ?: words.offlineAlone, T3Tone.PLAIN)
         if (snoozed(card, now)) return T3CardHint(words.snoozed, T3Tone.PLAIN)
         val n = card.count
@@ -167,6 +167,8 @@ object T3Cards {
         return T3CardHint(text, tone)
     }
 
-    fun hasHeldAnswer(card: T3Card, held: List<T3Outgoing>): Boolean =
-        held.any { o -> o.payload != null && (o.itemKey in card.requests || (o.threadId == card.threadId && o.itemKey == null)) }
+    fun hasHeldAnswer(card: T3Card, held: List<T3Outgoing>): Boolean = heldAnswer(card, held) != null
+
+    fun heldAnswer(card: T3Card, held: List<T3Outgoing>): T3Outgoing? =
+        held.firstOrNull { o -> o.payload != null && o.state != T3OutState.NOT_SENT && (o.itemKey in card.requests || (o.threadId == card.threadId && o.itemKey == null)) }
 }

@@ -110,6 +110,8 @@
     "copy": "Copies text to the phone's clipboard (no change of its own).",
     "switch": "phoneOnly:T3 send queue: T3 Mod's tool.",
     "cancel": "phoneOnly:T3 send queue: T3 Mod's tool.",
+    "send-again": "phoneOnly:T3 send queue: T3 Mod's tool.",
+    "send-reply": "phoneOnly:T3 send queue: T3 Mod's tool.",
     "new-booking": "phoneOnly:Massage: the Massage project's tool.",
     "later-notice": "phoneOnly:Massage: the Massage project's tool.",
     "notice": "phoneOnly:Massage: the Massage project's tool.",

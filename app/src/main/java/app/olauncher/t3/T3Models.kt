@@ -607,6 +607,8 @@ object T3Models {
         null
     }
 
+    fun untilOf(body: String?): String? = runCatching { body?.takeIf { it.isNotBlank() }?.let { JSONObject(it).str("until") } }.getOrNull()
+
     fun errorOf(body: String?): String? = try {
         body?.takeIf { it.isNotBlank() }?.let { JSONObject(it).str("error") }
     } catch (_: JSONException) {
@@ -634,6 +636,8 @@ data class T3PushMessage(
     val face: String? = null,
 ) {
     val restarting get() = kind == RESTARTING
+
+    val ref get() = T3ShownRef(key, requestId, turnId)
 
     val assistant get() = kind == ASSISTANT || (resolved && key == ASSISTANT)
 

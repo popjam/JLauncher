@@ -59,6 +59,8 @@ internal object HoldButtons {
         Kind(R.string.t3_old_copy, "copy", R.drawable.ic_hold_copy, R.string.hold_copy),
         Kind(R.string.t3p_switch_machine, "switch", R.drawable.ic_hold_machine, R.string.hold_switch),
         Kind(R.string.t3p_cancel_send, "cancel", R.drawable.ic_close),
+        Kind(R.string.t3a_send_again, "send-again", R.drawable.ic_hold_refresh),
+        Kind(R.string.t3q_send_as_reply, "send-reply", R.drawable.ic_hold_open, R.string.t3p_reply_hint),
         Kind(R.string.massage_new_booking, "new-booking", R.drawable.ic_hold_cal_plus),
         Kind(R.string.massage_edit_notice_series, "later-notice", R.drawable.ic_hold_bell_later, R.string.hold_later_notice),
         Kind(R.string.massage_edit_notice, "notice", R.drawable.ic_hold_bell, R.string.hold_notice),

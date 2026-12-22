@@ -27,6 +27,7 @@ import app.olauncher.t3.T3Model
 import app.olauncher.t3.T3ModelList
 import app.olauncher.t3.T3Size
 import app.olauncher.t3.T3Skill
+import app.olauncher.t3.machineWords
 import app.olauncher.t3.T3SkillList
 import java.io.File
 import kotlin.concurrent.thread
@@ -335,7 +336,7 @@ internal fun Fragment.pickAgent(env: String?, project: String, current: T3Model?
             if (!isAdded) return@post
             val list = result.getOrElse { e ->
                 val f = e as? T3Failure
-                app.showToast(if (f?.ownerOffline == true) getString(R.string.t3_machine_offline, machine.ifBlank { "T3" }) else getString(R.string.t3_cant_reach))
+                app.showToast(if (f?.ownerOffline == true) f.machineWords(app, machine) else getString(R.string.t3_cant_reach))
                 return@post
             }
             if (list.models.isEmpty()) return@post

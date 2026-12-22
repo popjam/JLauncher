@@ -9,7 +9,11 @@ import androidx.fragment.app.FragmentActivity
 import androidx.navigation.NavController
 import app.olauncher.R
 import app.olauncher.helper.showToast
+import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Drafts
+import app.olauncher.t3.T3Files
+import app.olauncher.t3.T3Held
+import app.olauncher.t3.T3HeldRules
 import app.olauncher.t3.T3Inbox
 import app.olauncher.t3.T3InboxMeta
 import app.olauncher.t3.T3Kind
@@ -19,40 +23,83 @@ import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Project
 import app.olauncher.t3.T3Queue
 import app.olauncher.t3.T3QueueWords
+import app.olauncher.t3.T3SendOutcome
+import app.olauncher.t3.T3Sync
 import kotlin.concurrent.thread
 
-/**
- * The rows at the top of T3 › Inbox for updates and replies on their way: "Waiting for Mac" (its machine is offline) or "Not
- * sent" (refused). Tap = back into its draft, on its page; hold = Cancel, or Switch machine (an update whose project is on
- * another machine too).
- */
 internal object T3QueueRows {
 
-    fun rows(context: Context, meta: T3InboxMeta): List<DataRow> {
-        val words = T3QueueWords(
-            waitingFor = { m -> context.getString(R.string.t3p_waiting_for, m) },
-            waiting = context.getString(R.string.t3p_waiting),
-            notSent = context.getString(R.string.t3p_not_sent),
-            sendsAfterRestart = context.getString(R.string.t3_sends_after_restart),
-        )
-        val restarting = app.olauncher.t3.T3Restart.holds(context)
+    fun words(context: Context) = T3QueueWords(
+        waitingFor = { m -> context.getString(R.string.t3p_waiting_for, m) },
+        waiting = context.getString(R.string.t3p_waiting),
+        notSent = context.getString(R.string.t3p_not_sent),
+        sendsAfterRestart = context.getString(R.string.t3_sends_after_restart),
+    )
+
+    fun hint(context: Context, o: T3Outgoing): String = T3Queue.hint(o, words(context), T3Held.holds(context, o.environmentId))
+
+    fun waitingWords(context: Context, o: T3Outgoing): String = hint(context, o.copy(state = T3OutState.WAITING))
+
+    fun rows(context: Context, meta: T3InboxMeta, inboxKeys: Set<String>): List<DataRow> {
+        val words = words(context)
         val projects = T3OrderList.kept(context)
-        return T3Queue.rows(T3Outbox.list(context).filter { it.payload == null && !it.assistant }).map { o ->
+        val chatShown = T3AssistantStore.usable(context) && T3AssistantStore.chat(context)?.enabled != false
+        val shown = T3Outbox.list(context).filter { if (it.assistant) !chatShown else T3HeldRules.shown(it, inboxKeys) }
+        return T3Queue.rows(shown).map { o ->
             val icon = if (meta.icons.isEmpty()) null else T3Inbox.resolve(meta.icons, o.iconId, o.projectTitle)
             val others = T3Queue.otherMachines(o, projects)
-            val actions = listOf(DataAction(context.getString(R.string.t3p_cancel_send)) { f -> T3Outbox.cancel(f.requireContext(), o.id); true }) +
+            val again = if (o.state != T3OutState.NOT_SENT) emptyList() else listOf(DataAction(context.getString(R.string.t3a_send_again)) { f ->
+                T3Outbox.retry(f.requireContext(), o.id)
+                false
+            })
+            val asReply = if (o.state != T3OutState.NOT_SENT || o.payload == null) emptyList() else T3Held.asReply(o)?.let { reply ->
+                listOf(DataAction(context.getString(R.string.t3q_send_as_reply)) { f -> sendAsReply(f, o, reply); false })
+            }.orEmpty()
+            val actions = again + asReply + cancelAction(context, o) +
                 (if (others.isEmpty()) emptyList() else listOf(DataAction(context.getString(R.string.t3p_switch_machine)) { f -> switchMachine(f, o); false }))
-            DataRow("out:${o.id}", T3Queue.name(o), icon?.grid ?: T3Icons.INBOX, icon?.color ?: ProjectRegistry.T3_AMBER, T3Queue.hint(o, words, restarting),
-                onTap = { f -> reopen(f, o) }, actions = actions)
+            DataRow("out:${o.id}", T3Queue.name(o), icon?.grid ?: T3Icons.INBOX, icon?.color ?: ProjectRegistry.T3_AMBER,
+                T3Queue.hint(o, words, T3Held.holds(context, o.environmentId)), onTap = { f -> reopen(f, o) }, actions = actions)
         }
     }
 
-    /** Back into its draft and its page: New update for an update, the summary for a reply */
+    fun cancelAction(context: Context, o: T3Outgoing) = DataAction(context.getString(R.string.t3p_cancel_send)) { f ->
+        confirmCancel(f.requireContext(), o.id)
+        false
+    }
+
+    fun confirmCancel(context: Context, id: String, done: () -> Unit = {}) {
+        val app = context.applicationContext
+        Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.t3_cancel_sending)
+            .setNegativeButton(R.string.t3_keep, null)
+            .setPositiveButton(R.string.t3p_cancel_send) { _, _ ->
+                T3Outbox.cancel(app, id)
+                done()
+            }.setDestructive().show()
+    }
+
+    private fun sendAsReply(f: Fragment, o: T3Outgoing, reply: T3Outgoing) {
+        val app = f.requireContext().applicationContext
+        T3Outbox.remove(app, o.id) ?: return
+        T3Held.forget(o)
+        T3Files.delete(o.draft.files.filter { it !in reply.draft.files })
+        T3Outbox.send(app, reply, unreachableWaits = true) { outcome, failure ->
+            app.showToast(when (outcome) {
+                T3SendOutcome.SENT -> app.getString(R.string.t3p_reply_sent)
+                T3SendOutcome.WAIT -> waitingWords(app, reply)
+                T3SendOutcome.REFUSED -> failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach)
+            })
+        }
+    }
+
     private fun reopen(f: Fragment, o: T3Outgoing) {
         val context = f.requireContext()
         if (o.state == T3OutState.NOT_SENT) o.error?.let { context.showToast(it) }
+        if (o.assistant) return
+        if (o.payload != null) {
+            T3Sync.rawItems(context).firstOrNull { it.key == o.itemKey }?.let { T3Open.open(f, it) }
+            return
+        }
         T3Outbox.reopen(context, o.id) ?: return
-        // Sent from the quick sheet: back into the sheet
         if (o.draftKey == app.olauncher.t3.T3QuickRules.DRAFT_KEY) return app.olauncher.QuickSheetActivity.open(context)
         val kept = o.itemKey?.let { T3Drafts.keptItem(context, it) }
         val route = if (o.reply) kept?.let { T3SummaryPageFragment.route(context, it) }

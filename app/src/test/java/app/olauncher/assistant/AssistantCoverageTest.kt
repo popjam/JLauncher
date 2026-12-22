@@ -17,7 +17,7 @@ class AssistantCoverageTest {
             n == "StatSettingsPage.kt" || n == "ProjectSettingsPage.kt" || n == "QuickSheetSettings.kt")
     }
 
-    private val keyCall = Regex("""\b(?:switch|segment|cycle|row|addRow|noneRow|chips|SettingRow)\(\s*"([^"]*)""")
+    private val keyCall = Regex("""\b(?:switch|segment|cycle|row|addRow|noneRow|chips|rowText|SettingRow)\(\s*"([^"]*)""")
 
     private fun keys(): Map<String, Set<String>> = scanned.associate { f ->
         f.name to keyCall.findAll(f.readText()).map { m -> m.groupValues[1].substringBefore('$') }.toSet()

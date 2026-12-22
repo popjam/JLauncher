@@ -14,8 +14,13 @@ object T3RestartRules {
 
     fun live(notices: List<T3Notice>, now: Long): List<T3Notice> = notices.filter { it.untilMs > now }
 
-    fun holds(notices: List<T3Notice>, localEnv: String?, now: Long): Boolean =
-        live(notices, now).any { localEnv == null || it.environmentId == localEnv }
+    fun holds(notices: List<T3Notice>, localEnv: String?, now: Long, env: String? = null): Boolean =
+        live(notices, now).any { localEnv == null || it.environmentId == localEnv || it.environmentId == env }
+
+    fun untilOf(until: String?, now: Long): Long = (T3Inbox.millis(until) ?: (now + UNKNOWN_MS)).coerceAtLeast(now + SOONEST_MS)
+
+    const val UNKNOWN_MS = 60_000L
+    const val SOONEST_MS = 5_000L
 
     fun fromStates(notices: List<T3Notice>, states: List<T3MachineState>): List<T3Notice> {
         var next = notices
@@ -70,9 +75,37 @@ object T3Restart {
         android.os.Handler(android.os.Looper.getMainLooper()).post { app.olauncher.ui.DataLists.changed() }
     }
 
-    private fun schedule(ctx: Context, untilMs: Long) {
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ T3Outbox.drainSoon(ctx) }, (untilMs - System.currentTimeMillis()).coerceAtLeast(0) + 1_500)
+    fun learn(context: Context, environmentId: String?, machine: String?, failure: T3Failure): Boolean {
+        if (!failure.restarting) return false
+        val env = environmentId?.takeIf { it.isNotBlank() } ?: T3RestartRules.localEnvironment(T3Store(context).projectsJson) ?: return false
+        note(context, env, machine.orEmpty(), T3RestartRules.untilOf(failure.until, System.currentTimeMillis()))
+        return true
     }
+
+    private fun schedule(ctx: Context, untilMs: Long) {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ T3Outbox.drainSoon(ctx) }, (untilMs - System.currentTimeMillis()).coerceAtLeast(0) + AFTER_MS)
+        if (T3Outbox.hasWaiting(ctx)) wake(ctx, untilMs)
+    }
+
+    fun wakeForWaiting(context: Context) {
+        val now = System.currentTimeMillis()
+        T3RestartRules.live(notices(context), now).minOfOrNull { it.untilMs }?.let { wake(context.applicationContext, it) }
+    }
+
+    private fun wake(ctx: Context, untilMs: Long) {
+        val pending = android.app.PendingIntent.getBroadcast(ctx, 0x7f3c0003,
+            android.content.Intent(ctx, T3HoldReceiver::class.java).setAction(ACTION_DRAIN),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        runCatching {
+            ctx.getSystemService(android.app.AlarmManager::class.java)
+                ?.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, untilMs + AFTER_MS, pending)
+        }
+    }
+
+    const val ACTION_DRAIN = "app.olauncher.t3.RESTART_DRAIN"
+    private const val AFTER_MS = 1_500L
+
+    fun forget(context: Context) = synchronized(lock) { prefs(context).edit().clear().apply() }
 
     fun clear(context: Context, environmentId: String) = synchronized(lock) {
         save(context, T3RestartRules.clear(notices(context), environmentId))
@@ -84,8 +117,8 @@ object T3Restart {
         if (after != before) save(context, after)
     }
 
-    fun holds(context: Context, now: Long = System.currentTimeMillis()): Boolean =
-        T3RestartRules.holds(notices(context), T3RestartRules.localEnvironment(T3Store(context).projectsJson), now)
+    fun holds(context: Context, environmentId: String? = null, now: Long = System.currentTimeMillis()): Boolean =
+        T3RestartRules.holds(notices(context), T3RestartRules.localEnvironment(T3Store(context).projectsJson), now, environmentId)
 
     fun endsAt(context: Context, now: Long = System.currentTimeMillis()): Long? =
         T3RestartRules.live(notices(context), now).maxOfOrNull { it.untilMs }

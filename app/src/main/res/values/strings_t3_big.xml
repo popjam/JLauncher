@@ -8,6 +8,12 @@
     <string name="t3_machine_restarting">%s restarting</string>
     <string name="t3_restarting">Restarting</string>
     <string name="t3_sends_after_restart">Sends after restart</string>
+    <string name="t3_held_unreadable">The saved answer can\'t be read</string>
+    <string name="t3_cancel_sending">Cancel sending?</string>
+    <string name="t3_not_sent_why">Not sent: %s</string>
+    <string name="t3_needs_you_allow">Needs you: %d to allow</string>
+    <string name="t3_needs_you_passwords">Needs you: %d passwords</string>
+    <string name="t3_needs_you_requests">Needs you: %d requests</string>
     <string name="t3_wait_usage">Usage, %s</string>
     <string name="t3_wait_building">Building</string>
     <string name="t3_wait_next_to_build">Next to build</string>
@@ -19,7 +25,6 @@
     <string name="t3_wait_confirm_cancel">Cancel the job?</string>
     <string name="t3_wait_confirm_stop">Stop waiting?</string>
     <string name="t3_wait_cancel">Cancel job</string>
-    <string name="t3_wait_stop">Stop waiting</string>
     <string name="t3_keep">Keep</string>
     <string name="t3_answer">Answer</string>
     <string name="t3_mark_read">Mark read</string>
@@ -52,4 +57,5 @@
     <string name="info_t3p_image_px">The longest side a photo is shrunk to before it is sent.</string>
     <string name="info_t3p_discard_seconds">A recording shorter than this is thrown away without asking.</string>
     <string name="info_t3p_journal_words">A note needs at least this many words to get a one-line summary.</string>
+    <string name="t3_quick_sheet">Quick sheet</string>
 </resources>

@@ -9,6 +9,8 @@ import app.olauncher.R
 import app.olauncher.ui.DataLists
 import app.olauncher.t3.T3Outbox
 import app.olauncher.t3.T3Held
+import app.olauncher.t3.T3Restart
+import app.olauncher.t3.machineWords
 import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Added
@@ -389,21 +391,15 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         sentWithFiles = hasAttached
         val files = quiz.questions.filter { q -> q.id !in deferred && QuizLogic.shows(quiz, drafts, q, settings.followUps) }
             .associate { q -> q.id to attached(q.id) }.filterValues { it.isNotEmpty() }
-        if (first == null && T3Held.holds(app)) {
-            T3Held.holdAnswers(app, item, answers, files)
-            held = true
-            sentWithFiles = false
-            phase = QuizPhase.SENT
-            changed()
-            return
-        }
+        if (first == null && T3Held.holds(app, item.environmentId)) return hold(answers, files)
         val api = T3Api.from(app)
         val env = item.environmentId
         NET.execute {
             var failure: T3Failure? = null
+            var toSend = answers
+            var asked = first == null
             val result = try {
                 if (api == null) throw T3Failure(0, "Not signed in")
-                var toSend = answers
                 try {
                     first?.invoke(api)
                 } catch (e: T3Failure) {
@@ -411,6 +407,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
                     toSend = ifStopped
                     main.post { agentStopped() }
                 }
+                asked = true
                 val ids = files.mapValues { (_, list) ->
                     list.map { a ->
                         val file = java.io.File(a.path ?: "")
@@ -427,14 +424,28 @@ class QuizSession private constructor(private val app: Context, val threadId: St
                 failure = e
                 if (e.answered) QuizPhase.ANSWERED_ELSEWHERE else QuizPhase.FAILED
             }
-            main.post { finishSend(result, failure) }
+            val holding = asked && failure?.let { T3Restart.learn(app, env, item.machine, it) } == true
+            main.post { if (holding) hold(toSend, files, late = true) else finishSend(result, failure) }
         }
+    }
+
+    private fun hold(answers: List<app.olauncher.t3.T3Answer>, files: Map<String, List<T3Added>>, late: Boolean = false) {
+        T3Held.holdAnswers(app, item, answers, files, answersSoFar())
+        QuizDraftStore.save(app, key, drafts)
+        held = true
+        sentWithFiles = false
+        phase = QuizPhase.SENT
+        changed()
+        if (late) Toast.makeText(app, app.getString(R.string.t3_sends_after_restart), Toast.LENGTH_SHORT).show()
+        stopWatching()
+        main.removeCallbacks(uploadProgress)
+        T3Drafts.removeListener(onDrafts)
+        if (sessions[key] === this) sessions.remove(key)
     }
 
     val hasAttached: Boolean get() = quiz.questions.any { attached(it.id).isNotEmpty() }
 
-    /** Why the last send failed, when it's worth saying: the item's machine is offline (its name) */
-    var offlineMachine: String? = null
+    var offlineWords: String? = null
         private set
 
     var sentWithFiles = false
@@ -444,7 +455,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         private set
 
     private fun finishSend(result: QuizPhase, failure: T3Failure? = null) {
-        offlineMachine = if (failure?.ownerOffline == true) item.machine.ifBlank { null } ?: "" else null
+        offlineWords = failure?.takeIf { it.ownerOffline }?.machineWords(app, item.machine)
         if (result == QuizPhase.ANSWERED_ELSEWHERE && hasProgress()) {
             keepClosed()
             T3Sync.dropRequest(app, threadId, requestId)
@@ -453,16 +464,14 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         }
         phase = result
         if (result == QuizPhase.SENT || result == QuizPhase.ANSWERED_ELSEWHERE) {
+            T3Outbox.dropHeld(app, item.key)
             T3Sync.dropRequest(app, threadId, requestId)
             NET.execute { T3Sync.refresh(app, force = true) }
         }
         changed()
-        // The quiz page closed when the send started: a failure is told here, and the quiz stays in the Inbox to retry
-        // ("Mac offline" when the item's machine can't be reached: the answers are kept for when it's back)
         if (result == QuizPhase.SENT && sentWithFiles) Toast.makeText(app, app.getString(R.string.t3q_sent), Toast.LENGTH_SHORT).show()
         if (result == QuizPhase.FAILED) {
-            val why = offlineMachine?.let { if (it.isBlank()) app.getString(R.string.t3_offline) else app.getString(R.string.t3_machine_offline, it) }
-            Toast.makeText(app, why ?: app.getString(R.string.t3q_send_failed), Toast.LENGTH_SHORT).show()
+            Toast.makeText(app, offlineWords ?: app.getString(R.string.t3q_send_failed), Toast.LENGTH_SHORT).show()
         }
         else close()
     }
@@ -759,6 +768,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         fun discard(context: Context, threadId: String, requestId: String) {
             val k = key(threadId, requestId)
             sessions[k]?.let { return it.discard() }
+            T3Drafts.dropAll(context, "quiz:$k/")
             QuizDraftStore.forgetClosed(context, k)
             QuizDraftStore.forget(context, k)
         }

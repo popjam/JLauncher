@@ -22,7 +22,7 @@ data class T3ServerSetting(
     val label: String,
     val group: String,
     val section: String?,
-    val machine: String?,
+    val machine: T3Machine?,
     val shared: Boolean,
     val type: T3SettingType,
     val value: Any?,
@@ -48,6 +48,14 @@ object T3ServerSettingsRules {
         if (v is JSONArray) (0 until v.length()).map { v.get(it) } else v
     }
 
+    private fun JSONObject.int(name: String): Int? = if (!has(name) || isNull(name)) null else optInt(name)
+
+    private fun machineOf(s: JSONObject): T3Machine? {
+        val o = s.optJSONObject("machine") ?: return s.str("machine")?.let { T3Machine(it, "") }
+        val env = o.str("environmentId") ?: return null
+        return T3Machine(env, o.optString("name"))
+    }
+
     fun parse(body: String?): T3ServerSettings? {
         val root = runCatching { JSONObject(body ?: return null) }.getOrNull() ?: return null
         val groupsArray = root.optJSONArray("groups") ?: return null
@@ -62,8 +70,8 @@ object T3ServerSettingsRules {
                     (0 until o.length()).mapNotNull { o.optJSONObject(it) }.map { T3SettingOption(it.optString("value"), it.optString("label")) }
                 }.orEmpty()
                 T3ServerSetting(
-                    id, s.optString("label"), s.optString("group"), s.str("section"), s.str("machine"), s.optBoolean("shared", true),
-                    T3SettingType(type.optString("kind"), options, if (type.has("min")) type.optInt("min") else null, if (type.has("max")) type.optInt("max") else null,
+                    id, s.optString("label"), s.optString("group"), s.str("section"), machineOf(s), s.optBoolean("shared", true),
+                    T3SettingType(type.optString("kind"), options, type.int("min"), type.int("max"),
                         type.str("unit"), type.str("none"), type.optBoolean("ordered", false)),
                     any(s, "value"), s.optString("valueLabel"), any(s, "default"), s.str("help"),
                 )
@@ -91,18 +99,58 @@ object T3ServerSettingsRules {
 
     fun rowLabel(setting: T3ServerSetting, machines: List<T3Machine>): String {
         val machine = setting.machine ?: return setting.label
-        val name = machines.firstOrNull { it.environmentId == machine }?.name ?: machine
+        val name = machine.name.ifBlank { machines.firstOrNull { it.environmentId == machine.environmentId }?.name ?: machine.environmentId }
         return "${setting.label} · $name"
     }
 
     fun optionsOf(setting: T3ServerSetting, machines: List<T3Machine>, projects: List<T3SettingOption> = emptyList()): List<T3SettingOption> = when (setting.type.kind) {
         "machine" -> listOf(T3SettingOption("", "")) + machines.map { T3SettingOption(it.environmentId, it.name) }
+        "machines" -> machines.map { T3SettingOption(it.environmentId, it.name) }
         "project" -> projects
-        "model", "models" -> NEWEST.map { T3SettingOption("newest:$it", newestLabel(it)) }
+        "model", "models" -> newestFor(setting.id).map { T3SettingOption("newest:$it", newestLabel(it)) }
         else -> setting.type.options
     }
 
     val NEWEST = listOf("opus", "sonnet", "haiku", "neon")
+
+    const val JOURNAL = "models.journal"
+    const val COMPUTER_USE = "models.computerUse"
+
+    private val JOURNAL_NEWEST = listOf("opus", "sonnet", "haiku")
+
+    fun newestFor(id: String): List<String> = when (id) {
+        JOURNAL -> JOURNAL_NEWEST
+        COMPUTER_USE -> NEWEST + "astra"
+        else -> NEWEST
+    }
+
+    fun offersModel(id: String, model: T3Model): Boolean = id != JOURNAL || model.model.startsWith("claude-")
+
+    fun entryLabel(setting: T3ServerSetting, value: String, machines: List<T3Machine>): String = when (setting.type.kind) {
+        "models" -> modelLabel(value)
+        "machines" -> machineLabel(value, machines)
+        "list" -> setting.type.options.firstOrNull { it.value == value }?.label ?: value
+        else -> value
+    }
+
+    fun entryLabels(setting: T3ServerSetting, machines: List<T3Machine>): List<Pair<String, String>> {
+        val values = texts(setting.value)
+        val served = setting.valueLabel.split(", ")
+        return values.mapIndexed { i, v ->
+            v to if (setting.type.kind == "models" && served.size == values.size) served[i] else entryLabel(setting, v, machines)
+        }
+    }
+
+    fun sections(settings: List<T3ServerSetting>): List<Pair<String, List<T3ServerSetting>>> {
+        val out = ArrayList<Pair<String?, MutableList<T3ServerSetting>>>()
+        for (s in settings) {
+            if (out.isEmpty() || out.last().first != s.section) out += s.section to mutableListOf()
+            out.last().second += s
+        }
+        return out.map { (name, inside) -> name.orEmpty().takeIf { n -> inside.none { it.label.equals(n, ignoreCase = true) } }.orEmpty() to inside }
+    }
+
+    fun draggable(setting: T3ServerSetting) = setting.type.kind == "models" || setting.type.kind == "machines" || (setting.type.kind == "list" && setting.type.ordered)
 
     fun newestLabel(role: String) = "Newest ${role.replaceFirstChar { c -> c.uppercase() }}"
 
@@ -120,12 +168,6 @@ object T3ServerSettingsRules {
         val parts = text.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }
         val numbers = parts.map { it.toIntOrNull() ?: return null }
         return if (min != null && numbers.any { it < min }) null else numbers
-    }
-
-    fun moved(list: List<String>, index: Int, by: Int): List<String> {
-        val to = index + by
-        if (index !in list.indices || to !in list.indices) return list
-        return list.toMutableList().also { val v = it.removeAt(index); it.add(to, v) }
     }
 
     fun toggled(options: List<T3SettingOption>, current: List<String>, value: String, on: Boolean): List<String> {

@@ -57,6 +57,11 @@ object T3Hold {
         h.id in ids || (threadId != null && requestId != null && h.data["threadId"] == threadId && h.data["requestId"] == requestId)
     }
 
+    fun dropItem(queue: List<Held>, ids: Set<Int>, threadId: String?, gone: T3ShownRef): List<Held> = queue.filterNot { h ->
+        val held = T3ShownRef(h.data["key"], h.data["requestId"], h.data["turnId"])
+        (h.id in ids || (threadId != null && gone.requestId != null && h.data["threadId"] == threadId)) && T3NotifyRules.sameItem(held, gone)
+    }
+
     fun releaseOrder(queue: List<Held>) = queue.sortedBy { it.at }
 
     fun alarmAt(state: T3Lock.State?): Long? = state?.until
@@ -119,6 +124,16 @@ object T3Hold {
         }
     }
 
+    fun dropItem(context: Context, ids: Set<Int>, threadId: String?, gone: T3ShownRef) {
+        if (empty == true) return
+        val app = context.applicationContext
+        synchronized(LOCK) {
+            val queue = load(app)
+            val next = dropItem(queue, ids, threadId, gone)
+            if (next.size != queue.size || empty == null) save(app, next)
+        }
+    }
+
     fun check(context: Context) {
         val app = context.applicationContext
         val state = T3Lock.current(app)
@@ -174,12 +189,23 @@ object T3Hold {
 class T3HoldReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
+            T3Restart.ACTION_DRAIN -> {
+                val pending = goAsync()
+                kotlin.concurrent.thread(name = "t3-restart-drain") {
+                    try {
+                        T3Outbox.drainNow(context)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
             T3Hold.ACTION_RELEASE, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 T3Hold.alarmFired()
                 val pending = goAsync()
                 kotlin.concurrent.thread(name = "t3-hold") {
                     try {
                         runCatching { T3Hold.check(context) }
+                        T3Outbox.drainNow(context)
                     } finally {
                         pending.finish()
                     }

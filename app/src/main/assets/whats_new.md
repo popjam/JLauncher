@@ -1,4 +1,8 @@
 # 2026-12-22
+- Nothing you send to T3 is lost any more: a quiz answer, permission or message that couldn't go through stays at the top of the inbox as "Not sent". Hold it to send it again or cancel it.
+- Lists in T3 settings, such as the order models are tried in, are reordered by holding and dragging, and holding without dragging removes a row. Quick changes in a row all stick, and settings of one machine say which machine.
+- An old T3 notification being cleared no longer takes away a newer one from the same thread, and quiet hours follow the shared T3 schedule.
+- In the assistant's chat, tapping a thread opens it wherever it is now, and a message that failed can be sent again.
 - New Assistant page under T3: one ongoing chat with your assistant, with its face, replies, files and voice. Messages older than a week go, and anything you send while the PC is away is sent later.
 - The side key sheet sends to that same chat; tap the face to open the page. Assistant notifications have Reply, Mark read and Snooze, and reading one on any device clears it.
 - Settings › Projects › T3 › Assistant now lists everything the server has, including topics and what it may do alone, plus its name, personality and message length. A renamed assistant shows its new name on the phone.

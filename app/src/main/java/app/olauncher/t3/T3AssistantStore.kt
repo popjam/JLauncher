@@ -22,7 +22,19 @@ object T3AssistantStore {
 
     private fun changed() = main.post { listeners.forEach { it() } }
 
-    fun chat(context: Context): AssistantChat? = T3Assistant.parse(prefs(context).getString("chat", null))
+    @Volatile private var parsed: Pair<String?, AssistantChat?>? = null
+
+    fun chat(context: Context): AssistantChat? {
+        val json = prefs(context).getString("chat", null)
+        parsed?.let { (j, c) -> if (j == json) return c }
+        return T3Assistant.parse(json).also { parsed = json to it }
+    }
+
+    fun clear(context: Context) {
+        prefs(context).edit().clear().apply()
+        parsed = null
+        changed()
+    }
 
     fun chatAt(context: Context): Long = prefs(context).getLong("chatAt", 0)
 

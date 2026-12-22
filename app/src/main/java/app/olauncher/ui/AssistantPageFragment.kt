@@ -29,6 +29,7 @@ import app.olauncher.helper.showToast
 import app.olauncher.t3.AssistantChat
 import app.olauncher.t3.AssistantFace
 import app.olauncher.t3.AssistantMessage
+import app.olauncher.t3.AssistantThreadLink
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantSend
 import app.olauncher.t3.T3AssistantStore
@@ -87,18 +88,20 @@ class AssistantPageFragment : Fragment() {
     private val saveSoon = Runnable { saveText() }
     private val onDraft: (String) -> Unit = { k -> if (k == KEY && view != null) showDraft() }
     private val onStore: () -> Unit = { if (view != null) render() }
+    private var pollGen = 0
     private val poll = object : Runnable {
         override fun run() {
             if (!started) return
+            val gen = pollGen
             val app = context?.applicationContext ?: return
             thread(name = "t3-assistant-poll") {
                 val result = T3AssistantStore.refresh(app)
                 handler.post {
-                    if (view == null) return@post
+                    if (view == null || gen != pollGen) return@post
                     unavailable = result !is T3AssistantStore.Result.Fresh
                     render()
                     val chat = T3AssistantStore.chat(app)
-                    val quick = chat?.answering == true || chat?.chat?.any { it.fromUser && it.answer == "waiting" } == true || T3Outbox.list(app).any { it.assistant }
+                    val quick = chat?.answering == true || chat?.chat?.any { it.fromUser && it.answer == "waiting" } == true || T3Outbox.list(app).any { it.assistant && it.state != T3OutState.NOT_SENT }
                     handler.postDelayed(this, if (quick) FAST_MS else SLOW_MS)
                 }
             }
@@ -186,10 +189,11 @@ class AssistantPageFragment : Fragment() {
             addView(composeHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val atBottom = atBottom()
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             view.updatePadding(bottom = (maxOf(ime, bars) - (if (ime > 0) 12 else 0).dpToPx()).coerceAtLeast(0))
-            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            if (ime > 0 && atBottom) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             insets
         }
         val page = FrameLayout(context).apply {
@@ -215,12 +219,14 @@ class AssistantPageFragment : Fragment() {
         shotView?.refresh()
         showDraft()
         render()
+        pollGen++
         handler.removeCallbacks(poll)
         handler.post(poll)
     }
 
     override fun onStop() {
         started = false
+        pollGen++
         handler.removeCallbacks(poll)
         T3Drafts.removeListener(onDraft)
         T3AssistantStore.removeListener(onStore)
@@ -236,6 +242,8 @@ class AssistantPageFragment : Fragment() {
         handler.removeCallbacksAndMessages(null)
         super.onDestroyView()
     }
+
+    private fun atBottom() = scroll.childCount == 0 || scroll.getChildAt(0).bottom - (scroll.height + scroll.scrollY) < 80.dpToPx()
 
     private fun focusBox() {
         if (composeHost.visibility != View.VISIBLE) return
@@ -277,12 +285,13 @@ class AssistantPageFragment : Fragment() {
         composeHost.visibility = if (T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
         showStatus(chat)
         val held = T3Outbox.list(app).filter { it.assistant }
-        val sig = listOf(chat?.chat?.map { it.id to it.read }, chat?.answering, held.map { it.id to it.state }, face.face)
+        val sig = listOf(chat?.chat?.map { listOf(it.id, it.read, it.answer, it.text) }, chat?.answering, chat?.fixing,
+            held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, face.face)
         if (sig == shownSig) return
         val first = shownSig == null
         shownSig = sig
         val rows = T3Assistant.rows(chat?.chat.orEmpty(), held, System.currentTimeMillis()) { java.util.TimeZone.getDefault().getOffset(it).toLong() }
-        val atBottom = scroll.getChildAt(0).bottom - (scroll.height + scroll.scrollY) < 80.dpToPx()
+        val atBottom = atBottom()
         list.removeAllViews()
         val ink = context.getColorFromAttr(R.attr.primaryColor)
         rows.forEach { row ->
@@ -313,10 +322,11 @@ class AssistantPageFragment : Fragment() {
     private fun showStatus(chat: AssistantChat?) {
         val context = requireContext()
         val machine = chat?.machine?.takeIf { it.isNotBlank() }
+        val availability = T3Assistant.availabilityNow(chat, System.currentTimeMillis())
         val words = when {
             chat?.enabled == false -> getString(R.string.off)
-            chat?.availability == "restarting" -> machine?.let { getString(R.string.t3_machine_restarting, it) } ?: getString(R.string.t3_restarting)
-            chat?.availability == "offline" || unavailable -> machine?.let { getString(R.string.t3_machine_offline, it) } ?: getString(R.string.t3_offline)
+            availability == "restarting" -> machine?.let { getString(R.string.t3_machine_restarting, it) } ?: getString(R.string.t3_restarting)
+            availability == "offline" || unavailable -> machine?.let { getString(R.string.t3_machine_offline, it) } ?: getString(R.string.t3_offline)
             else -> null
         }
         status.text = words
@@ -396,9 +406,9 @@ class AssistantPageFragment : Fragment() {
         if (m.text.isNotBlank()) words(box, m.text, ink)
         if (m.files.isNotEmpty()) box.addView(small(m.files.joinToString(", "), T3Colors.AMBER))
         m.threads.forEach { t ->
-            box.addView(small(t.title.ifBlank { t.threadId }, T3Colors.AMBER, 8).apply { setOnClickListener { openThread(t.threadId) } })
+            box.addView(small(t.title.ifBlank { t.threadId }, T3Colors.AMBER, 8).apply { setOnClickListener { openThread(t) } })
         }
-        if (m.fromUser && m.answer == "failed") {
+        if (m.fromUser && m.answer == "failed" && m.text.isNotBlank() && !sentAgain(m)) {
             box.addView(small(getString(R.string.t3a_send_again), T3Colors.AMBER, 8).apply { setOnClickListener { sendAgain(m) } })
         }
         return wrap(box, m.fromUser).also { v ->
@@ -414,43 +424,59 @@ class AssistantPageFragment : Fragment() {
         box.alpha = 0.6f
         if (o.draft.text.isNotBlank()) words(box, o.draft.text, ink)
         if (o.draft.files.isNotEmpty()) box.addView(small(o.draft.files.joinToString(", ") { it.name }, T3Colors.AMBER))
-        val state = when {
-            o.state == T3OutState.NOT_SENT -> getString(R.string.t3p_not_sent)
-            o.machine.isNotBlank() -> getString(R.string.t3p_waiting_for, o.machine)
-            else -> getString(R.string.t3p_waiting)
-        }
+        val failed = o.state == T3OutState.NOT_SENT
+        val state = if (failed && !o.error.isNullOrBlank()) getString(R.string.t3_not_sent_why, o.error) else T3QueueRows.hint(requireContext(), o)
         val column = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
             addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(small(state, ColorUtils.setAlphaComponent(ink, 170), 4).apply { setPadding(0, 4.dpToPx(), 6.dpToPx(), 0) })
+            if (failed) addView(small(getString(R.string.t3a_send_again), T3Colors.AMBER, 0).apply {
+                setPadding(16.dpToPx(), 8.dpToPx(), 6.dpToPx(), 8.dpToPx())
+                setOnClickListener {
+                    T3Outbox.retry(requireContext(), o.id)
+                    renderNow()
+                }
+            })
         }
         val view = wrap(column, true)
         view.setOnLongClickListener {
-            val app = requireContext().applicationContext
-            Sheet(requireContext()).setMascot(Mascot.WARNING).setTitle(R.string.t3p_cancel_send)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.t3p_cancel_send) { _, _ ->
-                    T3Outbox.cancel(app, o.id)
-                    shownSig = null
-                    if (view.isAttachedToWindow) render()
-                }.setDestructive().show()
+            T3QueueRows.confirmCancel(requireContext(), o.id) { renderNow() }
             true
         }
         return view
     }
 
-    private fun openThread(threadId: String) {
-        val activity = activity ?: return
-        app.olauncher.ui.T3Open.fromNotification(activity, findNavController(), threadId, null, null)
+    private fun renderNow() {
+        shownSig = null
+        if (view != null) render()
+    }
+
+    private fun openThread(t: AssistantThreadLink) {
+        saveText()
+        T3Open.thread(this, t.environmentId, t.threadId)
+    }
+
+    private fun againId(m: AssistantMessage) = "again-${m.id}"
+
+    private fun sentAgain(m: AssistantMessage): Boolean {
+        val app = requireContext().applicationContext
+        val id = againId(m)
+        return T3AssistantStore.chat(app)?.chat?.any { it.clientRequestId == id } == true || T3Outbox.get(app, id) != null
     }
 
     private fun sendAgain(m: AssistantMessage) {
         val app = requireContext().applicationContext
-        val out = T3AssistantSend.outgoing(UUID.randomUUID().toString(), m.text, T3AssistantStore.chat(app)?.machine.orEmpty(), T3AssistantStore.chat(app)?.environmentId)
-        T3Outbox.send(app, out, unreachableWaits = true) { outcome, failure -> sent(app, outcome, failure) }
-        shownSig = null
-        render()
+        if (m.files.isNotEmpty()) {
+            saveText()
+            T3Drafts.update(app, KEY) { it.copy(text = T3VoiceSend.join(it.text, m.text)) }
+            return focusBox()
+        }
+        val chat = T3AssistantStore.chat(app)
+        T3Outbox.put(app, T3AssistantSend.outgoing(againId(m), m.text, chat?.machine.orEmpty(), chat?.environmentId).copy(state = T3OutState.WAITING))
+        T3Outbox.drainSoon(app)
+        stick = true
+        renderNow()
     }
 
     private fun holdActions(): List<HoldAction> {
@@ -490,9 +516,8 @@ class AssistantPageFragment : Fragment() {
         }
         bar.text = ""
         savedText = ""
-        shownSig = null
         stick = true
-        render()
+        renderNow()
     }
 
     private fun voiceSend() {
@@ -501,7 +526,11 @@ class AssistantPageFragment : Fragment() {
         saveText()
         val out = outgoing(draft)
         val page = R.id.assistantFragment to Bundle()
-        T3VoiceSend.send(app, out, page) { _, outcome, failure -> if (outcome != T3SendOutcome.SENT) sent(app, outcome, failure) }
+        stick = true
+        T3VoiceSend.send(app, out, page) { _, outcome, failure ->
+            stick = true
+            sent(app, outcome, failure)
+        }
         bar.text = ""
         savedText = ""
     }
@@ -512,11 +541,9 @@ class AssistantPageFragment : Fragment() {
             T3SendOutcome.WAIT -> {}
             T3SendOutcome.REFUSED -> {
                 app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
-                if (failure?.reason == T3Assistant.OFF) T3Drafts.update(app, KEY) { T3Draft() }
             }
         }
-        shownSig = null
-        if (view != null) render()
+        renderNow()
         T3AssistantStore.refreshSoon(app)
     }
 }

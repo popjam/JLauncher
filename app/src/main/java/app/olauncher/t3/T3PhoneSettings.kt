@@ -40,10 +40,10 @@ object T3PhoneSettings {
 
     fun journalWords(context: Context) = get(context, T3PhoneKey.JOURNAL_WORDS)
 
-    fun graceSeconds(settingsJson: String?): Int =
-        T3ServerSettingsRules.intValue(T3ServerSettingsRules.parse(settingsJson), "t3Lock.graceSeconds", DEFAULT_GRACE_SECONDS).coerceIn(0, 3600)
+    fun graceSeconds(settings: T3ServerSettings?): Int =
+        T3ServerSettingsRules.intValue(settings, "t3Lock.graceSeconds", DEFAULT_GRACE_SECONDS).coerceIn(0, 3600)
 
-    fun graceMs(context: Context): Long = graceSeconds(T3Store(context.applicationContext).serverSettingsJson) * 1_000L
+    fun graceMs(context: Context): Long = graceSeconds(T3Settings.kept(context)) * 1_000L
 
     fun journalModel(value: Any?): String {
         val text = (value as? String)?.trim().orEmpty()
@@ -61,5 +61,5 @@ object T3PhoneSettings {
     }
 
     fun journalModel(context: Context): String =
-        journalModel(T3ServerSettingsRules.valueOf(T3ServerSettingsRules.parse(T3Store(context.applicationContext).serverSettingsJson), "models.journal"))
+        journalModel(T3ServerSettingsRules.valueOf(T3Settings.kept(context), T3ServerSettingsRules.JOURNAL))
 }

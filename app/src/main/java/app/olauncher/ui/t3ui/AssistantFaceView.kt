@@ -9,9 +9,8 @@ import app.olauncher.t3.AssistantFace
 
 object AssistantFaceDraw {
 
-    fun draw(canvas: Canvas, face: AssistantFace, left: Float, top: Float, size: Float, ink: Int? = null) {
+    fun draw(canvas: Canvas, face: AssistantFace, left: Float, top: Float, size: Float, ink: Int? = null, paint: Paint = Paint()) {
         val cell = size / AssistantFace.SIZE
-        val paint = Paint()
         for (r in 0 until AssistantFace.SIZE) for (c in 0 until AssistantFace.SIZE) {
             val color = face.colorAt(r, c) ?: continue
             paint.color = if (ink != null && color == android.graphics.Color.WHITE) ink else color
@@ -34,8 +33,9 @@ object AssistantFaceDraw {
         val cell = size * 0.84f / AssistantFace.SIZE
         val pad = size * 0.08f
         val paint = Paint().apply { this.color = color }
+        val shown = face.mono()
         for (r in 0 until AssistantFace.SIZE) for (c in 0 until AssistantFace.SIZE) {
-            if (face.colorAt(r, c) == null) continue
+            if (shown[r][c] == '.') continue
             canvas.drawRect(pad + c * cell, pad + r * cell, pad + (c + 1) * cell, pad + (r + 1) * cell, paint)
         }
         return bitmap
@@ -57,8 +57,10 @@ class AssistantFaceView(context: Context) : View(context) {
             invalidate()
         }
 
+    private val paint = Paint()
+
     override fun onDraw(canvas: Canvas) {
         val size = minOf(width, height).toFloat()
-        AssistantFaceDraw.draw(canvas, face, (width - size) / 2f, (height - size) / 2f, size, ink)
+        AssistantFaceDraw.draw(canvas, face, (width - size) / 2f, (height - size) / 2f, size, ink, paint)
     }
 }

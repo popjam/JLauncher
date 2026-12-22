@@ -1,5 +1,6 @@
 package app.olauncher.ui.t3quiz
 
+import app.olauncher.ui.T3QueueRows
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -333,8 +334,7 @@ class T3QuizFragment : Fragment(), QuizHost {
             }
             QuizPhase.FAILED -> if (!shownFailure) {
                 shownFailure = true
-                val why = s.offlineMachine?.let { if (it.isBlank()) getString(R.string.t3_offline) else getString(R.string.t3_machine_offline, it) }
-                undoBarLike(why ?: getString(R.string.t3q_send_failed), getString(R.string.t3q_retry)) { shownFailure = false; s.retry() }
+                undoBarLike(s.offlineWords ?: getString(R.string.t3q_send_failed), getString(R.string.t3q_retry)) { shownFailure = false; s.retry() }
             }
             QuizPhase.ANSWERED_ELSEWHERE -> if (!leaving) {
                 leaving = true
@@ -406,7 +406,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         s.sendAsReply { out, outcome, failure ->
             when (outcome) {
                 T3SendOutcome.SENT -> app.showToast(app.getString(R.string.t3p_reply_sent))
-                T3SendOutcome.WAIT -> app.showToast(if (out.machine.isBlank()) app.getString(R.string.t3p_waiting) else app.getString(R.string.t3p_waiting_for, out.machine))
+                T3SendOutcome.WAIT -> app.showToast(T3QueueRows.waitingWords(app, out))
                 T3SendOutcome.REFUSED -> app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
             }
         }

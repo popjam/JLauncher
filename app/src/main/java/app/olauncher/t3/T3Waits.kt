@@ -91,6 +91,11 @@ object T3Waits {
 
     fun buildActionLabel(action: String) = defaultLabel(action)
 
+    fun cardTitle(wait: T3Wait, prefix: String): String = wait.short.ifBlank { title(wait, prefix) }
+
+    fun detail(wait: T3Wait, title: String): String? =
+        wait.text.trim().takeIf { it.isNotEmpty() && !title.contains(it, ignoreCase = true) }?.replaceFirstChar { it.uppercase() }
+
     fun title(wait: T3Wait, prefix: String): String {
         val text = wait.text.trim()
         if (text.isBlank()) return wait.short

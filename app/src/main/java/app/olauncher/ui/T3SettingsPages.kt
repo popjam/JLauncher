@@ -8,15 +8,14 @@ import app.olauncher.R
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3AssistantStore
-import app.olauncher.t3.T3Failure
-import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3Pa
 import app.olauncher.t3.T3ServerSetting
 import app.olauncher.t3.T3ServerSettings
 import app.olauncher.t3.T3ServerSettingsRules
+import app.olauncher.t3.T3SettingEdit
 import app.olauncher.t3.T3SettingOption
+import app.olauncher.t3.T3Settings
 import app.olauncher.t3.T3Store
-import app.olauncher.t3.T3Sync
 import kotlin.concurrent.thread
 
 internal object T3SettingsLists {
@@ -34,20 +33,7 @@ internal object T3SettingsLists {
 
     fun settingPath(group: String, id: String) = "$PATH/$group/$id"
 
-    fun kept(context: Context): T3ServerSettings? = T3ServerSettingsRules.parse(T3Store(context).serverSettingsJson)
-
-    fun refresh(context: Context): T3ServerSettings? {
-        val api = T3Api.from(context) ?: return null
-        return try {
-            val json = api.settingsJson()
-            val parsed = T3ServerSettingsRules.parse(json) ?: return null
-            T3Store(context).serverSettingsJson = json
-            parsed
-        } catch (e: T3Failure) {
-            if (e.unauthorized) T3Sync.signedOut(context)
-            null
-        }
-    }
+    fun kept(context: Context): T3ServerSettings? = T3Settings.shown(context)
 
     fun icon(id: String): String = when (id) {
         "models" -> ProjectArt.T3
@@ -71,7 +57,7 @@ internal object T3SettingsLists {
         load = { context, _ ->
             if (!T3Store(context).signedIn) emptyList()
             else {
-                val fresh = refresh(context)
+                val fresh = T3Settings.refresh(context)
                 val settings = fresh ?: kept(context)
                 if (settings == null) listOf(DataRow("unavailable", context.getString(R.string.t3_settings_unavailable), section = true))
                 else settings.groups.map { g ->
@@ -105,7 +91,7 @@ internal object T3SettingsPage {
         thread(name = "t3-settings-pull") {
             val before = T3Store(app).serverSettingsJson
             val fresh = try {
-                T3SettingsLists.refresh(app)
+                T3Settings.refresh(app)
             } finally {
                 pulledAt = System.currentTimeMillis()
                 pulling.set(false)
@@ -120,26 +106,17 @@ internal object T3SettingsPage {
         val settings = T3SettingsLists.kept(context) ?: return SettingsBaseFragment.Rows()
         T3SettingsLists.settingOf(path)?.let { id -> settings.get(id)?.let { return subRows(page, settings, it) } }
         val group = T3SettingsLists.groupOf(path)
-        val items = ArrayList<SettingItem?>()
-        var section: String? = null
-        var first = true
-        for (s in settings.inGroup(group)) {
-            if (first || s.section != section) {
-                section = s.section
-                if (section != null) items += SettingLabel(section)
-            }
-            first = false
-            items += row(page, settings, s)
-        }
-        return SettingsBaseFragment.Rows(items)
+        return SettingsBaseFragment.Rows(T3ServerSettingsRules.sections(settings.inGroup(group)).flatMap { (heading, inside) ->
+            listOf<SettingItem?>(SettingLabel(heading)) + inside.map { row(page, settings, it) }
+        })
     }
 
     private fun row(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting): SettingItem? {
         val key = "t3.set.${s.id}"
         val label = T3ServerSettingsRules.rowLabel(s, all.machines)
-        val shown = if (s.type.kind == "models") T3ServerSettingsRules.texts(s.value).joinToString(", ") { T3ServerSettingsRules.modelLabel(it) } else s.valueLabel
+        val shown = s.valueLabel
         return when {
-            s.type.kind == "switch" -> page.rowText(key, label, s.help, control = Control.Switch(s.value == true) { on -> change(page, s, on) })
+            s.type.kind == "switch" -> page.rowText(key, label, s.help, control = Control.Switch(s.value == true) { on -> change(page, T3SettingEdit.Put(s.id, on)) })
             !T3ServerSettingsRules.editable(s) -> page.rowText(key, label, s.help, value = shown)
             s.type.kind in OPENS -> page.rowText(key, label, s.help, value = shown, control = Control.Opens) {
                 Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, T3SettingsLists.settingPath(s.group, s.id)))
@@ -151,101 +128,102 @@ internal object T3SettingsPage {
     private val OPENS = setOf("list", "models", "machines")
 
     private fun subRows(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting): SettingsBaseFragment.Rows {
-        val context = page.requireContext()
-        return when (s.type.kind) {
-            "list" -> {
-                val current = T3ServerSettingsRules.texts(s.value)
-                SettingsBaseFragment.Rows(s.type.options.map { o ->
-                    page.rowText("t3.set.${s.id}.${o.value}", o.label, null, control = Control.Switch(o.value in current) { on ->
-                        change(page, s, T3ServerSettingsRules.toggled(s.type.options, T3ServerSettingsRules.texts(latest(context, s.id)?.value ?: s.value), o.value, on))
-                    })
-                })
-            }
-            else -> orderedRows(page, all, s)
-        }
+        if (T3ServerSettingsRules.draggable(s)) return orderedRows(page, all, s)
+        val current = T3ServerSettingsRules.texts(s.value)
+        return SettingsBaseFragment.Rows(s.type.options.map { o ->
+            page.rowText("t3.set.${s.id}.${o.value}", o.label, null, control = Control.Switch(o.value in current) { on ->
+                change(page, T3SettingEdit.Toggle(s.id, o.value, on))
+            })
+        })
     }
-
-    private fun latest(context: Context, id: String) = T3SettingsLists.kept(context)?.get(id)
 
     private fun orderedRows(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting): SettingsBaseFragment.Rows {
         val context = page.requireContext()
         val models = s.type.kind == "models"
-        val current = T3ServerSettingsRules.texts(s.value)
-        fun label(v: String) = if (models) T3ServerSettingsRules.modelLabel(v) else T3ServerSettingsRules.machineLabel(v, all.machines).ifBlank { context.getString(R.string.t3_setting_automatic) }
-        val items = ArrayList<SettingItem?>()
-        current.forEachIndexed { i, v ->
-            items += page.rowText("t3.set.${s.id}.$i", label(v), null, value = "${i + 1}", control = Control.Opens) {
-                val names = listOf(R.string.t3_move_up, R.string.t3_move_down, R.string.t3_remove).map { context.getString(it) }.toTypedArray()
-                Sheet(context).setMascot(Mascot.SETTINGS).setTitle(label(v))
-                    .setSingleChoiceItems(names, -1) { d, which ->
-                        d.dismiss()
-                        val now = T3ServerSettingsRules.texts(latest(context, s.id)?.value ?: s.value)
-                        val at = now.indexOf(v)
-                        change(page, s, when (which) {
-                            0 -> T3ServerSettingsRules.moved(now, at, -1)
-                            1 -> T3ServerSettingsRules.moved(now, at, 1)
-                            else -> now.filterIndexed { n, _ -> n != at }
-                        })
-                    }
-                    .setNegativeButton(R.string.cancel, null).show()
-            }
-        }
+        val entries = T3ServerSettingsRules.entryLabels(s, all.machines)
+        val current = entries.map { it.first }
+        val removable = s.type.kind != "list"
+        fun key(value: String) = "t3.set.${s.id}.$value"
+        val items = ArrayList<SettingItem?>(entries.map { (value, label) -> page.rowText(key(value), label, null) })
+        val left = if (models) emptyList() else T3ServerSettingsRules.optionsOf(s, all.machines).filter { it.value !in current }
         val full = s.type.max?.let { current.size >= it } == true
-        if (!full) items += page.rowText("t3.set.${s.id}.add", context.getString(R.string.add), null, control = Control.Opens) {
-            val chosen = { value: String ->
-                val now = T3ServerSettingsRules.texts(latest(context, s.id)?.value ?: s.value)
-                if (value !in now) change(page, s, now + value)
-            }
-            if (models) pickModel(page, context.getString(R.string.add), null, chosen)
-            else pick(page, context.getString(R.string.add), T3ServerSettingsRules.optionsOf(s, all.machines).filter { it.value !in current }, null, chosen)
+        if (!full && (models || left.isNotEmpty())) items += page.rowText("t3.set.${s.id}.add", context.getString(R.string.add), null, control = Control.Opens) {
+            val chosen = { value: String, _: String -> change(page, T3SettingEdit.Add(s.id, value)) }
+            if (models) pickModel(page, context.getString(R.string.add), s.id, null, chosen)
+            else pick(page, context.getString(R.string.add), left, null, chosen)
         }
-        return SettingsBaseFragment.Rows(items)
+        val hold = HoldList<String>(onReorder = { values -> if (values != current) change(page, T3SettingEdit.Order(s.id, values)) })
+        return SettingsBaseFragment.Rows(items) { views ->
+            val first = entries.firstOrNull() ?: return@Rows
+            page.run { views.listHolding(key(first.first)) }?.let { hold.attach(it, page.scrollView()) }
+            entries.forEach { (value, label) ->
+                val view = views[key(value)] ?: return@forEach
+                hold.item(view, value, label, selectable = false, actions = if (!removable) emptyList() else listOf(
+                    HoldList.Action(context.getString(R.string.remove)) { change(page, T3SettingEdit.Remove(s.id, value)) },
+                ))
+            }
+        }
     }
 
-    private fun change(page: SettingsFragment, s: T3ServerSetting, value: Any?) {
+    private fun change(page: SettingsFragment, edit: T3SettingEdit, refused: () -> Unit = {}) {
         val context = page.requireContext().applicationContext
-        val api = T3Api.from(context) ?: return
-        thread(name = "t3-settings") {
-            val failure = try {
-                T3Store(context).serverSettingsJson = api.patchSettings(mapOf(s.id to value))
-                if (s.id.startsWith("assistant.")) T3AssistantStore.refresh(context)
-                null
-            } catch (e: T3Failure) {
-                e
-            }
-            page.view?.post {
-                if (failure != null) context.showToast(failure.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.t3_cant_reach))
-                if (page.isAdded) page.render()
+        T3Settings.edit(context, edit) { failure ->
+            if (failure != null) context.showToast(failure.message?.takeIf { failure.status != 0 && it.isNotBlank() } ?: context.getString(R.string.t3_cant_reach))
+            if (page.isAdded && page.view != null) {
+                page.render()
+                if (failure != null) refused()
             }
         }
+        page.view?.post { if (page.isAdded) page.render() }
     }
 
     private fun edit(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting) {
         val context = page.requireContext()
         val label = T3ServerSettingsRules.rowLabel(s, all.machines)
         when (s.type.kind) {
-            "model" -> pickModel(page, label, s.value as? String) { change(page, s, it) }
-            "choice", "machine", "project" -> pick(page, label, T3ServerSettingsRules.optionsOf(s, all.machines, projects(context)), s.value as? String) { change(page, s, it) }
+            "model" -> pickModel(page, label, s.id, s.value as? String) { value, name -> change(page, T3SettingEdit.Put(s.id, value, name)) }
+            "choice", "machine", "project" -> pick(page, label, T3ServerSettingsRules.optionsOf(s, all.machines, projects(context)), s.value as? String) { value, name -> change(page, T3SettingEdit.Put(s.id, value, name)) }
             "time" -> {
                 val now = (s.value as? String).orEmpty().split(":")
                 Sheet.pickTime(context, label, (now.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (now.getOrNull(1)?.toIntOrNull() ?: 0)) { m ->
-                    change(page, s, "%02d:%02d".format(m / 60, m % 60))
+                    change(page, T3SettingEdit.Put(s.id, "%02d:%02d".format(m / 60, m % 60)))
                 }
             }
-            "number" -> typed(page, label, s.value?.toString().orEmpty(), Entry.NUMBER) { text ->
-                val n = text.trim().toIntOrNull()
-                if (text.isBlank() && s.type.none != null) change(page, s, null) else if (n != null) change(page, s, n)
-                else context.showToast(context.getString(R.string.t3_setting_number_only))
-            }
-            "numbers" -> typed(page, label, T3ServerSettingsRules.numbers(s.value).joinToString(", ") { it.toString() }, Entry.NUMBERS) { text ->
-                val list = T3ServerSettingsRules.parseNumbers(text, s.type.min)
-                if (list == null) context.showToast(context.getString(R.string.t3_setting_numbers_only)) else change(page, s, list)
-            }
-            "text" -> typed(page, label, s.value as? String ?: "", if ((s.type.max ?: 0) > LONG_TEXT) Entry.LONG else Entry.TEXT) { change(page, s, it.trim()) }
-            "texts" -> typed(page, label, T3ServerSettingsRules.texts(s.value).joinToString("\n"), Entry.LINES) { text ->
-                change(page, s, text.split('\n').map { it.trim() }.filter { it.isNotEmpty() })
-            }
+            "number", "numbers", "text", "texts" -> typed(page, label, s, typedNow(s))
         }
+    }
+
+    private fun typedNow(s: T3ServerSetting): String = when (s.type.kind) {
+        "number" -> if (s.type.none != null && (s.value == null || s.value == 0)) "" else s.value?.toString().orEmpty()
+        "numbers" -> T3ServerSettingsRules.numbers(s.value).joinToString(", ") { it.toString() }
+        "texts" -> T3ServerSettingsRules.texts(s.value).joinToString("\n")
+        else -> s.value as? String ?: ""
+    }
+
+    private fun save(page: SettingsFragment, label: String, s: T3ServerSetting, text: String) {
+        val context = page.requireContext()
+        val again = { if (page.isAdded) typed(page, label, s, text) }
+        fun put(value: Any?) = change(page, T3SettingEdit.Put(s.id, value), again)
+        fun refuse(words: Int) {
+            context.showToast(context.getString(words))
+            page.view?.post(again)
+        }
+        when (s.type.kind) {
+            "number" -> {
+                val n = text.trim().toIntOrNull()
+                if (text.isBlank() && s.type.none != null) put(null) else if (n != null) put(n) else refuse(R.string.t3_setting_number_only)
+            }
+            "numbers" -> T3ServerSettingsRules.parseNumbers(text, s.type.min)?.let { put(it) } ?: refuse(R.string.t3_setting_numbers_only)
+            "text" -> put(text.trim())
+            else -> put(text.split('\n').map { it.trim() }.filter { it.isNotEmpty() })
+        }
+    }
+
+    private fun entryOf(s: T3ServerSetting) = when (s.type.kind) {
+        "number" -> Entry.NUMBER
+        "numbers" -> Entry.NUMBERS
+        "texts" -> Entry.LINES
+        else -> if ((s.type.max ?: 0) > LONG_TEXT) Entry.LONG else Entry.TEXT
     }
 
     private const val LONG_TEXT = 120
@@ -255,47 +233,45 @@ internal object T3SettingsPage {
     private fun projects(context: Context): List<T3SettingOption> =
         runCatching { T3OrderList.kept(context).map { T3SettingOption(app.olauncher.t3.T3ProjectOrder.key(it), it.title) } }.getOrDefault(emptyList())
 
-    private fun pick(page: SettingsFragment, label: String, options: List<T3SettingOption>, current: String?, onPick: (String) -> Unit) {
+    private fun pick(page: SettingsFragment, label: String, options: List<T3SettingOption>, current: String?, onPick: (String, String) -> Unit) {
         val context = page.requireContext()
         if (options.isEmpty()) return
         val names = options.map { it.label.ifBlank { context.getString(R.string.t3_setting_automatic) } }.toTypedArray()
         Sheet(context).setMascot(Mascot.SETTINGS).setTitle(label)
             .setSingleChoiceItems(names, options.indexOfFirst { it.value == current }) { d, i ->
-                onPick(options[i].value)
+                onPick(options[i].value, names[i])
                 d.dismiss()
             }
             .setNegativeButton(R.string.cancel, null).show()
     }
 
-    private fun pickModel(page: SettingsFragment, label: String, current: String?, onPick: (String) -> Unit) {
+    private fun pickModel(page: SettingsFragment, label: String, id: String, current: String?, onPick: (String, String) -> Unit) {
         val context = page.requireContext()
-        val newest = T3ServerSettingsRules.NEWEST.map { T3SettingOption("newest:$it", T3ServerSettingsRules.newestLabel(it)) }
+        val newest = T3ServerSettingsRules.newestFor(id).map { T3SettingOption("newest:$it", T3ServerSettingsRules.newestLabel(it)) }
         val exact = T3SettingOption("exact", context.getString(R.string.t3_setting_exact_model))
         val options = newest + exact
         val names = options.map { it.label }.toTypedArray()
         Sheet(context).setMascot(Mascot.SETTINGS).setTitle(label)
-            .setSingleChoiceItems(names, options.indexOfFirst { it.value == current }) { d, i ->
+            .setSingleChoiceItems(names, if (current == null || current.startsWith("newest:")) options.indexOfFirst { it.value == current } else options.indexOfFirst { it.value == current }.let { if (it < 0) options.lastIndex else it }) { d, i ->
                 d.dismiss()
-                if (options[i].value != "exact") onPick(options[i].value) else exactModels(page, label, current, onPick)
+                if (options[i].value != "exact") onPick(options[i].value, names[i]) else exactModels(page, label, id, current, onPick)
             }
             .setNegativeButton(R.string.cancel, null).show()
     }
 
-    private fun exactModels(page: SettingsFragment, label: String, current: String?, onPick: (String) -> Unit) {
+    private fun exactModels(page: SettingsFragment, label: String, id: String, current: String?, onPick: (String, String) -> Unit) {
         val context = page.requireContext()
         val app = context.applicationContext
         thread(name = "t3-models") {
-            val models = runCatching {
-                val projectId = T3Models.projects(T3Store(app).projectsJson ?: "{}").firstOrNull()?.id ?: ""
-                T3Api.from(app)?.models(null, projectId)?.models.orEmpty()
-            }.getOrDefault(emptyList())
+            val models = runCatching { T3Api.from(app)?.models(null, "")?.models.orEmpty() }.getOrDefault(emptyList())
+                .filter { T3ServerSettingsRules.offersModel(id, it) }
             page.view?.post {
                 if (!page.isAdded) return@post
                 if (models.isEmpty()) return@post app.showToast(app.getString(R.string.t3_cant_reach))
                 val values = models.map { "${it.instanceId}/${it.model}" }
                 Sheet(page.requireContext()).setMascot(Mascot.SETTINGS).setTitle(label)
                     .setSingleChoiceItems(models.map { it.name }.toTypedArray(), values.indexOf(current)) { d, i ->
-                        onPick(values[i])
+                        onPick(values[i], models[i].name)
                         d.dismiss()
                     }
                     .setNegativeButton(R.string.cancel, null).show()
@@ -303,10 +279,12 @@ internal object T3SettingsPage {
         }
     }
 
-    private fun typed(page: SettingsFragment, label: String, now: String, entry: Entry, onDone: (String) -> Unit) {
+    private fun typed(page: SettingsFragment, label: String, s: T3ServerSetting, now: String) {
         val context = page.requireContext()
+        val entry = entryOf(s)
         val box = EditText(context).apply {
             setText(now)
+            s.type.none?.let { hint = it }
             when (entry) {
                 Entry.NUMBER -> { setSingleLine(); inputType = InputType.TYPE_CLASS_NUMBER }
                 Entry.NUMBERS -> { setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT }
@@ -322,7 +300,7 @@ internal object T3SettingsPage {
         }
         Sheet(context).setMascot(Mascot.SETTINGS).setTitle(label).setView(box).showKeyboard()
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.save) { _, _ -> onDone(box.text.toString()) }
+            .setPositiveButton(R.string.save) { _, _ -> save(page, label, s, box.text.toString()) }
             .show()
     }
 }
