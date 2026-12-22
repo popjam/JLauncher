@@ -29,6 +29,6 @@ object T3Fcm {
 /** Data messages from T3 Mod (no notification block: [T3Push] builds the notification) */
 class T3MessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) =
-        T3Push.onMessage(applicationContext, message.data, message.priority, message.originalPriority)
+        T3Push.onMessage(applicationContext, message.data, message.priority, message.originalPriority, message.sentTime)
     override fun onNewToken(token: String) = T3Push.onNewToken(applicationContext, token)
 }

@@ -1033,6 +1033,11 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             note = getString(R.string.lockdown_blocks_tv)) { deviceOptions(Lockdown.Device.TV) },
         row("assistant", getString(R.string.lockdown_assistant), R.string.info_lockdown_assistant,
             value = onOff(LockdownSync.assistantOn(requireContext())), note = getString(R.string.lockdown_assistant_note)) { assistantOptions() },
+        rowText("screenPictures", getString(R.string.assistant_screen_pictures), null,
+            control = Control.Switch(LockdownSync.screenPictures(requireContext())) { on ->
+                LockdownSync.setScreenPictures(requireContext(), on)
+                render()
+            }),
         rowText("modifySettings", getString(R.string.assistant_modify_settings), null, value = onOff(Settings.System.canWrite(requireContext()))) {
             allowFor(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + requireContext().packageName)))
         },

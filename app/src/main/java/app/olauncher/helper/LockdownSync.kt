@@ -58,6 +58,10 @@ object LockdownSync {
         pull(context, force = true)
     }
 
+    fun screenPictures(context: Context) = store(context).getBoolean("screenPictures", true)
+
+    fun setScreenPictures(context: Context, on: Boolean) = store(context).edit().putBoolean("screenPictures", on).apply()
+
     fun link(context: Context, url: String) {
         val clean = url.trim().trimEnd('/')
         val key = key(context).ifEmpty { newKey() }

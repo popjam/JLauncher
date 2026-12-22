@@ -15,7 +15,8 @@ try:
 except ImportError:
     ZoneInfo = None
 
-STATE = os.path.expanduser("~/.local/share/jlauncher-pa/defensive.json")
+STATE = os.path.join(os.environ.get("JL_PA_STATE_DIR") or os.path.expanduser("~/.local/share/jlauncher-pa"), "defensive.json")
+PLACES = ("both", "chat", "home")
 HABITS = ["screen", "late", "morning", "app", "spend"]
 HABIT_NAMES = {"screen": "Screen time", "late": "Late nights", "morning": "Mornings", "app": "One app", "spend": "Spending"}
 MAX_TITLE = 60
@@ -112,7 +113,7 @@ def default_life(options):
     return 20 * L.HOUR
 
 
-def build(spec, usage, now, state, force=False):
+def build(spec, usage, now, state, force=False, where="both"):
     habit = spec.get("habit")
     if habit not in HABITS:
         raise L.Refused("habit must be one of %s." % ", ".join(HABITS))
@@ -132,7 +133,7 @@ def build(spec, usage, now, state, force=False):
         label = str((o or {}).get("label") or "").strip()
         if not label or len(label) > MAX_LABEL:
             raise L.Refused("Button labels are 1 to %d characters." % MAX_LABEL)
-        options.append({"label": label, "fix": check_fix(o.get("fix"), habit, usage)})
+        options.append({"id": str(len(options) + 1), "label": label, "fix": check_fix(o.get("fix"), habit, usage)})
     if len({json.dumps(o["fix"], sort_keys=True) for o in options}) != len(options):
         raise L.Refused("Two options do the same thing.")
     if not force:
@@ -146,7 +147,7 @@ def build(spec, usage, now, state, force=False):
     zone = zone_of(usage)
     stamp = at_zone(now, zone).strftime("%Y%m%d-%H%M")
     return {"id": "s-" + stamp, "at": now, "expires": now + life, "habit": habit,
-            "title": title, "body": body, "options": options}
+            "title": title, "body": body, "options": options, "in": where}
 
 
 # --- Reading the usage ---
@@ -231,12 +232,15 @@ def history_lines(state, now, zone):
     for s in past:
         a = s.get("answer")
         if a:
-            ans = "picked %s" % a.get("label") if a.get("pick", -1) >= 0 else "Not now"
-            ans += " on " + at_zone(a.get("at", 0), zone).strftime("%a %d %b %H:%M")
+            pick = a.get("pick", -1)
+            ans = {-1: "Not now", -2: "Tomorrow"}.get(pick, "picked %s" % a.get("label"))
+            ans += " %s on %s" % ("in the chat" if a.get("where") == "chat" else "on the card",
+                                  at_zone(a.get("at", 0), zone).strftime("%a %d %b %H:%M"))
         elif now >= s.get("expires", 0):
             ans = "expired unanswered"
         else:
-            ans = "waiting"
+            ans = "waiting (%s: %s)" % (s.get("id"), ", ".join(
+                "%s = %s" % (o.get("id") or i + 1, o.get("label")) for i, o in enumerate(s.get("options") or [])))
         out.append("  %s  [%s] %s: %s" % (at_zone(s["at"], zone).strftime("%a %d %b"), s["habit"], s["title"], ans))
     return out
 
@@ -296,13 +300,16 @@ def cmd_suggest(db, args):
         spec = json.load(f)
     state = load_state()
     take_answers(db, state)
-    s = build(spec, usage, now, state, args.force)
+    s = build(spec, usage, now, state, args.force, args.where)
     db.call("PUT", "defensive", {"suggestion": s})
     state.setdefault("suggestions", []).append(s)
     state["suggestions"] = state["suggestions"][-KEEP:]
     save_state(state)
-    print("Sent %s: %s / %s / %s" % (s["id"], s["title"], s["body"], " · ".join(o["label"] for o in s["options"])))
-    print("James sees it the next time he goes Home on his phone.")
+    print("Sent %s: %s / %s / %s" % (s["id"], s["title"], s["body"], " · ".join("%s = %s" % (o["id"], o["label"]) for o in s["options"])))
+    if args.where == "chat":
+        print("No card on the phone: ask James in the chat, then use defensive answer.")
+    else:
+        print("James sees it the next time he goes Home on his phone.")
     return 0
 
 
@@ -329,6 +336,7 @@ def parser():
     s = sub.add_parser("suggest")
     s.add_argument("file")
     s.add_argument("--force", action="store_true")
+    s.add_argument("--in", dest="where", choices=PLACES, default="both")
     sub.add_parser("answers")
     sub.add_parser("clear")
     return p

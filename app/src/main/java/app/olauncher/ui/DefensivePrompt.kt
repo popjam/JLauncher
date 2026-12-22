@@ -17,6 +17,8 @@ import app.olauncher.helper.DefensiveStore
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.dpToPx
+import app.olauncher.t3.AssistantFace
+import app.olauncher.t3.T3AssistantStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,6 +28,7 @@ object DefensivePrompt {
     private const val AFTER_APP_MS = 60_000L
 
     private var showing: Sheet? = null
+    private var showingId: String? = null
     private var checking = false
 
     fun showIfDue(fragment: Fragment, onApplied: () -> Unit = {}) {
@@ -39,6 +42,10 @@ object DefensivePrompt {
             checking = false
             if (due != null) show(fragment, due, onApplied)
         }
+    }
+
+    fun closeIf(id: String) {
+        if (showingId == id) showing?.dismiss()
     }
 
     private fun quiet(context: Context): Boolean {
@@ -55,6 +62,8 @@ object DefensivePrompt {
     private fun show(fragment: Fragment, s: Defensive.Suggestion, onApplied: () -> Unit) {
         if (!canShow(fragment)) return
         val context = fragment.requireContext()
+        if (s.id in DefensiveStore.answered(context)) return
+        val known = T3AssistantStore.chat(context) != null || T3AssistantStore.inboxRow(context) != null
         lateinit var sheet: Sheet
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -76,12 +85,13 @@ object DefensivePrompt {
             }
         }
         sheet = Sheet(context)
-            .setMascot(Mascot.WARNING)
+            .setFace(T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, T3AssistantStore.name(context).takeIf { known })
             .setTitle(s.title)
             .apply { if (s.body.isNotEmpty()) setMessage(s.body) }
             .setView(row)
             .setNegativeButton(R.string.defensive_not_now) { _, _ -> DefensiveCheck.decline(context.applicationContext, s) }
-            .setOnDismissListener { if (showing === sheet) showing = null }
+            .setOnDismissListener { if (showing === sheet) { showing = null; showingId = null } }
+        showingId = s.id
         showing = sheet.show()
     }
 }

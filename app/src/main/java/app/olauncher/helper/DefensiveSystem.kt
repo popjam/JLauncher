@@ -255,49 +255,96 @@ object DefensiveCheck {
         }
     }
 
-    fun current(context: Context): Defensive.Suggestion? {
-        if (!DefensiveStore.on(context)) return null
-        val json = DefensiveStore.suggestion(context) ?: return null
+    private fun canLockNow(context: Context): (String) -> Boolean {
         val installed = launchable(context).values.toSet()
         val never = neverSuggested(context)
-        val s = Defensive.parse(json, System.currentTimeMillis()) { canLock(context, installed, never, it) } ?: return null
+        return { canLock(context, installed, never, it) }
+    }
+
+    fun open(context: Context): Defensive.Suggestion? {
+        if (!DefensiveStore.on(context)) return null
+        val json = DefensiveStore.suggestion(context) ?: return null
+        val s = Defensive.parse(json, System.currentTimeMillis(), canLockNow(context)) ?: return null
         if (s.id in DefensiveStore.answered(context)) return null
         if (s.habit !in DefensiveStore.habits(context)) return null
-        if (covered(context, s)) return null
         return s
+    }
+
+    fun current(context: Context): Defensive.Suggestion? = open(context)?.takeIf { !it.chatOnly && !covered(context, it) }
+
+    fun refresh(context: Context, base: String, id: String) {
+        if (DefensiveStore.suggestion(context)?.optString("id") == id) return
+        val text = runCatching { LockdownSync.request(context, "GET", "$base/defensive.json", null) }.getOrNull() ?: return
+        val suggestion = runCatching { JSONObject(text) }.getOrNull()?.optJSONObject("suggestion") ?: return
+        DefensiveStore.setSuggestion(context, suggestion)
+    }
+
+    private fun lockdownUntil(context: Context, prefs: Prefs) =
+        if (Lockdown.isOn(context, prefs)) Lockdown.activeUntil(context, prefs) ?: Long.MAX_VALUE else null
+
+    private fun lockedUntil(context: Context, prefs: Prefs, lockdownUntil: Long?): (String) -> Long = { pkg ->
+        maxOf(AppLocks.until(context, pkg, prefs) ?: 0L,
+            if (lockdownUntil != null && Limits.anyOf(prefs.lockdownBlockedApps, pkg)) lockdownUntil else 0L)
     }
 
     private fun covered(context: Context, s: Defensive.Suggestion): Boolean {
         val prefs = Prefs(context)
         val now = System.currentTimeMillis()
         val fix = s.options[s.options.size / 2].fix
-        val lockdownUntil = if (Lockdown.isOn(context, prefs)) Lockdown.activeUntil(context, prefs) ?: Long.MAX_VALUE else null
+        val lockdownUntil = lockdownUntil(context, prefs)
         val end = Defensive.endOf(fix, LocalDateTime.now(), now) { Lockdown.epoch(it) }
         return when (fix) {
             is Fix.Lockdown -> lockdownUntil != null && lockdownUntil >= end
-            is Fix.Lock -> fix.pkgs.all { pkg ->
-                maxOf(AppLocks.until(context, pkg, prefs) ?: 0L,
-                    if (lockdownUntil != null && Limits.anyOf(prefs.lockdownBlockedApps, pkg)) lockdownUntil else 0L) >= end
-            }
+            is Fix.Lock -> fix.pkgs.all { lockedUntil(context, prefs, lockdownUntil)(it) >= end }
             is Fix.Nightly -> DefensiveStore.windows(context).isNotEmpty()
         }
     }
 
-    fun accept(context: Context, s: Defensive.Suggestion, pick: Int) {
-        val fix = s.options.getOrNull(pick)?.fix ?: return
+    fun check(context: Context, s: Defensive.Suggestion, other: JSONObject): Defensive.Checked {
+        val checked = Defensive.otherFix(s, other, canLockNow(context), DefensiveStore.shopApps(context))
+        val fix = checked.fix ?: return checked
+        val prefs = Prefs(context)
+        val lockdownUntil = lockdownUntil(context, prefs)
+        val tighter = Defensive.tightens(fix, LocalDateTime.now(), System.currentTimeMillis(), lockdownUntil,
+            lockedUntil(context, prefs, lockdownUntil), DefensiveStore.windows(context)) { Lockdown.epoch(it) }
+        return if (tighter) checked else Defensive.Checked(null, "That wouldn't tighten anything.")
+    }
+
+    @Synchronized
+    fun accept(context: Context, s: Defensive.Suggestion, pick: Int, where: String = Defensive.CARD): Boolean {
+        val fix = s.options.getOrNull(pick)?.fix ?: return false
+        if (s.id in DefensiveStore.answered(context)) return false
+        apply(context, s, fix)
+        answered(context, s, pick, where)
+        return true
+    }
+
+    @Synchronized
+    fun acceptOther(context: Context, s: Defensive.Suggestion, fix: Fix, where: String): Boolean {
+        if (s.id in DefensiveStore.answered(context)) return false
+        apply(context, s, fix)
+        answered(context, s, Defensive.OTHER, where, fix)
+        return true
+    }
+
+    @Synchronized
+    fun decline(context: Context, s: Defensive.Suggestion, where: String = Defensive.CARD, pick: Int = Defensive.NOT_NOW): Boolean {
+        if (s.id in DefensiveStore.answered(context)) return false
+        answered(context, s, pick, where)
+        return true
+    }
+
+    private fun apply(context: Context, s: Defensive.Suggestion, fix: Fix) {
         val at = LocalDateTime.now()
         when (fix) {
             is Fix.Lockdown -> Lockdown.lockForTotal(context, fix.ms)
             is Fix.Lock -> AppLocks.addAtLeast(context, fix.pkgs, fix.days * Defensive.DAY)
             is Fix.Nightly -> DefensiveStore.addWindows(context, s.habit, Defensive.windows(fix, at))
         }
-        answered(context, s, pick)
     }
 
-    fun decline(context: Context, s: Defensive.Suggestion) = answered(context, s, -1)
-
-    private fun answered(context: Context, s: Defensive.Suggestion, pick: Int) {
-        DefensiveStore.addAnswer(context, s.id, Defensive.answer(s, pick, System.currentTimeMillis()))
+    private fun answered(context: Context, s: Defensive.Suggestion, pick: Int, where: String, other: Fix? = null) {
+        DefensiveStore.addAnswer(context, s.id, Defensive.answer(s, pick, System.currentTimeMillis(), where, other))
         LockdownSystem.syncLater(context)
     }
 }

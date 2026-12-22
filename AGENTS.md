@@ -292,7 +292,13 @@ Behaviours (keep them on every page):
 - Shown from Home's `onResume` only (`ui/DefensivePrompt.kt`): a `Sheet` with the WARNING mascot, the title, body, the
   option buttons and Not now. Never during a call or within a minute of leaving a maps or camera app. Hidden when
   answered, expired, its habit switched off, or its middle option is already in force. A tap beside asks again next trip.
-- PC side: `tools/lockdown-pa/defensive.py` (`usage`, `suggest <file>`, `answers`, `clear`; tests in
+- The card shows the assistant's face and name from the kept chat copy (the default face and no name without one).
+  A suggestion can also be answered in the chat (`defensive answer`, op `defensive.answer`, `assistant/DefensiveOps.kt`):
+  only in a turn James's own message started (`phone-wake --check` must say `own: true`). The first answer wins, decided
+  on the phone, and closes the card. A `--fix` is the same kind of change with other values, checked by the options' own
+  rules and refused unless it locks more than now; then it runs the same code as a tap. `tomorrow` closes it so it can
+  be suggested again the next day. `suggest --in chat` shows no card.
+- PC side: `tools/lockdown-pa/defensive.py` (`usage`, `suggest <file> [--in both|chat|home]`, `answers`, `clear`; tests in
   `test_defensive.py`; `suggest` and `clear` refuse while the phone's Assistant switch is off), run each evening by the Personal Assistant's `PA: Defensive check` (rules and wording in its
   `notes/defensive-mode.md`, preferences in `notes/lockdown.md`).
 - Debug builds fake a suggestion: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.DefensiveTestReceiver
@@ -362,6 +368,8 @@ Behaviours (keep them on every page):
     `dnd on|off`, and `clock` (the next alarm). See Phone actions.
 - Needs James's yes first: only lockdown changes, through `lockdown plan`, his yes, `lockdown confirm`: lockdown itself,
   `t3-lock`, `app-lock`, `t3-settings` changes, the block list, lockdown places and `unlock <n>`; plus `defensive suggest` / `defensive clear` as before.
+  `defensive answer <id> <option id|not-now|tomorrow>` or `--fix '<json>'` is James's answer itself (see Defensive mode).
+  Screen pictures need no action here: T3 Mod's own `assistant` tool asks the phone for them (see Screen picture).
   Everything else (settings, Home, apps, places, deletes, journal, stats, check-ins) happens at once without asking,
   at James's request; `undo` takes it back. The phone enforces lockdown on every change: what it refuses during lockdown
   is refused (`changes` says why), and loosening it would allow after the unlock goes through `unlock <n>`.
@@ -419,6 +427,16 @@ Behaviours (keep them on every page):
   refuses unless `T3CODE_THREAD_ID` names a turn James's own message started, so a missing id queues nothing.
 - Testing on the emulator: a debug build takes the push as `adb shell am broadcast -n
   app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind assistant-sync`.
+
+## Screen picture
+- Push `assistant-screen` → one picture through the accessibility service, posted to the paired T3 Mod
+  (`t3/T3Screen.kt`, rules `t3/T3ScreenRules.kt`, tested; wire shapes in `tools/assistant/PROTOCOL.md`). Never written to
+  storage or logged. Refused when the Assistant switch or Screen pictures (Lockdown › Devices, phone only) is off, the
+  screen is off or locked, lockdown or a T3 lock is on, any JLauncher page but a bare Home is in front (a sheet or
+  overlay counts) or a password field is focused, and when unsure. A picture that is black between the system bars is
+  `protected`. A sent picture leaves a quiet "Screen shared with …" notification.
+- Testing on the emulator: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.t3.T3TestReceiver
+  --es kind assistant-screen --es id <new id> [--ei agoMs 31000]`.
 
 ## Personal Assistant runs lockdown
 The Personal Assistant (or any agent on the PC) answers questions about lockdown and changes it with

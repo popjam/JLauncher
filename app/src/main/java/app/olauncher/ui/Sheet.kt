@@ -28,6 +28,8 @@ import app.olauncher.R
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.t3.AssistantFace
+import app.olauncher.ui.t3ui.AssistantFaceView
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.TextStyle
@@ -77,6 +79,8 @@ class Sheet(val context: Context) : DialogInterface {
     private var staysOnHome = false
     private var wasImeUp = false
     private var faceView: PixelFaceView? = null
+    private var assistantFace: AssistantFace? = null
+    private var assistantName: String? = null
 
     private class Button(val which: Int, val text: CharSequence, val onTap: DialogInterface.OnClickListener?)
 
@@ -98,6 +102,11 @@ class Sheet(val context: Context) : DialogInterface {
         this.face = face
         faceView?.let { mascot.showOn(it, darkPage, face) }
     }
+    fun setFace(face: AssistantFace, name: String?) = apply {
+        assistantFace = face
+        assistantName = name
+    }
+
     fun setTitle(title: CharSequence?) = apply { this.title = title }
     fun setTitle(title: Int) = apply { this.title = context.getString(title) }
     fun setCustomTitle(view: View?) = apply { customTitle = view }
@@ -290,16 +299,30 @@ class Sheet(val context: Context) : DialogInterface {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(PixelFaceView(context).also { mascot.showOn(it, darkPage, face); faceView = it }, LinearLayout.LayoutParams(FACE.dpToPx(), FACE.dpToPx()).apply {
-                marginEnd = 14.dpToPx()
-            })
-            addView(customTitle?.also { strip(it) } ?: TextView(context, null, 0, R.style.TextLarge).apply {
+            val own = assistantFace
+            val picture = if (own != null) AssistantFaceView(context, "suggestion").also { it.face = own; it.ink = ink }
+                else PixelFaceView(context).also { mascot.showOn(it, darkPage, face); faceView = it }
+            addView(picture, LinearLayout.LayoutParams(FACE.dpToPx(), FACE.dpToPx()).apply { marginEnd = 14.dpToPx() })
+            val heading = customTitle?.also { strip(it) } ?: TextView(context, null, 0, R.style.TextLarge).apply {
                 text = title
                 textSize = Style.TEXT_TITLE
                 setTextColor(ink)
                 setTypeface(typeface, Typeface.BOLD)
                 setShadowLayer(0f, 0f, 0f, 0)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            val named = assistantName?.let { name ->
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                        text = name
+                        textSize = Style.TEXT_BODY
+                        setTextColor(faint(153))
+                        setShadowLayer(0f, 0f, 0f, 0)
+                    })
+                    addView(heading)
+                }
+            }
+            addView(named ?: heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
     }
 

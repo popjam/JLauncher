@@ -308,6 +308,10 @@ class T3Api(server: String, private val token: String? = null) {
 
     fun assistantUndo(id: String): String = call("POST", "/assistant/undo", JSONObject().put("id", id).toString())
 
+    fun screen(id: String, body: ByteArray, contentType: String) {
+        raw("POST", "/screen/${enc(id)}", null, bytes = body, type = contentType)
+    }
+
     fun settingsJson(): String = call("GET", "/settings")
 
     fun patchSettings(changes: Map<String, Any?>): String = call("PATCH", "/settings", T3ServerSettingsRules.patch(changes).toString())
@@ -397,7 +401,8 @@ class T3Api(server: String, private val token: String? = null) {
         }
     }
 
-    private fun raw(method: String, path: String, body: String?, auth: Boolean = true, timeoutMs: Int? = null, readMs: Int = READ_MS): T3Body {
+    private fun raw(method: String, path: String, body: String?, auth: Boolean = true, timeoutMs: Int? = null, readMs: Int = READ_MS,
+                    bytes: ByteArray? = null, type: String = "application/json"): T3Body {
         val conn = try {
             (URL(base + path).openConnection() as HttpURLConnection)
         } catch (e: Exception) {
@@ -415,20 +420,21 @@ class T3Api(server: String, private val token: String? = null) {
             conn.readTimeout = timeoutMs ?: readMs
             conn.setRequestProperty("Accept", "application/json, */*")
             if (auth && token != null) conn.setRequestProperty("Authorization", "Bearer $token")
-            if (body != null) {
+            val sent = bytes ?: body?.toByteArray(Charsets.UTF_8)
+            if (sent != null) {
                 conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                conn.setRequestProperty("Content-Type", type)
+                conn.outputStream.use { it.write(sent) }
             }
             val status = conn.responseCode
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream
-            val bytes = stream?.use { s ->
+            val reply = stream?.use { s ->
                 ByteArrayOutputStream().also { out -> s.copyTo(out) }.toByteArray()
             } ?: ByteArray(0)
             if (status !in 200..299) {
-                throw T3Failure.of(status, String(bytes, Charsets.UTF_8))
+                throw T3Failure.of(status, String(reply, Charsets.UTF_8))
             }
-            return T3Body(conn.contentType.orEmpty(), bytes)
+            return T3Body(conn.contentType.orEmpty(), reply)
         } catch (e: T3Failure) {
             throw e
         } catch (e: Exception) {

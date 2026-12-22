@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lockdown-pa"))
 import lockdown as L  # noqa: E402
 import defensive as D  # noqa: E402
+import defensive_answer as DA  # noqa: E402
 import assistant_queue as Q  # noqa: E402
 sys.path.insert(0, HERE)
 import phone_settings as S  # noqa: E402
@@ -71,7 +72,9 @@ Lockdown and locks
                                   browser, raycast (on|off); notifications (normal|silent|hold|urgent|by-type);
                                   finished, questions, approvals (normal|silent|hold, used by by-type)
   defensive usage | answers       Defensive mode: habits sent by the phone, answers to suggestions
-  defensive suggest <file> | clear   send or withdraw a suggestion
+  defensive suggest <file> [--in both|chat|home] | clear   send or withdraw a suggestion (chat = no card)
+  defensive answer <id> <option id|not-now|tomorrow> | <id> --fix '<json>'
+                                  James's own answer in the chat to the open suggestion
   defensive settings              Defensive mode's switches as the phone has them (change them with settings set)
 
 The assistant's drawing on Home (its pictures are changed with T3 Mod's assistant tool)
@@ -785,6 +788,7 @@ def parser(ops=None):
     st.add_parser("json")
     A.add_parsers({"journal": j, "stats": s, "checkin": c, "settings": st}, ops, sub)
     P.add_parsers(sub)
+    DA.add_parser(sub)
     sub.add_parser("changes").add_argument("--days", type=int, default=7)
     sub.add_parser("undo").add_argument("which")
     sub.add_parser("app-update")
@@ -797,6 +801,7 @@ COMMANDS = {"journal": cmd_journal, "stats": cmd_stats, "checkin": cmd_checkin, 
             "changes": cmd_changes, "undo": cmd_undo, "unlock": cmd_unlock, "settings": S.cmd, "app-update": U.cmd}
 COMMANDS.update({name: A.cmd_area for name in A.AREA_CMDS + ["tama", "phone"]})
 COMMANDS.update({name: P.cmd for name in P.COMMANDS})
+COMMANDS["defensive-answer"] = DA.cmd
 
 
 def main(argv=None, ctx=None):
@@ -808,6 +813,8 @@ def main(argv=None, ctx=None):
         return L.main(argv[1:])
     if argv[0] == "defensive" and argv[1:2] == ["settings"]:
         argv = ["defensive-settings"]
+    if argv[0] == "defensive" and argv[1:2] == ["answer"]:
+        argv = ["defensive-answer"] + argv[2:]
     if argv[0] == "defensive":
         try:
             return D.main(argv[1:])

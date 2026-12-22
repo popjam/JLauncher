@@ -6,6 +6,7 @@ import android.os.Looper
 import app.olauncher.BuildConfig
 import app.olauncher.data.Prefs
 import app.olauncher.helper.Challenge
+import app.olauncher.helper.DefensiveCheck
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.LockdownSystem
@@ -129,6 +130,7 @@ object AssistantSync {
         val now = System.currentTimeMillis()
         val text = runCatching { LockdownSync.request(app, "GET", "$base/assistant/commands.json", null) }.getOrNull()
         val commands = AssistantRules.commands(text?.let { runCatching { JSONObject(it) }.getOrNull() })
+        commands.filter { it.op == DefensiveOps.ANSWER }.forEach { DefensiveCheck.refresh(app, base, it.args.optString("id")) }
         var ran: Set<String> = emptySet()
         var touched: Set<String> = emptySet()
         val (direct, queued) = commands.partition { AssistantOps.all[it.op]?.offMain == true }

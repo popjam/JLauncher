@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 import os
 import re
 import shlex
@@ -129,7 +130,15 @@ def expires_at(ctx, op, args):
     return ctx.now_ms() + SHORT_MS
 
 
-def wake(check):
+def own_turn(text):
+    try:
+        said = json.loads(text.strip())
+    except ValueError:
+        return False
+    return isinstance(said, dict) and said.get("allowed") is True and said.get("own") is True
+
+
+def wake(check, own=False):
     command = shlex.split(os.environ["JL_PHONE_WAKE"]) if os.environ.get("JL_PHONE_WAKE") else list(WAKE)
     env = dict(os.environ)
     shared = [x for x in env.get("WSLENV", "").split(":") if x]
@@ -141,6 +150,8 @@ def wake(check):
     except (OSError, subprocess.TimeoutExpired):
         return False, "Couldn't ask T3 Mod to wake the phone."
     if done.returncode == 0:
+        if own and not own_turn(done.stdout or ""):
+            return False, "Only a turn James's own message started can answer this."
         return True, ""
     lines = [x.strip() for x in (done.stderr or "").splitlines() if x.strip()]
     return False, lines[-1] if lines else "T3 Mod refused to wake the phone."

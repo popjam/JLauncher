@@ -4,6 +4,9 @@
 - In Settings › Notes, you can choose when voice to text runs and whether words show as you speak or all at the end. Your assistant can change both.
 - Leaving the side key sheet or a T3 page the instant it starts recording no longer makes JLauncher close itself.
 - The assistant's chat has a new look, with its face in a bubble at the top. Saved looks can be picked in its settings, where there is also a list of what it has changed, with Undo. With the newer T3 on your computers its face can also show what it is doing.
+- The Personal Assistant can look at your screen when you ask it to: one picture, with a quiet note saying it was shared. It won't on JLauncher's own pages, the lock screen, password boxes or during lockdown. Switch it off under Settings › Lockdown › Devices › Screen pictures.
+- You can answer a Defensive mode suggestion in the assistant's chat, including asking for a different length or app, as long as it still only locks more. The card shows the assistant's face and name.
+
 # 2026-12-22
 - The Personal Assistant can send pictures. They show in its chat: tap one to see it full screen, or hold it to save, share or ask about it.
 - Leaving the side key sheet while it records, by tapping the face, going Home or turning the screen off, now stops the recording. What you said is kept: in the chat's box if you tapped the face, otherwise in the sheet the next time you open it.

@@ -23,6 +23,12 @@ How the phone (`app/src/main/java/app/olauncher/assistant/`) and the PC tools (`
   `brightness.set {percent: "0".."100"|"auto"}`, `torch.set {on}`, `dnd.set {on}`. Missing rights answer `permission`
   with "accessibility", "Modify system settings" or "Do Not Disturb access". State area `clock` =
   `{nextAlarm: "yyyy-MM-dd HH:mm"|"none"}`.
+- **Defensive answers.** `defensive.answer {id, pick: "<option id>"|"not-now"|"tomorrow"}` or `{id, fix}` (`fix` as
+  in a suggestion's options) → `after {label}`; no undo. The phone reads `/defensive` first when it doesn't hold that
+  suggestion. `expiresAt`: 10 minutes for a change that starts at once (never past the suggestion), else the
+  suggestion's `expires`. An unanswered one stays queued. The suggestion itself carries `in` (`both|chat|home`; `chat`
+  = no card) and each option an `id`. `/defensiveAnswers/<id>` = `{pick, label, at, where: card|chat}`; `pick` is the
+  option's index, -1 Not now, -2 Tomorrow, -3 another fix.
 - **expect.** `setting.set`: the setting's `value` from the schema. Ops on one object: that object's `hash` from
   `/assistant/state/<area>` (opaque string the phone computes; the PC never computes hashes). Missing = no check.
   Undo sends the change's `after` as `expect` (`after.hash` when `after` is an object with a hash).
@@ -72,6 +78,12 @@ How the phone (`app/src/main/java/app/olauncher/assistant/`) and the PC tools (`
   they're sent. The PC refuses to plan an unlock with "Open the phone once, then try again." when a schedule's lockdown
   began after the last `/phone`. `null` in `changes` clears a field; `essential: null` (or "auto") means automatic.
   `/assistant/state/settings` doesn't exist (the PC reads the schema). Home actions send the slot's hash as `expect`.
+
+## Screen picture
+Not on this queue: T3 Mod pushes FCM data `{kind: "assistant-screen", id}` (30 s to live) and the phone answers once
+with `POST /api/mods/jlauncher-quiz/screen/<id>`: a JPEG (`image/jpeg`, long side at most 1600 px, under 2 MB) or
+`application/json` `{"refused": "off"|"screen-off"|"locked"|"lockdown"|"protected"|"private"|"unavailable"}`. A push
+over 30 s past its sent time, or an id already used, is ignored; 404/410 = too late, the picture is dropped.
 
 ## State areas
 - Rebuilt at most every 10 minutes (apps, limits, lists, places, people, money), Tama every 30, place suggestions

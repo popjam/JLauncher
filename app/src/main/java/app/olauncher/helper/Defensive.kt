@@ -22,7 +22,7 @@ object Defensive {
         data class Lock(val pkgs: List<String>, val days: Int) : Fix()
     }
 
-    data class Option(val label: String, val fix: Fix)
+    data class Option(val label: String, val fix: Fix, val id: String = "")
 
     data class Suggestion(
         val id: String,
@@ -31,6 +31,7 @@ object Defensive {
         val body: String,
         val options: List<Option>,
         val expires: Long,
+        val chatOnly: Boolean = false,
     )
 
     data class Night(val bedtime: LocalDateTime, val wake: LocalDateTime, val lateMs: Long, val morningMs: Long)
@@ -59,6 +60,11 @@ object Defensive {
     const val DEFAULT_LIFE = DAY
     const val MAX_LIFE = 2 * DAY
     const val MAX_ANSWERED = 30
+    const val NOT_NOW = -1
+    const val TOMORROW = -2
+    const val OTHER = -3
+    const val CARD = "card"
+    const val CHAT = "chat"
 
     val NIGHT_START: LocalTime = LocalTime.of(22, 0)
     val NIGHT_END: LocalTime = LocalTime.of(9, 0)
@@ -114,28 +120,61 @@ object Defensive {
         val expires = json.optLong("expires", at + DEFAULT_LIFE).coerceAtMost(at + MAX_LIFE)
         if (now >= expires) return null
         val raw = json.optJSONArray("options") ?: return null
-        val options = (0 until raw.length()).mapNotNull { i -> raw.optJSONObject(i)?.let { option(it, canLock) }?.takeIf { fits(habit, it.fix) } }
+        val options = (0 until raw.length()).mapNotNull { i ->
+            raw.optJSONObject(i)?.let { option(it, i, canLock) }?.takeIf { fits(habit, it.fix) }
+        }
             .distinctBy { it.fix }.take(MAX_OPTIONS)
         if (options.isEmpty()) return null
-        return Suggestion(id, habit, title, body, options, expires)
+        return Suggestion(id, habit, title, body, options, expires, json.optString("in") == CHAT)
     }
 
-    private fun option(o: JSONObject, canLock: (String) -> Boolean): Option? {
+    private fun option(o: JSONObject, index: Int, canLock: (String) -> Boolean): Option? {
         val label = o.optString("label").trim().takeIf { it.isNotEmpty() && it.length <= MAX_LABEL } ?: return null
-        val f = o.optJSONObject("fix") ?: return null
-        val fix = when (f.optString("kind")) {
+        val fix = fix(o.optJSONObject("fix") ?: return null, canLock) ?: return null
+        return Option(label, fix, o.optString("id").trim().ifEmpty { (index + 1).toString() })
+    }
+
+    private fun whole(f: JSONObject, name: String): Long? = (f.opt(name) as? Number)?.takeIf { it.toDouble() == it.toLong().toDouble() }?.toLong()
+
+    fun fix(f: JSONObject, canLock: (String) -> Boolean): Fix? {
+        return when (f.optString("kind")) {
             "lock" -> {
-                val days = f.optInt("days").takeIf { it in 1..7 } ?: return null
+                val days = whole(f, "days")?.takeIf { it in 1..7 }?.toInt() ?: return null
                 val all = f.optJSONArray("pkgs") ?: return null
                 val pkgs = (0 until all.length()).map { all.optString(it) }.filter { it.isNotEmpty() }.distinct()
                 if (pkgs.isEmpty() || pkgs.any { neverLocked(it) || !canLock(it) }) return null
                 Fix.Lock(pkgs, days)
             }
-            "lockdown" -> Fix.Lockdown((f.optLong("minutes").takeIf { it in 30..240 } ?: return null) * 60_000L)
-            "overnight" -> Fix.Nightly(NIGHT_START, NIGHT_END, f.optInt("days").takeIf { it in 1..14 } ?: return null)
-            else -> return null
+            "lockdown" -> Fix.Lockdown((whole(f, "minutes")?.takeIf { it in 30..240 } ?: return null) * 60_000L)
+            "overnight" -> Fix.Nightly(NIGHT_START, NIGHT_END, whole(f, "days")?.takeIf { it in 1..14 }?.toInt() ?: return null)
+            else -> null
         }
-        return Option(label, fix)
+    }
+
+    class Checked(val fix: Fix?, val why: String = "")
+
+    fun otherFix(s: Suggestion, f: JSONObject, canLock: (String) -> Boolean, shopApps: Set<String>): Checked {
+        val fix = fix(f, canLock) ?: return Checked(null, "It's outside the limits, or that app can't be locked.")
+        if (!fits(s.habit, fix) || s.options.none { it.fix.javaClass == fix.javaClass })
+            return Checked(null, "It has to be the same kind of change as the suggestion's options.")
+        if (s.habit == Habit.SPEND && fix is Fix.Lock && !shopApps.containsAll(fix.pkgs))
+            return Checked(null, "A spending lock can only lock the shopping apps.")
+        return Checked(fix)
+    }
+
+    fun tightens(
+        fix: Fix, now: LocalDateTime, nowMs: Long, lockdownUntil: Long?, lockedUntil: (String) -> Long,
+        nightly: List<Lockdown.Window>, epoch: (LocalDateTime) -> Long,
+    ): Boolean = when (fix) {
+        is Fix.Lockdown -> lockdownUntil == null || lockdownUntil < nowMs + fix.ms
+        is Fix.Lock -> fix.pkgs.any { lockedUntil(it) < endOf(fix, now, nowMs, epoch) }
+        is Fix.Nightly -> windows(fix, now).any { w -> nightly.none { !it.start.isAfter(w.start) && !it.end.isBefore(w.end) } }
+    }
+
+    fun label(fix: Fix): String = when (fix) {
+        is Fix.Lockdown -> (fix.ms / 60_000L).let { m -> if (m % 60 == 0L) "${m / 60}h" else "${m}m" }
+        is Fix.Lock -> if (fix.days == 1) "1 day" else "${fix.days} days"
+        is Fix.Nightly -> if (fix.nights == 1) "1 night" else "${fix.nights} nights"
     }
 
     fun fits(habit: Habit, fix: Fix) = when (fix) {
@@ -151,10 +190,11 @@ object Defensive {
         LocalTime.of(h, m)
     }.getOrNull()
 
-    fun answer(s: Suggestion, pick: Int, at: Long): JSONObject = JSONObject()
+    fun answer(s: Suggestion, pick: Int, at: Long, where: String = CARD, other: Fix? = null): JSONObject = JSONObject()
         .put("pick", pick)
-        .put("label", s.options.getOrNull(pick)?.label ?: "Not now")
+        .put("label", s.options.getOrNull(pick)?.label ?: other?.let { label(it) } ?: if (pick == TOMORROW) "Tomorrow" else "Not now")
         .put("at", at)
+        .put("where", where)
 
     fun remember(answered: List<String>, id: String): List<String> = (answered - id + id).takeLast(MAX_ANSWERED)
 

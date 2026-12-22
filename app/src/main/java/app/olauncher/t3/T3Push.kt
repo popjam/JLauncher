@@ -102,8 +102,9 @@ object T3Push {
     fun notificationId(key: String?, threadId: String?, requestId: String?) =
         if (threadId != null) "t3thread:$threadId".hashCode() else key?.hashCode() ?: "/${requestId ?: "turn"}".hashCode()
 
-    fun onMessage(context: Context, data: Map<String, String>, priority: Int? = null, originalPriority: Int? = null) {
+    fun onMessage(context: Context, data: Map<String, String>, priority: Int? = null, originalPriority: Int? = null, sentAt: Long = 0L) {
         val app = context.applicationContext
+        if (data["kind"] == T3ScreenRules.KIND) return T3Screen.onPush(app, data["id"].orEmpty(), sentAt)
         if (data["kind"] == ASSISTANT_SYNC) return LockdownSync.syncAssistant(app)
         val message = T3PushMessage.parse(data) ?: return
         val store = T3Store(app)
@@ -666,12 +667,14 @@ class T3TestReceiver : BroadcastReceiver() {
             "card" to intent.getStringExtra("card").orEmpty(),
             "messageId" to intent.getStringExtra("messageId").orEmpty(),
             "face" to intent.getStringExtra("face").orEmpty(),
+            "id" to intent.getStringExtra("id").orEmpty(),
         )
+        val sentAt = System.currentTimeMillis() - intent.getIntExtra("agoMs", 0)
         val pending = goAsync()
         val app = context.applicationContext
         thread(name = "t3-test-push") {
             try {
-                T3Push.onMessage(app, data)
+                T3Push.onMessage(app, data, sentAt = sentAt)
             } finally {
                 pending.finish()
             }

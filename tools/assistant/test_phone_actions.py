@@ -20,6 +20,8 @@ with open(os.environ["JL_WAKE_LOG"], "a") as f:
 fail = os.environ.get("JL_WAKE_FAIL", "")
 if (fail == "check" and "--check" in sys.argv) or (fail == "send" and "--check" not in sys.argv):
     sys.exit("Phone actions are refused in background turns.")
+if "--check" in sys.argv:
+    print(os.environ.get("JL_WAKE_SAYS", '{"allowed": true, "own": true}'))
 """
 
 

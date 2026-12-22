@@ -101,6 +101,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         if (prefs.dailyWallpaper) viewModel.cancelWallpaperWorker()
         app.olauncher.assistant.AssistantSync.onApplied = assistantApplied
+        app.olauncher.t3.T3Screen.homeInFront = homeInFront
         navController.addOnDestinationChangedListener { _, destination, _ ->
             if (destination.id == R.id.mainFragment && app.olauncher.assistant.AssistantSync.restylePending)
                 binding.root.post { restyleForAssistant() }
@@ -150,6 +151,10 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
             }
             registerReceiver(profileReceiver, filter)
         }
+    }
+
+    private val homeInFront: () -> Boolean = {
+        isResumed && hasWindowFocus() && navController.currentDestination?.id == R.id.mainFragment && !app.olauncher.ui.Sheet.anyShown()
     }
 
     override fun onStart() {

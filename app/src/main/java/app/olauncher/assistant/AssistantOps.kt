@@ -12,7 +12,7 @@ internal interface OpArea {
 internal object AssistantOps {
 
     private val areas: List<OpArea> by lazy {
-        listOf(AssistantSettings.op, HomeOps, AppOps, LimitOps, LockdownPlaceOps, ListOps, PlaceOps, MoneyOps, StatOps, SupplementOps, JournalOps, PhoneActionOps)
+        listOf(AssistantSettings.op, HomeOps, AppOps, LimitOps, LockdownPlaceOps, ListOps, PlaceOps, MoneyOps, StatOps, SupplementOps, JournalOps, PhoneActionOps, DefensiveOps)
     }
 
     val restorers: Map<String, Restorer> by lazy { areas.flatMap { it.restorers }.associateBy { it.kind } }

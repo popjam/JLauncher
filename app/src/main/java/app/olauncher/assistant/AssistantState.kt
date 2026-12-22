@@ -50,6 +50,7 @@ internal object AssistantState {
                 else -> setOf(LOCKDOWN)
             }
             "home" -> setOf(LOCKDOWN, "home")
+            "defensive" -> setOf(LOCKDOWN, "defensive", "limits")
             "apps" -> setOf(LOCKDOWN, "apps", "home", "limits")
             "limits", "pauses" -> setOf(LOCKDOWN, "limits")
             "lockdown" -> setOf(LOCKDOWN, "places")

@@ -216,6 +216,8 @@ class MyAccessibilityService : AccessibilityService() {
     }
 
     // The block screen: over a blocked app or site, with why and until when, and Close
+    val coversScreen: Boolean get() = blockView != null || gateView != null
+
     private var blockView: View? = null
     private var blockPackage: String? = null
     /** The app the block screen was over when a system screen came up */

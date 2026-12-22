@@ -86,6 +86,7 @@ ACTS = [
 ROUTED = {
     "setting.set": "settings set",
     "restore": "undo",
+    "defensive.answer": "defensive answer",
     "lockdown.places.add": "lockdown plan place-add",
     "lockdown.places.remove": "lockdown plan place-remove",
     **P.OPS,

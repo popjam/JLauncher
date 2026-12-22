@@ -170,4 +170,68 @@ class DefensiveTest {
         assertTrue(Defensive.neverLocked("com.t3tools.t3code"))
         assertFalse(Defensive.neverLocked("com.google.android.youtube"))
     }
+
+    private fun lockdown(minutes: Int) = JSONObject().put("kind", "lockdown").put("minutes", minutes)
+
+    private fun screen() = Defensive.parse(suggestion(option("1h", lockdown(60)), option("2h", lockdown(120)), habit = "screen"), now, any)!!
+
+    @Test
+    fun optionsHaveStableIds() {
+        val s = Defensive.parse(suggestion(option("Bad", lockdown(5)), option("2h", lockdown(120)), habit = "screen"), now, any)!!
+        assertEquals(listOf("2"), s.options.map { it.id })
+        val given = Defensive.parse(suggestion(option("2h", lockdown(120)).put("id", "b"), habit = "screen"), now, any)!!
+        assertEquals("b", given.options.single().id)
+    }
+
+    @Test
+    fun chatOnlyIsReadFromIn() {
+        assertFalse(screen().chatOnly)
+        val json = suggestion(option("1h", lockdown(60)), habit = "screen")
+        assertTrue(Defensive.parse(json.put("in", "chat"), now, any)!!.chatOnly)
+        assertFalse(Defensive.parse(json.put("in", "home"), now, any)!!.chatOnly)
+    }
+
+    @Test
+    fun anotherFixFollowsTheOptionsRules() {
+        val s = screen()
+        assertEquals(Fix.Lockdown(90 * 60_000L), Defensive.otherFix(s, lockdown(90), any, emptySet()).fix)
+        assertNull(Defensive.otherFix(s, lockdown(10), any, emptySet()).fix)
+        assertNull(Defensive.otherFix(s, lockdown(300), any, emptySet()).fix)
+        assertNull(Defensive.otherFix(s, lockdown(90).put("minutes", "90"), any, emptySet()).fix)
+        assertNull(Defensive.otherFix(s, lock(2, "a.b"), any, emptySet()).fix)
+        val app = Defensive.parse(suggestion(option("1 day", lock(1, "a.b"))), now, any)!!
+        assertEquals(Fix.Lock(listOf("c.d"), 3), Defensive.otherFix(app, lock(3, "c.d"), any, emptySet()).fix)
+        assertNull(Defensive.otherFix(app, lock(3, "c.d"), { it != "c.d" }, emptySet()).fix)
+        assertNull(Defensive.otherFix(app, lock(3, "com.t3tools.t3code"), any, emptySet()).fix)
+        val spend = Defensive.parse(suggestion(option("1 day", lock(1, "a.b")), habit = "spend"), now, any)!!
+        assertNull(Defensive.otherFix(spend, lock(2, "c.d"), any, setOf("a.b")).fix)
+        assertEquals(Fix.Lock(listOf("a.b"), 2), Defensive.otherFix(spend, lock(2, "a.b"), any, setOf("a.b")).fix)
+    }
+
+    @Test
+    fun onlyTighteningCounts() {
+        val at = today.atTime(12, 0)
+        val epoch: (LocalDateTime) -> Long = { it.toEpochSecond(java.time.ZoneOffset.UTC) * 1000 }
+        fun tighter(fix: Fix, lockdownUntil: Long? = null, locked: Long = 0L, nightly: List<Lockdown.Window> = emptyList()) =
+            Defensive.tightens(fix, at, now, lockdownUntil, { locked }, nightly, epoch)
+        assertTrue(tighter(Fix.Lockdown(hour)))
+        assertFalse(tighter(Fix.Lockdown(hour), lockdownUntil = now + 2 * hour))
+        assertFalse(tighter(Fix.Lockdown(hour), lockdownUntil = Long.MAX_VALUE))
+        assertTrue(tighter(Fix.Lockdown(3 * hour), lockdownUntil = now + 2 * hour))
+        assertTrue(tighter(Fix.Lock(listOf("a"), 2), locked = now + Defensive.DAY))
+        assertFalse(tighter(Fix.Lock(listOf("a"), 1), locked = now + 2 * Defensive.DAY))
+        val three = Fix.Nightly(Defensive.NIGHT_START, Defensive.NIGHT_END, 3)
+        val kept = Defensive.windows(three, at)
+        assertFalse(tighter(three, nightly = kept))
+        assertTrue(tighter(three.copy(nights = 4), nightly = kept))
+    }
+
+    @Test
+    fun answersSayWhereAndWhat() {
+        val s = screen()
+        assertEquals("card", Defensive.answer(s, 0, now).getString("where"))
+        assertEquals("Not now", Defensive.answer(s, Defensive.NOT_NOW, now, Defensive.CHAT).getString("label"))
+        assertEquals("Tomorrow", Defensive.answer(s, Defensive.TOMORROW, now, Defensive.CHAT).getString("label"))
+        assertEquals("90m", Defensive.answer(s, Defensive.OTHER, now, Defensive.CHAT, Fix.Lockdown(90 * 60_000L)).getString("label"))
+    }
 }
