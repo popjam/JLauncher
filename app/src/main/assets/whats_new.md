@@ -1,4 +1,5 @@
 # 2026-12-23
+- When a job you gave your assistant needs a password, a yes or no, an approval or you, you get one notification from the assistant, and a card waits above the reply box in its chat until you answer. It needs the newer T3 on your computers.
 - A locked app on Home, or a locked row in a list, shows the lock in place of its icon, so its name lines up with the others.
 - Your assistant can read your notifications to sum them up and tell you what needs you. For codes, sign-ins and password apps, only the app and time are kept, and card and account numbers are masked. Switch it off, leave apps out or change how long they're kept in Settings › Lockdown › Devices.
 - Money coming in and money you send are now read from CommBank notifications and kept separate from spending, so they don't affect your weekly limit. Ask your assistant to list, add or fix them.

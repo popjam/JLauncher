@@ -356,6 +356,10 @@ Behaviours (keep them on every page):
   Mac's and TV's screen time and both machines' coding time. Changes reach the phone the next time it's used (at most once
   a minute) and only while Lockdown › Devices › Assistant is on (on by default; only the phone can switch it). With it
   off every write is refused before it's sent, lockdown ones included; reads keep working.
+- The assistant can't answer its own request cards (passwords, yes/no, approvals, quizzes, waiting): no op answers, taps,
+  types into or reads the chat page, screen pictures are refused on JLauncher's own pages (all but a bare Home) and while a
+  password box is focused, the accessibility service reads only browser address bars and system pages, and the cards aren't
+  in anything the phone shares. Keep it so: nothing added here may answer or read a card.
 - `app-update` (read only): the published build and whether it's tested, the phone's build (area `update`), and why an update
   is waiting. The automatic install's settings are changed with T3 Mod's `settings` tool or its assistant tool. Installing
   at once from afar stays phone-only: with the screen on, Android may need a confirm on the phone, and the install closes
@@ -930,8 +934,22 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   model from `GET /models`; the Journal offers Claude models only. A heading that a row under it repeats is left out. Holding a setting row shows the server's `help` text, nothing when there is none.
   Neon writes the hold-for-info text of every setting on the T3 Mod side.
 - The Journal summaries model default is the newest Opus (`claude-opus-5-6`), never `claude-opus-5-5`.
+- Request cards: a job the assistant started for James asks through the chat, not the T3 inbox (rules `t3/T3ChatRequests.kt`,
+  tested; view `ui/t3ui/AssistantCardView.kt`; sends `t3/T3ChatAct.kt`). The inbox is read with `?chat=1`, which leaves those
+  items out and gives `assistant.requests` (counted in the row's and badge's unread); `GET /assistant` has them in `requests`,
+  oldest first (none on an older server). One card shows above the reply box ("1 of 2"): password, yes/no, approval, quiz
+  (Answer opens the quiz screen) or waiting (Done, Open). A card is answered at the address that gave it, the PC or the backup
+  (`T3AssistantStore.apiFor`). 404 and 409 `already_answered`/`not_found` remove it; any other refusal shows the server's words
+  in the card and keeps what was typed. A typed password lives only in the field and `T3CardMemory` (memory only).
+- Their pushes carry `assistant: "true"` and the item's `key` and use the assistant's one notification (message and card
+  replace each other; `resolved` clears it only while that item is the one shown): Allow/Deny and Snooze, never Reply.
+  Swiping or snoozing leaves the card.
+- During a T3 lock or lockdown the page still opens while a password, yes/no or approval card waits, showing only those
+  cards (no chat, no reply box, nothing marked read), and closes when the last one is answered.
 - Testing: t3-mock has `/_assistant {mode on|old|off|offline|restarting, say, unreadSay, face, name, autoAnswer, clear}`,
-  `/_push?kind=assistant`, `/_cards`, `/_settings` (the last two off = an older server).
+  `/_push?kind=assistant`, `/_cards`, `/_settings` (the last two off = an older server). Cards: `/_add {kind, assistant: true,
+  onBackup, threadId}`, `/_push?kind=secret&assistant=1[&thread=]`, `/_push?resolved=<key>&assistant=1`, `/_refuse
+  {status, reason, error}` ({} = stop), `/_drop {key}`. Test pushes take `--es assistant true`.
 
 ## Tools for large updates
 - Lag and battery, measured before and after: `.dev/bin/measure`.
