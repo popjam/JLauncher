@@ -80,6 +80,7 @@ internal class UpdateTimeline(
         val failed = step.state == GoosepipeUpdates.StepState.FAILED
         val title = text(Style.TEXT_SMALL, 255).apply {
             text = step.title
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
             if (failed) setTextColor(Style.Palette.RED)
         }
         val mark = when (step.state) {

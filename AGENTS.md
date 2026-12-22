@@ -653,6 +653,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
   app context before leaving.
 
+- An update's page draws `steps` as a timeline (`ui/UpdateTimeline.kt`) with a row per `activity` machine, `earlier` steps folded and `percent`..`before`
+  hatched; with no `steps` or `tracked` false it shows the facts and Workers card. t3-mock has one update per case (`stepped_sample`; `/_reset` moves
+  their times).
+
 ### T3 big update (cards, waits, restarts, notifications, settings)
 - Every part falls back to the old behaviour on a T3 Mod without the new fields or routes.
 - Inbox: `GET /inbox` `cards` (one per thread; `t3/T3Cards.kt`, tested). With `cards` the Inbox lists cards, otherwise items. A card's page is its first
