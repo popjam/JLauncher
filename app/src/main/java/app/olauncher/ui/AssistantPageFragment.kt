@@ -1,6 +1,7 @@
 package app.olauncher.ui
 
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -38,6 +39,7 @@ import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Draft
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Failure
+import app.olauncher.t3.T3Files
 import app.olauncher.t3.T3OutState
 import app.olauncher.t3.T3Outbox
 import app.olauncher.t3.T3Outgoing
@@ -48,9 +50,12 @@ import app.olauncher.ui.t3ui.AssistantFaceView
 import app.olauncher.ui.t3ui.ComposeBar
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.MarkdownView
+import app.olauncher.ui.t3ui.ReplyMediaContext
+import app.olauncher.ui.t3ui.ReplyMediaViews
 import app.olauncher.ui.t3ui.ScreenshotAccess
 import app.olauncher.ui.t3ui.ScreenshotsPage
 import app.olauncher.ui.t3ui.T3Colors
+import java.io.File
 import java.util.Date
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -152,6 +157,10 @@ class AssistantPageFragment : Fragment() {
         list = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16.dpToPx(), 4.dpToPx(), 16.dpToPx(), 12.dpToPx())
+            addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                val before = oldBottom - oldTop
+                if (before > 0 && bottom - top > before && before - (scroll.height + scroll.scrollY) < 80.dpToPx()) toBottom()
+            }
         }
         scroll = ScrollView(context).apply {
             isFillViewport = true
@@ -304,7 +313,7 @@ class AssistantPageFragment : Fragment() {
         composeHost.visibility = if (T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
         showStatus(chat)
         val held = T3Outbox.list(app).filter { it.assistant }
-        val sig = listOf(chat?.chat?.map { listOf(it.id, it.read, it.answer, it.text) }, chat?.answering, chat?.fixing,
+        val sig = listOf(chat?.chat?.map { listOf(it.id, it.read, it.answer, it.text, it.pictures) }, chat?.environmentId, chat?.answering, chat?.fixing,
             held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, face.face)
         if (sig == shownSig) return
         val first = shownSig == null
@@ -316,7 +325,7 @@ class AssistantPageFragment : Fragment() {
         rows.forEach { row ->
             when (row) {
                 is T3Assistant.Row.Stamp -> list.addView(stamp(row.at, ink))
-                is T3Assistant.Row.Bubble -> list.addView(bubble(row.message, ink))
+                is T3Assistant.Row.Bubble -> list.addView(bubble(row.message, chat?.environmentId, ink))
                 is T3Assistant.Row.Held -> list.addView(heldBubble(row.out, ink))
             }
         }
@@ -428,9 +437,32 @@ class AssistantPageFragment : Fragment() {
         })
     }
 
-    private fun bubble(m: AssistantMessage, ink: Int): View {
+    private fun pictures(box: LinearLayout, m: AssistantMessage, env: String?, ink: Int) {
+        val rc = ReplyMediaContext(env, T3Assistant.ROUTE_KEY, m.id, m.pictures) { file, _ -> askAbout(file) }
+        m.pictures.forEach { p ->
+            box.addView(ReplyMediaViews.view(requireContext(), rc, p, T3Colors.AMBER, ink),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    if (box.childCount > 0) topMargin = 8.dpToPx()
+                })
+        }
+    }
+
+    private fun askAbout(file: File) {
+        val app = requireContext().applicationContext
+        saveText()
+        thread(name = "t3-ask") {
+            val result = T3Files.copy(app, Uri.fromFile(file), T3Drafts.get(app, KEY))
+            T3Pickers.add(app, KEY, result)
+            T3Pickers.report(app, listOf(result))
+        }
+        focusBox()
+    }
+
+    private fun bubble(m: AssistantMessage, env: String?, ink: Int): View {
         val box = bubbleBox(m.fromUser, ink)
         if (m.text.isNotBlank()) words(box, m.text, ink)
+        if (!m.fromUser) pictures(box, m, env, ink)
         fileNames(box, m.files)
         m.threads.forEach { t ->
             box.addView(small(t.title.ifBlank { t.threadId }, T3Colors.AMBER, 8).apply { setOnClickListener { openThread(t) } })
@@ -440,7 +472,7 @@ class AssistantPageFragment : Fragment() {
         }
         return wrap(box, m.fromUser).also { v ->
             v.setOnLongClickListener {
-                requireContext().copyToClipboard(m.text)
+                if (m.text.isNotBlank()) requireContext().copyToClipboard(m.text)
                 true
             }
         }
@@ -515,7 +547,7 @@ class AssistantPageFragment : Fragment() {
             HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE, key = "attachImage") { saveText(); pickers?.pickImages(KEY) },
             HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT, key = "screenshots") { saveText(); ScreenshotsPage.open(this, shotAccess, KEY) },
             HoldAction(getString(R.string.t3p_copy_all), T3PageIcons.COPY, key = "copyAll") {
-                val text = T3AssistantStore.chat(requireContext())?.let { c -> T3Assistant.visible(c.chat, System.currentTimeMillis()).joinToString("\n\n") { it.text } }.orEmpty()
+                val text = T3AssistantStore.chat(requireContext())?.let { c -> T3Assistant.visible(c.chat, System.currentTimeMillis()).map { it.text }.filter { it.isNotBlank() }.joinToString("\n\n") }.orEmpty()
                 MarkdownView.copy(requireContext(), text)
             },
         )

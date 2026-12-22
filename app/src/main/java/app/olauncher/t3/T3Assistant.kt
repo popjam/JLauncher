@@ -105,6 +105,7 @@ data class AssistantMessage(
     val threads: List<AssistantThreadLink> = emptyList(),
     val face: AssistantFace? = null,
     val clientRequestId: String? = null,
+    val pictures: List<T3Media> = emptyList(),
 )
 
 data class AssistantChat(
@@ -157,7 +158,8 @@ object T3Assistant {
             }
         }.orEmpty()
         return AssistantMessage(id, at, from == "user", o.optString("text"), kind, o.str("topic"), o.optBoolean("urgent", false),
-            o.optBoolean("read", true), o.str("answer") ?: "answered", files, threads, AssistantFace.parse(o.optJSONObject("face")), o.str("clientRequestId"))
+            o.optBoolean("read", true), o.str("answer") ?: "answered", files, threads, AssistantFace.parse(o.optJSONObject("face")), o.str("clientRequestId"),
+            T3ReplyMedia.parse(o.optJSONArray("pictures")).orEmpty())
     }
 
     private val KINDS = setOf("message", "morning", "reply", "result", "rule")
@@ -267,6 +269,7 @@ object T3Assistant {
                     m.clientRequestId?.let { put("clientRequestId", it) }
                     m.face?.let { put("face", faceJson(it)) }
                     put("files", JSONArray(m.files))
+                    if (m.pictures.isNotEmpty()) put("pictures", T3ReplyMedia.toJson(m.pictures))
                     put("threads", JSONArray(m.threads.map { JSONObject().put("environmentId", it.environmentId).put("threadId", it.threadId).put("title", it.title) }))
                 }
         }))

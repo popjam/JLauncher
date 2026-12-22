@@ -726,7 +726,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - The Assistant page (`ui/AssistantPageFragment.kt`, store `t3/T3AssistantStore.kt`, rules `t3/T3Assistant.kt`, tested) is one ongoing chat with
   the Personal Assistant, first row of the T3 folder (hint = unread). The chat lives on one machine of T3 Mod: `GET /assistant`,
   `POST /assistant/messages|read|snooze`; the `/inbox` `assistant` block feeds the unread count. Messages older than a week are not
-  shown. The last copy (`t3assistant` prefs) shows when the PC can't be reached; a send that gets 503 (offline or restarting) is held in
+  shown. An assistant message's `pictures` (the shape of a reply's `media`) draw under its words through `ReplyMediaViews`
+  with thread `assistant` and the message's id as the turn for `GET /media`; the quick sheet shows them as the reply strip.
+  The last copy (`t3assistant` prefs) shows when the PC can't be reached; a send that gets 503 (offline or restarting) is held in
   `T3Outbox` (`T3Outgoing.assistant`) and sent once, never doubled, shown as a faint bubble with "Waiting for <machine>" or "Sends after
   restart"; one refused later stays as "Not sent" with Send again (hold = Cancel). 409 `off` puts the words back in the box, which hides. A 404 marks an older server for 10 minutes: the Assistant row is hidden and the quick
   sheet keeps today's behaviour (new message to the project's thread).

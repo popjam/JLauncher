@@ -53,6 +53,8 @@ import app.olauncher.t3.T3OutState
 import app.olauncher.t3.T3VoiceSend
 import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3Pa
+import app.olauncher.t3.AssistantMessage
+import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantSend
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3PaState
@@ -148,7 +150,7 @@ class QuickSheetFragment : Fragment() {
     private lateinit var card: LinearLayout
     private lateinit var face: PixelFaceView
     private lateinit var assistantFace: app.olauncher.ui.t3ui.AssistantFaceView
-    private var assistantReply: String? = null
+    private var assistantReply: AssistantMessage? = null
     private var assistantAwait = false
     private lateinit var icon: ImageView
     private lateinit var name: TextView
@@ -604,8 +606,9 @@ class QuickSheetFragment : Fragment() {
                 })
             }
             assistantReply != null && mode == T3QuickMode.NEW && workingText == null -> {
-                talkBody.addView(TextView(context, null, 0, R.style.TextSmall).apply {
-                    text = assistantReply
+                val said = assistantReply!!
+                if (said.text.isNotBlank()) talkBody.addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                    text = said.text
                     textSize = Style.TEXT_BODY
                     setTextColor(ink)
                     setLineSpacing(0f, 1.15f)
@@ -614,6 +617,12 @@ class QuickSheetFragment : Fragment() {
                     setPadding(2.dpToPx(), 12.dpToPx(), 0, 4.dpToPx())
                     setOnClickListener { openAssistantPage() }
                 })
+                if (said.pictures.isNotEmpty()) {
+                    val env = T3AssistantStore.chat(context)?.environmentId
+                    val media = ReplyMediaContext(env, T3Assistant.ROUTE_KEY, said.id, said.pictures) { file, _ -> askAbout(file) }
+                    talkBody.addView(ReplyMediaStrip(context).apply { bind(media, T3Colors.AMBER, ink, 56) },
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })
+                }
             }
             mode == T3QuickMode.REPLY && r != null -> {
                 (r.userMessage ?: T3QuickStore.sentText(context, r.threadId))?.let { bubble(it) }
@@ -1233,7 +1242,7 @@ class QuickSheetFragment : Fragment() {
                     if (view == null || !assistantAwait || since != from) return@post
                     if (message == null) return@post run { if (isResumed) handler.postDelayed(again, POLL_MS) }
                     assistantAwait = false
-                    assistantReply = message.text
+                    assistantReply = message
                     workingText = null
                     working = null
                     render()

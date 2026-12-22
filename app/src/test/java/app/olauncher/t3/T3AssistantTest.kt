@@ -49,6 +49,25 @@ class T3AssistantTest {
         assertTrue(AssistantFace.DEFAULT.rows.all { it.length == 12 })
     }
 
+    @Test fun picturesParseAndSurviveTheRoundTrip() {
+        val body = """{"enabled":true,"environmentId":"env-pc","chat":[{"id":"m1","at":"2026-12-22T08:00:00.000Z","from":"assistant","text":"",
+              "pictures":[{"source":"/a/shot.png","kind":"image","name":"shot.png","mimeType":"image/png","sizeBytes":10,"width":400,"height":900},
+                {"source":"/a/b.gif","kind":"gif","name":"b.gif","mimeType":"image/gif","sizeBytes":5,"pending":true}]}]}"""
+        val c = T3Assistant.parse(body)!!
+        val pictures = c.chat.single().pictures
+        assertEquals(listOf("/a/shot.png", "/a/b.gif"), pictures.map { it.source })
+        assertEquals(T3MediaKind.GIF, pictures[1].kind)
+        assertEquals(900, pictures[0].height)
+        assertEquals(pictures, T3Assistant.parse(T3Assistant.json(c))!!.chat.single().pictures)
+    }
+
+    @Test fun aChatWithoutPicturesHasNone() {
+        val body = """{"enabled":true,"chat":[{"id":"m1","at":"2026-12-22T08:00:00.000Z","from":"assistant","text":"Hi","files":[]}]}"""
+        val c = T3Assistant.parse(body)!!
+        assertTrue(c.chat.single().pictures.isEmpty())
+        assertFalse(T3Assistant.json(c).contains("pictures"))
+    }
+
     @Test fun chatParsesMessagesFilesAndThreads() {
         val body = """{"enabled":true,"name":"Pip","environmentId":"env-pc","machine":"PC","availability":"restarting","messages":"all",
             "unread":1,"answering":true,"fixing":"morning","snoozedUntil":"2026-12-22T10:00:00.000Z",
