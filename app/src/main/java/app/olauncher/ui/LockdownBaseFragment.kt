@@ -1,5 +1,7 @@
 package app.olauncher.ui
 
+import android.net.Uri
+import android.app.NotificationManager
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -1031,7 +1033,18 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             note = getString(R.string.lockdown_blocks_tv)) { deviceOptions(Lockdown.Device.TV) },
         row("assistant", getString(R.string.lockdown_assistant), R.string.info_lockdown_assistant,
             value = onOff(LockdownSync.assistantOn(requireContext())), note = getString(R.string.lockdown_assistant_note)) { assistantOptions() },
+        rowText("modifySettings", getString(R.string.assistant_modify_settings), null, value = onOff(Settings.System.canWrite(requireContext()))) {
+            allowFor(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + requireContext().packageName)))
+        },
+        rowText("dndAccess", getString(R.string.assistant_dnd_access), null,
+            value = onOff(requireContext().getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted)) {
+            allowFor(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+        },
     )
+
+    private fun allowFor(intent: Intent) {
+        runCatching { startActivity(intent) }
+    }
 
     private fun assistantOptions() {
         val context = requireContext()

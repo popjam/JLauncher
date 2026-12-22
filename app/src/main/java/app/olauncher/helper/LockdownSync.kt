@@ -502,6 +502,12 @@ object LockdownSync {
         }
     }
 
+    fun syncAssistant(context: Context) {
+        if (!linked(context)) return
+        val app = context.applicationContext
+        runCatching { AssistantSync.sync(app, "${url(context)}/lockdown/${key(context)}") }
+    }
+
     private fun answerAssistantOff(context: Context, base: String) {
         val text = request(context, "GET", "$base/mac/commands.json", null)
         val commands = runCatching { JSONObject(text) }.getOrNull() ?: return

@@ -11,6 +11,7 @@ internal object AssistantState {
     const val TAMA = "tama"
 
     const val LOCKDOWN = "lockdown"
+    const val CLOCK = "clock"
     const val SETTINGS = "settings"
 
     class Area(val name: String, val every: Long = AssistantRules.FAST_EVERY_MS, val build: (Context) -> JSONObject)
@@ -29,6 +30,7 @@ internal object AssistantState {
             Area("money", AssistantRules.SLOW_EVERY_MS, MoneyOps::state),
             Area("stats", build = StatOps::state),
             Area("checkin", build = SupplementOps::state),
+            Area(CLOCK, build = PhoneActionOps::clockState),
             Area(TAMA, AssistantRules.TAMA_EVERY_MS, TamaState::state),
         )
     }
@@ -52,12 +54,13 @@ internal object AssistantState {
             "money" -> setOf(LOCKDOWN, "money", "lists")
             "stats" -> setOf(LOCKDOWN, "stats", "checkin", "lists")
             "supplements" -> setOf(LOCKDOWN, "checkin")
-            "journal" -> setOf(LOCKDOWN)
+            "journal", "sound", "volume", "brightness", "torch", "dnd" -> setOf(LOCKDOWN)
+            "alarm", "timer" -> setOf(LOCKDOWN, CLOCK)
             else -> all
         }
     }
 
-    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", TAMA)
+    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", CLOCK, TAMA)
 
     fun lockdown(context: Context): JSONObject {
         val prefs = Prefs(context)

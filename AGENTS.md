@@ -314,6 +314,9 @@ Behaviours (keep them on every page):
     lockdown plan and confirm; see below), `journal list | read <date> | search <words> | add <date> --text|--file`, `stats list | show | set <date>
     <stat> <answer> | clear`, `checkin status | do <date> <stat>=<answer> … [--note]`, and read only `screen-time`,
     `steps`, `sleep`, `music`, `spending`, `coding-time` (all `--days N`).
+  - Phone actions: `alarm set <time> [--days mon,tue|daily|weekdays|weekends] [--label x]`, `timer <length> [--label x]`,
+    `sound normal|vibrate|silent`, `volume media|ring|alarm <percent>`, `brightness <percent|auto>`, `torch on|off`,
+    `dnd on|off`, and `clock` (the next alarm). See Phone actions.
 - Needs James's yes first: only lockdown changes, through `lockdown plan`, his yes, `lockdown confirm`: lockdown itself,
   `t3-lock`, `app-lock`, `t3-settings` changes, the block list, lockdown places and `unlock <n>`; plus `defensive suggest` / `defensive clear` as before.
   Everything else (settings, Home, apps, places, deletes, journal, stats, check-ins) happens at once without asking,
@@ -337,6 +340,26 @@ Behaviours (keep them on every page):
 - Never output: the database URL or pairing key, the lockdown password or a password file's contents, the unlock
   phrase or challenge answers. Journal, mood, medicine and health stats, sleep, places and spending are private: show
   them to James only, never pass them to another service or person.
+
+## Phone actions
+- Ops `alarm.set`, `timer.set`, `sound.mode`, `volume.set`, `brightness.set`, `torch.set`, `dnd.set`
+  (`assistant/PhoneActionOps.kt`, rules in `PhoneRules.kt`, tested; PC side `tools/assistant/phone_actions.py`). None
+  loosens lockdown or a T3 lock: neither relies on the phone's sound, so they run during both. Undo for sound, volume,
+  brightness and Do Not Disturb (refused as a conflict if it has changed since); alarm, timer and torch have none.
+- Alarms and timers go to the phone's clock app with `EXTRA_SKIP_UI`, and only the clock app can cancel them. A push
+  handler may not open activities, so the accessibility service starts the invisible `PhoneActionActivity`, which
+  starts the clock intent; if it never runs, the launch was blocked. An alarm is also checked with
+  `AlarmManager.getNextAlarmClock()`: `confirmed: false` = an earlier alarm is next, so it couldn't be checked. A timer
+  has no such check. These ops run off the main thread (`Op.offMain`) because they wait.
+- Permissions: Modify system settings (brightness) and Do Not Disturb access (`dnd.set`, silent), both in Settings ›
+  Lockdown › Devices; alarms and timers need the accessibility service. Targeting Android 15, the app can't turn off
+  Do Not Disturb that James turned on himself on Android 15+: the op reads it back and refuses.
+- Commands may carry `expiresAt`; push `kind: "assistant-sync"` runs only the assistant's sync, shows nothing and skips
+  the one-minute limit. The PC tool, inside a T3 thread (`T3CODE_THREAD_ID`), asks `assistant.ts phone-wake --check`
+  first, queues, wakes the phone and waits 15 s (`JL_PHONE_WAKE` replaces the command in tests). Unanswered commands are
+  cancelled, except `alarm.set`, which stays until the alarm's time. Outside a thread it queues without a wake.
+- Testing on the emulator: a debug build takes the push as `adb shell am broadcast -n
+  app.olauncher.debug/app.olauncher.t3.T3TestReceiver --es kind assistant-sync`.
 
 ## Personal Assistant runs lockdown
 The Personal Assistant (or any agent on the PC) answers questions about lockdown and changes it with

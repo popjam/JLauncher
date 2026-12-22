@@ -65,9 +65,17 @@
     {"op": "lockdown.places.add", "area": "lockdown", "args": {"place": "int"}, "loosens": "never", "undo": true},
     {"op": "lockdown.places.remove", "area": "lockdown", "args": {"place": "int"}, "loosens": "always", "undo": true},
 
+    {"op": "alarm.set", "area": "clock", "args": {"time": "text", "days": "list?", "label": "text?"}, "loosens": "never", "undo": false},
+    {"op": "timer.set", "area": "clock", "args": {"seconds": "int", "label": "text?"}, "loosens": "never", "undo": false},
+    {"op": "sound.mode", "area": "device", "args": {"mode": "text"}, "loosens": "never", "undo": true},
+    {"op": "volume.set", "area": "device", "args": {"stream": "text", "percent": "int"}, "loosens": "never", "undo": true},
+    {"op": "brightness.set", "area": "device", "args": {"percent": "text"}, "loosens": "never", "undo": true},
+    {"op": "torch.set", "area": "device", "args": {"on": "bool"}, "loosens": "never", "undo": false},
+    {"op": "dnd.set", "area": "device", "args": {"on": "bool"}, "loosens": "never", "undo": true},
+
     {"op": "restore", "area": "undo", "args": {"tombstone": "text"}, "loosens": "per-object", "undo": false}
   ],
-  "areas": ["settings", "home", "apps", "lists", "places", "people", "stats", "checkin", "limits", "money", "defensive", "projects", "journal", "lockdown", "tama"],
+  "areas": ["settings", "home", "apps", "lists", "places", "people", "stats", "checkin", "limits", "money", "defensive", "projects", "journal", "lockdown", "clock", "tama"],
   "existing": [
     {"action": "journal add", "via": "/mac/journal with from: assistant (JournalSync)"},
     {"action": "stats set / clear", "via": "/mac/stats with from: assistant (StatsSync)"},

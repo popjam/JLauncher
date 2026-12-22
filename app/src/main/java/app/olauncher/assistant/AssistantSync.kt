@@ -60,6 +60,7 @@ object AssistantSync {
 
     internal fun runOne(context: Context, prefs: Prefs, command: AssistantRules.Command, on: Boolean, now: Long): JSONObject {
         if (!on) return AssistantRules.result(false, now, AssistantRules.Code.OFF, AssistantRules.Messages.OFF)
+        if (AssistantRules.expired(command, now)) return AssistantRules.result(false, now, AssistantRules.Code.EXPIRED, AssistantRules.Messages.EXPIRED)
         val op = AssistantOps.all[command.op]
             ?: return AssistantRules.result(false, now, AssistantRules.Code.OLD_BUILD, AssistantRules.Messages.OLD_BUILD)
         return try {
@@ -88,7 +89,7 @@ object AssistantSync {
 
     private class Ran(val ran: Set<String>, val touched: Set<String>)
 
-    private fun runAll(context: Context, commands: List<AssistantRules.Command>): Ran {
+    private fun runAll(context: Context, commands: List<AssistantRules.Command>, changesApp: Boolean): Ran {
         val s = store(context)
         val now = System.currentTimeMillis()
         val ran = AssistantRules.prune(AssistantRules.ran(s.getString("ran", null)), now).toMutableMap()
@@ -106,7 +107,7 @@ object AssistantSync {
             waiting[command.id] = result.toString()
             writePending(s, waiting)
         }
-        if (touched.isNotEmpty()) {
+        if (changesApp && touched.isNotEmpty()) {
             runCatching { LockdownSystem.sync(context) }
             runCatching { LockdownSync.push(context) }
             runCatching { onApplied?.invoke() }
@@ -130,19 +131,25 @@ object AssistantSync {
         val commands = AssistantRules.commands(text?.let { runCatching { JSONObject(it) }.getOrNull() })
         var ran: Set<String> = emptySet()
         var touched: Set<String> = emptySet()
-        if (commands.isNotEmpty()) {
+        val (direct, queued) = commands.partition { AssistantOps.all[it.op]?.offMain == true }
+        if (direct.isNotEmpty()) {
+            val out = runCatching { runAll(app, direct, false) }.getOrNull()
+            ran = out?.ran ?: AssistantRules.ran(s.getString("ran", null)).keys
+            touched = out?.touched.orEmpty()
+        }
+        if (queued.isNotEmpty()) {
             val latch = CountDownLatch(1)
             var out: Ran? = null
             main.post {
                 try {
-                    out = runCatching { runAll(app, commands) }.getOrNull()
+                    out = runCatching { runAll(app, queued, true) }.getOrNull()
                 } finally {
                     latch.countDown()
                 }
             }
             if (!latch.await(60, TimeUnit.SECONDS)) return
             ran = out?.ran ?: AssistantRules.ran(s.getString("ran", null)).keys
-            touched = out?.touched.orEmpty()
+            touched = touched + out?.touched.orEmpty()
         }
         val waiting = pending(s)
         val results = JSONObject()

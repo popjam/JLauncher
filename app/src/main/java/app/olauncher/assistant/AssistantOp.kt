@@ -61,6 +61,7 @@ internal class Op(
     val name: String,
     val guard: (Ctx) -> Guard = { Guard.NONE },
     val current: ((Ctx) -> Any?)? = null,
+    val offMain: Boolean = false,
     val apply: (Ctx) -> Applied,
 )
 

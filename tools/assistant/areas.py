@@ -4,6 +4,7 @@ import re
 
 import assistant_queue as Q
 import lockdown as L
+import phone_actions as P
 
 Refused = L.Refused
 TRUE = {"on", "yes", "true", "1", "y"}
@@ -14,7 +15,7 @@ TITLES = {
     "settings": "Settings", "home": "Home", "apps": "Apps", "lists": "Lists and cards", "places": "Places",
     "people": "People", "stats": "Stats", "checkin": "Check-in and supplements", "limits": "App limits and pauses",
     "money": "Money", "defensive": "Defensive mode", "projects": "Projects", "journal": "Journal",
-    "lockdown": "Lockdown", "tama": "Tama",
+    "lockdown": "Lockdown", "clock": "Clock", "tama": "Tama",
 }
 
 
@@ -85,11 +86,12 @@ ROUTED = {
     "restore": "undo",
     "lockdown.places.add": "lockdown plan place-add",
     "lockdown.places.remove": "lockdown plan place-remove",
+    **P.OPS,
 }
 
-AREA_CMDS = ["home", "apps", "lists", "cards", "people", "projects", "places", "supplements", "limits", "money"]
+AREA_CMDS = ["home", "apps", "lists", "cards", "people", "projects", "places", "supplements", "limits", "money", "clock"]
 SHOWS = {"home": "home", "apps": "apps", "lists": "lists", "cards": "lists", "people": "people", "projects": "projects",
-         "places": "places", "supplements": "checkin", "limits": "limits", "money": "money", "tama": "tama", "defensive": "defensive"}
+         "places": "places", "supplements": "checkin", "limits": "limits", "money": "money", "tama": "tama", "defensive": "defensive", "clock": "clock"}
 
 RESOLVE = {
     "package": ("apps", None, "app"),

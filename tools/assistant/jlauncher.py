@@ -17,6 +17,7 @@ import assistant_queue as Q  # noqa: E402
 sys.path.insert(0, HERE)
 import phone_settings as S  # noqa: E402
 import areas as A  # noqa: E402
+import phone_actions as P  # noqa: E402
 
 Refused = L.Refused
 ZONE = ZoneInfo("Australia/Melbourne")
@@ -42,6 +43,16 @@ The phone
   settings find <words>           settings whose page, name or choices fit the words, with their values
   settings get <id|words>         one setting, its value and what it takes
   settings set <id|words> <value> change a setting (several fit = they're listed; ask James which)
+
+Now on the phone (wakes it and waits; a command the phone doesn't take in 2 minutes is dropped)
+  alarm set <time> [--days mon,tue|daily|weekdays|weekends] [--label x]   in the phone's clock app (cancel it there)
+  timer <length> [--label x]      a timer in the phone's clock app, e.g. 90s, 10m, 1h30m
+  sound normal|vibrate|silent     the ringer (silent may turn Do Not Disturb on)
+  volume media|ring|alarm <percent>
+  brightness <percent|auto>
+  torch on|off
+  dnd on|off                      Do Not Disturb
+  clock                           the phone's next alarm
 
 Lockdown and locks
   lockdown status | plan <change> | confirm <id> | check [<id>] | cancel <id>
@@ -690,7 +701,18 @@ def cmd_changes(ctx, args):
 
 
 def cmd_undo(ctx, args):
-    print(Q.undo(ctx, ctx.store, args.which, ctx.now_ms(), ctx.ops[0]))
+    print(Q.undo(ctx, ctx.store, args.which, ctx.now_ms(), ctx.ops[0], PhoneUndo(ctx)))
+
+
+class PhoneUndo:
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    def handles(self, op):
+        return op in P.OPS
+
+    def send(self, op, args, text, expect, undo_of):
+        return P.send(self.ctx, op, args, text, expect=expect, undo_of=undo_of)
 
 
 def cmd_unlock(ctx, args):
@@ -751,6 +773,7 @@ def parser(ops=None):
     for name in ("find", "get", "set"):
         st.add_parser(name).add_argument("words", nargs="+")
     A.add_parsers({"journal": j, "stats": s, "checkin": c, "settings": st}, ops, sub)
+    P.add_parsers(sub)
     sub.add_parser("changes").add_argument("--days", type=int, default=7)
     sub.add_parser("undo").add_argument("which")
     sub.add_parser("unlock").add_argument("change", type=int)
@@ -761,6 +784,7 @@ COMMANDS = {"journal": cmd_journal, "stats": cmd_stats, "checkin": cmd_checkin, 
             "steps": cmd_steps, "sleep": cmd_sleep, "music": cmd_music, "spending": cmd_spending, "coding-time": cmd_coding,
             "changes": cmd_changes, "undo": cmd_undo, "unlock": cmd_unlock, "settings": S.cmd}
 COMMANDS.update({name: A.cmd_area for name in A.AREA_CMDS + ["tama", "phone"]})
+COMMANDS.update({name: P.cmd for name in P.COMMANDS})
 
 
 def main(argv=None, ctx=None):

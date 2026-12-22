@@ -1,5 +1,6 @@
 package app.olauncher.t3
 
+import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.OwnIntents
 import app.olauncher.ui.T3Gate
 import android.app.NotificationChannel
@@ -20,6 +21,7 @@ import kotlin.concurrent.thread
 object T3Push {
 
     private const val TAG = "t3"
+    private const val ASSISTANT_SYNC = "assistant-sync"
     const val EXTRA_OPEN = "t3.open"
     const val EXTRA_INBOX = "t3.inbox"
     const val EXTRA_THREAD = "t3.thread"
@@ -102,6 +104,7 @@ object T3Push {
 
     fun onMessage(context: Context, data: Map<String, String>, priority: Int? = null, originalPriority: Int? = null) {
         val app = context.applicationContext
+        if (data["kind"] == ASSISTANT_SYNC) return LockdownSync.syncAssistant(app)
         val message = T3PushMessage.parse(data) ?: return
         val store = T3Store(app)
         if (!store.signedIn) return

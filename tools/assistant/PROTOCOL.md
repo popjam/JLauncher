@@ -12,6 +12,17 @@ How the phone (`app/src/main/java/app/olauncher/assistant/`) and the PC tools (`
   listed = "The phone needs a newer JLauncher build for this action."
 - **Command** `/assistant/commands/<pushId>` = `{id, at, op, args, from: "assistant", expect?, unlocked?}`. `id` is an
   upper-case UUID, `at` ms. Args carry ids, never names: the PC resolves James's words against the state.
+- **expiresAt.** A command may carry `expiresAt` (ms). Past it the phone doesn't run it and answers
+  `{ok: false, error: "expired"}`; with it, the phone's own 24 h limit on old commands only applies once it has passed.
+  The PC sets it for phone actions and their undo: now + 2 minutes, `alarm.set` the time the alarm would next ring.
+- **Push.** FCM data `{kind: "assistant-sync", pushId?}`: nothing is shown and no receipt is sent; the phone runs only
+  the assistant's part of its sync (commands, results, state), past the one-minute limit.
+- **Phone actions.** `alarm.set {time: "HH:MM", days?: ["mon"…], label?}` → `after {alarm: "yyyy-MM-dd HH:mm",
+  confirmed}`; `timer.set {seconds, label?}` → `after {seconds}`; `sound.mode {mode: normal|vibrate|silent}`,
+  `volume.set {stream: media|ring|alarm, percent}` (`before`/`after` are the percent the phone really has),
+  `brightness.set {percent: "0".."100"|"auto"}`, `torch.set {on}`, `dnd.set {on}`. Missing rights answer `permission`
+  with "accessibility", "Modify system settings" or "Do Not Disturb access". State area `clock` =
+  `{nextAlarm: "yyyy-MM-dd HH:mm"|"none"}`.
 - **expect.** `setting.set`: the setting's `value` from the schema. Ops on one object: that object's `hash` from
   `/assistant/state/<area>` (opaque string the phone computes; the PC never computes hashes). Missing = no check.
   Undo sends the change's `after` as `expect` (`after.hash` when `after` is an object with a hash).

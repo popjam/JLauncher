@@ -415,6 +415,7 @@ object AssistantSettings {
         "cap" to "lockdown.py", "reset" to "lockdown.py", "needs" to "lockdown.py", "makeUp" to "lockdown.py", "screenOff" to "lockdown.py",
         "noBreaks" to "nav", "addOff" to "lockdown.py", "auto" to "lockdown.py", "phrase" to "lockdown.py", "changePassword" to "phoneOnly",
         "setPassword" to "phoneOnly", "recovery" to "phoneOnly", "phone" to "nav", "mac" to "phoneOnly", "tv" to "phoneOnly", "assistant" to "phoneOnly",
+        "modifySettings" to "phoneOnly", "dndAccess" to "phoneOnly",
         "addSite" to "lockdown.py", "usageAccess" to "phoneOnly", "noBlocked" to "nav", "noApps" to "nav", "columns" to "nav", "add:" to "limits.set",
         "usage" to "phoneOnly", "blocks" to "nav", "turnsOn" to "nav", "unlock" to "nav", "permissions" to "nav",
         "showInList" to "lists.row.hide", "name" to "places.edit", "icon" to "places.edit", "colour" to "places.edit", "bubbleSize" to "places.edit",

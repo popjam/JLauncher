@@ -21,7 +21,8 @@ object AssistantRules {
 
     enum class Code(val wire: String) {
         OFF("off"), LOCKDOWN("lockdown"), UNLOCK("unlock"), CONFLICT("conflict"), INVALID("invalid"),
-        MISSING("missing"), OLD_BUILD("old-build"), PERMISSION("permission"), FAILED("failed")
+        MISSING("missing"), OLD_BUILD("old-build"), PERMISSION("permission"), FAILED("failed"),
+        EXPIRED("expired")
     }
 
     object Messages {
@@ -32,6 +33,7 @@ object AssistantRules {
         const val CONFLICT = "Not applied: changed on the phone since this was sent."
         const val FAILED = "Something went wrong on the phone."
         const val OLD_BUILD = "The phone needs a newer JLauncher build for this action."
+        const val EXPIRED = "Not done: it reached the phone too late."
         fun timed(until: String) = "Can't change during a timed lockdown (until $until)."
         fun permission(name: String) = "Needs the $name permission on the phone."
     }
@@ -58,6 +60,7 @@ object AssistantRules {
         val hasExpect: Boolean,
         val expect: Any?,
         val unlocked: Unlocked?,
+        val expiresAt: Long = 0L,
     )
 
     fun parse(pushId: String, json: JSONObject?): Command? {
@@ -76,13 +79,16 @@ object AssistantRules {
             hasExpect = json.has("expect"),
             expect = json.opt("expect")?.takeIf { it != JSONObject.NULL },
             unlocked = unlocked,
+            expiresAt = json.optLong("expiresAt"),
         )
     }
 
     fun commands(json: JSONObject?): List<Command> =
         json?.keys()?.asSequence()?.toList()?.sorted()?.mapNotNull { parse(it, json.optJSONObject(it)) }.orEmpty()
 
-    fun tooOld(command: Command, now: Long) = command.at <= 0L || now - command.at > MAX_AGE_MS
+    fun tooOld(command: Command, now: Long) = command.at <= 0L || (now - command.at > MAX_AGE_MS && now > command.expiresAt)
+
+    fun expired(command: Command, now: Long) = command.expiresAt > 0L && now > command.expiresAt
 
     fun ran(text: String?): Map<String, Long> = runCatching {
         val o = JSONObject(text ?: return emptyMap())

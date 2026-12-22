@@ -18,6 +18,10 @@
     <!--Used only for opening alarm app-->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <!--Used only for the home screen weather forecast-->
@@ -210,6 +214,14 @@
             android:name=".helper.DictationService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <activity
+            android:name=".assistant.PhoneActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity="app.olauncher.phoneaction"
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <activity
             android:name=".helper.PinItemActivity"

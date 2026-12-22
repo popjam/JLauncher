@@ -22,6 +22,7 @@ DEFENSIVE = "Defensive mode can't be changed while lockdown is on."
 TIMED = "Can't change during a timed lockdown (until %s)."
 PERMISSION = "Needs the %s permission on the phone."
 MISSING = "Not applied: the phone no longer has that."
+EXPIRED = "Not done: it reached the phone too late."
 INVALID = "The phone couldn't apply it%s."
 WAITING = "waiting for the phone"
 
@@ -60,6 +61,8 @@ def refusal(result):
         return OLD_BUILD
     if err == "permission":
         return PERMISSION % (result.get("permission") or "right")
+    if err == "expired":
+        return EXPIRED
     if err == "missing":
         return MISSING
     if err == "invalid":
@@ -126,19 +129,23 @@ def gate(db, op=None):
         raise Refused(OLD_BUILD)
 
 
-def send(db, store, now, op, args, text, expect=None, unlocked=None, undo_of=None, plan=None, redo=None):
+def send(db, store, now, op, args, text, expect=None, unlocked=None, undo_of=None, plan=None, redo=None, expires_at=None):
     gate(db, op)
     body = {"id": new_id(), "at": now, "op": op, "args": args, "from": "assistant"}
     if expect is not None:
         body["expect"] = expect
     if unlocked:
         body["unlocked"] = unlocked
+    if expires_at:
+        body["expiresAt"] = expires_at
     answer = db.call("POST", "assistant/commands", body)
     entry = {"kind": "op", "id": body["id"], "at": now, "op": op, "args": args, "text": text}
     if isinstance(answer, dict) and answer.get("name"):
         entry["key"] = answer["name"]
     if expect is not None:
         entry["expect"] = expect
+    if expires_at:
+        entry["expiresAt"] = expires_at
     if undo_of:
         entry["undoOf"] = undo_of
     if plan:
@@ -187,9 +194,16 @@ def status(db, store, entry, now):
         return "done", "picked up by the phone"
     if isinstance(r, dict):
         if r.get("ok"):
+            after = r.get("after")
+            if isinstance(after, dict) and after.get("confirmed") is False:
+                return "done", "given to the phone's clock app (not checked: an earlier alarm is next)"
             return "done", "done on the phone"
         return "refused", "refused: " + refusal(r)
     if queued(db, "assistant/commands", entry["id"]):
+        if entry.get("expiresAt"):
+            if now > int(entry["expiresAt"]):
+                return "stale", "not picked up in time, so the phone won't do it; send it again if it's still wanted"
+            return "waiting", WAITING
         if now - int(entry["at"]) > COMMAND_TTL_MS:
             return "stale", "not picked up within a day, so the phone won't do it; send it again if it's still wanted"
         return "waiting", WAITING
@@ -247,7 +261,7 @@ def pick(store, which, db, now):
     return e
 
 
-def undo(db, store, which, now, ops):
+def undo(db, store, which, now, ops, sender=None):
     entry = pick(store, which, db, now)
     st, said = status(db, store, entry, now)
     if st == "waiting":
@@ -272,6 +286,8 @@ def undo(db, store, which, now, ops):
         n = post_legacy(db, store, now, "stats", "mac/stats", body, text, before=b["face"], after=body["face"])
     else:
         op, args, expect = reverse(entry, ops)
+        if sender and sender.handles(entry["op"]):
+            return sender.send(op, args, text, expect, entry["n"])
         n = send(db, store, now, op, args, text, expect=expect, undo_of=entry["n"])
         return "Sent change %d: %s. The phone picks it up the next time it's used." % (n, text)
     store.find(n)["undoOf"] = entry["n"]

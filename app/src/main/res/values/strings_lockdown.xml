@@ -139,6 +139,8 @@
     <string name="lockdown_assistant">Assistant</string>
     <string name="lockdown_assistant_note">Changes from the Personal Assistant</string>
     <string name="info_lockdown_assistant">Lets the Personal Assistant on your PC change your settings, Home, places, limits and the rest, through the same server as your Mac. Off, it can still read them but changes nothing. Turning this off follows your Ending early setting.</string>
+    <string name="assistant_modify_settings">Modify system settings</string>
+    <string name="assistant_dnd_access">Do Not Disturb access</string>
     <plurals name="lockdown_schedules_count">
         <item quantity="one">%d schedule</item>
         <item quantity="other">%d schedules</item>
