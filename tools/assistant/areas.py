@@ -5,6 +5,7 @@ import re
 import assistant_queue as Q
 import lockdown as L
 import phone_actions as P
+import phone_settings as S
 
 Refused = L.Refused
 TRUE = {"on", "yes", "true", "1", "y"}
@@ -36,6 +37,7 @@ ACTS = [
     Act("home.slot.rename", "home", "rename", ("page", "slot", "label"), help="rename the app in a Home slot"),
     Act("home.slot.remove", "home", "remove", ("page", "slot"), help="empty a Home slot"),
     Act("home.slot.move", "home", "move", ("page", "slot", "toPage", "toSlot"), help="move a Home app to another slot"),
+    Act("home.drawing.place", "drawing", "place", ("x", "y"), help="move the assistant's drawing on Home (x y from 0 to 1, or reset)"),
     Act("apps.hide", "apps", "hide", ("package",), help="hide an app from the app list"),
     Act("apps.unhide", "apps", "unhide", ("package",), help="show a hidden app again"),
     Act("apps.combine", "apps", "combine", ("shown", "names"), help="count several apps as one in screen time"),
@@ -89,7 +91,8 @@ ROUTED = {
     **P.OPS,
 }
 
-AREA_CMDS = ["home", "apps", "lists", "cards", "people", "projects", "places", "supplements", "limits", "money", "clock"]
+AREA_CMDS = ["home", "apps", "lists", "cards", "people", "projects", "places", "supplements", "limits", "money", "clock", "drawing"]
+DRAWING_SETTINGS = {"on": "home.drawing", "size": "home.drawingSize", "sign": "home.drawingBadge"}
 SHOWS = {"home": "home", "apps": "apps", "lists": "lists", "cards": "lists", "people": "people", "projects": "projects",
          "places": "places", "supplements": "checkin", "limits": "limits", "money": "money", "tama": "tama", "defensive": "defensive", "clock": "clock"}
 
@@ -326,7 +329,33 @@ def pick_row(rows, words, noun):
     return o.get("key", o.get("id")), o
 
 
+def drawing_place(ctx, args):
+    x, y = getattr(args, "x", None), getattr(args, "y", None)
+    if y is None and str(x).strip().lower() == "reset":
+        return {}, None, "Drawing place: the usual place", "put it back"
+    if x is None or y is None:
+        raise Refused("Give x and y (0 to 1), or reset.")
+    values = {}
+    for name, raw in (("x", x), ("y", y)):
+        v = plain("number", raw, name)
+        if not 0 <= v <= 1:
+            raise Refused("x and y go from 0 to 1.")
+        values[name] = v
+    return values, None, "Drawing place: x %s, y %s" % (values["x"], values["y"]), "move it"
+
+
+def drawing_settings_argv(rest):
+    what, value = rest[0], rest[1:]
+    if what in ("on", "off"):
+        return ["settings", "set", DRAWING_SETTINGS["on"], what]
+    if what == "sign":
+        value = [{"none": "off", "count": "number"}.get(v.lower(), v) for v in value]
+    return ["settings", "set" if value else "get", DRAWING_SETTINGS[what]] + value
+
+
 def build(ctx, act, args):
+    if act.op == "home.drawing.place":
+        return drawing_place(ctx, args)
     spec = ctx.ops[0][act.op]
     types = spec.get("args") or {}
     values = {}
@@ -478,7 +507,27 @@ def home_lines(s):
         for o in L.as_list(p.get("apps")):
             if isinstance(o, dict):
                 out.append("Page %s, slot %s: %s" % (p.get("page"), o.get("slot"), "empty" if o.get("empty") else o.get("name") or o.get("package") or "?"))
+    d = s.get("drawing")
+    if isinstance(d, dict):
+        out.append("Drawing place: %s" % place_words(d))
     return out
+
+
+def place_words(d):
+    return "x %s, y %s" % (scalar(d["x"]), scalar(d["y"])) if "x" in d and "y" in d else "the usual place"
+
+
+def show_drawing(ctx):
+    lines = []
+    try:
+        settings = {s["id"]: s for s in S.schema(ctx)}
+        lines += [S.line(ctx, settings[i]) for i in DRAWING_SETTINGS.values() if i in settings]
+    except Refused as e:
+        lines.append(str(e))
+    d = (state(ctx, "home") or {}).get("drawing")
+    lines.append("Drawing place: %s" % place_words(d) if isinstance(d, dict) else "The phone hasn't shared the drawing's place yet (it needs a newer JLauncher build).")
+    lines.append("Its pictures are the assistant's faces: add or change them with T3 Mod's assistant tool.")
+    print("\n".join(lines))
 
 
 def show(ctx, area, only=None):
@@ -549,6 +598,8 @@ def cmd_area(ctx, args):
         return run(ctx, args)
     if args.cmd == "phone":
         return cmd_phone(ctx)
+    if args.cmd == "drawing":
+        return show_drawing(ctx)
     show(ctx, SHOWS.get(args.cmd, args.cmd), getattr(args, "list", None))
 
 

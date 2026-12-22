@@ -14,6 +14,8 @@ OPS, PHONE_ONLY = J.Q.load_ops()
 
 def sample(act, name, t):
     b = A.bare(t)
+    if act.op == "home.drawing.place":
+        return ["0.5"]
     if name == "date":
         return ["today"]
     if name == "cents":
@@ -108,6 +110,45 @@ class Coverage(unittest.TestCase):
         self.assertTrue(PHONE_ONLY)
         for p in PHONE_ONLY:
             self.assertTrue(p.get("what") and p.get("why"))
+
+
+class Drawing(unittest.TestCase):
+    def test_place_and_reset(self):
+        code, out, db = run(["drawing", "place", "0.25", "0.5"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"x": 0.25, "y": 0.5})
+        code, out, db = run(["drawing", "place", "reset"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {})
+
+    def test_place_needs_both_in_range(self):
+        for argv in (["drawing", "place"], ["drawing", "place", "0.5"], ["drawing", "place", "2", "0.5"]):
+            code, out, db = run(argv, db=state_db())
+            self.assertEqual(code, 2, out)
+            self.assertEqual(db.calls, [])
+
+    def test_size_sign_and_switch_are_settings(self):
+        schema = [
+            {"id": "home.drawing", "label": "Assistant drawing", "page": ["Settings", "Home screen"], "type": "bool", "value": True},
+            {"id": "home.drawingSize", "label": "Size", "page": ["Settings", "Home screen"], "type": "choice", "value": "large",
+             "choices": [{"value": "large", "label": "Large"}, {"value": "xlarge", "label": "Extra large"}]},
+            {"id": "home.drawingBadge", "label": "Unread badge", "page": ["Settings", "Home screen"], "type": "choice", "value": "dot",
+             "choices": [{"value": "dot", "label": "Dot"}, {"value": "number", "label": "Number"}, {"value": "off", "label": "Off"}]},
+        ]
+        for argv, sent in ((["drawing", "off"], ("home.drawing", False)), (["drawing", "size", "extra", "large"], ("home.drawingSize", "xlarge")),
+                           (["drawing", "sign", "count"], ("home.drawingBadge", "number")), (["drawing", "sign", "none"], ("home.drawingBadge", "off"))):
+            db = state_db()
+            db.data["assistant"]["schema"]["settings"] = schema
+            code, out, _ = run(argv, db=db)
+            self.assertEqual(code, 0, out)
+            self.assertEqual(db.calls[-1][2]["args"], {"id": sent[0], "value": sent[1]})
+        db = state_db()
+        db.data["assistant"]["schema"]["settings"] = schema
+        db.data["assistant"]["state"]["home"]["drawing"] = {"x": 0.5, "y": 0.25}
+        code, out, _ = run(["drawing"], db=db)
+        self.assertEqual(code, 0, out)
+        self.assertIn("x 0.5, y 0.25", out)
+        self.assertIn("Large", out)
 
 
 class Names(unittest.TestCase):

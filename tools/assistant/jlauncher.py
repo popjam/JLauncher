@@ -70,6 +70,12 @@ Lockdown and locks
   defensive suggest <file> | clear   send or withdraw a suggestion
   defensive settings              Defensive mode's switches as the phone has them (change them with settings set)
 
+The assistant's drawing on Home (its pictures are changed with T3 Mod's assistant tool)
+  drawing                         whether it shows, its size, unread badge and place
+  drawing on | off                show or hide it
+  drawing size small|medium|large|extra large
+  drawing sign dot|number|both|off    how unread messages show on it
+
 Journal
   journal list [--days 14]        each note: date, mood, first line
   journal read <date>             one day's whole note
@@ -118,7 +124,7 @@ def help_text(ops=None):
             words.append("[auto]")
         if act.rest:
             words.append("<name=value>...")
-        usage = " ".join(words)
+        usage = "drawing place <x> <y>|reset" if act.op == "home.drawing.place" else " ".join(words)
         lines.append("  %-34s %s" % (usage, act.help) if len(usage) < 34 else "  %s\n  %-34s %s" % (usage, "", act.help))
     return "\n".join(lines) + "\n" + HELP_BOTTOM
 
@@ -806,6 +812,8 @@ def main(argv=None, ctx=None):
         return L.main(["plan", "app-lock"] + argv[1:])
     if argv[0] == "t3-lock":
         return L.main(["plan", "t3-lock"] + argv[1:])
+    if argv[0] == "drawing" and len(argv) > 1 and argv[1] in A.DRAWING_SETTINGS.keys() | {"off"}:
+        argv = A.drawing_settings_argv(argv[1:2] + ([" ".join(argv[2:])] if argv[2:] else []))
     if argv[0] == "t3-settings":
         rest = argv[1:]
         return L.main(["plan", "t3-settings"] + rest if any("=" in x for x in rest) else ["t3-settings"] + rest)

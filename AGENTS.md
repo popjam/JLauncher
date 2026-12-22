@@ -224,6 +224,21 @@ Behaviours (keep them on every page):
 - "Show more" opens a list page with all the data (a data list page keyed for `Nav.open`); cards never expand.
 - Maps show places as translucent bubbles; hold a bubble = that place's page.
 
+## Assistant's drawing on Home
+- The assistant's current chat face on Home (`ui/HomeDrawing.kt`, `ui/t3ui/AssistantDrawingView.kt`), its own view in
+  Home's main layout, not part of the widget rows. The character is temporary: nothing may assume an animal or a name.
+  Shown when the assistant is usable, its chat is enabled and `home.drawing` is on. No timers or animation: drawn on
+  Home's resume and, while resumed, on `T3AssistantStore` and `T3Sync` changes; `/assistant` is read on resume when the
+  kept copy is over an hour old.
+- Placing is pure (`helper/DrawingPlace.kt`, tested): beside the widget rows on their inner side at the upper row's top,
+  shrunk (to 32dp at least) rather than covering the clock, date or an app; else the other top corner, else under or over
+  the widgets (moved widgets and centred Home skip "beside"). Sizes 32/44/64/80dp, whole-pixel cells.
+- Tap = the chat (through `T3Gate`, so lockdown and T3 lock rules are the chat's). Hold = Settings › Home screen.
+  Hold-drag = anywhere (`Arrangement.drawingAt`, fractions, in the backup); the Hide zone is at the bottom.
+- Unread badge: dot, number ("9+"), both or off. Unread and the face come from the fresher of the chat copy (`chatAt`,
+  bumped by reading) and the inbox copy (`inboxAt`); `T3Sync.dropRequest` keeps `inboxAt`.
+- The pictures and their rotation belong to T3 Mod (`faceSchedule`); the phone has no collection or picker.
+
 ## Lock one app
 - Holding a Home app (and letting go) turns its name into a row: Lock, Replace, Rename, Remove, Info, Uninstall; the long
   app list's held row also has Lock. With lockdown's Changing apps on, every button but Lock is faded and refuses, and
@@ -299,7 +314,8 @@ Behaviours (keep them on every page):
     non-zero: ask James which, then use the id. Lockdown's own switches, Defensive mode's switches and the Personal
     Assistant sheet's are settings too.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
-    `set|rename|remove|move`; `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
+    `set|rename|remove|move`; `drawing` (show) `| on|off | size <size> | sign <badge> | place <x> <y>|reset` (the
+    assistant's drawing on Home; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
     `order`; `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
     `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |
     `add|edit|delete|taken|not-taken`; `limits` | `set|remove|pause`; `money` | `icon|merge|split|add|delete|essential|
@@ -742,6 +758,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   key `icon:<iconId>` (unless `folder`) else `title:<lowercase>` (`T3ProjectOrder.key`), stored as `projectOrder` in the
   inbox settings (PATCH replaces it whole; `T3OrderSync`). Only the phone changes it: drag in any phone project list or
   Settings › Projects › T3 › Project order.
+- `faceSchedule: [{at, face}]` (ascending, about 24 h) comes in `GET /assistant` and the `/inbox` `assistant` block: the
+  face is the last entry whose `at` has passed (`T3Assistant.faceNow`, tested), else `face`. The `assistant-face` push
+  is silent (no notification, no T3 lock hold): it only reads `/assistant` again.
 - Personal Assistant is `iconId == "personal-assistant"` (else title "Personal Assistant"); the phone draws its own face
   (`T3Pa`, `ui/t3ui/PaFace.kt`) when the icon set lacks it. The header face shows idle / working (a run in the inbox's
   `running`) / waiting (a quiz) / failed (stopped).
