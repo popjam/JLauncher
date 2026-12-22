@@ -65,3 +65,9 @@ back to tapping. He is in a lockdown until Sunday 27 Dec: no quizzes.
   truncated download, other signing key and a build that needs a confirm; report sent once after the server was down.
 - Fixed: the first check used settings up to any age, so loosening a setting on the computer could go unnoticed.
 - Not run on the emulator (unit tests only): screen turning on mid-download, running timer, unsent text, recording.
+
+## Second emulator run (23 Dec)
+- Passed: screen-off install during lockdown; Clock in front; running timer; unsent reply text (kept, and once it is a
+  saved draft the install goes ahead); Journal recording; screen on mid-download, then a later install.
+- Fixed: Google Clock's timer notification didn't count as a timer; a download stopped by the screen coming on counted
+  as a failed try.
