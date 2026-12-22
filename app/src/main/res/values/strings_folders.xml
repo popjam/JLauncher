@@ -45,4 +45,25 @@
     <string name="gp_failed">Failed</string>
     <string name="gp_minutes_ago">%1$dm ago</string>
     <string name="gp_hours_ago">%1$dh ago</string>
+    <plurals name="gp_steps">
+        <item quantity="one">%1$d of %2$d step</item>
+        <item quantity="other">%1$d of %2$d steps</item>
+    </plurals>
+    <plurals name="gp_earlier">
+        <item quantity="one">%1$d earlier step</item>
+        <item quantity="other">%1$d earlier steps</item>
+    </plurals>
+    <string name="gp_added_count">%1$d added</string>
+    <string name="gp_added">Added</string>
+    <string name="gp_show">Show</string>
+    <string name="gp_hide">Hide</string>
+    <string name="gp_reported">Reported</string>
+    <string name="gp_offline">Offline</string>
+    <string name="gp_active">Active %1$s</string>
+    <string name="gp_now">now</string>
+    <string name="gp_min">%1$d min ago</string>
+    <string name="gp_hr">%1$d h ago</string>
+    <string name="gp_day">%1$d d ago</string>
+    <string name="gp_state_done">Done</string>
+    <string name="gp_state_open">Not started</string>
 </resources>

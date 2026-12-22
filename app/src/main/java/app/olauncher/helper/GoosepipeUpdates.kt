@@ -34,9 +34,22 @@ object GoosepipeUpdates {
         private val finishedFlag: Boolean? = null,
         val wait: app.olauncher.t3.T3Wait? = null,
         val build: app.olauncher.t3.T3BuildRow? = null,
+        val steps: List<Step> = emptyList(),
+        val earlier: Int = 0,
+        val before: Int? = null,
+        val activity: List<Activity> = emptyList(),
+        val tracked: Boolean = true,
     ) {
         val finished get() = finishedFlag ?: (percent >= 100)
+        val timeline get() = tracked && steps.isNotEmpty()
+        val addedOpen get() = steps.filter { it.added && it.state != StepState.DONE }
     }
+
+    enum class StepState { OPEN, WORKING, BUILT, FAILED, DONE }
+
+    class Step(val id: String, val title: String, val state: StepState, val at: String?, val note: String?, val added: Boolean)
+
+    class Activity(val machine: String, val at: String?, val working: Boolean, val offline: Boolean)
 
     class Lane(val name: String, val step: String?, val state: String?, val at: String?, val machine: String? = null)
 
@@ -50,14 +63,28 @@ object GoosepipeUpdates {
             val done = u.optInt("done")
             val total = u.optInt("total")
             val percent = if (u.has("percent") && !u.isNull("percent")) u.optInt("percent") else percent(done, total)
-            val lanes = u.optJSONArray("lanes")?.let { a ->
-                (0 until a.length()).mapNotNull { j -> a.optJSONObject(j)?.let { l -> l.str("name")?.let { Lane(it, l.str("step"), l.str("state"), l.str("at"), l.str("machine")) } } }
-            }.orEmpty()
+            val lanes = u.objects("lanes").mapNotNull { l -> l.str("name")?.let { Lane(it, l.str("step"), l.str("state"), l.str("at"), l.str("machine")) } }
+            val steps = u.objects("steps").mapNotNull { step(it) }
+            val activity = u.objects("activity").mapNotNull { a ->
+                a.str("machine")?.let { Activity(it, a.str("at"), a.optBoolean("working"), a.optBoolean("offline")) }
+            }
             Update(name, done, total, percent.coerceIn(0, 100), u.str("phase"), u.str("step"), u.str("updated"), u.optInt("built"), lanes, u.str("healthText"), u.str("summary"), u.str("waiting"), u.str("machine"),
                 u.str("environmentId"), u.str("threadId"), if (u.has("finished") && !u.isNull("finished")) u.optBoolean("finished") else null,
-                app.olauncher.t3.T3Waits.parseWait(u.optJSONObject("wait")), app.olauncher.t3.T3Waits.parseBuild(u.optJSONObject("build")))
+                app.olauncher.t3.T3Waits.parseWait(u.optJSONObject("wait")), app.olauncher.t3.T3Waits.parseBuild(u.optJSONObject("build")),
+                steps, u.optInt("earlier").coerceIn(0, steps.size),
+                if (u.has("before") && !u.isNull("before")) u.optInt("before", -1).takeIf { it >= 0 }?.coerceAtMost(100) else null,
+                activity, u.optBoolean("tracked", true))
         }
     }
+
+    private fun step(o: JSONObject): Step? {
+        val title = o.str("title") ?: return null
+        val state = StepState.entries.firstOrNull { it.name.equals(o.str("state"), ignoreCase = true) } ?: StepState.OPEN
+        return Step(o.str("id") ?: title, title, state, o.str("at"), o.str("note"), o.optBoolean("added"))
+    }
+
+    private fun JSONObject.objects(name: String): List<JSONObject> =
+        optJSONArray(name)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
 
     fun split(name: String): Pair<String, String>? {
         val i = name.indexOf(" · ")

@@ -108,7 +108,6 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         fun args(name: String) = bundleOf(UPDATE to name)
         fun route(name: String) = NavRoute(R.id.goosepipeUpdateFragment, args(name), name)
 
-        /** When the updates were last fetched for these pages */
         private var lastFetch = 0L
     }
 
@@ -121,6 +120,17 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
     override val icon get() = look?.icon ?: FolderIcons.PROGRESS
     override val arrangeName = "page.goosepipe.update"
     override val scrollKey: String? get() = name
+    private var earlierShown = false
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("earlierShown", earlierShown)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        savedInstanceState?.let { earlierShown = it.getBoolean("earlierShown") }
+    }
 
     override fun ownCards() {
         val u = update ?: return run { Card(getString(R.string.project_updates)).showNote(getString(R.string.project_loading)) }
@@ -129,14 +139,19 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
             u.build?.takeIf { it.place >= 1 && u.wait?.kind != "build" }?.let { buildCard(it) }
         }
         val card = Card(getString(R.string.gp_progress))
-        card.headline(if (u.finished) getString(R.string.project_done) else getString(R.string.proj_hint_percent, u.percent),
+        val headline = card.headline(if (u.finished) getString(R.string.project_done) else getString(R.string.proj_hint_percent, u.percent),
             listOfNotNull(
-                u.total.takeIf { it > 0 }?.let { getString(R.string.project_tasks, u.done, it) },
-                u.built.takeIf { it > 0 }?.let { getString(R.string.gp_built, it) },
+                u.total.takeIf { it > 0 }?.let {
+                    if (u.timeline) resources.getQuantityString(R.plurals.gp_steps, it, u.done, it) else getString(R.string.project_tasks, u.done, it)
+                },
+                if (u.timeline) u.addedOpen.size.takeIf { it > 0 }?.let { getString(R.string.gp_added_count, it) }
+                else u.built.takeIf { it > 0 }?.let { getString(R.string.gp_built, it) },
             ).joinToString(" · "))
+        if (u.timeline) headline.gravity = Gravity.START
         val body = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
         card.addBody(body)
-        body.addView(PercentBar(requireContext(), color, faint(30), u.percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 6.dpToPx()).apply {
+        val before = u.before.takeIf { u.timeline && !u.finished }
+        body.addView(PercentBar(requireContext(), color, faint(30), u.percent, before), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 6.dpToPx()).apply {
             topMargin = 4.dpToPx()
             bottomMargin = 12.dpToPx()
         })
@@ -154,15 +169,17 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
             body.addView(card.textView(Style.TEXT_SMALL, 255).apply { text = reason }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 2.dpToPx(); bottomMargin = 6.dpToPx() })
         }
-        u.phase?.let { fact(card, body, getString(R.string.gp_phase), it.replaceFirstChar { c -> c.titlecase() }) }
-        u.machine?.let { fact(card, body, getString(R.string.gp_machine), it) }
-        if (!u.finished && waiting == null) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
-        u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), ago(it)) } }
+        if (u.timeline) timeline(card, body, u) else {
+            u.phase?.let { fact(card, body, getString(R.string.gp_phase), it.replaceFirstChar { c -> c.titlecase() }) }
+            u.machine?.let { fact(card, body, getString(R.string.gp_machine), it) }
+            if (!u.finished && waiting == null) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
+            u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), ago(it)) } }
+        }
         if (u.threadId != null) card.buttons(card.button(getString(R.string.gp_open_thread)) {
             GoosepipeLists.threadRoute(requireContext(), u)?.let { Nav.open(this, it) }
         })
 
-        if (u.lanes.isNotEmpty()) {
+        if (!u.timeline && u.lanes.isNotEmpty()) {
             val lanes = Card(getString(R.string.gp_lanes))
             val list = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
             lanes.addBody(list)
@@ -170,6 +187,16 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         }
 
         if (u.finished) u.healthText?.let { Card(getString(R.string.t3_summary)).showNote(it) }
+    }
+
+    private fun timeline(card: Card, body: LinearLayout, u: GoosepipeUpdates.Update) {
+        if (!u.finished) {
+            val added = u.addedOpen
+            if (added.isNotEmpty()) fact(card, body, getString(R.string.gp_added), added.joinToString(", ") { it.title })
+        }
+        val view = UpdateTimeline(requireContext(), color, faint(150), faint(70), ink) { size, alpha -> card.textView(size, alpha) }
+        if (!u.finished) u.activity.forEach { body.addView(view.machine(it)) }
+        view.steps(body, u.steps, u.earlier, earlierShown) { earlierShown = it }
     }
 
     private fun waitCard(w: app.olauncher.t3.T3Wait) {
@@ -220,7 +247,6 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         }
     }
 
-    /** A label on the left, its value on the right */
     private fun fact(card: Card, list: LinearLayout, label: String, value: String) {
         list.addView(LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -284,7 +310,6 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         }
     }
 
-    // Fetched again while on screen (not when built beside the page shown), at most every couple of minutes
     override fun onResume() {
         super.onResume()
         val now = System.currentTimeMillis()
@@ -295,7 +320,12 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         val before = GoosepipeUpdates.cached(app).text
         thread(name = "goosepipe-update") {
             val after = runCatching { GoosepipeUpdates.fetch(app) }.getOrNull()?.text
-            view.post { if (isAdded && this.view != null && after != null && after != before) rebuild() }
+            view.post {
+                if (!isAdded || this.view == null || after == null || after == before) return@post
+                val y = pageScroll()?.scrollY ?: 0
+                rebuild()
+                if (y > 0) pageScroll()?.restoreScroll(y)
+            }
         }
     }
 }

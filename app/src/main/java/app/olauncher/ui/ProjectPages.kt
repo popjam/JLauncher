@@ -57,8 +57,7 @@ internal fun CardPageFragment.openUrl(url: String) {
     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
-/** A thin bar [percent] full in [color] over a faint track */
-internal class PercentBar(context: Context, private val color: Int, private val track: Int, private val percent: Int) : View(context) {
+internal class PercentBar(context: Context, private val color: Int, private val track: Int, private val percent: Int, private val before: Int? = null) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val box = RectF()
     override fun onDraw(canvas: Canvas) {
@@ -66,9 +65,23 @@ internal class PercentBar(context: Context, private val color: Int, private val 
         paint.color = track
         box.set(0f, 0f, width.toFloat(), h)
         canvas.drawRoundRect(box, h / 2, h / 2, paint)
+        if (before != null && before > percent) hatch(canvas, width * percent.coerceIn(0, 100) / 100f, width * before.coerceIn(0, 100) / 100f, h)
         if (percent <= 0) return
         paint.color = color
         box.set(0f, 0f, maxOf(h, width * percent.coerceIn(0, 100) / 100f), h)
         canvas.drawRoundRect(box, h / 2, h / 2, paint)
+    }
+
+    private fun hatch(canvas: Canvas, from: Float, to: Float, h: Float) {
+        canvas.save()
+        canvas.clipRect((from - h / 2).coerceAtLeast(0f), 0f, to, h)
+        paint.color = color
+        paint.strokeWidth = h * 0.6f
+        var x = from - 2 * h
+        while (x < to + h) {
+            canvas.drawLine(x, h, x + h, 0f, paint)
+            x += h * 1.4f
+        }
+        canvas.restore()
     }
 }
