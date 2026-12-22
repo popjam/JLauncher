@@ -376,7 +376,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   loosening is free while lockdown is off or for 5 minutes after an unlock, refused while a timer runs, else the
   unlock. In chat: a password through `request_secret` (`delivery: "file"`, then `--password-file`); a phrase or random
   characters typed by James into the chat, saved to a file for `--answer-file`; hold and taps become a wait from the
-  plan (taps count a quarter second each); a wait starts at `plan` and `confirm` works from its end for 10 minutes;
+  plan (taps count a quarter second each); a wait starts at `plan` and `confirm` works from its end for 10 minutes,
+  however long the wait, then refuses;
   "can't be ended early" refuses. The agent never answers a challenge itself. `confirm` checks the unlock again
   against the live state and refuses if lockdown changed since the plan. A loosening assistant op (`unlock <n>`,
   `place-remove`) is refused at `plan` and `confirm` with "Open the phone once, then try again." while a schedule's

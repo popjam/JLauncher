@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lockdown as L
@@ -348,6 +349,44 @@ class EndToEnd(unittest.TestCase):
         with self.assertRaises(L.Refused):
             self.run_cmd(db, ["confirm", pid])
         self.assertEqual(db.calls, [])
+
+    def plan_end_at(self, challenge):
+        clock = mock.patch.object(L, "now_ms", side_effect=lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        db = FakeDb({"phone": phone(updatedAt=self.now, phone={"manual": True, "on": True}, challenge=challenge), "items": {}})
+        out = self.run_cmd(db, ["plan", "end"])
+        self.assertIn("(open for 10m)", out)
+        return db, out.split("Plan ")[1].split(".")[0]
+
+    def test_hold_and_taps_plans_open_for_ten_minutes_after_the_wait(self):
+        start = self.now
+        for challenge, wait in (("HOLD:10", 10), ("TAPS:20", 5), ("HOLD:1800", 1800), ("TAPS:10000", 2500), ("HOLD:3600", 3600)):
+            ready = start + wait * 1000
+            for offset, allowed in ((-1, False), (0, True), (10 * L.MIN - 1, True), (10 * L.MIN, False)):
+                with self.subTest(challenge=challenge, offset=offset):
+                    self.now = start
+                    db, pid = self.plan_end_at(challenge)
+                    self.now = ready + offset
+                    if allowed:
+                        self.run_cmd(db, ["confirm", pid])
+                        self.assertEqual([c[2]["type"] for c in db.calls], ["end"])
+                    else:
+                        with self.assertRaisesRegex(L.Refused, "Not yet" if offset < 0 else "run out"):
+                            self.run_cmd(db, ["confirm", pid])
+                        self.assertEqual(db.calls, [])
+
+    def test_early_confirm_and_other_plans_keep_a_long_wait_going(self):
+        start = self.now
+        db, pid = self.plan_end_at("TAPS:10000")
+        self.now = start + 35 * L.MIN
+        with self.assertRaisesRegex(L.Refused, "Not yet"):
+            self.run_cmd(db, ["confirm", pid])
+        self.run_cmd(db, ["plan", "schedule-add", "--days", "daily", "--from", "22:00", "--to", "07:00"])
+        self.assertEqual(db.calls, [])
+        self.now = start + 2500 * 1000
+        self.run_cmd(db, ["confirm", pid])
+        self.assertEqual([c[2]["type"] for c in db.calls], ["end"])
 
     def test_phrase_unlock_end_to_end(self):
         db = FakeDb({"phone": phone(phone={"manual": True, "on": True}, challenge="PHRASE:1"), "items": {}})

@@ -1107,7 +1107,7 @@ def unlock_instructions(live, plan, challenge, state):
     if kind in ("HOLD", "TAPS"):
         wait = effort_seconds(challenge)
         plan["readyAt"] = n + wait * 1000
-        return "Needs a %s wait: confirm from %s." % (secs(wait), when(plan["readyAt"], n))
+        return "Needs a %s wait: confirm from %s (open for 10m)." % (secs(wait), when(plan["readyAt"], n))
     if kind == "PHRASE":
         how = "once, exactly" if a == 1 else "%d times, exactly, one per line" % a
         return "Needs James to type this phrase %s:\n  %s\nSave his answer to a file and pass it as --answer-file." % (how, phrase)
@@ -1228,6 +1228,8 @@ def offer(live, plan):
         lines.append("This loosens lockdown. " + unlock_instructions(live, plan, tuple(plan["challenge"]), state))
         if plan["challenge"][0] == "WAIT":
             plan["expires"] = n + (plan["challenge"][1] + 10) * MIN + PLAN_TTL_MS
+        elif plan["challenge"][0] in ("HOLD", "TAPS"):
+            plan["expires"] = plan["readyAt"] + WAIT_OPEN_MS
     else:
         lines.append("Needs only James's yes.")
     pid = secrets.token_hex(3)
