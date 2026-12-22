@@ -77,6 +77,8 @@ class T3Store(context: Context) {
 
     val inboxAt get() = prefs.getLong("inboxAt", 0)
 
+    fun editInbox(json: String) = prefs.edit().putString("inbox", json).apply()
+
     /** The last answer of /status: true online, false offline, null never asked */
     var online: Boolean?
         get() = if (prefs.contains("online")) prefs.getBoolean("online", false) else null

@@ -639,6 +639,8 @@ data class T3PushMessage(
 
     val settings get() = kind == SETTINGS
 
+    val assistantFace get() = kind == ASSISTANT_FACE
+
     val ref get() = T3ShownRef(key, requestId, turnId)
 
     val assistant get() = kind == ASSISTANT || (resolved && key == ASSISTANT)
@@ -659,12 +661,13 @@ data class T3PushMessage(
         const val RESTARTING = "restarting"
         const val SETTINGS = "settings"
         const val ASSISTANT = "assistant"
+        const val ASSISTANT_FACE = "assistant-face"
 
         fun parse(data: Map<String, String>): T3PushMessage? {
             fun get(name: String) = data[name]?.takeIf { it.isNotBlank() }
-            val kind = get("kind")?.takeIf { it == "resolved" || it == DIGEST || it == RESTARTING || it == SETTINGS || it == ASSISTANT || T3Kind.of(it) != null } ?: return null
+            val kind = get("kind")?.takeIf { it == "resolved" || it == DIGEST || it == RESTARTING || it == SETTINGS || it == ASSISTANT || it == ASSISTANT_FACE || T3Kind.of(it) != null } ?: return null
             val threadId = get("threadId")
-            if (threadId == null && kind != DIGEST && kind != RESTARTING && kind != SETTINGS && kind != ASSISTANT && !(kind == "resolved" && get("key") == ASSISTANT)) return null
+            if (threadId == null && kind != DIGEST && kind != RESTARTING && kind != SETTINGS && kind != ASSISTANT && kind != ASSISTANT_FACE && !(kind == "resolved" && get("key") == ASSISTANT)) return null
             // The server sends updateOnly only when true; a quiet-hours push is a new notification even if it says silent
             val quiet = data["quiet"] == "true"
             val updateOnly = data["updateOnly"] == "true" || (!data.containsKey("updateOnly") && !quiet && data["silent"] == "true")

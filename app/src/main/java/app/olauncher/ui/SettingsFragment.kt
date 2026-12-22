@@ -574,6 +574,9 @@ class SettingsFragment : LockdownBaseFragment() {
 
     // --- Home screen ---
 
+    private val DRAWING_SIZES = listOf("small", "medium", "large", "xlarge")
+    private val DRAWING_BADGES = listOf("dot", "number", "both", "off")
+
     private fun homeRows(): Rows {
         val context = requireContext()
         val alignments = listOf(Gravity.START, Gravity.CENTER, Gravity.END)
@@ -619,6 +622,28 @@ class SettingsFragment : LockdownBaseFragment() {
                 value = if (Arrangement.widgetsAt(context) != null) getString(R.string.widgets_moved) else null, control = Control.Opens) {
                 viewModel.moveHomeWidgets = true
                 runCatching { findNavController().popBackStack(R.id.mainFragment, false) }
+            },
+            switch("drawing", getString(R.string.assistant_drawing), R.string.info_drawing, prefs.assistantDrawing) {
+                prefs.assistantDrawing = it
+                render()
+            },
+            cycle("drawingSize", getString(R.string.size), R.string.info_drawing_size,
+                listOf(R.string.size_small, R.string.size_medium, R.string.size_large, R.string.size_extra_large).map { getString(it) },
+                DRAWING_SIZES.indexOf(prefs.assistantDrawingSize), level = 1, enabled = prefs.assistantDrawing) {
+                prefs.assistantDrawingSize = DRAWING_SIZES[it]
+                render()
+            },
+            cycle("drawingBadge", getString(R.string.unread_badge), R.string.info_drawing_badge,
+                listOf(R.string.badge_dot, R.string.badge_number, R.string.badge_both, R.string.off).map { getString(it) },
+                DRAWING_BADGES.indexOf(prefs.assistantDrawingBadge), level = 1, enabled = prefs.assistantDrawing) {
+                prefs.assistantDrawingBadge = DRAWING_BADGES[it]
+                render()
+            },
+            row("drawingReset", getString(R.string.reset_position), R.string.info_drawing_reset,
+                value = if (Arrangement.drawingAt(context) != null) getString(R.string.widgets_moved) else null, level = 1,
+                enabled = prefs.assistantDrawing) {
+                Arrangement.setDrawingAt(context, null)
+                render()
             },
             if (sizes.size <= 5) cycle("textSize", getString(R.string.text_size), R.string.info_text_size, sizes.map { sizeName(it) }, size) { setTextSize(sizes[it]) }
             else row("textSize", getString(R.string.text_size), R.string.info_text_size, value = sizeName(prefs.textSizeScale)) {

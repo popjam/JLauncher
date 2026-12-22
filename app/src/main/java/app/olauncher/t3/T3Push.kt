@@ -122,6 +122,10 @@ object T3Push {
                 T3LockSync.pull(app)
                 return
             }
+            if (message.assistantFace) {
+                thread(name = "t3-assistant-refresh") { T3AssistantStore.refresh(app) }
+                return
+            }
             handle(app, message, data)
         } finally {
             if (pushId != null) runCatching { T3Api.from(app)?.pushReceived(pushId, priority, originalPriority) }

@@ -246,7 +246,7 @@ object T3Sync {
                 }
                 root.put("items", next).toString()
             }.getOrNull() ?: return
-            store.inboxJson = kept
+            store.editInbox(kept)
         }
         changed()
     }

@@ -1,0 +1,57 @@
+package app.olauncher.ui.t3ui
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.util.TypedValue
+import android.view.View
+import app.olauncher.t3.AssistantFace
+
+class AssistantDrawingView(context: Context, private val ink: Int) : View(context) {
+
+    private var face: AssistantFace = AssistantFace.DEFAULT
+    private var unread = 0
+    private var badge = "dot"
+    private val paint = Paint()
+    private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.BLACK
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+
+    fun show(face: AssistantFace, unread: Int, badge: String) {
+        if (this.face == face && this.unread == unread && this.badge == badge) return
+        this.face = face
+        this.unread = unread
+        this.badge = badge
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val cell = minOf(width, height) / AssistantFace.SIZE
+        val side = cell * AssistantFace.SIZE
+        val left = (width - side) / 2
+        val top = (height - side) / 2
+        AssistantFaceDraw.draw(canvas, face, left.toFloat(), top.toFloat(), side.toFloat(), ink, paint)
+        if (unread <= 0 || badge == "off") return
+        val right = (left + side).toFloat()
+        var below = top.toFloat()
+        paint.color = AMBER
+        if (badge != "number") {
+            canvas.drawRect(right - 2 * cell, below, right, below + 2 * cell, paint)
+            below += 2 * cell + cell / 2
+        }
+        if (badge == "dot") return
+        val text = if (unread > 9) "9+" else unread.toString()
+        words.textSize = maxOf(cell * 3f, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 11f, resources.displayMetrics))
+        val high = words.textSize * 1.1f
+        val wide = maxOf(high, words.measureText(text) + words.textSize * 0.4f)
+        canvas.drawRect(right - wide, below, right, below + high, paint)
+        canvas.drawText(text, right - wide / 2, below + high / 2 - (words.ascent() + words.descent()) / 2, words)
+    }
+
+    private companion object {
+        const val AMBER = 0xFFFFB300.toInt()
+    }
+}

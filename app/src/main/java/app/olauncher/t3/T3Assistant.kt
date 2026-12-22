@@ -89,6 +89,8 @@ class AssistantFace(val colors: List<Int>, val rows: List<String>) {
     }
 }
 
+data class AssistantFaceAt(val at: Long, val face: AssistantFace)
+
 data class AssistantThreadLink(val environmentId: String, val threadId: String, val title: String)
 
 data class AssistantMessage(
@@ -123,6 +125,7 @@ data class AssistantChat(
     val fixing: String?,
     val chat: List<AssistantMessage>,
     val restartingUntil: Long? = null,
+    val faceSchedule: List<AssistantFaceAt> = emptyList(),
 )
 
 data class AssistantInboxRow(
@@ -134,6 +137,7 @@ data class AssistantInboxRow(
     val answering: Boolean,
     val fixing: String?,
     val snoozedUntil: String?,
+    val faceSchedule: List<AssistantFaceAt> = emptyList(),
 )
 
 object T3Assistant {
@@ -162,6 +166,13 @@ object T3Assistant {
             T3ReplyMedia.parse(o.optJSONArray("pictures")).orEmpty())
     }
 
+    private fun schedule(o: JSONObject): List<AssistantFaceAt> {
+        val a = o.optJSONArray("faceSchedule") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { e ->
+            AssistantFaceAt(T3Inbox.millis(e.str("at")) ?: return@mapNotNull null, AssistantFace.parse(e.optJSONObject("face")) ?: return@mapNotNull null)
+        }.sortedBy { it.at }
+    }
+
     private val KINDS = setOf("message", "morning", "reply", "result", "rule")
 
     fun parse(body: String?): AssistantChat? {
@@ -171,14 +182,14 @@ object T3Assistant {
         return AssistantChat(o.optBoolean("enabled", true), o.str("name") ?: DEFAULT_NAME, o.str("environmentId"), o.str("machine"),
             o.str("availability") ?: "online", AssistantFace.parse(o.optJSONObject("face")), o.str("messages") ?: "all", o.str("pausedUntil"),
             o.str("snoozedUntil"), o.optInt("unread", 0), o.optBoolean("answering", false), o.str("fixing"), chat,
-            T3Inbox.millis(o.str("restartingUntil")))
+            T3Inbox.millis(o.str("restartingUntil")), schedule(o))
     }
 
     fun parseInbox(inboxBody: String?): AssistantInboxRow? {
         val root = runCatching { JSONObject(inboxBody ?: return null) }.getOrNull() ?: return null
         val a = root.optJSONObject("assistant") ?: return null
         return AssistantInboxRow(a.str("name") ?: DEFAULT_NAME, a.optInt("unread", 0), T3Inbox.millis(a.str("at")), a.str("text"),
-            AssistantFace.parse(a.optJSONObject("face")), a.optBoolean("answering", false), a.str("fixing"), a.str("snoozedUntil"))
+            AssistantFace.parse(a.optJSONObject("face")), a.optBoolean("answering", false), a.str("fixing"), a.str("snoozedUntil"), schedule(a))
     }
 
     fun visible(chat: List<AssistantMessage>, now: Long): List<AssistantMessage> = chat.filter { now - it.at <= WEEK_MS }.sortedBy { it.at }
@@ -187,7 +198,18 @@ object T3Assistant {
 
     fun lastAssistant(chat: List<AssistantMessage>): AssistantMessage? = chat.lastOrNull { !it.fromUser }
 
-    fun faceNow(chat: AssistantChat?, inbox: AssistantInboxRow?): AssistantFace? = chat?.face ?: inbox?.face
+    fun chatFresher(chatAt: Long, inboxAt: Long): Boolean = chatAt >= inboxAt
+
+    fun faceNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean = true, now: Long = System.currentTimeMillis()): AssistantFace? {
+        val fromChat = chat?.let { scheduled(it.faceSchedule, now) ?: it.face }
+        val fromInbox = inbox?.let { scheduled(it.faceSchedule, now) ?: it.face }
+        return if (chatFresher) fromChat ?: fromInbox else fromInbox ?: fromChat
+    }
+
+    private fun scheduled(schedule: List<AssistantFaceAt>, now: Long): AssistantFace? = schedule.lastOrNull { it.at <= now }?.face
+
+    fun unreadNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean): Int =
+        (if (chatFresher) chat?.unread ?: inbox?.unread else inbox?.unread ?: chat?.unread) ?: 0
 
     fun nameOf(chat: AssistantChat?, inbox: AssistantInboxRow?): String = chat?.name ?: inbox?.name ?: DEFAULT_NAME
 
@@ -256,6 +278,7 @@ object T3Assistant {
         put("availability", chat.availability)
         chat.restartingUntil?.let { put("restartingUntil", iso(it)) }
         chat.face?.let { put("face", faceJson(it)) }
+        if (chat.faceSchedule.isNotEmpty()) put("faceSchedule", JSONArray(chat.faceSchedule.map { JSONObject().put("at", iso(it.at)).put("face", faceJson(it.face)) }))
         put("messages", chat.messages)
         chat.pausedUntil?.let { put("pausedUntil", it) }
         chat.snoozedUntil?.let { put("snoozedUntil", it) }

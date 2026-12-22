@@ -1158,6 +1158,20 @@
         <item quantity="other">%1$s need a look</item>
     </plurals>
     <string name="temperature">Temperature</string>
+    <string name="assistant_drawing">Assistant drawing</string>
+    <string name="info_drawing">Shows your assistant\'s face on Home.</string>
+    <string name="size">Size</string>
+    <string name="info_drawing_size">How big the drawing is.</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_extra_large">Extra large</string>
+    <string name="unread_badge">Unread badge</string>
+    <string name="info_drawing_badge">How unread messages show on the drawing.</string>
+    <string name="badge_dot">Dot</string>
+    <string name="badge_number">Number</string>
+    <string name="badge_both">Both</string>
+    <string name="reset_position">Reset position</string>
+    <string name="info_drawing_reset">Puts the drawing back in its usual place.</string>
+    <string name="drawing_unread">%1$s, %2$d unread</string>
     <string name="info_temperature">Shows temperatures in °C or °F, or uses your phone\'s region setting.</string>
     <string name="units_auto">Automatic</string>
     <string name="week_starts">Week starts on</string>

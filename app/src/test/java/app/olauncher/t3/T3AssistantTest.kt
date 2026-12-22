@@ -192,4 +192,50 @@ class T3AssistantTest {
         assertEquals(T3Assistant.DEFAULT_NAME, T3Assistant.nameOf(null, null))
         assertEquals(AssistantFace.DEFAULT, T3Assistant.faceNow(chat(), row))
     }
+
+    private fun face(colour: String) = AssistantFace.of(listOf(colour), List(12) { "aaaaaaaaaaaa" })!!
+
+    private fun faceText(colour: String) = """{"colors":["#$colour"],"rows":${List(12) { "\"aaaaaaaaaaaa\"" }.joinToString(",", "[", "]")}}"""
+
+    @Test fun scheduleShowsTheLastEntryThatHasPassed() {
+        val c = chat().copy(face = face("000000"), faceSchedule = listOf(AssistantFaceAt(100, face("111111")), AssistantFaceAt(200, face("222222"))))
+        assertEquals(face("000000"), T3Assistant.faceNow(c, null, now = 50))
+        assertEquals(face("111111"), T3Assistant.faceNow(c, null, now = 150))
+        assertEquals(face("222222"), T3Assistant.faceNow(c, null, now = 200))
+        assertEquals(face("222222"), T3Assistant.faceNow(c, null, now = 9_000))
+    }
+
+    @Test fun scheduleParsesSkipsBadEntriesAndSurvivesTheKeptCopy() {
+        val body = """{"enabled":true,"chat":[],"faceSchedule":[
+            {"at":"2026-12-22T09:00:00.000Z","face":${faceText("222222")}},
+            {"at":"nonsense","face":${faceText("333333")}},
+            {"at":"2026-12-22T10:00:00.000Z"},
+            {"at":"2026-12-22T08:00:00.000Z","face":${faceText("111111")}}]}"""
+        val parsed = T3Assistant.parse(body)!!
+        assertEquals(listOf(face("111111"), face("222222")), parsed.faceSchedule.map { it.face })
+        val kept = T3Assistant.parse(T3Assistant.json(parsed))!!
+        assertEquals(parsed.faceSchedule, kept.faceSchedule)
+        val row = T3Assistant.parseInbox("""{"assistant":{"faceSchedule":[{"at":"2026-12-22T08:00:00.000Z","face":${faceText("111111")}}]}}""")!!
+        assertEquals(1, row.faceSchedule.size)
+    }
+
+    @Test fun theFresherCopyWinsForUnreadAndFace() {
+        val c = chat().copy(unread = 0, face = face("111111"))
+        val inbox = AssistantInboxRow("Pip", 3, null, null, face("222222"), false, null, null)
+        assertTrue(T3Assistant.chatFresher(200, 100))
+        assertFalse(T3Assistant.chatFresher(100, 200))
+        assertEquals(0, T3Assistant.unreadNow(c, inbox, true))
+        assertEquals(3, T3Assistant.unreadNow(c, inbox, false))
+        assertEquals(face("111111"), T3Assistant.faceNow(c, inbox, true))
+        assertEquals(face("222222"), T3Assistant.faceNow(c, inbox, false))
+        assertEquals(3, T3Assistant.unreadNow(null, inbox, true))
+        assertEquals(face("111111"), T3Assistant.faceNow(c, null, false))
+        assertEquals(0, T3Assistant.unreadNow(null, null, true))
+    }
+
+    @Test fun theFacePushNeedsNoThread() {
+        val push = T3PushMessage.parse(mapOf("kind" to "assistant-face"))!!
+        assertTrue(push.assistantFace)
+        assertFalse(push.assistant)
+    }
 }

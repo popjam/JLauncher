@@ -190,6 +190,16 @@ object AssistantSettings {
                 get = { c -> pick(ALIGN, prefs(c).homeAlignment, "left") }, set = { c, v -> prefs(c).homeAlignment = valueOf(ALIGN, v) }),
             SettingDef("home.appsAtBottom", "bottom", HOME, R.string.apps_at_bottom, SettingType.BOOL,
                 get = { c -> prefs(c).homeBottomAlignment }, set = { c, v -> prefs(c).homeBottomAlignment = bool(v) }),
+            SettingDef("home.drawing", "drawing", HOME, R.string.assistant_drawing, SettingType.BOOL,
+                get = { c -> prefs(c).assistantDrawing }, set = { c, v -> prefs(c).assistantDrawing = bool(v) }),
+            SettingDef("home.drawingSize", "drawingSize", HOME, R.string.size, SettingType.CHOICE,
+                choices = { listOf(Choice("small", R.string.size_small), Choice("medium", R.string.size_medium), Choice("large", R.string.size_large),
+                    Choice("xlarge", R.string.size_extra_large)) },
+                get = { c -> prefs(c).assistantDrawingSize }, set = { c, v -> prefs(c).assistantDrawingSize = str(v) }),
+            SettingDef("home.drawingBadge", "drawingBadge", HOME, R.string.unread_badge, SettingType.CHOICE,
+                choices = { listOf(Choice("dot", R.string.badge_dot), Choice("number", R.string.badge_number), Choice("both", R.string.badge_both),
+                    Choice("off", R.string.off)) },
+                get = { c -> prefs(c).assistantDrawingBadge }, set = { c, v -> prefs(c).assistantDrawingBadge = str(v) }),
             SettingDef("home.textSize", "textSize", HOME, R.string.text_size, SettingType.CHOICE, restyles = true,
                 choices = { listOf(Choice("smallest", R.string.size_smallest), Choice("small", R.string.size_small), Choice("normal", R.string.size_normal),
                     Choice("large", R.string.size_large), Choice("larger", R.string.size_larger)) },
@@ -401,7 +411,7 @@ object AssistantSettings {
     }
 
     val elsewhere: Map<String, String> = linkedMapOf(
-        "hidden" to "nav", "moveWidgets" to "phoneOnly", "hiddenApps" to "apps.unhide", "homes" to "nav", "today" to "nav",
+        "hidden" to "nav", "drawingReset" to "home.drawing.place", "moveWidgets" to "phoneOnly", "hiddenApps" to "apps.unhide", "homes" to "nav", "today" to "nav",
         "delete" to "places.history.delete", "calls" to "phoneOnly", "report" to "phoneOnly", "claudeKey" to "phoneOnly", "summarise" to "phoneOnly",
         "item." to "phoneOnly", "holdOrder" to "phoneOnly", "hidden." to "lists.row.hide", "stat." to "nav", "newStat" to "stats.create",
         "folder" to "phoneOnly", "export" to "phoneOnly", "import" to "phoneOnly", "launcher" to "phoneOnly", "tutorial" to "phoneOnly",

@@ -719,6 +719,18 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(LOCKDOWN_SETUP_OFFERED, false)
         set(value) = prefs.edit { putBoolean(LOCKDOWN_SETUP_OFFERED, value) }
 
+    var assistantDrawing: Boolean
+        get() = prefs.getBoolean("ASSISTANT_DRAWING", true)
+        set(value) = prefs.edit { putBoolean("ASSISTANT_DRAWING", value) }
+
+    var assistantDrawingSize: String
+        get() = prefs.getString("ASSISTANT_DRAWING_SIZE", null) ?: "large"
+        set(value) = prefs.edit { putString("ASSISTANT_DRAWING_SIZE", value) }
+
+    var assistantDrawingBadge: String
+        get() = prefs.getString("ASSISTANT_DRAWING_BADGE", null) ?: "dot"
+        set(value) = prefs.edit { putString("ASSISTANT_DRAWING_BADGE", value) }
+
     var lockdownHomeWidget: Boolean
         get() = prefs.getBoolean(LOCKDOWN_HOME_WIDGET, false)
         set(value) = prefs.edit { putBoolean(LOCKDOWN_HOME_WIDGET, value) }

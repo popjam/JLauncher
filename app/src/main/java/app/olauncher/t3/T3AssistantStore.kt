@@ -38,7 +38,17 @@ object T3AssistantStore {
 
     fun chatAt(context: Context): Long = prefs(context).getLong("chatAt", 0)
 
-    fun inboxRow(context: Context): AssistantInboxRow? = T3Assistant.parseInbox(T3Store(context).inboxJson)
+    @Volatile private var parsedRow: Pair<String?, AssistantInboxRow?>? = null
+
+    fun inboxRow(context: Context): AssistantInboxRow? {
+        val json = T3Store(context).inboxJson
+        parsedRow?.let { (j, r) -> if (j == json) return r }
+        return T3Assistant.parseInbox(json).also { parsedRow = json to it }
+    }
+
+    fun keptAt(context: Context): Long = maxOf(chatAt(context), T3Store(context).inboxAt)
+
+    private fun chatFresher(context: Context): Boolean = T3Assistant.chatFresher(chatAt(context), T3Store(context).inboxAt)
 
     private fun unsupportedAt(context: Context): Long = prefs(context).getLong("unsupportedAt", 0)
 
@@ -52,9 +62,9 @@ object T3AssistantStore {
 
     fun name(context: Context): String = T3Assistant.nameOf(chat(context), inboxRow(context))
 
-    fun face(context: Context): AssistantFace? = T3Assistant.faceNow(chat(context), inboxRow(context))
+    fun face(context: Context): AssistantFace? = T3Assistant.faceNow(chat(context), inboxRow(context), chatFresher(context))
 
-    fun unread(context: Context): Int = inboxRow(context)?.unread ?: chat(context)?.unread ?: 0
+    fun unread(context: Context): Int = T3Assistant.unreadNow(chat(context), inboxRow(context), chatFresher(context))
 
     fun keep(context: Context, json: String) {
         prefs(context).edit().putString("chat", json).putLong("chatAt", System.currentTimeMillis()).remove("unsupportedAt").apply()
@@ -106,7 +116,12 @@ object T3AssistantStore {
 
     fun markRead(context: Context, upTo: String): T3Failure? {
         val app = context.applicationContext
-        synchronized(lock) { chat(app)?.let { keepChat(app, T3Assistant.readUpTo(it, upTo)) } }
+        synchronized(lock) {
+            chat(app)?.takeIf { c -> c.chat.any { it.id == upTo } }?.let {
+                keepChat(app, T3Assistant.readUpTo(it, upTo))
+                prefs(app).edit().putLong("chatAt", System.currentTimeMillis()).apply()
+            }
+        }
         T3AssistantNotify.cancel(app)
         changed()
         val api = T3Api.from(app) ?: return T3Failure(0, "Not signed in")

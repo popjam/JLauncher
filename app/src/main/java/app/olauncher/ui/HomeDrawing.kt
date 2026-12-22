@@ -1,0 +1,141 @@
+package app.olauncher.ui
+
+import android.graphics.Rect
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import androidx.fragment.app.Fragment
+import app.olauncher.R
+import app.olauncher.data.Prefs
+import app.olauncher.helper.Arrangement
+import app.olauncher.helper.DrawingPlace
+import app.olauncher.helper.dpToPx
+import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.showToast
+import app.olauncher.t3.AssistantFace
+import app.olauncher.t3.T3Assistant
+import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3Sync
+import app.olauncher.ui.t3ui.AssistantDrawingView
+
+class HomeDrawing(
+    private val fragment: Fragment,
+    private val main: FrameLayout,
+    index: Int,
+    private val clockBlock: View,
+    private val clockLines: List<View>,
+    private val appsLayout: View,
+    private val apps: List<TextView>,
+    private val widgetRows: () -> List<View>,
+) {
+    private val context = main.context
+    private val prefs = Prefs(context)
+    private val view = AssistantDrawingView(context, context.getColorFromAttr(R.attr.primaryColor)).apply { isVisible = false }
+    private val changed: () -> Unit = { show() }
+
+    init {
+        main.addView(view, index, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
+        view.setOnClickListener { Nav.open(fragment, AssistantPageFragment.route()) }
+        view.setOnTouchListener(HoldToDrag(onHold = { openSettings() }) { _, x, y -> startDrag(x, y) })
+    }
+
+    fun resume() {
+        T3AssistantStore.addListener(changed)
+        T3Sync.addListener(changed)
+        show()
+        val now = System.currentTimeMillis()
+        if (view.isVisible && now - T3AssistantStore.keptAt(context) > STALE_MS && now - triedAt > RETRY_MS) {
+            triedAt = now
+            T3AssistantStore.refreshSoon(context)
+        }
+    }
+
+    fun pause() {
+        T3AssistantStore.removeListener(changed)
+        T3Sync.removeListener(changed)
+    }
+
+    fun show() {
+        val shown = prefs.assistantDrawing && T3AssistantStore.usable(context) && T3AssistantStore.chat(context)?.enabled != false
+        view.isVisible = shown
+        if (!shown) return
+        val unread = T3AssistantStore.unread(context)
+        view.show(T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge)
+        val name = T3Assistant.nameOf(T3AssistantStore.chat(context), T3AssistantStore.inboxRow(context))
+        view.contentDescription = if (unread > 0) context.getString(R.string.drawing_unread, name, unread) else name
+        place()
+    }
+
+    fun place() {
+        if (!view.isVisible || main.width == 0 || main.height == 0) return
+        val wanted = DrawingPlace.sizeDp(prefs.assistantDrawingSize).dpToPx()
+        val at = Arrangement.drawingAt(context)
+        val spot = if (at != null) DrawingPlace.moved(at.first, at.second, main.width, main.height, wanted)
+            else DrawingPlace.default(home(wanted), wanted, DrawingPlace.Room(MIN_DP.dpToPx(), EDGE_DP.dpToPx(), GAP_DP.dpToPx()))
+        val params = view.layoutParams as FrameLayout.LayoutParams
+        if (params.width == spot.size && params.height == spot.size && params.leftMargin == spot.left && params.topMargin == spot.top) return
+        params.width = spot.size
+        params.height = spot.size
+        params.leftMargin = spot.left
+        params.topMargin = spot.top
+        view.layoutParams = params
+    }
+
+    private fun home(wanted: Int): DrawingPlace.Home {
+        val keep = ArrayList<DrawingPlace.Box>()
+        fun add(child: View, parent: View) {
+            if (child.isVisible && parent.isVisible && child.width > 0 && child.height > 0)
+                keep.add(DrawingPlace.Box(parent.left + child.left, parent.top + child.top, parent.left + child.right, parent.top + child.bottom))
+        }
+        clockLines.forEach { add(it, clockBlock) }
+        apps.forEach { add(it, appsLayout) }
+        val rows = widgetRows().filter { it.isVisible && it.width > 0 && it.height > 0 }
+        val widgets = if (rows.isEmpty()) null
+            else DrawingPlace.Box(rows.minOf { it.left }, rows.minOf { it.top }, rows.maxOf { it.right }, rows.maxOf { it.bottom })
+        val restCentre = if (clockBlock.isVisible && clockBlock.height > 0) clockBlock.top + clockBlock.height / 2 else REST_DP.dpToPx() + wanted / 2
+        val status = if (!prefs.showStatusBar) 0
+            else ViewCompat.getRootWindowInsets(main)?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
+        val moved = Arrangement.widgetsAt(context) != null
+        return DrawingPlace.Home(main.width, main.height, widgets, keep, prefs.homeAlignment != Gravity.END,
+            !moved && prefs.homeAlignment != Gravity.CENTER, restCentre, status + CORNER_DP.dpToPx())
+    }
+
+    private fun startDrag(x: Float, y: Float): DragSession? {
+        if (!view.isVisible || view.width == 0) return null
+        val origin = IntArray(2).also { main.getLocationOnScreen(it) }
+        val bounds = Rect(origin[0], origin[1], origin[0] + main.width, origin[1] + main.height)
+        val zone = DragSession.Zone(HomeFragment.HIDE, context.getString(R.string.hide), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        lateinit var session: DragSession
+        session = DragSession(view, x, y, zones = listOf(zone), bounds = bounds) { key ->
+            if (key == HomeFragment.HIDE) {
+                prefs.assistantDrawing = false
+                context.showToast(context.getString(R.string.hidden_turn_on))
+            } else {
+                val to = session.ghostAt
+                Arrangement.setDrawingAt(context, (to.x - origin[0]) / main.width to (to.y - origin[1]) / main.height)
+            }
+            show()
+        }
+        return session
+    }
+
+    private fun openSettings() {
+        Nav.open(fragment, R.id.settingsFragment, androidx.core.os.bundleOf(
+            SettingsFragment.PAGE to SettingsFragment.HOME, SettingsBaseFragment.HIGHLIGHT to "drawing"))
+    }
+
+    private companion object {
+        const val MIN_DP = 32
+        const val EDGE_DP = 8
+        const val GAP_DP = 4
+        const val CORNER_DP = 16
+        const val REST_DP = 72
+        const val STALE_MS = 60L * 60 * 1000
+        const val RETRY_MS = 10L * 60 * 1000
+        var triedAt = 0L
+    }
+}

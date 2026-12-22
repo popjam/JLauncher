@@ -8,6 +8,7 @@ import android.os.UserManager
 import app.olauncher.assistant.AssistantRules.Guard
 import app.olauncher.data.Prefs
 import app.olauncher.helper.AppGroups
+import app.olauncher.helper.Arrangement
 import app.olauncher.helper.DefensiveStore
 import app.olauncher.helper.Limits
 import app.olauncher.helper.Places
@@ -107,6 +108,22 @@ internal object HomeOps : OpArea {
             pages.put(JSONObject().put("page", p + 1).put("apps", apps))
         }
         return JSONObject().put("appsOnHome", prefs.homeAppsNum).put("pageCount", prefs.homePages).put("pages", pages)
+            .put("drawing", drawingPlace(context))
+    }
+
+    private fun drawingPlace(context: Context): JSONObject = Arrangement.drawingAt(context)
+        ?.let { JSONObject().put("x", it.first.toDouble()).put("y", it.second.toDouble()) } ?: JSONObject().put("default", true)
+
+    private fun placeDrawing(c: Ctx): Applied {
+        val x = c.optDouble("x")
+        val y = c.optDouble("y")
+        if ((x == null) != (y == null)) AssistantRules.invalid("Give x and y together, or neither.")
+        if (x != null && y != null && (x !in 0.0..1.0 || y !in 0.0..1.0)) AssistantRules.invalid("x and y go from 0 to 1.")
+        val before = drawingPlace(c.context)
+        val (_, t) = Snap.run(c, listOf(Arrangement.PREFS), Guard.NONE) {
+            Arrangement.setDrawingAt(c.context, if (x != null && y != null) x.toFloat() to y.toFloat() else null)
+        }
+        return Applied(before, drawingPlace(c.context), t)
     }
 
     private fun applied(c: Ctx, page: Int, slots: List<Int>, block: () -> Unit): Applied {
@@ -116,6 +133,7 @@ internal object HomeOps : OpArea {
     }
 
     override val ops = listOf(
+        Op("home.drawing.place", current = { c -> drawingPlace(c.context) }, apply = ::placeDrawing),
         Op("home.slot.set", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }) { c ->
             val page = page(c)
             val slot = slot(c)

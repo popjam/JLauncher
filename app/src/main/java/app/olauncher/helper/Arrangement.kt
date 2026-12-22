@@ -72,6 +72,19 @@ object Arrangement {
         BackupManager.requestSync(context)
     }
 
+    fun drawingAt(context: Context): Pair<Float, Float>? {
+        val prefs = prefs(context)
+        return if (!prefs.contains("$HOME.drawingX")) null else prefs.getFloat("$HOME.drawingX", 0f) to prefs.getFloat("$HOME.drawingY", 0f)
+    }
+
+    fun setDrawingAt(context: Context, at: Pair<Float, Float>?) {
+        prefs(context).edit().apply {
+            if (at == null) remove("$HOME.drawingX").remove("$HOME.drawingY")
+            else putFloat("$HOME.drawingX", at.first).putFloat("$HOME.drawingY", at.second)
+        }.apply()
+        BackupManager.requestSync(context)
+    }
+
     /** The clock at the bottom of the home screen rather than the top */
     fun clockAtBottom(context: Context): Boolean {
         homeCache?.let { return it.clockAtBottom }

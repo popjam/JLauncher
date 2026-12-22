@@ -113,6 +113,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, endMovingOnBack)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, closeRowOnBack)
         setHomeAlignment(prefs.homeAlignment)
+        drawing = HomeDrawing(this, binding.mainLayout, binding.mainLayout.indexOfChild(underRow), binding.dateTimeLayout,
+            listOf(binding.clock, binding.date), binding.homeAppsLayout, appViews) { listOf(binding.screenTimeLayout, underRow) }
         initSwipeTouchListener()
         initClickListeners()
     }
@@ -148,6 +150,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         app.olauncher.helper.StatsSync.onTaken = { if (_binding != null && isResumed) showMoodPromptIfDue() }
         scheduleMidnightRefresh()
         warmLists()
+        drawing?.resume()
         if (viewModel.moveHomeWidgets) {
             viewModel.moveHomeWidgets = false
             // Once the widgets have been laid out
@@ -180,6 +183,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     override fun onPause() {
         app.olauncher.t3.T3AppUpdate.onChange = null
+        drawing?.pause()
         stopMovingWidgets()
         runCatching { requireContext().unregisterReceiver(batteryChanged) }
         handler.removeCallbacks(midnightRefresh)
@@ -484,7 +488,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             binding.weatherIcon.contentDescription = Weather.conditionName(requireContext(), today.code)
             binding.tvWeather.text = Weather.homeText(now?.uv ?: today.uv)
         }
-        binding.mainLayout.viewTreeObserver.addOnGlobalLayoutListener { alignScreenTimeWithDateTime() }
+        binding.mainLayout.viewTreeObserver.addOnGlobalLayoutListener {
+            alignScreenTimeWithDateTime()
+            drawing?.place()
+        }
         viewModel.showRecentApps.observe(viewLifecycleOwner) {
             binding.recents.performClick()
         }
@@ -533,6 +540,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     /** The row under the one beside the clock (above it when the clock is at the bottom) */
     private lateinit var underRow: LinearLayout
+
+    private var drawing: HomeDrawing? = null
 
     /** Where the under row was when a widget drag started, kept until it ends */
     private var heldUnderTop: Int? = null
@@ -1538,6 +1547,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         populateLockdownWidget()
 
         populateHomeApps()
+        drawing?.show()
     }
 
     private fun populateHomeApps() {
@@ -2068,6 +2078,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         widgetMover = null
         widgetOutline = null
         endMovingOnBack.isEnabled = false
+        drawing = null
         _binding = null
     }
 

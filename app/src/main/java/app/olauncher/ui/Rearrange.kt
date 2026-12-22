@@ -172,6 +172,7 @@ class DragSession(
     private val onEnd: () -> Unit = {},
     private val onCancel: () -> Unit = {},
     private val landing: (() -> android.graphics.PointF?)? = null,
+    private val bounds: Rect? = null,
     private val onDrop: (key: Any?) -> Unit,
 ) {
     /** A labelled place by an edge of the screen, at [gravity] */
@@ -200,6 +201,8 @@ class DragSession(
 
     /** The zone or slot under the finger now */
     val hovering: Any? get() = over
+
+    val ghostAt: android.graphics.PointF get() = android.graphics.PointF(ghost.translationX + origin[0], ghost.translationY + origin[1])
 
     init {
         val at = IntArray(2)
@@ -249,8 +252,7 @@ class DragSession(
         if (ended) return
         lastX = x
         lastY = y
-        ghost.translationX = x - origin[0] - grabX
-        ghost.translationY = y - origin[1] - grabY
+        carry(x, y)
         val now = pick(x, y)
         if (now != over) {
             over = now
@@ -260,8 +262,20 @@ class DragSession(
         onMove?.invoke(x, y)
     }
 
+    private fun carry(x: Float, y: Float) {
+        var left = x - grabX
+        var top = y - grabY
+        bounds?.let {
+            left = left.coerceIn(it.left.toFloat(), maxOf(it.left, it.right - source.width).toFloat())
+            top = top.coerceIn(it.top.toFloat(), maxOf(it.top, it.bottom - source.height).toFloat())
+        }
+        ghost.translationX = left - origin[0]
+        ghost.translationY = top - origin[1]
+    }
+
     fun drop(x: Float, y: Float) {
         if (ended) return
+        carry(x, y)
         val key = pick(x, y)
         over = key
         val to = landing?.invoke()
