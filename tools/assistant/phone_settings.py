@@ -1,3 +1,4 @@
+import json
 import re
 
 import assistant_queue as Q
@@ -194,7 +195,53 @@ def convert(s, raw):
     return text
 
 
+def last_changes(ctx, settings):
+    ids = {s["id"] for s in settings}
+    out = {}
+    for e in ctx.store.changes:
+        sid = (e.get("args") or {}).get("id")
+        if e.get("kind") == "op" and e.get("op") == "setting.set" and sid in ids:
+            out[sid] = e
+    found = {}
+    for sid, e in out.items():
+        state, said = Q.status(ctx.db, ctx.store, e, ctx.now_ms())
+        found[sid] = {"change": e["n"], "at": e["at"], "value": e["args"].get("value"), "state": state, "says": said}
+    if ctx.store.dirty:
+        ctx.store.save()
+    return found
+
+
+def exported(ctx):
+    settings = schema(ctx)
+    raw = ctx.get("assistant/schema")
+    phone = ctx.get("phone")
+    phone = phone if isinstance(phone, dict) else {}
+    changes = last_changes(ctx, settings)
+    rows = []
+    for s in settings:
+        page = s.get("page")
+        row = {"id": s["id"], "page": [str(p) for p in L.as_list(page)] if isinstance(page, (list, dict)) else [str(page)] if page else [],
+               "label": s.get("label") or s["id"], "type": s.get("type") or "text", "loosens": s.get("loosens") or "never",
+               "value": L.as_list(s.get("value")) if s.get("type") == "list" else s.get("value")}
+        if s.get("choices"):
+            row["choices"] = [{"value": v, "label": label} for v, label in choices(s)]
+        for k in ("min", "max", "phoneOnly", "unavailable"):
+            if s.get(k) is not None:
+                row[k] = s[k]
+        waiting = pending(ctx, s["id"])
+        if waiting is not None:
+            row["waiting"] = waiting
+        if s["id"] in changes:
+            row["change"] = changes[s["id"]]
+        rows.append(row)
+    return {"at": raw.get("at"), "phoneSeenAt": phone.get("updatedAt"), "version": raw.get("versionName"),
+            "assistantOn": Q.assistant_on(ctx), "canSet": "setting.set" in L.as_list(raw.get("ops")), "settings": rows}
+
+
 def cmd(ctx, args):
+    if args.what == "json":
+        print(json.dumps(exported(ctx), ensure_ascii=False))
+        return
     settings = schema(ctx)
     if args.what == "find":
         text = " ".join(args.words)

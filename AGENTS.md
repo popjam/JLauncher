@@ -312,7 +312,9 @@ Behaviours (keep them on every page):
   - Settings (the `t3p.*` T3 and journal rows included): `settings find <words>`, `settings get <id|words>`, `settings set <id|words> <value>`. Words are matched
     against every setting's page, name, id and choices; when more than one fits it lists them with their ids and exits
     non-zero: ask James which, then use the id. Lockdown's own switches, Defensive mode's switches and the Personal
-    Assistant sheet's are settings too.
+    Assistant sheet's are settings too. `settings json` prints them all for another program: when the phone shared them (`at`),
+    whether changes are allowed, and per setting its page, label, type, choices, limits, `loosens`, value, `waiting` value and
+    the last `change` with its state.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
     `set|rename|remove|move`; `drawing` (show) `| on|off | size <size> | sign <badge> | place <x> <y>|reset` (the
     assistant's drawing on Home; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |

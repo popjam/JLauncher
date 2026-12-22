@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import unittest
@@ -117,6 +118,40 @@ class Settings(unittest.TestCase):
         self.assertIn("only be changed on the phone", out)
         self.assertEqual(run(["settings", "get", "wallpaper"], db=db_with_settings())[0], 2)
         self.assertEqual(db.calls, [])
+
+    def test_json_lists_every_setting(self):
+        db = db_with_settings()
+        db.data["assistant"]["schema"].update({"at": 1000, "versionName": "9.9"})
+        code, out, _ = run(["settings", "json"], db=db)
+        self.assertEqual(code, 0, out)
+        d = json.loads(out)
+        self.assertEqual((d["at"], d["version"], d["assistantOn"], d["canSet"]), (1000, "9.9", True, True))
+        self.assertEqual(d["phoneSeenAt"], db.data["phone"]["updatedAt"])
+        self.assertEqual([s["id"] for s in d["settings"]], [s["id"] for s in SETTINGS])
+        by = {s["id"]: s for s in d["settings"]}
+        self.assertEqual(by["home.textSize"], {"id": "home.textSize", "page": ["Home"], "label": "Text size", "type": "choice", "loosens": "never", "value": 1,
+                                               "choices": [{"value": 0, "label": "Small"}, {"value": 1, "label": "Normal"}, {"value": 2, "label": "Large"}]})
+        self.assertEqual(by["theme"]["choices"][0], {"value": "Dark", "label": "Dark"})
+        self.assertEqual((by["limits.warn"]["min"], by["limits.warn"]["max"]), (1, 15))
+        self.assertEqual(by["lockdown.greyscale"]["loosens"], "always")
+        self.assertEqual(by["backup.folder"]["phoneOnly"], "Android's folder picker.")
+        self.assertFalse(any("waiting" in s or "change" in s for s in d["settings"]))
+
+    def test_json_shows_a_waiting_change_and_its_answer(self):
+        db = db_with_settings()
+        run(["settings", "set", "home.showClock", "off"], db=db)
+        row = next(s for s in json.loads(run(["settings", "json"], db=db)[1])["settings"] if s["id"] == "home.showClock")
+        self.assertIs(row["value"], True)
+        self.assertIs(row["waiting"], False)
+        self.assertEqual((row["change"]["change"], row["change"]["state"], row["change"]["value"]), (1, "waiting", False))
+        answer(db, 1, ok=False, error="lockdown")
+        row = next(s for s in json.loads(run(["settings", "json"], db=db)[1])["settings"] if s["id"] == "home.showClock")
+        self.assertNotIn("waiting", row)
+        self.assertEqual(row["change"]["state"], "refused")
+        self.assertIn("refused: ", row["change"]["says"])
+
+    def test_json_without_a_schema(self):
+        self.assertEqual(run(["settings", "json"], db=phone_db())[0], 2)
 
     def test_undo_sets_it_back(self):
         db = db_with_settings()

@@ -43,6 +43,7 @@ The phone
   settings find <words>           settings whose page, name or choices fit the words, with their values
   settings get <id|words>         one setting, its value and what it takes
   settings set <id|words> <value> change a setting (several fit = they're listed; ask James which)
+  settings json                   every setting as JSON: value, what it takes, a waiting change, how fresh
 
 Now on the phone (wakes it and waits; a command the phone doesn't take in 2 minutes is dropped)
   alarm set <time> [--days mon,tue|daily|weekdays|weekends] [--label x]   in the phone's clock app (cancel it there)
@@ -778,6 +779,7 @@ def parser(ops=None):
     st = sub.add_parser("settings").add_subparsers(dest="what", required=True)
     for name in ("find", "get", "set"):
         st.add_parser(name).add_argument("words", nargs="+")
+    st.add_parser("json")
     A.add_parsers({"journal": j, "stats": s, "checkin": c, "settings": st}, ops, sub)
     P.add_parsers(sub)
     sub.add_parser("changes").add_argument("--days", type=int, default=7)
