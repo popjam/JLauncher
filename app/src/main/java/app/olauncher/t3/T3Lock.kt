@@ -14,7 +14,6 @@ object T3Lock {
 
     const val FAMILY = "com.t3tools.t3code"
     const val MAC_BUNDLE = "com.t3tools.t3mod"
-    const val GRACE_MS = 60_000L
 
     enum class Notify(val wire: String) {
         NORMAL("normal"), SILENT("silent"), HOLD("hold"), URGENT("urgent"), BY_TYPE("byType");
@@ -102,9 +101,9 @@ object T3Lock {
 
     data class Grace(val startedAt: Long, val endsAt: Long)
 
-    fun grace(prev: Grace?, state: State, wallNow: Long, elapsedNow: Long): Grace =
+    fun grace(prev: Grace?, state: State, wallNow: Long, elapsedNow: Long, graceMs: Long = 60_000L): Grace =
         if (prev != null && prev.startedAt == state.startedAt) prev
-        else Grace(state.startedAt, elapsedNow + GRACE_MS - (wallNow - state.startedAt).coerceIn(0L, GRACE_MS))
+        else Grace(state.startedAt, elapsedNow + graceMs - (wallNow - state.startedAt).coerceIn(0L, graceMs))
 
     fun graceLeft(grace: Grace, elapsedNow: Long): Long = (grace.endsAt - elapsedNow).coerceAtLeast(0L)
 

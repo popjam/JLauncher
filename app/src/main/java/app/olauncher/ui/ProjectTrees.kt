@@ -145,20 +145,35 @@ internal object GoosepipeLists {
         load = { context, _ ->
             val entry = runCatching { GoosepipeUpdates.fetch(context) }.getOrElse { GoosepipeUpdates.cached(context) }
             val looks = looks(context)
+            val words = waitWords(context)
             GoosepipeUpdates.parse(entry.text).map { u ->
                 val waiting = !u.finished && u.waiting != null
+                val waitHint = if (u.finished) null else app.olauncher.t3.T3Waits.hint(u.wait, u.build, words) { clock(context, it) }
                 val look = looks(u)
                 DataRow(u.name, look?.name ?: u.name, look?.icon ?: if (u.finished) StatIcons.CHECK else FolderIcons.PROGRESS,
                     look?.color ?: when { u.finished -> Style.Palette.GREY; waiting -> Style.WARNING; else -> Style.Palette.SKY },
-                    value = when {
+                    value = waitHint ?: when {
                         u.finished -> context.getString(R.string.project_done)
                         waiting -> context.getString(R.string.gp_waiting)
                         else -> context.getString(R.string.proj_hint_percent, u.percent)
                     },
-                    open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name)
+                    open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name,
+                    valueColor = if (waitHint != null) Style.Palette.BLUE_DEEP else null)
             }
         },
     )
+
+    fun waitWords(context: Context) = app.olauncher.t3.T3WaitWords(
+        waiting = context.getString(R.string.gp_waiting),
+        usage = { t -> context.getString(R.string.t3_wait_usage, t) },
+        building = context.getString(R.string.t3_wait_building),
+        nextToBuild = context.getString(R.string.t3_wait_next_to_build),
+        waitingToBuild = { n -> context.getString(R.string.t3_wait_to_build_n, n) },
+        waitingFor = { m -> context.getString(R.string.t3_waiting_for) + " " + m },
+    )
+
+    fun clock(context: Context, iso: String?): String? =
+        app.olauncher.t3.T3Inbox.millis(iso)?.let { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)).lowercase() }
 
     fun threadRoute(context: Context, u: GoosepipeUpdates.Update): NavRoute? {
         val threadId = u.threadId ?: return null

@@ -1136,6 +1136,7 @@ class SettingsFragment : LockdownBaseFragment() {
         return Rows(
             row("claudeKey", getString(R.string.voice_tidy), R.string.info_voice_tidy, value = onOff(tidy)) { setTidyKey() },
             row("summarise", getString(R.string.journal_summarise_all), R.string.info_journal_summarise_all, value = summarising, level = 1, enabled = tidy) { summariseAll() },
+            T3PhoneSettingRows.row(this, app.olauncher.t3.T3PhoneKey.JOURNAL_WORDS, level = 1),
             row("dictationLanguage", getString(R.string.dictation_language), R.string.info_dictation_language, value = dictationLanguages()[dictationLanguageIndex()]) { pickDictationLanguage() },
         )
     }

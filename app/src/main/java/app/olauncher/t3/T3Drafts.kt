@@ -185,11 +185,12 @@ object T3Files {
 
     private fun shrink(context: Context, uri: Uri, name: String, draft: T3Draft): Result {
         val resolver = context.contentResolver
+        val imagePx = T3PhoneSettings.imagePx(context)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return Result.Failed(R.string.t3p_not_image)
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= T3Draft.IMAGE_PX) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= imagePx) sample *= 2
         val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
             ?: return Result.Failed(R.string.t3p_not_image)
         val rotation = runCatching {
@@ -202,7 +203,7 @@ object T3Files {
             else -> 0f
         }
         val longest = maxOf(decoded.width, decoded.height)
-        val scale = if (longest > T3Draft.IMAGE_PX) T3Draft.IMAGE_PX.toFloat() / longest else 1f
+        val scale = if (longest > imagePx) imagePx.toFloat() / longest else 1f
         val m = Matrix().apply { postScale(scale, scale); postRotate(degrees) }
         val bitmap = if (scale != 1f || degrees != 0f) Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true) else decoded
         val base = name.substringBeforeLast('.').ifBlank { "image" }

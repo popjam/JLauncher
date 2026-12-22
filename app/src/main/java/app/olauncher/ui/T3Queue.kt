@@ -33,14 +33,16 @@ internal object T3QueueRows {
             waitingFor = { m -> context.getString(R.string.t3p_waiting_for, m) },
             waiting = context.getString(R.string.t3p_waiting),
             notSent = context.getString(R.string.t3p_not_sent),
+            sendsAfterRestart = context.getString(R.string.t3_sends_after_restart),
         )
+        val restarting = app.olauncher.t3.T3Restart.holds(context)
         val projects = T3OrderList.kept(context)
-        return T3Queue.rows(T3Outbox.list(context)).map { o ->
+        return T3Queue.rows(T3Outbox.list(context).filter { it.payload == null }).map { o ->
             val icon = if (meta.icons.isEmpty()) null else T3Inbox.resolve(meta.icons, o.iconId, o.projectTitle)
             val others = T3Queue.otherMachines(o, projects)
             val actions = listOf(DataAction(context.getString(R.string.t3p_cancel_send)) { f -> T3Outbox.cancel(f.requireContext(), o.id); true }) +
                 (if (others.isEmpty()) emptyList() else listOf(DataAction(context.getString(R.string.t3p_switch_machine)) { f -> switchMachine(f, o); false }))
-            DataRow("out:${o.id}", T3Queue.name(o), icon?.grid ?: T3Icons.INBOX, icon?.color ?: ProjectRegistry.T3_AMBER, T3Queue.hint(o, words),
+            DataRow("out:${o.id}", T3Queue.name(o), icon?.grid ?: T3Icons.INBOX, icon?.color ?: ProjectRegistry.T3_AMBER, T3Queue.hint(o, words, restarting),
                 onTap = { f -> reopen(f, o) }, actions = actions)
         }
     }

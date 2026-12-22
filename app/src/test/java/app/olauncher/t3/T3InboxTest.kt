@@ -152,10 +152,13 @@ class T3InboxTest {
         assertNull(T3PushMessage.parse(mapOf("kind" to "quiz")))
     }
 
-    @Test fun notificationIdsHashTheKey() {
-        assertEquals("env-mac/t-9/r-9".hashCode(), T3Push.notificationId("env-mac/t-9/r-9", "t-9", "r-9"))
-        assertEquals("t-9/r-9".hashCode(), T3Push.notificationId(null, "t-9", "r-9"))
-        assertEquals("t-1/turn".hashCode(), T3Push.notificationId(null, "t-1", null))
+    @Test fun notificationIdsFollowTheThread() {
+        val id = "t3thread:t-9".hashCode()
+        assertEquals(id, T3Push.notificationId("env-mac/t-9/r-9", "t-9", "r-9"))
+        assertEquals(id, T3Push.notificationId(null, "t-9", "r-10"))
+        assertEquals(id, T3Push.notificationId(null, "t-9", null))
+        assertEquals("env-mac/key".hashCode(), T3Push.notificationId("env-mac/key", null, null))
+        assertEquals("/turn".hashCode(), T3Push.notificationId(null, null, null))
     }
 
     @Test fun envGoesOnThreadCallsOnlyWhenKnown() {

@@ -1,3 +1,12 @@
+# 2026-12-22
+- The T3 inbox now has one row per thread, with what it needs in the hint: a question, a permission, a password, or Done. Opening a finished reply moves it to Old mail straight away, and a row whose question has gone disappears.
+- T3 › Updates shows what an update is waiting for on its row, such as "Usage, 4:00 pm", and its place in the build line. Tap it for buttons like Move to the PC, Use another model or Stop waiting.
+- While the PC restarts, the inbox stays open and its rows say "restarting". Answers you give are kept, shown as "Sends after restart", and sent by themselves once it is back.
+- T3 notifications are now one per thread and start with why they came, such as "Needs you:" or "Finished:". Finished ones have Reply, Mark read and Snooze. They stay silent in quiet hours.
+- New T3 settings in Settings › Projects › T3: seven groups (Models, Inbox, Quizzes, Machines, Watchdog, Updates, Assistant) that match T3 Mod, and holding a T3 page's title opens them too.
+- New settings for how long a new screenshot is offered, how close photos count as one group, how long reply pictures are kept, how much space they may take, how big photos are before sending, when a recording asks before it's thrown away, and the shortest note that gets a summary.
+- The countdown when a T3 lock starts now follows the shared T3 setting, and journal summaries use the model chosen in T3 settings.
+
 # 2026-12-21
 - The Personal Assistant can now change your settings, Home apps, places, limits, lists, stats, supplements and the rest for you, and undo any of it. It follows lockdown's rules like the phone does. To stop it, turn off Lockdown › Devices › Assistant.
 - The Personal Assistant can now lock one app for you, such as Reddit until 10 am tomorrow. It works like Lock on the app: no early unlock, and breaks don't lift it.

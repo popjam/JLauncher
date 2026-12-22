@@ -55,7 +55,10 @@ object T3Outbox {
 
     /** Cancelled: gone, with its files */
     fun cancel(context: Context, id: String) {
-        remove(context, id)?.let { T3Files.delete(it.draft.files) }
+        remove(context, id)?.let {
+            T3Files.delete(it.draft.files)
+            T3Held.forget(it)
+        }
     }
 
     /** Back into its draft (tapped in the Inbox, to change and send again): merged after whatever the draft holds now */
@@ -75,6 +78,11 @@ object T3Outbox {
      */
     fun send(context: Context, o: T3Outgoing, unreachableWaits: Boolean = false, done: (T3SendOutcome, T3Failure?) -> Unit) {
         val app = context.applicationContext
+        if (T3Held.holds(app)) {
+            put(app, o.copy(state = T3OutState.WAITING))
+            main.post { done(T3SendOutcome.WAIT, null) }
+            return
+        }
         inFlight += o.id
         put(app, o.copy(state = T3OutState.SENDING))
         worker.execute {
@@ -97,7 +105,7 @@ object T3Outbox {
     /** Sends what waits, oldest first, in the background (once at a time; a call while it runs is dropped) */
     fun drainSoon(context: Context) {
         val app = context.applicationContext
-        if (draining || !T3Store(app).signedIn) return
+        if (draining || !T3Store(app).signedIn || T3Held.holds(app)) return
         if (list(app).none { it.state != T3OutState.NOT_SENT }) return
         draining = true
         worker.execute {
@@ -120,8 +128,11 @@ object T3Outbox {
             inFlight -= o.id
             when (T3Queue.outcome(failure?.status, queued = true)) {
                 T3SendOutcome.SENT -> {
-                    remove(app, o.id)?.let { T3Files.delete(it.draft.files) }
-                    main.post { app.showToast(app.getString(if (o.reply) R.string.t3p_reply_sent else R.string.t3_started)) }
+                    remove(app, o.id)?.let {
+                        T3Files.delete(it.draft.files)
+                        T3Held.forget(it)
+                    }
+                    if (o.payload == null) main.post { app.showToast(app.getString(if (o.reply) R.string.t3p_reply_sent else R.string.t3_started)) }
                 }
                 T3SendOutcome.WAIT -> {
                     if (o.state != T3OutState.WAITING) get(app, o.id)?.let { put(app, it.copy(state = T3OutState.WAITING)) }
@@ -138,6 +149,7 @@ object T3Outbox {
     /** Uploads [o]'s files one at a time (each read as it goes up), then starts the update or sends the reply; the failure */
     private fun deliver(app: Context, o: T3Outgoing): T3Failure? {
         val api = T3Api.from(app) ?: return T3Failure(401, "Not signed in")
+        if (o.payload != null) return T3Held.deliver(app, api, o)
         return try {
             val ids = o.draft.files.map { a ->
                 val file = File(a.path ?: "")

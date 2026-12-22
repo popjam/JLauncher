@@ -88,9 +88,6 @@ data class T3Draft(
         /** Up to this many images and files go with one update or reply (skills don't count) */
         const val MAX_FILES = 10
 
-        /** Images are shrunk to about this many pixels on their longest side */
-        const val IMAGE_PX = 2000
-
         const val MAX_IMAGE_BYTES = 10L * 1024 * 1024
         const val MAX_FILE_BYTES = 50L * 1024 * 1024
 
@@ -211,10 +208,12 @@ data class T3Outgoing(
     val at: Long = 0,
     /** Sent from the quick sheet (a reply goes back to its draft, not the sheet's, but is remembered as sent here) */
     val fromSheet: Boolean = false,
+    val payload: String? = null,
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("reply", reply).put("draftKey", draftKey).put("title", title)
         .put("draft", draft.json()).put("machine", machine).put("projectTitle", projectTitle).put("state", state.wire).put("at", at).apply {
             if (fromSheet) put("fromSheet", true)
+            payload?.let { put("payload", it) }
             environmentId?.let { put("environmentId", it) }
             projectId?.let { put("projectId", it) }
             iconId?.let { put("iconId", it) }
@@ -228,11 +227,12 @@ data class T3Outgoing(
             val id = o.optString("id").takeIf { it.isNotEmpty() } ?: return null
             val reply = o.optBoolean("reply", false)
             fun str(name: String) = o.optString(name).takeIf { it.isNotEmpty() }
-            if (reply && str("threadId") == null) return null
-            if (!reply && str("projectId") == null) return null
+            val payload = str("payload")
+            if (payload == null && reply && str("threadId") == null) return null
+            if (payload == null && !reply && str("projectId") == null) return null
             return T3Outgoing(id, reply, str("draftKey") ?: return null, o.optString("title"), T3Draft.of(o.optJSONObject("draft")),
                 str("environmentId"), o.optString("machine"), str("projectId"), o.optString("projectTitle"), str("iconId"), str("threadId"),
-                str("itemKey"), T3OutState.of(str("state")), str("error"), o.optLong("at"), o.optBoolean("fromSheet", false))
+                str("itemKey"), T3OutState.of(str("state")), str("error"), o.optLong("at"), o.optBoolean("fromSheet", false), payload)
         }
 
         fun list(json: String?): List<T3Outgoing> = runCatching {
@@ -280,8 +280,9 @@ object T3Queue {
         list.filter { it.state != T3OutState.NOT_SENT && it.id !in inFlight }.sortedBy { it.at }
 
     /** A row's hint: "Waiting for Mac", "Waiting" (machine unknown), "Not sent" */
-    fun hint(o: T3Outgoing, words: T3QueueWords): String = when (o.state) {
-        T3OutState.NOT_SENT -> words.notSent
+    fun hint(o: T3Outgoing, words: T3QueueWords, restarting: Boolean = false): String = when {
+        o.state == T3OutState.NOT_SENT -> words.notSent
+        restarting -> words.sendsAfterRestart
         else -> o.machine.takeIf { it.isNotBlank() }?.let(words.waitingFor) ?: words.waiting
     }
 
@@ -312,7 +313,7 @@ object T3Queue {
 }
 
 /** The words of a queued row's hint */
-class T3QueueWords(val waitingFor: (String) -> String, val waiting: String, val notSent: String)
+class T3QueueWords(val waitingFor: (String) -> String, val waiting: String, val notSent: String, val sendsAfterRestart: String = waiting)
 
 /** A finished update's text cut at its headings, for Summary cards = Per heading */
 object T3Sections {

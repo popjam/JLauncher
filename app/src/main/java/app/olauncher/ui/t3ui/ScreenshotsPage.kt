@@ -1,5 +1,6 @@
 package app.olauncher.ui.t3ui
 
+import app.olauncher.t3.T3PhoneSettings
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
@@ -426,9 +427,10 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         val key = draftKey()
         thread(name = "t3-recent-shot") {
             val now = System.currentTimeMillis()
-            val fresh = runCatching { ScreenshotsPage.queryRecent(app, now - T3Screenshots.FRESH_MS) }.getOrDefault(emptyList())
+            val freshMs = T3PhoneSettings.screenshotFreshMs(app)
+            val fresh = runCatching { ScreenshotsPage.queryRecent(app, now - freshMs) }.getOrDefault(emptyList())
             val files = T3Drafts.get(app, key).files
-            val all = if (files.size >= T3Draft.MAX_FILES) emptyList() else T3Screenshots.burst(fresh, files.map { it.name }, now)
+            val all = if (files.size >= T3Draft.MAX_FILES) emptyList() else T3Screenshots.burst(fresh, files.map { it.name }, now, freshMs, T3PhoneSettings.burstMs(app))
             val found = all.lastOrNull()
             val bmp = found?.let { ScreenshotsPage.picture(app, it.id, W.dpToPx() * 2, H.dpToPx() * 2) }
             main.post {
@@ -439,7 +441,7 @@ class RecentShotView(context: Context) : FrameLayout(context) {
                 if (bmp != null) image.setImageBitmap(bmp)
                 badge.text = if (all.size > 1) all.size.toString() else "+"
                 visibility = VISIBLE
-                main.postDelayed(expire, (found.takenMs + T3Screenshots.FRESH_MS - now).coerceAtLeast(1000L))
+                main.postDelayed(expire, (found.takenMs + freshMs - now).coerceAtLeast(1000L))
             }
         }
     }

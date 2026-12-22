@@ -29,6 +29,8 @@ import app.olauncher.helper.Week
 import app.olauncher.helper.WhereIWas
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.isAccessServiceEnabled
+import app.olauncher.t3.T3PhoneKey
+import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.T3QuickStore
 import app.olauncher.ui.CardControls
 import app.olauncher.ui.CardLook
@@ -139,6 +141,12 @@ object AssistantSettings {
             if (v == "app") SwipeTargets.set(c, left, SwipeTargets.Target.APP)
         },
     )
+
+    private val PROJECTS_T3 = listOf(SETTINGS, R.string.settings_projects, R.string.t3_settings_title)
+
+    private fun phoneNumber(key: T3PhoneKey, label: Int, page: List<Int> = PROJECTS_T3) = SettingDef(
+        "t3p.${key.id}", "t3p.${key.id}", page, label, SettingType.INT, min = key.min, max = key.max,
+        get = { c -> T3PhoneSettings.get(c, key) }, set = { c, v -> T3PhoneSettings.set(c, key, int(v)) })
 
     private fun guardSwitch(lock: Lockdown.Lock, label: Int) = SettingDef(
         id = "lockdown.guard.${lock.name}", row = "lock.${lock.name}", page = LOCKDOWN_GUARDS, label = label, type = SettingType.BOOL,
@@ -321,6 +329,14 @@ object AssistantSettings {
             SettingDef("pa.openInLockdown", "t3s.lockdown", PROJECTS_PA, R.string.t3s_open_in_lockdown, SettingType.BOOL,
                 get = { c -> T3QuickStore.openInLockdown(c) }, set = { c, v -> T3QuickStore.setOpenInLockdown(c, bool(v)) },
                 loosens = "on", guard = { _, old, new -> if (old == false && new == true) Guard.LOOSENS else Guard.NONE }),
+
+            phoneNumber(T3PhoneKey.SCREENSHOT_MINUTES, R.string.t3p_screenshot_minutes),
+            phoneNumber(T3PhoneKey.BURST_SECONDS, R.string.t3p_burst_seconds),
+            phoneNumber(T3PhoneKey.MEDIA_DAYS, R.string.t3p_media_days),
+            phoneNumber(T3PhoneKey.MEDIA_MEGABYTES, R.string.t3p_media_megabytes),
+            phoneNumber(T3PhoneKey.IMAGE_PX, R.string.t3p_image_px),
+            phoneNumber(T3PhoneKey.DISCARD_SECONDS, R.string.t3p_discard_seconds),
+            phoneNumber(T3PhoneKey.JOURNAL_WORDS, R.string.t3p_journal_words, NOTES),
 
             SettingDef("lockdown.blockNewApps", "blockNew", LOCKDOWN, R.string.lockdown_block_new_apps, SettingType.BOOL, loosens = "off",
                 get = { c -> prefs(c).lockdownBlockNew }, set = { c, v -> NewApps.setOn(prefs(c), bool(v)) }, guard = offLoosens),

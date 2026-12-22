@@ -213,6 +213,10 @@ class T3Api(server: String, private val token: String? = null) {
         call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/answers${envQuery(env)}", T3Models.answersJson(answers).toString())
     }
 
+    fun answerBody(threadId: String, requestId: String, body: JSONObject, env: String? = null) {
+        call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/answers${envQuery(env)}", body.toString())
+    }
+
     /** `POST …/shuffle`: more options for one question; they show up in the next [inbox] */
     fun shuffle(threadId: String, requestId: String, questionId: String, steer: String?, env: String? = null, kind: String = T3PendingShuffle.SHUFFLE) {
         call("POST", "/quizzes/${enc(threadId)}/${enc(requestId)}/shuffle${envQuery(env)}", T3Models.shuffleJson(questionId, steer, kind).toString())
@@ -238,6 +242,14 @@ class T3Api(server: String, private val token: String? = null) {
     /** `POST /items/snooze`: snoozes the item [key] for [minutes], or wakes it (null) */
     fun updatesJson(): String = call("GET", "/updates")
 
+    fun waitAct(id: String, env: String?, action: String) {
+        call("POST", "/waits/${enc(id)}${envQuery(env)}", JSONObject().put("action", action).toString())
+    }
+
+    fun buildAct(leaseId: String, env: String?, action: String) {
+        call("POST", "/builds/${enc(leaseId)}${envQuery(env)}", JSONObject().put("action", action).toString())
+    }
+
     fun oldMailJson(): String = call("GET", "/inbox/old")
 
     fun oldUnread(threadId: String, turnId: String, env: String?) {
@@ -255,6 +267,10 @@ class T3Api(server: String, private val token: String? = null) {
     fun dismiss(key: String) {
         call("POST", "/items/dismiss", JSONObject().put("key", key).toString())
     }
+
+    fun settingsJson(): String = call("GET", "/settings")
+
+    fun patchSettings(changes: Map<String, Any?>): String = call("PATCH", "/settings", T3ServerSettingsRules.patch(changes).toString())
 
     /** `GET /inbox/settings`: the shared settings with the machines and projects they name */
     fun inboxSettingsJson(): String = call("GET", "/inbox/settings")

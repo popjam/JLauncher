@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import app.olauncher.t3.T3ServerSettingsRules
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -109,8 +110,9 @@ internal fun t3InboxSettingsRows(page: SettingsFragment): SettingsBaseFragment.R
                 value = context.getString(if (T3InboxSettingsLoad.failed) R.string.t3_offline else R.string.t3_loading)),
         )
     val severalMachines = settings.machines.size > 1
-    return SettingsBaseFragment.Rows(rules(page, settings) + timing(page, settings) + quiet(page, settings) + more(page, settings) +
-        summary(page, settings) + quizzes(page, settings) + watchdog(page, settings) + desktop(page, settings) + machines(page, settings) + projects(page, settings, severalMachines) + icons(page, settings, severalMachines))
+    val sharedQuiet = T3ServerSettingsRules.hasSharedQuiet(T3ServerSettingsRules.parse(store.serverSettingsJson))
+    return SettingsBaseFragment.Rows(listOf<SettingItem?>(t3SettingsLinkRow(page)) + rules(page, settings) + timing(page, settings) + (if (sharedQuiet) emptyList() else quiet(page, settings)) + more(page, settings) +
+        summary(page, settings) + quizzes(page, settings) + watchdog(page, settings).filterNot { sharedQuiet && it is SettingRow && it.key.startsWith("t3.inbox.wd.quiet") } + desktop(page, settings) + machines(page, settings) + projects(page, settings, severalMachines) + icons(page, settings, severalMachines))
 }
 
 private fun ruleLabel(context: Context, rule: T3AlertRule) = context.getString(when (rule) {

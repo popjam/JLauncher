@@ -32,6 +32,8 @@ object GoosepipeUpdates {
         val environmentId: String? = null,
         val threadId: String? = null,
         private val finishedFlag: Boolean? = null,
+        val wait: app.olauncher.t3.T3Wait? = null,
+        val build: app.olauncher.t3.T3BuildRow? = null,
     ) {
         val finished get() = finishedFlag ?: (percent >= 100)
     }
@@ -52,7 +54,8 @@ object GoosepipeUpdates {
                 (0 until a.length()).mapNotNull { j -> a.optJSONObject(j)?.let { l -> l.str("name")?.let { Lane(it, l.str("step"), l.str("state"), l.str("at"), l.str("machine")) } } }
             }.orEmpty()
             Update(name, done, total, percent.coerceIn(0, 100), u.str("phase"), u.str("step"), u.str("updated"), u.optInt("built"), lanes, u.str("healthText"), u.str("summary"), u.str("waiting"), u.str("machine"),
-                u.str("environmentId"), u.str("threadId"), if (u.has("finished") && !u.isNull("finished")) u.optBoolean("finished") else null)
+                u.str("environmentId"), u.str("threadId"), if (u.has("finished") && !u.isNull("finished")) u.optBoolean("finished") else null,
+                app.olauncher.t3.T3Waits.parseWait(u.optJSONObject("wait")), app.olauncher.t3.T3Waits.parseBuild(u.optJSONObject("build")))
         }
     }
 

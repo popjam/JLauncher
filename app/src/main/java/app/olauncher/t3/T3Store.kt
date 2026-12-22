@@ -41,7 +41,7 @@ class T3Store(context: Context) {
     /** Forgets the pairing and what was read with it */
     fun signOut() {
         prefs.edit().remove("server").remove("token").remove("inbox").remove("inboxAt").remove("projects").remove("fcmSent").remove("fcmCert").remove("online")
-            .remove("inboxSettings").remove("inboxSettingsAt").apply()
+            .remove("inboxSettings").remove("inboxSettingsAt").remove("serverSettings").apply()
         T3OldMail.clear(appContext)
         T3Usage.clear(appContext)
     }
@@ -88,6 +88,10 @@ class T3Store(context: Context) {
         }
 
     val inboxSettingsAt get() = prefs.getLong("inboxSettingsAt", 0)
+
+    var serverSettingsJson: String?
+        get() = prefs.getString("serverSettings", null)
+        set(value) = prefs.edit().putString("serverSettings", value).apply()
 
     /** The T3 projects as last read */
     var projectsJson: String?

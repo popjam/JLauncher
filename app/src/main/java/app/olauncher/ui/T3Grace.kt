@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import app.olauncher.t3.T3PhoneSettings
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
@@ -64,7 +65,7 @@ internal class T3Grace(
             return false
         }
         val lock = T3Lock.current(activity)
-        val window = lock?.let { T3Lock.grace(T3Lock.graceWindow, it, System.currentTimeMillis(), SystemClock.elapsedRealtime()) }
+        val window = lock?.let { T3Lock.grace(T3Lock.graceWindow, it, System.currentTimeMillis(), SystemClock.elapsedRealtime(), T3PhoneSettings.graceMs(activity)) }
         T3Lock.graceWindow = window
         val state = if (lock == null) null else topLocked()
         if (state == null || window == null) {

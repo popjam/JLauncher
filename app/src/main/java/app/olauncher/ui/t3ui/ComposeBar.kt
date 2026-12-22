@@ -1,5 +1,6 @@
 package app.olauncher.ui.t3ui
 
+import app.olauncher.t3.T3PhoneSettings
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -328,7 +329,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
                 box.post { (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(box, InputMethodManager.SHOW_IMPLICIT) }
             }
         }
-        if (r.recordedMs < KEEP_WITHOUT_ASKING_MS) return drop()
+        if (r.recordedMs < T3PhoneSettings.discardAskMs(context)) return drop()
         r.paused = true
         Sheet.confirmDelete(context, context.getString(R.string.voice_discard_ask), context.getString(R.string.voice_discard_detail)) { drop() }
     }
@@ -396,7 +397,6 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     companion object {
         const val ARROW_DP = 46
-        private const val KEEP_WITHOUT_ASKING_MS = 10_000L
 
         val STOP = listOf(
             "...........",

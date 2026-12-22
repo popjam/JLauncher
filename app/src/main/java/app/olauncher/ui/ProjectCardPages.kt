@@ -18,6 +18,7 @@ import app.olauncher.helper.Transcript
 import app.olauncher.helper.VibeProjects
 import app.olauncher.helper.WebCache
 import app.olauncher.helper.dpToPx
+import app.olauncher.helper.showToast
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.concurrent.thread
@@ -123,6 +124,10 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
 
     override fun ownCards() {
         val u = update ?: return run { Card(getString(R.string.project_updates)).showNote(getString(R.string.project_loading)) }
+        if (!u.finished) {
+            u.wait?.let { waitCard(it) }
+            u.build?.takeIf { it.place >= 1 }?.let { buildCard(it) }
+        }
         val card = Card(getString(R.string.gp_progress))
         card.headline(if (u.finished) getString(R.string.project_done) else getString(R.string.proj_hint_percent, u.percent),
             listOfNotNull(
@@ -165,6 +170,52 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         }
 
         if (u.finished) u.healthText?.let { Card(getString(R.string.t3_summary)).showNote(it) }
+    }
+
+    private fun waitCard(w: app.olauncher.t3.T3Wait) {
+        val context = requireContext()
+        val card = Card(app.olauncher.t3.T3Waits.title(w, getString(R.string.t3_waiting_for)))
+        GoosepipeLists.clock(context, w.since)?.let { since -> card.addBody(card.textView(Style.TEXT_BODY, 255).apply { text = getString(R.string.t3_since, since) }) }
+        w.actions.forEach { a ->
+            card.buttons(card.secondaryButton(a.label) { confirmed(a.action) { runAct { it.waitAct(w.id, w.environmentId, a.action) } } })
+        }
+    }
+
+    private fun buildCard(b: app.olauncher.t3.T3BuildRow) {
+        val card = Card(GoosepipeLists.waitWords(requireContext()).let { if (b.place == 1) it.nextToBuild else it.waitingToBuild(b.place) })
+        GoosepipeLists.clock(requireContext(), b.since)?.let { since -> card.addBody(card.textView(Style.TEXT_BODY, 255).apply { text = getString(R.string.t3_since, since) }) }
+        b.actions.forEach { a ->
+            card.buttons(card.secondaryButton(app.olauncher.t3.T3Waits.buildActionLabel(a)) { confirmed(a) { runAct { it.buildAct(b.leaseId, b.environmentId, a) } } })
+        }
+    }
+
+    private fun confirmed(action: String, run: () -> Unit) {
+        if (action != "cancel" && action != "stop") return run()
+        Sheet(requireContext())
+            .setMascot(Mascot.WARNING)
+            .setTitle(if (action == "cancel") R.string.t3_wait_confirm_cancel else R.string.t3_wait_confirm_stop)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(if (action == "cancel") R.string.t3_wait_cancel else R.string.t3_wait_stop) { _, _ -> run() }
+            .setDestructive()
+            .show()
+    }
+
+    private fun runAct(call: (app.olauncher.t3.T3Api) -> Unit) {
+        val ctx = requireContext().applicationContext
+        val api = app.olauncher.t3.T3Api.from(ctx) ?: return
+        thread(name = "t3-wait-act") {
+            val failure = try {
+                call(api)
+                null
+            } catch (e: app.olauncher.t3.T3Failure) {
+                e
+            }
+            runCatching { GoosepipeUpdates.fetch(ctx, force = true) }
+            view?.post {
+                if (failure != null) ctx.showToast(if (failure.answered) ctx.getString(R.string.t3_wait_over) else failure.message ?: ctx.getString(R.string.t3_cant_reach))
+                if (isAdded && view != null) rebuild()
+            }
+        }
     }
 
     /** A label on the left, its value on the right */

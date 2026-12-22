@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import app.olauncher.t3.T3PhoneKey
 import app.olauncher.ui.t3ui.BackToApp
 import android.content.Context
 import android.widget.Toast
@@ -8,6 +9,13 @@ import app.olauncher.R
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.copyToClipboard
 import app.olauncher.helper.showToast
+import app.olauncher.t3.T3Card
+import app.olauncher.t3.T3CardList
+import app.olauncher.t3.T3CardWords
+import app.olauncher.t3.T3Cards
+import app.olauncher.t3.T3Tone
+import app.olauncher.t3.T3Outbox
+import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Hints
 import app.olauncher.t3.T3HintWords
 import app.olauncher.t3.T3Inbox
@@ -148,7 +156,7 @@ internal object T3Lists {
 
     fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource(),
         ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source(),
-        STATS to statsSource(), OLD to oldSource()) + T3UsageLists.sources()
+        STATS to statsSource(), OLD to oldSource(), T3SettingsLists.SETTINGS to T3SettingsLists.source()) + T3UsageLists.sources()
 
     private fun statsSource() = DataLists.Source(
         title = { context, _ -> context.getString(R.string.t3_stats) },
@@ -266,6 +274,40 @@ internal object T3Lists {
         snoozed = context.getString(R.string.t3_snoozed),
         ongoing = context.getString(R.string.t3_kind_ongoing),
     )
+
+    fun cardWords(context: Context) = T3CardWords(
+        question = context.getString(R.string.t3_card_question),
+        questions = { n -> context.getString(R.string.t3_card_questions, n) },
+        allow = context.getString(R.string.t3_kind_approve),
+        allows = { n -> context.getString(R.string.t3_card_allows, n) },
+        password = context.getString(R.string.t3_kind_password),
+        passwords = { n -> context.getString(R.string.t3_card_passwords, n) },
+        signIn = context.getString(R.string.t3_card_sign_in),
+        done = context.getString(R.string.t3_kind_done),
+        stopped = context.getString(R.string.t3_kind_stopped),
+        ongoing = context.getString(R.string.t3_kind_ongoing),
+        snoozed = context.getString(R.string.t3_snoozed),
+        offline = { m -> context.getString(R.string.t3_machine_offline, m) },
+        offlineAlone = context.getString(R.string.t3_offline),
+        restarting = { m -> context.getString(R.string.t3_machine_restarting, m) },
+        restartingAlone = context.getString(R.string.t3_restarting),
+        sendsAfterRestart = context.getString(R.string.t3_sends_after_restart),
+    )
+
+    fun toneColor(tone: T3Tone): Int? = when (tone) {
+        T3Tone.ASK -> ProjectRegistry.T3_AMBER
+        T3Tone.INFO -> Style.Palette.BLUE_DEEP
+        T3Tone.PLAIN -> null
+    }
+
+    private fun cardRow(context: Context, card: T3Card, items: List<T3Item>, meta: T3InboxMeta, list: T3CardList, words: T3HintWords,
+                        cardWords: T3CardWords, held: List<T3Outgoing>): DataRow? {
+        val item = T3Cards.primary(card, items) ?: return null
+        val base = inboxRow(context, item, meta, words)
+        val hint = T3Cards.hint(card, list.machines, meta.machines.size > 1 || list.machines.size > 1, cardWords, T3Cards.hasHeldAnswer(card, held))
+        return DataRow(card.key, card.threadTitle.ifBlank { card.projectTitle }.ifBlank { base.name }, base.icon, base.color, hint.text,
+            searchText = base.searchText, onTap = base.onTap, actions = base.actions, valueColor = toneColor(hint.tone))
+    }
 
     fun inboxRow(context: Context, item: T3Item, meta: T3InboxMeta = T3Sync.meta(context), words: T3HintWords = hintWords(context)): DataRow {
         val (kindIcon, kindColor, _) = look(item)
@@ -402,12 +444,26 @@ internal object T3Lists {
             val closed = if (locked) emptyList() else runCatching {
                 app.olauncher.ui.t3quiz.QuizSession.closedItems(context).filter { "${it.threadId}/${it.requestId}" !in open }.map { closedRow(context, it, meta) }
             }.getOrDefault(emptyList())
-            val rows = queued + closed + T3Inbox.newestFirst(items).mapNotNull { item ->
+            val list = T3Sync.cardList(context)
+            val cards = T3Sync.cards(context)
+            val itemRows = if (list != null && cards != null) {
+                val raw = T3Sync.rawItems(context)
+                val held = T3Outbox.list(context)
+                val shown = T3Cards.newestFirst(if (locked) T3Cards.duringLock(cards, raw) else cards)
+                val cardWords = cardWords(context)
+                shown.mapNotNull { card ->
+                    runCatching { cardRow(context, card, raw, meta, list, words, cardWords, held) }.onFailure { e ->
+                        android.util.Log.w("T3", "Inbox card ${card.key}", e)
+                        if (failed == null) failed = e
+                    }.getOrNull()
+                }
+            } else T3Inbox.newestFirst(items).mapNotNull { item ->
                 runCatching { inboxRow(context, item, meta, words) }.onFailure { e ->
                     android.util.Log.w("T3", "Inbox row ${item.key}", e)
                     if (failed == null) failed = e
                 }.getOrNull()
             }
+            val rows = queued + closed + itemRows
             rows + listOfNotNull(failed?.let { DataRow("rowFailed", context.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true) })
         },
     )
@@ -589,7 +645,13 @@ private object T3FolderHints {
     }
 
     fun inbox(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
-        val items = T3Sync.cached(context).let { all -> if (T3Lock.current(context) != null) T3Inbox.duringLock(all) else all }
+        val locked = T3Lock.current(context) != null
+        val cards = T3Sync.cards(context)
+        if (cards != null) {
+            val shown = if (locked) T3Cards.duringLock(cards, T3Sync.rawItems(context)) else cards
+            return shown.count { card -> !T3Cards.snoozed(card) }.takeIf { n -> n > 0 }?.toString()
+        }
+        val items = T3Sync.cached(context).let { all -> if (locked) T3Inbox.duringLock(all) else all }
         items.count { item -> !T3Inbox.snoozed(item) }.takeIf { n -> n > 0 }?.toString()
     }
 }
@@ -729,13 +791,21 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
         app.olauncher.t3.T3QuickStore.setSendInBackground(context, on)
         page.render()
     }
+    val groups = if (store.signedIn) listOf(t3SettingsLinkRow(page)) else emptyList()
+    val phoneOnly = T3PhoneSettingRows.rows(page, listOf(T3PhoneKey.SCREENSHOT_MINUTES, T3PhoneKey.BURST_SECONDS, T3PhoneKey.MEDIA_DAYS,
+        T3PhoneKey.MEDIA_MEGABYTES, T3PhoneKey.IMAGE_PX, T3PhoneKey.DISCARD_SECONDS))
     return SettingsBaseFragment.Rows(
-        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + shared + assistant + menuOrder + voice +
+        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + groups + shared + assistant + menuOrder + voice + phoneOnly +
             SettingLabel(context.getString(R.string.t3_sounds)) + sounds +
             SettingLabel(context.getString(R.string.t3_summary)) + summaryCards +
             (if (app.olauncher.t3.T3Fcm.available(context)) null else page.row("t3.push", context.getString(R.string.t3_push_off), R.string.info_t3_push, value = context.getString(R.string.off))),
     )
 }
+
+internal fun t3SettingsLinkRow(page: SettingsFragment): SettingItem =
+    page.row("t3.settings", page.requireContext().getString(R.string.t3_settings_title), R.string.info_t3_settings_open, control = Control.Opens) {
+        Nav.open(page, DataLists.route(page.requireContext(), T3SettingsLists.SETTINGS))
+    }
 
 /** "100.64.0.1:3773" out of an address */
 private fun hostOf(server: String): String = server.substringAfter("://").substringBefore('/')

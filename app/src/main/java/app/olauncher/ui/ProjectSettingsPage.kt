@@ -51,6 +51,7 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
          * ones but [opened]); for a folder, its sibling folders with settings pages of their own
          */
         fun siblings(context: Context, opened: String): List<String> {
+            if (T3SettingsLists.isGroupPath(opened)) return T3SettingsPage.siblings(context).ifEmpty { listOf(opened) }
             if (FolderPaths.isProject(opened)) {
                 val natural = ListSources.projects(context).map { it.project.id }
                 return ListSources.pagerOrder(context, ListPages.PROJECTS, natural, opened)
@@ -65,6 +66,7 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
                 from.context?.let { app.olauncher.QuickSheetActivity.open(it) }
                 return null
             }
+            if (T3SettingsLists.isGroupPath(path)) return from.context?.let { DataLists.route(it, T3SettingsLists.SETTINGS) }
             return from.context?.let { ProjectFolders.route(it, path) }
         }
     }
@@ -74,13 +76,16 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
     private fun project(path: String): Project? = ProjectFolders.project(path)
 
     fun title(path: String): String = if (path == QuickSheetSettings.PATH) QuickSheetSettings.title(context)
+        else if (T3SettingsLists.isGroupPath(path)) T3SettingsPage.title(context, path)
         else ProjectFolders.find(path)?.title?.invoke(context) ?: project(path)?.name ?: path
     fun icon(path: String): String = if (path == QuickSheetSettings.PATH) QuickSheetSettings.icon
+        else if (T3SettingsLists.isGroupPath(path)) T3SettingsLists.icon(T3SettingsLists.groupOf(path))
         else ProjectFolders.find(path)?.icon ?: project(path)?.icon ?: StatIcons.FOLDER
-    fun color(path: String): Int = ProjectFolders.color(path)
+    fun color(path: String): Int = if (T3SettingsLists.isGroupPath(path)) ProjectRegistry.T3_AMBER else ProjectFolders.color(path)
 
     fun rows(path: String): SettingsBaseFragment.Rows {
         if (path == QuickSheetSettings.PATH) return QuickSheetSettings.rows(page)
+        if (T3SettingsLists.isGroupPath(path)) return T3SettingsPage.rows(page, path)
         val folder = ProjectFolders.find(path)
         if (FolderPaths.isProject(path)) {
             val ownRows = own[path]?.invoke(page) ?: SettingsBaseFragment.Rows()

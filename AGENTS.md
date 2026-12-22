@@ -287,7 +287,7 @@ Behaviours (keep them on every page):
     30 days: one still waiting is cancelled; a setting goes back to its old value; anything else is restored exactly from
     the phone's snapshot, deletes included; a check-in can't be undone), `unlock <n>` (a change the phone refused as
     needing the lockdown unlock: makes a lockdown plan, then `lockdown confirm` resends it with the unlock).
-  - Settings: `settings find <words>`, `settings get <id|words>`, `settings set <id|words> <value>`. Words are matched
+  - Settings (the `t3p.*` T3 and journal rows included): `settings find <words>`, `settings get <id|words>`, `settings set <id|words> <value>`. Words are matched
     against every setting's page, name, id and choices; when more than one fits it lists them with their ids and exits
     non-zero: ask James which, then use the id. Lockdown's own switches, Defensive mode's switches and the Personal
     Assistant sheet's are settings too.
@@ -632,6 +632,29 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   Raycast). It is changed only on the phone, by dragging a project in any of the phone's project lists.
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
   app context before leaving.
+
+### T3 big update (cards, waits, restarts, notifications, settings)
+- Every part falls back to the old behaviour on a T3 Mod without the new fields or routes.
+- Inbox: `GET /inbox` `cards` (one per thread; `t3/T3Cards.kt`, tested). With `cards` the Inbox lists cards, otherwise items. A card's page is its first
+  request item, else its unread item; a card with neither disappears (`T3Cards.visible`). Hints: Question / N questions / Allow? / N to allow / Password /
+  Sign in in amber, Done / Stopped grey, "<machine> restarting" and "Sends after restart" blue; "· <machine>" only with more than one machine.
+- Restarts (`t3/T3Restart.kt`, `T3Held.kt`): a `restarting` push or `machineStates` makes a notice (prefs `t3restart`). While the server's own machine (the
+  `local` one in `/projects`, or any when unknown) has a live notice, quiz answers (files included) and approvals are kept as `T3Outgoing` entries with a
+  `payload` file (`filesDir/t3-held/`), shown "Sends after restart", and sent once by `T3Outbox` when the notice ends or `machineStates` says online.
+  Passwords are never held. After `until` the row is offline as before.
+- Waiting work: `GET /updates` `wait` and `build`; the Updates row hint is the reason ("Usage, 4:00 pm", `T3Waits.hint`) or the place in the build line; the
+  update page shows a wait card with the server's actions (`POST /waits/<id>`, `/builds/<leaseId>`, 409 = over; cancel and stop ask first).
+- Notifications: one per thread (id from the thread), replaced in place, subText = project, title = thread, body starts with its reason in bold; finished =
+  Reply, Mark read, Snooze; quiz = Answer, Snooze; approval = Allow, Deny. A push marked quiet, or inside the kept `quietHours`, is silent.
+- T3 settings (`ui/T3SettingsPages.kt`, `t3/T3ServerSettings.kt`, tested): `GET/PATCH /settings` drawn as the groups it names (Settings › Projects › T3 ›
+  T3 settings, and the long press on a T3 page's title); a later server setting needs no phone build. switch, choice, list, number, time, text, model
+  (newest choices), machine and project rows are editable; numbers, texts, models and machines lists show their value only. When the server has a
+  `quiet…` setting the Inbox page's own quiet-hours rows hide (one shared schedule).
+- Phone-only settings `t3p.*` (`t3/T3PhoneSettings.kt`, rows in `ui/T3PhoneSettings.kt`, `SettingDef`s in `AssistantSettings`): screenshot offered for (5 min),
+  photos grouped within (60 s), reply pictures kept for (30 days) and space (250 MB), photo size (2000 px), ask before discarding a recording after (10 s) and
+  the shortest note summarised (150 words, Settings › Notes). The T3 lock countdown reads `t3Lock.graceSeconds` and journal summaries `models.journal`
+  from the kept `/settings`.
+- Testing: `.dev/bin/t3-mock` serves all of it (its docstring: `/_cards`, `/_restart`, `/_waits`, `/_settings`; `/_push?kind=restarting`).
 
 ### Personal Assistant quick sheet
 - `QuickSheetActivity` (JLauncher's second launcher entry, "Personal Assistant", so the side key can open it): translucent,

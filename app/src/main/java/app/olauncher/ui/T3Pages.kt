@@ -360,13 +360,29 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         }
     }
 
+    private fun heldNow(r: T3Item, hold: (Context) -> Unit): Boolean {
+        val ctx = requireContext().applicationContext
+        if (!app.olauncher.t3.T3Held.holds(ctx)) return false
+        hold(ctx)
+        ctx.showToast(ctx.getString(R.string.t3_sends_after_restart))
+        slot?.wipe()
+        bar?.text = ""
+        savedText = ""
+        handler.removeCallbacks(saveSoon)
+        T3Drafts.update(ctx, draftKey) { it.copy(text = "") }
+        closePage()
+        return true
+    }
+
     private fun answerYesNo(r: T3Item, pick: String?) {
         val answers = T3Requests.yesNoAnswers(r, pick, bar?.text)
+        if (heldNow(r) { app.olauncher.t3.T3Held.holdAnswers(it, r, answers, emptyMap()) }) return
         post(r) { it.answer(r.threadId, r.requestId.orEmpty(), answers, r.environmentId) }
     }
 
     private fun approve(r: T3Item, decision: String) {
         val note = T3Requests.note(bar?.text)
+        if (heldNow(r) { app.olauncher.t3.T3Held.holdApproval(it, r, decision, note) }) return
         post(r) { it.approve(r.threadId, r.requestId.orEmpty(), decision, r.environmentId, note) }
     }
 

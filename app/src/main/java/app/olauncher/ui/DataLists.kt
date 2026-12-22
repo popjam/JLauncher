@@ -53,6 +53,7 @@ internal class DataRow(
     val locked: Boolean = false,
     val dim: Boolean = false,
     val dimHint: Boolean = false,
+    val valueColor: Int? = null,
 )
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -552,6 +553,7 @@ class DataListPageFragment : ListPageFragment() {
             }
             if (r.dim) row.alpha = 0.45f
             if (r.dimHint) ((row as? ViewGroup)?.getChildAt(2) as? TextView)?.alpha = 0.3f
+            r.valueColor?.let { c -> ((row as? ViewGroup)?.getChildAt(2) as? TextView)?.apply { setTextColor(c); alpha = 1f } }
             list.addView(row)
             val tap: (() -> Unit)? = when {
                 r.open != null -> ({ Nav.open(this, r.open) })

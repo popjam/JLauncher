@@ -1,5 +1,6 @@
 package app.olauncher.helper
 
+import app.olauncher.t3.T3PhoneSettings
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -20,7 +21,6 @@ object JournalSummaries {
     const val NAME = "journal_summaries"
 
     /** Notes at least this many words long get a summary */
-    const val WORDS = 150
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -56,10 +56,9 @@ object JournalSummaries {
         work.execute { make(app, date, again = false) }
     }
 
-    /** The days [redoAll] would work on: notes long enough for a summary */
     fun toRedo(context: Context): List<LocalDate> {
         val app = context.applicationContext
-        return MoodStore(app).load().days.filter { (_, day) -> Transcript.wordCount(day.note.orEmpty()) >= WORDS }
+        return MoodStore(app).load().days.filter { (_, day) -> Transcript.wordCount(day.note.orEmpty()) >= T3PhoneSettings.journalWords(app) }
             .keys.map { LocalDate.parse(it) }
     }
 
@@ -95,7 +94,7 @@ object JournalSummaries {
     private fun make(app: Context, date: LocalDate, again: Boolean): Boolean {
         lastError = null
         val note = noteOf(app, date)
-        if (Transcript.wordCount(note) < WORDS) return false.also { lastError = "Note too short" }
+        if (Transcript.wordCount(note) < T3PhoneSettings.journalWords(app)) return false.also { lastError = "Note too short" }
         if (!again && get(app, date, note) != null) return true
         val made = AiTidy.summarise(app, note)?.replace(Regex("\\s+"), " ")?.trim()
         if (made == null) lastError = AiTidy.lastError ?: "Reply had no summary"

@@ -324,7 +324,7 @@ class T3QuizFragment : Fragment(), QuizHost {
             // The send has started: the page closes at once, a failure comes later as its own toast
             QuizPhase.SENDING, QuizPhase.SENT -> if (!leaving) {
                 leaving = true
-                requireContext().showToast(getString(if (s.sentWithFiles && s.phase == QuizPhase.SENDING) R.string.t3q_sending else R.string.t3q_sent))
+                requireContext().showToast(getString(if (s.held) R.string.t3_sends_after_restart else if (s.sentWithFiles && s.phase == QuizPhase.SENDING) R.string.t3q_sending else R.string.t3q_sent))
                 leave()
             }
             QuizPhase.WAITING_VOICE -> if (!leaving) {

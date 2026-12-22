@@ -8,6 +8,7 @@ import android.widget.Toast
 import app.olauncher.R
 import app.olauncher.ui.DataLists
 import app.olauncher.t3.T3Outbox
+import app.olauncher.t3.T3Held
 import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Added
@@ -388,6 +389,14 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         sentWithFiles = hasAttached
         val files = quiz.questions.filter { q -> q.id !in deferred && QuizLogic.shows(quiz, drafts, q, settings.followUps) }
             .associate { q -> q.id to attached(q.id) }.filterValues { it.isNotEmpty() }
+        if (first == null && T3Held.holds(app)) {
+            T3Held.holdAnswers(app, item, answers, files)
+            held = true
+            sentWithFiles = false
+            phase = QuizPhase.SENT
+            changed()
+            return
+        }
         val api = T3Api.from(app)
         val env = item.environmentId
         NET.execute {
@@ -429,6 +438,9 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         private set
 
     var sentWithFiles = false
+        private set
+
+    var held = false
         private set
 
     private fun finishSend(result: QuizPhase, failure: T3Failure? = null) {

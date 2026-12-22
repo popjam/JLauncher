@@ -1,0 +1,111 @@
+package app.olauncher.t3
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class T3SettingGroup(val id: String, val label: String, val value: String?)
+
+data class T3SettingOption(val value: String, val label: String)
+
+data class T3SettingType(
+    val kind: String,
+    val options: List<T3SettingOption> = emptyList(),
+    val min: Int? = null,
+    val max: Int? = null,
+    val unit: String? = null,
+    val none: String? = null,
+    val ordered: Boolean = false,
+)
+
+data class T3ServerSetting(
+    val id: String,
+    val label: String,
+    val group: String,
+    val section: String?,
+    val machine: String?,
+    val shared: Boolean,
+    val type: T3SettingType,
+    val value: Any?,
+    val valueLabel: String,
+    val default: Any?,
+)
+
+data class T3ServerSettings(val groups: List<T3SettingGroup>, val settings: List<T3ServerSetting>, val machines: List<T3Machine>) {
+
+    fun inGroup(id: String) = settings.filter { it.group == id }
+
+    fun get(id: String): T3ServerSetting? = settings.firstOrNull { it.id == id }
+}
+
+object T3ServerSettingsRules {
+
+    val EDITABLE = setOf("switch", "choice", "list", "number", "time", "text", "model", "machine", "project")
+
+    private fun JSONObject.str(name: String): String? = if (isNull(name)) null else optString(name).takeIf { it.isNotEmpty() }
+
+    private fun any(o: JSONObject, name: String): Any? = if (!o.has(name) || o.isNull(name)) null else o.get(name).let { v ->
+        if (v is JSONArray) (0 until v.length()).map { v.get(it) } else v
+    }
+
+    fun parse(body: String?): T3ServerSettings? {
+        val root = runCatching { JSONObject(body ?: return null) }.getOrNull() ?: return null
+        val groupsArray = root.optJSONArray("groups") ?: return null
+        val groups = (0 until groupsArray.length()).mapNotNull { groupsArray.optJSONObject(it) }.mapNotNull { g ->
+            T3SettingGroup(g.str("id") ?: return@mapNotNull null, g.optString("label"), g.str("value"))
+        }
+        val settings = root.optJSONArray("settings")?.let { a ->
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { s ->
+                val id = s.str("id") ?: return@mapNotNull null
+                val type = s.optJSONObject("type") ?: return@mapNotNull null
+                val options = type.optJSONArray("options")?.let { o ->
+                    (0 until o.length()).mapNotNull { o.optJSONObject(it) }.map { T3SettingOption(it.optString("value"), it.optString("label")) }
+                }.orEmpty()
+                T3ServerSetting(
+                    id, s.optString("label"), s.optString("group"), s.str("section"), s.str("machine"), s.optBoolean("shared", true),
+                    T3SettingType(type.optString("kind"), options, if (type.has("min")) type.optInt("min") else null, if (type.has("max")) type.optInt("max") else null,
+                        type.str("unit"), type.str("none"), type.optBoolean("ordered", false)),
+                    any(s, "value"), s.optString("valueLabel"), any(s, "default"),
+                )
+            }
+        }.orEmpty()
+        val machines = root.optJSONArray("machines")?.let { a ->
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { m ->
+                val env = m.str("environmentId") ?: return@mapNotNull null
+                T3Machine(env, m.optString("name").ifBlank { env })
+            }
+        }.orEmpty()
+        return T3ServerSettings(groups, settings, machines)
+    }
+
+    fun patch(changes: Map<String, Any?>): JSONObject = JSONObject().put("changes", JSONObject().also { o ->
+        changes.forEach { (k, v) -> o.put(k, if (v is Collection<*>) JSONArray(v) else v ?: JSONObject.NULL) }
+    })
+
+    fun editable(setting: T3ServerSetting) = setting.type.kind in EDITABLE
+
+    fun errorOf(body: String?): Pair<String?, String?> = runCatching {
+        val o = JSONObject(body ?: return null to null)
+        o.str("error") to o.str("id")
+    }.getOrDefault(null to null)
+
+    fun rowLabel(setting: T3ServerSetting, machines: List<T3Machine>): String {
+        val machine = setting.machine ?: return setting.label
+        val name = machines.firstOrNull { it.environmentId == machine }?.name ?: machine
+        return "${setting.label} · $name"
+    }
+
+    fun optionsOf(setting: T3ServerSetting, machines: List<T3Machine>, projects: List<T3SettingOption> = emptyList()): List<T3SettingOption> = when (setting.type.kind) {
+        "machine" -> listOf(T3SettingOption("", "")) + machines.map { T3SettingOption(it.environmentId, it.name) }
+        "project" -> projects
+        "model" -> NEWEST.map { T3SettingOption("newest:$it", "Newest ${it.replaceFirstChar { c -> c.uppercase() }}") }
+        else -> setting.type.options
+    }
+
+    val NEWEST = listOf("opus", "sonnet", "haiku", "neon", "astra")
+
+    fun valueOf(settings: T3ServerSettings?, id: String): Any? = settings?.get(id)?.value
+
+    fun hasSharedQuiet(settings: T3ServerSettings?): Boolean = settings?.settings?.any { it.id.lowercase().startsWith("quiet") } == true
+
+    fun intValue(settings: T3ServerSettings?, id: String, fallback: Int): Int = (valueOf(settings, id) as? Number)?.toInt() ?: fallback
+}

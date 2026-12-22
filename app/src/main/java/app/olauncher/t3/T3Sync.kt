@@ -49,6 +49,24 @@ object T3Sync {
 
     @Volatile private var lastMeta: Pair<String?, T3InboxMeta>? = null
 
+    @Volatile private var lastCards: Pair<String?, T3CardList?>? = null
+
+    fun cardList(context: Context): T3CardList? {
+        val json = T3Store(context).inboxJson
+        lastCards?.let { (j, c) -> if (j == json) return c }
+        return T3Cards.parse(json).also { lastCards = json to it }
+    }
+
+    fun cards(context: Context): List<T3Card>? {
+        val store = T3Store(context)
+        val list = cardList(context) ?: return null
+        val items = runCatching { T3Models.inbox(store.inboxJson ?: return null) }.getOrDefault(emptyList())
+        return T3Cards.visible(list.cards, items, store.readTurns())
+    }
+
+    fun rawItems(context: Context): List<T3Item> =
+        runCatching { T3Models.inbox(T3Store(context).inboxJson ?: return emptyList()) }.getOrDefault(emptyList())
+
     /** The item [key] in the kept inbox */
     fun byKey(context: Context, key: String): T3Item? = cached(context).firstOrNull { it.key == key }
 
@@ -137,6 +155,7 @@ object T3Sync {
                         store.online = true
                     }
                 }
+                T3Cards.parse(json)?.let { T3Restart.learn(app, it.machines) }
                 if (before != json || wasOnline != true) changed()
                 val items = cached(app)
                 // Quizzes the server no longer holds were answered or cancelled elsewhere

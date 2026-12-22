@@ -1,5 +1,6 @@
 package app.olauncher.helper
 
+import app.olauncher.t3.T3PhoneSettings
 import android.content.Context
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
@@ -16,7 +17,6 @@ import java.time.Duration
  */
 object AiTidy {
 
-    private const val MODEL = "claude-opus-5-5"
 
     private val CLEAN_UP = """
         You clean up someone's private journal entry for the day. Much of it was dictated out loud and written down by a phone's speech recognition while they thought aloud; some may have been typed in a hurry. So it rambles: filler words, false starts, sentences abandoned halfway and started again, the same point circled back to, repeated words, missing or wrong punctuation, capitals in the middle of sentences where the speaker paused, and words the recogniser misheard.
@@ -100,7 +100,7 @@ object AiTidy {
             .build()
         return try {
             val params = MessageCreateParams.builder()
-                .model(MODEL)
+                .model(T3PhoneSettings.journalModel(context))
                 .maxTokens(16_000L)
                 .system(system)
                 .addUserMessage(message)

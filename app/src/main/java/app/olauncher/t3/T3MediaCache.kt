@@ -13,20 +13,12 @@ import java.net.URL
 import java.util.UUID
 import java.util.concurrent.Executors
 
-/**
- * The phone's private copies of the pictures and files replies show (`files/t3-reply-media/`, not the Gallery), so an opened
- * reply still shows them with the computer off. Pictures from a computer come shrunk to about the screen (`maxPx`); Save and
- * Share fetch the original. Web pictures are fetched directly, never with the phone's token, up to [WEB_MAX]. Written through
- * a `.tmp` file and a rename; unused for a month, or past [MAX_BYTES] (least recently used first), they go.
- */
 object T3MediaCache {
 
     /** The longest edge asked of the computer for pictures shown in a reply */
     const val SMALL_PX = 1440
     private const val WEB_MAX = 20L * 1024 * 1024
     private const val LOCAL_MAX = 50L * 1024 * 1024
-    private const val MAX_BYTES = 250L * 1024 * 1024
-    private const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
     private const val CONNECT_MS = 8_000
     private const val READ_MS = 60_000
 
@@ -204,14 +196,13 @@ object T3MediaCache {
         pool.execute { runCatching { prune(app) } }
     }
 
-    /** Drops what's unused for a month, then the least recently used until under the cap */
     fun prune(context: Context) {
         val files = dir(context).listFiles().orEmpty()
         val now = System.currentTimeMillis()
         // Half-written files left by a crash
         files.filter { it.name.endsWith(".tmp") && now - it.lastModified() > 60 * 60 * 1000L }.forEach { it.delete() }
         val kept = files.filter { it.isFile && !it.name.endsWith(".tmp") }
-        val gone = T3ReplyMedia.toPrune(kept.map { T3ReplyMedia.Cached(it.name, it.length(), it.lastModified()) }, now, MAX_AGE_MS, MAX_BYTES).toSet()
+        val gone = T3ReplyMedia.toPrune(kept.map { T3ReplyMedia.Cached(it.name, it.length(), it.lastModified()) }, now, T3PhoneSettings.mediaMaxAgeMs(context), T3PhoneSettings.mediaMaxBytes(context)).toSet()
         kept.filter { it.name in gone }.forEach { it.delete() }
     }
 }

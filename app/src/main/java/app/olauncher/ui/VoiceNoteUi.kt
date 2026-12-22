@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import app.olauncher.t3.T3PhoneSettings
 import android.Manifest
 import android.content.Context
 import android.graphics.Canvas
@@ -189,7 +190,7 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
     cancel.setOnClickListener {
         val recorder = Dictation.recorder ?: return@setOnClickListener close()
         // A long recording is worth a second thought before throwing it away
-        if (recorder.recordedMs < KEEP_WITHOUT_ASKING_MS) return@setOnClickListener Dictation.cancel(context)
+        if (recorder.recordedMs < T3PhoneSettings.discardAskMs(context)) return@setOnClickListener Dictation.cancel(context)
         recorder.paused = true
         showState()
         Sheet.confirmDelete(ui, ui.getString(R.string.voice_discard_ask), ui.getString(R.string.voice_discard_detail)) { Dictation.cancel(context) }
@@ -202,7 +203,6 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
 }
 
 /** Recordings shorter than this are thrown away without asking */
-private const val KEEP_WITHOUT_ASKING_MS = 10_000L
 
 /** A round button with a pixel icon in it and its name under it */
 private class RoundButton(context: Context) : LinearLayout(context) {
