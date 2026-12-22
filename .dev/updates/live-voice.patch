@@ -1,0 +1,1266 @@
+From d5078a6e162655864fe4d4fa100c10891d2b8420 Mon Sep 17 00:00:00 2001
+From: popjam <jamesthomasxyz01@gmail.com>
+Date: Tue, 22 Dec 2026 23:51:12 +1100
+Subject: [PATCH] Turn speech into text while James speaks, with the recording
+ as the backup
+
+Writing out began after the recording stopped and ran at speaking speed, so a minute of talking meant a minute of waiting.
+The same recogniser is now fed from the recording's file while it grows. The recorder stays the only user of the mic, and
+the file is written out the old way whenever the live words are missing, incomplete or doubtful. Showing the words while
+speaking is off to begin with, because they sidetrack him.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .dev/updates/live-voice.md                    |  22 +-
+ AGENTS.md                                     |  13 +
+ app/src/main/assets/whats_new.md              |   2 +
+ .../olauncher/assistant/AssistantSettings.kt  |   6 +
+ .../app/olauncher/assistant/AssistantState.kt |   4 +-
+ .../java/app/olauncher/helper/Dictation.kt    |  25 +-
+ .../app/olauncher/helper/LiveDictation.kt     | 337 ++++++++++++++++++
+ .../java/app/olauncher/helper/LiveRules.kt    |  99 +++++
+ .../java/app/olauncher/helper/VoiceLog.kt     |  37 ++
+ .../java/app/olauncher/helper/VoiceNotes.kt   | 119 ++++---
+ .../java/app/olauncher/ui/SettingsFragment.kt |  13 +-
+ .../main/java/app/olauncher/ui/VoiceNoteUi.kt |  26 ++
+ .../java/app/olauncher/ui/t3ui/ComposeBar.kt  |  17 +-
+ app/src/main/res/values/strings.xml           |   8 +
+ .../app/olauncher/helper/LiveRulesTest.kt     |  90 +++++
+ tools/assistant/areas.py                      |   6 +-
+ tools/assistant/jlauncher.py                  |   1 +
+ 17 files changed, 758 insertions(+), 67 deletions(-)
+ create mode 100644 app/src/main/java/app/olauncher/helper/LiveDictation.kt
+ create mode 100644 app/src/main/java/app/olauncher/helper/LiveRules.kt
+ create mode 100644 app/src/main/java/app/olauncher/helper/VoiceLog.kt
+ create mode 100644 app/src/test/java/app/olauncher/helper/LiveRulesTest.kt
+
+diff --git a/.dev/updates/live-voice.md b/.dev/updates/live-voice.md
+index 9de6f9b6..83fdbe24 100644
+--- a/.dev/updates/live-voice.md
++++ b/.dev/updates/live-voice.md
+@@ -19,21 +19,18 @@ recording fixes (1bdd12c0, 6da222e5). They must keep working.
+ - Unknown until his phone runs it: silences longer than 1.5 s inside one live session, and how long the last words take.
+ 
+ ## Design
+-- `helper/LiveDictation.kt`, one per recording, main thread + one feeder thread. Reads the recording's file up to
+-  `Recorder.written`. All sound is fed in real time, silence too. When behind (recogniser loading) pauses over 1.5 s are skipped
+-  to catch up; never faster than speech otherwise (a burst lost words before).
+-- He pauses the recording: 1.5 s of silence is fed so the last words settle, then nothing.
+-- Session ends by itself: if at least 1 s of quiet had been fed and no words are half-heard, what was heard is kept and a new
+-  session starts at the next sound (3 chunks early). Anything else = live is given up for this recording.
+-- An error before any words = the next of `DictationAudio.attempts` from the file's start; none left = given up.
+-- Stop: rest of file + 1 s silence fed, pipe closed, segments joined with `Transcript.raw`. Not finished 15 s after that = given up.
+-- Given up, no words, or far too few words for the amount of sound (`LiveRules.believable`) = the file goes through today's queue
+-  unchanged. The file is deleted only when words are delivered.
++- `helper/LiveDictation.kt`, one per recording. One thread reads the recording's file up to what is written and cuts it into stretches: one starts
++  just before a sound and ends at a 2 s pause, when the recording is paused, or at the end. Each stretch is one recogniser session, fed whole in real
++  time (1.25x when behind) plus 1 s of silence, then closed by us, so the recogniser never sees a long silence and always gets to finish.
++- A stretch counts only if the session ended after we closed it, nothing is half-heard and there are enough words for the sound. Otherwise it is
++  tried again from the file once (no words twice = it was noise; a busy recogniser gets more tries; an unsupported way of listening moves to the next of `DictationAudio.attempts`), then live is given up.
++- Stop: not all in 10 s after the last sound was due = given up.
++- Given up = the file goes through today's queue unchanged. The file is deleted only when words are delivered.
+ - One recogniser at a time: no live while a recording is being written out; the queue waits while live is running.
+ - `Dictation.done`, `redirect`, `onEnded` keep their meaning, so leaving a page, background send and quizzes need no change.
+ - As he speaks: words so far (settled + half-heard) above the recording strip in `ComposeBar` (3 lines, newest in view) and in the
+   Journal popup. Never in the box or draft until he stops.
+-- Settings › Notes, beside Dictation language; `SettingDef`s `notes.transcribe` (live|after) and `notes.liveWords` (end|speaking), so
++- Settings › Notes, beside Dictation language; `SettingDef`s `notes.voiceToText` (live|after) and `notes.liveWords` (end|speaking), so
+   the assistant can change them. Kept on the phone in prefs `voice_notes`.
+ - Log of the last 20 recordings without any words (when, length, live or the recording and why, wait after stop), shared with the
+   assistant, so the result on his phone can be read without asking him to test.
+@@ -45,3 +42,6 @@ Only his phone can show: his recogniser with long silences, accuracy on his voic
+ 
+ ## Progress
+ - Spec written.
++- Second opinion (Neon): reopening after the recogniser ended by itself could drop a short word unseen, skipping pauses while behind could skip soft
++  speech, and a blocked pipe could hang. Taken: we end each stretch ourselves, nothing inside a stretch is skipped, the pipe never blocks.
++- Code written on the PC, not compiled yet.
+diff --git a/AGENTS.md b/AGENTS.md
+index 21e961a2..e46c0711 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -357,6 +357,19 @@ Behaviours (keep them on every page):
+   phrase or challenge answers. Journal, mood, medicine and health stats, sleep, places and spending are private: show
+   them to James only, never pass them to another service or person.
+ 
++## Voice to text
++- One recording path for every mic (T3 boxes, the side key sheet, the Journal's popup, Voice note): `helper/Dictation.kt`. `VoiceNotes.Recorder`
++  alone opens the mic and always writes the WAV. Settings › Notes: Voice to text (`notes.voiceToText`: live, the default, or after) and
++  Show words (`notes.liveWords`: end, the default, or speaking).
++- Live (`helper/LiveDictation.kt`, rules in `LiveRules.kt`, tested): Android's `SpeechRecognizer` is fed from the WAV as it grows
++  (`EXTRA_AUDIO_SOURCE`), so it never competes for the mic. The WAV is cut at 2 s pauses into stretches, one recogniser session each, closed by us; at
++  most 1.25x speed when behind (bursts lost words). A stretch whose session ended before we closed it, left words half heard or gave far too few words for
++  its sound is tried again from the WAV once (no words twice = it was noise); then live is given up and the whole WAV goes through the after-stop queue (`VoiceNotes.next`).
++- The WAV is deleted only when its words are delivered. One recogniser at a time: the queue waits while a live one runs, and a
++  recording started while the queue is transcribing isn't live.
++- Words shown while speaking come from `Dictation.words` and never touch the box or draft; callers still get them once, through `onText`.
++- `VoiceLog` keeps how the last 20 recordings went, never their words; the assistant's `voice` action reads it.
++
+ ## Phone actions
+ - Ops `alarm.set`, `timer.set`, `sound.mode`, `volume.set`, `brightness.set`, `torch.set`, `dnd.set`
+   (`assistant/PhoneActionOps.kt`, rules in `PhoneRules.kt`, tested; PC side `tools/assistant/phone_actions.py`). None
+diff --git a/app/src/main/assets/whats_new.md b/app/src/main/assets/whats_new.md
+index 673841f9..c3b1cd2a 100644
+--- a/app/src/main/assets/whats_new.md
++++ b/app/src/main/assets/whats_new.md
+@@ -1,4 +1,6 @@
+ # 2026-12-22
++- The mic now turns speech into text while you talk, so the words are ready moments after you stop, everywhere you can record, the side key included. The recording is still kept until the words are in, and is used if anything goes wrong.
++- Settings › Notes has two new choices: Voice to text (While I speak or After I stop) and Show words (All at the end or As I speak). Your assistant can change them too.
+ - The Personal Assistant can send pictures. They show in its chat: tap one to see it full screen, or hold it to save, share or ask about it.
+ - Leaving the side key sheet while it records, by tapping the face, going Home or turning the screen off, now stops the recording. What you said is kept: in the chat's box if you tapped the face, otherwise in the sheet the next time you open it.
+ - The same goes for the assistant's chat, replies, new updates and quizzes: leaving the page stops its recording, and your words are in its box when you come back.
+diff --git a/app/src/main/java/app/olauncher/assistant/AssistantSettings.kt b/app/src/main/java/app/olauncher/assistant/AssistantSettings.kt
+index 19ef7414..cc5874d1 100644
+--- a/app/src/main/java/app/olauncher/assistant/AssistantSettings.kt
++++ b/app/src/main/java/app/olauncher/assistant/AssistantSettings.kt
+@@ -330,6 +330,12 @@ object AssistantSettings {
+             SettingDef("notes.dictationLanguage", "dictationLanguage", NOTES, R.string.dictation_language, SettingType.CHOICE,
+                 choices = { listOf(Choice("phone", R.string.dictation_language_phone)) + DictationAudio.LANGUAGES.map { Choice(it, text = it) } },
+                 get = { c -> VoiceNotes.language(c) ?: "phone" }, set = { c, v -> VoiceNotes.setLanguage(c, str(v).takeIf { it != "phone" }) }),
++            SettingDef("notes.voiceToText", "voiceToText", NOTES, R.string.voice_to_text, SettingType.CHOICE,
++                choices = { listOf(Choice("live", R.string.voice_to_text_live), Choice("after", R.string.voice_to_text_after)) },
++                get = { c -> if (VoiceNotes.live(c)) "live" else "after" }, set = { c, v -> VoiceNotes.setLive(c, v == "live") }),
++            SettingDef("notes.liveWords", "liveWords", NOTES, R.string.live_words, SettingType.CHOICE,
++                choices = { listOf(Choice("end", R.string.live_words_end), Choice("speaking", R.string.live_words_speaking)) },
++                get = { c -> if (VoiceNotes.liveWords(c)) "speaking" else "end" }, set = { c, v -> VoiceNotes.setLiveWords(c, v == "speaking") }),
+ 
+             SettingDef("pa.afterSending", "t3s.after", PROJECTS_PA, R.string.t3s_after_sending, SettingType.CHOICE,
+                 choices = { listOf(Choice("close", R.string.t3s_close), Choice("stayOpen", R.string.t3s_stay_open)) },
+diff --git a/app/src/main/java/app/olauncher/assistant/AssistantState.kt b/app/src/main/java/app/olauncher/assistant/AssistantState.kt
+index 10441b95..3bbcfe55 100644
+--- a/app/src/main/java/app/olauncher/assistant/AssistantState.kt
++++ b/app/src/main/java/app/olauncher/assistant/AssistantState.kt
+@@ -4,6 +4,7 @@ import android.content.Context
+ import app.olauncher.data.Prefs
+ import app.olauncher.helper.Lockdown
+ import app.olauncher.helper.LockdownSync
++import app.olauncher.helper.VoiceLog
+ import org.json.JSONObject
+ 
+ internal object AssistantState {
+@@ -31,6 +32,7 @@ internal object AssistantState {
+             Area("stats", build = StatOps::state),
+             Area("checkin", build = SupplementOps::state),
+             Area(CLOCK, build = PhoneActionOps::clockState),
++            Area("voice", build = VoiceLog::state),
+             Area(TAMA, AssistantRules.TAMA_EVERY_MS, TamaState::state),
+         )
+     }
+@@ -60,7 +62,7 @@ internal object AssistantState {
+         }
+     }
+ 
+-    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", CLOCK, TAMA)
++    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", CLOCK, "voice", TAMA)
+ 
+     fun lockdown(context: Context): JSONObject {
+         val prefs = Prefs(context)
+diff --git a/app/src/main/java/app/olauncher/helper/Dictation.kt b/app/src/main/java/app/olauncher/helper/Dictation.kt
+index fd62ae8d..a89be9b6 100644
+--- a/app/src/main/java/app/olauncher/helper/Dictation.kt
++++ b/app/src/main/java/app/olauncher/helper/Dictation.kt
+@@ -11,6 +11,7 @@ import android.os.Build
+ import android.os.Bundle
+ import android.os.Handler
+ import android.os.Looper
++import android.os.SystemClock
+ import android.view.WindowManager
+ import android.widget.Toast
+ import androidx.core.content.ContextCompat
+@@ -33,8 +34,12 @@ object Dictation {
+     /** Whether its words only go to [onText], not into the day's note (T3's New update) */
+     private var textOnly = false
+ 
++    private var live: LiveDictation? = null
++
+     val active get() = recorder != null
+ 
++    val words: String get() = live?.shown.orEmpty()
++
+     var lastFile: java.io.File? = null
+         private set
+ 
+@@ -87,6 +92,7 @@ object Dictation {
+         this.date = date
+         this.onText = onText
+         this.textOnly = textOnly
++        live = if (VoiceNotes.live(app)) LiveDictation(app, r).also { it.start() } else null
+         ContextCompat.startForegroundService(app, Intent(app, DictationService::class.java))
+         main.post(fullCheck)
+         Awake.hold(context)
+@@ -109,7 +115,6 @@ object Dictation {
+         changed()
+     }
+ 
+-    /** Keeps what was said and writes it out into the day's note */
+     fun redirect(onText: ((String) -> Unit)?, onEnded: ((Boolean) -> Unit)?) {
+         if (recorder == null) return
+         this.onText = onText
+@@ -123,24 +128,35 @@ object Dictation {
+         val callback = onText
+         val endedCallback = onEnded
+         val only = textOnly
++        val heard = live
++        val stoppedAt = SystemClock.elapsedRealtime()
+         end(app)
+         Thread {
+             val file = r.stop()
+             main.post {
+                 lastFile = file
+                 if (file == null) {
++                    heard?.cancel()
+                     Toast.makeText(app, R.string.voice_too_short, Toast.LENGTH_SHORT).show()
+                     return@post ended(endedCallback, false)
+                 }
+-                if (only) VoiceNotes.textOnly(app, file, keepOnFailure) { text -> if (text != null) callback?.invoke(text); ended(endedCallback, text != null) }
+-                else VoiceNotes.writeOut(app, day, file) { text -> if (text != null) callback?.invoke(text); ended(endedCallback, text != null) }
++                val length = r.recordedMs
++                fun out(words: List<String>?) {
++                    val got: (String?) -> Unit = { text ->
++                        VoiceLog.add(app, length, heard, live = words != null, worked = text != null, SystemClock.elapsedRealtime() - stoppedAt)
++                        if (text != null) callback?.invoke(text)
++                        ended(endedCallback, text != null)
++                    }
++                    if (only) VoiceNotes.textOnly(app, file, keepOnFailure, words, got) else VoiceNotes.writeOut(app, day, file, words, got)
++                }
++                if (heard == null) out(null) else heard.finish(::out)
+             }
+         }.start()
+     }
+ 
+-    /** Throws it away */
+     fun cancel(context: Context) {
+         val r = recorder ?: return
++        live?.cancel()
+         end(context.applicationContext)
+         Thread { r.cancel() }.start()
+         ended(false)
+@@ -148,6 +164,7 @@ object Dictation {
+ 
+     private fun end(app: Context) {
+         recorder = null
++        live = null
+         onText = null
+         textOnly = false
+         appContext = null
+diff --git a/app/src/main/java/app/olauncher/helper/LiveDictation.kt b/app/src/main/java/app/olauncher/helper/LiveDictation.kt
+new file mode 100644
+index 00000000..5c06211e
+--- /dev/null
++++ b/app/src/main/java/app/olauncher/helper/LiveDictation.kt
+@@ -0,0 +1,337 @@
++package app.olauncher.helper
++
++import android.content.Context
++import android.os.Build
++import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.os.ParcelFileDescriptor
++import android.os.SystemClock
++import android.speech.RecognitionListener
++import android.speech.SpeechRecognizer
++import android.system.ErrnoException
++import android.system.Os
++import android.system.OsConstants
++import androidx.annotation.RequiresApi
++import java.io.RandomAccessFile
++import java.util.Locale
++
++class LiveDictation(private val app: Context, private val recorder: VoiceNotes.Recorder) {
++
++    private val main = Handler(Looper.getMainLooper())
++    private val words = LiveRules.Words()
++    private val level = LiveRules.Level()
++    private var names = ArrayList<String>()
++    private var over = false
++    private var complete = false
++    private var onDone: ((List<String>?) -> Unit)? = null
++    private var after: LiveDictation? = null
++    private var session: Session? = null
++    private val tooLate = Runnable { giveUp("late") }
++
++    @Volatile private var attempts = emptyList<DictationAudio.Attempt>()
++    @Volatile private var attempt = 0
++    @Volatile private var stopped = false
++    @Volatile private var reached = 0L
++
++    @Volatile var sessions = 0
++        private set
++
++    var why: String? = null
++        private set
++
++    val engine: String get() = attempts.getOrNull(attempt)?.let { (if (it.onDevice) "phone" else "service") + " " + it.language }.orEmpty()
++
++    val shown: String get() = words.shown
++
++    private val finishing get() = onDone != null
++
++    fun start() {
++        val before = current
++        if (before != null) {
++            if (before.finishing) before.after = this else giveUp("busy")
++            return
++        }
++        if (VoiceNotes.transcribing) return giveUp("busy")
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !VoiceNotes.canTranscribe(app)) return giveUp("none")
++        current = this
++        VoiceNotes.namesFor(app) { found ->
++            if (over) return@namesFor
++            names = found
++            attempts = DictationAudio.attempts(VoiceNotes.language(app), Locale.getDefault().toLanguageTag(),
++                onDevice = SpeechRecognizer.isOnDeviceRecognitionAvailable(app), default = SpeechRecognizer.isRecognitionAvailable(app))
++            Thread {
++                val failure = runCatching { RandomAccessFile(recorder.file, "r").use { listen(it) } }.getOrElse { "read" }
++                main.post { if (failure == null) allHeard() else giveUp(failure) }
++            }.start()
++        }
++    }
++
++    fun finish(done: (List<String>?) -> Unit) {
++        if (over) return done(null)
++        onDone = done
++        if (complete) return close(words.segments)
++        val left = (recorder.writtenBytes - reached) * 1000 / (VoiceNotes.RATE * 2)
++        main.postDelayed(tooLate, FINISH_MS + left.coerceIn(0L, BACKLOG_MS))
++        VoiceNotes.pendingChanged()
++    }
++
++    fun cancel() = giveUp("cancelled")
++
++    private fun giveUp(reason: String) {
++        if (over) return
++        why = reason
++        close(null)
++    }
++
++    private fun allHeard() {
++        if (over) return
++        if (words.segments.isEmpty()) return giveUp("nothing")
++        complete = true
++        if (onDone != null) close(words.segments)
++    }
++
++    private fun close(heard: List<String>?) {
++        over = true
++        stopped = true
++        main.removeCallbacks(tooLate)
++        session?.end()
++        session = null
++        val done = onDone
++        onDone = null
++        val held = current === this
++        if (held) current = null
++        done?.invoke(heard)
++        val next = after
++        after = null
++        if (held) {
++            VoiceNotes.resume(app)
++            next?.takeIf { !it.over }?.start()
++        }
++    }
++
++    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
++    private fun listen(file: RandomAccessFile): String? {
++        var tries = 0
++        var from = nextSound(file, 0L) ?: return null
++        while (!stopped) {
++            val s = Session(attempts.getOrNull(attempt) ?: return "none")
++            sessions++
++            main.post { if (over) s.failure = "over" else { session = s; s.begin() } }
++            val stretch = LiveRules.Stretch()
++            val end = s.feed(file, from, stretch)
++            s.waitUntil(FINISH_MS) { s.ended }
++            if (stopped) return null
++            val failure = settle(s, stretch)
++            if (failure == null || failure == "nothing" && tries > 0) {
++                tries = 0
++                reached = end
++                from = nextSound(file, end) ?: return null
++                continue
++            }
++            tries++
++            val unsupported = !s.heard && !s.busy && s.failure != null
++            if (unsupported && words.segments.isEmpty() && attempt < attempts.lastIndex) {
++                attempt++
++                tries = 0
++            } else if (tries >= if (s.busy) LiveRules.BUSY_TRIES else LiveRules.TRIES) return failure
++            Thread.sleep(RETRY_MS)
++        }
++        return null
++    }
++
++    private fun settle(s: Session, stretch: LiveRules.Stretch): String? {
++        var failure: String? = "over"
++        var done = false
++        main.post {
++            if (!over) {
++                val wordCount = Transcript.wordCount(Transcript.raw(words.heardNow))
++                failure = when {
++                    s.failure != null -> s.failure
++                    !s.ended -> "late"
++                    !s.fedAll -> "stopped"
++                    words.unsettled -> "half"
++                    !LiveRules.believable(wordCount, stretch.sound) -> if (wordCount == 0) "nothing" else "few"
++                    else -> null
++                }
++                if (session === s) session = null
++                if (failure == null) words.keep() else words.drop()
++            }
++            s.end()
++            synchronized(s) { done = true }
++        }
++        while (!stopped && !synchronized(s) { done }) Thread.sleep(POLL_MS)
++        return synchronized(s) { failure }
++    }
++
++    private fun nextSound(file: RandomAccessFile, from: Long): Long? {
++        val chunk = ByteArray(VoiceNotes.CHUNK_BYTES)
++        var at = from
++        while (!stopped) {
++            when (val read = read(file, at, chunk)) {
++                FINISHED -> return null
++                WAITING -> Thread.sleep(POLL_MS)
++                else -> {
++                    if (level.isSound(VoiceNotes.peakOf(chunk, read))) return maxOf(from, at - DictationAudio.LEAD_IN_CHUNKS * chunk.size)
++                    at += read
++                    reached = at
++                }
++            }
++        }
++        return null
++    }
++
++    private fun read(file: RandomAccessFile, at: Long, into: ByteArray): Int {
++        val finished = recorder.finished
++        val ready = recorder.writtenBytes - at
++        if (ready < into.size && !finished) return WAITING
++        if (ready <= 0) return FINISHED
++        file.seek(WAV_HEADER + at)
++        val want = minOf(into.size.toLong(), ready).toInt()
++        file.readFully(into, 0, want)
++        return want
++    }
++
++    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
++    private inner class Session(private val how: DictationAudio.Attempt) {
++        private var recognizer: SpeechRecognizer? = null
++        private val pipe = ParcelFileDescriptor.createPipe()
++        @Volatile private var ready = false
++        @Volatile var ended = false
++        @Volatile var fedAll = false
++        @Volatile var heard = false
++        @Volatile var failure: String? = null
++        @Volatile var error: Int? = null
++
++        val busy get() = error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS
++
++        init {
++            Os.fcntlInt(pipe[1].fileDescriptor, OsConstants.F_SETFL, OsConstants.O_NONBLOCK)
++        }
++
++        fun begin() {
++            val r = runCatching { VoiceNotes.recognizer(app, how) }.getOrNull()
++            recognizer = r
++            val began = r != null && runCatching {
++                r.setRecognitionListener(listener)
++                r.startListening(VoiceNotes.speechIntent(pipe[0], how, names, partial = true))
++            }.isSuccess
++            if (!began) onError(SpeechRecognizer.ERROR_CLIENT)
++        }
++
++        fun end() {
++            recognizer?.destroy()
++            recognizer = null
++            runCatching { pipe[0].close() }
++        }
++
++        fun waitUntil(ms: Long, until: () -> Boolean) {
++            val by = SystemClock.elapsedRealtime() + ms
++            while (!stopped && failure == null && !until() && SystemClock.elapsedRealtime() < by) Thread.sleep(POLL_MS)
++        }
++
++        fun feed(file: RandomAccessFile, from: Long, stretch: LiveRules.Stretch): Long {
++            var at = from
++            pipe[1].use {
++                waitUntil(READY_MS) { ready || ended }
++                val chunk = ByteArray(VoiceNotes.CHUNK_BYTES)
++                var due = SystemClock.elapsedRealtime()
++                while (!halted && !stretch.over) {
++                    val read = read(file, at, chunk)
++                    if (read == FINISHED || read == WAITING && recorder.paused) break
++                    if (read == WAITING) {
++                        Thread.sleep(POLL_MS)
++                        continue
++                    }
++                    val early = due - SystemClock.elapsedRealtime()
++                    if (early > 0) Thread.sleep(early)
++                    due = maxOf(due, SystemClock.elapsedRealtime() - CHUNK_MS) + CHUNK_MS * 100 / LiveRules.SPEEDUP_PERCENT
++                    if (!send(chunk, read)) return at
++                    stretch.next(level.isSound(VoiceNotes.peakOf(chunk, read)))
++                    at += read
++                    reached = at
++                }
++                if (!halted && send(ByteArray(VoiceNotes.RATE * 2), VoiceNotes.RATE * 2)) fedAll = true
++            }
++            return at
++        }
++
++        private val halted get() = stopped || ended || failure != null
++
++        private fun send(bytes: ByteArray, count: Int): Boolean {
++            var sent = 0
++            while (sent < count) {
++                if (halted) return false
++                try {
++                    sent += Os.write(pipe[1].fileDescriptor, bytes, sent, count - sent)
++                } catch (e: ErrnoException) {
++                    if (e.errno != OsConstants.EAGAIN) return false
++                    Thread.sleep(POLL_MS)
++                }
++            }
++            return true
++        }
++
++        private fun best(results: Bundle?) = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
++
++        private fun current() = session === this && !ended
++
++        private fun onError(code: Int) {
++            if (ended) return
++            error = code
++            if (code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE && how.onDevice) VoiceNotes.downloadLanguage(app, how.language)
++            if (code != SpeechRecognizer.ERROR_NO_MATCH && code != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) failure = "error $code"
++            ended = true
++        }
++
++        private val listener = object : RecognitionListener {
++            override fun onReadyForSpeech(params: Bundle?) { ready = true }
++
++            override fun onPartialResults(partialResults: Bundle?) {
++                if (!current()) return
++                heard = true
++                words.partial(best(partialResults))
++            }
++
++            override fun onSegmentResults(segmentResults: Bundle) {
++                if (!current()) return
++                heard = true
++                words.segment(best(segmentResults))
++            }
++
++            override fun onEndOfSegmentedSession() { if (current()) ended = true }
++
++            override fun onResults(results: Bundle?) {
++                if (!current()) return
++                heard = true
++                words.result(best(results))
++                ended = true
++            }
++
++            override fun onError(error: Int) { if (current()) this@Session.onError(error) }
++            override fun onBeginningOfSpeech() {}
++            override fun onRmsChanged(rmsdB: Float) {}
++            override fun onBufferReceived(buffer: ByteArray?) {}
++            override fun onEndOfSpeech() {}
++            override fun onEvent(eventType: Int, params: Bundle?) {}
++        }
++    }
++
++    companion object {
++        private const val WAV_HEADER = 44L
++        private const val FINISHED = -1
++        private const val WAITING = 0
++        private const val CHUNK_MS = 100L
++        private const val POLL_MS = 20L
++        private const val RETRY_MS = 300L
++        private const val READY_MS = 20_000L
++        private const val FINISH_MS = 10_000L
++        private const val BACKLOG_MS = 30_000L
++
++        private var current: LiveDictation? = null
++
++        val running get() = current != null
++
++        val writing get() = current?.finishing == true
++    }
++}
+diff --git a/app/src/main/java/app/olauncher/helper/LiveRules.kt b/app/src/main/java/app/olauncher/helper/LiveRules.kt
+new file mode 100644
+index 00000000..d2397eff
+--- /dev/null
++++ b/app/src/main/java/app/olauncher/helper/LiveRules.kt
+@@ -0,0 +1,99 @@
++package app.olauncher.helper
++
++object LiveRules {
++
++    const val PAUSE_CHUNKS = 20
++    const val SPEEDUP_PERCENT = 125
++    const val TRIES = 2
++    const val BUSY_TRIES = 10
++    private const val RECENT_CHUNKS = 600
++    private const val QUIET_MOST = 400
++    private const val SILENT_CHUNKS = 5
++    private const val JUDGED_CHUNKS = 40
++    private const val CHUNKS_PER_WORD_AT_MOST = 20
++
++    class Level {
++        private val recent = ArrayDeque<Int>()
++
++        fun isSound(peak: Int): Boolean {
++            recent.addLast(peak)
++            if (recent.size > RECENT_CHUNKS) recent.removeFirst()
++            val floor = recent.sorted()[recent.size * 5 / 100]
++            return peak >= (floor * 5 / 2).coerceIn(DictationAudio.QUIET_MIN, QUIET_MOST)
++        }
++    }
++
++    class Stretch {
++        private var quietRun = 0
++
++        var sound = 0
++            private set
++
++        val over get() = sound > 0 && quietRun >= PAUSE_CHUNKS
++
++        fun next(isSound: Boolean) {
++            if (isSound) {
++                quietRun = 0
++                sound++
++            } else quietRun++
++        }
++    }
++
++    class Words {
++        private val kept = mutableListOf<String>()
++        private val now = mutableListOf<String>()
++        private var half = ""
++
++        val segments: List<String> get() = kept.toList()
++
++        val heardNow: List<String> get() = now.toList()
++
++        fun segment(text: String?) {
++            text?.takeIf { it.isNotBlank() }?.let { now += it }
++            half = ""
++        }
++
++        fun result(text: String?) {
++            val said = plain(text.orEmpty())
++            if (said.isEmpty()) return
++            if (now.isEmpty() || !plain(now.joinToString(" ")).endsWith(said)) segment(text) else half = ""
++        }
++
++        fun partial(text: String?) { if (!text.isNullOrBlank()) half = text }
++
++        val unsettled: Boolean get() {
++            val left = plain(half)
++            return left.isNotEmpty() && !plain(now.joinToString(" ")).endsWith(left)
++        }
++
++        val shown: String get() {
++            val done = Transcript.raw(kept)
++            val settled = Transcript.raw(now)
++            val hearing = Transcript.raw(listOf(half))
++            val current = when {
++                !unsettled -> settled
++                settled.isEmpty() || plain(hearing).startsWith(plain(settled)) -> hearing
++                else -> "$settled $hearing"
++            }
++            return listOf(done, current).filter { it.isNotEmpty() }.joinToString(" ")
++        }
++
++        fun keep() {
++            kept += now
++            drop()
++        }
++
++        fun drop() {
++            now.clear()
++            half = ""
++        }
++
++        private fun plain(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
++    }
++
++    fun believable(words: Int, soundChunks: Int): Boolean = when {
++        words == 0 -> soundChunks < SILENT_CHUNKS
++        soundChunks < JUDGED_CHUNKS -> true
++        else -> words * CHUNKS_PER_WORD_AT_MOST >= soundChunks
++    }
++}
+diff --git a/app/src/main/java/app/olauncher/helper/VoiceLog.kt b/app/src/main/java/app/olauncher/helper/VoiceLog.kt
+new file mode 100644
+index 00000000..45136656
+--- /dev/null
++++ b/app/src/main/java/app/olauncher/helper/VoiceLog.kt
+@@ -0,0 +1,37 @@
++package app.olauncher.helper
++
++import android.content.Context
++import android.os.Build
++import android.provider.Settings
++import android.speech.SpeechRecognizer
++import org.json.JSONArray
++import org.json.JSONObject
++
++object VoiceLog {
++
++    private const val KEY = "log"
++    private const val KEPT = 20
++
++    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("voice_log", Context.MODE_PRIVATE)
++
++    private fun entries(context: Context) = runCatching { JSONArray(prefs(context).getString(KEY, "[]")) }.getOrDefault(JSONArray())
++
++    fun add(context: Context, lengthMs: Long, heard: LiveDictation?, live: Boolean, worked: Boolean, waitMs: Long) {
++        val entry = JSONObject().put("at", System.currentTimeMillis()).put("seconds", lengthMs / 1000)
++            .put("how", if (live) "live" else "recording").put("worked", worked).put("waitMs", waitMs)
++        if (heard != null) {
++            entry.put("sessions", heard.sessions).put("engine", heard.engine)
++            heard.why?.let { entry.put("why", it) }
++        }
++        val old = entries(context)
++        val all = JSONArray().put(entry)
++        for (i in 0 until minOf(old.length(), KEPT - 1)) all.put(old.get(i))
++        prefs(context).edit().putString(KEY, all.toString()).apply()
++    }
++
++    fun state(context: Context): JSONObject = JSONObject()
++        .put("android", Build.VERSION.SDK_INT)
++        .put("onPhone", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
++        .put("service", Settings.Secure.getString(context.contentResolver, "voice_recognition_service").orEmpty().substringBefore('/'))
++        .put("recordings", entries(context))
++}
+diff --git a/app/src/main/java/app/olauncher/helper/VoiceNotes.kt b/app/src/main/java/app/olauncher/helper/VoiceNotes.kt
+index 503b8034..97069960 100644
+--- a/app/src/main/java/app/olauncher/helper/VoiceNotes.kt
++++ b/app/src/main/java/app/olauncher/helper/VoiceNotes.kt
+@@ -123,9 +123,13 @@ object VoiceNotes {
+         /** Paused: the mic is off and nothing is written until it's unpaused */
+         @Volatile var paused = false
+ 
+-        /** Bytes of sound written so far */
+         @Volatile private var written = 0L
+ 
++        val writtenBytes get() = written
++
++        @Volatile var finished = false
++            private set
++
+         /** How loud the last moment was, 0 to 1 (0 while paused) */
+         @Volatile var level = 0f
+             private set
+@@ -180,6 +184,7 @@ object VoiceNotes {
+                     }
+                 }
+                 record.release()
++                finished = true
+             }.also { it.start() }
+             return true
+         }
+@@ -221,8 +226,7 @@ object VoiceNotes {
+     /** How long the recogniser has to say it's listening before it's fed anyway */
+     private const val READY_WAIT_MS = 20_000L
+ 
+-    /** One tenth of a second of the recording, in bytes */
+-    private const val CHUNK_BYTES = RATE * 2 / 10
++    const val CHUNK_BYTES = RATE * 2 / 10
+ 
+     /** The language dictation listens for: one of [DictationAudio.LANGUAGES], or null for the phone's own */
+     fun language(context: Context): String? = prefs(context).getString(LANGUAGE, null)
+@@ -236,8 +240,7 @@ object VoiceNotes {
+     /** Languages already asked for this run, so a failing one isn't asked for on every recording */
+     private val downloadsAsked = mutableSetOf<String>()
+ 
+-    /** Asks the on-device recogniser to fetch [tag]'s offline pack, if it hasn't been asked this run. Main thread. */
+-    private fun downloadLanguage(context: Context, tag: String) {
++    fun downloadLanguage(context: Context, tag: String) {
+         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !downloadsAsked.add(tag)) return
+         val app = context.applicationContext
+         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(app)) return
+@@ -251,6 +254,23 @@ object VoiceNotes {
+ 
+     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("voice_notes", Context.MODE_PRIVATE)
+     private const val LANGUAGE = "language"
++    private const val LIVE = "live"
++    private const val LIVE_WORDS = "liveWords"
++
++    fun live(context: Context): Boolean = prefs(context).getBoolean(LIVE, true)
++
++    fun setLive(context: Context, on: Boolean) = prefs(context).edit().putBoolean(LIVE, on).apply()
++
++    fun liveWords(context: Context): Boolean = prefs(context).getBoolean(LIVE_WORDS, false)
++
++    fun setLiveWords(context: Context, on: Boolean) = prefs(context).edit().putBoolean(LIVE_WORDS, on).apply()
++
++    fun namesFor(context: Context, done: (ArrayList<String>) -> Unit) {
++        background.execute {
++            val names = runCatching { expectedNames(context) }.getOrDefault(ArrayList())
++            main.post { done(names) }
++        }
++    }
+ 
+     /**
+      * Names said often here, for the recogniser to expect: places, T3 projects, the projects and apps.
+@@ -326,10 +346,7 @@ object VoiceNotes {
+      */
+     private fun transcribe(context: Context, file: File, peaks: IntArray, names: ArrayList<String>, attempt: DictationAudio.Attempt, done: (List<String>?) -> Unit) {
+         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return done(null)
+-        val recognizer = runCatching {
+-            if (attempt.onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+-            else SpeechRecognizer.createSpeechRecognizer(context)
+-        }.getOrNull() ?: return done(null)
++        val recognizer = runCatching { recognizer(context, attempt) }.getOrNull() ?: return done(null)
+         val pipe = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull() ?: return done(null).also { recognizer.destroy() }
+         val main = Handler(Looper.getMainLooper())
+         val parts = mutableListOf<String>()
+@@ -378,19 +395,7 @@ object VoiceNotes {
+             override fun onPartialResults(partialResults: Bundle?) {}
+             override fun onEvent(eventType: Int, params: Bundle?) {}
+         })
+-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, attempt.language)
+-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
+-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
+-            // The whole recording, not just up to the first pause
+-            putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+-            if (names.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, names)
+-            // Punctuation and capitals, where the recogniser can
+-            if (attempt.formatted) putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+-        }
++        val intent = speechIntent(pipe[0], attempt, names, partial = false)
+         runCatching { recognizer.startListening(intent) }.onFailure { return finish(complete = false) }
+         val keep = DictationAudio.kept(peaks)
+         val keptMs = keep.count { it } * 100L
+@@ -438,8 +443,26 @@ object VoiceNotes {
+         main.postDelayed(giveUp, keptMs * 2 + 120_000L)
+     }
+ 
+-    /** The loudest 16-bit sample in the first [read] bytes of [buffer], 0 to 32768 */
+-    private fun peakOf(buffer: ByteArray, read: Int): Int {
++    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
++    fun recognizer(context: Context, attempt: DictationAudio.Attempt): SpeechRecognizer =
++        if (attempt.onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
++
++    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
++    fun speechIntent(audio: ParcelFileDescriptor, attempt: DictationAudio.Attempt, names: ArrayList<String>, partial: Boolean): Intent =
++        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
++            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
++            putExtra(RecognizerIntent.EXTRA_LANGUAGE, attempt.language)
++            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, audio)
++            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
++            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
++            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
++            putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
++            if (partial) putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
++            if (names.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, names)
++            if (attempt.formatted) putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
++        }
++
++    fun peakOf(buffer: ByteArray, read: Int): Int {
+         var max = 0
+         var i = 0
+         while (i + 1 < read) {
+@@ -466,41 +489,47 @@ object VoiceNotes {
+     private val background = Executors.newSingleThreadExecutor()
+ 
+     /** Recordings waiting their turn: one is written out at a time */
+-    private class Job(val date: LocalDate?, val file: File, val keepOnFailure: Boolean, val done: ((String?) -> Unit)?)
++    private class Job(val date: LocalDate?, val file: File, val keepOnFailure: Boolean, val heard: List<String>?, val done: ((String?) -> Unit)?)
+ 
+     private val queue = ArrayDeque<Job>()
+     private var busy = false
+ 
+-    /** How many recordings are being written out or waiting to be. Main thread. */
+-    val writing get() = queue.size + if (busy) 1 else 0
++    val writing get() = queue.size + (if (busy) 1 else 0) + if (LiveDictation.writing) 1 else 0
+ 
+-    /**
+-     * Writes [file] out as text and adds it to the end of [date]'s note, whatever page is open by
+-     * then, then deletes the recording; [done] gets the words. It gets null if it couldn't be written out
+-     * (the recording is kept, [pending]) or no words were heard (the recording is deleted). Call on the
+-     * main thread.
+-     */
+-    fun writeOut(context: Context, date: LocalDate, file: File, done: ((String?) -> Unit)? = null) {
++    private var delivering = false
++
++    val transcribing get() = queue.any { it.heard == null } || (busy && !delivering)
++
++    fun pendingChanged() = pendingListeners.toList().forEach { it() }
++
++    fun resume(context: Context) {
++        if (!busy && queue.isNotEmpty()) next(context.applicationContext)
++    }
++
++    private fun add(job: Job) = if (job.heard != null) queue.addFirst(job) else queue.addLast(job)
++
++    fun writeOut(context: Context, date: LocalDate, file: File, heard: List<String>? = null, done: ((String?) -> Unit)? = null) {
+         val app = context.applicationContext
+         synchronized(working) { working += file.name }
+-        queue.addLast(Job(date, file, keepOnFailure = true, done = done))
+-        pendingListeners.toList().forEach { it() }
++        add(Job(date, file, keepOnFailure = true, heard = heard, done = done))
++        pendingChanged()
+         if (!busy) next(app)
+     }
+ 
+-    /**
+-     * Writes [file] out as text without adding it to any note, then deletes the recording; [done] gets the words
+-     * (null when none were heard or it couldn't be written out). Call on the main thread.
+-     */
+-    fun textOnly(context: Context, file: File, keepOnFailure: Boolean = false, done: (String?) -> Unit) {
++    fun textOnly(context: Context, file: File, keepOnFailure: Boolean = false, heard: List<String>? = null, done: (String?) -> Unit) {
+         val app = context.applicationContext
+         synchronized(working) { working += file.name }
+-        queue.addLast(Job(null, file, keepOnFailure, done))
+-        pendingListeners.toList().forEach { it() }
++        add(Job(null, file, keepOnFailure, heard, done))
++        pendingChanged()
+         if (!busy) next(app)
+     }
+ 
+     private fun next(app: Context) {
++        if (LiveDictation.running && queue.firstOrNull()?.heard == null) {
++            busy = false
++            pendingChanged()
++            return
++        }
+         val job = queue.removeFirstOrNull() ?: run {
+             busy = false
+             pendingListeners.toList().forEach { it() }
+@@ -509,6 +538,7 @@ object VoiceNotes {
+         val file = job.file
+         val done = job.done
+         busy = true
++        delivering = job.heard != null
+         fun failed() {
+             if (!job.keepOnFailure) file.delete()
+             synchronized(working) { working -= file.name }
+@@ -522,9 +552,10 @@ object VoiceNotes {
+             done?.invoke(null)
+             return next(app)
+         }
++        val date = job.date
++        if (job.heard != null) return if (date == null) textOut(app, job, job.heard) else add(app, date, file, job.heard, done)
+         if (!canTranscribe(app)) return failed()
+         Toast.makeText(app, R.string.voice_writing, Toast.LENGTH_SHORT).show()
+-        val date = job.date
+         transcribeBest(app, file) { parts ->
+             when {
+                 parts == null -> failed()
+diff --git a/app/src/main/java/app/olauncher/ui/SettingsFragment.kt b/app/src/main/java/app/olauncher/ui/SettingsFragment.kt
+index 1f08f729..9f6445ca 100644
+--- a/app/src/main/java/app/olauncher/ui/SettingsFragment.kt
++++ b/app/src/main/java/app/olauncher/ui/SettingsFragment.kt
+@@ -1158,15 +1158,26 @@ class SettingsFragment : LockdownBaseFragment() {
+ 
+     private fun notesRows(): Rows {
+         val tidy = app.olauncher.helper.AiTidy.isOn(requireContext())
++        val live = app.olauncher.helper.VoiceNotes.live(requireContext())
++        val shown = app.olauncher.helper.VoiceNotes.liveWords(requireContext())
+         return Rows(
+             row("claudeKey", getString(R.string.voice_tidy), R.string.info_voice_tidy, value = onOff(tidy)) { setTidyKey() },
+             row("summarise", getString(R.string.journal_summarise_all), R.string.info_journal_summarise_all, value = summarising, level = 1, enabled = tidy) { summariseAll() },
+             T3PhoneSettingRows.row(this, app.olauncher.t3.T3PhoneKey.JOURNAL_WORDS, level = 1),
+             row("dictationLanguage", getString(R.string.dictation_language), R.string.info_dictation_language, value = dictationLanguages()[dictationLanguageIndex()]) { pickDictationLanguage() },
++            row("voiceToText", getString(R.string.voice_to_text), R.string.info_voice_to_text, value = voiceToText()[if (live) 0 else 1]) {
++                choose(getString(R.string.voice_to_text), voiceToText(), if (live) 0 else 1) { app.olauncher.helper.VoiceNotes.setLive(requireContext(), it == 0); render() }
++            },
++            row("liveWords", getString(R.string.live_words), R.string.info_live_words, value = liveWords()[if (shown) 1 else 0], level = 1, enabled = live) {
++                choose(getString(R.string.live_words), liveWords(), if (shown) 1 else 0) { app.olauncher.helper.VoiceNotes.setLiveWords(requireContext(), it == 1); render() }
++            },
+         )
+     }
+ 
+-    /** The phone's language, then [app.olauncher.helper.DictationAudio.LANGUAGES] */
++    private fun voiceToText() = listOf(getString(R.string.voice_to_text_live), getString(R.string.voice_to_text_after))
++
++    private fun liveWords() = listOf(getString(R.string.live_words_end), getString(R.string.live_words_speaking))
++
+     private fun dictationLanguages() = listOf(getString(R.string.dictation_language_phone), getString(R.string.dictation_language_au),
+         getString(R.string.dictation_language_gb), getString(R.string.dictation_language_us))
+ 
+diff --git a/app/src/main/java/app/olauncher/ui/VoiceNoteUi.kt b/app/src/main/java/app/olauncher/ui/VoiceNoteUi.kt
+index a3a6badb..7dc3cb80 100644
+--- a/app/src/main/java/app/olauncher/ui/VoiceNoteUi.kt
++++ b/app/src/main/java/app/olauncher/ui/VoiceNoteUi.kt
+@@ -104,6 +104,7 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
+         fontFeatureSettings = "tnum"
+     }
+     val bars = LevelBars(ui, ink)
++    val said = TextView(ui).also { styleSaid(it, ink, lines = 4) }
+     val cancel = roundButton(ui, StatIcons.CROSS, ui.getString(R.string.cancel), ink, filled = false, sizeDp = 54)
+     val pause = roundButton(ui, StatIcons.PAUSE, ui.getString(R.string.voice_pause), ink, filled = true, sizeDp = 72)
+     val done = roundButton(ui, StatIcons.CHECK, ui.getString(R.string.save), ink, filled = false, sizeDp = 54)
+@@ -120,6 +121,7 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
+         gravity = Gravity.CENTER_HORIZONTAL
+         addView(timer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+         addView(bars, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx()).apply { topMargin = 18.dpToPx() })
++        addView(said, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
+         addView(LinearLayout(ui).apply {
+             orientation = LinearLayout.HORIZONTAL
+             gravity = Gravity.CENTER_VERTICAL
+@@ -171,6 +173,7 @@ fun showRecorder(ui: Context, lifecycle: Lifecycle, date: LocalDate, onText: ((S
+             val recorder = Dictation.recorder ?: return close()
+             timer.text = clockOf(recorder.recordedMs)
+             bars.push(recorder.level)
++            showSaid(said)
+             // The red dot blinks while it's listening
+             dot.alpha = when {
+                 recorder.paused -> 1f
+@@ -280,6 +283,29 @@ internal class LevelBars(context: Context, private val ink: Int) : View(context)
+     }
+ }
+ 
++internal fun styleSaid(view: TextView, ink: Int, lines: Int) = view.run {
++    textSize = Style.TEXT_BODY
++    setTextColor(ink)
++    maxLines = lines
++    gravity = Gravity.BOTTOM or Gravity.START
++    movementMethod = android.text.method.ScrollingMovementMethod()
++    isClickable = false
++    isLongClickable = false
++    isFocusable = false
++    visibility = View.GONE
++}
++
++internal fun showSaid(view: TextView) {
++    val words = if (Dictation.active && VoiceNotes.live(view.context) && VoiceNotes.liveWords(view.context)) Dictation.words else ""
++    view.visibility = if (words.isEmpty()) View.GONE else View.VISIBLE
++    if (view.text.toString() == words) return
++    view.text = words
++    view.post {
++        val layout = view.layout ?: return@post
++        view.scrollTo(0, maxOf(0, layout.height - (view.height - view.paddingTop - view.paddingBottom)))
++    }
++}
++
+ internal fun clockOf(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
+ 
+ /**
+diff --git a/app/src/main/java/app/olauncher/ui/t3ui/ComposeBar.kt b/app/src/main/java/app/olauncher/ui/t3ui/ComposeBar.kt
+index 54c69971..93232997 100644
+--- a/app/src/main/java/app/olauncher/ui/t3ui/ComposeBar.kt
++++ b/app/src/main/java/app/olauncher/ui/t3ui/ComposeBar.kt
+@@ -21,6 +21,8 @@ import app.olauncher.helper.Dictation
+ import app.olauncher.ui.LevelBars
+ import app.olauncher.ui.Sheet
+ import app.olauncher.ui.clockOf
++import app.olauncher.ui.showSaid
++import app.olauncher.ui.styleSaid
+ import app.olauncher.ui.startDictation
+ import android.view.View
+ import android.view.ViewGroup
+@@ -49,6 +51,8 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
+ 
+     val mic = ImageView(context)
+     private val strip = LinearLayout(context)
++    private val said = TextView(context)
++    private val recordArea = LinearLayout(context)
+     private val dot = ImageView(context)
+     private val timer = TextView(context, null, 0, R.style.TextSmall)
+     private val bars = LevelBars(context, T3Colors.AMBER)
+@@ -176,7 +180,6 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
+                 setColor(0xFF2A1A05.toInt())
+                 setStroke(1.dpToPx(), T3Colors.AMBER)
+             }
+-            visibility = GONE
+             isClickable = true
+             setOnClickListener { throwAway(keyboard = true) }
+             timer.apply {
+@@ -270,7 +273,13 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
+         line.setBackgroundColor(accent)
+         boxArea.addView(line, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 2.dpToPx()))
+         fieldArea.addView(boxArea, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+-        fieldArea.addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx(), Gravity.CENTER_VERTICAL))
++        styleSaid(said, ink, lines = 3)
++        recordArea.orientation = VERTICAL
++        recordArea.visibility = GONE
++        recordArea.isClickable = true
++        recordArea.addView(said, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8.dpToPx() })
++        recordArea.addView(strip, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx()))
++        fieldArea.addView(recordArea, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+         addView(fieldArea, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+         addView(mic, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 8.dpToPx() })
+         addView(send, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 8.dpToPx() })
+@@ -385,6 +394,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
+             val r = Dictation.recorder
+             if (!recording || r == null) return
+             timer.text = clockOf(r.recordedMs)
++            showSaid(said)
+             bars.paused = r.paused
+             bars.push(if (r.paused) 0f else r.level)
+             dot.alpha = if (r.paused || System.currentTimeMillis() / 600 % 2 == 0L) 1f else 0.25f
+@@ -395,7 +405,8 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
+     private fun showRecording() {
+         val on = recording
+         val paused = Dictation.recorder?.paused == true
+-        strip.visibility = if (on) VISIBLE else GONE
++        recordArea.visibility = if (on) VISIBLE else GONE
++        showSaid(said)
+         boxArea.alpha = if (on) 0f else 1f
+         strip.alpha = if (on && paused) 0.55f else 1f
+         dot.setImageDrawable(StatIcons.drawable(if (paused) StatIcons.PAUSE else StatIcons.RECORD, if (paused) T3Colors.AMBER else T3Colors.RED, 9.dpToPx()))
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 476cd89e..68f4fd5d 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1365,6 +1365,14 @@
+     </plurals>
+     <string name="dictation_language">Dictation language</string>
+     <string name="info_dictation_language">The language voice notes and the mic listen for.</string>
++    <string name="voice_to_text">Voice to text</string>
++    <string name="info_voice_to_text">When the mic turns speech into text. If it can’t while you speak, it uses the recording after you stop.</string>
++    <string name="voice_to_text_live">While I speak</string>
++    <string name="voice_to_text_after">After I stop</string>
++    <string name="live_words">Show words</string>
++    <string name="info_live_words">When the words appear on screen.</string>
++    <string name="live_words_end">All at the end</string>
++    <string name="live_words_speaking">As I speak</string>
+     <string name="dictation_language_phone">Phone\'s language</string>
+     <string name="dictation_language_au">English (Australia)</string>
+     <string name="dictation_language_gb">English (UK)</string>
+diff --git a/app/src/test/java/app/olauncher/helper/LiveRulesTest.kt b/app/src/test/java/app/olauncher/helper/LiveRulesTest.kt
+new file mode 100644
+index 00000000..a5b36869
+--- /dev/null
++++ b/app/src/test/java/app/olauncher/helper/LiveRulesTest.kt
+@@ -0,0 +1,90 @@
++package app.olauncher.helper
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class LiveRulesTest {
++
++    @Test fun softSpeechIsSoundEvenInSpeechHeavyRecordings() {
++        val level = LiveRules.Level()
++        repeat(200) { level.isSound(5000) }
++        assertTrue(level.isSound(450))
++        assertFalse(level.isSound(80))
++    }
++
++    @Test fun backgroundNoiseIsNotSound() {
++        val level = LiveRules.Level()
++        repeat(100) { level.isSound(140) }
++        assertFalse(level.isSound(200))
++        assertTrue(level.isSound(900))
++    }
++
++    @Test fun aStretchEndsOnlyAfterSoundAndALongPause() {
++        val stretch = LiveRules.Stretch()
++        repeat(50) { stretch.next(false) }
++        assertFalse(stretch.over)
++        stretch.next(true)
++        repeat(LiveRules.PAUSE_CHUNKS - 1) { stretch.next(false) }
++        assertFalse(stretch.over)
++        stretch.next(true)
++        repeat(LiveRules.PAUSE_CHUNKS) { stretch.next(false) }
++        assertTrue(stretch.over)
++        assertEquals(2, stretch.sound)
++    }
++
++    @Test fun halfHeardWordsShowAfterTheSettledOnes() {
++        val words = LiveRules.Words()
++        words.partial("hello th")
++        assertEquals("hello th", words.shown)
++        assertTrue(words.unsettled)
++        words.segment("Hello there.")
++        assertFalse(words.unsettled)
++        words.partial("how are")
++        assertEquals("Hello there. how are", words.shown)
++        assertEquals(listOf("Hello there."), words.heardNow)
++    }
++
++    @Test fun aRepeatedOrRunningPartialIsNotDoubled() {
++        val words = LiveRules.Words()
++        words.segment("Hello there.")
++        words.partial("hello there")
++        assertFalse(words.unsettled)
++        assertEquals("Hello there.", words.shown)
++        words.partial("hello there how are")
++        assertTrue(words.unsettled)
++        assertEquals("hello there how are", words.shown)
++    }
++
++    @Test fun aFinalResultRepeatingTheLastSegmentIsNotDoubled() {
++        val words = LiveRules.Words()
++        words.segment("Hello there.")
++        words.segment("How are you?")
++        words.result("How are you?")
++        assertEquals(listOf("Hello there.", "How are you?"), words.heardNow)
++        words.keep()
++        words.result("How are you?")
++        words.keep()
++        assertEquals(listOf("Hello there.", "How are you?", "How are you?"), words.segments)
++    }
++
++    @Test fun aRetriedStretchStartsClean() {
++        val words = LiveRules.Words()
++        words.segment("Kept.")
++        words.keep()
++        words.segment("Tried once")
++        words.partial("and")
++        words.drop()
++        assertEquals("Kept.", words.shown)
++        assertEquals(listOf("Kept."), words.segments)
++    }
++
++    @Test fun missingWordsAreNotBelieved() {
++        assertTrue(LiveRules.believable(0, 2))
++        assertFalse(LiveRules.believable(0, 5))
++        assertTrue(LiveRules.believable(1, 30))
++        assertTrue(LiveRules.believable(20, 100))
++        assertFalse(LiveRules.believable(3, 300))
++    }
++}
+diff --git a/tools/assistant/areas.py b/tools/assistant/areas.py
+index 164f7521..b4d64d8b 100644
+--- a/tools/assistant/areas.py
++++ b/tools/assistant/areas.py
+@@ -16,7 +16,7 @@ TITLES = {
+     "settings": "Settings", "home": "Home", "apps": "Apps", "lists": "Lists and cards", "places": "Places",
+     "people": "People", "stats": "Stats", "checkin": "Check-in and supplements", "limits": "App limits and pauses",
+     "money": "Money", "defensive": "Defensive mode", "projects": "Projects", "journal": "Journal",
+-    "lockdown": "Lockdown", "clock": "Clock", "tama": "Tama",
++    "lockdown": "Lockdown", "clock": "Clock", "voice": "Voice to text", "tama": "Tama",
+ }
+ 
+ 
+@@ -91,10 +91,10 @@ ROUTED = {
+     **P.OPS,
+ }
+ 
+-AREA_CMDS = ["home", "apps", "lists", "cards", "people", "projects", "places", "supplements", "limits", "money", "clock", "drawing"]
++AREA_CMDS = ["home", "apps", "lists", "cards", "people", "projects", "places", "supplements", "limits", "money", "clock", "voice", "drawing"]
+ DRAWING_SETTINGS = {"on": "home.drawing", "size": "home.drawingSize", "sign": "home.drawingBadge"}
+ SHOWS = {"home": "home", "apps": "apps", "lists": "lists", "cards": "lists", "people": "people", "projects": "projects",
+-         "places": "places", "supplements": "checkin", "limits": "limits", "money": "money", "tama": "tama", "defensive": "defensive", "clock": "clock"}
++         "places": "places", "supplements": "checkin", "limits": "limits", "money": "money", "tama": "tama", "defensive": "defensive", "clock": "clock", "voice": "voice"}
+ 
+ RESOLVE = {
+     "package": ("apps", None, "app"),
+diff --git a/tools/assistant/jlauncher.py b/tools/assistant/jlauncher.py
+index a4e22b61..1adc4973 100644
+--- a/tools/assistant/jlauncher.py
++++ b/tools/assistant/jlauncher.py
+@@ -53,6 +53,7 @@ Now on the phone (wakes it and waits; a command the phone doesn't take in 2 minu
+   torch on|off
+   dnd on|off                      Do Not Disturb
+   clock                           the phone's next alarm
++  voice                           how the last 20 recordings became text: live or from the recording, why, and the wait (no words)
+ 
+ Lockdown and locks
+   lockdown status | plan <change> | confirm <id> | check [<id>] | cancel <id>
+-- 
+2.53.0
+
