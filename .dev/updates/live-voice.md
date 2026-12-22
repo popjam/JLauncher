@@ -45,3 +45,8 @@ Only his phone can show: his recogniser with long silences, accuracy on his voic
 - Second opinion (Neon): reopening after the recogniser ended by itself could drop a short word unseen, skipping pauses while behind could skip soft
   speech, and a blocked pipe could hang. Taken: we end each stretch ourselves, nothing inside a stretch is skipped, the pipe never blocks.
 - Code written on the PC, not compiled yet.
+- Mac, 2026-12-23: compiled first time, unit tests and assistant tests pass. Two fixes: a stretch that failed and then
+  gave no words is no longer dropped as noise; a stretch gets 30 s to end (was 10). On the emulator: 3 min live with
+  nothing lost or doubled and 0.9 s wait; side key twice, pause/resume, recogniser killed mid-recording, After I stop,
+  Journal in the background all right. Not run there: quiz, New update, screen off, assistant settings end to end.
+  Only the phone can show: long silences, accuracy, real wait, and whether the first stretch ever hangs.

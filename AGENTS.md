@@ -366,7 +366,7 @@ Behaviours (keep them on every page):
 - Live (`helper/LiveDictation.kt`, rules in `LiveRules.kt`, tested): Android's `SpeechRecognizer` is fed from the WAV as it grows
   (`EXTRA_AUDIO_SOURCE`), so it never competes for the mic. The WAV is cut at 2 s pauses into stretches, one recogniser session each, closed by us; at
   most 1.25x speed when behind (bursts lost words). A stretch whose session ended before we closed it, left words half heard or gave far too few words for
-  its sound is tried again from the WAV once (no words twice = it was noise); then live is given up and the whole WAV goes through the after-stop queue (`VoiceNotes.next`).
+  its sound (or that hadn't ended 30 s after being fed: a cold recogniser can take that long or never end) is tried again from the WAV once (no words twice = it was noise); then live is given up and the whole WAV goes through the after-stop queue (`VoiceNotes.next`).
 - The WAV is deleted only when its words are delivered. One recogniser at a time: the queue waits while a live one runs, and a
   recording started while the queue is transcribing isn't live.
 - Words shown while speaking come from `Dictation.words` and never touch the box or draft; callers still get them once, through `onText`.
