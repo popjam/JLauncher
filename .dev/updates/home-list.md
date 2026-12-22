@@ -142,3 +142,6 @@ A setting whose change could loosen lockdown is read-only there. Not shown when 
   - On every cold start Classic shows the lockdown widget in the top left corner until its first proper layout, with the face on or off and in the build before
     this too. With the face on, 1 start in 5 also showed the face over the first app for a moment. The new layouts are in place from their first frame.
   - Seen once: closing the check-in saved the mood file on the main thread and froze the debug build for over 5 s on the busy emulator. Older code.
+  - Normal size: both layouts, the settings pages and counts. The app is locked to portrait, so there is no landscape Home.
+  - Speed, same morning and emulator, median of 7: cold start 3.1 s before, 2.7 s after; warm 2.2 s both; Home idle 130 and 210 ms of processor time a minute.
+    Raw results on the Mac: `.dev/audit/speed-home-list-{before,before2,after,after2}.json`. The first "before" (02:30) was too noisy to compare with.
