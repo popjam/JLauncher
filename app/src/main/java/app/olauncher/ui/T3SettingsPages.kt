@@ -89,21 +89,27 @@ internal object T3SettingsPage {
         val app = page.requireContext().applicationContext
         if (System.currentTimeMillis() - pulledAt < 10_000 || !pulling.compareAndSet(false, true)) return
         thread(name = "t3-settings-pull") {
-            val before = T3Store(app).serverSettingsJson
             val fresh = try {
                 T3Settings.refresh(app)
             } finally {
                 pulledAt = System.currentTimeMillis()
                 pulling.set(false)
             }
-            if (fresh != null && T3Store(app).serverSettingsJson != before) page.view?.post { if (page.isAdded) page.render() }
+            if (fresh != null) page.view?.post { if (page.isAdded) renderChanged(page) }
         }
+    }
+
+    private val drawn = java.util.WeakHashMap<SettingsFragment, T3ServerSettings>()
+
+    private fun renderChanged(page: SettingsFragment) {
+        if (T3Settings.shown(page.requireContext()) != drawn[page]) page.render()
     }
 
     fun rows(page: SettingsFragment, path: String): SettingsBaseFragment.Rows {
         val context = page.requireContext()
         pull(page)
         val settings = T3SettingsLists.kept(context) ?: return SettingsBaseFragment.Rows()
+        drawn[page] = settings
         T3SettingsLists.settingOf(path)?.let { id -> settings.get(id)?.let { return subRows(page, settings, it) } }
         val group = T3SettingsLists.groupOf(path)
         return SettingsBaseFragment.Rows(T3ServerSettingsRules.sections(settings.inGroup(group)).flatMap { (heading, inside) ->
@@ -116,7 +122,7 @@ internal object T3SettingsPage {
         val label = T3ServerSettingsRules.rowLabel(s, all.machines)
         val shown = s.valueLabel
         return when {
-            s.type.kind == "switch" -> page.rowText(key, label, s.help, control = Control.Switch(s.value == true) { on -> change(page, T3SettingEdit.Put(s.id, on)) })
+            s.type.kind == "switch" -> page.rowText(key, label, s.help, control = Control.Switch(s.value == true, inPlace = true) { on -> change(page, T3SettingEdit.Put(s.id, on), redraw = false) })
             !T3ServerSettingsRules.editable(s) -> page.rowText(key, label, s.help, value = shown)
             s.type.kind in OPENS -> page.rowText(key, label, s.help, value = shown, control = Control.Opens) {
                 Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, T3SettingsLists.settingPath(s.group, s.id)))
@@ -131,8 +137,8 @@ internal object T3SettingsPage {
         if (T3ServerSettingsRules.draggable(s)) return orderedRows(page, all, s)
         val current = T3ServerSettingsRules.texts(s.value)
         return SettingsBaseFragment.Rows(s.type.options.map { o ->
-            page.rowText("t3.set.${s.id}.${o.value}", o.label, null, control = Control.Switch(o.value in current) { on ->
-                change(page, T3SettingEdit.Toggle(s.id, o.value, on))
+            page.rowText("t3.set.${s.id}.${o.value}", o.label, null, control = Control.Switch(o.value in current, inPlace = true) { on ->
+                change(page, T3SettingEdit.Toggle(s.id, o.value, on), redraw = false)
             })
         })
     }
@@ -165,16 +171,17 @@ internal object T3SettingsPage {
         }
     }
 
-    private fun change(page: SettingsFragment, edit: T3SettingEdit, refused: () -> Unit = {}) {
+    private fun change(page: SettingsFragment, edit: T3SettingEdit, redraw: Boolean = true, refused: () -> Unit = {}) {
         val context = page.requireContext().applicationContext
         T3Settings.edit(context, edit) { failure ->
             if (failure != null) context.showToast(failure.message?.takeIf { failure.status != 0 && it.isNotBlank() } ?: context.getString(R.string.t3_cant_reach))
             if (page.isAdded && page.view != null) {
-                page.render()
+                renderChanged(page)
                 if (failure != null) refused()
             }
         }
-        page.view?.post { if (page.isAdded) page.render() }
+        if (redraw) page.view?.post { if (page.isAdded) page.render() }
+        else T3Settings.shown(context)?.let { drawn[page] = it }
     }
 
     private fun edit(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting) {
@@ -203,7 +210,7 @@ internal object T3SettingsPage {
     private fun save(page: SettingsFragment, label: String, s: T3ServerSetting, text: String) {
         val context = page.requireContext()
         val again = { if (page.isAdded) typed(page, label, s, text) }
-        fun put(value: Any?) = change(page, T3SettingEdit.Put(s.id, value), again)
+        fun put(value: Any?) = change(page, T3SettingEdit.Put(s.id, value), refused = again)
         fun refuse(words: Int) {
             context.showToast(context.getString(words))
             page.view?.post(again)

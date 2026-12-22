@@ -332,7 +332,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
     /** An on/off setting */
     internal fun switch(key: String, title: String, about: Int, on: Boolean, level: Int = 0, enabled: Boolean = true, locked: Boolean = false,
                         note: String? = null, onChange: (Boolean) -> Unit) =
-        row(key, title, about, control = Control.Switch(on, onChange), level = level, enabled = enabled, locked = locked, note = note)
+        row(key, title, about, control = Control.Switch(on, onChange = onChange), level = level, enabled = enabled, locked = locked, note = note)
 
     /** Two or three short choices */
     internal fun segment(key: String, title: String, about: Int, options: List<String>, selected: Int, level: Int = 0, enabled: Boolean = true,

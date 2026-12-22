@@ -114,4 +114,9 @@ class T3RealSettingsTest {
         assertEquals("Claude Sonnet 5.5", label(T3SettingEdit.Put("models.routine", "claudeAgent/claude-sonnet-5-5", "Claude Sonnet 5.5")))
         assertEquals("Scratch Mac", label(T3SettingEdit.Add("watchdog.checks.machineHealth.stayOnline", mac)))
     }
+
+    @Test fun anEditToTheSameValueReadsJustLikeTheServersRow() {
+        val changed = real.settings.filter { s -> T3SettingEdits.overlay(real, listOf(T3SettingEdit.Put(s.id, s.value))).get(s.id) != s }
+        assertEquals(emptyList<String>(), changed.map { s -> s.id + ": " + s.valueLabel + " / " + T3SettingEdits.overlay(real, listOf(T3SettingEdit.Put(s.id, s.value))).get(s.id)!!.valueLabel })
+    }
 }

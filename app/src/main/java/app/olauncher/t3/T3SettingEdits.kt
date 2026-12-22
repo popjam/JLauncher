@@ -50,7 +50,9 @@ object T3SettingEdits {
         val entries = T3ServerSettingsRules.entryLabels(s, machines).toMap()
         fun joined(name: (String) -> String) = T3ServerSettingsRules.texts(value).joinToString(", ", transform = name)
         return when (type.kind) {
-            "list", "models", "machines" -> joined { entries[it] ?: T3ServerSettingsRules.entryLabel(s, it, machines) }
+            "switch" -> if (value == true) "On" else "Off"
+            "list", "models", "machines" -> joined { entries[it] ?: T3ServerSettingsRules.entryLabel(s, it, machines) }.ifEmpty { "None" }
+            "machine" -> if (value?.toString().isNullOrEmpty()) "Automatic" else entries[value] ?: machines.firstOrNull { it.environmentId == value }?.name.orEmpty()
             "texts" -> joined { it }
             "numbers" -> joined { listOfNotNull(it, type.unit).joinToString(" ") }
             "number" -> when {

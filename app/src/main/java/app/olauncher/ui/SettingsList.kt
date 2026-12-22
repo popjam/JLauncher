@@ -65,7 +65,7 @@ internal sealed class Control {
     object Opens : Control()
 
     /** On or off; a tap anywhere on the row flips it */
-    class Switch(val on: Boolean, val onChange: (Boolean) -> Unit) : Control()
+    class Switch(val on: Boolean, val inPlace: Boolean = false, val onChange: (Boolean) -> Unit) : Control()
 
     /** Two or three short choices side by side, the [selected] one filled */
     class Segment(val options: List<String>, val selected: Int, val onPick: (Int) -> Unit) : Control()
@@ -170,8 +170,13 @@ internal fun CardPageFragment.settingRowView(row: SettingRow): LinearLayout {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = 48.dpToPx()
         setBackgroundResource(android.R.drawable.list_selector_background)
+        var switch: SwitchCompat? = null
         val tap: (() -> Unit)? = when {
             !active -> null
+            row.control is Control.Switch && row.control.inPlace -> ({
+                switch?.toggle()
+                row.control.onChange(switch?.isChecked ?: !row.control.on)
+            })
             row.control is Control.Switch -> ({ row.control.onChange(!row.control.on) })
             row.control is Control.Cycle -> ({ row.control.onPick((row.control.selected + 1).mod(row.control.options.size)) })
             else -> row.onTap
@@ -226,7 +231,7 @@ internal fun CardPageFragment.settingRowView(row: SettingRow): LinearLayout {
             row.locked -> addView(valueText(value.orEmpty(), faint(215)))
             control is Control.Switch -> {
                 if (value != null) addView(valueText(value, faint(170)))
-                addView(settingSwitch(control.on, active), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                addView(settingSwitch(control.on, active).also { switch = it }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     marginStart = 12.dpToPx()
                 })
             }
