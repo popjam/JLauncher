@@ -137,3 +137,8 @@ A setting whose change could loosen lockdown is read-only there. Not shown when 
   - The Hide zone sits mid-screen while a part is dragged, since the top is where the zones are. Empty app slots line up with the names.
   - Hiding screen time by dragging now goes through lockdown's gate in Classic too.
   - Shortcuts have no Icon button. The assistant's "drawing place" and "drawing size" settings are Classic's; elsewhere `drawing size` sizes the face part.
+- 2026-12-23, tested on the emulator at 480x854 (screenshots in `home-list-mockups/device/`): both layouts, settings pages, colour and icon sheets, counts with two
+  real SMS, an app lock, lockdown with Changing apps, drags (app, part, face with name, Hide), alignment, assistant changes with undo and reset. Classic matches the build before it.
+  - On every cold start Classic shows the lockdown widget in the top left corner until its first proper layout, with the face on or off and in the build before
+    this too. With the face on, 1 start in 5 also showed the face over the first app for a moment. The new layouts are in place from their first frame.
+  - Seen once: closing the check-in saved the mood file on the main thread and froze the debug build for over 5 s on the busy emulator. Older code.
