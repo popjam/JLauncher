@@ -38,6 +38,7 @@ import app.olauncher.R
 import app.olauncher.helper.FilePicking
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Added
 import app.olauncher.t3.T3Draft
@@ -110,6 +111,7 @@ internal object T3Overlay {
     fun show(fragment: Fragment, page: PullDismissLayout, onGone: () -> Unit = {}): () -> Unit {
         val activity = fragment.requireActivity()
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
+        activity.currentFocus?.hideKeyboard()
         var closed = false
         lateinit var back: OnBackPressedCallback
         lateinit var watch: LifecycleEventObserver

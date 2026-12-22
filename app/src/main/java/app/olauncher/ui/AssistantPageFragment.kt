@@ -4,6 +4,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -399,12 +400,20 @@ class AssistantPageFragment : Fragment() {
         textSize = Style.TEXT_SMALL
         setTextColor(color)
         setPadding(0, top.dpToPx(), 0, 0)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun fileNames(box: LinearLayout, names: List<String>) = names.forEach { name ->
+        box.addView(small(name, T3Colors.AMBER).apply {
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        })
     }
 
     private fun bubble(m: AssistantMessage, ink: Int): View {
         val box = bubbleBox(m.fromUser, ink)
         if (m.text.isNotBlank()) words(box, m.text, ink)
-        if (m.files.isNotEmpty()) box.addView(small(m.files.joinToString(", "), T3Colors.AMBER))
+        fileNames(box, m.files)
         m.threads.forEach { t ->
             box.addView(small(t.title.ifBlank { t.threadId }, T3Colors.AMBER, 8).apply { setOnClickListener { openThread(t) } })
         }
@@ -423,7 +432,7 @@ class AssistantPageFragment : Fragment() {
         val box = bubbleBox(true, ink)
         box.alpha = 0.6f
         if (o.draft.text.isNotBlank()) words(box, o.draft.text, ink)
-        if (o.draft.files.isNotEmpty()) box.addView(small(o.draft.files.joinToString(", ") { it.name }, T3Colors.AMBER))
+        fileNames(box, o.draft.files.map { it.name })
         val failed = o.state == T3OutState.NOT_SENT
         val state = if (failed && !o.error.isNullOrBlank()) getString(R.string.t3_not_sent_why, o.error) else T3QueueRows.hint(requireContext(), o)
         val column = LinearLayout(requireContext()).apply {
