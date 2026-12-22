@@ -370,8 +370,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   lockdown database or the phone's settings registry (which leaves `t3Lock.` to the project tool): lockdown.py reads and
   PATCHes them through the phone API (`/api/mods/jlauncher-quiz/inbox/settings`) with T3 Mod's assistant pairing
   (`C:\Users\james\.config\t3-mod\assistant.json`; never print its token). WSL can't reach Windows' 127.0.0.1, so it
-  falls back to Windows `curl.exe` with the headers on stdin. A change is shared at once; `check` says when the phone has
-  it (its `t3Settings` in /phone). It applies from the next T3 lock: a running one keeps the settings it started with.
+  falls back to Windows `curl.exe` with the headers on stdin. T3 Mod tells the phone of a change at once (see
+  T3 lock); `check` says when the phone has it (its `t3Settings` in /phone). It applies from the next T3 lock: a running one keeps the settings it started with.
 - Loosening follows the phone and the Mac: ending early and breaks always need the unlock (breaks their own); other
   loosening is free while lockdown is off or for 5 minutes after an unlock, refused while a timer runs, else the
   unlock. In chat: a password through `request_secret` (`delivery: "file"`, then `--password-file`); a phrase or random
@@ -400,6 +400,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   (null = until lockdown is turned off), byLockdown, startedAt and the settings snapshot taken at lock start (mid-lock edits
   apply after it ends). Settings are `mods.inbox.t3Lock` in T3 Mod's shared inbox settings (four switches and the
   notification choice, default Urgent only), shown in Settings › Lockdown › Lock one app and in T3 Mod's Shared inbox page.
+- A change made elsewhere reaches the phone by itself: T3 Mod sends a `settings` push (no notification) and `T3LockSync.pull`
+  reads the settings again and syncs /phone. If the push is missed, `pullIfStale` reads them when the launcher is used and
+  the copy is over 10 minutes old. Neither changes a running lock's snapshot; a lockdown break that lifts T3 ends the
+  snapshot, so the lock takes the latest settings when it resumes.
 - Phone: Inbox, Old mail and New update (and the quiz, reply, approval, queue, Added and summary pages under them) are
   faded and refuse with the block sheet ("T3 locked", until, "N agents working" from the inbox's `runningTotal`);
   Updates, Stats and T3 settings stay open. Requests (passwords, yes/no, permissions) are never locked (`Surface.REQUEST`): their

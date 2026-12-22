@@ -295,7 +295,34 @@ object T3LockSync {
         kotlin.concurrent.thread(name = "t3-lock-settings") { push(app) }
     }
 
-    fun push(context: Context) {
+    private const val STALE_MS = 10 * 60_000L
+    private const val RETRY_MS = 60_000L
+    private val network = Any()
+    @Volatile private var triedAt = 0L
+
+    fun due(readAt: Long, triedAt: Long, now: Long): Boolean = now - readAt !in 0 until STALE_MS && now - triedAt !in 0 until RETRY_MS
+
+    fun pullIfStale(context: Context) {
+        val app = context.applicationContext
+        val store = T3Store(app)
+        val now = System.currentTimeMillis()
+        if (!store.signedIn || !due(store.inboxSettingsAt, triedAt, now)) return
+        triedAt = now
+        kotlin.concurrent.thread(name = "t3-lock-settings") { pull(app) }
+    }
+
+    fun pull(context: Context): Boolean = synchronized(network) {
+        val app = context.applicationContext
+        push(app)
+        if (T3Lock.settingsDirty(app)) return false
+        val json = runCatching { T3Api.from(app)?.inboxSettingsJson() }.getOrNull() ?: return false
+        T3Store(app).inboxSettingsJson = json
+        T3OrderSync.adopt(app, json)
+        LockdownSystem.syncLater(app)
+        true
+    }
+
+    fun push(context: Context): Unit = synchronized(network) {
         val app = context.applicationContext
         if (!T3Lock.settingsDirty(app)) return
         val api = T3Api.from(app) ?: return

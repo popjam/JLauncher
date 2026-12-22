@@ -125,6 +125,24 @@ class T3BigUpdateTest {
         assertNull(T3PushMessage.parse(mapOf("kind" to "quiz")))
     }
 
+    @Test
+    fun settingsPushParsesWithoutAThread() {
+        val m = T3PushMessage.parse(mapOf("kind" to "settings", "pushId" to "p1", "title" to "", "body" to ""))!!
+        assertTrue(m.settings)
+        assertEquals("p1", m.pushId)
+        assertNull(m.itemKind)
+    }
+
+    @Test
+    fun lockSettingsAreReadAgainOnlyWhenOldAndNotJustTried() {
+        val now = 100 * 60_000L
+        assertTrue(T3LockSync.due(0L, 0L, now))
+        assertFalse(T3LockSync.due(now - 9 * 60_000L, 0L, now))
+        assertTrue(T3LockSync.due(now - 10 * 60_000L, 0L, now))
+        assertFalse(T3LockSync.due(0L, now - 59_000L, now))
+        assertTrue(T3LockSync.due(now + 60_000L, 0L, now))
+    }
+
     private val waitWords = T3WaitWords("Waiting", { "Usage, $it" }, "Building", "Next to build", { "$it to build" }, { "Waiting for $it" })
 
     @Test

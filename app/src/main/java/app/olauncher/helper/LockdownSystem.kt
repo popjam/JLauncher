@@ -58,10 +58,6 @@ object LockdownSystem {
     private val background = java.util.concurrent.Executors.newSingleThreadExecutor()
     @Volatile private var queued = false
 
-    /**
-     * [sync] off the main thread, for screens that only want things brought in line (coming back to the app,
-     * a Lockdown page drawn); several asks while one waits make one sync. The break bubble is redrawn on the main thread.
-     */
     fun syncLater(context: Context) {
         if (queued) return
         queued = true
@@ -69,6 +65,7 @@ object LockdownSystem {
         background.execute {
             queued = false
             syncState(appContext)
+            runCatching { app.olauncher.t3.T3LockSync.pullIfStale(appContext) }
             android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { MyAccessibilityService.refreshBreakBubble() } }
         }
     }

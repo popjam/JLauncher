@@ -549,7 +549,7 @@ class T3Settings(unittest.TestCase):
         self.assertIn("Saved in T3 Mod", out)
         self.assertEqual(db.calls, [])
         self.assertEqual(L.t3_full(FakeT3Mod.store)["notifications"], "normal")
-        self.assertIn("the phone shows it the next time", self.run_cmd(db, ["check", pid]))
+        self.assertIn("the phone hasn't said it has it yet", self.run_cmd(db, ["check", pid]))
         db.data["phone"] = phone(t3Settings=L.t3_full(FakeT3Mod.store))
         self.assertIn("the phone has it", self.run_cmd(db, ["check", pid]))
         FakeT3Mod.store["notifications"] = "silent"

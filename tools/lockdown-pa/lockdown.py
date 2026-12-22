@@ -1285,7 +1285,7 @@ def cmd_confirm(db, args):
     save_state(state)
     print("Sent: %s%s" % (plan["text"], " (change %d)" % change if change else ""))
     if plan.get("t3patch"):
-        print("Saved in T3 Mod's shared settings (Mac and phone). The phone shows it once it has synced; check with: check %s" % args.plan)
+        print("Saved in T3 Mod's shared settings (Mac and phone). The phone is told at once; check with: check %s" % args.plan)
     else:
         print("It takes effect the next time James uses his phone (it checks at most once a minute). Check with: check %s" % args.plan)
 
@@ -1311,7 +1311,7 @@ def sent_result(live, s, db=None):
             return "changed again since in T3 Mod"
         if phone:
             return "saved in T3 Mod; the phone has it"
-        return "saved in T3 Mod; the phone shows it the next time it syncs (it has to be in use)"
+        return "saved in T3 Mod; the phone hasn't said it has it yet (it's told at once, or as soon as it's online)"
     if s.get("change") and db is not None:
         import assistant_queue as Q
         store = Q.Store()
@@ -1366,7 +1366,7 @@ def cmd_t3_settings(db, args):
     except OSError:
         phone = None
     if isinstance(phone, dict) and t3_full(phone) != s:
-        lines.append("The phone hasn't picked up the latest of these yet.")
+        lines.append("The phone hasn't said it has the latest of these yet (it's told at once, or as soon as it's online).")
     lines.append("Changes apply from the next T3 lock; one already running keeps the settings it started with.")
     print("\n".join(lines))
 

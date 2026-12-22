@@ -1,4 +1,5 @@
 # 2026-12-22
+- What a T3 lock covers, changed on the computer or by your assistant, now reaches the phone by itself within moments. Before, you had to open its settings page. A lock already running still keeps what it started with until it ends or you take a break.
 - Nothing you send to T3 is lost any more: a quiz answer, permission or message that couldn't go through stays at the top of the inbox as "Not sent". Hold it to send it again or cancel it.
 - Lists in T3 settings, such as the order models are tried in, are reordered by holding and dragging, and holding without dragging removes a row. Quick changes in a row all stick, and settings of one machine say which machine.
 - An old T3 notification being cleared no longer takes away a newer one from the same thread, and quiet hours follow the shared T3 schedule.

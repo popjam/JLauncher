@@ -15,7 +15,6 @@ import app.olauncher.helper.Formats
 import app.olauncher.R
 import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3LockSync
-import app.olauncher.t3.T3OrderSync
 import app.olauncher.t3.T3Store
 import app.olauncher.helper.AppLocks
 import app.olauncher.helper.Defensive
@@ -390,13 +389,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         if (!t3Fetched && T3Store(appContext).signedIn) {
             t3Fetched = true
             kotlin.concurrent.thread(name = "t3-lock-settings") {
-                runCatching {
-                    T3LockSync.push(appContext)
-                    if (!T3Lock.settingsDirty(appContext)) app.olauncher.t3.T3Api.from(appContext)?.inboxSettingsJson()?.let { json ->
-                        T3Store(appContext).inboxSettingsJson = json
-                        T3OrderSync.adopt(appContext, json)
-                    }
-                }
+                runCatching { T3LockSync.pull(appContext) }
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     if (view != null && T3Lock.settings(appContext) != settings) render()
                 }

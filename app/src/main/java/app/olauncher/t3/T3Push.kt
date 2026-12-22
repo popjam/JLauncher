@@ -115,6 +115,10 @@ object T3Push {
                 thread(name = "t3-push-refresh") { T3Sync.refresh(app, force = true) }
                 return
             }
+            if (message.settings) {
+                T3LockSync.pull(app)
+                return
+            }
             handle(app, message, data)
         } finally {
             if (pushId != null) runCatching { T3Api.from(app)?.pushReceived(pushId, priority, originalPriority) }
