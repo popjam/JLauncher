@@ -1,9 +1,7 @@
 package app.olauncher.t3
 
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
@@ -71,7 +69,6 @@ object T3BackupAnswers {
     private fun enqueue(context: Context, id: String, sentAt: Long, delayS: Long, policy: ExistingWorkPolicy) {
         val work = OneTimeWorkRequestBuilder<T3BackupWorker>()
             .setInitialDelay(delayS, TimeUnit.SECONDS)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInputData(workDataOf("id" to id, "at" to sentAt))
             .build()
         runCatching { WorkManager.getInstance(context.applicationContext).enqueueUniqueWork("t3-backup-$id", policy, work) }
