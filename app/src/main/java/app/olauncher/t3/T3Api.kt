@@ -351,6 +351,8 @@ class T3Api(server: String, private val token: String? = null, private val conne
             val status = conn.responseCode
             if (status !in 200..299) throw T3Failure(status, "HTTP $status")
             conn.inputStream.use(read)
+        } catch (e: T3AppUpdate.Stopped) {
+            throw e
         } catch (e: T3Failure) {
             throw e
         } catch (e: Exception) {
