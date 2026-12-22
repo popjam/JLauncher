@@ -18,8 +18,7 @@ class T3Failure(val status: Int, message: String, val reason: String? = null, va
 
     val agentStopped get() = status == 410
 
-    /** The phone isn't (or is no longer) signed in */
-    val unauthorized get() = (status == 401 || status == 403) && reason != T3Requests.INSECURE_LINK
+    val unauthorized get() = status == 401
 
     /** Too large for the server (413) */
     val tooLarge get() = status == 413

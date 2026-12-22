@@ -151,7 +151,10 @@ class T3RequestsTest {
         assertNull(T3Models.reasonOf("""{"error":"x"}"""))
         assertNull(T3Models.reasonOf("not json"))
         assertFalse(T3Failure(403, "x", "insecure_link").unauthorized)
-        assertTrue(T3Failure(403, "x").unauthorized)
+        assertFalse(T3Failure(403, "x").unauthorized)
+        assertTrue(T3Failure(403, "x").refused)
+        assertTrue(T3Failure(401, "x").unauthorized)
+        assertFalse(T3Failure(401, "x").refused)
     }
 
     @Test fun passwordsOnlyOverTailscaleHttpsOrLoopback() {

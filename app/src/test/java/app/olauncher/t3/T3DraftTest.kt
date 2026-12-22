@@ -131,6 +131,7 @@ class T3DraftTest {
         assertEquals(T3SendOutcome.WAIT, T3Queue.outcome(0, queued = true))
         assertEquals(T3SendOutcome.WAIT, T3Queue.outcome(502, queued = true))
         assertEquals(T3SendOutcome.WAIT, T3Queue.outcome(401, queued = true))
+        assertEquals(T3SendOutcome.REFUSED, T3Queue.outcome(403, queued = true))
         assertEquals(T3SendOutcome.REFUSED, T3Queue.outcome(400, queued = true))
         assertEquals(T3SendOutcome.REFUSED, T3Queue.outcome(413, queued = true))
         assertEquals(T3SendOutcome.SENT, T3Queue.outcome(null, queued = true))

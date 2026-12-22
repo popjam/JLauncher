@@ -260,18 +260,12 @@ enum class T3SendOutcome {
 /** The queue's rules */
 object T3Queue {
 
-    /**
-     * What a send's answer means. A first send (from the page) queues only on 503 (its machine offline); anything else
-     * failing brings the draft back. A queued send keeps waiting through 503s, the PC being unreachable and sign-in
-     * trouble, and stops on a refusal (a 4xx).
-     */
     fun outcome(status: Int?, queued: Boolean, unreachableWaits: Boolean = false): T3SendOutcome = when {
         status == null -> T3SendOutcome.SENT
         status == 503 -> T3SendOutcome.WAIT
-        // The quick sheet closes at once: the PC being out of reach queues it too (resolution 4)
         unreachableWaits && status == 0 -> T3SendOutcome.WAIT
         !queued -> T3SendOutcome.REFUSED
-        status == 0 || status == 401 || status == 403 || status == 408 || status == 429 || status >= 500 -> T3SendOutcome.WAIT
+        status == 0 || status == 401 || status == 408 || status == 429 || status >= 500 -> T3SendOutcome.WAIT
         else -> T3SendOutcome.REFUSED
     }
 
