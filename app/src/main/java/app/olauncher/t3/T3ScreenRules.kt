@@ -54,7 +54,7 @@ object T3ScreenRules {
 
     fun blank(pixels: IntArray, width: Int, height: Int): Boolean {
         if (width <= 0 || height <= 0) return true
-        val edge = height * 8 / 100
+        val edge = height * 12 / 100
         for (i in edge * width until (height - edge) * width) if (pixels[i] and 0xFFFFFF != 0) return false
         return true
     }
