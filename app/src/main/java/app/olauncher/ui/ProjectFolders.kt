@@ -41,6 +41,7 @@ internal class Folder(
     val searchRows: ((Context, String) -> List<DataRow>)? = null,
     val hintTarget: ((Context) -> HintTarget?)? = null,
     val projectSettings: Boolean = false,
+    val shown: ((Context) -> Boolean)? = null,
 ) {
     sealed class Kind {
         class Children(val children: List<Folder>) : Kind()
@@ -238,7 +239,7 @@ internal object ProjectFolders {
             val folder = find(path)
             when (val kind = folder?.kind) {
                 is Folder.Kind.Data -> DataLists.source(kind.sourceId)?.load?.invoke(context, kind.key).orEmpty()
-                is Folder.Kind.Children -> kind.children.map { child -> childRow(context, child) }.also { preloadShown(context, kind.children) }
+                is Folder.Kind.Children -> kind.children.filter { it.shown?.invoke(context) != false }.map { child -> childRow(context, child) }.also { preloadShown(context, kind.children) }
                 else -> emptyList()
             }
         },

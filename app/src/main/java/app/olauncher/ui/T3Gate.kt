@@ -36,6 +36,7 @@ internal object T3Gate {
         }
         R.id.t3SummaryFragment -> T3Lock.Surface.REPLY
         R.id.t3NewUpdateFragment -> T3Lock.Surface.NEW_UPDATE
+        R.id.assistantFragment -> T3Lock.Surface.REPLY
         R.id.dataListFragment -> {
             val key = args?.getString(DataLists.KEY)
             when (args?.getString(DataLists.SOURCE)) {
@@ -51,6 +52,7 @@ internal object T3Gate {
     }
 
     private fun paOf(context: Context, destination: Int, args: Bundle?): Boolean {
+        if (destination == R.id.assistantFragment) return true
         val item = when (destination) {
             R.id.t3QuizFragment -> args?.getString(T3QuizFragment.THREAD)?.let { t -> T3Sync.cached(context).firstOrNull { it.threadId == t } }
             R.id.t3SummaryFragment, R.id.t3RequestFragment -> args?.getString(T3SummaryPageFragment.KEY)?.let { k -> T3Sync.byKey(context, k) ?: T3Drafts.keptItem(context, k) }
@@ -71,6 +73,10 @@ internal object T3Gate {
     }
 
     fun refuses(context: Context, destination: Int, args: Bundle?): Boolean {
+        if (destination == R.id.assistantFragment && !app.olauncher.t3.T3QuickStore.openInLockdown(context) && app.olauncher.helper.Lockdown.isActive(context)) {
+            context.showToast(context.getString(R.string.lockdown))
+            return true
+        }
         val state = lockedPage(context, destination, args) ?: return false
         showBlock(context, state)
         return true

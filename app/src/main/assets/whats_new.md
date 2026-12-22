@@ -1,4 +1,8 @@
 # 2026-12-22
+- New Assistant page under T3: one ongoing chat with your assistant, with its face, replies, files and voice. Messages older than a week go, and anything you send while the PC is away is sent later.
+- The side key sheet sends to that same chat; tap the face to open the page. Assistant notifications have Reply, Mark read and Snooze, and reading one on any device clears it.
+- Settings › Projects › T3 › Assistant now lists everything the server has, including topics and what it may do alone, plus its name, personality and message length. A renamed assistant shows its new name on the phone.
+- Hold any T3 setting to read what it does. Model rows now let you pick the newest Opus, Sonnet, Haiku or Neon, or an exact model, and the backup order can be reordered.
 - The T3 inbox now has one row per thread, with what it needs in the hint: a question, a permission, a password, or Done. Opening a finished reply moves it to Old mail straight away, and a row whose question has gone disappears.
 - T3 › Updates shows what an update is waiting for on its row, such as "Usage, 4:00 pm", and its place in the build line. Tap it for buttons like Move to the PC, Use another model or Stop waiting.
 - While the PC restarts, the inbox stays open and its rows say "restarting". Answers you give are kept, shown as "Sends after restart", and sent by themselves once it is back.

@@ -33,7 +33,8 @@ object T3NotifyRules {
 object T3Quiet {
 
     fun now(settingsJson: String?, minutes: Int = java.time.LocalTime.now().let { it.hour * 60 + it.minute }): Boolean {
-        val quiet = runCatching { JSONObject(settingsJson ?: return false).optJSONObject("settings")?.optJSONObject("quietHours") }.getOrNull() ?: return false
+        val settings = runCatching { JSONObject(settingsJson ?: return false).optJSONObject("settings") }.getOrNull() ?: return false
+        val quiet = settings.optJSONObject("choices")?.optJSONObject("quiet") ?: settings.optJSONObject("quietHours") ?: return false
         return T3NotifyRules.within(quiet.optBoolean("enabled", false), quiet.optString("start").ifBlank { "22:00" }, quiet.optString("end").ifBlank { "07:00" }, minutes)
     }
 }

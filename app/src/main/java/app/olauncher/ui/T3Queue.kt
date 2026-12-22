@@ -37,7 +37,7 @@ internal object T3QueueRows {
         )
         val restarting = app.olauncher.t3.T3Restart.holds(context)
         val projects = T3OrderList.kept(context)
-        return T3Queue.rows(T3Outbox.list(context).filter { it.payload == null }).map { o ->
+        return T3Queue.rows(T3Outbox.list(context).filter { it.payload == null && !it.assistant }).map { o ->
             val icon = if (meta.icons.isEmpty()) null else T3Inbox.resolve(meta.icons, o.iconId, o.projectTitle)
             val others = T3Queue.otherMachines(o, projects)
             val actions = listOf(DataAction(context.getString(R.string.t3p_cancel_send)) { f -> T3Outbox.cancel(f.requireContext(), o.id); true }) +

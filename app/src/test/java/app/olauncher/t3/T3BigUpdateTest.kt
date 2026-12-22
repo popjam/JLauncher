@@ -224,12 +224,12 @@ class T3BigUpdateTest {
 
     @Test
     fun journalModelResolvesNewestAndInstances() {
-        assertEquals("claude-opus-5-5", T3PhoneSettings.journalModel(null))
+        assertEquals("claude-opus-5-6", T3PhoneSettings.journalModel(null))
         assertEquals("claude-sonnet-5-5", T3PhoneSettings.journalModel("newest:sonnet"))
         assertEquals("claude-haiku-5-5", T3PhoneSettings.journalModel("newest:haiku"))
-        assertEquals("claude-opus-5-5", T3PhoneSettings.journalModel("newest:astra"))
+        assertEquals("claude-opus-5-6", T3PhoneSettings.journalModel("newest:astra"))
         assertEquals("claude-opus-5-6", T3PhoneSettings.journalModel("claudeAgent/claude-opus-5-6"))
-        assertEquals("claude-opus-5-5", T3PhoneSettings.journalModel("codex/some-model"))
+        assertEquals("claude-opus-5-6", T3PhoneSettings.journalModel("codex/some-model"))
     }
 
     @Test

@@ -17,6 +17,7 @@ import app.olauncher.t3.T3Tone
 import app.olauncher.t3.T3Outbox
 import app.olauncher.t3.T3Outgoing
 import app.olauncher.t3.T3Hints
+import app.olauncher.t3.T3Pa
 import app.olauncher.t3.T3HintWords
 import app.olauncher.t3.T3Inbox
 import app.olauncher.t3.T3InboxMeta
@@ -428,7 +429,7 @@ internal object T3Lists {
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
         actions = { context, _ -> t3SignInAction(context) },
         headerAction = { context, _ ->
-            val any = T3Lock.current(context) == null && T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).isNotEmpty())
+            val any = T3Lock.current(context) == null && T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).any { !it.assistant })
             if (!any) null else ListAction(context.getString(R.string.clear)) { f -> clearInbox(f.requireContext().applicationContext) }
         },
         searchable = { false },
@@ -640,6 +641,8 @@ private object T3FolderHints {
         return if (running(context) != null) GoosepipeLists.target(context) else null
     }
 
+    fun assistant(context: Context): String? = app.olauncher.t3.T3AssistantStore.unread(context).takeIf { it > 0 }?.toString()
+
     fun old(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
         T3OldMail.cached(context)?.items?.size?.takeIf { n -> n > 0 }?.toString()
     }
@@ -675,6 +678,8 @@ internal object T3StatsPeak {
 
 internal fun t3Folders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.T3, hint = T3FolderHints::project, hintTarget = T3FolderHints::projectTarget, actions = ::t3Actions, children = listOf(
+        Folder("assistant", { app.olauncher.t3.T3AssistantStore.name(it) }, T3Pa.GRID, Folder.Kind.Page { AssistantPageFragment.route() },
+            hint = T3FolderHints::assistant, shown = { app.olauncher.t3.T3AssistantStore.usable(it) && app.olauncher.t3.T3AssistantStore.chat(it)?.enabled != false }),
         data("inbox", R.string.t3_inbox, T3Icons.INBOX, T3Lists.INBOX, hint = T3FolderHints::inbox,
             settings = ::t3InboxSettingsRows),
         data("old", R.string.t3_old_mail, T3Icons.ARCHIVE, T3Lists.OLD, hint = T3FolderHints::old),

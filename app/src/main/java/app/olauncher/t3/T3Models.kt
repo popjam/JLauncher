@@ -630,8 +630,12 @@ data class T3PushMessage(
     val pushId: String? = null,
     val yesNo: Boolean = false,
     val until: String? = null,
+    val messageId: String? = null,
+    val face: String? = null,
 ) {
     val restarting get() = kind == RESTARTING
+
+    val assistant get() = kind == ASSISTANT || (resolved && key == ASSISTANT)
 
     /** "resolved": a quiz or approval was answered elsewhere */
     val resolved get() = kind == "resolved"
@@ -647,6 +651,7 @@ data class T3PushMessage(
     companion object {
         const val DIGEST = "digest"
         const val RESTARTING = "restarting"
+        const val ASSISTANT = "assistant"
 
         /**
          * The message in [data] (an FCM data map: every value text), or null when it isn't one of ours. An older server's
@@ -654,15 +659,15 @@ data class T3PushMessage(
          */
         fun parse(data: Map<String, String>): T3PushMessage? {
             fun get(name: String) = data[name]?.takeIf { it.isNotBlank() }
-            val kind = get("kind")?.takeIf { it == "resolved" || it == DIGEST || it == RESTARTING || T3Kind.of(it) != null } ?: return null
+            val kind = get("kind")?.takeIf { it == "resolved" || it == DIGEST || it == RESTARTING || it == ASSISTANT || T3Kind.of(it) != null } ?: return null
             val threadId = get("threadId")
-            if (threadId == null && kind != DIGEST && kind != RESTARTING) return null
+            if (threadId == null && kind != DIGEST && kind != RESTARTING && kind != ASSISTANT && !(kind == "resolved" && get("key") == ASSISTANT)) return null
             // The server sends updateOnly only when true; a quiet-hours push is a new notification even if it says silent
             val quiet = data["quiet"] == "true"
             val updateOnly = data["updateOnly"] == "true" || (!data.containsKey("updateOnly") && !quiet && data["silent"] == "true")
             return T3PushMessage(kind, threadId, get("requestId"), get("turnId"), updateOnly && kind != DIGEST,
                 data["title"].orEmpty(), data["body"].orEmpty(), get("key"), get("environmentId"), get("machine"), get("iconId"),
-                quiet, get("pushId"), data["yesNo"] == "true", get("until"))
+                quiet, get("pushId"), data["yesNo"] == "true", get("until"), get("messageId"), get("face"))
         }
     }
 }

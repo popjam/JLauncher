@@ -209,10 +209,12 @@ data class T3Outgoing(
     /** Sent from the quick sheet (a reply goes back to its draft, not the sheet's, but is remembered as sent here) */
     val fromSheet: Boolean = false,
     val payload: String? = null,
+    val assistant: Boolean = false,
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("reply", reply).put("draftKey", draftKey).put("title", title)
         .put("draft", draft.json()).put("machine", machine).put("projectTitle", projectTitle).put("state", state.wire).put("at", at).apply {
             if (fromSheet) put("fromSheet", true)
+            if (assistant) put("assistant", true)
             payload?.let { put("payload", it) }
             environmentId?.let { put("environmentId", it) }
             projectId?.let { put("projectId", it) }
@@ -228,11 +230,12 @@ data class T3Outgoing(
             val reply = o.optBoolean("reply", false)
             fun str(name: String) = o.optString(name).takeIf { it.isNotEmpty() }
             val payload = str("payload")
-            if (payload == null && reply && str("threadId") == null) return null
-            if (payload == null && !reply && str("projectId") == null) return null
+            val assistant = o.optBoolean("assistant", false)
+            if (!assistant && payload == null && reply && str("threadId") == null) return null
+            if (!assistant && payload == null && !reply && str("projectId") == null) return null
             return T3Outgoing(id, reply, str("draftKey") ?: return null, o.optString("title"), T3Draft.of(o.optJSONObject("draft")),
                 str("environmentId"), o.optString("machine"), str("projectId"), o.optString("projectTitle"), str("iconId"), str("threadId"),
-                str("itemKey"), T3OutState.of(str("state")), str("error"), o.optLong("at"), o.optBoolean("fromSheet", false), payload)
+                str("itemKey"), T3OutState.of(str("state")), str("error"), o.optLong("at"), o.optBoolean("fromSheet", false), payload, assistant)
         }
 
         fun list(json: String?): List<T3Outgoing> = runCatching {

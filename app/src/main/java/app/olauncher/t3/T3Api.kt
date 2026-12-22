@@ -268,6 +268,22 @@ class T3Api(server: String, private val token: String? = null) {
         call("POST", "/items/dismiss", JSONObject().put("key", key).toString())
     }
 
+    fun assistantJson(): String = call("GET", "/assistant")
+
+    fun assistantSend(text: String, clientRequestId: String, attachmentIds: List<String>): String {
+        val body = JSONObject().put("text", text).put("clientRequestId", clientRequestId)
+        if (attachmentIds.isNotEmpty()) body.put("attachmentIds", org.json.JSONArray(attachmentIds))
+        return call("POST", "/assistant/messages", body.toString())
+    }
+
+    fun assistantRead(upTo: String) {
+        call("POST", "/assistant/read", JSONObject().put("upTo", upTo).toString())
+    }
+
+    fun assistantSnooze(minutes: Int?) {
+        call("POST", "/assistant/snooze", JSONObject().put("minutes", minutes ?: JSONObject.NULL).toString())
+    }
+
     fun settingsJson(): String = call("GET", "/settings")
 
     fun patchSettings(changes: Map<String, Any?>): String = call("PATCH", "/settings", T3ServerSettingsRules.patch(changes).toString())

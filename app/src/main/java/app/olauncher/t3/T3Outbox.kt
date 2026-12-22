@@ -159,6 +159,10 @@ object T3Outbox {
                 }.id
             }
             val d = o.draft
+            if (o.assistant) {
+                T3AssistantStore.sent(app, T3AssistantSend.messageOf(api.assistantSend(d.text.trim(), o.id, ids), o.id, d.text.trim()))
+                return null
+            }
             val thread = if (o.reply) {
                 api.reply(o.threadId!!, o.environmentId, T3ReplyRequest(d.text.trim(), d.model, d.quizFirst, d.skills, ids, o.id))
                 o.threadId

@@ -177,7 +177,7 @@ internal fun CardPageFragment.settingRowView(row: SettingRow): LinearLayout {
             else -> row.onTap
         }
         if (tap != null) setOnClickListener { tap() }
-        setOnLongClickListener { explainSetting(this, row.title, about); true }
+        if (about.isNotBlank()) setOnLongClickListener { explainSetting(this, row.title, about); true }
         // A line down the left for each level it's under, joining it to the setting it belongs to
         for (l in 1..row.level) addView(View(context).apply {
             background = GradientDrawable().apply {

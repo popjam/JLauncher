@@ -1,0 +1,126 @@
+package app.olauncher.t3
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import kotlin.concurrent.thread
+
+object T3AssistantStore {
+
+    private const val FILE = "t3assistant"
+    private const val RECHECK_MS = 10 * 60_000L
+
+    private val main = Handler(Looper.getMainLooper())
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    private val lock = Any()
+    @Volatile private var refreshing = false
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun addListener(l: () -> Unit) { listeners += l }
+    fun removeListener(l: () -> Unit) { listeners -= l }
+
+    private fun changed() = main.post { listeners.forEach { it() } }
+
+    fun chat(context: Context): AssistantChat? = T3Assistant.parse(prefs(context).getString("chat", null))
+
+    fun chatAt(context: Context): Long = prefs(context).getLong("chatAt", 0)
+
+    fun inboxRow(context: Context): AssistantInboxRow? = T3Assistant.parseInbox(T3Store(context).inboxJson)
+
+    private fun unsupportedAt(context: Context): Long = prefs(context).getLong("unsupportedAt", 0)
+
+    fun unsupported(context: Context): Boolean = System.currentTimeMillis() - unsupportedAt(context) < RECHECK_MS && unsupportedAt(context) != 0L
+
+    fun usable(context: Context): Boolean {
+        if (!T3Store(context).signedIn) return false
+        if (inboxRow(context) != null) return true
+        return !unsupported(context) && chat(context) != null
+    }
+
+    fun name(context: Context): String = T3Assistant.nameOf(chat(context), inboxRow(context))
+
+    fun face(context: Context): AssistantFace? = T3Assistant.faceNow(chat(context), inboxRow(context))
+
+    fun unread(context: Context): Int = inboxRow(context)?.unread ?: chat(context)?.unread ?: 0
+
+    fun keep(context: Context, json: String) {
+        prefs(context).edit().putString("chat", json).putLong("chatAt", System.currentTimeMillis()).remove("unsupportedAt").apply()
+    }
+
+    private fun keepChat(context: Context, chat: AssistantChat) {
+        prefs(context).edit().putString("chat", T3Assistant.json(chat)).apply()
+    }
+
+    sealed class Result {
+        class Fresh(val chat: AssistantChat) : Result()
+        object Unsupported : Result()
+        object Unreachable : Result()
+    }
+
+    fun refresh(context: Context): Result {
+        val app = context.applicationContext
+        val api = T3Api.from(app) ?: return Result.Unreachable
+        return try {
+            val body = api.assistantJson()
+            val chat = T3Assistant.parse(body) ?: return Result.Unreachable
+            keep(app, body)
+            changed()
+            Result.Fresh(chat)
+        } catch (e: T3Failure) {
+            if (e.unauthorized) T3Sync.signedOut(app)
+            if (e.status == 404 && e.reason == null && !e.ownerOffline) {
+                prefs(app).edit().putLong("unsupportedAt", System.currentTimeMillis()).remove("chat").apply()
+                changed()
+                Result.Unsupported
+            } else Result.Unreachable
+        }
+    }
+
+    fun refreshSoon(context: Context) {
+        val app = context.applicationContext
+        if (refreshing) return
+        refreshing = true
+        thread(name = "t3-assistant") {
+            try {
+                refresh(app)
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+
+    fun markRead(context: Context, upTo: String): T3Failure? {
+        val app = context.applicationContext
+        synchronized(lock) { chat(app)?.let { keepChat(app, T3Assistant.readUpTo(it, upTo)) } }
+        T3AssistantNotify.cancel(app)
+        changed()
+        val api = T3Api.from(app) ?: return T3Failure(0, "Not signed in")
+        return try {
+            api.assistantRead(upTo)
+            null
+        } catch (e: T3Failure) {
+            if (e.unauthorized) T3Sync.signedOut(app)
+            e
+        }
+    }
+
+    fun snooze(context: Context, minutes: Int?): T3Failure? {
+        val app = context.applicationContext
+        val api = T3Api.from(app) ?: return T3Failure(0, "Not signed in")
+        return try {
+            api.assistantSnooze(minutes)
+            if (minutes != null) T3AssistantNotify.cancel(app)
+            null
+        } catch (e: T3Failure) {
+            if (e.unauthorized) T3Sync.signedOut(app)
+            e
+        }
+    }
+
+    fun sent(context: Context, message: AssistantMessage) {
+        val app = context.applicationContext
+        synchronized(lock) { chat(app)?.let { keepChat(app, T3Assistant.withAnswer(it, message)) } }
+        changed()
+    }
+}

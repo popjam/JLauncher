@@ -1,0 +1,247 @@
+package app.olauncher.t3
+
+import android.graphics.Color
+import org.json.JSONArray
+import org.json.JSONObject
+
+class AssistantFace(val colors: List<Int>, val rows: List<String>) {
+
+    fun colorAt(row: Int, col: Int): Int? {
+        val c = rows.getOrNull(row)?.getOrNull(col) ?: return null
+        if (c == '.') return null
+        return colors.getOrNull(c - 'a')
+    }
+
+    fun text(): String = colors.joinToString(",") { "%06X".format(it and 0xFFFFFF) } + ";" + rows.joinToString("")
+
+    fun grid(): String = rows.joinToString("\n") { r -> r.map { if (it == '.') '.' else 'X' }.joinToString("") }
+
+    override fun equals(other: Any?) = other is AssistantFace && other.colors == colors && other.rows == rows
+    override fun hashCode() = colors.hashCode() * 31 + rows.hashCode()
+
+    companion object {
+        const val SIZE = 12
+
+        val DEFAULT = AssistantFace(listOf(Color.WHITE), listOf(
+            "...aaaaaa...",
+            "..a......a..",
+            ".a........a.",
+            "a...a..a...a",
+            "a...a..a...a",
+            "a..........a",
+            "a..........a",
+            "a..a....a..a",
+            "a...aaaa...a",
+            ".a........a.",
+            "..a......a..",
+            "...aaaaaa...",
+        ))
+
+        private val COLOR = Regex("^#?[0-9A-Fa-f]{6}$")
+
+        private fun color(text: String): Int? = if (COLOR.matches(text)) Color.parseColor("#" + text.removePrefix("#")) else null
+
+        fun of(colors: List<String>, rows: List<String>): AssistantFace? {
+            if (colors.isEmpty() || colors.size > 4 || rows.size != SIZE) return null
+            if (rows.any { r -> r.length != SIZE || r.any { it != '.' && it !in 'a'..'d' } }) return null
+            val parsed = colors.map { color(it) ?: return null }
+            if (rows.any { r -> r.any { it != '.' && it - 'a' >= parsed.size } }) return null
+            return AssistantFace(parsed, rows)
+        }
+
+        fun parse(o: JSONObject?): AssistantFace? {
+            o ?: return null
+            val colors = o.optJSONArray("colors") ?: return null
+            val rows = o.optJSONArray("rows") ?: return null
+            return of((0 until colors.length()).map { colors.optString(it) }, (0 until rows.length()).map { rows.optString(it) })
+        }
+
+        fun parseText(text: String?): AssistantFace? {
+            text ?: return null
+            val colors = text.substringBefore(';', "").split(',').filter { it.isNotEmpty() }
+            val cells = text.substringAfter(';', "")
+            if (cells.length != SIZE * SIZE) return null
+            return of(colors, cells.chunked(SIZE))
+        }
+
+        fun orDefault(face: AssistantFace?) = face ?: DEFAULT
+    }
+}
+
+data class AssistantThreadLink(val environmentId: String, val threadId: String, val title: String)
+
+data class AssistantMessage(
+    val id: String,
+    val at: Long,
+    val fromUser: Boolean,
+    val text: String,
+    val kind: String = "message",
+    val topic: String? = null,
+    val urgent: Boolean = false,
+    val read: Boolean = true,
+    val answer: String = "answered",
+    val files: List<String> = emptyList(),
+    val threads: List<AssistantThreadLink> = emptyList(),
+    val face: AssistantFace? = null,
+    val clientRequestId: String? = null,
+)
+
+data class AssistantChat(
+    val enabled: Boolean,
+    val name: String,
+    val environmentId: String?,
+    val machine: String?,
+    val availability: String,
+    val face: AssistantFace?,
+    val messages: String,
+    val pausedUntil: String?,
+    val snoozedUntil: String?,
+    val unread: Int,
+    val answering: Boolean,
+    val fixing: String?,
+    val chat: List<AssistantMessage>,
+)
+
+data class AssistantInboxRow(
+    val name: String,
+    val unread: Int,
+    val at: Long?,
+    val text: String?,
+    val face: AssistantFace?,
+    val answering: Boolean,
+    val fixing: String?,
+    val snoozedUntil: String?,
+)
+
+object T3Assistant {
+
+    const val DEFAULT_NAME = "Personal Assistant"
+    const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
+    const val ROUTE_KEY = "assistant"
+    const val OFF = "off"
+
+    private fun JSONObject.str(name: String): String? = if (isNull(name)) null else optString(name).takeIf { it.isNotEmpty() }
+
+    private fun message(o: JSONObject): AssistantMessage? {
+        val id = o.str("id") ?: return null
+        val at = T3Inbox.millis(o.str("at")) ?: return null
+        val from = o.optString("from")
+        if (from != "assistant" && from != "user") return null
+        val kind = o.str("kind")?.takeIf { it in KINDS } ?: "message"
+        val files = o.optJSONArray("files")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        val threads = o.optJSONArray("threads")?.let { a ->
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { t ->
+                AssistantThreadLink(t.str("environmentId") ?: return@mapNotNull null, t.str("threadId") ?: return@mapNotNull null, t.optString("title"))
+            }
+        }.orEmpty()
+        return AssistantMessage(id, at, from == "user", o.optString("text"), kind, o.str("topic"), o.optBoolean("urgent", false),
+            o.optBoolean("read", true), o.str("answer") ?: "answered", files, threads, AssistantFace.parse(o.optJSONObject("face")), o.str("clientRequestId"))
+    }
+
+    private val KINDS = setOf("message", "morning", "reply", "result", "rule")
+
+    fun parse(body: String?): AssistantChat? {
+        val o = runCatching { JSONObject(body ?: return null) }.getOrNull() ?: return null
+        if (!o.has("chat") && !o.has("enabled")) return null
+        val chat = o.optJSONArray("chat")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull(::message) }.orEmpty()
+        return AssistantChat(o.optBoolean("enabled", true), o.str("name") ?: DEFAULT_NAME, o.str("environmentId"), o.str("machine"),
+            o.str("availability") ?: "online", AssistantFace.parse(o.optJSONObject("face")), o.str("messages") ?: "all", o.str("pausedUntil"),
+            o.str("snoozedUntil"), o.optInt("unread", 0), o.optBoolean("answering", false), o.str("fixing"), chat)
+    }
+
+    fun parseInbox(inboxBody: String?): AssistantInboxRow? {
+        val root = runCatching { JSONObject(inboxBody ?: return null) }.getOrNull() ?: return null
+        val a = root.optJSONObject("assistant") ?: return null
+        return AssistantInboxRow(a.str("name") ?: DEFAULT_NAME, a.optInt("unread", 0), T3Inbox.millis(a.str("at")), a.str("text"),
+            AssistantFace.parse(a.optJSONObject("face")), a.optBoolean("answering", false), a.str("fixing"), a.str("snoozedUntil"))
+    }
+
+    fun visible(chat: List<AssistantMessage>, now: Long): List<AssistantMessage> = chat.filter { now - it.at <= WEEK_MS }.sortedBy { it.at }
+
+    fun unreadIds(chat: List<AssistantMessage>): List<String> = chat.filter { !it.fromUser && !it.read }.map { it.id }
+
+    fun lastAssistant(chat: List<AssistantMessage>): AssistantMessage? = chat.lastOrNull { !it.fromUser }
+
+    fun faceNow(chat: AssistantChat?, inbox: AssistantInboxRow?): AssistantFace? = chat?.face ?: inbox?.face
+
+    fun nameOf(chat: AssistantChat?, inbox: AssistantInboxRow?): String = chat?.name ?: inbox?.name ?: DEFAULT_NAME
+
+    fun sameDay(a: Long, b: Long, zoneOffsetA: Long = 0, zoneOffsetB: Long = 0): Boolean =
+        (a + zoneOffsetA).floorDiv(DAY_MS) == (b + zoneOffsetB).floorDiv(DAY_MS)
+
+    private const val DAY_MS = 24L * 60 * 60 * 1000
+
+    sealed class Row {
+        class Stamp(val at: Long) : Row()
+        class Bubble(val message: AssistantMessage) : Row()
+        class Held(val out: T3Outgoing) : Row()
+    }
+
+    const val STAMP_GAP_MS = 3L * 60 * 60 * 1000
+
+    fun rows(chat: List<AssistantMessage>, held: List<T3Outgoing>, now: Long, offset: (Long) -> Long = { 0L }): List<Row> {
+        val shown = visible(chat, now)
+        val out = ArrayList<Row>()
+        var prev: Long? = null
+        for (m in shown) {
+            if (prev == null || m.at - prev > STAMP_GAP_MS || !sameDay(prev, m.at, offset(prev), offset(m.at))) out += Row.Stamp(m.at)
+            out += Row.Bubble(m)
+            prev = m.at
+        }
+        val known = shown.mapNotNull { it.clientRequestId }.toSet()
+        val waiting = held.filter { it.assistant && it.id !in known }.sortedBy { it.at }
+        for (h in waiting) {
+            if (prev == null || h.at - prev > STAMP_GAP_MS || !sameDay(prev, h.at, offset(prev), offset(h.at))) out += Row.Stamp(h.at)
+            out += Row.Held(h)
+            prev = h.at
+        }
+        return out
+    }
+
+    fun showsSendBox(chat: AssistantChat?): Boolean = chat?.enabled != false
+
+    fun supported(inboxBody: String?): Boolean = parseInbox(inboxBody) != null
+
+    fun withAnswer(chat: AssistantChat, sent: AssistantMessage): AssistantChat {
+        if (chat.chat.any { it.id == sent.id || (sent.clientRequestId != null && it.clientRequestId == sent.clientRequestId) }) return chat
+        return chat.copy(chat = chat.chat + sent)
+    }
+
+    fun readUpTo(chat: AssistantChat, upTo: String): AssistantChat {
+        val at = chat.chat.indexOfFirst { it.id == upTo }
+        if (at < 0) return chat
+        val next = chat.chat.mapIndexed { i, m -> if (i <= at && !m.fromUser) m.copy(read = true) else m }
+        return chat.copy(chat = next, unread = next.count { !it.fromUser && !it.read })
+    }
+
+    fun json(chat: AssistantChat): String = JSONObject().apply {
+        put("enabled", chat.enabled)
+        put("name", chat.name)
+        chat.environmentId?.let { put("environmentId", it) }
+        chat.machine?.let { put("machine", it) }
+        put("availability", chat.availability)
+        chat.face?.let { put("face", faceJson(it)) }
+        put("messages", chat.messages)
+        chat.pausedUntil?.let { put("pausedUntil", it) }
+        chat.snoozedUntil?.let { put("snoozedUntil", it) }
+        put("unread", chat.unread)
+        put("answering", chat.answering)
+        chat.fixing?.let { put("fixing", it) }
+        put("chat", JSONArray(chat.chat.map { m ->
+            JSONObject().put("id", m.id).put("at", iso(m.at)).put("from", if (m.fromUser) "user" else "assistant").put("text", m.text).put("kind", m.kind)
+                .put("read", m.read).put("answer", m.answer).put("urgent", m.urgent).apply {
+                    m.topic?.let { put("topic", it) }
+                    m.clientRequestId?.let { put("clientRequestId", it) }
+                    m.face?.let { put("face", faceJson(it)) }
+                    put("files", JSONArray(m.files))
+                    put("threads", JSONArray(m.threads.map { JSONObject().put("environmentId", it.environmentId).put("threadId", it.threadId).put("title", it.title) }))
+                }
+        }))
+    }.toString()
+
+    private fun faceJson(f: AssistantFace) = JSONObject().put("colors", JSONArray(f.colors.map { "#%06X".format(it and 0xFFFFFF) })).put("rows", JSONArray(f.rows))
+
+    fun iso(ms: Long): String = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("UTC")
+    }.format(java.util.Date(ms))
+}

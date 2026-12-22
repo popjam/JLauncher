@@ -30,7 +30,6 @@
     <string name="t3_settings_title">T3 settings</string>
     <string name="t3_settings_unavailable">Needs a T3 update</string>
     <string name="t3_setting_automatic">Automatic</string>
-    <string name="info_t3_server_setting">Shared with T3 Mod on every device.</string>
     <string name="info_t3_settings_open">The settings T3 Mod shares with this phone, grouped as on the computer.</string>
     <string name="t3p_screenshot_minutes">Screenshot offered for</string>
     <string name="t3p_burst_seconds">Photos grouped within</string>

@@ -108,7 +108,7 @@ object T3Sync {
 
     fun clearAll(context: Context): List<Pair<T3Item, T3Failure>> {
         val app = context.applicationContext
-        T3Outbox.list(app).forEach { T3Outbox.cancel(app, it.id) }
+        T3Outbox.list(app).filter { !it.assistant }.forEach { T3Outbox.cancel(app, it.id) }
         val api = T3Api.from(app) ?: return emptyList()
         val failures = mutableListOf<Pair<T3Item, T3Failure>>()
         for (item in cached(app)) {

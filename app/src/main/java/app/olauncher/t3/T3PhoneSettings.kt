@@ -17,7 +17,7 @@ enum class T3PhoneKey(val id: String, val default: Int, val min: Int, val max: I
 object T3PhoneSettings {
 
     private const val PREFS = "t3phone"
-    const val DEFAULT_JOURNAL_MODEL = "claude-opus-5-5"
+    const val DEFAULT_JOURNAL_MODEL = "claude-opus-5-6"
     const val DEFAULT_GRACE_SECONDS = 60
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -50,7 +50,7 @@ object T3PhoneSettings {
         if (text.isEmpty()) return DEFAULT_JOURNAL_MODEL
         if (text.startsWith("newest:")) {
             return when (text.removePrefix("newest:")) {
-                "opus" -> "claude-opus-5-5"
+                "opus" -> "claude-opus-5-6"
                 "sonnet" -> "claude-sonnet-5-5"
                 "haiku" -> "claude-haiku-5-5"
                 else -> DEFAULT_JOURNAL_MODEL

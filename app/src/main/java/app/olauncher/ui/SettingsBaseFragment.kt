@@ -325,6 +325,10 @@ abstract class SettingsBaseFragment : CardPageFragment() {
                      onTap: (() -> Unit)? = null) =
         SettingRow(key, title, getString(about), value, control, level, enabled, locked, danger, faded, note, onTap = onTap)
 
+    internal fun rowText(key: String, title: String, about: String?, value: String? = null, control: Control = Control.Value, enabled: Boolean = true,
+                         onTap: (() -> Unit)? = null) =
+        SettingRow(key, title, about.orEmpty(), value, control, 0, enabled, false, false, false, null, onTap = onTap)
+
     /** An on/off setting */
     internal fun switch(key: String, title: String, about: Int, on: Boolean, level: Int = 0, enabled: Boolean = true, locked: Boolean = false,
                         note: String? = null, onChange: (Boolean) -> Unit) =

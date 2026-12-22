@@ -48,9 +48,12 @@ import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3OrderSync
 import app.olauncher.t3.T3Outbox
 import app.olauncher.t3.T3Outgoing
+import app.olauncher.t3.T3OutState
 import app.olauncher.t3.T3VoiceSend
 import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3Pa
+import app.olauncher.t3.T3AssistantSend
+import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3PaState
 import app.olauncher.t3.T3Project
 import app.olauncher.t3.T3ProjectMachine
@@ -143,6 +146,9 @@ class QuickSheetFragment : Fragment() {
     private lateinit var root: FrameLayout
     private lateinit var card: LinearLayout
     private lateinit var face: PixelFaceView
+    private lateinit var assistantFace: app.olauncher.ui.t3ui.AssistantFaceView
+    private var assistantReply: String? = null
+    private var assistantAwait = false
     private lateinit var icon: ImageView
     private lateinit var name: TextView
     private lateinit var line: TextView
@@ -181,6 +187,12 @@ class QuickSheetFragment : Fragment() {
         face = PixelFaceView(context).apply {
             setOnLongClickListener { haptic(it); openSettings(); true }
         }
+        assistantFace = app.olauncher.ui.t3ui.AssistantFaceView(context).apply {
+            this.ink = ink
+            visibility = View.GONE
+            setOnClickListener { openAssistantPage() }
+            setOnLongClickListener { haptic(it); openSettings(); true }
+        }
         icon = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER; visibility = View.GONE }
         name = TextView(context, null, 0, R.style.TextLarge).apply {
             textSize = Style.TEXT_TITLE
@@ -198,7 +210,10 @@ class QuickSheetFragment : Fragment() {
         }
         val head = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(face, LinearLayout.LayoutParams(34.dpToPx(), 34.dpToPx()))
+            addView(FrameLayout(context).apply {
+                addView(face, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                addView(assistantFace, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }, LinearLayout.LayoutParams(34.dpToPx(), 34.dpToPx()))
             addView(icon, LinearLayout.LayoutParams(34.dpToPx(), 34.dpToPx()))
             addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(shot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -411,6 +426,7 @@ class QuickSheetFragment : Fragment() {
         reply = item
         quiz = null
         workingText = null
+        assistantReply = null
         working = null
         awaiting = null
         T3QuickStore.setLastShownAt(app, T3Inbox.millis(item.at) ?: System.currentTimeMillis())
@@ -494,20 +510,32 @@ class QuickSheetFragment : Fragment() {
             working != null -> working?.projectTitle?.ifBlank { null } ?: p?.title
             else -> p?.title
         } ?: getString(R.string.pa_app_name)
+        if (isPaShown && assistantHere()) name.text = T3AssistantStore.name(requireContext())
         if (isPaShown) {
             face.visibility = View.VISIBLE
             icon.visibility = View.GONE
             showFace()
         } else {
             face.visibility = View.GONE
+            assistantFace.visibility = View.GONE
             icon.visibility = View.VISIBLE
             val (grid, color) = iconOf(p, reply?.iconId ?: working?.iconId, reply?.projectTitle ?: working?.projectTitle)
             icon.setImageDrawable(StatIcons.drawable(grid, color, 26.dpToPx()))
         }
     }
 
+    private fun assistantHere(): Boolean = T3AssistantStore.usable(requireContext())
+
     private fun showFace() {
-        if (view == null || face.visibility != View.VISIBLE) return
+        if (view == null || icon.visibility == View.VISIBLE) return
+        face.visibility = View.VISIBLE
+        val own = if (assistantHere()) T3AssistantStore.face(requireContext()) else null
+        assistantFace.visibility = if (own != null) View.VISIBLE else View.GONE
+        if (own != null) {
+            assistantFace.face = own
+            face.visibility = View.INVISIBLE
+            return
+        }
         val state = if (awaiting != null || workingText != null) T3PaState.WORKING else PaFace.state(requireContext())
         PaFace.show(face, state, ink)
     }
@@ -526,7 +554,7 @@ class QuickSheetFragment : Fragment() {
         val r = reply
         val q = quiz
         // Built again only when what it shows changes (not on every draft save), so pictures and found links stay put
-        val sig = listOf(workingText, working?.id, mode, r, q, replyFull)
+        val sig = listOf(workingText, working?.id, mode, r, q, replyFull, assistantReply)
         if (sig == talkSig && talkBody.childCount > 0) {
             talk.visibility = if (listShown) View.GONE else View.VISIBLE
             return
@@ -543,6 +571,18 @@ class QuickSheetFragment : Fragment() {
                     textSize = Style.TEXT_BODY
                     setTextColor(ColorUtils.setAlphaComponent(ink, 170))
                     setPadding(2.dpToPx(), 12.dpToPx(), 0, 4.dpToPx())
+                })
+            }
+            assistantReply != null && mode == T3QuickMode.NEW && workingText == null -> {
+                talkBody.addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                    text = assistantReply
+                    textSize = Style.TEXT_BODY
+                    setTextColor(ink)
+                    setLineSpacing(0f, 1.15f)
+                    maxLines = 12
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(2.dpToPx(), 12.dpToPx(), 0, 4.dpToPx())
+                    setOnClickListener { openAssistantPage() }
                 })
             }
             mode == T3QuickMode.REPLY && r != null -> {
@@ -678,6 +718,7 @@ class QuickSheetFragment : Fragment() {
             quiz = null
         }
         workingText = null
+        assistantReply = null
         working = null
         awaiting = null
         projectKey = if (T3Pa.isPa(p)) null else T3ProjectOrder.key(p)
@@ -901,6 +942,7 @@ class QuickSheetFragment : Fragment() {
         reply = null
         quiz = null
         workingText = null
+        assistantReply = null
         working = null
         awaiting = null
         handler.removeCallbacks(poll)
@@ -923,6 +965,7 @@ class QuickSheetFragment : Fragment() {
         reply = null
         quiz = null
         workingText = null
+        assistantReply = null
         working = null
         awaiting = null
         projectKey = null
@@ -984,12 +1027,12 @@ class QuickSheetFragment : Fragment() {
             return
         }
         val m = machineOf(before, p)
-        val out = T3Outgoing(
+        val out = if (T3Pa.isPa(p) && assistantHere()) assistantOut(before) else T3Outgoing(
             id = UUID.randomUUID().toString(), reply = false, draftKey = key, title = p.title, draft = before,
             environmentId = m?.environmentId, machine = m?.machine.orEmpty(), projectId = m?.projectId ?: p.id,
             projectTitle = p.title, iconId = p.iconId, at = System.currentTimeMillis(), fromSheet = true,
         )
-        val pa = T3Pa.isPa(out.iconId, out.projectTitle)
+        val pa = out.assistant || T3Pa.isPa(out.iconId, out.projectTitle)
         T3QuickStore.setProject(app, null)
         micStarted = false
         if (Dictation.onEnded === micEnded) Dictation.onEnded = null
@@ -1097,13 +1140,13 @@ class QuickSheetFragment : Fragment() {
         ) else {
             val p = shown() ?: return app.showToast(getString(R.string.t3_cant_reach))
             val m = machineOf(d, p)
-            T3Outgoing(
+            if (T3Pa.isPa(p) && assistantHere()) assistantOut(d) else T3Outgoing(
                 id = UUID.randomUUID().toString(), reply = false, draftKey = key, title = p.title, draft = d,
                 environmentId = m?.environmentId, machine = m?.machine.orEmpty(), projectId = m?.projectId ?: p.id,
                 projectTitle = p.title, iconId = p.iconId, at = System.currentTimeMillis(), fromSheet = true,
             )
         }
-        val pa = if (out.reply) r?.let { T3Pa.isPa(it) } == true else T3Pa.isPa(out.iconId, out.projectTitle)
+        val pa = if (out.assistant) true else if (out.reply) r?.let { T3Pa.isPa(it) } == true else T3Pa.isPa(out.iconId, out.projectTitle)
         val stay = T3QuickStore.stayOpen(app)
         // Stay open: what's in the inbox now isn't the answer
         if (stay) {
@@ -1127,10 +1170,41 @@ class QuickSheetFragment : Fragment() {
         render()
     }
 
+    private fun assistantOut(d: T3Draft): T3Outgoing {
+        val chat = T3AssistantStore.chat(requireContext())
+        return T3AssistantSend.outgoing(UUID.randomUUID().toString(), d.text, chat?.machine.orEmpty(), chat?.environmentId, d, fromSheet = true)
+            .copy(draftKey = key, state = T3OutState.SENDING, title = T3AssistantStore.name(requireContext()))
+    }
+
+    private val assistantPoll = object : Runnable {
+        override fun run() {
+            if (!assistantAwait) return
+            val app = context?.applicationContext ?: return
+            val again = this
+            thread(name = "t3-quick-assistant") {
+                T3AssistantStore.refresh(app)
+                val message = T3AssistantStore.chat(app)?.chat?.lastOrNull { !it.fromUser && it.at >= since - T3QuickRules.CLOCK_SLACK_MS }
+                handler.post {
+                    if (view == null || !assistantAwait) return@post
+                    if (message == null) return@post run { handler.postDelayed(again, POLL_MS) }
+                    assistantAwait = false
+                    assistantReply = message.text
+                    workingText = null
+                    working = null
+                    render()
+                }
+            }
+        }
+    }
+
     private fun sent(app: android.content.Context, out: T3Outgoing, outcome: T3SendOutcome, failure: T3Failure?, stay: Boolean) {
         sending = false
         when (outcome) {
-            T3SendOutcome.SENT -> if (stay && view != null) {
+            T3SendOutcome.SENT -> if (stay && view != null && out.assistant) {
+                assistantAwait = true
+                handler.removeCallbacks(assistantPoll)
+                handler.postDelayed(assistantPoll, POLL_MS)
+            } else if (stay && view != null) {
                 awaiting = out.threadId ?: T3QuickStore.lastSent(app)
                 handler.removeCallbacks(poll)
                 handler.postDelayed(poll, POLL_MS)
@@ -1144,6 +1218,7 @@ class QuickSheetFragment : Fragment() {
                 app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
                 if (view != null) {
                     workingText = null
+                    assistantReply = null
                     working = null
                     render()
                     if (failure?.unauthorized == true) t3SignIn { if (view != null) render() }
@@ -1166,6 +1241,7 @@ class QuickSheetFragment : Fragment() {
                         item == null -> handler.postDelayed(again, POLL_MS)
                         T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = T3Pa.isPa(item)) != null -> {
                             workingText = null
+                            assistantReply = null
                             working = null
                             awaiting = null
                             render()
@@ -1175,6 +1251,7 @@ class QuickSheetFragment : Fragment() {
                             quiz = item
                             reply = null
                             workingText = null
+                            assistantReply = null
                             working = null
                             awaiting = null
                             render()
@@ -1214,6 +1291,15 @@ class QuickSheetFragment : Fragment() {
         val intent = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(T3Push.EXTRA_OPEN, true).putExtra(T3Push.EXTRA_THREAD, item.threadId).putExtra(T3Push.EXTRA_REQUEST, item.requestId)
             .putExtra(T3Push.EXTRA_TURN, item.turnId).putExtra(T3Push.EXTRA_KEY, item.key).putExtra(T3Push.EXTRA_ENV, item.environmentId)
+        runCatching { app.startActivity(intent) }
+    }
+
+    private fun openAssistantPage() {
+        val app = requireContext().applicationContext
+        saveText()
+        finishNow()
+        val intent = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(T3Push.EXTRA_OPEN, true).putExtra(T3Push.EXTRA_PAGE, R.id.assistantFragment).putExtra(T3Push.EXTRA_PAGE_ARGS, Bundle())
         runCatching { app.startActivity(intent) }
     }
 

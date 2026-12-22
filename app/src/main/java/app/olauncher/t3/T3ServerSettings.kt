@@ -28,6 +28,7 @@ data class T3ServerSetting(
     val value: Any?,
     val valueLabel: String,
     val default: Any?,
+    val help: String? = null,
 )
 
 data class T3ServerSettings(val groups: List<T3SettingGroup>, val settings: List<T3ServerSetting>, val machines: List<T3Machine>) {
@@ -39,7 +40,7 @@ data class T3ServerSettings(val groups: List<T3SettingGroup>, val settings: List
 
 object T3ServerSettingsRules {
 
-    val EDITABLE = setOf("switch", "choice", "list", "number", "time", "text", "model", "machine", "project")
+    val EDITABLE = setOf("switch", "choice", "list", "number", "numbers", "time", "text", "texts", "model", "models", "machine", "machines", "project")
 
     private fun JSONObject.str(name: String): String? = if (isNull(name)) null else optString(name).takeIf { it.isNotEmpty() }
 
@@ -64,7 +65,7 @@ object T3ServerSettingsRules {
                     id, s.optString("label"), s.optString("group"), s.str("section"), s.str("machine"), s.optBoolean("shared", true),
                     T3SettingType(type.optString("kind"), options, if (type.has("min")) type.optInt("min") else null, if (type.has("max")) type.optInt("max") else null,
                         type.str("unit"), type.str("none"), type.optBoolean("ordered", false)),
-                    any(s, "value"), s.optString("valueLabel"), any(s, "default"),
+                    any(s, "value"), s.optString("valueLabel"), any(s, "default"), s.str("help"),
                 )
             }
         }.orEmpty()
@@ -97,11 +98,41 @@ object T3ServerSettingsRules {
     fun optionsOf(setting: T3ServerSetting, machines: List<T3Machine>, projects: List<T3SettingOption> = emptyList()): List<T3SettingOption> = when (setting.type.kind) {
         "machine" -> listOf(T3SettingOption("", "")) + machines.map { T3SettingOption(it.environmentId, it.name) }
         "project" -> projects
-        "model" -> NEWEST.map { T3SettingOption("newest:$it", "Newest ${it.replaceFirstChar { c -> c.uppercase() }}") }
+        "model", "models" -> NEWEST.map { T3SettingOption("newest:$it", newestLabel(it)) }
         else -> setting.type.options
     }
 
-    val NEWEST = listOf("opus", "sonnet", "haiku", "neon", "astra")
+    val NEWEST = listOf("opus", "sonnet", "haiku", "neon")
+
+    fun newestLabel(role: String) = "Newest ${role.replaceFirstChar { c -> c.uppercase() }}"
+
+    fun modelLabel(value: String): String =
+        if (value.startsWith("newest:")) newestLabel(value.removePrefix("newest:")) else value.substringAfter('/', value)
+
+    fun machineLabel(value: String, machines: List<T3Machine>): String =
+        if (value.isEmpty()) "" else machines.firstOrNull { it.environmentId == value }?.name ?: value
+
+    fun texts(value: Any?): List<String> = (value as? List<*>).orEmpty().map { it.toString() }
+
+    fun numbers(value: Any?): List<Number> = (value as? List<*>).orEmpty().mapNotNull { it as? Number }
+
+    fun parseNumbers(text: String, min: Int?): List<Int>? {
+        val parts = text.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val numbers = parts.map { it.toIntOrNull() ?: return null }
+        return if (min != null && numbers.any { it < min }) null else numbers
+    }
+
+    fun moved(list: List<String>, index: Int, by: Int): List<String> {
+        val to = index + by
+        if (index !in list.indices || to !in list.indices) return list
+        return list.toMutableList().also { val v = it.removeAt(index); it.add(to, v) }
+    }
+
+    fun toggled(options: List<T3SettingOption>, current: List<String>, value: String, on: Boolean): List<String> {
+        val next = current.filter { it != value }.toMutableList()
+        if (on) next += value
+        return (options.map { it.value }.filter { it in next } + next.filter { n -> options.none { it.value == n } }).distinct()
+    }
 
     fun valueOf(settings: T3ServerSettings?, id: String): Any? = settings?.get(id)?.value
 

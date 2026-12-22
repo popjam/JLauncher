@@ -51,7 +51,10 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
          * ones but [opened]); for a folder, its sibling folders with settings pages of their own
          */
         fun siblings(context: Context, opened: String): List<String> {
-            if (T3SettingsLists.isGroupPath(opened)) return T3SettingsPage.siblings(context).ifEmpty { listOf(opened) }
+            if (T3SettingsLists.isGroupPath(opened)) {
+                if (T3SettingsLists.settingOf(opened) != null) return listOf(opened)
+                return T3SettingsPage.siblings(context).ifEmpty { listOf(opened) }
+            }
             if (FolderPaths.isProject(opened)) {
                 val natural = ListSources.projects(context).map { it.project.id }
                 return ListSources.pagerOrder(context, ListPages.PROJECTS, natural, opened)
@@ -66,7 +69,11 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
                 from.context?.let { app.olauncher.QuickSheetActivity.open(it) }
                 return null
             }
-            if (T3SettingsLists.isGroupPath(path)) return from.context?.let { DataLists.route(it, T3SettingsLists.SETTINGS) }
+            if (T3SettingsLists.isGroupPath(path)) {
+                T3SettingsLists.settingOf(path)?.let { return Routes.itemSettings(from, SettingsFragment.PROJECTS, T3SettingsLists.groupPath(T3SettingsLists.groupOf(path))) }
+                if (T3SettingsLists.groupOf(path) == "assistant") return AssistantPageFragment.route()
+                return from.context?.let { DataLists.route(it, T3SettingsLists.SETTINGS) }
+            }
             return from.context?.let { ProjectFolders.route(it, path) }
         }
     }
