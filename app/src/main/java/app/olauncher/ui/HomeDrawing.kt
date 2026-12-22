@@ -35,6 +35,8 @@ class HomeDrawing(
     private val prefs = Prefs(context)
     private val view = AssistantDrawingView(context, context.getColorFromAttr(R.attr.primaryColor)).apply { isVisible = false }
     private val changed: () -> Unit = { show() }
+    private var resumed = false
+    private val turn = Runnable { show() }
 
     init {
         main.addView(view, index, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
@@ -43,6 +45,7 @@ class HomeDrawing(
     }
 
     fun resume() {
+        resumed = true
         T3AssistantStore.addListener(changed)
         T3Sync.addListener(changed)
         show()
@@ -54,6 +57,8 @@ class HomeDrawing(
     }
 
     fun pause() {
+        resumed = false
+        view.removeCallbacks(turn)
         T3AssistantStore.removeListener(changed)
         T3Sync.removeListener(changed)
     }
@@ -65,6 +70,9 @@ class HomeDrawing(
         val unread = T3AssistantStore.unread(context)
         view.show(T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge)
         val name = T3AssistantStore.name(context)
+        view.removeCallbacks(turn)
+        val now = System.currentTimeMillis()
+        if (resumed) T3AssistantStore.nextFaceAt(context, now)?.let { view.postDelayed(turn, it - now + 500) }
         view.contentDescription = if (unread > 0) context.getString(R.string.drawing_unread, name, unread) else name
         place()
     }

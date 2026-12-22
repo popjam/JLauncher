@@ -205,6 +205,14 @@ class T3AssistantTest {
         assertEquals(face("222222"), T3Assistant.faceNow(c, null, now = 9_000))
     }
 
+    @Test fun nextScheduledFaceIsTheSoonestStillToCome() {
+        val c = T3Assistant.parse("""{"chat":[],"faceSchedule":[]}""")!!.copy(faceSchedule = listOf(
+            AssistantFaceAt(100, face("111111")), AssistantFaceAt(300, face("222222"))))
+        assertEquals(100L, T3Assistant.nextFaceAt(c, null, 50))
+        assertEquals(300L, T3Assistant.nextFaceAt(c, null, 100))
+        assertEquals(null, T3Assistant.nextFaceAt(c, null, 300))
+    }
+
     @Test fun scheduleParsesSkipsBadEntriesAndSurvivesTheKeptCopy() {
         val body = """{"enabled":true,"chat":[],"faceSchedule":[
             {"at":"2026-12-22T09:00:00.000Z","face":${faceText("222222")}},

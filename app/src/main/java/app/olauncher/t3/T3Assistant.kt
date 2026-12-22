@@ -201,6 +201,9 @@ object T3Assistant {
 
     fun chatFresher(chatAt: Long, inboxAt: Long): Boolean = chatAt >= inboxAt
 
+    fun nextFaceAt(chat: AssistantChat?, inbox: AssistantInboxRow?, now: Long): Long? =
+        (chat?.faceSchedule.orEmpty() + inbox?.faceSchedule.orEmpty()).map { it.at }.filter { it > now }.minOrNull()
+
     private class Current(val face: AssistantFace?, val name: String?)
 
     private fun current(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean, now: Long): Current? {

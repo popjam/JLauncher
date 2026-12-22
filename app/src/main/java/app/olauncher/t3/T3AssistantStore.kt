@@ -64,6 +64,8 @@ object T3AssistantStore {
 
     fun face(context: Context): AssistantFace? = T3Assistant.faceNow(chat(context), inboxRow(context), chatFresher(context))
 
+    fun nextFaceAt(context: Context, now: Long): Long? = T3Assistant.nextFaceAt(chat(context), inboxRow(context), now)
+
     fun unread(context: Context): Int = T3Assistant.unreadNow(chat(context), inboxRow(context), chatFresher(context))
 
     fun keep(context: Context, json: String) {
