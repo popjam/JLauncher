@@ -38,12 +38,24 @@ class T3Store(context: Context) {
 
     val signedIn get() = server != null && token != null
 
+    var backup: T3BackupRef?
+        get() {
+            val o = runCatching { JSONObject(prefs.getString("backup", null) ?: return null) }.getOrNull() ?: return null
+            if (o.optString("server") != server) return null
+            return T3BackupRef(o.optString("url"), o.optString("machine"))
+        }
+        set(value) = prefs.edit().apply {
+            if (value == null) remove("backup")
+            else putString("backup", JSONObject().put("server", server).put("url", value.url).put("machine", value.machine).toString())
+        }.apply()
+
     /** Forgets the pairing and what was read with it */
     fun signOut() {
         prefs.edit().remove("server").remove("token").remove("inbox").remove("inboxAt").remove("projects").remove("fcmSent").remove("fcmCert").remove("online")
-            .remove("inboxSettings").remove("inboxSettingsAt").remove("serverSettings").remove("serverSettingsAt").apply()
+            .remove("inboxSettings").remove("inboxSettingsAt").remove("serverSettings").remove("serverSettingsAt").remove("backup").apply()
         T3Settings.forget()
         T3AssistantStore.clear(appContext)
+        T3BackupAnswers.clear(appContext)
         T3Restart.forget(appContext)
         T3OldMail.clear(appContext)
         T3Usage.clear(appContext)

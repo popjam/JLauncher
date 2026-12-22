@@ -1,5 +1,6 @@
 # 2026-12-23
 - JLauncher installs its own tested updates while your phone is idle with the screen off, and the Personal Assistant's chat says what's new. Turn it off or change when it may install in Settings › Projects › T3 › Updates.
+- When your PC can't be reached, the assistant's chat carries on through your backup computer and shows "Backup:" with its name. It needs the newer T3 on your computers.
 - The mic now turns speech into text while you speak, everywhere including the side key, so the words are ready moments after you stop. The recording is kept until the words are in, and used if anything goes wrong.
 - In Settings › Notes, you can choose when voice to text runs and whether words show as you speak or all at the end. Your assistant can change both.
 - Leaving the side key sheet or a T3 page the instant it starts recording no longer makes JLauncher close itself.

@@ -6,7 +6,7 @@ import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.showToast
 import app.olauncher.t3.AssistantChange
-import app.olauncher.t3.T3Api
+import app.olauncher.t3.T3Backup
 import app.olauncher.t3.T3AssistantChanges
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Failure
@@ -32,9 +32,8 @@ internal object AssistantChangesList {
 
     private fun rows(context: Context): List<DataRow> {
         val offline = listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
-        val api = T3Api.from(context) ?: return offline
         val changes = try {
-            T3AssistantChanges.parse(api.assistantChanges()) ?: return offline
+            T3AssistantChanges.parse(T3Backup.call(context) { api, _ -> api.assistantChanges() }) ?: return offline
         } catch (e: T3Failure) {
             if (e.unauthorized) T3Sync.signedOut(context.applicationContext)
             return offline
@@ -75,10 +74,9 @@ internal object AssistantChangesList {
 
     private fun undo(f: Fragment, c: AssistantChange) {
         val app = f.requireContext().applicationContext
-        val api = T3Api.from(app) ?: return
         thread(name = "t3-assistant-undo") {
             val words = try {
-                val note = org.json.JSONObject(api.assistantUndo(c.id)).optString("note")
+                val note = org.json.JSONObject(T3Backup.call(app) { api, _ -> api.assistantUndo(c.id) }).optString("note")
                 T3AssistantStore.refresh(app)
                 T3Settings.refresh(app)
                 note

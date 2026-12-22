@@ -53,7 +53,7 @@ class T3Body(val contentType: String, val bytes: ByteArray)
  * The phone API of T3 Mod (Settings › Mods › JLauncher), `<server>/api/mods/jlauncher-quiz`: JSON in and out,
  * a bearer token on every call but [pair]. Every call blocks and throws [T3Failure]: call it off the main thread.
  */
-class T3Api(server: String, private val token: String? = null) {
+class T3Api(server: String, private val token: String? = null, private val connectMs: Int = CONNECT_MS) {
 
     private val base = base(server)
 
@@ -165,7 +165,7 @@ class T3Api(server: String, private val token: String? = null) {
         writesNow.incrementAndGet()
         try {
             conn.requestMethod = "POST"
-            conn.connectTimeout = CONNECT_MS
+            conn.connectTimeout = connectMs
             conn.readTimeout = UPLOAD_READ_MS
             conn.doOutput = true
             conn.setFixedLengthStreamingMode(length)
@@ -345,7 +345,7 @@ class T3Api(server: String, private val token: String? = null) {
             throw T3Failure(0, e.message ?: "Bad address")
         }
         try {
-            conn.connectTimeout = CONNECT_MS
+            conn.connectTimeout = connectMs
             conn.readTimeout = READ_MS
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             val status = conn.responseCode
@@ -372,7 +372,7 @@ class T3Api(server: String, private val token: String? = null) {
             throw T3Failure(0, e.message ?: "Bad address")
         }
         try {
-            conn.connectTimeout = CONNECT_MS
+            conn.connectTimeout = connectMs
             conn.readTimeout = UPLOAD_READ_MS
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             val status = conn.responseCode
@@ -416,7 +416,7 @@ class T3Api(server: String, private val token: String? = null) {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("X-HTTP-Method-Override", method)
             }
-            conn.connectTimeout = timeoutMs ?: CONNECT_MS
+            conn.connectTimeout = timeoutMs ?: connectMs
             conn.readTimeout = timeoutMs ?: readMs
             conn.setRequestProperty("Accept", "application/json, */*")
             if (auth && token != null) conn.setRequestProperty("Authorization", "Bearer $token")

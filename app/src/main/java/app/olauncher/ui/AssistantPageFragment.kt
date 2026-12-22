@@ -39,6 +39,7 @@ import app.olauncher.t3.AssistantThreadLink
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantSend
 import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3BackupAnswers
 import app.olauncher.t3.T3Draft
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Failure
@@ -254,6 +255,7 @@ class AssistantPageFragment : Fragment() {
         T3Drafts.addListener(onDraft)
         T3VoiceSend.showing(KEY, onLateWords)
         T3AssistantStore.addListener(onStore)
+        T3BackupAnswers.watching(true)
         shotView?.refresh()
         showDraft()
         render()
@@ -269,6 +271,7 @@ class AssistantPageFragment : Fragment() {
         T3Drafts.removeListener(onDraft)
         T3VoiceSend.gone(KEY, onLateWords)
         T3AssistantStore.removeListener(onStore)
+        T3BackupAnswers.watching(false)
         super.onStop()
     }
 
@@ -412,10 +415,12 @@ class AssistantPageFragment : Fragment() {
         val context = requireContext()
         val machine = chat?.machine?.takeIf { it.isNotBlank() }
         val availability = T3Assistant.availabilityNow(chat, System.currentTimeMillis())
+        val away = chat?.backupFor ?: machine
         val words = when {
             chat?.enabled == false -> getString(R.string.off)
+            chat?.backupFor != null && !unavailable -> getString(R.string.t3a_backup, machine.orEmpty())
             availability == "restarting" -> machine?.let { getString(R.string.t3_machine_restarting, it) } ?: getString(R.string.t3_restarting)
-            availability == "offline" || unavailable -> machine?.let { getString(R.string.t3_machine_offline, it) } ?: getString(R.string.t3_offline)
+            availability == "offline" || unavailable -> away?.let { getString(R.string.t3_machine_offline, it) } ?: getString(R.string.t3_offline)
             else -> null
         }
         status.text = words

@@ -74,10 +74,12 @@ object T3MediaCache {
             } else {
                 val api = T3Api.from(app) ?: throw T3Failure(401, "Not signed in")
                 val shrink = !original && ref.media.kind == T3MediaKind.IMAGE
-                api.media(ref.env, ref.threadId, ref.turnId, ref.media.source, if (shrink) SMALL_PX else null) { body, input ->
+                fun read(at: T3Api, env: String?) = at.media(env, ref.threadId, ref.turnId, ref.media.source, if (shrink) SMALL_PX else null) { body, input ->
                     resized = body.resized
                     save(input, tmp, body.length, LOCAL_MAX, progress)
                 }
+                if (ref.threadId == T3Assistant.ROUTE_KEY) T3Backup.call(app) { at, onBackup -> read(at, ref.env.takeIf { !onBackup }) }
+                else read(api, ref.env)
             }
             // Not shrunk is the original, whatever was asked
             val target = file(app, ref, if (resized) T3ReplyMedia.Variant.SMALL else T3ReplyMedia.Variant.ORIGINAL)

@@ -260,9 +260,10 @@ enum class T3SendOutcome {
 /** The queue's rules */
 object T3Queue {
 
-    fun outcome(status: Int?, queued: Boolean, unreachableWaits: Boolean = false): T3SendOutcome = when {
+    fun outcome(status: Int?, queued: Boolean, unreachableWaits: Boolean = false, assistant: Boolean = false): T3SendOutcome = when {
         status == null -> T3SendOutcome.SENT
         status == 503 -> T3SendOutcome.WAIT
+        assistant && status >= 500 -> T3SendOutcome.WAIT
         unreachableWaits && status == 0 -> T3SendOutcome.WAIT
         !queued -> T3SendOutcome.REFUSED
         status == 0 || status == 401 || status == 408 || status == 429 || status >= 500 -> T3SendOutcome.WAIT

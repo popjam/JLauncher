@@ -4,6 +4,7 @@
     <string name="t3a_today">Today</string>
     <string name="t3a_yesterday">Yesterday</string>
     <string name="t3a_send_again">Send again</string>
+    <string name="t3a_backup">Backup: %1$s</string>
     <string name="t3_setting_exact_model">Exact model</string>
     <string name="t3_setting_number_only">A whole number</string>
     <string name="t3_setting_numbers_only">Whole numbers separated by commas</string>

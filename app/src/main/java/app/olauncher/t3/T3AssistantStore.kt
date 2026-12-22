@@ -102,13 +102,14 @@ object T3AssistantStore {
 
     fun refresh(context: Context): Result {
         val app = context.applicationContext
-        val api = T3Api.from(app) ?: return Result.Unreachable
+        if (!T3Store(app).signedIn) return Result.Unreachable
         val askedAt = System.currentTimeMillis()
         return try {
-            val body = api.assistantJson()
+            var backedUp = false
+            val body = T3Backup.call(app) { api, onBackup -> api.assistantJson().also { backedUp = onBackup; if (!onBackup) T3Backup.learn(app, it) } }
             val chat = T3Assistant.parse(body) ?: return Result.Unreachable
             keep(app, body)
-            dropGone(app, chat, askedAt)
+            if (!backedUp) dropGone(app, chat, askedAt)
             T3Assistant.machineState(chat)?.let { T3Restart.learn(app, listOf(it)) }
             if (chat.availability == T3Availability.ONLINE.wire) T3Outbox.drainSoon(app)
             changed()
@@ -146,9 +147,8 @@ object T3AssistantStore {
         }
         T3AssistantNotify.cancel(app)
         changed()
-        val api = T3Api.from(app) ?: return T3Failure(0, "Not signed in")
         return try {
-            api.assistantRead(upTo)
+            T3Backup.call(app) { api, _ -> api.assistantRead(upTo) }
             null
         } catch (e: T3Failure) {
             if (e.unauthorized) T3Sync.signedOut(app)
@@ -158,9 +158,8 @@ object T3AssistantStore {
 
     fun snooze(context: Context, minutes: Int?): T3Failure? {
         val app = context.applicationContext
-        val api = T3Api.from(app) ?: return T3Failure(0, "Not signed in")
         return try {
-            api.assistantSnooze(minutes)
+            T3Backup.call(app) { api, _ -> api.assistantSnooze(minutes) }
             if (minutes != null) T3AssistantNotify.cancel(app)
             null
         } catch (e: T3Failure) {

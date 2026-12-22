@@ -139,6 +139,13 @@ object T3Push {
             thread(name = "t3-assistant-refresh") { T3AssistantStore.refresh(app) }
             return
         }
+        message.messageId?.let {
+            if (T3BackupAnswers.shownHere(app, it)) {
+                thread(name = "t3-assistant-refresh") { T3AssistantStore.refresh(app) }
+                return
+            }
+            T3BackupAnswers.pushed(app, it)
+        }
         T3AssistantStore.notified(app, message.messageId)
         val state = T3Lock.current(app)
         val id = T3AssistantNotify.ID
@@ -614,8 +621,8 @@ object T3AssistantReply {
     fun send(app: Context, text: String): String? {
         val id = java.util.UUID.randomUUID().toString()
         return try {
-            val api = T3Api.from(app) ?: throw T3Failure(401, app.getString(R.string.t3_sign_in))
-            T3AssistantStore.sent(app, T3AssistantSend.messageOf(api.assistantSend(text, id, emptyList()), id, text))
+            if (!T3Store(app).signedIn) throw T3Failure(401, app.getString(R.string.t3_sign_in))
+            T3Backup.call(app) { api, onBackup -> T3Backup.send(app, api, onBackup, text, id, emptyList()) }
             app.getString(R.string.t3p_reply_sent)
         } catch (e: T3Failure) {
             if (e.unauthorized) T3Sync.signedOut(app)

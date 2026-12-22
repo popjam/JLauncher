@@ -792,6 +792,14 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   from the kept `/settings`.
 - Testing: `.dev/bin/t3-mock` serves all of it (its docstring: `/_cards`, `/_restart`, `/_waits`, `/_settings`; `/_push?kind=restarting`).
 
+- Assistant backup machine (`t3/T3Backup.kt`, rules tested): the PC's `/inbox` and `/assistant` replies may carry
+  `backup {url, machine}`; it is kept per paired server, kept while the PC is unreachable and cleared when a PC reply
+  drops it. Only assistant calls (chat, send, read, snooze, assistant pictures, its uploads) go through
+  `T3Backup.call`: PC first (3 s connect), the backup when the PC can't be reached (no answer or 502–504), then backup
+  first for 25 s. A backup that fails gives the PC's failure, so it never signs the phone out. Sends keep their
+  `clientRequestId` on either machine. The backup can't push: `T3BackupAnswers` polls it with WorkManager for up to
+  20 minutes and shows the answer. Testing: `t3-mock` twice over, see its `--backup` flag.
+
 ### Personal Assistant quick sheet
 - `QuickSheetActivity` (JLauncher's second launcher entry, "Personal Assistant", so the side key can open it): translucent,
   singleTask in its own task (`app.olauncher.quick`), not in recents. It hosts `ui/QuickSheetFragment` (the mic, agent

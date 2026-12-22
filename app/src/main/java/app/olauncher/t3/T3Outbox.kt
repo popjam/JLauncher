@@ -104,7 +104,7 @@ object T3Outbox {
      */
     fun send(context: Context, o: T3Outgoing, unreachableWaits: Boolean = false, done: (T3SendOutcome, T3Failure?) -> Unit) {
         val app = context.applicationContext
-        if (T3Held.holds(app, o.environmentId)) {
+        if (held(app, o)) {
             put(app, o.copy(state = T3OutState.WAITING))
             main.post { done(T3SendOutcome.WAIT, null) }
             return
@@ -113,7 +113,7 @@ object T3Outbox {
         put(app, o.copy(state = T3OutState.SENDING))
         worker.execute {
             val failure = deliver(app, o)
-            val outcome = T3Queue.outcome(failure?.status, queued = false, unreachableWaits = unreachableWaits)
+            val outcome = T3Queue.outcome(failure?.status, queued = false, unreachableWaits = unreachableWaits, assistant = o.assistant)
             when (outcome) {
                 T3SendOutcome.SENT -> remove(app, o.id)?.let { T3Files.delete(it.draft.files) }
                 T3SendOutcome.WAIT -> {
@@ -127,6 +127,9 @@ object T3Outbox {
             main.post { done(outcome, failure) }
         }
     }
+
+    private fun held(app: Context, o: T3Outgoing) =
+        !(o.assistant && T3Backup.ref(app) != null) && T3Held.holds(app, o.environmentId)
 
     /** Something waits for its machine (not refused ones) */
     fun hasWaiting(context: Context): Boolean = list(context).any { it.state == T3OutState.WAITING }
@@ -142,8 +145,10 @@ object T3Outbox {
     private const val DRAIN_NOW_MS = 25_000L
 
     private fun startDrain(app: Context): java.util.concurrent.Future<*>? {
-        if (draining || !T3Store(app).signedIn || T3Held.holds(app)) return null
-        if (list(app).none { it.state != T3OutState.NOT_SENT }) return null
+        if (draining || !T3Store(app).signedIn) return null
+        val due = list(app).filter { it.state != T3OutState.NOT_SENT }
+        if (due.isEmpty()) return null
+        if (T3Held.holds(app) && (T3Backup.ref(app) == null || due.none { it.assistant })) return null
         draining = true
         return worker.submit {
             try {
@@ -158,8 +163,10 @@ object T3Outbox {
 
     private fun drain(app: Context) {
         val offline = HashSet<String?>()
+        var unreachable = false
         for (o in T3Queue.due(list(app), inFlight)) {
-            if (o.environmentId in offline || T3Held.holds(app, o.environmentId)) continue
+            val backedUp = o.assistant && T3Backup.ref(app) != null
+            if (!backedUp && (unreachable || o.environmentId in offline || held(app, o))) continue
             if (get(app, o.id) == null) continue
             inFlight += o.id
             val failure = deliver(app, o)
@@ -174,7 +181,11 @@ object T3Outbox {
                 }
                 T3SendOutcome.WAIT -> {
                     if (o.state != T3OutState.WAITING) get(app, o.id)?.let { put(app, it.copy(state = T3OutState.WAITING)) }
-                    if (failure?.status == 0) break
+                    if (failure?.status == 0) {
+                        if (o.assistant || T3Backup.ref(app) == null) break
+                        unreachable = true
+                        continue
+                    }
                     failure?.let { T3Restart.learn(app, o.environmentId, o.machine, it) }
                     offline += o.environmentId
                 }
@@ -189,19 +200,17 @@ object T3Outbox {
         val api = T3Api.from(app) ?: return T3Failure(401, "Not signed in")
         if (o.payload != null) return T3Held.deliver(app, api, o)
         return try {
-            val environmentId = if (o.assistant && o.draft.files.isNotEmpty()) assistantHome(app, api) ?: o.environmentId else o.environmentId
-            val ids = o.draft.files.map { a ->
-                val file = File(a.path ?: "")
-                if (!file.isFile) throw T3Failure(400, app.getString(R.string.t3p_file_gone, a.name))
-                api.uploadAttachment(environmentId, a.name, a.mimeType.ifBlank { T3Files.guessMime(a.name) }, file.length()) { out ->
-                    file.inputStream().use { it.copyTo(out) }
-                }.id
-            }
             val d = o.draft
             if (o.assistant) {
-                T3AssistantStore.sent(app, T3AssistantSend.messageOf(api.assistantSend(d.text.trim(), o.id, ids), o.id, d.text.trim()))
+                T3Backup.call(app) { at, onBackup ->
+                    T3Failover.uploadThenSend({
+                        val home = if (d.files.isEmpty()) null else assistantHome(app, at, onBackup) ?: o.environmentId.takeIf { !onBackup }
+                        upload(app, at, o, home)
+                    }) { T3Backup.send(app, at, onBackup, d.text.trim(), o.id, it) }
+                }
                 return null
             }
+            val ids = upload(app, api, o, o.environmentId)
             val thread = if (o.reply) {
                 api.reply(o.threadId!!, o.environmentId, T3ReplyRequest(d.text.trim(), d.model, d.quizFirst, d.skills, ids, o.id))
                 o.threadId
@@ -216,9 +225,18 @@ object T3Outbox {
         }
     }
 
-    private fun assistantHome(app: Context, api: T3Api): String? {
+    private fun upload(app: Context, api: T3Api, o: T3Outgoing, environmentId: String?): List<String> = o.draft.files.map { a ->
+        val file = File(a.path ?: "")
+        if (!file.isFile) throw T3Failure(400, app.getString(R.string.t3p_file_gone, a.name))
+        api.uploadAttachment(environmentId, a.name, a.mimeType.ifBlank { T3Files.guessMime(a.name) }, file.length()) { out ->
+            file.inputStream().use { it.copyTo(out) }
+        }.id
+    }
+
+    private fun assistantHome(app: Context, api: T3Api, onBackup: Boolean): String? {
         val body = api.assistantJson()
         val chat = T3Assistant.parse(body) ?: return null
+        if (!onBackup) T3Backup.learn(app, body)
         T3AssistantStore.keep(app, body)
         return chat.environmentId
     }

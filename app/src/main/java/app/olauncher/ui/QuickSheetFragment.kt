@@ -57,6 +57,7 @@ import app.olauncher.t3.AssistantMessage
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantSend
 import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3BackupAnswers
 import app.olauncher.t3.T3PaState
 import app.olauncher.t3.T3Project
 import app.olauncher.t3.T3ProjectMachine
@@ -1255,6 +1256,7 @@ class QuickSheetFragment : Fragment() {
                     if (message == null) return@post run { if (isResumed) handler.postDelayed(again, POLL_MS) }
                     assistantAwait = false
                     assistantReply = message
+                    if (T3AssistantStore.chat(app)?.backupFor != null) T3BackupAnswers.seen(app, message.id)
                     workingText = null
                     working = null
                     render()

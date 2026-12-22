@@ -129,6 +129,7 @@ data class AssistantChat(
     val styleJson: String? = null,
     val states: List<AssistantState> = emptyList(),
     val looks: List<AssistantLook> = emptyList(),
+    val backupFor: String? = null,
 )
 
 data class AssistantInboxRow(
@@ -187,7 +188,7 @@ object T3Assistant {
             o.str("availability") ?: "online", AssistantFace.parse(o.optJSONObject("face")), o.str("messages") ?: "all", o.str("pausedUntil"),
             o.str("snoozedUntil"), o.optInt("unread", 0), o.optBoolean("answering", false), o.str("fixing"), chat,
             T3Inbox.millis(o.str("restartingUntil")), schedule(o), o.optJSONObject("style")?.toString(),
-            T3AssistantLooks.states(o.optJSONArray("states")), T3AssistantLooks.looks(o.optJSONArray("looks")))
+            T3AssistantLooks.states(o.optJSONArray("states")), T3AssistantLooks.looks(o.optJSONArray("looks")), o.str("backupFor"))
     }
 
     fun parseInbox(inboxBody: String?): AssistantInboxRow? {
@@ -311,6 +312,7 @@ object T3Assistant {
         put("unread", chat.unread)
         put("answering", chat.answering)
         chat.fixing?.let { put("fixing", it) }
+        chat.backupFor?.let { put("backupFor", it) }
         put("chat", JSONArray(chat.chat.map { m ->
             JSONObject().put("id", m.id).put("at", iso(m.at)).put("from", if (m.fromUser) "user" else "assistant").put("text", m.text).put("kind", m.kind)
                 .put("read", m.read).put("answer", m.answer).put("urgent", m.urgent).apply {

@@ -157,6 +157,8 @@ object T3Sync {
                         store.online = true
                     }
                 }
+                T3Backup.learn(app, json)
+                T3Backup.failover.primaryAnswered()
                 T3Cards.parse(json)?.let { T3Restart.learn(app, it.machines) }
                 if (before != json || wasOnline != true) changed()
                 val items = cached(app)
@@ -170,6 +172,7 @@ object T3Sync {
                 if (store.localOptionStyle != null) kotlin.concurrent.thread(name = "t3-option-style") { T3OptionStyleMigration.run(app) }
                 items
             } catch (e: T3Failure) {
+                T3Backup.failover.primaryFailed(e)
                 if (e.unauthorized) {
                     signedOut(app)
                 } else if (store.online != false) {

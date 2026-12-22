@@ -8,6 +8,7 @@ import app.olauncher.R
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3Backup
 import app.olauncher.t3.T3Failure
 import app.olauncher.t3.T3Sync
 import app.olauncher.t3.T3Pa
@@ -138,10 +139,9 @@ internal object T3SettingsPage {
 
     private fun look(page: SettingsFragment, name: String) {
         val app = page.requireContext().applicationContext
-        val api = T3Api.from(app) ?: return
         thread(name = "t3-assistant-look") {
             val failure = try {
-                api.assistantStyle(name)
+                T3Backup.call(app) { api, _ -> api.assistantStyle(name) }
                 T3AssistantStore.refresh(app)
                 null
             } catch (e: T3Failure) {
