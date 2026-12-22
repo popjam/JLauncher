@@ -21,6 +21,9 @@
     {"op": "home.slot.move", "area": "home", "args": {"page": "int", "slot": "int", "toPage": "int", "toSlot": "int"}, "loosens": "changing-apps", "undo": true},
 
     {"op": "home.drawing.place", "area": "home", "args": {"x": "number?", "y": "number?"}, "loosens": "never", "undo": true},
+    {"op": "home.look.set", "area": "home", "args": {"layout": "text?", "order": "list?", "parts": "object?", "apps": "object?"}, "loosens": "never", "undo": true},
+    {"op": "home.look.reset", "area": "home", "args": {"part": "text?"}, "loosens": "never", "undo": true},
+    {"op": "home.app.look", "area": "home", "args": {"package": "text", "user": "text?", "icon": "text?", "grid": "text?", "color": "text?", "count": "bool?"}, "loosens": "never", "undo": true},
 
     {"op": "apps.hide", "area": "apps", "args": {"package": "text", "user": "text?"}, "loosens": "changing-apps", "undo": true},
     {"op": "apps.unhide", "area": "apps", "args": {"package": "text", "user": "text?"}, "loosens": "hidden-apps", "undo": true},
@@ -102,6 +105,7 @@
     "select": "Picks several rows for the actions below (no change of its own).",
     "hide": ["lists.row.hide", "apps.hide", "cards.hide"],
     "unhide": ["apps.unhide"],
+    "icon": ["home.app.look"],
     "remove": ["home.slot.remove", "limits.remove", "supplements.delete", "stats.delete", "lockdown.places.remove", "phoneOnly:lockdown schedules, triggers and break times are lockdown.py's"],
     "edit": ["limits.set", "pauses.set", "supplements.edit", "phoneOnly:lockdown schedules, triggers and break times are lockdown.py's; Massage edits are Massage's tool"],
     "rename": ["home.slot.rename", "phoneOnly:Tama editor renames"],
@@ -147,7 +151,7 @@
     {"what": "Setting or changing the lockdown password, and password recovery", "why": "Changing it from the PC would be a way around lockdown."},
     {"what": "Sign-ins (T3, Massage, Claude key) and Android permissions", "why": "Need James on the phone."},
     {"what": "The Assistant switch itself and pairing the Mac or TV", "why": "Turning the assistant's own switch from the PC would defeat it; pairing shows a code to scan."},
-    {"what": "Dragging widgets and the clock on Home, and setting a place's spot on the map by finger", "why": "Placed by finger on the screen; a place's position can still be set by coordinates with places.edit."},
+    {"what": "Dragging widgets and the clock on the Classic Home, and setting a place's spot on the map by finger", "why": "Placed by finger on the screen (the other layouts' parts are moved with home.look.set); a place's position can still be set by coordinates with places.edit."},
     {"what": "Default launcher, tutorial, app info, uninstalling apps and the side key", "why": "Android's own screens, or a key press only the phone can learn."},
     {"what": "Making a report and summarising every journal day", "why": "Run on the phone and shown there."},
     {"what": "T3, Massage and newsletter content", "why": "Their own projects' tools cover them."}

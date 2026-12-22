@@ -50,11 +50,7 @@ class HomeDrawing(
         T3AssistantStore.addListener(changed)
         T3Sync.addListener(changed)
         show()
-        val now = System.currentTimeMillis()
-        if (view.isVisible && now - T3AssistantStore.keptAt(context) > STALE_MS && now - triedAt > RETRY_MS) {
-            triedAt = now
-            T3AssistantStore.refreshSoon(context)
-        }
+        if (view.isVisible) refreshIfStale(context)
     }
 
     fun pause() {
@@ -66,7 +62,7 @@ class HomeDrawing(
     }
 
     fun show() {
-        val shown = prefs.assistantDrawing && T3AssistantStore.usable(context) && T3AssistantStore.chat(context)?.enabled != false
+        val shown = prefs.assistantDrawing && available(context)
         view.isVisible = shown
         if (!shown) return
         val unread = T3AssistantStore.unread(context)
@@ -133,19 +129,33 @@ class HomeDrawing(
         return session
     }
 
-    private fun openSettings() {
-        Nav.open(fragment, R.id.settingsFragment, androidx.core.os.bundleOf(
-            SettingsFragment.PAGE to SettingsFragment.HOME, SettingsBaseFragment.HIGHLIGHT to "drawing"))
+    private fun openSettings() = openSettings(fragment)
+
+    fun hide() {
+        view.removeCallbacks(turn)
+        view.isVisible = false
     }
 
-    private companion object {
-        const val MIN_DP = 32
-        const val EDGE_DP = 8
-        const val GAP_DP = 4
-        const val CORNER_DP = 16
-        const val REST_DP = 72
-        const val STALE_MS = 60L * 60 * 1000
-        const val RETRY_MS = 10L * 60 * 1000
-        var triedAt = 0L
+    companion object {
+        private const val MIN_DP = 32
+        private const val EDGE_DP = 8
+        private const val GAP_DP = 4
+        private const val CORNER_DP = 16
+        private const val REST_DP = 72
+        private const val STALE_MS = 60L * 60 * 1000
+        private const val RETRY_MS = 10L * 60 * 1000
+        private var triedAt = 0L
+
+        fun openSettings(fragment: Fragment) = Nav.open(fragment, R.id.settingsFragment, androidx.core.os.bundleOf(
+            SettingsFragment.PAGE to SettingsFragment.HOME, SettingsBaseFragment.HIGHLIGHT to "drawing"))
+
+        fun available(context: android.content.Context) = T3AssistantStore.usable(context) && T3AssistantStore.chat(context)?.enabled != false
+
+        fun refreshIfStale(context: android.content.Context) {
+            val now = System.currentTimeMillis()
+            if (now - T3AssistantStore.keptAt(context) <= STALE_MS || now - triedAt <= RETRY_MS) return
+            triedAt = now
+            T3AssistantStore.refreshSoon(context)
+        }
     }
 }

@@ -173,6 +173,7 @@ class DragSession(
     private val onCancel: () -> Unit = {},
     private val landing: (() -> android.graphics.PointF?)? = null,
     private val bounds: Rect? = null,
+    private val byEdge: Boolean = false,
     private val onDrop: (key: Any?) -> Unit,
 ) {
     /** A labelled place by an edge of the screen, at [gravity] */
@@ -318,6 +319,7 @@ class DragSession(
             rect.inset(-reach, -reach)
             if (rect.contains(x.toInt(), y.toInt())) return zone.key
         }
+        if (byEdge) return slots.minByOrNull { hypot(maxOf(it.rect.left - x, x - it.rect.right, 0f), maxOf(it.rect.top - y, y - it.rect.bottom, 0f)) }?.key
         val far = 140.dpToPx().toFloat()
         return slots.map { it to hypot(it.rect.centerX() - x, it.rect.centerY() - y) }
             .filter { it.second < far + maxOf(it.first.rect.width(), it.first.rect.height()) / 2 }

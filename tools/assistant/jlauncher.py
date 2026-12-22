@@ -80,8 +80,10 @@ Lockdown and locks
 The assistant's drawing on Home (its pictures are changed with T3 Mod's assistant tool)
   drawing                         whether it shows, its size, unread badge and place
   drawing on | off                show or hide it
-  drawing size small|medium|large|extra large
+  drawing size small|medium|large|extra large   (or 50-200 when Home isn't Classic)
   drawing sign dot|number|both|off    how unread messages show on it
+
+""" + A.H.HELP + """
 
 Journal
   journal list [--days 14]        each note: date, mood, first line
@@ -835,6 +837,7 @@ def main(argv=None, ctx=None):
         return 2
     ctx = ctx or Ctx()
     try:
+        argv = A.drawing_size_argv(ctx, argv) if argv[:1] == ["settings"] else argv
         if argv[0] == "defensive-settings":
             A.show(ctx, "defensive")
             return 0

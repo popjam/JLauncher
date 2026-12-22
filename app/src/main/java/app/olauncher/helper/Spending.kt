@@ -620,7 +620,10 @@ class SpendingListener : NotificationListenerService() {
     /** One thread for reading notifications, in the order they come */
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) = NotificationCounts.changed()
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        NotificationCounts.changed()
         val context = applicationContext
         worker.execute {
             Workload.track(context, Workload.NOTIFICATIONS) {
@@ -635,6 +638,7 @@ class SpendingListener : NotificationListenerService() {
         running = this
         Week.load(applicationContext)
         Tracking.listenerConnected(applicationContext)
+        NotificationCounts.source = { activeNotifications }
         runCatching { activeNotifications?.forEach { Spending.record(applicationContext, it) } }
         music?.stop()
         music = MusicTracker(applicationContext, ComponentName(this, SpendingListener::class.java)).also { it.start() }
@@ -650,6 +654,7 @@ class SpendingListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         running = null
+        NotificationCounts.source = null
         Tracking.listenerDisconnected(applicationContext)
         music?.stop()
         music = null
@@ -664,6 +669,7 @@ class SpendingListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        NotificationCounts.source = null
         battery?.stop()
         battery = null
         places?.stop()

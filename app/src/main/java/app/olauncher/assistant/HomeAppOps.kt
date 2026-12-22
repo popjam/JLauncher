@@ -5,11 +5,13 @@ import android.content.pm.LauncherApps
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import app.olauncher.R
 import app.olauncher.assistant.AssistantRules.Guard
 import app.olauncher.data.Prefs
 import app.olauncher.helper.AppGroups
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.DefensiveStore
+import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.Limits
 import app.olauncher.helper.Places
 import app.olauncher.helper.isPrivateSpaceProfile
@@ -108,13 +110,14 @@ internal object HomeOps : OpArea {
             pages.put(JSONObject().put("page", p + 1).put("apps", apps))
         }
         return JSONObject().put("appsOnHome", prefs.homeAppsNum).put("pageCount", prefs.homePages).put("pages", pages)
-            .put("drawing", drawingPlace(context))
+            .put("drawing", drawingPlace(context)).put("look", HomeLookOps.state(context))
     }
 
     private fun drawingPlace(context: Context): JSONObject = Arrangement.drawingAt(context)
         ?.let { JSONObject().put("x", it.first.toDouble()).put("y", it.second.toDouble()) } ?: JSONObject().put("default", true)
 
     private fun placeDrawing(c: Ctx): Applied {
+        if (!HomeLooks.classic(c.context)) AssistantRules.invalid(c.context.getString(R.string.home_only_classic))
         val x = c.optDouble("x")
         val y = c.optDouble("y")
         if ((x == null) != (y == null)) AssistantRules.invalid("Give x and y together, or neither.")

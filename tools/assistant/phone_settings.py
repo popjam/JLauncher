@@ -41,6 +41,8 @@ def shown(setting, value):
         return next((label for v, label in choices(setting) if v == value), str(value))
     if t == "time" and isinstance(value, (int, float)):
         return L.clock(int(value))
+    if t == "color":
+        return str(value).capitalize() if value == "auto" else str(value)
     if t == "list":
         labels = dict((str(v), label) for v, label in choices(setting))
         return ", ".join(labels.get(str(v), str(v)) for v in L.as_list(value)) or "none"
@@ -120,6 +122,8 @@ def details(s):
         return "On or off."
     if t == "time":
         return "A time of day, like 22:00."
+    if t == "color":
+        return "A colour: auto, a name like red or teal, or #RRGGBB."
     if t == "list":
         if s.get("choices"):
             return "Any of: %s. Separate several with commas." % ", ".join(label for _, label in choices(s))
@@ -175,6 +179,12 @@ def convert(s, raw):
             return float(text)
         except ValueError:
             raise Refused("%s takes a number." % s.get("label"))
+    if t == "color":
+        if re.fullmatch(r"#?[0-9A-Fa-f]{6}", text):
+            return "#" + text.lstrip("#").upper()
+        if re.fullmatch(r"[A-Za-z][A-Za-z -]*", text):
+            return text.lower()
+        raise Refused("%s takes auto, a colour name or #RRGGBB." % s.get("label"))
     if t == "time":
         return L.parse_clock(text)
     if t == "list":
@@ -258,12 +268,16 @@ def cmd(ctx, args):
         s = one(settings, " ".join(args.words))
         print(line(ctx, s))
         print(details(s))
+        if s.get("unavailable"):
+            print("Can't be changed now: %s" % s["unavailable"])
         if s.get("phoneOnly"):
             print("Only the phone can change it: %s" % (s["phoneOnly"] if isinstance(s["phoneOnly"], str) else "it needs the phone's screen."))
         return
     if len(args.words) < 2:
         raise Refused("Give the setting and the new value: settings set <id or words> <value>.")
     s = one(settings, " ".join(args.words[:-1]))
+    if s.get("unavailable"):
+        raise Refused("%s can't be changed now: %s" % (path(s), s["unavailable"]))
     if s.get("phoneOnly"):
         raise Refused("%s can only be changed on the phone%s." % (path(s), ": " + s["phoneOnly"] if isinstance(s["phoneOnly"], str) else ""))
     value = convert(s, args.words[-1])

@@ -247,7 +247,23 @@ Behaviours (keep them on every page):
 - "Show more" opens a list page with all the data (a data list page keyed for `Nav.open`); cards never expand.
 - Maps show places as translucent bubbles; hold a bubble = that place's page.
 
+## Home's layouts
+- `home.layout`: `faceRight` (default), `faceMiddle`, `classic`. Classic keeps its own code path in `HomeFragment` and must stay pixel-identical;
+  the other two run through `ui/HomeTop.kt` (`HomeFragment.top`, null = Classic): a header of parts (`HomeLook.Part`) in zones, then the app rows.
+- `helper/HomeLook.kt` (pure, tested) holds each layout's start, reading, writing and checking; only what differs from the start is kept, per layout, in the prefs
+  file `home_look` (`helper/HomeLooks.kt`, in the backup). Name, counts, widget details and app icons are shared by the layouts.
+  Whether a part shows is that part's own existing setting, never a second switch.
+- `helper/HomeLayout.kt` (pure, tested on 320x570, 411x914 and landscape): places the parts, shrinks the header so nothing overlaps and eight rows fit. Change
+  sizes there or in `HomeTop.pieces`, not in the views.
+- Hiding screen time loosens lockdown: Home's drag onto Hide goes through `lockdownGate.loosen` in every layout, as Settings does.
+- App rows are `ui/HomeAppView.kt` (a plain TextView in Classic) and share the lists' measurements (`StatListFragment.ROW_*_DP`). App icons are 11x11 grids in
+  `ui/AppIcons.kt` by package or label; without one, the first letter in a frame in the app icon's main colour (`ui/AppLooks.kt`).
+- Colours are at least 3:1 against the page (`HomeColors`): refused when set, drawn as Auto when the theme changes.
+- Counts (`helper/NotificationCounts.kt`) read `SpendingListener`'s current notifications only while counts are on and Home shows; nothing is stored or logged.
+- A new choice: a key in `HomeLook`, a row in `ui/HomeSettingsPage.kt`, a `SettingDef` in `AssistantSettings.homeLook`, a word in `tools/assistant/home_look.py`.
+
 ## Assistant's drawing on Home
+- This is Classic's; the other layouts draw the face as a part of the header.
 - The assistant's current chat face on Home (`ui/HomeDrawing.kt`, `ui/t3ui/AssistantDrawingView.kt`), its own view in
   Home's main layout, not part of the widget rows. The character is temporary: nothing may assume an animal or a name.
   Shown when the assistant is usable, its chat is enabled and `home.drawing` is on. No animation or polling: drawn on
@@ -263,7 +279,7 @@ Behaviours (keep them on every page):
 - The pictures and their rotation belong to T3 Mod (`faceSchedule`); the phone has no collection or picker.
 
 ## Lock one app
-- Holding a Home app (and letting go) turns its name into a row: Lock, Replace, Rename, Remove, Info, Uninstall; the long
+- Holding a Home app (and letting go) turns its name into a row: Lock, Replace, Rename, Remove, Icon (not in Classic, never refused), Info, Uninstall; the long
   app list's held row also has Lock. With lockdown's Changing apps on, every button but Lock is faded and refuses, and
   dragging a Home app to Remove refuses too.
 - Lock blocks just that app for the lockdown widget's amount; again adds another. Lock keeps its row open and shows the
@@ -349,7 +365,8 @@ Behaviours (keep them on every page):
     whether changes are allowed, and per setting its page, label, type, choices, limits, `loosens`, value, `waiting` value and
     the last `change` with its state.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
-    `set|rename|remove|move`; `drawing` (show) `| on|off | size <size> | sign <badge> | place <x> <y>|reset` (the
+    `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
+    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | place <x> <y>|reset` (the
     assistant's drawing on Home; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
     `order`; `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
     `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |
@@ -383,7 +400,7 @@ Behaviours (keep them on every page):
   - Setting or changing the lockdown password, and password recovery: changing it from the PC would be a way around lockdown.
   - Sign-ins (T3, Massage, Claude key) and Android permissions: need James on the phone.
   - The Assistant switch itself and pairing the Mac or TV: turning the assistant's own switch from the PC would defeat it; pairing shows a code to scan.
-  - Dragging widgets and the clock on Home, and setting a place's spot on the map by finger: placed by finger on the screen; a place's position can still be set by coordinates with places.edit.
+  - Dragging widgets and the clock on the Classic Home (the other layouts' parts are `home look`), and setting a place's spot on the map by finger: placed by finger on the screen; a place's position can still be set by coordinates with places.edit.
   - Default launcher, tutorial, app info, uninstalling apps and the side key: Android's own screens, or a key press only the phone can learn.
   - Making a report and summarising every journal day: run on the phone and shown there.
   - T3, Massage and newsletter content: their own projects' tools cover them.

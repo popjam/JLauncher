@@ -71,6 +71,22 @@
         app:drawableTopCompat="@drawable/ic_remove" />
 
     <TextView
+        android:id="@+id/homeAppIcon"
+        style="@style/TextSmall"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:drawablePadding="2dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
+        android:text="@string/home_icon"
+        android:textSize="@dimen/size_small"
+        android:visibility="gone"
+        app:drawableTopCompat="@drawable/ic_hold_icon" />
+
+    <TextView
         android:id="@+id/homeAppInfo"
         style="@style/TextSmall"
         android:layout_width="0dp"

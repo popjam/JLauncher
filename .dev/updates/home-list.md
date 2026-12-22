@@ -128,3 +128,12 @@ A setting whose change could loosen lockdown is read-only there. Not shown when 
 - Open, needs James's yes: the page and the Personal Assistant run the tool from the PC's shared checkout `/home/james/JLauncher`, which is 8 commits
   ahead and 92 behind; all 8 are published in rebased form. Until it is moved to origin/master, the page stays hidden, and `drawing`, `settings json` and `home look` are missing there.
 - After the install: try the page against the real tool (read, one harmless change and back) and from the Mac over the link.
+- 2026-12-23, layout, apps-list, settings, counts, assistant-actions built. Where the spec left room:
+  - Kept per layout: place, size, colour, order, battery and the app list. Shared by both: name, counts, widget details, each app's icon.
+  - Rows and header use the lists' 24dp side margin (mock-up: 18.7dp), so Home's icons line up with the list pages.
+  - Screen time is one part: its icon acts as the mood face did, its text as the time did. A widget's colour is its icon's.
+  - Auto icon colours are blended towards the text colour until they reach 3:1, so they read on the light theme.
+  - The name rides along when the face is dragged from one top zone to another while they sit together; in Settings and for the assistant each has its own place.
+  - The Hide zone sits mid-screen while a part is dragged, since the top is where the zones are. Empty app slots line up with the names.
+  - Hiding screen time by dragging now goes through lockdown's gate in Classic too.
+  - Shortcuts have no Icon button. The assistant's "drawing place" and "drawing size" settings are Classic's; elsewhere `drawing size` sizes the face part.

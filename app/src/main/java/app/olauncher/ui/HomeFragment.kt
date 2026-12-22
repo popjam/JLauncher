@@ -42,6 +42,9 @@ import app.olauncher.data.MoodStore
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentHomeBinding
 import app.olauncher.helper.Arrangement
+import app.olauncher.helper.HomeLook
+import app.olauncher.helper.HomeLook.Part
+import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.MoodPrompt
 import app.olauncher.helper.Spending
@@ -115,6 +118,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         setHomeAlignment(prefs.homeAlignment)
         drawing = HomeDrawing(this, binding.mainLayout, binding.mainLayout.indexOfChild(underRow), binding.dateTimeLayout,
             listOf(binding.clock, binding.date), binding.homeAppsLayout, appViews) { listOf(binding.screenTimeLayout, underRow) }
+        appsSides = binding.homeAppsLayout.paddingLeft
+        appPadding = binding.homeApp1.paddingTop
+        dotsMargin = (binding.pageIndicator.layoutParams as FrameLayout.LayoutParams).bottomMargin
+        applyLayout()
         initSwipeTouchListener()
         initClickListeners()
     }
@@ -136,6 +143,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         }
         populateHomeScreen(false)
+        listenForCounts()
         verifyHomeAppsLater()
         viewModel.isOlauncherDefault()
         if (prefs.showStatusBar) showStatusBar()
@@ -151,7 +159,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         app.olauncher.helper.StatsSync.onTaken = { if (_binding != null && isResumed) showMoodPromptIfDue() }
         scheduleMidnightRefresh()
         warmLists()
-        drawing?.resume()
+        if (top == null) drawing?.resume() else top?.resume()
+        if (viewModel.moveHomeWidgets && top != null) viewModel.moveHomeWidgets = false
         if (viewModel.moveHomeWidgets) {
             viewModel.moveHomeWidgets = false
             // Once the widgets have been laid out
@@ -185,6 +194,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     override fun onPause() {
         app.olauncher.t3.T3AppUpdate.onChange = null
         drawing?.pause()
+        top?.pause()
+        app.olauncher.helper.NotificationCounts.listen(null)
         stopMovingWidgets()
         runCatching { requireContext().unregisterReceiver(batteryChanged) }
         handler.removeCallbacks(midnightRefresh)
@@ -364,7 +375,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             lockedInRow = true
             showLockLeft(menu.homeAppLock, context, pkg, prefs)
             fade()
-            fitLabels(menu.root as ViewGroup)
+            if (menu.root.parent === main) fitLabels(menu.root)
         }
         button(menu.homeAppReplace, true, true) { showAppList(flag, true, true) }
         button(menu.homeAppRename, true, true) { renameHomeApp(slot, name) }
@@ -373,6 +384,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             hideHomeApps()
             populateHomeApps()
         }
+        button(menu.homeAppIcon, isApp && top != null, false) {
+            HomeSheets.appIcon(context, pkg, values["APP_USER"] as? String ?: "", name) { if (_binding != null) populateHomeApps() }
+        }
         button(menu.homeAppInfo, isApp, true) { app.olauncher.helper.openAppInfo(context, user, pkg) }
         button(menu.homeAppUninstall, isApp && !context.isSystemApp(pkg, user), true) {
             if (user != android.os.Process.myUserHandle()) app.olauncher.helper.openAppInfo(context, user, pkg)
@@ -380,7 +394,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
         fade()
         val appButtons = mapOf<View, String>(menu.homeAppLock to "lock", menu.homeAppReplace to "replace", menu.homeAppRename to "rename",
-            menu.homeAppRemove to "remove", menu.homeAppInfo to "info", menu.homeAppUninstall to "uninstall")
+            menu.homeAppRemove to "remove", menu.homeAppIcon to "icon", menu.homeAppInfo to "info", menu.homeAppUninstall to "uninstall")
         HoldRow.ordered(menu.root, app.olauncher.helper.HoldRowOrder.APPS) { appButtons[it] }
         HoldRow.rearrangeable(menu.root, app.olauncher.helper.HoldRowOrder.APPS) { appButtons[it] }
         val backdrop = View(context).apply {
@@ -388,18 +402,35 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             setOnClickListener { closeAppRow() }
         }
         main.addView(backdrop, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val row = menu.root
+        val row = scrolling(menu.root, main.width)
         row.measure(View.MeasureSpec.makeMeasureSpec(main.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         val at = IntArray(2).also { view.getLocationInWindow(it) }
         val mainAt = IntArray(2).also { main.getLocationInWindow(it) }
         val top = (at[1] - mainAt[1] + view.height / 2 - row.measuredHeight / 2).coerceIn(0, (main.height - row.measuredHeight).coerceAtLeast(0))
         main.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = top })
-        fitLabels(row as ViewGroup)
+        if (row === menu.root) fitLabels(row)
         view.visibility = View.INVISIBLE
         appRow = row
         appRowBackdrop = backdrop
         appRowHeld = view
         closeRowOnBack.isEnabled = true
+    }
+
+    private fun scrolling(cells: LinearLayout, width: Int): ViewGroup {
+        val shown = cells.children.filter { it.isVisible }.toList()
+        if (top == null || HoldRow.fits(shown.size, width)) return cells
+        val each = HoldRow.scrollCell(width)
+        cells.children.forEach { it.layoutParams = LinearLayout.LayoutParams(each, LinearLayout.LayoutParams.WRAP_CONTENT) }
+        cells.setPadding(0, 0, 0, 0)
+        return android.widget.HorizontalScrollView(cells.context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setPadding(0, 6.dpToPx(), 0, 6.dpToPx())
+            setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
+            isClickable = true
+            isFocusable = true
+            addView(cells, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        }
     }
 
     /** A new name for home app [slot] on this page; left empty, it goes back to the app's own */
@@ -444,6 +475,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         })
         line.isVisible = state != app.olauncher.t3.T3AppUpdate.State.NONE &&
             !binding.setDefaultLauncher.isVisible && !binding.firstRunTips.isVisible
+        top?.relayout()
     }
 
     private fun initObservers() {
@@ -471,16 +503,19 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
         viewModel.screenTimeValue.observe(viewLifecycleOwner) {
             it?.let { binding.tvScreenTime.text = it }
+            top?.refresh()
         }
         viewModel.screenTimeMillis.observe(viewLifecycleOwner) {
             it ?: return@observe
             // Every device's screen time together, so the face goes by Screen time's hours
             binding.moodAvatar.mood = MoodStore.moodForTotalUsage(it)
             binding.moodAvatar.visibility = View.VISIBLE
+            top?.refresh()
         }
         viewModel.weather.observe(viewLifecycleOwner) {
             val today = it?.today
             binding.weatherColumn.isVisible = today != null
+            top?.refresh()
             today ?: return@observe
             // Today's conditions, coloured by the temperature now
             val now = it.upcomingHours(1).firstOrNull()
@@ -490,6 +525,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             binding.tvWeather.text = Weather.homeText(now?.uv ?: today.uv)
         }
         binding.mainLayout.viewTreeObserver.addOnGlobalLayoutListener {
+            if (top != null) return@addOnGlobalLayoutListener
             alignScreenTimeWithDateTime()
             drawing?.place()
         }
@@ -543,6 +579,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     private lateinit var underRow: LinearLayout
 
     private var drawing: HomeDrawing? = null
+    private var top: HomeTop? = null
+    private var appsSides = 0
+    private var appPadding = 0
+    private var dotsMargin = 0
 
     /** Where the under row was when a widget drag started, kept until it ends */
     private var heldUnderTop: Int? = null
@@ -656,7 +696,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     private fun populateLockdownWidget() {
         val context = requireContext()
         lockdownWidget.isVisible = prefs.lockdownHomeWidget
-        if (!prefs.lockdownHomeWidget) return
+        if (!prefs.lockdownHomeWidget) return top?.refresh() ?: Unit
         val on = Lockdown.isOn(context, prefs)
         val pool = Lockdown.updatePool(context, prefs)
         val onBreak = on && Lockdown.onBreak(prefs)
@@ -679,6 +719,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         lockdownWidget.contentDescription = getString(R.string.lockdown) + ", " +
             (if (onBreak) getString(R.string.lockdown_on_break) + " " else "") + lockdownWidgetText.text +
             (if (showPool) ", " + getString(R.string.lockdown_pooled, LockdownGate.poolText(pool.banked)) else "")
+        top?.refresh()
         // A break counts down by the second
         handler.removeCallbacks(lockdownTick)
         if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) handler.postDelayed(lockdownTick, if (onBreak) 1_000 else 30_000)
@@ -1020,12 +1061,11 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                             prefs.weatherOn = false
                             viewModel.getWeather()
                         }
-                        Arrangement.SCREEN_TIME -> Arrangement.save(context, Arrangement.HOME, Arrangement.order(context, Arrangement.HOME, Arrangement.HOME_ITEMS),
-                            Arrangement.hidden(context, Arrangement.HOME) + Arrangement.SCREEN_TIME)
+                        Arrangement.SCREEN_TIME -> hideScreenTime()
                         Arrangement.LOCKDOWN -> prefs.lockdownHomeWidget = false
                         else -> Spending.setShowOnHome(context, false)
                     }
-                    hiddenToast()
+                    if (key != Arrangement.SCREEN_TIME) hiddenToast()
                 }
                 landed != null && landed != start -> {
                     val (r, k) = landed
@@ -1051,6 +1091,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val verticalGravity = if (prefs.homeBottomAlignment) Gravity.BOTTOM else Gravity.CENTER_VERTICAL
         binding.homeAppsLayout.gravity = horizontalGravity or verticalGravity
         binding.dateTimeLayout.gravity = horizontalGravity
+        appViews.forEach { it.side = horizontalGravity }
         binding.homeApp1.gravity = horizontalGravity
         binding.homeApp2.gravity = horizontalGravity
         binding.homeApp3.gravity = horizontalGravity
@@ -1078,6 +1119,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (batteryIntent != null && battery == shownBattery && dateText == shownDateLine) return
         shownBattery = battery
         shownDateLine = dateText
+        top?.let { return it.refresh() }
 
         binding.dateTimeLayout.isVisible = prefs.dateTimeVisibility != Constants.DateTime.OFF
         binding.clock.isVisible = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
@@ -1094,6 +1136,12 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val showScreenTime = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && context.appUsagePermissionGranted() &&
             app.olauncher.helper.Arrangement.SCREEN_TIME !in app.olauncher.helper.Arrangement.hidden(context, app.olauncher.helper.Arrangement.HOME)
         val showWeather = Weather.isEnabled(context)
+        if (top != null) {
+            viewModel.getWeather()
+            if (showScreenTime) viewModel.getTodaysScreenTime()
+            top?.refresh()
+            return
+        }
         arrangeWidgets()
         placeClock()
         val moneyBeside = (Arrangement.MONEY !in Arrangement.underClock(context) && Spending.showOnHome(context)) ||
@@ -1168,7 +1216,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     private fun showMoney(week: Pair<Long, Long>?) {
         val context = requireContext()
         binding.moneyWidget.isVisible = week != null
-        week ?: return
+        moneyShown = week != null
+        week ?: return top?.refresh() ?: Unit
         val (allowance, left) = week
         binding.moneyLeft.text = PixelMoneyView.figure(left)
         binding.moneyLeft.color = PixelMoneyView.colorFor(context, left, allowance)
@@ -1177,6 +1226,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         binding.tvMoneyDays.text = getString(R.string.days_short, days)
         binding.tvMoneyDays.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.date_size) * 0.88f)
         binding.moneyWidget.contentDescription = getString(R.string.money_left_description, PixelMoneyView.figure(left), resources.getQuantityString(R.plurals.days_left, days, days))
+        top?.refresh()
     }
 
     /**
@@ -1538,7 +1588,158 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         moodPromptDate = null
     }
 
+    private var moneyShown = false
+
+    private fun applyLayout() {
+        val classic = HomeLooks.classic(requireContext())
+        if (classic == (top == null)) return
+        val apps = binding.homeAppsLayout
+        listOf(binding.dateTimeLayout, binding.screenTimeLayout, underRow).forEach { it.isVisible = false }
+        if (classic) {
+            top?.remove()
+            top = null
+            apps.setPadding(appsSides, appsPadding.first, appsSides, appsPadding.second)
+            appViews.forEach { app ->
+                app.row = null
+                app.lock = null
+                app.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+            (binding.pageIndicator.layoutParams as FrameLayout.LayoutParams).let {
+                it.bottomMargin = dotsMargin
+                binding.pageIndicator.layoutParams = it
+            }
+            underRow.isVisible = true
+            if (isResumed) drawing?.resume()
+        } else {
+            stopMovingWidgets()
+            drawing?.pause()
+            drawing?.hide()
+            appViews.forEach { it.setCompoundDrawablesRelative(null, null, null, null) }
+            top = HomeTop(binding.mainLayout, apps, appViews, binding.pageIndicator,
+                listOf(binding.setDefaultLauncher, binding.firstRunTips, binding.appUpdate), topHost)
+            if (isResumed) top?.resume()
+        }
+    }
+
+    private val topHost = object : HomeTop.Host {
+        override fun battery() = shownBattery
+
+        override fun widget(part: Part): HomeTop.Shown? {
+            val context = context ?: return null
+            return when (part) {
+                Part.SCREEN_TIME -> {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !context.appUsagePermissionGranted() ||
+                        Arrangement.SCREEN_TIME in Arrangement.hidden(context, Arrangement.HOME)) return null
+                    val mood = viewModel.screenTimeMillis.value?.let { MoodStore.moodForTotalUsage(it) } ?: MoodStore.NEUTRAL
+                    val text = viewModel.screenTimeValue.value ?: "–"
+                    HomeTop.Shown(AppIcons.MOODS[mood.coerceIn(0, 4)], PixelFaceView.moodColor(context, mood), text, null, getString(R.string.screen_time) + ", " + text)
+                }
+                Part.WEATHER -> {
+                    val forecast = viewModel.weather.value ?: return null
+                    val today = forecast.today ?: return null
+                    val now = forecast.upcomingHours(1).firstOrNull()
+                    val text = Weather.homeText(now?.uv ?: today.uv)
+                    HomeTop.Shown(AppIcons.weather(today.code), Weather.tempColor(now?.temp ?: today.max, forecast.fahrenheit), text, null,
+                        Weather.conditionName(context, today.code) + ", " + text)
+                }
+                Part.LOCKDOWN -> {
+                    if (!prefs.lockdownHomeWidget) return null
+                    val onBreak = lockdownWidgetOnBreak == true
+                    HomeTop.Shown(if (onBreak) StatIcons.UNLOCK else StatIcons.LOCK, if (onBreak) Style.Palette.GREEN else LOCKDOWN_BLUE, lockdownWidgetText.text.toString(),
+                        lockdownWidgetPool.text.toString().takeIf { lockdownWidgetPool.isVisible }, lockdownWidget.contentDescription?.toString().orEmpty(), lockdownWidget.alpha)
+                }
+                Part.MONEY -> {
+                    if (!moneyShown) return null
+                    HomeTop.Shown(AppIcons.DOLLAR, binding.moneyLeft.color, binding.moneyLeft.text, binding.tvMoneyDays.text.toString(),
+                        binding.moneyWidget.contentDescription?.toString().orEmpty())
+                }
+                else -> null
+            }
+        }
+
+        override fun touch(view: HomePartView): View.OnTouchListener {
+            var icon = false
+            val swipes = object : ViewSwipeTouchListener(requireContext(), view) {
+                override fun onSwipeLeft() = openSwipeLeftApp()
+                override fun onSwipeRight() = openSwipeRightApp()
+                override fun onSwipeUp() {
+                    if (!LockdownGate.stopIfLocked(requireContext(), Lockdown.Lock.APP_LIST)) showAppList(Constants.FLAG_LAUNCH_APP)
+                }
+                override fun onSwipeDown() = swipeDownAction()
+                override fun onClick(view: View) = partTapped((view as HomePartView).part, icon)
+            }
+            val hold = HoldToDrag(swipes, onHold = { partHeld(view.part, icon) },
+                onLongHold = if (view.part == Part.LOCKDOWN) { _ -> openLockdown() } else null) { v, x, y ->
+                top?.startDrag(v as HomePartView, x, y) { hidePart(view.part) }
+            }
+            return View.OnTouchListener { v, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) icon = HomeTop.onIcon(view, event)
+                hold.onTouch(v, event)
+            }
+        }
+    }
+
+    private fun partTapped(part: Part, icon: Boolean) {
+        when (part) {
+            Part.CLOCK -> openClockApp()
+            Part.DATE, Part.BATTERY -> openCalendarApp()
+            Part.FACE, Part.NAME -> Nav.open(this, AssistantPageFragment.route())
+            Part.SCREEN_TIME -> if (icon) openMoodTracker() else openScreenTimeDigitalWellbeing()
+            Part.WEATHER -> openWeather()
+            Part.LOCKDOWN -> addLockdownTime()
+            Part.MONEY -> openMoney()
+        }
+    }
+
+    private fun partHeld(part: Part, icon: Boolean) {
+        when (part) {
+            Part.CLOCK -> onLongClick(binding.clock)
+            Part.DATE, Part.BATTERY -> onLongClick(binding.date)
+            Part.FACE, Part.NAME -> HomeDrawing.openSettings(this)
+            Part.SCREEN_TIME -> onLongClick(if (icon) binding.moodAvatar else binding.tvScreenTime)
+            Part.LOCKDOWN -> onLockdownWidgetHold()
+            else -> Unit
+        }
+    }
+
+    private fun hidePart(part: Part) {
+        val context = requireContext()
+        when (part) {
+            Part.CLOCK -> prefs.dateTimeVisibility = if (Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)) Constants.DateTime.DATE_ONLY else Constants.DateTime.OFF
+            Part.DATE -> prefs.dateTimeVisibility = if (Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)) Constants.DateTime.TIME_ONLY else Constants.DateTime.OFF
+            Part.BATTERY -> HomeLooks.set(context, HomeLook.BATTERY, HomeLook.BATTERY_OFF)
+            Part.FACE -> prefs.assistantDrawing = false
+            Part.NAME -> HomeLooks.setShowsName(context, false)
+            Part.SCREEN_TIME -> return hideScreenTime()
+            Part.WEATHER -> {
+                prefs.weatherOn = false
+                viewModel.getWeather()
+            }
+            Part.LOCKDOWN -> prefs.lockdownHomeWidget = false
+            Part.MONEY -> {
+                Spending.setShowOnHome(context, false)
+                populateMoney()
+            }
+        }
+        hiddenToast()
+    }
+
+    private fun hideScreenTime() = lockdownGate.loosen {
+        val context = context ?: return@loosen
+        Arrangement.save(context, Arrangement.HOME, Arrangement.order(context, Arrangement.HOME, Arrangement.HOME_ITEMS),
+            Arrangement.hidden(context, Arrangement.HOME) + Arrangement.SCREEN_TIME)
+        hiddenToast()
+        if (_binding != null) populateScreenTime()
+    }
+
+    private fun listenForCounts() {
+        val on = top != null && HomeLooks.counts(requireContext())
+        app.olauncher.helper.NotificationCounts.listen(if (on) ({ if (_binding != null) populateHomeApps() }) else null)
+    }
+
     private fun populateHomeScreen(appCountUpdated: Boolean) {
+        applyLayout()
+        top?.held = true
         if (appCountUpdated) hideHomeApps()
         populateDateTime()
         populatePageIndicator()
@@ -1548,7 +1749,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         populateLockdownWidget()
 
         populateHomeApps()
-        drawing?.show()
+        top?.held = false
+        if (top == null) drawing?.show() else top?.refresh()
+        top?.relayout()
     }
 
     private fun populateHomeApps() {
@@ -1610,7 +1813,13 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val locked = packageName.isNotEmpty() && !isShortcut && Lockdown.blockFor(requireContext(), packageName, opening = false, prefs)?.gentle == false
         val lockedUntil = if (locked) app.olauncher.helper.AppLocks.shownUntil(requireContext(), packageName, prefs) else null
         textView.alpha = if (locked) 0.4f else 1f
-        if (locked) {
+        if (top != null && textView is HomeAppView) {
+            textView.side = prefs.homeAlignment
+            textView.row = AppLooks.row(requireContext(), HomeLooks.look(requireContext()).apps, packageName, userString, isShortcut, appName, locked) {
+                if (_binding != null) populateHomeApps()
+            }
+            textView.lock = if (locked) homeLock(textView.ink(textView.row!!), textView.lockSize()) else null
+        } else if (locked) {
             val size = (textView.textSize * 0.8f).toInt()
             val lock = homeLock(textView.currentTextColor, size)
             if (prefs.homeAlignment == Gravity.END) textView.setCompoundDrawablesRelative(null, null, lock, null)
@@ -2080,6 +2289,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         widgetOutline = null
         endMovingOnBack.isEnabled = false
         drawing = null
+        top?.remove()
+        top = null
         _binding = null
     }
 

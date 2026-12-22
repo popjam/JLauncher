@@ -54,6 +54,7 @@ object SettingsLinks {
         SettingsFragment.MONEY to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.MONEY, item) },
         SettingsFragment.APPS to { c, item -> ItemSettingsPage.siblings(c, SettingsFragment.APPS, item) },
         SettingsFragment.PROJECTS to { c, item -> ProjectSettingsPage.siblings(c, item) },
+        SettingsFragment.HOME to { c, item -> HomeSettingsPage.siblings(c, item) },
     )
 
     /** The real page Settings › [page] (› [item]) is the settings of; null for none */
@@ -66,8 +67,8 @@ object SettingsLinks {
         return if (item in all) all else listOf(item)
     }
 
-    /** Where Settings › [page] (› [item]) swipes up to ([PageParents.settings]) */
-    fun parent(from: Fragment, page: String?, item: String?): NavRoute = when (val up = PageParents.settings(page, item)) {
+    fun parent(from: Fragment, page: String?, item: String?): NavRoute = if (page == SettingsFragment.HOME && item != null && HomeSettingsPage.partOf(item) != null)
+        Routes.itemSettings(from, SettingsFragment.HOME, HomeSettingsPage.PARTS) else when (val up = PageParents.settings(page, item)) {
         PageParents.HOME -> Routes.home()
         PageParents.SETTINGS_LIST -> Routes.settingsList(from)
         else -> Routes.settings(from, up)

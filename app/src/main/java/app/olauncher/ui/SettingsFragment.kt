@@ -36,6 +36,7 @@ import app.olauncher.helper.AppUpdate
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.AutoStats
 import app.olauncher.helper.Formats
+import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.People
 import app.olauncher.helper.Places
@@ -125,6 +126,8 @@ class SettingsFragment : LockdownBaseFragment() {
     /** On Places, Money, People or Apps: the thing whose own page this is ([Routes.ITEM], [ItemSettingsPage]), else null */
     private val itemKey: String? get() = arguments?.getString(Routes.ITEM)?.takeIf { page in ItemSettingsPage.KINDS && it.isNotEmpty() }
     private val itemPage by lazy { ItemSettingsPage(this) }
+    private val homeItem: String? get() = arguments?.getString(Routes.ITEM)?.takeIf { page == HOME && HomeSettingsPage.valid(it) }
+    private val homePage by lazy { HomeSettingsPage(this) }
 
     /** On Projects: the project whose own page this is ([Routes.ITEM], its [Project.id]), else null */
     private val projectId: String? get() = arguments?.getString(Routes.ITEM)?.takeIf { page == PROJECTS && it.isNotEmpty() }
@@ -316,13 +319,14 @@ class SettingsFragment : LockdownBaseFragment() {
     // --- The page ---
 
     override fun title() = statId?.let { statPage.title(it) } ?: itemKey?.let { itemPage.title(page!!, it) }
-        ?: projectId?.let { projectPage.title(it) } ?: listItem?.let { listTitle(it) } ?: page?.let { pageTitle(it) } ?: getString(R.string.settings)
+        ?: homeItem?.let { homePage.title(it) } ?: projectId?.let { projectPage.title(it) } ?: listItem?.let { listTitle(it) } ?: page?.let { pageTitle(it) } ?: getString(R.string.settings)
 
     override fun icon() = when {
         page == null -> StatIcons.GEAR
         page == HIDDEN_APPS -> null
         statId != null -> statPage.icon(statId!!)
         itemKey != null -> itemPage.icon(page!!)
+        homeItem != null -> homePage.icon(homeItem!!)
         projectId != null -> projectPage.icon(projectId!!)
         listItem != null -> listSource(listItem!!).let { (source, _, key) -> source?.icon?.invoke(requireContext(), key) } ?: SettingsIcons.LISTS
         else -> categoryIcon(page!!)
@@ -387,11 +391,12 @@ class SettingsFragment : LockdownBaseFragment() {
         super.onDestroyView()
     }
 
-    override val holdLists: List<HoldList<*>> get() = super.holdLists + hiddenList + listOrder
+    override val holdLists: List<HoldList<*>> get() = super.holdLists + hiddenList + listOrder + homePage.order
 
     override fun build() {
         statId?.let { return show(statPage.rows(it)) }
         itemKey?.let { return show(itemPage.rows(page!!, it)) }
+        homeItem?.let { return show(homePage.rows(it)) }
         projectId?.let { id ->
             val own = if (id == ProjectRegistry.NEWSLETTER) newsletterPage.rows() else SettingsBaseFragment.Rows()
             return show(own + projectPage.rows(id))
@@ -501,8 +506,7 @@ class SettingsFragment : LockdownBaseFragment() {
         runCatching { nav.navigate(id, arguments, NavOptions.Builder().setPopUpTo(id, true).build()) }
     }
 
-    /** Whether lockdown keeps JLauncher's own system pages (app info, accessibility, usage access) from opening now */
-    private fun systemPagesLocked(): Boolean {
+    internal fun systemPagesLocked(): Boolean {
         val context = requireContext()
         return Lockdown.isLocked(context, Lockdown.Lock.PROTECT, prefs) || Lockdown.isLocked(context, Lockdown.Lock.SYSTEM_SETTINGS, prefs)
     }
@@ -539,7 +543,12 @@ class SettingsFragment : LockdownBaseFragment() {
             open(LockdownPageFragment.LIMITS, highlight = it)
         }
         CATEGORIES.filter { it != LOCKDOWN }.forEach { key -> add(pageRows(key), pageTitle(key)) { openPage(key, it) } }
-        // Settings kept on one stat's own page (the step goal on Exercise's)
+        (listOf(HomeSettingsPage.PARTS, HomeSettingsPage.APP_LIST) + HomeLooks.look(requireContext()).order.map { HomeSettingsPage.PART + it.id }).forEach { item ->
+            val path = listOfNotNull(pageTitle(HOME), getString(R.string.home_parts).takeIf { HomeSettingsPage.partOf(item) != null }, homePage.title(item))
+            add(homePage.rows(item), path.joinToString(" › ")) { key ->
+                Nav.open(this, Routes.itemSettings(this, HOME, item).also { it.args.putString(HIGHLIGHT, key) })
+            }
+        }
         requireContext().allStats(moodStore.load()).forEach { stat ->
             add(Rows(statPage.ownRows(stat)), pageTitle(STATS) + " › " + stat.name) { key ->
                 Nav.open(this, Routes.statSettings(this, stat.id).also { it.args.putString(HIGHLIGHT, key) })
@@ -580,14 +589,27 @@ class SettingsFragment : LockdownBaseFragment() {
     private fun homeRows(): Rows {
         val context = requireContext()
         val alignments = listOf(Gravity.START, Gravity.CENTER, Gravity.END)
-        val clock = listOf(Constants.DateTime.ON, Constants.DateTime.DATE_ONLY, Constants.DateTime.OFF)
+        val clock = listOf(Constants.DateTime.ON, Constants.DateTime.DATE_ONLY, Constants.DateTime.TIME_ONLY, Constants.DateTime.OFF)
         val themes = listOf(AppCompatDelegate.MODE_NIGHT_YES, AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-        val screenTime = context.appUsagePermissionGranted()
-        val screenTimeShown = screenTime && Arrangement.SCREEN_TIME !in Arrangement.hidden(context, Arrangement.HOME)
         val weather = Weather.isEnabled(context)
         val sizes = TEXT_SIZES.map { it.first } + if (isTablet(context)) listOf(1.6f, 2.0f) else emptyList()
         val size = sizes.indexOfFirst { Math.abs(it - prefs.textSizeScale) < 0.05f }
+        val classic = HomeLooks.classic(context)
         return Rows(
+            row("layout", getString(R.string.home_layout), R.string.info_home_layout,
+                value = getString(HomeSettingsPage.LAYOUTS.first { it.first == HomeLooks.layout(context) }.second)) {
+                choose(getString(R.string.home_layout), HomeSettingsPage.LAYOUTS.map { getString(it.second) },
+                    HomeSettingsPage.LAYOUTS.indexOfFirst { it.first == HomeLooks.layout(context) }) {
+                    HomeLooks.setLayout(context, HomeSettingsPage.LAYOUTS[it].first)
+                    render()
+                }
+            },
+            row("homeParts", getString(R.string.home_parts), R.string.info_home_parts, control = Control.Opens, level = 1, enabled = !classic) {
+                Nav.open(this, Routes.itemSettings(this, HOME, HomeSettingsPage.PARTS))
+            },
+            row("homeAppList", getString(R.string.home_app_list), R.string.info_home_app_list, control = Control.Opens, level = 1, enabled = !classic) {
+                Nav.open(this, Routes.itemSettings(this, HOME, HomeSettingsPage.APP_LIST))
+            },
             row("appsOnHome", getString(R.string.apps_on_home_screen), R.string.info_home_apps, value = prefs.homeAppsNum.toString()) {
                 choose(getString(R.string.apps_on_home_screen), (0..8).map { it.toString() }, prefs.homeAppsNum) {
                     prefs.homeAppsNum = it
@@ -601,12 +623,8 @@ class SettingsFragment : LockdownBaseFragment() {
                 viewModel.refreshHome(true)
                 render()
             },
-            segment("clock", getString(R.string.clock), R.string.info_clock, listOf(R.string.on, R.string.date_only, R.string.off).map { getString(it) },
-                clock.indexOf(prefs.dateTimeVisibility)) {
-                prefs.dateTimeVisibility = clock[it]
-                viewModel.toggleDateTime()
-                render()
-            },
+            cycle("clock", getString(R.string.clock), R.string.info_clock, listOf(R.string.on, R.string.date_only, R.string.time_only, R.string.off).map { getString(it) },
+                clock.indexOf(prefs.dateTimeVisibility)) { setClock(clock[it]) },
             segment("alignment", getString(R.string.home_layout_alignment), R.string.info_alignment,
                 listOf(R.string.left, R.string.center, R.string.right).map { getString(it) }, alignments.indexOf(prefs.homeAlignment)) {
                 viewModel.updateHomeAlignment(alignments[it])
@@ -619,7 +637,7 @@ class SettingsFragment : LockdownBaseFragment() {
             },
             // Back to home, to drag them there
             row("moveWidgets", getString(R.string.move_widgets), R.string.info_move_widgets,
-                value = if (Arrangement.widgetsAt(context) != null) getString(R.string.widgets_moved) else null, control = Control.Opens) {
+                value = if (Arrangement.widgetsAt(context) != null) getString(R.string.widgets_moved) else null, control = Control.Opens, enabled = classic) {
                 viewModel.moveHomeWidgets = true
                 runCatching { findNavController().popBackStack(R.id.mainFragment, false) }
             },
@@ -629,7 +647,7 @@ class SettingsFragment : LockdownBaseFragment() {
             },
             cycle("drawingSize", getString(R.string.size), R.string.info_drawing_size,
                 listOf(R.string.size_small, R.string.size_medium, R.string.size_large, R.string.size_extra_large).map { getString(it) },
-                DRAWING_SIZES.indexOf(prefs.assistantDrawingSize), level = 1, enabled = prefs.assistantDrawing) {
+                DRAWING_SIZES.indexOf(prefs.assistantDrawingSize), level = 1, enabled = classic && prefs.assistantDrawing) {
                 prefs.assistantDrawingSize = DRAWING_SIZES[it]
                 render()
             },
@@ -641,7 +659,7 @@ class SettingsFragment : LockdownBaseFragment() {
             },
             row("drawingReset", getString(R.string.reset_position), R.string.info_drawing_reset,
                 value = if (Arrangement.drawingAt(context) != null) getString(R.string.widgets_moved) else null, level = 1,
-                enabled = prefs.assistantDrawing) {
+                enabled = classic && prefs.assistantDrawing) {
                 Arrangement.setDrawingAt(context, null)
                 render()
             },
@@ -657,18 +675,7 @@ class SettingsFragment : LockdownBaseFragment() {
                 showStatusBar(it)
                 render()
             },
-            // Off and not allowed yet: turning it on asks for usage access, which lockdown may block
-            switch("screenTime", getString(R.string.screen_time), R.string.info_screen_time, screenTimeShown, locked = !screenTime && systemPagesLocked()) { on ->
-                if (!screenTime) return@switch runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.let {}
-                val change = {
-                    val hidden = Arrangement.hidden(context, Arrangement.HOME)
-                    Arrangement.save(context, Arrangement.HOME, Arrangement.order(context, Arrangement.HOME, Arrangement.HOME_ITEMS),
-                        if (on) hidden - Arrangement.SCREEN_TIME else hidden + Arrangement.SCREEN_TIME)
-                    render()
-                }
-                // Hiding it loosens lockdown
-                if (on) change() else gate.loosen(change)
-            },
+            screenTimeRow("screenTime", getString(R.string.screen_time)),
             switch("weather", getString(R.string.weather), R.string.info_weather, weather) { toggleWeather() },
             segment("temperature", getString(R.string.temperature), R.string.info_temperature, listOf(getString(R.string.units_auto_short), "°C", "°F"),
                 Weather.unit(context), level = 1, enabled = weather) {
@@ -683,6 +690,28 @@ class SettingsFragment : LockdownBaseFragment() {
                 Nav.open(this, R.id.hiddenFragment)
             },
         )
+    }
+
+    internal fun setClock(visibility: Int) {
+        prefs.dateTimeVisibility = visibility
+        viewModel.toggleDateTime()
+        render()
+    }
+
+    internal fun screenTimeRow(key: String, title: String, enabled: Boolean = true): SettingRow {
+        val context = requireContext()
+        val allowed = context.appUsagePermissionGranted()
+        val shown = allowed && Arrangement.SCREEN_TIME !in Arrangement.hidden(context, Arrangement.HOME)
+        return switch(key, title, R.string.info_screen_time, shown, enabled = enabled, locked = !allowed && systemPagesLocked()) { on ->
+            if (!allowed) return@switch runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.let {}
+            val change = {
+                val hidden = Arrangement.hidden(context, Arrangement.HOME)
+                Arrangement.save(context, Arrangement.HOME, Arrangement.order(context, Arrangement.HOME, Arrangement.HOME_ITEMS),
+                    if (on) hidden - Arrangement.SCREEN_TIME else hidden + Arrangement.SCREEN_TIME)
+                render()
+            }
+            if (on) change() else gate.loosen(change)
+        }
     }
 
     /** A text size by name, or its number when it's one of its own */
@@ -727,7 +756,7 @@ class SettingsFragment : LockdownBaseFragment() {
         }
     }
 
-    private fun toggleWeather() {
+    internal fun toggleWeather() {
         val context = requireContext()
         when {
             Weather.isEnabled(context) -> {

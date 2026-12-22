@@ -14,6 +14,9 @@ import app.olauncher.helper.Defensive
 import app.olauncher.helper.DefensiveStore
 import app.olauncher.helper.DeviceTime
 import app.olauncher.helper.DictationAudio
+import app.olauncher.helper.HomeColors
+import app.olauncher.helper.HomeLook
+import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.ListSearch
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSystem
@@ -35,6 +38,7 @@ import app.olauncher.t3.T3QuickStore
 import app.olauncher.ui.CardControls
 import app.olauncher.ui.CardLook
 import app.olauncher.ui.ControlStyle
+import app.olauncher.ui.HomeSettingsPage
 import app.olauncher.ui.ListPages
 import app.olauncher.ui.StatsHomeFragment
 import app.olauncher.ui.TagMode
@@ -48,7 +52,7 @@ import java.time.DayOfWeek
 
 class Choice(val value: String, val label: Int = 0, val text: String? = null)
 
-enum class SettingType(val wire: String) { BOOL("bool"), CHOICE("choice"), INT("int"), TIME("time"), LIST("list") }
+enum class SettingType(val wire: String) { BOOL("bool"), CHOICE("choice"), INT("int"), TIME("time"), LIST("list"), COLOR("color") }
 
 class SettingDef(
     val id: String,
@@ -66,6 +70,8 @@ class SettingDef(
     val permission: (Context, Any) -> String? = { _, _ -> null },
     val restyles: Boolean = false,
     val accepts: List<String> = emptyList(),
+    val unavailable: (Context) -> String? = { null },
+    val refuses: (Context, Any) -> String? = { _, _ -> null },
 )
 
 object AssistantSettings {
@@ -105,7 +111,7 @@ object AssistantSettings {
 
     private fun <T> valueOf(map: List<Pair<String, T>>, key: Any) = map.first { it.first == key }.second
 
-    private val CLOCK = listOf("on" to Constants.DateTime.ON, "dateOnly" to Constants.DateTime.DATE_ONLY, "off" to Constants.DateTime.OFF)
+    private val CLOCK = listOf("on" to Constants.DateTime.ON, "dateOnly" to Constants.DateTime.DATE_ONLY, "timeOnly" to Constants.DateTime.TIME_ONLY, "off" to Constants.DateTime.OFF)
     private val ALIGN = listOf("left" to android.view.Gravity.START, "center" to android.view.Gravity.CENTER, "right" to android.view.Gravity.END)
     private val THEME = listOf("dark" to AppCompatDelegate.MODE_NIGHT_YES, "light" to AppCompatDelegate.MODE_NIGHT_NO,
         "system" to AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
@@ -171,8 +177,64 @@ object AssistantSettings {
         permission = { c, v -> if (v == true && h == Defensive.Habit.SPEND && !Spending.isEnabled(c)) "notification access" else null },
     )
 
-    val defs: List<SettingDef> by lazy {
+    private val HOME_PARTS = HOME + R.string.home_parts
+    private val HOME_APPS = HOME + R.string.home_app_list
+
+    private val notInClassic: (Context) -> String? = { c -> if (HomeLooks.classic(c)) c.getString(R.string.home_classic_refusal) else null }
+    private val onlyInClassic: (Context) -> String? = { c -> if (HomeLooks.classic(c)) null else c.getString(R.string.home_only_classic) }
+
+    private fun look(key: String, id: String, row: String, page: List<Int>, label: Int, type: SettingType, choices: List<Pair<String, Int>> = emptyList()) = SettingDef(
+        id, row, page, label, type, unavailable = notInClassic,
+        choices = { choices.map { (v, l) -> Choice(v, l) } },
+        min = HomeLook.SIZE_MIN.takeIf { type == SettingType.INT }, max = HomeLook.SIZE_MAX.takeIf { type == SettingType.INT },
+        get = { c ->
+            val v = HomeLook.get(HomeLooks.look(c), key)
+            when (type) {
+                SettingType.INT -> v?.toInt()
+                SettingType.BOOL -> v.toBoolean()
+                SettingType.LIST -> v?.split(',')
+                else -> v
+            }
+        },
+        set = { c, v -> HomeLooks.set(c, key, if (v is Collection<*>) v.joinToString(",") else v.toString()) },
+        refuses = { c, v -> if (type == SettingType.COLOR && !HomeColors.readable(str(v), HomeLooks.page(c))) HomeLookOps.faint(c) else null },
+    )
+
+    private fun homeLook(): List<SettingDef> = listOf(
+        SettingDef("home.layout", "layout", HOME, R.string.home_layout, SettingType.CHOICE,
+            choices = { HomeSettingsPage.LAYOUTS.map { (l, name) -> Choice(l.id, name) } },
+            get = { c -> HomeLooks.layout(c).id }, set = { c, v -> HomeLook.Layout.of(str(v))?.let { HomeLooks.setLayout(c, it) } }),
+        look(HomeLook.ORDER, "home.partOrder", "homeParts", HOME_PARTS, R.string.home_part_order, SettingType.LIST,
+            HomeLook.Part.entries.map { it.id to HomeSettingsPage.name(it) }),
+        look(HomeLook.BATTERY, "home.battery", "part.show.battery", HOME_PARTS, R.string.battery, SettingType.CHOICE, HomeSettingsPage.BATTERY),
+        SettingDef("home.name", "part.show.name", HOME_PARTS, R.string.home_part_name, SettingType.BOOL, unavailable = notInClassic,
+            get = { c -> HomeLooks.showsName(c) }, set = { c, v -> HomeLooks.setShowsName(c, bool(v)) }),
+        SettingDef("home.widgetDetails", "widgetDetails", HOME_PARTS, R.string.home_widget_details, SettingType.BOOL, unavailable = notInClassic,
+            get = { c -> HomeLooks.details(c) }, set = { c, v -> HomeLooks.setDetails(c, bool(v)) }),
+        look(HomeLook.ICONS, "home.icons", "icons", HOME_APPS, R.string.home_icons, SettingType.BOOL),
+        look(HomeLook.ICON_SIZE, "home.iconSize", "iconSize", HOME_APPS, R.string.home_icon_size, SettingType.INT),
+        look(HomeLook.ICON_COLORS, "home.iconColors", "iconColors", HOME_APPS, R.string.home_icon_colors, SettingType.CHOICE,
+            listOf(HomeLook.OWN to R.string.home_colors_own, HomeLook.ONE to R.string.home_colors_one)),
+        look(HomeLook.ICON_COLOR, "home.iconColor", "iconColor", HOME_APPS, R.string.home_icon_color, SettingType.COLOR),
+        look(HomeLook.TEXT_SIZE, "home.appTextSize", "appTextSize", HOME_APPS, R.string.home_app_text_size, SettingType.INT),
+        look(HomeLook.TEXT_COLOR, "home.appTextColor", "appTextColor", HOME_APPS, R.string.home_app_text_color, SettingType.COLOR),
+        look(HomeLook.ROW_TAP, "home.rowTap", "rowTap", HOME_APPS, R.string.home_row_tap, SettingType.CHOICE,
+            listOf(HomeLook.TAP_PAGE to R.string.home_tap_page, HomeLook.TAP_OPEN to R.string.home_tap_open)),
+        SettingDef("home.counts", "counts", HOME_APPS, R.string.home_counts, SettingType.BOOL, unavailable = notInClassic,
+            get = { c -> HomeLooks.counts(c) && Spending.isEnabled(c) }, set = { c, v -> HomeLooks.setCounts(c, bool(v)) },
+            permission = { c, v -> if (v == true && !Spending.isEnabled(c)) "notification access" else null }),
+    ) + HomeLook.Part.entries.flatMap { part ->
+        val page = HOME_PARTS + HomeSettingsPage.name(part)
         listOf(
+            look(HomeLook.key(part, HomeLook.PLACE), "home.part.${part.id}.place", "part.place.${part.id}", page, R.string.home_place, SettingType.CHOICE,
+                HomeLook.Zone.entries.map { it.id to HomeSettingsPage.place(it) }),
+            look(HomeLook.key(part, HomeLook.SIZE), "home.part.${part.id}.size", "part.size.${part.id}", page, R.string.size, SettingType.INT),
+            look(HomeLook.key(part, HomeLook.COLOR), "home.part.${part.id}.color", "part.color.${part.id}", page, R.string.places_color, SettingType.COLOR),
+        )
+    }
+
+    val defs: List<SettingDef> by lazy {
+        homeLook() + listOf(
             SettingDef("home.appsOnHome", "appsOnHome", HOME, R.string.apps_on_home_screen, SettingType.INT, min = 0, max = 8,
                 get = { c -> prefs(c).homeAppsNum }, set = { c, v -> prefs(c).homeAppsNum = int(v) }),
             SettingDef("home.pages", "homePages", HOME, R.string.home_pages, SettingType.INT, min = 1, max = Prefs.MAX_HOME_PAGES,
@@ -183,7 +245,7 @@ object AssistantSettings {
                     if (p.homePage >= p.homePages) p.homePage = p.homePages - 1
                 }),
             SettingDef("home.clock", "clock", HOME, R.string.clock, SettingType.CHOICE,
-                choices = { listOf(Choice("on", R.string.on), Choice("dateOnly", R.string.date_only), Choice("off", R.string.off)) },
+                choices = { listOf(Choice("on", R.string.on), Choice("dateOnly", R.string.date_only), Choice("timeOnly", R.string.time_only), Choice("off", R.string.off)) },
                 get = { c -> pick(CLOCK, prefs(c).dateTimeVisibility, "on") }, set = { c, v -> prefs(c).dateTimeVisibility = valueOf(CLOCK, v) }),
             SettingDef("home.alignment", "alignment", HOME, R.string.home_layout_alignment, SettingType.CHOICE,
                 choices = { listOf(Choice("left", R.string.left), Choice("center", R.string.center), Choice("right", R.string.right)) },
@@ -195,7 +257,7 @@ object AssistantSettings {
             SettingDef("home.drawingSize", "drawingSize", HOME, R.string.size, SettingType.CHOICE,
                 choices = { listOf(Choice("small", R.string.size_small), Choice("medium", R.string.size_medium), Choice("large", R.string.size_large),
                     Choice("xlarge", R.string.size_extra_large)) },
-                get = { c -> prefs(c).assistantDrawingSize }, set = { c, v -> prefs(c).assistantDrawingSize = str(v) }),
+                unavailable = onlyInClassic, get = { c -> prefs(c).assistantDrawingSize }, set = { c, v -> prefs(c).assistantDrawingSize = str(v) }),
             SettingDef("home.drawingBadge", "drawingBadge", HOME, R.string.unread_badge, SettingType.CHOICE,
                 choices = { listOf(Choice("dot", R.string.badge_dot), Choice("number", R.string.badge_number), Choice("both", R.string.badge_both),
                     Choice("off", R.string.off)) },
@@ -417,7 +479,7 @@ object AssistantSettings {
     }
 
     val elsewhere: Map<String, String> = linkedMapOf(
-        "hidden" to "nav", "drawingReset" to "home.drawing.place", "moveWidgets" to "phoneOnly", "hiddenApps" to "apps.unhide", "homes" to "nav", "today" to "nav",
+        "hidden" to "nav", "drawingReset" to "home.drawing.place", "moveWidgets" to "phoneOnly", "homeAppList" to "nav", "partReset" to "home.look.reset", "lookReset" to "home.look.reset", "hiddenApps" to "apps.unhide", "homes" to "nav", "today" to "nav",
         "delete" to "places.history.delete", "calls" to "phoneOnly", "report" to "phoneOnly", "claudeKey" to "phoneOnly", "summarise" to "phoneOnly",
         "item." to "phoneOnly", "holdOrder" to "phoneOnly", "hidden." to "lists.row.hide", "stat." to "nav", "newStat" to "stats.create",
         "folder" to "phoneOnly", "export" to "phoneOnly", "import" to "phoneOnly", "launcher" to "phoneOnly", "tutorial" to "phoneOnly",
@@ -475,6 +537,7 @@ object AssistantSettings {
             }))
             d.min?.let { o.put("min", it) }
             d.max?.let { o.put("max", it) }
+            d.unavailable(context)?.let { o.put("unavailable", it) }
             put(o)
         }
     }
@@ -496,6 +559,8 @@ object AssistantSettings {
             guard = { c ->
                 val d = def(c.str("id")) ?: AssistantRules.missing(SettingValues.MISSING)
                 val new = convert(c.context, d, c.args.opt("value"))
+                d.unavailable(c.context)?.let { AssistantRules.invalid(it) }
+                d.refuses(c.context, new)?.let { AssistantRules.invalid(it) }
                 d.permission(c.context, new)?.let { AssistantRules.needsPermission(it) }
                 d.guard(c.context, runCatching { d.get(c.context) }.getOrNull(), new)
             },
@@ -539,6 +604,7 @@ object SettingValues {
                 if ((min != null && n < min) || (max != null && n > max)) AssistantRules.invalid("$name goes from $min to $max.")
                 if (n in Int.MIN_VALUE..Int.MAX_VALUE) n.toInt() else n
             }
+            SettingType.COLOR -> app.olauncher.helper.HomeColors.clean(raw.toString()) ?: AssistantRules.invalid("$name takes a colour name, #RRGGBB or auto.")
             SettingType.TIME -> {
                 val m = (raw as? Number)?.toInt() ?: clock(raw.toString()) ?: AssistantRules.invalid("$name takes a time like 22:00.")
                 if (m !in 0..1439) AssistantRules.invalid("$name takes a time like 22:00.")

@@ -3,6 +3,7 @@ import json
 import re
 
 import assistant_queue as Q
+import home_look as H
 import lockdown as L
 import phone_actions as P
 import phone_settings as S
@@ -90,6 +91,7 @@ ROUTED = {
     "lockdown.places.add": "lockdown plan place-add",
     "lockdown.places.remove": "lockdown plan place-remove",
     **P.OPS,
+    **H.OPS,
 }
 
 AREA_CMDS = ["home", "apps", "lists", "cards", "people", "projects", "places", "supplements", "limits", "money", "clock", "voice", "drawing"]
@@ -164,6 +166,8 @@ def add_parsers(subs, ops, cmds):
             subs[cmd] = cmds.add_parser(cmd).add_subparsers(dest="what")
         if cmd != "phone":
             subs[cmd].add_parser("show")
+            if cmd == "home":
+                H.add_parser(subs[cmd])
             if cmd in ("lists",):
                 subs[cmd].choices["show"].add_argument("list", nargs="?")
     return subs
@@ -345,6 +349,17 @@ def drawing_place(ctx, args):
     return values, None, "Drawing place: x %s, y %s" % (values["x"], values["y"]), "move it"
 
 
+FACE_SIZES = {"small": "70", "medium": "85", "large": "100", "extra large": "125", "xlarge": "125"}
+
+
+def drawing_size_argv(ctx, argv):
+    look = H.state(ctx)
+    if argv[:3] != ["settings", "set", DRAWING_SETTINGS["size"]] or not look or look.get("layout") == "classic":
+        return argv
+    size = argv[3].strip().lower()
+    return ["home", "look", "face", "size", FACE_SIZES.get(size, size)]
+
+
 def drawing_settings_argv(rest):
     what, value = rest[0], rest[1:]
     if what in ("on", "off"):
@@ -508,8 +523,11 @@ def home_lines(s):
         for o in L.as_list(p.get("apps")):
             if isinstance(o, dict):
                 out.append("Page %s, slot %s: %s" % (p.get("page"), o.get("slot"), "empty" if o.get("empty") else o.get("name") or o.get("package") or "?"))
+    look = s.get("look")
+    if isinstance(look, dict):
+        out += H.words_of(look)[:1]
     d = s.get("drawing")
-    if isinstance(d, dict):
+    if isinstance(d, dict) and (not isinstance(look, dict) or look.get("layout") == "classic"):
         out.append("Drawing place: %s" % place_words(d))
     return out
 
@@ -597,6 +615,8 @@ def fallback(ctx, area):
 def cmd_area(ctx, args):
     if getattr(args, "act", None):
         return run(ctx, args)
+    if args.cmd == "home" and args.what == "look":
+        return H.cmd(ctx, args.words)
     if args.cmd == "phone":
         return cmd_phone(ctx)
     if args.cmd == "drawing":

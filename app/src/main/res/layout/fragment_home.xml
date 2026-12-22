@@ -134,7 +134,7 @@
         android:paddingTop="112dp"
         android:paddingBottom="48dp">
 
-        <TextView
+        <app.olauncher.ui.HomeAppView
             android:id="@+id/homeApp1"
             style="@style/TextLarge"
             android:layout_width="wrap_content"
@@ -145,7 +145,7 @@
             android:visibility="gone"
             tools:visibility="visible" />
 
-        <TextView
+        <app.olauncher.ui.HomeAppView
             android:id="@+id/homeApp2"
             style="@style/TextLarge"
             android:layout_width="wrap_content"
@@ -156,7 +156,7 @@
             android:visibility="gone"
             tools:visibility="visible" />
 
-        <TextView
+        <app.olauncher.ui.HomeAppView
             android:id="@+id/homeApp3"
             style="@style/TextLarge"
             android:layout_width="wrap_content"
@@ -167,7 +167,7 @@
             android:visibility="gone"
             tools:visibility="visible" />
 
-        <TextView
+        <app.olauncher.ui.HomeAppView
             android:id="@+id/homeApp4"
             style="@style/TextLarge"
             android:layout_width="wrap_content"
@@ -178,7 +178,7 @@
             android:visibility="gone"
             tools:visibility="visible" />
 
-        <TextView
+        <app.olauncher.ui.HomeAppView
             android:id="@+id/homeApp5"
             style="@style/TextLarge"
             android:layout_width="wrap_content"
@@ -189,7 +189,7 @@
             android:visibility="gone"
             tools:visibility="visible" />
 
-        <TextView
+        <app.olauncher.ui.HomeAppView
             android:id="@+id/homeApp6"
             style="@style/TextLarge"
             android:layout_width="wrap_content"
@@ -200,7 +200,7 @@
             android:visibility="gone"
             tools:visibility="visible" />
 
-        <TextView
+        <app.olauncher.ui.HomeAppView
             android:id="@+id/homeApp7"
             style="@style/TextLarge"
             android:layout_width="wrap_content"
@@ -211,7 +211,7 @@
             android:visibility="gone"
             tools:visibility="visible" />
 
-        <TextView
+        <app.olauncher.ui.HomeAppView
             android:id="@+id/homeApp8"
             style="@style/TextLarge"
             android:layout_width="wrap_content"

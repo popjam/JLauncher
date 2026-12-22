@@ -234,6 +234,11 @@ class StatListFragment : ListPageFragment() {
             return ids
         }
 
+        const val ROW_ICON_DP = 22
+        const val ROW_GAP_DP = 18
+        const val ROW_SIDE_DP = 24
+        const val ROW_PAD_DP = 13
+
         /** A stats list row: the icon in its colour, the name, and [value] on the right */
         fun statRow(context: Context, name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false,
                     locked: Boolean = false, onTap: () -> Unit): View {
@@ -242,15 +247,15 @@ class StatListFragment : ListPageFragment() {
             return FlatRow(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(24.dpToPx(), (if (home) 16 else 13).dpToPx(), 24.dpToPx(), (if (home) 16 else 13).dpToPx())
+                setPadding(ROW_SIDE_DP.dpToPx(), (if (home) 16 else ROW_PAD_DP).dpToPx(), ROW_SIDE_DP.dpToPx(), (if (home) 16 else ROW_PAD_DP).dpToPx())
                 setBackgroundResource(ripple)
                 alpha = when {
                     locked -> 0.4f
                     faded -> 0.6f
                     else -> 1f
                 }
-                addView(View(context).apply { background = StatIcons.drawable(icon, color, 22.dpToPx()) },
-                    LinearLayout.LayoutParams(22.dpToPx(), 22.dpToPx()).apply { marginEnd = 18.dpToPx() })
+                addView(View(context).apply { background = StatIcons.drawable(icon, color, ROW_ICON_DP.dpToPx()) },
+                    LinearLayout.LayoutParams(ROW_ICON_DP.dpToPx(), ROW_ICON_DP.dpToPx()).apply { marginEnd = ROW_GAP_DP.dpToPx() })
                 addView(TextView(context, null, 0, R.style.TextLarge).apply {
                     text = name
                     textSize = if (home) Style.TEXT_TITLE else Style.TEXT_TITLE

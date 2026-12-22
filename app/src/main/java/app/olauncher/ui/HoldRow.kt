@@ -34,6 +34,7 @@ internal object HoldButtons {
         Kind(R.string.unhide, "unhide", R.drawable.ic_hold_eye),
         Kind(R.string.remove, "remove", R.drawable.ic_remove),
         Kind(R.string.edit, "edit", R.drawable.ic_rename),
+        Kind(R.string.home_icon, "icon", R.drawable.ic_hold_icon),
         Kind(R.string.massage_edit, "edit", R.drawable.ic_rename),
         Kind(R.string.rename, "rename", R.drawable.ic_rename),
         Kind(R.string.tama_ed_rename, "rename", R.drawable.ic_rename),
@@ -112,6 +113,10 @@ internal object HoldRow {
 
     fun arrange(context: Context, key: String, ids: List<String>): List<String> = HoldRowOrder.arranged(ids, savedOrder(context, key))
 
+    fun fits(count: Int, width: Int) = count * CELL_DP.dpToPx() <= width - 8.dpToPx()
+
+    fun scrollCell(width: Int) = (width / (maxOf(1, width / SCROLL_CELL_DP.dpToPx()) + 0.5f)).toInt()
+
     fun isOpen() = opened != null
 
     fun ordered(row: LinearLayout, key: String, idOf: (View) -> String?) {
@@ -161,8 +166,8 @@ internal object HoldRow {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val fits = sorted.size * CELL_DP.dpToPx() <= width - 8.dpToPx()
-        val cellWidth = if (fits) 0 else (width / (maxOf(1, width / SCROLL_CELL_DP.dpToPx()) + 0.5f)).toInt()
+        val fits = fits(sorted.size, width)
+        val cellWidth = if (fits) 0 else scrollCell(width)
         sorted.forEach { b ->
             cells.addView(cell(context, b), if (fits) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 else LinearLayout.LayoutParams(cellWidth, ViewGroup.LayoutParams.WRAP_CONTENT))

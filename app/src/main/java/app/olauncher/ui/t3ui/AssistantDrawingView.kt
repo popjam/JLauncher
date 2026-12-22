@@ -9,7 +9,7 @@ import android.view.View
 import app.olauncher.t3.AssistantFace
 import app.olauncher.t3.AssistantLook
 
-class AssistantDrawingView(context: Context, private val ink: Int) : View(context) {
+class AssistantDrawingView(context: Context, private val ink: Int, on: View? = null) : View(context) {
 
     private var face: AssistantFace = AssistantFace.DEFAULT
     private var unread = 0
@@ -21,7 +21,7 @@ class AssistantDrawingView(context: Context, private val ink: Int) : View(contex
         textAlign = Paint.Align.CENTER
     }
 
-    val motion = FaceMotion(this, "home")
+    val motion = FaceMotion(on ?: this, "home")
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()

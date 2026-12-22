@@ -8,7 +8,7 @@ object HoldRowOrder {
 
     private val RANK = mapOf(
         "lock" to 0, "replace" to 1, "open" to 2, "rename" to 3, "edit" to 3, "remove" to 4,
-        "hide" to 5, "unhide" to 5, "info" to 6,
+        "icon" to 5, "hide" to 5, "unhide" to 5, "info" to 6,
         "settings" to 50, "select" to 60, "delete" to 70, "uninstall" to 70,
     )
     private const val OWN = 10
