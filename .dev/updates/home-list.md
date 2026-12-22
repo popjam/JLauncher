@@ -33,8 +33,9 @@ A and B are the same thing with different starting values: a header made of **pa
   middle = face, name; right = the four widgets.
 - Base sizes from the mock-up at 480x854 (1.5 px per dp), scaled to the width.
 - The name sits across the face's bubble when they are neighbours in one zone; else it is its own label.
-- Whatever is chosen, the header takes at most 45 % of the height (shrunk as a whole, at least to half) and nothing leaves the screen
-  or overlaps. Pure rule in `helper/HomeLayout.kt`, tested at 320x570 dp, a normal phone and landscape.
+- Whatever is chosen, nothing leaves the screen or overlaps, and the rows keep at least 42dp each while the header can still shrink: the header's cap is
+  min(45 % of the height, height - insets - dots - `below` - rows x 42dp), about 197dp for eight rows at 320x570. It shrinks as a whole, at least to half; the three top zones also share the width
+  (B at text size Large is about 327dp wide before shrinking). No font padding. The money is a pixel $ and text, not `PixelMoneyView`. Pure rule in `helper/HomeLayout.kt`, tested at 320x570 dp, a normal phone and landscape.
 
 ### Whether a part shows: one switch each, the existing one where there is one
 clock and date `home.clock` (gains `timeOnly`); battery `home.battery` (new: with the date / own line / off; the status bar being on hides it, as
@@ -44,11 +45,15 @@ today); face `home.drawing`; name `home.name` (new); screen time `home.screenTim
 
 ### Taps and holds in the header
 The same as today's for each thing (clock app, calendar, stat page, weather, money, the lockdown widget's add/hold/long hold, the chat).
-Hold and drag a part = move it to another zone or place in the order (zones light up as `DragSession` slots; Hide zone as today).
+Hold and drag a part = move it to another zone (`DragSession` slots; its order is in Settings › Parts) or onto Hide.
+- Hiding screen time loosens lockdown in Settings (`gate.loosen`), but dragging it onto Hide on Home skips that today. The new header goes through the
+  gate, and Classic's drag is fixed the same way, or Classic would be the way round it.
+- `HomeDrawing` runs only in Classic. `drawing size` (CLI) and `home.drawingSize` stay Classic's; in A and B `drawing size` sets the face part's size.
 
 ## The app list
-- Rows look like `StatListFragment.statRow` (22dp icon, 18dp gap, title size): share its measurements, don't copy numbers. The existing eight
-  app views stay (their dragging, page turning, held row, lock ticks and checks depend on them); they gain the icon and the count.
+- Rows look like `StatListFragment.statRow` (22dp icon, 18dp gap, title size): share its measurements, don't copy numbers. The eight
+  app views keep their tags, dragging, page turning, lock ticks and checks; in A and B each is a row of icon, label (with today's lock in front) and count. A colour never overrides the faded look or the lock.
+- The held row gets a seventh button, so it scrolls sideways like `HoldRow.show`; `icon` goes in `HoldButtons` and ops.json `holdButtons`.
 - All `appsOnHome` rows always fit between the header and the page dots: row height = the room / rows, at most the lists' own;
   text and icon shrink with it. With fewer apps, `appsAtBottom` and `alignment` work as today (right = icon on the right).
 - Tap = open, hold = the button row (gains Icon), hold-drag = reorder / other page / Remove: today's code, which the lists share.
@@ -68,7 +73,8 @@ Hold and drag a part = move it to another zone or place in the order (zones ligh
 - `home.counts`, off by default. A dim number at the row's end: the app's current notifications in `SpendingListener` that can be cleared,
   without group summaries and ongoing ones; "9+" above nine. No number at zero, on a locked or blocked app, or on shortcuts.
 - Per app off through the app's look. Listened to only while counts are on and Home is showing. Nothing is stored or logged.
-- Needs notification access, which the spending stat already has; turning it on without it asks, as `home.screenTime` does.
+- Needs notification access, which the spending stat already has; turning it on without it asks, as `home.screenTime` does (locked while lockdown blocks system pages; the assistant gets the permission's name).
+- `SpendingListener` needs `onNotificationRemoved`, and does no counting work while nobody listens.
 
 ## Colours
 Auto or `#RRGGBB`, or a name from the app's palette. Checked when set and again when drawn: at least 3:1 against the page (white or black by theme).
@@ -78,10 +84,10 @@ Too faint = refused with the reason; if the theme changes later, that colour dra
 - Settings › Home screen gets Layout at the top, then "Parts" and "App list" pages; Classic-only rows (move widgets, face size, reset position)
   are faded with A or B and the new ones with Classic. Parts lists the parts (hold-drag = the order); a part's page has Show, Place, Size, Colour.
 - One store: prefs file `home_look`: `layout`, and per layout only what differs from its start (`HomeLook`, pure and tested: unknown parts
-  or values are ignored). So each layout keeps its own changes. In the backup.
+  or values are ignored). So each layout keeps its own changes. In the backup (`BackupManager.EXTRA_PREFS`).
 - Every choice is a `SettingDef`, made from the parts and properties in a loop: `home.part.<part>.place|size|color`, `home.partOrder` (list), and the ones above.
-  New `SettingType.COLOR` (`color`). That alone gives reading, setting, undo and words matching through the existing tools.
-- `home.part.*`, `home.partOrder` and app-list settings changed while Classic is on are refused with "Classic doesn't have this. Choose another layout first."
+  New `SettingType.COLOR` (`color`), also in `phone_settings.py`. Row keys end in the part (`part.place.clock`) so `AssistantCoverageTest` finds them. That alone gives reading, setting, undo and words matching through the existing tools.
+- `home.part.*`, `home.partOrder` and app-list settings changed while Classic is on are refused (a check on `SettingDef`, used by the op) with "Classic doesn't have this. Choose another layout first."
 
 ## Assistant actions
 - `setting.set` covers each choice. New ops: `home.look.set` {layout?, order?, parts?: {part: {place, size, color}}, apps?: {…}} = several at once with one undo,
@@ -116,4 +122,5 @@ A setting whose change could loosen lockdown is read-only there. Not shown when 
 - 51503d08, fca14d1f (voice), 29042624 (updates by itself): other files, except `showAppUpdate` in Home. Rebase before every build.
 
 ## Progress
-- 2026-12-23: spec written.
+- 2026-12-23: spec written; Neon's second opinion merged. Kept against it: the T3 Mod page ("changeable from either app"), the per-part settings (undo and the T3 page
+  come free), icons the assistant draws, and `home.rowTap` = `page` (with eight rows the whole-row tap would leave no way to turn the page).
