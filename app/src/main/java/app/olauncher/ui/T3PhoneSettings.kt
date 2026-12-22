@@ -16,6 +16,7 @@ internal object T3PhoneSettingRows {
         Def(T3PhoneKey.MEDIA_MEGABYTES, R.string.t3p_media_megabytes, R.string.info_t3p_media_megabytes, R.string.t3p_unit_megabytes),
         Def(T3PhoneKey.IMAGE_PX, R.string.t3p_image_px, R.string.info_t3p_image_px, R.string.t3p_unit_px),
         Def(T3PhoneKey.DISCARD_SECONDS, R.string.t3p_discard_seconds, R.string.info_t3p_discard_seconds, R.string.t3p_unit_seconds),
+        Def(T3PhoneKey.SECRET_MINUTES, R.string.t3p_secret_minutes, R.string.info_t3p_secret_minutes, R.string.t3p_unit_minutes),
         Def(T3PhoneKey.JOURNAL_WORDS, R.string.t3p_journal_words, R.string.info_t3p_journal_words, R.string.t3p_unit_words),
         Def(T3PhoneKey.STATS_SECONDS, R.string.t3p_stats_seconds, R.string.info_t3p_stats_seconds, R.string.t3p_unit_seconds),
     )

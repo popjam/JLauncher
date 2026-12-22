@@ -596,7 +596,7 @@ class MassageVoucherPageFragment : MassageItemPage() {
         parent.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    private fun input(text: String, hint: Int?, type: Int, enabled: Boolean = true, onChange: (String) -> Unit) =
+    private fun input(name: String, original: String, text: String, hint: Int?, type: Int, enabled: Boolean = true, onChange: (String) -> Unit) =
         EditText(requireContext()).apply {
             setText(text)
             hint?.let { this.hint = getString(it) }
@@ -612,12 +612,13 @@ class MassageVoucherPageFragment : MassageItemPage() {
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
                 override fun afterTextChanged(s: android.text.Editable?) = onChange(s?.toString().orEmpty())
             })
+            if (enabled) KeptText.bind(this, "voucher|$key|$name", original)
         }
 
     private fun renderForm() {
         val context = requireContext()
-        val f = form ?: (voucher?.let { MassageData.voucherForm(it) }
-            ?: MassageData.VoucherForm("", MassagePrefs.discount(context).toString())).also { form = it }
+        val saved = voucher?.let { MassageData.voucherForm(it) } ?: MassageData.VoucherForm("", MassagePrefs.discount(context).toString())
+        val f = form ?: saved.also { form = it }
         fun update(change: (MassageData.VoucherForm) -> MassageData.VoucherForm) { form = change(form ?: f) }
         fun copy(g: MassageData.VoucherForm, code: String = g.code, percent: String = g.percent, expires: LocalDate? = g.expires, maxUses: String = g.maxUses,
                  perPerson: String = g.perPerson, treatment: String? = g.treatment, note: String = g.note) =
@@ -630,7 +631,7 @@ class MassageVoucherPageFragment : MassageItemPage() {
         val number = InputType.TYPE_CLASS_NUMBER
 
         // Code: typed in capitals, or made up by Generate; an existing voucher's can't change
-        val code = input(f.code, null, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+        val code = input("code", saved.code, f.code, null, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
             enabled = isNew) { t -> update { copy(it, code = t) } }
         code.filters = arrayOf(android.text.InputFilter.AllCaps(), android.text.InputFilter.LengthFilter(40))
         if (isNew) {
@@ -644,7 +645,7 @@ class MassageVoucherPageFragment : MassageItemPage() {
             field(card, body, R.string.massage_code, row)
         } else field(card, body, R.string.massage_code, code)
 
-        field(card, body, R.string.massage_discount, input(f.percent, null, number) { t -> update { copy(it, percent = t) } }.apply {
+        field(card, body, R.string.massage_discount, input("percent", saved.percent, f.percent, null, number) { t -> update { copy(it, percent = t) } }.apply {
             filters = arrayOf(android.text.InputFilter.LengthFilter(3))
         })
 
@@ -688,13 +689,13 @@ class MassageVoucherPageFragment : MassageItemPage() {
         val limits = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val total = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val per = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        field(card, total, R.string.massage_total_uses, input(f.maxUses, R.string.massage_unlimited, number) { t -> update { copy(it, maxUses = t) } })
-        field(card, per, R.string.massage_uses_per_person, input(f.perPerson, R.string.massage_unlimited, number) { t -> update { copy(it, perPerson = t) } })
+        field(card, total, R.string.massage_total_uses, input("maxUses", saved.maxUses, f.maxUses, R.string.massage_unlimited, number) { t -> update { copy(it, maxUses = t) } })
+        field(card, per, R.string.massage_uses_per_person, input("perPerson", saved.perPerson, f.perPerson, R.string.massage_unlimited, number) { t -> update { copy(it, perPerson = t) } })
         limits.addView(total, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         limits.addView(per, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 8.dpToPx() })
         body.addView(limits)
 
-        field(card, body, R.string.massage_note, input(f.note, R.string.massage_optional, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) { t ->
+        field(card, body, R.string.massage_note, input("note", saved.note, f.note, R.string.massage_optional, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) { t ->
             update { copy(it, note = t) }
         }.apply { filters = arrayOf(android.text.InputFilter.LengthFilter(500)) })
 

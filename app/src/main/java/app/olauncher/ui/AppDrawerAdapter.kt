@@ -463,6 +463,7 @@ class AppDrawerAdapter(
                     r.etAppRename.hint = getAppName(r.etAppRename.context, appModel.appPackage, appModel.user)
                     r.etAppRename.setText(appModel.appLabel)
                     r.etAppRename.setSelectAllOnFocus(true)
+                    app.olauncher.ui.KeptText.bind(r.etAppRename, "rename|${appModel.appPackage}|${appModel.user}", appModel.appLabel)
                     r.root.visibility = View.VISIBLE
                     m.root.visibility = View.GONE
                     r.etAppRename.showKeyboard()

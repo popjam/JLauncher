@@ -219,10 +219,17 @@ Behaviours (keep them on every page):
   arguments, the top page's scroll and its text box's text) before popping to Home; Home pressed on Home puts it back,
   pages below the top without animation, the top sliding in. Opening any page from Home forgets it; Back and pulls
   don't. Pure rules in `helper/WhereIWas.kt` (tested), stack work in `ui/WhereIWasPages.kt`. Never restored: the pause
-  page, a quiz that's sent or sending, and pages lockdown now blocks (the drawer, hidden apps). Nothing runs at startup or
+  page, a request that's no longer waiting, a quiz that's sent or sending, and pages lockdown now blocks (the drawer, hidden apps). Nothing runs at startup or
   when Home draws.
 - A page that opens another app over itself (a file picker, a reply's file or video, a dialled number) sets
   `FilePicking.active` first, so the launcher doesn't pop to Home underneath and Back returns to the page.
+- Typed text survives leaving JLauncher (another app, Home, the screen turning off). Leaving pops the page and Home closes the popup, so a box needs
+  its own draft (every `ComposeBar` page, quizzes, the Journal's entries, the check-in), or `KeptText` (`ui/KeptText.kt`, rules in
+  `helper/TextStore.kt`, tested), which gives the text back the next time the same box is opened. Popups get it from `Sheet` by themselves
+  (keyed by page and its arguments, titles, hints and starting text; forgotten on any button, Back or a tap outside; password boxes go
+  through `SecretMemory`); a box on a page calls `KeptText.bind(box, key, original)`, with `lasting = false` for a search. Forms are
+  written to `noBackupFilesDir`, never secrets. `Sheet.forgetsText()` is only for lockdown's unlock challenges and a popup with its own draft. The app list's search
+  isn't refilled: it opens an app as soon as one matches.
 - Swipe left/right = next/previous thing, always a `ViewPager2` of the siblings (folders, card page pagers,
   settings categories, one thing's settings pages): the page follows the finger and the neighbour shows. The pages
   either side are built ahead (`offscreenPageLimit = 1`; draw on start, not on resume; slow reads off the main thread,
@@ -685,9 +692,13 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `POST /secrets/<thread>/<request>`; a yes/no stays `kind: "quiz"` with `quiz.yesNo` so an older phone or Raycast answers it as a
   one-question quiz; a password is never queued or retried by the phone, and an old peer never lists passwords (answering through
   it is a 409 `outdated`).
-- Passwords live only in the `SecretField`s (no autofill, suggestions, copy, cut, share, drag, saved state): wiped on `onStop`,
-  after sending and when the request goes; never in drafts, the outbox, Where I was (`WhereIWasPages` skips password fields and
-  never keeps request pages) or logs. Sent only when the server URL is https, Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48,
+- Passwords live only in the `SecretField`s (no autofill, suggestions, copy, cut, share, drag, saved state) and, while the page is
+  away, in `t3/SecretMemory.kt` (rules in `helper/SecretStore.kt`, tested): memory only, keyed by thread + request, so a page left for
+  another app, rebuilt, or opened again from Home or its notification has every box as it was. Wiped on send, when the request is
+  answered, declined or gone (`T3Sync.dropRequest` and each refresh), on sign-out, and `t3p.secretMinutes` (5) after the last page showing it
+  is left. The screen turning off is just leaving the page: same limit, no wipe of its own. Every page or card with password boxes
+  uses `ui/t3ui/SecretBoxes.kt` (`start` shown, `stop` left or rebuilt, `finish` sent). Never in drafts, the outbox, disk, logs or Where I was's
+  own copy (`WhereIWasPages` skips password fields; it does bring a request's page back while the request waits). Sent only when the server URL is https, Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48,
   `*.ts.net`) or loopback (plus `10.0.2.2` in debug builds), else "Connect to Tailscale to send passwords". Hints: Password, Yes
   or no, Allow? (never with the machine); the T3 row counts "N passwords" on their own, yes/no with quizzes ("N questions" when only yes/no wait). Hold a password row
   = Snooze + Decline; Clear skips passwords. Notifications for passwords and yes/no use the quiz channel, no buttons; approvals
@@ -920,7 +931,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - MainActivity is exported (it is the home app), so an intent may open a page only when the app made it: build it with `OwnIntents.marked` (a secret kept
   in `noBackupFilesDir`, so notifications still work after the process was killed); `MainActivity` ignores the extras of any other intent.
 - Phone-only settings `t3p.*` (`t3/T3PhoneSettings.kt`, rows in `ui/T3PhoneSettings.kt`, `SettingDef`s in `AssistantSettings`): screenshot offered for (5 min),
-  photos grouped within (60 s), reply pictures kept for (30 days) and space (250 MB), photo size (2000 px), ask before discarding a recording after (10 s) and
+  photos grouped within (60 s), reply pictures kept for (30 days) and space (250 MB), photo size (2000 px), ask before discarding a recording after (10 s), typed passwords kept for (5 min) and
   the shortest note summarised (150 words, Settings › Notes) and how often T3 › Stats updates (10 s, 0 = off, never under 5). The T3 lock countdown reads `t3Lock.graceSeconds` and journal summaries `models.journal`
   from the kept `/settings`.
 - Testing: `.dev/bin/t3-mock` serves all of it (its docstring: `/_cards`, `/_restart`, `/_waits`, `/_settings`; `/_push?kind=restarting`).

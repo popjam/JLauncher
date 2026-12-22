@@ -154,7 +154,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
         val custom = !builtIn
         val items = mutableListOf<SettingItem?>()
         var addButton: TextView? = null
-        if (custom) items += SettingView(field(R.string.stat_name, d.name, null, MoodStore.MAX_NAME_LENGTH, InputType.TYPE_TEXT_FLAG_CAP_WORDS) {
+        if (custom) items += SettingView(field(R.string.stat_name, d.name, null, MoodStore.MAX_NAME_LENGTH, InputType.TYPE_TEXT_FLAG_CAP_WORDS, kept("name", isNew)) {
             d.name = it
             addButton?.isEnabled = MoodStore.sanitizeName(it).isNotEmpty()
             addButton?.alpha = if (MoodStore.sanitizeName(it).isNotEmpty()) 1f else 0.4f
@@ -162,7 +162,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
         }, "name")
         if (id != MoodStore.USAGE) items += SettingView(field(R.string.stat_display_text, d.question,
             context.getString(if (id == MoodStore.MOOD && MoodStore(context).load().dailyStats.isEmpty()) R.string.how_are_you_feeling else R.string.how_was_today),
-            null, InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) {
+            null, InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, kept("question", isNew)) {
             d.question = it
             if (!isNew) changedLater(d)
         }, "question")
@@ -194,7 +194,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
             if (isNew) items += SettingView(scales(d), "scales")
             items += SettingLabel("")
             items += page.row("labels", context.getString(R.string.stat_labels), R.string.info_stat_labels)
-            items += SettingView(faceTexts(d, d.labels, null) { if (!isNew) changedLater(d) }, "labelBoxes")
+            items += SettingView(faceTexts(d, d.labels, null, kept("label", isNew)) { if (!isNew) changedLater(d) }, "labelBoxes")
             items += SettingView(buttons(listOf(
                 context.getString(R.string.stat_default_labels) to {
                     val words = context.resources.getStringArray(R.array.mood_names)
@@ -208,7 +208,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
             )), "labelButtons")
             items += SettingLabel("")
             items += page.row("phrases", context.getString(R.string.stat_summary_sentences), R.string.stat_phrases_hint)
-            items += SettingView(faceTexts(d, d.phrases, MoodStore.MAX_PHRASE_LENGTH) { if (!isNew) changedLater(d) }, "phraseBoxes")
+            items += SettingView(faceTexts(d, d.phrases, MoodStore.MAX_PHRASE_LENGTH, kept("phrase", isNew)) { if (!isNew) changedLater(d) }, "phraseBoxes")
             items += SettingView(buttons(listOf(context.getString(R.string.clear) to {
                 d.phrases.clear()
                 if (isNew) page.render() else changedNow(d)
@@ -313,7 +313,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
     // --- Views ---
 
     /** [title] over a box holding [text]; [onChange] as it's typed */
-    private fun field(title: Int, text: String, hint: String?, maxLength: Int?, capitals: Int, onChange: (String) -> Unit) = LinearLayout(context).apply {
+    private fun field(title: Int, text: String, hint: String?, maxLength: Int?, capitals: Int, kept: String?, onChange: (String) -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(4.dpToPx(), 10.dpToPx(), 4.dpToPx(), 12.dpToPx())
         addView(TextView(context, null, 0, R.style.TextSmall).apply {
@@ -322,11 +322,13 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
             setTextColor(page.faint(170))
             updatePadding(bottom = 6.dpToPx())
         })
-        addView(textBox(text, maxLength, capitals, onChange).apply { this.hint = hint },
+        addView(textBox(text, maxLength, capitals, kept, onChange).apply { this.hint = hint },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    private fun textBox(text: String, maxLength: Int?, capitals: Int, onChange: (String) -> Unit) = EditText(context).apply {
+    private fun kept(name: String, isNew: Boolean) = "stat.new|$name".takeIf { isNew }
+
+    private fun textBox(text: String, maxLength: Int?, capitals: Int, kept: String?, onChange: (String) -> Unit) = EditText(context).apply {
         textSize = Style.TEXT_BODY
         inputType = InputType.TYPE_CLASS_TEXT or capitals
         imeOptions = EditorInfo.IME_ACTION_DONE
@@ -343,6 +345,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) = onChange(s?.toString().orEmpty())
         })
+        if (kept != null) KeptText.bind(this, kept)
     }
 
     /** The colour wheel (hue and saturation), a swatch, and brightness under them */
@@ -443,7 +446,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
     private fun rowFaces(d: Draft) = MoodStore.facesFor(d.scale).let { if (d.inverted) it.reversed() else it }
 
     /** A box per face for its label or sentence, kept by its place in the row so inverting doesn't move them */
-    private fun faceTexts(d: Draft, texts: MutableMap<Int, String>, maxLength: Int?, onChange: () -> Unit) = LinearLayout(context).apply {
+    private fun faceTexts(d: Draft, texts: MutableMap<Int, String>, maxLength: Int?, kept: String?, onChange: () -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(4.dpToPx(), 4.dpToPx(), 4.dpToPx(), 4.dpToPx())
         val faces = rowFaces(d)
@@ -455,7 +458,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
                     mood = face
                     color = PixelFaceView.faceColor(context, face, faces, d.medicine)
                 }, LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()))
-                addView(textBox(texts[place].orEmpty(), maxLength, InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) {
+                addView(textBox(texts[place].orEmpty(), maxLength, InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, kept?.let { "$it|$place" }) {
                     texts[place] = it
                     onChange()
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 10.dpToPx() })

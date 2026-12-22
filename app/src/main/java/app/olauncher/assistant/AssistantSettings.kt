@@ -432,6 +432,7 @@ object AssistantSettings {
             phoneNumber(T3PhoneKey.MEDIA_MEGABYTES, R.string.t3p_media_megabytes),
             phoneNumber(T3PhoneKey.IMAGE_PX, R.string.t3p_image_px),
             phoneNumber(T3PhoneKey.DISCARD_SECONDS, R.string.t3p_discard_seconds),
+            phoneNumber(T3PhoneKey.SECRET_MINUTES, R.string.t3p_secret_minutes),
             phoneNumber(T3PhoneKey.STATS_SECONDS, R.string.t3p_stats_seconds),
             phoneNumber(T3PhoneKey.JOURNAL_WORDS, R.string.t3p_journal_words, NOTES),
 

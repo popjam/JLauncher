@@ -259,6 +259,7 @@ class T3BigUpdateTest {
         assertEquals(250, defaults["mediaMegabytes"])
         assertEquals(2000, defaults["imagePx"])
         assertEquals(10, defaults["discardSeconds"])
+        assertEquals(5, defaults["secretMinutes"])
         assertEquals(150, defaults["journalWords"])
         T3PhoneKey.entries.forEach { k ->
             assertTrue(k.id, k.default in k.min..k.max)

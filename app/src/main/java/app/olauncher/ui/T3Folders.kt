@@ -838,7 +838,7 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
     }
     val groups = if (store.signedIn) listOf(t3SettingsLinkRow(page)) else emptyList()
     val phoneOnly = T3PhoneSettingRows.rows(page, listOf(T3PhoneKey.SCREENSHOT_MINUTES, T3PhoneKey.BURST_SECONDS, T3PhoneKey.MEDIA_DAYS,
-        T3PhoneKey.MEDIA_MEGABYTES, T3PhoneKey.IMAGE_PX, T3PhoneKey.DISCARD_SECONDS, T3PhoneKey.STATS_SECONDS))
+        T3PhoneKey.MEDIA_MEGABYTES, T3PhoneKey.IMAGE_PX, T3PhoneKey.DISCARD_SECONDS, T3PhoneKey.SECRET_MINUTES, T3PhoneKey.STATS_SECONDS))
     return SettingsBaseFragment.Rows(
         listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + groups + shared + assistant + menuOrder + voice + phoneOnly +
             SettingLabel(context.getString(R.string.t3_sounds)) + sounds +

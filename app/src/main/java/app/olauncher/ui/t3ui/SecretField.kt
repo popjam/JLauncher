@@ -72,11 +72,7 @@ class SecretField(context: Context, val secret: Boolean) : AppCompatEditText(con
 
     fun value(): String = text?.toString().orEmpty()
 
-    fun wipe() {
-        val e = text ?: return
-        if (e.isNotEmpty()) e.replace(0, e.length, "\u0000".repeat(e.length))
-        e.clear()
-    }
+    fun wipe() = SecretBoxes.blank(this)
 
     override fun getAutofillType(): Int = View.AUTOFILL_TYPE_NONE
 

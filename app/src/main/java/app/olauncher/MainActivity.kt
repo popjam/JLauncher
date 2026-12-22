@@ -376,6 +376,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     private fun backToHomeScreen() {
         if (viewModel.isPrivateSpaceToggling || viewModel.isPickingFile) return
+        app.olauncher.ui.KeptText.leaving()
         app.olauncher.ui.t3ui.BackToApp.clear()
         if (navController.currentDestination?.id != R.id.mainFragment) {
             // Kept for the next Home press on Home (Where I was)

@@ -276,6 +276,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
             .setTitle(title)
             .setView(box)
             .setCancelable(false)
+            .forgetsText()
             .showKeyboard()
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.okay, null)
@@ -408,6 +409,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
             .showKeyboard()
             .setPositiveButton(R.string.okay) { _, _ -> onEntered(input.text.toString()) }
             .setNegativeButton(R.string.cancel, null)
+        if (generate == null) builder.forgetsText()
         if (generate != null) builder.setNeutralButton(R.string.generate_password) { _, _ -> generatePassword(generate) }
         else if (prefs.passwordRecoveryEnabled) builder.setNeutralButton(R.string.recover_password) { _, _ -> recoveryOptions() }
         builder.show()
@@ -463,6 +465,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
             .setTitle(R.string.recovery_essay)
             .setView(input)
             .setCancelable(false)
+            .forgetsText()
             .showKeyboard()
             .setPositiveButton(R.string.okay) { _, _ ->
                 val text = input.text.toString()

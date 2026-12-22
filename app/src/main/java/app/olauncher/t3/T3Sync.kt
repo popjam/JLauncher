@@ -165,8 +165,9 @@ object T3Sync {
                 val asked = refreshRequests(app, json)
                 if (before != json || wasOnline != true || asked) changed()
                 val items = cached(app)
-                // Quizzes the server no longer holds were answered or cancelled elsewhere
                 val every = items + T3AssistantStore.requests(app)
+                SecretMemory.keepRequests(every)
+                // Quizzes the server no longer holds were answered or cancelled elsewhere
                 main.post { QuizSession.sweep(app, every, before) }
                 if (store.fcmSent == null) T3Push.register(app)
                 // Updates and replies waiting for their machine are tried again with each refresh
@@ -249,6 +250,7 @@ object T3Sync {
     /** Takes the answered item out of the kept inbox at once (the server's next copy confirms it) */
     fun dropRequest(context: Context, threadId: String, requestId: String, discard: Boolean = false) {
         val app = context.applicationContext
+        SecretMemory.drop(SecretMemory.key(threadId, requestId))
         val key = everyItem(app).firstOrNull { it.threadId == threadId && it.requestId == requestId }?.key
         T3Push.cancel(app, threadId, requestId, null, key)
         T3AssistantStore.dropRequest(app, key, threadId, requestId)

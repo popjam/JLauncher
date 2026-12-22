@@ -51,6 +51,7 @@ class T3Store(context: Context) {
 
     /** Forgets the pairing and what was read with it */
     fun signOut() {
+        SecretMemory.clearRequests()
         prefs.edit().remove("server").remove("token").remove("inbox").remove("inboxAt").remove("projects").remove("fcmSent").remove("fcmCert").remove("online")
             .remove("inboxSettings").remove("inboxSettingsAt").remove("serverSettings").remove("serverSettingsAt").remove("backup").apply()
         T3Settings.forget()

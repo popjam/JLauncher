@@ -270,6 +270,7 @@ object MoodPrompt {
             .setView(body)
             .setPositiveButton(R.string.save, null)
             .staysOnHome()
+            .forgetsText()
             .setOnCancelListener { onSnooze() }
             .setOnDismissListener {
                 advance?.let { row.removeCallbacks(it) }

@@ -382,7 +382,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         ctx.showToast(ctx.getString(R.string.t3_sends_after_restart))
         T3Drafts.update(ctx, draftKey) { it.copy(text = "") }
         if (view == null) return
-        slot?.wipe()
+        slot?.finish()
         bar?.text = ""
         savedText = ""
         handler.removeCallbacks(saveSoon)
@@ -454,8 +454,8 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         app.showToast(text)
         if (view == null) return
         if (outcome.keeps) return
+        slot?.finish()
         if (outcome == T3Requests.Outcome.SENT) {
-            slot?.wipe()
             bar?.text = ""
             savedText = ""
             handler.removeCallbacks(saveSoon)
@@ -564,6 +564,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         T3VoiceSend.showing(draftKey, onLateWords)
         T3Sync.addListener(onInbox)
         started = true
+        slot?.start()
         app.olauncher.helper.FilePicking.active = false
         showDraft()
         showRequest()
@@ -575,7 +576,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     override fun onStop() {
         started = false
         handler.removeCallbacks(poll)
-        slot?.wipe()
+        slot?.stop()
         T3Sync.removeListener(onInbox)
         T3Drafts.removeListener(onDraft)
         T3VoiceSend.gone(draftKey, onLateWords)

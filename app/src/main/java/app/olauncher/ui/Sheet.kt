@@ -79,6 +79,8 @@ class Sheet(val context: Context) : DialogInterface {
     private var onCancel: DialogInterface.OnCancelListener? = null
     private var faded: BooleanArray? = null
     private var staysOnHome = false
+    private var forgetsText = false
+    private var keptText: SheetText? = null
     private var wasImeUp = false
     private var faceView: PixelFaceView? = null
     private var picture: AvatarDrawing? = null
@@ -174,6 +176,8 @@ class Sheet(val context: Context) : DialogInterface {
     /** The Home button leaves it open (the check-in, which belongs to Home) */
     fun staysOnHome() = apply { staysOnHome = true }
 
+    fun forgetsText() = apply { forgetsText = true }
+
     fun setOnDismissListener(listener: DialogInterface.OnDismissListener?) = apply { onDismiss = listener }
     fun setOnCancelListener(listener: DialogInterface.OnCancelListener?) = apply { onCancel = listener }
 
@@ -205,6 +209,7 @@ class Sheet(val context: Context) : DialogInterface {
 
     private fun finish(d: Dialog) {
         shown.remove(this)
+        endText(keep = false)
         runCatching { if (d.isShowing) d.dismiss() }
         onDismiss?.onDismiss(this)
     }
@@ -252,7 +257,7 @@ class Sheet(val context: Context) : DialogInterface {
         dialog.setContentView(root)
         dialog.setCancelable(cancelable)
         dialog.setCanceledOnTouchOutside(false)
-        dialog.setOnCancelListener { if (!closing) { onCancel?.onCancel(this); closing = true; shown.remove(this); onDismiss?.onDismiss(this) } }
+        dialog.setOnCancelListener { if (!closing) { endText(keep = false); onCancel?.onCancel(this); closing = true; shown.remove(this); onDismiss?.onDismiss(this) } }
         dialog.window?.apply {
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -266,7 +271,13 @@ class Sheet(val context: Context) : DialogInterface {
             setWindowAnimations(0)
         }
         dialog.show()
+        val under = shown.map { it.heading() }
         shown.add(this)
+        val fields = if (forgetsText) emptyList() else KeptText.boxes(view)
+        if (fields.isNotEmpty()) {
+            val name = (listOf(KeptText.place(context)) + under + heading()).joinToString("|")
+            root.post { if (!closing) keptText = SheetText(context, fields, name) { cancel() } }
+        }
         // The status bar stays as the page has it (hidden unless it's turned on)
         if (!statusBarShown()) dialog.window?.let { w ->
             WindowCompat.getInsetsController(w, w.decorView).apply {
@@ -282,6 +293,13 @@ class Sheet(val context: Context) : DialogInterface {
             field.post { dialog.window?.let { WindowCompat.getInsetsController(it, field).show(WindowInsetsCompat.Type.ime()) } }
         }
         return this
+    }
+
+    private fun heading() = title?.toString() ?: KeptText.words(customTitle)
+
+    private fun endText(keep: Boolean) {
+        keptText?.end(keep)
+        keptText = null
     }
 
     /** Whether the page under the sheet shows the status bar */
@@ -563,6 +581,7 @@ class Sheet(val context: Context) : DialogInterface {
 
         /** Closes every sheet that can be closed, as a tap outside would (the Home button) */
         fun dismissAll() = shown.toList().filter { it.cancelable && !it.staysOnHome }.forEach { sheet ->
+            sheet.endText(keep = true)
             sheet.onCancel?.onCancel(sheet)
             sheet.closing = true
             sheet.dialog?.let { sheet.finish(it) }

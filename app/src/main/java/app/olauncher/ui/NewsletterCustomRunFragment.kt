@@ -200,7 +200,7 @@ class NewsletterCustomSubsFragment : ListPageFragment() {
         val context = requireContext()
         val setup = NewsletterCustom.current(context)
         val ink = context.getColorFromAttr(R.attr.primaryColor)
-        val field = box ?: searchBox().also { box = it }
+        val field = box ?: searchBox().also { box = it; KeptText.bind(it, "newsletter.custom", lasting = false) }
         (field.parent as? ViewGroup)?.removeView(field)
         rows.addView(FrameLayout(context).apply {
             setPadding(16.dpToPx(), 0, 16.dpToPx(), 8.dpToPx())

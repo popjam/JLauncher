@@ -620,7 +620,7 @@ class TamaLogFragment : TamaToolPage() {
                     query = text
                     body?.let { drawEvents(it) }
                 }
-            }).also { it.setText(query); searchBox = it }
+            }).also { it.setText(query); searchBox = it; KeptText.bind(it.input, searchId, lasting = false) }
             (box.parent as? ViewGroup)?.removeView(box)
             rows.addView(box)
         } else {

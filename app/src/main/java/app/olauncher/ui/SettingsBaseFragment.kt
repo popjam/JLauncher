@@ -371,6 +371,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
     /** The row-style search box ([SearchBox]) at the top of a settings page */
     internal fun box(context: Context, hint: Int, onText: (String) -> Unit, onDone: ((String) -> Unit)? = null) =
         SearchBox(context, getString(hint), null, onText, onDone).apply {
+            KeptText.bind(input, "settings|$hint", lasting = false)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 

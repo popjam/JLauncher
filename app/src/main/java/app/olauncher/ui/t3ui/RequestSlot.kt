@@ -16,6 +16,7 @@ import androidx.core.graphics.ColorUtils
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.t3.SecretMemory
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Requests
 import app.olauncher.ui.StatIcons
@@ -30,6 +31,8 @@ class RequestSlot(context: Context) : ScrollView(context) {
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val secretFields = ArrayList<SecretField>()
     private val controls = ArrayList<View>()
+    private var kept: SecretBoxes? = null
+    private var active = false
 
     var maxHeightPx = Int.MAX_VALUE
         set(value) {
@@ -80,12 +83,23 @@ class RequestSlot(context: Context) : ScrollView(context) {
 
     fun values(): List<String> = secretFields.map { it.value() }
 
-    fun wipe() {
-        secretFields.forEach { it.wipe() }
+    fun start() {
+        active = true
+        kept?.start()
+    }
+
+    fun stop() {
+        active = false
+        kept?.stop()
+    }
+
+    fun finish() {
+        kept?.finish()
     }
 
     fun clear() {
-        wipe()
+        kept?.stop()
+        kept = null
         column.removeAllViews()
         secretFields.clear()
         controls.clear()
@@ -155,6 +169,7 @@ class RequestSlot(context: Context) : ScrollView(context) {
                 if (i > 0) topMargin = 8.dpToPx()
             })
         }
+        kept = SecretBoxes(context, SecretMemory.key(item), fields.mapIndexed { i, f -> f.name to secretFields[i] }).also { if (active) it.start() }
         visibility = VISIBLE
     }
 

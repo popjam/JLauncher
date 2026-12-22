@@ -9,6 +9,7 @@ enum class T3PhoneKey(val id: String, val default: Int, val min: Int, val max: I
     MEDIA_MEGABYTES("mediaMegabytes", 250, 10, 4000, listOf(50, 100, 250, 500, 1000)),
     IMAGE_PX("imagePx", 2000, 500, 6000, listOf(1000, 1500, 2000, 3000, 4000)),
     DISCARD_SECONDS("discardSeconds", 10, 0, 120, listOf(0, 5, 10, 20, 30)),
+    SECRET_MINUTES("secretMinutes", 5, 1, 60, listOf(1, 2, 5, 10, 15, 30)),
     JOURNAL_WORDS("journalWords", 150, 10, 2000, listOf(50, 100, 150, 250, 400)),
     STATS_SECONDS("statsSeconds", 10, 0, 3600, listOf(0, 5, 10, 30, 60));
 
@@ -38,6 +39,8 @@ object T3PhoneSettings {
     fun imagePx(context: Context) = get(context, T3PhoneKey.IMAGE_PX)
 
     fun discardAskMs(context: Context) = get(context, T3PhoneKey.DISCARD_SECONDS) * 1_000L
+
+    fun secretMs(context: Context) = get(context, T3PhoneKey.SECRET_MINUTES) * 60_000L
 
     fun journalWords(context: Context) = get(context, T3PhoneKey.JOURNAL_WORDS)
 

@@ -100,6 +100,7 @@ class JournalFragment : Fragment() {
                 }
             })
         }
+        KeptText.bind(search, "journal", lasting = false)
         today = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         pending = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val content = LinearLayout(context).apply {
