@@ -125,7 +125,7 @@ class LiveDictation(private val app: Context, private val recorder: VoiceNotes.R
             s.waitUntil(END_MS) { s.ended }
             if (stopped) return null
             val failure = settle(s, stretch)
-            if (stretch.sound == 0) {
+            if (stretch.sound == 0 && s.failure == null && end > from) {
                 from = nextSound(file, end) ?: return null
                 continue
             }
