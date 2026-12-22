@@ -32,15 +32,15 @@ class AppUpdateTest(unittest.TestCase):
     def test_waiting(self):
         out = self.answer({"commit": "b" * 40, "tested": True, "publishedAt": "2026-12-23T00:00:00+00:00"},
                           {"at": MS, "commit": "a" * 40, "installedAt": MS, "byItself": False, "on": True, "allowed": True, "lastLook": "battery", "lastLookAt": MS})
-        self.assertIn("commit bbbbbbbb", out)
-        self.assertIn("commit aaaaaaaa", out)
+        self.assertIn("Latest version: bbbbbbbb", out)
+        self.assertIn("Phone's version: aaaaaaaa", out)
         self.assertIn("Installs by itself: on.", out)
         self.assertIn("battery was too low", out)
-        self.assertNotIn("published commit", out)
+        self.assertNotIn("It has the latest", out)
 
     def test_installed(self):
         out = self.answer({"commit": "b" * 40, "tested": True}, {"commit": "b" * 40, "installedAt": MS, "byItself": True, "on": True, "allowed": True})
-        self.assertIn("by itself. It has the published commit.", out)
+        self.assertIn("by itself. It has the latest version.", out)
 
     def test_nothing_known(self):
         out = self.answer(None, None)

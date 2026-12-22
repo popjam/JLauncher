@@ -42,7 +42,7 @@ The phone
   changes [--days 7]              the assistant's recent changes: done, waiting for the phone, or refused and why
   undo <n|last>                   take back a change from the last 30 days (a waiting one is cancelled)
   unlock <n>                      a change the phone refused as needing the lockdown unlock: plan it through lockdown
-  app-update                      JLauncher's published build, the phone's build, and why an update is waiting
+  app-update                      JLauncher's latest version, the phone's version, and why an update is waiting
   settings find <words>           settings whose page, name or choices fit the words, with their values
   settings get <id|words>         one setting, its value and what it takes
   settings set <id|words> <value> change a setting (several fit = they're listed; ask James which)
