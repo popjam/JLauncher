@@ -394,11 +394,11 @@ class AssistantPageFragment : Fragment() {
         }
     }
 
-    private fun words(box: LinearLayout, text: String, ink: Int) {
+    private fun words(box: LinearLayout, text: String, ink: Int, select: Boolean = true) {
         box.addView(MarkdownView(requireContext()).apply {
             this.ink = ink
             accent = T3Colors.AMBER
-            selectable = true
+            selectable = select
             setMarkdown(text)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
@@ -439,7 +439,7 @@ class AssistantPageFragment : Fragment() {
     private fun heldBubble(o: T3Outgoing, ink: Int): View {
         val box = bubbleBox(true, ink)
         box.alpha = 0.6f
-        if (o.draft.text.isNotBlank()) words(box, o.draft.text, ink)
+        if (o.draft.text.isNotBlank()) words(box, o.draft.text, ink, select = false)
         fileNames(box, o.draft.files.map { it.name })
         val failed = o.state == T3OutState.NOT_SENT
         val state = if (failed && !o.error.isNullOrBlank()) getString(R.string.t3_not_sent_why, o.error) else T3QueueRows.hint(requireContext(), o)
