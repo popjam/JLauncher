@@ -104,6 +104,7 @@ class AssistantPageFragment : Fragment() {
         private const val OVER_APP = "overApp"
         private const val HIDE_MS = 120L
         private const val SENT_PICTURE_TALL = 0.4f
+        private const val WHY_MS = 6_000L
         private const val HIDE_WITH_KEYBOARD_MS = 250L
 
         private var onScreen: java.lang.ref.WeakReference<AssistantPageFragment>? = null
@@ -133,6 +134,13 @@ class AssistantPageFragment : Fragment() {
     private var keyboard = false
     private var dots: AssistantDots? = null
     private val changeLook = Runnable { if (view != null) render() }
+    private val hideWhy = Runnable { if (view != null) showWhy(false) }
+    private lateinit var why: TextView
+    private var watch: AvatarWatch? = null
+    private var listening = false
+    private val onRecording: () -> Unit = {
+        if (view != null && listening != bar.recording) render()
+    }
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
     private lateinit var scroll: ScrollView
@@ -205,6 +213,12 @@ class AssistantPageFragment : Fragment() {
         }
         headerSig = null
         shownSig = null
+        why = TextView(context, null, 0, R.style.TextSmall).apply {
+            textSize = Style.TEXT_SMALL
+            gravity = Gravity.CENTER
+            setPadding(24.dpToPx(), 0, 24.dpToPx(), 6.dpToPx())
+            visibility = View.GONE
+        }
         keyboard = false
         headerMode = AssistantHeader.FULL
         status = TextView(context, null, 0, R.style.TextSmall).apply {
@@ -287,6 +301,7 @@ class AssistantPageFragment : Fragment() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, TOP_DP.dpToPx(), 0, 0)
             addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(why, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(cardView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -428,6 +443,8 @@ class AssistantPageFragment : Fragment() {
         T3VoiceSend.showing(KEY, onLateWords)
         T3AssistantStore.addListener(onStore)
         T3BackupAnswers.watching(true)
+        Dictation.addListener(onRecording)
+        (watch ?: AvatarWatch(requireContext()) { if (view != null) render() }.also { watch = it }).on(true)
         shotView?.refresh()
         showDraft()
         render()
@@ -445,6 +462,8 @@ class AssistantPageFragment : Fragment() {
         T3VoiceSend.gone(KEY, onLateWords)
         T3AssistantStore.removeListener(onStore)
         T3BackupAnswers.watching(false)
+        Dictation.removeListener(onRecording)
+        watch?.on(false)
         super.onStop()
     }
 
@@ -518,7 +537,10 @@ class AssistantPageFragment : Fragment() {
         val chat = T3AssistantStore.chat(app)
         face.face = AssistantFace.orDefault(T3AssistantStore.face(app))
         val now = System.currentTimeMillis()
-        face.motion.look = T3Assistant.lookNow(chat, now, unavailable)
+        listening = bar.recording
+        face.portrait = AvatarNow.portrait(context, listening)
+        face.motion.look = if (face.portrait == null) T3Assistant.lookNow(chat, now, unavailable) else null
+        if (why.visibility == View.VISIBLE) showWhy(face.portrait != null)
         handler.removeCallbacks(changeLook)
         if (isResumed) chat?.let { T3AssistantLooks.nextChangeAt(it.states, now) }?.let { handler.postDelayed(changeLook, it - now + 200) }
         dress(chat)
@@ -660,6 +682,35 @@ class AssistantPageFragment : Fragment() {
         if (headerMode == AssistantHeader.HIDDEN) return
         header.addView(AssistantHeaderViews.build(requireContext(), style, face, name, pageInk, headerMode),
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        (face.parent as? View)?.let { touchAvatar(it) }
+    }
+
+    private fun touchAvatar(avatar: View) {
+        avatar.setOnClickListener {
+            when {
+                bar.recording -> bar.stopKeeping()
+                face.portrait != null -> showWhy(why.visibility != View.VISIBLE)
+            }
+        }
+        avatar.setOnLongClickListener {
+            val played = T3AssistantStore.chat(requireContext())?.avatarHold == true && face.moving.press()
+            if (played) it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) else header.performLongClick()
+            true
+        }
+        avatar.setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) face.moving.release()
+            false
+        }
+    }
+
+    private fun showWhy(show: Boolean) {
+        handler.removeCallbacks(hideWhy)
+        val portrait = face.portrait
+        why.visibility = if (show && portrait != null) View.VISIBLE else View.GONE
+        if (why.visibility != View.VISIBLE) return
+        why.setTextColor(ColorUtils.setAlphaComponent(T3AssistantStyles.readable(pageInk), 200))
+        why.text = portrait?.why ?: getString(R.string.avatar_normal)
+        handler.postDelayed(hideWhy, WHY_MS)
     }
 
     private var readSent: String? = null

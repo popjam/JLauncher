@@ -89,7 +89,7 @@ class AssistantFace(val colors: List<Int>, val rows: List<String>) {
     }
 }
 
-data class AssistantFaceAt(val at: Long, val face: AssistantFace, val name: String? = null)
+data class AssistantFaceAt(val at: Long, val face: AssistantFace, val name: String? = null, val avatar: String? = null)
 
 data class AssistantThreadLink(val environmentId: String, val threadId: String, val title: String)
 
@@ -132,7 +132,15 @@ data class AssistantChat(
     val backupFor: String? = null,
     val requests: List<T3Item> = emptyList(),
     val requestsJson: String? = null,
-)
+    val moodsJson: String? = null,
+    val avatar: String? = null,
+    val avatars: List<AvatarRef>? = null,
+    val avatarHold: Boolean = true,
+    val avatarMoves: String = T3Moods.MOVES_OFF,
+    val avatarEverySeconds: Int = 20,
+) {
+    val moods: List<Mood> by lazy { T3Moods.parse(moodsJson) }
+}
 
 data class AssistantInboxRow(
     val name: String,
@@ -177,7 +185,7 @@ object T3Assistant {
         val a = o.optJSONArray("faceSchedule") ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { e ->
             AssistantFaceAt(T3Inbox.millis(e.str("at")) ?: return@mapNotNull null, AssistantFace.parse(e.optJSONObject("face")) ?: return@mapNotNull null,
-                e.str("name")?.takeIf { it.isNotBlank() })
+                e.str("name")?.takeIf { it.isNotBlank() }, e.str("avatar"))
         }.sortedBy { it.at }
     }
 
@@ -192,7 +200,9 @@ object T3Assistant {
             o.str("snoozedUntil"), o.optInt("unread", 0), o.optBoolean("answering", false), o.str("fixing"), chat,
             T3Inbox.millis(o.str("restartingUntil")), schedule(o), o.optJSONObject("style")?.toString(),
             T3AssistantLooks.states(o.optJSONArray("states")), T3AssistantLooks.looks(o.optJSONArray("looks")), o.str("backupFor"),
-            T3ChatRequests.parse(o.optJSONArray("requests")), o.optJSONArray("requests")?.toString())
+            T3ChatRequests.parse(o.optJSONArray("requests")), o.optJSONArray("requests")?.toString(), o.optJSONArray("moods")?.toString(),
+            o.str("avatar"), AvatarRef.parse(o.optJSONArray("avatars")), o.optBoolean("avatarHold", true), o.str("avatarMoves") ?: T3Moods.MOVES_OFF,
+            o.optInt("avatarEverySeconds", 20))
     }
 
     fun parseInbox(inboxBody: String?): AssistantInboxRow? {
@@ -314,10 +324,19 @@ object T3Assistant {
         put("availability", chat.availability)
         chat.restartingUntil?.let { put("restartingUntil", iso(it)) }
         chat.face?.let { put("face", faceJson(it)) }
-        if (chat.faceSchedule.isNotEmpty()) put("faceSchedule", JSONArray(chat.faceSchedule.map { JSONObject().put("at", iso(it.at)).put("face", faceJson(it.face)).apply { it.name?.let { n -> put("name", n) } } }))
+        if (chat.faceSchedule.isNotEmpty()) put("faceSchedule", JSONArray(chat.faceSchedule.map { JSONObject().put("at", iso(it.at)).put("face", faceJson(it.face)).apply {
+            it.name?.let { n -> put("name", n) }
+            it.avatar?.let { n -> put("avatar", n) }
+        } }))
         chat.styleJson?.let { put("style", JSONObject(it)) }
         if (chat.states.isNotEmpty()) put("states", T3AssistantLooks.statesJson(chat.states))
         if (chat.looks.isNotEmpty()) put("looks", T3AssistantLooks.looksJson(chat.looks))
+        chat.moodsJson?.let { put("moods", JSONArray(it)) }
+        chat.avatar?.let { put("avatar", it) }
+        chat.avatars?.let { put("avatars", AvatarRef.json(it)) }
+        put("avatarHold", chat.avatarHold)
+        put("avatarMoves", chat.avatarMoves)
+        put("avatarEverySeconds", chat.avatarEverySeconds)
         put("messages", chat.messages)
         chat.pausedUntil?.let { put("pausedUntil", it) }
         chat.snoozedUntil?.let { put("snoozedUntil", it) }

@@ -171,7 +171,9 @@ class QuickSheetFragment : Fragment() {
             transcribing = true
             if (view != null) showLine()
         }
+        if (view != null) showFace()
     }
+    private var faceWatch: AvatarWatch? = null
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = hideList()
     }
@@ -349,12 +351,14 @@ class QuickSheetFragment : Fragment() {
 
     private val onAssistantLook: () -> Unit = {
         if (view != null && assistantFace.visibility == View.VISIBLE) {
-            assistantFace.motion.look = T3AssistantStore.look(requireContext())
+            assistantFace.portrait = AvatarNow.portrait(requireContext(), listeningToAssistant())
+            assistantFace.motion.look = if (assistantFace.portrait == null) T3AssistantStore.look(requireContext()) else null
         }
     }
 
     override fun onPause() {
         T3AssistantStore.removeListener(onAssistantLook)
+        faceWatch?.on(false)
         if (view != null) assistantFace.motion.running = false
         saveText()
         order.end()
@@ -382,6 +386,7 @@ class QuickSheetFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         T3AssistantStore.addListener(onAssistantLook)
+        (faceWatch ?: AvatarWatch(requireContext()) { if (view != null) showFace() }.also { faceWatch = it }).on(true)
         assistantFace.motion.running = true
         onAssistantLook()
         if (awaiting != null) handler.post(poll)
@@ -565,6 +570,8 @@ class QuickSheetFragment : Fragment() {
         }
     }
 
+    private fun listeningToAssistant() = bar.recording && isPaShown
+
     private fun assistantHere(): Boolean = T3AssistantStore.usable(requireContext())
 
     private fun showFace() {
@@ -572,7 +579,8 @@ class QuickSheetFragment : Fragment() {
         face.visibility = View.VISIBLE
         val own = if (assistantHere()) T3AssistantStore.face(requireContext()) else null
         assistantFace.visibility = if (own != null) View.VISIBLE else View.GONE
-        assistantFace.motion.look = if (own != null) T3AssistantStore.look(requireContext()) else null
+        assistantFace.portrait = if (own != null) AvatarNow.portrait(requireContext(), listeningToAssistant()) else null
+        assistantFace.motion.look = if (own != null && assistantFace.portrait == null) T3AssistantStore.look(requireContext()) else null
         if (own != null) {
             assistantFace.face = own
             face.visibility = View.INVISIBLE

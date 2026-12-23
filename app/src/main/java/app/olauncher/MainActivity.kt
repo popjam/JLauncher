@@ -206,6 +206,14 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         super.onStop()
     }
 
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> app.olauncher.ui.t3ui.AvatarMotion.touching = true
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> app.olauncher.ui.t3ui.AvatarMotion.touching = false
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onUserLeaveHint() {
         if (!app.olauncher.ui.AssistantPageFragment.takesSideButton(this)) backToHomeScreen()
         super.onUserLeaveHint()

@@ -3,7 +3,7 @@ package app.olauncher.t3
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class AssistantState(val name: String, val until: Long?)
+data class AssistantState(val name: String, val until: Long?, val why: String? = null, val phone: Boolean = false)
 
 data class AssistantLook(val state: String, val over: Boolean, val frames: List<AssistantFace>, val ms: Long, val loops: Int)
 
@@ -26,7 +26,7 @@ object T3AssistantLooks {
             val name = (o.opt("name") as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val raw = if (o.isNull("until")) null else o.optString("until")
             val until = if (raw == null) null else T3Inbox.millis(raw) ?: return@mapNotNull null
-            AssistantState(name, until)
+            AssistantState(name, until, (o.opt("why") as? String)?.takeIf { it.isNotBlank() }, o.optBoolean("phone", false))
         }
     }
 
@@ -45,7 +45,11 @@ object T3AssistantLooks {
     }
 
     fun statesJson(states: List<AssistantState>) = JSONArray(states.map { s ->
-        JSONObject().put("name", s.name).apply { s.until?.let { put("until", T3Assistant.iso(it)) } }
+        JSONObject().put("name", s.name).apply {
+            s.until?.let { put("until", T3Assistant.iso(it)) }
+            s.why?.let { put("why", it) }
+            if (s.phone) put("phone", true)
+        }
     })
 
     fun looksJson(looks: List<AssistantLook>) = JSONArray(looks.map { l ->

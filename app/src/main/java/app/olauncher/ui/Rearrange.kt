@@ -39,6 +39,8 @@ class HoldToDrag(
     private val onLongHold: ((View) -> Unit)? = null,
     /** How much it grows as it lifts; 1 for rows across the screen, which would otherwise shift sideways */
     private val liftScale: Float = 1.04f,
+    private val onLift: ((View) -> Unit)? = null,
+    private val onLetGo: ((View) -> Unit)? = null,
     private val start: (view: View, x: Float, y: Float) -> DragSession?,
 ) : View.OnTouchListener {
 
@@ -85,6 +87,7 @@ class HoldToDrag(
                 } else {
                     if (longHeld) return true
                     if (session == null && moved) {
+                        onLetGo?.invoke(v)
                         v.removeCallbacks(longHold)
                         session = start(v, downX, downY)
                     }
@@ -96,6 +99,7 @@ class HoldToDrag(
                 v.removeCallbacks(lift)
                 v.removeCallbacks(longHold)
                 if (lifted) {
+                    onLetGo?.invoke(v)
                     lifted = false
                     if (longHeld) {
                         longHeld = false
@@ -141,6 +145,7 @@ class HoldToDrag(
         v.parent?.requestDisallowInterceptTouchEvent(true)
         v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         if (liftScale != 1f) v.animate().scaleX(liftScale).scaleY(liftScale).setDuration(120).start()
+        onLift?.invoke(v)
         if (onLongHold != null) v.postDelayed(longHold, LONG_HOLD_MS)
     }
 

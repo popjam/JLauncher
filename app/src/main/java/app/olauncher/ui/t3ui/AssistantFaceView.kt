@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
 import app.olauncher.t3.AssistantFace
+import app.olauncher.t3.Portrait
 
 object AssistantFaceDraw {
 
@@ -65,12 +66,23 @@ class AssistantFaceView(context: Context, surface: String) : View(context) {
         }
 
     val motion = FaceMotion(this, surface)
+    val moving = AvatarMotion(this)
+
+    var portrait: Portrait? = null
+        set(value) {
+            moving.set(value)
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     private val paint = Paint()
 
     override fun onDraw(canvas: Canvas) {
         val size = minOf(width, height).toFloat()
-        AssistantFaceDraw.drawLook(canvas, face, motion, (width - size) / 2f, (height - size) / 2f, size, ink, paint)
+        val shown = portrait
+        if (shown == null) AssistantFaceDraw.drawLook(canvas, face, motion, (width - size) / 2f, (height - size) / 2f, size, ink, paint)
+        else AvatarPaint.draw(canvas, shown, moving.frame, (width - size) / 2f, (height - size) / 2f, size)
     }
 
     override fun onAttachedToWindow() {
@@ -80,6 +92,7 @@ class AssistantFaceView(context: Context, surface: String) : View(context) {
 
     override fun onDetachedFromWindow() {
         motion.stop()
+        moving.stop()
         super.onDetachedFromWindow()
     }
 }

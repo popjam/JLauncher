@@ -505,6 +505,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             binding.moodAvatar.mood = MoodStore.moodForTotalUsage(it)
             binding.moodAvatar.visibility = View.VISIBLE
             top?.refresh()
+            if (top == null) drawing?.show()
         }
         viewModel.weather.observe(viewLifecycleOwner) {
             val today = it?.today
@@ -1132,7 +1133,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val showWeather = Weather.isEnabled(context)
         if (top != null) {
             viewModel.getWeather()
-            if (showScreenTime) viewModel.getTodaysScreenTime()
+            if (showScreenTime || AvatarNow.needsScreenTime(context)) viewModel.getTodaysScreenTime()
             top?.refresh()
             return
         }
@@ -1150,10 +1151,11 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         viewModel.getWeather()
         if (!showScreenTime && !showWeather && !moneyBeside) {
             binding.screenTimeLayout.visibility = View.GONE
+            if (AvatarNow.needsScreenTime(context)) viewModel.getTodaysScreenTime()
             return
         }
 
-        if (showScreenTime) viewModel.getTodaysScreenTime()
+        if (showScreenTime || AvatarNow.needsScreenTime(context)) viewModel.getTodaysScreenTime()
         binding.screenTimeLayout.visibility = View.VISIBLE
 
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -1652,6 +1654,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
         override fun touch(view: HomePartView): View.OnTouchListener {
             var icon = false
+            var played = false
             val swipes = object : ViewSwipeTouchListener(requireContext(), view) {
                 override fun onSwipeLeft() = openSwipeLeftApp()
                 override fun onSwipeRight() = openSwipeRightApp()
@@ -1661,7 +1664,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 override fun onSwipeDown() = swipeDownAction()
                 override fun onClick(view: View) = partTapped((view as HomePartView).part, icon)
             }
-            val hold = HoldToDrag(swipes, onHold = { partHeld(view.part, icon) },
+            val hold = HoldToDrag(swipes, onHold = { if (!played) partHeld(view.part, icon) },
+                onLift = { played = view.part == Part.FACE && app.olauncher.t3.T3AssistantStore.chat(requireContext())?.avatarHold == true && view.press() },
+                onLetGo = { view.release() },
                 onLongHold = if (view.part == Part.LOCKDOWN) { _ -> openLockdown() } else null) { v, x, y ->
                 top?.startDrag(v as HomePartView, x, y) { hidePart(view.part) }
             }

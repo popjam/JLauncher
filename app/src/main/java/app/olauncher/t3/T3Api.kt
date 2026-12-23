@@ -286,6 +286,12 @@ class T3Api(server: String, private val token: String? = null, private val conne
 
     fun assistantJson(): String = call("GET", "/assistant")
 
+    fun assistantAvatar(name: String): String = call("GET", "/assistant/avatars?name=" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
+
+    fun assistantSignals(body: String) {
+        call("POST", "/assistant/signals", body)
+    }
+
     fun assistantSend(text: String, clientRequestId: String, attachmentIds: List<String>): String {
         val body = JSONObject().put("text", text).put("clientRequestId", clientRequestId)
         if (attachmentIds.isNotEmpty()) body.put("attachmentIds", org.json.JSONArray(attachmentIds))

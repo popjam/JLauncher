@@ -29,6 +29,8 @@ import app.olauncher.data.MoodStore
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.t3.AssistantFace
+import app.olauncher.t3.AvatarDrawing
+import app.olauncher.ui.t3ui.AvatarView
 import app.olauncher.ui.t3ui.AssistantFaceView
 import java.time.LocalDate
 import java.time.LocalTime
@@ -79,6 +81,8 @@ class Sheet(val context: Context) : DialogInterface {
     private var staysOnHome = false
     private var wasImeUp = false
     private var faceView: PixelFaceView? = null
+    private var picture: AvatarDrawing? = null
+    private var pictureView: AvatarView? = null
     private var assistantFace: AssistantFace? = null
     private var assistantName: String? = null
 
@@ -101,6 +105,16 @@ class Sheet(val context: Context) : DialogInterface {
         this.mascot = mascot
         this.face = face
         faceView?.let { mascot.showOn(it, darkPage, face) }
+        setPicture(null)
+    }
+
+    fun setPicture(drawing: AvatarDrawing?) = apply {
+        picture = drawing
+        pictureView?.let {
+            it.drawing = drawing
+            it.visibility = if (drawing == null) View.GONE else View.VISIBLE
+            faceView?.visibility = if (drawing == null) View.VISIBLE else View.GONE
+        }
     }
     fun setFace(face: AssistantFace, name: String?) = apply {
         assistantFace = face
@@ -300,9 +314,16 @@ class Sheet(val context: Context) : DialogInterface {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val own = assistantFace
-            val picture = if (own != null) AssistantFaceView(context, "suggestion").also { it.face = own; it.ink = ink }
+            val drawn = if (own == null) picture else null
+            val size = if (drawn == null) FACE else PICTURE
+            val shown = if (own != null) AssistantFaceView(context, "suggestion").also { it.face = own; it.ink = ink }
                 else PixelFaceView(context).also { mascot.showOn(it, darkPage, face); faceView = it }
-            addView(picture, LinearLayout.LayoutParams(FACE.dpToPx(), FACE.dpToPx()).apply { marginEnd = 14.dpToPx() })
+            val head = if (drawn == null) shown else android.widget.FrameLayout(context).apply {
+                addView(shown, android.widget.FrameLayout.LayoutParams(FACE.dpToPx(), FACE.dpToPx(), Gravity.CENTER))
+                addView(AvatarView(context, drawn).also { pictureView = it }, android.widget.FrameLayout.LayoutParams(size.dpToPx(), size.dpToPx()))
+                shown.visibility = View.GONE
+            }
+            addView(head, LinearLayout.LayoutParams(size.dpToPx(), size.dpToPx()).apply { marginEnd = 14.dpToPx() })
             val heading = customTitle?.also { strip(it) } ?: TextView(context, null, 0, R.style.TextLarge).apply {
                 text = title
                 textSize = Style.TEXT_TITLE
@@ -567,6 +588,7 @@ class Sheet(val context: Context) : DialogInterface {
 
         /** Face size, gap under the card, and the most a side-by-side button's label can say */
         const val FACE = 32
+        const val PICTURE = 48
         const val GAP = 12
         private const val SHORT = 14
         private const val MAX_SHARE = 0.75f

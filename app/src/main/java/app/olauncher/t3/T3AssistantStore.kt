@@ -34,12 +34,15 @@ object T3AssistantStore {
 
     fun clear(context: Context) {
         prefs(context).edit().clear().apply()
+        T3Avatars.clear(context)
         parsed = null
         T3CardMemory.clear()
         changed()
     }
 
     fun chatAt(context: Context): Long = prefs(context).getLong("chatAt", 0)
+
+    fun readAt(context: Context): Long = prefs(context).getLong("readAt", 0)
 
     @Volatile private var parsedRow: Pair<String?, AssistantInboxRow?>? = null
 
@@ -92,7 +95,7 @@ object T3AssistantStore {
     fun keep(context: Context, json: String, from: String? = null) {
         synchronized(lock) {
             val edit = prefs(context).edit().putString("chat", json).putString("chatFrom", from)
-                .putLong("chatAt", System.currentTimeMillis()).remove("unsupportedAt")
+                .putLong("chatAt", System.currentTimeMillis()).putLong("readAt", System.currentTimeMillis()).remove("unsupportedAt")
             val requests = T3Assistant.parse(json)?.requests.orEmpty()
             T3CardMemory.keep(requests.map { it.key }.toSet())
             val quizzes = JSONObject(prefs(context).getString("quizzes", null) ?: "{}")
@@ -168,6 +171,7 @@ object T3AssistantStore {
             T3Assistant.machineState(chat)?.let { T3Restart.learn(app, listOf(it)) }
             if (chat.availability == T3Availability.ONLINE.wire) T3Outbox.drainSoon(app)
             changed()
+            if (T3Avatars.sync(app, chat)) changed()
             Result.Fresh(chat)
         } catch (e: T3Failure) {
             if (e.unauthorized) T3Sync.signedOut(app)

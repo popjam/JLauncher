@@ -1,0 +1,64 @@
+package app.olauncher.ui
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import androidx.core.content.ContextCompat
+import app.olauncher.data.MoodStore
+import app.olauncher.helper.Bedtime
+import app.olauncher.helper.appUsagePermissionGranted
+import app.olauncher.t3.AssistantChat
+import app.olauncher.t3.Avatar
+import app.olauncher.t3.AvatarDrawing
+import app.olauncher.t3.PhoneNow
+import app.olauncher.t3.Portrait
+import app.olauncher.t3.T3Assistant
+import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3Avatars
+import app.olauncher.t3.T3Moods
+import app.olauncher.t3.T3Signals
+import java.time.LocalDate
+import java.time.LocalTime
+
+object AvatarNow {
+
+    fun name(context: Context, now: Long = System.currentTimeMillis()): String? {
+        val chat = T3AssistantStore.chat(context) ?: return null
+        return T3Moods.avatarName(chat.faceSchedule, chat.avatar, now)
+    }
+
+    private fun avatar(context: Context): Avatar? {
+        if (!HomeDrawing.available(context)) return null
+        return name(context)?.let { T3Avatars.get(context, it) }
+    }
+
+    fun phone(context: Context, listening: Boolean = false): PhoneNow {
+        val battery = runCatching {
+            ContextCompat.registerReceiver(context.applicationContext, null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }.getOrNull()
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val charging = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val screen = if (!context.appUsagePermissionGranted()) null
+            else ((runCatching { MoodStore(context).getDay(LocalDate.now())?.usageMs }.getOrNull() ?: 0L) / 60_000L).toInt()
+        val time = LocalTime.now()
+        return PhoneNow(time.hour * 60 + time.minute, T3Gate.cardsOnly(context), listening, Bedtime.on(), charging,
+            if (level >= 0 && scale > 0) level * 100 / scale else null, screen)
+    }
+
+    fun portrait(context: Context, listening: Boolean = false): Portrait? {
+        val avatar = avatar(context) ?: return null
+        val chat: AssistantChat = T3AssistantStore.chat(context) ?: return null
+        val now = System.currentTimeMillis()
+        val phone = phone(context, listening)
+        T3Signals.report(context, chat, phone)
+        return T3Moods.pick(chat.moods, avatar, T3Avatars.get(context, Avatar.SIGNS), phone,
+            T3Moods.serverOn(chat.states, now, T3AssistantStore.readAt(context), T3Assistant.availabilityNow(chat, now)))
+    }
+
+    fun levels(context: Context): List<AvatarDrawing>? = avatar(context)?.let { T3Moods.levels(it) }
+
+    fun needsScreenTime(context: Context): Boolean =
+        avatar(context) != null && T3AssistantStore.chat(context)?.let { T3Moods.watchesScreen(it.moods) } == true
+}

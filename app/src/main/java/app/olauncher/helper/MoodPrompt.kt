@@ -21,6 +21,7 @@ import app.olauncher.ui.PixelFaceView
 import app.olauncher.ui.Sheet
 import app.olauncher.ui.Style
 import app.olauncher.ui.SupplementDialog
+import app.olauncher.ui.t3ui.AvatarView
 import java.time.LocalDate
 
 object MoodPrompt {
@@ -60,6 +61,8 @@ object MoodPrompt {
         val prev = body.findViewById<View>(R.id.moodPromptPrev)
         val next = body.findViewById<View>(R.id.moodPromptNext)
 
+        val levels = app.olauncher.ui.AvatarNow.levels(context)
+        fun picture(face: Int) = levels?.getOrNull(face)
         val day = date ?: if (yesterday) LocalDate.now().minusDays(1) else LocalDate.now()
         val store = MoodStore(context)
         val list = body.findViewById<LinearLayout>(R.id.moodPromptList)
@@ -181,7 +184,9 @@ object MoodPrompt {
                 confirm.alpha = if (done) 1f else 0.3f
             }
             // The mascot wears the face picked for the stat showing
-            sheet.setMascot(Mascot.CHECK_IN, selected?.takeIf { stat.id != MoodStore.SUPPLEMENTS } ?: MoodStore.NEUTRAL)
+            val worn = selected?.takeIf { stat.id != MoodStore.SUPPLEMENTS } ?: MoodStore.NEUTRAL
+            sheet.setMascot(Mascot.CHECK_IN, worn)
+            if (stat.id == MoodStore.MOOD) sheet.setPicture(picture(worn))
 
             val isList = stat.id == MoodStore.SUPPLEMENT_CHANGES
             row.isVisible = !isList
@@ -197,12 +202,14 @@ object MoodPrompt {
                 row.removeAllViews()
                 row.tag = stat.id
                 faces.forEachIndexed { place, face ->
-                    row.addView(PixelFaceView(context).apply {
-                        // Supplements' "Same as usual" is a plain face rather than a sad one
+                    val drawn = if (stat.id == MoodStore.MOOD) picture(face) else null
+                    val view = if (drawn != null) AvatarView(context, drawn) else PixelFaceView(context).apply {
                         mood = if (stat.id == MoodStore.SUPPLEMENTS && face == MoodStore.SAD) MoodStore.NEUTRAL else face
                         color = stat.faceColor(context, face)
+                    }
+                    row.addView(view.apply {
                         contentDescription = stat.labels.getOrNull(place)?.takeIf { it.isNotEmpty() } ?: names[face]
-                        setPadding(6.dpToPx())
+                        setPadding(if (drawn != null) 2.dpToPx() else 6.dpToPx())
                         isClickable = true
                         isFocusable = true
                         setOnClickListener { onFace(stat.id, face) }
@@ -258,6 +265,7 @@ object MoodPrompt {
         }
         sheet = Sheet(context)
             .setMascot(Mascot.CHECK_IN, MoodStore.NEUTRAL)
+            .setPicture(picture(MoodStore.NEUTRAL))
             .setCustomTitle(head)
             .setView(body)
             .setPositiveButton(R.string.save, null)

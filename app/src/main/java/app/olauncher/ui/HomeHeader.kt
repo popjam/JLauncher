@@ -15,6 +15,7 @@ import app.olauncher.helper.HomeLook.Part
 import app.olauncher.helper.HomeLook.Zone
 import app.olauncher.t3.AssistantFace
 import app.olauncher.t3.AssistantLook
+import app.olauncher.t3.Portrait
 import app.olauncher.ui.t3ui.AssistantDrawingView
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -29,7 +30,7 @@ sealed class HomePiece {
 
     data class Face(override val zone: Zone, override val size: Float, override val label: String, val across: Float, val bubble: Int, val ink: Int,
                     val face: AssistantFace, val unread: Int, val badge: String,
-                    val look: AssistantLook?) : HomePiece()
+                    val look: AssistantLook?, val portrait: Portrait? = null, val moves: String = "off", val every: Int = 20) : HomePiece()
 
     data class Name(override val zone: Zone, override val size: Float, override val label: String, val text: String, val dp: Float, val color: Int,
                     val pill: Int?, val ring: Int) : HomePiece()
@@ -69,25 +70,42 @@ class HomePartView(context: Context, val part: Part) : View(context) {
             if (field == value) return
             field = value
             drawing?.motion?.running = value
+            drawing?.moving?.running = value
         }
 
     private fun face(p: HomePiece.Face) {
         val view = drawing?.takeIf { drawingInk == p.ink } ?: AssistantDrawingView(context, p.ink, this).also {
             drawing?.motion?.stop()
+            drawing?.moving?.stop()
             drawing = it
             drawingInk = p.ink
             it.motion.running = running
+            it.moving.running = running
         }
-        view.show(p.face, p.unread, p.badge, p.look)
+        view.show(p.face, p.unread, p.badge, p.look, p.portrait)
+        view.moving.setMoves(p.moves, p.every)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         drawing?.motion?.schedule()
+        drawing?.moving?.refresh()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        drawing?.moving?.refresh()
+    }
+
+    fun press(): Boolean = drawing?.moving?.press() == true
+
+    fun release() {
+        drawing?.moving?.release()
     }
 
     override fun onDetachedFromWindow() {
         drawing?.motion?.stop()
+        drawing?.moving?.stop()
         super.onDetachedFromWindow()
     }
 
@@ -151,7 +169,7 @@ class HomePartView(context: Context, val part: Part) : View(context) {
                 fill.color = p.bubble
                 canvas.drawCircle(left + wide / 2, top + high / 2, minOf(wide, high) / 2, fill)
                 val view = drawing ?: return
-                val face = (minOf(wide, high) * FACE_SHARE).toInt().coerceAtLeast(1)
+                val face = (minOf(wide, high) * if (p.portrait == null) FACE_SHARE else PORTRAIT_SHARE).toInt().coerceAtLeast(1)
                 if (view.width != face) {
                     view.measure(MeasureSpec.makeMeasureSpec(face, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(face, MeasureSpec.EXACTLY))
                     view.layout(0, 0, face, face)
@@ -202,6 +220,7 @@ class HomePartView(context: Context, val part: Part) : View(context) {
         const val PILL_OVER = 1.6f
         const val WIDGET_GAP = 6f
         const val FACE_SHARE = 0.657f
+        const val PORTRAIT_SHARE = 0.76f
     }
 }
 

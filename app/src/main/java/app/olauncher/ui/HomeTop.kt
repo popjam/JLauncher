@@ -30,6 +30,7 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.t3.AssistantFace
 import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3Moods
 import app.olauncher.t3.T3Sync
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -52,6 +53,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
     private var resumed = false
     private val changed: () -> Unit = { refresh() }
     private val turn = Runnable { refresh() }
+    private val watch = AvatarWatch(context) { refresh() }
     private var rowHeight = 0
     private val ink = context.getColorFromAttr(R.attr.primaryColor)
     private var paper = HomeLooks.page(context)
@@ -94,6 +96,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         if (!resumed) return
         resumed = false
         header.running = false
+        watch.on(false)
         runCatching { context.unregisterReceiver(ticks) }
         header.removeCallbacks(turn)
         T3AssistantStore.removeListener(changed)
@@ -110,7 +113,9 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         if (held) return
         paper = HomeLooks.page(context)
         val look = HomeLooks.look(context)
-        header.show(pieces(look))
+        val pieces = pieces(look)
+        header.show(pieces)
+        watch.on(resumed && (pieces[Part.FACE] as? HomePiece.Face)?.portrait != null)
         header.removeCallbacks(turn)
         val now = System.currentTimeMillis()
         if (resumed && faceShown()) listOfNotNull(T3AssistantStore.nextFaceAt(context, now), T3AssistantStore.nextStateAt(context, now)).minOrNull()?.let { header.postDelayed(turn, it - now + 500) }
@@ -158,9 +163,11 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
                 Part.FACE -> {
                     val unread = T3AssistantStore.unread(context)
                     val name = T3AssistantStore.name(context)
+                    val chat = T3AssistantStore.chat(context)
                     HomePiece.Face(zone, size, if (unread > 0) context.getString(R.string.drawing_unread, name, unread) else name,
                         if (!zone.top) 42.7f else if (middle) 114.7f else 93.3f, ColorUtils.blendARGB(paper, ink, 0.12f), color(part, ink),
-                        T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge, T3AssistantStore.look(context))
+                        T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge, T3AssistantStore.look(context),
+                        AvatarNow.portrait(context), chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20)
                 }
                 Part.NAME -> {
                     val near = order.filter { look.part(it).zone == zone }

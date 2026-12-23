@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.View
 import app.olauncher.t3.AssistantFace
 import app.olauncher.t3.AssistantLook
+import app.olauncher.t3.Portrait
 
 class AssistantDrawingView(context: Context, private val ink: Int, on: View? = null) : View(context) {
 
@@ -22,20 +23,31 @@ class AssistantDrawingView(context: Context, private val ink: Int, on: View? = n
     }
 
     val motion = FaceMotion(on ?: this, "home")
+    val moving = AvatarMotion(on ?: this)
+    private var portrait: Portrait? = null
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         motion.schedule()
+        moving.refresh()
     }
 
     override fun onDetachedFromWindow() {
         motion.stop()
+        moving.stop()
         super.onDetachedFromWindow()
     }
 
-    fun show(face: AssistantFace, unread: Int, badge: String, look: AssistantLook?) {
-        motion.look = look
-        if (this.face == face && this.unread == unread && this.badge == badge) return
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        moving.refresh()
+    }
+
+    fun show(face: AssistantFace, unread: Int, badge: String, look: AssistantLook?, portrait: Portrait?) {
+        motion.look = if (portrait == null) look else null
+        moving.set(portrait)
+        if (this.face == face && this.unread == unread && this.badge == badge && this.portrait == portrait) return
+        this.portrait = portrait
         this.face = face
         this.unread = unread
         this.badge = badge
@@ -47,7 +59,9 @@ class AssistantDrawingView(context: Context, private val ink: Int, on: View? = n
         val side = cell * AssistantFace.SIZE
         val left = (width - side) / 2
         val top = (height - side) / 2
-        AssistantFaceDraw.drawLook(canvas, face, motion, left.toFloat(), top.toFloat(), side.toFloat(), ink, paint)
+        val shown = portrait
+        if (shown == null) AssistantFaceDraw.drawLook(canvas, face, motion, left.toFloat(), top.toFloat(), side.toFloat(), ink, paint)
+        else AvatarPaint.draw(canvas, shown, moving.frame, 0f, 0f, minOf(width, height).toFloat())
         if (unread <= 0 || badge == "off") return
         val right = (left + side).toFloat()
         var below = top.toFloat()

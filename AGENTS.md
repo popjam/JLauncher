@@ -292,6 +292,24 @@ Behaviours (keep them on every page):
 - Testing: page swipes on the emulator need real touch events (`adb shell input swipe` doesn't always count as a flick); an `am force-stop` turns the
   accessibility service off, and assistant changes then wait until it is on again.
 
+## Avatars and moods
+- An avatar is a set of 24x24 drawings, one per mood, from T3 Mod (spec there: `assistant-moods`). The phone keeps the ones
+  `GET /assistant` names in `avatars` (`t3/T3Avatars.kt`, fetched again only when `changedAt` changes) and picks the drawing
+  itself (`t3/T3Moods.kt`, pure, tested): the first mood in the server's `moods` that is on and has a drawing, else a sign from the
+  `signs` avatar over `normal`. Limits and order are the server's; never write them into the phone. No avatar or an older server =
+  the 12x12 face and its `looks`, as before.
+- The phone works out `clock`, `locked`, `listening`, `bedtimeMode`, `charging`, `battery` (unplugged only) and `screenMinutes`
+  (`ui/AvatarNow.kt`); server states marked `phone` are ignored. A state without `until` counts for an hour after the chat copy was
+  read from the server, so a lockdown with no connection still shows locked.
+- `POST /assistant/signals` goes only when which phone moods are on changes, with work already going on (`t3/T3Signals.kt`).
+- Bedtime mode is read from Digital Wellbeing's ongoing notification through the notification listener (`helper/Bedtime.kt`).
+  It is unproved on a real phone; the server's bedtime hours work without it.
+- Shown on Home, the Assistant page, the side key card and the check-in (the five `level-` drawings for the daily mood only; saved
+  answers are unchanged). Hold plays the mood's animation (Home, the page); where there is none, hold does what it did before. Tap on the
+  page's avatar says why. Only Home moves by itself (`ui/t3ui/AvatarMotion.kt`): while visible and focused, not while touched or in
+  battery saver, redrawing only the avatar's view, no alarms. Receivers (`ui/AvatarWatch.kt`) live only while an avatar is on screen.
+- Testing: `t3-mock` `/_avatars` (see its docstring) with test drawings in Drive `My Drive/2026-12-23 Avatar sets/drawings`.
+
 ## Assistant's drawing on Home
 - This is Classic's; the other layouts draw the face as a part of the header.
 - The assistant's current chat face on Home (`ui/HomeDrawing.kt`, `ui/t3ui/AssistantDrawingView.kt`), its own view in

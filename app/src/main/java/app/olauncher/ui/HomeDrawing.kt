@@ -18,6 +18,7 @@ import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
 import app.olauncher.t3.AssistantFace
 import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3Moods
 import app.olauncher.t3.T3Sync
 import app.olauncher.ui.t3ui.AssistantDrawingView
 
@@ -37,17 +38,21 @@ class HomeDrawing(
     private val changed: () -> Unit = { show() }
     private var resumed = false
     private val turn = Runnable { show() }
+    private val watch = AvatarWatch(context) { show() }
 
     init {
         main.addView(view, index, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
         view.setOnClickListener { Nav.open(fragment, AssistantPageFragment.route()) }
-        view.setOnTouchListener(HoldToDrag(onHold = { openSettings() }) { _, x, y -> startDrag(x, y) })
+        var played = false
+        view.setOnTouchListener(HoldToDrag(onHold = { if (!played) openSettings() }, onLift = { played = holds() && view.moving.press() },
+            onLetGo = { view.moving.release() }) { _, x, y -> startDrag(x, y) })
     }
 
     fun resume() {
         if (resumed) return
         resumed = true
         view.motion.running = true
+        view.moving.running = true
         T3AssistantStore.addListener(changed)
         T3Sync.addListener(changed)
         show()
@@ -57,6 +62,8 @@ class HomeDrawing(
     fun pause() {
         resumed = false
         view.motion.running = false
+        view.moving.running = false
+        watch.on(false)
         view.removeCallbacks(turn)
         T3AssistantStore.removeListener(changed)
         T3Sync.removeListener(changed)
@@ -65,9 +72,16 @@ class HomeDrawing(
     fun show() {
         val shown = prefs.assistantDrawing && available(context)
         view.isVisible = shown
-        if (!shown) return
+        if (!shown) {
+            watch.on(false)
+            return
+        }
         val unread = T3AssistantStore.unread(context)
-        view.show(T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge, T3AssistantStore.look(context))
+        val portrait = AvatarNow.portrait(context)
+        val chat = T3AssistantStore.chat(context)
+        view.show(T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge, T3AssistantStore.look(context), portrait)
+        view.moving.setMoves(chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20)
+        watch.on(resumed && portrait != null)
         val name = T3AssistantStore.name(context)
         view.removeCallbacks(turn)
         val now = System.currentTimeMillis()
@@ -132,7 +146,10 @@ class HomeDrawing(
 
     private fun openSettings() = openSettings(fragment)
 
+    private fun holds() = T3AssistantStore.chat(context)?.avatarHold == true
+
     fun hide() {
+        watch.on(false)
         view.removeCallbacks(turn)
         view.isVisible = false
     }

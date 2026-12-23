@@ -417,6 +417,10 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         Dictation.done(context)
     }
 
+    fun stopKeeping() {
+        if (recording) Dictation.done(context)
+    }
+
     fun holdArrow() {
         writing = true
     }
