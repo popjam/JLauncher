@@ -1803,17 +1803,17 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         isShortcut: Boolean,
         shortcutId: String?,
     ) {
-        // An app that can't be opened now (lockdown or a strict limit) is faded with a lock by its name;
-        // tapping it still shows why
         val locked = packageName.isNotEmpty() && !isShortcut && Lockdown.blockFor(requireContext(), packageName, opening = false, prefs)?.gentle == false
         val lockedUntil = if (locked) app.olauncher.helper.AppLocks.shownUntil(requireContext(), packageName, prefs) else null
         textView.alpha = if (locked) 0.4f else 1f
         if (top != null && textView is HomeAppView) {
             textView.side = prefs.homeAlignment
-            textView.row = AppLooks.row(requireContext(), HomeLooks.look(requireContext()).apps, packageName, userString, isShortcut, appName, locked) {
+            val row = AppLooks.row(requireContext(), HomeLooks.look(requireContext()).apps, packageName, userString, isShortcut, appName, locked) {
                 if (_binding != null) populateHomeApps()
             }
-            textView.lock = if (locked) homeLock(textView.ink(textView.row!!), textView.lockSize()) else null
+            val lockIsIcon = locked && row.icon != null
+            textView.row = if (lockIsIcon) row.copy(icon = StatIcons.LOCK, iconColor = textView.ink(row)) else row
+            textView.lock = if (locked && !lockIsIcon) homeLock(textView.ink(row), textView.lockSize()) else null
         } else if (locked) {
             val size = (textView.textSize * 0.8f).toInt()
             val lock = homeLock(textView.currentTextColor, size)

@@ -234,7 +234,6 @@ class StatListFragment : ListPageFragment() {
         const val ROW_SIDE_DP = 24
         const val ROW_PAD_DP = 13
 
-        /** A stats list row: the icon in its colour, the name, and [value] on the right */
         fun statRow(context: Context, name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false,
                     locked: Boolean = false, onTap: () -> Unit): View {
             val ripple = TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
@@ -249,7 +248,7 @@ class StatListFragment : ListPageFragment() {
                     faded -> 0.6f
                     else -> 1f
                 }
-                addView(View(context).apply { background = StatIcons.drawable(icon, color, ROW_ICON_DP.dpToPx()) },
+                addView(View(context).apply { background = StatIcons.drawable(if (locked) StatIcons.LOCK else icon, if (locked) ink else color, ROW_ICON_DP.dpToPx()) },
                     LinearLayout.LayoutParams(ROW_ICON_DP.dpToPx(), ROW_ICON_DP.dpToPx()).apply { marginEnd = ROW_GAP_DP.dpToPx() })
                 addView(TextView(context, null, 0, R.style.TextLarge).apply {
                     text = name
@@ -257,11 +256,6 @@ class StatListFragment : ListPageFragment() {
                     setTextColor(ink)
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
-                    if (locked) {
-                        val size = (textSize * 0.8f).toInt()
-                        setCompoundDrawablesRelative(StatIcons.drawable(StatIcons.LOCK, ink, size).apply { setBounds(0, 0, size, size) }, null, null, null)
-                        compoundDrawablePadding = (size * 0.6f).toInt()
-                    }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 if (value != null) addView(FlatTextView(context, R.style.TextSmall).apply {
                     text = value

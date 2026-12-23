@@ -304,7 +304,7 @@ Behaviours (keep them on every page):
   (tested), checked in `Lockdown.blockFor`/`blockForSite`. Locking an app lockdown already blocks while it is on says
   "Locked by lockdown"; when lockdown takes an app over, its single lock is kept (it can outlast lockdown) but not shown. `AppLocks.addAtLeast` locks for at
   least an amount without adding on top (Defensive mode).
-- Home shows a locked app faded with the lock and the time left, refreshed by its own tick only while one is shown.
+- Home shows a locked app faded, the lock in its icon's place (beside the name when app icons are off, and on Classic) and the time left, refreshed by its own tick only while one is shown.
 - Settings › Lockdown › Lock one app: its website on the phone, on the Mac, on the TV (all on). The phone sends live locks
   as `appLocks` `[{until, bundle, sites, tv}]` in /phone; Firebase may return the list as an index-keyed object, so the
   Mac app and tools/tv-time read both. Both block them whatever lockdown or a break is doing.
