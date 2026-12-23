@@ -7,7 +7,7 @@
     <!-- The sheet -->
     <string name="t3s_message_hint">Message</string>
     <string name="t3s_new_message">New message</string>
-    <string name="t3s_add_screen">Add screen</string>
+    <string name="t3s_add_screen">Attach screen</string>
     <string name="t3s_answer">Answer</string>
     <plurals name="t3s_questions">
         <item quantity="one">%d question</item>
@@ -26,9 +26,9 @@
     <string name="t3s_opens_chat">Chat</string>
     <string name="t3s_opens_card">Card</string>
     <string name="t3s_opens_voice">Voice note</string>
-    <string name="info_t3s_side_button_opens">Chat: the assistant\'s full chat. Card: a small card over the app you\'re in. Voice note: a recording for today\'s Journal. When the chat can\'t open, the card does.</string>
+    <string name="info_t3s_side_button_opens">Chat opens the assistant\'s full chat, Card opens a small card over the app you\'re in, and Voice note records for today\'s Journal. If the chat can\'t open, the card opens instead.</string>
     <string name="t3s_icons_open">Attach icons open</string>
-    <string name="info_t3s_icons_open">The side button opens the chat with the attach icons already showing. When off, hold the arrow for them.</string>
+    <string name="info_t3s_icons_open">The side button opens the chat with the attach icons already showing. When off, hold the send arrow for them.</string>
     <string name="t3s_icon_names">Names under icons</string>
     <string name="info_t3s_icon_names">Shows each attach icon\'s name under it in the assistant\'s chat. When off, the icons sit closer together.</string>
     <string name="t3s_after_sending">After sending</string>
@@ -37,12 +37,12 @@
     <string name="info_t3s_after_sending">Close: a sent message takes you back to the app you were in. Stay open: the chat or card stays until you leave it.</string>
     <string name="t3s_open_in_lockdown">Open in lockdown</string>
     <string name="info_t3s_open_in_lockdown">When off, the chat and card won\'t open during lockdown.</string>
-    <string name="t3s_side_key">Side key</string>
+    <string name="t3s_side_key">Catch button</string>
     <string name="t3s_key_off">Off</string>
-    <string name="t3s_key_code">Key %d</string>
-    <string name="t3s_key_press">Press the key</string>
-    <string name="info_t3s_side_key">For a key that can\'t open Personal Assistant from the phone\'s own settings: JLauncher\'s accessibility service catches it. Tap, then press the key. Tap again to turn it off.</string>
-    <string name="t3s_key_learned">Key %d opens Personal Assistant</string>
+    <string name="t3s_key_code">Button %d</string>
+    <string name="t3s_key_press">Press the button</string>
+    <string name="info_t3s_side_key">Use this if your phone\'s settings can\'t assign the side button to Personal Assistant; JLauncher catches it instead. Tap, then press the button. Tap again to turn it off.</string>
+    <string name="t3s_key_learned">Button %d set as side button</string>
 
     <!-- Settings › Projects › T3 -->
     <string name="t3s_project_order">Project order</string>
@@ -51,7 +51,7 @@
     <string name="t3s_record_on_open">Record on open</string>
     <string name="info_t3s_record_on_open">The side button starts recording straight away, in the chat or the card.</string>
     <string name="t3s_send_in_background">Send voice in background</string>
-    <string name="info_t3s_send_in_background">Tapping the arrow while recording (or Personal Assistant\'s side key) moves on or closes at once, then turns it into text and sends it in the background. Stay open still keeps Personal Assistant open.</string>
+    <string name="info_t3s_send_in_background">Tapping the send arrow while recording (or pressing the side button) moves on or closes at once, then turns it into text and sends it in the background. Stay open still keeps the chat or card open.</string>
     <string name="t3s_voice_not_sent">Voice recording not sent</string>
     <string name="t3s_voice_not_sent_detail">Couldn\'t turn the recording into text. Saved in Journal.</string>
     <string name="t3s_voice_not_sent_lost">Couldn\'t turn the recording into text.</string>

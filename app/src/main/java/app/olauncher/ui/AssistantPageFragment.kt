@@ -102,6 +102,9 @@ class AssistantPageFragment : Fragment() {
 
         private var onScreen: java.lang.ref.WeakReference<AssistantPageFragment>? = null
 
+        internal fun takesSideButton(context: android.content.Context) =
+            front != null && T3QuickStore.sideButton(context) == app.olauncher.t3.T3SideButton.CHAT
+
         internal val front: AssistantPageFragment? get() = onScreen?.get()?.takeIf { it.started && it.view != null && !it.cardsOnly }
 
         internal fun overApp() = AssistantPageFragment().apply { arguments = bundleOf(OVER_APP to true) }
@@ -232,6 +235,8 @@ class AssistantPageFragment : Fragment() {
         val shot = app.olauncher.ui.t3ui.RecentShotView(context).also { shotView = it }
         shot.bind(this, shotAccess, { KEY }, {})
         bar = ComposeBar(context).apply {
+            onHoldRecording = { openIcons(asked = true) }
+            onBackDiscarded = { if (overApp) (activity as? QuickSheetActivity)?.close() }
             hint = getString(R.string.t3p_reply_hint)
             micHost = this@AssistantPageFragment
             onTextChanged = {
@@ -351,9 +356,9 @@ class AssistantPageFragment : Fragment() {
         }
     }
 
-    private fun openIcons() {
+    private fun openIcons(asked: Boolean = false) {
         val context = requireContext()
-        if (!T3QuickStore.iconsOpen(context) || icons != null || keyboard && keyboardWasDown) return
+        if (icons != null || !asked && (!T3QuickStore.iconsOpen(context) || keyboard && keyboardWasDown)) return
         iconsHost.visibility = View.VISIBLE
         icons = HoldMenu.pin(iconsHost, holdActions(), T3QuickStore.iconNames(context)) {
             icons = null

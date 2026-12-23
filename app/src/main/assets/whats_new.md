@@ -1,7 +1,7 @@
 # 2026-12-23
-- The side button now opens your assistant's full chat, already recording, with the attach icons showing above the box. The red button still sends in one tap, and Back returns to the app you were in.
+- The side button now opens your assistant's full chat, already recording, with the attach icons showing above the message box. The red arrow still sends in one tap, and Back returns to the app you were in.
 - A new icon there attaches the screen you were on when you pressed the side button.
-- Choose what the side button opens in Settings › Projects › T3 › Side button: the chat, the card from before or a voice note. You can also choose whether it records and shows the icons by itself, and whether the icons have names. Your assistant can change these too.
+- Choose what the side button opens in Settings › Projects › T3 › Side button: the chat, the card from before or a voice note. You can also choose whether it starts recording and opens the attach icons on its own, and whether names show under the icons. Your assistant can change these too.
 - In the assistant's chat, choosing a photo or file while recording pauses the recording and carries on when you come back, so it all goes in one message.
 - With the keyboard up, the assistant's name no longer covers its face.
 - When a job you gave your assistant needs a password, a yes or no, an approval or you, you get one notification from the assistant, and a card waits above the reply box in its chat until you answer. It needs the newer T3 on your computers.

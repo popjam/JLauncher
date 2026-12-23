@@ -78,6 +78,8 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     var onMenuClosed: () -> Unit = {}
 
     var menuNames: () -> Boolean = { true }
+    var onHoldRecording: () -> Unit = {}
+    var onBackDiscarded: () -> Unit = {}
 
     var micHost: Fragment? = null
 
@@ -277,7 +279,11 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
                 if (own != null) own() else stopThenSend()
             }
             setOnLongClickListener {
-                if (recording || writing) return@setOnLongClickListener true
+                if (writing) return@setOnLongClickListener true
+                if (recording) {
+                    onHoldRecording()
+                    return@setOnLongClickListener true
+                }
                 val list = actions()
                 if (list.isEmpty()) return@setOnLongClickListener false
                 it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -415,10 +421,11 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         writing = true
     }
 
-    fun throwAway(keyboard: Boolean) {
+    fun throwAway(keyboard: Boolean, then: () -> Unit = {}) {
         val r = Dictation.recorder ?: return
         val drop = {
             Dictation.cancel(context)
+            then()
             if (keyboard && isAttachedToWindow) {
                 box.requestFocus()
                 box.post { (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(box, InputMethodManager.SHOW_IMPLICIT) }
@@ -475,7 +482,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             while (x is android.content.ContextWrapper && x !is ComponentActivity) x = x.baseContext
             (x as? ComponentActivity)?.let { act ->
                 backCall = object : OnBackPressedCallback(false) {
-                    override fun handleOnBackPressed() = throwAway(keyboard = false)
+                    override fun handleOnBackPressed() = throwAway(keyboard = false) { onBackDiscarded() }
                 }.also { act.onBackPressedDispatcher.addCallback(it) }
             }
         }

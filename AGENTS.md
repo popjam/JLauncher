@@ -881,7 +881,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `AssistantPageFragment.overApp()`, Card = `ui/QuickSheetFragment`, Voice note = `VoiceNoteActivity` (a press while it's on screen
   finishes the recording). The card stands in when the chat can't be used (signed out, older server, chat off) or a T3 lock or
   lockdown hides its messages, and always for Share, the card's own queued sends and its "not sent" notification.
-- It finishes when it leaves the screen, except while a file picker or Add screen is running, so Back, a pull down or a send returns to
+- It finishes when it leaves the screen, except while a file picker or Attach screen is running, so Back, a pull down or a send returns to
   the app under it. On a locked phone it closes at once; lockdown blocks it unless Open in lockdown is on (a voice note isn't
   blocked by lockdown). `Nav.open` from a page in it opens the page in `MainActivity` (`leaveFor`).
 - The chat over an app is the Assistant page itself: `opened()` starts the mic before the messages are drawn and opens the icons
@@ -889,7 +889,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   (`AssistantPageFragment.front`). After sending (Close, the default / Stay open) applies to the chat and the card. Text left in the
   card for the assistant moves into the chat's box.
 - The open icons are `HoldMenu.pin`: the hold menu's grid in the page's layout above the box, never an overlay, so the red button, mic
-  and strip stay free. No Back step of its own; the keyboard opening or holding the arrow closes it. Names under icons
+  and strip stay free. No Back step of its own; the keyboard opening closes it, and
+  holding the arrow while recording opens it again. Back while recording throws the recording away (asking first when long) and closes. Names under icons
   (`pa.iconNames`, off) also decides the chat's held menu; every other T3 menu keeps its names.
 - Leaving for a picker, the camera or an added file while recording: `ComposeBar.goAway` pauses the recording, `comeBack` (the page's
   `onResume`) goes on; after 5 minutes, or when the page goes, it ends into the draft.
@@ -929,7 +930,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `running`) / waiting (a quiz) / failed (stopped).
 - Sends from the sheet are `fromSheet` and wait in the queue when the machine is unreachable (not only on 503). "Stay
   open" polls the inbox every 3 s while the sheet is open; otherwise sending closes the sheet.
-- Add screen uses the accessibility service's `takeScreenshot` (Android 11+), taken with the sheet hidden. Personal
+- Attach screen uses the accessibility service's `takeScreenshot` (Android 11+), taken with the sheet hidden. Personal
   Assistant's done/stopped notifications carry an inline Reply (`T3InlineReply`), queued like the sheet when offline.
 
 ### Assistant page and T3 server settings

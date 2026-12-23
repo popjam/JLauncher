@@ -207,7 +207,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     }
 
     override fun onUserLeaveHint() {
-        backToHomeScreen()
+        if (!app.olauncher.ui.AssistantPageFragment.takesSideButton(this)) backToHomeScreen()
         super.onUserLeaveHint()
     }
 
