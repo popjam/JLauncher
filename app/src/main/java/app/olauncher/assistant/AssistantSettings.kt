@@ -21,6 +21,8 @@ import app.olauncher.helper.ListSearch
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSystem
 import app.olauncher.helper.NewApps
+import app.olauncher.helper.NotificationHistory
+import app.olauncher.helper.NotificationRules
 import app.olauncher.helper.Places
 import app.olauncher.helper.Routes
 import app.olauncher.helper.Spending
@@ -93,6 +95,7 @@ object AssistantSettings {
     private val LOCKDOWN_LIMITS = LOCKDOWN + R.string.lockdown_app_limits
     private val LOCKDOWN_BREAKS = LOCKDOWN + R.string.lockdown_breaks
     private val LOCKDOWN_SCREEN = LOCKDOWN + R.string.lockdown_reminders
+    private val LOCKDOWN_DEVICES = LOCKDOWN + R.string.lockdown_devices
     private val LOCKDOWN_DEFENSIVE = LOCKDOWN + R.string.defensive_mode
 
     private fun prefs(c: Context) = Prefs(c)
@@ -442,6 +445,19 @@ object AssistantSettings {
                 get = { c -> DefensiveStore.shopApps(c).sorted() },
                 set = { c, v -> @Suppress("UNCHECKED_CAST") DefensiveStore.setShopApps(c, (v as List<String>).toSet()) },
                 guard = { _, _, _ -> Guard.DEFENSIVE }),
+            SettingDef("notifications.on", "notifications.on", LOCKDOWN_DEVICES, R.string.assistant_notifications, SettingType.BOOL,
+                get = { c -> NotificationHistory.on(c) }, set = { c, v -> NotificationHistory.setOn(c, bool(v)) },
+                permission = { c, v -> if (v == true && !Spending.isEnabled(c)) "notification access" else null }),
+            SettingDef("notifications.leaveOut", "notifications.leaveOut", LOCKDOWN_DEVICES, R.string.assistant_notifications_leave_out, SettingType.LIST,
+                get = { c -> NotificationHistory.leftOut(c).sorted() },
+                set = { c, v -> @Suppress("UNCHECKED_CAST") NotificationHistory.setLeftOut(c, v as List<String>) },
+                refuses = { c, v ->
+                    @Suppress("UNCHECKED_CAST") (v as List<String>).firstOrNull { NotificationHistory.packageOf(c, it) == null }
+                        ?.let { c.getString(R.string.assistant_notifications_no_app, it) }
+                }),
+            SettingDef("notifications.days", "notifications.days", LOCKDOWN_DEVICES, R.string.assistant_notifications_days, SettingType.INT,
+                min = NotificationRules.MIN_DAYS, max = NotificationRules.MAX_DAYS,
+                get = { c -> NotificationHistory.days(c) }, set = { c, v -> NotificationHistory.setDays(c, int(v)) }),
             SettingDef("lockdown.pauseLength", "pauseLength", LOCKDOWN_LIMITS, R.string.pause_length, SettingType.CHOICE, loosens = "lower",
                 choices = { c -> PAUSES.map { Choice(it.toString(), text = c.getString(R.string.seconds_value, it)) } },
                 get = { c -> prefs(c).pauseSeconds.toString() }, set = { c, v -> prefs(c).pauseSeconds = str(v).toInt() },

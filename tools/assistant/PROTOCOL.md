@@ -85,6 +85,11 @@ with `POST /api/mods/jlauncher-quiz/screen/<id>`: a JPEG (`image/jpeg`, long sid
 `application/json` `{"refused": "off"|"screen-off"|"locked"|"lockdown"|"protected"|"private"|"unavailable"}`. A push
 over 30 s past its sent time, or an id already used, is ignored; 404/410 = too late, the picture is dropped.
 
+## Notifications
+`/assistant/notifications` = `{meta: {at, on, access, days, leftOut, since}, items: {<id>: {pkg, app, at, state, title?, text?, hidden?, updated?, goneAt?}}}`.
+`state`: `showing`, `opened`, `dismissed`, `snoozed`, `gone`. `hidden: true` has no title or text. The phone PATCHes changed items (`items/<id>`, null = deleted)
+with `meta`, and PUTs the whole after it was turned off or the pairing changed. `meta.at` = when the phone last shared. The PC deletes items older than `meta.days`.
+
 ## State areas
 - Rebuilt at most every 10 minutes (apps, limits, lists, places, people, money), Tama every 30, place suggestions
   hourly; the areas an applied command touches are rebuilt at once. The schema is rebuilt only when a digest of the

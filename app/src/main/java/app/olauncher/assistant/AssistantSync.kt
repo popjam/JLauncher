@@ -10,6 +10,7 @@ import app.olauncher.helper.DefensiveCheck
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.LockdownSystem
+import app.olauncher.helper.NotificationHistory
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
@@ -176,6 +177,7 @@ object AssistantSync {
         }
         Tombstones.prune(app, now)
         publish(app, base, now, touched)
+        runCatching { NotificationHistory.share(app) }
     }
 
     fun schema(context: Context): JSONObject = JSONObject()

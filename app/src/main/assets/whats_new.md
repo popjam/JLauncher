@@ -1,4 +1,5 @@
 # 2026-12-23
+- Your assistant can read your notifications to sum them up and tell you what needs you. Codes, sign-ins and password apps are never kept, and card and account numbers are masked. Switch it off, leave apps out or change how long they're kept in Settings › Lockdown › Devices.
 - Money coming in and money you send are now read from CommBank notifications and kept separate from spending, so they don't affect your weekly limit. Ask your assistant to list, add or fix them.
 - A subscription stays in the list when its price changes.
 - Stats is now in Projects, with Days, Places, People, Shops and Categories under Lists in the order you had them.

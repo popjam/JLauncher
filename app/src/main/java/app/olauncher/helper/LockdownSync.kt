@@ -510,6 +510,7 @@ object LockdownSync {
         if (!linked(context)) return
         val app = context.applicationContext
         runCatching { AssistantSync.sync(app, "${url(context)}/lockdown/${key(context)}") }
+        runCatching { NotificationHistory.share(app, true) }
     }
 
     private fun answerAssistantOff(context: Context, base: String) {

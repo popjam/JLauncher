@@ -141,6 +141,17 @@
     <string name="assistant_screen_pictures">Screen pictures</string>
     <string name="assistant_screen_shared">Screen shared with %1$s</string>
     <string name="info_lockdown_assistant">Lets the Personal Assistant on your PC change your settings, Home, places, limits and the rest, through the same server as your Mac. Off, it can still read them but changes nothing. Turning this off follows your Ending early setting.</string>
+    <string name="assistant_notifications">Read notifications</string>
+    <string name="info_assistant_notifications">Shares what arrives on this phone with your Personal Assistant. Codes, sign-ins, and password app notifications are never kept, only that one arrived. Card and account numbers are masked. Off deletes what was kept.</string>
+    <string name="assistant_notifications_leave_out">Apps to leave out</string>
+    <string name="info_assistant_notifications_leave_out">Notifications from these apps are never kept or shared.</string>
+    <string name="assistant_notifications_days">Keep notifications for</string>
+    <string name="info_assistant_notifications_days">Older notifications are deleted from this phone and from what your assistant can read.</string>
+    <string name="assistant_notifications_no_app">No app called %1$s on the phone.</string>
+    <plurals name="assistant_notifications_days_value">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
     <string name="assistant_modify_settings">Modify system settings</string>
     <string name="assistant_dnd_access">Do Not Disturb access</string>
     <plurals name="lockdown_schedules_count">

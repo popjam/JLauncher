@@ -590,10 +590,6 @@ object Spending {
     )
 }
 
-/**
- * Hands CommBank's and Google Wallet's notifications to [Spending], and follows what's playing for
- * [Music]. Android runs it once notification access is on.
- */
 class SpendingListener : NotificationListenerService() {
 
     companion object {
@@ -611,29 +607,39 @@ class SpendingListener : NotificationListenerService() {
     private var places: PlaceWatcher? = null
     private var battery: BatteryWatcher? = null
 
-    /** One thread for reading notifications, in the order they come */
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) = NotificationCounts.changed()
+    override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
+        NotificationCounts.changed()
+        val key = sbn?.key ?: return
+        val context = applicationContext
+        if (sbn.isOngoing || !NotificationHistory.on(context)) return
+        worker.execute { runCatching { NotificationHistory.removed(context, key, reason) } }
+    }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         NotificationCounts.changed()
         val context = applicationContext
         worker.execute {
             Workload.track(context, Workload.NOTIFICATIONS) {
                 runCatching { Spending.record(context, sbn) }
                 runCatching { People.record(context, sbn) }
+                runCatching { NotificationHistory.posted(context, sbn, rankingMap) }
             }
         }
     }
 
-    // Catches purchases notified while it wasn't connected, if they're still showing
     override fun onListenerConnected() {
         running = this
         Week.load(applicationContext)
         Tracking.listenerConnected(applicationContext)
         NotificationCounts.source = { activeNotifications }
         runCatching { activeNotifications?.forEach { Spending.record(applicationContext, it) } }
+        runCatching {
+            val showing = activeNotifications.orEmpty().toList()
+            val ranking = currentRanking
+            worker.execute { runCatching { NotificationHistory.connected(applicationContext, showing, ranking) } }
+        }
         music?.stop()
         music = MusicTracker(applicationContext, ComponentName(this, SpendingListener::class.java)).also { it.start() }
         wifi?.stop()

@@ -31,6 +31,7 @@ import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.LockdownSystem
 import app.olauncher.helper.MacWatch
+import app.olauncher.helper.NotificationHistory
 import app.olauncher.helper.Places
 import app.olauncher.helper.Social
 import app.olauncher.helper.dpToPx
@@ -1038,6 +1039,24 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
                 LockdownSync.setScreenPictures(requireContext(), on)
                 render()
             }),
+        switch("notifications.on", getString(R.string.assistant_notifications), R.string.info_assistant_notifications,
+            NotificationHistory.on(requireContext()) && Spending.isEnabled(requireContext())) { on ->
+            NotificationHistory.setOn(requireContext(), on)
+            if (on && !Spending.isEnabled(requireContext())) Spending.openSettings(requireContext())
+            render()
+        },
+        row("notifications.leaveOut", getString(R.string.assistant_notifications_leave_out), R.string.info_assistant_notifications_leave_out,
+            value = NotificationHistory.leftOut(requireContext()).size.toString(), level = 1,
+            enabled = NotificationHistory.on(requireContext())) { pickLeftOutApps() },
+        row("notifications.days", getString(R.string.assistant_notifications_days), R.string.info_assistant_notifications_days,
+            value = daysText(NotificationHistory.days(requireContext())), level = 1, enabled = NotificationHistory.on(requireContext())) {
+            val now = NotificationHistory.days(requireContext())
+            val days = (listOf(1, 2, 3, 5, 7, 14) + now).distinct().sorted()
+            choose(getString(R.string.assistant_notifications_days), days.map { daysText(it) }, days.indexOf(now)) {
+                NotificationHistory.setDays(requireContext(), days[it])
+                render()
+            }
+        },
         rowText("modifySettings", getString(R.string.assistant_modify_settings), null, value = onOff(Settings.System.canWrite(requireContext()))) {
             allowFor(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + requireContext().packageName)))
         },
@@ -1046,6 +1065,24 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             allowFor(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
         },
     )
+
+    private fun daysText(days: Int) = resources.getQuantityString(R.plurals.assistant_notifications_days_value, days, days)
+
+    private fun pickLeftOutApps() {
+        val context = requireContext()
+        val chosen = NotificationHistory.leftOut(context)
+        val launchable = DefensiveCheck.launchable(context).entries.map { it.key to it.value }
+        val apps = (launchable + (chosen - launchable.map { it.second }.toSet()).map { it to it })
+            .sortedWith(compareBy({ it.second !in chosen }, { it.first.lowercase() }))
+        val checked = BooleanArray(apps.size) { apps[it].second in chosen }
+        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(R.string.assistant_notifications_leave_out)
+            .setMultiChoiceItems(apps.map { it.first }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+            .setPositiveButton(R.string.okay) { _, _ ->
+                NotificationHistory.setLeftOut(context, apps.indices.filter { checked[it] }.map { apps[it].second })
+                render()
+            }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
 
     private fun allowFor(intent: Intent) {
         runCatching { startActivity(intent) }
