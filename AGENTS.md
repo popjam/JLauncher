@@ -553,7 +553,10 @@ Behaviours (keep them on every page):
   a hidden message's text is never hashed.
 - Shared at `/lockdown/<key>/assistant/notifications` (shape in `tools/assistant/PROTOCOL.md`), changes only: with the assistant's sync at most every 5
   minutes, at once on `assistant-sync`, or by one inexact alarm 30 minutes after something new. Nothing new = no alarm.
-- Off by default until it has been tried on a phone. The patterns were compared with ICU (Android's regex engine) and agree with the JVM's or match more.
+- Off by default; James said yes to switching it on for his phone (2026-12-23). The patterns were compared with ICU (Android's regex engine) and agree
+  with the JVM's or match more. Seen working on his phone: arrivals, `gone`, masking, sharing, an app update in between. Not tried on any
+  phone: `opened`, `dismissed`, hiding a real code, deleting (off, an app left out), the Settings sheets, lag and battery.
+- Check it on his phone by counts, times and states only, never the text.
 - Settings: `notifications.on`, `notifications.leaveOut`, `notifications.days` (Settings › Lockdown › Devices). Off, or an app left out, deletes what was
   kept on the phone and in the shared copy; a delete that fails is tried again.
 - Emulator: `adb shell cmd notification post`, or `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.NotificationTestReceiver --es pkg … --es
