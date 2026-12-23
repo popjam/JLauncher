@@ -35,6 +35,8 @@ class Prefs(context: Context) {
     private val USE_FOR_ON = "USE_FOR_ON"
     private val AUTO_SHOW_KEYBOARD = "AUTO_SHOW_KEYBOARD"
     private val OPEN_SINGLE_MATCH = "OPEN_SINGLE_MATCH"
+    private val APP_LIST_PIXEL = "APP_LIST_PIXEL"
+    private val AUTO_DRAW_SINCE = "AUTO_DRAW_SINCE"
     private val KEYBOARD_MESSAGE = "KEYBOARD_MESSAGE"
     private val DAILY_WALLPAPER = "DAILY_WALLPAPER"
     private val DAILY_WALLPAPER_URL = "DAILY_WALLPAPER_URL"
@@ -234,6 +236,19 @@ class Prefs(context: Context) {
     var openSingleMatch: Boolean
         get() = prefs.getBoolean(OPEN_SINGLE_MATCH, true)
         set(value) = prefs.edit { putBoolean(OPEN_SINGLE_MATCH, value).apply() }
+
+    var appListPixel: Boolean
+        get() = prefs.getBoolean(APP_LIST_PIXEL, true)
+        set(value) = prefs.edit { putBoolean(APP_LIST_PIXEL, value).apply() }
+
+    val autoDrawSince: Long
+        get() = prefs.getLong(AUTO_DRAW_SINCE, 0L)
+
+    var autoDraw: Boolean
+        get() = autoDrawSince > 0L
+        set(value) {
+            if (value != autoDraw) prefs.edit { putLong(AUTO_DRAW_SINCE, if (value) System.currentTimeMillis() else 0L).apply() }
+        }
 
     var keyboardMessageShown: Boolean
         get() = prefs.getBoolean(KEYBOARD_MESSAGE, false)

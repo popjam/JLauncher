@@ -16,6 +16,13 @@ import kotlin.math.roundToInt
 
 class HomeAppView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : AppCompatTextView(context, attrs) {
 
+    companion object {
+        fun lockedName(name: String, until: Long): CharSequence =
+            android.text.SpannableString(name + "  " + app.olauncher.helper.AppLocks.left(until - System.currentTimeMillis())).apply {
+                setSpan(android.text.style.RelativeSizeSpan(0.55f), name.length, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+    }
+
     data class Row(val icon: String?, val iconColor: Int, val textColor: Int?, val count: String?, val iconScale: Float, val textScale: Float, val tapWhole: Boolean,
                    val indent: Boolean = false)
 
@@ -57,7 +64,14 @@ class HomeAppView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (row == null) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         built = null
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+        val high = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) ownHeight(row!!) else MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), high)
+    }
+
+    private fun ownHeight(row: Row): Int {
+        val icon = px(TypedValue.COMPLEX_UNIT_DIP, StatListFragment.ROW_ICON_DP.toFloat()) * row.iconScale
+        val text = px(TypedValue.COMPLEX_UNIT_SP, Style.TEXT_TITLE) * row.textScale * 1.2f
+        return ceilInt(maxOf(maxOf(icon, text) + 2 * px(TypedValue.COMPLEX_UNIT_DIP, StatListFragment.ROW_PAD_DP.toFloat()), px(TypedValue.COMPLEX_UNIT_DIP, 44f)))
     }
 
     private fun px(unit: Int, value: Float) = TypedValue.applyDimension(unit, value, resources.displayMetrics)

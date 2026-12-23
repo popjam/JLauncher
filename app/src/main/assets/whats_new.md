@@ -7,6 +7,8 @@
 - Your assistant's picture can now be a more detailed drawing that changes with what's going on, such as charging, bedtime, a lockdown or how much screen time you've had. It needs the newer T3 on your computers and a drawing set for your assistant.
 - Press and hold that drawing to watch it move. On Home it also moves by itself now and then. In the assistant's chat, tap it to see why it looks that way.
 - The daily check-in shows your assistant's five drawings in place of the plain faces, when it has them.
+- Every app in the app list now has its own pixel icon. Switch back to plain text in Settings › Apps › Style.
+- Hold an app and tap Icon to draw a new one, with a description if you want. It appears when it's ready.
 - The side button now opens your assistant's full chat, already recording, with the attach icons showing above the message box. The red arrow still sends in one tap, and Back returns to the app you were in.
 - A new icon there attaches the screen you were on when you pressed the side button.
 - Choose what the side button opens in Settings › Projects › T3 › Side button: the chat, the card from before or a voice note. You can also choose whether it starts recording and opens the attach icons on its own, and whether names show under the icons. Your assistant can change these too.

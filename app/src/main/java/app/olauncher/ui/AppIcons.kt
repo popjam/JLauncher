@@ -1,5 +1,7 @@
 package app.olauncher.ui
 
+import app.olauncher.BuildConfig
+
 object AppIcons {
 
     class Icon(val name: String, val grid: String, val color: String, val packages: List<String> = emptyList(), val labels: List<String> = listOf(name))
@@ -10,34 +12,34 @@ object AppIcons {
 
     val ALL: List<Icon> = listOf(
         Icon("messages", grid("...........", ".XXXXXXXXX.", "XXXXXXXXXXX", "XX.......XX", "XX.X.X.X.XX", "XX.......XX", "XXXXXXXXXXX", ".XXXXXXXXX.", "..XX.......", ".XX........", "..........."),
-            "#7FB2FF", packages("com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.messaging", "com.android.mms")),
+            "#7FB2FF", packages("com.google.android.apps.messaging")),
         Icon("whatsapp", grid("...XXXXX...", ".XX.....XX.", ".X.XX....X.", "X..XX.....X", "X..X......X", "X..XX.....X", "X...XXXXX.X", "X....XXX..X", ".X.......X.", ".X.X....XX.", "XXX.XXXX..."),
-            "#5FD068", packages("com.whatsapp", "com.whatsapp.w4b")),
+            "#5FD068", packages("com.whatsapp")),
         Icon("gmail", grid("...........", "XXXXXXXXXXX", "XX.......XX", "X.X.....X.X", "X..X...X..X", "X...X.X...X", "X....X....X", "X.........X", "X.........X", "XXXXXXXXXXX", "..........."),
-            "#F0625A", packages("com.google.android.gm", "com.microsoft.office.outlook"), listOf("gmail", "email", "mail", "outlook")),
+            "#F0625A", packages("com.google.android.gm"), listOf("gmail", "email", "mail", "outlook")),
         Icon("notes", grid(".XXXXXXX...", ".X.....XX..", ".X.....XXX.", ".X.......X.", ".X.XXXXX.X.", ".X.......X.", ".X.XXXXX.X.", ".X.......X.", ".X.XXX...X.", ".X.......X.", ".XXXXXXXXX."),
-            "#F2C14E", packages("com.google.android.keep", "com.samsung.android.app.notes", "com.microsoft.office.onenote", "org.fossify.notes", "notion.id", "md.obsidian"),
+            "#F2C14E", packages("com.google.android.keep"),
             listOf("notes", "keep", "keep notes", "google keep")),
         Icon("maps", grid("...XXXXX...", "..XXXXXXX..", ".XXX...XXX.", ".XX.....XX.", ".XX.....XX.", ".XXX...XXX.", "..XXXXXXX..", "...XXXXX...", "....XXX....", ".....X.....", "..........."),
-            "#4DB6AC", packages("com.google.android.apps.maps", "com.waze"), listOf("maps", "google maps")),
+            "#4DB6AC", packages("com.google.android.apps.maps"), listOf("maps", "google maps")),
         Icon("photos", grid("XXXXXXXXXXX", "X.........X", "X.......XXX", "X.......XXX", "X..X......X", "X.XXX.....X", "XXXXXX.X..X", "XXXXXXXXX.X", "XXXXXXXXXXX", "XXXXXXXXXXX", "..........."),
-            "#C58AF9", packages("com.google.android.apps.photos", "com.sec.android.gallery3d", "com.android.gallery3d"), listOf("photos", "gallery")),
+            "#C58AF9", packages("com.google.android.apps.photos"), listOf("photos", "gallery")),
         Icon("bitwarden", grid(".XXXXXXXXX.", ".X...XXXXX.", ".X...XXXXX.", ".X...XXXXX.", ".X...XXXXX.", ".X...XXXXX.", ".XX..XXXX..", "..X..XXXX..", "...X.XXX...", "....XXX....", ".....X....."),
-            "#6F9BFF", packages("com.x8bit.bitwarden", "com.bitwarden.authenticator")),
+            "#6F9BFF", packages("com.x8bit.bitwarden")),
         Icon("wallet", grid("...........", ".XXXXXXXX..", "X.......X..", "XXXXXXXXXX.", "X.........X", "X......XXXX", "X......X.XX", "X......XXXX", "X.........X", "XXXXXXXXXX.", "..........."),
-            "#FF9A6B", packages("com.google.android.apps.walletnfcrel", "com.samsung.android.spay"), listOf("wallet", "google wallet")),
+            "#FF9A6B", packages("com.google.android.apps.walletnfcrel"), listOf("wallet", "google wallet")),
         Icon("firefox", grid("..X..XX....", ".XX..XXX...", ".XXXXXXXX..", "XXXXXXXXXX.", "XXXX...XXX.", "XXX.....XXX", "XXX.....XXX", "XXXX...XXX.", ".XXXXXXXXX.", "..XXXXXXX..", "....XXX...."),
-            "#FF8A3D", packages("org.mozilla.firefox", "org.mozilla.fenix", "org.mozilla.firefox_beta", "org.mozilla.focus")),
+            "#FF8A3D", packages("org.mozilla.firefox")),
         Icon("chatgpt", grid("....XXX....", "..XX...XX..", ".X..X.X..X.", ".X.X...X.X.", "X.X..X..X.X", "X...XXX...X", "X.X..X..X.X", ".X.X...X.X.", ".X..X.X..X.", "..XX...XX..", "....XXX...."),
             "#5CC9A7", packages("com.openai.chatgpt")),
         Icon("t3 code", grid("...........", "XXXXX.XXXX.", "XXXXX.XXXXX", "..X......XX", "..X......XX", "..X....XXX.", "..X......XX", "..X......XX", "..X...XXXXX", "..X...XXXX.", "..........."),
             "#B39DFF", packages("com.t3tools.t3code"), listOf("t3 code", "t3")),
         Icon("messenger", grid("...XXXXX...", ".XXXXXXXXX.", "XXXXXXXXXXX", "XXXX.XXX.XX", "XXX...X..XX", "XX..X...XXX", "XX.XXX.XXXX", "XXXXXXXXXXX", ".XXXXXXXXX.", ".XXXXXXX...", ".XX........"),
-            "#5E9BFF", packages("com.facebook.orca", "com.facebook.mlite")),
+            "#5E9BFF", packages("com.facebook.orca")),
         Icon("cart", grid("...........", "XX.........", ".X.........", ".XXXXXXXXXX", ".X.X.X.X.X.", ".XXXXXXXXX.", ".X.X.X.X.X.", ".XXXXXXXX..", ".X.........", ".XXXXXXXX..", "..XX...XX.."),
-            "#F0625A", packages("com.coles.android.shopmate", "com.woolworths"), listOf("coles", "woolworths", "aldi")),
+            "#F0625A", packages("com.coles.android.shopmate"), listOf("coles", "woolworths", "aldi")),
         Icon("car", grid("...........", "...XXXXX...", "..X..X..X..", "..X..X..X..", ".XXXXXXXXX.", "XXXXXXXXXXX", "X.XXXXXXX.X", "XXXXXXXXXXX", "XXXXXXXXXXX", ".XX.....XX.", "..........."),
-            "#FF9A4D", packages("com.didiglobal.passenger", "com.ubercab"), listOf("didi", "uber")),
+            "#FF9A4D", packages("com.didiglobal.passenger"), listOf("didi", "uber")),
         Icon("drive", grid("...........", "....XXX....", "...XXXXX...", "...XX.XX...", "..XX...XX..", "..XX...XX..", ".XX.....XX.", ".XXXXXXXXX.", "XXXXXXXXXXX", "XXXXXXXXXXX", "..........."),
             "#F2C14E", packages("com.google.android.apps.docs"), listOf("drive", "google drive")),
         Icon("life360", grid("..XXXXXXX..", ".X.......X.", "X...XXX...X", "X...XXX...X", "X....X....X", "X..XXXXX..X", "X.XXXXXXX.X", ".X.......X.", "..X.....X..", "...XX.XX...", ".....X....."),
@@ -51,27 +53,27 @@ object AppIcons {
         Icon("instapaper", grid("...........", "..XXXXXXX..", "...XXXXX...", "....XXX....", "....XXX....", "....XXX....", "....XXX....", "....XXX....", "...XXXXX...", "..XXXXXXX..", "..........."),
             "#E6E6E6", packages("com.instapaper.android")),
         Icon("health", grid("...........", "..XX...XX..", ".XXXX.XXXX.", "XXXXX.XXXXX", "XXXXX.XXXXX", "XXX.....XXX", ".XXXX.XXXX.", "..XXX.XXX..", "...XXXXX...", "....XXX....", ".....X....."),
-            "#F0719B", emptyList(), listOf("ahm", "health", "medibank")),
+            "#F0719B", packages("au.com.ahm.ahmapp"), listOf("ahm", "health", "medibank")),
         Icon("bolt", grid("......XX...", ".....XX....", "....XXX....", "...XXX.....", "..XXXXXXX..", ".....XXX...", "....XXX....", "....XX.....", "...XX......", "...X.......", "..........."),
-            "#4DD0E1", emptyList(), listOf("agl", "origin", "energyaustralia")),
+            "#4DD0E1", packages("agl.digital.mobile"), listOf("agl", "origin", "energyaustralia")),
         Icon("files", grid("...........", ".XXXX......", "XXXXXX.....", "XXXXXXXXXXX", "X.........X", "X.........X", "X.........X", "X.........X", "X.........X", "XXXXXXXXXXX", "..........."),
-            "#64B5F6", packages("com.google.android.apps.nbu.files", "com.google.android.documentsui", "com.android.documentsui", "com.sec.android.app.myfiles"),
+            "#64B5F6", packages("com.google.android.apps.nbu.files"),
             listOf("files", "my files", "file manager")),
         Icon("goosepipe", grid("...XXX.....", "..XX.XX....", "XXXXXXX....", "....XXX....", "....XX.....", "....XX...X.", "...XXXXXXXX", "..XXXXXXXXX", "..XXXXXXXX.", "...XXXXXX..", ".....X.X..."),
             "#FFB74D"),
         Icon("phone", grid(".XXX.......", "XXXX.......", "XXXXX......", "XXXX.......", ".XXX.......", ".XXXX......", "..XXXX.X...", "...XXXXXXX.", "....XXXXXXX", ".....XXXXXX", "......XXXX."),
-            "#5FD068", packages("com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer")),
+            "#5FD068", packages("com.google.android.dialer")),
         Icon("camera", grid("...........", "...XXXXX...", "XXXXXXXXXXX", "XXXX...XX.X", "XXX.....XXX", "XXX..X..XXX", "XXX.....XXX", "XXXX...XXXX", "XXXXXXXXXXX", "...........", "..........."),
-            "#90A4AE", packages("com.android.camera", "com.android.camera2", "com.google.android.GoogleCamera", "com.sec.android.app.camera")),
+            "#90A4AE", packages("com.mediatek.camera")),
         Icon("calendar", grid("..X.....X..", "..X.....X..", "XXXXXXXXXXX", "XXXXXXXXXXX", "X.........X", "X.X.X.X.X.X", "X.........X", "X.X.X.X.X.X", "X.........X", "XXXXXXXXXXX", "..........."),
-            "#64B5F6", packages("com.google.android.calendar", "com.android.calendar", "com.samsung.android.calendar")),
+            "#64B5F6", packages("com.google.android.calendar")),
         Icon("clock", grid("...XXXXX...", ".XX.....XX.", ".X...X...X.", "X....X....X", "X....X....X", "X....XXXX.X", "X.........X", "X.........X", ".X.......X.", ".XX.....XX.", "...XXXXX..."),
-            "#7986CB", packages("com.google.android.deskclock", "com.android.deskclock", "com.sec.android.app.clockpackage")),
+            "#7986CB", packages("com.google.android.deskclock")),
         Icon("settings", StatIcons.GEAR, "#90A4AE", packages("com.android.settings")),
         Icon("youtube", grid("...........", ".XXXXXXXXX.", "XXXXXXXXXXX", "XXXX.XXXXXX", "XXXX..XXXXX", "XXXX...XXXX", "XXXX..XXXXX", "XXXX.XXXXXX", "XXXXXXXXXXX", ".XXXXXXXXX.", "..........."),
             "#F0625A", packages("com.google.android.youtube")),
         Icon("globe", grid("...XXXXX...", ".XX..X..XX.", ".X..X.X..X.", "X...X.X...X", "XXXXXXXXXXX", "X...X.X...X", "XXXXXXXXXXX", "X...X.X...X", ".X..X.X..X.", ".XX..X..XX.", "...XXXXX..."),
-            "#4FC3F7", packages("com.android.chrome", "com.brave.browser", "com.microsoft.emmx", "com.duckduckgo.mobile.android"), listOf("chrome", "browser")),
+            "#4FC3F7", emptyList(), listOf("chrome", "browser")),
         Icon("star", grid(".....X.....", ".....X.....", "....XXX....", "....XXX....", "XXXXXXXXXXX", ".XXXXXXXXX.", "..XXXXXXX..", "...XXXXX...", "..XXX.XXX..", "..X.....X..", "..........."), "#FFD54F"),
         Icon("game", grid("...........", "...........", ".XXXXXXXXX.", "XXXXXXXXXXX", "XX.XXXXX.XX", "X...XXXXXXX", "XX.XXXX.XXX", "XXXXXXXXXXX", "XXXX...XXXX", ".XX.....XX.", "..........."), "#81C784"),
         Icon("music", StatIcons.MUSIC, "#4DD0E1"),
@@ -89,13 +91,16 @@ object AppIcons {
         Icon("money", StatIcons.MONEY, "#81C784"),
     )
 
-    private val byName = ALL.associateBy { it.name }
-    private val byPackage = ALL.flatMap { icon -> icon.packages.map { it to icon } }.toMap()
-    private val byLabel = ALL.flatMap { icon -> (icon.labels + icon.name).distinct().map { it to icon } }.toMap()
+    val EVERY: List<Icon> = ALL + AppIconSet.ALL
+
+    private val byName = EVERY.associateBy { it.name }
+    private val byPackage = EVERY.flatMap { icon -> icon.packages.map { it to icon } }.toMap()
+    private val byLabel = EVERY.asReversed().flatMap { icon -> (icon.labels + icon.name).distinct().map { it to icon } }.toMap()
 
     fun named(name: String?): Icon? = name?.let { byName[it.trim().lowercase()] }
 
-    fun builtIn(pkg: String, label: String): Icon? = byPackage[pkg] ?: byLabel[label.trim().lowercase()]
+    fun builtIn(pkg: String, label: String): Icon? =
+        if (pkg.isEmpty() || pkg == BuildConfig.APPLICATION_ID) byLabel[label.trim().lowercase()] else byPackage[pkg]
 
     private val LETTERS: Map<Char, String> = mapOf(
         'A' to ".XXX.|X...X|X...X|XXXXX|X...X|X...X|X...X", 'B' to "XXXX.|X...X|X...X|XXXX.|X...X|X...X|XXXX.",
@@ -168,6 +173,6 @@ object AppIcons {
 
     val DOLLAR = grid(".....X.....", "..XXXXXXX..", ".XX..X..XX.", ".XX..X.....", ".XX..X.....", "..XXXXXXX..", ".....X..XX.", ".....X..XX.", ".XX..X..XX.", "..XXXXXXX..", ".....X.....")
 
-    fun allGrids(): List<String> = ALL.map { it.grid } + LETTERS.keys.map { letter(it.toString()) } + letter("") + MOODS +
+    fun allGrids(): List<String> = EVERY.map { it.grid } + LETTERS.keys.map { letter(it.toString()) } + letter("") + MOODS +
         listOf(SUN, MOON, PARTLY, PARTLY_NIGHT, CLOUD, FOG, RAIN, SNOW, STORM, DOLLAR)
 }

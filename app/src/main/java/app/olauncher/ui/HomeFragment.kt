@@ -144,6 +144,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
         populateHomeScreen(false)
         listenForCounts()
+        app.olauncher.helper.IconRequests.watch(requireContext(), this) { if (_binding != null && top != null) populateHomeApps() }
         verifyHomeAppsLater()
         viewModel.isOlauncherDefault()
         if (prefs.showStatusBar) showStatusBar()
@@ -190,6 +191,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         drawing?.pause()
         top?.pause()
         app.olauncher.helper.NotificationCounts.listen(null)
+        app.olauncher.helper.IconRequests.unwatch(this)
         stopMovingWidgets()
         runCatching { requireContext().unregisterReceiver(batteryChanged) }
         handler.removeCallbacks(midnightRefresh)
@@ -1828,9 +1830,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         } else textView.setCompoundDrawablesRelative(null, null, null, null)
         textView.text = when {
             packageName.isEmpty() -> ""
-            lockedUntil != null -> android.text.SpannableString(appName + "  " + app.olauncher.helper.AppLocks.left(lockedUntil - System.currentTimeMillis())).apply {
-                setSpan(android.text.style.RelativeSizeSpan(0.55f), appName.length, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
+            lockedUntil != null -> HomeAppView.lockedName(appName, lockedUntil)
             else -> appName
         }
     }

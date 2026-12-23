@@ -2,6 +2,8 @@ package app.olauncher.ui
 
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -20,6 +22,9 @@ import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentAppDrawerBinding
+import app.olauncher.helper.AppLocks
+import app.olauncher.helper.HomeLooks
+import app.olauncher.helper.IconRequests
 import app.olauncher.helper.deletePinnedShortcut
 import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.isEinkDisplay
@@ -230,8 +235,14 @@ class AppDrawerFragment : Fragment() {
         }
 
         binding.recyclerView.layoutManager = linearLayoutManager
+        adapter.setLook(requireContext(), prefs.appListPixel)
+        adapter.iconNote = { IconRequests.note(requireContext(), HomeLooks.appKey(it.appPackage, it.user.toString())) }
+        adapter.iconListener = { app ->
+            binding.search.hideKeyboard()
+            HomeSheets.appIcon(requireContext(), app.appPackage, app.user.toString(), app.appLabel) { redraw() }
+        }
         adapter.changesLocked = app.olauncher.helper.Lockdown.isLocked(requireContext(), app.olauncher.helper.Lockdown.Lock.APP_CHANGES, prefs)
-        adapter.appLockListener = { appModel -> HomeFragment.lockApp(requireContext(), appModel.appPackage, prefs) }
+        adapter.appLockListener = { appModel -> HomeFragment.lockApp(requireContext(), appModel.appPackage, prefs).also { scheduleLockTick() } }
         adapter.openSingleMatch = prefs.openSingleMatch
         binding.recyclerView.adapter = adapter
         binding.root.setOnTouchListener { _, e ->
@@ -275,6 +286,7 @@ class AppDrawerFragment : Fragment() {
             viewModel.appList.observe(viewLifecycleOwner) {
                 currentAppList = it
                 updateCombinedAppList()
+                if (flag == Constants.FLAG_LAUNCH_APP && it != null) IconRequests.drawNew(requireContext(), it)
             }
             if (flag == Constants.FLAG_LAUNCH_APP) {
                 viewModel.privateSpaceAvailable.observe(viewLifecycleOwner) {
@@ -400,6 +412,37 @@ class AppDrawerFragment : Fragment() {
     override fun onStart() {
         super.onStart()
         binding.search.showKeyboard(prefs.autoShowKeyboard)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!prefs.appListPixel) return
+        IconRequests.watch(requireContext(), this) { redraw() }
+        scheduleLockTick()
+    }
+
+    override fun onPause() {
+        IconRequests.unwatch(this)
+        handler.removeCallbacks(lockTick)
+        super.onPause()
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val lockTick = Runnable {
+        redraw()
+        scheduleLockTick()
+    }
+
+    private fun redraw() {
+        if (_binding != null) adapter.redraw(binding.recyclerView)
+    }
+
+    private fun scheduleLockTick() {
+        handler.removeCallbacks(lockTick)
+        val context = context ?: return
+        if (!prefs.appListPixel) return
+        AppLocks.nextChange(AppLocks.active(context, prefs), System.currentTimeMillis())?.let { handler.postDelayed(lockTick, it) }
     }
 
     override fun onStop() {

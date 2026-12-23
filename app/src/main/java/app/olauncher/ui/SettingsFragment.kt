@@ -913,6 +913,15 @@ class SettingsFragment : LockdownBaseFragment() {
         return Rows(
             row("hiddenApps", getString(R.string.hidden_apps), R.string.info_hidden_apps, value = if (count == 0) getString(R.string.none) else count.toString(),
                 control = Control.Opens, locked = Lockdown.isLocked(context, Lockdown.Lock.HIDDEN_APPS, prefs)) { openPage(HIDDEN_APPS) },
+            segment("listStyle", getString(R.string.app_list_style), R.string.info_app_list_style, listOf(getString(R.string.app_list_pixel), getString(R.string.app_list_text)),
+                if (prefs.appListPixel) 0 else 1) {
+                prefs.appListPixel = it == 0
+                render()
+            },
+            switch("autoDraw", getString(R.string.auto_draw), R.string.info_auto_draw, prefs.autoDraw) {
+                prefs.autoDraw = it
+                render()
+            },
             switch("keyboard", getString(R.string.auto_show_keyboard), R.string.info_keyboard, prefs.autoShowKeyboard) {
                 prefs.autoShowKeyboard = it
                 render()

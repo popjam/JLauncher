@@ -93,7 +93,27 @@ class HomeLookTest {
     @Test
     fun everyIconIsElevenByEleven() {
         AppIcons.allGrids().forEach { assertNotNull(it, HomeLook.cleanGrid(it)) }
-        assertEquals(AppIcons.ALL.size, AppIcons.ALL.map { it.name }.toSet().size)
+        assertEquals(AppIcons.EVERY.size, AppIcons.EVERY.map { it.name }.toSet().size)
+    }
+
+    @Test
+    fun everyAppHasAnIconOfItsOwn() {
+        val packages = AppIcons.EVERY.flatMap { it.packages }
+        assertEquals(packages.size, packages.toSet().size)
+        assertTrue(AppIcons.EVERY.all { it.packages.size <= 1 })
+        val icons = AppIcons.EVERY
+        for (i in icons.indices) for (j in 0 until i) {
+            val apart = icons[i].grid.indices.count { icons[i].grid[it] != icons[j].grid[it] }
+            assertTrue("${icons[i].name} and ${icons[j].name} are $apart apart", apart >= 12)
+        }
+    }
+
+    @Test
+    fun anAppsIconIsFoundByItsPackage() {
+        assertEquals("cart", AppIcons.builtIn("com.coles.android.shopmate", "Anything")?.name)
+        assertNull(AppIcons.builtIn("com.example.other", "Coles"))
+        assertEquals("cart", AppIcons.builtIn("", "Coles")?.name)
+        assertEquals("newsletter", AppIcons.builtIn(app.olauncher.BuildConfig.APPLICATION_ID, "Newsletter")?.name)
     }
 
     @Test

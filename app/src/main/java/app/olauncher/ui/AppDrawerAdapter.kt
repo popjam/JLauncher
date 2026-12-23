@@ -22,6 +22,9 @@ import app.olauncher.databinding.AdapterAppDrawerBinding
 import app.olauncher.databinding.AdapterAppDrawerMenuBinding
 import app.olauncher.databinding.AdapterAppDrawerRenameBinding
 import app.olauncher.databinding.AdapterPrivateSpaceHeaderBinding
+import app.olauncher.data.Prefs
+import app.olauncher.helper.AppLocks
+import app.olauncher.helper.Lockdown
 import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.isSystemApp
 import app.olauncher.helper.showKeyboard
@@ -121,6 +124,31 @@ class AppDrawerAdapter(
     var longPressEnabled: Boolean = true
     var changesLocked: Boolean = false
     var appLockListener: (AppModel) -> Long? = { null }
+    var iconListener: (AppModel.App) -> Unit = {}
+    var iconNote: (AppModel.App) -> String? = { null }
+    var look: AppLooks.ListLook? = null
+        private set
+    private var looked = 0
+
+    fun setLook(context: Context, pixel: Boolean) {
+        look = if (pixel) AppLooks.ListLook(context) else null
+        looked++
+    }
+
+    fun redraw(list: RecyclerView) {
+        if (look != null) setLook(list.context, true)
+        for (i in 0 until list.childCount) (list.getChildViewHolder(list.getChildAt(i)) as? ViewHolder)?.let(::redraw)
+    }
+
+    private fun redraw(holder: ViewHolder) {
+        holder.looked = looked
+        holder.dress(look, iconNote) { redraw(holder) }
+    }
+
+    override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
+        if (holder is ViewHolder && holder.looked != looked) redraw(holder)
+    }
+
     /** Off: a single match waits for a tap or Enter */
     var openSingleMatch: Boolean = true
     var appsList: MutableList<AppModel> = mutableListOf()
@@ -161,27 +189,32 @@ class AppDrawerAdapter(
                 is PrivateSpaceHeaderViewHolder -> {
                     holder.bind(
                         appLabelGravity,
+                        look,
                         privateSpaceToggleListener,
                         privateSpaceSettingsListener,
                     )
                 }
 
-                is ViewHolder -> holder.bind(
-                    flag,
-                    appLabelGravity,
-                    myUserHandle,
-                    appModel,
-                    longPressEnabled,
-                    appClickListener,
-                    appDeleteListener,
-                    appInfoListener,
-                    appHideListener,
-                    appRenameListener,
-                    appAddressListener,
-                    isWebsite(appModel),
-                    changesLocked,
-                    appLockListener,
-                )
+                is ViewHolder -> {
+                    holder.bind(
+                        flag,
+                        appLabelGravity,
+                        myUserHandle,
+                        appModel,
+                        longPressEnabled,
+                        appClickListener,
+                        appDeleteListener,
+                        appInfoListener,
+                        appHideListener,
+                        appRenameListener,
+                        appAddressListener,
+                        isWebsite(appModel),
+                        changesLocked,
+                        appLockListener,
+                        iconListener,
+                    )
+                    redraw(holder)
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -270,10 +303,13 @@ class AppDrawerAdapter(
         RecyclerView.ViewHolder(binding.root) {
         fun bind(
             appLabelGravity: Int,
+            look: AppLooks.ListLook?,
             toggleListener: () -> Unit,
             settingsListener: () -> Unit,
         ) = with(binding) {
             privateSpaceTitle.gravity = appLabelGravity
+            privateSpaceTitle.side = appLabelGravity
+            privateSpaceTitle.row = look?.row(root.context, "", "", true, privateSpaceTitle.text.toString(), locked = true, note = null) {}
             privateSpaceTitle.setOnClickListener { toggleListener() }
             privateSpaceTitle.setOnLongClickListener {
                 settingsListener()
@@ -300,6 +336,8 @@ class AppDrawerAdapter(
         private var appAddressListener: (AppModel) -> Unit = {}
         private var changesLocked = false
         private var appLockListener: (AppModel) -> Long? = { null }
+        private var iconListener: (AppModel.App) -> Unit = {}
+        var looked = -1
 
         fun bind(
             flag: Int,
@@ -316,7 +354,9 @@ class AppDrawerAdapter(
             website: Boolean,
             changesLocked: Boolean,
             appLockListener: (AppModel) -> Long?,
+            iconListener: (AppModel.App) -> Unit,
         ) = with(binding) {
+            this@ViewHolder.iconListener = iconListener
             this@ViewHolder.changesLocked = changesLocked
             this@ViewHolder.appLockListener = appLockListener
             this@ViewHolder.flag = flag
@@ -332,14 +372,8 @@ class AppDrawerAdapter(
             rename?.root?.visibility = View.GONE
             appTitle.visibility = View.VISIBLE
 
-            // Show indicators in title based on app type and state
-            appTitle.text = buildString {
-                append(appModel.appLabel)
-                if (appModel.isNew) append(" ✦")
-            }
             appTitle.gravity = appLabelGravity
-            appTitle.alpha = if (appModel is AppModel.App && appModel.appPackage.isNotEmpty() &&
-                app.olauncher.helper.Lockdown.blockFor(root.context, appModel.appPackage, opening = false)?.gentle == false) 0.4f else 1f
+            appTitle.side = appLabelGravity
             otherProfileIndicator.isVisible = appModel.user != myUserHandle
 
             appTitle.setOnClickListener { clickListener(appModel) }
@@ -349,6 +383,20 @@ class AppDrawerAdapter(
                 if (longPressEnabled && appModel.appPackage.isNotEmpty() && appModel.appPackage != root.context.packageName) showMenu(appModel)
                 true
             }
+        }
+
+        fun dress(look: AppLooks.ListLook?, iconNote: (AppModel.App) -> String?, onColor: () -> Unit) {
+            val appModel = appModel ?: return
+            val context = binding.root.context
+            val title = binding.appTitle
+            val name = if (appModel.isNew) appModel.appLabel + " ✦" else appModel.appLabel
+            val app = (appModel as? AppModel.App)?.takeIf { it.appPackage.isNotEmpty() }
+            val locked = app != null && Lockdown.blockFor(context, app.appPackage, opening = false)?.gentle == false
+            title.alpha = if (locked) 0.4f else 1f
+            title.row = look?.row(context, appModel.appPackage, appModel.user.toString(), appModel is AppModel.PinnedShortcut, appModel.appLabel, locked,
+                app?.takeIf { !locked }?.let(iconNote)) { if (this.appModel === appModel) onColor() }
+            val until = if (look != null && locked) AppLocks.shownUntil(context, appModel.appPackage, Prefs(context)) else null
+            title.text = if (until == null) name else HomeAppView.lockedName(name, until)
         }
 
         private fun showMenu(appModel: AppModel) {
@@ -376,6 +424,7 @@ class AppDrawerAdapter(
                 appInfo.setCompoundDrawablesRelativeWithIntrinsicBounds(0, if (website) R.drawable.ic_link else R.drawable.ic_info, 0, 0)
                 appLock.isVisible = appModel is AppModel.App && app.olauncher.helper.AppLocks.canLock(root.context, appModel.appPackage)
                 if (appLock.isVisible) HomeFragment.showLockLeft(appLock, root.context, appModel.appPackage, app.olauncher.data.Prefs(root.context))
+                appIcon.isVisible = binding.appTitle.row != null && appModel is AppModel.App
                 fade(this, appModel)
             }
             closeOpenMenu()
@@ -399,7 +448,12 @@ class AppDrawerAdapter(
                 HomeFragment.showLockLeft(m.appLock, it.context, appModel.appPackage, app.olauncher.data.Prefs(it.context))
                 fade(m, appModel)
                 HomeFragment.fitLabels(m.root as ViewGroup)
-                binding.appTitle.alpha = 0.4f
+                (bindingAdapter as? AppDrawerAdapter)?.redraw(this)
+            }
+            m.appIcon.setOnClickListener {
+                val appModel = appModel as? AppModel.App ?: return@setOnClickListener
+                closeOpenMenu()
+                iconListener(appModel)
             }
             m.appRename.setOnClickListener {
                 if (refused(it)) return@setOnClickListener
@@ -426,7 +480,7 @@ class AppDrawerAdapter(
             }
             m.appDelete.setOnClickListener { if (!refused(it)) appModel?.let(appDeleteListener) }
             m.appMenuClose.visibility = View.GONE
-            val appButtons = mapOf<View, String>(m.appLock to "lock", m.appRename to "rename", m.appHide to "hide", m.appInfo to "info", m.appDelete to "uninstall")
+            val appButtons = mapOf<View, String>(m.appLock to "lock", m.appRename to "rename", m.appHide to "hide", m.appIcon to "icon", m.appInfo to "info", m.appDelete to "uninstall")
             (m.root as? android.widget.LinearLayout)?.let { row ->
                 HoldRow.ordered(row, app.olauncher.helper.HoldRowOrder.APPS) { appButtons[it] }
                 HoldRow.rearrangeable(row, app.olauncher.helper.HoldRowOrder.APPS) { appButtons[it] }

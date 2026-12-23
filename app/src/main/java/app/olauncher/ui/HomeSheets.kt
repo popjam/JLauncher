@@ -2,9 +2,12 @@ package app.olauncher.ui
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.text.InputFilter
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -13,8 +16,11 @@ import app.olauncher.R
 import app.olauncher.helper.HomeColors
 import app.olauncher.helper.HomeLook
 import app.olauncher.helper.HomeLooks
+import app.olauncher.helper.IconRequests
+import app.olauncher.helper.IconRules
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.showToast
 
 internal object HomeSheets {
 
@@ -86,9 +92,11 @@ internal object HomeSheets {
         }
     }
 
+    private class Choice(val icon: String?, val drawing: IconRules.Drawing?)
+
     fun appIcon(context: Context, pkg: String, user: String, label: String, onChange: () -> Unit) {
         val key = HomeLooks.appKey(pkg, user)
-        val saved = HomeLooks.apps(context)[key] ?: HomeLook.AppIcon()
+        var saved = HomeLooks.apps(context)[key] ?: HomeLook.AppIcon()
         var look = saved
         val page = HomeLooks.page(context)
         val ink = context.getColorFromAttr(R.attr.primaryColor)
@@ -96,12 +104,18 @@ internal object HomeSheets {
         val inset = 8.dpToPx()
         val icons = GridLayout(context).apply { columnCount = columns(context) }
         val own = AppIcons.builtIn(pkg, label)?.name
-        val cells = ArrayList<Pair<String?, View>>()
-        fun drawn(name: String?) = AppLooks.of(context, look.copy(icon = name, grid = if (name == null) look.grid else null), pkg, label, page) {}
-        fun draw() = cells.forEach { (name, cell) ->
-            val it = drawn(name)
+        val cells = ArrayList<Pair<Choice, View>>()
+        fun picked(c: Choice) = when {
+            c.drawing != null -> look.grid == c.drawing.grid
+            c.icon == null -> look.grid == null && (look.icon == null || look.icon == own)
+            else -> look.grid == null && look.icon == c.icon
+        }
+        fun shown(c: Choice) = look.copy(icon = c.icon, grid = c.drawing?.grid,
+            color = if (picked(c)) look.color else c.drawing?.color ?: look.color.takeIf { look.grid == null && c.drawing == null })
+        fun draw() = cells.forEach { (choice, cell) ->
+            val it = AppLooks.of(context, shown(choice), pkg, label, page) {}
             val picture = StatIcons.drawable(it.grid, it.color, side - 2 * inset, liftDark = false)
-            val on = if (name == null) look.icon == null || look.icon == own else look.icon == name
+            val on = picked(choice)
             cell.background = android.graphics.drawable.LayerDrawable(arrayOf(GradientDrawable().apply {
                 cornerRadius = Style.radiusSmall
                 setColor(ColorUtils.setAlphaComponent(ink, if (on) 40 else 0))
@@ -109,22 +123,40 @@ internal object HomeSheets {
             }, picture)).apply { setLayerInset(1, inset, inset, inset, inset) }
             cell.isSelected = on
         }
-        (listOf<String?>(null) + AppIcons.ALL.map { it.name }.filter { it != own }).forEach { name ->
-            val cell = View(context).apply {
-                contentDescription = name ?: label
-                setOnClickListener {
-                    look = look.copy(icon = name, grid = if (name == null && look.icon != null) saved.grid else if (name == null) look.grid else null)
-                    draw()
-                }
-            }
-            icons.addView(cell, GridLayout.LayoutParams().apply { width = side; height = side })
-            cells += name to cell
-        }
         val colors = swatches(context, look.color ?: HomeColors.AUTO) {
             look = look.copy(color = it.takeIf { c -> c != HomeColors.AUTO })
             draw()
         }
+        fun fill() {
+            icons.removeAllViews()
+            cells.clear()
+            val kept = HomeLooks.drawings(context, key)
+            val drawings = listOfNotNull(saved.grid?.takeIf { g -> kept.none { it.grid == g } }?.let { IconRules.Drawing(it, saved.color) }) + kept
+            val choices = listOf(Choice(null, null)) + drawings.map { Choice(null, it) } + AppIcons.ALL.filter { it.name != own }.map { Choice(it.name, null) }
+            choices.forEachIndexed { i, choice ->
+                val cell = View(context).apply {
+                    contentDescription = choice.icon ?: if (choice.drawing == null) label else "$label $i"
+                    setOnClickListener {
+                        look = shown(choice)
+                        colors.pick(look.color ?: HomeColors.AUTO)
+                        draw()
+                    }
+                }
+                icons.addView(cell, GridLayout.LayoutParams().apply { width = side; height = side })
+                cells += choice to cell
+            }
+            draw()
+        }
         val views = mutableListOf<View>(icons, colors.view)
+        val request = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        if (pkg != context.packageName) views.add(0, request)
+        fun status() {
+            request.removeAllViews()
+            requestRow(context, request, pkg, user, label, ink)
+        }
         if (HomeLooks.counts(context) && app.olauncher.helper.Spending.isEnabled(context)) views += androidx.appcompat.widget.SwitchCompat(context).apply {
             setText(R.string.home_count_this_app)
             setTextColor(ink)
@@ -133,15 +165,77 @@ internal object HomeSheets {
             isChecked = look.count
             setOnCheckedChangeListener { _, on -> look = look.copy(count = on) }
         }
-        draw()
+        fill()
+        status()
         fun keep(next: HomeLook.AppIcon) {
             HomeLooks.setApp(context, key, next)
             onChange()
         }
+        val owner = Any()
         Sheet(context).setMascot(Mascot.SETTINGS).setTitle(label).setView(centred(context, *views.toTypedArray()))
             .setNeutralButton(R.string.reset) { _, _ -> keep(HomeLook.AppIcon()) }
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.done) { _, _ -> keep(look) }
+            .setOnDismissListener { IconRequests.unwatch(owner) }
+            .show()
+        IconRequests.watch(context, owner) {
+            val now = HomeLooks.apps(context)[key] ?: HomeLook.AppIcon()
+            if (now != saved) {
+                if (look == saved) look = now
+                saved = now
+                colors.pick(look.color ?: HomeColors.AUTO)
+                onChange()
+            }
+            fill()
+            status()
+        }
+    }
+
+    private fun requestRow(context: Context, into: LinearLayout, pkg: String, user: String, label: String, ink: Int) {
+        val key = HomeLooks.appKey(pkg, user)
+        val ask = IconRequests.of(context, key)
+        val wrap = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+        if (ask == null) {
+            val linked = app.olauncher.helper.LockdownSync.linked(context)
+            val again = HomeLooks.apps(context)[key]?.grid != null
+            into.addView(Sheet.pillButton(context, if (again) R.string.icon_redraw else R.string.icon_draw, boxed = true) {
+                if (linked) describe(context, pkg, user, label) else context.showToast(context.getString(R.string.icon_not_linked))
+            }.apply { alpha = if (linked) 1f else 0.4f }, wrap())
+            return
+        }
+        val state = IconRules.state(ask, System.currentTimeMillis())
+        into.addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            text = when (state) {
+                IconRules.State.FAILED -> context.getString(R.string.icon_failed) + ": " + ask.error
+                IconRules.State.WAITING -> IconRequests.machine(context)?.let { context.getString(R.string.icon_waiting_for, it) } ?: context.getString(R.string.icon_waiting)
+                IconRules.State.DRAWING -> context.getString(R.string.icon_drawing)
+                IconRules.State.SENDING -> context.getString(R.string.icon_sending)
+            }
+            textSize = Style.TEXT_BODY
+            gravity = Gravity.CENTER
+            setTextColor(ink)
+        }, wrap())
+        into.addView(LinearLayout(context).apply {
+            if (state == IconRules.State.FAILED) addView(Sheet.pillButton(context, R.string.project_retry, boxed = true) { IconRequests.retry(context, key) }, wrap())
+            addView(Sheet.pillButton(context, R.string.icon_stop) { IconRequests.cancel(context, key) }, wrap())
+        }, wrap())
+    }
+
+    private fun describe(context: Context, pkg: String, user: String, label: String) {
+        val words = EditText(context).apply {
+            setHint(R.string.icon_description)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            maxLines = 3
+            textSize = Style.TEXT_BODY
+            filters = arrayOf(InputFilter.LengthFilter(IconRules.WORDS_MAX))
+        }
+        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(label).showKeyboard()
+            .setView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(words, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            })
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.icon_draw_go) { _, _ -> IconRequests.ask(context, pkg, user, label, words.text.toString()) }
             .show()
     }
 }

@@ -8,6 +8,8 @@ import app.olauncher.helper.HomeColors
 import app.olauncher.helper.HomeLook
 import app.olauncher.helper.HomeLook.Part
 import app.olauncher.helper.HomeLooks
+import app.olauncher.helper.IconRequests
+import app.olauncher.helper.IconRules
 import app.olauncher.ui.AppIcons
 import app.olauncher.ui.HomeSettingsPage
 import org.json.JSONArray
@@ -107,6 +109,36 @@ internal object HomeLookOps : OpArea {
         }
     }
 
+    fun iconState(context: Context): JSONObject {
+        val looks = HomeLooks.apps(context)
+        val out = JSONArray()
+        AppList.all(context).forEach { app ->
+            val user = if (app.main) "" else app.user.toString()
+            val key = HomeLooks.appKey(app.pkg, user)
+            val own = looks[key]
+            val ask = IconRequests.of(context, key)
+            val kind = when {
+                own?.grid != null -> "drawn"
+                AppIcons.named(own?.icon) != null -> "picked"
+                AppIcons.builtIn(app.pkg, app.label) != null -> "own"
+                else -> "letter"
+            }
+            if (kind == "own" && ask == null) return@forEach
+            out.put(JSONObject().put("package", app.pkg).put("label", app.label).put("icon", kind).apply {
+                if (user.isNotEmpty()) put("user", user)
+                own?.grid?.let { put("grid", it) }
+                if (kind == "picked") put("picked", own?.icon)
+                val drawings = HomeLooks.drawings(context, key).size
+                if (drawings > 0) put("drawings", drawings)
+                ask?.let {
+                    put("request", IconRules.state(it, System.currentTimeMillis()).name.lowercase()).put("askedAt", it.at)
+                    it.error?.let { e -> put("error", e) }
+                }
+            })
+        }
+        return JSONObject().put("apps", out).put("machine", IconRequests.machine(context) ?: "")
+    }
+
     private fun appLook(c: Ctx): Applied {
         val app = AppList.find(c.context, c.str("package"), c.optStr("user"))
         val key = HomeLooks.appKey(app.pkg, app.user.toString())
@@ -118,14 +150,24 @@ internal object HomeLookOps : OpArea {
         val color = c.optStr("color")?.let { HomeColors.clean(it) ?: AssistantRules.invalid("$it isn't a colour: a name, #RRGGBB or auto.") }
         if (color != null && !HomeColors.readable(color, HomeLooks.page(c.context))) AssistantRules.invalid(faint(c.context))
         val count = c.optBool("count")
-        val next = if (icon == null && drawn == null && color == null && count == null) HomeLook.AppIcon() else saved.copy(
-            icon = if (drawn != null) null else icon ?: saved.icon,
-            grid = if (icon != null) null else drawn ?: saved.grid,
-            color = if (color == null) saved.color else color.takeIf { it != HomeColors.AUTO },
-            count = count ?: saved.count,
-        )
+        val back = c.optBool("back") == true
+        if (back && (icon != null || drawn != null || color != null)) AssistantRules.invalid("Going back takes nothing else.")
+        val next = when {
+            back -> IconRules.back(saved, HomeLooks.drawings(c.context, key)) ?: AssistantRules.missing("There's no earlier icon for ${app.label}.")
+            icon == null && drawn == null && color == null && count == null -> HomeLook.AppIcon()
+            else -> saved.copy(
+                icon = if (drawn != null) null else icon ?: saved.icon,
+                grid = if (icon != null) null else drawn ?: saved.grid,
+                color = if (color == null) saved.color.takeIf { drawn == null && (icon == null || saved.grid == null) } else color.takeIf { it != HomeColors.AUTO },
+                count = count ?: saved.count,
+            )
+        }
         val before = iconJson(c.context, app.pkg, app.user.toString(), app.label)
-        val (_, t) = Snap.run(c, listOf(HomeLooks.PREFS), AssistantRules.Guard.NONE) { HomeLooks.setApp(c.context, key, next) }
+        val (_, t) = Snap.run(c, listOf(HomeLooks.PREFS), AssistantRules.Guard.NONE) {
+            if (drawn != null) HomeLooks.remember(c.context, key, IconRules.Drawing(drawn, next.color))
+            HomeLooks.setApp(c.context, key, next)
+        }
+        if (drawn != null) IconRequests.cancel(c.context, key)
         return Applied(before, iconJson(c.context, app.pkg, app.user.toString(), app.label), t)
     }
 

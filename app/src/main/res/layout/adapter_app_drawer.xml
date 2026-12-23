@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
-    <TextView
+    <app.olauncher.ui.HomeAppView
         android:id="@+id/appTitle"
         style="@style/TextLarge"
         android:layout_width="match_parent"

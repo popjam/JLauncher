@@ -314,6 +314,11 @@ object AssistantSettings {
                 get = { c -> pick(HOME_ON_HOME, prefs(c).homeOnHome, "nothing") }, set = { c, v -> prefs(c).homeOnHome = valueOf(HOME_ON_HOME, v) },
                 permission = { c, v -> if (v == "recents" && !isAccessServiceEnabled(c)) "accessibility" else null }),
 
+            SettingDef("apps.style", "listStyle", APPS, R.string.app_list_style, SettingType.CHOICE,
+                choices = { listOf(Choice("pixel", R.string.app_list_pixel), Choice("text", R.string.app_list_text)) },
+                get = { c -> if (prefs(c).appListPixel) "pixel" else "text" }, set = { c, v -> prefs(c).appListPixel = v == "pixel" }),
+            SettingDef("apps.autoDraw", "autoDraw", APPS, R.string.auto_draw, SettingType.BOOL,
+                get = { c -> prefs(c).autoDraw }, set = { c, v -> prefs(c).autoDraw = bool(v) }),
             SettingDef("apps.autoKeyboard", "keyboard", APPS, R.string.auto_show_keyboard, SettingType.BOOL,
                 get = { c -> prefs(c).autoShowKeyboard }, set = { c, v -> prefs(c).autoShowKeyboard = bool(v) }),
             SettingDef("apps.openSingleMatch", "singleMatch", APPS, R.string.open_single_match, SettingType.BOOL,

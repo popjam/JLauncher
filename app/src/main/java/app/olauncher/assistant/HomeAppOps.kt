@@ -209,7 +209,7 @@ internal object AppOps : OpArea {
         manual.entries.groupBy({ it.value }, { it.key }).toSortedMap().forEach { (shown, keys) ->
             groups.put(JSONObject().put("name", shown).put("combined", JSONArray(keys.sorted())))
         }
-        return JSONObject().put("apps", apps).put("groups", groups)
+        return JSONObject().put("apps", apps).put("groups", groups).put("icons", HomeLookOps.iconState(context))
     }
 
     private fun current(c: Ctx): JSONObject = AppList.obj(c.prefs, AppList.find(c.context, c.str("package"), c.optStr("user")))

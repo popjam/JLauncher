@@ -49,7 +49,7 @@ internal object AssistantState {
                 "checkIn" -> setOf(LOCKDOWN, "checkin")
                 else -> setOf(LOCKDOWN)
             }
-            "home" -> setOf(LOCKDOWN, "home")
+            "home" -> if (op == "home.app.look") setOf(LOCKDOWN, "home", "apps") else setOf(LOCKDOWN, "home")
             "defensive" -> setOf(LOCKDOWN, "defensive", "limits")
             "apps" -> setOf(LOCKDOWN, "apps", "home", "limits")
             "limits", "pauses" -> setOf(LOCKDOWN, "limits")

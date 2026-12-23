@@ -23,6 +23,9 @@ object AppLooks {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    fun hasIcon(look: HomeLook.AppIcon?, pkg: String, label: String): Boolean =
+        look?.grid != null || AppIcons.named(look?.icon) != null || AppIcons.builtIn(pkg, label) != null
+
     fun gridOf(look: HomeLook.AppIcon?, pkg: String, label: String): String =
         look?.grid ?: AppIcons.named(look?.icon)?.grid ?: AppIcons.builtIn(pkg, label)?.grid ?: AppIcons.letter(label)
 
@@ -105,16 +108,39 @@ object AppLooks {
 
     fun row(c: Context, apps: HomeLook.Apps, pkg: String, user: String, shortcut: Boolean, label: String, locked: Boolean, onColor: () -> Unit): HomeAppView.Row {
         val page = HomeLooks.page(c)
-        val textColor = HomeColors.value(apps.textColor)?.takeIf { HomeColors.contrast(it, page) >= HomeColors.MIN_CONTRAST }
+        val textColor = textColor(apps, page)
         val own = if (shortcut || pkg.isEmpty()) null else HomeLooks.apps(c)[HomeLooks.appKey(pkg, user)]
         val drawn = if (!apps.icons || label.isEmpty()) null else of(c, own, if (shortcut) "" else pkg, label, page, onColor)
         val color = when {
             drawn == null -> Color.TRANSPARENT
-            apps.iconColors == HomeLook.ONE -> HomeColors.drawn(apps.iconColor, page, if (page == Color.WHITE) Color.BLACK else Color.WHITE)
-            else -> drawn.color
+            else -> oneColor(apps, page) ?: drawn.color
         }
         val count = if (locked || shortcut || own?.count == false || !HomeLooks.counts(c)) null
             else app.olauncher.helper.NotificationCounts.text(app.olauncher.helper.NotificationCounts.of(pkg, user.ifEmpty { android.os.Process.myUserHandle().toString() }))
         return HomeAppView.Row(drawn?.grid, color, textColor, count, apps.iconSize / 100f, apps.textSize / 100f, apps.rowTap == HomeLook.TAP_OPEN, indent = apps.icons)
+    }
+
+    private fun textColor(apps: HomeLook.Apps, page: Int): Int? = HomeColors.value(apps.textColor)?.takeIf { HomeColors.contrast(it, page) >= HomeColors.MIN_CONTRAST }
+
+    private fun oneColor(apps: HomeLook.Apps, page: Int): Int? =
+        if (apps.iconColors == HomeLook.ONE) HomeColors.drawn(apps.iconColor, page, if (page == Color.WHITE) Color.BLACK else Color.WHITE) else null
+
+    class ListLook(c: Context) {
+        private val page = HomeLooks.page(c)
+        private val apps = HomeLooks.look(c).apps
+        private val looks = HomeLooks.apps(c)
+        private val text = textColor(apps, page)
+        private val one = oneColor(apps, page)
+
+        fun row(c: Context, pkg: String, user: String, shortcut: Boolean, label: String, locked: Boolean, note: String?, onColor: () -> Unit): HomeAppView.Row {
+            val drawn = when {
+                label.isEmpty() -> null
+                shortcut -> of(c, null, "", label, page, onColor)
+                else -> of(c, looks[HomeLooks.appKey(pkg, user)], pkg, label, page, onColor)
+            }
+            val ink = text ?: if (page == Color.WHITE) Color.BLACK else Color.WHITE
+            return HomeAppView.Row(if (locked) StatIcons.LOCK else drawn?.grid, if (locked) ink else one ?: drawn?.color ?: Color.TRANSPARENT, text, note,
+                apps.iconSize / 100f, apps.textSize / 100f, tapWhole = true, indent = true)
+        }
     }
 }

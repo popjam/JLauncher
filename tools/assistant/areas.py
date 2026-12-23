@@ -2,6 +2,7 @@ import datetime as dt
 import json
 import re
 
+import app_icons as I
 import assistant_queue as Q
 import home_look as H
 import lockdown as L
@@ -173,6 +174,8 @@ def add_parsers(subs, ops, cmds):
             subs[cmd].add_parser("show")
             if cmd == "home":
                 H.add_parser(subs[cmd])
+            if cmd == "apps":
+                I.add_parser(subs[cmd])
             if cmd == "money":
                 subs[cmd].add_parser("moves").add_argument("--days", type=int, default=30)
             if cmd in ("lists",):
@@ -595,6 +598,8 @@ def show_drawing(ctx):
 def show(ctx, area, only=None):
     s = state(ctx, area)
     if s:
+        if area == "apps":
+            s = {k: v for k, v in s.items() if k != "icons"}
         node = s
         if only:
             lists = [o for o in L.as_list(s.get("lists")) if isinstance(o, dict)]
@@ -660,6 +665,11 @@ def cmd_area(ctx, args):
         return run(ctx, args)
     if args.cmd == "home" and args.what == "look":
         return H.cmd(ctx, args.words)
+    if args.cmd == "apps" and args.what in ("icons", "icon"):
+        change = I.cmd(ctx, args)
+        if change:
+            print("Change %d: %s. The phone picks it up the next time it's used; changes shows when it has." % change)
+        return
     if args.cmd == "phone":
         return cmd_phone(ctx)
     if args.cmd == "money" and args.what == "moves":

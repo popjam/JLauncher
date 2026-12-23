@@ -12,6 +12,7 @@ object HomeLooks {
     const val PREFS = "home_look"
     const val LAYOUT = "layout"
     const val APP_ICONS = "apps"
+    const val DRAWINGS = "drawings"
     const val NAME = "name"
     const val COUNTS = "counts"
     const val DETAILS = "widgetDetails"
@@ -62,10 +63,20 @@ object HomeLooks {
 
     fun appKey(pkg: String, user: String) = HomeLook.appKey(pkg, user, android.os.Process.myUserHandle().toString())
 
+    @Synchronized
     fun setApp(c: Context, key: String, icon: HomeLook.AppIcon?) {
         val apps = apps(c).toMutableMap()
         if (icon == null || icon.own) apps.remove(key) else apps[key] = icon
         save(c) { if (apps.isEmpty()) remove(APP_ICONS) else putString(APP_ICONS, HomeLook.writeApps(apps)) }
+    }
+
+    fun drawings(c: Context, key: String): List<IconRules.Drawing> = IconRules.readDrawings(prefs(c).getString(DRAWINGS, null))[key].orEmpty()
+
+    @Synchronized
+    fun remember(c: Context, key: String, drawing: IconRules.Drawing) {
+        val all = IconRules.readDrawings(prefs(c).getString(DRAWINGS, null)).toMutableMap()
+        all[key] = IconRules.remember(all[key].orEmpty(), drawing)
+        save(c) { putString(DRAWINGS, IconRules.writeDrawings(all)) }
     }
 
     private inline fun save(c: Context, change: android.content.SharedPreferences.Editor.() -> Unit) {

@@ -86,6 +86,8 @@ The assistant's drawing on Home (its pictures are changed with T3 Mod's assistan
 
 """ + A.H.HELP + """
 
+""" + A.I.HELP + """
+
 Journal
   journal list [--days 14]        each note: date, mood, first line
   journal read <date>             one day's whole note

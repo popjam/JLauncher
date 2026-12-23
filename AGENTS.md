@@ -326,6 +326,18 @@ Behaviours (keep them on every page):
   bumped by reading) and the inbox copy (`inboxAt`); `T3Sync.dropRequest` keeps `inboxAt`.
 - The pictures and their rotation belong to T3 Mod (`faceSchedule`); the phone has no collection or picker.
 
+## App list and app icons
+- Settings › Apps › Style: Pixel (default; `HomeAppView`, Home's row, in `adapter_app_drawer`) or Text (the same view with `row == null`, the old plain list).
+  Icon size and colours, text size and colour come from Settings › Home screen › App list, for both. Rows are drawn from `AppLooks.ListLook`; `AppDrawerAdapter.redraw` changes
+  the rows on screen without closing a held row.
+- One icon per app: `ui/AppIconSet.kt` (his installed apps) and `ui/AppIcons.kt` (the ones offered in the icon sheet), each package on one icon, any two at least 12
+  of 121 squares apart (tested). A label only decides for shortcuts and JLauncher's own entries. Order: his own choice, the built-in one, a framed letter.
+- Asking for an icon: held row › Icon › Draw icon / Redraw, rules `helper/IconRules.kt` (tested), work `helper/IconRequests.kt`, wire shapes in `tools/assistant/PROTOCOL.md`. It needs lockdown's
+  pairing only. An icon chosen while waiting stays; the last 6 drawings per app are kept in `home_look`. Showing icons never uses a model.
+- PC: `tools/app-icons/worker.py` (tests: `python3 -m unittest` there), kept running from `~/jl-tools` by the Windows task "JLauncher app icons" (`install-windows.ps1`). One small `claude -p`
+  without tools per icon (one more try when it's unusable), with T3 Mod's Routine work model; 40 a day. Claude only, never Codex. Tests and emulators use `JL_LOCKDOWN_PAIRING`,
+  `JL_ICON_STATE_DIR` and `JL_ICON_CLAUDE`, never the real phone's pairing.
+
 ## Lock one app
 - Holding a Home app (and letting go) turns its name into a row: Lock, Replace, Rename, Remove, Icon (not in Classic, never refused), Info, Uninstall; the long
   app list's held row also has Lock. With lockdown's Changing apps on, every button but Lock is faded and refuses, and
@@ -418,6 +430,9 @@ Behaviours (keep them on every page):
     the last `change` with its state.
     What the side button does: `settings set pa.sideButton chat|card|voiceNote`, with `pa.recordOnOpen`, `pa.iconsOpen`, `pa.iconNames`,
     `pa.afterSending` and `pa.openInLockdown`.
+  - App icons: `apps icons [missing]` (which apps have a drawn, picked or no icon, and what's being drawn), `apps icon <app> draw [words]` (draws one at once with one small Claude
+    request; again = another), `<name>`, `grid <file>`, `colour <c>`, `back` (the drawing before), `reset`. The list's style and drawing new apps by themselves are the settings
+    `apps.style` and `apps.autoDraw`.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
     `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
     app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | place <x> <y>|reset` (the
