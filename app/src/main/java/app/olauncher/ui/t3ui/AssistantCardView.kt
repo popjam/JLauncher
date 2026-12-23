@@ -77,8 +77,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         val row = buttons ?: return
         val bottom = column.top + column.getChildAt(0).top + row.bottom + 12.dpToPx()
         val focused = fields.firstOrNull { it.hasFocus() } ?: return
-        val box = focused.parent as View
-        val most = column.top + column.getChildAt(0).top + box.top
+        val most = column.top + column.getChildAt(0).top + focused.top - 8.dpToPx()
         smoothScrollTo(0, (bottom - height).coerceIn(0, most.coerceAtLeast(0)))
     }
 
@@ -179,7 +178,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         card.line?.takeIf { it.isNotBlank() }?.let { words ->
             val asked = card.options.isNotEmpty()
             box.addView(label(words, if (asked) Style.TEXT_BODY else Style.TEXT_SMALL, if (asked) ink else faint).apply {
-                if (asked) text = MarkdownText.of(context, words, ink, T3Colors.AMBER)
+                if (!card.command) text = MarkdownText.of(context, words, if (asked) ink else faint, T3Colors.AMBER)
                 if (card.command) {
                     typeface = Typeface.MONOSPACE
                     maxLines = 4

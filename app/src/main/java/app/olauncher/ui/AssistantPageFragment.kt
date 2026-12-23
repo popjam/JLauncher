@@ -447,7 +447,11 @@ class AssistantPageFragment : Fragment() {
         val inner = content.height - content.paddingTop - content.paddingBottom - (if (composeHost.visibility == View.GONE) 0 else composeHost.height)
         val cardWant = if (cardView.visibility == View.GONE) 0 else (cardView.getChildAt(0)?.height ?: 0) + cardView.paddingTop + cardView.paddingBottom
         val room = ((inner - cardWant) / resources.displayMetrics.density).toInt()
-        headerMode = if (content.height == 0) AssistantHeader.FULL else T3AssistantLooks.header(keyboard, room, full)
+        headerMode = when {
+            content.height == 0 -> AssistantHeader.FULL
+            cardWant > 0 && !keyboard && room < full -> if (room >= full / 2) AssistantHeader.HALF else AssistantHeader.HIDDEN
+            else -> T3AssistantLooks.header(keyboard, room, full)
+        }
         if (content.height > 0) {
             val top = if (headerMode == AssistantHeader.HIDDEN || header.visibility == View.GONE) 0 else header.height
             val words = if (status.visibility == View.GONE) 0 else status.height
