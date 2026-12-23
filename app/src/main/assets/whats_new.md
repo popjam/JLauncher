@@ -1,4 +1,5 @@
 # 2026-12-23
+- Quick swipes between pages, such as finished replies, no longer get ignored now and then.
 - Your assistant can read your notifications to sum them up, once Notifications is switched on in Settings › Lockdown › Devices. For codes, sign-ins and password apps, only the app and time are kept, and card and account numbers are masked. You can leave apps out and choose how long they're kept.
 - Pictures you send in your assistant's chat show in your message, from your phone or your computer. Tap one to see it full screen. Pictures sent before today still show as names.
 - The assistant's chat shows only your recent messages, so it opens faster. Change how many in its settings.

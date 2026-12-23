@@ -30,6 +30,7 @@ class DayFragment : Fragment() {
         val first = DayRange.first(earliest, today, opened)
         val count = ChronoUnit.DAYS.between(first, today).toInt() + 1
         val pager = ViewPager2(context).apply {
+            catchQuickSwipes()
             // With an id its pages are kept while a page opened from it is on top, and reused coming back
             id = R.id.siblingPager
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))

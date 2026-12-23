@@ -38,6 +38,7 @@ class StatFragment : Fragment(R.layout.fragment_stat), ScrollKeeper {
         }
         val pager = view.findViewById<ViewPager2>(R.id.statPager)
         pager.neighboursAfterFirstFrame()
+        pager.catchQuickSwipes()
         pager.adapter = object : FragmentStateAdapter(this) {
             override fun getItemCount() = ids.size
             override fun createFragment(position: Int): Fragment =

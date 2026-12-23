@@ -681,6 +681,7 @@ class TamaViewerFragment : Fragment() {
         }
 
         val viewPager = ViewPager2(context).apply {
+            catchQuickSwipes()
             offscreenPageLimit = 1
             (getChildAt(0) as? ViewGroup)?.overScrollMode = View.OVER_SCROLL_NEVER
             adapter = object : FragmentStateAdapter(this@TamaViewerFragment) {

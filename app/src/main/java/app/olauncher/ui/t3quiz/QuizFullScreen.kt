@@ -22,6 +22,7 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.ui.PullDismissLayout
 import app.olauncher.ui.Style
+import app.olauncher.ui.catchQuickSwipes
 import app.olauncher.ui.t3ui.MarkdownText
 import app.olauncher.t3.T3Option
 import androidx.recyclerview.widget.RecyclerView
@@ -35,6 +36,7 @@ internal object QuizFullScreen {
 
     fun answers(context: Context, list: List<Answer>, start: Int, onClose: () -> Unit): PullDismissLayout {
         val pager = ViewPager2(context).apply {
+            catchQuickSwipes()
             adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 override fun getItemCount() = list.size
                 override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {

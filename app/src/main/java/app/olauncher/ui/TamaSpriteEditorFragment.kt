@@ -193,6 +193,7 @@ class TamaSpriteEditorFragment : Fragment(), TamaSpriteCanvas.Listener {
             orientation = LinearLayout.VERTICAL
             addView(tabs(c, ink).also { tabsBar = it })
             val vp = ViewPager2(c).also { pager = it }
+            vp.catchQuickSwipes()
             vp.adapter = PagesAdapter()
             vp.offscreenPageLimit = 2
             vp.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {

@@ -304,6 +304,7 @@ class DataListFragment : Fragment() {
         val source = DataLists.source(id)
         val keys = if (fromHome) listOf(key) else source?.siblings?.invoke(context, key)?.takeIf { key in it } ?: listOf(key)
         return ViewPager2(context).apply {
+            catchQuickSwipes()
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             neighboursAfterFirstFrame()
             isUserInputEnabled = !fromHome

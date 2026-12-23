@@ -42,6 +42,7 @@ import app.olauncher.ui.Sheet
 import app.olauncher.ui.Style
 import app.olauncher.ui.Mascot
 import app.olauncher.ui.StatIcons
+import app.olauncher.ui.catchQuickSwipes
 import app.olauncher.ui.t3quiz.ZoomImageView
 import java.io.File
 
@@ -575,6 +576,7 @@ object ReplyMediaViewer {
             onDismiss = { dialog.dismiss() }
         }
         val pager = ViewPager2(context).apply {
+            catchQuickSwipes()
             offscreenPageLimit = 1
             adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 override fun getItemCount() = gallery.size

@@ -69,6 +69,7 @@ class NewsletterStoriesFragment : Fragment() {
         val args = requireArguments()
         val start = names.indexOfFirst { it.equals(args.getString(SUB), ignoreCase = true) }.coerceAtLeast(0)
         val pages = ViewPager2(context).apply {
+            catchQuickSwipes()
             neighboursAfterFirstFrame()
             adapter = object : FragmentStateAdapter(this@NewsletterStoriesFragment) {
                 override fun getItemCount() = names.size

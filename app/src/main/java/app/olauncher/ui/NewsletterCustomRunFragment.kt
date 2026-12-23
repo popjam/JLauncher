@@ -58,6 +58,7 @@ class NewsletterCustomRunFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
         val pages = ViewPager2(context).apply {
+            catchQuickSwipes()
             id = R.id.siblingPager
             offscreenPageLimit = 2
             adapter = object : FragmentStateAdapter(this@NewsletterCustomRunFragment) {

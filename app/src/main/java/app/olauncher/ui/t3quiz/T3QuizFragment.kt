@@ -39,6 +39,7 @@ import app.olauncher.ui.Routes
 import app.olauncher.ui.StatIcons
 import app.olauncher.ui.Style
 import app.olauncher.ui.T3Icons
+import app.olauncher.ui.catchQuickSwipes
 import app.olauncher.ui.neighboursAfterFirstFrame
 import app.olauncher.ui.openAddedFile
 import app.olauncher.ui.removeAdded
@@ -133,6 +134,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         pages = found.pages()
         val start = pageOf(found.at) ?: pages.indexOfFirst { p -> p.questionIds.any { found.status(it) == QStatus.OPEN } }.coerceAtLeast(0)
         val outer = ViewPager2(context).apply {
+            catchQuickSwipes()
             id = R.id.siblingPager
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             neighboursAfterFirstFrame()
