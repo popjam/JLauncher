@@ -1,4 +1,5 @@
 # 2026-12-23
+- Your assistant can read your notifications to sum them up, once Notifications is switched on in Settings › Lockdown › Devices. For codes, sign-ins and password apps, only the app and time are kept, and card and account numbers are masked. You can leave apps out and choose how long they're kept.
 - Pictures you send in your assistant's chat show in your message, from your phone or your computer. Tap one to see it full screen. Pictures sent before today still show as names.
 - The assistant's chat shows only your recent messages, so it opens faster. Change how many in its settings.
 - Your assistant's picture can now be a more detailed drawing that changes with what's going on, such as charging, bedtime, a lockdown or how much screen time you've had. It needs the newer T3 on your computers and a drawing set for your assistant.
