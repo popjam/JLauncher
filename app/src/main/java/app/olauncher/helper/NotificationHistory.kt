@@ -39,7 +39,7 @@ object NotificationHistory {
 
     private fun sharing(context: Context) = context.applicationContext.getSharedPreferences(SHARE_PREFS, Context.MODE_PRIVATE)
 
-    fun on(context: Context) = prefs(context).getBoolean("on", true)
+    fun on(context: Context) = prefs(context).getBoolean("on", false)
 
     fun days(context: Context) = prefs(context).getInt("days", NotificationRules.KEEP_DAYS).coerceIn(NotificationRules.MIN_DAYS, NotificationRules.MAX_DAYS)
 
