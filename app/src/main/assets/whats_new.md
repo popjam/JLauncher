@@ -1,5 +1,5 @@
 # 2026-12-23
-- The assistant's chat opens and scrolls faster, and shows only your recent messages. Change how many in its settings.
+- The assistant's chat shows only your recent messages, so it opens faster. Change how many in its settings.
 - The side button now opens your assistant's full chat, already recording, with the attach icons showing above the message box. The red arrow still sends in one tap, and Back returns to the app you were in.
 - A new icon there attaches the screen you were on when you pressed the side button.
 - Choose what the side button opens in Settings › Projects › T3 › Side button: the chat, the card from before or a voice note. You can also choose whether it starts recording and opens the attach icons on its own, and whether names show under the icons. Your assistant can change these too.
