@@ -17,11 +17,13 @@ internal object T3PhoneSettingRows {
         Def(T3PhoneKey.IMAGE_PX, R.string.t3p_image_px, R.string.info_t3p_image_px, R.string.t3p_unit_px),
         Def(T3PhoneKey.DISCARD_SECONDS, R.string.t3p_discard_seconds, R.string.info_t3p_discard_seconds, R.string.t3p_unit_seconds),
         Def(T3PhoneKey.JOURNAL_WORDS, R.string.t3p_journal_words, R.string.info_t3p_journal_words, R.string.t3p_unit_words),
+        Def(T3PhoneKey.STATS_SECONDS, R.string.t3p_stats_seconds, R.string.info_t3p_stats_seconds, R.string.t3p_unit_seconds),
     )
 
     fun def(key: T3PhoneKey) = DEFS.first { it.key == key }
 
-    fun text(context: Context, key: T3PhoneKey, value: Int) = context.getString(def(key).unit, value)
+    fun text(context: Context, key: T3PhoneKey, value: Int) =
+        if (key == T3PhoneKey.STATS_SECONDS && value == 0) context.getString(R.string.off) else context.getString(def(key).unit, value)
 
     fun rows(page: SettingsFragment, keys: List<T3PhoneKey>, level: Int = 0): List<SettingRow> = keys.map { row(page, it, level) }
 

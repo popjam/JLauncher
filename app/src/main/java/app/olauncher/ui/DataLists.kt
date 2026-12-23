@@ -147,8 +147,11 @@ internal object DataLists {
         val loadsWhenShown: (String) -> Boolean = { false },
         val preloadFreshMs: Long = FRESH_MS,
         val shown: ((Fragment, String) -> Unit)? = null,
+        val live: Live? = null,
         val load: (Context, String) -> List<DataRow>,
     )
+
+    class Live(val seconds: (Context) -> Int, val failed: (List<DataRow>) -> Boolean)
 
     /**
      * The id search settings are kept by for list [key] of source [id]: `massage.clients`,
@@ -219,6 +222,7 @@ internal object DataLists {
     private val cache = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, List<DataRow>>()
     private val loader = Executors.newSingleThreadExecutor { Thread(it, "data-lists").apply { isDaemon = true } }
     private val shownLoader = Executors.newSingleThreadExecutor { Thread(it, "data-lists-shown").apply { isDaemon = true } }
+    private val liveLoader = Executors.newSingleThreadExecutor { Thread(it, "data-lists-live").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
 
     private val loadedAt = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
@@ -250,7 +254,7 @@ internal object DataLists {
     }
 
     /** Data behind the lists was fetched afresh (from any thread): the pages started now load again */
-    fun changed(only: String? = null) = main.post { started.toList().filter { it.isAdded && it.view != null && (only == null || it.sourceId == only) }.forEach { it.reload() } }
+    fun changed(only: String? = null) = main.post { started.toList().filter { it.isAdded && it.view != null && (only == null || it.sourceId == only) }.forEach { it.dataChanged() } }
 
     /** What's typed in each list's search box ([searchId]), kept while the app runs so coming back finds it */
     internal val queries = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -259,8 +263,8 @@ internal object DataLists {
     fun load(context: Context, id: String, key: String, done: (List<DataRow>) -> Unit) {
         val app = context.applicationContext
         val source = sources[id] ?: return done(emptyList())
-        val whenShown = source.loadsWhenShown(key)
-        (if (whenShown) shownLoader else loader).execute {
+        val executor = if (source.live != null) liveLoader else if (source.loadsWhenShown(key)) shownLoader else loader
+        executor.execute {
             val rows = runCatching { source.load(app, key) }.getOrElse {
                 android.util.Log.w("DataLists", "Couldn't load $id/$key", it)
                 // Said on the page, not an empty list that looks like no data
@@ -395,6 +399,13 @@ class DataListPageFragment : ListPageFragment() {
     private var rowsLoaded: List<DataRow>? = null
     internal var loading = false
         private set
+    private var reading = false
+    private var failing = false
+    private val live get() = source?.live
+    private val timer = Handler(Looper.getMainLooper())
+    private val tick = Runnable { if (isResumed) load(quiet = true) }
+    private val rowViews = HashMap<String, ViewGroup>()
+    private val statusViews = mutableListOf<Pair<ListAction, ViewGroup>>()
     internal val loadedTime get() = DataLists.loadedTime(sourceId, key)
     private val items = holdList<String>()
     private val dragged = holdList<String>(onReorder = { keys ->
@@ -432,8 +443,23 @@ class DataListPageFragment : ListPageFragment() {
 
     override fun onResume() {
         super.onResume()
-        if (loadsWhenShown && (rowsLoaded == null || !DataLists.fresh(sourceId, key))) load()
+        if (loadsWhenShown && (rowsLoaded == null || !DataLists.fresh(sourceId, key))) load(quiet = live != null && rowsLoaded != null)
         source?.shown?.invoke(this, key)
+        schedule()
+    }
+
+    override fun onPause() {
+        timer.removeCallbacks(tick)
+        super.onPause()
+    }
+
+    private fun schedule() {
+        timer.removeCallbacks(tick)
+        val live = live ?: return
+        val context = context ?: return
+        if (!isResumed || reading) return
+        val saving = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+        LiveList.waitMs(live.seconds(context), saving, failing)?.let { timer.postDelayed(tick, it) }
     }
 
     override fun onStart() {
@@ -449,6 +475,8 @@ class DataListPageFragment : ListPageFragment() {
     override fun onDestroyView() {
         searchBox = null
         body = null
+        rowViews.clear()
+        statusViews.clear()
         super.onDestroyView()
     }
 
@@ -458,19 +486,63 @@ class DataListPageFragment : ListPageFragment() {
         load()
     }
 
-    private fun load() {
-        if (loading) return
-        loading = true
-        if (view != null && rowsLoaded != null && source?.actions?.invoke(requireContext(), key).orEmpty().any { it.status != null }) rebuild()
-        DataLists.load(requireContext(), sourceId, key) { rows ->
-            loading = false
-            rowsLoaded = rows
-            if (view == null) return@load
-            // Typing goes on in the box while the rows under it change
-            val typing = searchBox?.input?.hasFocus() == true
-            rebuild()
-            if (typing) searchBox?.input?.requestFocus()
+    internal fun dataChanged() {
+        if (live == null) reload()
+        else if (isResumed && (failing || !DataLists.fresh(sourceId, key))) load(quiet = true)
+    }
+
+    private fun load(quiet: Boolean = false) {
+        if (reading) {
+            if (!quiet && !loading) {
+                loading = true
+                showStatus()
+            }
+            return
         }
+        reading = true
+        loading = !quiet
+        timer.removeCallbacks(tick)
+        if (loading) showStatus()
+        DataLists.load(requireContext(), sourceId, key) { rows ->
+            val asked = loading
+            reading = false
+            loading = false
+            failing = live?.failed?.invoke(rows) == true
+            val before = rowsLoaded
+            val same = if (live == null || failing || before == null || rowViews.isEmpty()) null else LiveList.merge(before, rows)
+            when {
+                view == null -> rowsLoaded = rows
+                same != null -> {
+                    rowsLoaded = same
+                    showValues(same)
+                    showStatus()
+                }
+                live != null && !asked && (dragged.busy || arranged.busy || items.busy || HoldRow.isOpen()) -> Unit
+                else -> {
+                    rowsLoaded = rows
+                    val typing = searchBox?.input?.hasFocus() == true
+                    rebuild()
+                    if (typing) searchBox?.input?.requestFocus()
+                }
+            }
+            schedule()
+        }
+    }
+
+    private fun setText(row: ViewGroup, child: Int, text: String) {
+        (row.getChildAt(child) as? TextView)?.let { if (it.text.toString() != text) it.text = text }
+    }
+
+    private fun showValues(rows: List<DataRow>) = rows.forEach { r ->
+        val view = rowViews[r.key] ?: return@forEach
+        setText(view, 1, r.name)
+        r.value?.let { setText(view, 2, it) }
+    }
+
+    private fun showStatus() = statusViews.forEach { (action, view) ->
+        val (label, value) = action.status?.invoke(this) ?: return@forEach
+        setText(view, 1, label)
+        setText(view, 2, value.orEmpty())
     }
 
     private fun hideKeys(keys: Set<String>) {
@@ -500,9 +572,12 @@ class DataListPageFragment : ListPageFragment() {
             searchBox = null
             query = ""
         }
+        statusViews.clear()
         source?.actions?.invoke(context, key).orEmpty().forEach { action ->
-            val (label, value) = action.status?.invoke(this) ?: (action.label to null)
-            this.rows.addView(row(label, action.icon, color, value, faded = true, locked = action.locked) { action.onTap(this) })
+            val status = action.status?.invoke(this)
+            val view = row(status?.first ?: action.label, action.icon, color, status?.let { it.second.orEmpty() }, faded = true, locked = action.locked) { action.onTap(this) }
+            if (status != null) (view as? ViewGroup)?.let { statusViews.add(action to it) }
+            this.rows.addView(view)
         }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         this.rows.addView(list)
@@ -515,6 +590,7 @@ class DataListPageFragment : ListPageFragment() {
         val context = requireContext()
         val all = rowsLoaded ?: return
         list.removeAllViews()
+        rowViews.clear()
         val customResults = if (query.isNotBlank()) source?.searchRows?.invoke(context, key, query) else null
         val customSearch = customResults != null
         val hand = arrangeName != null && !customSearch
@@ -560,6 +636,7 @@ class DataListPageFragment : ListPageFragment() {
             if (r.dimHint) ((row as? ViewGroup)?.getChildAt(2) as? TextView)?.alpha = 0.3f
             r.valueColor?.let { c -> ((row as? ViewGroup)?.getChildAt(2) as? TextView)?.apply { setTextColor(c); alpha = 1f } }
             list.addView(row)
+            if (live != null) (row as? ViewGroup)?.let { rowViews[r.key] = it }
             val tap: (() -> Unit)? = when {
                 r.open != null -> ({ Nav.open(this, r.open) })
                 r.onTap != null -> ({ r.onTap.invoke(this) })

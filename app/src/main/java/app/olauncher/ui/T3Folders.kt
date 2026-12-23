@@ -3,6 +3,7 @@ package app.olauncher.ui
 import app.olauncher.helper.GoosepipeUpdates
 import app.olauncher.t3.T3OldMail
 import app.olauncher.t3.T3PhoneKey
+import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.ui.t3ui.BackToApp
 import android.content.Context
 import android.widget.Toast
@@ -178,6 +179,7 @@ internal object T3Lists {
         searchable = { false },
         loadsWhenShown = { true },
         preloadFreshMs = 60_000L,
+        live = DataLists.Live({ T3PhoneSettings.statsSeconds(it) }, failed = { rows -> rows.singleOrNull()?.let { it.key == "offline" || it.key == "loadFailed" } == true }),
         reorder = { context, _, keys ->
             val shown = keys.filter { !it.startsWith("app:") && !it.startsWith("off:") }
             Arrangement.saveDragged(context, STATS_ORDER, shown)
@@ -672,8 +674,9 @@ internal object T3StatsPeak {
     fun save(context: Context, peak: Int?) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val changed = prefs.getInt("peak", -1) != (peak ?: -1)
-        prefs.edit().putInt("peak", peak ?: -1).putLong("at", System.currentTimeMillis()).apply()
-        if (changed) DataLists.changed(DataLists.FOLDER)
+        if (!changed) return
+        prefs.edit().putInt("peak", peak ?: -1).apply()
+        DataLists.changed(DataLists.FOLDER)
     }
 
     fun hint(context: Context): String? {
@@ -832,7 +835,7 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
     }
     val groups = if (store.signedIn) listOf(t3SettingsLinkRow(page)) else emptyList()
     val phoneOnly = T3PhoneSettingRows.rows(page, listOf(T3PhoneKey.SCREENSHOT_MINUTES, T3PhoneKey.BURST_SECONDS, T3PhoneKey.MEDIA_DAYS,
-        T3PhoneKey.MEDIA_MEGABYTES, T3PhoneKey.IMAGE_PX, T3PhoneKey.DISCARD_SECONDS))
+        T3PhoneKey.MEDIA_MEGABYTES, T3PhoneKey.IMAGE_PX, T3PhoneKey.DISCARD_SECONDS, T3PhoneKey.STATS_SECONDS))
     return SettingsBaseFragment.Rows(
         listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + groups + shared + assistant + menuOrder + voice + phoneOnly +
             SettingLabel(context.getString(R.string.t3_sounds)) + sounds +

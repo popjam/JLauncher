@@ -9,9 +9,10 @@ enum class T3PhoneKey(val id: String, val default: Int, val min: Int, val max: I
     MEDIA_MEGABYTES("mediaMegabytes", 250, 10, 4000, listOf(50, 100, 250, 500, 1000)),
     IMAGE_PX("imagePx", 2000, 500, 6000, listOf(1000, 1500, 2000, 3000, 4000)),
     DISCARD_SECONDS("discardSeconds", 10, 0, 120, listOf(0, 5, 10, 20, 30)),
-    JOURNAL_WORDS("journalWords", 150, 10, 2000, listOf(50, 100, 150, 250, 400));
+    JOURNAL_WORDS("journalWords", 150, 10, 2000, listOf(50, 100, 150, 250, 400)),
+    STATS_SECONDS("statsSeconds", 10, 0, 3600, listOf(0, 5, 10, 30, 60));
 
-    fun clamp(value: Int) = value.coerceIn(min, max)
+    fun clamp(value: Int) = if (this == STATS_SECONDS && value in 1..4) 5 else value.coerceIn(min, max)
 }
 
 object T3PhoneSettings {
@@ -39,6 +40,8 @@ object T3PhoneSettings {
     fun discardAskMs(context: Context) = get(context, T3PhoneKey.DISCARD_SECONDS) * 1_000L
 
     fun journalWords(context: Context) = get(context, T3PhoneKey.JOURNAL_WORDS)
+
+    fun statsSeconds(context: Context) = get(context, T3PhoneKey.STATS_SECONDS)
 
     fun graceSeconds(settings: T3ServerSettings?): Int =
         T3ServerSettingsRules.intValue(settings, "t3Lock.graceSeconds", DEFAULT_GRACE_SECONDS).coerceIn(0, 3600)

@@ -138,6 +138,8 @@ class HoldList<K : Any>(
     /** The drag going on, if any */
     private var dragging: DragSession? = null
 
+    val busy get() = dragging != null || selecting
+
     /** Leaves select mode, and cancels a drag going on (its rows go back) */
     fun end() {
         dragging?.cancel()

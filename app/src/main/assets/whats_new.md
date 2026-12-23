@@ -13,6 +13,7 @@
 - Settings is now in JLauncher. Holding the Projects title opens it too, and holding Home still does.
 - Swiping from Home opens Projects. In Settings › Gestures you can make a swipe open Stats instead.
 - Pages in Projects stay where you scrolled when you come back.
+- The numbers on T3 › Stats update by themselves while you look at them. Change how often, or turn it off, in Settings › Projects › T3.
 - JLauncher installs its own tested updates while your phone is idle with the screen off, and the Personal Assistant's chat says what's new. Turn it off or change when it may install in Settings › Projects › T3 › Updates.
 - When your PC can't be reached, the assistant's chat carries on through your backup computer and shows "Backup:" with its name. It needs the newer T3 on your computers.
 - The mic now turns speech into text while you speak, everywhere including the side key, so the words are ready moments after you stop. The recording is kept until the words are in, and used if anything goes wrong.

@@ -220,6 +220,9 @@ Behaviours (keep them on every page):
   (`SWIPE_BACK`) has no neighbours: swiping it back returns Home. Exception: a data list whose read is costly elsewhere
   (T3 › Stats starts PowerShell on the PC and asks the Mac) sets `DataLists.Source.loadsWhenShown`: it loads once
   when its page is shown, on its own thread, uncached, so building it as a neighbour costs nothing.
+- A data list that keeps itself current sets `DataLists.Source.live` (T3 › Stats, `t3p.statsSeconds`, 10 s): it reads again only while its
+  page is resumed, that long after the last read ended, at most once a minute in battery saver or while reads fail, on its own thread.
+  Values change in place (`LiveList`, tested); the page is redrawn only when its rows differ, and never during a drag or an open hold row.
 - Tap a row = its page. Hold a row = its button row (`ui/HoldRow.kt`, built by `HoldList` from its actions): Home's held-app
   look (icon over a short word on the dark band), laid over the held row; tap elsewhere, Back or holding another row
   closes it; too many buttons scroll sideways; refused buttons are faded and do nothing. Each action's icon, short word
@@ -862,7 +865,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   in `noBackupFilesDir`, so notifications still work after the process was killed); `MainActivity` ignores the extras of any other intent.
 - Phone-only settings `t3p.*` (`t3/T3PhoneSettings.kt`, rows in `ui/T3PhoneSettings.kt`, `SettingDef`s in `AssistantSettings`): screenshot offered for (5 min),
   photos grouped within (60 s), reply pictures kept for (30 days) and space (250 MB), photo size (2000 px), ask before discarding a recording after (10 s) and
-  the shortest note summarised (150 words, Settings › Notes). The T3 lock countdown reads `t3Lock.graceSeconds` and journal summaries `models.journal`
+  the shortest note summarised (150 words, Settings › Notes) and how often T3 › Stats updates (10 s, 0 = off, never under 5). The T3 lock countdown reads `t3Lock.graceSeconds` and journal summaries `models.journal`
   from the kept `/settings`.
 - Testing: `.dev/bin/t3-mock` serves all of it (its docstring: `/_cards`, `/_restart`, `/_waits`, `/_settings`; `/_push?kind=restarting`).
 
