@@ -66,10 +66,10 @@ object T3Avatars {
             if (failed[ref]?.let { now - it in 0 until RETRY_MS } == true) continue
             val body = try {
                 T3Backup.call(context) { api, _ -> api.assistantAvatar(ref.name) }
-            } catch (e: T3Failure) {
+            } catch (e: Exception) {
                 null
             }
-            if (body != null && keep(context, ref, body)) {
+            if (body != null && runCatching { keep(context, ref, body) }.getOrDefault(false)) {
                 failed.remove(ref)
                 changed = true
             } else failed[ref] = now

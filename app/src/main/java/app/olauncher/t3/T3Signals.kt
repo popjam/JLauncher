@@ -32,7 +32,7 @@ object T3Signals {
             try {
                 T3Backup.call(app) { api, _ -> api.assistantSignals(body(now, phone).toString()) }
                 prefs.edit().putString(SENT, on).apply()
-            } catch (e: T3Failure) {
+            } catch (e: Exception) {
                 failedAt = System.currentTimeMillis()
             } finally {
                 sending = false
