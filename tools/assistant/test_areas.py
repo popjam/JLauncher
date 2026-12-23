@@ -215,7 +215,7 @@ class Values(unittest.TestCase):
     def test_money_moves(self):
         code, out, db = run(["money", "moves"], db=state_db())
         self.assertEqual(code, 0, out)
-        self.assertIn("Money in: A$50.00\n  - 2026-12-21 A$50.00 Alex (transfer) · same amount the other way", out)
+        self.assertIn("Money in: A$50.00\n  - 2026-12-21 A$50.00 Alex (transfer) · same amount in and out", out)
         self.assertIn("Money sent: A$50.00", out)
         self.assertNotIn("Rent", out)
         self.assertIn("not counted): 1\n  - 2026-12-20 Something about $7.00 [k4@1]", out)

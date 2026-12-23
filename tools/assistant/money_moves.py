@@ -26,7 +26,7 @@ def twin(move, moves):
 
 def line(m, moves):
     words = [str(m.get("date")), dollars(int(m.get("cents") or 0)), m.get("who") or "", "(%s)" % m["kind"] if m.get("kind") else ""]
-    notes = [n for n, on in (("by hand", m.get("manual")), ("corrected", m.get("corrected")), ("same amount the other way within 10 minutes: maybe his own accounts", twin(m, moves))) if on]
+    notes = [n for n, on in (("by hand", m.get("manual")), ("corrected", m.get("corrected")), ("same amount in and out within 10 minutes (may be your own accounts)", twin(m, moves))) if on]
     return "  - %s%s [%s]" % (" ".join(w for w in words if w), " · " + ", ".join(notes) if notes else "", m.get("id"))
 
 
