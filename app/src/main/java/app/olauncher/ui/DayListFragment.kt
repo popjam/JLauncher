@@ -16,7 +16,7 @@ import java.util.Locale
  * bottom. Each row has the day's mood face (a ring without a check-in), its name (Today, Yesterday, or
  * the date) and its weekday. Tap opens the day's page; a day with a journal note can be held for Open
  * journal. Not reorderable. It's the day pages' parent: pulling up from one lands here on its row
- * ([Routes.days] sets [Routes.FOCUS] on the carousel).
+ * ([Routes.days] sets [Routes.FOCUS]).
  */
 class DayListFragment : ListPageFragment() {
 
@@ -79,16 +79,16 @@ class DayListFragment : ListPageFragment() {
                 actions = listOf(HoldList.Action(openJournal) { openNote(day) }))
         }
         val focus = takeFocus()
-        val target = focus?.let { byDate[it] } ?: if (!placed) byDate[today] else null
+        val target = focus?.let { byDate[it] } ?: if (!placed && !cameBack) byDate[today] else null
         placed = true
         if (target != null) bringIntoView(target, centred = focus != null && focus != today, pulse = focus != null)
     }
 
-    /** The day asked for by a day page pulled up from ([Routes.FOCUS] on the carousel, or this page), once */
     private fun takeFocus(): LocalDate? {
         val args = listOfNotNull(parentFragment?.arguments, arguments).firstOrNull { it.containsKey(Routes.FOCUS) } ?: return null
         val focus = args.getString(Routes.FOCUS)
         args.remove(Routes.FOCUS)
+        forgetScroll()
         return focus?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     }
 

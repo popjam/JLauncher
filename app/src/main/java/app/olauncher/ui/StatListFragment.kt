@@ -30,18 +30,13 @@ import app.olauncher.helper.getColorFromAttr
 import java.time.LocalDate
 import java.util.Locale
 
-/**
- * The stats' front page, the first list page ([ListPageFragment]): Overview (every stat together) at
- * the top, then every stat in its order with its icon and today's value, and a way to add one. Tapping
- * a stat opens its page; holding one and dragging moves it, holding and letting go offers Edit, Remove
- * and Select. Holding the title opens Settings › Stats.
- */
 class StatListFragment : ListPageFragment() {
 
     private var stats = emptyList<StatInfo>()
 
     override val title: String get() = getString(R.string.stats_title)
     override val titleIcon: String get() = StatIcons.MOOD
+    override val titleIconColor: Int get() = ProjectFolders.color(ListPages.STATS)
     override val settingsRoute: NavRoute get() = Routes.settings(this, SettingsFragment.STATS)
 
     /** The stats and Supplements: moved by holding and dragging, and removed one or several at a time */
@@ -54,6 +49,7 @@ class StatListFragment : ListPageFragment() {
         Tracking.restartIfStopped(requireContext())
         // Stats can change on their pages (renamed, recoloured, deleted) or today's values move on; built by the base
         super.onResume()
+        DataLists.preload(requireContext(), DataLists.FOLDER, ListPages.FOLDER)
     }
 
     /** Hides the row [id] (a stat, Supplements or Projects) from the list and the stat pages; Settings › Hidden brings it back */
@@ -88,9 +84,9 @@ class StatListFragment : ListPageFragment() {
     /** What the rows show, read off the main thread ([load]); the same when everything shown is */
     private class Data(
         val stats: List<StatInfo>, val values: Map<String, String>, val problems: List<String>, val notes: Int, val battery: String?,
-        val ids: List<String>, val own: Set<String>, val supplements: String?,
+        val ids: List<String>, val own: Set<String>, val supplements: String?, val lists: Int,
     ) {
-        private val shown = listOf(stats.map { listOf(it.id, it.name, it.color, StatIcons.forStat(it)) }, values, problems, notes, battery, ids, own, supplements)
+        private val shown = listOf(stats.map { listOf(it.id, it.name, it.color, StatIcons.forStat(it)) }, values, problems, notes, battery, ids, own, supplements, lists)
         override fun equals(other: Any?) = other is Data && other.shown == shown
         override fun hashCode() = shown.hashCode()
     }
@@ -101,7 +97,8 @@ class StatListFragment : ListPageFragment() {
         return Data(stats, todayValues(context, stats, data), Tracking.problems(context).map { it.title },
             data.days.values.count { !it.note.isNullOrBlank() }, app.olauncher.helper.Battery.samples(context).lastOrNull()?.let { "${it.level}%" },
             rowIds(context, data), stats.filter { data.stat(it.id) != null }.map { it.id }.toSet(),
-            data.supplements.takeIf { it.isNotEmpty() }?.let { context.getString(R.string.supplements_today, app.olauncher.data.Supplements.takenCount(it, LocalDate.now())) })
+            data.supplements.takeIf { it.isNotEmpty() }?.let { context.getString(R.string.supplements_today, app.olauncher.data.Supplements.takenCount(it, LocalDate.now())) },
+            ListPages.order(context).size)
     }
 
     /** Builds the page again: the title and every row */
@@ -114,7 +111,7 @@ class StatListFragment : ListPageFragment() {
         stats = data.stats
         rows.removeAllViews()
         // The action row, pinned at the top
-        rows.addView(line(getString(R.string.action_add_stat), ADD, context.getColorFromAttr(R.attr.primaryColor), null, faded = true) {
+        rows.addView(line(getString(R.string.action_add_stat), ADD, titleIconColor, null, faded = true) {
             NewMedicine.pick(context, store, onNewStat = { Nav.open(this, Routes.statSettings(this, StatSettingsPage.NEW)) }) { if (view != null) build() }
         })
         // What's stopped filling stats in, if anything: a status under the actions
@@ -156,6 +153,9 @@ class StatListFragment : ListPageFragment() {
             data.battery) {
             Nav.open(this, R.id.batteryFragment)
         })
+        rows.addView(line(getString(R.string.settings_lists), SettingsIcons.LISTS, context.getColorFromAttr(R.attr.primaryColor), data.lists.toString()) {
+            Nav.open(this, ProjectFolders.route(requireContext(), ListPages.FOLDER))
+        })
         val values = data.values
         statList.attach(rows, scroll)
         fun open(id: String) = Nav.open(this, R.id.statFragment, bundleOf(StatFragment.STAT_ID to id))
@@ -185,11 +185,6 @@ class StatListFragment : ListPageFragment() {
                 if (own) HoldList.Action(getString(R.string.remove)) { deleteStats(setOf(id)) } else null,
             ))
         }
-        rows.addView(line(getString(R.string.stats_settings), StatIcons.GEAR, context.getColorFromAttr(R.attr.primaryColor),
-            problems.size.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.tracking_problems, it, it) }, faded = true) {
-            // Labelled Settings, so Settings' list of categories; the warning above opens Tracking itself
-            Nav.open(this@StatListFragment, R.id.settingsFragment)
-        })
     }
 
     /** A row: the icon in its colour, the name, and today's value on the right. */

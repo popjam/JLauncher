@@ -29,6 +29,7 @@ class Project(
  */
 object ProjectRegistry {
 
+    const val STATS = "stats"
     const val NEWSLETTER = "newsletter"
     const val GOOSEPIPE = "goosepipe"
     const val JLAUNCHER = "jlauncher"
@@ -44,6 +45,7 @@ object ProjectRegistry {
 
     /** The projects, in their natural order (the Projects list is hand-ordered from there) */
     val upgraded: List<Project> = listOf(
+        Project(STATS, "Stats", icon = StatIcons.MOOD, color = Style.Palette.LAVENDER),
         Project(NEWSLETTER, "Newsletter", aliases = aliases("Newsletter"), vibeNames = setOf("Newsletter"),
             icon = StatIcons.NEWSPAPER, color = Style.Palette.CORAL, banner = ProjectArt.newsletter(Style.Palette.CORAL)),
         Project(GOOSEPIPE, "Goosepipe", aliases = aliases("Goosepipe"), vibeNames = setOf("Goosepipe"),

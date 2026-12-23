@@ -27,7 +27,7 @@ class NavRoute(val destination: Int, val args: Bundle = Bundle(), val label: Str
  *
  * A destination's key is what [keyOf] reads from its arguments (a stat's id, a place's id, a list's id,
  * a settings page); destinations without one are keyed by all their arguments. A pager page keeps its
- * own `arguments` up to date as it's swiped (as [DetailPagerFragment] and [ListCarouselFragment] do), so
+ * own `arguments` up to date as it's swiped (as [DetailPagerFragment] and [DataListFragment] do), so
  * the key of a page on the stack is the thing it shows now.
  */
 object Nav {
@@ -42,7 +42,6 @@ object Nav {
         R.id.goosepipeUpdateFragment to GoosepipeUpdatePageFragment.UPDATE,
         R.id.meowfiaCardFragment to MeowfiaCardPageFragment.CARD,
         R.id.appPageFragment to AppPageFragment.APP,
-        R.id.statListFragment to ListCarouselFragment.LIST,
         R.id.personPageFragment to PersonPageFragment.PERSON,
         R.id.massageAppointmentFragment to MassageAppointmentPageFragment.APPOINTMENT,
         R.id.massageClientFragment to MassageClientPageFragment.CLIENT,
@@ -124,7 +123,7 @@ object Nav {
 }
 
 /**
- * Where pages lead: Home, the list pages (in the [ListCarouselFragment]), the stat and day pages and the
+ * Where pages lead: Home, the list pages ([ListPages]), the stat and day pages and the
  * settings pages. Pages say where they swipe up to ([CardPageFragment.parentRoute],
  * [ListPageFragment.parentRoute]), where holding their header goes ([CardPageFragment.settingsRoute]) and,
  * for a settings page, the real page it's the settings of ([CardPageFragment.pageRoute]) with these.
@@ -151,25 +150,18 @@ object Routes {
     /** Home: the parent of pages that have no other */
     fun home(): NavRoute = NavRoute(R.id.mainFragment, Bundle(), "Home")
 
-    /** The list page [id] ([ListPages]); null when that list isn't there (not built yet, or turned off) */
     fun list(from: Fragment, id: String, focus: String? = null): NavRoute? {
         val context = from.context ?: return null
-        if (id !in ListPages.order(context)) return null
-        val entry = ListPages.entry(id) ?: return null
-        val args = bundleOf(ListCarouselFragment.LIST to id)
-        if (focus != null) args.putString(FOCUS, focus)
-        return NavRoute(R.id.statListFragment, args, context.getString(entry.title))
+        if (id == ListPages.PROJECTS) return NavRoute(R.id.projectListFragment, Bundle(), context.getString(R.string.projects))
+        val route = ProjectFolders.route(context, ListPages.path(id) ?: return null)
+        if (focus != null) route.args.putString(FOCUS, focus)
+        return route
     }
 
     /** A stat's page (Supplements' too, by its id) */
     fun stat(id: String): NavRoute = NavRoute(R.id.statFragment, bundleOf(StatFragment.STAT_ID to id), id)
 
-    /**
-     * Where a day's page swipes up to: the Days list on that day's row ([FOCUS]) once the list is there
-     * ([ListPages.DAYS]); until then the Stats list, else Home.
-     */
-    fun days(from: Fragment, date: java.time.LocalDate): NavRoute =
-        list(from, ListPages.DAYS, date.toString()) ?: list(from, ListPages.STATS) ?: home()
+    fun days(from: Fragment, date: java.time.LocalDate): NavRoute = list(from, ListPages.DAYS, date.toString()) ?: home()
 
     /** Settings › [page] (a [SettingsFragment] page key, or one of the SETTINGS_ keys above); Lockdown's too */
     fun settings(from: Fragment, page: String): NavRoute {

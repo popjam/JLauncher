@@ -74,8 +74,8 @@ internal object ListOps : OpArea {
     private fun folders(context: Context): List<ListDef> {
         val out = mutableListOf<ListDef>()
         fun walk(folder: Folder, trail: String) {
-            if (folder.kind !is Folder.Kind.Children) return
-            out += ListDef(ProjectFolders.arrangeName(folder.path), trail) {
+            if (folder.kind !is Folder.Kind.Children && folder.kind !is Folder.Kind.Custom) return
+            if (folder.kind is Folder.Kind.Children) out += ListDef(ProjectFolders.arrangeName(folder.path), trail) {
                 folder.children.map { it.name to runCatching { it.title(context) }.getOrDefault(it.name) }
             }
             folder.children.forEach { child -> walk(child, trail + " › " + runCatching { child.title(context) }.getOrDefault(child.name)) }

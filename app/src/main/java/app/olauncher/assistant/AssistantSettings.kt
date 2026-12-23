@@ -127,12 +127,13 @@ object AssistantSettings {
     private fun swipe(left: Boolean) = SettingDef(
         id = if (left) "gestures.swipeLeft" else "gestures.swipeRight", row = if (left) "swipeLeft" else "swipeRight", page = GESTURES,
         label = if (left) R.string.swipe_left else R.string.swipe_right, type = SettingType.CHOICE,
-        choices = { listOf(Choice("stats", R.string.stats_title), Choice("statsHome", R.string.swipe_stats_home), Choice("nothing", R.string.nothing)) },
+        choices = { listOf(Choice("projects", R.string.projects), Choice("stats", R.string.stats_title), Choice("statsHome", R.string.swipe_stats_home), Choice("nothing", R.string.nothing)) },
         accepts = listOf("app"),
         get = { c ->
             val p = prefs(c)
             if (!(if (left) p.swipeLeftEnabled else p.swipeRightEnabled)) "nothing"
             else when (SwipeTargets.get(c, left)) {
+                SwipeTargets.Target.PROJECTS -> "projects"
                 SwipeTargets.Target.STATS -> "stats"
                 SwipeTargets.Target.STATS_HOME -> "statsHome"
                 SwipeTargets.Target.APP -> "app"
@@ -142,6 +143,7 @@ object AssistantSettings {
             val p = prefs(c)
             val on = v != "nothing"
             if (left) p.swipeLeftEnabled = on else p.swipeRightEnabled = on
+            if (v == "projects") SwipeTargets.set(c, left, SwipeTargets.Target.PROJECTS)
             if (v == "stats") SwipeTargets.set(c, left, SwipeTargets.Target.STATS)
             if (v == "statsHome") SwipeTargets.set(c, left, SwipeTargets.Target.STATS_HOME)
             if (v == "app") SwipeTargets.set(c, left, SwipeTargets.Target.APP)
@@ -327,12 +329,11 @@ object AssistantSettings {
                 get = { c -> MoodStore(c).load().catchUpMinutes }, set = { c, v -> MoodStore(c).setPromptTimes(catchUpMinutes = int(v)) }),
 
             SettingDef("lists.pages", "list.", LISTS, R.string.settings_lists, SettingType.LIST,
-                choices = { c -> ListPages.arranged(c).first.filter { it != ListPages.STATS }.map { id ->
-                    Choice(id, ListPages.entry(id)?.title ?: 0, if (ListPages.entry(id) == null) id else null) } },
-                accepts = listOf(ListPages.STATS),
+                choices = { c -> ListPages.arranged(c).first.map { id -> Choice(id, ListPages.title(id) ?: 0) } },
+                accepts = listOf(ListPages.STATS, ListPages.PROJECTS),
                 get = { c -> ListPages.arranged(c).let { (order, off) -> order.filter { it !in off } } },
                 set = { c, v ->
-                    @Suppress("UNCHECKED_CAST") val on = (v as List<String>).toSet() + ListPages.STATS
+                    @Suppress("UNCHECKED_CAST") val on = (v as List<String>).toSet()
                     val order = ListPages.arranged(c).first
                     ListPages.save(c, order, order.filter { it !in on }.toSet())
                 }),
@@ -484,7 +485,7 @@ object AssistantSettings {
         "item." to "phoneOnly", "holdOrder" to "phoneOnly", "hidden." to "lists.row.hide", "stat." to "nav", "newStat" to "stats.create",
         "folder" to "phoneOnly", "export" to "phoneOnly", "import" to "phoneOnly", "launcher" to "phoneOnly", "tutorial" to "phoneOnly",
         "appInfo" to "phoneOnly", "version" to "nav", "lastError" to "nav", "update" to "phoneOnly", "app:" to "apps.unhide", "none" to "nav",
-        "section." to "nav", "limits" to "nav", "setup" to "nav", "stats" to "nav", "status" to "nav", "device." to "nav",
+        "section." to "nav", "limits" to "nav", "setup" to "nav", "stats" to "nav", "lists" to "nav", "status" to "nav", "device." to "nav",
         "start" to "lockdown.py", "addTime" to "lockdown.py", "endBreak" to "lockdown.py", "takeBreak" to "lockdown.py", "keepOn" to "lockdown.py",
         "endEarly" to "lockdown.py", "appsAndSites" to "lockdown.py", "accessibility" to "phoneOnly", "t3Lock." to "project-tool",
         "schedule." to "lockdown.py", "schedules" to "lockdown.py", "addSchedule" to "lockdown.py", "place." to "lockdown.places.remove",

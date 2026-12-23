@@ -5,9 +5,9 @@ import org.junit.Test
 
 class PageParentsTest {
 
-    @Test fun settingsListGoesHome() {
-        assertEquals(PageParents.HOME, PageParents.settings(null, null))
-        assertEquals(PageParents.HOME, PageParents.settings("", null))
+    @Test fun settingsListGoesToJLauncher() {
+        assertEquals(PageParents.JLAUNCHER, PageParents.settings(null, null))
+        assertEquals(PageParents.JLAUNCHER, PageParents.settings("", null))
     }
 
     @Test fun categoriesGoToTheSettingsList() {

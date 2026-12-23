@@ -780,6 +780,7 @@ class SettingsFragment : LockdownBaseFragment() {
             if (!(if (left) prefs.swipeLeftEnabled else prefs.swipeRightEnabled)) return getString(R.string.nothing)
             return when (SwipeTargets.get(context, left)) {
                 SwipeTargets.Target.APP -> (if (left) prefs.appNameSwipeLeft else prefs.appNameSwipeRight).ifEmpty { getString(R.string.swipe_an_app) }
+                SwipeTargets.Target.PROJECTS -> getString(R.string.projects)
                 SwipeTargets.Target.STATS -> getString(R.string.stats_title)
                 SwipeTargets.Target.STATS_HOME -> getString(R.string.swipe_stats_home)
             }
@@ -829,20 +830,22 @@ class SettingsFragment : LockdownBaseFragment() {
 
     private fun pickSwipe(left: Boolean) {
         val context = requireContext()
-        val options = listOf(getString(R.string.stats_title), getString(R.string.swipe_stats_home), getString(R.string.swipe_an_app), getString(R.string.nothing))
+        val options = listOf(getString(R.string.projects), getString(R.string.stats_title), getString(R.string.swipe_stats_home), getString(R.string.swipe_an_app), getString(R.string.nothing))
         val enabled = if (left) prefs.swipeLeftEnabled else prefs.swipeRightEnabled
-        val current = if (!enabled) 3 else when (SwipeTargets.get(context, left)) {
-            SwipeTargets.Target.STATS -> 0
-            SwipeTargets.Target.STATS_HOME -> 1
-            SwipeTargets.Target.APP -> 2
+        val current = if (!enabled) 4 else when (SwipeTargets.get(context, left)) {
+            SwipeTargets.Target.PROJECTS -> 0
+            SwipeTargets.Target.STATS -> 1
+            SwipeTargets.Target.STATS_HOME -> 2
+            SwipeTargets.Target.APP -> 3
         }
         // Picking "An app" again picks another app
         choose(getString(if (left) R.string.swipe_left_opens else R.string.swipe_right_opens), options, current, suggested = true) { which ->
-            if (left) prefs.swipeLeftEnabled = which != 3 else prefs.swipeRightEnabled = which != 3
+            if (left) prefs.swipeLeftEnabled = which != 4 else prefs.swipeRightEnabled = which != 4
             when (which) {
-                0 -> SwipeTargets.set(context, left, SwipeTargets.Target.STATS)
-                1 -> SwipeTargets.set(context, left, SwipeTargets.Target.STATS_HOME)
-                2 -> {
+                0 -> SwipeTargets.set(context, left, SwipeTargets.Target.PROJECTS)
+                1 -> SwipeTargets.set(context, left, SwipeTargets.Target.STATS)
+                2 -> SwipeTargets.set(context, left, SwipeTargets.Target.STATS_HOME)
+                3 -> {
                     SwipeTargets.set(context, left, SwipeTargets.Target.APP)
                     viewModel.getAppList(true)
                     Nav.open(this, R.id.appListFragment,
@@ -1283,7 +1286,6 @@ class SettingsFragment : LockdownBaseFragment() {
 
     // --- Lists: the list pages' order and which are on; each list's hidden rows ---
 
-    /** The list pages, in their order: held and dragged to move, switched to turn one off (not Stats) */
     private val listOrder = HoldList<String>(onReorder = { order ->
         val context = requireContext()
         ListPages.save(context, order, ListPages.arranged(context).second)
@@ -1294,9 +1296,8 @@ class SettingsFragment : LockdownBaseFragment() {
         val context = requireContext()
         val (order, off) = ListPages.arranged(context)
         val rows = order.map { id ->
-            val title = ListPages.entry(id)?.title?.let { getString(it) } ?: id
-            id to if (id == ListPages.STATS) switch("list.$id", title, R.string.info_list_stats, true, enabled = false) {}
-            else switch("list.$id", title, R.string.info_list_entry, id !in off) { on ->
+            val title = ListPages.title(id)?.let { getString(it) } ?: id
+            id to switch("list.$id", title, R.string.info_list_entry, id !in off) { on ->
                 ListPages.save(context, ListPages.arranged(context).first, if (on) off - id else off + id)
                 render()
             }

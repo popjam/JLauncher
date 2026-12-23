@@ -19,8 +19,7 @@ object HiddenItems {
             name.startsWith(prefix) -> pageKinds.indexOf(name.removePrefix(prefix)).let { if (it < 0) 10_000 else 1 + it }
             else -> 20_000
         }
-        // The list pages' hidden rows (list.places, …) are rows, shown by their lists' names
-        return hidden.filterKeys { it != Arrangement.HOME && it != Arrangement.STATS_LIST && !it.startsWith(LIST_PREFIX) }
+        return hidden.filterKeys { it != Arrangement.HOME && it != Arrangement.STATS_LIST && it != Arrangement.LISTS_FOLDER && !it.startsWith(LIST_PREFIX) }
             .map { (name, keys) ->
                 Group(name, if (name == Arrangement.STATS_HOME) keys.sortedBy { overviewOrder.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } } else keys.toList())
             }

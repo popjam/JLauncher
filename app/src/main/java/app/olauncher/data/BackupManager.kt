@@ -134,6 +134,7 @@ object BackupManager {
                 restoreSettings(prefs, missing)
             }
             redoMigrations(context, extras)
+            app.olauncher.helper.Arrangement.moveLists(context)
         }
         app.olauncher.helper.AutoStats.afterRestore(context)
         // Tama's pet comes back only when it's newer than the phone's

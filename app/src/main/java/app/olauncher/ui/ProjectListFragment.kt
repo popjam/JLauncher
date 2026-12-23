@@ -31,7 +31,7 @@ class ProjectListFragment : ListPageFragment() {
 
     override val title: String get() = getString(R.string.projects)
     override val titleIcon: String get() = StatIcons.FOLDER
-    override val settingsRoute: NavRoute get() = Routes.settings(this, Routes.SETTINGS_PROJECTS)
+    override val settingsRoute: NavRoute get() = Routes.settingsList(this)
     override val arrangeName: String get() = ListSources.arrangeName(ListPages.PROJECTS)
 
     private var keys = emptyList<String>()
@@ -100,7 +100,6 @@ class ProjectListFragment : ListPageFragment() {
         is ProjectHints.Text.Date -> text.date.format(DateTimeFormatter.ofPattern(if (text.withYear) "d MMM yyyy" else "d MMM", Locale.getDefault()))
     }
 
-    /** On screen (not when built beside the list shown): goosepipe's updates and the Newsletter's status fetched again if due */
     override fun onResume() {
         super.onResume()
         refreshHints()

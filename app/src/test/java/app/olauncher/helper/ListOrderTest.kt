@@ -1,33 +1,31 @@
 package app.olauncher.helper
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ListOrderTest {
 
-    private val known = listOf("stats", "places", "people", "projects", "shops", "categories")
+    private val lists = Arrangement.LISTS
 
     @Test
-    fun defaultOrderWithNothingSaved() {
-        assertEquals(known, ListOrder.arranged(emptyList(), known))
+    fun nothingSavedMovesNothing() {
+        assertNull(ListOrder.moved(null, null, lists))
     }
 
     @Test
-    fun savedOrderKeptAndNewListsLandNearTheirDefaultPlace() {
-        // Saved before People and Projects existed: each goes in after the list it follows by default
-        val saved = listOf("places", "stats", "shops", "categories")
-        assertEquals(listOf("places", "people", "projects", "stats", "shops", "categories"), ListOrder.arranged(saved, known))
+    fun orderKeptWithoutStatsAndProjects() {
+        assertEquals(listOf("places", "shops", "people", "categories", "days") to emptySet<String>(),
+            ListOrder.moved("projects,stats,places,shops,people,categories,days", "", lists))
     }
 
     @Test
-    fun unknownSavedIdsAreDropped() {
-        assertEquals(known, ListOrder.arranged(listOf("gone") + known, known))
+    fun switchedOffListsStayHidden() {
+        assertEquals(lists to setOf("people", "days"), ListOrder.moved(null, "people,projects,days,gone", lists))
     }
 
     @Test
-    fun shownSkipsOffAndUnbuiltButNeverStats() {
-        val shown = ListOrder.shown(listOf("places", "stats"), off = setOf("stats", "people"), known = known,
-            available = setOf("stats", "places", "people", "shops"), alwaysOn = "stats")
-        assertEquals(listOf("places", "shops", "stats"), shown)
+    fun aListMissingFromTheOldOrderLandsNearItsDefaultPlace() {
+        assertEquals(listOf("days", "shops", "categories", "places", "people"), ListOrder.moved("shops,places", null, lists)!!.first)
     }
 }

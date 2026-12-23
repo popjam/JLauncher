@@ -25,13 +25,6 @@
             app:popEnterAnim="@anim/fade_enter"
             app:popExitAnim="@anim/fade_exit" />
         <action
-            android:id="@+id/action_mainFragment_to_statListFragment"
-            app:destination="@id/statListFragment"
-            app:enterAnim="@anim/fade_enter"
-            app:exitAnim="@anim/fade_exit"
-            app:popEnterAnim="@anim/fade_enter"
-            app:popExitAnim="@anim/fade_exit" />
-        <action
             android:id="@+id/action_mainFragment_to_statFragment"
             app:destination="@id/statFragment"
             app:enterAnim="@anim/fade_enter"
@@ -60,33 +53,10 @@
         android:label="StatFragment"
         tools:layout="@layout/fragment_stat" />
 
-    <!-- The list pages side by side (ListCarouselFragment, ListPages): Stats first by default -->
     <fragment
-        android:id="@+id/statListFragment"
-        android:name="app.olauncher.ui.ListCarouselFragment"
-        android:label="StatListFragment">
-        <action
-            android:id="@+id/action_statListFragment_to_statFragment"
-            app:destination="@id/statFragment"
-            app:enterAnim="@anim/fade_enter"
-            app:exitAnim="@anim/fade_exit"
-            app:popEnterAnim="@anim/fade_enter"
-            app:popExitAnim="@anim/fade_exit" />
-        <action
-            android:id="@+id/action_statListFragment_to_journalFragment"
-            app:destination="@id/journalFragment"
-            app:enterAnim="@anim/fade_enter"
-            app:exitAnim="@anim/fade_exit"
-            app:popEnterAnim="@anim/fade_enter"
-            app:popExitAnim="@anim/fade_exit" />
-        <action
-            android:id="@+id/action_statListFragment_to_statsHomeFragment"
-            app:destination="@id/statsHomeFragment"
-            app:enterAnim="@anim/fade_enter"
-            app:exitAnim="@anim/fade_exit"
-            app:popEnterAnim="@anim/fade_enter"
-            app:popExitAnim="@anim/fade_exit" />
-    </fragment>
+        android:id="@+id/projectListFragment"
+        android:name="app.olauncher.ui.ProjectListFragment"
+        android:label="ProjectListFragment" />
 
     <!-- Every note written, searchable, from the stat list -->
     <fragment

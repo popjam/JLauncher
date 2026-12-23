@@ -168,17 +168,11 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
     }
 
-    /**
-     * Once Home is drawn and idle, reads the lists a swipe from Home opens first (the first two of the
-     * carousel, either way round) off the main thread, so they show with their rows straight away.
-     */
     private fun warmLists() {
         android.os.Looper.myQueue().addIdleHandler {
             val context = context ?: return@addIdleHandler false
             if (!isResumed) return@addIdleHandler false
-            val order = ListPages.order(context)
-            val first = (order.take(2) + order.takeLast(1)).distinct()
-            ListPageFragment.warm(context, first.mapNotNull { ListPages.entry(it)?.create() })
+            ListPageFragment.warm(context, listOfNotNull(ProjectListFragment(), ProjectFolders.customPage(ListPages.STATS) as? ListPageFragment))
             // The recorded routes, which Social's page and the day pages read, so they're read here and not on opening
             val appContext = context.applicationContext
             Thread { runCatching { app.olauncher.helper.Routes.fixes(appContext) } }.start()
@@ -1312,7 +1306,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     private fun openMoney() {
         val id = Spending.moneyStat(MoodStore(requireContext()).load())?.id
         try {
-            if (id == null) findNavController().navigate(R.id.action_mainFragment_to_statListFragment)
+            if (id == null) Nav.open(this, Routes.list(this, ListPages.STATS))
             else findNavController().navigate(R.id.action_mainFragment_to_statFragment, bundleOf(StatFragment.STAT_ID to id))
         } catch (e: Exception) {
             e.printStackTrace()
@@ -1520,8 +1514,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     private fun openMoodTracker() {
         try {
-            // The face opens the Stats list, whichever list is first
-            findNavController().navigate(R.id.action_mainFragment_to_statListFragment, bundleOf(ListCarouselFragment.LIST to ListPages.STATS))
+            Nav.open(this, Routes.list(this, ListPages.STATS))
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -1998,16 +1991,13 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         )
     }
 
-    /**
-     * Opens Stats or the stats' Home for a swipe set to it, sliding in from the side swiped from; dragging
-     * it back the other way returns here. False for a swipe that opens an app.
-     */
     private fun openSwipeStats(left: Boolean): Boolean {
-        val destination = when (SwipeTargets.get(requireContext(), left)) {
+        val route = when (SwipeTargets.get(requireContext(), left)) {
             SwipeTargets.Target.APP -> return false
-            SwipeTargets.Target.STATS -> R.id.statListFragment
-            SwipeTargets.Target.STATS_HOME -> R.id.statsHomeFragment
-        }
+            SwipeTargets.Target.PROJECTS -> Routes.list(this, ListPages.PROJECTS)
+            SwipeTargets.Target.STATS -> Routes.list(this, ListPages.STATS)
+            SwipeTargets.Target.STATS_HOME -> NavRoute(R.id.statsHomeFragment)
+        } ?: return false
         val options = androidx.navigation.NavOptions.Builder()
             .setEnterAnim(if (left) R.anim.slide_in_right else R.anim.slide_in_left)
             .setExitAnim(R.anim.quick_fade_exit)
@@ -2015,7 +2005,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             .setPopExitAnim(0)
             .build()
         try {
-            findNavController().navigate(destination, bundleOf(SwipeTargets.SWIPE_BACK to if (left) 1 else -1), options)
+            findNavController().navigate(route.destination, route.args.apply { putInt(SwipeTargets.SWIPE_BACK, if (left) 1 else -1) }, options)
         } catch (e: Exception) {
             e.printStackTrace()
         }

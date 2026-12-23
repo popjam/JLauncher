@@ -16,6 +16,7 @@ import androidx.viewpager2.widget.ViewPager2
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.ListSearch
+import app.olauncher.helper.SwipeTargets
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import java.util.concurrent.Executors
@@ -282,6 +283,10 @@ class DataListFragment : Fragment() {
 
     private var pager: ViewPager2? = null
 
+    internal val scrolls = HashMap<String, Int>()
+
+    private val fromHome get() = (arguments?.getInt(SwipeTargets.SWIPE_BACK) ?: 0) != 0
+
     /** The sibling shown now, and the one swiped from to reach it (null: opened straight onto it) */
     private var shown: String? = null
     internal var cameFrom: String? = null
@@ -293,10 +298,11 @@ class DataListFragment : Fragment() {
         val id = args.getString(DataLists.SOURCE).orEmpty()
         val key = args.getString(DataLists.KEY).orEmpty()
         val source = DataLists.source(id)
-        val keys = source?.siblings?.invoke(context, key)?.takeIf { key in it } ?: listOf(key)
+        val keys = if (fromHome) listOf(key) else source?.siblings?.invoke(context, key)?.takeIf { key in it } ?: listOf(key)
         return ViewPager2(context).apply {
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             neighboursAfterFirstFrame()
+            isUserInputEnabled = !fromHome
             // Tied to the view: when this page goes under another its pages are removed, not left running unseen
             adapter = object : FragmentStateAdapter(childFragmentManager, viewLifecycleOwner.lifecycle) {
                 override fun getItemCount() = keys.size
@@ -338,9 +344,8 @@ class DataListFragment : Fragment() {
         return true
     }
 
-    /** Locks the swipes while a list is in select mode */
     internal fun lock(on: Boolean) {
-        pager?.isUserInputEnabled = !on
+        pager?.isUserInputEnabled = !on && !fromHome
     }
 
     override fun onDestroyView() {

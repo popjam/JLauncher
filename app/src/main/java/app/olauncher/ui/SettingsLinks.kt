@@ -38,7 +38,7 @@ object SettingsLinks {
         SettingsFragment.APPS to { _, item -> item?.let { ItemSettingsPage.pageOf(SettingsFragment.APPS, it) } },
         // Settings › Lists › a list (its Search): that list
         SettingsFragment.LISTS to { f, item ->
-            if (item == null) Routes.list(f, ListPages.STATS)
+            if (item == null) f.context?.let { ProjectFolders.route(it, ListPages.FOLDER) }
             else DataLists.fromSearchId(item).let { (id, key) -> if (id == DataLists.SNAPSHOT) null else f.context?.let { DataLists.route(it, id, key) } }
         },
         // Lockdown's settings are the Lockdown stat's
@@ -57,8 +57,8 @@ object SettingsLinks {
         SettingsFragment.HOME to { c, item -> HomeSettingsPage.siblings(c, item) },
     )
 
-    /** The real page Settings › [page] (› [item]) is the settings of; null for none */
-    fun page(from: Fragment, page: String?, item: String?): NavRoute? = page?.let { pages[it]?.invoke(from, item) }
+    fun page(from: Fragment, page: String?, item: String?): NavRoute? =
+        if (page.isNullOrEmpty()) Routes.list(from, ListPages.PROJECTS) else pages[page]?.invoke(from, item)
 
     /** The items whose settings pages are swiped through with [item]'s (always holding [item]) */
     fun siblings(context: Context, page: String, item: String): List<String> {
@@ -69,7 +69,7 @@ object SettingsLinks {
 
     fun parent(from: Fragment, page: String?, item: String?): NavRoute = if (page == SettingsFragment.HOME && item != null && HomeSettingsPage.partOf(item) != null)
         Routes.itemSettings(from, SettingsFragment.HOME, HomeSettingsPage.PARTS) else when (val up = PageParents.settings(page, item)) {
-        PageParents.HOME -> Routes.home()
+        PageParents.JLAUNCHER -> from.context?.let { ProjectFolders.route(it, ProjectRegistry.JLAUNCHER) } ?: Routes.home()
         PageParents.SETTINGS_LIST -> Routes.settingsList(from)
         else -> Routes.settings(from, up)
     }

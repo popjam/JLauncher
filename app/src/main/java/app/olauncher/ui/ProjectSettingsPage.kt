@@ -30,11 +30,8 @@ import app.olauncher.helper.FolderPaths
 internal class ProjectSettingsPage(private val page: SettingsFragment) {
 
     companion object {
-        /**
-         * Each project's own settings, by project id ([ProjectRegistry]); projects not here only have the
-         * common ones (in the Projects list, hidden folders).
-         */
         val own: Map<String, (SettingsFragment) -> SettingsBaseFragment.Rows> = mapOf(
+            ProjectRegistry.STATS to ::statsSettingsRows,
             ProjectRegistry.MASSAGE to ::massageSettingsRows,
             ProjectRegistry.TAMA to ::tamaSettingsRows,
             ProjectRegistry.T3 to ::t3SettingsRows,
@@ -149,3 +146,12 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
         return SettingsBaseFragment.Rows(listOf(SettingLabel(context.getString(R.string.projects))) + rows)
     }
 }
+
+private fun statsSettingsRows(page: SettingsFragment) = SettingsBaseFragment.Rows(
+    page.row("stats", page.getString(R.string.stats_title), R.string.info_page_stats, control = Control.Opens) {
+        Nav.open(page, Routes.settings(page, SettingsFragment.STATS))
+    },
+    page.row("lists", page.getString(R.string.settings_lists), R.string.info_page_lists, control = Control.Opens) {
+        Nav.open(page, Routes.settings(page, SettingsFragment.LISTS))
+    },
+)

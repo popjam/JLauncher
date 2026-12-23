@@ -42,6 +42,7 @@ internal class Folder(
     val hintTarget: ((Context) -> HintTarget?)? = null,
     val projectSettings: Boolean = false,
     val shown: ((Context) -> Boolean)? = null,
+    val settingsPage: String? = null,
 ) {
     sealed class Kind {
         class Children(val children: List<Folder>) : Kind()
@@ -119,7 +120,7 @@ internal object ProjectFolders {
         synchronized(this) {
             if (registered) return
             registered = true
-            listOf(massageFolders(), newsletterFolders(), goosepipeFolders(), jlauncherFolders(), meowfiaFolders(), tamaFolders(), t3Folders()).forEach { register(it) }
+            listOf(statsFolders(), massageFolders(), newsletterFolders(), goosepipeFolders(), jlauncherFolders(), meowfiaFolders(), tamaFolders(), t3Folders()).forEach { register(it) }
         }
     }
 
@@ -199,6 +200,7 @@ internal object ProjectFolders {
 
     fun settingsRoute(from: Fragment, path: String): NavRoute? {
         val context = from.context ?: return null
+        find(path)?.settingsPage?.let { return Routes.settings(from, it) }
         return Routes.itemSettings(from, SettingsFragment.PROJECTS, settingsPath(context, path))
     }
 

@@ -196,6 +196,10 @@ object Arrangement {
     /** The stats list's rows (stats, Supplements, Projects, by id): only which are hidden is kept here */
     const val STATS_LIST = "statsList"
 
+    const val LISTS_FOLDER = "folder.stats/lists"
+
+    val LISTS = listOf("days", "places", "people", "shops", "categories")
+
     /** Supplements' page's cards, kept among the stat pages' */
     val SUPPLEMENTS_PAGE = statPage("SUPPLEMENTS")
 
@@ -216,10 +220,10 @@ object Arrangement {
         return keys.map { if (it == old) new else it }.distinct().joinToString(",")
     }
 
-    /** Carries saved places and hidden cards over to cards' new names; does nothing after the first call */
     fun applyRenames(context: Context) {
         if (renamesDone) return
         renamesDone = true
+        moveLists(context)
         val prefs = context.getSharedPreferences(app.olauncher.tama.TamaCore.current.arrangementFile, Context.MODE_PRIVATE)
         val edit = prefs.edit()
         var changed = false
@@ -232,6 +236,18 @@ object Arrangement {
             edit.apply()
             BackupManager.requestSync(context)
         }
+    }
+
+    fun moveLists(context: Context) {
+        if (app.olauncher.tama.TamaCore.current.arrangementFile != PREFS) return
+        val old = context.getSharedPreferences("list_pages", Context.MODE_PRIVATE)
+        val (order, off) = ListOrder.moved(old.getString("order", null), old.getString("off", null), LISTS) ?: return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains("$LISTS_FOLDER.order") && !prefs.contains("$LISTS_FOLDER.hidden")) {
+            prefs.edit().putString("$LISTS_FOLDER.order", order.joinToString(",")).putString("$LISTS_FOLDER.hidden", off.joinToString(",")).commit()
+        }
+        old.edit().clear().apply()
+        BackupManager.requestSync(context)
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(app.olauncher.tama.TamaCore.current.arrangementFile, Context.MODE_PRIVATE).also { applyRenames(context) }

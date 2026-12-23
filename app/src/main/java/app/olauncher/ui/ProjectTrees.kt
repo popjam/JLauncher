@@ -4,7 +4,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.fragment.app.Fragment
 import app.olauncher.R
+import app.olauncher.data.MoodStore
+import app.olauncher.helper.Arrangement
 import app.olauncher.helper.Changelog
+import app.olauncher.helper.DayRange
 import app.olauncher.helper.Formats
 import app.olauncher.helper.GoosepipeUpdates
 import app.olauncher.helper.MeowfiaData
@@ -12,6 +15,8 @@ import app.olauncher.helper.NewsletterSchedule
 import app.olauncher.helper.NewsletterSync
 import app.olauncher.helper.OwnUse
 import app.olauncher.helper.ProjectHints
+import app.olauncher.helper.Spending
+import app.olauncher.helper.Tracking
 import app.olauncher.helper.WebCache
 import java.time.LocalDate
 import java.time.ZoneId
@@ -245,11 +250,40 @@ private fun lastChangeTarget(context: Context): HintTarget? {
 
 internal fun jlauncherFolders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.JLAUNCHER, hint = ::lastChange, hintTarget = ::lastChangeTarget, children = listOf(
+        page("settings", R.string.settings, StatIcons.GEAR, hint = ::trackingProblems,
+            hintTarget = { HintTarget("jlauncher/settings", open = { f -> Nav.open(f, Routes.settings(f, SettingsFragment.TRACKING)) }) }) { f -> Routes.settingsList(f) },
         data("changes", R.string.project_changes, FolderIcons.LIST, DataLists.JLAUNCHER_CHANGES, hint = ::lastChange, hintTarget = ::lastChangeTarget),
         page("use", R.string.project_your_use, FolderIcons.CHART, hint = { c -> OwnUse.time(c)[LocalDate.now()]?.let { Formats.duration(it) } }) { f ->
             JLauncherUsePageFragment.route(f.requireContext())
         },
     ))
+}
+
+private fun trackingProblems(context: Context): String? =
+    Tracking.problems(context).size.takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.tracking_problems, it, it) }
+
+// --- Stats ---
+
+internal fun statsFolders(): Folder {
+    fun list(id: String, icon: String, count: (Context) -> Int, make: () -> Fragment) =
+        ProjectFolders.custom(id, ListPages.title(id)!!, icon, hint = { c -> count(c).toString() }, make = make)
+    fun shown(context: Context, id: String, keys: List<String>) = ListSources.hidden(context, id).let { hidden -> keys.count { it !in hidden } }
+    fun days(context: Context): Int {
+        val today = LocalDate.now()
+        return DayRange.days(DayRange.earliest(MoodStore(context).load().days.keys, today), today).size
+    }
+    val lists = Folder("lists", { it.getString(R.string.settings_lists) }, SettingsIcons.LISTS, Folder.Kind.Children(listOf(
+        list(ListPages.DAYS, DayIcons.CALENDAR, ::days) { DayListFragment() },
+        list(ListPages.PLACES, ListIcons.PIN, { c -> shown(c, ListPages.PLACES, ListSources.placeKeys(c)) }) { PlaceListFragment() },
+        list(ListPages.PEOPLE, StatIcons.SOCIAL, { c -> shown(c, ListPages.PEOPLE, ListSources.people(c).map { it.key }) }) { PeopleListFragment() },
+        list(ListPages.SHOPS, ListIcons.BAG, { c -> shown(c, ListPages.SHOPS, ListSources.shopKeys(Spending.purchases(c))) }) { ShopListFragment() },
+        list(ListPages.CATEGORIES, ListIcons.TAG, { c -> shown(c, ListPages.CATEGORIES, ListSources.categoryKeys(c, Spending.purchases(c))) }) { CategoryListFragment() },
+    )), settingsPage = SettingsFragment.LISTS)
+    val project = ProjectRegistry.upgraded.first { it.id == ProjectRegistry.STATS }
+    return Folder(project.id, { project.name }, project.icon, Folder.Kind.Custom({ StatListFragment() }, listOf(lists)), hint = { c ->
+        val hidden = Arrangement.hidden(c, Arrangement.STATS_LIST)
+        StatListFragment.rowIds(c).count { it !in hidden }.toString()
+    })
 }
 
 // --- Meowfia ---

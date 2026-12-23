@@ -30,6 +30,7 @@ class HiddenItemsTest {
             Arrangement.statPage("MOOD") to setOf("Over time", "Trends"),
             Arrangement.HOME to setOf(Arrangement.WEATHER),
             Arrangement.STATS_LIST to setOf("mood"),
+            Arrangement.LISTS_FOLDER to setOf("people"),
         )
         val groups = HiddenItems.cardGroups(hidden, listOf("MOOD", "SUPPLEMENTS", "SLEEP"), Arrangement.STATS_HOME_CARDS)
         assertEquals(

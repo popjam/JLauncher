@@ -14,6 +14,7 @@ import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
+import app.olauncher.helper.SwipeTargets
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 
@@ -22,7 +23,7 @@ import app.olauncher.helper.getColorFromAttr
  * opens [settingsRoute]), then a row per thing — pixel icon, name, a value on the right ([row]) — that
  * can be held and dragged to move, held and let go for its menu (Hide, Delete, Select…), with
  * [HoldList]. Pulling down goes back; pulling up from the bottom opens [parentRoute] (Home when nothing
- * else fits). Inside the [ListCarouselFragment] the carousel does the pulls and the swipes to the next list.
+ * else fits).
  *
  * The page is drawn when it starts, which the pages either side of the one shown in a pager reach too,
  * so a list swiped to is already there. A list whose rows need slow reading (files, purchases, visits)
@@ -49,7 +50,7 @@ import app.olauncher.helper.getColorFromAttr
  *     }
  * }
  * ```
- * then add it to [ListPages] to swipe to it among the lists.
+ * then add it to a project's folders ([ProjectFolders.custom]).
  *
  * Reading off the main thread (as [PlaceListFragment] does):
  * ```
@@ -72,10 +73,6 @@ abstract class ListPageFragment : Fragment() {
         /** When the lists were last warmed ([warm]), so Home coming back often doesn't read them each time */
         @Volatile private var warmedAt = 0L
 
-        /**
-         * Reads [pages] (lists not yet shown, as the carousel makes them) into the cache off the main thread,
-         * so swiping to them draws their rows at once. Called by Home when it's idle; at most every 20 s.
-         */
         fun warm(context: android.content.Context, pages: List<ListPageFragment>) {
             val now = android.os.SystemClock.elapsedRealtime()
             if (warmedAt != 0L && now - warmedAt < 20_000) return
@@ -104,8 +101,12 @@ abstract class ListPageFragment : Fragment() {
     /** For a list that is a settings page: the real page it's the settings of, where holding its title goes back to */
     internal open val pageRoute: NavRoute? get() = null
 
-    /** Where pulling up from the bottom goes, when the page is on its own (in the carousel, the carousel's: Home) */
-    internal open val parentRoute: NavRoute? get() = Routes.home()
+    internal open val parentRoute: NavRoute? get() = folderPath?.let { ProjectFolders.parentRoute(this, it) } ?: Routes.home()
+
+    private val pager get() = parentFragment as? DataListFragment
+
+    private val folderPath: String?
+        get() = arguments?.getString(DataLists.KEY)?.takeIf { pager?.arguments?.getString(DataLists.SOURCE) == DataLists.FOLDER }
 
     /** Whether the rows' data is read by [load] off the main thread (see the class's notes) */
     internal open val loadsOffMain: Boolean = false
@@ -132,9 +133,6 @@ abstract class ListPageFragment : Fragment() {
     internal val rows: LinearLayout get() = _rows!!
     internal val scroll: ScrollView get() = _scroll!!
 
-    /** Whether this page is one of the carousel's (which does the pulls and the side swipes) */
-    internal val inCarousel get() = parentFragment is ListCarouselFragment
-
     private val holdLists = mutableListOf<HoldList<*>>()
 
     /** A [HoldList] for the page's rows, ended when the page pauses; while selecting, swipes and pulls are locked */
@@ -148,8 +146,7 @@ abstract class ListPageFragment : Fragment() {
     /** While a list is in select mode nothing else moves the page */
     private fun selectLock(on: Boolean) {
         _pull?.locked = on
-        (parentFragment as? ListCarouselFragment)?.lock(on)
-        (parentFragment as? DataListFragment)?.lock(on)
+        pager?.lock(on)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -185,15 +182,25 @@ abstract class ListPageFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        // In the carousel, the carousel's own pull layout does it
-        _pull?.pullDown = !inCarousel
-        if (!inCarousel) _pull?.pullUpTo(this) { parentRoute }
+        _pull?.pullUpTo(this) { parentRoute }
+        _pull?.sideDismiss = (pager ?: this).arguments?.getInt(SwipeTargets.SWIPE_BACK) ?: 0
+        arguments?.getString(DataLists.KEY)?.let { key -> pager?.scrolls?.get(key) }?.let {
+            keptScroll = it
+            cameBack = true
+        }
         scrollPending = true
     }
 
     /** Where the list was scrolled to when its view went (into a page), to come back to */
     private var keptScroll = 0
     private var scrollPending = false
+
+    internal var cameBack = false
+        private set
+
+    internal fun forgetScroll() {
+        keptScroll = 0
+    }
 
     /** Drawn on start, so a list beside the one shown is ready before it's swiped to */
     override fun onStart() {
@@ -207,9 +214,10 @@ abstract class ListPageFragment : Fragment() {
         if (loadsOffMain) reload()
     }
 
-    /** What this list's last read is kept under: the kind of list and what it's of */
     private val cacheKey: String
-        get() = javaClass.name + "?" + (arguments?.let { a -> @Suppress("DEPRECATION") a.keySet().sorted().joinToString("&") { "$it=${a.get(it)}" } }.orEmpty())
+        get() = javaClass.name + "?" + (arguments?.let { a ->
+            @Suppress("DEPRECATION") a.keySet().filter { it != SwipeTargets.SWIPE_BACK && it != Routes.FOCUS }.sorted().joinToString("&") { "$it=${a.get(it)}" }
+        }.orEmpty())
 
     /** Which read is the latest: an older one finishing late is dropped */
     private var reads = 0
@@ -241,7 +249,8 @@ abstract class ListPageFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        _scroll?.let { keptScroll = it.scrollY }
+        if (!scrollPending) _scroll?.let { keptScroll = it.scrollY }
+        arguments?.getString(DataLists.KEY)?.let { pager?.scrolls?.put(it, keptScroll) }
         _rows = null
         _scroll = null
         _pull = null

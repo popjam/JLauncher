@@ -157,10 +157,10 @@ the T3 `machines` tool first (see the global AGENTS.md).
 
 ## Standard UI
 Every page is one of two building blocks; build new pages from them, not by hand.
-- **List page**: `ui/ListPageFragment` (the Stats list, `StatListFragment`, is one). Title header with the list's pixel
+- **List page**: `ui/ListPageFragment` (Stats, `StatListFragment`, is one). Title header with the list's pixel
   icon, rows from `StatListFragment.statRow` (pixel icon, name, value on the right), `HoldList` for hold-drag reorder,
-  the hold menu (Hide, Delete, Select) and select mode; order and hidden rows in `Arrangement` (`arrangeName`). The
-  list pages sit side by side in `ListCarouselFragment` (nav id `statListFragment`); register one in `ui/ListPages.kt`.
+  the hold menu (Hide, Delete, Select) and select mode; order and hidden rows in `Arrangement` (`arrangeName`). A
+  new one is a folder in a project's tree (`ProjectFolders.custom`, `ui/ProjectTrees.kt`).
 - **Card page**: `ui/CardPageFragment` (stat pages; `DetailPageFragment` pages: place, shop, category, project, app,
   person):
   coloured band header, bubble cards (`Card`), hold-drag a card's title to move or hide it.
@@ -173,7 +173,18 @@ the items. Only a single item (one client, one appointment, one voucher) or a ch
 Every folder row has a pixel icon and a short live hint on the right (Appointments "Thu 2pm", Clients "42"); no second
 line, no overview page. Folders swipe left/right to their sibling folders, swipe up to their parent, and holding a
 folder's title opens that folder's own settings (Settings › Projects › Massage › Clients), or the project's when the
-folder has none. Projects have no vibecoding cards.
+folder has none (`Folder.settingsPage` names another: Stats › Lists opens Settings › Lists). Projects have no vibecoding
+cards. Folder pages remember their scroll while a page opened from them is on top (`DataListFragment.scrolls`).
+
+Projects is the only list reached straight from Home (`projectListFragment`):
+- Projects › Stats (`StatListFragment`, a Custom root): Overview, Day, Journal, Battery, Lists, then the stats. Lists holds
+  Days, Places, People, Shops and Categories (`ui/ListPages.kt`), their order and hidden ones in `Arrangement`
+  `folder.stats/lists`, also in Settings › Lists. `Arrangement.moveLists` brings the order over from the old row of
+  lists (`list_pages`), also from an old backup. `Routes.list` opens a hidden list too.
+- Projects › JLauncher › Settings opens the Settings list; so does holding the Projects title (Settings › Projects is a row
+  in it) and holding Home. Holding the Settings list's title = Projects; swiping up from it = JLauncher.
+- Home's face opens Stats. Swipes on Home: Projects, Stats, Overview, an app or nothing (`helper/SwipeTargets.kt`, tested; a
+  saved `STATS` meant the old row of lists and reads as Projects).
 
 Lists:
 - Anything that is itself a list of data (vouchers, T3 Mod updates, a newsletter's issues, a client's appointments)
@@ -201,12 +212,12 @@ Behaviours (keep them on every page):
   when Home draws.
 - A page that opens another app over itself (a file picker, a reply's file or video, a dialled number) sets
   `FilePicking.active` first, so the launcher doesn't pop to Home underneath and Back returns to the page.
-- Swipe left/right = next/previous thing, always a `ViewPager2` of the siblings (list carousel, card page pagers,
+- Swipe left/right = next/previous thing, always a `ViewPager2` of the siblings (folders, card page pagers,
   settings categories, one thing's settings pages): the page follows the finger and the neighbour shows. The pages
   either side are built ahead (`offscreenPageLimit = 1`; draw on start, not on resume; slow reads off the main thread,
   e.g. `ListPageFragment.loadsOffMain` + `load`), so nothing pops in. A pager built in code gets
-  `id = R.id.siblingPager` so its pages are reused coming back. Opened by a swipe on Home, the lists run away from
-  Home and swiping back past the first list returns Home. Exception: a data list whose read is costly elsewhere
+  `id = R.id.siblingPager` so its pages are reused coming back. A page opened by a swipe on Home
+  (`SWIPE_BACK`) has no neighbours: swiping it back returns Home. Exception: a data list whose read is costly elsewhere
   (T3 › Stats starts PowerShell on the PC and asks the Mac) sets `DataLists.Source.loadsWhenShown`: it loads once
   when its page is shown, on its own thread, uncached, so building it as a neighbour costs nothing.
 - Tap a row = its page. Hold a row = its button row (`ui/HoldRow.kt`, built by `HoldList` from its actions): Home's held-app
@@ -226,7 +237,7 @@ Behaviours (keep them on every page):
 - Swipe up from the bottom = the page's parent, the mirror of swipe down: the gesture that scrolls to the end carries
   straight on into the pull, same distance, flings count (but not a flick that only just reached the end). No label,
   only motion. Every page has a parent (Home when nothing else fits; card pages → their list, day pages → the Days list,
-  settings → their category / the Settings list).
+  settings → their category / the Settings list → JLauncher).
 - Pages declare `parentRoute`, `settingsRoute` and, for settings pages, `pageRoute` (`NavRoute`s made by `Routes` in
   `ui/Nav.kt`) instead of wiring gestures themselves; `PullDismissLayout` does the pulls.
 - Every jump goes through `Nav.open` (`openPage`, `openStat` and `openDay` use it). Rule: if the page asked for (same
@@ -368,7 +379,7 @@ Behaviours (keep them on every page):
     `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
     app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | place <x> <y>|reset` (the
     assistant's drawing on Home; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
-    `order`; `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
+    `order` (Stats › Lists is the list `Stats › Lists`; its lists on or off are also the setting `lists.pages`); `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
     `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |
     `add|edit|delete|taken|not-taken`; `limits` | `set|remove|pause`; `money` | `icon|merge|split|add|delete|essential|
     not-essential|group-essential|group-not-essential|subscription|not-subscription`; `journal replace|delete`; read only:
