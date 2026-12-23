@@ -49,6 +49,15 @@ class T3AssistantTest {
         assertTrue(AssistantFace.DEFAULT.rows.all { it.length == 12 })
     }
 
+    @Test fun sentPicturesAreLeftOutOfTheFileNames() {
+        fun media(name: String) = T3Media("assistant-$name", T3MediaKind.IMAGE, name)
+        val m = msg("a", 1, user = true)
+        assertEquals(listOf("bill.pdf"), T3Assistant.fileNames(m.copy(files = listOf("a.png", "bill.pdf"), pictures = listOf(media("a.png")))))
+        assertEquals(listOf("a.png"), T3Assistant.fileNames(m.copy(files = listOf("a.png", "a.png"), pictures = listOf(media("a.png")))))
+        assertEquals(listOf("old.jpg"), T3Assistant.fileNames(m.copy(files = listOf("old.jpg"))))
+        assertEquals(emptyList<String>(), T3Assistant.fileNames(m.copy(pictures = listOf(media("a.png")))))
+    }
+
     @Test fun picturesParseAndSurviveTheRoundTrip() {
         val body = """{"enabled":true,"environmentId":"env-pc","chat":[{"id":"m1","at":"2026-12-22T08:00:00.000Z","from":"assistant","text":"",
               "pictures":[{"source":"/a/shot.png","kind":"image","name":"shot.png","mimeType":"image/png","sizeBytes":10,"width":400,"height":900},

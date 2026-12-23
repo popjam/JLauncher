@@ -44,6 +44,7 @@ import app.olauncher.t3.T3ChatAct
 import app.olauncher.t3.T3ChatRequests
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Links
+import app.olauncher.t3.T3Media
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantSend
 import app.olauncher.t3.T3AssistantStore
@@ -77,6 +78,7 @@ import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.HoldMenu
 import app.olauncher.ui.t3ui.T3AddedPage
 import app.olauncher.ui.t3ui.MarkdownView
+import app.olauncher.ui.t3ui.PictureView
 import app.olauncher.ui.t3ui.ReplyMediaContext
 import app.olauncher.ui.t3ui.ReplyMediaViews
 import app.olauncher.ui.t3ui.ScreenshotAccess
@@ -100,6 +102,7 @@ class AssistantPageFragment : Fragment() {
 
         private const val OVER_APP = "overApp"
         private const val HIDE_MS = 120L
+        private const val SENT_PICTURE_TALL = 0.4f
         private const val HIDE_WITH_KEYBOARD_MS = 250L
 
         private var onScreen: java.lang.ref.WeakReference<AssistantPageFragment>? = null
@@ -801,11 +804,34 @@ class AssistantPageFragment : Fragment() {
     private fun pictures(box: LinearLayout, m: AssistantMessage, env: String?, colors: Inks) {
         val rc = ReplyMediaContext(env, T3Assistant.ROUTE_KEY, m.id, m.pictures) { file, _ -> askAbout(file) }
         m.pictures.forEach { p ->
-            box.addView(ReplyMediaViews.view(requireContext(), rc, p, colors.accent, colors.text),
+            val view = if (m.fromUser) sentPicture(rc, p, colors) else ReplyMediaViews.view(requireContext(), rc, p, colors.accent, colors.text)
+            box.addView(view,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     if (box.childCount > 0) topMargin = 8.dpToPx()
                 })
+        }
+    }
+
+    private fun sentPicture(rc: ReplyMediaContext, p: T3Media, colors: Inks): View {
+        val picture = PictureView(requireContext(), rc, p, square = false, tall = SENT_PICTURE_TALL)
+        val name = small(p.name, colors.accent, 0).apply {
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            visibility = View.GONE
+        }
+        picture.onFailed = {
+            picture.visibility = View.GONE
+            name.visibility = View.VISIBLE
+        }
+        name.setOnClickListener {
+            name.visibility = View.GONE
+            picture.visibility = View.VISIBLE
+            picture.load()
+        }
+        return FrameLayout(requireContext()).apply {
+            addView(picture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(name, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
     }
 
@@ -820,8 +846,8 @@ class AssistantPageFragment : Fragment() {
         val colors = inks(m.fromUser)
         val box = bubbleBox(m.fromUser)
         if (m.text.isNotBlank()) words(box, m.text, m.fromUser)
-        if (!m.fromUser) pictures(box, m, env, colors)
-        fileNames(box, m.files, colors.accent)
+        pictures(box, m, env, colors)
+        fileNames(box, T3Assistant.fileNames(m), colors.accent)
         m.threads.forEach { t ->
             box.addView(small(t.title.ifBlank { t.threadId }, colors.accent, 8).apply { setOnClickListener { openThread(t) } })
         }

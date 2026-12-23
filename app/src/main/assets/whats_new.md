@@ -1,4 +1,5 @@
 # 2026-12-23
+- Pictures you send in your assistant's chat show in your message, from your phone or your computer. Tap one to see it full screen. Pictures sent before today still show as names.
 - The assistant's chat shows only your recent messages, so it opens faster. Change how many in its settings.
 - The side button now opens your assistant's full chat, already recording, with the attach icons showing above the message box. The red arrow still sends in one tap, and Back returns to the app you were in.
 - A new icon there attaches the screen you were on when you pressed the side button.

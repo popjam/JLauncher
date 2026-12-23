@@ -377,14 +377,16 @@ object ReplyMediaViews {
     internal val faintColor get() = FAINT
 }
 
-/**
- * A picture of a reply shown whole: full width, as tall as its shape says but no taller than about two thirds of the screen
- * (narrower then, centred, never cropped). [square] = a small square for the quick sheet's strip (cropped to fill). GIFs show
- * their first frame; videos a grey tile with a pixel play icon. While it loads it's a grey box; one that can't load is a grey
- * square with a small picture icon, and a tap tries again.
- */
 @SuppressLint("ViewConstructor")
-class PictureView(context: Context, private val rc: ReplyMediaContext, val media: T3Media, private val square: Boolean) : FrameLayout(context) {
+class PictureView(
+    context: Context,
+    private val rc: ReplyMediaContext,
+    val media: T3Media,
+    private val square: Boolean,
+    private val tall: Float = 0.62f,
+) : FrameLayout(context) {
+
+    var onFailed: (() -> Unit)? = null
 
     private val image = ImageView(context).apply {
         scaleType = if (square) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_XY
@@ -449,8 +451,8 @@ class PictureView(context: Context, private val rc: ReplyMediaContext, val media
         badge.setImageDrawable(StatIcons.drawable(ReplyMediaIcons.PICTURE, ReplyMediaViews.faintColor, size, liftDark = false))
         badge.background = null
         badge.layoutParams = LayoutParams(size, size, Gravity.CENTER)
-        // A grey square, whatever shape the picture has
         requestLayout()
+        onFailed?.invoke()
     }
 
     private val maxPx get() = if (square) 320 else minOf(resources.displayMetrics.widthPixels, T3MediaCache.SMALL_PX)
@@ -496,8 +498,7 @@ class PictureView(context: Context, private val rc: ReplyMediaContext, val media
         }
         val available = MeasureSpec.getSize(widthMeasureSpec)
         val r = ratio()
-        // At most about two thirds of the screen tall; then narrower, the whole picture still shown
-        val cap = (resources.displayMetrics.heightPixels * 0.62f).toInt()
+        val cap = (resources.displayMetrics.heightPixels * tall).toInt()
         // A small picture grows to at most its own size in dp (a 96 px GIF isn't blown up to a blur)
         val natural = if (media.kind == T3MediaKind.VIDEO) null else media.width ?: bitmap?.width
         var w = natural?.let { minOf(available, (it * resources.displayMetrics.density).toInt().coerceAtLeast(48.dpToPx())) } ?: available

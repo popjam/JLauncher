@@ -204,6 +204,11 @@ object T3Assistant {
 
     fun visible(chat: List<AssistantMessage>, now: Long): List<AssistantMessage> = chat.filter { now - it.at <= WEEK_MS }.sortedBy { it.at }
 
+    fun fileNames(m: AssistantMessage): List<String> {
+        val drawn = m.pictures.mapTo(ArrayList()) { it.name }
+        return m.files.filterNot { drawn.remove(it) }
+    }
+
     fun unreadIds(chat: List<AssistantMessage>): List<String> = chat.filter { !it.fromUser && !it.read }.map { it.id }
 
     fun lastAssistant(chat: List<AssistantMessage>): AssistantMessage? = chat.lastOrNull { !it.fromUser }
