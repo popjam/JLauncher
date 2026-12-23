@@ -946,6 +946,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `T3Outbox` (`T3Outgoing.assistant`) and sent once, never doubled, shown as a faint bubble with "Waiting for <machine>" or "Sends after
   restart"; one refused later stays as "Not sent" with Send again (hold = Cancel). 409 `off` puts the words back in the box, which hides. A 404 marks an older server for 10 minutes: the Assistant row is hidden and the quick
   sheet keeps today's behaviour (new message to the project's thread).
+- The page redraws only what changed: each row carries a key and a signature of everything it draws from (`t3/T3RowDiff.kt`, tested), so only new
+  or changed rows are built. A row that draws something new adds it to its signature in `render()`. At the bottom it stays there; scrolled up, the
+  first visible row that stays keeps its place.
 - Header (`T3AssistantLooks.header`): half size while the keyboard is up or a card needs the room; the name goes then unless it's beside the avatar
   (`showsLabel`), and an edge name overlaps the bubble only below the face (`labelOverlap`), at any text size.
 - The side key sheet shows the assistant's face and name; what it sends goes to the chat and appears on the page; tapping the face
@@ -976,7 +979,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   Swiping or snoozing leaves the card.
 - During a T3 lock or lockdown the page still opens while a password, yes/no or approval card waits, showing only those
   cards (no chat, no reply box, nothing marked read), and closes when the last one is answered.
-- Testing: t3-mock has `/_assistant {mode on|old|off|offline|restarting, say, unreadSay, face, name, autoAnswer, clear}`,
+- Testing: t3-mock has `/_assistant {mode on|old|off|offline|restarting, say, unreadSay, face, name, autoAnswer, clear, many}` (`many`: that
+  many generated messages over 22 hours),
   `/_push?kind=assistant`, `/_cards`, `/_settings` (the last two off = an older server). Cards: `/_add {kind, assistant: true,
   onBackup, threadId}`, `/_push?kind=secret&assistant=1[&thread=]`, `/_push?resolved=<key>&assistant=1`, `/_refuse
   {status, reason, error}` ({} = stop), `/_drop {key}`. Test pushes take `--es assistant true`.

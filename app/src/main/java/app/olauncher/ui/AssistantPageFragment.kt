@@ -59,6 +59,8 @@ import app.olauncher.t3.T3KeyAction
 import app.olauncher.t3.T3KeyState
 import app.olauncher.t3.T3QuickRules
 import app.olauncher.t3.T3QuickStore
+import app.olauncher.t3.T3RowDiff
+import app.olauncher.t3.T3RowId
 import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3VoiceSend
@@ -522,28 +524,67 @@ class AssistantPageFragment : Fragment() {
         scroll.visibility = if (cardsOnly) View.INVISIBLE else View.VISIBLE
         showStatus(chat)
         val held = T3Outbox.list(app).filter { it.assistant }
-        val sig = listOf(chat?.chat?.map { listOf(it.id, it.read, it.answer, it.text, it.pictures) }, chat?.environmentId, chat?.answering, chat?.fixing,
-            held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk)
+        val sig = listOf(chat?.chat, chat?.environmentId, chat?.answering, chat?.fixing,
+            held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk, java.time.LocalDate.now())
         if (sig == shownSig) return
-        val first = shownSig == null
         shownSig = sig
         val rows = T3Assistant.rows(chat?.chat.orEmpty(), held, System.currentTimeMillis()) { java.util.TimeZone.getDefault().getOffset(it).toLong() }
-        val atBottom = atBottom()
-        list.removeAllViews()
-        dots = null
+        val first = list.childCount == 0
+        val follow = first || atBottom() || stick
         val ink = T3AssistantStyles.readable(pageInk)
-        rows.forEach { row ->
-            when (row) {
-                is T3Assistant.Row.Stamp -> if (style.time.shown) list.addView(stamp(row.at, ink))
-                is T3Assistant.Row.Bubble -> list.addView(bubble(row.message, chat?.environmentId))
-                is T3Assistant.Row.Held -> list.addView(heldBubble(row.out, ink))
+        val look = style to pageInk
+        val specs = ArrayList<RowSpec>()
+        fun row(key: String, vararg drawn: Any?, build: () -> View) = specs.add(RowSpec(T3RowId(key, listOf(look, *drawn)), build))
+        rows.forEach { r ->
+            when (r) {
+                is T3Assistant.Row.Stamp -> if (style.time.shown) {
+                    val words = stampWords(r.at)
+                    row("time:${r.at}", words) { stamp(words, ink) }
+                }
+                is T3Assistant.Row.Bubble -> {
+                    val m = r.message
+                    val again = m.fromUser && m.answer == "failed" && m.text.isNotBlank() && !sentAgain(m)
+                    row("message:${m.id}", m.fromUser, m.text, m.files, m.threads, m.pictures, chat?.environmentId, again) {
+                        bubble(m, chat?.environmentId, again)
+                    }
+                }
+                is T3Assistant.Row.Held -> {
+                    val o = r.out
+                    val failed = o.state == T3OutState.NOT_SENT
+                    val state = if (failed && !o.error.isNullOrBlank()) getString(R.string.t3_not_sent_why, o.error) else T3QueueRows.hint(context, o)
+                    row("held:${o.id}", o.draft.text, o.draft.files.map { it.name }, failed, state) { heldBubble(o, state, failed, ink) }
+                }
             }
         }
-        if (chat?.answering == true && style.working.shown) list.addView(working())
-        chat?.fixing?.takeIf { it.isNotBlank() }?.let { list.addView(note(it, ink)) }
-        if (first || atBottom || stick) toBottom()
+        if (chat?.answering == true && style.working.shown) row("working") { working() }
+        else dots = null
+        chat?.fixing?.takeIf { it.isNotBlank() }?.let { words -> row("fixing", words) { note(words, ink) } }
+        show(specs, follow)
         stick = false
         if (!cardsOnly) markRead(chat)
+    }
+
+    private class RowSpec(val id: T3RowId, val build: () -> View)
+
+    private fun show(specs: List<RowSpec>, follow: Boolean) {
+        val old = (0 until list.childCount).map { list.getChildAt(it) }
+        val reuse = T3RowDiff.reuse(old.map { it.tag as? T3RowId }, specs.map { it.id })
+        val views = specs.mapIndexed { i, spec -> if (reuse[i] >= 0) old[reuse[i]] else spec.build().also { it.tag = spec.id } }
+        val staying = views.toHashSet()
+        val anchor = if (follow) null else old.firstOrNull { it in staying && it.bottom > scroll.scrollY }
+        val offset = anchor?.let { it.top - scroll.scrollY } ?: 0
+        for (i in old.indices.reversed()) if (old[i] !in staying) list.removeViewAt(i)
+        views.forEachIndexed { i, v ->
+            if (list.getChildAt(i) !== v) {
+                if (v.parent === list) list.removeView(v)
+                list.addView(v, i)
+            }
+        }
+        if (follow) toBottom()
+        else if (anchor != null) {
+            scroll.doOnPreDraw { if (anchor.parent === list) scroll.scrollTo(0, (anchor.top - offset).coerceAtLeast(0)) }
+            scroll.invalidate()
+        }
     }
 
     private fun showCards(app: android.content.Context): Boolean {
@@ -648,7 +689,7 @@ class AssistantPageFragment : Fragment() {
         }
     }
 
-    private fun stamp(at: Long, ink: Int): View {
+    private fun stampWords(at: Long): String {
         val context = requireContext()
         val now = System.currentTimeMillis()
         val offset = { t: Long -> java.util.TimeZone.getDefault().getOffset(t).toLong() }
@@ -658,20 +699,23 @@ class AssistantPageFragment : Fragment() {
             else -> DateFormat.format("EEE d MMM", Date(at)).toString()
         }
         val time = DateFormat.getTimeFormat(context).format(Date(at)).lowercase()
-        return TextView(context, null, 0, R.style.TextSmall).apply {
-            text = "$day, $time"
-            textSize = style.time.size.toFloat()
-            gravity = Gravity.CENTER
-            setTextColor(style.time.text ?: ColorUtils.setAlphaComponent(ink, 130))
-            setPadding(0, 10.dpToPx(), 0, 0)
-            layoutParams = rowParams()
-        }
+        return "$day, $time"
+    }
+
+    private fun stamp(words: String, ink: Int): View = TextView(requireContext(), null, 0, R.style.TextSmall).apply {
+        text = words
+        textSize = style.time.size.toFloat()
+        gravity = Gravity.CENTER
+        setTextColor(style.time.text ?: ColorUtils.setAlphaComponent(ink, 130))
+        setPadding(0, 10.dpToPx(), 0, 0)
+        layoutParams = rowParams()
     }
 
     private fun rowParams() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         .apply { topMargin = style.gap.dpToPx() }
 
     private fun working(): View {
+        dots = null
         val part = style.assistant
         val words = T3AssistantStyles.textOn(part.text, part.fill, pageInk)
         val box = bubbleBox(false)
@@ -772,7 +816,7 @@ class AssistantPageFragment : Fragment() {
         focusBox()
     }
 
-    private fun bubble(m: AssistantMessage, env: String?): View {
+    private fun bubble(m: AssistantMessage, env: String?, again: Boolean): View {
         val colors = inks(m.fromUser)
         val box = bubbleBox(m.fromUser)
         if (m.text.isNotBlank()) words(box, m.text, m.fromUser)
@@ -781,7 +825,7 @@ class AssistantPageFragment : Fragment() {
         m.threads.forEach { t ->
             box.addView(small(t.title.ifBlank { t.threadId }, colors.accent, 8).apply { setOnClickListener { openThread(t) } })
         }
-        if (m.fromUser && m.answer == "failed" && m.text.isNotBlank() && !sentAgain(m)) {
+        if (again) {
             box.addView(small(getString(R.string.t3a_send_again), colors.accent, 8).apply { setOnClickListener { sendAgain(m) } })
         }
         return wrap(box, m.fromUser).also { v ->
@@ -792,13 +836,11 @@ class AssistantPageFragment : Fragment() {
         }
     }
 
-    private fun heldBubble(o: T3Outgoing, ink: Int): View {
+    private fun heldBubble(o: T3Outgoing, state: String, failed: Boolean, ink: Int): View {
         val box = bubbleBox(true)
         box.alpha = 0.6f
         if (o.draft.text.isNotBlank()) words(box, o.draft.text, true, select = false)
         fileNames(box, o.draft.files.map { it.name }, inks(true).accent)
-        val failed = o.state == T3OutState.NOT_SENT
-        val state = if (failed && !o.error.isNullOrBlank()) getString(R.string.t3_not_sent_why, o.error) else T3QueueRows.hint(requireContext(), o)
         val column = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
