@@ -1,5 +1,8 @@
 # JLauncher in recent apps
 
+**Status, 23 Dec 20:25: paused and left out of the builds.** The trial isn't settled and nothing of it is in the app. James
+skipped the emulator for the jobs queued now, and this one can only be settled on a running phone. See "Picking it up".
+
 James goes back and forth between Bitwarden and a box in JLauncher and wants to switch back from recent apps.
 His condition: no lag. Orchestrator: PC thread 710a4bc5-2124-49c6-a794-e7faf9ab0980 (Jomes, 84c24064-7c4f-40f7-9cc4-0bd05ee21960).
 
@@ -82,3 +85,31 @@ Open:
   RESUMED, which may be written when the card is tapped.
 - Untested: killed process, swiped away, Clear all, page > Home > app on this build, the text seen after a tap, flash,
   notification path, `addAppTask`, everything on 33 and 36.
+
+### Phase 1 stopped, 23 Dec 20:25
+The Android 13 turn was stopped seconds after it got the emulator, before anything was installed. Android 13 and 16: no results.
+
+| | Android 13 | Android 14 | Android 16 |
+|---|---|---|---|
+| Card listed right behind the app just used | not run | yes | not run |
+| Not listed while in JLauncher | not run | yes | not run |
+| Card or quick switch opens JLauncher | not run | yes | not run |
+| Still there after card > JLauncher > app | not run | failed once, held in 3 later tries | not run |
+| Page restored on return | not run | nothing remembered in one return | not run |
+| Typed text back, no flash, keyboard open | not run | not tested | not run |
+| Killed process, swiped away, Clear all | not run | not tested | not run |
+
+Why it can't be built from this: both Android 14 failures are unexplained, one of them (nothing to restore, so Home) breaks the
+very thing James asked for, and how recents treats a finished launch-behind task may differ on the Android version his phone has.
+The fix for the lost card (`a5dfb297`, now `bec06889`: look at the real list on each settled page) compiles but has never run.
+
+#### Picking it up
+- First find out the phone's Android version; that version decides, the others are a bonus.
+- Mac worktree `~/jl-recents`: three local prototype commits on `c47931cb`, ending in `bec06889`, not pushed. Off unless
+  `debug.jlcard.when` is set (`hidden` is the recommended way). It has debug logging and must not ship as it is.
+- `~/jl-recents/.dev/recents-tools` (local): `turn.sh 33|34|36` takes the lock, boots, installs, runs `tests.sh` in order of risk,
+  ends before the turn limit and gives the lock back. It has never run to the end. A first boot may use most of a turn.
+- `~/jl-recents/.dev/recents-shots` (local): `api34-card-behind-app.png` and three of the failures. The card shows only at the edge.
+- Android 13 and 16 images (12.5 GB) and the devices `JL_Recents_33` and `JL_Recents_36` are still on the Mac. Delete them when this
+  is finished or dropped.
+- Then: explain the empty Where I was, run the table, tell `OwnUse` and `PhoneHabits` to ignore the card's class, and build phase 2.
