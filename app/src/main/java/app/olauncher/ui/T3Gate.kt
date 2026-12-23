@@ -12,7 +12,6 @@ import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Lock
-import app.olauncher.t3.T3Pa
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Requests
 import app.olauncher.t3.T3Sync
@@ -56,12 +55,19 @@ internal object T3Gate {
     private fun paOf(context: Context, destination: Int, args: Bundle?): Boolean {
         if (destination == R.id.assistantFragment) return true
         val item = when (destination) {
-            R.id.t3QuizFragment -> args?.getString(T3QuizFragment.THREAD)?.let { t -> T3Sync.everyItem(context).firstOrNull { it.threadId == t } }
+            R.id.t3QuizFragment -> args?.getString(T3QuizFragment.THREAD)?.let { t ->
+                val request = args.getString(T3QuizFragment.REQUEST)
+                val same = T3Sync.everyItem(context).filter { it.threadId == t }
+                same.firstOrNull { it.requestId == request } ?: same.firstOrNull()
+            }
             R.id.t3SummaryFragment, R.id.t3RequestFragment -> args?.getString(T3SummaryPageFragment.KEY)?.let { k -> T3Sync.byKey(context, k) ?: T3Drafts.keptItem(context, k) }
             else -> null
         }
-        return item?.let { T3Pa.isPa(it) } ?: false
+        return item?.let { assistants(context, it) } ?: false
     }
+
+    private fun assistants(context: Context, item: T3Item): Boolean =
+        T3ChatRequests.assistants(item, T3AssistantStore.chat(context)?.requests.orEmpty())
 
     fun lockedPage(context: Context, destination: Int, args: Bundle?): T3Lock.State? {
         val surface = surface(context, destination, args) ?: return null
@@ -94,15 +100,19 @@ internal object T3Gate {
         assistantShut(context) || T3Lock.current(context)?.let { T3Lock.locks(it, T3Lock.Surface.REPLY) && it.settings.paReplies } == true
 
     fun refusesItem(context: Context, item: T3Item): Boolean {
+        val state = itemLock(context, item) ?: return false
+        showBlock(context, state, T3ChatRequests.said(item))
+        return true
+    }
+
+    fun itemLock(context: Context, item: T3Item): T3Lock.State? {
         val surface = when (item.kind) {
             T3Kind.QUIZ -> T3Lock.Surface.QUIZ
             T3Kind.SECRET, T3Kind.YESNO, T3Kind.APPROVAL -> T3Lock.Surface.REQUEST
             T3Kind.WAITING -> T3Lock.Surface.APPROVAL
             T3Kind.STOPPED, T3Kind.DONE -> T3Lock.Surface.REPLY
         }
-        val state = T3Lock.lockedFor(context, surface, T3Pa.isPa(item)) ?: return false
-        showBlock(context, state)
-        return true
+        return T3Lock.lockedFor(context, surface, assistants(context, item))
     }
 
     fun refusesSurface(context: Context, surface: T3Lock.Surface): Boolean {
@@ -120,9 +130,9 @@ internal object T3Gate {
         return listOfNotNull(ends, agents)
     }
 
-    fun showBlock(context: Context, state: T3Lock.State) {
+    fun showBlock(context: Context, state: T3Lock.State, said: String? = null) {
         val title = context.getString(R.string.t3_lock_title)
-        val lines = lines(context, state)
+        val lines = listOfNotNull(said) + lines(context, state)
         if (MyAccessibilityService.showT3Block(title, lines)) return
         val activity = context as? Activity
         if (activity != null && !activity.isFinishing) {

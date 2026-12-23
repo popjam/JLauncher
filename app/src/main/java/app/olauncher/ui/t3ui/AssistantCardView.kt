@@ -261,7 +261,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         card.rows.forEachIndexed { r, acts ->
             val row = LinearLayout(context)
             acts.forEachIndexed { i, what ->
-                val primary = acts.size == 1 && what == T3CardAct.ANSWER || acts.size > 1 && i == acts.lastIndex
+                val primary = acts.size == 1 && (what == T3CardAct.ANSWER || what == T3CardAct.DONE) || acts.size > 1 && i == acts.lastIndex
                 val button = label(context.getString(word(what)), Style.TEXT_BODY, if (primary) T3Colors.ON_AMBER else ink).apply {
                     typeface = Typeface.create(typeface, Typeface.BOLD)
                     gravity = Gravity.CENTER

@@ -62,6 +62,31 @@ class T3ChatRequestsTest {
         assertTrue(two.options.isEmpty())
     }
 
+    @Test fun quizInTheChatCountsAsTheAssistants() {
+        val mine = item(quiz)
+        val chat = listOf(mine)
+        assertTrue(T3ChatRequests.assistants(mine, chat))
+        assertFalse(T3ChatRequests.assistants(mine, emptyList()))
+        assertFalse(T3ChatRequests.assistants(item(waiting), listOf(item(waiting))))
+        val off = T3Lock.State(null, false, T3Lock.Settings(paReplies = false), 0L)
+        val on = T3Lock.State(null, false, T3Lock.Settings(paReplies = true), 0L)
+        assertFalse(T3Lock.locks(off, T3Lock.Surface.QUIZ, T3ChatRequests.assistants(mine, chat)))
+        assertTrue(T3Lock.locks(off, T3Lock.Surface.QUIZ, T3ChatRequests.assistants(mine, emptyList())))
+        assertTrue(T3Lock.locks(on, T3Lock.Surface.QUIZ, T3ChatRequests.assistants(mine, chat)))
+    }
+
+    @Test fun whatAnAlertSaysOnTheBlockPage() {
+        assertEquals("Restart the router", T3ChatRequests.said(item(waiting)))
+        assertEquals("Which colour?", T3ChatRequests.said(item(quiz)))
+        assertNull(T3ChatRequests.said(item(secret)))
+        assertNull(T3ChatRequests.said(item(approval)))
+        assertEquals(240, T3ChatRequests.said(item(waiting.replace("Restart the router", "x".repeat(500))))!!.length)
+    }
+
+    @Test fun waitingCardDropsOpenWhenItsPageIsLocked() {
+        assertEquals(listOf(listOf(T3CardAct.DONE)), T3ChatRequests.card(item(waiting), canOpen = false).rows)
+    }
+
     @Test fun signInLinkIsItsOwnButton() {
         val s = T3ChatRequests.card(item(secret.dropLast(1) + ""","url":"https://example.com/login"}"""))
         assertEquals(listOf(T3CardAct.LINK), s.rows.first())

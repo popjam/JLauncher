@@ -993,6 +993,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   Swiping or snoozing leaves the card.
 - During a T3 lock or lockdown the page still opens while a password, yes/no or approval card waits, showing only those
   cards (no chat, no reply box, nothing marked read), and closes when the last one is answered.
+- A quiz in the chat counts as the assistant's in `T3Gate` whatever its project, so with Lock Personal Assistant off its
+  quiz page opens and sends during a T3 lock. A waiting card drops Open while the thread's own page is locked. An alert
+  tap for a quiz or waiting item that is refused puts its question or reason on the block page; nothing else opens.
 - Testing: t3-mock has `/_assistant {mode on|old|off|offline|restarting, say, unreadSay, face, name, autoAnswer, clear, many}` (`many`: that
   many generated messages over 22 hours),
   `/_push?kind=assistant`, `/_cards`, `/_settings` (the last two off = an older server). Cards: `/_add {kind, assistant: true,

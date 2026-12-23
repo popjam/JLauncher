@@ -42,6 +42,7 @@ import app.olauncher.t3.AssistantThreadLink
 import app.olauncher.t3.T3CardAct
 import app.olauncher.t3.T3ChatAct
 import app.olauncher.t3.T3ChatRequests
+import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Links
 import app.olauncher.t3.T3Media
@@ -602,7 +603,7 @@ class AssistantPageFragment : Fragment() {
         cardsOnly = only && shown.isNotEmpty()
         val item = shown.firstOrNull()
         if (item == null) cardView.clear()
-        else cardView.show(item, T3ChatRequests.card(item), if (shown.size > 1) getString(R.string.t3c_count, 1, shown.size) else null,
+        else cardView.show(item, T3ChatRequests.card(item, canOpen = item.kind != T3Kind.WAITING || T3Gate.itemLock(app, item) == null), if (shown.size > 1) getString(R.string.t3c_count, 1, shown.size) else null,
             T3AssistantStyles.readable(pageInk), pageInk)
         return true
     }

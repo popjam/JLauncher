@@ -24,7 +24,18 @@ object T3ChatRequests {
 
     private fun String?.said() = this?.takeIf { it.isNotBlank() }
 
-    fun card(item: T3Item): T3ChatCard = when (item.kind) {
+    fun assistants(item: T3Item, chat: List<T3Item>): Boolean =
+        T3Pa.isPa(item) || item.kind == T3Kind.QUIZ && chat.any { matches(it, item.key, item.threadId, item.requestId) }
+
+    fun said(item: T3Item): String? = when (item.kind) {
+        T3Kind.WAITING -> item.reason.said() ?: item.needsYou.said() ?: item.message.said()
+        T3Kind.QUIZ -> T3Requests.question(item) ?: item.quiz?.title.said() ?: item.threadTitle.said()
+        else -> null
+    }?.trim()?.let { if (it.length > SAID_MAX) it.take(SAID_MAX - 1).trimEnd() + "…" else it }
+
+    private const val SAID_MAX = 240
+
+    fun card(item: T3Item, canOpen: Boolean = true): T3ChatCard = when (item.kind) {
         T3Kind.SECRET -> {
             val fields = T3Requests.fields(item)
             val hints = if (item.fields.isEmpty()) listOf(item.placeholder.said().orEmpty()) else fields.map { T3Requests.placeholder(item, it) }
@@ -47,7 +58,7 @@ object T3ChatRequests {
         }
         else -> T3ChatCard(item.threadTitle.said() ?: item.projectTitle.said(),
             item.reason.said() ?: item.needsYou.said() ?: item.message.said(), false,
-            emptyList(), emptyList(), listOf(listOf(T3CardAct.DONE, T3CardAct.OPEN)))
+            emptyList(), emptyList(), listOf(listOfNotNull(T3CardAct.DONE, T3CardAct.OPEN.takeIf { canOpen })))
     }
 
     fun single(item: T3Item): T3Question? = item.quiz?.questions?.singleOrNull()
