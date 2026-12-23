@@ -20,10 +20,13 @@ import app.olauncher.helper.OwnIntents
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Lock
+import app.olauncher.t3.T3Models
+import app.olauncher.t3.T3Pa
 import app.olauncher.t3.T3Push
 import app.olauncher.t3.T3QuickRules
 import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3SideButton
+import app.olauncher.t3.T3Store
 import app.olauncher.ui.AssistantPageFragment
 import app.olauncher.ui.QuickSheetFragment
 import app.olauncher.ui.T3Gate
@@ -58,8 +61,9 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     private val chat: AssistantPageFragment? get() = host as? AssistantPageFragment
     private val busy get() = card?.busy == true || chat?.busy == true
 
-    private fun locked(): T3Lock.State? = T3Lock.lockedFor(this, T3Lock.Surface.QUICK_SHEET)
-        ?: if (chat != null) T3Gate.lockedPage(this, R.id.assistantFragment, null) else null
+    private fun locked(): T3Lock.State? =
+        if (chat != null) T3Gate.lockedPage(this, R.id.assistantFragment, null)
+        else T3Lock.lockedFor(this, T3Lock.Surface.QUICK_SHEET, pa = card?.showingAssistant ?: true)
 
     override fun attachBaseContext(context: Context) {
         val config = Configuration(context.resources.configuration)
@@ -92,7 +96,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         choice = T3QuickStore.sideButton(this),
         cardAsked = T3ShareIntent.isShare(intent) || intent.getBooleanExtra(EXTRA_CARD, false),
         chatUsable = T3AssistantStore.usable(this) && T3Assistant.showsSendBox(T3AssistantStore.chat(this)),
-        chatHidden = T3Gate.cardsOnly(this),
+        chatHidden = T3Gate.cardsOnly(this) || T3Lock.assistantLocked(T3Lock.current(this)),
     )
 
     private fun keyboardFor(chat: Boolean) {
@@ -124,12 +128,21 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
             Toast.makeText(this, R.string.lockdown, Toast.LENGTH_SHORT).show()
             return false
         }
-        T3Lock.lockedFor(this, T3Lock.Surface.QUICK_SHEET)?.let { state ->
+        val state = T3Lock.current(this)
+        val locked = when (T3Lock.sheet(state, T3AssistantStore.usable(this))) {
+            T3Lock.Sheet.OPEN, T3Lock.Sheet.ASSISTANT_ONLY -> false
+            T3Lock.Sheet.NO_ASSISTANT -> !hasOtherProject()
+            T3Lock.Sheet.LOCKED -> true
+        }
+        if (state != null && locked) {
             T3Gate.showBlock(applicationContext, state)
             return false
         }
         return true
     }
+
+    private fun hasOtherProject(): Boolean = T3Store(this).projectsJson
+        ?.let { runCatching { T3Models.projects(it) }.getOrNull() }.orEmpty().any { !T3Pa.isPa(it) }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

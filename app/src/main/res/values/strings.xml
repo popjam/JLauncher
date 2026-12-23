@@ -1519,8 +1519,8 @@
     <string name="t3_lock_until_off">Until lockdown is turned off</string>
     <string name="t3_lock_quick_sheet">Personal Assistant quick sheet</string>
     <string name="info_t3_lock_quick_sheet">While T3 is locked, the Personal Assistant quick sheet won\'t open.</string>
-    <string name="t3_lock_pa_replies">Personal Assistant replies and quizzes</string>
-    <string name="info_t3_lock_pa_replies">While T3 is locked, Personal Assistant\'s replies and quizzes wait like the rest of T3.</string>
+    <string name="t3_lock_pa_replies">Lock Personal Assistant</string>
+    <string name="info_t3_lock_pa_replies">When on, the Personal Assistant\'s chat, replies and alerts wait during a T3 lock on your phone, in Raycast and in T3 Mod. When off, its chat stays open in Raycast and on your phone while the rest of T3 is locked.</string>
     <string name="t3_lock_browser">T3 in browser</string>
     <string name="info_t3_lock_browser">While T3 is locked, the Mac\'s T3 web page is blocked in browsers on the phone and the Mac.</string>
     <string name="t3_lock_raycast">T3 in Raycast</string>

@@ -187,8 +187,9 @@ object T3QuickRules {
 
 
     /** The hold menu's items for [mode] (resolution 12): New message only away from an empty new message; Machine and Size only for a new message */
-    fun menu(mode: T3QuickMode, empty: Boolean): Set<T3QuickItem> {
+    fun menu(mode: T3QuickMode, empty: Boolean, assistantOnly: Boolean = false): Set<T3QuickItem> {
         val all = T3QuickItem.entries.toMutableSet()
+        if (assistantOnly) all -= setOf(T3QuickItem.MACHINE, T3QuickItem.AGENT, T3QuickItem.SIZE, T3QuickItem.SKILLS, T3QuickItem.QUIZ_FIRST)
         if (mode == T3QuickMode.NEW && empty) all -= T3QuickItem.NEW_MESSAGE
         if (mode == T3QuickMode.REPLY) {
             all -= T3QuickItem.MACHINE

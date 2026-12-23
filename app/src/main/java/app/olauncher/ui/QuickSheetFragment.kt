@@ -113,6 +113,10 @@ class QuickSheetFragment : Fragment() {
 
     /** The project a new message goes to ([T3ProjectOrder] key); null = Personal Assistant */
     private var projectKey: String? = null
+    private val lockState get() = T3Lock.current(requireContext())
+    private val assistantOnly get() = T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET) && !T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET, pa = true)
+    private val assistantLocked get() = T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET, pa = true)
+    val showingAssistant: Boolean get() = view == null || isPaShown
     private var mode = T3QuickMode.NEW
     private var reply: T3Item? = null
     /** The reply shows its full text rather than the short summary (Show full / Show short) */
@@ -205,7 +209,7 @@ class QuickSheetFragment : Fragment() {
             setPadding(14.dpToPx(), 6.dpToPx(), 8.dpToPx(), 6.dpToPx())
             setOnClickListener { nextProject() }
             setOnLongClickListener {
-                if (bar.recording) return@setOnLongClickListener true
+                if (bar.recording || assistantOnly) return@setOnLongClickListener true
                 haptic(it)
                 if (listShown) hideList() else showList()
                 true
@@ -421,7 +425,7 @@ class QuickSheetFragment : Fragment() {
         render()
         val unseen = T3QuickStore.wordsWaiting(app) && draft.text.isNotBlank()
         T3QuickStore.setWordsWaiting(app, false)
-        if (fresh && !unseen && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)) startMic() else focusBox()
+        if (fresh && !unseen && !assistantLocked && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)) startMic() else focusBox()
         // Fresh copies of the inbox and the projects; a reply that was missed takes over only while nothing was done yet
         thread(name = "t3-quick-open") {
             val signedIn = T3Store(app).signedIn
@@ -442,7 +446,10 @@ class QuickSheetFragment : Fragment() {
         val context = requireContext()
         val json = T3Store(context).projectsJson
         val all = json?.let { runCatching { T3Models.projects(it) }.getOrNull() }.orEmpty()
+        val only = assistantOnly
+        val without = assistantLocked
         projects = T3ProjectOrder.apply(all, T3Drafts.projectOrder(context))
+            .filter { if (only) T3Pa.isPa(it) else !without || !T3Pa.isPa(it) }
         icons = json?.let { runCatching { T3Inbox.icons(org.json.JSONObject(it).optJSONArray("icons")) }.getOrNull() }.orEmpty()
     }
 
@@ -761,7 +768,7 @@ class QuickSheetFragment : Fragment() {
     /** Tap on the name: the next project in the shared order, at once (wrapping round) */
     private fun nextProject() {
         touched = true
-        if (projects.isEmpty()) return
+        if (projects.isEmpty() || assistantOnly) return
         T3QuickRules.next(projects, currentKey())?.let { switchTo(it) }
     }
 
@@ -883,7 +890,7 @@ class QuickSheetFragment : Fragment() {
         val app = context.applicationContext
         saveText()
         val empty = draft.isEmpty && bar.text.isBlank()
-        val items = T3QuickRules.menu(mode, empty)
+        val items = T3QuickRules.menu(mode, empty, assistantOnly)
         val pickers = (activity as? T3PickerHost)?.t3Pickers
         fun update(change: (T3Draft) -> T3Draft) {
             T3Drafts.update(app, key, change)
@@ -1346,6 +1353,7 @@ class QuickSheetFragment : Fragment() {
 
     /** Settings › Projects › T3 › Personal Assistant */
     private fun openSettings() {
+        if (assistantOnly) return
         val app = requireContext().applicationContext
         saveText()
         finishNow()

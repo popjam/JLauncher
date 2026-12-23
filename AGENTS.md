@@ -614,12 +614,21 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   snapshot, so the lock takes the latest settings when it resumes.
 - Phone: Inbox, Old mail and New update (and the quiz, reply, approval, queue, Added and summary pages under them) are
   faded and refuse with the block sheet ("T3 locked", until, "N agents working" from the inbox's `runningTotal`);
-  Updates, Stats and T3 settings stay open. Requests (passwords, yes/no, permissions) are never locked (`Surface.REQUEST`): their
-  pages open, and the Inbox opens showing only them (no Clear, queued or closed rows; `T3Lock.inboxOpen`), the T3 row's hint
+  Updates, Stats and T3 settings stay open. Other projects' requests (passwords, yes/no, permissions) are never locked
+  (`Surface.REQUEST`): their pages open, and the Inbox opens showing only them (no Clear, queued or closed rows; `T3Lock.inboxOpen`), the T3 row's hint
   counting only them. Every entry goes through `ui/T3Gate.kt`; Where I was cuts locked pages. A page
   already open gets one grace minute per lock (`ui/T3Grace.kt`, keyed by `startedAt`, elapsedRealtime), then closes.
   Notifications route through `t3/T3Hold.kt` (tested): held ones persist and are released one by one when the lock ends,
   dropped when resolved. A T3 family lock ignores the per-device "on the Mac" switches.
+- Personal Assistant: `paReplies` ("Lock Personal Assistant") alone decides every assistant place, through
+  `T3Lock.locks(state, surface, pa = true)` / `T3Lock.assistantLocked(state)`; a new place asks one of those (and
+  `ui/T3Gate.kt` `paOf` for a new page). On = the chat, its changes list, its replies, quizzes and requests, the face on
+  Home, its screen pictures and its notification actions are locked, its notifications are held whatever the Notifications
+  choice, and what's queued for it waits in `T3Outbox` until the lock ends. Off = all of them stay open, the locked Inbox
+  also lists what it asks, and the finished-reply pager swipes only its replies. The quick sheet follows both switches
+  (`T3Lock.sheet`): only the assistant when Quick sheet is locked and the assistant isn't (no project switching, no settings,
+  no update choices), only the other projects (no mic on open) the other way round. The phone alone enforces this; T3 Mod
+  never refuses the phone's assistant calls.
 - Mac: the JLauncher Mac app never quits T3 Mod; it resolves the lock (`mac/Sources/LockdownCore/T3Lock.swift`) and writes
   `~/.config/jlauncher/t3-lock.json` (atomic, every change and each minute while locked); T3 Mod writes
   `~/.config/jlauncher/t3-mod.json` (its web `host:port`s and current settings), which the Mac app blocks in browsers
@@ -913,7 +922,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   Projects › T3 › Side button › Side button opens (`pa.sideButton`, rule `T3QuickRules.opens`, tested): Chat (default) =
   `AssistantPageFragment.overApp()`, Card = `ui/QuickSheetFragment`, Voice note = `VoiceNoteActivity` (a press while it's on screen
   finishes the recording). The card stands in when the chat can't be used (signed out, older server, chat off) or a T3 lock or
-  lockdown hides its messages, and always for Share, the card's own queued sends and its "not sent" notification.
+  lockdown hides its messages (a locked assistant included: the card then leaves the assistant out), and always for Share, the card's own queued sends and its "not sent" notification.
 - It finishes when it leaves the screen, except while a file picker or Attach screen is running, so Back, a pull down or a send returns to
   the app under it. On a locked phone it closes at once; lockdown blocks it unless Open in lockdown is on (a voice note isn't
   blocked by lockdown). `Nav.open` from a page in it opens the page in `MainActivity` (`leaveFor`).
@@ -1010,8 +1019,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Their pushes carry `assistant: "true"` and the item's `key` and use the assistant's one notification (message and card
   replace each other; `resolved` clears it only while that item is the one shown): Allow/Deny and Snooze, never Reply.
   Swiping or snoozing leaves the card.
-- During a T3 lock or lockdown the page still opens while a password, yes/no or approval card waits, showing only those
-  cards (no chat, no reply box, nothing marked read), and closes when the last one is answered.
+- During lockdown the page still opens while a password, yes/no or approval card waits, showing only those cards (no
+  chat, no reply box, nothing marked read), and closes when the last one is answered. A T3 lock with "Lock Personal
+  Assistant" on shuts the cards too: the page is refused, their notifications are held, and the items count as the
+  assistant's (`T3AssistantStore.asked`) on their quiz and request pages.
 - A quiz in the chat counts as the assistant's in `T3Gate` whatever its project, so with Lock Personal Assistant off its
   quiz page opens and sends during a T3 lock. A waiting card drops Open while the thread's own page is locked. An alert
   tap for a quiz or waiting item that is refused puts its question or reason on the block page; nothing else opens.

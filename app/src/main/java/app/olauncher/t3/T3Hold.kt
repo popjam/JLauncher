@@ -19,7 +19,7 @@ object T3Hold {
 
     fun route(state: T3Lock.State?, kind: T3Kind?, pa: Boolean): Route {
         val s = state?.settings ?: return Route.NORMAL
-        if (pa && !s.paReplies) return Route.NORMAL
+        if (pa) return if (T3Lock.assistantLocked(state)) Route.HOLD else Route.NORMAL
         return when (s.notifications) {
             T3Lock.Notify.NORMAL -> Route.NORMAL
             T3Lock.Notify.SILENT -> Route.SILENT
@@ -38,8 +38,6 @@ object T3Hold {
         T3Lock.KindRule.SILENT -> Route.SILENT
         T3Lock.KindRule.HOLD -> Route.HOLD
     }
-
-    fun paRepliesLocked(state: T3Lock.State?, pa: Boolean) = pa && state?.settings?.paReplies == true
 
     fun add(queue: List<Held>, item: Held): List<Held> {
         val i = queue.indexOfFirst { it.id == item.id }
@@ -137,11 +135,12 @@ object T3Hold {
     fun check(context: Context) {
         val app = context.applicationContext
         val state = T3Lock.current(app)
-        val strip = state?.takeIf { it.settings.paReplies }?.startedAt
+        val strip = state?.startedAt
         if (strip != stripped) {
             stripped = strip
-            if (strip != null) runCatching { T3Push.stripReplies(app) }
+            if (strip != null) runCatching { T3Push.stripActions(app, T3Lock.assistantLocked(state)) }
         }
+        if (!T3Lock.assistantLocked(state)) runCatching { T3Outbox.unlocked(app) }
         if (empty == true) return
         if (state != null) {
             if (empty == null) empty = load(app).isEmpty()

@@ -117,6 +117,9 @@ object T3AssistantStore {
         return T3ChatRequests.shown(all, T3CardMemory.gone() + held)
     }
 
+    fun asked(context: Context, key: String?, threadId: String?, requestId: String?): Boolean =
+        chat(context)?.requests.orEmpty().any { T3ChatRequests.matches(it, key, threadId, requestId) }
+
     fun rawRequest(context: Context, threadId: String, requestId: String): JSONObject? =
         runCatching { JSONObject(prefs(context).getString("quizzes", null) ?: "{}").optJSONObject("$threadId/$requestId") }.getOrNull()
 

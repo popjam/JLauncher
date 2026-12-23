@@ -122,14 +122,12 @@ object T3AssistantNotify {
         context.getSystemService(NotificationManager::class.java).notify(TAG, ID, builder.build())
     }
 
-    fun show(context: Context, message: T3PushMessage, quiet: Boolean, noReply: Boolean) {
+    fun show(context: Context, message: T3PushMessage, quiet: Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val builder = builder(context, message, quiet)
-        if (!noReply) {
-            val input = RemoteInput.Builder(KEY_REPLY).setLabel(context.getString(R.string.t3p_reply_hint)).build()
-            val reply = PendingIntent.getBroadcast(context, ID * 8 + 7, base(context, ACTION_REPLY, message), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
-            builder.addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.t3p_reply_hint), reply).addRemoteInput(input).setAllowGeneratedReplies(false).build())
-        }
+        val input = RemoteInput.Builder(KEY_REPLY).setLabel(context.getString(R.string.t3p_reply_hint)).build()
+        val reply = PendingIntent.getBroadcast(context, ID * 8 + 7, base(context, ACTION_REPLY, message), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+        builder.addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.t3p_reply_hint), reply).addRemoteInput(input).setAllowGeneratedReplies(false).build())
         val id = message.messageId
         if (id != null) builder.addAction(0, context.getString(R.string.t3_mark_read),
             PendingIntent.getBroadcast(context, ID * 8 + 5, base(context, ACTION_READ, message).putExtra(EXTRA_MESSAGE, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))

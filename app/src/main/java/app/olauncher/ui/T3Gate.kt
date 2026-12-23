@@ -8,6 +8,7 @@ import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3ChatRequests
+import app.olauncher.t3.T3AssistantSend
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
@@ -46,6 +47,7 @@ internal object T3Gate {
                 T3Lists.OLD -> T3Lock.Surface.OLD_MAIL
                 T3Lists.PROJECTS, T3Lists.SKILLS -> T3Lock.Surface.NEW_UPDATE
                 T3Lists.ADDED -> T3Lock.Surface.ADDED
+                T3Lists.CHANGES -> T3Lock.Surface.REPLY
                 else -> null
             }
         }
@@ -61,24 +63,29 @@ internal object T3Gate {
                 same.firstOrNull { it.requestId == request } ?: same.firstOrNull()
             }
             R.id.t3SummaryFragment, R.id.t3RequestFragment -> args?.getString(T3SummaryPageFragment.KEY)?.let { k -> T3Sync.byKey(context, k) ?: T3Drafts.keptItem(context, k) }
+                ?: args?.getString(T3SummaryPageFragment.THREAD)?.let { t -> T3Sync.cached(context).firstOrNull { it.threadId == t } }
+            R.id.dataListFragment -> when (args?.getString(DataLists.SOURCE)) {
+                T3Lists.CHANGES -> return true
+                T3Lists.ADDED -> {
+                    val key = args.getString(DataLists.KEY)
+                    if (key == T3AssistantSend.DRAFT_KEY) return true
+                    T3Sync.cached(context).firstOrNull { T3Drafts.replyKey(it.threadId) == key }
+                }
+                else -> null
+            }
             else -> null
         }
         return item?.let { assistants(context, it) } ?: false
     }
 
     private fun assistants(context: Context, item: T3Item): Boolean =
-        T3ChatRequests.assistants(item, T3AssistantStore.chat(context)?.requests.orEmpty())
+        T3ChatRequests.assistants(item, T3AssistantStore.chat(context)?.requests.orEmpty(), wide = true)
 
     fun lockedPage(context: Context, destination: Int, args: Bundle?): T3Lock.State? {
         val surface = surface(context, destination, args) ?: return null
         val state = T3Lock.current(context) ?: return null
-        if (destination == R.id.assistantFragment && cardsWaiting(context)) return null
         if (surface == T3Lock.Surface.INBOX && T3Lock.inboxOpen(context)) return null
-        if (T3Lock.locks(state, surface)) {
-            val paMatters = !state.settings.paReplies && surface in setOf(T3Lock.Surface.QUIZ, T3Lock.Surface.REPLY)
-            if (!paMatters || !paOf(context, destination, args)) return state
-        }
-        return null
+        return state.takeIf { T3Lock.locks(it, surface, paOf(context, destination, args)) }
     }
 
     fun refuses(context: Context, destination: Int, args: Bundle?): Boolean {
@@ -96,8 +103,7 @@ internal object T3Gate {
 
     private fun cardsWaiting(context: Context) = T3ChatRequests.locked(T3AssistantStore.requests(context)).isNotEmpty()
 
-    fun cardsOnly(context: Context): Boolean =
-        assistantShut(context) || T3Lock.current(context)?.let { T3Lock.locks(it, T3Lock.Surface.REPLY) && it.settings.paReplies } == true
+    fun cardsOnly(context: Context): Boolean = assistantShut(context)
 
     fun refusesItem(context: Context, item: T3Item): Boolean {
         val state = itemLock(context, item) ?: return false

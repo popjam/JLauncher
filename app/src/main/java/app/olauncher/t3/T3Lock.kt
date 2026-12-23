@@ -92,10 +92,26 @@ object T3Lock {
     fun locks(state: State?, surface: Surface, pa: Boolean = false): Boolean {
         if (state == null) return false
         return when (surface) {
-            Surface.UPDATES, Surface.STATS, Surface.SETTINGS, Surface.REQUEST -> false
-            Surface.QUICK_SHEET -> state.settings.quickSheet
-            Surface.QUIZ, Surface.REPLY, Surface.APPROVAL -> !pa || state.settings.paReplies
-            else -> true
+            Surface.UPDATES, Surface.STATS, Surface.SETTINGS -> false
+            else -> if (pa) state.settings.paReplies else when (surface) {
+                Surface.REQUEST -> false
+                Surface.QUICK_SHEET -> state.settings.quickSheet
+                else -> true
+            }
+        }
+    }
+
+    fun assistantLocked(state: State?): Boolean = locks(state, Surface.REPLY, pa = true)
+
+    enum class Sheet { OPEN, ASSISTANT_ONLY, NO_ASSISTANT, LOCKED }
+
+    fun sheet(state: State?, assistantUsable: Boolean): Sheet {
+        val others = locks(state, Surface.QUICK_SHEET)
+        val assistant = locks(state, Surface.QUICK_SHEET, pa = true)
+        return when {
+            !others -> if (assistant) Sheet.NO_ASSISTANT else Sheet.OPEN
+            !assistant && assistantUsable -> Sheet.ASSISTANT_ONLY
+            else -> Sheet.LOCKED
         }
     }
 
@@ -274,7 +290,7 @@ object T3Lock {
     fun lockedFor(context: Context, surface: Surface, pa: Boolean = false): State? =
         current(context)?.takeIf { locks(it, surface, pa) && !(surface == Surface.INBOX && inboxOpen(context)) }
 
-    fun inboxOpen(context: Context): Boolean = T3Inbox.duringLock(T3Sync.cached(context)).isNotEmpty()
+    fun inboxOpen(context: Context): Boolean = T3Inbox.duringLock(T3Sync.cached(context), assistantLocked(current(context))).isNotEmpty()
 
     fun publishJson(state: State?): Any = state?.let {
         JSONObject().put("until", it.until ?: JSONObject.NULL).put("byLockdown", it.byLockdown).put("startedAt", it.startedAt)

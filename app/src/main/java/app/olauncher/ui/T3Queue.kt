@@ -36,7 +36,9 @@ internal object T3QueueRows {
         sendsAfterRestart = context.getString(R.string.t3_sends_after_restart),
     )
 
-    fun hint(context: Context, o: T3Outgoing): String = T3Queue.hint(o, words(context), T3Held.holds(context, o.environmentId))
+    fun hint(context: Context, o: T3Outgoing): String =
+        if (o.state != T3OutState.NOT_SENT && T3Outbox.lockedOut(context, o)) context.getString(R.string.t3_lock_title)
+        else T3Queue.hint(o, words(context), T3Held.holds(context, o.environmentId))
 
     fun waitingWords(context: Context, o: T3Outgoing): String = hint(context, o.copy(state = T3OutState.WAITING))
 

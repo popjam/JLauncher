@@ -829,8 +829,11 @@ class T3SummaryPagerFragment : DetailPagerFragment() {
         val args = requireArguments()
         opened[keyOf(args)] = Bundle(args)
         val list = if (old) T3OldMail.cached(context)?.items.orEmpty() else T3Sync.cached(context)
+        val lock = T3Lock.current(context)
+        val current = keyOf(args)
         return app.olauncher.t3.T3Inbox.newestFirst(list)
             .filter { it.kind == T3Kind.DONE || it.kind == T3Kind.STOPPED }
+            .filter { it.key == current || !T3Lock.locks(lock, T3Lock.Surface.REPLY, app.olauncher.t3.T3Pa.isPa(it)) }
             .onEach { items[it.key] = it }
             .map { it.key }
     }

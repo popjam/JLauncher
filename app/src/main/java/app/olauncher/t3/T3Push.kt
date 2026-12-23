@@ -157,7 +157,7 @@ object T3Push {
         T3Hold.check(app)
         T3Hold.drop(app, setOf(id), null, null)
         val quiet = message.quiet || route == T3Hold.Route.SILENT
-        T3AssistantNotify.show(app, message, quiet, T3Hold.paRepliesLocked(state, true))
+        T3AssistantNotify.show(app, message, quiet)
         thread(name = "t3-assistant-refresh") { T3AssistantStore.refresh(app) }
     }
 
@@ -179,13 +179,12 @@ object T3Push {
         val state = T3Lock.current(app)
         val id = T3AssistantNotify.ID
         val route = T3Hold.route(state, kind, true)
-        if (message.updateOnly) {
-            if (!T3AssistantNotify.shows(app, message.key)) {
-                refresh()
-                return
-            }
-        } else if (route == T3Hold.Route.HOLD && state != null) {
-            T3Hold.hold(app, id, data, state)
+        if (route == T3Hold.Route.HOLD && state != null) {
+            if (message.updateOnly) T3Hold.updateHeld(app, id, data) else T3Hold.hold(app, id, data, state)
+            refresh()
+            return
+        }
+        if (message.updateOnly && !T3AssistantNotify.shows(app, message.key)) {
             refresh()
             return
         }
@@ -223,7 +222,7 @@ object T3Push {
         if (!message.updateOnly) T3Hold.drop(app, setOf(id), null, null)
         val quietNow = !message.digest && T3Quiet.now(app) == true
         val shown = if (route == T3Hold.Route.SILENT || quietNow) message.copy(quiet = true) else message
-        val noReply = T3Hold.paRepliesLocked(state, pa) || (state != null && !pa)
+        val noReply = state != null && !pa
         if (message.digest) {
             show(app, shown, null, id, noReply)
             return
@@ -240,7 +239,7 @@ object T3Push {
         val app = context.applicationContext
         val message = T3PushMessage.parse(data) ?: return
         if (!T3Store(app).signedIn || message.resolved) return
-        if (message.assistant) return T3AssistantNotify.show(app, message, quiet = message.quiet, noReply = false)
+        if (message.assistant) return T3AssistantNotify.show(app, message, quiet = message.quiet)
         if (message.card) return T3AssistantNotify.showItem(app, message)
         if (!message.digest && message.itemKind == null) return
         val quiet = if (message.digest) message.quiet else T3Quiet.now(app) ?: message.quiet
@@ -258,15 +257,22 @@ object T3Push {
     private const val SHOWN_KEY = "t3.shown.key"
     private const val SHOWN_REQUEST = "t3.shown.request"
     private const val SHOWN_TURN = "t3.shown.turn"
+    private const val SHOWN_PA = "t3.shown.pa"
 
-    fun stripReplies(context: Context) {
+    fun stripActions(context: Context, assistantLocked: Boolean) {
         val app = context.applicationContext
         val manager = app.getSystemService(NotificationManager::class.java)
         manager.activeNotifications.filter { it.tag == TAG }.forEach { sbn ->
             val actions = sbn.notification.actions ?: return@forEach
-            if (actions.none { !it.remoteInputs.isNullOrEmpty() }) return@forEach
+            val pa = sbn.id == T3AssistantNotify.ID || sbn.notification.extras.getBoolean(SHOWN_PA)
+            val kept = when {
+                !pa -> actions.filter { it.remoteInputs.isNullOrEmpty() }
+                assistantLocked -> emptyList()
+                else -> return@forEach
+            }
+            if (kept.size == actions.size) return@forEach
             val builder = android.app.Notification.Builder.recoverBuilder(app, sbn.notification)
-                .setActions(*actions.filter { it.remoteInputs.isNullOrEmpty() }.toTypedArray())
+                .setActions(*kept.toTypedArray())
                 .setOnlyAlertOnce(true)
             runCatching { manager.notify(TAG, sbn.id, builder.build()) }
         }
@@ -324,13 +330,15 @@ object T3Push {
         } else builder.setSmallIcon(R.drawable.ic_notify_t3)
         val key = message.key
         val snoozeMinutes = T3Sync.meta(context).snoozeMinutes.firstOrNull { it > 0 } ?: T3Inbox.DEFAULT_SNOOZE.first()
-        if (kind == T3Kind.APPROVAL && message.requestId != null) {
+        val pa = !message.digest && T3Pa.isPa(message.iconId, message.title.substringBefore(" · "))
+        val blocked = pa && T3Lock.assistantLocked(T3Lock.current(context))
+        if (!blocked && kind == T3Kind.APPROVAL && message.requestId != null) {
             builder.addAction(0, context.getString(R.string.t3_allow), decide(context, message, id, "allow", 0))
             builder.addAction(0, context.getString(R.string.t3_deny), decide(context, message, id, "deny", 1))
         }
-        if ((kind == T3Kind.QUIZ || kind == T3Kind.YESNO) && message.requestId != null) builder.addAction(0, context.getString(R.string.t3_answer), tap)
+        if (!blocked && (kind == T3Kind.QUIZ || kind == T3Kind.YESNO) && message.requestId != null) builder.addAction(0, context.getString(R.string.t3_answer), tap)
         val finished = kind == T3Kind.DONE || kind == T3Kind.STOPPED
-        if (finished && message.threadId != null) {
+        if (!blocked && finished && message.threadId != null) {
             if (!noReply) {
                 val input = androidx.core.app.RemoteInput.Builder(KEY_REPLY).setLabel(context.getString(R.string.t3p_reply_hint)).build()
                 val reply = PendingIntent.getBroadcast(context, id * 8 + 7, base(context, ACTION_REPLY, message, id),
@@ -340,13 +348,14 @@ object T3Push {
             }
             if (message.turnId != null) builder.addAction(0, context.getString(R.string.t3_mark_read), markRead(context, message, id, 5))
         }
-        if (kind != null && key != null && kind != T3Kind.SECRET && kind != T3Kind.YESNO && kind != T3Kind.APPROVAL) {
+        if (!blocked && kind != null && key != null && kind != T3Kind.SECRET && kind != T3Kind.YESNO && kind != T3Kind.APPROVAL) {
             builder.addAction(0, context.getString(R.string.t3_snooze), snooze(context, message, id, snoozeMinutes, 2))
         }
         builder.addExtras(android.os.Bundle().apply {
             putString(SHOWN_KEY, message.key)
             putString(SHOWN_REQUEST, message.requestId)
             putString(SHOWN_TURN, message.turnId)
+            putBoolean(SHOWN_PA, pa)
         })
         lastShown[id] = message.ref
         manager.notify(TAG, id, builder.build())
@@ -498,6 +507,12 @@ class T3ActionReceiver : BroadcastReceiver() {
         if (intent.action == T3AssistantNotify.ACTION_REPLY || intent.action == T3AssistantNotify.ACTION_READ || intent.action == T3AssistantNotify.ACTION_SNOOZE) {
             return assistantAction(app, intent) { say(it) }
         }
+        val pa = T3Pa.isPa(intent.getStringExtra(T3Push.EXTRA_ICON), intent.getStringExtra(T3Push.EXTRA_TITLE).orEmpty().substringBefore(" · ")) ||
+            T3AssistantStore.asked(app, key, threadId, request)
+        if (pa && intent.action != T3Push.ACTION_REPLY) T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = true)?.let { state ->
+            T3Gate.showBlock(app, state)
+            return
+        }
         fun failed(e: T3Failure) = say(when {
             e.ownerOffline -> e.machineWords(app, machine)
             else -> e.message ?: app.getString(R.string.t3_cant_reach)
@@ -540,7 +555,6 @@ class T3ActionReceiver : BroadcastReceiver() {
                 val text = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(T3Push.KEY_REPLY)?.toString()?.trim().orEmpty()
                 if (text.isEmpty()) return
                 val turn = intent.getStringExtra(T3Push.EXTRA_TURN)
-                val pa = T3Pa.isPa(intent.getStringExtra(T3Push.EXTRA_ICON), intent.getStringExtra(T3Push.EXTRA_TITLE).orEmpty().substringBefore(" · "))
                 T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = pa)?.let { state ->
                     T3Drafts.update(app, T3Drafts.replyKey(threadId)) { it.copy(text = T3Lock.keptReply(it.text, text)) }
                     T3Push.cancel(app, threadId, null, turn, key)
@@ -603,6 +617,10 @@ class T3ActionReceiver : BroadcastReceiver() {
 }
 
 private fun BroadcastReceiver.assistantAction(app: Context, intent: Intent, say: (String) -> Unit) {
+    if (intent.action != T3AssistantNotify.ACTION_REPLY) T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = true)?.let { state ->
+        T3Gate.showBlock(app, state)
+        return
+    }
     val pending = goAsync()
     when (intent.action) {
         T3AssistantNotify.ACTION_REPLY -> {

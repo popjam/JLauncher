@@ -98,10 +98,45 @@ class T3LockTest {
         assertFalse(T3Lock.locks(state, T3Lock.Surface.REPLY, pa = true))
         val all = state.copy(settings = T3Lock.Settings())
         assertTrue(T3Lock.locks(all, T3Lock.Surface.QUICK_SHEET))
-        assertFalse(T3Lock.locks(all, T3Lock.Surface.REQUEST, pa = true))
+        assertTrue(T3Lock.locks(all, T3Lock.Surface.REQUEST, pa = true))
         assertTrue(T3Lock.locks(all, T3Lock.Surface.QUIZ, pa = true))
         assertTrue(T3Lock.locks(all, T3Lock.Surface.INBOX, pa = true))
         assertFalse(T3Lock.locks(null, T3Lock.Surface.INBOX))
+    }
+
+    @Test fun theAssistantSwitchAloneDecidesEveryAssistantPlace() {
+        val places = listOf(T3Lock.Surface.REPLY, T3Lock.Surface.QUIZ, T3Lock.Surface.APPROVAL, T3Lock.Surface.REQUEST,
+            T3Lock.Surface.QUICK_SHEET, T3Lock.Surface.QUEUE, T3Lock.Surface.ADDED)
+        listOf(true, false).forEach { quick ->
+            val on = T3Lock.State(now + min, false, T3Lock.Settings(quickSheet = quick, paReplies = true), now)
+            val off = T3Lock.State(now + min, false, T3Lock.Settings(quickSheet = quick, paReplies = false), now)
+            places.forEach {
+                assertTrue("${it.name} $quick", T3Lock.locks(on, it, pa = true))
+                assertFalse("${it.name} $quick", T3Lock.locks(off, it, pa = true))
+                assertFalse("${it.name} $quick", T3Lock.locks(null, it, pa = true))
+            }
+            assertTrue(T3Lock.assistantLocked(on))
+            assertFalse(T3Lock.assistantLocked(off))
+            assertFalse(T3Lock.locks(on, T3Lock.Surface.REQUEST))
+            assertFalse(T3Lock.locks(off, T3Lock.Surface.REQUEST))
+            assertTrue(T3Lock.locks(off, T3Lock.Surface.REPLY))
+        }
+        assertFalse(T3Lock.assistantLocked(null))
+    }
+
+    @Test fun whatTheQuickSheetAllows() {
+        fun s(quick: Boolean, pa: Boolean) = T3Lock.State(now + min, false, T3Lock.Settings(quickSheet = quick, paReplies = pa), now)
+        assertEquals(T3Lock.Sheet.OPEN, T3Lock.sheet(null, true))
+        assertEquals(T3Lock.Sheet.OPEN, T3Lock.sheet(s(false, false), true))
+        assertEquals(T3Lock.Sheet.NO_ASSISTANT, T3Lock.sheet(s(false, true), true))
+        assertEquals(T3Lock.Sheet.ASSISTANT_ONLY, T3Lock.sheet(s(true, false), true))
+        assertEquals(T3Lock.Sheet.LOCKED, T3Lock.sheet(s(true, false), false))
+        assertEquals(T3Lock.Sheet.LOCKED, T3Lock.sheet(s(true, true), true))
+    }
+
+    @Test fun assistantOnlySheetHasNoUpdateChoices() {
+        assertEquals(setOf(T3QuickItem.ATTACH_FILE, T3QuickItem.TAKE_PHOTO, T3QuickItem.ATTACH_IMAGE, T3QuickItem.SCREENSHOTS, T3QuickItem.ADD_SCREEN),
+            T3QuickRules.menu(T3QuickMode.NEW, true, assistantOnly = true))
     }
 
     @Test fun graceIsOneMinutePerLock() {

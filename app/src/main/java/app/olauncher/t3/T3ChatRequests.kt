@@ -24,8 +24,8 @@ object T3ChatRequests {
 
     private fun String?.said() = this?.takeIf { it.isNotBlank() }
 
-    fun assistants(item: T3Item, chat: List<T3Item>): Boolean =
-        T3Pa.isPa(item) || item.kind == T3Kind.QUIZ && chat.any { matches(it, item.key, item.threadId, item.requestId) }
+    fun assistants(item: T3Item, chat: List<T3Item>, wide: Boolean = false): Boolean =
+        T3Pa.isPa(item) || (wide || item.kind == T3Kind.QUIZ) && chat.any { matches(it, item.key, item.threadId, item.requestId) }
 
     fun said(item: T3Item): String? = when (item.kind) {
         T3Kind.WAITING -> item.reason.said() ?: item.needsYou.said() ?: item.message.said()

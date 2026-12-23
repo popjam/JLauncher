@@ -54,16 +54,9 @@ class T3HoldTest {
             val on = locked(T3Lock.Settings(paReplies = true, notifications = n))
             kinds.forEach { k ->
                 assertEquals(Route.NORMAL, T3Hold.route(off, k, true))
-                assertEquals(T3Hold.route(on, k, false), T3Hold.route(on, k, true))
+                assertEquals(Route.HOLD, T3Hold.route(on, k, true))
             }
         }
-    }
-
-    @Test fun inlineReplyGoesOnlyWhilePaRepliesAreLocked() {
-        assertTrue(T3Hold.paRepliesLocked(locked(), true))
-        assertFalse(T3Hold.paRepliesLocked(locked(), false))
-        assertFalse(T3Hold.paRepliesLocked(locked(T3Lock.Settings(paReplies = false)), true))
-        assertFalse(T3Hold.paRepliesLocked(null, true))
     }
 
     private fun held(id: Int, at: Long, vararg data: Pair<String, String>) = T3Hold.Held(id, at, mapOf(*data))

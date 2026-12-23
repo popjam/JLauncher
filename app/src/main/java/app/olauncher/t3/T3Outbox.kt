@@ -1,7 +1,10 @@
 package app.olauncher.t3
 
 import app.olauncher.ui.T3QueueRows
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Handler
@@ -22,6 +25,7 @@ import java.util.concurrent.Executors
 object T3Outbox {
 
     private const val FILE = "t3outbox"
+    private const val LOCK_WAIT = "lockWait"
     private val lock = Any()
     private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "t3-outbox") }
@@ -104,7 +108,7 @@ object T3Outbox {
      */
     fun send(context: Context, o: T3Outgoing, unreachableWaits: Boolean = false, done: (T3SendOutcome, T3Failure?) -> Unit) {
         val app = context.applicationContext
-        if (held(app, o)) {
+        if (held(app, o) || waitsForLock(app, o)) {
             put(app, o.copy(state = T3OutState.WAITING))
             main.post { done(T3SendOutcome.WAIT, null) }
             return
@@ -128,6 +132,32 @@ object T3Outbox {
         }
     }
 
+    fun forAssistant(o: T3Outgoing) = o.assistant || T3Pa.isPa(o.iconId, o.projectTitle)
+
+    fun lockedOut(context: Context, o: T3Outgoing) = forAssistant(o) && T3Lock.assistantLocked(T3Lock.current(context))
+
+    private fun waitsForLock(app: Context, o: T3Outgoing): Boolean {
+        if (!lockedOut(app, o)) return false
+        app.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(LOCK_WAIT, true).apply()
+        T3Lock.current(app)?.until?.let { wakeAt(app, it) }
+        return true
+    }
+
+    fun unlocked(context: Context) {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(LOCK_WAIT, false)) return
+        prefs.edit().remove(LOCK_WAIT).apply()
+        changed()
+        drainSoon(app)
+    }
+
+    private fun wakeAt(app: Context, atMs: Long) {
+        val pending = PendingIntent.getBroadcast(app, 0x7f3c0004, Intent(app, T3HoldReceiver::class.java).setAction(T3Restart.ACTION_DRAIN),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        runCatching { app.getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs + 1_500L, pending) }
+    }
+
     private fun held(app: Context, o: T3Outgoing) =
         !(o.assistant && T3Backup.ref(app) != null) && T3Held.holds(app, o.environmentId)
 
@@ -146,7 +176,7 @@ object T3Outbox {
 
     private fun startDrain(app: Context): java.util.concurrent.Future<*>? {
         if (draining || !T3Store(app).signedIn) return null
-        val due = list(app).filter { it.state != T3OutState.NOT_SENT }
+        val due = list(app).filter { it.state != T3OutState.NOT_SENT && !waitsForLock(app, it) }
         if (due.isEmpty()) return null
         if (T3Held.holds(app) && (T3Backup.ref(app) == null || due.none { it.assistant })) return null
         draining = true
@@ -167,6 +197,7 @@ object T3Outbox {
         for (o in T3Queue.due(list(app), inFlight)) {
             val backedUp = o.assistant && T3Backup.ref(app) != null
             if (!backedUp && (unreachable || o.environmentId in offline || held(app, o))) continue
+            if (waitsForLock(app, o)) continue
             if (get(app, o.id) == null) continue
             inFlight += o.id
             val failure = deliver(app, o)

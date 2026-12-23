@@ -51,7 +51,7 @@ KNOWN_APPS = {
     "facebook": "com.facebook.katana",
 }
 T3MOD_ACCESS = os.environ.get("T3MOD_ASSISTANT", "/mnt/c/Users/james/.config/t3-mod/assistant.json")
-T3_SWITCHES = {"quickSheet": "Personal Assistant quick sheet", "paReplies": "Personal Assistant replies and quizzes",
+T3_SWITCHES = {"quickSheet": "Personal Assistant quick sheet", "paReplies": "Personal Assistant everywhere (phone, Raycast, T3 Mod)",
                "browser": "T3 in browser", "raycast": "T3 in Raycast"}
 T3_NOTIFY = {"normal": "Normal", "silent": "Silent", "hold": "Hold until lock ends", "urgent": "Urgent only", "byType": "By type"}
 T3_KINDS = {"finished": "Finished", "questions": "Questions", "approvals": "Approvals"}

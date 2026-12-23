@@ -179,7 +179,12 @@ class T3RequestsTest {
     }
 
     @Test fun duringLockOnlyRequestsShow() {
-        assertEquals(listOf("s1", "s2", "y1", "a1"), T3Inbox.duringLock(items).map { it.id })
+        val plain = items.map { it.copy(iconId = "x", projectTitle = "Massage") }
+        assertEquals(listOf("s1", "s2", "y1", "a1"), T3Inbox.duringLock(plain, true).map { it.id })
+        assertEquals(listOf("s1", "s2", "y1", "a1"), T3Inbox.duringLock(plain, false).map { it.id })
+        val pa = items.map { it.copy(iconId = "personal-assistant") }
+        assertTrue(T3Inbox.duringLock(pa, true).isEmpty())
+        assertEquals(pa.filter { T3Requests.isRequest(it) || it.kind == T3Kind.QUIZ || it.kind == T3Kind.WAITING }, T3Inbox.duringLock(pa, false))
     }
 
     @Test fun passwordsCountOnTheirOwnAndYesNoWithQuizzes() {

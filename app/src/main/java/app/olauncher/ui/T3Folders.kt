@@ -444,7 +444,8 @@ internal object T3Lists {
         load = { context, _ ->
             val all = T3Sync.refresh(context) ?: T3Sync.cached(context)
             val locked = T3Lock.current(context) != null
-            val items = if (locked) T3Inbox.duringLock(all) else all
+            val paLocked = T3Lock.assistantLocked(T3Lock.current(context))
+            val items = if (locked) T3Inbox.duringLock(all, paLocked) else all
             val meta = T3Sync.meta(context)
             val words = hintWords(context)
             var failed: Throwable? = null
@@ -458,7 +459,7 @@ internal object T3Lists {
             val itemRows = if (list != null && cards != null) {
                 val raw = T3Sync.rawItems(context)
                 val held = T3Outbox.list(context)
-                val shown = T3Cards.newestFirst(if (locked) T3Cards.duringLock(cards, raw) else cards)
+                val shown = T3Cards.newestFirst(if (locked) T3Cards.duringLock(cards, raw, paLocked) else cards)
                 val cardWords = cardWords(context)
                 shown.mapNotNull { card ->
                     runCatching { cardRow(context, card, raw, meta, list, words, cardWords, held) }.onFailure { e ->
@@ -615,8 +616,9 @@ private object T3FolderHints {
         val store = T3Store(context)
         if (store.signedIn && store.online == false) return context.getString(R.string.t3_offline)
         if (store.signedIn) {
-            val locked = T3Lock.current(context) != null
-            T3Hints.top(T3Sync.cached(context), requestsOnly = locked)?.let { (kind, count) -> return topText(context, kind, count) }
+            val lock = T3Lock.current(context)
+            val locked = lock != null
+            T3Hints.top(T3Sync.cached(context).let { all -> if (locked) T3Inbox.duringLock(all, T3Lock.assistantLocked(lock)) else all })?.let { (kind, count) -> return topText(context, kind, count) }
             if (locked) return null
         }
         return running(context)
@@ -643,8 +645,9 @@ private object T3FolderHints {
         val store = T3Store(context)
         if (store.signedIn && store.online == false) return null
         if (store.signedIn) {
-            val items = T3Sync.cached(context)
-            T3Hints.top(items, requestsOnly = T3Lock.current(context) != null)?.let { (kind, _) -> items.firstOrNull { it.kind == kind || (kind == T3Kind.QUIZ && it.kind == T3Kind.YESNO) }?.let { item -> return HintTarget("t3/inbox", open = { f -> T3Open.open(f, item) }) } }
+            val lock = T3Lock.current(context)
+            val items = T3Sync.cached(context).let { all -> if (lock != null) T3Inbox.duringLock(all, T3Lock.assistantLocked(lock)) else all }
+            T3Hints.top(items)?.let { (kind, _) -> items.firstOrNull { it.kind == kind || (kind == T3Kind.QUIZ && it.kind == T3Kind.YESNO) }?.let { item -> return HintTarget("t3/inbox", open = { f -> T3Open.open(f, item) }) } }
         }
         return if (running(context) != null) GoosepipeLists.target(context) else null
     }
@@ -660,10 +663,10 @@ private object T3FolderHints {
         if (!locked && T3Outbox.list(context).any { o -> o.state == T3OutState.NOT_SENT }) return context.getString(R.string.t3p_not_sent)
         val cards = T3Sync.cards(context)
         if (cards != null) {
-            val shown = if (locked) T3Cards.duringLock(cards, T3Sync.rawItems(context)) else cards
+            val shown = if (locked) T3Cards.duringLock(cards, T3Sync.rawItems(context), T3Lock.assistantLocked(T3Lock.current(context))) else cards
             return shown.count { card -> !T3Cards.snoozed(card) }.takeIf { n -> n > 0 }?.toString()
         }
-        val items = T3Sync.cached(context).let { all -> if (locked) T3Inbox.duringLock(all) else all }
+        val items = T3Sync.cached(context).let { all -> if (locked) T3Inbox.duringLock(all, T3Lock.assistantLocked(T3Lock.current(context))) else all }
         items.count { item -> !T3Inbox.snoozed(item) }.takeIf { n -> n > 0 }?.toString()
     }
 }
