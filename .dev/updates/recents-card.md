@@ -130,10 +130,14 @@ The fix for the lost card (`a5dfb297`, now `bec06889`: look at the real list on 
 ### 24 Dec, 05:20: turns 6 to 8 on Android 13
 - Lost card, second cause: the card finished before its first frame was drawn, and Android removes an empty task that was never visible. It now finishes
   500 ms after the first frame. 12 of 12 loops then had exactly one card, right behind the app.
-- 12 of 12 returns by the card brought back the page with its search text. The lost page hasn't happened again in a logged run; its cause isn't known yet.
+- CORRECTED 05:35: the 12 returns by the card are NOT passes. The log shows the page restored and focused, but pictures show the screen stuck in
+  Android's recents, with JLauncher's page drawn inside the last app's tile, still so 18 s after the tap. Opening JLauncher later (once recents' own
+  animation is over) is being tried. If no way fixes it, this must not ship.
+- The lost page hasn't happened again in a logged run; its cause isn't known yet.
 - An existing card keeps its old place, so a page visited again left it behind newer apps. The first page of a visit now makes it again (not yet
   checked on the emulator).
 - Going from recents to JLauncher by the card takes 3 to 6 s on this emulator. An ordinary app takes about 4 s and the Home key 3 to 4 s, so
   most of it is the emulator. Whether the card adds anything is being measured.
 - In Android's recents, Back goes Home, not to the app behind it; an earlier failed loop was the script doing that.
 - Not run yet: the password page, keyboard, killed process, swiped away, Clear all, and all of parts C and D.
+- Turn 9: a card made again on each visit sits right behind the app opened next, 12 of 12 times.
