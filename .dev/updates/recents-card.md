@@ -1,7 +1,6 @@
 # JLauncher in recent apps
 
-**Status, 23 Dec 20:25: paused and left out of the builds.** The trial isn't settled and nothing of it is in the app. James
-skipped the emulator for the jobs queued now, and this one can only be settled on a running phone. See "Picking it up".
+**Status, 24 Dec 02:20: running again, on Android 13 only (his phone). Not in the app yet.** Newest findings are at the end.
 
 James goes back and forth between Bitwarden and a box in JLauncher and wants to switch back from recent apps.
 His condition: no lag. Orchestrator: PC thread 710a4bc5-2124-49c6-a794-e7faf9ab0980 (Jomes, 84c24064-7c4f-40f7-9cc4-0bd05ee21960).
@@ -113,3 +112,17 @@ The fix for the lost card (`a5dfb297`, now `bec06889`: look at the real list on 
 - Android 13 and 16 images (12.5 GB) and the devices `JL_Recents_33` and `JL_Recents_36` are still on the Mac. Delete them when this
   is finished or dropped.
 - Then: explain the empty Where I was, run the table, tell `OwnUse` and `PhoneHabits` to ignore the card's class, and build phase 2.
+
+### Phase 1 again, 24 Dec, Android 13 (Mac lane)
+- Android 16 image and device deleted.
+- **Lost card, cause found** (Android 13's `RecentTasks.java`, and seen in the log: one card when made, none on leaving): a task
+  marked "exclude from recents" is dropped as soon as any *new* task is added to recents (`trimInactiveRecentTasks`, because
+  `isTrimmable` is true for a task without activities and for one behind Home). Going back to an app already in recents adds no
+  task and trims nothing, hence "sometimes". So a hidden card can't be relied on.
+- New way: still hidden while JLauncher is in front, but shown again right before JLauncher starts an app itself, and made
+  again on leaving if something else (a notification, a link) got it dropped meanwhile. In that last case it sits on the newer
+  side of the app instead of the older side, until the next return.
+- Lost page: not explained yet; every Where I was change is logged with its reason in the trial build.
+- The settled Android 13 device is kept as an emulator snapshot (`ready`), as the first boots used up whole turns. Recents does
+  open there: Android 13 keeps the focus on the app under it, so don't wait for the launcher's focus.
+- Local branches in `~/jl-recents`: `recents-final` (the real build), `recents-trial2` (the same plus logging).
