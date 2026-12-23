@@ -155,7 +155,7 @@ the T3 `machines` tool first (see the global AGENTS.md).
 - Large updates: after the merge, **one device agent** checks only what needs a running app: gestures, navigation,
   back/scroll behaviour, state that carries across pages, and a few key screens at normal and Jelly Star size. It
   is a dedicated agent, not the main thread, and doesn't tour or screenshot every changed screen. Its brief gives a
-  deadline (30–45 min), a list in priority order and what to drop first; at the deadline it reports what it has. It
+  deadline (`jobs.deviceDeadlineMinutes`), a list in priority order and what to drop first; at the deadline it reports what it has. It
   installs and seeds once and batches captures instead of resetting the app for each screen. It checks the normal
   size first, then shuts that emulator down and starts the small one for the Jelly Star checks. The auto-resume
   check compares each device agent's elapsed time with its deadline and stops one that runs well over.
