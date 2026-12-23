@@ -130,6 +130,18 @@ class T3AssistantLookTest {
         assertEquals(AssistantHeader.HIDDEN, T3AssistantLooks.header(true, 160, 134))
     }
 
+    @Test fun theNameNeverCoversTheFace() {
+        listOf("edge", "below").forEach {
+            assertTrue(T3AssistantLooks.showsLabel(AssistantHeader.FULL, true, it))
+            assertFalse(T3AssistantLooks.showsLabel(AssistantHeader.HALF, true, it))
+            assertTrue(T3AssistantLooks.showsLabel(AssistantHeader.HALF, false, it))
+        }
+        assertTrue(T3AssistantLooks.showsLabel(AssistantHeader.HALF, true, "beside"))
+        assertEquals(15, T3AssistantLooks.labelOverlap(30, 104, 58))
+        assertEquals(23, T3AssistantLooks.labelOverlap(80, 104, 58))
+        assertEquals(0, T3AssistantLooks.labelOverlap(30, 100, 100))
+    }
+
     @Test fun aForgottenMessageClearsItsNotification() {
         val chat = listOf(AssistantMessage("a1", 0, false, "hi"))
         assertTrue(T3Assistant.gone("a2", 10, 20, chat))

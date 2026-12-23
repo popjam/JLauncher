@@ -22,14 +22,21 @@
     <string name="t3s_screen_old">Needs Android 11</string>
 
     <!-- Settings › Projects › T3 › Personal Assistant -->
-    <string name="t3s_settings">Personal Assistant</string>
-    <string name="info_t3s_settings">The sheet the side key opens over any app: recording, sending and lockdown.</string>
+    <string name="t3s_side_button_opens">Side button opens</string>
+    <string name="t3s_opens_chat">Chat</string>
+    <string name="t3s_opens_card">Card</string>
+    <string name="t3s_opens_voice">Voice note</string>
+    <string name="info_t3s_side_button_opens">Chat: the assistant\'s full chat. Card: a small card over the app you\'re in. Voice note: a recording for today\'s Journal. When the chat can\'t open, the card does.</string>
+    <string name="t3s_icons_open">Attach icons open</string>
+    <string name="info_t3s_icons_open">The side button opens the chat with the attach icons already showing. When off, hold the arrow for them.</string>
+    <string name="t3s_icon_names">Names under icons</string>
+    <string name="info_t3s_icon_names">Shows each attach icon\'s name under it in the assistant\'s chat. When off, the icons sit closer together.</string>
     <string name="t3s_after_sending">After sending</string>
     <string name="t3s_close">Close</string>
     <string name="t3s_stay_open">Stay open</string>
-    <string name="info_t3s_after_sending">Close the sheet once a message is sent, or keep it open showing Working until the reply comes.</string>
+    <string name="info_t3s_after_sending">Close: a sent message takes you back to the app you were in. Stay open: the chat or card stays until you leave it.</string>
     <string name="t3s_open_in_lockdown">Open in lockdown</string>
-    <string name="info_t3s_open_in_lockdown">When off, the sheet won\'t open during lockdown.</string>
+    <string name="info_t3s_open_in_lockdown">When off, the chat and card won\'t open during lockdown.</string>
     <string name="t3s_side_key">Side key</string>
     <string name="t3s_key_off">Off</string>
     <string name="t3s_key_code">Key %d</string>
@@ -40,9 +47,9 @@
     <!-- Settings › Projects › T3 -->
     <string name="t3s_project_order">Project order</string>
     <string name="info_t3s_project_order">One order for every list of T3 projects, here, in T3 Mod and in Raycast. Hold and drag a project to move it.</string>
-    <string name="info_t3s_open_settings">Personal Assistant\'s sheet: recording, sending and lockdown.</string>
+    <string name="info_t3s_open_settings">What the side button opens, and how it records, sends and works in lockdown.</string>
     <string name="t3s_record_on_open">Record on open</string>
-    <string name="info_t3s_record_on_open">The side key opens a new message and starts recording straight away.</string>
+    <string name="info_t3s_record_on_open">The side button starts recording straight away, in the chat or the card.</string>
     <string name="t3s_send_in_background">Send voice in background</string>
     <string name="info_t3s_send_in_background">Tapping the arrow while recording (or Personal Assistant\'s side key) moves on or closes at once, then turns it into text and sends it in the background. Stay open still keeps Personal Assistant open.</string>
     <string name="t3s_voice_not_sent">Voice recording not sent</string>

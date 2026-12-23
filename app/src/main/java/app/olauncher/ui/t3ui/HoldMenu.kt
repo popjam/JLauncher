@@ -24,6 +24,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.drawToBitmap
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
@@ -58,10 +59,11 @@ object T3Colors {
     const val CIRCLE = 0xFF262626.toInt()
 }
 
-class HoldMenu private constructor(private val anchor: View, actions: List<HoldAction>, private val onClosed: () -> Unit) {
+class HoldMenu private constructor(private val anchor: View, actions: List<HoldAction>, private val names: Boolean, private val onClosed: () -> Unit) {
 
     private val context: Context = anchor.context
     private var overlay: FrameLayout? = null
+    private var pinned: View? = null
     private var back: OnBackPressedCallback? = null
     private var scroll: ScrollView? = null
     private var grid: Grid? = null
@@ -78,7 +80,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
         raw.map { k -> val n = seen.merge(k, 1, Int::plus)!!; if (n == 1) k else "$k#$n" }
     }
 
-    val isShowing get() = overlay != null
+    val isShowing get() = overlay != null || pinned != null
 
     companion object {
         private const val POP_MS = 200L
@@ -87,6 +89,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
         private const val COLUMNS = 3
         private const val COL_MAX_DP = 100
         private const val ROW_GAP = 12
+        private const val CLOSE_GAP = 8
         private const val DIM = 0xC4000000.toInt()
         private const val PICK_SCALE = 1.2f
         private const val PREFS = "t3holdmenu"
@@ -116,10 +119,19 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
 
         fun colorOf(a: HoldAction): Int = if (a.color != T3Colors.AMBER) a.color else COLORS[a.icon] ?: a.color
 
-        fun show(anchor: View, actions: List<HoldAction>, onClosed: () -> Unit = {}): HoldMenu? {
+        fun pin(host: FrameLayout, actions: List<HoldAction>, names: Boolean, onClosed: () -> Unit = {}): HoldMenu? {
+            if (actions.isEmpty()) return null
+            open.firstOrNull { it.anchor === host }?.let { return it }
+            val menu = HoldMenu(host, actions, names, onClosed)
+            open += menu
+            menu.pinTo(host)
+            return menu
+        }
+
+        fun show(anchor: View, actions: List<HoldAction>, names: Boolean = true, onClosed: () -> Unit = {}): HoldMenu? {
             if (actions.isEmpty() || !anchor.isAttachedToWindow) return null
             open.firstOrNull { it.anchor === anchor }?.let { return it }
-            val menu = HoldMenu(anchor, actions, onClosed)
+            val menu = HoldMenu(anchor, actions, names, onClosed)
             open += menu
             menu.attach()
             return menu
@@ -148,12 +160,31 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
         }
     }
 
+    private fun columnWidth(room: Int) = if (names) (room / COLUMNS).coerceAtMost(COL_MAX_DP.dpToPx()) else (CIRCLE_DP + CLOSE_GAP).dpToPx()
+
+    private fun gridOf(colW: Int): Grid {
+        val arranged = HoldOrder.arrange(ids, savedOrder(context))
+        val byId = ids.zip(defaults).toMap()
+        return Grid(context, colW, ViewConfiguration.get(context).scaledTouchSlop).apply {
+            cells = arranged.map { id -> Cell(context, byId.getValue(id), id) }
+        }
+    }
+
+    private fun pinTo(host: FrameLayout) {
+        val g = gridOf(columnWidth(context.resources.displayMetrics.widthPixels - host.paddingStart - host.paddingEnd))
+        grid = g
+        pinned = g
+        g.draw()
+        host.addView(g, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END))
+        host.addOnAttachStateChangeListener(detach)
+        g.pop()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun attach() {
         if (!anchor.isAttachedToWindow) return dismiss()
         val act = activity(context) ?: return dismiss()
         val root = act.findViewById<FrameLayout>(android.R.id.content) ?: return dismiss()
-        val slop = ViewConfiguration.get(context).scaledTouchSlop
         val layer = FrameLayout(context).apply {
             setBackgroundColor(DIM)
             isClickable = true
@@ -174,14 +205,10 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
         val top = (ViewCompat.getRootWindowInsets(root)?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0) + 8.dpToPx()
         val gap = ROW_GAP.dpToPx()
         val room = (ay - gap - top).coerceAtLeast(0)
-        val rightEdge = (root.width - (ax + anchor.width)).coerceAtLeast(0)
-        val colW = ((root.width - rightEdge - 8.dpToPx()) / COLUMNS).coerceAtMost(COL_MAX_DP.dpToPx())
-
-        val arranged = HoldOrder.arrange(ids, savedOrder(context))
-        val byId = ids.zip(defaults).toMap()
-        val g = Grid(context, colW, slop).apply {
-            cells = arranged.map { id -> Cell(context, byId.getValue(id), id) }
-        }
+        val anchorEdge = (root.width - (ax + anchor.width)).coerceAtLeast(0)
+        val colW = columnWidth(root.width - anchorEdge - 8.dpToPx())
+        val rightEdge = if (names) anchorEdge else (anchorEdge - (colW - anchor.width) / 2).coerceAtLeast(0)
+        val g = gridOf(colW)
         grid = g
         g.draw()
         val sv = GridScroll(context).apply {
@@ -255,7 +282,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
 
     private fun tap(a: HoldAction) {
         anchor.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-        if (a.keepOpen) {
+        if (a.keepOpen || pinned != null) {
             a.run()
             grid?.draw()
         } else {
@@ -341,6 +368,8 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
         back?.remove()
         back = null
         scroll?.removeCallbacks(creep)
+        (pinned?.parent as? ViewGroup)?.removeView(pinned)
+        pinned = null
         val layer = overlay
         overlay = null
         (layer?.parent as? View)?.viewTreeObserver?.removeOnGlobalLayoutListener(follow)
@@ -382,7 +411,12 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
                 setPadding(2.dpToPx(), 6.dpToPx(), 2.dpToPx(), 0)
             }
             addView(circle, LayoutParams(size, size))
-            addView(word, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            if (names) addView(word, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+            ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_CLICK, null) { _, _ ->
+                tap(action)
+                true
+            }
         }
 
         fun draw() {
@@ -429,7 +463,7 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
             }
         private var order: MutableList<Cell> = ArrayList()
         private var cellH = 0
-        private val rowGap = ROW_GAP.dpToPx()
+        private val rowGap = (if (names) ROW_GAP else CLOSE_GAP).dpToPx()
         private val padTop = 8.dpToPx()
         private val rows get() = (order.size + COLUMNS - 1) / COLUMNS
 
@@ -572,7 +606,8 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
                     when {
                         held != null -> dropHeld()
                         moved -> {}
-                        else -> downCell?.let { tap(it.action) } ?: dismiss()
+                        downCell != null -> downCell?.let { tap(it.action) }
+                        pinned == null -> dismiss()
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> {

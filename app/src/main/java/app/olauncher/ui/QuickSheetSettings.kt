@@ -10,27 +10,29 @@ import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3OrderSync
 import app.olauncher.t3.T3ProjectOrder
 import app.olauncher.t3.T3QuickStore
+import app.olauncher.t3.T3SideButton
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Pa
 
-/**
- * Settings › Projects › T3 › Personal Assistant: the quick sheet's own page (held from the sheet's face; holding this page's
- * header opens the sheet). Not a folder of T3: a settings path of its own ([PATH]) that [ProjectSettingsPage] knows.
- */
 internal object QuickSheetSettings {
 
     const val PATH = "t3/assistant"
 
     fun title(context: Context) = context.getString(R.string.t3_quick_sheet)
 
-    /** The face, as an 11x11 icon */
     val icon get() = T3Pa.GRID
 
     fun rows(page: SettingsFragment): SettingsBaseFragment.Rows {
         val context = page.requireContext()
         val code = T3QuickStore.keyCode(context)
+        val opens = T3QuickStore.sideButton(context)
         return SettingsBaseFragment.Rows(
+            page.segment("t3s.sideButton", context.getString(R.string.t3s_side_button_opens), R.string.info_t3s_side_button_opens,
+                T3SideButton.entries.map { context.getString(label(it)) }, opens.ordinal) {
+                T3QuickStore.setSideButton(context, T3SideButton.entries[it])
+                page.render()
+            },
             page.segment("t3s.after", context.getString(R.string.t3s_after_sending), R.string.info_t3s_after_sending,
                 listOf(context.getString(R.string.t3s_close), context.getString(R.string.t3s_stay_open)), if (T3QuickStore.stayOpen(context)) 1 else 0) {
                 T3QuickStore.setStayOpen(context, it == 1)
@@ -38,6 +40,15 @@ internal object QuickSheetSettings {
             },
             page.switch("t3s.recordOnOpen", context.getString(R.string.t3s_record_on_open), R.string.info_t3s_record_on_open, T3QuickStore.recordOnOpen(context)) { on ->
                 T3QuickStore.setRecordOnOpen(context, on)
+                page.render()
+            },
+            page.switch("t3s.iconsOpen", context.getString(R.string.t3s_icons_open), R.string.info_t3s_icons_open, T3QuickStore.iconsOpen(context),
+                enabled = opens == T3SideButton.CHAT) { on ->
+                T3QuickStore.setIconsOpen(context, on)
+                page.render()
+            },
+            page.switch("t3s.iconNames", context.getString(R.string.t3s_icon_names), R.string.info_t3s_icon_names, T3QuickStore.iconNames(context)) { on ->
+                T3QuickStore.setIconNames(context, on)
                 page.render()
             },
             page.switch("t3s.lockdown", context.getString(R.string.t3s_open_in_lockdown), R.string.info_t3s_open_in_lockdown, T3QuickStore.openInLockdown(context)) { on ->
@@ -51,7 +62,12 @@ internal object QuickSheetSettings {
         )
     }
 
-    /** Off when set; else the next key pressed is learned (needs the accessibility service) */
+    fun label(b: T3SideButton): Int = when (b) {
+        T3SideButton.CHAT -> R.string.t3s_opens_chat
+        T3SideButton.CARD -> R.string.t3s_opens_card
+        T3SideButton.VOICE -> R.string.t3s_opens_voice
+    }
+
     private fun sideKey(page: SettingsFragment) {
         val context = page.requireContext()
         if (T3QuickStore.keyCode(context) != 0) {

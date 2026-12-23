@@ -83,8 +83,9 @@ object Nav {
 
     /** Opens [destination] with [args] from [from] by the rule above, fading like the stat pages */
     fun open(from: Fragment, destination: Int, args: Bundle? = null, options: NavOptions? = null) {
-        val nav = runCatching { from.findNavController() }.getOrNull() ?: return
         from.context?.let { if (T3Gate.refuses(it, destination, args)) return }
+        (from.activity as? app.olauncher.QuickSheetActivity)?.let { return it.leaveFor(destination, args) }
+        val nav = runCatching { from.findNavController() }.getOrNull() ?: return
         runCatching { open(nav, from.navHost(), destination, args, options) }
     }
 

@@ -13,7 +13,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
+import app.olauncher.t3.AssistantHeader
 import app.olauncher.t3.AssistantStyle
+import app.olauncher.t3.T3AssistantLooks
 import app.olauncher.t3.T3AssistantStyles
 import kotlin.math.roundToInt
 
@@ -68,7 +70,8 @@ class AssistantDots(context: Context, private val color: Int, private val ms: In
 
 object AssistantHeaderViews {
 
-    fun build(context: Context, style: AssistantStyle, face: AssistantFaceView, name: String, page: Int, scale: Float): View {
+    fun build(context: Context, style: AssistantStyle, face: AssistantFaceView, name: String, page: Int, header: AssistantHeader): View {
+        val scale = if (header == AssistantHeader.HALF) 0.5f else 1f
         val avatar = style.avatar
         val label = style.label
         (face.parent as? ViewGroup)?.removeView(face)
@@ -82,13 +85,15 @@ object AssistantHeaderViews {
             addView(face, FrameLayout.LayoutParams(inner.dpToPx(), inner.dpToPx(), Gravity.CENTER))
         }
         face.ink = T3AssistantStyles.readable(if (avatar.shape != "none") avatar.fill ?: page else page)
-        val tag = if (!label.shown) null else TextView(context, null, 0, R.style.TextSmall).apply {
+        val shownLabel = label.shown && T3AssistantLooks.showsLabel(header, avatar.shown, label.place)
+        val room = context.resources.configuration.screenWidthDp - 32 - (if (label.place == "beside" && bubble != null) size + 10 else 0)
+        val tag = if (!shownLabel) null else TextView(context, null, 0, R.style.TextSmall).apply {
             text = name
             textSize = label.size.toFloat()
             setTextColor(T3AssistantStyles.textOn(label.text, label.fill, page))
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = 220.dpToPx()
+            maxWidth = minOf(220, room).dpToPx()
             gravity = Gravity.CENTER
             val edge = label.place == "edge" && bubble != null
             background = GradientDrawable().apply {
@@ -110,7 +115,7 @@ object AssistantHeaderViews {
         if (tag != null && bubble != null) when (label.place) {
             "edge" -> {
                 tag.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-                tagParams.topMargin = -minOf(tag.measuredHeight / 2, size.dpToPx())
+                tagParams.topMargin = -T3AssistantLooks.labelOverlap(tag.measuredHeight, size.dpToPx(), inner.dpToPx())
             }
             "below" -> tagParams.topMargin = 4.dpToPx()
             else -> if (avatar.place == "right") tagParams.marginEnd = 10.dpToPx() else tagParams.marginStart = 10.dpToPx()

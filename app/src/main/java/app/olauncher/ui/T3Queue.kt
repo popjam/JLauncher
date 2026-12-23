@@ -100,7 +100,7 @@ internal object T3QueueRows {
             return
         }
         T3Outbox.reopen(context, o.id) ?: return
-        if (o.draftKey == app.olauncher.t3.T3QuickRules.DRAFT_KEY) return app.olauncher.QuickSheetActivity.open(context)
+        if (o.draftKey == app.olauncher.t3.T3QuickRules.DRAFT_KEY) return app.olauncher.QuickSheetActivity.open(context, card = true)
         val kept = o.itemKey?.let { T3Drafts.keptItem(context, it) }
         val route = if (o.reply) kept?.let { T3SummaryPageFragment.route(context, it) }
             ?: T3SummaryPageFragment.route(T3Kind.DONE, o.threadId.orEmpty(), null, o.title, o.environmentId, o.itemKey.orEmpty())

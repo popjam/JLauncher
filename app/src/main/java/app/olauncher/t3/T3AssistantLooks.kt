@@ -65,6 +65,11 @@ object T3AssistantLooks {
 
     fun frameAt(step: Int, frames: Int, loops: Int): Int = if (finished(step, frames, loops)) 0 else step % frames
 
+    fun showsLabel(header: AssistantHeader, avatarShown: Boolean, place: String): Boolean =
+        header == AssistantHeader.FULL || !avatarShown || place == "beside"
+
+    fun labelOverlap(label: Int, bubble: Int, face: Int): Int = minOf(label / 2, (bubble - face) / 2).coerceAtLeast(0)
+
     fun header(keyboard: Boolean, roomDp: Int, fullDp: Int): AssistantHeader = when {
         !keyboard -> AssistantHeader.FULL
         roomDp - fullDp / 2 >= LEAST_MESSAGES_DP -> AssistantHeader.HALF

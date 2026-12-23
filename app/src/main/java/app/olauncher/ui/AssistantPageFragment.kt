@@ -23,7 +23,9 @@ import androidx.core.view.doOnPreDraw
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
+import app.olauncher.QuickSheetActivity
 import app.olauncher.R
+import app.olauncher.helper.Dictation
 import app.olauncher.helper.copyToClipboard
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
@@ -53,6 +55,10 @@ import app.olauncher.t3.T3Files
 import app.olauncher.t3.T3OutState
 import app.olauncher.t3.T3Outbox
 import app.olauncher.t3.T3Outgoing
+import app.olauncher.t3.T3KeyAction
+import app.olauncher.t3.T3KeyState
+import app.olauncher.t3.T3QuickRules
+import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3VoiceSend
@@ -64,7 +70,10 @@ import app.olauncher.ui.t3ui.AssistantDots
 import app.olauncher.ui.t3ui.AssistantFaceView
 import app.olauncher.ui.t3ui.AssistantHeaderViews
 import app.olauncher.ui.t3ui.ComposeBar
+import app.olauncher.ui.t3ui.AddScreen
 import app.olauncher.ui.t3ui.HoldAction
+import app.olauncher.ui.t3ui.HoldMenu
+import app.olauncher.ui.t3ui.T3AddedPage
 import app.olauncher.ui.t3ui.MarkdownView
 import app.olauncher.ui.t3ui.ReplyMediaContext
 import app.olauncher.ui.t3ui.ReplyMediaViews
@@ -86,6 +95,16 @@ class AssistantPageFragment : Fragment() {
         private const val SLOW_MS = 10_000L
         private const val FAST_MS = 3_000L
         private const val KEY = T3AssistantSend.DRAFT_KEY
+
+        private const val OVER_APP = "overApp"
+        private const val HIDE_MS = 120L
+        private const val HIDE_WITH_KEYBOARD_MS = 250L
+
+        private var onScreen: java.lang.ref.WeakReference<AssistantPageFragment>? = null
+
+        internal val front: AssistantPageFragment? get() = onScreen?.get()?.takeIf { it.started && it.view != null && !it.cardsOnly }
+
+        internal fun overApp() = AssistantPageFragment().apply { arguments = bundleOf(OVER_APP to true) }
 
         internal fun route() = NavRoute(R.id.assistantFragment, bundleOf(), "assistant")
 
@@ -109,6 +128,14 @@ class AssistantPageFragment : Fragment() {
     private lateinit var list: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var composeHost: View
+    private lateinit var iconsHost: FrameLayout
+    private var icons: HoldMenu? = null
+    private var keyboardWasDown = false
+    private var opening = false
+    private var waitingToSend = false
+    var busy = false
+        private set
+    private val overApp get() = arguments?.getBoolean(OVER_APP) == true
     private lateinit var cardView: AssistantCardView
     private var cardsOnly = false
     private val shotAccess = ScreenshotAccess(this)
@@ -200,10 +227,7 @@ class AssistantPageFragment : Fragment() {
             setTextColor(T3Colors.AMBER)
             setPadding(24.dpToPx(), 2.dpToPx(), 24.dpToPx(), 8.dpToPx())
             maxLines = 2
-            setOnClickListener {
-                saveText()
-                Nav.open(this@AssistantPageFragment, DataLists.route(requireContext(), T3Lists.ADDED, KEY))
-            }
+            setOnClickListener { showAdded() }
         }
         val shot = app.olauncher.ui.t3ui.RecentShotView(context).also { shotView = it }
         shot.bind(this, shotAccess, { KEY }, {})
@@ -214,18 +238,32 @@ class AssistantPageFragment : Fragment() {
                 handler.removeCallbacks(saveSoon)
                 handler.postDelayed(saveSoon, SAVE_DELAY_MS)
             }
-            onSend = { send() }
-            onStopAndSend = { voiceSend() }
+            onSend = { whenAdded { send() } }
+            onStopAndSend = { whenAdded { if (bar.recording) voiceSend() else send() } }
+            menuNames = { T3QuickStore.iconNames(context) }
             keepsWords({ KEY }) { R.id.assistantFragment to Bundle() }
-            actions = { holdActions() }
+            actions = {
+                icons?.dismiss()
+                holdActions()
+            }
+        }
+        icons = null
+        keyboardWasDown = false
+        iconsHost = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+            setPadding(9.dpToPx(), 0, 9.dpToPx(), 6.dpToPx())
+            visibility = View.GONE
         }
         composeHost = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
             addView(LinearLayout(context).apply {
                 gravity = Gravity.BOTTOM
                 addView(line, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(shot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 18.dpToPx() })
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(iconsHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         cardView = AssistantCardView(context).apply {
@@ -251,6 +289,8 @@ class AssistantPageFragment : Fragment() {
             view.updatePadding(top = maxOf(TOP_DP.dpToPx(), top + 8.dpToPx()),
                 bottom = (maxOf(ime, bars) - (if (ime > 0) 12 else 0).dpToPx()).coerceAtLeast(0))
             keyboard = ime > 0
+            if (!keyboard) keyboardWasDown = true
+            else if (keyboardWasDown) view.post { icons?.dismiss() }
             view.post { if (this@AssistantPageFragment.view != null) placeHeader() }
             insets
         }
@@ -260,7 +300,7 @@ class AssistantPageFragment : Fragment() {
         }
         dots = null
         showDraft()
-        render()
+        if (!overApp) render()
         return PullDismissLayout(context).apply {
             addView(page)
             onDismiss = { if (isAdded) close() }
@@ -268,9 +308,110 @@ class AssistantPageFragment : Fragment() {
         }
     }
 
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        if (opening) opened()
+    }
+
+    fun opened() {
+        if (view == null) {
+            opening = true
+            return
+        }
+        opening = false
+        val app = requireContext().applicationContext
+        val unseen = (takeCardText(app) || T3QuickStore.wordsWaiting(app, KEY)) && draft.text.isNotBlank()
+        showDraft()
+        if (!unseen && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)) bar.record()
+        openIcons()
+    }
+
+    private fun takeCardText(app: android.content.Context): Boolean {
+        val card = T3Drafts.get(app, T3QuickRules.DRAFT_KEY)
+        if (!card.canSend || T3QuickStore.project(app) != null) return false
+        val unseen = T3QuickStore.wordsWaiting(app)
+        T3Drafts.update(app, KEY) { it.merged(T3Draft(text = card.text, added = card.added)) }
+        T3Drafts.update(app, T3QuickRules.DRAFT_KEY) { T3Draft() }
+        T3QuickStore.setWordsWaiting(app, false)
+        return unseen
+    }
+
+    fun press() {
+        if (view == null || busy) return
+        val state = T3KeyState(overlay = bar.menu?.isShowing == true, listening = bar.recording, transcribing = bar.transcribing || waitingToSend)
+        when (T3QuickRules.press(state)) {
+            T3KeyAction.CLOSE_OVERLAY -> bar.menu?.dismiss()
+            T3KeyAction.STOP_AND_SEND -> bar.send.performClick()
+            T3KeyAction.START_MIC -> {
+                if (Dictation.active) return requireContext().showToast(getString(R.string.t3_mic_busy))
+                bar.record()
+                openIcons()
+            }
+            T3KeyAction.NEW_CHAT, T3KeyAction.NOTHING -> {}
+        }
+    }
+
+    private fun openIcons() {
+        val context = requireContext()
+        if (!T3QuickStore.iconsOpen(context) || icons != null || keyboard && keyboardWasDown) return
+        iconsHost.visibility = View.VISIBLE
+        icons = HoldMenu.pin(iconsHost, holdActions(), T3QuickStore.iconNames(context)) {
+            icons = null
+            iconsHost.visibility = View.GONE
+        }
+    }
+
+    private fun whenAdded(action: () -> Unit) {
+        if (waitingToSend) return
+        waitingToSend = true
+        bar.busy = true
+        T3Pickers.whenAdded(KEY) {
+            waitingToSend = false
+            bar.busy = false
+            if (view != null && started) action()
+        }
+    }
+
+    private fun showAdded() {
+        saveText()
+        if (!overApp) return Nav.open(this, DataLists.route(requireContext(), T3Lists.ADDED, KEY))
+        val app = requireContext().applicationContext
+        T3AddedPage.open(this, KEY, { a -> leaving { openAddedFile(a) } }) { a ->
+            T3Drafts.update(app, KEY) { d -> d.minus(a.id) }
+            T3Files.delete(listOf(a))
+        }
+    }
+
+    private fun leaving(open: () -> Unit) {
+        saveText()
+        bar.goAway()
+        open()
+        if (!app.olauncher.helper.FilePicking.active) bar.comeBack()
+    }
+
+    private fun addScreen() {
+        val app = requireContext().applicationContext
+        val service = AddScreen.service(requireContext()) ?: return
+        val window = requireActivity().findViewById<View>(android.R.id.content)
+        saveText()
+        busy = true
+        val wait = if (keyboard) HIDE_WITH_KEYBOARD_MS else HIDE_MS
+        bar.box.hideKeyboard()
+        window.visibility = View.INVISIBLE
+        window.postDelayed({
+            AddScreen.take(app, KEY, service) {
+                busy = false
+                window.visibility = View.VISIBLE
+                if (!started) activity?.finish()
+            }
+        }, wait)
+    }
+
     override fun onStart() {
         super.onStart()
         started = true
+        onScreen = java.lang.ref.WeakReference(this)
+        T3QuickStore.setWordsWaiting(requireContext(), false, KEY)
         app.olauncher.helper.FilePicking.active = false
         T3Drafts.addListener(onDraft)
         T3VoiceSend.showing(KEY, onLateWords)
@@ -286,6 +427,7 @@ class AssistantPageFragment : Fragment() {
 
     override fun onStop() {
         started = false
+        if (onScreen?.get() === this) onScreen = null
         pollGen++
         handler.removeCallbacks(poll)
         T3Drafts.removeListener(onDraft)
@@ -297,6 +439,7 @@ class AssistantPageFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        bar.comeBack()
         moving(true)
         render()
     }
@@ -335,6 +478,7 @@ class AssistantPageFragment : Fragment() {
     private fun close() {
         saveText()
         bar.box.hideKeyboard()
+        (activity as? QuickSheetActivity)?.let { return it.close() }
         findNavController().popBackStack()
     }
 
@@ -346,6 +490,7 @@ class AssistantPageFragment : Fragment() {
         line.text = words
         line.visibility = if (words == null) View.GONE else View.VISIBLE
         bar.menu?.refresh()
+        icons?.refresh()
     }
 
     private fun saveText() {
@@ -435,7 +580,7 @@ class AssistantPageFragment : Fragment() {
         val shade = context.getColorFromAttr(R.attr.primaryShadeDarkColor)
         val themePage = ColorUtils.compositeColors(shade, ColorUtils.setAlphaComponent(context.getColorFromAttr(R.attr.primaryInverseColor), 255))
         pageInk = style.pageFill ?: themePage
-        page.setBackgroundColor(style.pageFill ?: shade)
+        page.setBackgroundColor(if (overApp) ColorUtils.setAlphaComponent(pageInk, 255) else style.pageFill ?: shade)
         status.setTextColor(ColorUtils.setAlphaComponent(T3AssistantStyles.readable(pageInk), 150))
         val input = style.input
         bar.dress(input.fill, T3AssistantStyles.textOn(input.text, input.fill, pageInk), input.border, input.corner)
@@ -463,7 +608,7 @@ class AssistantPageFragment : Fragment() {
         header.removeAllViews()
         header.visibility = if (headerMode == AssistantHeader.HIDDEN) View.GONE else View.VISIBLE
         if (headerMode == AssistantHeader.HIDDEN) return
-        header.addView(AssistantHeaderViews.build(requireContext(), style, face, name, pageInk, if (headerMode == AssistantHeader.HALF) 0.5f else 1f),
+        header.addView(AssistantHeaderViews.build(requireContext(), style, face, name, pageInk, headerMode),
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
@@ -618,11 +763,7 @@ class AssistantPageFragment : Fragment() {
     private fun askAbout(file: File) {
         val app = requireContext().applicationContext
         saveText()
-        thread(name = "t3-ask") {
-            val result = T3Files.copy(app, Uri.fromFile(file), T3Drafts.get(app, KEY))
-            T3Pickers.add(app, KEY, result)
-            T3Pickers.report(app, listOf(result))
-        }
+        T3Pickers.copyInto(app, KEY, "t3-ask") { listOf(T3Files.copy(app, Uri.fromFile(file), T3Drafts.get(app, KEY))) }
         focusBox()
     }
 
@@ -709,10 +850,11 @@ class AssistantPageFragment : Fragment() {
     private fun holdActions(): List<HoldAction> {
         val pickers = T3Pickers.of(this)
         saveText()
-        return listOf(
-            HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP, key = "attachFile") { saveText(); pickers?.pickFiles(KEY) },
-            HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA, key = "takePhoto") { saveText(); pickers?.takePhoto(KEY) },
-            HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE, key = "attachImage") { saveText(); pickers?.pickImages(KEY) },
+        return listOfNotNull(
+            if (overApp) HoldAction(getString(R.string.t3s_add_screen), QuickIcons.SCREEN, key = "addScreen") { addScreen() } else null,
+            HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP, key = "attachFile") { leaving { pickers?.pickFiles(KEY) } },
+            HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA, key = "takePhoto") { leaving { pickers?.takePhoto(KEY) } },
+            HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE, key = "attachImage") { leaving { pickers?.pickImages(KEY) } },
             HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT, key = "screenshots") { saveText(); ScreenshotsPage.open(this, shotAccess, KEY) },
             HoldAction(getString(R.string.t3p_copy_all), T3PageIcons.COPY, key = "copyAll") {
                 val text = T3AssistantStore.chat(requireContext())?.let { c -> T3Assistant.visible(c.chat, System.currentTimeMillis()).map { it.text }.filter { it.isNotBlank() }.joinToString("\n\n") }.orEmpty()
@@ -739,13 +881,16 @@ class AssistantPageFragment : Fragment() {
         sending = true
         T3Outbox.send(app, out, unreachableWaits = true) { outcome, failure ->
             sending = false
-            sent(app, outcome, failure)
+            sent(app, out, outcome, failure)
         }
         bar.text = ""
         savedText = ""
         stick = true
+        if (closesAfterSending(app)) return close()
         renderNow()
     }
+
+    private fun closesAfterSending(app: android.content.Context) = overApp && !T3QuickStore.stayOpen(app)
 
     private fun voiceSend() {
         val app = requireContext().applicationContext
@@ -754,18 +899,19 @@ class AssistantPageFragment : Fragment() {
         val out = outgoing(draft)
         val page = R.id.assistantFragment to Bundle()
         stick = true
-        T3VoiceSend.send(app, out, page) { _, outcome, failure ->
+        T3VoiceSend.send(app, out, page) { o, outcome, failure ->
             stick = true
-            sent(app, outcome, failure)
+            sent(app, o, outcome, failure)
         }
         bar.text = ""
         savedText = ""
+        if (closesAfterSending(app)) close()
     }
 
-    private fun sent(app: android.content.Context, outcome: T3SendOutcome, failure: T3Failure?) {
+    private fun sent(app: android.content.Context, out: T3Outgoing, outcome: T3SendOutcome, failure: T3Failure?) {
         when (outcome) {
             T3SendOutcome.SENT -> {}
-            T3SendOutcome.WAIT -> {}
+            T3SendOutcome.WAIT -> if (overApp && view == null) app.showToast(T3QueueRows.waitingWords(app, out))
             T3SendOutcome.REFUSED -> {
                 app.showToast(failure?.message?.takeIf { failure.status != 0 } ?: app.getString(R.string.t3_cant_reach))
             }

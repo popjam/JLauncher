@@ -204,4 +204,17 @@ class T3QuickTest {
         assertTrue(T3Outgoing.of(o.json())!!.fromSheet)
         assertFalse(T3Outgoing.of(o.copy(fromSheet = false).json())!!.fromSheet)
     }
+
+    @Test fun theSideButtonOpensWhatWasChosen() {
+        T3SideButton.entries.forEach { assertEquals(it, T3QuickRules.opens(it, cardAsked = false, chatUsable = true, chatHidden = false)) }
+        T3SideButton.entries.forEach { assertEquals(it, T3SideButton.of(it.wire)) }
+        assertEquals(T3SideButton.CHAT, T3SideButton.of(null))
+    }
+
+    @Test fun theCardStandsInForAChatThatCannotOpen() {
+        assertEquals(T3SideButton.CARD, T3QuickRules.opens(T3SideButton.CHAT, cardAsked = false, chatUsable = false, chatHidden = false))
+        assertEquals(T3SideButton.CARD, T3QuickRules.opens(T3SideButton.CHAT, cardAsked = false, chatUsable = true, chatHidden = true))
+        assertEquals(T3SideButton.VOICE, T3QuickRules.opens(T3SideButton.VOICE, cardAsked = false, chatUsable = false, chatHidden = true))
+        T3SideButton.entries.forEach { assertEquals(T3SideButton.CARD, T3QuickRules.opens(it, cardAsked = true, chatUsable = true, chatHidden = false)) }
+    }
 }

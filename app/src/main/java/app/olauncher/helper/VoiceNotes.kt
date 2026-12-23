@@ -516,6 +516,10 @@ object VoiceNotes {
         if (!busy) next(app)
     }
 
+    private var silentFile: String? = null
+
+    fun nothingHeardIn(file: File) = file.name == silentFile
+
     fun textOnly(context: Context, file: File, keepOnFailure: Boolean = false, heard: List<String>? = null, done: (String?) -> Unit) {
         val app = context.applicationContext
         synchronized(working) { working += file.name }
@@ -572,6 +576,7 @@ object VoiceNotes {
                 if (!job.keepOnFailure || text.isNotEmpty()) job.file.delete()
                 if (text.isEmpty()) Toast.makeText(app, R.string.voice_nothing_heard, Toast.LENGTH_SHORT).show()
                 synchronized(working) { working -= job.file.name }
+                silentFile = job.file.name.takeIf { text.isEmpty() }
                 job.done?.invoke(text.ifEmpty { null })
                 pendingListeners.toList().forEach { it() }
                 next(app)

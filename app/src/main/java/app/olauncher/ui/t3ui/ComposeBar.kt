@@ -77,6 +77,8 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     var onMenuClosed: () -> Unit = {}
 
+    var menuNames: () -> Boolean = { true }
+
     var micHost: Fragment? = null
 
     var onMic: (() -> Unit)? = null
@@ -111,7 +113,35 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         onWordsGone = { T3VoiceSend.arrived(to, key(), it) }
     }
 
+    private var away = false
+    private var pausedByLeaving = false
+    private val endAway = Runnable { endAway() }
+
+    private fun endAway() {
+        away = false
+        main.removeCallbacks(endAway)
+        endLeft()
+    }
+
+    fun goAway() {
+        val r = Dictation.recorder
+        if (!recording || writing || r == null) return
+        away = true
+        pausedByLeaving = !r.paused
+        if (pausedByLeaving) Dictation.togglePause()
+        main.removeCallbacks(endAway)
+        main.postDelayed(endAway, AWAY_MS)
+    }
+
+    fun comeBack() {
+        if (!away) return
+        away = false
+        main.removeCallbacks(endAway)
+        if (pausedByLeaving && recording && Dictation.recorder?.paused == true) Dictation.togglePause()
+    }
+
     private fun endLeft() {
+        if (away) return
         val end = onLeft ?: return
         if (!recording || writing) return
         end()
@@ -127,6 +157,8 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             }
 
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) { endLeft() }
+
+            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) { endAway() }
         }
         lifecycle.addObserver(observer)
         leaving = lifecycle to observer
@@ -249,7 +281,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
                 val list = actions()
                 if (list.isEmpty()) return@setOnLongClickListener false
                 it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                menu = HoldMenu.show(this, list) { menu = null; picking = false; onMenuClosed() }
+                menu = HoldMenu.show(this, list, menuNames()) { menu = null; picking = false; onMenuClosed() }
                 picking = menu != null
                 if (picking) it.parent?.requestDisallowInterceptTouchEvent(true)
                 true
@@ -462,6 +494,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     companion object {
         const val ARROW_DP = 46
+        private const val AWAY_MS = 5 * 60_000L
 
         val STOP = listOf(
             "...........",

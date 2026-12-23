@@ -276,7 +276,7 @@ object T3Push {
         val app = context.applicationContext
         val channel = ensureChannel(app, T3Kind.STOPPED)
         val id = T3VoiceSend.notificationId(VOICE_NOT_SENT, key)
-        val open = if (page == null) Intent(app, QuickSheetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val open = if (page == null) QuickSheetActivity.intent(app, card = true)
         else OwnIntents.marked(app, Intent(app, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_OPEN, true).putExtra(EXTRA_PAGE, page.first).putExtra(EXTRA_PAGE_ARGS, page.second)
         val tap = PendingIntent.getActivity(app, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

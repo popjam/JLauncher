@@ -3,7 +3,6 @@ package app.olauncher.helper
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
@@ -53,16 +52,13 @@ object QuickKey {
         return true
     }
 
-    /** What the key does: the sheet, opened or told of the press */
     fun press(context: Context) {
         runCatching {
-            context.startActivity(Intent(context, QuickSheetActivity::class.java).setAction(QuickSheetActivity.ACTION_PRESS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(QuickSheetActivity.intent(context).setAction(QuickSheetActivity.ACTION_PRESS))
         }
     }
 }
 
-/** A screenshot of what's on screen, through the accessibility service (Android 11 on): the quick sheet's Add screen */
 object ScreenGrab {
 
     sealed class Result {

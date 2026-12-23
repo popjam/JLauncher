@@ -212,13 +212,10 @@ internal object ScreenshotsPage {
         add = cardButton(context, T3Colors.AMBER, "") {
             val chosen = shots.filter { it.id in ticked }
             close()
-            thread(name = "t3-shot-add") {
-                val results = chosen.map { s ->
-                    T3Files.copy(app, uriOf(s.id), T3Drafts.get(app, draftKey)).also { T3Pickers.add(app, draftKey, it) }
-                }
-                T3Pickers.report(app, results)
-                main.post { onAdded() }
+            T3Pickers.copyInto(app, draftKey, "t3-shot-add") {
+                chosen.map { s -> T3Files.copy(app, uriOf(s.id), T3Drafts.get(app, draftKey)).also { T3Pickers.add(app, draftKey, it) } }
             }
+            T3Pickers.whenAdded(draftKey, onAdded)
         }
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -460,11 +457,10 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         val key = draftKey()
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         hideShot()
-        thread(name = "t3-recent-shot-add") {
-            val results = all.map { s -> T3Files.copy(app, ScreenshotsPage.uriOf(s.id), T3Drafts.get(app, key)).also { T3Pickers.add(app, key, it) } }
-            T3Pickers.report(app, results)
-            main.post { onAdded() }
+        T3Pickers.copyInto(app, key, "t3-recent-shot-add") {
+            all.map { s -> T3Files.copy(app, ScreenshotsPage.uriOf(s.id), T3Drafts.get(app, key)).also { T3Pickers.add(app, key, it) } }
         }
+        T3Pickers.whenAdded(key) { onAdded() }
     }
 
     override fun onDetachedFromWindow() {

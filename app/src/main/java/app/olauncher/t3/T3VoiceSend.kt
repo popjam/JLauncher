@@ -3,6 +3,7 @@ package app.olauncher.t3
 import android.content.Context
 import android.os.Bundle
 import app.olauncher.helper.Dictation
+import app.olauncher.helper.VoiceNotes
 import java.io.File
 
 object T3VoiceSend {
@@ -36,7 +37,7 @@ object T3VoiceSend {
     fun arrived(context: Context, key: String, words: String) {
         if (boxes[key]?.invoke(words) == true) return
         T3Drafts.update(context, key) { it.copy(text = join(it.text, words)) }
-        if (key == T3QuickRules.DRAFT_KEY) T3QuickStore.setWordsWaiting(context, true)
+        if (key == T3QuickRules.DRAFT_KEY || key == T3AssistantSend.DRAFT_KEY) T3QuickStore.setWordsWaiting(context, true, key)
     }
 
     fun left(context: Context, key: String, page: Pair<Int, Bundle>? = null) {
@@ -62,8 +63,10 @@ object T3VoiceSend {
         before.files.forEach { f -> f.path?.let { runCatching { File(it).setLastModified(now) } } }
         T3Drafts.update(app, out.draftKey) { T3Draft() }
         words(app) { file, words ->
-            if (words != null) {
-                val o = out.copy(draft = before.copy(text = join(before.text, words)))
+            val silent = words == null && before.canSend && (file?.exists() != true || VoiceNotes.nothingHeardIn(file))
+            if (words != null || silent) {
+                if (silent) file?.delete()
+                val o = out.copy(draft = before.copy(text = join(before.text, words.orEmpty())))
                 beforeSend(o)
                 T3Outbox.send(app, o, unreachableWaits = true) { outcome, failure -> result(o, outcome, failure) }
             } else {

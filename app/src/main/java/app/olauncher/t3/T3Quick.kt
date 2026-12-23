@@ -84,7 +84,14 @@ enum class T3QuickSeveral(val wire: String) {
     }
 }
 
-/** What a press of the side key does while the sheet is open */
+enum class T3SideButton(val wire: String) {
+    CHAT("chat"), CARD("card"), VOICE("voiceNote");
+
+    companion object {
+        fun of(wire: String?) = entries.firstOrNull { it.wire == wire } ?: CHAT
+    }
+}
+
 enum class T3KeyAction { NOTHING, CLOSE_OVERLAY, START_MIC, STOP_AND_SEND, NEW_CHAT }
 
 /**
@@ -97,6 +104,12 @@ object T3QuickRules {
 
     /** The sheet's own draft (apart from New update's per project) */
     const val DRAFT_KEY = "quick"
+
+    fun opens(choice: T3SideButton, cardAsked: Boolean, chatUsable: Boolean, chatHidden: Boolean): T3SideButton = when {
+        cardAsked -> T3SideButton.CARD
+        choice == T3SideButton.CHAT && (!chatUsable || chatHidden) -> T3SideButton.CARD
+        else -> choice
+    }
 
     /**
      * A press of the side key with the sheet open: listening = stop and send; writing out = nothing; a menu or the list open =

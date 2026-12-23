@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -30,9 +29,6 @@ import androidx.fragment.app.Fragment
 import app.olauncher.MainActivity
 import app.olauncher.R
 import app.olauncher.helper.Dictation
-import app.olauncher.helper.VoiceNotes
-import app.olauncher.helper.MyAccessibilityService
-import app.olauncher.helper.ScreenGrab
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hideKeyboard
@@ -75,6 +71,7 @@ import app.olauncher.t3.T3Size
 import app.olauncher.t3.T3Detect
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
+import app.olauncher.ui.t3ui.AddScreen
 import app.olauncher.ui.t3ui.ComposeBar
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.ScreenshotAccess
@@ -419,7 +416,7 @@ class QuickSheetFragment : Fragment() {
         render()
         val unseen = T3QuickStore.wordsWaiting(app) && draft.text.isNotBlank()
         T3QuickStore.setWordsWaiting(app, false)
-        if (fresh && !unseen && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && micAllowed(app)) startMic() else focusBox()
+        if (fresh && !unseen && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)) startMic() else focusBox()
         // Fresh copies of the inbox and the projects; a reply that was missed takes over only while nothing was done yet
         thread(name = "t3-quick-open") {
             val signedIn = T3Store(app).signedIn
@@ -1030,15 +1027,6 @@ class QuickSheetFragment : Fragment() {
 
     // --- The mic ---
 
-    /** Dictation into the box; a press of the key while it listens stops it and sends ([press]) */
-    private fun micAllowed(app: android.content.Context): Boolean {
-        if (VoiceNotes.canRecord(app)) return true
-        val prefs = app.getSharedPreferences("t3quick", android.content.Context.MODE_PRIVATE)
-        if (prefs.getBoolean("micAsked", false)) return false
-        prefs.edit().putBoolean("micAsked", true).apply()
-        return true
-    }
-
     private fun startMic() {
         if (Dictation.active || transcribing) return
         saveText()
@@ -1118,13 +1106,10 @@ class QuickSheetFragment : Fragment() {
 
     // --- Add screen ---
 
-    /** A picture of the app behind: the sheet hides for a moment while the accessibility service takes it */
     private fun addScreen() {
         val context = requireContext()
         val app = context.applicationContext
-        val service = MyAccessibilityService.service
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return app.showToast(getString(R.string.t3s_screen_old))
-        if (service == null) return app.showToast(getString(R.string.t3s_accessibility_off))
+        val service = AddScreen.service(context) ?: return
         saveText()
         busy = true
         bar.box.hideKeyboard()
@@ -1132,38 +1117,17 @@ class QuickSheetFragment : Fragment() {
         window?.let { WindowCompat.getInsetsController(it, bar.box).hide(WindowInsetsCompat.Type.ime()) }
         root.background = null
         card.visibility = View.INVISIBLE
-        // A frame, then a moment for the keyboard and the sheet to go
         root.postOnAnimation {
             handler.postDelayed({
-                ScreenGrab.take(service) { result ->
+                AddScreen.take(app, key, service) {
                     busy = false
                     if (view != null) {
                         root.setBackgroundColor(Style.SHADE_DIM)
                         card.visibility = View.VISIBLE
                         focusBox()
                     }
-                    when (result) {
-                        is ScreenGrab.Result.Shot -> saveShot(app, result.bitmap)
-                        ScreenGrab.Result.Off -> app.showToast(app.getString(R.string.t3s_accessibility_off))
-                        ScreenGrab.Result.Protected -> app.showToast(app.getString(R.string.t3s_screen_protected))
-                        ScreenGrab.Result.Old -> app.showToast(app.getString(R.string.t3s_screen_old))
-                        ScreenGrab.Result.Failed -> app.showToast(app.getString(R.string.t3s_screen_failed))
-                    }
                 }
             }, 250)
-        }
-    }
-
-    private fun saveShot(app: android.content.Context, bitmap: android.graphics.Bitmap) {
-        thread(name = "t3-quick-screen") {
-            val dir = File(app.cacheDir, "screen-${System.currentTimeMillis()}").apply { mkdirs() }
-            val file = File(dir, app.getString(R.string.t3s_screen_name))
-            runCatching { file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) } }
-            bitmap.recycle()
-            val result = T3Files.copy(app, Uri.fromFile(file), T3Drafts.get(app, key))
-            T3Pickers.add(app, key, result)
-            T3Pickers.report(app, listOf(result))
-            dir.deleteRecursively()
         }
     }
 

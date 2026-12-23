@@ -15,13 +15,14 @@ import app.olauncher.ui.missingForRecording
 import app.olauncher.ui.showRecorder
 import java.time.LocalDate
 
-/**
- * The recording popup on its own, over whatever's open, for today's note. It's in the app list as
- * "Voice note", so a phone's programmable key (the Jelly Star's, say) can be set to open it.
- */
 class VoiceNoteActivity : AppCompatActivity() {
 
-    private var showing = false
+    companion object {
+        var showing = false
+            private set
+    }
+
+    private var popup = false
 
     override fun attachBaseContext(context: Context) {
         val config = Configuration(context.resources.configuration)
@@ -51,11 +52,21 @@ class VoiceNoteActivity : AppCompatActivity() {
     }
 
     private fun record() {
-        if (showing) return
-        showing = true
+        if (popup) return
+        popup = true
         showRecorder(this, lifecycle, LocalDate.now(), onClosed = {
-            showing = false
+            popup = false
             if (!isFinishing) finish()
         })
+    }
+
+    override fun onStart() {
+        super.onStart()
+        showing = true
+    }
+
+    override fun onStop() {
+        showing = false
+        super.onStop()
     }
 }

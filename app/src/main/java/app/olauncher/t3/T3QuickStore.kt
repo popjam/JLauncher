@@ -2,6 +2,7 @@ package app.olauncher.t3
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.olauncher.helper.VoiceNotes
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.concurrent.thread
@@ -55,10 +56,20 @@ object T3QuickStore {
     fun setSending(context: Context) = prefs(context).edit().putLong("sending", System.currentTimeMillis()).apply()
     fun sending(context: Context): Boolean = System.currentTimeMillis() - prefs(context).getLong("sending", 0) < 2 * 60_000L
 
-    fun wordsWaiting(context: Context) = prefs(context).getBoolean("wordsWaiting", false)
-    fun setWordsWaiting(context: Context, on: Boolean) = prefs(context).edit().putBoolean("wordsWaiting", on).apply()
+    private fun waitingKey(key: String) = if (key == T3QuickRules.DRAFT_KEY) "wordsWaiting" else "wordsWaiting:$key"
+    fun wordsWaiting(context: Context, key: String = T3QuickRules.DRAFT_KEY) = prefs(context).getBoolean(waitingKey(key), false)
+    fun setWordsWaiting(context: Context, on: Boolean, key: String = T3QuickRules.DRAFT_KEY) {
+        if (wordsWaiting(context, key) != on) prefs(context).edit().putBoolean(waitingKey(key), on).apply()
+    }
 
-    // --- Settings ---
+    fun sideButton(context: Context) = T3SideButton.of(prefs(context).getString("sideButton", null))
+    fun setSideButton(context: Context, b: T3SideButton) = prefs(context).edit().putString("sideButton", b.wire).apply()
+
+    fun iconsOpen(context: Context) = prefs(context).getBoolean("iconsOpen", true)
+    fun setIconsOpen(context: Context, on: Boolean) = prefs(context).edit().putBoolean("iconsOpen", on).apply()
+
+    fun iconNames(context: Context) = prefs(context).getBoolean("iconNames", false)
+    fun setIconNames(context: Context, on: Boolean) = prefs(context).edit().putBoolean("iconNames", on).apply()
 
     /** After sending: stay open showing Working until the reply comes (else the sheet closes) */
     fun stayOpen(context: Context) = prefs(context).getBoolean("stayOpen", false)
@@ -73,6 +84,13 @@ object T3QuickStore {
     /** Opens during lockdown (default); off, the sheet follows lockdown */
     fun recordOnOpen(context: Context) = prefs(context).getBoolean("recordOnOpen", true)
     fun setRecordOnOpen(context: Context, on: Boolean) = prefs(context).edit().putBoolean("recordOnOpen", on).apply()
+
+    fun micAllowed(context: Context): Boolean {
+        if (VoiceNotes.canRecord(context)) return true
+        if (prefs(context).getBoolean("micAsked", false)) return false
+        prefs(context).edit().putBoolean("micAsked", true).apply()
+        return true
+    }
 
     fun sendInBackground(context: Context) = prefs(context).getBoolean("sendInBackground", true)
     fun setSendInBackground(context: Context, on: Boolean) = prefs(context).edit().putBoolean("sendInBackground", on).apply()

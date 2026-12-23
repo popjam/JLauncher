@@ -202,7 +202,7 @@ class T3Pickers(private val activity: ComponentActivity) {
             file.delete()
             return@registerForActivityResult
         }
-        thread(name = "t3-photo") { report(app, listOf(T3Files.photo(app, file, T3Drafts.get(app, key)).also { add(app, key, it) })) }
+        copyInto(app, key, "t3-photo") { listOf(T3Files.photo(app, file, T3Drafts.get(app, key))) }
     }
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("t3drafts", Context.MODE_PRIVATE)
@@ -238,13 +238,37 @@ class T3Pickers(private val activity: ComponentActivity) {
         if (uris.isEmpty()) return
         val app = activity.applicationContext
         val key = pending(app).first ?: return
-        thread(name = "t3-add") { report(app, uris.map { uri -> T3Files.copy(app, uri, T3Drafts.get(app, key)).also { add(app, key, it) } }) }
+        copyInto(app, key, "t3-add") { uris.map { uri -> T3Files.copy(app, uri, T3Drafts.get(app, key)).also { add(app, key, it) } } }
     }
 
     companion object {
         private val main = Handler(Looper.getMainLooper())
 
-        /** Adds what [result] copied to [key]'s draft (a refused or failed one is only told) */
+        private val copying = HashMap<String, Int>()
+        private val waiting = HashMap<String, MutableList<() -> Unit>>()
+
+        fun copyInto(app: Context, key: String, name: String, work: () -> List<T3Files.Result>) {
+            copying.merge(key, 1, Int::plus)
+            thread(name = name) {
+                val results = runCatching(work).getOrDefault(emptyList())
+                val have = T3Drafts.get(app, key).added.map { it.id }
+                results.filterNot { it is T3Files.Result.Added && it.item.id in have }.forEach { add(app, key, it) }
+                report(app, results)
+                main.post {
+                    val left = (copying[key] ?: 1) - 1
+                    if (left > 0) copying[key] = left
+                    else {
+                        copying.remove(key)
+                        waiting.remove(key)?.forEach { it() }
+                    }
+                }
+            }
+        }
+
+        fun whenAdded(key: String, action: () -> Unit) {
+            if (key in copying) waiting.getOrPut(key) { mutableListOf() } += action else action()
+        }
+
         fun add(app: Context, key: String, result: T3Files.Result) {
             if (result is T3Files.Result.Added) T3Drafts.update(app, key) { it.plus(result.item) }
         }

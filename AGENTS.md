@@ -384,6 +384,8 @@ Behaviours (keep them on every page):
     Assistant sheet's are settings too. `settings json` prints them all for another program: when the phone shared them (`at`),
     whether changes are allowed, and per setting its page, label, type, choices, limits, `loosens`, value, `waiting` value and
     the last `change` with its state.
+    What the side button does: `settings set pa.sideButton chat|card|voiceNote`, with `pa.recordOnOpen`, `pa.iconsOpen`, `pa.iconNames`,
+    `pa.afterSending` and `pa.openInLockdown`.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
     `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
     app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | place <x> <y>|reset` (the
@@ -872,12 +874,32 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `clientRequestId` on either machine. The backup can't push: `T3BackupAnswers` polls it with WorkManager for up to
   20 minutes and shows the answer. Testing: `t3-mock` twice over, see its `--backup` flag.
 
-### Personal Assistant quick sheet
-- `QuickSheetActivity` (JLauncher's second launcher entry, "Personal Assistant", so the side key can open it): translucent,
-  singleTask in its own task (`app.olauncher.quick`), not in recents. It hosts `ui/QuickSheetFragment` (the mic, agent
-  picker and sign-in need a Fragment). It finishes when it leaves the screen, except while a file picker or
-  Add screen is running. On a locked phone it closes at once; lockdown blocks it unless Settings › Projects › T3 ›
-  Quick sheet › Open in lockdown is on. Share (SEND / SEND_MULTIPLE) opens the sheet with the items added.
+### Side button: the chat, the card or a voice note
+- `QuickSheetActivity` (JLauncher's second launcher entry, "Personal Assistant", so the side key can open it; the accessibility key
+  catch starts it too): translucent, singleTask in its own task (`app.olauncher.quick`), not in recents. What it opens is Settings ›
+  Projects › T3 › Side button › Side button opens (`pa.sideButton`, rule `T3QuickRules.opens`, tested): Chat (default) =
+  `AssistantPageFragment.overApp()`, Card = `ui/QuickSheetFragment`, Voice note = `VoiceNoteActivity` (a press while it's on screen
+  finishes the recording). The card stands in when the chat can't be used (signed out, older server, chat off) or a T3 lock or
+  lockdown hides its messages, and always for Share, the card's own queued sends and its "not sent" notification.
+- It finishes when it leaves the screen, except while a file picker or Add screen is running, so Back, a pull down or a send returns to
+  the app under it. On a locked phone it closes at once; lockdown blocks it unless Open in lockdown is on (a voice note isn't
+  blocked by lockdown). `Nav.open` from a page in it opens the page in `MainActivity` (`leaveFor`).
+- The chat over an app is the Assistant page itself: `opened()` starts the mic before the messages are drawn and opens the icons
+  (`pa.iconsOpen`), `press()` = stop and send / the mic. When the chat is already on screen in JLauncher the press goes to that page
+  (`AssistantPageFragment.front`). After sending (Close, the default / Stay open) applies to the chat and the card. Text left in the
+  card for the assistant moves into the chat's box.
+- The open icons are `HoldMenu.pin`: the hold menu's grid in the page's layout above the box, never an overlay, so the red button, mic
+  and strip stay free. No Back step of its own; the keyboard opening or holding the arrow closes it. Names under icons
+  (`pa.iconNames`, off) also decides the chat's held menu; every other T3 menu keeps its names.
+- Leaving for a picker, the camera or an added file while recording: `ComposeBar.goAway` pauses the recording, `comeBack` (the page's
+  `onResume`) goes on; after 5 minutes, or when the page goes, it ends into the draft.
+- A send waits for files still being copied (`T3Pickers.copyInto` / `whenAdded`; every copy into a draft goes through `copyInto`). A
+  recording in which nothing was heard doesn't hold back a draft that has something to send (`VoiceNotes.nothingHeardIn`).
+- Attach screen (`ui/t3ui/AddScreen.kt`, chat and card): what's shown hides for a moment and the accessibility service takes the app under
+  it. Only on a tap; nothing is taken at the press. A black picture = "can't be captured".
+
+### The card
+- Android's Share (SEND / SEND_MULTIPLE) opens it with the items added.
 - Rules live in `t3/T3Quick.kt` (pure, tested in `T3QuickTest`), state in `t3/T3QuickStore.kt` (prefs `t3quick`). It
   always opens on a new message (an unfinished draft kept), never on unread replies or waiting quizzes, and with Record on
   open (on by default) the mic starts at once. A tap beside the sheet closes it, throwing away a recording in progress.
@@ -920,6 +942,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `T3Outbox` (`T3Outgoing.assistant`) and sent once, never doubled, shown as a faint bubble with "Waiting for <machine>" or "Sends after
   restart"; one refused later stays as "Not sent" with Send again (hold = Cancel). 409 `off` puts the words back in the box, which hides. A 404 marks an older server for 10 minutes: the Assistant row is hidden and the quick
   sheet keeps today's behaviour (new message to the project's thread).
+- Header (`T3AssistantLooks.header`): half size while the keyboard is up or a card needs the room; the name goes then unless it's beside the avatar
+  (`showsLabel`), and an edge name overlaps the bubble only below the face (`labelOverlap`), at any text size.
 - The side key sheet shows the assistant's face and name; what it sends goes to the chat and appears on the page; tapping the face
   opens the page. The name, face and colour come from the server, so a renamed assistant shows its name everywhere on the phone
   (`T3AssistantStore.name`); the launcher entry's label can't change.

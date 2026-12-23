@@ -57,5 +57,5 @@
     <string name="info_t3p_image_px">The longest side a photo is shrunk to before it is sent.</string>
     <string name="info_t3p_discard_seconds">A recording shorter than this is thrown away without asking.</string>
     <string name="info_t3p_journal_words">A note needs at least this many words to get a one-line summary.</string>
-    <string name="t3_quick_sheet">Quick sheet</string>
+    <string name="t3_quick_sheet">Side button</string>
 </resources>

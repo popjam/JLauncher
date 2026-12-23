@@ -37,6 +37,8 @@ import app.olauncher.helper.isAccessServiceEnabled
 import app.olauncher.t3.T3PhoneKey
 import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.T3QuickStore
+import app.olauncher.t3.T3SideButton
+import app.olauncher.ui.QuickSheetSettings
 import app.olauncher.ui.CardControls
 import app.olauncher.ui.CardLook
 import app.olauncher.ui.ControlStyle
@@ -89,7 +91,7 @@ object AssistantSettings {
     private val PLACES = listOf(SETTINGS, R.string.places_title_short)
     private val MONEY = listOf(SETTINGS, R.string.settings_spending)
     private val NOTES = listOf(SETTINGS, R.string.settings_notes)
-    private val PROJECTS_PA = listOf(SETTINGS, R.string.settings_projects, R.string.t3s_settings)
+    private val PROJECTS_PA = listOf(SETTINGS, R.string.settings_projects, R.string.t3_quick_sheet)
     private val LOCKDOWN = listOf(SETTINGS, R.string.lockdown)
     private val LOCKDOWN_GUARDS = LOCKDOWN + R.string.lockdown_phone_settings
     private val LOCKDOWN_LIMITS = LOCKDOWN + R.string.lockdown_app_limits
@@ -403,6 +405,13 @@ object AssistantSettings {
                 choices = { listOf(Choice("end", R.string.live_words_end), Choice("speaking", R.string.live_words_speaking)) },
                 get = { c -> if (VoiceNotes.liveWords(c)) "speaking" else "end" }, set = { c, v -> VoiceNotes.setLiveWords(c, v == "speaking") }),
 
+            SettingDef("pa.sideButton", "t3s.sideButton", PROJECTS_PA, R.string.t3s_side_button_opens, SettingType.CHOICE,
+                choices = { T3SideButton.entries.map { Choice(it.wire, QuickSheetSettings.label(it)) } },
+                get = { c -> T3QuickStore.sideButton(c).wire }, set = { c, v -> T3QuickStore.setSideButton(c, T3SideButton.of(str(v))) }),
+            SettingDef("pa.iconsOpen", "t3s.iconsOpen", PROJECTS_PA, R.string.t3s_icons_open, SettingType.BOOL,
+                get = { c -> T3QuickStore.iconsOpen(c) }, set = { c, v -> T3QuickStore.setIconsOpen(c, bool(v)) }),
+            SettingDef("pa.iconNames", "t3s.iconNames", PROJECTS_PA, R.string.t3s_icon_names, SettingType.BOOL,
+                get = { c -> T3QuickStore.iconNames(c) }, set = { c, v -> T3QuickStore.setIconNames(c, bool(v)) }),
             SettingDef("pa.afterSending", "t3s.after", PROJECTS_PA, R.string.t3s_after_sending, SettingType.CHOICE,
                 choices = { listOf(Choice("close", R.string.t3s_close), Choice("stayOpen", R.string.t3s_stay_open)) },
                 get = { c -> if (T3QuickStore.stayOpen(c)) "stayOpen" else "close" }, set = { c, v -> T3QuickStore.setStayOpen(c, v == "stayOpen") }),
