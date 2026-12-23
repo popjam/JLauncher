@@ -53,3 +53,32 @@ Ours: `RecentsCardActivity.kt`, a small helper with the pure rule (tested), its 
 Not ours: `WhereIWasPages`, `Sheet`, `SecretField`, `RequestSlot`, `T3Pages` (54770bce); Home's layout files (2f2ee5d3).
 
 ## Notes
+
+### Phase 1, interim (Mac lane, 23 Dec). Android 14 partly checked; Android 13 and 16 not yet run
+Prototype: Mac worktree `~/jl-recents`, commits on top of origin/master, not pushed. Debug build, JLauncher_Pixel.
+
+Recommended so far: design 1 (launch-behind), kept out of the list while JLauncher is in front.
+- Made about 0.7 s after the first page settles, with `EXCLUDE_FROM_RECENTS`; `AppTask.setExcludeFromRecents(false)` in
+  MainActivity's `onStop`, `true` again in `onStart`. The activity finishes in its `onPause`, so the entry stays with nothing alive.
+- Flags: NEW_DOCUMENT, RETAIN_IN_RECENTS, NO_USER_ACTION, NO_ANIMATION. The binder calls run on a background thread
+  (47-490 ms on the slow emulator).
+
+Seen on Android 14:
+- A HOME task is never listed, even without `excludeFromRecents`: a second task is needed.
+- Page > app: order is app, card, older app. With recents opened from a JLauncher page the card isn't listed, as today.
+- Made without hiding, or made in `onStop`, the card lands ahead of the app just used, so a quick switch goes to the card.
+- Making it logs no pause, stop or focus change in MainActivity. With the keyboard open: not tested.
+- Finishing in `onCreate` or `onResume` drops the card; `onEnterAnimationComplete` never comes for a launch-behind activity.
+- The card's picture is plain black, no page content.
+- The card opens JLauncher and `WhereIWasPages.restore` runs. In one return Where I was had nothing remembered: not explained yet.
+- A quick switch right after making can land on the card while it is still alive: a second `onResume` then opens JLauncher.
+- Switching back within about 0.5-2 s of leaving can come before `onStop`, so the card isn't there yet.
+
+Open:
+- In one loop the card was missing after card > JLauncher > app. Repeated runs kept it, cause unknown. The prototype now looks at
+  the real list on every settled page instead of a "made" flag, so a lost card comes back on the next visit (not yet run).
+- Usage events: a made card writes ACTIVITY_PAUSED and STOPPED for our package. By reading the code, `OwnUse.foregroundMs` and
+  `PhoneHabits` would end JLauncher's visit there, so both must ignore the card's class. `BackToApp` and `T3AutoInstall` read only
+  RESUMED, which may be written when the card is tapped.
+- Untested: killed process, swiped away, Clear all, page > Home > app on this build, the text seen after a tap, flash,
+  notification path, `addAppTask`, everything on 33 and 36.
