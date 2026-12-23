@@ -26,5 +26,14 @@ James, 2026-12-23: small low-risk changes are checked together, and "limit turns
 Short limits through a test settings file and test lock folder: warn then end, busy grace, just-taken lock safe, 10 waiters
 racing, order across queues, place kept, setting changed mid-turn, settings unreadable, missing `since`, ended thread refused.
 
+## State
+Lock live on the Mac and the PC since 2026-12-23 19:20 (local); 18 tests pass on both. All waiting threads told.
+
 ## Queue
-See the end of this file; filled in as threads are told.
+Own turns, in this order: swipe-test (holds it), one-notification, lock-icon, stats-project2 (lockdown and Home swipes; its
+measurements are a later turn), applist (about 3 turns), moods (about 3), assistant-block, notifs-test (about 3), recents-card,
+paswitch, pwkeep (2), sidekey. Reasons: touches launching, Home, lockdown or the side button, or isn't on master yet.
+
+Shared turn (`shared-turn`, Mac delegate, on money-test's place, between paswitch and pwkeep): money in and transfers; pictures
+James sends in the chat (21ad2075, results to PC threads 3b3c8d37 and d9534304); Stats items 3 to 6. A second shared turn takes
+what is left. d9534304 waits for the results to publish one release, and wants the changes since 5a8f87c7 that are unchecked.
