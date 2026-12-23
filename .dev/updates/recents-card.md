@@ -126,3 +126,14 @@ The fix for the lost card (`a5dfb297`, now `bec06889`: look at the real list on 
 - The settled Android 13 device is kept as an emulator snapshot (`ready`), as the first boots used up whole turns. Recents does
   open there: Android 13 keeps the focus on the app under it, so don't wait for the launcher's focus.
 - Local branches in `~/jl-recents`: `recents-final` (the real build), `recents-trial2` (the same plus logging).
+
+### 24 Dec, 05:20: turns 6 to 8 on Android 13
+- Lost card, second cause: the card finished before its first frame was drawn, and Android removes an empty task that was never visible. It now finishes
+  500 ms after the first frame. 12 of 12 loops then had exactly one card, right behind the app.
+- 12 of 12 returns by the card brought back the page with its search text. The lost page hasn't happened again in a logged run; its cause isn't known yet.
+- An existing card keeps its old place, so a page visited again left it behind newer apps. The first page of a visit now makes it again (not yet
+  checked on the emulator).
+- Going from recents to JLauncher by the card takes 3 to 6 s on this emulator. An ordinary app takes about 4 s and the Home key 3 to 4 s, so
+  most of it is the emulator. Whether the card adds anything is being measured.
+- In Android's recents, Back goes Home, not to the app behind it; an earlier failed loop was the script doing that.
+- Not run yet: the password page, keyboard, killed process, swiped away, Clear all, and all of parts C and D.
