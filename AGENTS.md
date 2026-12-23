@@ -1043,7 +1043,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   tap = full screen) and options in the card (a pick sends; multi-select ticks then Send; Open = the quiz screen); any other
   quiz has Answer. A card is answered at the address that gave it, the PC or the backup
   (`T3AssistantStore.apiFor`). 404, 409 `already_answered`/`not_found` and `agent_stopped` remove it; any other refusal shows the server's words
-  in the card and keeps what was typed. A typed password lives only in the field and `T3CardMemory` (memory only).
+  in the card and keeps what was typed. Its password boxes use `SecretBoxes` like the password page (same key, time limit and wiping; `AssistantCardView.start`/`stop` from the page).
 - Their pushes carry `assistant: "true"` and the item's `key` and use the assistant's one notification (message and card
   replace each other; `resolved` clears it only while that item is the one shown): Allow/Deny and Snooze, never Reply.
   Swiping or snoozing leaves the card.

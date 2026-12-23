@@ -473,6 +473,7 @@ class AssistantPageFragment : Fragment() {
         (watch ?: AvatarWatch(requireContext()) { if (view != null) render() }.also { watch = it }).on(true)
         shotView?.refresh()
         showDraft()
+        cardView.start()
         render()
         restartPoll()
     }
@@ -494,6 +495,7 @@ class AssistantPageFragment : Fragment() {
         T3BackupAnswers.watching(false)
         Dictation.removeListener(onRecording)
         watch?.on(false)
+        cardView.stop()
         super.onStop()
     }
 

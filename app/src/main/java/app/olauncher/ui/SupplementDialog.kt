@@ -70,6 +70,7 @@ object SupplementDialog {
             addView(view)
         }
 
+        val kindBox = field(InputType.TYPE_CLASS_TEXT, kind.name).apply { isVisible = false }
         val name = field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS, supplement?.name.orEmpty())
         val amount = field(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL,
             current.amount.takeIf { it > 0f }?.let { Supplements.amountText(it) }.orEmpty())
@@ -98,6 +99,7 @@ object SupplementDialog {
             textSize = Style.TEXT_BODY
         }.also { Sheet.box(it) }
 
+        box.addView(kindBox)
         box.addView(column(R.string.supplement_name, name))
         box.addView(pair(column(R.string.supplement_amount, amount), column(R.string.supplement_unit, unit)))
         box.addView(label(R.string.supplement_schedule))
@@ -116,9 +118,8 @@ object SupplementDialog {
         box.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         var dialog: Sheet? = null
 
-        fun typedCycle() = (cycleOn.text.toString().toIntOrNull() ?: 0) to (cycleOff.text.toString().toIntOrNull() ?: -1)
         fun currentCycle() = if (kind == Supplement.Kind.DAYS || kind == Supplement.Kind.WEEKS)
-            typedCycle() else 1 to 0
+            (cycleOn.text.toString().toIntOrNull() ?: 0) to (cycleOff.text.toString().toIntOrNull() ?: -1) else 1 to 0
         fun schedule(): Supplement.Schedule {
             val (on, off) = currentCycle()
             return when (kind) {
@@ -162,13 +163,9 @@ object SupplementDialog {
             ).forEach { (k, text) ->
                 kinds.addView(chip(context.getString(text), k == kind) {
                     if (k != kind) {
-                        val typed = cycleOn.text.isNotEmpty() || cycleOff.text.isNotEmpty()
-                        if (kind == Supplement.Kind.DAYS || kind == Supplement.Kind.WEEKS) {
-                            cycles[kind] = currentCycle()
-                            cycleOn.text.clear()
-                            cycleOff.text.clear()
-                        } else if (typed && k in cycles) cycles[k] = typedCycle()
+                        if (kind == Supplement.Kind.DAYS || kind == Supplement.Kind.WEEKS) cycles[kind] = currentCycle()
                         kind = k
+                        kindBox.setText(k.name)
                         drawSchedule()
                     }
                 })
@@ -255,6 +252,16 @@ object SupplementDialog {
         drawSchedule()
         drawDate()
         listOf(name, amount, cycleOn, cycleOff).forEach { it.addTextChangedListener(watcher) }
+        kindBox.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                val k = Supplement.Kind.values().firstOrNull { it.name == s.toString() } ?: return
+                if (k == kind) return
+                kind = k
+                drawSchedule()
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
         refresh()
     }
 

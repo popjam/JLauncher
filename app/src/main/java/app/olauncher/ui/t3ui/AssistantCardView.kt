@@ -4,9 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.text.Editable
 import android.text.TextUtils
-import android.text.TextWatcher
 import android.text.method.ScrollingMovementMethod
 import android.view.Gravity
 import android.view.View
@@ -20,6 +18,7 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
+import app.olauncher.t3.SecretMemory
 import app.olauncher.t3.T3CardAct
 import app.olauncher.t3.T3CardMemory
 import app.olauncher.t3.T3ChatCard
@@ -97,12 +96,23 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         visibility = GONE
     }
 
-    private var dropping = false
+    private var kept: SecretBoxes? = null
+    private var active = false
+
+    fun start() {
+        active = true
+        kept?.start()
+    }
+
+    fun stop() {
+        active = false
+        kept?.stop()
+    }
 
     fun drop() {
-        dropping = true
+        kept?.stop()
+        kept = null
         fields.forEach { it.wipe() }
-        dropping = false
         fields.clear()
         built = null
     }
@@ -200,16 +210,6 @@ class AssistantCardView(context: Context) : ScrollView(context) {
                 background = rounded(12, null, line)
                 setPadding(14.dpToPx(), 10.dpToPx(), 14.dpToPx(), 10.dpToPx())
                 imeOptions = (imeOptions and EditorInfo.IME_MASK_ACTION.inv()) or if (last) EditorInfo.IME_ACTION_SEND else EditorInfo.IME_ACTION_NEXT
-                setText(T3CardMemory.typed(item.key, i))
-                setSelection(length())
-                addTextChangedListener(object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                    override fun afterTextChanged(s: Editable?) {
-                        val value = s?.toString().orEmpty()
-                        if (!dropping) T3CardMemory.type(item.key, i, value)
-                    }
-                })
                 setOnFocusChangeListener { _, focused -> if (focused) postDelayed({ showButtons() }, 300) }
                 if (last) setOnEditorActionListener { _, action, _ ->
                     if (action != EditorInfo.IME_ACTION_SEND) return@setOnEditorActionListener false
@@ -221,6 +221,8 @@ class AssistantCardView(context: Context) : ScrollView(context) {
             controls += field
             box.addView(field, wrapping(if (i == 0) 12 else 8))
         }
+        if (fields.isNotEmpty()) kept = SecretBoxes(context, SecretMemory.key(item), card.fields.mapIndexed { i, f -> f.name to fields[i] })
+            .also { if (active) it.start() }
         picture?.let { bitmap ->
             box.addView(ImageView(context).apply {
                 setImageBitmap(bitmap)
