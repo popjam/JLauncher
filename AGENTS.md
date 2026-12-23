@@ -272,6 +272,11 @@ Behaviours (keep them on every page):
 - Colours are at least 3:1 against the page (`HomeColors`): refused when set, drawn as Auto when the theme changes.
 - Counts (`helper/NotificationCounts.kt`) read `SpendingListener`'s current notifications only while counts are on and Home shows; nothing is stored or logged.
 - A new choice: a key in `HomeLook`, a row in `ui/HomeSettingsPage.kt`, a `SettingDef` in `AssistantSettings.homeLook`, a word in `tools/assistant/home_look.py`.
+- T3 Mod's Phone settings page draws `settings json` from the assistant tool and sets through the same queue, so a new phone setting needs no work there.
+- Known in Classic only, left as they are: on a cold start the lockdown widget shows top left until the first proper layout; at text size Large with 8 apps the
+  date sits over the first app; a sideways swipe that starts on the clock or weather does nothing; a four-figure amount touches the lockdown icon.
+- Testing: page swipes on the emulator need real touch events (`adb shell input swipe` doesn't always count as a flick); an `am force-stop` turns the
+  accessibility service off, and assistant changes then wait until it is on again.
 
 ## Assistant's drawing on Home
 - This is Classic's; the other layouts draw the face as a part of the header.
