@@ -45,6 +45,31 @@ class SubscriptionsTest {
     }
 
     @Test
+    fun aPriceChangeKeepsTheSubscription() {
+        val before = listOf(buy(today.minusMonths(3), 1599, "Netflix"), buy(today.minusMonths(2), 1599, "Netflix"))
+        val changed = before + buy(today.minusMonths(1), 1899, "Netflix")
+        val sub = find(changed).single()
+        assertEquals(1899L, sub.cents)
+        assertEquals(today.minusMonths(1), sub.last)
+        assertEquals(1899L, find(changed + buy(today, 1899, "Netflix")).single().cents)
+    }
+
+    @Test
+    fun aPriceChangeIsNotGuessedAtABusyShop() {
+        val twice = listOf(buy(today.minusMonths(3), 1200, "Cafe"), buy(today.minusMonths(2), 1200, "Cafe"))
+        assertTrue(find(twice + buy(today.minusMonths(1), 1300, "Cafe") + buy(today.minusMonths(1).plusDays(1), 1400, "Cafe")).isEmpty())
+        assertTrue(find(twice + buy(today.minusMonths(1), 5000, "Cafe")).isEmpty())
+    }
+
+    @Test
+    fun twoAtOneShopStayApart() {
+        val both = (1..2).flatMap { listOf(buy(today.minusMonths(it.toLong()), 499, "Google"), buy(today.minusMonths(it.toLong()).plusDays(4), 1299, "Google")) }
+        assertEquals(listOf(1299L, 499L), find(both).map { it.cents })
+        val oneStopped = both.filterNot { it.cents == 499L && it.date == today.minusMonths(1) } + buy(today.minusMonths(3), 499, "Google")
+        assertEquals(1299L, find(oneStopped).single().cents)
+    }
+
+    @Test
     fun stoppedOnesDropOff() {
         val old = listOf(buy(today.minusMonths(4), 1599, "Netflix"), buy(today.minusMonths(3), 1599, "Netflix"))
         assertTrue(find(old).isEmpty())

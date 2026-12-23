@@ -4,6 +4,8 @@ import android.content.Context
 import app.olauncher.assistant.AssistantRules.Guard
 import app.olauncher.data.Prefs
 import app.olauncher.helper.ItemIcons
+import app.olauncher.helper.MoneyAlerts.Direction
+import app.olauncher.helper.MoneyMoves
 import app.olauncher.helper.PlaceMath
 import app.olauncher.helper.Places
 import app.olauncher.helper.Social
@@ -174,6 +176,7 @@ internal object MoneyOps : OpArea {
     private const val MARK = "purchaseMark"
     private const val GROUP = "groupRule"
     private const val SPENDING = "spending"
+    private const val MOVE = "moneyMove"
 
     fun id(p: Spending.Purchase) = "${p.key}@${p.time}"
 
@@ -200,7 +203,48 @@ internal object MoneyOps : OpArea {
             JSONObject().put("merchant", it.merchant).put("period", it.period.name.lowercase()).put("cents", it.cents).put("byHand", it.byHand)
         })
         return JSONObject().put("purchases", purchases).put("shops", shops).put("groups", groups).put("subscriptions", subs)
-            .put("weekLimitCents", Spending.weekLimitCents(context))
+            .put("weekLimitCents", Spending.weekLimitCents(context)).also { moves(context, from, it) }
+    }
+
+    fun moveObj(m: MoneyMoves.Move): JSONObject = JSONObject()
+        .put("id", m.id)
+        .put("name", listOfNotNull(m.who ?: m.kind, ListMoney.text(m.cents), m.direction.id, m.date).joinToString(" "))
+        .put("direction", m.direction.id)
+        .put("kind", m.kind ?: JSONObject.NULL)
+        .put("who", m.who ?: JSONObject.NULL)
+        .put("cents", m.cents)
+        .put("date", m.date.toString())
+        .put("time", m.time)
+        .put("manual", m.manual)
+        .put("corrected", m.edited)
+        .apply { if (m.direction == Direction.UNKNOWN) put("text", m.text) }
+
+    private fun moves(context: Context, from: LocalDate, out: JSONObject) {
+        val (unknown, known) = MoneyMoves.all(context).filter { it.date >= from }.partition { it.direction == Direction.UNKNOWN }
+        out.put("moves", JSONArray(known.take(MAX_MOVES).map { hashed(moveObj(it)) }))
+        out.put("unrecognised", JSONArray(unknown.map { hashed(moveObj(it)) }))
+    }
+
+    private fun move(c: Ctx) = MoneyMoves.find(c.context, c.str("move")) ?: AssistantRules.missing("That isn't on the phone any more.")
+
+    private fun currentMove(c: Ctx): Any? = MoneyMoves.find(c.context, c.str("move"))?.let(::moveObj)
+
+    fun direction(text: String): Direction = Direction.of(text)?.takeIf { it == Direction.IN || it == Direction.SENT || it == Direction.OWN }
+        ?: AssistantRules.invalid("direction must be in, sent or own")
+
+    private fun moveTomb(c: Ctx, id: String, before: MoneyMoves.Move?) = Tombstones.put(c.context, MOVE, JSONObject().put("id", id)
+        .put("b", before?.json() ?: JSONObject.NULL).put("a", MoneyMoves.stored(c.context, id)?.json() ?: JSONObject.NULL))
+
+    private fun positive(cents: Long) = cents.also { if (it <= 0) AssistantRules.invalid("The amount must be more than zero.") }
+
+    private fun editMove(c: Ctx): Applied {
+        val old = move(c)
+        val changes = c.obj("changes")
+        changes.keys().forEach { if (it !in MOVE_FIELDS) AssistantRules.invalid("There's no $it to change (${MOVE_FIELDS.joinToString()}).") }
+        fun text(name: String) = if (changes.has(name)) changes.text(name) else null
+        val new = MoneyMoves.edit(c.context, old.id, text("direction")?.let(::direction),
+            if (changes.has("cents")) positive(changes.optLong("cents")) else null, text("who"), text("kind")) ?: AssistantRules.missing("That isn't on the phone any more.")
+        return Applied(moveObj(old), hashed(moveObj(new)), moveTomb(c, old.id, old))
     }
 
     private fun purchase(c: Ctx): Spending.Purchase {
@@ -267,6 +311,16 @@ internal object MoneyOps : OpArea {
             val p = Spending.addManual(c.context, cents, c.str("title").trim(), c.optStr("category"), c.optLong("time") ?: System.currentTimeMillis())
             Applied(null, obj(p), Tombstones.put(c.context, PURCHASE, JSONObject().put("b", JSONObject.NULL).put("a", raw(p)).put("id", id(p))))
         },
+        Op("money.move.add") { c ->
+            val m = MoneyMoves.add(c.context, direction(c.str("direction")), positive(c.long("cents")), c.optStr("who"), c.optStr("kind"), c.optLong("time") ?: System.currentTimeMillis())
+            Applied(null, hashed(moveObj(m)), moveTomb(c, m.id, null))
+        },
+        Op("money.move.edit", current = ::currentMove, apply = ::editMove),
+        Op("money.move.delete", current = ::currentMove) { c ->
+            val m = move(c)
+            MoneyMoves.delete(c.context, m.id)
+            Applied(moveObj(m), null, moveTomb(c, m.id, m))
+        },
         Op("money.purchase.delete", current = ::current) { c ->
             val p = purchase(c)
             Spending.delete(c.context, p)
@@ -317,6 +371,14 @@ internal object MoneyOps : OpArea {
                 obj(p)
             }
         },
+        Restorer(MOVE) { c, data ->
+            val id = data.getString("id")
+            val after = data.optJSONObject("a")?.let(MoneyMoves::fromJson)
+            if (MoneyMoves.stored(c.context, id) != after) conflict()
+            val before = data.optJSONObject("b")?.let(MoneyMoves::fromJson)
+            MoneyMoves.put(c.context, id, before)
+            before?.let { hashed(moveObj(it)) }
+        },
         Restorer(MARK) { c, data ->
             val p = Spending.purchases(c.context).firstOrNull { id(it) == data.getString("id") } ?: conflict()
             if (p.mark != optBool(data, "a")) conflict()
@@ -332,6 +394,9 @@ internal object MoneyOps : OpArea {
         Snap.restorer,
     )
 }
+
+private const val MAX_MOVES = 300
+private val MOVE_FIELDS = listOf("direction", "cents", "who", "kind")
 
 internal object ListMoney {
     fun text(cents: Long): String = (if (cents < 0) "-" else "") + "$" + (Math.abs(cents) / 100) + "." + "%02d".format(Math.abs(cents) % 100)

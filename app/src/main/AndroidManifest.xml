@@ -185,6 +185,9 @@
         <receiver
             android:name=".helper.DefensiveTestReceiver"
             android:exported="true" />
+        <receiver
+            android:name=".helper.BankTestReceiver"
+            android:exported="true" />
         <activity
             android:name=".t3.T3PairActivity"
             android:excludeFromRecents="true"

@@ -5,6 +5,7 @@ import re
 import assistant_queue as Q
 import home_look as H
 import lockdown as L
+import money_moves as M
 import phone_actions as P
 import phone_settings as S
 
@@ -73,6 +74,9 @@ ACTS = [
     Act("money.shop.merge", "money", "merge", ("into", "shops"), help="merge shops into one"),
     Act("money.shop.split", "money", "split", ("shop",), help="undo a shop merge"),
     Act("money.purchase.add", "money", "add", ("cents", "title"), help="add a purchase by hand (--category, --time)"),
+    Act("money.move.add", "money", "move-add", ("direction", "cents", "who"), help="add money in, sent or own (between James's accounts) by hand (--kind, --time)"),
+    Act("money.move.edit", "money", "move-edit", ("move",), rest="changes", help="correct one, unrecognised alerts included: direction=in|sent|own amount=… who=… kind=…"),
+    Act("money.move.delete", "money", "move-delete", ("move",), help="delete money in or sent, or an unrecognised alert"),
     Act("money.purchase.delete", "money", "delete", ("purchase",), help="delete a purchase"),
     Act("money.purchase.essential", "money", "essential", ("purchase",), {"essential": True}, auto="essential", help="mark a purchase essential (auto = back to automatic)"),
     Act("money.purchase.essential", "money", "not-essential", ("purchase",), {"essential": False}, help="mark it not essential"),
@@ -105,6 +109,7 @@ RESOLVE = {
     "stat": ("stats", None, "stat"),
     "supplement": ("checkin", "supplements", "supplement"),
     "purchase": ("money", "purchases", "purchase"),
+    "move": ("money", ("moves", "unrecognised"), "money in, sent or alert"),
 }
 
 
@@ -168,6 +173,8 @@ def add_parsers(subs, ops, cmds):
             subs[cmd].add_parser("show")
             if cmd == "home":
                 H.add_parser(subs[cmd])
+            if cmd == "money":
+                subs[cmd].add_parser("moves").add_argument("--days", type=int, default=30)
             if cmd in ("lists",):
                 subs[cmd].choices["show"].add_argument("list", nargs="?")
     return subs
@@ -293,7 +300,7 @@ def state(ctx, area):
 
 def resolve(ctx, area, sub, words, noun, numeric):
     s = state(ctx, area)
-    node = s.get(sub, s) if (s and sub) else s
+    node = {k: s.get(k) for k in sub} if (s and isinstance(sub, tuple)) else s.get(sub, s) if (s and sub) else s
     items = Q.named(node) if node else []
     if not items:
         if numeric:
@@ -369,6 +376,36 @@ def drawing_settings_argv(rest):
     return ["settings", "set" if value else "get", DRAWING_SETTINGS[what]] + value
 
 
+def move_changes(changes):
+    out = {}
+    for k, v in changes.items():
+        k = k.lower()
+        if k in ("amount", "cents"):
+            out["cents"] = positive_cents(v)
+        elif k == "direction":
+            out["direction"] = direction(v)
+        elif k in ("who", "kind"):
+            out[k] = "" if v is None else str(v)
+        else:
+            raise Refused("There's no %s to change (direction, amount, who, kind)." % k)
+    return out
+
+
+def direction(raw):
+    t = str(raw).strip().lower()
+    t = {"received": "in", "out": "sent"}.get(t, t)
+    if t not in ("in", "sent", "own"):
+        raise Refused("The direction is in, sent or own.")
+    return t
+
+
+def positive_cents(raw):
+    cents = as_cents(raw)
+    if cents <= 0:
+        raise Refused("The amount must be more than zero.")
+    return cents
+
+
 def build(ctx, act, args):
     if act.op == "home.drawing.place":
         return drawing_place(ctx, args)
@@ -437,8 +474,14 @@ def build(ctx, act, args):
             from jlauncher import parse_date
             values[name] = parse_date(raw, ctx.today).isoformat()
             shown.append(values[name])
+        elif name == "direction":
+            values[name] = direction(raw)
+            shown.append(values[name])
+        elif name == "changes" and act.op == "money.move.edit":
+            values[name] = move_changes(as_object(raw))
+            shown.append(", ".join("amount A$%.2f" % (v / 100) if k == "cents" else "%s %s" % (k, v or "none") for k, v in values[name].items()))
         elif name == "cents":
-            values[name] = as_cents(raw)
+            values[name] = positive_cents(raw) if act.op == "money.move.add" else as_cents(raw)
             shown.append("A$%.2f" % (values[name] / 100))
         elif name == "time" and bare(t) == "int":
             values[name] = as_time(raw, ctx.now)
@@ -619,6 +662,8 @@ def cmd_area(ctx, args):
         return H.cmd(ctx, args.words)
     if args.cmd == "phone":
         return cmd_phone(ctx)
+    if args.cmd == "money" and args.what == "moves":
+        return M.cmd(ctx, args.days)
     if args.cmd == "drawing":
         return show_drawing(ctx)
     show(ctx, SHOWS.get(args.cmd, args.cmd), getattr(args, "list", None))

@@ -105,6 +105,7 @@ Phone, Mac and TV data (read only)
   screen-time [--days 7]          time on the phone (top apps), the Mac and the TV
   steps [--days 7] | sleep [--days 7] | music [--days 7]
   spending [--days 7]             purchases and this week's total against the weekly limit
+  money moves [--days 30]         money in, money sent, moves between James's own accounts, and CommBank alerts not understood
   coding-time [--days 7]          time spent prompting coding agents, per machine and project
   tama                            Tama's state (read only: playing with Tama stays on the phone)
 
@@ -679,7 +680,7 @@ def cmd_spending(ctx, args):
         items = sorted(by_day[d], key=lambda p: p["time"])
         lines.append("%s: %s" % (day_label(d, ctx.today), dollars(sum(int(p.get("cents") or 0) for p in items))))
         for p in items:
-            text = re.sub(r"\s+", " ", str(p.get("text") or "")).strip()
+            text = A.M.hide_card(re.sub(r"\s+", " ", str(p.get("text") or "")).strip())
             lines.append("  %s %s %s" % (dt.datetime.fromtimestamp(p["time"] / 1000, ZONE).strftime("%H:%M"),
                                          dollars(int(p.get("cents") or 0)), first_line(text, 70)))
     monday = ctx.today - dt.timedelta(days=ctx.today.weekday())

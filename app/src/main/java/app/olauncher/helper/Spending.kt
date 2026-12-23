@@ -17,12 +17,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
-/**
- * Card purchases read from CommBank's and Google Wallet's notifications, kept on the phone, and totalled
- * into each day's Money spent stat (the stat with "money" or "spen" in its name). Only notifications with
- * a dollar amount count, and ones about money coming in, declines or offers are skipped. A purchase both
- * apps notify about is only counted once.
- */
 object Spending {
 
     const val COMMBANK = "com.commbank.netbank"
@@ -380,7 +374,6 @@ object Spending {
     /** Since when purchases have been read: the oldest one kept, or null before any */
     fun trackedSince(context: Context): LocalDate? = purchases(context).minOfOrNull { it.date }
 
-    /** Records [sbn] if it's a purchase, and updates its day's Money spent. */
     fun record(context: Context, sbn: StatusBarNotification) {
         if (sbn.packageName !in SOURCES) return
         val notification = sbn.notification ?: return
@@ -388,26 +381,32 @@ object Spending {
         val extras = notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val body = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
-        val text = listOf(title, body).filter { it.isNotBlank() }.joinToString(" · ")
-        val cents = purchaseCents(sbn.packageName, text) ?: run {
-            // An amount, and not money coming in: likely a purchase worded in a way not understood
-            val lower = text.lowercase()
-            if (sbn.packageName == COMMBANK && AMOUNT.containsMatchIn(text) && SKIP.none { it in lower }) noteUnread(context, sbn.postTime)
-            return
+        read(context, sbn.packageName, listOf(title, body).filter { it.isNotBlank() }.joinToString(" · "), sbn.key, sbn.postTime)
+    }
+
+    internal fun read(context: Context, source: String, text: String, key: String, time: Long) {
+        if (source == COMMBANK) {
+            val alert = MoneyAlerts.read(text) ?: return
+            if (alert.direction != MoneyAlerts.Direction.PURCHASE) {
+                val lower = text.lowercase()
+                if (alert.direction == MoneyAlerts.Direction.UNKNOWN && SKIP.none { it in lower }) noteUnread(context, time)
+                MoneyMoves.record(context, alert, text, key, time, purchases(context).filter { it.source == WALLET }.map { it.cents to it.time })
+                return
+            }
         }
-        val purchase = Purchase(sbn.postTime, cents, sbn.packageName, text.take(MAX_TEXT), sbn.key)
+        val cents = purchaseCents(source, text) ?: return
+        val purchase = Purchase(time, cents, source, MoneyAlerts.maskCard(text).take(MAX_TEXT), key)
 
         val date = synchronized(LOCK) {
             val all = purchases(context)
-            // The same notification again (updated, or seen on reconnecting), or the other app's for the same purchase
             if (all.any { it.key == purchase.key && it.cents == cents }) return
             if (all.any { it.source != purchase.source && it.cents == cents && abs(it.time - purchase.time) < SAME_PURCHASE_MS }) return
-            // Deleted, and shown again (or the other app's for it)
             if (wasDeleted(deleted(context).map { Triple(it.key, it.time, it.cents) }, purchase.key, purchase.time, cents)) return
             val cutoff = System.currentTimeMillis() - KEEP_DAYS * DAY_MS
             save(context, (all + purchase).filter { it.time >= cutoff })
             purchase.date
         }
+        if (source == WALLET) MoneyMoves.dropPaidByCard(context, cents, time)
         apply(context, date)
     }
 
@@ -460,11 +459,10 @@ object Spending {
         return UP_TO.none { it in lower } && '+' !in lower && NUMBER.findAll(label.replace(",", "")).count() == 1 && "-" !in lower && "–" !in lower
     }
 
-    /** The dollar amount, if [text] reads like money going out. */
     internal fun purchaseCents(source: String, text: String): Long? {
+        if (source == COMMBANK) return MoneyAlerts.read(text)?.takeIf { it.direction == MoneyAlerts.Direction.PURCHASE }?.cents
         val lower = text.lowercase()
         if (SKIP.any { it in lower }) return null
-        if (source == COMMBANK && SPEND.none { it in lower }) return null
         val match = AMOUNT.find(text) ?: return null
         val dollars = match.groupValues[1].replace(",", "").toLongOrNull() ?: return null
         val cents = match.groupValues[2].takeIf { it.isNotEmpty() }?.toLongOrNull() ?: 0
@@ -578,10 +576,6 @@ object Spending {
     private val NUMBER = Regex("""\d+(?:\.\d+)?""")
     private val UP_TO = listOf("<", "under", "less", "up to")
 
-    /** Words in a CommBank notification that say money went out */
-    private val SPEND = listOf("spent", "spend", "purchase", "paid", "payment", "transaction", "debit", "charged", "withdraw")
-
-    /** Money coming in, failed payments, and promotions */
     private val SKIP = listOf(
         "refund", "received", "receive", "deposit", "credited", "credit of", "declined", "unsuccessful", "failed",
         "reversed", "reversal", "cashback", "cash back", "offer", "reward", "bonus", "interest", "salary",

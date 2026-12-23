@@ -387,6 +387,11 @@ Behaviours (keep them on every page):
     and `group-essential` take `auto` (back to the phone's own choice); `money icon` without an icon (or `none`) = the
     default. Home actions check the Home slot hasn't changed since the phone shared it. List settings take their choices'
     names, comma separated (`none` = empty).
+  - Money in and sent: `money moves [--days 30]` (totals, money in, sent, between his own accounts, and CommBank alerts not understood,
+    each with its id; the last 90 days), `money move-add in|sent|own <amount> [<who>] [--kind x] [--time "2026-12-20 09:00"]`,
+    `money move-edit <id or words> direction=… amount=… who=… kind=…` (also turns an unrecognised alert into one of them),
+    `money move-delete <id or words>`. `spending` stays card purchases only. A purchase that was really a transfer: `money delete` it,
+    then `move-add`.
   - Unchanged: `lockdown …` (lockdown.py, below, now with `plan place-add|place-remove <place>`), `defensive …`
     (defensive.py, see Defensive mode), `t3-lock <length>` and `app-lock <app> --for|--until` (lockdown's plan and
     confirm), `t3-settings` (what a T3 lock covers and what its notifications do) and `t3-settings key=value …` (a
@@ -436,6 +441,16 @@ Behaviours (keep them on every page):
   recording started while the queue is transcribing isn't live.
 - Words shown while speaking come from `Dictation.words` and never touch the box or draft; callers still get them once, through `onText`.
 - `VoiceLog` keeps how the last 20 recordings went, never their words; the assistant's `voice` action reads it.
+
+## Money in and sent
+- `MoneyAlerts.read` (pure, tested) sorts each CommBank notification: purchase, `in`, `sent`, `own` (between James's accounts), `unknown`,
+  or nothing (codes, declined payments). Only "$X spent at SHOP on CATEGORY" is CommBank's known wording; the rest is tolerant guesswork.
+  When a real alert turns up under unrecognised, add its wording (names and numbers made up) to `MoneyAlertsTest` and fix the pattern.
+- Only purchases reach `Spending`'s totals, the weekly limit, stats and Defensive mode. The others live in `MoneyMoves` (key `moves` in
+  the `spending` prefs, 400 days, the last 60 unrecognised, no page on the phone). Vague wording is `unknown`, never a purchase.
+- Numbers of 3+ digits, card endings and email addresses are masked before saving. Never put a real alert, name or amount of James's in tests.
+- Debug builds take a fake alert: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.BankTestReceiver --es text
+  '"$5.00 from Alex"' [--es from wallet] [--es key k1] [--ei agoMinutes 5]`.
 
 ## Phone actions
 - Ops `alarm.set`, `timer.set`, `sound.mode`, `volume.set`, `brightness.set`, `torch.set`, `dnd.set`

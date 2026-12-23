@@ -1,4 +1,6 @@
 # 2026-12-23
+- Money coming in and money you send are now read from CommBank's notifications and kept apart from your spending, so they don't change your weekly limit. Ask your assistant to list, add or correct them.
+- A subscription stays in the list when its price changes.
 - Stats is now in Projects, with Days, Places, People, Shops and Categories under Lists in the order you had them.
 - Settings is now in JLauncher. Holding the Projects title opens it too, and holding Home still does.
 - Swiping from Home opens Projects. In Settings › Gestures you can make a swipe open Stats instead.

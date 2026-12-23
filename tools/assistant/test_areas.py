@@ -20,6 +20,10 @@ def sample(act, name, t):
         return ["today"]
     if name == "cents":
         return ["12.50"]
+    if name == "direction":
+        return ["in"]
+    if name == "changes" and act.op == "money.move.edit":
+        return ["who=Alex"]
     if name == "time":
         return ["today", "10:00"]
     if b in ("int",):
@@ -42,7 +46,7 @@ def argv_for(act):
         if name in types:
             argv += sample(act, name, types[name])
     if act.rest:
-        argv += ["name=New"]
+        argv += ["who=New" if act.op == "money.move.edit" else "name=New"]
     for name, t in types.items():
         if name in act.pos or name in act.fixed or name == act.rest or A.optional(t):
             continue
@@ -67,7 +71,12 @@ def state_db(**phone):
                                                                 {"key": "p:sue", "name": "Sue Smith"}]},
         "lists": {"at": MS, "lists": [{"id": "stats", "name": "Stats", "rows": [{"key": "sleep", "name": "Sleep"},
                                                                                   {"key": "steps", "name": "Steps"}]}]},
-        "money": {"at": MS, "purchases": [{"id": "pu1", "name": "Chemist A$9.34", "hash": "m1"}]},
+        "money": {"at": MS, "purchases": [{"id": "pu1", "name": "Chemist A$9.34", "hash": "m1"}],
+                  "moves": [
+                      {"id": "k1@1", "name": "Alex $50.00 in 2026-12-21", "direction": "in", "kind": "transfer", "who": "Alex", "cents": 5000, "date": "2026-12-21", "time": MS, "hash": "mv1"},
+                      {"id": "k2@1", "name": "Sam $50.00 sent 2026-12-21", "direction": "sent", "kind": "payment", "who": "Sam", "cents": 5000, "date": "2026-12-21", "time": MS - 60_000, "hash": "mv2"},
+                      {"id": "k3@1", "name": "Rent $9.00 sent 2026-10-01", "direction": "sent", "who": "Rent", "cents": 900, "date": "2026-10-01", "time": 1}],
+                  "unrecognised": [{"id": "k4@1", "name": "$7.00 unknown 2026-12-20", "direction": "unknown", "cents": 700, "date": "2026-12-20", "text": "Something about $7.00", "hash": "mv4"}]},
         "home": {"at": MS, "pages": 2, "slots": [{"page": 1, "slot": 1, "label": "Phone", "package": "com.phone"}]},
         "tama": {"at": MS, "name": "Pip", "age": 4, "hungry": True},
         "defensive": {"at": MS, "on": True, "habits": ["screen", "late"]},
@@ -202,6 +211,33 @@ class Values(unittest.TestCase):
         self.assertEqual(args["time"], int(J.dt.datetime(2026, 12, 20, 13, 15, tzinfo=J.ZONE).timestamp() * 1000))
         run(["money", "essential", "chemist"], db=db)
         self.assertEqual(db.calls[-1][2]["args"], {"purchase": "pu1", "essential": True})
+
+    def test_money_moves(self):
+        code, out, db = run(["money", "moves"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertIn("Money in: A$50.00\n  - 2026-12-21 A$50.00 Alex (transfer) · same amount the other way", out)
+        self.assertIn("Money sent: A$50.00", out)
+        self.assertNotIn("Rent", out)
+        self.assertIn("not counted): 1\n  - 2026-12-20 Something about $7.00 [k4@1]", out)
+        self.assertIn("Rent", run(["money", "moves", "--days", "90"], db=state_db())[1])
+        self.assertEqual(run(["money", "moves"], db=phone_db())[0], 2)
+
+    def test_money_moves_add_and_correct(self):
+        code, out, db = run(["money", "move-add", "in", "$1,012.50", "Centrelink", "--time", "yesterday 09:00"], db=state_db())
+        self.assertEqual(code, 0, out)
+        args = db.calls[-1][2]["args"]
+        self.assertEqual((args["direction"], args["cents"], args["who"]), ("in", 101250, "Centrelink"))
+        code, out, db = run(["money", "move-edit", "k4@1", "direction=in", "amount=7.50", "who=Alex"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"move": "k4@1", "changes": {"direction": "in", "cents": 750, "who": "Alex"}})
+        self.assertEqual(db.calls[-1][2]["expect"], "mv4")
+        code, out, db = run(["money", "move-delete", "sam"], db=state_db())
+        self.assertEqual(db.calls[-1][2]["args"], {"move": "k2@1"})
+        for bad in (["money", "move-add", "sideways", "5"], ["money", "move-add", "in", "0"], ["money", "move-edit", "sam", "colour=red"]):
+            self.assertEqual(run(bad, db=state_db())[0], 2)
+
+    def test_card_digits_are_hidden(self):
+        self.assertEqual(A.M.hide_card("Shop 1234 · $5.00 with Visa ••9876"), "Shop 1234 · $5.00 with Visa ••")
 
     def test_lists_and_bools(self):
         code, out, db = run(["limits", "set", "reddit", "--minutes", "30,45", "--gentle", "off"], db=state_db())

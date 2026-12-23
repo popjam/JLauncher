@@ -5,11 +5,6 @@ import org.json.JSONObject
 import java.time.LocalDate
 import kotlin.math.abs
 
-/**
- * Subscriptions: the same amount charged by the same shop on a steady beat (weekly, fortnightly, monthly
- * or yearly), found in the purchases kept, plus any marked by hand. One wrongly found can be removed,
- * and isn't found again.
- */
 object Subscriptions {
 
     /** How often it charges: [min]–[max] days apart, seen [minCharges] times in a row before it's assumed */
@@ -67,13 +62,31 @@ object Subscriptions {
                 return@forEach
             }
             if (merchant in dismissed) return@forEach
-            clusters(sorted).forEach { charges ->
+            val groups = clusters(sorted)
+            val repeating = groups.mapNotNull { charges ->
                 val dates = charges.map { it.date }.distinct()
-                val period = Period.values().firstOrNull { run(dates, it) >= it.minCharges } ?: return@forEach
-                found += Subscription(merchant, period, charges.last().cents, dates.last(), run(dates, period), false)
+                Period.values().firstOrNull { run(dates, it) >= it.minCharges }?.let { charges to it }
+            }
+            val loose = (groups - repeating.map { it.first }.toSet()).flatten().toMutableList()
+            repeating.forEach { (charges, period) ->
+                var last = charges.last()
+                var count = run(charges.map { it.date }.distinct(), period)
+                while (true) {
+                    val next = repriced(last, period, sorted, loose) ?: break
+                    loose -= next
+                    last = next
+                    count++
+                }
+                found += Subscription(merchant, period, last.cents, last.date, count, false)
             }
         }
         return found.filter { !today.isAfter(it.next.plusDays(it.period.grace)) }.sortedByDescending { it.monthlyCents }
+    }
+
+    private fun repriced(last: Spending.Purchase, period: Period, all: List<Spending.Purchase>, loose: List<Spending.Purchase>): Spending.Purchase? {
+        val day = last.date.toEpochDay()
+        return all.filter { it.date.toEpochDay() - day in period.min..period.max }.singleOrNull()
+            ?.takeIf { it in loose && similar(it.cents, last.cents, HAND_TOLERANCE) }
     }
 
     /** How many charges in a row, back from the latest, are [period] apart */
