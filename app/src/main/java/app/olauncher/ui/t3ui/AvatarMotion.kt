@@ -75,6 +75,10 @@ class AvatarMotion(private val view: View) {
 
     fun release() {
         held = false
+        if (frame >= 0 || !asked) return
+        asked = false
+        cancel()
+        refresh()
     }
 
     fun refresh() {

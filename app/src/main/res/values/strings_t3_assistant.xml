@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="t3_channel_assistant">Personal Assistant</string>
+    <string name="avatar_normal">Normal</string>
     <string name="t3a_today">Today</string>
     <string name="t3a_yesterday">Yesterday</string>
     <string name="t3a_send_again">Send again</string>

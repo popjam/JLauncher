@@ -53,6 +53,8 @@ object T3Avatars {
     }
 
     private val syncing = Any()
+    private val failed = HashMap<AvatarRef, Long>()
+    private const val RETRY_MS = 10 * 60_000L
 
     fun sync(context: Context, chat: AssistantChat): Boolean = synchronized(syncing) {
         val refs = chat.avatars ?: return false
@@ -60,12 +62,17 @@ object T3Avatars {
         var changed = false
         for (ref in refs) {
             if (get(context, ref.name)?.changedAt == ref.changedAt) continue
+            val now = System.currentTimeMillis()
+            if (failed[ref]?.let { now - it in 0 until RETRY_MS } == true) continue
             val body = try {
                 T3Backup.call(context) { api, _ -> api.assistantAvatar(ref.name) }
             } catch (e: T3Failure) {
-                continue
+                null
             }
-            if (keep(context, ref, body)) changed = true
+            if (body != null && keep(context, ref, body)) {
+                failed.remove(ref)
+                changed = true
+            } else failed[ref] = now
         }
         changed
     }

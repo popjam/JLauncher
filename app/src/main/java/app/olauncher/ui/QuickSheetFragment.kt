@@ -171,7 +171,7 @@ class QuickSheetFragment : Fragment() {
             transcribing = true
             if (view != null) showLine()
         }
-        if (view != null) showFace()
+        handler.post { if (view != null) showFace() }
     }
     private var faceWatch: AvatarWatch? = null
     private val back = object : OnBackPressedCallback(false) {

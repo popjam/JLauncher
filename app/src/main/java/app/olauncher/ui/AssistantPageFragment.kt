@@ -138,9 +138,8 @@ class AssistantPageFragment : Fragment() {
     private lateinit var why: TextView
     private var watch: AvatarWatch? = null
     private var listening = false
-    private val onRecording: () -> Unit = {
-        if (view != null && listening != bar.recording) render()
-    }
+    private val checkRecording = Runnable { if (view != null && listening != bar.recording) render() }
+    private val onRecording: () -> Unit = { handler.post(checkRecording) }
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
     private lateinit var scroll: ScrollView
