@@ -628,7 +628,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   also lists what it asks, and the finished-reply pager swipes only its replies. The quick sheet follows both switches
   (`T3Lock.sheet`): only the assistant when Quick sheet is locked and the assistant isn't (no project switching, no settings,
   no update choices), only the other projects (no mic on open) the other way round. The phone alone enforces this; T3 Mod
-  never refuses the phone's assistant calls.
+  never refuses the phone's assistant calls. A T3 lock or lockdown already running when a
+  build with this rule is first used keeps the older, stricter reading where the switch is off (`held`, `T3Lock.hold`)
+  until both are over.
 - Mac: the JLauncher Mac app never quits T3 Mod; it resolves the lock (`mac/Sources/LockdownCore/T3Lock.swift`) and writes
   `~/.config/jlauncher/t3-lock.json` (atomic, every change and each minute while locked); T3 Mod writes
   `~/.config/jlauncher/t3-mod.json` (its web `host:port`s and current settings), which the Mac app blocks in browsers

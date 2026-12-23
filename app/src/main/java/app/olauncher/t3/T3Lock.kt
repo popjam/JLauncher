@@ -55,7 +55,7 @@ object T3Lock {
         }
     }
 
-    data class State(val until: Long?, val byLockdown: Boolean, val settings: Settings, val startedAt: Long)
+    data class State(val until: Long?, val byLockdown: Boolean, val settings: Settings, val startedAt: Long, val held: Boolean = false)
 
     data class Snap(val startedAt: Long, val settings: Settings, val end: Long?, val endElapsed: Long = -1L, val boot: Int = -1) {
         fun json(): JSONObject = JSONObject().put("startedAt", startedAt).put("settings", settings.json()).put("end", end ?: JSONObject.NULL)
@@ -93,13 +93,21 @@ object T3Lock {
         if (state == null) return false
         return when (surface) {
             Surface.UPDATES, Surface.STATS, Surface.SETTINGS -> false
-            else -> if (pa) state.settings.paReplies else when (surface) {
+            else -> if (pa) state.settings.paReplies || state.held && heldAssistant(state, surface) else when (surface) {
                 Surface.REQUEST -> false
                 Surface.QUICK_SHEET -> state.settings.quickSheet
                 else -> true
             }
         }
     }
+
+    private fun heldAssistant(state: State, surface: Surface) = when (surface) {
+        Surface.QUIZ, Surface.REPLY, Surface.REQUEST -> false
+        Surface.QUICK_SHEET -> state.settings.quickSheet
+        else -> true
+    }
+
+    fun hold(prev: Boolean?, running: Boolean): Boolean = running && (prev ?: true)
 
     fun assistantLocked(state: State?): Boolean = locks(state, Surface.REPLY, pa = true)
 
@@ -198,6 +206,7 @@ object T3Lock {
     private const val HOSTS = "hosts"
     private const val SERVER = "server"
     private const val SERVER_READ = "serverRead"
+    private const val HELD = "held"
     private const val TTL_MS = 2_000L
 
     private fun store(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -235,7 +244,10 @@ object T3Lock {
         val nextText = snap?.json()?.toString()
         if (nextText != prevText) s.edit().putString(SNAP, nextText).apply()
         if ((prevText == null) != (nextText == null)) runCatching { app.olauncher.ui.DataLists.changed() }
-        return state
+        val prevHeld = if (s.contains(HELD)) s.getBoolean(HELD, false) else null
+        val held = hold(prevHeld, state != null || Lockdown.isOn(context, prefs))
+        if (held != prevHeld) s.edit().putBoolean(HELD, held).apply()
+        return state?.copy(held = held)
     }
 
     fun serverSettings(inboxSettingsJson: String?): JSONObject? = runCatching {
@@ -290,7 +302,7 @@ object T3Lock {
     fun lockedFor(context: Context, surface: Surface, pa: Boolean = false): State? =
         current(context)?.takeIf { locks(it, surface, pa) && !(surface == Surface.INBOX && inboxOpen(context)) }
 
-    fun inboxOpen(context: Context): Boolean = T3Inbox.duringLock(T3Sync.cached(context), assistantLocked(current(context))).isNotEmpty()
+    fun inboxOpen(context: Context): Boolean = T3Inbox.duringLock(T3Sync.cached(context), assistantLocked(current(context)), current(context)?.held == true).isNotEmpty()
 
     fun publishJson(state: State?): Any = state?.let {
         JSONObject().put("until", it.until ?: JSONObject.NULL).put("byLockdown", it.byLockdown).put("startedAt", it.startedAt)

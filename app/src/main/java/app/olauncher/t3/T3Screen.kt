@@ -105,7 +105,7 @@ object T3Screen {
             picturesOn = LockdownSync.screenPictures(context),
             screenOn = context.getSystemService(PowerManager::class.java).isInteractive,
             keyguard = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked,
-            lockdown = Lockdown.isOn(context) || T3Lock.assistantLocked(t3),
+            lockdown = Lockdown.isOn(context) || T3Lock.assistantLocked(t3) || T3Lock.locks(t3, T3Lock.Surface.QUICK_SHEET, pa = true),
             service = service != null,
             frontKnown = active != null,
             ownPage = ours && homeInFront?.invoke() != true,

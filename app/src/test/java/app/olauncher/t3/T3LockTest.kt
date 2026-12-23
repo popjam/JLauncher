@@ -250,4 +250,29 @@ class T3LockTest {
         val zero = T3Lock.applyLockCommand(fresh, now, 0L, n)
         assertEquals(fresh, zero)
     }
+
+    @Test fun lockRunningAtInstallIsHeldUntilNothingRuns() {
+        assertTrue(T3Lock.hold(null, true))
+        assertFalse(T3Lock.hold(null, false))
+        assertTrue(T3Lock.hold(true, true))
+        assertFalse(T3Lock.hold(true, false))
+        assertFalse(T3Lock.hold(false, true))
+    }
+
+    @Test fun heldLockKeepsAssistantAsLockedAsBefore() {
+        val open = T3Lock.State(null, true, T3Lock.Settings(quickSheet = true, paReplies = false), 1L, held = true)
+        assertTrue(T3Lock.locks(open, T3Lock.Surface.QUICK_SHEET, pa = true))
+        assertTrue(T3Lock.locks(open, T3Lock.Surface.APPROVAL, pa = true))
+        assertTrue(T3Lock.locks(open, T3Lock.Surface.ADDED, pa = true))
+        assertTrue(T3Lock.locks(open, T3Lock.Surface.QUEUE, pa = true))
+        assertFalse(T3Lock.locks(open, T3Lock.Surface.REPLY, pa = true))
+        assertFalse(T3Lock.locks(open, T3Lock.Surface.QUIZ, pa = true))
+        assertFalse(T3Lock.assistantLocked(open))
+        assertEquals(T3Lock.Sheet.LOCKED, T3Lock.sheet(open, true))
+        val loose = open.copy(settings = T3Lock.Settings(quickSheet = false, paReplies = false))
+        assertFalse(T3Lock.locks(loose, T3Lock.Surface.QUICK_SHEET, pa = true))
+        val shut = open.copy(settings = T3Lock.Settings(quickSheet = false, paReplies = true))
+        assertTrue(T3Lock.locks(shut, T3Lock.Surface.QUICK_SHEET, pa = true))
+        assertTrue(T3Lock.assistantLocked(shut))
+    }
 }

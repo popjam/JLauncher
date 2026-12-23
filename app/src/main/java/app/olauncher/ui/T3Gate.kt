@@ -79,7 +79,8 @@ internal object T3Gate {
     }
 
     private fun assistants(context: Context, item: T3Item): Boolean =
-        T3ChatRequests.assistants(item, T3AssistantStore.chat(context)?.requests.orEmpty(), wide = true)
+        T3ChatRequests.assistants(item, T3AssistantStore.chat(context)?.requests.orEmpty(),
+            wide = T3Lock.current(context)?.let { it.held && !it.settings.paReplies } != true)
 
     fun lockedPage(context: Context, destination: Int, args: Bundle?): T3Lock.State? {
         val surface = surface(context, destination, args) ?: return null

@@ -62,7 +62,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     private val busy get() = card?.busy == true || chat?.busy == true
 
     private fun locked(): T3Lock.State? =
-        if (chat != null) T3Gate.lockedPage(this, R.id.assistantFragment, null)
+        if (chat != null) T3Lock.lockedFor(this, T3Lock.Surface.QUICK_SHEET, pa = true) ?: T3Gate.lockedPage(this, R.id.assistantFragment, null)
         else T3Lock.lockedFor(this, T3Lock.Surface.QUICK_SHEET, pa = card?.showingAssistant ?: true)
 
     override fun attachBaseContext(context: Context) {
@@ -96,7 +96,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         choice = T3QuickStore.sideButton(this),
         cardAsked = T3ShareIntent.isShare(intent) || intent.getBooleanExtra(EXTRA_CARD, false),
         chatUsable = T3AssistantStore.usable(this) && T3Assistant.showsSendBox(T3AssistantStore.chat(this)),
-        chatHidden = T3Gate.cardsOnly(this) || T3Lock.assistantLocked(T3Lock.current(this)),
+        chatHidden = T3Gate.cardsOnly(this) || T3Lock.locks(T3Lock.current(this), T3Lock.Surface.QUICK_SHEET, pa = true),
     )
 
     private fun keyboardFor(chat: Boolean) {

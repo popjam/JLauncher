@@ -132,8 +132,8 @@ object T3Cards {
         .sortedWith(compareByDescending<IndexedValue<T3Card>> { T3Inbox.millis(it.value.at) ?: Long.MIN_VALUE }.thenBy { it.index })
         .map { it.value }
 
-    fun duringLock(cards: List<T3Card>, items: List<T3Item>, assistantLocked: Boolean): List<T3Card> {
-        val shown = T3Inbox.duringLock(items, assistantLocked).map { it.key }.toSet()
+    fun duringLock(cards: List<T3Card>, items: List<T3Item>, assistantLocked: Boolean, held: Boolean = false): List<T3Card> {
+        val shown = T3Inbox.duringLock(items, assistantLocked, held).map { it.key }.toSet()
         return cards.filter { card -> (card.requests + listOfNotNull(card.unread)).any { it in shown } }
     }
 

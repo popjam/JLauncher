@@ -95,8 +95,8 @@ object T3Inbox {
     /** "Done", or "In progress" for a reply that only reports work still going on */
     private fun kindWord(item: T3Item, words: T3HintWords) = if (item.ongoing) words.ongoing else words.kind(item.kind)
 
-    fun duringLock(items: List<T3Item>, assistantLocked: Boolean): List<T3Item> = items.filter {
-        if (T3Pa.isPa(it)) !assistantLocked && (T3Requests.isRequest(it) || it.kind == T3Kind.QUIZ || it.kind == T3Kind.WAITING)
+    fun duringLock(items: List<T3Item>, assistantLocked: Boolean, held: Boolean = false): List<T3Item> = items.filter {
+        if (T3Pa.isPa(it)) !assistantLocked && (T3Requests.isRequest(it) || !held && (it.kind == T3Kind.QUIZ || it.kind == T3Kind.WAITING))
         else T3Requests.isRequest(it)
     }
 
