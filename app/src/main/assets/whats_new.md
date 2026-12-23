@@ -1,8 +1,8 @@
 # 2026-12-23
-- Stats is now a project at the top of your Projects list. Days, Places, People, Shops and Categories are inside it, under Lists, in the order you had them.
-- Settings is now in the JLauncher project. Holding the Projects title at the top opens it too, and holding Home still does.
+- Stats is now in Projects, with Days, Places, People, Shops and Categories under Lists in the order you had them.
+- Settings is now in JLauncher. Holding the Projects title opens it too, and holding Home still does.
 - Swiping from Home opens Projects. In Settings › Gestures you can make a swipe open Stats instead.
-- Lists inside projects stay where you scrolled to when you come back to them.
+- Pages in Projects stay where you scrolled when you come back.
 - JLauncher installs its own tested updates while your phone is idle with the screen off, and the Personal Assistant's chat says what's new. Turn it off or change when it may install in Settings › Projects › T3 › Updates.
 - When your PC can't be reached, the assistant's chat carries on through your backup computer and shows "Backup:" with its name. It needs the newer T3 on your computers.
 - The mic now turns speech into text while you speak, everywhere including the side key, so the words are ready moments after you stop. The recording is kept until the words are in, and used if anything goes wrong.

@@ -1131,8 +1131,8 @@
     <string name="tutorial_skip">Skip</string>
     <string name="tutorial_home_title">Just your apps</string>
     <string name="tutorial_home">Tap a name to open it. Swipe up for every app, and type to find one.\n\nHold an app to rename it, or drag it onto Hide to hide it.</string>
-    <string name="tutorial_lists_title">Swipe for your projects</string>
-    <string name="tutorial_lists">Swipe left on Home for your projects. Stats is one of them, with your places, people and other lists under Lists. Inside a project, swipe left and right for the next one.\n\nTap a row to open it. Hold a row for its options, or hold and drag it to move it.</string>
+    <string name="tutorial_lists_title">Swipe for Projects</string>
+    <string name="tutorial_lists">Swipe left on Home for Projects. Stats is one of them, with Places, People and more under Lists. Inside a project, swipe left and right for the next project.\n\nTap a row to open it. Hold a row for its options, or hold and drag it to move it.</string>
     <string name="tutorial_hold_title">Hold for its own page</string>
     <string name="tutorial_hold">Hold a day, a place, a shop or any other point on a page to open its own page.</string>
     <string name="tutorial_moving_title">Back, up and Home</string>
