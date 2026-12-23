@@ -27,6 +27,17 @@ def load(dirs):
     return None, None
 
 
+def turn_minutes(dirs):
+    for d in dirs:
+        try:
+            v = json.load(open(os.path.join(d, "mods-settings.json")))["mods"]["inbox"]["choices"]["jobs"]["deviceDeadlineMinutes"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if type(v) is int and v > 0:
+            return v
+    return None
+
+
 def limits(machines, here):
     fallback = 2 if here and machines.get("heavy") == here else 1
     stored = (machines.get("limits") or {}).get(here) or {}
@@ -53,8 +64,16 @@ def may(machines, here):
 
 
 def main(argv, dirs=None):
-    here, machines = load(dirs if dirs is not None else state_dirs())
+    dirs = dirs if dirs is not None else state_dirs()
+    here, machines = load(dirs)
     cmd = argv[1] if len(argv) > 1 else "help"
+    if cmd == "turnMinutes":
+        v = turn_minutes(dirs)
+        if v is None:
+            print("machines: can't read jobs.deviceDeadlineMinutes from T3 Mod's settings", file=sys.stderr)
+            return UNREADABLE
+        print(v)
+        return 0
     if cmd == "limit" and len(argv) == 3 and argv[2] in COUNTS + CPU + ("lowPriority",):
         if machines is None:
             print(1 if argv[2] in COUNTS else 0)
@@ -83,6 +102,7 @@ def main(argv, dirs=None):
         return 0
     print("usage: machines.py limit emulators|gradleBuilds|emulatorCores|gradleWorkers|lowPriority\n"
           "       machines.py may android|emulator   (exit 0 yes, 4 not this machine, 3 settings unreadable)\n"
+          "       machines.py turnMinutes            (longest turn on the emulator; exit 3 settings unreadable)\n"
           "       machines.py role", file=sys.stderr)
     return 2
 

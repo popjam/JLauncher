@@ -91,6 +91,8 @@ has an override that raises a limit.
 - `gradle-locked`, `restart-emu`, `emu-small start` and Tama's `check.sh` refuse (exit 4) on a machine that isn't the
   heavy work machine, and always on the always-on machine, even with Machines off. `JL_HERE_OK=1` lets one run go
   ahead, only when James asked for a build or the emulator on that machine in that thread.
+- `machines.py turnMinutes` reads `jobs.deviceDeadlineMinutes` from the same file for `emu-lock`, which keeps the last value it
+  read. The queue is first come, first served over both emulators.
 - `emu-lock`, `capture --both` and `gradle-locked` take their counts from it; the emulator scripts start the emulator
   with that machine's emulator cores and low priority.
 - `-cores` caps only the emulator's guest; on the Mac the core cap holds through a cold boot only because low priority
@@ -123,7 +125,11 @@ the T3 `machines` tool first (see the global AGENTS.md).
   together in one shared turn, on one build of `origin/master`.
 - One turn (holding `emu-lock`) lasts at most `jobs.deviceDeadlineMinutes` (T3 `settings`), for every size. Build before
   taking the lock, check the riskiest things first, and at the limit give the lock back and report what is checked and
-  what is not. What is left, or a fix to re-check, queues again as a new turn. When layout changes
+  what is not. What is left, or a fix to re-check, queues again as a new turn. `emu-lock` holds you to it: as soon as you
+  have the lock run `emu-lock watch <name>` in the background; it wakes you when a fifth of the turn is left. At the limit
+  the turn is ended (an install, reset or `measure` that is running gets one more fifth at most), what it left running is
+  stopped, `.dev/bin/adb` refuses your thread until you take the lock again, and the next in line gets the emulator. Use
+  `.dev/bin/adb`, not the SDK's, and split long measurements over turns. When layout changes
   are checked on it, also check the small 480×854 emulator (`JL_EMU=emulator-5556`).
 - Take `emu-lock`, run `.dev/bin/emu-up`, and give the lock back as soon as you're done. `emu-up` reuses a healthy
   emulator at once, restarts a sick one and boots a stopped one; `reset-emu`, `capture` and `nav --clean` run it
@@ -136,7 +142,7 @@ the T3 `machines` tool first (see the global AGENTS.md).
 - `.dev/bin/emu-lock` enforces that limit across emulators: at the limit, taking another emulator's lock waits while
   the others are held, and `capture --both` refuses unless the limit allows two.
 - On the PC (only when asked) use Windows adb (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`); WSL's adb can't see the
-  emulator. On the Mac use `~/Library/Android/sdk/platform-tools/adb`. For
+  emulator. On the Mac use `.dev/bin/adb`. For
   screenshots, `adb shell screencap -p /sdcard/s.png` then `adb pull`; PowerShell's `>` corrupts `exec-out` output.
 - If it stops responding (`adb shell` hangs, or the device tools say they can't communicate), fix it yourself: stop
   the stuck adb shell processes, `adb kill-server`, then `emu-up` (it restarts a sick emulator), or

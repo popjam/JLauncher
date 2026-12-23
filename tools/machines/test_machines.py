@@ -54,6 +54,21 @@ class LimitsTest(unittest.TestCase):
         self.assertEqual(out.getvalue().strip(), "1")
 
 
+class TurnTest(unittest.TestCase):
+    def turn(self, inbox):
+        t = Tmp(MAC, settings())
+        json.dump({"mods": {"machines": settings(), "inbox": inbox}}, open(os.path.join(t.d.name, "mods-settings.json"), "w"))
+        return t.run("turnMinutes")
+
+    def test_reads_the_setting(self):
+        self.assertEqual(self.turn({"choices": {"jobs": {"deviceDeadlineMinutes": 15}}}), (0, "15"))
+
+    def test_no_guess_without_it(self):
+        self.assertEqual(self.turn({"choices": {}}), (3, ""))
+        self.assertEqual(self.turn({"choices": {"jobs": {"deviceDeadlineMinutes": "15"}}}), (3, ""))
+        self.assertEqual(self.turn({"choices": {"jobs": {"deviceDeadlineMinutes": 0}}}), (3, ""))
+
+
 class MayTest(unittest.TestCase):
     def test_heavy_may(self):
         self.assertEqual(Tmp(MAC, settings()).run("may", "android")[0], 0)
