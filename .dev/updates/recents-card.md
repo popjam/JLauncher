@@ -141,3 +141,15 @@ The fix for the lost card (`a5dfb297`, now `bec06889`: look at the real list on 
 - In Android's recents, Back goes Home, not to the app behind it; an earlier failed loop was the script doing that.
 - Not run yet: the password page, keyboard, killed process, swiped away, Clear all, and all of parts C and D.
 - Turn 9: a card made again on each visit sits right behind the app opened next, 12 of 12 times.
+
+### 24 Dec, 07:55: part A done on Android 13, bar the notification path
+- Stuck in recents, fixed: JLauncher was opened while recents still ran its own animation. The card now waits for `onEnterAnimationComplete` (3 s at most).
+  12 of 12 returns after that show the right page with the exact text, by picture and by reading the box; one card each time.
+- Lost page, most likely cause: JLauncher's process was ended while another app was in front, so nothing was remembered. Caught live once: typing the first
+  letter in Settings' search blocked the debug build for over 5 s on this slow emulator, and Android ended it ("not responding"). The hang began before
+  the card was made and its stack has nothing of the card. The first case, from the prototype, was never logged.
+- Passed: password page (both boxes, twice), quick switch from a page (3 of 3), keyboard open while the card is made, process ended (Home), swiped away,
+  Clear all, page > Home > app > card, an app opened from JLauncher's Home (card right behind it, 3 of 3).
+- Known limit: when something other than JLauncher opens an app that isn't in recents yet, the card can land on its newer side. It still works.
+- Lockdown: the app list left open isn't shown. The hidden apps list WAS: `WhereIWasPages.keep` checks `hiddenFragment`, but that list is
+  a page of Settings. Already so on master with Home on Home set to Where I was. Fixed in this change, being checked again now.
