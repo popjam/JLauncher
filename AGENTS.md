@@ -118,7 +118,12 @@ It runs on the Mac (the heavy work machine), never on the PC unless James asks f
 emulators may run at once and which update sizes use the emulator are set in T3 Mod's Machines settings: read them with
 the T3 `machines` tool first (see the global AGENTS.md).
 - Use it for the update sizes `machines` lists (`emulatorFor`), or when I ask. Otherwise test with the unit tests
-  and the build. When layout changes
+  and the build. Whatever the size, anything that touches launching, the home screen, lockdown or the side button is
+  always checked on it before release. Other small, low-risk changes skip their own turn: finished ones are checked
+  together in one shared turn, on one build of `origin/master`.
+- One turn (holding `emu-lock`) lasts at most `jobs.deviceDeadlineMinutes` (T3 `settings`), for every size. Build before
+  taking the lock, check the riskiest things first, and at the limit give the lock back and report what is checked and
+  what is not. What is left, or a fix to re-check, queues again as a new turn. When layout changes
   are checked on it, also check the small 480×854 emulator (`JL_EMU=emulator-5556`).
 - Take `emu-lock`, run `.dev/bin/emu-up`, and give the lock back as soon as you're done. `emu-up` reuses a healthy
   emulator at once, restarts a sick one and boots a stopped one; `reset-emu`, `capture` and `nav --clean` run it
