@@ -106,6 +106,12 @@ object T3Push {
         val app = context.applicationContext
         if (data["kind"] == T3ScreenRules.KIND) return T3Screen.onPush(app, data["id"].orEmpty(), sentAt)
         if (data["kind"] == ASSISTANT_SYNC) return LockdownSync.syncAssistant(app)
+        if (data["kind"] == T3Block.PUSH) {
+            if (!T3Store(app).signedIn) return
+            T3Block.learn(app, data["startedAt"]?.toLongOrNull() ?: 0L, data["until"]?.toLongOrNull() ?: 0L)
+            data["pushId"]?.takeIf { it.isNotEmpty() }?.let { runCatching { T3Api.from(app)?.pushReceived(it, priority, originalPriority) } }
+            return
+        }
         val message = T3PushMessage.parse(data) ?: return
         val store = T3Store(app)
         if (!store.signedIn) return
@@ -258,6 +264,20 @@ object T3Push {
     private const val SHOWN_REQUEST = "t3.shown.request"
     private const val SHOWN_TURN = "t3.shown.turn"
     private const val SHOWN_PA = "t3.shown.pa"
+
+    fun stripAssistantReply(context: Context) {
+        val app = context.applicationContext
+        val manager = app.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.filter { it.tag == TAG && it.id == T3AssistantNotify.ID }.forEach { sbn ->
+            val actions = sbn.notification.actions ?: return@forEach
+            val kept = actions.filter { it.remoteInputs.isNullOrEmpty() }
+            if (kept.size == actions.size) return@forEach
+            val builder = android.app.Notification.Builder.recoverBuilder(app, sbn.notification)
+                .setActions(*kept.toTypedArray())
+                .setOnlyAlertOnce(true)
+            runCatching { manager.notify(TAG, sbn.id, builder.build()) }
+        }
+    }
 
     fun stripActions(context: Context, assistantLocked: Boolean) {
         val app = context.applicationContext
@@ -510,7 +530,7 @@ class T3ActionReceiver : BroadcastReceiver() {
         val pa = T3Pa.isPa(intent.getStringExtra(T3Push.EXTRA_ICON), intent.getStringExtra(T3Push.EXTRA_TITLE).orEmpty().substringBefore(" · ")) ||
             T3AssistantStore.asked(app, key, threadId, request)
         if (pa && intent.action != T3Push.ACTION_REPLY) T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = true)?.let { state ->
-            T3Gate.showBlock(app, state)
+            T3Gate.showBlock(app, state, pa = true)
             return
         }
         fun failed(e: T3Failure) = say(when {
@@ -618,7 +638,7 @@ class T3ActionReceiver : BroadcastReceiver() {
 
 private fun BroadcastReceiver.assistantAction(app: Context, intent: Intent, say: (String) -> Unit) {
     if (intent.action != T3AssistantNotify.ACTION_REPLY) T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = true)?.let { state ->
-        T3Gate.showBlock(app, state)
+        T3Gate.showBlock(app, state, pa = true)
         return
     }
     val pending = goAsync()
@@ -626,10 +646,16 @@ private fun BroadcastReceiver.assistantAction(app: Context, intent: Intent, say:
         T3AssistantNotify.ACTION_REPLY -> {
             val text = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(T3AssistantNotify.KEY_REPLY)?.toString()?.trim().orEmpty()
             if (text.isEmpty()) return pending.finish()
+            T3Block.current(app)?.let { block ->
+                T3Drafts.update(app, T3AssistantSend.DRAFT_KEY) { it.copy(text = T3Lock.keptReply(it.text, text)) }
+                T3AssistantNotify.cancel(app)
+                say(T3Block.words(app, block.until))
+                return pending.finish()
+            }
             T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = true)?.let { state ->
                 T3Drafts.update(app, T3AssistantSend.DRAFT_KEY) { it.copy(text = T3Lock.keptReply(it.text, text)) }
                 T3AssistantNotify.cancel(app)
-                T3Gate.showBlock(app, state)
+                T3Gate.showBlock(app, state, pa = true)
                 return pending.finish()
             }
             val since = android.os.SystemClock.elapsedRealtime()
@@ -684,7 +710,10 @@ object T3AssistantReply {
             if (e.unauthorized) T3Sync.signedOut(app)
             val chat = T3AssistantStore.chat(app)
             val out = T3AssistantSend.outgoing(id, text, chat?.machine.orEmpty(), chat?.environmentId)
-            T3Outbox.keepFailed(app, out, e)
+            if (T3Block.refused(app, e)) {
+                T3Outbox.put(app, out)
+                T3Block.words(app, T3Block.current(app)?.until)
+            } else T3Outbox.keepFailed(app, out, e)
         }
     }
 }
@@ -732,6 +761,7 @@ class T3TestReceiver : BroadcastReceiver() {
             "messageId" to intent.getStringExtra("messageId").orEmpty(),
             "face" to intent.getStringExtra("face").orEmpty(),
             "id" to intent.getStringExtra("id").orEmpty(),
+            "startedAt" to intent.getStringExtra("startedAt").orEmpty(),
         )
         val sentAt = System.currentTimeMillis() - intent.getIntExtra("agoMs", 0)
         val pending = goAsync()

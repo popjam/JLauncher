@@ -32,6 +32,9 @@ internal object AssistantChangesList {
 
     private fun rows(context: Context): List<DataRow> {
         val offline = listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
+        app.olauncher.t3.T3Block.current(context)?.let {
+            return listOf(DataRow("blocked", app.olauncher.t3.T3Block.words(context, it.until), section = true, wrap = true))
+        }
         val changes = try {
             T3AssistantChanges.parse(T3Backup.call(context) { api, _ -> api.assistantChanges() }) ?: return offline
         } catch (e: T3Failure) {

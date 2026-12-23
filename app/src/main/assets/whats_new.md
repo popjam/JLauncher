@@ -1,4 +1,5 @@
 # 2026-12-23
+- Ask your assistant to block you from it for a while: its chat locks until then and opens again by itself. Its messages and questions still reach you, so you can read and answer them.
 - Quick swipes between pages, such as finished replies, no longer get ignored now and then.
 - Your assistant can read your notifications to sum them up, once Notifications is switched on in Settings › Lockdown › Devices. For codes, sign-ins and password apps, only the app and time are kept, and card and account numbers are masked. You can leave apps out and choose how long they're kept.
 - Pictures you send in your assistant's chat show in your message, from your phone or your computer. Tap one to see it full screen. Pictures sent before today still show as names.

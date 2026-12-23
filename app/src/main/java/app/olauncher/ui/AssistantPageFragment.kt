@@ -50,6 +50,7 @@ import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantSend
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3BackupAnswers
+import app.olauncher.t3.T3Block
 import app.olauncher.t3.T3Draft
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Failure
@@ -112,7 +113,7 @@ class AssistantPageFragment : Fragment() {
         internal fun takesSideButton(context: android.content.Context) =
             front != null && T3QuickStore.sideButton(context) == app.olauncher.t3.T3SideButton.CHAT
 
-        internal val front: AssistantPageFragment? get() = onScreen?.get()?.takeIf { it.started && it.view != null && !it.cardsOnly }
+        internal val front: AssistantPageFragment? get() = onScreen?.get()?.takeIf { it.started && it.view != null && !it.cardsOnly && it.blockedUntil == null }
 
         internal fun overApp() = AssistantPageFragment().apply { arguments = bundleOf(OVER_APP to true) }
 
@@ -154,6 +155,14 @@ class AssistantPageFragment : Fragment() {
     private val overApp get() = arguments?.getBoolean(OVER_APP) == true
     private lateinit var cardView: AssistantCardView
     private var cardsOnly = false
+    private var blockedUntil: Long? = null
+    private lateinit var lockView: LinearLayout
+    private lateinit var lockWords: TextView
+    private val unblock = Runnable {
+        if (view == null) return@Runnable
+        render()
+        if (started) restartPoll()
+    }
     private val shotAccess = ScreenshotAccess(this)
     private var shotView: app.olauncher.ui.t3ui.RecentShotView? = null
     private var sending = false
@@ -290,6 +299,22 @@ class AssistantPageFragment : Fragment() {
             addView(iconsHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        lockWords = TextView(context, null, 0, R.style.TextSmall).apply {
+            textSize = Style.TEXT_BODY
+            gravity = Gravity.CENTER
+            setPadding(24.dpToPx(), 10.dpToPx(), 24.dpToPx(), 6.dpToPx())
+        }
+        lockView = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            addView(android.widget.ImageView(context).apply {
+                setImageResource(R.drawable.ic_app_lock)
+                imageTintList = android.content.res.ColorStateList.valueOf(T3Colors.AMBER)
+            }, LinearLayout.LayoutParams(32.dpToPx(), 32.dpToPx()))
+            addView(lockWords, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        blockedUntil = null
         cardView = AssistantCardView(context).apply {
             onAct = ::cardAct
             val pictures = CardPictures(context, { view as? ViewGroup }) { T3AssistantStore.redraw() }
@@ -302,6 +327,7 @@ class AssistantPageFragment : Fragment() {
             addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(why, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(lockView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(cardView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(composeHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -345,6 +371,7 @@ class AssistantPageFragment : Fragment() {
         }
         opening = false
         val app = requireContext().applicationContext
+        if (T3Block.on(app)) return showDraft()
         val unseen = (takeCardText(app) || T3QuickStore.wordsWaiting(app, KEY)) && draft.text.isNotBlank()
         showDraft()
         if (!unseen && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)) bar.record()
@@ -362,7 +389,7 @@ class AssistantPageFragment : Fragment() {
     }
 
     fun press() {
-        if (view == null || busy) return
+        if (view == null || busy || blockedUntil != null) return
         val state = T3KeyState(overlay = bar.menu?.isShowing == true, listening = bar.recording, transcribing = bar.transcribing || waitingToSend)
         when (T3QuickRules.press(state)) {
             T3KeyAction.CLOSE_OVERLAY -> bar.menu?.dismiss()
@@ -447,6 +474,10 @@ class AssistantPageFragment : Fragment() {
         shotView?.refresh()
         showDraft()
         render()
+        restartPoll()
+    }
+
+    private fun restartPoll() {
         pollGen++
         handler.removeCallbacks(poll)
         handler.post(poll)
@@ -482,7 +513,10 @@ class AssistantPageFragment : Fragment() {
     private fun moving(on: Boolean) {
         face.motion.running = on
         dots?.running = on
-        if (!on) handler.removeCallbacks(changeLook)
+        if (!on) {
+            handler.removeCallbacks(changeLook)
+            handler.removeCallbacks(unblock)
+        }
     }
 
     override fun onDestroyView() {
@@ -543,17 +577,29 @@ class AssistantPageFragment : Fragment() {
         handler.removeCallbacks(changeLook)
         if (isResumed) chat?.let { T3AssistantLooks.nextChangeAt(it.states, now) }?.let { handler.postDelayed(changeLook, it - now + 200) }
         dress(chat)
+        val block = T3Block.current(app)
+        if (block != null && blockedUntil == null) shutBox(app)
+        blockedUntil = block?.until
+        handler.removeCallbacks(unblock)
+        if (block != null && isResumed) handler.postDelayed(unblock, block.until - now + 200)
         if (!showCards(app)) return
+        val since = block?.let { if (cardsOnly) emptyList() else T3Block.visible(chat?.chat.orEmpty(), it.startedAt) }
+        val shown = since ?: chat?.chat.orEmpty()
+        composeHost.visibility = if (block == null && !cardsOnly && T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
+        scroll.visibility = when {
+            since != null -> if (T3Assistant.visible(since, now).isEmpty()) View.GONE else View.VISIBLE
+            cardsOnly -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
+        showLock(block)
         placeHeader()
-        composeHost.visibility = if (!cardsOnly && T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
-        scroll.visibility = if (cardsOnly) View.INVISIBLE else View.VISIBLE
-        showStatus(chat)
-        val held = T3Outbox.list(app).filter { it.assistant }
+        if (block == null) showStatus(chat) else status.visibility = View.GONE
+        val held = if (block == null) T3Outbox.list(app).filter { it.assistant } else emptyList()
         val sig = listOf(chat?.chat, chat?.environmentId, chat?.answering, chat?.fixing,
-            held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk, java.time.LocalDate.now())
+            held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk, java.time.LocalDate.now(), block?.startedAt, cardsOnly)
         if (sig == shownSig) return
         shownSig = sig
-        val rows = T3Assistant.rows(chat?.chat.orEmpty(), held, System.currentTimeMillis()) { java.util.TimeZone.getDefault().getOffset(it).toLong() }
+        val rows = T3Assistant.rows(shown, held, System.currentTimeMillis()) { java.util.TimeZone.getDefault().getOffset(it).toLong() }
         val first = list.childCount == 0
         val follow = first || atBottom() || stick
         val ink = T3AssistantStyles.readable(pageInk)
@@ -569,7 +615,7 @@ class AssistantPageFragment : Fragment() {
                 is T3Assistant.Row.Bubble -> {
                     val m = r.message
                     val again = m.fromUser && m.answer == "failed" && m.text.isNotBlank() && !sentAgain(m)
-                    row("message:${m.id}", m.fromUser, m.text, m.files, m.threads, m.pictures, chat?.environmentId, again) {
+                    row("message:${m.id}", m.fromUser, m.text, m.files, m.threads, m.pictures, chat?.environmentId, again, blockedUntil == null) {
                         bubble(m, chat?.environmentId, again)
                     }
                 }
@@ -581,12 +627,39 @@ class AssistantPageFragment : Fragment() {
                 }
             }
         }
-        if (chat?.answering == true && style.working.shown) row("working") { working() }
+        if (block == null && chat?.answering == true && style.working.shown) row("working") { working() }
         else dots = null
-        chat?.fixing?.takeIf { it.isNotBlank() }?.let { words -> row("fixing", words) { note(words, ink) } }
+        if (block == null) chat?.fixing?.takeIf { it.isNotBlank() }?.let { words -> row("fixing", words) { note(words, ink) } }
         show(specs, follow)
         stick = false
-        if (!cardsOnly) markRead(chat)
+        if (!cardsOnly) markRead(if (block == null) chat else chat?.copy(chat = shown))
+    }
+
+    private fun shutBox(app: android.content.Context) {
+        saveText()
+        if (bar.recording) T3VoiceSend.left(app, KEY)
+        icons?.dismiss()
+        bar.menu?.dismiss()
+        bar.box.hideKeyboard()
+    }
+
+    private fun showLock(block: T3Block.State?) {
+        lockView.visibility = if (block == null) View.GONE else View.VISIBLE
+        if (block == null) return
+        val context = requireContext()
+        val lockdown = cardsOnly && app.olauncher.helper.Lockdown.isActive(context)
+        val until = if (lockdown) T3Block.later(block.until, app.olauncher.helper.Lockdown.activeUntil(context)) else block.until
+        lockWords.text = T3Block.words(context, until)
+        lockWords.setTextColor(T3AssistantStyles.readable(pageInk))
+        val alone = scroll.visibility == View.GONE
+        val params = lockView.layoutParams as LinearLayout.LayoutParams
+        val height = if (alone) 0 else ViewGroup.LayoutParams.WRAP_CONTENT
+        val weight = if (alone) 1f else 0f
+        if (params.height != height || params.weight != weight) {
+            params.height = height
+            params.weight = weight
+            lockView.layoutParams = params
+        }
     }
 
     private class RowSpec(val id: T3RowId, val build: () -> View)
@@ -664,13 +737,15 @@ class AssistantPageFragment : Fragment() {
         val cardWant = if (cardView.visibility == View.GONE) 0 else (cardView.getChildAt(0)?.height ?: 0) + cardView.paddingTop + cardView.paddingBottom
         val room = ((inner - cardWant) / resources.displayMetrics.density).toInt()
         headerMode = when {
+            blockedUntil != null -> AssistantHeader.HIDDEN
             content.height == 0 -> AssistantHeader.FULL
             cardWant > 0 && !keyboard && room < full -> if (room >= full / 2) AssistantHeader.HALF else AssistantHeader.HIDDEN
             else -> T3AssistantLooks.header(keyboard, room, full)
         }
         if (content.height > 0) {
             val top = if (headerMode == AssistantHeader.HIDDEN || header.visibility == View.GONE) 0 else header.height
-            val words = if (status.visibility == View.GONE) 0 else status.height
+            val words = (if (status.visibility == View.GONE) 0 else status.height) +
+                (if (blockedUntil == null || scroll.visibility == View.GONE) 0 else lockView.height)
             cardView.maxHeightPx = (inner - top - words).coerceAtLeast(96.dpToPx())
         }
         val sig = listOf(style, name, pageInk, headerMode)
@@ -889,6 +964,7 @@ class AssistantPageFragment : Fragment() {
     private fun askAbout(file: File) {
         val app = requireContext().applicationContext
         saveText()
+        if (T3Block.on(app)) return
         T3Pickers.copyInto(app, KEY, "t3-ask") { listOf(T3Files.copy(app, Uri.fromFile(file), T3Drafts.get(app, KEY))) }
         focusBox()
     }
@@ -899,7 +975,7 @@ class AssistantPageFragment : Fragment() {
         if (m.text.isNotBlank()) words(box, m.text, m.fromUser)
         pictures(box, m, env, colors)
         fileNames(box, T3Assistant.fileNames(m), colors.accent)
-        m.threads.forEach { t ->
+        if (blockedUntil == null) m.threads.forEach { t ->
             box.addView(small(t.title.ifBlank { t.threadId }, colors.accent, 8).apply { setOnClickListener { openThread(t) } })
         }
         if (again) {

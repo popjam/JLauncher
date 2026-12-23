@@ -159,6 +159,7 @@ object T3Sync {
                     }
                 }
                 T3Backup.learn(app, json)
+                runCatching { T3Block.learn(app, org.json.JSONObject(json).optJSONObject("assistant")?.optJSONObject("blocked")) }
                 T3Backup.failover.primaryAnswered()
                 T3Cards.parse(json)?.let { T3Restart.learn(app, it.machines) }
                 val asked = refreshRequests(app, json)

@@ -1034,6 +1034,18 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   onBackup, threadId}`, `/_push?kind=secret&assistant=1[&thread=]`, `/_push?resolved=<key>&assistant=1`, `/_refuse
   {status, reason, error}` ({} = stop), `/_drop {key}`. Test pushes take `--es assistant true`.
 
+### Assistant block
+- "Block me from you for 2 hours" is T3 Mod's `assistant` tool action `block`, never `app-lock` or the lockdown tool: it locks
+  only the assistant's chat, can't be ended early, and its messages and question cards still arrive.
+- `t3/T3Block.kt` (rules tested) keeps the phone's copy in prefs `t3block`, clock-proof like `AppLocks`: earliest start,
+  latest end, never shortened by a reply that doesn't mention it. It learns it from `blocked` in `GET /assistant`,
+  `assistant.blocked` in `GET /inbox`, the silent `assistant-block` push and a 423 with `reason: "blocked"`.
+- Every way of writing to the chat or reading older messages asks `T3Block`: the page (lock, messages since the start,
+  cards), the quick sheet and side key, notification Reply, the changes list and the outbox (`blockedUntil`: chat messages
+  only; card answers go). It is separate from `T3Lock` and lockdown and never changes them; where one of those also shuts
+  the assistant, its stricter rule applies and the later end is shown. PA project threads aren't the chat.
+- Testing: t3-mock `/_block {"minutes": 120}` (`{}` ends it on the server), `/_push?kind=assistant-block` prints the broadcast.
+
 ## Tools for large updates
 - Lag and battery, measured before and after: `.dev/bin/measure`.
 - The `.dev/bin` helpers are local and untracked on both machines (`.dev/` is in `.git/info/exclude`): on the Mac in

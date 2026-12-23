@@ -1516,6 +1516,9 @@
     <string name="app_locked_by_lockdown">Locked by lockdown</string>
     <string name="app_locked_for">Locked for %1$s</string>
     <string name="t3_lock_title">T3 locked</string>
+    <string name="t3_locked_until">Locked until %1$s</string>
+    <string name="t3_blocked">%1$s locked</string>
+    <string name="t3_blocked_until">%1$s locked until %2$s</string>
     <string name="t3_lock_until_off">Until lockdown is turned off</string>
     <string name="t3_lock_quick_sheet">Personal Assistant quick sheet</string>
     <string name="info_t3_lock_quick_sheet">While T3 is locked, the Personal Assistant quick sheet won\'t open.</string>

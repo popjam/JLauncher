@@ -19,6 +19,7 @@ import app.olauncher.helper.Lockdown
 import app.olauncher.helper.OwnIntents
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3Block
 import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3Pa
@@ -52,7 +53,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     private var shown = false
 
     private val grace = T3Grace(this, { true }, { locked() }) { state ->
-        T3Gate.showBlock(applicationContext, state)
+        T3Gate.showBlock(applicationContext, state, pa = chat != null)
         finish()
     }
 
@@ -92,12 +93,19 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         if (savedInstanceState == null) show(opens, intent, opening = true) else keyboardFor(chat != null)
     }
 
-    private fun opens(intent: Intent): T3SideButton = T3QuickRules.opens(
-        choice = T3QuickStore.sideButton(this),
-        cardAsked = T3ShareIntent.isShare(intent) || intent.getBooleanExtra(EXTRA_CARD, false),
-        chatUsable = T3AssistantStore.usable(this) && T3Assistant.showsSendBox(T3AssistantStore.chat(this)),
-        chatHidden = T3Gate.cardsOnly(this) || T3Lock.locks(T3Lock.current(this), T3Lock.Surface.QUICK_SHEET, pa = true),
-    )
+    private fun opens(intent: Intent): T3SideButton {
+        val opens = T3QuickRules.opens(
+            choice = T3QuickStore.sideButton(this),
+            cardAsked = T3ShareIntent.isShare(intent) || intent.getBooleanExtra(EXTRA_CARD, false),
+            chatUsable = T3AssistantStore.usable(this) && T3Assistant.showsSendBox(T3AssistantStore.chat(this)),
+            chatHidden = T3Gate.cardsOnly(this) || T3Lock.locks(T3Lock.current(this), T3Lock.Surface.QUICK_SHEET, pa = true),
+        )
+        return if (opens == T3SideButton.CARD && T3Block.on(this) && !hasOtherProject() && !T3ShareIntent.isShare(intent)) T3SideButton.CHAT else opens
+    }
+
+    private val closeBlockedCard: () -> Unit = {
+        if (card?.view != null && card?.showingAssistant == true && T3Block.on(this)) close()
+    }
 
     private fun keyboardFor(chat: Boolean) {
         @Suppress("DEPRECATION")
@@ -129,13 +137,19 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
             return false
         }
         val state = T3Lock.current(this)
-        val locked = when (T3Lock.sheet(state, T3AssistantStore.usable(this))) {
+        val sheet = T3Lock.sheet(state, T3AssistantStore.usable(this))
+        val locked = when (sheet) {
             T3Lock.Sheet.OPEN, T3Lock.Sheet.ASSISTANT_ONLY -> false
             T3Lock.Sheet.NO_ASSISTANT -> !hasOtherProject()
             T3Lock.Sheet.LOCKED -> true
         }
         if (state != null && locked) {
-            T3Gate.showBlock(applicationContext, state)
+            T3Gate.showBlock(applicationContext, state, pa = true)
+            return false
+        }
+        val block = T3Block.current(this)
+        if (block != null && T3ShareIntent.isShare(intent) && T3Block.sheet(sheet, true).let { it == T3Lock.Sheet.LOCKED || !hasOtherProject() }) {
+            Toast.makeText(this, T3Block.words(this, block.until), Toast.LENGTH_SHORT).show()
             return false
         }
         return true
@@ -176,11 +190,13 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         super.onStart()
         shown = true
         grace.start()
+        T3AssistantStore.addListener(closeBlockedCard)
     }
 
     override fun onStop() {
         shown = false
         grace.stop()
+        T3AssistantStore.removeListener(closeBlockedCard)
         super.onStop()
         if (!isChangingConfigurations && !isFinishing && !FilePicking.active && !busy) finish()
     }

@@ -115,7 +115,7 @@ class QuickSheetFragment : Fragment() {
     private var projectKey: String? = null
     private val lockState get() = T3Lock.current(requireContext())
     private val assistantOnly get() = T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET) && !T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET, pa = true)
-    private val assistantLocked get() = T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET, pa = true)
+    private val assistantLocked get() = app.olauncher.t3.T3Block.on(requireContext()) || T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET, pa = true)
     val showingAssistant: Boolean get() = view == null || isPaShown
     private var mode = T3QuickMode.NEW
     private var reply: T3Item? = null

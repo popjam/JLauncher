@@ -117,12 +117,14 @@ object T3Outbox {
         put(app, o.copy(state = T3OutState.SENDING))
         worker.execute {
             val failure = deliver(app, o)
-            val outcome = T3Queue.outcome(failure?.status, queued = false, unreachableWaits = unreachableWaits, assistant = o.assistant)
+            val outcome = if (failure != null && T3Block.refused(app, failure)) T3SendOutcome.WAIT
+                else T3Queue.outcome(failure?.status, queued = false, unreachableWaits = unreachableWaits, assistant = o.assistant)
             when (outcome) {
                 T3SendOutcome.SENT -> remove(app, o.id)?.let { T3Files.delete(it.draft.files) }
                 T3SendOutcome.WAIT -> {
                     failure?.let { T3Restart.learn(app, o.environmentId, o.machine, it) }
                     put(app, o.copy(state = T3OutState.WAITING))
+                    waitsForLock(app, o)
                 }
                 T3SendOutcome.REFUSED -> remove(app, o.id)?.let { sent -> T3Drafts.update(app, sent.draftKey) { now -> sent.draft.merged(now) } }
             }
@@ -136,10 +138,15 @@ object T3Outbox {
 
     fun lockedOut(context: Context, o: T3Outgoing) = forAssistant(o) && T3Lock.assistantLocked(T3Lock.current(context))
 
+    fun blockedUntil(context: Context, o: T3Outgoing): Long? =
+        if (o.assistant && o.payload == null) T3Block.current(context)?.until else null
+
     private fun waitsForLock(app: Context, o: T3Outgoing): Boolean {
-        if (!lockedOut(app, o)) return false
-        app.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(LOCK_WAIT, true).apply()
-        T3Lock.current(app)?.until?.let { wakeAt(app, it) }
+        val locked = lockedOut(app, o)
+        val block = blockedUntil(app, o)
+        if (!locked && block == null) return false
+        if (locked) app.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(LOCK_WAIT, true).apply()
+        listOfNotNull(block, T3Lock.current(app)?.until.takeIf { locked }).maxOrNull()?.let { wakeAt(app, it) }
         return true
     }
 
@@ -202,6 +209,11 @@ object T3Outbox {
             inFlight += o.id
             val failure = deliver(app, o)
             inFlight -= o.id
+            if (failure != null && T3Block.refused(app, failure)) {
+                get(app, o.id)?.let { put(app, it.copy(state = T3OutState.WAITING)) }
+                waitsForLock(app, o)
+                continue
+            }
             when (T3Queue.outcome(failure?.status, queued = true)) {
                 T3SendOutcome.SENT -> {
                     remove(app, o.id)?.let {

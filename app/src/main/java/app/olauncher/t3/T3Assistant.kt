@@ -153,6 +153,7 @@ data class AssistantInboxRow(
     val snoozedUntil: String?,
     val faceSchedule: List<AssistantFaceAt> = emptyList(),
     val requests: Int = 0,
+    val blocked: Boolean = false,
 )
 
 object T3Assistant {
@@ -209,7 +210,7 @@ object T3Assistant {
         val root = runCatching { JSONObject(inboxBody ?: return null) }.getOrNull() ?: return null
         val a = root.optJSONObject("assistant") ?: return null
         return AssistantInboxRow(a.str("name") ?: DEFAULT_NAME, a.optInt("unread", 0), T3Inbox.millis(a.str("at")), a.str("text"),
-            AssistantFace.parse(a.optJSONObject("face")), a.optBoolean("answering", false), a.str("fixing"), a.str("snoozedUntil"), schedule(a), a.optInt("requests", 0))
+            AssistantFace.parse(a.optJSONObject("face")), a.optBoolean("answering", false), a.str("fixing"), a.str("snoozedUntil"), schedule(a), a.optInt("requests", 0), a.optJSONObject("blocked") != null)
     }
 
     fun visible(chat: List<AssistantMessage>, now: Long): List<AssistantMessage> = chat.filter { now - it.at <= WEEK_MS }.sortedBy { it.at }

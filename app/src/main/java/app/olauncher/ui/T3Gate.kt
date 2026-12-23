@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import app.olauncher.R
+import app.olauncher.helper.Lockdown
+import app.olauncher.t3.T3Block
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3AssistantStore
@@ -91,16 +93,24 @@ internal object T3Gate {
 
     fun refuses(context: Context, destination: Int, args: Bundle?): Boolean {
         if (destination == R.id.assistantFragment && assistantShut(context) && !cardsWaiting(context)) {
-            context.showToast(context.getString(R.string.lockdown))
+            val until = T3Block.current(context)?.let { T3Block.later(it.until, Lockdown.activeUntil(context)) }
+            context.showToast(if (until == null) context.getString(R.string.lockdown) else T3Block.words(context, until))
             return true
         }
-        val state = lockedPage(context, destination, args) ?: return false
-        showBlock(context, state)
-        return true
+        lockedPage(context, destination, args)?.let {
+            showBlock(context, it, pa = paOf(context, destination, args))
+            return true
+        }
+        val block = if (changesList(destination, args)) T3Block.current(context) else null
+        if (block != null) context.showToast(T3Block.words(context, block.until))
+        return block != null
     }
 
+    private fun changesList(destination: Int, args: Bundle?) =
+        destination == R.id.dataListFragment && args?.getString(DataLists.SOURCE) == T3Lists.CHANGES
+
     private fun assistantShut(context: Context) =
-        !app.olauncher.t3.T3QuickStore.openInLockdown(context) && app.olauncher.helper.Lockdown.isActive(context)
+        !app.olauncher.t3.T3QuickStore.openInLockdown(context) && Lockdown.isActive(context)
 
     private fun cardsWaiting(context: Context) = T3ChatRequests.locked(T3AssistantStore.requests(context)).isNotEmpty()
 
@@ -108,7 +118,7 @@ internal object T3Gate {
 
     fun refusesItem(context: Context, item: T3Item): Boolean {
         val state = itemLock(context, item) ?: return false
-        showBlock(context, state, T3ChatRequests.said(item))
+        showBlock(context, state, T3ChatRequests.said(item), pa = assistants(context, item))
         return true
     }
 
@@ -128,8 +138,9 @@ internal object T3Gate {
         return true
     }
 
-    fun lines(context: Context, state: T3Lock.State): List<String> {
-        val ends = state.until?.let { context.getString(R.string.lockdown_until, LockdownGate.time(context, it)) }
+    fun lines(context: Context, state: T3Lock.State, pa: Boolean = false): List<String> {
+        val block = if (pa) T3Block.current(context)?.until else null
+        val ends = T3Block.later(block, state.until)?.let { context.getString(R.string.lockdown_until, LockdownGate.time(context, it)) }
             ?: context.getString(R.string.t3_lock_until_off)
         val store = T3Store(context)
         val total = T3Lock.agentsWorking(T3Sync.meta(context).runningTotal, !store.signedIn || store.online == false)
@@ -137,9 +148,9 @@ internal object T3Gate {
         return listOfNotNull(ends, agents)
     }
 
-    fun showBlock(context: Context, state: T3Lock.State, said: String? = null) {
+    fun showBlock(context: Context, state: T3Lock.State, said: String? = null, pa: Boolean = false) {
         val title = context.getString(R.string.t3_lock_title)
-        val lines = listOfNotNull(said) + lines(context, state)
+        val lines = listOfNotNull(said) + lines(context, state, pa)
         if (MyAccessibilityService.showT3Block(title, lines)) return
         val activity = context as? Activity
         if (activity != null && !activity.isFinishing) {

@@ -37,13 +37,13 @@ internal object T3QueueRows {
     )
 
     fun hint(context: Context, o: T3Outgoing): String =
-        if (o.state != T3OutState.NOT_SENT && T3Outbox.lockedOut(context, o)) context.getString(R.string.t3_lock_title)
+        if (o.state != T3OutState.NOT_SENT && T3Outbox.blockedUntil(context, o) != null) context.getString(R.string.t3_locked_until, LockdownGate.time(context, T3Outbox.blockedUntil(context, o)!!))
+        else if (o.state != T3OutState.NOT_SENT && T3Outbox.lockedOut(context, o)) context.getString(R.string.t3_lock_title)
         else T3Queue.hint(o, words(context), T3Held.holds(context, o.environmentId))
 
     fun waitingWords(context: Context, o: T3Outgoing): String = hint(context, o.copy(state = T3OutState.WAITING))
 
     fun rows(context: Context, meta: T3InboxMeta, inboxKeys: Set<String>): List<DataRow> {
-        val words = words(context)
         val projects = T3OrderList.kept(context)
         val chatShown = T3AssistantStore.usable(context) && T3AssistantStore.chat(context)?.enabled != false
         val shown = T3Outbox.list(context).filter { if (it.assistant) !chatShown else T3HeldRules.shown(it, inboxKeys) }
@@ -60,7 +60,7 @@ internal object T3QueueRows {
             val actions = again + asReply + cancelAction(context, o) +
                 (if (others.isEmpty()) emptyList() else listOf(DataAction(context.getString(R.string.t3p_switch_machine)) { f -> switchMachine(f, o); false }))
             DataRow("out:${o.id}", T3Queue.name(o), icon?.grid ?: T3Icons.INBOX, icon?.color ?: ProjectRegistry.T3_AMBER,
-                T3Queue.hint(o, words, T3Held.holds(context, o.environmentId)), onTap = { f -> reopen(f, o) }, actions = actions)
+                hint(context, o), onTap = { f -> reopen(f, o) }, actions = actions)
         }
     }
 

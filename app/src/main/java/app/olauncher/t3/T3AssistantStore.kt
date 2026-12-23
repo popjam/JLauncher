@@ -90,9 +90,18 @@ object T3AssistantStore {
         T3AssistantNotify.cancel(context)
     }
 
-    fun unread(context: Context): Int = T3Assistant.unreadNow(chat(context), inboxRow(context), chatFresher(context))
+    fun unread(context: Context): Int {
+        val chat = chat(context)
+        val row = inboxRow(context)
+        val fresher = chatFresher(context)
+        val block = T3Block.current(context) ?: return T3Assistant.unreadNow(chat, row, fresher)
+        val own = row?.takeIf { !fresher && it.blocked }?.unread
+            ?: T3Block.visible(chat?.chat.orEmpty(), block.startedAt).count { !it.read }
+        return own + T3Assistant.requestsNow(chat, row, fresher)
+    }
 
     fun keep(context: Context, json: String, from: String? = null) {
+        runCatching { T3Block.learn(context, JSONObject(json).optJSONObject("blocked")) }
         synchronized(lock) {
             val edit = prefs(context).edit().putString("chat", json).putString("chatFrom", from)
                 .putLong("chatAt", System.currentTimeMillis()).putLong("readAt", System.currentTimeMillis()).remove("unsupportedAt")
