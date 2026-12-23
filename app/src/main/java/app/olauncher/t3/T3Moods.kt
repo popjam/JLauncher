@@ -20,6 +20,8 @@ data class Portrait(val drawing: AvatarDrawing, val sign: AvatarDrawing?, val mo
     val moves: List<AvatarFrame> get() = if (sign == null) drawing.hold else emptyList()
 }
 
+enum class AvatarPause { BATTERY_SAVER, STILL_MOOD }
+
 object T3Moods {
 
     const val NORMAL = "normal"
@@ -95,6 +97,13 @@ object T3Moods {
             if (sign != null && normal != null) return Portrait(normal, sign, mood.name, why)
         }
         return normal?.let { Portrait(it, null, null, null) }
+    }
+
+    fun paused(mode: String?, portrait: Portrait?, batterySaver: Boolean, movesInSaver: Boolean): AvatarPause? = when {
+        mode != MOVES_SOMETIMES && mode != MOVES_ALWAYS || portrait == null -> null
+        batterySaver && !movesInSaver -> AvatarPause.BATTERY_SAVER
+        portrait.moves.isEmpty() -> AvatarPause.STILL_MOOD
+        else -> null
     }
 
     fun levels(avatar: Avatar): List<AvatarDrawing>? =

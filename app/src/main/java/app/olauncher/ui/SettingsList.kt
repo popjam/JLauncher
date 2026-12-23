@@ -53,6 +53,7 @@ internal data class SettingRow(
     val faded: Boolean = false,
     val note: String? = null,
     val valueColor: Int? = null,
+    val valueLines: Int = 1,
     val onTap: (() -> Unit)? = null,
 ) : SettingItem()
 
@@ -218,7 +219,7 @@ internal fun CardPageFragment.settingRowView(row: SettingRow): LinearLayout {
             this.text = text
             textSize = Style.TEXT_BODY
             setTextColor(color)
-            maxLines = 1
+            maxLines = row.valueLines
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.END
             maxWidth = (resources.displayMetrics.widthPixels * 0.45f).toInt()

@@ -122,6 +122,25 @@ class T3MoodsTest {
     }
 
     @Test
+    fun thePauseHasAReason() {
+        val still = Portrait(drawing(1), null, "bedtime", null)
+        val moving = still.copy(drawing = drawing(1).copy(hold = listOf(AvatarFrame(List(24) { "a".repeat(24) }, 100))))
+        for (mode in listOf(T3Moods.MOVES_SOMETIMES, T3Moods.MOVES_ALWAYS)) {
+            fun reason(portrait: Portrait?, saver: Boolean = false, inSaver: Boolean = true) =
+                T3Moods.paused(mode, portrait, saver, inSaver)
+            assertNull(reason(moving))
+            assertNull(reason(moving, saver = true))
+            assertNull(reason(moving, inSaver = false))
+            assertEquals(AvatarPause.BATTERY_SAVER, reason(moving, saver = true, inSaver = false))
+            assertEquals(AvatarPause.STILL_MOOD, reason(still))
+            assertEquals(AvatarPause.STILL_MOOD, reason(moving.copy(sign = drawing(2))))
+            assertNull(reason(null, saver = true, inSaver = false))
+        }
+        assertNull(T3Moods.paused(T3Moods.MOVES_OFF, moving, true, false))
+        assertNull(T3Moods.paused(null, moving, true, false))
+    }
+
+    @Test
     fun theScheduledFaceDecidesTheAvatar() {
         val face = AssistantFace.DEFAULT
         val schedule = listOf(AssistantFaceAt(now - 10, face, avatar = "a"), AssistantFaceAt(now + 10, face, avatar = "b"))
@@ -146,7 +165,7 @@ class T3MoodsTest {
 
     @Test
     fun theChatKeepsTheAvatarFields() {
-        val body = """{"enabled":true,"name":"A","avatar":"x","avatarHold":false,"avatarMoves":"always","avatarEverySeconds":7,
+        val body = """{"enabled":true,"name":"A","avatar":"x","avatarHold":false,"avatarMoves":"always","avatarEverySeconds":7,"avatarBatterySaver":false,
             "avatars":[{"name":"x","changedAt":"2"}],"states":[{"name":"hot","why":"Warm","phone":true}],
             "moods":[{"name":"hot","label":"Hot","when":[]}]}"""
         val chat = T3Assistant.parse(T3Assistant.json(T3Assistant.parse(body)!!))!!
@@ -154,6 +173,8 @@ class T3MoodsTest {
         assertEquals(false, chat.avatarHold)
         assertEquals("always", chat.avatarMoves)
         assertEquals(7, chat.avatarEverySeconds)
+        assertEquals(false, chat.avatarBatterySaver)
+        assertTrue(T3Assistant.parse("""{"enabled":true,"name":"A"}""")!!.avatarBatterySaver)
         assertEquals("2", chat.avatars!!.single().changedAt)
         assertEquals("Warm", chat.states.single().why)
         assertTrue(chat.states.single().phone)

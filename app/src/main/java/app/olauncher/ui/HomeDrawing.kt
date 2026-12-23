@@ -80,7 +80,8 @@ class HomeDrawing(
         val portrait = AvatarNow.portrait(context)
         val chat = T3AssistantStore.chat(context)
         view.show(T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge, T3AssistantStore.look(context), portrait)
-        view.moving.setMoves(chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20)
+        view.moving.setMoves(chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20, chat?.avatarBatterySaver ?: true)
+        view.moving.refresh()
         watch.on(resumed && portrait != null)
         val name = T3AssistantStore.name(context)
         view.removeCallbacks(turn)
@@ -171,7 +172,7 @@ class HomeDrawing(
 
         fun refreshIfStale(context: android.content.Context) {
             val now = System.currentTimeMillis()
-            if (now - T3AssistantStore.keptAt(context) <= STALE_MS || now - triedAt <= RETRY_MS) return
+            if (now - T3AssistantStore.readAt(context) <= STALE_MS || now - triedAt <= RETRY_MS) return
             triedAt = now
             T3AssistantStore.refreshSoon(context)
         }

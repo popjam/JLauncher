@@ -1,3 +1,6 @@
+# 2026-12-24
+- Your assistant's drawing on Home now also moves in battery saver and when Android's animations are off. Battery saver can still stop it: turn off Moves in battery saver in its settings.
+
 # 2026-12-23
 - Ask your assistant to block you from it for a while: its chat locks until then and opens again by itself. Its messages and questions still reach you, so you can read and answer them.
 - Quick swipes between pages, such as finished replies, no longer get ignored now and then.

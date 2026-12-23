@@ -35,6 +35,8 @@
     <string name="t3_reason_stopped">Stopped:</string>
     <string name="t3_settings_title">T3 settings</string>
     <string name="t3_settings_unavailable">Needs a T3 update</string>
+    <string name="t3_moves_battery_saver">%1$s, paused in battery saver</string>
+    <string name="t3_moves_still_mood">%1$s, no animation for this mood</string>
     <string name="t3_setting_automatic">Automatic</string>
     <string name="info_t3_settings_open">The settings T3 Mod shares with this phone, grouped as on the computer.</string>
     <string name="t3p_screenshot_minutes">Screenshot offered for</string>

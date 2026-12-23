@@ -313,8 +313,10 @@ Behaviours (keep them on every page):
   It is unproved on a real phone; the server's bedtime hours work without it.
 - Shown on Home, the Assistant page, the side key card and the check-in (the five `level-` drawings for the daily mood only; saved
   answers are unchanged). Hold plays the mood's animation (Home, the page); where there is none, hold does what it did before. Tap on the
-  page's avatar says why. Only Home moves by itself (`ui/t3ui/AvatarMotion.kt`): while visible and focused, not while touched or in
-  battery saver, redrawing only the avatar's view, no alarms. Receivers (`ui/AvatarWatch.kt`) live only while an avatar is on screen.
+  page's avatar says why. Only Home moves by itself (`ui/t3ui/AvatarMotion.kt`): while visible and focused, not while touched, nor in battery
+  saver when `assistant.avatarBatterySaver` is off (on by default; it goes on when saver ends). Android's animations being off never stops it (James's choice;
+  plain `postDelayed`, no animator; every other animation still respects them). It works by redrawing only the avatar's view, no alarms.
+  `T3Moods.paused` (tested) is the one rule for why it stands still; the settings row "Moves by itself on Home" shows that reason. Receivers (`ui/AvatarWatch.kt`) live only while an avatar is on screen.
 - Testing: `t3-mock` `/_avatars` (see its docstring) with test drawings in Drive `My Drive/2026-12-23 Avatar sets/drawings`.
 
 ## Assistant's drawing on Home
@@ -322,8 +324,8 @@ Behaviours (keep them on every page):
 - The assistant's current chat face on Home (`ui/HomeDrawing.kt`, `ui/t3ui/AssistantDrawingView.kt`), its own view in
   Home's main layout, not part of the widget rows. The character is temporary: nothing may assume an animal or a name.
   Shown when the assistant is usable, its chat is enabled and `home.drawing` is on. No animation or polling: drawn on
-  Home's resume and, while resumed, on `T3AssistantStore` and `T3Sync` changes and once at the next schedule entry's time; `/assistant` is read on resume when the
-  kept copy is over an hour old.
+  Home's resume and, while resumed, on `T3AssistantStore` and `T3Sync` changes and once at the next schedule entry's time; `/assistant` is read on resume when it was
+  last read over an hour ago (`readAt`; a fresh inbox doesn't count, it lacks the avatar settings).
 - Placing is pure (`helper/DrawingPlace.kt`, tested): beside the widget rows on their inner side at the upper row's top,
   shrunk (to 32dp at least) rather than covering the clock, date or an app; else the other top corner, else under or over
   the widgets (moved widgets and centred Home skip "beside"). Sizes 32/44/64/80dp, whole-pixel cells.

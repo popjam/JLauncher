@@ -1,5 +1,6 @@
 package app.olauncher.ui.t3ui
 
+import android.content.Context
 import android.os.PowerManager
 import android.view.View
 import app.olauncher.t3.AvatarFrame
@@ -12,6 +13,7 @@ class AvatarMotion(private val view: View) {
     private var frames: List<AvatarFrame> = emptyList()
     private var moves = T3Moods.MOVES_OFF
     private var everyMs = 20_000L
+    private var inSaver = true
     private var held = false
     private var asked = false
     private var waiting = false
@@ -43,15 +45,17 @@ class AvatarMotion(private val view: View) {
     }
 
     fun set(next: Portrait?) {
-        if (portrait == next) return
+        val same = portrait != null && portrait?.drawing == next?.drawing && portrait?.sign == next?.sign
         portrait = next
+        if (same || next == null && frames.isEmpty()) return
         frames = next?.moves.orEmpty()
         stop()
         view.invalidate()
         refresh()
     }
 
-    fun setMoves(mode: String, everySeconds: Int) {
+    fun setMoves(mode: String, everySeconds: Int, batterySaver: Boolean) {
+        inSaver = batterySaver
         val ms = everySeconds.coerceAtLeast(1) * 1000L
         if (moves == mode && everyMs == ms) return
         moves = mode
@@ -116,8 +120,7 @@ class AvatarMotion(private val view: View) {
 
     private fun automatic() = running && frames.isNotEmpty() && moves != T3Moods.MOVES_OFF && view.isAttachedToWindow && view.hasWindowFocus()
 
-    private fun allowed() = automatic() && !touching && animationsOn(view) &&
-        view.context.getSystemService(PowerManager::class.java)?.isPowerSaveMode != true
+    private fun allowed() = automatic() && !touching && T3Moods.paused(moves, portrait, batterySaver(view.context), inSaver) == null
 
     private fun schedule() {
         cancel()
@@ -133,5 +136,7 @@ class AvatarMotion(private val view: View) {
     companion object {
         private const val TOUCH_RECHECK_MS = 1000L
         var touching = false
+
+        fun batterySaver(context: Context) = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
     }
 }

@@ -30,7 +30,7 @@ sealed class HomePiece {
 
     data class Face(override val zone: Zone, override val size: Float, override val label: String, val across: Float, val bubble: Int, val ink: Int,
                     val face: AssistantFace, val unread: Int, val badge: String,
-                    val look: AssistantLook?, val portrait: Portrait? = null, val moves: String = "off", val every: Int = 20) : HomePiece()
+                    val look: AssistantLook?, val portrait: Portrait? = null, val moves: String = "off", val every: Int = 20, val inSaver: Boolean = true) : HomePiece()
 
     data class Name(override val zone: Zone, override val size: Float, override val label: String, val text: String, val dp: Float, val color: Int,
                     val pill: Int?, val ring: Int) : HomePiece()
@@ -83,7 +83,7 @@ class HomePartView(context: Context, val part: Part) : View(context) {
             it.moving.running = running
         }
         view.show(p.face, p.unread, p.badge, p.look, p.portrait)
-        view.moving.setMoves(p.moves, p.every)
+        view.moving.setMoves(p.moves, p.every, p.inSaver)
     }
 
     override fun onAttachedToWindow() {
@@ -94,6 +94,10 @@ class HomePartView(context: Context, val part: Part) : View(context) {
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
+        drawing?.moving?.refresh()
+    }
+
+    fun refreshMotion() {
         drawing?.moving?.refresh()
     }
 

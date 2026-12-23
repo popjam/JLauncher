@@ -115,6 +115,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         val look = HomeLooks.look(context)
         val pieces = pieces(look)
         header.show(pieces)
+        header.view(Part.FACE)?.refreshMotion()
         watch.on(resumed && (pieces[Part.FACE] as? HomePiece.Face)?.portrait != null)
         header.removeCallbacks(turn)
         val now = System.currentTimeMillis()
@@ -167,7 +168,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
                     HomePiece.Face(zone, size, if (unread > 0) context.getString(R.string.drawing_unread, name, unread) else name,
                         if (!zone.top) 42.7f else if (middle) 114.7f else 93.3f, ColorUtils.blendARGB(paper, ink, 0.12f), color(part, ink),
                         T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge, T3AssistantStore.look(context),
-                        AvatarNow.portrait(context), chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20)
+                        AvatarNow.portrait(context), chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20, chat?.avatarBatterySaver ?: true)
                 }
                 Part.NAME -> {
                     val near = order.filter { look.part(it).zone == zone }

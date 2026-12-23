@@ -52,8 +52,6 @@ object T3AssistantStore {
         return T3Assistant.parseInbox(json).also { parsedRow = json to it }
     }
 
-    fun keptAt(context: Context): Long = maxOf(chatAt(context), T3Store(context).inboxAt)
-
     private fun chatFresher(context: Context): Boolean = T3Assistant.chatFresher(chatAt(context), T3Store(context).inboxAt)
 
     private fun unsupportedAt(context: Context): Long = prefs(context).getLong("unsupportedAt", 0)

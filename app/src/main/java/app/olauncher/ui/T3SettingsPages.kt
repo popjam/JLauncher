@@ -4,12 +4,17 @@ import android.content.Context
 import android.text.InputType
 import android.widget.EditText
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import app.olauncher.R
 import app.olauncher.helper.showToast
+import app.olauncher.t3.AvatarPause
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Backup
 import app.olauncher.t3.T3Failure
+import app.olauncher.t3.T3Moods
 import app.olauncher.t3.T3Sync
 import app.olauncher.t3.T3Pa
 import app.olauncher.t3.T3ServerSetting
@@ -19,6 +24,7 @@ import app.olauncher.t3.T3SettingEdit
 import app.olauncher.t3.T3SettingOption
 import app.olauncher.t3.T3Settings
 import app.olauncher.t3.T3Store
+import app.olauncher.ui.t3ui.AvatarMotion
 import kotlin.concurrent.thread
 
 internal object T3SettingsLists {
@@ -124,6 +130,51 @@ internal object T3SettingsPage {
         })
     }
 
+    private const val MOVES = "assistant.avatarMoves"
+    private const val IN_SAVER = "assistant.avatarBatterySaver"
+
+    private val pauses = java.util.WeakHashMap<SettingsFragment, AvatarPause?>()
+    private val watched = java.util.WeakHashMap<LifecycleOwner, Boolean>()
+
+    private fun pause(context: Context, s: T3ServerSetting): AvatarPause? =
+        T3Moods.paused(s.value as? String, AvatarNow.portrait(context), AvatarMotion.batterySaver(context),
+            T3SettingsLists.kept(context)?.get(IN_SAVER)?.value as? Boolean ?: true)
+
+    private fun movesValue(page: SettingsFragment, s: T3ServerSetting): String? {
+        val context = page.requireContext()
+        val pause = pause(context, s)
+        pauses[page] = pause
+        watchPause(page)
+        return when (pause) {
+            AvatarPause.BATTERY_SAVER -> context.getString(R.string.t3_moves_battery_saver, s.valueLabel)
+            AvatarPause.STILL_MOOD -> context.getString(R.string.t3_moves_still_mood, s.valueLabel)
+            null -> s.valueLabel
+        }
+    }
+
+    private fun watchPause(page: SettingsFragment) {
+        val owner = page.viewLifecycleOwner
+        if (watched.put(owner, true) == true) return
+        val watch = AvatarWatch(page.requireContext()) { pauseChanged(page) }
+        owner.lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    watch.on(true)
+                    pauseChanged(page)
+                }
+                Lifecycle.Event.ON_PAUSE -> watch.on(false)
+                else -> Unit
+            }
+        })
+    }
+
+    private fun pauseChanged(page: SettingsFragment) {
+        if (!page.isAdded || page.view == null) return
+        val context = page.requireContext()
+        val setting = T3SettingsLists.kept(context)?.get(MOVES) ?: return
+        if (pause(context, setting) != pauses[page]) page.render()
+    }
+
     private fun assistantRows(page: SettingsFragment): List<SettingItem?> {
         val context = page.requireContext()
         val style = T3AssistantStore.style(context) ?: return emptyList()
@@ -158,14 +209,14 @@ internal object T3SettingsPage {
     private fun row(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting): SettingItem? {
         val key = "t3.set.${s.id}"
         val label = T3ServerSettingsRules.rowLabel(s, all.machines)
-        val shown = s.valueLabel
+        val shown = if (s.id == MOVES) movesValue(page, s) else s.valueLabel
         return when {
             s.type.kind == "switch" -> page.rowText(key, label, s.help, control = Control.Switch(s.value == true, inPlace = true) { on -> change(page, T3SettingEdit.Put(s.id, on), redraw = false) })
             !T3ServerSettingsRules.editable(s) -> page.rowText(key, label, s.help, value = shown)
             s.type.kind in OPENS -> page.rowText(key, label, s.help, value = shown, control = Control.Opens) {
                 Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, T3SettingsLists.settingPath(s.group, s.id)))
             }
-            else -> page.rowText(key, label, s.help, value = shown, control = Control.Opens) { edit(page, all, s) }
+            else -> page.rowText(key, label, s.help, value = shown, control = Control.Opens) { edit(page, all, s) }.copy(valueLines = if (s.id == MOVES) 3 else 1)
         }
     }
 
@@ -215,11 +266,15 @@ internal object T3SettingsPage {
             if (failure != null) context.showToast(failure.message?.takeIf { failure.status != 0 && it.isNotBlank() } ?: context.getString(R.string.t3_cant_reach))
             if (page.isAdded && page.view != null) {
                 renderChanged(page)
+                pauseChanged(page)
                 if (failure != null) refused()
             }
         }
         if (redraw) page.view?.post { if (page.isAdded) page.render() }
-        else T3Settings.shown(context)?.let { drawn[page] = it }
+        else {
+            T3Settings.shown(context)?.let { drawn[page] = it }
+            page.view?.post { pauseChanged(page) }
+        }
     }
 
     private fun edit(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting) {
