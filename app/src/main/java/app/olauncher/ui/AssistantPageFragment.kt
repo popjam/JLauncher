@@ -104,6 +104,7 @@ class AssistantPageFragment : Fragment() {
         private const val KEY = T3AssistantSend.DRAFT_KEY
 
         private const val OVER_APP = "overApp"
+        private const val MESSAGE_ROW = "message:"
         private const val HIDE_MS = 120L
         private const val SENT_PICTURE_TALL = 0.4f
         private const val WHY_MS = 6_000L
@@ -249,6 +250,7 @@ class AssistantPageFragment : Fragment() {
             isFillViewport = true
             addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             setOnClickListener { focusBox() }
+            setOnScrollChangeListener { _, _, _, _, _ -> markSeen() }
             addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
                 val before = oldBottom - oldTop
                 if (before > 0 && bottom - top < before && list.bottom - (before + scrollY) < 80.dpToPx()) toBottom()
@@ -600,7 +602,7 @@ class AssistantPageFragment : Fragment() {
         val held = if (block == null) T3Outbox.list(app).filter { it.assistant } else emptyList()
         val sig = listOf(chat?.chat, chat?.environmentId, chat?.answering, chat?.fixing,
             held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk, java.time.LocalDate.now(), block?.startedAt, cardsOnly)
-        if (sig == shownSig) return
+        if (sig == shownSig) return markWhenDrawn()
         shownSig = sig
         val rows = T3Assistant.rows(shown, held, System.currentTimeMillis()) { java.util.TimeZone.getDefault().getOffset(it).toLong() }
         val first = list.childCount == 0
@@ -618,7 +620,7 @@ class AssistantPageFragment : Fragment() {
                 is T3Assistant.Row.Bubble -> {
                     val m = r.message
                     val again = m.fromUser && m.answer == "failed" && m.text.isNotBlank() && !sentAgain(m)
-                    row("message:${m.id}", m.fromUser, m.text, m.files, m.threads, m.pictures, chat?.environmentId, again, blockedUntil == null) {
+                    row("$MESSAGE_ROW${m.id}", m.fromUser, m.text, m.files, m.threads, m.pictures, chat?.environmentId, again, blockedUntil == null) {
                         bubble(m, chat?.environmentId, again)
                     }
                 }
@@ -635,7 +637,7 @@ class AssistantPageFragment : Fragment() {
         if (block == null) chat?.fixing?.takeIf { it.isNotBlank() }?.let { words -> row("fixing", words) { note(words, ink) } }
         show(specs, follow)
         stick = false
-        if (!cardsOnly) markRead(if (block == null) chat else chat?.copy(chat = shown))
+        markWhenDrawn()
     }
 
     private fun shutBox(app: android.content.Context) {
@@ -793,13 +795,27 @@ class AssistantPageFragment : Fragment() {
 
     private var readSent: String? = null
 
-    private fun markRead(chat: AssistantChat?) {
-        if (!started || chat == null) return
-        val last = T3Assistant.lastAssistant(chat.chat) ?: return
-        if (T3Assistant.unreadIds(chat.chat).isEmpty() || readSent == last.id) return
-        readSent = last.id
+    private fun markWhenDrawn() {
+        if (!isResumed) return
+        scroll.doOnPreDraw { markSeen() }
+        scroll.invalidate()
+    }
+
+    private fun markSeen() {
+        if (view == null || !isResumed || busy || cardsOnly || !scroll.isShown || scroll.height == 0) return
         val app = requireContext().applicationContext
-        thread(name = "t3-assistant-read") { T3AssistantStore.markRead(app, last.id) }
+        val chat = T3AssistantStore.chat(app)?.chat ?: return
+        val unread = T3Assistant.unreadIds(chat)
+        if (unread.isEmpty()) return
+        val from = chat.filter { !it.fromUser }.mapTo(HashSet()) { it.id }
+        val rows = (0 until list.childCount).map { i ->
+            val row = list.getChildAt(i)
+            (row.tag as? T3RowId)?.key?.removePrefix(MESSAGE_ROW)?.takeIf { it in from } to row.top
+        }
+        val last = T3Assistant.reached(rows, scroll.scrollY + scroll.height) ?: return
+        if (last == readSent || T3Assistant.readWith(chat, last).none { it in unread }) return
+        readSent = last
+        thread(name = "t3-assistant-read") { T3AssistantStore.markRead(app, last) }
     }
 
     private fun showStatus(chat: AssistantChat?) {

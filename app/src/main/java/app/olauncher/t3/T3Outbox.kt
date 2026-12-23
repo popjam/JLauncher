@@ -195,6 +195,7 @@ object T3Outbox {
     fun hasWaiting(context: Context): Boolean = list(context).any { it.state == T3OutState.WAITING }
 
     fun drainSoon(context: Context) {
+        T3AssistantStore.sendReadSoon(context)
         startDrain(context.applicationContext)
     }
 

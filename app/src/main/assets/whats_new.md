@@ -1,4 +1,5 @@
 # 2026-12-24
+- Opening your assistant's messages now counts as reading them: the unread mark, the counts and the notification clear on your phone and computers, even if the phone was offline.
 - Quiz answers, yes or no replies and approvals sent while your computer is busy or can't be reached are kept and sent by themselves. Until then, the card says Waiting to send. Passwords are never kept.
 - Your assistant's drawing on Home now also moves in battery saver and when Android's animations are off. Battery saver can still stop it: turn off Moves in battery saver in its settings.
 

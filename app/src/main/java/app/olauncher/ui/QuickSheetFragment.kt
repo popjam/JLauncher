@@ -393,6 +393,7 @@ class QuickSheetFragment : Fragment() {
         (faceWatch ?: AvatarWatch(requireContext()) { if (view != null) showFace() }.also { faceWatch = it }).on(true)
         assistantFace.motion.running = true
         onAssistantLook()
+        markReplyRead()
         if (awaiting != null) handler.post(poll)
         if (assistantAwait) {
             handler.removeCallbacks(assistantPoll)
@@ -536,6 +537,18 @@ class QuickSheetFragment : Fragment() {
         bar.hint = getString(if (mode == T3QuickMode.REPLY) R.string.t3p_reply_hint else R.string.t3s_message_hint)
         bar.refreshClear()
         bar.menu?.refresh()
+        markReplyRead()
+    }
+
+    private var readReply: String? = null
+
+    private fun markReplyRead() {
+        val id = assistantReply?.id ?: return
+        if (!isResumed || talk.visibility != View.VISIBLE || mode != T3QuickMode.NEW || workingText != null || readReply == id) return
+        val app = requireContext().applicationContext
+        if (!T3Assistant.onlyUnread(T3AssistantStore.chat(app)?.chat.orEmpty(), id)) return
+        readReply = id
+        thread(name = "t3-assistant-read") { T3AssistantStore.markRead(app, id) }
     }
 
     /** The project shown: the reply's, else (Working) the one sent to, else the one picked, else Personal Assistant */

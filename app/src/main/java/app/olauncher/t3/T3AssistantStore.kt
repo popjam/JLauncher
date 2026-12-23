@@ -11,11 +11,14 @@ object T3AssistantStore {
     private const val FILE = "t3assistant"
     private const val RECHECK_MS = 10 * 60_000L
     private const val KEPT_QUIZZES = 10
+    private const val KEPT_READ = 200
 
     private val main = Handler(Looper.getMainLooper())
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private val lock = Any()
+    private val readLock = Any()
     @Volatile private var refreshing = false
+    @Volatile private var sendingRead = false
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -93,15 +96,15 @@ object T3AssistantStore {
         val row = inboxRow(context)
         val fresher = chatFresher(context)
         val block = T3Block.current(context) ?: return T3Assistant.unreadNow(chat, row, fresher)
-        val own = row?.takeIf { !fresher && it.blocked }?.unread
-            ?: T3Block.visible(chat?.chat.orEmpty(), block.startedAt).count { !it.read }
+        val inChat = T3Block.visible(chat?.chat.orEmpty(), block.startedAt).count { !it.read }
+        val own = row?.takeIf { !fresher && it.blocked }?.let { T3Assistant.fewer(it.unread, it.at, inChat, chat?.chat) } ?: inChat
         return own + T3Assistant.requestsNow(chat, row, fresher)
     }
 
     fun keep(context: Context, json: String, from: String? = null) {
         runCatching { T3Block.learn(context, JSONObject(json).optJSONObject("blocked")) }
         synchronized(lock) {
-            val edit = prefs(context).edit().putString("chat", json).putString("chatFrom", from)
+            val edit = prefs(context).edit().putString("chat", T3Assistant.withRead(json, readHere(context).toSet())).putString("chatFrom", from)
                 .putLong("chatAt", System.currentTimeMillis()).putLong("readAt", System.currentTimeMillis()).remove("unsupportedAt")
             val requests = T3Assistant.parse(json)?.requests.orEmpty()
             T3CardMemory.keep(requests.map { it.key }.toSet())
@@ -212,9 +215,47 @@ object T3AssistantStore {
         }
     }
 
+    private fun readHere(context: Context): List<String> =
+        prefs(context).getString("readHere", null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+
+    fun wasRead(context: Context, messageId: String): Boolean = messageId in readHere(context)
+
+    private fun waitingRead(context: Context): String? = prefs(context).getString("readWaiting", null)
+
+    fun sendReadSoon(context: Context) {
+        val app = context.applicationContext
+        if (sendingRead || waitingRead(app) == null || !T3Store(app).signedIn) return
+        sendingRead = true
+        thread(name = "t3-assistant-read") {
+            try {
+                sendRead(app)
+            } finally {
+                sendingRead = false
+            }
+        }
+    }
+
+    private fun sendRead(app: Context): T3Failure? = synchronized(readLock) {
+        val upTo = waitingRead(app) ?: return null
+        val failure = try {
+            T3Backup.call(app) { api, _ -> api.assistantRead(upTo) }
+            null
+        } catch (e: T3Failure) {
+            e
+        }
+        if (failure == null || failure.status == 400 || failure.status == 404) synchronized(lock) {
+            if (waitingRead(app) == upTo) prefs(app).edit().remove("readWaiting").apply()
+        }
+        if (failure?.unauthorized == true) T3Sync.signedOut(app)
+        failure
+    }
+
     fun markRead(context: Context, upTo: String): T3Failure? {
         val app = context.applicationContext
         synchronized(lock) {
+            val ids = T3Assistant.readWith(chat(app)?.chat.orEmpty(), upTo)
+            prefs(app).edit().putString("readHere", (readHere(app) - ids.toSet() + ids.distinct()).takeLast(KEPT_READ).joinToString("\n"))
+                .putString("readWaiting", upTo).apply()
             chat(app)?.takeIf { c -> c.chat.any { it.id == upTo } }?.let {
                 keepChat(app, T3Assistant.readUpTo(it, upTo))
                 prefs(app).edit().putLong("chatAt", System.currentTimeMillis()).apply()
@@ -222,13 +263,7 @@ object T3AssistantStore {
         }
         T3AssistantNotify.cancel(app)
         changed()
-        return try {
-            T3Backup.call(app) { api, _ -> api.assistantRead(upTo) }
-            null
-        } catch (e: T3Failure) {
-            if (e.unauthorized) T3Sync.signedOut(app)
-            e
-        }
+        return sendRead(app)
     }
 
     fun snooze(context: Context, minutes: Int?): T3Failure? {

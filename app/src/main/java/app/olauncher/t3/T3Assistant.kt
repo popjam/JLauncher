@@ -223,7 +223,34 @@ object T3Assistant {
 
     fun unreadIds(chat: List<AssistantMessage>): List<String> = chat.filter { !it.fromUser && !it.read }.map { it.id }
 
-    fun lastAssistant(chat: List<AssistantMessage>): AssistantMessage? = chat.lastOrNull { !it.fromUser }
+    fun readWith(chat: List<AssistantMessage>, upTo: String): List<String> {
+        val at = chat.indexOfFirst { it.id == upTo }
+        return if (at < 0) listOf(upTo) else unreadIds(chat.take(at + 1)) + upTo
+    }
+
+    fun reached(rows: List<Pair<String?, Int>>, bottom: Int): String? = rows.lastOrNull { (id, top) -> id != null && top < bottom }?.first
+
+    fun onlyUnread(chat: List<AssistantMessage>, id: String): Boolean = readWith(chat, id).distinct().size == 1
+
+    fun withRead(json: String, ids: Set<String>): String {
+        if (ids.isEmpty()) return json
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return json
+        val chat = o.optJSONArray("chat") ?: return json
+        var cleared = 0
+        for (i in 0 until chat.length()) {
+            val m = chat.optJSONObject(i) ?: continue
+            if (m.optString("from") == "user" || m.optBoolean("read", true) || m.optString("id") !in ids) continue
+            m.put("read", true)
+            cleared++
+        }
+        if (cleared == 0) return json
+        return o.put("unread", (o.optInt("unread", 0) - cleared).coerceAtLeast(0)).toString()
+    }
+
+    fun fewer(rowUnread: Int, rowAt: Long?, chatUnread: Int, chat: List<AssistantMessage>?): Int {
+        val last = chat?.maxOfOrNull { it.at } ?: return rowUnread
+        return if (rowAt != null && last >= rowAt) minOf(rowUnread, chatUnread) else rowUnread
+    }
 
     fun chatFresher(chatAt: Long, inboxAt: Long): Boolean = chatAt >= inboxAt
 
@@ -245,7 +272,11 @@ object T3Assistant {
         current(chat, inbox, chatFresher, now)?.face
 
     fun unreadNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean): Int =
-        ((if (chatFresher) chat?.unread ?: inbox?.unread else inbox?.unread ?: chat?.unread) ?: 0) + requestsNow(chat, inbox, chatFresher)
+        when {
+            chat == null -> inbox?.unread ?: 0
+            inbox == null || chatFresher -> chat.unread
+            else -> fewer(inbox.unread, inbox.at, chat.unread, chat.chat)
+        } + requestsNow(chat, inbox, chatFresher)
 
     fun requestsNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean): Int =
         (if (chatFresher) chat?.requests?.size ?: inbox?.requests else inbox?.requests ?: chat?.requests?.size) ?: 0
@@ -259,7 +290,7 @@ object T3Assistant {
         chat?.let { T3AssistantLooks.current(it.states, it.looks, now, if (unreachable) "offline" else availabilityNow(it, now)) }
 
     fun gone(notified: String?, notifiedAt: Long, askedAt: Long, chat: List<AssistantMessage>): Boolean =
-        notified != null && askedAt >= notifiedAt && chat.none { it.id == notified }
+        notified != null && askedAt >= notifiedAt && chat.none { it.id == notified && !it.read }
 
     fun sameDay(a: Long, b: Long, zoneOffsetA: Long = 0, zoneOffsetB: Long = 0): Boolean =
         (a + zoneOffsetA).floorDiv(DAY_MS) == (b + zoneOffsetB).floorDiv(DAY_MS)

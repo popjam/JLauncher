@@ -143,7 +143,7 @@ class T3AssistantLookTest {
     }
 
     @Test fun aForgottenMessageClearsItsNotification() {
-        val chat = listOf(AssistantMessage("a1", 0, false, "hi"))
+        val chat = listOf(AssistantMessage("a1", 0, false, "hi", read = false))
         assertTrue(T3Assistant.gone("a2", 10, 20, chat))
         assertFalse(T3Assistant.gone("a1", 10, 20, chat))
         assertFalse(T3Assistant.gone("a2", 30, 20, chat))

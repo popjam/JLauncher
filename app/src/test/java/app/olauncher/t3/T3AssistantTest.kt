@@ -130,7 +130,6 @@ class T3AssistantTest {
     @Test fun unreadAreOnlyTheAssistantsUnreadMessages() {
         val list = listOf(msg("a", 1, read = false), msg("b", 2, user = true, read = false), msg("c", 3, read = true), msg("d", 4, read = false))
         assertEquals(listOf("a", "d"), T3Assistant.unreadIds(list))
-        assertEquals("d", T3Assistant.lastAssistant(list)!!.id)
     }
 
     @Test fun readUpToClearsEarlierOnesOnly() {
@@ -276,5 +275,50 @@ class T3AssistantTest {
         val push = T3PushMessage.parse(mapOf("kind" to "assistant-face"))!!
         assertTrue(push.assistantFace)
         assertFalse(push.assistant)
+    }
+
+    @Test fun readingAMessageCoversTheUnreadOnesBeforeIt() {
+        val list = listOf(msg("a", 1, read = false), msg("b", 2, user = true), msg("c", 3), msg("d", 4, read = false), msg("e", 5, read = false))
+        assertEquals(setOf("a", "d"), T3Assistant.readWith(list, "d").toSet())
+        assertEquals(listOf("gone"), T3Assistant.readWith(list, "gone"))
+        assertTrue(T3Assistant.onlyUnread(list, "a"))
+        assertFalse(T3Assistant.onlyUnread(list, "d"))
+        assertTrue(T3Assistant.onlyUnread(emptyList(), "d"))
+    }
+
+    @Test fun onlyMessagesTheScreenHasReachedCount() {
+        val rows = listOf(null to 0, "a" to 20, null to 200, "b" to 400, "c" to 900)
+        assertEquals("b", T3Assistant.reached(rows, 900))
+        assertEquals("c", T3Assistant.reached(rows, 901))
+        assertEquals("a", T3Assistant.reached(rows, 300))
+        assertEquals(null, T3Assistant.reached(rows, 10))
+    }
+
+    @Test fun aReadMessageStaysReadWhenAnOlderCopyArrives() {
+        val body = """{"enabled":true,"unread":2,"requests":[{"key":"q"}],"chat":[
+            {"id":"a","from":"assistant","text":"A","at":"2026-12-22T08:00:00.000Z","read":false},
+            {"id":"b","from":"assistant","text":"B","at":"2026-12-22T09:00:00.000Z","read":false}]}"""
+        val kept = T3Assistant.withRead(body, setOf("a", "x"))
+        val parsed = T3Assistant.parse(kept)!!
+        assertEquals(listOf("b"), T3Assistant.unreadIds(parsed.chat))
+        assertEquals(1, parsed.unread)
+        assertTrue(kept.contains("\"requests\""))
+        assertEquals(body, T3Assistant.withRead(body, setOf("x")))
+        assertEquals(body, T3Assistant.withRead(body, emptySet()))
+    }
+
+    @Test fun anInboxCopyFromBeforeTheReadDoesNotBringTheCountBack() {
+        val c = chat(msg("a", 100), msg("b", 200)).copy(unread = 0)
+        fun row(unread: Int, at: Long?) = AssistantInboxRow("Pip", unread, at, null, null, false, null, null, requests = 1)
+        assertEquals(1, T3Assistant.unreadNow(c, row(2, 200), false))
+        assertEquals(2, T3Assistant.unreadNow(c, row(1, 300), false))
+        assertEquals(1, T3Assistant.unreadNow(c.copy(unread = 2), row(0, 200), false))
+    }
+
+    @Test fun aNotificationGoesOnceItsMessageWasRead() {
+        val list = listOf(msg("a", 1), msg("b", 2, read = false))
+        assertTrue(T3Assistant.gone("a", 10, 20, list))
+        assertFalse(T3Assistant.gone("b", 10, 20, list))
+        assertFalse(T3Assistant.gone("a", 30, 20, list))
     }
 }

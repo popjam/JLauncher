@@ -1035,6 +1035,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   leaves out the face's most used colour (`AssistantFace.mono`, tested), the default face when what is left can't be read.
 - Notification (`t3/T3AssistantNotify.kt`, push `kind: "assistant"`, `key: "assistant"`): the message, its face, Reply, Mark read, Snooze;
   `resolved` with that key clears it (read on another device). A push marked `quiet` uses the silent channel.
+- Read: a message counts once the resumed chat page has scrolled as far as it (`AssistantPageFragment.markSeen`, after a draw and on
+  scroll), or once the card shows it as the reply and nothing before it is unread; a refresh never marks. `T3AssistantStore.markRead`
+  keeps the ids (`readHere`), so an older copy from the server or inbox can't bring the count back, and `readWaiting` until T3 Mod has
+  taken it (sent again by `T3Outbox.drainSoon`). Requests are counted apart and stay until answered.
 - T3 server settings (Settings › T3 › T3 settings, `ui/T3SettingsPages.kt`, rules `t3/T3ServerSettings.kt`, tested): every row kind is
   editable: switch, choice, number, time, text, project, model, machine, `numbers` and `texts` (typed), and the lists: `list` opens its switches;
   an ordered `list`, `models` and `machines` open a page of rows dragged with `HoldList` (hold without dragging = Remove, not for an ordered

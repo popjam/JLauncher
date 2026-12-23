@@ -146,7 +146,7 @@ object T3Push {
             return
         }
         message.messageId?.let {
-            if (T3BackupAnswers.shownHere(app, it)) {
+            if (T3BackupAnswers.shownHere(app, it) || T3AssistantStore.wasRead(app, it)) {
                 thread(name = "t3-assistant-refresh") { T3AssistantStore.refresh(app) }
                 return
             }
