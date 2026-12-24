@@ -42,3 +42,12 @@ Size: moderate. Orchestrator: PC thread "Popups and other pixel faces show the a
 - Seen working: blocked popup at both sizes (also with the server off), delete confirmation, replace-sign-in question, settings explanation, done face on What's new, check-in rows at both sizes, Overview with From before, day page, journal list and entry, Plain for check-in and explanation, no avatar (old face), Faces hold text at Jelly Star size. What's new scrolls inside the sheet at that size.
 - Not checked: pause screen, grey-bordered two-button question, Plain blocked popup, Defensive card, Classic Home portrait and landscape, face labels in a stat's settings.
 - Popup time: new build only, on the Jelly Star emulator, app window to popup first frame: 1.8, 2.2, 2.2, 1.8, 3.2, 2.4, 2.2, 2.3, 2.8, 2.0 s (median 2.2). The 7d03f123 baseline was not captured, so there is no comparison.
+
+## Mac test, second round (25 Dec 2026)
+- On master 9deb20a4: unit tests, 162 assistant tests and debug builds passed.
+- Fixed: Classic Home's weather text sat higher than the screen time text once the avatar made that column taller.
+- Seen at normal size: pause from Home and over Maps, Cancel from Home, Plain pause and Plain blocked popup, back to Assistant without a restart, Classic with and without weather and in Plain.
+- Seen with the normal emulator overridden to 480x854: Classic with and without weather, Home. The real small emulator was not used.
+- Popup, tap to overlay's first frame, ten warm opens: master median 596 ms (nine valid), this build 516 ms. First open after force-stop: 649 ms here; not recorded on master.
+- Not seen: pause at Jelly Star size, landscape (the rotation did not take), grey two-button question, face labels in a stat's settings, medicine or coffee row, Defensive card. Cancel over another app did not show clearly.
+- Master and this build alike: toggling the accessibility service off and on in adb can leave a stale instance whose popup fails with BadTokenException.

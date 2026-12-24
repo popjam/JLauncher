@@ -27,6 +27,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.bundleOf
 import androidx.core.view.children
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import android.view.HapticFeedbackConstants
 import androidx.core.view.setPadding
 import androidx.core.view.updatePadding
@@ -1624,6 +1625,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         binding.moodAvatar.mood = millis?.let { MoodStore.moodForTotalUsage(it) } ?: MoodStore.NEUTRAL
         binding.moodAvatar.wear(levels)
         val size = Faces.spot(levels != null, 32)
+        val beside = if (binding.screenTimeColumn.isVisible) size.height else 32.dpToPx()
+        if (binding.weatherIcon.layoutParams.height != beside) binding.weatherIcon.updateLayoutParams { height = beside }
         val params = binding.moodAvatar.layoutParams
         if (params.width == size.width && params.height == size.height) return
         params.width = size.width
