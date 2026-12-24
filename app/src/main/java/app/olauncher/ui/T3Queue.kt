@@ -39,6 +39,7 @@ internal object T3QueueRows {
     fun hint(context: Context, o: T3Outgoing): String =
         if (o.state != T3OutState.NOT_SENT && T3Outbox.blockedUntil(context, o) != null) context.getString(R.string.t3_locked_until, LockdownGate.time(context, T3Outbox.blockedUntil(context, o)!!))
         else if (o.state != T3OutState.NOT_SENT && T3Outbox.lockedOut(context, o)) context.getString(R.string.t3_lock_title)
+        else if (o.payload != null && o.state != T3OutState.NOT_SENT) T3Held.words(context, o.environmentId)
         else T3Queue.hint(o, words(context), T3Held.holds(context, o.environmentId))
 
     fun waitingWords(context: Context, o: T3Outgoing): String = hint(context, o.copy(state = T3OutState.WAITING))

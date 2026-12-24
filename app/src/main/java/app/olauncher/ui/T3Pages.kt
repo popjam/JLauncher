@@ -1,6 +1,5 @@
 package app.olauncher.ui
 
-import app.olauncher.t3.T3Restart
 import android.content.Context
 import android.Manifest
 import android.content.pm.PackageManager
@@ -28,6 +27,8 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.showToast
+import app.olauncher.t3.T3Held
+import app.olauncher.t3.T3OutState
 import app.olauncher.t3.T3Draft
 import app.olauncher.t3.T3DraftRules
 import app.olauncher.t3.T3Drafts
@@ -370,16 +371,16 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         }
     }
 
-    private fun heldNow(r: T3Item, hold: (Context) -> Unit): Boolean {
+    private fun heldNow(r: T3Item, hold: (Context, T3OutState) -> T3Outgoing): Boolean {
         val ctx = requireContext().applicationContext
-        if (!app.olauncher.t3.T3Held.holds(ctx, r.environmentId)) return false
-        hold(ctx)
-        heldDone(ctx)
+        if (!T3Held.holds(ctx, r.environmentId)) return false
+        hold(ctx, T3OutState.WAITING)
+        heldDone(ctx, r)
         return true
     }
 
-    private fun heldDone(ctx: Context) {
-        ctx.showToast(ctx.getString(R.string.t3_sends_after_restart))
+    private fun heldDone(ctx: Context, r: T3Item) {
+        ctx.showToast(T3Held.words(ctx, r.environmentId))
         T3Drafts.update(ctx, draftKey) { it.copy(text = "") }
         if (view == null) return
         slot?.finish()
@@ -391,41 +392,43 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
 
     private fun answerYesNo(r: T3Item, pick: String?) {
         val answers = T3Requests.yesNoAnswers(r, pick, bar?.text)
-        val hold = { ctx: Context -> app.olauncher.t3.T3Held.holdAnswers(ctx, r, answers, emptyMap()); Unit }
+        val hold = { ctx: Context, state: T3OutState -> T3Held.holdAnswers(ctx, r, answers, emptyMap(), state = state) }
         if (heldNow(r, hold)) return
         post(r, hold) { it.answer(r.threadId, r.requestId.orEmpty(), answers, r.environmentId) }
     }
 
     private fun approve(r: T3Item, decision: String) {
         val note = T3Requests.note(bar?.text)
-        val hold = { ctx: Context -> app.olauncher.t3.T3Held.holdApproval(ctx, r, decision, note); Unit }
+        val hold = { ctx: Context, state: T3OutState -> T3Held.holdApproval(ctx, r, decision, note, state) }
         if (heldNow(r, hold)) return
         post(r, hold) { it.approve(r.threadId, r.requestId.orEmpty(), decision, r.environmentId, note) }
     }
 
-    private fun post(r: T3Item, hold: ((Context) -> Unit)? = null, call: (T3Api) -> Unit) {
+    private fun post(r: T3Item, hold: ((Context, T3OutState) -> T3Outgoing)? = null, call: (T3Api) -> Unit) {
         val app = requireContext().applicationContext
         inFlight = true
         slot?.busy = true
         bar?.busy = true
         thread(name = "t3-request") {
+            val kept = hold?.invoke(app, T3OutState.SENDING)
             val failure = try {
-                call(T3Api.from(app) ?: throw T3Failure(0, app.getString(R.string.t3_sign_in)))
+                call(T3Api.from(app) ?: throw T3Failure(401, app.getString(R.string.t3_sign_in)))
                 null
             } catch (e: T3Failure) {
                 if (e.unauthorized) T3Sync.signedOut(app)
                 e
             }
-            if (failure != null && hold != null && T3Restart.learn(app, r.environmentId, r.machine, failure)) {
-                hold(app)
+            if (failure != null && kept != null && T3Held.keeps(app, r.environmentId, r.machine, failure)) {
+                T3Held.waitFor(app, kept)
                 handler.post {
                     inFlight = false
                     bar?.busy = false
                     slot?.busy = false
-                    heldDone(app)
+                    heldDone(app, r)
                 }
                 return@thread
             }
+            kept?.let { T3Held.release(app, it) }
             val status = failure?.status ?: 200
             val message = failure?.message
             val outcome = T3Requests.outcome(status, message, failure?.reason)

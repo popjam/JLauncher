@@ -9,7 +9,7 @@ import app.olauncher.R
 import app.olauncher.ui.DataLists
 import app.olauncher.t3.T3Outbox
 import app.olauncher.t3.T3Held
-import app.olauncher.t3.T3Restart
+import app.olauncher.t3.T3OutState
 import app.olauncher.t3.machineWords
 import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Outgoing
@@ -402,8 +402,10 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         changed()
         val api = T3AssistantStore.apiFor(app, null, threadId, requestId)
         val env = item.environmentId
+        val said = answersSoFar()
         NET.execute {
             var failure: T3Failure? = null
+            var kept: T3Outgoing? = null
             var toSend = answers
             var asked = first == null
             val result = try {
@@ -416,6 +418,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
                     main.post { agentStopped() }
                 }
                 asked = true
+                kept = T3Held.holdAnswers(app, item, toSend, files, said, T3OutState.SENDING)
                 val ids = files.mapValues { (_, list) ->
                     list.map { a ->
                         val file = java.io.File(a.path ?: "")
@@ -432,19 +435,20 @@ class QuizSession private constructor(private val app: Context, val threadId: St
                 failure = e
                 if (e.answered) QuizPhase.ANSWERED_ELSEWHERE else QuizPhase.FAILED
             }
-            val holding = asked && failure?.let { T3Restart.learn(app, env, item.machine, it) } == true
-            main.post { if (holding) hold(toSend, files, late = true) else finishSend(result, failure) }
+            val waits = kept?.takeIf { failure?.let { e -> T3Held.keeps(app, env, item.machine, e) } == true }
+            if (waits == null) kept?.let { T3Held.release(app, it) }
+            main.post { if (waits != null) hold(toSend, files, waits) else finishSend(result, failure) }
         }
     }
 
-    private fun hold(answers: List<app.olauncher.t3.T3Answer>, files: Map<String, List<T3Added>>, late: Boolean = false) {
-        T3Held.holdAnswers(app, item, answers, files, answersSoFar())
+    private fun hold(answers: List<app.olauncher.t3.T3Answer>, files: Map<String, List<T3Added>>, kept: T3Outgoing? = null) {
+        if (kept != null) T3Held.waitFor(app, kept) else T3Held.holdAnswers(app, item, answers, files, answersSoFar())
         QuizDraftStore.save(app, key, drafts)
         held = true
         sentWithFiles = false
         phase = QuizPhase.SENT
         changed()
-        if (late) Toast.makeText(app, app.getString(R.string.t3_sends_after_restart), Toast.LENGTH_SHORT).show()
+        if (kept != null) Toast.makeText(app, T3Held.words(app, item.environmentId), Toast.LENGTH_SHORT).show()
         stopWatching()
         main.removeCallbacks(uploadProgress)
         T3Drafts.removeListener(onDrafts)
@@ -791,8 +795,9 @@ class QuizSession private constructor(private val app: Context, val threadId: St
             val open = items.filter { it.quiz != null }.map { key(it.threadId, it.requestId.orEmpty()) }.toSet()
             open.forEach { k -> if (QuizDraftStore.closedItem(context, k) != null && sessions[k]?.phase != QuizPhase.CLOSED) QuizDraftStore.forgetClosed(context, k) }
             sessions.values.toList().filter { it.key !in open }.forEach { it.answeredElsewhere() }
+            val onTheWay = T3Held.quizzes(context)
             for (k in QuizDraftStore.keys(context)) {
-                if (k in open || sessions.containsKey(k) || QuizDraftStore.closedItem(context, k) != null) continue
+                if (k in open || k in onTheWay || sessions.containsKey(k) || QuizDraftStore.closedItem(context, k) != null) continue
                 val thread = k.substringBefore('/')
                 val request = k.substringAfter('/')
                 val raw = T3Sync.rawItem(context, thread, request, before)

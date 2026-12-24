@@ -120,8 +120,14 @@ object T3AssistantStore {
     fun requests(context: Context): List<T3Item> {
         val all = chat(context)?.requests.orEmpty()
         if (all.isEmpty()) return all
-        val held = T3Outbox.list(context).filter { it.payload != null && it.state != T3OutState.NOT_SENT }.mapNotNull { it.itemKey }
-        return T3ChatRequests.shown(all, T3CardMemory.gone() + held)
+        return T3ChatRequests.shown(all, T3CardMemory.gone() + T3Held.waitingKeys(context))
+    }
+
+    fun waitingToSend(context: Context): List<T3Item> {
+        val all = chat(context)?.requests.orEmpty()
+        if (all.isEmpty()) return all
+        val waiting = T3Held.waitingKeys(context)
+        return T3ChatRequests.shown(all, T3CardMemory.gone()).filter { it.key in waiting }
     }
 
     fun asked(context: Context, key: String?, threadId: String?, requestId: String?): Boolean =

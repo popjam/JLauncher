@@ -1,4 +1,5 @@
 # 2026-12-24
+- Quiz answers, yes or no replies and approvals sent while your computer is busy or can't be reached are kept and sent by themselves. Until then, the card says Waiting to send. Passwords are never kept.
 - Your assistant's drawing on Home now also moves in battery saver and when Android's animations are off. Battery saver can still stop it: turn off Moves in battery saver in its settings.
 
 # 2026-12-23

@@ -51,7 +51,29 @@ object T3Outbox {
         val now = list(context)
         save(context, if (now.any { it.id == o.id }) now.map { if (it.id == o.id) o else it } else now + o)
         if (o.state == T3OutState.WAITING) T3Restart.wakeForWaiting(context)
+        if (o.payload != null && o.state != T3OutState.NOT_SENT && now.none { it.id == o.id && it.state == o.state }) retryLater(context.applicationContext)
     }
+
+    fun claim(id: String) {
+        inFlight += id
+    }
+
+    fun unclaim(id: String) {
+        inFlight -= id
+    }
+
+    private fun retryLater(app: Context) {
+        val newest = list(app).filter { it.payload != null && it.state != T3OutState.NOT_SENT && !lockedOut(app, it) }.maxOfOrNull { it.at } ?: return
+        val wait = T3HeldRules.retryAfterMs(System.currentTimeMillis() - newest)
+        main.removeCallbacks(retryNow)
+        retryApp = app
+        main.postDelayed(retryNow, wait)
+        wakeAt(app, System.currentTimeMillis() + wait, RETRY_ALARM)
+    }
+
+    private var retryApp: Context? = null
+    private val retryNow = Runnable { retryApp?.let { drainSoon(it) } }
+    private const val RETRY_ALARM = 0x7f3c0005
 
     fun keepFailed(context: Context, o: T3Outgoing, failure: T3Failure): String {
         val app = context.applicationContext
@@ -85,6 +107,7 @@ object T3Outbox {
 
     /** Cancelled: gone, with its files */
     fun cancel(context: Context, id: String) {
+        inFlight -= id
         remove(context, id)?.let {
             T3Files.delete(it.draft.files)
             T3Held.forget(it)
@@ -159,8 +182,8 @@ object T3Outbox {
         drainSoon(app)
     }
 
-    private fun wakeAt(app: Context, atMs: Long) {
-        val pending = PendingIntent.getBroadcast(app, 0x7f3c0004, Intent(app, T3HoldReceiver::class.java).setAction(T3Restart.ACTION_DRAIN),
+    private fun wakeAt(app: Context, atMs: Long, alarm: Int = 0x7f3c0004) {
+        val pending = PendingIntent.getBroadcast(app, alarm, Intent(app, T3HoldReceiver::class.java).setAction(T3Restart.ACTION_DRAIN),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         runCatching { app.getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs + 1_500L, pending) }
     }
@@ -194,6 +217,7 @@ object T3Outbox {
                 android.util.Log.w("T3", "Sending what waits", e)
             } finally {
                 draining = false
+                retryLater(app)
             }
         }
     }

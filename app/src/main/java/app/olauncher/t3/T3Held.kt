@@ -11,8 +11,17 @@ object T3HeldRules {
 
     fun refused(failure: T3Failure): Boolean = !T3Requests.outcome(failure.status, failure.message, failure.reason).keeps
 
+    fun waits(status: Int): Boolean = status != 401 && T3Queue.outcome(status, queued = true) == T3SendOutcome.WAIT
+
+    fun retryAfterMs(waitedMs: Long): Long = when {
+        waitedMs < 60_000L -> 10_000L
+        waitedMs < 5 * 60_000L -> 30_000L
+        waitedMs < 30 * 60_000L -> 2 * 60_000L
+        else -> 15 * 60_000L
+    }
+
     fun shown(o: T3Outgoing, inboxKeys: Set<String>): Boolean =
-        o.payload == null || o.state == T3OutState.NOT_SENT || o.itemKey !in inboxKeys
+        o.payload == null || o.state == T3OutState.NOT_SENT || (o.state == T3OutState.WAITING && o.itemKey !in inboxKeys)
 
     fun item(threadId: String, requestId: String, key: String?, environmentId: String?, machine: String?, title: String, iconId: String?): T3Item {
         val (project, thread) = T3NotifyRules.split(title)
@@ -29,6 +38,32 @@ object T3Held {
     private fun dir(app: Context) = File(app.filesDir, DIR).also { it.mkdirs() }
 
     fun holds(context: Context, environmentId: String? = null) = T3Restart.holds(context, environmentId)
+
+    fun keeps(context: Context, environmentId: String?, machine: String?, failure: T3Failure): Boolean =
+        T3Restart.learn(context, environmentId, machine, failure) || T3HeldRules.waits(failure.status)
+
+    fun words(context: Context, environmentId: String?): String =
+        context.getString(if (holds(context, environmentId)) R.string.t3_sends_after_restart else R.string.t3_waiting_to_send)
+
+    fun waitingKeys(context: Context): Set<String> =
+        T3Outbox.list(context).filter { it.payload != null && it.state == T3OutState.WAITING }.mapNotNull { it.itemKey }.toSet()
+
+    fun quizzes(context: Context): Set<String> =
+        T3Outbox.list(context).filter { it.payload != null && it.state != T3OutState.NOT_SENT }.mapNotNull { o -> requestId(o)?.let { "${o.threadId}/$it" } }.toSet()
+
+    fun waitFor(context: Context, o: T3Outgoing) {
+        T3Outbox.unclaim(o.id)
+        if (T3Outbox.get(context, o.id) != null) T3Outbox.put(context, o.copy(state = T3OutState.WAITING))
+    }
+
+    fun release(context: Context, o: T3Outgoing) = T3Outbox.cancel(context, o.id)
+
+    private fun store(app: Context, o: T3Outgoing, state: T3OutState): T3Outgoing {
+        val out = o.copy(state = state)
+        if (state == T3OutState.SENDING) T3Outbox.claim(out.id)
+        T3Outbox.put(app, out)
+        return out
+    }
 
     private fun entry(app: Context, item: T3Item, payload: JSONObject, files: List<T3Added>): T3Outgoing {
         val id = UUID.randomUUID().toString()
@@ -50,23 +85,20 @@ object T3Held {
         }
     }
 
-    fun holdAnswers(app: Context, item: T3Item, answers: List<T3Answer>, loose: Map<String, List<T3Added>>, text: String? = null): T3Outgoing {
+    fun holdAnswers(app: Context, item: T3Item, answers: List<T3Answer>, loose: Map<String, List<T3Added>>, text: String? = null,
+                    state: T3OutState = T3OutState.WAITING): T3Outgoing {
         val files = keep(app, loose)
         val payload = JSONObject().put("type", "answers").put("threadId", item.threadId).put("requestId", item.requestId.orEmpty())
             .put("body", T3Models.answersJson(answers))
             .put("files", JSONObject().also { o -> files.forEach { (q, list) -> o.put(q, JSONArray(list.map { it.json() })) } })
             .apply { text?.takeIf { it.isNotBlank() }?.let { put("text", it) } }
-        val out = entry(app, item, payload, files.values.flatten())
-        T3Outbox.put(app, out)
-        return out
+        return store(app, entry(app, item, payload, files.values.flatten()), state)
     }
 
-    fun holdApproval(app: Context, item: T3Item, decision: String, note: String?): T3Outgoing {
+    fun holdApproval(app: Context, item: T3Item, decision: String, note: String?, state: T3OutState = T3OutState.WAITING): T3Outgoing {
         val payload = JSONObject().put("type", "approval").put("threadId", item.threadId).put("requestId", item.requestId.orEmpty())
             .put("decision", decision).apply { note?.let { put("note", it) } }
-        val out = entry(app, item, payload, emptyList())
-        T3Outbox.put(app, out)
-        return out
+        return store(app, entry(app, item, payload, emptyList()), state)
     }
 
     fun forget(o: T3Outgoing) {

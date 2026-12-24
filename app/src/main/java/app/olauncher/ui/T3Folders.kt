@@ -1,6 +1,7 @@
 package app.olauncher.ui
 
 import app.olauncher.helper.GoosepipeUpdates
+import app.olauncher.t3.T3Held
 import app.olauncher.t3.T3OldMail
 import app.olauncher.t3.T3PhoneKey
 import app.olauncher.t3.T3PhoneSettings
@@ -312,7 +313,8 @@ internal object T3Lists {
         val item = T3Cards.primary(card, items) ?: return null
         val base = inboxRow(context, item, meta, words)
         val answer = T3Cards.heldAnswer(card, held)
-        val hint = T3Cards.hint(card, list.machines, meta.machines.size > 1 || list.machines.size > 1, cardWords, answer != null)
+        val hint = T3Cards.hint(card, list.machines, meta.machines.size > 1 || list.machines.size > 1, cardWords, answer != null,
+            T3Held.words(context, item.environmentId))
         return DataRow(card.key, card.threadTitle.ifBlank { card.projectTitle }.ifBlank { base.name }, base.icon, base.color, hint.text,
             searchText = base.searchText, onTap = base.onTap,
             actions = base.actions + listOfNotNull(answer?.let { T3QueueRows.cancelAction(context, it) }), valueColor = toneColor(hint.tone))

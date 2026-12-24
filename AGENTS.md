@@ -920,7 +920,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   notice, quiz answers (files included) and approvals are kept as `T3Outgoing` entries with a `payload` file (`filesDir/t3-held/`), shown "Sends after
   restart", and sent once by `T3Outbox` when the notice ends (an alarm covers a killed app) or `machineStates` says online. A held answer the server
   refuses stays at the top of the Inbox as "Not sent": hold = Send again, Reply (its text and files to the thread), Cancel. Clear keeps answers still
-  waiting. Passwords are never held. Every refusal is read with `T3Failure.of` (`reason`, `until`) and worded by `machineWords`.
+  waiting. The same happens without a notice when the send times out, can't connect or gets a 408, 429 or 5xx (`T3Held.keeps`, `T3HeldRules.waits`):
+  the hint and the assistant's card (buttons off) say "Waiting to send", and `T3Outbox.retryLater` tries again by timer and alarm (10 s at first, 15 min
+  at most). The server treats the same answers sent twice as sent, so a timed-out send that did arrive ends well. Passwords are never held. Every refusal is read with `T3Failure.of` (`reason`, `until`) and worded by `machineWords`.
 - Waiting work: `GET /updates` `wait` and `build`; the Updates row hint is the reason ("Usage, 4:00 pm", `T3Waits.hint`) or the place in the build line; the
   update page shows a wait card with the server's actions (`POST /waits/<id>`, `/builds/<leaseId>`, 409 = over; cancel and stop ask first).
 - Notifications: one per thread (id from the thread), replaced in place, subText = project, title = thread, body starts with its reason in bold; finished =

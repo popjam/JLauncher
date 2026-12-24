@@ -146,11 +146,11 @@ object T3Cards {
         return if (availability == T3Availability.RESTARTING && until != null && (T3Inbox.millis(until) ?: Long.MAX_VALUE) <= now) T3Availability.OFFLINE else availability
     }
 
-    fun hint(card: T3Card, machines: List<T3MachineState>, multipleMachines: Boolean, words: T3CardWords, held: Boolean = false,
+    fun hint(card: T3Card, machines: List<T3MachineState>, multipleMachines: Boolean, words: T3CardWords, held: Boolean = false, heldWords: String = words.sendsAfterRestart,
              now: Long = System.currentTimeMillis()): T3CardHint {
         val machine = card.machine.takeIf { it.isNotBlank() }
         val availability = availability(card, machines, now)
-        if (held) return T3CardHint(words.sendsAfterRestart, T3Tone.INFO)
+        if (held) return T3CardHint(heldWords, T3Tone.INFO)
         if (availability == T3Availability.RESTARTING) return T3CardHint(machine?.let(words.restarting) ?: words.restartingAlone, T3Tone.INFO)
         if (availability == T3Availability.OFFLINE) return T3CardHint(machine?.let(words.offline) ?: words.offlineAlone, T3Tone.PLAIN)
         if (snoozed(card, now)) return T3CardHint(words.snoozed, T3Tone.PLAIN)
@@ -172,5 +172,5 @@ object T3Cards {
     fun hasHeldAnswer(card: T3Card, held: List<T3Outgoing>): Boolean = heldAnswer(card, held) != null
 
     fun heldAnswer(card: T3Card, held: List<T3Outgoing>): T3Outgoing? =
-        held.firstOrNull { o -> o.payload != null && o.state != T3OutState.NOT_SENT && (o.itemKey in card.requests || (o.threadId == card.threadId && o.itemKey == null)) }
+        held.firstOrNull { o -> o.payload != null && o.state == T3OutState.WAITING && (o.itemKey in card.requests || (o.threadId == card.threadId && o.itemKey == null)) }
 }

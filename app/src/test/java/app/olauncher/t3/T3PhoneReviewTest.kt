@@ -17,6 +17,7 @@ class T3PhoneReviewTest {
         assertTrue(T3HeldRules.shown(held(T3OutState.NOT_SENT), setOf("k1")))
         assertTrue(T3HeldRules.shown(held(T3OutState.WAITING), emptySet()))
         assertFalse(T3HeldRules.shown(held(T3OutState.WAITING), setOf("k1")))
+        assertFalse(T3HeldRules.shown(held(T3OutState.SENDING), emptySet()))
     }
 
     @Test fun onlyRefusalsEndAHeldAnswer() {

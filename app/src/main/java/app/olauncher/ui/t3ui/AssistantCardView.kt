@@ -122,7 +122,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
     }
 
-    fun show(item: T3Item, card: T3ChatCard, count: String?, ink: Int, page: Int) {
+    fun show(item: T3Item, card: T3ChatCard, count: String?, ink: Int, page: Int, waiting: String? = null) {
         val title = card.title ?: context.getString(if (item.kind == T3Kind.APPROVAL) R.string.t3c_allow else R.string.t3c_password)
         val picture = card.pictureId?.let { pictureOf(item, it) }
         val signature = listOf(item.key, title, card, ink, page, picture)
@@ -139,10 +139,11 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         }
         counter?.text = count.orEmpty()
         counter?.visibility = if (count == null) GONE else VISIBLE
-        val words = T3CardMemory.error(item.key)
+        val words = waiting ?: T3CardMemory.error(item.key)
+        error?.setTextColor(if (waiting == null) T3Colors.RED else ink)
         error?.text = words.orEmpty()
         error?.visibility = if (words == null) GONE else VISIBLE
-        val busy = T3CardMemory.busy(item.key)
+        val busy = waiting != null || T3CardMemory.busy(item.key)
         for (v in controls) {
             v.isEnabled = !busy
             v.alpha = if (busy) 0.4f else 1f

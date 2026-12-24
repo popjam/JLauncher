@@ -32,6 +32,7 @@ import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.openUrl
 import app.olauncher.helper.showToast
+import app.olauncher.t3.T3Held
 import app.olauncher.t3.AssistantChat
 import app.olauncher.t3.AssistantFace
 import app.olauncher.t3.AssistantHeader
@@ -697,10 +698,11 @@ class AssistantPageFragment : Fragment() {
             return false
         }
         cardsOnly = only && shown.isNotEmpty()
-        val item = shown.firstOrNull()
+        val waiting = if (only || shown.isNotEmpty()) null else T3AssistantStore.waitingToSend(app).firstOrNull()
+        val item = shown.firstOrNull() ?: waiting
         if (item == null) cardView.clear()
         else cardView.show(item, T3ChatRequests.card(item, canOpen = item.kind != T3Kind.WAITING || T3Gate.itemLock(app, item) == null), if (shown.size > 1) getString(R.string.t3c_count, 1, shown.size) else null,
-            T3AssistantStyles.readable(pageInk), pageInk)
+            T3AssistantStyles.readable(pageInk), pageInk, waiting?.let { T3Held.words(app, it.environmentId) })
         return true
     }
 

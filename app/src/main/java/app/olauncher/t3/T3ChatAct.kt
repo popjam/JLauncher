@@ -38,16 +38,17 @@ object T3ChatAct {
             T3CardAct.ALWAYS -> "always"
             else -> null
         }
-        val hold: (() -> Unit)? = when {
-            answers != null -> { { T3Held.holdAnswers(app, item, answers, emptyMap()) } }
-            decision != null -> { { T3Held.holdApproval(app, item, decision, null) } }
+        val hold: ((T3OutState) -> T3Outgoing)? = when {
+            answers != null -> { { T3Held.holdAnswers(app, item, answers, emptyMap(), state = it) } }
+            decision != null -> { { T3Held.holdApproval(app, item, decision, null, it) } }
             else -> null
         }
-        if (hold != null && T3Held.holds(app, item.environmentId)) return held(app, item, hold)
+        if (hold != null && T3Held.holds(app, item.environmentId)) return held(app, item) { hold(T3OutState.WAITING) }
         val api = T3AssistantStore.apiFor(app, key) ?: return fail(key, app.getString(R.string.t3_cant_reach))
         T3AssistantStore.redraw()
         thread(name = "t3-card") {
             val request = item.requestId.orEmpty()
+            val kept = hold?.invoke(T3OutState.SENDING)
             val failure = try {
                 when {
                     act == T3CardAct.SEND && answers == null -> api.answerSecret(item.threadId, request, secret.orEmpty(), item.environmentId)
@@ -63,8 +64,9 @@ object T3ChatAct {
                 secret = null
             }
             if (failure == null) return@thread done(app, item)
+            if (kept != null && T3Held.keeps(app, item.environmentId, item.machine, failure)) return@thread main.post { held(app, item) { T3Held.waitFor(app, kept) } }.let {}
+            kept?.let { T3Held.release(app, it) }
             if (failure.unauthorized) return@thread main.post { T3Sync.signedOut(app) }.let {}
-            if (hold != null && T3Restart.learn(app, item.environmentId, item.machine, failure)) return@thread main.post { held(app, item, hold) }.let {}
             if (T3ChatRequests.removes(failure.status, failure.reason)) {
                 main.post { app.showToast(app.getString(when (failure.reason) { "already_answered" -> R.string.t3_already_answered; "agent_stopped" -> R.string.t3r_agent_stopped; else -> R.string.t3_item_gone })) }
                 return@thread done(app, item)
@@ -87,7 +89,7 @@ object T3ChatAct {
         hold()
         T3CardMemory.released(item.key)
         T3Push.cancel(app, null, null, null, item.key)
-        app.showToast(app.getString(R.string.t3_sends_after_restart))
+        app.showToast(T3Held.words(app, item.environmentId))
         T3AssistantStore.redraw()
     }
 

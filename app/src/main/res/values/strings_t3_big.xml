@@ -8,6 +8,7 @@
     <string name="t3_machine_restarting">%s restarting</string>
     <string name="t3_restarting">Restarting</string>
     <string name="t3_sends_after_restart">Sends after restart</string>
+    <string name="t3_waiting_to_send">Waiting to send</string>
     <string name="t3_held_unreadable">The saved answer can\'t be read</string>
     <string name="t3_cancel_sending">Cancel sending?</string>
     <string name="t3_not_sent_why">Not sent: %s</string>

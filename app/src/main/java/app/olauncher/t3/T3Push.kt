@@ -543,23 +543,35 @@ class T3ActionReceiver : BroadcastReceiver() {
                 request ?: return
                 val decision = intent.getStringExtra(T3Push.EXTRA_DECISION) ?: return
                 val pending = goAsync()
-                fun hold() {
+                fun hold(state: T3OutState): T3Outgoing {
                     val item = (T3Sync.rawItems(app) + T3AssistantStore.requests(app)).firstOrNull { it.threadId == threadId && it.requestId == request }
                         ?: T3HeldRules.item(threadId, request, key, env, machine, intent.getStringExtra(T3Push.EXTRA_TITLE).orEmpty(), intent.getStringExtra(T3Push.EXTRA_ICON))
-                    T3Held.holdApproval(app, item, decision, null)
+                    return T3Held.holdApproval(app, item, decision, null, state)
+                }
+                fun held() {
                     T3Push.cancel(app, threadId, request, null, key)
-                    say(app.getString(R.string.t3_sends_after_restart))
+                    say(T3Held.words(app, env))
                 }
                 thread(name = "t3-decide") {
+                    var kept: T3Outgoing? = null
                     try {
-                        if (T3Held.holds(app, env)) return@thread hold()
+                        if (T3Held.holds(app, env)) {
+                            hold(T3OutState.WAITING)
+                            return@thread held()
+                        }
+                        kept = hold(T3OutState.SENDING)
                         T3AssistantStore.apiFor(app, key, threadId, request)?.approve(threadId, request, decision, env)
+                        T3Held.release(app, kept)
                         T3Outbox.dropHeld(app, key ?: "$threadId/$request")
                         T3Push.cancel(app, threadId, request, null, key)
                         T3Sync.dropRequest(app, threadId, request)
                     } catch (e: T3Failure) {
                         if (e.unauthorized) T3Sync.signedOut(app)
-                        if (T3Restart.learn(app, env, machine, e)) return@thread hold()
+                        if (kept != null && T3Held.keeps(app, env, machine, e)) {
+                            T3Held.waitFor(app, kept)
+                            return@thread held()
+                        }
+                        kept?.let { T3Held.release(app, it) }
                         if (e.answered) {
                             T3Push.cancel(app, threadId, request, null, key)
                             T3Sync.dropRequest(app, threadId, request)

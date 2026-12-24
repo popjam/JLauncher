@@ -277,4 +277,22 @@ class T3BigUpdateTest {
         val gone = T3Lock.grace(null, state, 1_000L + 20_000L, 0L, 10_000L)
         assertEquals(0L, T3Lock.graceLeft(gone, 0L))
     }
+
+    @Test
+    fun answersWaitWhenThePcCannotTakeThemButNotWhenItRefuses() {
+        for (status in listOf(0, 408, 429, 500, 502, 503)) assertTrue("$status", T3HeldRules.waits(status))
+        for (status in listOf(400, 401, 404, 409, 410, 413)) assertFalse("$status", T3HeldRules.waits(status))
+    }
+
+    @Test
+    fun waitingAnswersAreTriedOftenAtFirstThenLess() {
+        val waits = listOf(0L, 2 * 60_000L, 10 * 60_000L, 60 * 60_000L).map { T3HeldRules.retryAfterMs(it) }
+        assertEquals(10_000L, waits.first())
+        assertEquals(waits.sorted().distinct(), waits)
+    }
+
+    @Test
+    fun anAnsweredCardSaysItWaitsToBeSent() {
+        assertEquals("Waiting to send", T3Cards.hint(card(), emptyList(), false, words, held = true, heldWords = "Waiting to send", now = 0L).text)
+    }
 }
