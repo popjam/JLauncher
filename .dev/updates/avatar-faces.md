@@ -36,3 +36,9 @@ Size: moderate. Orchestrator: PC thread "Popups and other pixel faces show the a
 ## Notes
 - Neon's opinion: questions could stay on `normal`; kept `needs-you`, as James's brief asks. On a counted stat the check-in's header shows the
   `normal` drawing. The quick sheet's project list keeps its own icon (a project icon, not a mood). The line sits outside the drawing's square.
+
+## Mac test (25 Dec 2026)
+- Unit tests and `tools/assistant` tests passed; debug build compiled. No code fixes were needed. Rebased onto master 9deb20a4, keeping both sets of What's new points.
+- Seen working: blocked popup at both sizes (also with the server off), delete confirmation, replace-sign-in question, settings explanation, done face on What's new, check-in rows at both sizes, Overview with From before, day page, journal list and entry, Plain for check-in and explanation, no avatar (old face), Faces hold text at Jelly Star size. What's new scrolls inside the sheet at that size.
+- Not checked: pause screen, grey-bordered two-button question, Plain blocked popup, Defensive card, Classic Home portrait and landscape, face labels in a stat's settings.
+- Popup time: new build only, on the Jelly Star emulator, app window to popup first frame: 1.8, 2.2, 2.2, 1.8, 3.2, 2.4, 2.2, 2.3, 2.8, 2.0 s (median 2.2). The 7d03f123 baseline was not captured, so there is no comparison.
