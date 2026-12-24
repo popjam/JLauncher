@@ -109,6 +109,18 @@ object T3Requests {
         return v6.startsWith("fd7a:115c:a1e0:")
     }
 
+    fun needsVpn(server: String?, debug: Boolean): Boolean? {
+        val s = server?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val host = host(s) ?: return null
+        val ip = ipv4(host)
+        return when {
+            host.endsWith(".ts.net") || ip != null && ip.first == 100 && ip.second in 64..127 || host.startsWith("[fd7a:115c:a1e0:") -> true
+            debug && host == "10.0.2.2" -> false
+            s.startsWith("https://", ignoreCase = true) && ip == null -> false
+            else -> null
+        }
+    }
+
     private fun host(url: String): String? {
         val rest = url.substringAfter("://", url).substringBefore('/').substringBefore('?').substringAfter('@')
         val host = if (rest.startsWith("[")) rest.substringBefore(']') + "]" else rest.substringBefore(':')

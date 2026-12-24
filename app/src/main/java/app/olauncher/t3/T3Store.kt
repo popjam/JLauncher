@@ -16,6 +16,10 @@ class T3Store(context: Context) {
 
     companion object {
         const val FILE = "t3"
+
+        fun stats(context: Context): android.content.SharedPreferences =
+            context.applicationContext.getSharedPreferences("t3stats", Context.MODE_PRIVATE)
+
         private const val MAX_READ = 200
 
         /** How a quiz question's options look */
@@ -59,6 +63,7 @@ class T3Store(context: Context) {
         T3BackupAnswers.clear(appContext)
         T3Restart.forget(appContext)
         T3OldMail.clear(appContext)
+        stats(appContext).edit().clear().apply()
         T3Usage.clear(appContext)
     }
 

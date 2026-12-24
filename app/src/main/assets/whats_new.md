@@ -3,6 +3,10 @@
 - Moods, journal entries, screen time and your happy-to-sad stats use your assistant's five drawings too, with a line in the mood's colour underneath. Switch back in Settings › Home screen › Faces.
 - Your assistant's drawing now changes while your phone is playing music, a podcast or a video. You can set how long it stays after playback stops in your assistant's settings.
 - Your assistant's face on Home stops thinking by itself soon after its message is ready, even when the notification arrives late.
+- T3 › Stats now has a page for each computer.
+- Each computer shows one word for how it is doing, such as Resting, Working or Overheating.
+- The T3 page shows the word for whichever computer is worst off. Tap the word to open that computer.
+- The Usage and Stats numbers on the T3 page are already up to date when you open it. Change how often they're checked, or turn it off, in Settings › Projects › T3.
 
 # 2026-12-24
 - The assistant's answers appear while they are being written.

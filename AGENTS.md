@@ -202,7 +202,7 @@ Lists:
   opens as a list page of that data, never as a card.
 - Folder lists and fixed lists are hand-ordered (hold-drag). Data lists (clients, appointments) keep their natural order
   (name, date); holding a row gives its options sheet, no drag.
-- A list mixing both (T3 Stats: each machine's Processor, Memory, WSL, Heat, Battery and disks, then its biggest programs) hand-orders
+- A list mixing both (a computer's page in T3 Stats: its Processor, Memory, WSL, Heat, Battery and disks, then its biggest programs) hand-orders
   the fixed rows and keeps the data rows in their natural order below them (`DataRow.fixed`). In any list a dragged row
   stays under its own section heading. Fixed lists from a server (Meowfia's lab) are hand-ordered too.
 - Action rows ("Add place", "Add voucher", "Add times", "Sign in") are pinned at the top of their list, in a
@@ -236,14 +236,23 @@ Behaviours (keep them on every page):
   e.g. `ListPageFragment.loadsOffMain` + `load`), so nothing pops in. A pager built in code gets
   `id = R.id.siblingPager` so its pages are reused coming back. A page opened by a swipe on Home
   (`SWIPE_BACK`) has no neighbours: swiping it back returns Home. Exception: a data list whose read is costly elsewhere
-  (T3 › Stats starts PowerShell on the PC and asks the Mac) sets `DataLists.Source.loadsWhenShown`: it loads once
-  when its page is shown, on its own thread, uncached, so building it as a neighbour costs nothing.
-- A data list that keeps itself current sets `DataLists.Source.live` (T3 › Stats, `t3p.statsSeconds`, 10 s): it reads again only while its
+  (a computer in T3 › Stats is measured on that computer) sets `DataLists.Source.loadsWhenShown`: it loads once
+  when its page is shown, never before, on its own thread, uncached, so building it as a neighbour costs nothing.
+- A data list that keeps itself current sets `DataLists.Source.live` (a computer in T3 › Stats, `t3p.statsSeconds`, 10 s; the list of computers, once a minute): it reads again only while its
   page is resumed, that long after the last read ended, at most once a minute in battery saver or while reads fail, on its own thread.
   Values change in place (`LiveList`, tested); the page is redrawn only when its rows differ, and never during a drag or an open hold row.
 - The T3 page's Usage and Stats numbers are read before the page opens (`ui/T3RowNumbers.kt`, rules tested): one small `GET /numbers` when Home is
   shown and the last read is older than `t3p.rowMinutes` (15 min at least in battery saver), and again while the T3 page itself is on screen. No alarm
   or wake-up. The last known number stays when a read fails. Folder pages change values in place, like live lists.
+- T3 › Stats is a list of computers (`ui/T3StatsPages.kt`, rules in `t3/T3Computers.kt`, tested), any number of them, each with its own page (siblings swiped),
+  hinted with one word for how it is doing. T3 Mod works the words out (`machineState.ts`; meanings, order and settings in its AGENTS.md) and sends
+  `state` and `rank` per computer in `/stats` and `/numbers`; the phone only words them. The T3 row shows the word of the highest rank. The kept copy
+  (prefs `t3stats`) feeds the T3 row, the list and the tap alike, and comes with the `/numbers` check above.
+  - Tapping the word opens the computer whose word was showing when the finger went down (`HoldList.item(onDown)`), even if the values change before it
+    lifts; no word = the list.
+  - Disconnected is only for always-on computers; any other computer that can't be reached is Asleep. For T3 Mod's own computer the phone decides: two
+    failed reads at least 45 s apart, no restart announced, the phone's internet validated and, for a Tailscale address, its VPN on. When it can't tell,
+    the last word stays. The other computers' words are blank meanwhile.
 - Tap a row = its page. Hold a row = its button row (`ui/HoldRow.kt`, built by `HoldList` from its actions): Home's held-app
   look (icon over a short word on the dark band), laid over the held row; tap elsewhere, Back or holding another row
   closes it; too many buttons scroll sideways; refused buttons are faded and do nothing. Each action's icon, short word
@@ -516,6 +525,7 @@ Behaviours (keep them on every page):
   - The Personal Assistant chat, its replies and its settings (name, personality, message length, topics, what it may do alone, Keep this face) and the T3 server settings: T3 Mod's own tools serve them (`/assistant`, `/settings`), not this tool.
 - Testing against an emulator, never the real phone: `JL_LOCKDOWN_PAIRING=<file with {url, key}>` points both tools at
   the emulator's own pairing key, and `JL_PA_STATE_DIR=<dir>` keeps their plans and change log apart from the real ones.
+- T3 › Stats' words and numbers: T3 Mod's assistant tool, action `stats` (`state` per computer, `worst`).
 - Never output: the database URL or pairing key, the lockdown password or a password file's contents, the unlock
   phrase or challenge answers. Journal, mood, medicine and health stats, sleep, places, spending and notifications are private: show
   them to James only, never pass them to another service or person.

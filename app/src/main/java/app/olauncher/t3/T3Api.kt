@@ -201,7 +201,8 @@ class T3Api(server: String, private val token: String? = null, private val conne
     /** `GET /projects` as the server sent it */
     fun projectsJson(): String = call("GET", "/projects")
 
-    fun statsJson(): String = call("GET", "/stats")
+    fun statsJson(env: String? = null, maxAgeSeconds: Long? = null): String =
+        call("GET", "/stats?${query("env" to env, "maxAge" to maxAgeSeconds?.toString())}".removeSuffix("?"))
 
     fun numbersJson(maxAgeSeconds: Long): String = call("GET", "/numbers?maxAge=$maxAgeSeconds")
 

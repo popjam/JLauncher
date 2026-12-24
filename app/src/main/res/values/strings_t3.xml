@@ -43,6 +43,15 @@
     <string name="t3_usage_nothing_to_reset">Nothing to reset</string>
     <string name="t3_usage_no_resets">No resets left</string>
     <string name="t3_usage_reset_failed">Couldn\'t use reset</string>
+    <string name="t3_state_asleep">Asleep</string>
+    <string name="t3_state_resting">Resting</string>
+    <string name="t3_state_working">Working</string>
+    <string name="t3_state_busy">Busy</string>
+    <string name="t3_state_drained">Drained</string>
+    <string name="t3_state_overloaded">Overloaded</string>
+    <string name="t3_state_full">Full</string>
+    <string name="t3_state_overheating">Overheating</string>
+    <string name="t3_state_disconnected">Disconnected</string>
     <string name="t3_stats_processor">Processor</string>
     <string name="t3_stats_memory">Memory</string>
     <string name="t3_stats_wsl">WSL</string>

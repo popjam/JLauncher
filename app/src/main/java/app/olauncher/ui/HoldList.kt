@@ -101,7 +101,7 @@ class HoldList<K : Any>(
      */
     fun item(row: View, key: K, label: String? = null, actions: List<Action> = emptyList(), selectable: Boolean = true, about: String? = null,
              onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null, onHintTap: (() -> Unit)? = null, onIconTap: (() -> Unit)? = null,
-             group: Any? = null, movable: Boolean = true) {
+             group: Any? = null, movable: Boolean = true, onDown: (() -> Unit)? = null) {
         keys[row] = key
         if (group != null) groups[row] = group else groups.remove(row)
         if (!selectable) unselectable.add(key) else unselectable.remove(key)
@@ -121,7 +121,10 @@ class HoldList<K : Any>(
         row.setOnLongClickListener(null)
         // Rows span the list, so they lift without growing: growing from the middle moved them sideways
         val down = View.OnTouchListener { _, event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) downX = event.x
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                downX = event.x
+                onDown?.invoke()
+            }
             false
         }
         val hold = { if (selecting) { if (selectable) toggle(key) } else onHold?.invoke() ?: menu() }

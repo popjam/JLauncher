@@ -58,8 +58,6 @@ internal object RowNumberRules {
 }
 
 internal object T3RowNumbers {
-    private const val STATS_PATH = "t3/stats"
-
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "t3-row-numbers").apply { isDaemon = true } }
 
@@ -97,7 +95,7 @@ internal object T3RowNumbers {
             }
         })
         main.post(tick)
-        if (T3Store(app).signedIn && DataLists.cached(DataLists.FOLDER, STATS_PATH) == null) DataLists.preload(app, DataLists.FOLDER, STATS_PATH)
+        if (T3Store(app).signedIn) T3StatsLists.seed(app)
     }
 
     private fun check(app: Context, from: RowNumberRules.From): Long? {
@@ -128,7 +126,7 @@ internal object T3RowNumbers {
         val api = T3Api.from(app) ?: return RowNumberRules.Result.FAILED
         return try {
             val answer = JSONObject(api.numbersJson(waitMs / 1_000))
-            answer.optJSONObject("stats")?.let { T3StatsPeak.save(app, T3Stats.peak(T3Stats.parse(it.toString()))) }
+            answer.optJSONObject("stats")?.let { T3ComputerStore.takeAll(app, T3Stats.parse(it.toString())) }
             val usage = answer.optJSONObject("usage")?.toString()
             if (usage != null && T3Usage.take(app, usage)) {
                 ProjectFolders.redoRows(app, ProjectRegistry.T3)
@@ -136,7 +134,7 @@ internal object T3RowNumbers {
             }
             RowNumberRules.result(T3UsageRules.parse(usage), System.currentTimeMillis(), waitMs)
         } catch (e: T3Failure) {
-            if (e.unauthorized) T3Store(app).signOut()
+            if (e.unauthorized) T3Store(app).signOut() else T3ComputerStore.failed(app, e)
             RowNumberRules.Result.FAILED
         } catch (e: Exception) {
             RowNumberRules.Result.FAILED

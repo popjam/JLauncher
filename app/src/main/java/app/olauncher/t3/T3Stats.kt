@@ -23,7 +23,13 @@ data class T3MachineStats(
     val programs: List<T3StatProgram>,
 )
 
-data class T3StatsMachine(val environmentId: String, val name: String, val stats: T3MachineStats?)
+data class T3StatsMachine(
+    val environmentId: String,
+    val name: String,
+    val stats: T3MachineStats?,
+    val computer: T3Computer = T3Computer(environmentId, name),
+    val ageMs: Long = 0,
+)
 
 object T3Stats {
     private const val GB = 1024.0 * 1024.0 * 1024.0
@@ -33,7 +39,10 @@ object T3Stats {
         return (0 until machines.length()).mapNotNull { i ->
             val m = machines.optJSONObject(i) ?: return@mapNotNull null
             val stats = if (m.optBoolean("online", false)) m.optJSONObject("stats")?.let(::machine) else null
-            T3StatsMachine(m.optString("environmentId"), m.optString("name").ifBlank { "Machine" }, stats)
+            val id = m.optString("environmentId")
+            val name = m.optString("name").ifBlank { "Machine" }
+            T3StatsMachine(id, name, stats, T3Computer(id, name, m.optBoolean("local"), m.optBoolean("alwaysOn"), T3ComputerState.of(m.optString("state")),
+                m.optInt("rank", -1)), m.optLong("ageMs", 0).coerceAtLeast(0))
         }
     }
 
@@ -89,10 +98,6 @@ object T3Stats {
         val g = bytes / GB
         return if (g >= 100) g.roundToLong().toString() else String.format(Locale.US, "%.1f", g)
     }
-
-    fun peak(machines: List<T3StatsMachine>): Int? = machines.mapNotNull { it.stats }.flatMap { s ->
-        listOfNotNull(s.cpuPercent?.toDouble(), s.memory?.let { it.used * 100 / it.total }, s.wsl?.let { it.used * 100 / it.total })
-    }.maxOrNull()?.roundToLong()?.toInt()?.coerceIn(0, 100)
 
     fun wholeGb(bytes: Double): Long = (bytes / GB).roundToLong()
 

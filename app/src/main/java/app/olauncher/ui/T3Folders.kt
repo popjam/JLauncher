@@ -4,7 +4,6 @@ import app.olauncher.helper.GoosepipeUpdates
 import app.olauncher.t3.T3Held
 import app.olauncher.t3.T3OldMail
 import app.olauncher.t3.T3PhoneKey
-import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.ui.t3ui.BackToApp
 import android.content.Context
 import android.widget.Toast
@@ -163,102 +162,7 @@ internal object T3Lists {
 
     fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource(),
         ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source(),
-        STATS to statsSource(), OLD to oldSource(), T3SettingsLists.SETTINGS to T3SettingsLists.source(), CHANGES to AssistantChangesList.source()) + T3UsageLists.sources()
-
-    private fun statsSource() = DataLists.Source(
-        title = { context, _ -> context.getString(R.string.t3_stats) },
-        icon = { _, _ -> T3Icons.GAUGE },
-        iconColor = { _, _ -> ProjectRegistry.T3_AMBER },
-        parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
-        actions = { context, _ ->
-            t3SignInAction(context).ifEmpty {
-                listOf(ListAction(context.getString(R.string.project_refresh), StatIcons.LOOP, status = ::refreshStatus) { f ->
-                    (f as? DataListPageFragment)?.reload()
-                })
-            }
-        },
-        searchable = { false },
-        loadsWhenShown = { true },
-        preloads = false,
-        live = DataLists.Live({ T3PhoneSettings.statsSeconds(it) }, failed = { rows -> rows.singleOrNull()?.let { it.key == "offline" || it.key == "loadFailed" } == true }),
-        reorder = { context, _, keys ->
-            val shown = keys.filter { !it.startsWith("app:") && !it.startsWith("off:") }
-            Arrangement.saveDragged(context, STATS_ORDER, shown)
-        },
-        load = { context, _ -> statsRows(context) },
-    )
-
-    private fun refreshStatus(page: DataListPageFragment): Pair<String, String?> {
-        val context = page.requireContext()
-        if (page.loading) return context.getString(R.string.project_refreshing) to null
-        val at = page.loadedTime ?: return context.getString(R.string.project_refresh) to null
-        val pattern = android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(),
-            if (android.text.format.DateFormat.is24HourFormat(context)) "Hms" else "hmsa")
-        val time = android.text.format.DateFormat.format(pattern, at).toString()
-        return context.getString(R.string.project_refresh) to context.getString(R.string.project_updated_at, time)
-    }
-
-    private const val STATS_ORDER = "t3.stats"
-
-    private fun statsRows(context: Context): List<DataRow> {
-        val offline = listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
-        val api = T3Api.from(context) ?: return offline
-        val json = try {
-            api.statsJson()
-        } catch (e: T3Failure) {
-            if (e.unauthorized) T3Store(context).signOut()
-            return offline
-        }
-        val amber = ProjectRegistry.T3_AMBER
-        fun gb(bytes: Double) = if (app.olauncher.t3.T3Stats.underGb(bytes)) context.getString(R.string.t3_stats_mb, app.olauncher.t3.T3Stats.mb(bytes))
-            else context.getString(R.string.t3_stats_gb, app.olauncher.t3.T3Stats.gb(bytes))
-        fun ofTotal(a: app.olauncher.t3.T3StatAmount) =
-            context.getString(R.string.t3_stats_of_gb, app.olauncher.t3.T3Stats.gb(a.used), app.olauncher.t3.T3Stats.wholeGb(a.total))
-        val machines = app.olauncher.t3.T3Stats.parse(json)
-        T3StatsPeak.save(context, app.olauncher.t3.T3Stats.peak(machines))
-        return machines.flatMap { machine ->
-            val id = machine.environmentId
-            val header = DataRow("m:$id", machine.name, section = true)
-            val stats = machine.stats ?: return@flatMap listOf(header,
-                DataRow("off:$id", context.getString(R.string.t3_offline), StatIcons.SLEEP, amber))
-            val meters = listOfNotNull(
-                stats.cpuPercent?.let { DataRow("cpu:$id", context.getString(R.string.t3_stats_processor), T3Icons.GAUGE, amber,
-                    context.getString(R.string.t3_stats_percent, it)) },
-                stats.memory?.let { DataRow("mem:$id", context.getString(R.string.t3_stats_memory), T3Icons.CHIP, amber, ofTotal(it)) },
-                stats.wsl?.let { DataRow("wsl:$id", context.getString(R.string.t3_stats_wsl), StatIcons.CODE, amber, ofTotal(it)) },
-                stats.heat?.let { DataRow("heat:$id", context.getString(R.string.t3_stats_heat), T3Icons.THERMOMETER, amber, heatHint(context, it)) },
-                stats.battery?.let { DataRow("bat:$id", context.getString(R.string.t3_stats_battery), StatIcons.BATTERY, amber, batteryHint(context, it)) },
-            ) + stats.disks.map { d ->
-                val letter = app.olauncher.t3.T3Stats.driveLetter(d.name)
-                val name = if (letter != null) context.getString(R.string.t3_stats_drive, letter) else d.name.ifBlank { context.getString(R.string.t3_stats_disk) }
-                DataRow("disk:$id:${d.name}", name, T3Icons.DISK, amber, if (app.olauncher.t3.T3Stats.overTb(d.free)) context.getString(R.string.t3_stats_tb_free, app.olauncher.t3.T3Stats.tb(d.free))
-                    else context.getString(R.string.t3_stats_gb_free, app.olauncher.t3.T3Stats.gb(d.free)))
-            }
-            val byKey = meters.associateBy { it.key }
-            val ordered = Arrangement.order(context, STATS_ORDER, meters.map { it.key }).mapNotNull { byKey[it] }
-            listOf(header) + ordered + stats.programs.mapIndexed { i, p ->
-                DataRow("app:$id:$i", p.name, StatIcons.SCREEN, amber, gb(p.bytes), fixed = true)
-            }
-        }.ifEmpty { offline }
-    }
-
-    private fun heatHint(context: Context, heat: app.olauncher.t3.T3StatHeat): String {
-        val word = context.getString(when (heat.level) {
-            app.olauncher.t3.T3HeatLevel.NORMAL -> R.string.t3_stats_heat_normal
-            app.olauncher.t3.T3HeatLevel.WARM -> R.string.t3_stats_heat_warm
-            app.olauncher.t3.T3HeatLevel.HOT -> R.string.t3_stats_heat_hot
-            app.olauncher.t3.T3HeatLevel.CRITICAL -> R.string.t3_stats_heat_critical
-        })
-        val celsius = heat.celsius ?: return word
-        return if (heat.level == app.olauncher.t3.T3HeatLevel.NORMAL) context.getString(R.string.t3_stats_celsius, celsius)
-            else context.getString(R.string.t3_stats_celsius_level, celsius, word)
-    }
-
-    private fun batteryHint(context: Context, battery: app.olauncher.t3.T3StatBattery): String = context.getString(when {
-        battery.onBattery -> R.string.t3_stats_battery_draining
-        battery.charging -> R.string.t3_stats_battery_charging
-        else -> R.string.t3_stats_percent
-    }, battery.percent)
+        OLD to oldSource(), T3SettingsLists.SETTINGS to T3SettingsLists.source(), CHANGES to AssistantChangesList.source()) + T3UsageLists.sources() + T3StatsLists.sources()
 
     /** The Inbox row's icon, colour and hint word for [item] */
     private fun look(item: T3Item): Triple<String, Int, Int> =
@@ -673,24 +577,6 @@ private object T3FolderHints {
     }
 }
 
-internal object T3StatsPeak {
-    private const val PREFS = "t3stats"
-
-    fun save(context: Context, peak: Int?) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (peak == null || prefs.getInt("peak", -1) == peak) return
-        prefs.edit().putInt("peak", peak).apply()
-        ProjectFolders.redoRows(context, ProjectRegistry.T3)
-        DataLists.changed(DataLists.FOLDER)
-    }
-
-    fun hint(context: Context): String? {
-        if (!T3Store(context).signedIn) return null
-        val peak = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("peak", -1).takeIf { it >= 0 } ?: return null
-        return context.getString(R.string.t3_stats_percent, peak)
-    }
-}
-
 internal fun t3Folders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.T3, hint = T3FolderHints::project, hintTarget = T3FolderHints::projectTarget, actions = ::t3Actions, onShown = T3RowNumbers::shown, children = listOf(
         Folder("assistant", { app.olauncher.t3.T3AssistantStore.name(it) }, T3Pa.GRID, Folder.Kind.Page { AssistantPageFragment.route() },
@@ -699,7 +585,7 @@ internal fun t3Folders(): Folder = with(ProjectFolders) {
             settings = ::t3InboxSettingsRows),
         data("old", R.string.t3_old_mail, T3Icons.ARCHIVE, T3Lists.OLD, hint = T3FolderHints::old),
         data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = T3FolderHints::running, hintTarget = GoosepipeLists::target),
-        data("stats", R.string.t3_stats, T3Icons.GAUGE, T3Lists.STATS, hint = T3StatsPeak::hint),
+        data("stats", R.string.t3_stats, T3Icons.GAUGE, T3Lists.STATS, hint = T3StatsLists::hint, hintTarget = T3StatsLists::hintTarget),
         data("usage", R.string.t3_usage, T3UsageIcons.USAGE, T3UsageLists.USAGE, hint = T3UsageLists::hint, hintTarget = T3UsageLists::hintTarget,
             projectSettings = true),
     ))

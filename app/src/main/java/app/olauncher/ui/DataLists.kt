@@ -234,8 +234,8 @@ internal object DataLists {
 
     fun live(id: String, key: String): Live? = if (id == FOLDER) ProjectFolders.live(key) else sources[id]?.live
 
-    fun redo(id: String, key: String, rows: () -> List<DataRow>) {
-        if (cache[id to key] != null) cache[id to key] = rows()
+    fun redo(id: String, key: String, create: Boolean = false, rows: () -> List<DataRow>) {
+        if (create || cache[id to key] != null) cache[id to key] = rows()
     }
 
     fun loadedTime(id: String, key: String): Long? = loadedWall[id to key]
@@ -415,6 +415,7 @@ class DataListPageFragment : ListPageFragment() {
     private val inPlace get() = live != null || folderRows
     private val folderRows get() = sourceId == DataLists.FOLDER && arrangeName != null
     private var readAgain = false
+    private var pressed: DataRow? = null
     private var actionsDrawn: List<Pair<String, Boolean>> = emptyList()
     private val timer = Handler(Looper.getMainLooper())
     private val tick = Runnable { if (isResumed) load(quiet = true) }
@@ -450,7 +451,6 @@ class DataListPageFragment : ListPageFragment() {
         super.onViewCreated(view, savedInstanceState)
         rowsLoaded = DataLists.cached(sourceId, key)
         if (!loadsWhenShown) reload()
-        else if (rowsLoaded == null || !DataLists.fresh(sourceId, key)) load()
     }
 
     private val loadsWhenShown get() = source?.loadsWhenShown?.invoke(key) == true
@@ -672,7 +672,8 @@ class DataListPageFragment : ListPageFragment() {
             val group = if (r.fixed) "$section#fixed" else section
             if (hand) {
                 hold.item(row, r.key, label = r.name, onTap = tap, group = group, movable = !r.fixed,
-                    onHintTap = if (folderRows) ({ rowsLoaded?.firstOrNull { it.key == r.key }?.hintTap?.invoke(this) ?: tap?.invoke() }) else r.hintTap?.let { h -> { h(this) } },
+                    onDown = { pressed = rowsLoaded?.firstOrNull { it.key == r.key } },
+                    onHintTap = if (folderRows) ({ pressed?.takeIf { it.key == r.key }?.hintTap?.invoke(this) ?: tap?.invoke() }) else r.hintTap?.let { h -> { h(this) } },
                     actions = actions + HoldList.Action(getString(R.string.hide)) { hideItem(r.key) })
             } else {
                 hold.item(row, r.key, label = r.name, selectable = false, actions = actions,
