@@ -10,7 +10,7 @@ Asked for 24 Dec 2026: "Instead of now and then, I'd like a new setting that ani
   - `running` turning on (Home's resume) or `arrive()` (Home pressed, from `MainActivity.onNewIntent`) marks an arrival. Android pauses and
     resumes Home around a Home press, so one press can give both; they count once.
   - The start waits for one drawn frame, then 300 ms, posted on the view. Nothing is read or worked out for it.
-  - An arrival while it plays changes nothing. A pause under 0.3 s in the middle (the Home press) carries on from the same frame.
+  - An arrival while it plays changes nothing. A pause under 0.3 s in the middle carries on from the same frame, under 1.5 s when Home was pressed.
   - It stands still as before for battery saver (when its switch is off), no focus and touch. An arrival waits up to 3 s for those,
     counted from when Home last got focus, then lapses, so a popup closed on Home is followed by the play. Unlocking counts from focus, so it plays once unlocked.
   - A mood change in the middle starts the new mood's animation; one while it stands still doesn't.

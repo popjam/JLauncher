@@ -84,6 +84,10 @@ class AvatarMotion(private val view: View) {
     }
 
     fun arrive() {
+        if (!running && playingArrival()) {
+            cancel()
+            post(HOME_PRESS_MS)
+        }
         if (moves != T3Moods.MOVES_HOME || asked || frame >= 0 || arrival.pending && waiting) return
         arrival.arrive()
         refresh()
@@ -175,6 +179,7 @@ class AvatarMotion(private val view: View) {
         private const val ARRIVAL_RECHECK_MS = 250L
         private const val START_MS = 300L
         private const val CARRY_ON_MS = 300L
+        private const val HOME_PRESS_MS = 1500L
         var touching = false
 
         fun batterySaver(context: Context) = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
