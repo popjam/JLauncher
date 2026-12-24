@@ -153,3 +153,18 @@ The fix for the lost card (`a5dfb297`, now `bec06889`: look at the real list on 
 - Known limit: when something other than JLauncher opens an app that isn't in recents yet, the card can land on its newer side. It still works.
 - Lockdown: the app list left open isn't shown. The hidden apps list WAS: `WhereIWasPages.keep` checks `hiddenFragment`, but that list is
   a page of Settings. Already so on master with Home on Home set to Where I was. Fixed in this change, being checked again now.
+
+### 24 Dec, 13:35: parts B and C done, D nearly (Android 13)
+The build is one local commit on the Mac, branch `recents-final` in `~/jl-recents-b`; not on master. 1,385 unit and 162 + 59 Python tests pass.
+- Lockdown, at normal size and 480x854: a hidden apps page left open is dropped ("Locked until ..."). App list and T3 reply: Home. The unlock after the
+  password ends on leaving: the next change after coming back by the card asks again. A blocked app is still blocked.
+- Switch: off removes the card at once, on brings it back on the next visit, on the phone and through the assistant.
+- Home on Home, all three choices, card on and off: unchanged. Side key sheet, light theme, file picker, notification page: the page comes back.
+- The card is plain black in recents, also at 480x854.
+- "Not responding" stops in testing: the main thread was drawing Settings' search results on an overloaded emulator. Also seen on the build without
+  the card. If JLauncher is ended while in front, its card stays hidden until the next page is opened.
+- Speed, phone builds, 14 to 16 runs each, median before / after: page to app 2426 / 2320 ms, app to Home 1916 / 1687 ms, opening recents (middle frame)
+  650 / 650 ms, memory on Home and idle Home the same. Making the card costs the main thread about 50 to 220 ms on this emulator, against about 250 ms for
+  opening the page itself; once per visit.
+- So that this never lands on a scroll, the card now waits until the page hasn't been touched for 1.5 s (6 s at most). Limit: leave while still scrolling,
+  and an existing card keeps its old place in the list. 8 of 8 returns since. Scrolling right after opening a page, before and after: waiting for the emulator.
