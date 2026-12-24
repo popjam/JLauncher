@@ -193,6 +193,7 @@ class AssistantPageFragment : Fragment() {
     private var liveLine: T3LiveLine? = null
     private var live: T3Live.Kept? = null
     private var liveView: TextView? = null
+    private val liveDone = HashSet<String>()
     private var wasAnswering = false
     private val liveEnds = Runnable { if (view != null) render() }
     private val liveListener = object : T3LiveLine.Listener {
@@ -547,7 +548,7 @@ class AssistantPageFragment : Fragment() {
 
     private fun showLive(next: app.olauncher.t3.AssistantLive?) {
         val before = live
-        live = T3Live.next(before, next, System.currentTimeMillis())
+        live = T3Live.next(before, next, System.currentTimeMillis(), liveDone)
         handler.removeCallbacks(liveEnds)
         live?.endsAt?.let { handler.postDelayed(liveEnds, (it - System.currentTimeMillis()).coerceAtLeast(0)) }
         val words = live?.live?.words.orEmpty()
@@ -663,6 +664,7 @@ class AssistantPageFragment : Fragment() {
         if (!showCards(app)) return closeLine()
         syncLine()
         val answering = chat?.answering == true
+        T3Live.finished(live, chat?.chat.orEmpty())?.let { liveDone.add(it) }
         live = T3Live.current(live, chat?.chat.orEmpty(), wasAnswering && !answering, now)
         wasAnswering = answering
         val since = block?.let { if (cardsOnly) emptyList() else T3Block.visible(chat?.chat.orEmpty(), it.startedAt) }

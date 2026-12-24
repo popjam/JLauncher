@@ -44,7 +44,10 @@ object T3Live {
         }
     }
 
-    fun next(kept: Kept?, live: AssistantLive?, now: Long): Kept? = when {
+    fun finished(kept: Kept?, chat: List<AssistantMessage>): String? = kept?.live?.id?.takeIf { id -> chat.any { it.id == id } }
+
+    fun next(kept: Kept?, live: AssistantLive?, now: Long, done: Set<String> = emptySet()): Kept? = when {
+        live != null && live.id in done -> kept?.takeIf { it.live.id != live.id }?.let { next(it, null, now) }
         live != null -> Kept(live)
         kept == null || kept.live.text.isBlank() -> null
         kept.endsAt != null -> kept
@@ -53,7 +56,7 @@ object T3Live {
 
     fun current(kept: Kept?, chat: List<AssistantMessage>, answeringEnded: Boolean, now: Long): Kept? {
         if (kept == null || kept.live.words.isBlank()) return kept
-        if (chat.any { it.id == kept.live.id }) return null
+        if (finished(kept, chat) != null) return null
         val endsAt = kept.endsAt ?: return kept
         return if (answeringEnded || now >= endsAt) null else kept
     }

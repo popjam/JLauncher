@@ -61,6 +61,16 @@ class T3LiveTest {
     }
 
     @Test
+    fun aFinishedAnswerNeverComesBack() {
+        val kept = T3Live.next(null, live, 0)
+        assertEquals("m2", T3Live.finished(kept, chat("m2")))
+        assertNull(T3Live.finished(kept, chat("m1")))
+        assertNull(T3Live.next(null, live, 5, setOf("m2")))
+        val other = T3Live.next(null, live.copy(id = "m3"), 5, setOf("m2"))
+        assertEquals("m3", other!!.live.id)
+    }
+
+    @Test
     fun leavingMidAnswerLeavesTheFinishedMessageUnread() {
         val rows = listOf(T3Assistant.messageIn(T3Assistant.messageRow("m1")) to 0, T3Assistant.messageIn(T3Live.ROW) to 200)
         val reached = T3Assistant.reached(rows, 1_000)
