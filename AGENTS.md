@@ -951,6 +951,12 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `clientRequestId` on either machine. The backup can't push: `T3BackupAnswers` polls it with WorkManager for up to
   20 minutes and shows the answer. Testing: `t3-mock` twice over, see its `--backup` flag.
 
+- Answers being written: only the chat page, while on screen, holds `GET /assistant/live` (Server-Sent Events, `t3/T3LiveLine.kt`,
+  rules `t3/T3Live.kt`, tested; one line at most, closed in `onStop`, during a block or cards only; 404 or any other
+  refusal = not asked again for 10 minutes). The growing bubble is row `live`, never `message:<id>`, and its text never
+  goes into the kept chat, so it is never marked read. While the line is up the page looks at the chat every 10 s and at
+  once on `changed`. t3-mock: `/_live` (see its docstring).
+
 ### Side button: the chat, the card or a voice note
 - `QuickSheetActivity` (JLauncher's second launcher entry, "Personal Assistant", so the side key can open it; the accessibility key
   catch starts it too): translucent, singleTask in its own task (`app.olauncher.quick`), not in recents. What it opens is Settings ›

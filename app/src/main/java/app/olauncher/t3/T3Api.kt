@@ -64,6 +64,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
         private const val RECEIPT_MS = 4_000
         private const val UPLOAD_READ_MS = 120_000
         private const val USAGE_READ_MS = 50_000
+        private const val LIVE_READ_MS = 100_000
 
         /** [server] (an address or URL, as the QR gives it) as the API's base: no trailing slash, the path added once */
         fun base(server: String): String {
@@ -285,6 +286,35 @@ class T3Api(server: String, private val token: String? = null, private val conne
     }
 
     fun assistantJson(): String = call("GET", "/assistant")
+
+    fun assistantLive(opened: (HttpURLConnection) -> Unit): java.io.InputStream {
+        val conn = try {
+            (URL("$base/assistant/live").openConnection() as HttpURLConnection)
+        } catch (e: Exception) {
+            throw T3Failure(0, e.message ?: "Bad address")
+        }
+        try {
+            conn.connectTimeout = connectMs
+            conn.readTimeout = LIVE_READ_MS
+            conn.setRequestProperty("Accept", "text/event-stream")
+            conn.setRequestProperty("Accept-Encoding", "identity")
+            if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+            opened(conn)
+            val status = conn.responseCode
+            if (status != 200) {
+                val body = conn.errorStream?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
+                throw T3Failure.of(status, body)
+            }
+            if (!T3Live.eventStream(conn.contentType)) throw T3Failure(status, "Not a live line")
+            return conn.inputStream
+        } catch (e: T3Failure) {
+            conn.disconnect()
+            throw e
+        } catch (e: Exception) {
+            conn.disconnect()
+            throw T3Failure(0, e.message ?: "Can't reach T3")
+        }
+    }
 
     fun assistantAvatar(name: String): String = call("GET", "/assistant/avatars?name=" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
 

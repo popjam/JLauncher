@@ -193,6 +193,12 @@ object T3Assistant {
 
     private val KINDS = setOf("message", "morning", "reply", "result", "rule")
 
+    private const val MESSAGE_ROW = "message:"
+
+    fun messageRow(id: String): String = MESSAGE_ROW + id
+
+    fun messageIn(rowKey: String?): String? = rowKey?.takeIf { it.startsWith(MESSAGE_ROW) }?.removePrefix(MESSAGE_ROW)
+
     fun parse(body: String?): AssistantChat? {
         val o = runCatching { JSONObject(body ?: return null) }.getOrNull() ?: return null
         if (!o.has("chat") && !o.has("enabled")) return null

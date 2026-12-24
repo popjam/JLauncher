@@ -46,6 +46,9 @@ import app.olauncher.t3.T3ChatRequests
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Links
+import app.olauncher.t3.T3Live
+import app.olauncher.t3.T3LiveEvent
+import app.olauncher.t3.T3LiveLine
 import app.olauncher.t3.T3Media
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantSend
@@ -104,7 +107,6 @@ class AssistantPageFragment : Fragment() {
         private const val KEY = T3AssistantSend.DRAFT_KEY
 
         private const val OVER_APP = "overApp"
-        private const val MESSAGE_ROW = "message:"
         private const val HIDE_MS = 120L
         private const val SENT_PICTURE_TALL = 0.4f
         private const val WHY_MS = 6_000L
@@ -186,20 +188,51 @@ class AssistantPageFragment : Fragment() {
     private val onDraft: (String) -> Unit = { k -> if (k == KEY && view != null) showDraft() }
     private val onStore: () -> Unit = { if (view != null) render() }
     private var pollGen = 0
+    private var looking = false
+    private var lookAgain = false
+    private var liveLine: T3LiveLine? = null
+    private var live: T3Live.Kept? = null
+    private var liveView: TextView? = null
+    private var wasAnswering = false
+    private val liveEnds = Runnable { if (view != null) render() }
+    private val liveListener = object : T3LiveLine.Listener {
+        override fun onEvent(event: T3LiveEvent) {
+            if (view == null) return
+            when (event) {
+                T3LiveEvent.Changed -> chatChanged()
+                is T3LiveEvent.Live -> showLive(event.live)
+            }
+        }
+
+        override fun onDown() {
+            if (view == null) return
+            showLive(null)
+            if (!looking) {
+                handler.removeCallbacks(poll)
+                handler.postDelayed(poll, FAST_MS)
+            }
+        }
+    }
     private val poll = object : Runnable {
         override fun run() {
             if (!started) return
             val gen = pollGen
             val app = context?.applicationContext ?: return
+            looking = true
             thread(name = "t3-assistant-poll") {
                 val result = T3AssistantStore.refresh(app)
                 handler.post {
                     if (view == null || gen != pollGen) return@post
+                    looking = false
                     unavailable = result !is T3AssistantStore.Result.Fresh
                     render()
                     val chat = T3AssistantStore.chat(app)
                     val quick = chat?.answering == true || chat?.chat?.any { it.fromUser && it.answer == "waiting" } == true || T3Outbox.list(app).any { it.assistant && it.state != T3OutState.NOT_SENT }
-                    handler.postDelayed(this, if (quick) FAST_MS else SLOW_MS)
+                    handler.removeCallbacks(this)
+                    if (lookAgain) {
+                        lookAgain = false
+                        handler.post(this)
+                    } else handler.postDelayed(this, if (quick && liveLine?.connected != true) FAST_MS else SLOW_MS)
                 }
             }
         }
@@ -243,7 +276,7 @@ class AssistantPageFragment : Fragment() {
             setPadding(16.dpToPx(), 4.dpToPx(), 16.dpToPx(), 6.dpToPx())
             addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
                 val before = oldBottom - oldTop
-                if (before > 0 && bottom - top > before && before - (scroll.height + scroll.scrollY) < 80.dpToPx()) toBottom()
+                if (before > 0 && bottom - top > before && before - (scroll.height + scroll.scrollY) < (if (liveView == null) 80 else 8).dpToPx()) toBottom()
             }
         }
         scroll = ScrollView(context).apply {
@@ -353,6 +386,8 @@ class AssistantPageFragment : Fragment() {
             addView(content)
         }
         dots = null
+        liveView = null
+        wasAnswering = false
         showDraft()
         if (!overApp) render()
         return PullDismissLayout(context).apply {
@@ -483,12 +518,50 @@ class AssistantPageFragment : Fragment() {
 
     private fun restartPoll() {
         pollGen++
+        looking = false
+        lookAgain = false
         handler.removeCallbacks(poll)
         handler.post(poll)
     }
 
+    private fun chatChanged() {
+        if (looking) lookAgain = true else restartPoll()
+    }
+
+    private fun syncLine() {
+        val context = context ?: return
+        val app = context.applicationContext
+        val wanted = started && !cardsOnly && blockedUntil == null && T3Store(app).signedIn && T3AssistantStore.chat(app)?.enabled != false
+        if (!wanted) return closeLine()
+        val open = liveLine
+        if (open == null || open.closed) liveLine = T3LiveLine.open(app, liveListener)
+    }
+
+    private fun closeLine() {
+        liveLine?.close()
+        liveLine = null
+        live = null
+        liveView = null
+        handler.removeCallbacks(liveEnds)
+    }
+
+    private fun showLive(next: app.olauncher.t3.AssistantLive?) {
+        val before = live
+        live = T3Live.next(before, next, System.currentTimeMillis())
+        handler.removeCallbacks(liveEnds)
+        live?.endsAt?.let { handler.postDelayed(liveEnds, (it - System.currentTimeMillis()).coerceAtLeast(0)) }
+        val words = live?.live?.words.orEmpty()
+        val drawn = liveView?.takeIf { (it.parent?.parent as? View)?.parent === list }
+        if (drawn == null || words.isBlank() || before?.live?.id != live?.live?.id) {
+            if (words.isNotBlank() || drawn != null) render()
+            return
+        }
+        if (drawn.text.toString() != words) drawn.text = words
+    }
+
     override fun onStop() {
         started = false
+        closeLine()
         if (onScreen?.get() === this) onScreen = null
         pollGen++
         handler.removeCallbacks(poll)
@@ -587,7 +660,11 @@ class AssistantPageFragment : Fragment() {
         blockedUntil = block?.until
         handler.removeCallbacks(unblock)
         if (block != null && isResumed) handler.postDelayed(unblock, block.until - now + 200)
-        if (!showCards(app)) return
+        if (!showCards(app)) return closeLine()
+        syncLine()
+        val answering = chat?.answering == true
+        live = T3Live.current(live, chat?.chat.orEmpty(), wasAnswering && !answering, now)
+        wasAnswering = answering
         val since = block?.let { if (cardsOnly) emptyList() else T3Block.visible(chat?.chat.orEmpty(), it.startedAt) }
         val shown = since ?: chat?.chat.orEmpty()
         composeHost.visibility = if (block == null && !cardsOnly && T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
@@ -601,8 +678,13 @@ class AssistantPageFragment : Fragment() {
         if (block == null) showStatus(chat) else status.visibility = View.GONE
         val held = if (block == null) T3Outbox.list(app).filter { it.assistant } else emptyList()
         val sig = listOf(chat?.chat, chat?.environmentId, chat?.answering, chat?.fixing,
-            held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk, java.time.LocalDate.now(), block?.startedAt, cardsOnly)
-        if (sig == shownSig) return markWhenDrawn()
+            held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk, java.time.LocalDate.now(), block?.startedAt, cardsOnly,
+            live?.live?.takeIf { it.words.isNotBlank() }?.id)
+        val shownLive = live?.live?.words?.takeIf { it.isNotBlank() }
+        if (sig == shownSig) {
+            liveView?.let { v -> if (shownLive != null && v.text.toString() != shownLive) v.text = shownLive }
+            return markWhenDrawn()
+        }
         shownSig = sig
         val rows = T3Assistant.rows(shown, held, System.currentTimeMillis()) { java.util.TimeZone.getDefault().getOffset(it).toLong() }
         val first = list.childCount == 0
@@ -620,7 +702,7 @@ class AssistantPageFragment : Fragment() {
                 is T3Assistant.Row.Bubble -> {
                     val m = r.message
                     val again = m.fromUser && m.answer == "failed" && m.text.isNotBlank() && !sentAgain(m)
-                    row("$MESSAGE_ROW${m.id}", m.fromUser, m.text, m.files, m.threads, m.pictures, chat?.environmentId, again, blockedUntil == null) {
+                    row(T3Assistant.messageRow(m.id), m.fromUser, m.text, m.files, m.threads, m.pictures, chat?.environmentId, again, blockedUntil == null) {
                         bubble(m, chat?.environmentId, again)
                     }
                 }
@@ -632,10 +714,17 @@ class AssistantPageFragment : Fragment() {
                 }
             }
         }
-        if (block == null && chat?.answering == true && style.working.shown) row("working") { working() }
-        else dots = null
+        if (block == null && shownLive != null) {
+            dots = null
+            row(T3Live.ROW) { liveBubble() }
+        } else {
+            liveView = null
+            if (block == null && chat?.answering == true && style.working.shown) row("working") { working() }
+            else dots = null
+        }
         if (block == null) chat?.fixing?.takeIf { it.isNotBlank() }?.let { words -> row("fixing", words) { note(words, ink) } }
         show(specs, follow)
+        liveView?.let { v -> if (shownLive != null && v.text.toString() != shownLive) v.text = shownLive }
         stick = false
         markWhenDrawn()
     }
@@ -810,7 +899,7 @@ class AssistantPageFragment : Fragment() {
         val from = chat.filter { !it.fromUser }.mapTo(HashSet()) { it.id }
         val rows = (0 until list.childCount).map { i ->
             val row = list.getChildAt(i)
-            (row.tag as? T3RowId)?.key?.removePrefix(MESSAGE_ROW)?.takeIf { it in from } to row.top
+            T3Assistant.messageIn((row.tag as? T3RowId)?.key)?.takeIf { it in from } to row.top
         }
         val last = T3Assistant.reached(rows, scroll.scrollY + scroll.height) ?: return
         if (last == readSent || T3Assistant.readWith(chat, last).none { it in unread }) return
@@ -879,6 +968,21 @@ class AssistantPageFragment : Fragment() {
             textSize = part.size.toFloat()
             setTextColor(words)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return wrap(box, false)
+    }
+
+    private fun liveBubble(): View {
+        val box = bubbleBox(false)
+        val view = TextView(requireContext(), null, 0, R.style.TextSmall).apply {
+            text = live?.live?.words.orEmpty()
+            textSize = style.assistant.size.toFloat()
+            setTextColor(inks(false).text)
+            setShadowLayer(0f, 0f, 0f, 0)
+            setLineSpacing(2.dpToPx().toFloat(), 1f)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+        }
+        liveView = view
+        box.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return wrap(box, false)
     }
 
