@@ -245,13 +245,21 @@ internal object ProjectFolders {
             val folder = find(path)
             when (val kind = folder?.kind) {
                 is Folder.Kind.Data -> DataLists.source(kind.sourceId)?.load?.invoke(context, kind.key).orEmpty()
-                is Folder.Kind.Children -> kind.children.filter { it.shown?.invoke(context) != false }.map { child -> childRow(context, child) }.also { preloadShown(context, kind.children) }
+                is Folder.Kind.Children -> childRows(context, kind).also { preloadShown(context, kind.children) }
                 else -> emptyList()
             }
         },
     )
 
     fun live(path: String): DataLists.Live? = data(path)?.let { DataLists.source(it.sourceId)?.live }
+
+    private fun childRows(context: Context, kind: Folder.Kind.Children) =
+        kind.children.filter { it.shown?.invoke(context) != false }.map { child -> childRow(context, child) }
+
+    fun redoRows(context: Context, path: String) {
+        val kind = find(path)?.kind as? Folder.Kind.Children ?: return
+        DataLists.redo(DataLists.FOLDER, path) { childRows(context, kind) }
+    }
 
     private fun preloadShown(context: Context, children: List<Folder>) = children.forEach { child ->
         val d = child.kind as? Folder.Kind.Data ?: return@forEach

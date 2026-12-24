@@ -149,6 +149,11 @@ object T3UsageRules {
         })
     }
 
+    fun resetPassed(p: T3UsageProvider, now: Long): Boolean =
+        shown(p).any { w -> w.resetsAt != null && w.resetsAt <= now && (p.checkedAt == null || w.resetsAt > p.checkedAt) }
+
+    fun nextReset(p: T3UsageProvider, now: Long): Long? = shown(p).mapNotNull { it.resetsAt }.filter { it > now }.minOrNull()
+
     fun mergeNewer(kept: T3UsageData?, fresh: T3UsageData): T3UsageData {
         val merged = merge(kept, fresh)
         return merged.copy(providers = merged.providers.map { p ->

@@ -680,6 +680,7 @@ internal object T3StatsPeak {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (peak == null || prefs.getInt("peak", -1) == peak) return
         prefs.edit().putInt("peak", peak).apply()
+        ProjectFolders.redoRows(context, ProjectRegistry.T3)
         DataLists.changed(DataLists.FOLDER)
     }
 

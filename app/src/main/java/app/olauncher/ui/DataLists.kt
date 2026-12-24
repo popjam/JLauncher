@@ -234,6 +234,10 @@ internal object DataLists {
 
     fun live(id: String, key: String): Live? = if (id == FOLDER) ProjectFolders.live(key) else sources[id]?.live
 
+    fun redo(id: String, key: String, rows: () -> List<DataRow>) {
+        if (cache[id to key] != null) cache[id to key] = rows()
+    }
+
     fun loadedTime(id: String, key: String): Long? = loadedWall[id to key]
 
     fun invalidate(id: String, key: String) {

@@ -1,6 +1,11 @@
 package app.olauncher.ui
 
 import app.olauncher.t3.T3PhoneKey
+import app.olauncher.t3.T3UsageData
+import app.olauncher.t3.T3UsageProvider
+import app.olauncher.t3.T3UsageRules
+import app.olauncher.t3.T3UsageStatus
+import app.olauncher.t3.T3UsageWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -53,15 +58,36 @@ class LiveListTest {
         assertEquals(0L, left(120_000L))
     }
 
-    @Test fun aFailedReadIsTriedAgainOnlyByTheT3Page() {
-        assertEquals(90_000L, left(30_000L, failed = true, from = RowNumberRules.From.HOME))
-        assertEquals(0L, left(1_000L, failed = true, from = RowNumberRules.From.OPENED))
-        assertEquals(30_000L, left(30_000L, failed = true, from = RowNumberRules.From.STAYING))
-        assertEquals(90_000L, left(30_000L, from = RowNumberRules.From.OPENED))
+    @Test fun aFailedReadIsTriedAgainSooner() {
+        val failed = RowNumberRules.Result.FAILED
+        assertEquals(30_000L, left(30_000L, last = failed, fails = 1))
+        assertEquals(90_000L, left(30_000L, last = failed, fails = 3))
+        assertEquals(0L, left(1_000L, RowNumberRules.From.OPENED, failed, fails = 3))
+        assertEquals(30_000L, left(30_000L, RowNumberRules.From.STAYING, failed, fails = 9))
+        assertEquals(90_000L, left(30_000L, RowNumberRules.From.OPENED))
     }
 
-    private fun left(age: Long?, failed: Boolean = false, from: RowNumberRules.From = RowNumberRules.From.HOME) =
-        RowNumberRules.leftMs(age, 120_000L, failed, from)
+    @Test fun aSlowUsageCheckIsAskedForAgainSoon() {
+        assertEquals(0L, left(1_000L, RowNumberRules.From.OPENED, RowNumberRules.Result.PENDING))
+        assertEquals(6_000L, left(4_000L, RowNumberRules.From.STAYING, RowNumberRules.Result.PENDING))
+        val now = 10_000_000L
+        fun usage(checkedAt: Long?, resetsAt: Long? = null, status: T3UsageStatus = T3UsageStatus.OK) = T3UsageData(T3UsageRules.CLAUDE,
+            listOf(T3UsageProvider(T3UsageRules.CLAUDE, status, checkedAt, listOf(T3UsageWindow("5h", "session", "5h", 20.0, resetsAt, emptyList())), null)))
+        fun result(u: T3UsageData?) = RowNumberRules.result(u, now, 300_000L)
+        assertEquals(RowNumberRules.Result.READ, result(usage(now - 200_000L)))
+        assertEquals(RowNumberRules.Result.PENDING, result(usage(now - 400_000L)))
+        assertEquals(RowNumberRules.Result.PENDING, result(usage(now - 200_000L, resetsAt = now - 1)))
+        assertEquals(RowNumberRules.Result.READ, result(usage(null, status = T3UsageStatus.SIGNED_OUT)))
+        assertEquals(RowNumberRules.Result.READ, result(null))
+    }
+
+    @Test fun aPassedResetIsCheckedWithinAMinute() {
+        assertEquals(0L, RowNumberRules.leftMs(60_000L, 900_000L, RowNumberRules.From.HOME, pastReset = true))
+        assertEquals(840_000L, RowNumberRules.leftMs(60_000L, 900_000L, RowNumberRules.From.HOME))
+    }
+
+    private fun left(age: Long?, from: RowNumberRules.From = RowNumberRules.From.HOME, last: RowNumberRules.Result = RowNumberRules.Result.READ, fails: Int = 0) =
+        RowNumberRules.leftMs(age, 120_000L, from, last, fails)
 
     @Test fun neverReadsMoreOftenThanEveryFiveSeconds() {
         assertEquals(0, T3PhoneKey.STATS_SECONDS.clamp(0))

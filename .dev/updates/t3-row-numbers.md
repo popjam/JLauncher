@@ -12,7 +12,8 @@ James, 24 Dec: the two numbers must already be current when the T3 page opens (c
 - T3 Mod: `GET /numbers?maxAge=<seconds>` answers `{usage, stats}`. Stats come from the last measurement the server took (the Watchdog measures each machine every 5 min) and are measured again only when older than maxAge; the linked machine is asked the same way (`/stats?maxAge=`). Usage is what the server keeps; the main provider is checked again only when older than maxAge, waiting at most 6 s.
 - Phone: `ui/T3RowNumbers.kt`. When Home is shown (this includes unlocking onto Home), if the last read is older than the setting: one request, off the main thread. The same check when the T3 page is on screen, then again each time the numbers get that old while it stays open. No alarm, no wake-up, nothing with the screen off or in another app.
 - Setting `t3p.rowMinutes`, 5 min, 0 = off; at least 15 min in battery saver. Assistant action: the settings registry.
-- A failed read waits the full time on Home; opening the T3 page tries again at once, then every minute while it is open.
+- A failed read is tried again a minute later on Home (after three failures, the full time), at once when the T3 page opens, then every minute while it is open. No network = no try.
+- After Neon's review: a Usage check still running after 6 s goes on and the phone asks again within 10 s; a passed limit reset is checked within a minute; the T3 page's kept rows are redone when a number changes, so its first frame is right; the Mac gets 3 s. Kept as it was: one full Stats read per app start, so the Stats page opens with rows.
 - The last known number always stays (offline, past a reset, nothing measured).
 - Folder pages change values in place; they redraw only when rows differ, never during a drag or an open hold row.
 - The full Stats read runs from the T3 page only when the Stats page has nothing kept yet.
