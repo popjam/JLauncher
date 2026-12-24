@@ -92,3 +92,40 @@ These win over everything above. Pictures: `G:\My Drive\JLauncher\2026-12-25 Lis
 - Rows sit in one plain hand-ordered list with no headings, under a plain title (no coloured band, no big number).
 - Overview becomes a list of its cards.
 - Go into detail on: every area offered.
+
+**Part 2, charts and lists** (pictures in `Round 3, Charts and lists`)
+- Chart: plain bars (`look-bars`), always opening on the week. A tapped bar puts that day in the rows below, one of which
+  opens the day (`tap-rows`). Week, Month, Year and All sit in a bar at the bottom (`per-bottom`).
+- Sideways on a chart page: the next row's page (`swipe-row`).
+- Calendars: a month of faces with totals below (`cal-faces`); stats without faces use coloured squares.
+- Two stats together: bars by group (`cmp-groups`). Ranked lists: thin bars under the rows (`rank-bars`).
+- A row without data says what is missing ("Connect TV", "After 7 days"). Hidden rows are switches in the page's settings.
+
+**Part 3, pages about one thing** (pictures in `Round 4, Single pages`)
+- Older weeks: arrows above the chart, as now (`old-above`), with the period bar at the bottom.
+- A single day: a timeline in time order (`day-timeline`). Mood's faces open under its row and close on a pick; his words:
+  "And tapping away closes it" (`mood-under`).
+- A medicine and a person: rows only. A place: a map on top (`place-map`). Money: what is left of the weekly limit big, with
+  a bar, then rows (`money-bar`); it is the one exception to plain titles.
+- Massage: actions as rows below the facts, the red one last (`act-rows`). A voucher is edited on an edit page with Save.
+- A T3 update and newsletter runs: the steps first (`upd-steps`). A T3 reply: plain text without a card.
+
+**Part 4, the same everywhere** (pictures in `Round 2, Consistency`; where it differs today is in `card-lists-audit/`)
+- Holding a row: buttons over the row, everywhere. An app has the same buttons in the same order on Home and in the app list
+  (Replace, Remove and Hide only where they apply). Rows with no menu get useful buttons (an appointment: Open, Client,
+  Calendar, Copy, Cancel).
+- Holding an assistant message: Copy, Select, Share, Reply. Holding a Home widget: its settings. Picking several: Select in
+  the hold menu of every list whose rows can be hidden or deleted.
+- Delete = gone for good, Remove = off this list only, Hide = can be brought back. Ask only when others see it or a lot is
+  lost (free times on the booking site do); else do it at once with Undo.
+- Inbox Clear stays as it is: it clears everything and stops waiting updates, without asking. His choice over the
+  recommendation.
+- Offline: a dim Offline row on top with the time of the last numbers, tap to try again. Loading: the last numbers, faded;
+  "But should already be loaded": fetch ahead so this is rarely seen. Empty: a faded "No vouchers" row.
+- Search: a row with a line. Adding: at the top. Renaming: in the row. "Also all list entries should be renamable and ability
+  to generate new icon."
+- Longer text saves by itself and says Saved. T3's Stats becomes Computers. Times: 9 pm, 9:30 pm.
+- Small repairs, all twelve: swiping up on Show more lists, app pages swiping sideways, holding every title, Home closing
+  full-screen pictures, one way to hold a journal note, Delete red and last, Cancel never doing the thing ("Don't send"),
+  plain error words with a retry, one format for amounts, ages and zeros, missing button icons, one reset for menu order, Add
+  for new things and Save for changes.
