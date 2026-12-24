@@ -143,3 +143,26 @@ These win over everything above. Pictures: `G:\My Drive\JLauncher\2026-12-25 Lis
 - Computers: both record processor use, heat, memory, battery, the busiest program, free disk space and agents running. Every
   minute for a week, then one number an hour for a year. The page stays rows (`pc-now`); Heat is a line with a red zone
   (`heat-zone`). Too hot = the number turns red on its row, and "assistant could tell me during its morning brief".
+
+**Parts 6 and 7, last details** (pictures in `Round 6, Last details`)
+- A setting with more than four choices opens them under its row (`many-under`); up to four change with each tap.
+- Holding a setting: About, Rename, Icon (`seth-band`). A full hold menu scrolls sideways, as now (`many7-scroll`).
+- In a day's timeline: waking and bed, places, purchases, calls, mood and check-in answers, Massage appointments, app sessions
+  of 15 minutes or more, music, walks. Not messages: they only count in the totals.
+- Only the newsletter's reading page stays as it is. A Meowfia role: picture, words, rows (`meow-art`). Tama's encyclopedia:
+  picture, then rows (`tama-art`); the game and its editors keep their screens. T3 permissions: Allow, Always allow and Deny
+  as rows (`perm-rows`). Quizzes stay as they are (`quiz-now`).
+
+**Mine, not asked** (change if he says otherwise)
+- The cards switch starts on lists. New pages show as lists whatever it says.
+- Money without a weekly limit shows what was spent this week in the big number's place.
+- "Too hot" and how long before it counts are T3 Mod settings; the morning brief mentions it only when it happened.
+- A new name in Massage or T3 goes through those projects' own tools; Android's own app names stay, only our label changes.
+
+**Found in the audit, not asked and not planned** (`card-lists-audit/`)
+- Title styles (three) and section headings (four looks): the new lists make most of these one.
+- The drop area for hiding moves between top, middle and bottom. Add opens a popup on some lists and a page on others.
+- Holding a quiz question and holding the send arrow offer overlapping menus. A stuck message has different buttons in the
+  chat and in the Inbox. Journal notes have no Delete. The newsletter reader has no swipe up.
+- Hidden things come back through different words (Unhide, Restore, a switch); part 2's "switches in the page's settings"
+  settles where, not every word.
