@@ -186,7 +186,16 @@ For rows:
 - A locked row can't be deleted, hidden or renamed to get around the lock; unhiding still works. The assistant gets `lock` as an action
   and its state; there is no unlock action, as with apps. The assistant's reads of locked data keep working.
 - Not opened early by the restore of a backup: the store is left out of backups.
-- Pictures: `quiz/r7.js`; drawn in Drive, `Round 7, Lock`. Open points are asked in the quiz; answers below.
+- Pictures: `quiz/r7.js`; drawn in Drive, `Round 7, Lock`.
+
+James's answers (25 Dec, about 9:55 am):
+- A locked row looks "Like it does in t3 project now with a lock": the look T3's rows have during a T3 lock (`row(locked = true)`),
+  the same everywhere. This wins over the plain fade in the pictures.
+- Locking a row that opens a list locks only that list; the things in it still open from other pages.
+- Each press adds an hour (the app lock's length); no list of lengths.
+- No Lock button on Settings, Lockdown and Massage, nor on the pages inside them. T3's Inbox can be locked, but password,
+  yes/no and permission requests still open, as in a T3 lock.
+- The Personal Assistant's chat row gets Lock. Only his own press locks it; "Lock Personal Assistant" stays off for lockdowns.
 
 # Building plan
 
