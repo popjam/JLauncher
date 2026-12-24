@@ -21,6 +21,8 @@ import app.olauncher.R
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.DeviceTime
+import app.olauncher.helper.Formats
+import app.olauncher.helper.Lists
 import app.olauncher.helper.StatInfo
 import app.olauncher.helper.StatSettings
 import app.olauncher.helper.Steps
@@ -149,6 +151,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
     fun rows(id: String): SettingsBaseFragment.Rows {
         if (id == MoodStore.SUPPLEMENTS) return listRows(id) + hiddenCards(Arrangement.SUPPLEMENTS_PAGE)
         val d = draftFor(id) ?: return SettingsBaseFragment.Rows(page.noneRow("none"))
+        if (Lists.on(context)) return plainRows(id, d)
         val builtIn = id == MoodStore.MOOD || id == MoodStore.USAGE
         val isNew = id == NEW
         val custom = !builtIn
@@ -234,6 +237,84 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
         return rows
     }
 
+    private fun plainRows(id: String, d: Draft): SettingsBaseFragment.Rows {
+        val builtIn = id == MoodStore.MOOD || id == MoodStore.USAGE
+        val isNew = id == NEW
+        fun now() = if (isNew) page.render() else changedNow(d)
+        fun text(key: String, title: String, about: String, value: String, hint: String?, most: Int?, kept: String, mark: View? = null, type: Int = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+                 onText: (String) -> Unit) = page.textRow(TextRow(key, title, value, about, mark = mark, hint = hint, maxLength = most, type = type, kept = kept(kept, isNew), saves = !isNew) {
+            onText(it)
+            d.dirty = true
+            flush()
+        })
+        val items = mutableListOf<SettingItem?>()
+        val add = if (!isNew) null else Sheet.pillButton(context, R.string.add, boxed = true) { add(d) }
+        fun ready() {
+            val ok = MoodStore.sanitizeName(d.name).isNotEmpty()
+            add?.isEnabled = ok
+            add?.alpha = if (ok) 1f else 0.4f
+        }
+        ready()
+        if (!builtIn) items += text("name", context.getString(R.string.stat_name), context.getString(R.string.info_item_name), d.name, null, MoodStore.MAX_NAME_LENGTH, "name",
+            type = InputType.TYPE_TEXT_FLAG_CAP_WORDS) { d.name = it; ready() }
+        if (id != MoodStore.USAGE) items += text("question", context.getString(R.string.stat_display_text), "", d.question,
+            context.getString(if (id == MoodStore.MOOD && MoodStore(context).load().dailyStats.isEmpty()) R.string.how_are_you_feeling else R.string.how_was_today), null, "question") { d.question = it }
+        if (!isNew) stat(id)?.let { items += ownRows(it) }
+        items += page.row("colour", context.getString(R.string.stat_colour), R.string.info_stat_colour).copy(control = Control.Colour(d.color) { c ->
+            Color.colorToHSV(c, d.hsv)
+            d.hsv[2] = d.hsv[2].coerceAtLeast(MIN_BRIGHTNESS)
+            now()
+        })
+        if (!builtIn) {
+            items += page.switch("daily", context.getString(R.string.stat_include_daily), R.string.info_stat_daily, d.daily) { d.daily = it; now() }
+            items += page.switch("medicine", context.getString(R.string.stat_medicine), R.string.stat_medicine_hint, d.medicine) { d.medicine = it; now() }
+            items += page.switch("nextDay", context.getString(R.string.stat_next_day), R.string.stat_next_day_hint, d.nextDay, level = 1, enabled = d.medicine) { d.nextDay = it; now() }
+        }
+        items += page.switch("invert", context.getString(R.string.stat_invert), R.string.stat_invert_hint, d.inverted) { d.inverted = it; now() }
+        if (!builtIn) {
+            items += page.picked(page.row("scale", context.getString(R.string.stat_scale), R.string.info_stat_scale, value = context.getString(R.string.out_of, d.scale), enabled = isNew),
+                MoodStore.SCALES.map { context.getString(R.string.out_of, it) }, MoodStore.SCALES.indexOf(d.scale)) { d.scale = MoodStore.SCALES[it]; page.render() }
+            val words = context.resources.getStringArray(R.array.mood_names)
+            val faces = rowFaces(d)
+            val levels = if (d.medicine) null else Faces.levels(context)
+            fun faceRows(name: String, texts: MutableMap<Int, String>, about: Int, most: Int?) = MoodStore.facesFor(d.scale).zip(faces).map { (place, face) ->
+                val mark = PixelFaceView(context).apply {
+                    mood = face
+                    color = PixelFaceView.faceColor(context, face, faces, d.medicine)
+                    wear(levels)
+                }
+                text("$name.$place", words[face], context.getString(about), texts[place].orEmpty(), null, most, "$name|$place", mark) { texts[place] = it }
+            }
+            fun replace(texts: MutableMap<Int, String>, done: Int, with: Map<Int, String> = emptyMap()) {
+                val before = texts.toMap()
+                texts.clear()
+                texts.putAll(with)
+                now()
+                page.undoBar(context.getString(done)) {
+                    texts.clear()
+                    texts.putAll(before)
+                    if (page.isAdded && page.view != null) now()
+                }
+            }
+            items += page.row("labels", context.getString(R.string.stat_labels), R.string.info_stat_labels)
+            items += faceRows("label", d.labels, R.string.info_stat_labels, null)
+            items += page.row("labelsDefault", context.getString(R.string.settings_labels_default), R.string.info_stat_labels, level = 1) {
+                replace(d.labels, R.string.settings_labels_default, MoodStore.facesFor(d.scale).zip(faces).associate { (place, face) -> place to words[face] })
+            }
+            items += page.row("labelsClear", context.getString(R.string.settings_labels_clear), R.string.info_stat_labels, level = 1, enabled = d.labels.values.any { it.isNotBlank() }) {
+                replace(d.labels, R.string.settings_labels_cleared)
+            }
+            items += page.row("phrases", context.getString(R.string.stat_summary_sentences), R.string.stat_phrases_hint)
+            items += faceRows("phrase", d.phrases, R.string.stat_phrases_hint, MoodStore.MAX_PHRASE_LENGTH)
+            items += page.row("phrasesClear", context.getString(R.string.settings_sentences_clear), R.string.stat_phrases_hint, level = 1, enabled = d.phrases.values.any { it.isNotBlank() }) {
+                replace(d.phrases, R.string.settings_sentences_cleared)
+            }
+        }
+        if (add != null) return SettingsBaseFragment.Rows(items + SettingView(add, "add"))
+        return SettingsBaseFragment.Rows(items) + listRows(id) + hiddenCards(stat(id)?.let { Arrangement.statPage(it.kind.name) }) +
+            (if (builtIn) SettingsBaseFragment.Rows() else SettingsBaseFragment.Rows(page.row("delete", context.getString(R.string.stat_delete), R.string.info_stat_delete, danger = true) { delete(id) }))
+    }
+
     /**
      * The settings that belong to [stat] alone ([StatSettings.ownKeys]), kept under their old keys and prefs:
      * the step goal (was in Settings › Stats) and the Mac's VLC time as porn (was in Settings › Stats)
@@ -257,11 +338,14 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
     private fun stepGoalRow(): SettingRow {
         val goals = (listOf(5_000, 6_000, 8_000, 10_000, 12_000, 15_000) + Steps.goal(context)).distinct().sorted()
         fun steps(n: Int) = String.format(java.util.Locale.getDefault(), "%,d", n)
-        return page.row(StatSettings.STEP_GOAL, context.getString(R.string.step_goal), R.string.info_step_goal, value = steps(Steps.goal(context))) {
+        return page.numbered(page.row(StatSettings.STEP_GOAL, context.getString(R.string.step_goal), R.string.info_step_goal, value = if (Lists.on(context)) Formats.count(Steps.goal(context)) else steps(Steps.goal(context))) {
             page.choose(context.getString(R.string.step_goal), goals.map { steps(it) }, goals.indexOf(Steps.goal(context))) {
                 Steps.setGoal(context, goals[it])
                 page.render()
             }
+        }, Steps.goal(context), 1000, 50_000) {
+            Steps.setGoal(context, it)
+            page.render()
         }
     }
 
@@ -282,6 +366,12 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
         name ?: return SettingsBaseFragment.Rows()
         val hidden = Arrangement.hidden(context, name).sorted()
         if (hidden.isEmpty()) return SettingsBaseFragment.Rows()
+        if (Lists.on(context)) return SettingsBaseFragment.Rows(listOf(SettingLabel(context.getString(R.string.stat_hidden_cards))) + page.grouped(hidden.map { key ->
+            SettingRow("card:$key", key.substringBefore('#'), context.getString(R.string.info_hidden_card), control = Control.Switch(false, inPlace = true) { on ->
+                val now = Arrangement.hidden(context, name)
+                Arrangement.setHidden(context, name, if (on) now - key else now + key)
+            })
+        }))
         return SettingsBaseFragment.Rows(listOf(SettingLabel(context.getString(R.string.stat_hidden_cards))) + hidden.map { key ->
             page.switch("card:$key", key.substringBefore('#'), R.string.info_hidden_card, false) {
                 Arrangement.setHidden(context, name, Arrangement.hidden(context, name) - key)

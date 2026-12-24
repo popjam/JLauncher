@@ -712,7 +712,7 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
     val assistant = page.row("t3.assistant", context.getString(R.string.t3_quick_sheet), R.string.info_t3s_open_settings, control = Control.Opens) {
         Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, QuickSheetSettings.PATH))
     }
-    val menuOrder = page.row("t3.menuOrder", context.getString(R.string.t3_reset_menu_order), R.string.info_t3_reset_menu_order, control = Control.Opens) {
+    val menuOrder = if (app.olauncher.helper.Lists.on(context)) null else page.row("t3.menuOrder", context.getString(R.string.t3_reset_menu_order), R.string.info_t3_reset_menu_order, control = Control.Opens) {
         Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.t3_reset_menu_order)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.t3_reset) { _, _ ->
@@ -731,7 +731,7 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
         T3PhoneKey.MEDIA_MEGABYTES, T3PhoneKey.IMAGE_PX, T3PhoneKey.DISCARD_SECONDS, T3PhoneKey.SECRET_MINUTES, T3PhoneKey.STATS_SECONDS, T3PhoneKey.ROW_MINUTES))
     return SettingsBaseFragment.Rows(
         listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + groups + shared + assistant + menuOrder + voice + phoneOnly +
-            SettingLabel(context.getString(R.string.t3_sounds)) + sounds +
+            SettingLabel(context.getString(R.string.t3_sounds)) + page.grouped(sounds) +
             SettingLabel(context.getString(R.string.t3_summary)) + summaryCards +
             (if (app.olauncher.t3.T3Fcm.available(context)) null else page.row("t3.push", context.getString(R.string.t3_push_off), R.string.info_t3_push, value = context.getString(R.string.off))),
     )

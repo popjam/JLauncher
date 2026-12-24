@@ -14,6 +14,7 @@ import android.widget.ScrollView
 import androidx.core.view.updatePadding
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
+import app.olauncher.helper.Lists
 import app.olauncher.helper.NewsletterCustom
 import app.olauncher.helper.NewsletterSync
 import app.olauncher.helper.NewsletterSync.Kind
@@ -137,17 +138,18 @@ class NewsletterSettingsFragment : CardPageFragment() {
         }
     }
 
-    private fun changed(next: JSONObject) {
+    private fun changed(next: JSONObject, redraw: Boolean = true) {
         settings = next
         if (custom) {
             NewsletterCustom.save(requireContext(), NewsletterCustom.current(requireContext()).withSettings(next))
-            return render()
+            if (redraw) render()
+            return
         }
         NewsletterSync.remember(profile, next)
         savePending = true
         handler.removeCallbacks(save)
         handler.postDelayed(save, 1_200L)
-        render()
+        if (redraw) render()
     }
 
     private fun saveNow() {
@@ -176,18 +178,19 @@ class NewsletterSettingsFragment : CardPageFragment() {
             profile == NewsletterSync.SHARED -> getString(R.string.newsletter_shared)
             else -> getString(R.string.newsletter_daily)
         }
-        headerHolder?.addView(pageHeader(context, StatIcons.BOOK, title) { findNavController().popBackStack() }.also { header ->
+        val top = if (Lists.on(context)) plainHeader(title) else pageHeader(context, StatIcons.BOOK, title) { findNavController().popBackStack() }
+        headerHolder?.addView(top.also { header ->
             holdForSettings(header)
             arguments?.getString(STEP)?.let { step -> (header as? LinearLayout)?.addView(stepText(step)) }
         })
         cardList.removeAllViews()
         if (s == null) return
         if (subIndex >= 0) {
-            if (sub != null && subs != null) cardList.addView(settingsList(subredditPage(s, subs, subIndex)).view)
+            if (sub != null && subs != null) cardList.addView(settingsList(dressed(context, subredditPage(s, subs, subIndex))).view)
             return
         }
         if (profile == NewsletterSync.SHARED) {
-            cardList.addView(settingsList(sharedPage(s)).view)
+            cardList.addView(settingsList(dressed(context, sharedPage(s))).view)
             return
         }
         val items = (if (custom) mutableListOf() else subredditsSection(s, subs.orEmpty()).toMutableList())
@@ -214,7 +217,7 @@ class NewsletterSettingsFragment : CardPageFragment() {
             "epub" to Setting("title", Kind.TEXT),
         ))
         if (custom) items += overridesSection(subs.orEmpty())
-        cardList.addView(settingsList(items).view)
+        cardList.addView(settingsList(dressed(context, items)).view)
     }
 
     /** The Custom run's subreddits, each tapped for its own settings ([NewsletterSubredditSheet]); "Custom" on those with some */
@@ -225,6 +228,21 @@ class NewsletterSettingsFragment : CardPageFragment() {
                 NewsletterSubredditSheet.show(this, NewsletterSync.CUSTOM, sub.name) { refreshStep() }
             }
         }
+
+    private fun plainHeader(title: String) = LinearLayout(requireContext()).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        setPadding(24.dpToPx(), 4.dpToPx(), 24.dpToPx(), 20.dpToPx())
+        addView(View(context).apply { background = StatIcons.drawable(StatIcons.NEWSPAPER, cardColor(), 24.dpToPx()) },
+            LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()).apply { marginEnd = 14.dpToPx() })
+        addView(android.widget.TextView(context, null, 0, R.style.TextLarge).apply {
+            text = title
+            textSize = Style.TEXT_LARGE
+            setTextColor(ink)
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    }
 
     private fun stepText(step: String) = android.widget.TextView(requireContext(), null, 0, R.style.TextSmall).apply {
         text = step
@@ -264,7 +282,7 @@ class NewsletterSettingsFragment : CardPageFragment() {
     private fun section(title: Int, s: JSONObject, settings: List<Pair<String, Setting>>): List<SettingItem> =
         listOf(SettingLabel(getString(title))) + settings.map { (place, setting) ->
             rowFor(setting, holder(s, place).opt(setting.key), allowDefault = false) { value ->
-                val next = JSONObject(s.toString())
+                val next = JSONObject((settings ?: s).toString())
                 holder(next, place).apply { if (value == null) remove(setting.key) else put(setting.key, value) }
                 changed(next)
             }
@@ -301,7 +319,8 @@ class NewsletterSettingsFragment : CardPageFragment() {
      * own settings) Default is one of the choices, and [defaultValue] is what that means. [onPicked]
      * gets the new value; null means the default.
      */
-    private fun rowFor(setting: Setting, current: Any?, allowDefault: Boolean, defaultValue: Any? = null, onPicked: (Any?) -> Unit): SettingRow {
+    private fun rowFor(setting: Setting, current: Any?, allowDefault: Boolean, defaultValue: Any? = null, onPicked: (Any?) -> Unit): SettingItem {
+        if (Lists.on(requireContext())) inRow(setting, current, allowDefault, defaultValue, onPicked)?.let { return it }
         val key = setting.key
         val title = label(key)
         val about = getString(about(key)) + if (allowDefault) "\n\n" + getString(R.string.info_newsletter_own) else ""
@@ -327,6 +346,32 @@ class NewsletterSettingsFragment : CardPageFragment() {
             Kind.INT, Kind.TEXT -> SettingRow(key, title, about, value = shownOrDefault(setting, current, allowDefault, defaultValue),
                 faded = allowDefault && current == null) { edit(setting, current, allowDefault, onPicked) }
         }
+    }
+
+    private fun inRow(setting: Setting, current: Any?, allowDefault: Boolean, defaultValue: Any?, onPicked: (Any?) -> Unit): SettingItem? {
+        val key = setting.key
+        val about = getString(about(key))
+        val value = shownOrDefault(setting, current, allowDefault, defaultValue)
+        return when (setting.kind) {
+            Kind.BOOL -> null
+            Kind.CHOICE -> {
+                val options = (if (allowDefault) listOf(value.takeIf { current == null } ?: getString(R.string.newsletter_default)) else emptyList()) +
+                    setting.choices.map { NewsletterSync.choiceLabel(requireContext(), key, it) }
+                val at = setting.choices.indexOf(current as? String).let { if (allowDefault) it + 1 else it }
+                if (at < 0) null else SettingRow(key, label(key), about, control = Control.Cycle(options, at) { onPicked(setting.choices.getOrNull(if (allowDefault) it - 1 else it)) })
+            }
+            Kind.INT -> SettingRow(key, label(key), about, value = value, control = Control.Number((current as? Number)?.toDouble(), 0.0, 1000.0, 0,
+                if (allowDefault) ({ onPicked(null) }) else null) { onPicked(it.toInt()) })
+            Kind.TEXT -> if (allowDefault) null else textRow(TextRow(key, label(key), current?.toString().orEmpty(), about, icon = StatIcons.BOOK) { text ->
+                if (text.isNotBlank()) typed(text.trim())
+            })
+        }
+    }
+
+    private fun typed(title: String) {
+        val next = JSONObject((settings ?: return).toString())
+        holder(next, "epub").put("title", title)
+        changed(next, redraw = false)
     }
 
     /** The value, or for a subreddit going by the newsletter's: "Default (10)" */

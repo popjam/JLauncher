@@ -5,6 +5,7 @@ import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.FolderPaths
+import app.olauncher.helper.Lists
 
 /**
  * Settings › Projects › a project or one of its folders ([Routes.ITEM] = the folder's path:
@@ -124,6 +125,13 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
         if (hidden.isEmpty()) return SettingsBaseFragment.Rows()
         val name = ProjectFolders.arrangeName(folder.path)
         val shown = ProjectFolders.ordered(context, folder).filter { it.name in hidden }
+        if (Lists.on(context)) return SettingsBaseFragment.Rows(listOf(SettingLabel(context.getString(R.string.folder_hidden))) + page.grouped(shown.map { child ->
+            SettingRow("folder:${child.path}", child.title(context), context.getString(R.string.info_folder_hidden), icon = child.icon,
+                control = Control.Switch(false, inPlace = true) { on ->
+                    val now = Arrangement.hidden(context, name)
+                    Arrangement.setHidden(context, name, if (on) now - child.name else now + child.name)
+                })
+        }))
         return SettingsBaseFragment.Rows(listOf(SettingLabel(context.getString(R.string.folder_hidden))) + shown.map { child ->
             page.switch("folder:${child.path}", child.title(context), R.string.info_folder_hidden, false) {
                 Arrangement.setHidden(context, name, Arrangement.hidden(context, name) - child.name)
@@ -142,6 +150,7 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
                 else -> R.string.info_project_settings
             },
                 control = Control.Opens) { Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, id)) }
+                .copy(icon = icon(id), color = color(id))
         }
         return SettingsBaseFragment.Rows(listOf(SettingLabel(context.getString(R.string.projects))) + rows)
     }

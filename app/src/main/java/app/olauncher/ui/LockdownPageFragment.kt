@@ -13,6 +13,7 @@ import app.olauncher.data.AppModel
 import app.olauncher.helper.AppPause
 import app.olauncher.helper.BlockItems
 import app.olauncher.helper.Limits
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.Favicons
@@ -79,7 +80,16 @@ class LockdownPageFragment : LockdownBaseFragment() {
         else -> appLabel(pkg)
     }
 
-    override fun icon() = if (page == LIMITS) StatIcons.LOCK else null
+    override fun icon() = when {
+        page == LIMITS -> StatIcons.LOCK
+        !Lists.on(requireContext()) -> null
+        page == BLOCKS -> SettingsIcons.APPS
+        else -> StatIcons.LOCK
+    }
+
+    override val parentRoute: NavRoute?
+        get() = if (page == APP && context?.let(Lists::on) == true) NavRoute(R.id.lockdownPageFragment,
+            androidx.core.os.bundleOf(PAGE to LIMITS, PKG to null), getString(R.string.limits)) else super.parentRoute
 
     override fun top(): View? = when (page) {
         BLOCKS -> box(requireContext(), R.string.lockdown_search_or_add, { query = it; searchChanged() }) { addSite(it) }
@@ -99,7 +109,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
             render()
         }
         if (page == APP || page == LIMITS) Limits.refresh(requireContext()) { main.post { render() } }
-        if (page == APP && savedInstanceState == null) main.post { if (isAdded) appSheet(pkg) }
+        if (page == APP && savedInstanceState == null && !Lists.on(requireContext())) main.post { if (isAdded) appSheet(pkg) }
     }
 
     private fun appLabel(pkg: String): String = apps?.firstOrNull { it.appPackage == pkg }?.appLabel ?: runCatching {
@@ -110,7 +120,11 @@ class LockdownPageFragment : LockdownBaseFragment() {
     override fun build() {
         when (page) {
             BLOCKS -> blocksPage()
-            LIMITS, APP -> limitsPage()
+            LIMITS, APP -> when {
+                !Lists.on(requireContext()) -> limitsPage()
+                page == APP -> present(appLimitRows(pkg))
+                else -> limitRows()
+            }
         }
     }
 
@@ -233,7 +247,8 @@ class LockdownPageFragment : LockdownBaseFragment() {
         // A site typed into search can be blocked from here
         val typed = typedSite(all)
         typedShown = typed
-        if (typed != null) show(row("addSite", getString(R.string.lockdown_block_site, typed), R.string.info_lockdown_block_site) { addSite(typed) })
+        look = if (Lists.on(context)) AppLooks.ListLook(context) else null
+        if (typed != null) present(row("addSite", getString(R.string.lockdown_block_site, typed), R.string.info_lockdown_block_site) { addSite(typed) })
 
         val blockedSites = listed.filter { it.id in first && it.kind == BlockItems.Kind.SITE }.sortedBy { it.name }
         val blockedApps = listed.filter { it.id in first && it.kind == BlockItems.Kind.APP }.sortedWith(order)
@@ -257,16 +272,17 @@ class LockdownPageFragment : LockdownBaseFragment() {
         val restRows = rowsFor(restSection)
 
         blockedTitle = blockedTitleText()
-        show(Rows(listOf(SettingLabel(blockedTitle!!), SettingView(blockColumnsHeader(), "columns")) + blockedRows + noneRow("noBlocked")) { views ->
+        present(Rows(listOfNotNull(SettingLabel(blockedTitle!!), if (look == null) SettingView(blockColumnsHeader(), "columns") else null) +
+            blockedRows + empty("noBlocked", R.string.settings_nothing_blocked)) { views ->
             blockedNone = views["noBlocked"]
-        })
-        show(Rows(listOf(SettingLabel(getString(R.string.lockdown_not_blocked))) +
+        }, headings = true)
+        present(Rows(listOf(SettingLabel(getString(R.string.lockdown_not_blocked))) +
             listOfNotNull(if (!byUse) row("usageAccess", getString(R.string.lockdown_allow_usage_access), R.string.info_lockdown_usage_order) {
                 runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
             } else null) +
-            restRows + noneRow("noApps")) { views ->
+            restRows + empty("noApps", R.string.settings_no_apps)) { views ->
             restNone = views["noApps"]
-        })
+        }, headings = true)
         showNoneRows()
 
         // The rest, in order, each placed after the one before it in its section
@@ -367,7 +383,29 @@ class LockdownPageFragment : LockdownBaseFragment() {
             listOfNotNull(getString(R.string.lockdown_device_mac).takeIf { entry.bundle != null }, getString(R.string.lockdown_device_tv).takeIf { entry.tvName != null }).joinToString(", ")
                 .takeIf { it.isNotEmpty() } else null
         val note = listOfNotNull(time, where, sites.joinToString(", ").ifEmpty { null }).joinToString(" · ").ifEmpty { null }
+        look?.let { return blockIconRow(iconGrid(entry), iconColor(entry, it), entry.name, note, buttons) }
         return blockRow(iconFor(entry), entry.name, note, buttons)
+    }
+
+    private var look: AppLooks.ListLook? = null
+
+    private fun iconGrid(entry: Entry): String = when {
+        entry.kind == BlockItems.Kind.SITE -> FolderIcons.GLOBE
+        entry.pkg == null -> AppIcons.letter(entry.name)
+        else -> look?.row(requireContext(), entry.pkg, userOf(entry.pkg), false, entry.name, false, null) {}?.icon ?: AppIcons.letter(entry.name)
+    }
+
+    private fun userOf(pkg: String) = (apps?.firstOrNull { it.appPackage == pkg }?.user ?: android.os.Process.myUserHandle()).toString()
+
+    private fun iconColor(entry: Entry, look: AppLooks.ListLook): Int {
+        val pkg = entry.pkg ?: return cardColor()
+        val id = entry.id
+        return look.row(requireContext(), pkg, userOf(pkg), false, entry.name, false, null) {
+            val now = entriesById[id]
+            val row = rowsById[id]
+            if (view != null && isAdded && now != null && row != null && this.look === look)
+                setRowIcon(row, StatIcons.drawable(iconGrid(now), iconColor(now, look), StatListFragment.ROW_ICON_DP.dpToPx()))
+        }.iconColor
     }
 
     /** An entry's icon: kept ones straight away; an app's read off the main thread and a site's fetched, each put in its row when ready */
@@ -495,6 +533,74 @@ class LockdownPageFragment : LockdownBaseFragment() {
 
         show(Rows(listOf(SettingLabel(getString(R.string.limits_add))) + all.filter { it !in withRules && Lockdown.canBlock(context, it.appPackage) && matchesQuery(it.appLabel) }
             .map { app -> row("add:" + app.appPackage, app.appLabel, R.string.info_lockdown_limit_app) { appSheet(app.appPackage) } }))
+    }
+
+    private fun appRow(key: String, app: AppModel.App, value: String?, about: Int, look: AppLooks.ListLook): SettingRow {
+        val drawn = look.row(requireContext(), app.appPackage, app.user.toString(), false, app.appLabel, false, null) {}
+        return SettingRow(key + app.appPackage, app.appLabel, getString(about), value, icon = drawn.icon, color = drawn.iconColor) { open(APP, app.appPackage) }
+    }
+
+    private fun limitRows() {
+        val context = requireContext()
+        val all = apps ?: return
+        AppPause.migrateIfNeeded(prefs)
+        val look = AppLooks.ListLook(context)
+        val (with, without) = all.partition { summary(it.appPackage).isNotEmpty() }
+        val limited = with.filter { matchesQuery(it.appLabel) }.map { it to appRow("limit:", it, summary(it.appPackage), R.string.info_lockdown_limit_item, look) }
+        val rest = without.filter { Lockdown.canBlock(context, it.appPackage) && matchesQuery(it.appLabel) }.map { appRow("add:", it, null, R.string.info_lockdown_limit_app, look) }
+        val today = row("today", getString(R.string.lockdown_today), R.string.info_limits_today, value = Formats.duration(Limits.totalToday(context)))
+        val top = if (query.isBlank()) Rows(today) + beforeOpeningRows() else Rows()
+        present(top + Rows(limited.map { it.second } + rest) { views ->
+            (views.values.firstOrNull()?.parent as? LinearLayout)?.let { limitList.attach(it, scrollView()) }
+            limited.forEach { (app, row) ->
+                val view = views[row.key] ?: return@forEach
+                limitList.item(view, app.appPackage, label = row.title, about = row.about, onTap = row.onTap,
+                    actions = listOf(HoldList.Action(getString(R.string.remove)) { removeLimits(setOf(app.appPackage)) }) + aboutAction(view, row.title, row.about))
+            }
+        })
+        if (limited.isEmpty() && rest.isEmpty()) present(empty("noApps", R.string.settings_no_apps))
+    }
+
+    private fun appLimitRows(pkg: String): Rows {
+        val context = requireContext()
+        AppPause.migrateIfNeeded(prefs)
+        val rule = Limits.rule(prefs, pkg)
+        val redraw = { render() }
+        fun set(change: (Limits.Rule) -> Limits.Rule) = Limits.rule(prefs, pkg).let { now -> setRule(pkg, now, change(now), redraw) }
+        fun byDay(title: Int, values: List<Int>, choices: List<Int>, name: (Int) -> String, change: (Limits.Rule, java.time.DayOfWeek?, Int) -> Limits.Rule) =
+            listOf(HoldList.Action(getString(R.string.settings_each_day), R.drawable.ic_hold_clock, "each-day") {
+                pickDays(getString(title), values, choices, name) { day, value -> set { change(it, day, value) } }
+            })
+        val paused = pkg in prefs.pausedApps
+        val useFor = pkg in prefs.useForApps
+        val inLockdown = pkg in prefs.lockdownBlockedApps
+        return Rows(
+            row("today", getString(R.string.today), R.string.info_limits_today, value = Formats.duration(Limits.usedToday(context, pkg))),
+            numbered(row("limitTime", getString(R.string.lockdown_daily_time), R.string.settings_info_limit_time, value = daysName(rule.minutes) { minutesName(it) }),
+                rule.minutes.distinct().singleOrNull(), 0, maxOf(Limits.MINUTE_CHOICES.max(), rule.minutes.max()), { set { it.withMinutes(null, 0) } }) { v -> set { it.withMinutes(null, v) } }
+                .copy(hold = byDay(R.string.lockdown_daily_time, rule.minutes, Limits.MINUTE_CHOICES, { minutesName(it) }) { r, day, v -> r.withMinutes(day, v) }),
+            numbered(row("limitOpens", getString(R.string.lockdown_opens_per_day), R.string.settings_info_limit_opens, value = daysName(rule.opens) { opensName(it) }),
+                rule.opens.distinct().singleOrNull(), 0, maxOf(Limits.OPEN_CHOICES.max(), rule.opens.max()), { set { it.withOpens(null, 0) } }) { v -> set { it.withOpens(null, v) } }
+                .copy(hold = byDay(R.string.lockdown_opens_per_day, rule.opens, Limits.OPEN_CHOICES, { opensName(it) }) { r, day, v -> r.withOpens(day, v) }),
+            segment("limitMode", getString(R.string.limit_when_reached), R.string.settings_info_limit_mode,
+                listOf(getString(R.string.limit_strict), getString(R.string.limit_gentle)), if (rule.gentle) 1 else 0) { i -> set { it.copy(gentle = i == 1) } },
+            switch("limitPause", getString(R.string.lockdown_pause), R.string.settings_info_limit_pause, paused) {
+                if (pkg in prefs.pausedApps) gate.loosen { prefs.pausedApps = prefs.pausedApps - pkg; render() }
+                else { prefs.pausedApps = prefs.pausedApps + pkg; render() }
+            },
+            switch("limitUseFor", getString(R.string.use_for_a_set_time), R.string.settings_info_limit_use_for, useFor) {
+                if (pkg in prefs.useForApps) gate.loosen { prefs.useForApps = prefs.useForApps - pkg; render() }
+                else {
+                    prefs.useForApps = prefs.useForApps + pkg
+                    render()
+                    if (!isAccessServiceEnabled(context)) runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                }
+            },
+            switch("limitLockdown", getString(R.string.lockdown_blocked_in), R.string.settings_info_limit_lockdown, inLockdown) {
+                if (pkg in prefs.lockdownBlockedApps) gate.loosen { prefs.lockdownBlockedApps = prefs.lockdownBlockedApps - pkg; render() }
+                else { prefs.lockdownBlockedApps = prefs.lockdownBlockedApps + pkg; render() }
+            },
+        )
     }
 
     /** Takes every limit, the pause and use for a set time off the apps in [pkgs]; that loosens */

@@ -5,6 +5,7 @@ import android.view.View
 import app.olauncher.helper.Formats
 import app.olauncher.R
 import app.olauncher.helper.Limits
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
 
@@ -84,13 +85,12 @@ class LockdownFragment : LockdownBaseFragment() {
         override fun run() {
             if (!isAdded) return
             Limits.refresh(requireContext())
-            // Not while picking several, so the ticks stay put
-            if (holdLists.none { it.selecting }) render()
+            if (holdLists.none { it.selecting } && !(Lists.on(requireContext()) && (HoldRow.isOpen() || openSetting.typing != null))) render()
             main.postDelayed(this, 15_000)
         }
     }
 
-    override fun build() = show(section?.let { sectionRows(it) } ?: lockdownRows())
+    override fun build() = present(section?.let { sectionRows(it) } ?: lockdownRows())
 }
 
 /** "Total over 4h · until 7 am": the day's total screen time across every device */

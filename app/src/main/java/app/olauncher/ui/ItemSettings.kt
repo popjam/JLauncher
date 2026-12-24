@@ -6,6 +6,7 @@ import app.olauncher.R
 import app.olauncher.helper.AppGroups
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.ItemIcons
+import app.olauncher.helper.Lists
 import app.olauncher.helper.PlaceMath
 import app.olauncher.helper.Places
 import app.olauncher.helper.SettingsPages
@@ -120,12 +121,19 @@ internal class ItemSettingsPage(private val page: SettingsFragment) {
     // --- A place: what its page's Edit card had ---
 
     private fun placeRows(place: PlaceMath.Place): SettingsBaseFragment.Rows {
+        val on = Lists.on(context)
+        val app = context.applicationContext
         fun save(changed: PlaceMath.Place) {
-            Places.update(context, changed)
+            val typed = if (on) Places.place(context, place.id)?.name else null
+            Places.update(context, if (typed != null) changed.copy(name = typed) else changed)
             page.render()
         }
         val items = mutableListOf<SettingItem?>()
-        items += page.row("name", getString(R.string.places_name), R.string.info_item_name, place.name) {
+        if (on) items += page.textRow(TextRow("name", getString(R.string.places_name), place.name, getString(R.string.info_item_name)) { text ->
+            val now = Places.place(app, place.id)
+            if (now != null && text.isNotBlank()) Places.update(app, now.copy(name = text.trim()))
+        })
+        else items += page.row("name", getString(R.string.places_name), R.string.info_item_name, place.name) {
             page.askPlaceName(getString(R.string.rename), place.name) { save(place.copy(name = it)) }
         }
         items += page.row("icon", getString(R.string.places_icon), R.string.info_item_icon, control = Control.Opens) {
@@ -134,6 +142,10 @@ internal class ItemSettingsPage(private val page: SettingsFragment) {
         items += page.row("colour", getString(R.string.places_color), R.string.info_place_shuffle, getString(R.string.places_shuffle)) {
             Places.shuffleColor(context, place.id)
             page.render()
+        }.let { row ->
+            if (!on) row
+            else row.copy(onTap = null, hold = listOf(HoldList.Action(getString(R.string.places_shuffle), R.drawable.ic_hold_refresh, "shuffle-colour") { row.onTap?.invoke() }),
+                control = Control.Colour(place.color) { c -> save((Places.place(context, place.id) ?: place).copy(color = c)) })
         }
         items += page.row("bubbleSize", getString(R.string.places_bubble_size), R.string.info_place_bubble_size,
             if (place.hasLocation) page.bubbleSizeOf(place.range) else getString(R.string.places_set_on_map)) {
@@ -143,17 +155,17 @@ internal class ItemSettingsPage(private val page: SettingsFragment) {
         items += page.row("map", getString(R.string.places_set_on_map), R.string.info_place_map, control = Control.Opens) {
             PlaceMapFragment.openFor(page, place)
         }
-        // Wi-Fi: each network, tapped to take it off, then one to add
         items += SettingLabel(getString(R.string.places_wifi))
+        val wifi = mutableListOf<SettingItem?>()
         place.ssids.sorted().forEach { ssid ->
-            items += page.row("wifi.$ssid", ssid, R.string.info_place_wifi, getString(R.string.remove)) {
+            wifi += page.row("wifi.$ssid", ssid, R.string.info_place_wifi, getString(R.string.remove)) {
                 page.placeChange(place.id) { save(place.copy(ssids = place.ssids - ssid)) }
             }
         }
-        items += page.row("addWifi", getString(R.string.places_add_network), R.string.info_place_add_wifi, faded = true) {
+        val add = page.row("addWifi", getString(R.string.places_add_network), R.string.info_place_add_wifi, faded = true) {
             page.pickNetwork(Places.all(context).flatMap { it.ssids }.toSet()) { ssid -> save(place.copy(ssids = place.ssids + ssid)) }
         }
-        // Home, work or neither
+        items += page.grouped(if (on) listOf(add) + wifi else wifi + add)
         items += SettingLabel("")
         val kinds = listOf(null, PlaceMath.Tag.HOME, PlaceMath.Tag.WORK)
         items += page.segment("kind", getString(R.string.places_kind), R.string.info_place_kind,
@@ -180,7 +192,7 @@ internal class ItemSettingsPage(private val page: SettingsFragment) {
         items += iconRow(ItemIcons.Kind.SHOP, shop)
         items += showInList(ListPages.SHOPS, shop)
         items += SettingLabel(getString(R.string.money_names))
-        names.forEach { name -> items += page.row("name.$name", name, R.string.info_item_names) }
+        items += page.grouped(names.map { name -> page.row("name.$name", name, R.string.info_item_names) })
         items += page.row("merge", getString(R.string.money_merge), R.string.info_money_merge, control = Control.Opens) { askMerge(shop, names) }
         if (names.size > 1) items += page.row("split", getString(R.string.money_split), R.string.info_item_split) {
             Spending.splitShops(context, names)
@@ -227,7 +239,7 @@ internal class ItemSettingsPage(private val page: SettingsFragment) {
         val members = AppGroups.members(totals, manual, app).ifEmpty { listOf(app) }
         val items = mutableListOf<SettingItem?>()
         items += SettingLabel(getString(R.string.app_names))
-        members.forEach { name -> items += page.row("name.$name", name, R.string.info_item_names) }
+        items += page.grouped(members.map { name -> page.row("name.$name", name, R.string.info_item_names) })
         items += page.row("combine", getString(R.string.app_combine), R.string.info_app_combine, control = Control.Opens) { combine(app, totals, manual) }
         if (AppGroups.isCombined(manual, app)) items += page.row("split", getString(R.string.app_split), R.string.info_item_split) {
             AppGroups.setManual(context, AppGroups.split(manual, app))

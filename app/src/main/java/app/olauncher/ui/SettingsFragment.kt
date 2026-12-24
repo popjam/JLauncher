@@ -37,6 +37,7 @@ import app.olauncher.helper.Arrangement
 import app.olauncher.helper.AutoStats
 import app.olauncher.helper.Formats
 import app.olauncher.helper.HomeLooks
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.People
 import app.olauncher.helper.Places
@@ -109,6 +110,7 @@ class SettingsFragment : LockdownBaseFragment() {
         /** Which setting asked for the accessibility service, to turn on once it's allowed */
         const val ASKED_FOR_LOCK = "lock"
         const val ASKED_FOR_RECENTS = "recents"
+        private const val SWIPE_APP = 3
     }
 
     private lateinit var viewModel: MainViewModel
@@ -332,14 +334,13 @@ class SettingsFragment : LockdownBaseFragment() {
         else -> categoryIcon(page!!)
     }
 
-    /** On the list of categories: the search box and the hint under it */
     override fun top(): View? {
         if (page != null) return null
         val context = requireContext()
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(box(context, R.string.settings_search_hint, { query = it; searchFromIndex() }).apply { setText(query) })
-            addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            if (!Lists.on(context)) addView(TextView(context, null, 0, R.style.TextSmall).apply {
                 setText(R.string.settings_hold_hint)
                 textSize = Style.TEXT_SMALL
                 setTextColor(faint(115))
@@ -394,21 +395,21 @@ class SettingsFragment : LockdownBaseFragment() {
     override val holdLists: List<HoldList<*>> get() = super.holdLists + hiddenList + listOrder + homePage.order
 
     override fun build() {
-        statId?.let { return show(statPage.rows(it)) }
-        itemKey?.let { return show(itemPage.rows(page!!, it)) }
-        homeItem?.let { return show(homePage.rows(it)) }
+        statId?.let { return present(statPage.rows(it)) }
+        itemKey?.let { return present(itemPage.rows(page!!, it)) }
+        homeItem?.let { return present(homePage.rows(it)) }
         projectId?.let { id ->
             val own = if (id == ProjectRegistry.NEWSLETTER) newsletterPage.rows() else SettingsBaseFragment.Rows()
-            return show(own + projectPage.rows(id))
+            return present(own + projectPage.rows(id))
         }
-        listItem?.let { return show(Rows(ProjectFolders.searchRow(this, it))) }
+        listItem?.let { return present(Rows(ProjectFolders.searchRow(this, it))) }
         when (val shown = page) {
-            null -> if (query.isBlank()) categoryList() else show(searchRows())
+            null -> if (query.isBlank()) categoryList() else present(searchRows())
             CARDS -> {
-                cardMockup()
-                show(pageRows(shown))
+                if (!Lists.pages(requireContext())) cardMockup()
+                present(pageRows(shown))
             }
-            else -> show(pageRows(shown))
+            else -> present(pageRows(shown))
         }
     }
 
@@ -534,8 +535,14 @@ class SettingsFragment : LockdownBaseFragment() {
 
     /** Every setting on every page, Lockdown's included */
     private fun everything(): List<Found> {
+        indexingSettings = true
+        return try { indexed() } finally { indexingSettings = false }
+    }
+
+    private fun indexed(): List<Found> {
         val found = mutableListOf<Found>()
-        fun add(rows: Rows, path: String, open: (String) -> Unit) = rows.items.filterIsInstance<SettingRow>().forEach { found += Found(it, path, open) }
+        fun add(rows: Rows, path: String, open: (String) -> Unit) =
+            dressed(requireContext(), rows.items).filterIsInstance<SettingRow>().filter { !it.key.startsWith("group:") }.forEach { found += Found(it, path, open) }
         val lockdown = getString(R.string.lockdown)
         add(lockdownRows(), lockdown) { openPage(LOCKDOWN, it) }
         SECTIONS.forEach { section -> add(sectionRows(section), lockdown + " › " + sectionTitle(section)) { openSection(section, it) } }
@@ -569,12 +576,14 @@ class SettingsFragment : LockdownBaseFragment() {
         return Rows(found.mapIndexed { i, f ->
             val row = f.row
             val control = row.control
-            val base = row.copy(key = "found.$i", level = 0, note = f.path)
+            val base = row.copy(key = FOUND + i, level = 0, note = f.path, hold = emptyList())
             when {
                 control is Control.Switch && row.enabled -> base
                 control is Control.Switch -> base.copy(control = Control.Opens, value = onOff(control.on), onTap = { f.open(row.key) })
                 control is Control.Segment -> base.copy(control = Control.Opens, value = control.options.getOrNull(control.selected), onTap = { f.open(row.key) })
                 control is Control.Cycle -> base.copy(control = Control.Opens, value = control.options.getOrNull(control.selected), onTap = { f.open(row.key) })
+                control is Control.Slider -> base.copy(control = Control.Opens, value = control.words(control.value), onTap = { f.open(row.key) })
+                control is Control.Devices -> base.copy(control = Control.Opens, onTap = { f.open(row.key) })
                 control is Control.Chips -> base.copy(control = Control.Opens, value = control.chips.getOrNull(control.selected)?.label, onTap = { f.open(row.key) })
                 else -> base.copy(control = Control.Opens, enabled = true, onTap = { f.open(row.key) })
             }
@@ -597,9 +606,8 @@ class SettingsFragment : LockdownBaseFragment() {
         val classic = HomeLooks.classic(context)
         return Rows(
             row("layout", getString(R.string.home_layout), R.string.info_home_layout,
-                value = getString(HomeSettingsPage.LAYOUTS.first { it.first == HomeLooks.layout(context) }.second)) {
-                choose(getString(R.string.home_layout), HomeSettingsPage.LAYOUTS.map { getString(it.second) },
-                    HomeSettingsPage.LAYOUTS.indexOfFirst { it.first == HomeLooks.layout(context) }) {
+                value = getString(HomeSettingsPage.LAYOUTS.first { it.first == HomeLooks.layout(context) }.second)).let { row ->
+                picked(row, HomeSettingsPage.LAYOUTS.map { getString(it.second) }, HomeSettingsPage.LAYOUTS.indexOfFirst { it.first == HomeLooks.layout(context) }) {
                     HomeLooks.setLayout(context, HomeSettingsPage.LAYOUTS[it].first)
                     render()
                 }
@@ -610,19 +618,11 @@ class SettingsFragment : LockdownBaseFragment() {
             row("homeAppList", getString(R.string.home_app_list), R.string.info_home_app_list, control = Control.Opens, level = 1, enabled = !classic) {
                 Nav.open(this, Routes.itemSettings(this, HOME, HomeSettingsPage.APP_LIST))
             },
-            row("appsOnHome", getString(R.string.apps_on_home_screen), R.string.info_home_apps, value = prefs.homeAppsNum.toString()) {
-                choose(getString(R.string.apps_on_home_screen), (0..8).map { it.toString() }, prefs.homeAppsNum) {
-                    prefs.homeAppsNum = it
-                    viewModel.refreshHome(true)
-                    render()
-                }
-            },
-            cycle("homePages", getString(R.string.home_pages), R.string.info_home_pages, (1..5).map { it.toString() }, prefs.homePages - 1) {
-                prefs.homePages = it + 1
-                if (prefs.homePage >= prefs.homePages) prefs.homePage = prefs.homePages - 1
-                viewModel.refreshHome(true)
-                render()
-            },
+            numbered(row("appsOnHome", getString(R.string.apps_on_home_screen), R.string.info_home_apps, value = prefs.homeAppsNum.toString()) {
+                choose(getString(R.string.apps_on_home_screen), (0..8).map { it.toString() }, prefs.homeAppsNum) { setHomeApps(it) }
+            }, prefs.homeAppsNum, 0, 8) { setHomeApps(it) },
+            numbered(cycle("homePages", getString(R.string.home_pages), R.string.info_home_pages, (1..Prefs.MAX_HOME_PAGES).map { it.toString() }, prefs.homePages - 1) { setHomePages(it + 1) },
+                prefs.homePages, 1, Prefs.MAX_HOME_PAGES) { setHomePages(it) },
             cycle("clock", getString(R.string.clock), R.string.info_clock, listOf(R.string.on, R.string.date_only, R.string.time_only, R.string.off).map { getString(it) },
                 clock.indexOf(prefs.dateTimeVisibility)) { setClock(clock[it]) },
             segment("alignment", getString(R.string.home_layout_alignment), R.string.info_alignment,
@@ -671,7 +671,7 @@ class SettingsFragment : LockdownBaseFragment() {
             if (sizes.size <= 5) cycle("textSize", getString(R.string.text_size), R.string.info_text_size, sizes.map { sizeName(it) }, size) { setTextSize(sizes[it]) }
             else row("textSize", getString(R.string.text_size), R.string.info_text_size, value = sizeName(prefs.textSizeScale)) {
                 choose(getString(R.string.text_size), sizes.map { sizeName(it) }, size) { setTextSize(sizes[it]) }
-            },
+            }.let { row -> picked(row, sizes.map { sizeName(it) }, size) { setTextSize(sizes[it]) } },
             t3TextSizeRow(this, "home.t3TextSize"),
             segment("theme", getString(R.string.theme_mode), R.string.info_theme, listOf(R.string.dark, R.string.light, R.string.system_default).map { getString(it) },
                 themes.indexOf(prefs.appTheme)) { setTheme(themes[it]) },
@@ -689,12 +689,25 @@ class SettingsFragment : LockdownBaseFragment() {
                 render()
             },
             // Hidden stats and cards, each restored on its own (or all at once)
-            row("hidden", getString(R.string.hidden_title), R.string.info_hidden,
+            row("hidden", getString(if (Lists.on(context)) R.string.settings_hidden else R.string.hidden_title), if (Lists.on(context)) R.string.settings_info_hidden else R.string.info_hidden,
                 value = HiddenFragment.count(context).takeIf { it > 0 }?.toString(),
                 control = Control.Opens) {
                 Nav.open(this, R.id.hiddenFragment)
             },
         )
+    }
+
+    private fun setHomeApps(count: Int) {
+        prefs.homeAppsNum = count
+        viewModel.refreshHome(true)
+        render()
+    }
+
+    private fun setHomePages(count: Int) {
+        prefs.homePages = count
+        if (prefs.homePage >= prefs.homePages) prefs.homePage = prefs.homePages - 1
+        viewModel.refreshHome(true)
+        render()
     }
 
     internal fun setClock(visibility: Int) {
@@ -796,8 +809,8 @@ class SettingsFragment : LockdownBaseFragment() {
         // Shown on only while the service that does it is on too, so a tap on one that looks off always turns it on
         val lockOn = prefs.lockModeOn && (!needsService || service)
         return Rows(
-            row("swipeLeft", getString(R.string.swipe_left), R.string.info_swipe_left, value = swipeName(true)) { pickSwipe(true) },
-            row("swipeRight", getString(R.string.swipe_right), R.string.info_swipe_right, value = swipeName(false)) { pickSwipe(false) },
+            row("swipeLeft", getString(R.string.swipe_left), R.string.info_swipe_left, value = swipeName(true)) { pickSwipe(true) }.let { swipeRow(it, true) },
+            row("swipeRight", getString(R.string.swipe_right), R.string.info_swipe_right, value = swipeName(false)) { pickSwipe(false) }.let { swipeRow(it, false) },
             segment("swipeDown", getString(R.string.swipe_down), R.string.info_swipe_down, listOf(getString(R.string.notifications), getString(R.string.search)),
                 downs.indexOf(prefs.swipeDownAction)) {
                 prefs.swipeDownAction = downs[it]
@@ -805,7 +818,10 @@ class SettingsFragment : LockdownBaseFragment() {
             },
             switch("doubleTap", getString(R.string.double_tap_to_lock_screen), R.string.info_double_tap, lockOn,
                 locked = needsService && !service && systemPagesLocked()) { on -> setLockMode(on) },
-            row("homeOnHome", getString(R.string.home_on_home), R.string.info_home_on_home, value = homeOnHomeName(service)) { pickHomeOnHome(service) },
+            row("homeOnHome", getString(R.string.home_on_home), R.string.info_home_on_home, value = homeOnHomeName(service)) { pickHomeOnHome(service) }.let { row ->
+                if (!service) row
+                else picked(row, homeOnHomeNames(), homeOnHomeChoices.indexOf(homeOnHomeNow(service))) { setHomeOnHome(it, service) }
+            },
         )
     }
 
@@ -823,42 +839,57 @@ class SettingsFragment : LockdownBaseFragment() {
     })
 
     private fun pickHomeOnHome(service: Boolean) {
-        val names = listOf(getString(R.string.nothing), getString(R.string.home_on_home_recents), getString(R.string.home_on_home_where))
-        choose(getString(R.string.home_on_home), names, homeOnHomeChoices.indexOf(homeOnHomeNow(service))) { which ->
-            val choice = homeOnHomeChoices[which]
-            // Only Recent apps needs the accessibility service
-            if (choice == WhereIWas.Choice.RECENTS && !service) return@choose askAccessibility(ASKED_FOR_RECENTS)
-            prefs.homeOnHome = choice
-            render()
-        }
+        choose(getString(R.string.home_on_home), homeOnHomeNames(), homeOnHomeChoices.indexOf(homeOnHomeNow(service))) { setHomeOnHome(it, service) }
     }
 
-    private fun pickSwipe(left: Boolean) {
+    private fun homeOnHomeNames() = listOf(getString(R.string.nothing), getString(R.string.home_on_home_recents), getString(R.string.home_on_home_where))
+
+    private fun setHomeOnHome(which: Int, service: Boolean) {
+        val choice = homeOnHomeChoices[which]
+        if (choice == WhereIWas.Choice.RECENTS && !service) return askAccessibility(ASKED_FOR_RECENTS)
+        prefs.homeOnHome = choice
+        render()
+    }
+
+    private fun swipeRow(row: SettingRow, left: Boolean): SettingRow {
         val context = requireContext()
-        val options = listOf(getString(R.string.projects), getString(R.string.stats_title), getString(R.string.swipe_stats_home), getString(R.string.swipe_an_app), getString(R.string.nothing))
-        val enabled = if (left) prefs.swipeLeftEnabled else prefs.swipeRightEnabled
-        val current = if (!enabled) 4 else when (SwipeTargets.get(context, left)) {
+        if (!Lists.on(context)) return row
+        val at = swipeIndex(left)
+        val names = swipeOptions().toMutableList()
+        if (at == SWIPE_APP) (if (left) prefs.appNameSwipeLeft else prefs.appNameSwipeRight).takeIf { it.isNotEmpty() }?.let { names[SWIPE_APP] = it }
+        val change = if (at == SWIPE_APP) listOf(HoldList.Action(getString(R.string.edit)) { setSwipe(left, SWIPE_APP) }) else emptyList()
+        return picked(row, names, at) { setSwipe(left, it) }.copy(hold = change)
+    }
+
+    private fun swipeOptions() =
+        listOf(getString(R.string.projects), getString(R.string.stats_title), getString(R.string.swipe_stats_home), getString(R.string.swipe_an_app), getString(R.string.nothing))
+
+    private fun swipeIndex(left: Boolean): Int =
+        if (!(if (left) prefs.swipeLeftEnabled else prefs.swipeRightEnabled)) 4 else when (SwipeTargets.get(requireContext(), left)) {
             SwipeTargets.Target.PROJECTS -> 0
             SwipeTargets.Target.STATS -> 1
             SwipeTargets.Target.STATS_HOME -> 2
-            SwipeTargets.Target.APP -> 3
+            SwipeTargets.Target.APP -> SWIPE_APP
         }
-        // Picking "An app" again picks another app
-        choose(getString(if (left) R.string.swipe_left_opens else R.string.swipe_right_opens), options, current, suggested = true) { which ->
-            if (left) prefs.swipeLeftEnabled = which != 4 else prefs.swipeRightEnabled = which != 4
-            when (which) {
-                0 -> SwipeTargets.set(context, left, SwipeTargets.Target.PROJECTS)
-                1 -> SwipeTargets.set(context, left, SwipeTargets.Target.STATS)
-                2 -> SwipeTargets.set(context, left, SwipeTargets.Target.STATS_HOME)
-                3 -> {
-                    SwipeTargets.set(context, left, SwipeTargets.Target.APP)
-                    viewModel.getAppList(true)
-                    Nav.open(this, R.id.appListFragment,
-                        bundleOf(Constants.Key.FLAG to if (left) Constants.FLAG_SET_SWIPE_LEFT_APP else Constants.FLAG_SET_SWIPE_RIGHT_APP))
-                }
+
+    private fun pickSwipe(left: Boolean) =
+        choose(getString(if (left) R.string.swipe_left_opens else R.string.swipe_right_opens), swipeOptions(), swipeIndex(left), suggested = true) { setSwipe(left, it) }
+
+    private fun setSwipe(left: Boolean, which: Int) {
+        val context = requireContext()
+        if (left) prefs.swipeLeftEnabled = which != 4 else prefs.swipeRightEnabled = which != 4
+        when (which) {
+            0 -> SwipeTargets.set(context, left, SwipeTargets.Target.PROJECTS)
+            1 -> SwipeTargets.set(context, left, SwipeTargets.Target.STATS)
+            2 -> SwipeTargets.set(context, left, SwipeTargets.Target.STATS_HOME)
+            SWIPE_APP -> {
+                SwipeTargets.set(context, left, SwipeTargets.Target.APP)
+                viewModel.getAppList(true)
+                Nav.open(this, R.id.appListFragment,
+                    bundleOf(Constants.Key.FLAG to if (left) Constants.FLAG_SET_SWIPE_LEFT_APP else Constants.FLAG_SET_SWIPE_RIGHT_APP))
             }
-            render()
         }
+        render()
     }
 
     /** Double tap to lock on or off: with the accessibility service from Android 9, a device admin before */
@@ -942,15 +973,20 @@ class SettingsFragment : LockdownBaseFragment() {
     private fun hiddenAppsRows(): Rows {
         val apps = hiddenApps()
         val rows = apps.map { it to row("app:" + it.appPackage + "|" + it.user, it.appLabel, R.string.info_hidden_app_item) }
-        if (rows.isEmpty()) return Rows(noneRow("none"))
-        return Rows(rows.map { it.second }) { views ->
+        if (rows.isEmpty()) return Rows(empty("none", R.string.settings_no_hidden_apps))
+        val looks = AppLooks.ListLook(requireContext())
+        val drawn = rows.map { (app, row) ->
+            val look = looks.row(requireContext(), app.appPackage, app.user.toString(), false, app.appLabel, false, null) {}
+            row.copy(icon = look.icon, color = look.iconColor)
+        }
+        return Rows(drawn) { views ->
             views.listHolding(rows.first().second.key)?.let { hiddenList.attach(it, scrollView()) }
             rows.forEach { (app, row) ->
                 val view = views[row.key] ?: return@forEach
                 hiddenList.item(view, app, label = app.appLabel, about = row.about, actions = listOf(
                     HoldList.Action(getString(R.string.open_app)) { viewModel.selectedApp(app, Constants.FLAG_HIDDEN_APPS) },
                     HoldList.Action(getString(R.string.unhide)) { unhide(setOf(app)) },
-                ))
+                ) + aboutAction(view, row.title, row.about))
             }
         }
     }
@@ -1029,7 +1065,10 @@ class SettingsFragment : LockdownBaseFragment() {
         val limit = Spending.weekLimitCents(context)
         val on = limit > 0
         return Rows(
-            row("limit", getString(R.string.week_limit), R.string.info_week_limit, value = if (on) moneyShort(limit) else getString(R.string.off)) { askWeekLimit() },
+            row("limit", getString(R.string.week_limit), R.string.info_week_limit, value = if (on) moneyShort(limit) else getString(R.string.off)) { askWeekLimit() }.let { row ->
+                if (!Lists.on(context)) row
+                else row.copy(onTap = null, control = Control.Number(if (on) limit / 100.0 else null, 0.0, 100_000.0, 2, if (on) ({ turnOffWeekLimit() }) else null) { setWeekLimit(it) })
+            },
             switch("carryOver", getString(R.string.settings_carry_over), R.string.info_carry_over, Spending.carryOver(context), level = 1, enabled = on) {
                 // Not carrying over what's left lets a bad week be forgotten, so it loosens
                 if (it) { Spending.setCarryOver(context, true); render() } else gate.loosen { Spending.setCarryOver(context, false); render() }
@@ -1043,7 +1082,17 @@ class SettingsFragment : LockdownBaseFragment() {
         )
     }
 
-    /** The most to spend in a week; Turn off takes the limit away, which loosens lockdown */
+    private fun setWeekLimit(dollars: Double?) {
+        val context = requireContext()
+        if (dollars != null && dollars > 0) Spending.setWeekLimitCents(context, Math.round(dollars * 100))
+        if (isAdded) render()
+    }
+
+    private fun turnOffWeekLimit() {
+        val context = requireContext()
+        gate.loosen { Spending.setWeekLimitCents(context, 0); if (isAdded) render() }
+    }
+
     private fun askWeekLimit() {
         val context = requireContext()
         val current = Spending.weekLimitCents(context)
@@ -1059,14 +1108,10 @@ class SettingsFragment : LockdownBaseFragment() {
             .setView(input)
             .showKeyboard()
             .setPositiveButton(R.string.save) { _, _ ->
-                val dollars = input.text.toString().replace("$", "").replace(",", "").trim().toDoubleOrNull()
-                if (dollars != null && dollars > 0) Spending.setWeekLimitCents(context, Math.round(dollars * 100))
-                if (isAdded) render()
+                setWeekLimit(input.text.toString().replace("$", "").replace(",", "").trim().toDoubleOrNull())
             }
             .apply {
-                if (current > 0) setNeutralButton(R.string.turn_off) { _, _ ->
-                    gate.loosen { Spending.setWeekLimitCents(context, 0); if (isAdded) render() }
-                }
+                if (current > 0) setNeutralButton(R.string.turn_off) { _, _ -> turnOffWeekLimit() }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -1210,12 +1255,17 @@ class SettingsFragment : LockdownBaseFragment() {
             row("claudeKey", getString(R.string.voice_tidy), R.string.info_voice_tidy, value = onOff(tidy)) { setTidyKey() },
             row("summarise", getString(R.string.journal_summarise_all), R.string.info_journal_summarise_all, value = summarising, level = 1, enabled = tidy) { summariseAll() },
             T3PhoneSettingRows.row(this, app.olauncher.t3.T3PhoneKey.JOURNAL_WORDS, level = 1),
-            row("dictationLanguage", getString(R.string.dictation_language), R.string.info_dictation_language, value = dictationLanguages()[dictationLanguageIndex()]) { pickDictationLanguage() },
-            row("voiceToText", getString(R.string.voice_to_text), R.string.info_voice_to_text, value = voiceToText()[if (live) 0 else 1]) {
-                choose(getString(R.string.voice_to_text), voiceToText(), if (live) 0 else 1) { app.olauncher.helper.VoiceNotes.setLive(requireContext(), it == 0); render() }
+            row("dictationLanguage", getString(R.string.dictation_language), R.string.info_dictation_language, value = dictationLanguages()[dictationLanguageIndex()]).let { row ->
+                picked(row, dictationLanguages(), dictationLanguageIndex()) { which ->
+                    app.olauncher.helper.VoiceNotes.setLanguage(requireContext(), app.olauncher.helper.DictationAudio.LANGUAGES.getOrNull(which - 1))
+                    render()
+                }
             },
-            row("liveWords", getString(R.string.live_words), R.string.info_live_words, value = liveWords()[if (shown) 1 else 0], level = 1, enabled = live) {
-                choose(getString(R.string.live_words), liveWords(), if (shown) 1 else 0) { app.olauncher.helper.VoiceNotes.setLiveWords(requireContext(), it == 1); render() }
+            row("voiceToText", getString(R.string.voice_to_text), R.string.info_voice_to_text, value = voiceToText()[if (live) 0 else 1]).let { row ->
+                picked(row, voiceToText(), if (live) 0 else 1) { app.olauncher.helper.VoiceNotes.setLive(requireContext(), it == 0); render() }
+            },
+            row("liveWords", getString(R.string.live_words), R.string.info_live_words, value = liveWords()[if (shown) 1 else 0], level = 1, enabled = live).let { row ->
+                picked(row, liveWords(), if (shown) 1 else 0) { app.olauncher.helper.VoiceNotes.setLiveWords(requireContext(), it == 1); render() }
             },
         )
     }
@@ -1229,13 +1279,6 @@ class SettingsFragment : LockdownBaseFragment() {
 
     private fun dictationLanguageIndex() =
         app.olauncher.helper.DictationAudio.LANGUAGES.indexOf(app.olauncher.helper.VoiceNotes.language(requireContext())) + 1
-
-    private fun pickDictationLanguage() {
-        choose(getString(R.string.dictation_language), dictationLanguages(), dictationLanguageIndex()) { which ->
-            app.olauncher.helper.VoiceNotes.setLanguage(requireContext(), app.olauncher.helper.DictationAudio.LANGUAGES.getOrNull(which - 1))
-            render()
-        }
-    }
 
     /** Shown beside "Summarise notes" while it's going */
     private var summarising: String? = null
@@ -1314,7 +1357,7 @@ class SettingsFragment : LockdownBaseFragment() {
             id to switch("list.$id", title, R.string.info_list_entry, id !in off) { on ->
                 ListPages.save(context, ListPages.arranged(context).first, if (on) off - id else off + id)
                 render()
-            }
+            }.copy(icon = ListPages.path(id)?.let { ProjectFolders.find(it)?.icon })
         }
         val auto = Rows(
             SettingLabel(getString(R.string.search)),
@@ -1328,6 +1371,7 @@ class SettingsFragment : LockdownBaseFragment() {
                     .setNegativeButton(R.string.cancel, null)
                     .setPositiveButton(R.string.t3_reset) { _, _ ->
                         HoldRow.resetOrder(requireContext())
+                        if (Lists.on(requireContext())) app.olauncher.ui.t3ui.HoldMenu.resetOrder(requireContext())
                         android.widget.Toast.makeText(requireContext(), R.string.hold_order_reset, android.widget.Toast.LENGTH_SHORT).show()
                     }
                     .show()
@@ -1338,7 +1382,7 @@ class SettingsFragment : LockdownBaseFragment() {
             rows.forEach { (id, row) ->
                 val view = views[row.key] ?: return@forEach
                 val control = row.control as? Control.Switch
-                listOrder.item(view, id, label = row.title, selectable = false, about = row.about,
+                listOrder.item(view, id, label = row.title, selectable = false, about = row.about, actions = aboutAction(view, row.title, row.about),
                     onTap = { if (row.enabled) control?.onChange?.invoke(!control.on) })
             }
         } + auto
@@ -1351,6 +1395,14 @@ class SettingsFragment : LockdownBaseFragment() {
         val hidden = Arrangement.hidden(context, name)
         // The stats list's in its order, without stats that are gone
         val keys = if (listId == ListPages.STATS) StatListFragment.rowIds(context).filter { it in hidden } else hidden.sorted()
+        val on = Lists.on(context)
+        if (on && keys.isEmpty()) return Rows()
+        if (on) return Rows(listOf(SettingLabel(getString(title))) + grouped(keys.map { key ->
+            SettingRow("hidden.$listId.$key", hiddenLabel(listId, key), getString(R.string.info_hidden_row), control = Control.Switch(false, inPlace = true) { shown ->
+                val now = Arrangement.hidden(context, name)
+                Arrangement.setHidden(context, name, if (shown) now - key else now + key)
+            })
+        }))
         return Rows(listOf(SettingLabel(getString(title))) + if (keys.isEmpty()) listOf(noneRow("hidden.$listId.none")) else keys.map { key ->
             switch("hidden.$listId.$key", hiddenLabel(listId, key), R.string.info_hidden_row, false) {
                 Arrangement.setHidden(context, name, Arrangement.hidden(context, name) - key)
@@ -1378,9 +1430,14 @@ class SettingsFragment : LockdownBaseFragment() {
         val stats = context.allStats(moodStore.load())
         return Rows(listOf(SettingLabel(getString(R.string.settings_each_stat))) + StatFragment.pageIds(context).mapNotNull { id ->
             val name = if (id == MoodStore.SUPPLEMENTS) getString(R.string.supplements) else stats.firstOrNull { it.id == id }?.name ?: return@mapNotNull null
+            val stat = stats.firstOrNull { it.id == id }
             row("stat.$id", name, R.string.info_each_stat, control = Control.Opens) { Nav.open(this, Routes.statSettings(this, id)) }
-        } + row("newStat", getString(R.string.new_stat), R.string.info_new_stat, faded = true) {
-            Nav.open(this, Routes.statSettings(this, StatSettingsPage.NEW))
+                .copy(icon = stat?.let { StatIcons.forStat(it) } ?: StatIcons.TABLET, color = stat?.color ?: MoodStore.SUPPLEMENTS_COLOR)
+        }.let { rows ->
+            val new = row("newStat", getString(R.string.new_stat), R.string.info_new_stat, faded = true) {
+                Nav.open(this, Routes.statSettings(this, StatSettingsPage.NEW))
+            }
+            if (Lists.on(context)) listOf(new) + rows else rows + new
         })
     }
 

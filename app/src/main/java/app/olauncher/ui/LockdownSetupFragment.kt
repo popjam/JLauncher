@@ -13,6 +13,7 @@ import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.data.AppModel
 import app.olauncher.helper.Limits
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSystem
 import app.olauncher.helper.appUsagePermissionGranted
@@ -37,7 +38,7 @@ class LockdownSetupFragment : LockdownBaseFragment() {
     /** A second tap after "Don't allow" goes to the system's page instead (see [permissionsStep]) */
     override val openSettingsWhenDenied = false
 
-    override fun title() = getString(R.string.lockdown_setup_title)
+    override fun title() = if (Lists.on(requireContext())) stepTitle(STEP_TITLES[step.coerceIn(0, STEPS - 1)]) else getString(R.string.lockdown_setup_title)
     override fun icon() = StatIcons.LOCK
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -63,24 +64,25 @@ class LockdownSetupFragment : LockdownBaseFragment() {
     override fun build() {
         when (step) {
             0 -> blocksStep()
-            1 -> show(stepLabel(R.string.lockdown_turns_on) + turnsOnRows())
-            2 -> show(stepLabel(R.string.lockdown_unlock) + unlockRows())
+            1 -> present(stepLabel(R.string.lockdown_turns_on) + turnsOnRows())
+            2 -> present(stepLabel(R.string.lockdown_unlock) + unlockRows())
             3 -> permissionsStep()
             else -> readyStep()
         }
         buttons()
     }
 
-    /** The step's name and how far through it is: "Blocks · 1 of 5" */
-    private fun stepLabel(title: Int) = Rows(SettingLabel(getString(title) + " · " + getString(R.string.n_of, step + 1, STEPS)))
+    private fun stepTitle(title: Int) = getString(title) + " · " + getString(R.string.n_of, step + 1, STEPS)
+
+    private fun stepLabel(title: Int) = if (Lists.on(requireContext())) Rows() else Rows(SettingLabel(stepTitle(title)))
 
     // --- 1. Blocks ---
 
     private fun blocksStep() {
         val context = requireContext()
-        show(stepLabel(R.string.lockdown_blocks) + Rows(appsRow()))
+        present(stepLabel(R.string.lockdown_blocks) + Rows(appsRow()))
         suggestions()
-        show(Rows(SettingLabel(getString(R.string.lockdown_phone_settings))) + blocksRows())
+        present(Rows(SettingLabel(getString(R.string.lockdown_phone_settings))) + blocksRows())
     }
 
     /** The usual time sinks that are on this phone, filled in when the phone blocks them */
@@ -90,6 +92,16 @@ class LockdownSetupFragment : LockdownBaseFragment() {
         val blocked = prefs.lockdownBlockedApps
         val suggested = all.filter { Lockdown.canBlock(context, it.appPackage) && (Limits.appSites(it.appPackage).isNotEmpty() || it.appPackage in blocked) }
         if (suggested.isEmpty()) return
+        if (Lists.on(context)) {
+            val look = AppLooks.ListLook(context)
+            return present(Rows(suggested.map { app ->
+                val drawn = look.row(context, app.appPackage, app.user.toString(), false, app.appLabel, false, null) {}
+                switch("suggest:" + app.appPackage, app.appLabel, R.string.info_lockdown_blocks, app.appPackage in blocked) {
+                    if (app.appPackage in prefs.lockdownBlockedApps) gate.loosen { prefs.lockdownBlockedApps = prefs.lockdownBlockedApps - app.appPackage; render() }
+                    else { prefs.lockdownBlockedApps = prefs.lockdownBlockedApps + app.appPackage; render() }
+                }.copy(icon = drawn.icon, color = drawn.iconColor)
+            }))
+        }
         show(SettingLabel(getString(R.string.lockdown_blocked_count_title, all.count { it.appPackage in blocked })),
             SettingView(FlowLayout(context).apply {
                 setPadding(0, 6.dpToPx(), 0, 8.dpToPx())
@@ -124,7 +136,7 @@ class LockdownSetupFragment : LockdownBaseFragment() {
     private fun permissionsStep() {
         val context = requireContext()
         val canGrey = LockdownSystem.canGrayscale(context)
-        show(stepLabel(R.string.lockdown_permissions) + Rows(
+        present(stepLabel(R.string.lockdown_permissions) + Rows(
             row("accessibility", getString(R.string.accessibility), R.string.info_lockdown_accessibility, value = onOff(isAccessServiceEnabled(context))) {
                 settings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             },
@@ -165,7 +177,7 @@ class LockdownSetupFragment : LockdownBaseFragment() {
     private fun readyStep() {
         val chosen = prefs.lockdownBlockedApps.count { pkg -> apps?.any { it.appPackage == pkg } ?: true }
         val off = permissionsOff()
-        show(stepLabel(R.string.lockdown_ready) + Rows(
+        present(stepLabel(R.string.lockdown_ready) + Rows(
             row("blocks", getString(R.string.lockdown_blocks), R.string.info_lockdown_blocks_section, value = chosen.toString(), control = Control.Opens) { go(0) },
             row("turnsOn", getString(R.string.lockdown_turns_on), R.string.info_lockdown_turns_on, value = turnsOnValue(), control = Control.Opens) { go(1) },
             row("unlock", getString(R.string.lockdown_unlock), R.string.info_lockdown_unlock, value = unlockValue(), control = Control.Opens) { go(2) },
@@ -209,6 +221,7 @@ class LockdownSetupFragment : LockdownBaseFragment() {
     companion object {
         private const val STEP = "step"
         private const val STEPS = 5
+        private val STEP_TITLES = listOf(R.string.lockdown_blocks, R.string.lockdown_turns_on, R.string.lockdown_unlock, R.string.lockdown_permissions, R.string.lockdown_ready)
 
         /** Whether nothing's been set up yet, so the setup is offered */
         fun isFresh(prefs: app.olauncher.data.Prefs) = prefs.lockdownBlockedApps.isEmpty() && prefs.lockdownAllowedApps.isEmpty() &&

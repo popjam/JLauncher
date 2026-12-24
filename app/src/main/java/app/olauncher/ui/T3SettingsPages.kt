@@ -8,6 +8,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import app.olauncher.R
+import app.olauncher.helper.Lists
 import app.olauncher.helper.showToast
 import app.olauncher.t3.AvatarPause
 import app.olauncher.t3.T3Api
@@ -126,7 +127,13 @@ internal object T3SettingsPage {
         val group = T3SettingsLists.groupOf(path)
         val own = if (group == "assistant") assistantRows(page) else emptyList()
         return SettingsBaseFragment.Rows(own + T3ServerSettingsRules.sections(settings.inGroup(group).filter { T3ServerSettingsRules.applies(it, settings) }).flatMap { (heading, inside) ->
-            listOf<SettingItem?>(SettingLabel(heading)) + inside.map { row(page, settings, it) }
+            val rows = inside.map { row(page, settings, it) }
+            val parent = heading.isEmpty() && inside.size > 1 && inside.first().section.equals(inside.first().label, ignoreCase = true)
+            listOf<SettingItem?>(SettingLabel(heading)) + when {
+                parent -> rows.take(1) + page.grouped(rows.drop(1))
+                heading.isNotEmpty() -> page.grouped(rows)
+                else -> rows
+            }
         })
     }
 
@@ -207,6 +214,7 @@ internal object T3SettingsPage {
     }
 
     private fun row(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting): SettingItem? {
+        if (Lists.on(page.requireContext()) && T3ServerSettingsRules.editable(s)) inRow(page, all, s)?.let { return it }
         val key = "t3.set.${s.id}"
         val label = T3ServerSettingsRules.rowLabel(s, all.machines)
         val shown = if (s.id == MOVES) movesValue(page, s) else s.valueLabel
@@ -217,6 +225,34 @@ internal object T3SettingsPage {
                 Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, T3SettingsLists.settingPath(s.group, s.id)))
             }
             else -> page.rowText(key, label, s.help, value = shown, control = Control.Opens) { edit(page, all, s) }.copy(valueLines = if (s.id == MOVES) 3 else 1)
+        }
+    }
+
+    private fun inRow(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting): SettingItem? {
+        val key = "t3.set.${s.id}"
+        val label = T3ServerSettingsRules.rowLabel(s, all.machines)
+        return when (s.type.kind) {
+            "choice", "machine" -> {
+                val options = T3ServerSettingsRules.optionsOf(s, all.machines)
+                val names = options.map { it.label.ifBlank { page.getString(R.string.t3_setting_automatic) } }
+                val at = options.indexOfFirst { it.value == s.value }.let { if (it < 0 && s.type.kind == "machine") 0 else it }
+                if (s.id == MOVES || at < 0) null
+                else page.picked(page.rowText(key, label, s.help), names, at) { change(page, T3SettingEdit.Put(s.id, options[it].value, names[it])) }
+            }
+            "number" -> {
+                val now = (s.value as? Number)?.takeIf { s.type.none == null || it.toInt() != 0 }
+                val clear = if (s.type.none == null) null else ({ change(page, T3SettingEdit.Put(s.id, null)) })
+                page.rowText(key, label, s.help, value = s.valueLabel).copy(control = Control.Number(now?.toDouble(), (s.type.min ?: 0).toDouble(),
+                    (s.type.max ?: Int.MAX_VALUE).toDouble(), 0, clear) { change(page, T3SettingEdit.Put(s.id, it.toInt())) })
+            }
+            "text" -> {
+                val most = s.type.max ?: 0
+                page.textRow(TextRow(key, label, s.value as? String ?: "", s.help.orEmpty(), hint = s.type.none, maxLength = most.takeIf { it > 0 },
+                    lines = if (most > LONG_TEXT) 8 else 1) { text ->
+                    change(page, T3SettingEdit.Put(s.id, text.trim()), redraw = false) { if (page.isAdded) typed(page, label, s, text) }
+                })
+            }
+            else -> null
         }
     }
 
@@ -242,11 +278,11 @@ internal object T3SettingsPage {
         val items = ArrayList<SettingItem?>(entries.map { (value, label) -> page.rowText(key(value), label, null) })
         val left = if (models) emptyList() else T3ServerSettingsRules.optionsOf(s, all.machines).filter { it.value !in current }
         val full = s.type.max?.let { current.size >= it } == true
-        if (!full && (models || left.isNotEmpty())) items += page.rowText("t3.set.${s.id}.add", context.getString(R.string.add), null, control = Control.Opens) {
+        if (!full && (models || left.isNotEmpty())) items.add(if (Lists.on(context)) 0 else items.size, page.rowText("t3.set.${s.id}.add", context.getString(R.string.add), null, control = Control.Opens) {
             val chosen = { value: String, _: String -> change(page, T3SettingEdit.Add(s.id, value)) }
             if (models) pickModel(page, context.getString(R.string.add), s.id, null, chosen)
             else pick(page, context.getString(R.string.add), left, null, chosen)
-        }
+        })
         val hold = HoldList<String>(onReorder = { values -> if (values != current) change(page, T3SettingEdit.Order(s.id, values)) })
         return SettingsBaseFragment.Rows(items) { views ->
             val first = entries.firstOrNull() ?: return@Rows

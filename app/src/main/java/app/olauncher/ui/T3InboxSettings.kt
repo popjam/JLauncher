@@ -12,6 +12,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.olauncher.R
+import app.olauncher.helper.Lists
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
@@ -72,11 +73,11 @@ private fun fetch(page: SettingsFragment) {
 }
 
 /** Sends [patch]: shown at once, then the PC's copy; a failure says so and reads the PC's copy back */
-private fun change(page: SettingsFragment, patch: JSONObject) {
+private fun change(page: SettingsFragment, patch: JSONObject, redraw: Boolean = true) {
     val app = page.requireContext().applicationContext
     val store = T3Store(app)
     store.inboxSettingsJson?.let { kept -> runCatching { store.inboxSettingsJson = T3InboxPatch.applied(JSONObject(kept), patch).toString() } }
-    page.render()
+    if (redraw) page.render()
     thread(name = "t3-inbox-settings-patch") {
         try {
             val json = T3Api.from(app)?.patchInboxSettings(patch) ?: return@thread
@@ -132,14 +133,11 @@ private fun rules(page: SettingsFragment, settings: T3InboxSettings): List<Setti
         listOf<SettingItem?>(SettingLabel(context.getString(label))) +
             listOf(T3InboxSettings.PHONE to R.string.t3_inbox_phone, T3InboxSettings.DESKTOP to R.string.t3_inbox_desktop).map { (device, title) ->
                 val now = settings.rule(kind, device)
-                // "When here" is the desktop's (the user is at it), "When away" the phone's (no desktop has them)
                 val offered = (if (device == T3InboxSettings.PHONE) listOf(T3AlertRule.ALWAYS, T3AlertRule.AWAY, T3AlertRule.STARTER, T3AlertRule.NEVER)
                 else listOf(T3AlertRule.ALWAYS, T3AlertRule.PRESENT, T3AlertRule.STARTER, T3AlertRule.NEVER)).let { if (now in it) it else it + now }
-                page.row("t3.inbox.rule.${kind.wire}.$device", context.getString(title), R.string.info_t3_inbox_rule, value = ruleLabel(context, now)) {
-                    page.choose(context.getString(title), offered.map { ruleLabel(context, it) }, offered.indexOf(now)) { i ->
-                        change(page, T3InboxPatch.rule(kind, device, offered[i]))
-                    }
-                }
+                val name = if (Lists.on(context)) context.getString(R.string.settings_rule_title, context.getString(label), context.getString(title)) else context.getString(title)
+                page.picked(page.row("t3.inbox.rule.${kind.wire}.$device", name, R.string.info_t3_inbox_rule, value = ruleLabel(context, now)),
+                    offered.map { ruleLabel(context, it) }, offered.indexOf(now)) { i -> change(page, T3InboxPatch.rule(kind, device, offered[i])) }
             }
     }
 }
@@ -148,19 +146,19 @@ private fun minutesText(context: Context, minutes: Int) =
     if (minutes <= 0) context.getString(R.string.off) else context.getString(R.string.t3_minutes, minutes)
 
 /** A row whose value is a number of minutes, picked from [choices] */
-private fun minutesRow(page: SettingsFragment, key: String, title: Int, about: Int, now: Int, choices: List<Int>, patch: (Int) -> JSONObject): SettingRow {
+private fun minutesRow(page: SettingsFragment, key: String, title: Int, about: Int, now: Int, choices: List<Int>, most: Int, patch: (Int) -> JSONObject): SettingRow {
     val context = page.requireContext()
     val offered = if (now in choices) choices else (choices + now).sorted()
-    return page.row(key, context.getString(title), about, value = minutesText(context, now)) {
+    return page.numbered(page.row(key, context.getString(title), about, value = minutesText(context, now)) {
         page.choose(context.getString(title), offered.map { minutesText(context, it) }, offered.indexOf(now)) { i -> change(page, patch(offered[i])) }
-    }
+    }, now, choices.first(), most) { change(page, patch(it)) }
 }
 
 private fun timing(page: SettingsFragment, settings: T3InboxSettings): List<SettingItem?> = listOf(
     SettingLabel(page.getString(R.string.t3_inbox_timing)),
-    minutesRow(page, "t3.inbox.idle", R.string.t3_idle_after, R.string.info_t3_inbox_idle, settings.presenceMinutes, listOf(1, 2, 3, 5, 10, 15),
+    minutesRow(page, "t3.inbox.idle", R.string.t3_idle_after, R.string.info_t3_inbox_idle, settings.presenceMinutes, listOf(1, 2, 3, 5, 10, 15), 120,
         T3InboxPatch::presenceMinutes),
-    minutesRow(page, "t3.inbox.escalate", R.string.t3_escalate_after, R.string.info_t3_inbox_escalate, settings.escalateMinutes, listOf(0, 5, 10, 15, 30, 60),
+    minutesRow(page, "t3.inbox.escalate", R.string.t3_escalate_after, R.string.info_t3_inbox_escalate, settings.escalateMinutes, listOf(0, 5, 10, 15, 30, 60), 1440,
         T3InboxPatch::escalateMinutes),
 )
 
@@ -189,8 +187,8 @@ private fun more(page: SettingsFragment, settings: T3InboxSettings): List<Settin
     fun text(set: List<Int>) = set.joinToString(", ") { T3Inbox.duration(it) }
     return listOf(
         SettingLabel(context.getString(R.string.t3_inbox_more)),
-        page.row("t3.inbox.snooze", context.getString(R.string.t3_snooze_times), R.string.info_t3_inbox_snooze, value = text(now)) {
-            page.choose(context.getString(R.string.t3_snooze_times), sets.map(::text), sets.indexOf(now)) { i -> change(page, T3InboxPatch.snoozeMinutes(sets[i])) }
+        page.row("t3.inbox.snooze", context.getString(R.string.t3_snooze_times), R.string.info_t3_inbox_snooze, value = text(now)).let { row ->
+            page.picked(row, sets.map(::text), sets.indexOf(now)) { i -> change(page, T3InboxPatch.snoozeMinutes(sets[i])) }
         },
         page.switch("t3.inbox.digest", context.getString(R.string.t3_digest), R.string.info_t3_inbox_digest, settings.digest) {
             change(page, T3InboxPatch.digest(it))
@@ -287,12 +285,12 @@ private fun watchdog(page: SettingsFragment, settings: T3InboxSettings): List<Se
             change(page, T3InboxPatch.watchdog(check = id, checkOn = it))
         }
     } + listOf(
-        page.switch("t3.inbox.wd.quiet", context.getString(R.string.t3_quiet_hours), R.string.info_t3_wd_quiet, w.quietEnabled, enabled = w.enabled) {
+        page.switch("t3.inbox.wd.quiet", context.getString(R.string.t3_quiet_hours), R.string.info_t3_wd_quiet, w.quietEnabled, level = if (Lists.on(context)) 1 else 0, enabled = w.enabled) {
             change(page, T3InboxPatch.watchdog(quietEnabled = it))
         },
         time("t3.inbox.wd.quiet.start", R.string.t3_quiet_start, w.quietStart, w.enabled && w.quietEnabled) { T3InboxPatch.watchdog(quietStart = it) },
         time("t3.inbox.wd.quiet.end", R.string.t3_quiet_end, w.quietEnd, w.enabled && w.quietEnabled) { T3InboxPatch.watchdog(quietEnd = it) },
-        page.switch("t3.inbox.wd.digest", context.getString(R.string.t3_wd_digest), R.string.info_t3_wd_digest, w.digestEnabled, enabled = w.enabled) {
+        page.switch("t3.inbox.wd.digest", context.getString(R.string.t3_wd_digest), R.string.info_t3_wd_digest, w.digestEnabled, level = if (Lists.on(context)) 1 else 0, enabled = w.enabled) {
             change(page, T3InboxPatch.watchdog(digestEnabled = it))
         },
         time("t3.inbox.wd.digest.time", R.string.t3_wd_digest_time, w.digestTime, w.enabled && w.digestEnabled) { T3InboxPatch.watchdog(digestTime = it) },
@@ -306,9 +304,13 @@ private fun <T> quizChoice(page: SettingsFragment, key: String, title: Int, abou
     val offered = if (now in values) values else values + now
     val names = if (now in values) labels else labels + now.toString()
     val at = offered.indexOf(now)
-    return page.row("t3.inbox.quiz.$key", page.getString(title), about, value = names[at]) {
+    val row = page.row("t3.inbox.quiz.$key", page.getString(title), about, value = names[at])
+    val numbers = values.filterIsInstance<Int>()
+    if (numbers.isEmpty()) return page.picked(row, names, at) { i -> change(page, T3InboxPatch.quiz(key, offered[i])) }
+    val clear = if (values.any { it == null }) ({ change(page, T3InboxPatch.quiz(key, null)) }) else null
+    return page.numbered(row.copy(onTap = {
         page.choose(page.getString(title), names, at) { i -> if (offered[i] != now) change(page, T3InboxPatch.quiz(key, offered[i])) }
-    }
+    }), now as? Int, numbers.min(), numbers.max(), clear) { change(page, T3InboxPatch.quiz(key, it)) }
 }
 
 private fun desktop(page: SettingsFragment, settings: T3InboxSettings): List<SettingItem?> {
@@ -334,6 +336,11 @@ private fun machines(page: SettingsFragment, settings: T3InboxSettings): List<Se
     if (settings.machines.isEmpty()) return emptyList()
     val context = page.requireContext()
     return listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_machines))) + settings.machines.map { machine ->
+        if (Lists.on(context)) return@map page.textRow(TextRow("t3.inbox.machine.${machine.environmentId}", context.getString(R.string.t3_machine_name), machine.name,
+            context.getString(R.string.info_t3_inbox_machine), type = InputType.TYPE_TEXT_FLAG_CAP_WORDS) { text ->
+            val name = text.trim()
+            if (name.isNotEmpty() && name != machine.name) change(page, T3InboxPatch.machineName(machine.environmentId, name), redraw = false)
+        })
         page.row("t3.inbox.machine.${machine.environmentId}", machine.name, R.string.info_t3_inbox_machine, control = Control.Opens) {
             val field = EditText(context).apply {
                 setText(machine.name)
@@ -370,8 +377,14 @@ private fun projects(page: SettingsFragment, settings: T3InboxSettings, severalM
         val now = settings.projectRule(project.key)
         val title = projectTitle(project, severalMachines)
         page.row("t3.inbox.project.${project.key}", title, R.string.info_t3_inbox_project, value = projectRuleLabel(context, now),
-            faded = now == T3ProjectRule.DEFAULT) {
-            page.choose(title, rules.map { projectRuleLabel(context, it) }, rules.indexOf(now)) { i -> change(page, T3InboxPatch.project(project.key, rules[i])) }
+            faded = now == T3ProjectRule.DEFAULT).let { row ->
+            val made = page.picked(row, rules.map { projectRuleLabel(context, it) }, rules.indexOf(now)) { i -> change(page, T3InboxPatch.project(project.key, rules[i])) }
+            if (!Lists.on(context)) return@let made
+            val icon = settings.iconOf(project)
+            made.copy(icon = icon?.grid ?: StatIcons.FOLDER, color = icon?.color, faded = false,
+                hold = if (settings.icons.isEmpty()) emptyList() else listOf(HoldList.Action(context.getString(R.string.home_icon)) {
+                    pickIcon(context, title, settings.icons, icon?.id) { id -> change(page, T3InboxPatch.projectIcon(project.key, id)) }
+                }))
         }
     }
 }
@@ -379,7 +392,7 @@ private fun projects(page: SettingsFragment, settings: T3InboxSettings, severalM
 /** Each project's icon, picked from the set */
 private fun icons(page: SettingsFragment, settings: T3InboxSettings, severalMachines: Boolean): List<SettingItem?> {
     val set = settings.icons
-    if (settings.projects.isEmpty() || set.isEmpty()) return emptyList()
+    if (settings.projects.isEmpty() || set.isEmpty() || Lists.on(page.requireContext())) return emptyList()
     val context = page.requireContext()
     return listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_project_icons))) + settings.projects.map { project ->
         val icon = settings.iconOf(project)

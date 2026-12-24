@@ -27,11 +27,13 @@ import app.olauncher.helper.BlockItems
 import app.olauncher.helper.Breaks
 import app.olauncher.helper.Challenge
 import app.olauncher.helper.Limits
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.LockdownSystem
 import app.olauncher.helper.MacWatch
 import app.olauncher.helper.NotificationHistory
+import app.olauncher.helper.NotificationRules
 import app.olauncher.helper.Places
 import app.olauncher.helper.Social
 import app.olauncher.helper.dpToPx
@@ -230,7 +232,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val breaks = Lockdown.breaks(prefs)
         val left = Lockdown.activeUntil(context, prefs)?.let { it - System.currentTimeMillis() }?.takeIf { it > 0 }
         return listOf(
-            row("status", LockdownGate.status(context), R.string.info_lockdown_status,
+            if (Lists.on(context)) statusNow(on) else row("status", LockdownGate.status(context), R.string.info_lockdown_status,
                 note = LockdownGate.whyText(context)?.takeIf { on }) { countRecoveryTap() },
         ) + (if (Lockdown.several(context)) Lockdown.deviceList(context).map { device ->
             row("device.${device.bit}", LockdownGate.deviceName(context, device.bit), R.string.info_lockdown_device_status,
@@ -247,6 +249,28 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             if (on && !Lockdown.modeOn(prefs)) row("keepOn", getString(R.string.lockdown_keep_on_row), R.string.info_lockdown_keep_on) { toggleManual() } else null,
             if (on && endable) row("endEarly", getString(R.string.lockdown_end_early), R.string.info_lockdown_end_early) { gate.endEarly() } else null,
         )
+    }
+
+    private fun statusNow(on: Boolean): SettingRow {
+        val context = requireContext()
+        val until = Lockdown.activeUntil(context, prefs)?.let { getString(R.string.settings_lockdown_until, LockdownGate.time(context, it)) }
+        val timed = Lockdown.timedActive(context, prefs) || Lockdown.challenge(prefs).type != Challenge.Type.WAIT
+        val wait = if (on && !timed) Lockdown.waitState(context, prefs) else null
+        val title = when {
+            !on -> R.string.off
+            Lockdown.onBreak(prefs) -> R.string.settings_lockdown_break
+            else -> R.string.settings_lockdown_on
+        }
+        val value = when {
+            !on -> Lockdown.nextScheduled(prefs, DefensiveStore.windows(context))?.let { getString(R.string.settings_lockdown_next, LockdownGate.time(context, it)) }
+            Lockdown.onBreak(prefs) -> getString(R.string.settings_lockdown_until, LockdownGate.time(context, Lockdown.breakUntil(prefs)))
+            wait is Lockdown.WaitState.Waiting -> getString(R.string.lockdown_unlocks_in, Formats.duration(wait.msLeft))
+            wait is Lockdown.WaitState.Ready -> getString(R.string.lockdown_unlocked_for, Formats.duration(wait.msLeft))
+            else -> until
+        }
+        val row = row("status", getString(title), R.string.info_lockdown_status, value = value) { countRecoveryTap() }
+        return row.copy(valueColor = if (on) cardColor() else null, valueLines = 2,
+            about = listOfNotNull(LockdownGate.whyText(context)?.takeIf { on }, row.about).joinToString("\n\n"))
     }
 
     private fun countRecoveryTap() {
@@ -410,19 +434,16 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val kindLabels = listOf(R.string.t3_lock_notify_normal, R.string.t3_lock_notify_silent, R.string.t3_lock_notify_hold).map { getString(it) }
         val kindChoices = listOf(T3Lock.KindRule.NORMAL, T3Lock.KindRule.SILENT, T3Lock.KindRule.HOLD)
         fun kindRow(key: String, title: Int, rule: T3Lock.KindRule, next: (T3Lock.KindRule) -> T3Lock.Settings) =
-            row("t3Lock.byType.$key", getString(title), R.string.info_t3_lock_by_type, value = kindLabels[kindChoices.indexOf(rule)], level = 2) {
-                choose(getString(title), kindLabels, kindChoices.indexOf(rule)) { i -> change(next(kindChoices[i])) }
-            }
+            picked(row("t3Lock.byType.$key", getString(title), R.string.info_t3_lock_by_type, value = kindLabels[kindChoices.indexOf(rule)], level = 2),
+                kindLabels, kindChoices.indexOf(rule)) { i -> change(next(kindChoices[i])) }
         val notifyIndex = notifyChoices.indexOf(settings.notifications)
         return listOfNotNull(
             t3Switch("quickSheet", R.string.t3_lock_quick_sheet, R.string.info_t3_lock_quick_sheet, settings.quickSheet) { settings.copy(quickSheet = it) },
             t3Switch("paReplies", R.string.t3_lock_pa_replies, R.string.info_t3_lock_pa_replies, settings.paReplies) { settings.copy(paReplies = it) },
             t3Switch("browser", R.string.t3_lock_browser, R.string.info_t3_lock_browser, settings.browser) { settings.copy(browser = it) },
             t3Switch("raycast", R.string.t3_lock_raycast, R.string.info_t3_lock_raycast, settings.raycast) { settings.copy(raycast = it) },
-            row("t3Lock.notifications", getString(R.string.t3_lock_notifications), R.string.info_t3_lock_notifications,
-                value = notifyLabels[notifyIndex], level = 1) {
-                choose(getString(R.string.t3_lock_notifications), notifyLabels, notifyIndex) { i -> change(settings.copy(notifications = notifyChoices[i])) }
-            },
+            picked(row("t3Lock.notifications", getString(R.string.t3_lock_notifications), R.string.info_t3_lock_notifications,
+                value = notifyLabels[notifyIndex], level = 1), notifyLabels, notifyIndex) { i -> change(settings.copy(notifications = notifyChoices[i])) },
         ) + if (settings.notifications == T3Lock.Notify.BY_TYPE) listOf(
             kindRow("finished", R.string.t3_lock_kind_finished, settings.finished) { settings.copy(finished = it) },
             kindRow("questions", R.string.t3_lock_kind_questions, settings.questions) { settings.copy(questions = it) },
@@ -483,15 +504,17 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val context = requireContext()
         val schedules = Lockdown.schedules(prefs).mapIndexed { i, s -> s to row("schedule.$i", LockdownGate.scheduleName(context, s), R.string.info_lockdown_schedule_item, level = level) }
         val head = if (level > 0) listOf(row("schedules", getString(R.string.lockdown_schedules), R.string.info_lockdown_schedules)) else emptyList()
-        val items = head + schedules.map { it.second } + addRow("addSchedule", R.string.info_lockdown_add_schedule, level = level) { addSchedule() }
+        val add = addRow("addSchedule", R.string.info_lockdown_add_schedule, level = level) { addSchedule() }
+        val items = head + if (Lists.on(context)) listOf(add) + schedules.map { it.second }.ifEmpty { listOf(none("noSchedules", R.string.settings_no_schedules, level)) }
+            else schedules.map { it.second } + add
         return Rows(items) { views ->
             views.listHolding(if (level > 0) "schedules" else "addSchedule")?.let { scheduleList.attach(it, scrollView()) }
             schedules.forEach { (schedule, row) ->
                 val view = views[row.key] ?: return@forEach
-                scheduleList.item(view, schedule, label = row.title, about = row.about, actions = listOf(
+                scheduleList.item(view, schedule, label = row.title, about = row.about, onTap = tapEdits { editSchedule(schedule) }, actions = listOf(
                     HoldList.Action(getString(R.string.edit)) { editSchedule(schedule) },
                     HoldList.Action(getString(R.string.remove)) { removeSchedules(setOf(schedule)) },
-                ))
+                ) + aboutAction(view, row.title, row.about))
             }
         }
     }
@@ -500,15 +523,22 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     internal fun placesRows(level: Int = 0): Rows {
         val places = knownPlaces().filter { it.first in prefs.lockdownPlaces }.map { (id, name) -> Triple(id, name, row("place.$id", name, R.string.info_lockdown_place_item, level = level)) }
         val head = if (level > 0) listOf(row("places", getString(R.string.lockdown_places), R.string.info_lockdown_places)) else emptyList()
-        val items = head + places.map { it.third } + addRow("addPlace", R.string.info_lockdown_add_place, level = level) { addPlace() }
+        val add = addRow("addPlace", R.string.info_lockdown_add_place, level = level) { addPlace() }
+        val items = head + if (Lists.on(requireContext())) listOf(add) + places.map { it.third }.ifEmpty { listOf(none("noPlaces", R.string.settings_no_lock_places, level)) }
+            else places.map { it.third } + add
         return Rows(items) { views ->
             views.listHolding(if (level > 0) "places" else "addPlace")?.let { placeList.attach(it, scrollView()) }
             places.forEach { (id, name, row) ->
                 val view = views[row.key] ?: return@forEach
-                placeList.item(view, id, label = name, about = row.about, actions = listOf(HoldList.Action(getString(R.string.remove)) { removePlaces(setOf(id)) }))
+                placeList.item(view, id, label = name, about = row.about,
+                    actions = listOf(HoldList.Action(getString(R.string.remove)) { removePlaces(setOf(id)) }) + aboutAction(view, name, row.about))
             }
         }
     }
+
+    private fun none(key: String, title: Int, level: Int = 0): SettingItem = empty(key, title).let { if (it is SettingRow) it.copy(level = level) else it }
+
+    private fun tapEdits(edit: () -> Unit): (() -> Unit)? = if (Lists.on(requireContext())) edit else null
 
     /** "Weekdays 10 pm–7 am · Home", "2 schedules", or Off */
     internal fun turnsOnValue(): String = listOf(sectionValue(SCHEDULES), sectionValue(PLACES)).filter { it != null && it != getString(R.string.off) }
@@ -614,23 +644,29 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val context = requireContext()
         val triggers = Lockdown.triggers(prefs)
         val used = Lockdown.screenTimeToday(context)
-        val rows = triggers.mapIndexed { i, t -> t to row("trigger.$i", triggerName(context, t), R.string.info_lockdown_trigger_item, level = 1) }
+        val plain = Lists.on(context)
+        val rows = triggers.mapIndexed { i, t -> t to row("trigger.$i", triggerName(context, t), R.string.info_lockdown_trigger_item, level = if (plain) 0 else 1) }
         val running = Lockdown.triggerWindows(prefs).mapIndexed { i, w ->
-            row("running.$i", getString(R.string.lockdown_on_until, LockdownGate.time(context, Lockdown.epoch(w.end))), R.string.info_lockdown_trigger_running, level = 1)
+            row("running.$i", getString(R.string.lockdown_on_until, LockdownGate.time(context, Lockdown.epoch(w.end))), R.string.info_lockdown_trigger_running, level = if (plain) 0 else 1)
         }
-        val items = listOf(
+        val add = addRow("addTrigger", R.string.info_lockdown_add_trigger) { pickTrigger(null) }
+        val items = if (plain) listOf(add,
+            row("today", getString(R.string.lockdown_today), R.string.info_lockdown_today, value = Formats.duration(used[Lockdown.Source.TOTAL] ?: 0L))) +
+            sourcesShown().filter { it != Lockdown.Source.TOTAL }.map { row("today", sourceName(it), R.string.info_lockdown_today, value = Formats.duration(used[it] ?: 0L), level = 1).copy(key = "today." + it.name) } +
+            rows.map { it.second }.ifEmpty { listOf(none("noTriggers", R.string.settings_no_triggers)) } + running
+        else listOf(
             row("today", getString(R.string.lockdown_today), R.string.info_lockdown_today,
                 value = sourcesShown().joinToString(" · ") { sourceName(it) + " " + Formats.duration(used[it] ?: 0L) }),
             row("lockAfter", getString(R.string.lockdown_lock_after), R.string.info_lockdown_triggers, value = if (triggers.isEmpty()) getString(R.string.off) else null),
-        ) + rows.map { it.second } + addRow("addTrigger", R.string.info_lockdown_add_trigger) { pickTrigger(null) } + running
+        ) + rows.map { it.second } + add + running
         return Rows(items) { views ->
-            views.listHolding("lockAfter")?.let { triggerList.attach(it, scrollView()) }
+            views.listHolding(if (plain) "today" else "lockAfter")?.let { triggerList.attach(it, scrollView()) }
             rows.forEach { (trigger, row) ->
                 val view = views[row.key] ?: return@forEach
-                triggerList.item(view, trigger, label = row.title, about = row.about, actions = listOf(
+                triggerList.item(view, trigger, label = row.title, about = row.about, onTap = tapEdits { pickTrigger(trigger) }, actions = listOf(
                     HoldList.Action(getString(R.string.edit)) { pickTrigger(trigger) },
                     HoldList.Action(getString(R.string.remove)) { removeTriggers(setOf(trigger)) },
-                ))
+                ) + aboutAction(view, row.title, row.about))
             }
         }
     }
@@ -747,15 +783,15 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     internal fun beforeOpeningRows(): Rows {
         val context = requireContext()
         val pauses = listOf(5, 10, 15, 20, 30, 45, 60)
+        fun setPause(seconds: Int) {
+            if (seconds < prefs.pauseSeconds) gate.loosen { prefs.pauseSeconds = seconds; render() } else { prefs.pauseSeconds = seconds; render() }
+        }
         val sets = AppPause.USE_FOR_SETS
         return Rows(
             SettingLabel(getString(R.string.lockdown_before_opening)),
-            row("pauseLength", getString(R.string.pause_length), R.string.info_pause_length, value = getString(R.string.seconds_value, prefs.pauseSeconds)) {
-                choose(getString(R.string.pause_length), pauses.map { getString(R.string.seconds_value, it) }, pauses.indexOf(prefs.pauseSeconds)) {
-                    val seconds = pauses[it]
-                    if (seconds < prefs.pauseSeconds) gate.loosen { prefs.pauseSeconds = seconds; render() } else { prefs.pauseSeconds = seconds; render() }
-                }
-            },
+            numbered(row("pauseLength", getString(R.string.pause_length), R.string.info_pause_length, value = getString(R.string.seconds_value, prefs.pauseSeconds)) {
+                choose(getString(R.string.pause_length), pauses.map { getString(R.string.seconds_value, it) }, pauses.indexOf(prefs.pauseSeconds)) { setPause(pauses[it]) }
+            }, prefs.pauseSeconds, pauses.first(), pauses.last()) { setPause(it) },
             switch("pauseGrows", getString(R.string.pause_grows), R.string.info_pause_grows, prefs.pauseGrows) {
                 // Not growing any more is shorter, so it loosens
                 if (prefs.pauseGrows) gate.loosen { prefs.pauseGrows = false; render() } else { prefs.pauseGrows = true; render() }
@@ -810,19 +846,19 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val cycles = listOf(0 to 0, 5 to 25, 5 to 50, 10 to 60, 15 to 90)
         val items = listOf(
             poolRow,
-            row("earn", getString(R.string.lockdown_break_earn), R.string.info_break_earn, value = minutesName(config.minutes)) {
+            numbered(row("earn", getString(R.string.lockdown_break_earn), R.string.info_break_earn, value = minutesName(config.minutes)) {
                 choose(getString(R.string.lockdown_break_earn), earnOptions.map { minutesName(it) },
                     earnOptions.indexOf(config.minutes).coerceAtLeast(0)) { saveBreaks(config, config.copy(minutes = earnOptions[it])) }
-            },
-            row("every", getString(R.string.lockdown_break_every), R.string.info_break_every, level = 1, enabled = on,
+            }, config.minutes, earnOptions.first(), earnOptions.last(), { saveBreaks(config, config.copy(minutes = 0)) }) { saveBreaks(config, config.copy(minutes = it)) },
+            numbered(row("every", getString(R.string.lockdown_break_every), R.string.info_break_every, level = 1, enabled = on,
                 value = getString(R.string.lockdown_break_every_value, Formats.minutes(config.every))) {
                 choose(getString(R.string.lockdown_break_every), everyOptions.map { Formats.minutes(it) },
                     everyOptions.indexOf(config.every).coerceAtLeast(0)) { saveBreaks(config, config.copy(every = everyOptions[it])) }
-            },
-            row("cap", getString(R.string.lockdown_break_cap), R.string.info_break_cap, level = 1, enabled = on, value = minutesName(config.cap)) {
+            }, config.every, everyOptions.first(), everyOptions.last()) { saveBreaks(config, config.copy(every = it)) },
+            numbered(row("cap", getString(R.string.lockdown_break_cap), R.string.info_break_cap, level = 1, enabled = on, value = minutesName(config.cap)) {
                 choose(getString(R.string.lockdown_break_cap), capOptions.map { minutesName(it) },
                     capOptions.indexOf(config.cap).coerceAtLeast(0)) { saveBreaks(config, config.copy(cap = capOptions[it])) }
-            },
+            }, config.cap, capOptions.first(), capOptions.last(), { saveBreaks(config, config.copy(cap = 0)) }) { saveBreaks(config, config.copy(cap = it)) },
             switch("reset", getString(R.string.lockdown_break_reset), R.string.info_break_reset, config.reset, level = 1, enabled = on) {
                 saveBreaks(config, config.copy(reset = !config.reset))
             },
@@ -872,12 +908,11 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             views.listHolding("noBreaks")?.let { breakOffList.attach(it, scrollView()) }
             offRows.forEach { (schedule, row) ->
                 val view = views[row.key] ?: return@forEach
-                breakOffList.item(view, schedule, label = row.title, about = row.about, actions = listOf(
-                    HoldList.Action(getString(R.string.edit)) {
-                        pickSchedule(schedule) { new -> Lockdown.breaks(prefs).let { now -> saveBreaks(now, now.copy(off = now.off.map { if (it == schedule) new else it }.distinct())) } }
-                    },
+                val edit = { pickSchedule(schedule) { new -> Lockdown.breaks(prefs).let { now -> saveBreaks(now, now.copy(off = now.off.map { if (it == schedule) new else it }.distinct())) } } }
+                breakOffList.item(view, schedule, label = row.title, about = row.about, onTap = tapEdits(edit), actions = listOf(
+                    HoldList.Action(getString(R.string.edit), run = edit),
                     HoldList.Action(getString(R.string.remove)) { removeBreakOff(setOf(schedule)) },
-                ))
+                ) + aboutAction(view, row.title, row.about))
             }
         }
     }
@@ -1048,7 +1083,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         row("notifications.leaveOut", getString(R.string.assistant_notifications_leave_out), R.string.info_assistant_notifications_leave_out,
             value = NotificationHistory.leftOut(requireContext()).size.toString(), level = 1,
             enabled = NotificationHistory.on(requireContext())) { pickLeftOutApps() },
-        row("notifications.days", getString(R.string.assistant_notifications_days), R.string.info_assistant_notifications_days,
+        numbered(row("notifications.days", getString(R.string.assistant_notifications_days), R.string.info_assistant_notifications_days,
             value = daysText(NotificationHistory.days(requireContext())), level = 1, enabled = NotificationHistory.on(requireContext())) {
             val now = NotificationHistory.days(requireContext())
             val days = (listOf(1, 2, 3, 5, 7, 14) + now).distinct().sorted()
@@ -1056,6 +1091,9 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
                 NotificationHistory.setDays(requireContext(), days[it])
                 render()
             }
+        }, NotificationHistory.days(requireContext()), NotificationRules.MIN_DAYS, NotificationRules.MAX_DAYS) {
+            NotificationHistory.setDays(requireContext(), it)
+            render()
         },
         rowText("modifySettings", getString(R.string.assistant_modify_settings), null, value = onOff(Settings.System.canWrite(requireContext()))) {
             allowFor(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + requireContext().packageName)))

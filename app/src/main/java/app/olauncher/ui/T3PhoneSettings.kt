@@ -33,7 +33,7 @@ internal object T3PhoneSettingRows {
         val context = page.requireContext()
         val d = def(key)
         val now = T3PhoneSettings.get(context, key)
-        return page.row("t3p.${key.id}", context.getString(d.label), d.info, value = text(context, key, now), level = level) {
+        return page.numbered(page.row("t3p.${key.id}", context.getString(d.label), d.info, value = text(context, key, now), level = level) {
             val values = (key.choices + now).distinct().sorted()
             Sheet(context).setMascot(Mascot.SETTINGS).setTitle(d.label)
                 .setSingleChoiceItems(values.map { text(context, key, it) }.toTypedArray(), values.indexOf(now)) { dialog, i ->
@@ -42,6 +42,9 @@ internal object T3PhoneSettingRows {
                     page.render()
                 }
                 .setNegativeButton(R.string.cancel, null).show()
+        }, now, key.min, key.max) {
+            T3PhoneSettings.set(context, key, it)
+            page.render()
         }
     }
 }

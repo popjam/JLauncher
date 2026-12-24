@@ -35,6 +35,7 @@ internal fun SettingsFragment.cardsRows(): SettingsBaseFragment.Rows {
             app.olauncher.helper.Lists.setStyle(context, app.olauncher.helper.Lists.STYLES[it])
             render()
         } else null,
+        *(if (app.olauncher.helper.Lists.pages(context)) emptyArray() else arrayOf<SettingItem?>(
         SettingLabel(getString(R.string.card_group_title)),
         chips("cardTitle", R.string.card_title_style, R.string.info_card_title_style,
             TitleStyle.entries.map { Chip(getString(it.label), titlePicture(it)) }, title.ordinal) {
@@ -54,7 +55,6 @@ internal fun SettingsFragment.cardsRows(): SettingsBaseFragment.Rows {
             ControlStyle.entries.map { Chip(getString(it.label), controlPicture(it)) }, controls.ordinal, columns = 3) {
             CardControls.set(context, ControlStyle.entries[it])
         },
-        // Only while toggles are tags
         if (tags) chips("cardTags", R.string.card_tags_layout, R.string.info_card_tags_layout,
             TagMode.entries.map { Chip(getString(it.label), tagsPicture(it)) }, tagMode.ordinal) {
             CardLook.setTagMode(context, TagMode.entries[it])
@@ -64,6 +64,7 @@ internal fun SettingsFragment.cardsRows(): SettingsBaseFragment.Rows {
             CardLook.setTagSize(context, TagSize.entries[it])
             render()
         } else null,
+        )),
     )
 }
 

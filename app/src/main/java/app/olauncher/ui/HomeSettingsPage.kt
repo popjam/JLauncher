@@ -98,16 +98,16 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
     }
 
     private fun size(key: String, row: String, title: Int, about: Int, value: Int, enabled: Boolean, level: Int = 0) =
-        page.row(row, getString(title), about, "$value%", enabled = enabled, level = level) {
+        page.lookSize(page.row(row, getString(title), about, "$value%", enabled = enabled, level = level) {
             val sizes = (SIZES + value).distinct().sorted()
             page.choose(getString(title), sizes.map { "$it%" }, sizes.indexOf(value)) { set(key, sizes[it].toString()) }
-        }
+        }, value, HomeLook.SIZE_MIN, HomeLook.SIZE_MAX) { set(key, it.toString()) }
 
     private fun color(key: String, row: String, title: Int, about: Int, value: String, enabled: Boolean, level: Int = 0): SettingRow {
         val shown = if (value == HomeColors.AUTO) getString(R.string.home_auto) else HomeColors.nameOf(value).replaceFirstChar { it.uppercase() }
         return page.row(row, getString(title), about, shown, enabled = enabled, level = level) {
             HomeSheets.pickColor(context, getString(title), value) { set(key, it) }
-        }.copy(valueColor = HomeColors.value(value))
+        }.copy(valueColor = HomeColors.value(value)).let { made -> page.lookColour(made, value) { set(key, it) } }
     }
 
     fun rows(item: String): SettingsBaseFragment.Rows = when (item) {
@@ -124,13 +124,14 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
         val rows = look.order.map { part ->
             part to page.row("part.${part.id}", getString(name(part)), R.string.info_home_part,
                 if (shows(context, part)) getString(place(look.part(part).zone)) else getString(R.string.off), Control.Opens, enabled = !classic) { open(PART + part.id) }
+                .copy(icon = icon(PART + part.id))
         }
         return SettingsBaseFragment.Rows(rows.map { it.second }) { views ->
             if (classic) return@Rows
             views.let { v -> v[rows.first().second.key]?.parent as? android.widget.LinearLayout }?.let { order.attach(it, page.scrollView()) }
             rows.forEach { (part, row) ->
                 val view = views[row.key] ?: return@forEach
-                order.item(view, part.id, label = row.title, selectable = false, about = row.about, onTap = { row.onTap?.invoke() })
+                order.item(view, part.id, label = row.title, selectable = false, about = row.about, actions = page.aboutAction(view, row.title, row.about), onTap = { row.onTap?.invoke() })
             }
         } + SettingsBaseFragment.Rows(
             page.switch("widgetDetails", getString(R.string.home_widget_details), R.string.info_home_widget_details, HomeLooks.details(context), enabled = !classic) {
@@ -156,7 +157,8 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
         return when (part) {
             Part.BATTERY -> page.row("part.show.battery", title, R.string.info_home_battery,
                 getString(BATTERY.first { it.first == HomeLooks.look(context).battery }.second), enabled = enabled) {
-                page.choose(getString(R.string.battery), BATTERY.map { getString(it.second) }, BATTERY.indexOfFirst { it.first == HomeLooks.look(context).battery }) {
+            }.let { row ->
+                page.picked(row, BATTERY.map { getString(it.second) }, BATTERY.indexOfFirst { it.first == HomeLooks.look(context).battery }, getString(R.string.battery)) {
                     set(HomeLook.BATTERY, BATTERY[it].first)
                 }
             }
@@ -193,8 +195,8 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
         val loose = on && !(part == Part.BATTERY && look.battery == HomeLook.BATTERY_DATE)
         return SettingsBaseFragment.Rows(
             showRow(part, on),
-            page.row("part.place.${part.id}", getString(R.string.home_place), R.string.info_home_place, getString(place(own.zone)), enabled = loose) {
-                page.choose(getString(R.string.home_place), Zone.entries.map { getString(place(it)) }, own.zone.ordinal) {
+            page.row("part.place.${part.id}", getString(R.string.home_place), R.string.info_home_place, getString(place(own.zone)), enabled = loose).let { row ->
+                page.picked(row, Zone.entries.map { getString(place(it)) }, own.zone.ordinal) {
                     set(HomeLook.key(part, HomeLook.PLACE), Zone.entries[it].id)
                 }
             },
