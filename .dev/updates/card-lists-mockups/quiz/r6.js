@@ -1,0 +1,15 @@
+const K=C.teal,HS={i:S('HOME'),t:'Home screen',c:K},a1=r(F('CARDS'),'Layout','Assistant'),a2=r(G('APPS'),'Apps per page','6'),a3=r(F('CLOCK'),'Clock','On'),a4=r('AppIcons.PARTLY','Weather','',{ctl:sw(true)}),a5=r(S('SLEEP'),'Theme','Dark'),a6=r(F('LIST'),'Text size','Normal'),a7=r(S('SCREEN'),'Screen time','',{ctl:sw(false)})
+add('seth-band',HS,a1,a2,()=>band([['info','About'],['rename','Rename'],['hold_icon','Icon']]),a4,a7,a5,a6)
+add('seth-sheet',HS,a1,a2,a3,a4,a7,()=>sheet('SMALL_SMILE',C.grey,'Clock',`<div style="font-size:15px;line-height:1.45;color:#ccc;padding-bottom:12px">Shows the time at the top of Home. Date adds the day below it.</div>`+btns(['Icon'],['Rename'],['Close',K])))
+add('seth-about',HS,a1,a2,a3,a4,a7,()=>sheet('SMALL_SMILE',C.grey,'Clock',`<div style="font-size:15px;line-height:1.45;color:#ccc;padding-bottom:12px">Shows the time at the top of Home. Date adds the day below it.</div>`+btns(['Close',K])))
+const many=['Black','Dark grey','Blue','Green','Red','Purple']
+add('many-under',HS,a1,r(PAL,'Background','Dark grey',{cls:'pick'}),...many.slice(0,5).map((x,i)=>r(i==1?S('CHECK'):'',x,'',{lvl:1,cls:'lvn pick'})),a2,a3)
+add('many-sheet',HS,a1,r(PAL,'Background','Dark grey'),a2,a3,()=>sheet('SMALL_SMILE',C.grey,'Background',many.map((x,i)=>i==1?`<div class="opt" style="color:${K}">${x} &nbsp;✓</div>`:opt(x)).join('')))
+add('many-page',{i:PAL,t:'Background',c:K},...many.map((x,i)=>r(i==1?S('CHECK'):'',x,'')))
+add('many-tap',HS,a1,r(PAL,'Background','Blue',{vc:K}),a2,a3,a4,a7,a5)
+const PL={i:L('PIN'),t:'Places',c:C.sky},p1=r(S('HOME'),'Home','Today',{c:C.good}),p2=r(S('BOOK'),'Library','Today',{c:C.sky}),p3=r(S('COFFEE'),'Corner cafe','Tue',{c:C.brown}),p4=r(S('SOCIAL'),'Example park','20 Dec',{c:C.good}),p5=r(S('MUSIC'),'Music hall','12 Dec',{c:C.pink}),p6=r(S('BAG')||L('BAG'),'Studio','8 Dec',{c:C.sky})
+const all=[['hold_open','Open'],['rename','Rename'],['hold_icon','Icon'],['hide','Hide'],['hold_select','Select'],['hold_settings','Settings'],['delete','Delete']]
+add('many7-tight',PL,p1,p2,()=>band(all),p3,p4,p5)
+add('many7-scroll',PL,p1,p2,()=>`<div style="overflow:hidden"><div style="width:440px">${band(all)}</div></div>`,p3,p4,p5)
+add('many7-two',PL,p1,p2,()=>band(all.slice(0,4)),()=>band(all.slice(4)),p3,p4,p5)
+add('many7-more',PL,p1,p2,()=>band([all[0],all[1],all[2],all[3],['hold_dot','More']]),p3,p4,p5)

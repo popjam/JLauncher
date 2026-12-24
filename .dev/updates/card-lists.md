@@ -129,3 +129,17 @@ These win over everything above. Pictures: `G:\My Drive\JLauncher\2026-12-25 Lis
   full-screen pictures, one way to hold a journal note, Delete red and last, Cancel never doing the thing ("Don't send"),
   plain error words with a retry, one format for amounts, ages and zeros, missing button icons, one reset for menu order, Add
   for new things and Save for changes.
+
+**Part 5, settings, Lockdown and computers** (pictures in `Round 5, …` and `Round 4, …`)
+- A day's totals go below its timeline (`tot-below`). The note sits in the timeline at its time (`note-line`); "Just the
+  summarized version", so its summary, not the whole note.
+- Rename and Icon: every row, settings included, and a new name shows everywhere, also in the booking system and in T3.
+  (Mine: renaming a client asks first, by his rule for changes others can see.)
+- A new icon is drawn from a description, the way apps have it (`ico-sheet`); "And should be in same style".
+- Fetch ahead when the phone is unlocked, at most every few minutes; "Measure any lag" (before and after).
+- Settings: a choice changes with each tap (`cho-tap`); a number is typed in its row (`num-type`); a slider opens under its row
+  (`sli-under`); rows look like every other list (`set-big`); sixteen colours, any other through the wheel (`col-dots`).
+- Lockdown: rows only (`loc-rows`). Blocking: three small icons for phone, Mac and TV (`blo-icons`).
+- Computers: both record processor use, heat, memory, battery, the busiest program, free disk space and agents running. Every
+  minute for a week, then one number an hour for a year. The page stays rows (`pc-now`); Heat is a line with a red zone
+  (`heat-zone`). Too hot = the number turns red on its row, and "assistant could tell me during its morning brief".
