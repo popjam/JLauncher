@@ -2,6 +2,7 @@ package app.olauncher.ui
 
 import android.content.Context
 import androidx.fragment.app.Fragment
+import app.olauncher.helper.RowLocks
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.FolderPaths
@@ -176,7 +177,9 @@ internal object ProjectFolders {
         val order = Arrangement.order(context, arrangeName(parentPath), parent.children.map { it.name })
         val lists = parent.children.filter { it.isList }.mapTo(HashSet()) { it.name }
         val locked = parent.children.filter { it.path != path && lockedSurface(context, it) != null }.mapTo(HashSet()) { it.name }
-        return FolderPaths.siblings(parentPath, order, hidden(context, parent) + locked, lists, path)
+        val names = parent.children.map { it.name }
+        val closed = names - RowLocks.behindLock(parentPath, behindT3Lock(context, parentPath), names).toSet()
+        return FolderPaths.siblings(parentPath, order, hidden(context, parent) + locked + closed, lists, path)
     }
 
     /** Where pulling up from [path] goes: its parent folder, or for a project the Projects list */
@@ -225,7 +228,7 @@ internal object ProjectFolders {
         arrangeName = { path -> find(path)?.takeIf { it.kind is Folder.Kind.Children }?.let { arrangeName(path) } },
         actions = { context, path ->
             val folder = find(path)
-            val own = folder?.actions?.invoke(context).orEmpty()
+            val own = if (behindT3Lock(context, path)) emptyList() else folder?.actions?.invoke(context).orEmpty()
             val list = data(path)?.let { d -> DataLists.source(d.sourceId)?.actions?.invoke(context, d.key) }.orEmpty()
             own + list
         },
@@ -245,7 +248,7 @@ internal object ProjectFolders {
             val folder = find(path)
             when (val kind = folder?.kind) {
                 is Folder.Kind.Data -> DataLists.source(kind.sourceId)?.load?.invoke(context, kind.key).orEmpty()
-                is Folder.Kind.Children -> childRows(context, kind).also { preloadShown(context, kind.children) }
+                is Folder.Kind.Children -> childRows(context, path, kind).also { if (!behindT3Lock(context, path)) preloadShown(context, kind.children) }
                 else -> emptyList()
             }
         },
@@ -253,12 +256,18 @@ internal object ProjectFolders {
 
     fun live(path: String): DataLists.Live? = data(path)?.let { DataLists.source(it.sourceId)?.live }
 
-    private fun childRows(context: Context, kind: Folder.Kind.Children) =
-        kind.children.filter { it.shown?.invoke(context) != false }.map { child -> childRow(context, child) }
+    private fun behindT3Lock(context: Context, path: String): Boolean =
+        path == ProjectRegistry.T3 && RowGate.folderLocked(context, path)
+
+    private fun childRows(context: Context, path: String, kind: Folder.Kind.Children): List<DataRow> {
+        val shown = kind.children.filter { it.shown?.invoke(context) != false }
+        val open = RowLocks.behindLock(path, behindT3Lock(context, path), shown.map { it.name }).toSet()
+        return shown.filter { it.name in open }.map { child -> childRow(context, child) }
+    }
 
     fun redoRows(context: Context, path: String) {
         val kind = find(path)?.kind as? Folder.Kind.Children ?: return
-        DataLists.redo(DataLists.FOLDER, path) { childRows(context, kind) }
+        DataLists.redo(DataLists.FOLDER, path) { childRows(context, path, kind) }
     }
 
     private fun preloadShown(context: Context, children: List<Folder>) = children.forEach { child ->

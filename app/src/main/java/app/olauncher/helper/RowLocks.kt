@@ -24,6 +24,9 @@ object RowLocks {
         return !first.startsWith(PROJECT_WITH_ALL, ignoreCase = true)
     }
 
+    fun behindLock(folder: String, locked: Boolean, children: List<String>): List<String> =
+        if (locked && folder == "t3") children.filter { it == "inbox" } else children
+
     fun key(page: String, thing: String): String = "$page|$thing"
 
     fun page(key: String): String = key.substringBefore('|')

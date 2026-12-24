@@ -121,10 +121,12 @@ internal object RowGate {
         return args?.getString(DataLists.SOURCE) == T3Lists.INBOX || args?.getString(DataLists.SOURCE) == DataLists.FOLDER && (key == INBOX_PATH || key == T3_PATH)
     }
 
-    fun inboxLocked(context: Context): Boolean =
+    fun inboxLocked(context: Context): Boolean = folderLocked(context, INBOX_PATH) || folderLocked(context, T3_PATH)
+
+    fun folderLocked(context: Context, path: String): Boolean =
         until(context, R.id.dataListFragment, Bundle().apply {
             putString(DataLists.SOURCE, DataLists.FOLDER)
-            putString(DataLists.KEY, INBOX_PATH)
+            putString(DataLists.KEY, path)
         }) != null
 
     private fun assistantLocked(context: Context): Boolean = until(context, R.id.assistantFragment, null) != null

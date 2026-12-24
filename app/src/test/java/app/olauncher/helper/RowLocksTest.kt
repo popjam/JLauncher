@@ -14,6 +14,14 @@ class RowLocksTest {
     private val place = RowLocks.key("placePageFragment", "4")
 
     @Test
+    fun aLockedT3FolderShowsOnlyTheWayToTheWaitingRequests() {
+        val children = listOf("assistant", "inbox", "old", "updates", "stats", "usage")
+        assertEquals(listOf("inbox"), RowLocks.behindLock("t3", true, children))
+        assertEquals(children, RowLocks.behindLock("t3", false, children))
+        assertEquals(children, RowLocks.behindLock("massage", true, children))
+    }
+
+    @Test
     fun eachPressAddsTheSameAgain() {
         val once = RowLocks.add(emptyMap(), place, hour, now)
         assertEquals(now.wall + hour, RowLocks.until(once, place, now))
