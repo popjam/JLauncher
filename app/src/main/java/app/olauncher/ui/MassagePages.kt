@@ -17,6 +17,7 @@ import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
+import app.olauncher.helper.Lists
 import app.olauncher.helper.MassageData
 import app.olauncher.helper.MassageData.Appointment
 import app.olauncher.helper.MassageSync
@@ -73,7 +74,7 @@ internal object MassageRoutes {
 }
 
 /** Opens [uri] (a site, a number to call, an email) in the app for it */
-private fun Fragment.openUri(uri: String, action: String = Intent.ACTION_VIEW) {
+internal fun Fragment.openUri(uri: String, action: String = Intent.ACTION_VIEW) {
     runCatching { startActivity(Intent(action, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
@@ -119,7 +120,7 @@ internal fun Fragment.massageSignIn(done: () -> Unit) {
 }
 
 /** Runs an owner [action] on the site off the main thread; says if it failed, then runs [after] (on the main thread) */
-private fun Fragment.massageAction(action: (Context) -> MassageSync.Done, after: () -> Unit) =
+internal fun Fragment.massageAction(action: (Context) -> MassageSync.Done, after: () -> Unit) =
     massageOutcome({ MassageSync.Outcome(action(it)) }, after)
 
 /** Runs an owner action off the main thread; toasts a failure, or a calendar event that couldn't be removed */
@@ -199,9 +200,22 @@ private fun Fragment.slotOptions(slot: MassageData.Slot, after: () -> Unit): Lis
     getString(R.string.massage_new_booking) to { openUri(MassageSync.SITE) },
     getString(R.string.massage_edit_notice) to { massageEditNotice(slot, false, after) },
     slot.seriesId?.let { getString(R.string.massage_edit_notice_series) to { massageEditNotice(slot, true, after) } },
-    getString(R.string.massage_remove) to { massageAction({ MassageSync.removeSlots(it, slot.id, false) }, after) },
-    slot.seriesId?.let { getString(R.string.massage_remove_series) to { massageAction({ MassageSync.removeSlots(it, slot.id, true) }, after) } },
+    getString(R.string.massage_remove) to { massageRemoveSlot(slot, false, after) },
+    slot.seriesId?.let { getString(R.string.massage_remove_series) to { massageRemoveSlot(slot, true, after) } },
 )
+
+private fun Fragment.massageRemoveSlot(slot: MassageData.Slot, series: Boolean, after: () -> Unit) {
+    val remove = { massageAction({ MassageSync.removeSlots(it, slot.id, series) }, after) }
+    val context = requireContext()
+    if (!Lists.on(context)) return remove()
+    Sheet(context).setMascot(Mascot.WARNING)
+        .setTitle(if (series) R.string.lists_massage_remove_times else R.string.lists_massage_remove_time)
+        .setMessage(MassageRoutes.day(slot.day) + ", " + MassageRoutes.time(context, slot.start))
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(R.string.massage_remove) { _, _ -> remove() }
+        .setDestructive()
+        .show()
+}
 
 /** A free time's right-hand value: "Closed" once its notice has passed, else its notice ("7 days’ notice"), else nothing */
 internal fun Context.slotValue(slot: MassageData.Slot, now: Instant): String? = when {
@@ -218,7 +232,7 @@ private fun Context.voucherValue(v: MassageData.Voucher, uses: Int): String = wh
 }
 
 /** Edits notes ([client]'s private notes, or an appointment's session notes) and saves them to the site; [saved] redraws */
-private fun CardPageFragment.editNotes(id: String, title: String, text: String, client: Boolean, saved: () -> Unit) {
+internal fun Fragment.editNotes(id: String, title: String, text: String, client: Boolean, saved: () -> Unit) {
     val context = requireContext()
     val input = EditText(context).apply {
         setText(text)
@@ -368,19 +382,7 @@ class MassageAppointmentPageFragment : MassageItemPage() {
                 // The same link the site's admin makes; Google Calendar (app or site) asks which calendar
                 card.button(getString(R.string.massage_add_calendar)) { openUri(MassageData.calendarUrl(a)) }.takeIf { !a.cancelled },
                 card.secondaryButton(getString(R.string.massage_cancel)) {
-                    // Reopened inside its notice period, the time stays closed to clients unless the notice is dropped
-                    val choices = listOfNotNull(
-                        getString(R.string.massage_cancel_reopen) to { c: Context -> MassageSync.cancel(c, a.id, reopen = true) },
-                        if (!a.pastNotice(Instant.now())) null else getString(R.string.massage_cancel_reopen_ignore, a.noticeDays) to
-                            { c: Context -> MassageSync.cancel(c, a.id, reopen = true, ignoreNotice = true) },
-                        getString(R.string.massage_cancel_close) to { c: Context -> MassageSync.cancel(c, a.id, reopen = false) },
-                    )
-                    Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.massage_cancel_title)
-                        .setItems(choices.map { it.first }.toTypedArray()) { _, i ->
-                            massageOutcome(choices[i].second) { rebuild() }
-                        }
-                        .setNegativeButton(R.string.massage_back, null)
-                        .show()
+                    massageCancel(a) { rebuild() }
                 }.takeIf { !a.cancelled && a.end > Instant.now() && MassageSync.signedIn(context) },
             )
             if (buttons.isNotEmpty()) card.buttons(*buttons.toTypedArray())
@@ -400,6 +402,20 @@ class MassageAppointmentPageFragment : MassageItemPage() {
             }
         }
     }
+}
+
+internal fun Fragment.massageCancel(a: Appointment, after: () -> Unit) {
+    val context = requireContext()
+    val choices = listOfNotNull(
+        getString(R.string.massage_cancel_reopen) to { c: Context -> MassageSync.cancel(c, a.id, reopen = true) },
+        if (!a.pastNotice(Instant.now())) null else getString(R.string.massage_cancel_reopen_ignore, a.noticeDays) to
+            { c: Context -> MassageSync.cancel(c, a.id, reopen = true, ignoreNotice = true) },
+        getString(R.string.massage_cancel_close) to { c: Context -> MassageSync.cancel(c, a.id, reopen = false) },
+    )
+    Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.massage_cancel_title)
+        .setItems(choices.map { it.first }.toTypedArray()) { _, i -> massageOutcome(choices[i].second, after) }
+        .setNegativeButton(R.string.massage_back, null)
+        .show()
 }
 
 /**
@@ -758,7 +774,7 @@ class MassageVoucherPageFragment : MassageItemPage() {
 }
 
 /** "Active", "Paused", "Expired" or "Used up" */
-private fun voucherStatus(context: Context, v: MassageData.Voucher, all: List<Appointment>, now: Instant) = context.getString(
+internal fun voucherStatus(context: Context, v: MassageData.Voucher, all: List<Appointment>, now: Instant) = context.getString(
     when (MassageData.voucherStatus(v, all, now)) {
         "Paused" -> R.string.massage_voucher_paused
         "Expired" -> R.string.massage_voucher_expired
@@ -807,7 +823,9 @@ class MassageTakingsPageFragment : ProjectCardPageFragment() {
 class MassageAppointmentPagerFragment : DetailPagerFragment() {
     override val listId = "massage.appointments"
     override fun newPage() = MassageAppointmentPageFragment()
-    override fun args(key: String) = MassageAppointmentPageFragment.args(key)
+    override fun newPage(key: String): Fragment =
+        if (Lists.pages(requireContext())) DataListPageFragment.of(MassageRowPages.APPOINTMENT, key) else newPage()
+    override fun args(key: String) = MassageRowPages.args(MassageRowPages.APPOINTMENT, key, MassageAppointmentPageFragment.args(key))
     override fun keyOf(args: Bundle) = args.getString(MassageAppointmentPageFragment.APPOINTMENT).orEmpty()
     override fun listKeys(context: Context): List<String> {
         val all = MassageSync.cached(context).appointments
@@ -821,7 +839,9 @@ class MassageAppointmentPagerFragment : DetailPagerFragment() {
 class MassageClientPagerFragment : DetailPagerFragment() {
     override val listId = "massage.clients"
     override fun newPage() = MassageClientPageFragment()
-    override fun args(key: String) = MassageClientPageFragment.args(key)
+    override fun newPage(key: String): Fragment =
+        if (Lists.pages(requireContext())) DataListPageFragment.of(MassageRowPages.CLIENT, key) else newPage()
+    override fun args(key: String) = MassageRowPages.args(MassageRowPages.CLIENT, key, MassageClientPageFragment.args(key))
     override fun keyOf(args: Bundle) = args.getString(MassageClientPageFragment.CLIENT).orEmpty()
     override fun listKeys(context: Context) = MassageLists.sortedClients(context).map { it.id }
 }
@@ -830,7 +850,9 @@ class MassageClientPagerFragment : DetailPagerFragment() {
 class MassageVoucherPagerFragment : DetailPagerFragment() {
     override val listId = "massage.vouchers"
     override fun newPage() = MassageVoucherPageFragment()
-    override fun args(key: String) = MassageVoucherPageFragment.args(key)
+    override fun newPage(key: String): Fragment =
+        if (Lists.pages(requireContext())) DataListPageFragment.of(MassageRowPages.VOUCHER, key) else newPage()
+    override fun args(key: String) = MassageRowPages.args(MassageRowPages.VOUCHER, key, MassageVoucherPageFragment.args(key))
     override fun keyOf(args: Bundle) = args.getString(MassageVoucherPageFragment.VOUCHER).orEmpty()
     override fun listKeys(context: Context) = MassageLists.sortedVouchers(context).map { it.code }
 }
@@ -852,7 +874,7 @@ internal object MassageLists {
     private fun parent(path: String): (Fragment, String) -> NavRoute? = { f, _ -> f.context?.let { ProjectFolders.route(it, path) } }
 
     /** Fetches afresh in the background when it's been a while (the list shows what's kept meanwhile) */
-    private fun refresh(context: Context) {
+    internal fun refresh(context: Context) {
         if (!MassageSync.due(context)) return
         thread(name = "massage-refresh") {
             val before = MassageSync.cached(context).fetchedAt
@@ -882,7 +904,7 @@ internal object MassageLists {
                 DataRow(a.id, MassageRoutes.time(context, a.start) + "  " + name(a), ProjectArt.STONES,
                     if (a.cancelled) Style.Palette.GREY else ProjectArt.MASSAGE_BLUE,
                     value = if (a.cancelled) context.getString(R.string.massage_cancelled) else MassageRoutes.what(a),
-                    open = MassageRoutes.appointment(a.id),
+                    open = MassageRoutes.appointment(a.id), actions = appointmentActions(context, a),
                     searchText = a.clientName + " " + MassageData.treatmentName(a.treatment))
             }
         }
@@ -920,8 +942,8 @@ internal object MassageLists {
                                 DataAction(c.getString(R.string.massage_new_booking)) { f -> f.openUri(MassageSync.SITE); false },
                                 DataAction(c.getString(R.string.massage_edit_notice)) { f -> f.massageEditNotice(s, false) { reload(f) }; false },
                                 s.seriesId?.let { DataAction(c.getString(R.string.massage_edit_notice_series)) { f -> f.massageEditNotice(s, true) { reload(f) }; false } },
-                                DataAction(c.getString(R.string.massage_remove)) { f -> f.massageAction({ MassageSync.removeSlots(it, s.id, false) }) { reload(f) }; false },
-                                s.seriesId?.let { DataAction(c.getString(R.string.massage_remove_series)) { f -> f.massageAction({ MassageSync.removeSlots(it, s.id, true) }) { reload(f) }; false } },
+                                DataAction(c.getString(R.string.massage_remove)) { f -> f.massageRemoveSlot(s, false) { reload(f) }; false },
+                                s.seriesId?.let { DataAction(c.getString(R.string.massage_remove_series)) { f -> f.massageRemoveSlot(s, true) { reload(f) }; false } },
                             ))
                     }
                 }
@@ -939,7 +961,7 @@ internal object MassageLists {
                     val visits = MassageData.visits(data.appointments, client.id, Instant.now()).size
                     DataRow(client.id, client.name, StatIcons.SOCIAL, ProjectArt.MASSAGE_BLUE,
                         value = c.resources.getQuantityString(R.plurals.massage_visits, visits, visits), open = MassageRoutes.client(client.id),
-                        actions = if (!signedIn) emptyList() else listOf(DataAction(c.getString(R.string.massage_delete_client)) { f ->
+                        actions = clientActions(c, client) + if (!signedIn) emptyList() else listOf(DataAction(c.getString(R.string.massage_delete_client)) { f ->
                             f.massageDeleteClient(client) { (f as? DataListPageFragment)?.reload() }
                             false
                         }),
@@ -958,7 +980,7 @@ internal object MassageLists {
                 sortedVouchers(c).map { v ->
                     DataRow(v.code, v.code, FolderIcons.TICKET, if (MassageData.usable(v, data.appointments, now)) ProjectArt.MASSAGE_BLUE else Style.Palette.GREY,
                         value = c.voucherValue(v, MassageData.voucherUse(data.appointments, v.code).uses),
-                        open = MassageRoutes.voucher(v.code),
+                        open = MassageRoutes.voucher(v.code), actions = voucherActions(c, v),
                         searchText = v.code + " " + v.note)
                 }
             },
@@ -980,7 +1002,7 @@ internal object MassageLists {
                 appointmentRows(c, used) { it.clientName }
             },
         ),
-    )
+    ) + MassageRowPages.sources()
 }
 
 /** Settings › Projects › Massage: the account signed in with, Sign in / Sign out */

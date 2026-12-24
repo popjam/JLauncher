@@ -29,7 +29,7 @@ abstract class DetailPagerFragment : Fragment(), PageHost {
     internal abstract fun newPage(): DetailPageFragment
 
     /** A new page for [key]; pages of one kind by default (projects make each its own kind) */
-    internal open fun newPage(key: String): DetailPageFragment = newPage()
+    internal open fun newPage(key: String): Fragment = newPage()
     internal abstract fun args(key: String): Bundle
 
     /** The key of the page [args] (the arguments it was opened with) asks for */

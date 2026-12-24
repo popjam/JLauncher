@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lists_massage_remove_time">Remove this time?</string>
+    <string name="lists_massage_remove_times">Remove this and later times?</string>
+    <string name="lists_massage_discount">Discount</string>
+    <string name="lists_massage_calendar">Calendar</string>
+</resources>
