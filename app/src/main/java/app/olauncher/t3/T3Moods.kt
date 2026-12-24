@@ -20,6 +20,8 @@ data class Portrait(val drawing: AvatarDrawing, val sign: AvatarDrawing?, val mo
     val moves: List<AvatarFrame> get() = if (sign == null) drawing.hold else emptyList()
 }
 
+data class StatesRead(val states: List<AssistantState>, val at: Long)
+
 enum class AvatarPause { BATTERY_SAVER, STILL_MOOD }
 
 object T3Moods {
@@ -31,6 +33,8 @@ object T3Moods {
     const val MOVES_SOMETIMES = "sometimes"
     const val MOVES_ALWAYS = "always"
     const val STATES_FRESH_MS = 60L * 60 * 1000
+    const val WAIT_FRESH_MS = 2L * 60 * 1000
+    const val WAIT_RECHECK_MS = 5_000L
 
     private const val BEDTIME = "bedtimeMode"
     private const val CHARGING = "charging"
@@ -38,6 +42,9 @@ object T3Moods {
     private const val SCREEN = "screenMinutes"
     private val REPORTED = setOf(BEDTIME, CHARGING, BATTERY, SCREEN)
     private val NEEDS_MACHINE = setOf("thinking")
+    private const val REPLYING = "replying"
+    private val WAITS = setOf(REPLYING, "thinking")
+    private val LOOK_AGAIN_MS = listOf(10_000L, 20_000L, 40_000L, 60_000L, 60_000L, 60_000L, 60_000L, 60_000L)
 
     fun minuteOf(text: String?): Int? {
         val parts = text?.split(':') ?: return null
@@ -78,6 +85,24 @@ object T3Moods {
         SCREEN -> within(phone.screenMinutes, c)
         else -> false
     }
+
+    private fun waitNames(moods: List<Mood>): Set<String> =
+        WAITS + moods.filter { m -> m.conditions.any { it.signal == REPLYING } }.map { it.name }
+
+    fun statesRead(chat: AssistantChat?, readAt: Long, row: AssistantInboxRow?, rowAt: Long): StatesRead =
+        row?.states?.takeIf { chat == null || rowAt > readAt }?.let { StatesRead(it, rowAt) } ?: StatesRead(chat?.states.orEmpty(), readAt)
+
+    fun waits(read: StatesRead, moods: List<Mood>): Boolean = waitNames(moods).let { names -> read.states.any { it.name in names } }
+
+    fun waitEndsAt(read: StatesRead, moods: List<Mood>): Long? = if (waits(read, moods)) read.at + WAIT_FRESH_MS else null
+
+    fun settled(read: StatesRead, moods: List<Mood>, now: Long): List<AssistantState> {
+        if (now - read.at < WAIT_FRESH_MS) return read.states
+        val names = waitNames(moods)
+        return read.states.filterNot { it.name in names }
+    }
+
+    fun lookAgainIn(tries: Int): Long? = LOOK_AGAIN_MS.getOrNull(tries)
 
     fun serverOn(states: List<AssistantState>, now: Long, readAt: Long, availability: String?): Map<String, AssistantState> {
         val away = availability == "offline" || availability == "restarting"

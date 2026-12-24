@@ -54,7 +54,7 @@ object AvatarNow {
         val phone = phone(context, listening)
         T3Signals.report(context, chat, phone)
         return T3Moods.pick(chat.moods, avatar, T3Avatars.get(context, Avatar.SIGNS), phone,
-            T3Moods.serverOn(chat.states, now, T3AssistantStore.readAt(context), T3Assistant.availabilityNow(chat, now)))
+            T3Moods.serverOn(T3AssistantStore.states(context, now), now, T3AssistantStore.statesRead(context).at, T3Assistant.availabilityNow(chat, now)))
     }
 
     fun levels(context: Context): List<AvatarDrawing>? = avatar(context)?.let { T3Moods.levels(it) }

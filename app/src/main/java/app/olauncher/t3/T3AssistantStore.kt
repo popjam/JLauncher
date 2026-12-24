@@ -18,6 +18,7 @@ object T3AssistantStore {
     private val lock = Any()
     private val readLock = Any()
     @Volatile private var refreshing = false
+    private var keptAsk = Long.MIN_VALUE
     @Volatile private var sendingRead = false
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -73,11 +74,24 @@ object T3AssistantStore {
 
     fun nextFaceAt(context: Context, now: Long): Long? = T3Assistant.nextFaceAt(chat(context), inboxRow(context), now)
 
-    fun look(context: Context): AssistantLook? = T3Assistant.lookNow(chat(context), System.currentTimeMillis())
+    fun statesRead(context: Context): StatesRead =
+        T3Moods.statesRead(chat(context), readAt(context), inboxRow(context), T3Store(context).inboxAt)
+
+    fun waits(context: Context): Boolean = T3Moods.waits(statesRead(context), chat(context)?.moods.orEmpty())
+
+    fun states(context: Context, now: Long): List<AssistantState> =
+        T3Moods.settled(statesRead(context), chat(context)?.moods.orEmpty(), now)
+
+    fun look(context: Context): AssistantLook? = System.currentTimeMillis().let { now ->
+        T3Assistant.lookNow(chat(context), now, states = states(context, now))
+    }
 
     fun style(context: Context): AssistantStyle? = chat(context)?.styleJson?.let { T3AssistantStyles.parse(it) }
 
-    fun nextStateAt(context: Context, now: Long): Long? = chat(context)?.let { T3AssistantLooks.nextChangeAt(it.states, now) }
+    fun nextStateAt(context: Context, now: Long): Long? = listOfNotNull(
+        T3AssistantLooks.nextChangeAt(states(context, now), now),
+        T3Moods.waitEndsAt(statesRead(context), chat(context)?.moods.orEmpty())?.takeIf { it > now },
+    ).minOrNull()
 
     fun notified(context: Context, messageId: String?) {
         messageId ?: return
@@ -101,9 +115,11 @@ object T3AssistantStore {
         return own + T3Assistant.requestsNow(chat, row, fresher)
     }
 
-    fun keep(context: Context, json: String, from: String? = null) {
+    fun keep(context: Context, json: String, from: String? = null, ask: Long = System.nanoTime()): Boolean {
         runCatching { T3Block.learn(context, JSONObject(json).optJSONObject("blocked")) }
         synchronized(lock) {
+            if (ask < keptAsk) return false
+            keptAsk = ask
             val edit = prefs(context).edit().putString("chat", T3Assistant.withRead(json, readHere(context).toSet())).putString("chatFrom", from)
                 .putLong("chatAt", System.currentTimeMillis()).putLong("readAt", System.currentTimeMillis()).remove("unsupportedAt")
             val requests = T3Assistant.parse(json)?.requests.orEmpty()
@@ -118,6 +134,7 @@ object T3AssistantStore {
             while (quizzes.length() > KEPT_QUIZZES) quizzes.remove(quizzes.keys().next())
             edit.putString("quizzes", quizzes.toString()).apply()
         }
+        return true
     }
 
     fun requests(context: Context): List<T3Item> {
@@ -181,11 +198,12 @@ object T3AssistantStore {
         val app = context.applicationContext
         if (!T3Store(app).signedIn) return Result.Unreachable
         val askedAt = System.currentTimeMillis()
+        val ask = System.nanoTime()
         return try {
             var backedUp = false
             val body = T3Backup.call(app) { api, onBackup -> api.assistantJson().also { backedUp = onBackup; if (!onBackup) T3Backup.learn(app, it) } }
             val chat = T3Assistant.parse(body) ?: return Result.Unreachable
-            keep(app, body, if (backedUp) T3Store(app).backup?.url else null)
+            if (!keep(app, body, if (backedUp) T3Store(app).backup?.url else null, ask)) return Result.Fresh(chat(app) ?: chat)
             if (!backedUp) dropGone(app, chat, askedAt)
             T3Assistant.machineState(chat)?.let { T3Restart.learn(app, listOf(it)) }
             if (chat.availability == T3Availability.ONLINE.wire) T3Outbox.drainSoon(app)

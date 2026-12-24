@@ -155,6 +155,7 @@ data class AssistantInboxRow(
     val faceSchedule: List<AssistantFaceAt> = emptyList(),
     val requests: Int = 0,
     val blocked: Boolean = false,
+    val states: List<AssistantState>? = null,
 )
 
 object T3Assistant {
@@ -217,7 +218,8 @@ object T3Assistant {
         val root = runCatching { JSONObject(inboxBody ?: return null) }.getOrNull() ?: return null
         val a = root.optJSONObject("assistant") ?: return null
         return AssistantInboxRow(a.str("name") ?: DEFAULT_NAME, a.optInt("unread", 0), T3Inbox.millis(a.str("at")), a.str("text"),
-            AssistantFace.parse(a.optJSONObject("face")), a.optBoolean("answering", false), a.str("fixing"), a.str("snoozedUntil"), schedule(a), a.optInt("requests", 0), a.optJSONObject("blocked") != null)
+            AssistantFace.parse(a.optJSONObject("face")), a.optBoolean("answering", false), a.str("fixing"), a.str("snoozedUntil"), schedule(a), a.optInt("requests", 0), a.optJSONObject("blocked") != null,
+            a.optJSONArray("states")?.let { T3AssistantLooks.states(it) })
     }
 
     fun visible(chat: List<AssistantMessage>, now: Long): List<AssistantMessage> = chat.filter { now - it.at <= WEEK_MS }.sortedBy { it.at }
@@ -292,8 +294,8 @@ object T3Assistant {
             ?: (if (chatFresher) chat?.name ?: inbox?.name else inbox?.name ?: chat?.name)
             ?: DEFAULT_NAME
 
-    fun lookNow(chat: AssistantChat?, now: Long, unreachable: Boolean = false): AssistantLook? =
-        chat?.let { T3AssistantLooks.current(it.states, it.looks, now, if (unreachable) "offline" else availabilityNow(it, now)) }
+    fun lookNow(chat: AssistantChat?, now: Long, unreachable: Boolean = false, states: List<AssistantState>? = chat?.states): AssistantLook? =
+        chat?.let { T3AssistantLooks.current(states.orEmpty(), it.looks, now, if (unreachable) "offline" else availabilityNow(it, now)) }
 
     fun gone(notified: String?, notifiedAt: Long, askedAt: Long, chat: List<AssistantMessage>): Boolean =
         notified != null && askedAt >= notifiedAt && chat.none { it.id == notified && !it.read }

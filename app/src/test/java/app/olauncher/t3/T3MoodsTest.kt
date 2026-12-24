@@ -181,4 +181,41 @@ class T3MoodsTest {
         assertEquals("Hot", chat.moods.single().label)
         assertNull(T3Assistant.parse("""{"enabled":true,"name":"A"}""")!!.avatars)
     }
+
+    private fun waitingChat() = T3Assistant.parse("""{"enabled":true,"chat":[],"unread":0,"states":[{"name":"thinking"},{"name":"charging"},{"name":"replying"}]}""")!!
+
+    private fun inbox(assistant: String) = T3Assistant.parseInbox("""{"items":[],"assistant":$assistant}""")
+
+    @Test fun aNewerInboxEndsTheThinkingFaceWhenTheMessagesPushIsMissed() {
+        val chat = waitingChat()
+        val row = inbox("""{"name":"Pip","unread":1,"states":[{"name":"unread"}]}""")
+        assertTrue(T3Moods.waits(T3Moods.statesRead(chat, 1000, null, 0), emptyList()))
+        assertEquals(listOf("unread"), T3Moods.statesRead(chat, 1000, row, 2000).states.map { it.name })
+        assertEquals(2000L, T3Moods.statesRead(chat, 1000, row, 2000).at)
+        assertEquals(chat.states, T3Moods.statesRead(chat, 3000, row, 2000).states)
+        assertEquals(chat.states, T3Moods.statesRead(chat, 1000, inbox("""{"name":"Pip","unread":1}"""), 2000).states)
+    }
+
+    @Test fun thinkingEndsByItselfWhenNothingConfirmsIt() {
+        val read = T3Moods.statesRead(waitingChat(), 1000, null, 0)
+        val end = 1000 + T3Moods.WAIT_FRESH_MS
+        assertEquals(end, T3Moods.waitEndsAt(read, emptyList()))
+        assertEquals(read.states, T3Moods.settled(read, emptyList(), end - 1))
+        assertEquals(listOf("charging"), T3Moods.settled(read, emptyList(), end).map { it.name })
+    }
+
+    @Test fun aMoodOfHisOwnThatMeansReplyingEndsToo() {
+        val moods = T3Moods.parse("""[{"name":"pondering","label":"Pondering","when":[{"signal":"replying"}]}]""")
+        val read = StatesRead(listOf(AssistantState("pondering", null)), 0)
+        assertTrue(T3Moods.waits(read, moods))
+        assertTrue(T3Moods.settled(read, moods, T3Moods.WAIT_FRESH_MS).isEmpty())
+        assertNull(T3Moods.waitEndsAt(StatesRead(listOf(AssistantState("unread", null)), 0), moods))
+    }
+
+    @Test fun looksForTheAnswerLessAndLessOftenAndThenStops() {
+        val waits = generateSequence(0) { it + 1 }.map { T3Moods.lookAgainIn(it) }.takeWhile { it != null }.map { it!! }.toList()
+        assertEquals(10_000L, waits.first())
+        assertEquals(waits.sorted(), waits)
+        assertTrue(waits.sum() < 10 * 60_000L)
+    }
 }

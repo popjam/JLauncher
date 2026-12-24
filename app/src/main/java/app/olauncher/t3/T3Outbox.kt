@@ -302,10 +302,11 @@ object T3Outbox {
     }
 
     private fun assistantHome(app: Context, api: T3Api, onBackup: Boolean): String? {
+        val ask = System.nanoTime()
         val body = api.assistantJson()
         val chat = T3Assistant.parse(body) ?: return null
         if (!onBackup) T3Backup.learn(app, body)
-        T3AssistantStore.keep(app, body, if (onBackup) T3Store(app).backup?.url else null)
+        T3AssistantStore.keep(app, body, if (onBackup) T3Store(app).backup?.url else null, ask)
         return chat.environmentId
     }
 

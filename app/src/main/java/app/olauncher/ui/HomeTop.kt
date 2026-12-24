@@ -54,6 +54,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
     private val changed: () -> Unit = { refresh() }
     private val turn = Runnable { refresh() }
     private val watch = AvatarWatch(context) { refresh() }
+    private val answer = AnswerWatch(header)
     private var rowHeight = 0
     private val ink = context.getColorFromAttr(R.attr.primaryColor)
     private var paper = HomeLooks.page(context)
@@ -90,6 +91,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         T3Sync.addListener(changed)
         refresh()
         if (faceShown() || nameShown()) HomeDrawing.refreshIfStale(context)
+        if (faceShown()) answer.resume()
     }
 
     fun arrive() {
@@ -99,6 +101,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
     fun pause() {
         if (!resumed) return
         resumed = false
+        answer.pause()
         header.running = false
         watch.on(false)
         runCatching { context.unregisterReceiver(ticks) }
@@ -121,6 +124,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         header.show(pieces)
         header.view(Part.FACE)?.refreshMotion()
         watch.on(resumed && (pieces[Part.FACE] as? HomePiece.Face)?.portrait != null)
+        if (faceShown()) answer.changed() else answer.pause()
         header.removeCallbacks(turn)
         val now = System.currentTimeMillis()
         if (resumed && faceShown()) listOfNotNull(T3AssistantStore.nextFaceAt(context, now), T3AssistantStore.nextStateAt(context, now)).minOrNull()?.let { header.postDelayed(turn, it - now + 500) }

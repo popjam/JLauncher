@@ -39,6 +39,7 @@ class HomeDrawing(
     private var resumed = false
     private val turn = Runnable { show() }
     private val watch = AvatarWatch(context) { show() }
+    private val answer = AnswerWatch(view)
 
     init {
         main.addView(view, index, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
@@ -56,13 +57,17 @@ class HomeDrawing(
         T3AssistantStore.addListener(changed)
         T3Sync.addListener(changed)
         show()
-        if (view.isVisible) refreshIfStale(context)
+        if (view.isVisible) {
+            refreshIfStale(context)
+            answer.resume()
+        }
     }
 
     fun arrive() = view.moving.arrive()
 
     fun pause() {
         resumed = false
+        answer.pause()
         view.motion.running = false
         view.moving.running = false
         watch.on(false)
@@ -76,6 +81,7 @@ class HomeDrawing(
         view.isVisible = shown
         if (!shown) {
             watch.on(false)
+            answer.pause()
             return
         }
         val unread = T3AssistantStore.unread(context)
@@ -90,6 +96,7 @@ class HomeDrawing(
         val now = System.currentTimeMillis()
         if (resumed) listOfNotNull(T3AssistantStore.nextFaceAt(context, now), T3AssistantStore.nextStateAt(context, now)).minOrNull()
             ?.let { view.postDelayed(turn, it - now + 500) }
+        answer.changed()
         view.contentDescription = if (unread > 0) context.getString(R.string.drawing_unread, name, unread) else name
         place()
     }

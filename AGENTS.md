@@ -326,9 +326,13 @@ Behaviours (keep them on every page):
 - This is Classic's; the other layouts draw the face as a part of the header.
 - The assistant's current chat face on Home (`ui/HomeDrawing.kt`, `ui/t3ui/AssistantDrawingView.kt`), its own view in
   Home's main layout, not part of the widget rows. The character is temporary: nothing may assume an animal or a name.
-  Shown when the assistant is usable, its chat is enabled and `home.drawing` is on. No animation or polling: drawn on
+  Shown when the assistant is usable, its chat is enabled and `home.drawing` is on. No animation, and no polling except for an awaited answer: drawn on
   Home's resume and, while resumed, on `T3AssistantStore` and `T3Sync` changes and once at the next schedule entry's time; `/assistant` is read on resume when it was
   last read over an hour ago (`readAt`; a fresh inbox doesn't count, it lacks the avatar settings).
+- Thinking (`replying` and moods made from it) never depends on one push, since Android can hold pushes back for many minutes: states come
+  from the newer of the chat copy (`readAt`) and the inbox copy (`T3Moods.statesRead`, tested), `ui/AnswerWatch.kt` reads `/assistant` again on
+  Home's resume and, only while Home is on screen and the face thinks, after 10, 20, 40 s and then each minute (8 looks), and it ends 2 minutes
+  after the last read. An older reply to `/assistant` never replaces a newer one.
 - Placing is pure (`helper/DrawingPlace.kt`, tested): beside the widget rows on their inner side at the upper row's top,
   shrunk (to 32dp at least) rather than covering the clock, date or an app; else the other top corner, else under or over
   the widgets (moved widgets and centred Home skip "beside"). Sizes 32/44/64/80dp, whole-pixel cells.

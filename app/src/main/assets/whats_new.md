@@ -1,3 +1,6 @@
+# 2026-12-25
+- Your assistant's face on Home stops thinking by itself soon after its message is ready, even when the notification arrives late.
+
 # 2026-12-24
 - The assistant's answers appear while they are being written.
 - Opening your assistant's messages now counts as reading them: the unread mark, the counts and the notification clear on your phone and computers, even if the phone was offline.
