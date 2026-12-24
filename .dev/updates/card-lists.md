@@ -25,63 +25,9 @@ then "List pages". On 23 Dec he said lists are simpler and easier to view.
 
 Not in a type: password, yes/no and permission requests and quizzes. They keep their pages: each is one question.
 
-## Rules
-Everything not listed here follows "Standard UI" in AGENTS.md.
-
-**List.** `ListPageFragment` header and `StatListFragment.statRow`: icon, name, main number in grey on the right, no second line.
-The number is what the card's headline says now. A row opens a list, a chart page or a text page. Hold = `HoldRow`
-(Open, Hide, Settings); hold-drag reorders. Order and hidden rows keep the page's `arrangeName`, so today's card
-order and hidden cards carry over.
-
-**Chart page.** Title, the period row (`periodNav`, unchanged: arrows step, the words go to the next length and are remembered),
-one chart, then what the card's tiles and legend said as rows. A series' row has its colour and is the legend. Tapping a bar
-fades the others, puts the day between the arrows and its numbers in the rows, with Open this day. Holding a bar opens the day.
-
-**Ranking.** Rows with a thin bar underneath (apps, shops, artists, categories, storage).
-
-**Calendar page.** The month, then a count of each answer. `headerAction` swaps Calendar and List; the choice is kept.
-
-**Moving.** Swipe down = back, swipe up = the list it came from, sideways = the page of the next row in that list, holding the
-title = its settings. Going sideways inside a stat therefore means the next row's page, not the next stat; the next stat is
-sideways from the stat's own list.
-
-**One thing.** Facts first, then what it leads to, then actions as rows, red ones last. Tapping a fact does what it is about (Call, the client,
-the map). An action that adds something stays pinned at the top (Make a place). Cancel and delete ask in a `Sheet`.
-A day's Mood opens its faces under the row. Notes open a full page to write in, with Save in the header.
-
-**Settings.** `settingsList` already draws rows; this drops the bubbles and adds icons.
-- Switch: a tap anywhere on the row.
-- Choice: options open under the row, a tick on the current one, closing on a pick. More than about five: the `Sheet` as now.
-  Replaces `Segment` and `Cycle`, which don't fit beside a 20sp name at 320dp.
-- Number: − and + open under the row; tapping the number types it.
-- Slider: opens under the row. It must take sideways drags before the pager does.
-- Text: the row becomes the box, underlined like the search row. Typed text is kept (`KeptText`).
-- Time and date: the wheel `Sheet`, unchanged.
-- Hold = what it does (`explainSetting`), so settings rows have no button row and can't be reordered.
-- Locked rows are faded and say Locked. Block lists keep `Control.Devices`.
-
-**Text.** Short text sits under the title without a card; long text opens as a page. The reply box stays at the bottom.
-
-## Costs
-- One more tap to reach a chart, and two charts are no longer on one screen.
-- Every card needs one headline value for its row, worked out without drawing its chart and off the main thread, or lists
-  open slower than the cards do.
-
-## Order to build
-1. Stat pages with the chart and calendar pages: the most pages, and every other type reuses the parts.
-2. One thing. 3. Settings (mostly a restyle). 4. Live jobs.
-
-Better left alone: the newsletter reader's reading page and T3 replies (long text), Meowfia and Tama pages (a picture with words).
-Overview loses the most as a list, since it exists to show several things at once.
-
-## To ask James before building
-- Sideways on a chart page: the next row's page (drawn) or the same chart of the next stat.
-- Whether card pages stay available as a choice, or go.
-- Settings: whether choices open under the row (drawn) or step on a tap as four- and five-way ones do now.
-
 ## Decisions from the quiz (25 Dec 2026)
 
-These win over everything above. Pictures: `G:\My Drive\JLauncher\2026-12-25 List quiz` (made-up data; source
+Pictures: `G:\My Drive\JLauncher\2026-12-25 List quiz` (made-up data; source
 `card-lists-mockups/quiz/`). Confirmed differences inside the app, found by reading the code: `card-lists-audit/`.
 
 **Part 1**
@@ -200,50 +146,76 @@ James's answers (25 Dec, about 9:55 am):
 # Building plan
 
 James chose **Build all of it** on 25 Dec 2026 as the last answer of the quiz. Everything under "Decisions from the quiz" and the lock
-above is in; "Found in the audit, not asked and not planned" is out. The decisions win over the older "Rules" section where they differ.
+above is in; "Found in the audit, not asked and not planned" is out. Neon gave a second opinion on this plan (25 Dec); its points are worked in.
+
+## How the work lands
+- No side branch. Each lane works in its own worktree and pushes to master when its part builds and its unit tests pass, rebased first.
+- Everything James can see stays off until the end: `Lists.on(context)` (from `base`) is false until the last commit of `merge`
+  turns it on, so a build another thread makes meanwhile looks and works as today. This covers new pages, the new hold menus, Lock,
+  Undo instead of asking, wording and time formats. A debug build can switch it on (`adb shell am broadcast`, see `.dev/lists/API.md`).
+- Real old bugs found on the way that need no new look may be fixed for everyone at once.
+- What's new, `ops.json` order and AGENTS.md: each lane writes its lines into `.dev/updates/card-lists-notes/<lane>.md`; `merge` puts them in.
+- New strings go in `res/values/strings_lists_<lane>.xml`. New ops go in the lane's own `*Ops.kt`; registering one is a one-line edit.
+- No new navigation destinations outside `base`.
 
 ## Order
-1. `before`: lag and battery on the Mac (`.dev/bin/measure`) on today's master.
-2. `base`: one lane, alone. Everything the others build on, pushed before they start.
-3. Five lanes side by side, each in its own worktree on the Mac, one Gradle build at a time (`gradle-locked`): `stats`, `things`,
-   `settings`, `projects`, `same`. The computers' history (`history`) is T3 Mod work on the PC and starts straight away.
-4. `rename` and `ahead` once those are merged, as they touch every list.
-5. `merge`, unit tests, `words` (Neon), `review` (Neon, diff and pictures), `device` (one agent), `fixes`, `after`, `install`.
-
-Lanes don't push to master one by one: a half-changed app must not reach the phone through Tama's automatic build. They push to the
-shared branch-free ref `refs/heads/card-lists` until `merge` puts it on master in one go.
+1. `before`: lag and battery on the Mac on today's master. `history`: T3 Mod, on the PC, beside everything else.
+2. `base` alone (with `lock`), pushed before the lanes start.
+3. `stats`, `things`, `settings`, `projects`, `same` side by side.
+4. `rename`, then `ahead`, once those five are on master.
+5. `merge` (switch on, notes in), `words`, `review`, `device`, `fixes`, `after`, `install`.
 
 ## base
-- `ui/ListPageFragment` rows: `ThingRow` (icon, name, one number, optional thin bar, optional chart), faded empty, offline and loading rows, search
-  row, Add row on top. A page declares its rows once; hidden rows, hand order and hold buttons come with it.
-- `ui/ChartPageFragment`: bars, line with zone, several series as groups, ranked bars, timeline; Week/Month/Year/All at the bottom,
-  arrows for older, a tapped bar fills the rows below. Built on `PeriodMath` and `StatSceneView`; the card's numbers come from the same
-  functions as today, moved out of the card code, so a list and its old card can never disagree.
-- `ui/CalendarPageFragment`: month of faces or marks.
-- Choices opening under a row, typing in a row, slider under a row, sixteen colours and the wheel.
-- Hold menu: `HoldButtons` with the settled words, order, red Delete last, sideways scroll; Undo bar; `RowLocks` and Lock.
-- `pageStyle` switch (Lists, the default; Cards) in Settings, read by `Routes`, with its `SettingDef`. New pages are lists only.
-- A sample page behind the debug build and a `.dev/lists/API.md` for the lanes.
+- **One destination per page.** The nav destination and its arguments stay as they are; inside it the fragment shows the list or the old cards.
+  So every caller, `Nav.keyArgs`, Where I was and locks keep working, and the cards switch can't undo a lock. The switch (`pageStyle`: Lists, the
+  default, or Cards) has its `SettingDef`. New pages are lists only.
+- **Rows** in `ListPageFragment`: one number, optional thin bar, own colour; faded empty row, Offline row with the time (tap = try again), last
+  numbers faded while loading, plain error words; search row; Add on top. `DataLists` uses the same ones.
+- **Keys carry over.** A converted page's rows use the exact `Arrangement` keys its cards have now (`Title`, `Title#2`, shared by stats of a
+  kind), apart from the shown name, and report `AssistantCards.seen`. Order and hidden rows survive both ways.
+- **Loading off the main thread**: every converted page works out its rows in `load` (`loadsOffMain`); the numbers come from the same functions as the
+  card, moved out of the drawing code, so a list and its card can't disagree.
+- **Chart page**: bars, line with a red zone, groups, ranked bars; always opens on Week; Week/Month/Year/All at the bottom, arrows for older; a tapped
+  bar fills the rows. It never writes the cards' remembered period. **Calendar page**: a month of faces or coloured squares, totals below.
+  **Timeline**: rows in time order.
+- **Row pager**: sideways goes to the next row's page (`siblingPager`). A locked row's page is left out of every pager, never shown mid-swipe.
+- **Settings rows** (`SettingsList`, `SettingsBaseFragment`): the settled controls; choices under a row; a list of more than ten in the `Sheet`; typing in
+  the row; slider under the row; sixteen dots and the wheel; three device icons; hold = About, Rename, Icon (the last two arrive with `rename`).
+  Pictured choices (`Control.Chips`) open under the row with their pictures.
+- **Drags**: sliders, the wheel and a sideways-scrolling hold menu take the drag before the pager and the pull-down. The map on a place's page doesn't
+  move; a tap opens the full map.
+- **Hold menu**: `HoldButtons`, `HoldRowOrder` (Open first, Lock second; an app row has no Open, so Lock stays first), red Delete last, buttons that
+  stay open and refresh, Select everywhere rows can be hidden or deleted, the Undo bar. Buttons also inside card pages' lists.
+- **Formats**: 9 pm and 9:30 pm, ages, amounts, zeros, in one place.
+- **`lock`**: as described above. Every way in asks one gate: `Nav.open`, direct `navigate` calls (Home's widgets and swipes, MainActivity, T3Folders),
+  notifications, hints, `WhereIWasPages.keep`, pagers, search results. A locked row can't be ticked in Select. A page already open when its lock starts closes, except
+  that T3 pages keep their own minute. The no-lock list is in `RowLocks` itself and refuses the assistant's op too: Settings, Lockdown, Massage, everything
+  inside them, and the rows leading to them (Projects, JLauncher). A T3 row's lock is only that row; "Lock T3" stays the lock on the T3 app.
+- `.dev/lists/API.md` (added with `git add -f`) for the lanes, with one converted stat as the example.
 
-## Lanes
-| Step | Pages | Main files |
+## Lanes and files
+Every file has one owner; another lane asks for a change in its report instead of editing it.
+
+| Step | Pages | Files |
 |---|---|---|
-| `stats` | Every stat page, Overview, medicines, Battery | `StatPage*`, `StatsHomeFragment`, `SupplementsFragment`, `BatteryFragment` |
-| `things` | Day, place, person, app, shop, category, money | `DayPageFragment`, `PlacePageFragment`, `PersonPageFragment`, `AppPageFragment`, `MoneyCards`, `DetailCards` |
-| `settings` | Every settings page, Lockdown | `Settings*`, `Lockdown*Fragment` |
-| `projects` | Massage, T3 update, reply, permissions, Computers, newsletter, Meowfia, Tama encyclopedia | `MassagePages`, `T3Pages`, `T3Folders`, `NewsletterPages`, `MeowfiaCardPages`, `Tama*Pages` |
-| `same` | Home, app list, chat, Journal, Inbox; the twelve repairs; ask or Undo; times as 9 pm | `HomeFragment`, `AppDrawer*`, `AssistantPageFragment`, `Journal*`, `HoldList` |
-| `rename` | Name and icon for every row, icon from a description | new `helper/RowNames.kt`, `IconRequests`, `tools/app-icons` |
-| `ahead` | Pages read on unlock | `ListPages`, `DataLists.preload` |
-| `history` | Both computers' minute and hour readings, `GET` for the phone, line in the morning brief | T3 Mod `SystemStats.ts` and a store beside it |
+| `stats` | Every stat page, Overview, medicines, Battery, Weather | `StatPage*` except `StatPageMoney`, `StatsHomeFragment`, `StatFragment`, `SupplementsFragment`, `BatteryFragment`, `WeatherFragment` |
+| `things` | Day, place, suggested place, person, app, shop, category, all money | `Day*Fragment`, `PlacePageFragment`, `SuggestedPlaces`, `PersonPageFragment`, `AppPageFragment`, `DetailCards`, `DetailPagerFragment`, `MoneyCards`, `MoneyPages`, `MoneyListFragments`, `StatPageMoney` |
+| `settings` | Every settings page, Lockdown, Hidden | `Settings*`, `Lockdown*Fragment`, `HiddenFragment`, `HomeSettingsPage`, `StatSettingsPage`, `ProjectSettingsPage`, `ItemSettings`, `QuickSheetSettings`, `T3*Settings*`, `NewsletterSettings*` |
+| `projects` | Massage, T3 update, reply, permissions, usage, Computers with its history, newsletter, Meowfia, Tama encyclopedia, Your use | `MassagePages`, `T3Pages`, `T3Folders`, `T3StatsPages`, `T3UsagePages`, `T3NewUpdateFragment`, `NewsletterPages`, `NewsletterCustomRun*`, `ProjectCardPages`, `MeowfiaCardPages`, `Tama*Pages` |
+| `same` | Home, app list, chat, Journal; the twelve repairs; ask or Undo | `HomeFragment`, `AppDrawer*`, `AssistantPageFragment`, `Journal*` |
+| `rename` | Name and icon for every row, drawn icons | new `helper/RowNames.kt` (in the backup), `IconRequests`, `tools/app-icons` (older phones' requests must keep working), and the servers' part: a client's name in Massage (asks first), a project's or thread's name in T3 |
+| `ahead` | Pages read on unlock | `ListPages`, `HomeFragment.warmLists` |
+| `history` | Both computers' readings, the route for the phone, the morning brief | T3 Mod. Its route and JSON go in this file when it reports; `projects` draws from that |
 
-Each lane also does its assistant actions (op, `areas.py` row, help line, tests), its unit tests and its What's new line. No comments in
-code. No emulator in the lanes: the build and unit tests only; the one device agent checks the running app.
+`HiddenFragment` stays as the one list of everything hidden, as rows; pages also get their own switches.
+
+Each lane also does its assistant actions (op, `areas.py` row, help line, tests) and unit tests. No comments in code. No emulator in the lanes: the build
+and unit tests only; one device agent checks the running app after `merge`.
 
 ## Risks to watch
-- Lockdown and Home: a mistake can leave the phone unusable. `settings` and `same` keep every rule function as it is and change only
-  drawing; the device agent checks Home, the app list and starting and ending a lockdown first.
-- Fetching ahead on unlock costs battery: only what is already on the phone, off the main thread, at most every 10 minutes; measured before and
-  after, and left out of the build if it is slower.
-- Heat and load readings every minute: appended to a small file, never PowerShell started more often than now.
-- Swiping sideways now means the next row's page: sliders and pictures take the drag first.
+- Lockdown and Home: a mistake can leave the phone unusable. `settings` and `same` keep every rule function as it is and change only drawing;
+  the device agent checks Home, the app list and starting and ending a lockdown first.
+- `ahead` reads only what is on the phone (no network), on its own low-priority thread, never in the queue a tap waits in, only when
+  the launcher itself is showing, and at an interval that is a setting. It is left out if the measurements are worse.
+- A day's timeline has nine sources and three days are built at once: rows are worked out off the main thread and the neighbours after the first frame.
+- Heat and load readings: no more PowerShell starts than now.
