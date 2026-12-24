@@ -31,6 +31,7 @@
     {"op": "apps.split", "area": "apps", "args": {"shown": "text"}, "loosens": "never", "undo": true},
 
     {"op": "lists.row.hide", "area": "lists", "args": {"list": "text", "key": "text", "hidden": "bool"}, "loosens": "never", "undo": true},
+    {"op": "lists.row.lock", "area": "lists", "args": {"list": "text", "key": "text", "minutes": "int?"}, "loosens": "never", "undo": false},
     {"op": "lists.order.set", "area": "lists", "args": {"list": "text", "keys": "list"}, "loosens": "never", "undo": true},
     {"op": "cards.hide", "area": "lists", "args": {"page": "text", "card": "text", "hidden": "bool"}, "loosens": "never", "undo": true},
 
@@ -105,6 +106,7 @@
   ],
   "holdButtons": {
     "undo": "phoneOnly:T3 assistant changes: T3 Mod's chat-undo.",
+    "lock": ["lists.row.lock", "phoneOnly:an app's lock is lockdown.py's app-lock; the Personal Assistant's own chat can only be locked by James"],
     "select": "Picks several rows for the actions below (no change of its own).",
     "hide": ["lists.row.hide", "apps.hide", "cards.hide"],
     "unhide": ["apps.unhide"],

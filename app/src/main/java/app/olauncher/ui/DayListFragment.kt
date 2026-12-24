@@ -61,6 +61,7 @@ class DayListFragment : ListPageFragment() {
         val yesterdayText = getString(R.string.yesterday)
         val openJournal = getString(R.string.day_open_journal)
         days.attach(rows, scroll)
+        val lists = app.olauncher.helper.Lists.on(context)
         val byDate = HashMap<LocalDate, View>(data.days.size)
         data.days.forEach { day ->
             val name = when (DayRange.name(day, today)) {
@@ -75,8 +76,9 @@ class DayListFragment : ListPageFragment() {
             rows.addView(row)
             byDate[day] = row
             // Only a day with a note has something to hold for
-            if (day in data.notes) days.item(row, day, label = name, selectable = false, onTap = { openDay(day) },
-                actions = listOf(HoldList.Action(openJournal) { openNote(day) }))
+            val route = if (lists) NavRoute(R.id.dayFragment, DayFragment.args(day)) else null
+            if (day in data.notes || lists) days.item(row, day, label = name, selectable = false, open = route, onTap = { openDay(day) },
+                actions = if (day in data.notes) listOf(HoldList.Action(openJournal) { openNote(day) }) else emptyList())
         }
         val focus = takeFocus()
         val target = focus?.let { byDate[it] } ?: if (!placed && !cameBack) byDate[today] else null

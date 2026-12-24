@@ -292,6 +292,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (view.id in HOME_APP_IDS) return true.also { showHomeAppRow(view) }
         when (view.id) {
             R.id.moodAvatar -> runCatching {
+                if (RowGate.refuses(requireContext(), R.id.statFragment, bundleOf(StatFragment.STAT_ID to MoodStore.MOOD))) return true
                 findNavController().navigate(R.id.action_mainFragment_to_statFragment, bundleOf(StatFragment.STAT_ID to MoodStore.MOOD))
             }
             // Picking one replaces the old; backing out keeps it
@@ -1314,7 +1315,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val id = Spending.moneyStat(MoodStore(requireContext()).load())?.id
         try {
             if (id == null) Nav.open(this, Routes.list(this, ListPages.STATS))
-            else findNavController().navigate(R.id.action_mainFragment_to_statFragment, bundleOf(StatFragment.STAT_ID to id))
+            else if (!RowGate.refuses(requireContext(), R.id.statFragment, bundleOf(StatFragment.STAT_ID to id)))
+                findNavController().navigate(R.id.action_mainFragment_to_statFragment, bundleOf(StatFragment.STAT_ID to id))
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -1512,6 +1514,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     }
 
     private fun openWeather() {
+        if (RowGate.refuses(requireContext(), R.id.weatherFragment, null)) return
         try {
             findNavController().navigate(R.id.action_mainFragment_to_weatherFragment)
         } catch (e: Exception) {
@@ -2026,6 +2029,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             .setPopEnterAnim(R.anim.quick_fade_enter)
             .setPopExitAnim(0)
             .build()
+        if (RowGate.refuses(requireContext(), route.destination, route.args)) return true
         try {
             findNavController().navigate(route.destination, route.args.apply { putInt(SwipeTargets.SWIPE_BACK, if (left) 1 else -1) }, options)
         } catch (e: Exception) {
@@ -2347,12 +2351,12 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             }
         }
 
-        fun lockApp(context: Context, pkg: String, prefs: Prefs): Long? {
+        fun lockApp(context: Context, pkg: String, prefs: Prefs, ms: Long = prefs.lockdownWidgetMinutes * 60_000L): Long? {
             if (app.olauncher.helper.AppLocks.takenByLockdown(context, pkg, prefs)) {
                 context.showToast(context.getString(R.string.app_locked_by_lockdown))
                 return null
             }
-            val until = app.olauncher.helper.AppLocks.add(context, pkg, prefs.lockdownWidgetMinutes * 60_000L)
+            val until = app.olauncher.helper.AppLocks.add(context, pkg, ms)
             buzzOnce(context)
             app.olauncher.helper.LockdownSystem.syncLater(context)
             return until
@@ -2371,7 +2375,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 else app.olauncher.helper.AppLocks.left(until - System.currentTimeMillis())
         }
 
-        private fun buzzOnce(context: Context) = runCatching {
+        internal fun buzzOnce(context: Context) = runCatching {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                 context.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
             else @Suppress("DEPRECATION") context.getSystemService(android.os.Vibrator::class.java)

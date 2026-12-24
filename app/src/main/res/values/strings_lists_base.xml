@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lists_locked">Locked</string>
+    <string name="lists_loading">Loading</string>
+    <string name="lists_offline">Offline</string>
+    <string name="lists_updated">Updated %1$s</string>
+    <string name="lists_failed">Couldn’t load</string>
+    <string name="lists_try_again">Try again</string>
+    <string name="lists_this_week">This week</string>
+    <string name="lists_this_month">This month</string>
+    <string name="lists_this_year">This year</string>
+    <string name="lists_week">Week</string>
+    <string name="lists_month">Month</string>
+    <string name="lists_year">Year</string>
+    <string name="lists_all">All</string>
+    <string name="lists_earlier">Earlier</string>
+    <string name="lists_later">Later</string>
+    <string name="lists_open_day">Open this day</string>
+    <string name="lists_hot">Hot, above %1$s</string>
+    <string name="lists_needs_access">Needs access</string>
+    <string name="lists_average">Average</string>
+    <string name="lists_best">Best day</string>
+    <string name="lists_goal">Goal</string>
+    <string name="lists_goal_days">Days at the goal</string>
+    <string name="lists_after_days">After %1$d days</string>
+    <string name="lists_days_short">%1$d days</string>
+    <string name="lists_workouts_total">Workouts</string>
+    <string name="lists_colour_n">Colour %1$d</string>
+    <string name="lists_any_colour">Any colour</string>
+    <string name="lists_page_style">Pages</string>
+    <string name="lists_style_lists">Lists</string>
+    <string name="lists_style_cards">Cards</string>
+    <string name="info_lists_page_style">Shows pages with more than one part as lists, or as the older cards. Newer pages are always lists.</string>
+    <string name="lists_shown">Shown on the page</string>
+    <string name="info_lists_row_shown">Shows this row on its page.</string>
+    <string name="lists_versus">%1$s vs %2$s</string>
+    <plurals name="lists_n_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+</resources>

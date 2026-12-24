@@ -18,7 +18,7 @@ import app.olauncher.helper.allStats
  * (Supplements among them, where it sits in the list) and pulling down from the top to go back. The
  * pages either side are built ahead so the swipe stays smooth.
  */
-class StatFragment : Fragment(R.layout.fragment_stat), ScrollKeeper {
+class StatFragment : Fragment(R.layout.fragment_stat), PageHost {
 
     /** The stats in tab order, kept while the pages are open so swiping doesn't jump about */
     private var ids = emptyList<String>()
@@ -36,7 +36,10 @@ class StatFragment : Fragment(R.layout.fragment_stat), ScrollKeeper {
             // Pulling up from the bottom of any stat page: the Stats list
             pullUpTo(this@StatFragment, Routes.list(this@StatFragment, ListPages.STATS))
         }
+        val opened = requireArguments().getString(STAT_ID)
+        val ids = RowGate.unlocked(requireContext(), ids, opened) { NavRoute(R.id.statFragment, bundleOf(STAT_ID to it)) }
         val pager = view.findViewById<ViewPager2>(R.id.statPager)
+        this.pager = pager
         pager.neighboursAfterFirstFrame()
         pager.catchQuickSwipes()
         pager.adapter = object : FragmentStateAdapter(this) {
@@ -47,7 +50,7 @@ class StatFragment : Fragment(R.layout.fragment_stat), ScrollKeeper {
                     arguments = bundleOf(SupplementsFragment.IN_PAGER to true,
                         SupplementsFragment.SELECTED to this@StatFragment.arguments?.getString(SupplementsFragment.SELECTED))
                 }
-                else StatPageFragment().apply { arguments = bundleOf(STAT_ID to ids[position]) }
+                else StatLists.page(requireContext(), ids[position]) ?: StatPageFragment().apply { arguments = bundleOf(STAT_ID to ids[position]) }
         }
         // The pages own their scrolling; the pager's own overscroll glow only gets in the way
         (pager.getChildAt(0) as? ViewGroup)?.overScrollMode = View.OVER_SCROLL_NEVER
@@ -58,9 +61,27 @@ class StatFragment : Fragment(R.layout.fragment_stat), ScrollKeeper {
         // Kept as the stat swiped to, so [Nav] knows which is showing (its settings page's header comes back to it)
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
-                ids.getOrNull(position)?.let { arguments?.putString(STAT_ID, it) }
+                val now = ids.getOrNull(position) ?: return
+                val before = arguments?.getString(STAT_ID)
+                if (now != before && RowGate.refuses(pager.context, R.id.statFragment, bundleOf(STAT_ID to now))) {
+                    pager.post { pager.setCurrentItem(ids.indexOf(before).coerceAtLeast(0), true) }
+                    return
+                }
+                arguments?.putString(STAT_ID, now)
             }
         })
+    }
+
+    private var pager: ViewPager2? = null
+
+    override fun lock(on: Boolean) {
+        pager?.isUserInputEnabled = !on
+        view?.findViewById<PullDismissLayout>(R.id.pull)?.locked = on
+    }
+
+    override fun onDestroyView() {
+        pager = null
+        super.onDestroyView()
     }
 
     companion object {

@@ -20,7 +20,7 @@ import app.olauncher.helper.getColorFromAttr
  * while it's open. It's what the nav graph opens for each kind's page, with that page's own arguments,
  * so `openPage(R.id.placePageFragment, PlacePageFragment.args(id))` opens the place's page among the others.
  */
-abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
+abstract class DetailPagerFragment : Fragment(), PageHost {
 
     /** Where each page (by key) was scrolled to when its view went, so coming back finds it there; kept while the pages are open */
     override val scrolls = mutableMapOf<String, Int>()
@@ -38,6 +38,8 @@ abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
     /** The list page ([ListPages] id) whose order the pages go in */
     internal abstract val listId: String
 
+    private val pageDestination: Int? get() = runCatching { androidx.navigation.fragment.NavHostFragment.findNavController(this).currentDestination?.id }.getOrNull()
+
     /** Every key on that list in its natural order (before any drag), hidden ones included ([ListSources]) */
     internal abstract fun listKeys(context: Context): List<String>
 
@@ -45,18 +47,31 @@ abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
     internal open fun listKeyOf(pageKey: String): String = pageKey
     internal open fun pageKeyOf(listKey: String): String? = listKey
 
+    private var pager: ViewPager2? = null
+
+    override fun lock(on: Boolean) {
+        pager?.isUserInputEnabled = !on
+    }
+
+    override fun onDestroyView() {
+        pager = null
+        super.onDestroyView()
+    }
+
     /** The order swiped through, worked out once when the pages open */
     private var order: List<String>? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
         val opened = keyOf(requireArguments())
-        val keys = order ?: runCatching {
+        val all = order ?: runCatching {
             val openedInList = listKeyOf(opened)
             ListSources.pagerOrder(context, listId, listKeys(context), openedInList)
                 .mapNotNull { if (it == openedInList) opened else pageKeyOf(it) }.distinct()
         }.getOrDefault(emptyList()).ifEmpty { listOf(opened) }.also { order = it }
+        val keys = RowGate.unlocked(context, all, opened) { key -> pageDestination?.let { NavRoute(it, args(key)) } }
         return ViewPager2(context).apply {
+            pager = this
             catchQuickSwipes()
             // With an id its pages are kept while a page opened from it is on top, and reused coming back
             id = R.id.siblingPager
@@ -71,8 +86,15 @@ abstract class DetailPagerFragment : Fragment(), ScrollKeeper {
             (getChildAt(0) as? ViewGroup)?.overScrollMode = View.OVER_SCROLL_NEVER
             // Remembered, so coming back (from a day's page, say) returns to the page swiped to
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                private var at = keys.indexOf(opened).coerceAtLeast(0)
                 override fun onPageSelected(position: Int) {
-                    keys.getOrNull(position)?.let { arguments?.putAll(args(it)) }
+                    val key = keys.getOrNull(position) ?: return
+                    if (position != at && pageDestination?.let { RowGate.refuses(context, it, args(key)) } == true) {
+                        post { setCurrentItem(at, true) }
+                        return
+                    }
+                    at = position
+                    arguments?.putAll(args(key))
                 }
             })
         }

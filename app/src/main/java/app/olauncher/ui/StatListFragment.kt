@@ -158,7 +158,8 @@ class StatListFragment : ListPageFragment() {
         })
         val values = data.values
         statList.attach(rows, scroll)
-        fun open(id: String) = Nav.open(this, R.id.statFragment, bundleOf(StatFragment.STAT_ID to id))
+        fun route(id: String) = NavRoute(R.id.statFragment, bundleOf(StatFragment.STAT_ID to id))
+        fun open(id: String) = Nav.open(this, route(id))
         // In the stat pages' order: Supplements sits among the stats where it was dragged to, at the top until
         // then; Projects too, last until it's moved
         val hidden = Arrangement.hidden(context, Arrangement.STATS_LIST)
@@ -169,7 +170,7 @@ class StatListFragment : ListPageFragment() {
                 val row = line(getString(R.string.supplements), StatIcons.TABLET, MoodStore.SUPPLEMENTS_COLOR,
                     data.supplements) {}
                 rows.addView(row)
-                statList.item(row, id, label = getString(R.string.supplements), selectable = false,
+                statList.item(row, id, label = getString(R.string.supplements), selectable = false, open = route(id),
                     actions = listOf(HoldList.Action(getString(R.string.settings)) { edit(id) }, hide(id)), onTap = { open(id) })
                 return@forEach
             }
@@ -179,7 +180,7 @@ class StatListFragment : ListPageFragment() {
             // Mood and Screen time can be edited but not removed; stats filled in by the app neither
             val builtIn = id == MoodStore.MOOD || id == MoodStore.USAGE
             val own = id in data.own
-            statList.item(row, id, label = stat.name, selectable = own, onTap = { open(id) }, actions = listOfNotNull(
+            statList.item(row, id, label = stat.name, selectable = own, open = route(id), onTap = { open(id) }, actions = listOfNotNull(
                 if (builtIn || own) HoldList.Action(getString(R.string.settings)) { edit(id) } else null,
                 hide(id),
                 if (own) HoldList.Action(getString(R.string.remove)) { deleteStats(setOf(id)) } else null,
@@ -257,16 +258,17 @@ class StatListFragment : ListPageFragment() {
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                if (value != null) addView(FlatTextView(context, R.style.TextSmall).apply {
-                    text = value
-                    textSize = Style.TEXT_BODY
-                    setTextColor(ink)
-                    alpha = 0.55f
-                    isSingleLine = true
-                    setPadding(12.dpToPx(), 0, 0, 0)
-                })
+                if (value != null) addView(valueView(context).apply { text = value })
                 setOnClickListener { onTap() }
             }
+        }
+
+        fun valueView(context: Context): TextView = FlatTextView(context, R.style.TextSmall).apply {
+            textSize = Style.TEXT_BODY
+            setTextColor(context.getColorFromAttr(R.attr.primaryColor))
+            alpha = 0.55f
+            isSingleLine = true
+            setPadding(12.dpToPx(), 0, 0, 0)
         }
 
         private val ADD = StatIcons.run {

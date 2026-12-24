@@ -14,6 +14,7 @@ import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
+import app.olauncher.helper.RowLocks
 import app.olauncher.helper.SwipeTargets
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
@@ -63,6 +64,8 @@ import app.olauncher.helper.getColorFromAttr
 abstract class ListPageFragment : Fragment() {
 
     internal companion object {
+        private const val FADE_AFTER_MS = 400L
+
         /** Each list's last read ([load]), by [cacheKey], so it draws at once next time */
         private val cache = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
@@ -103,10 +106,10 @@ abstract class ListPageFragment : Fragment() {
 
     internal open val parentRoute: NavRoute? get() = folderPath?.let { ProjectFolders.parentRoute(this, it) } ?: Routes.home()
 
-    private val pager get() = parentFragment as? DataListFragment
+    private val pager get() = parentFragment as? PageHost
 
     private val folderPath: String?
-        get() = arguments?.getString(DataLists.KEY)?.takeIf { pager?.arguments?.getString(DataLists.SOURCE) == DataLists.FOLDER }
+        get() = arguments?.getString(DataLists.KEY)?.takeIf { parentFragment?.arguments?.getString(DataLists.SOURCE) == DataLists.FOLDER }
 
     /** Whether the rows' data is read by [load] off the main thread (see the class's notes) */
     internal open val loadsOffMain: Boolean = false
@@ -123,6 +126,61 @@ abstract class ListPageFragment : Fragment() {
 
     /** Adds the rows to [rows]; it's emptied before each call */
     internal abstract fun render()
+
+    internal open val bottomRoom: Int = 48
+
+    internal open val scrollKey: String? get() = arguments?.getString(DataLists.KEY)
+
+    private val partStates = HashMap<String, PartState>()
+
+    internal fun partState(key: String): PartState = partStates.getOrPut(key) { PartState(holdList()) }
+
+    internal open fun periodSlot(key: String): FrameLayout? = null
+
+    internal open fun over(page: FrameLayout) {}
+
+    private val fade = Runnable {
+        if (_rows != null && isWaiting && _rows!!.childCount > 0) {
+            _rows!!.alpha = 0.4f
+            mark?.visibility = View.VISIBLE
+        }
+    }
+    private var isWaiting = false
+    private var mark: View? = null
+
+    internal fun waiting(on: Boolean) {
+        val list = _rows ?: return
+        if (on && !app.olauncher.helper.Lists.on(list.context)) return
+        isWaiting = on
+        main.removeCallbacks(fade)
+        if (on) main.postDelayed(fade, FADE_AFTER_MS) else {
+            list.alpha = 1f
+            mark?.visibility = View.GONE
+        }
+    }
+
+    private val lockTick = Runnable {
+        if (view != null && isResumed) {
+            if (!HoldRow.isOpen() && holdLists.none { it.busy }) redrawLocks()
+            tickLocks()
+        }
+    }
+
+    internal open fun redrawLocks() = draw()
+
+    private fun tickLocks() {
+        main.removeCallbacks(lockTick)
+        val context = context ?: return
+        RowGate.nextChange(context)?.let { main.postDelayed(lockTick, it) }
+    }
+
+    private val lockStarted: (String) -> Unit = { tickLocks() }
+
+    override fun onResume() {
+        super.onResume()
+        RowLocks.listen(lockStarted)
+        tickLocks()
+    }
 
     private var _rows: LinearLayout? = null
     private var _scroll: ScrollView? = null
@@ -156,7 +214,7 @@ abstract class ListPageFragment : Fragment() {
         val slot = FrameLayout(context)
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 48.dpToPx(), 0, 48.dpToPx())
+            setPadding(0, 48.dpToPx(), 0, bottomRoom.dpToPx())
             addView(slot)
             addView(list)
         }
@@ -172,6 +230,7 @@ abstract class ListPageFragment : Fragment() {
             isClickable = true
             isFocusable = true
             addView(scroll)
+            over(this)
         }
         return PullDismissLayout(context).apply {
             addView(page)
@@ -183,8 +242,8 @@ abstract class ListPageFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _pull?.pullUpTo(this) { parentRoute }
-        _pull?.sideDismiss = (pager ?: this).arguments?.getInt(SwipeTargets.SWIPE_BACK) ?: 0
-        arguments?.getString(DataLists.KEY)?.let { key -> pager?.scrolls?.get(key) }?.let {
+        _pull?.sideDismiss = (parentFragment.takeIf { it is PageHost } ?: this).arguments?.getInt(SwipeTargets.SWIPE_BACK) ?: 0
+        scrollKey?.let { key -> pager?.scrolls?.get(key) }?.let {
             keptScroll = it
             cameBack = true
         }
@@ -227,10 +286,12 @@ abstract class ListPageFragment : Fragment() {
         val context = context?.applicationContext ?: return
         val key = cacheKey
         val asked = ++reads
+        if (loaded != null) waiting(true)
         worker.execute {
-            val data = runCatching { load(context) }.getOrNull() ?: return@execute
+            val data = runCatching { load(context) }.getOrNull() ?: return@execute main.post { if (asked == reads) waiting(false) }.let {}
             main.post {
                 if (asked != reads || _rows == null) return@post
+                waiting(false)
                 cache[key] = data
                 if (data == loaded) return@post
                 loaded = data
@@ -245,12 +306,16 @@ abstract class ListPageFragment : Fragment() {
 
     override fun onPause() {
         holdLists.forEach { it.end() }
+        RowLocks.unlisten(lockStarted)
+        main.removeCallbacks(lockTick)
         super.onPause()
     }
 
     override fun onDestroyView() {
         if (!scrollPending) _scroll?.let { keptScroll = it.scrollY }
-        arguments?.getString(DataLists.KEY)?.let { pager?.scrolls?.put(it, keptScroll) }
+        scrollKey?.let { pager?.scrolls?.put(it, keptScroll) }
+        main.removeCallbacks(fade)
+        mark = null
         _rows = null
         _scroll = null
         _pull = null
@@ -301,6 +366,13 @@ abstract class ListPageFragment : Fragment() {
                     setPadding(12.dpToPx(), 0, 0, 0)
                 })
             }
+            addView(View(context).apply {
+                background = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.ic_hold_refresh)
+                alpha = 0.6f
+                visibility = if (isWaiting && _rows?.alpha != 1f) View.VISIBLE else View.GONE
+                contentDescription = getString(R.string.lists_loading)
+                mark = this
+            }, LinearLayout.LayoutParams(18.dpToPx(), 18.dpToPx()).apply { marginStart = 12.dpToPx() })
             headerAction?.let { action ->
                 addView(TextView(context, null, 0, R.style.TextSmall).apply {
                     text = action.label
@@ -331,8 +403,10 @@ abstract class ListPageFragment : Fragment() {
     }
 
     /** A row: [icon] in [color], [name], and [value] on the right; [faded] for the quieter ones (Settings, New) */
-    internal fun row(name: String, icon: String, color: Int, value: String?, faded: Boolean = false, locked: Boolean = false, onTap: () -> Unit = {}): View =
+    internal fun row(name: String, icon: String, color: Int, value: String?, faded: Boolean = false, locked: Boolean = false,
+                     bar: Float? = null, onTap: () -> Unit = {}): View =
         StatListFragment.statRow(requireContext(), name, icon, color, value, faded = faded, locked = locked, onTap = onTap)
+            .also { v -> bar?.let { v.foreground = RowBar(it, color) } }
 
     // --- Order and hidden rows, by [arrangeName] ---
 

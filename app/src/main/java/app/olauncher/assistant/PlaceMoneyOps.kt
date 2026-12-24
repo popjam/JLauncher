@@ -98,12 +98,14 @@ internal object PlaceOps : OpArea {
         Op("places.edit", current = ::current) { c ->
             val old = place(c)
             val new = edited(old, c.obj("changes"))
+            if (new.name != old.name) RowLockOps.refuseLocked(c.context, RowLockOps.route(c.context, ListOps.PLACES, old.id.toString()), old.name)
             if (new == old) return@Op Applied(PlaceState.obj(c.context, c.prefs, old), PlaceState.obj(c.context, c.prefs, new))
             Places.update(c.context, new)
             Applied(PlaceState.obj(c.context, c.prefs, old), PlaceState.obj(c.context, c.prefs, new), tomb(c, old.id, old, new))
         },
         Op("places.delete", { c -> if (c.int("place") in c.prefs.lockdownPlaces) Guard.LOOSENS else Guard.NONE }, ::current) { c ->
             val old = place(c)
+            RowLockOps.refuseLocked(c.context, RowLockOps.route(c.context, ListOps.PLACES, old.id.toString()), old.name)
             val nights = JSONObject().apply { Places.nights(c.context).filterValues { it == old.id }.forEach { (d, id) -> put(d.toString(), id) } }
             val before = PlaceState.obj(c.context, c.prefs, old)
             val at = System.currentTimeMillis()

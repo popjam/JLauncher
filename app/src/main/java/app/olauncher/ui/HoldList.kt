@@ -57,7 +57,7 @@ class HoldList<K : Any>(
     private val removeLabel: Int = R.string.remove,
     private val menuKey: String? = null,
 ) {
-    class Action(val label: String, val icon: Int = 0, val id: String? = null, val enabled: Boolean = true, val run: () -> Unit)
+    class Action(val label: String, val icon: Int = 0, val id: String? = null, val enabled: Boolean = true, val stays: Boolean = false, val run: () -> Unit)
 
     private var list: LinearLayout? = null
     private var scroll: ScrollView? = null
@@ -65,6 +65,7 @@ class HoldList<K : Any>(
     private val groups = java.util.WeakHashMap<View, Any>()
     private val ticks = java.util.WeakHashMap<View, TextView>()
     private val holds = java.util.WeakHashMap<View, () -> Unit>()
+    private val routes = java.util.WeakHashMap<View, NavRoute>()
     private val selected = linkedSetOf<K>()
     private var bar: View? = null
     private var count: TextView? = null
@@ -88,6 +89,7 @@ class HoldList<K : Any>(
         groups.clear()
         ticks.clear()
         holds.clear()
+        routes.clear()
     }
 
     /**
@@ -101,17 +103,20 @@ class HoldList<K : Any>(
      */
     fun item(row: View, key: K, label: String? = null, actions: List<Action> = emptyList(), selectable: Boolean = true, about: String? = null,
              onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null, onHintTap: (() -> Unit)? = null, onIconTap: (() -> Unit)? = null,
-             group: Any? = null, movable: Boolean = true, onDown: (() -> Unit)? = null) {
+             group: Any? = null, movable: Boolean = true, onDown: (() -> Unit)? = null, open: NavRoute? = null) {
         keys[row] = key
         if (group != null) groups[row] = group else groups.remove(row)
         if (!selectable) unselectable.add(key) else unselectable.remove(key)
-        fun menu() = showMenu(row, key, label, about, actions)
+        val opens = open?.takeIf { app.olauncher.helper.Lists.on(row.context) }
+        if (opens != null) routes[row] = opens else routes.remove(row)
+        lockOf(row)?.let { RowGate.dress(row, it) }
+        fun menu() = showMenu(row, key, label, about, actions, onTap)
         row.isClickable = true
         // Where the finger went down, to tell a tap on the hint from one on the rest of the row
         var downX = 0f
         row.setOnClickListener {
             when {
-                selecting -> if (selectable) toggle(key)
+                selecting -> if (selectable && lockOf(row) == null) toggle(key)
                 onHintTap != null && row.width > 0 && downX >= row.width * (1 - HINT_SHARE) -> onHintTap()
                 onIconTap != null && downX <= ICON_DP * row.resources.displayMetrics.density -> onIconTap()
                 onTap != null -> onTap()
@@ -127,12 +132,12 @@ class HoldList<K : Any>(
             }
             false
         }
-        val hold = { if (selecting) { if (selectable) toggle(key) } else onHold?.invoke() ?: menu() }
+        val hold = { if (selecting) { if (selectable && lockOf(row) == null) toggle(key) } else onHold?.invoke() ?: menu() }
         holds[row] = hold
         row.setOnTouchListener(HoldToDrag(then = down, onHold = { hold() }, liftScale = 1f) { _, x, y ->
             if (onReorder != null && !selecting && movable) drag(row, x, y) else null
         })
-        if (selecting && selectable) tick(row, key in selected)
+        if (selecting && selectable && lockOf(row) == null) tick(row, key in selected)
     }
 
     /** Keys of rows that can't be selected */
@@ -160,24 +165,50 @@ class HoldList<K : Any>(
 
     private fun rows(): List<View> = list?.let { l -> (0 until l.childCount).map { l.getChildAt(it) }.filter { keys[it] != null } }.orEmpty()
 
-    private fun showMenu(row: View, key: K, label: String?, about: String?, actions: List<Action>) {
+    private fun lockOf(row: View): Long? = routes[row]?.let { RowGate.until(row.context, it) }
+
+    private fun opening(row: View, name: String?, actions: List<Action>, onTap: (() -> Unit)?): List<Action> {
         val context = row.context
-        val all = actions + listOfNotNull(if (onRemove != null && key !in unselectable) Action(context.getString(R.string.select)) { select(key) } else null)
+        val route = routes[row] ?: return actions
+        val thing = RowGate.thing(context, route)
+        val until = RowGate.until(context, thing)
+        val open = context.getString(R.string.open_app)
+        val opens = onTap?.takeIf { actions.none { HoldButtons.look(context, it.label).id == "open" } }?.let { Action(open, id = "open", run = it) }
+        val lock = thing?.let {
+            Action(until?.let(RowGate::left) ?: context.getString(R.string.lock), R.drawable.ic_app_lock, "lock", stays = true) {
+                RowGate.lock(context, it, name ?: route.label)
+            }
+        }
+        val own = if (until == null) actions else actions.map { a ->
+            if ((a.id ?: HoldButtons.look(context, a.label).id) in app.olauncher.helper.RowLocks.WHILE_LOCKED) a else Action(a.label, a.icon, a.id, false, a.stays, a.run)
+        }
+        return listOfNotNull(opens?.let { if (until == null) it else Action(it.label, it.icon, it.id, false, run = it.run) }, lock) + own
+    }
+
+    private fun showMenu(row: View, key: K, label: String?, about: String?, actions: List<Action>, onTap: (() -> Unit)?) {
+        val context = row.context
+        fun all() = opening(row, label, actions, onTap) + listOfNotNull(
+            if (onRemove != null && key !in unselectable) Action(context.getString(R.string.select), enabled = lockOf(row) == null) { select(key) } else null)
+        val all = all()
         if (all.isEmpty()) return
+        if (onListPage(row)) HoldRow.show(row, buttons(context, all), orderKey(row), scroll, refresh = { buttons(context, all()) },
+            onClosed = { lockOf(row)?.let { RowGate.dress(row, it) } }) { x, y -> holdAt(x, y) }
+        else sheetMenu(row, label, about, all)
+    }
+
+    private fun buttons(context: android.content.Context, all: List<Action>): List<HoldButton> {
         val looks = all.map { HoldButtons.look(context, it.label) }
-        val buttons = all.mapIndexed { i, a ->
+        return all.mapIndexed { i, a ->
             val look = looks[i]
             val shared = looks.count { it.id == look.id } > 1
             val id = a.id ?: if (shared) look.id + "#" + looks.subList(0, i).count { it.id == look.id } else look.id
-            HoldButton(id, if (shared) a.label else look.label, if (a.icon != 0) a.icon else look.icon, a.enabled, a.label, a.run)
+            HoldButton(id, if (shared) a.label else look.label, if (a.icon != 0) a.icon else look.icon, a.enabled, a.label, a.stays, a.run)
         }
-        if (onListPage(row)) HoldRow.show(row, buttons, orderKey(row), scroll) { x, y -> holdAt(x, y) }
-        else sheetMenu(row, label, about, all)
     }
 
     private fun onListPage(row: View): Boolean = runCatching {
         val f = androidx.fragment.app.FragmentManager.findFragment<androidx.fragment.app.Fragment>(row)
-        f is ListPageFragment || f is SettingsBaseFragment
+        f is ListPageFragment || f is SettingsBaseFragment || app.olauncher.helper.Lists.on(row.context)
     }.getOrDefault(false)
 
     private fun sheetMenu(row: View, label: String?, about: String?, all: List<Action>) {
@@ -229,7 +260,7 @@ class HoldList<K : Any>(
         showBar()
     }
 
-    private fun tickAll() = rows().forEach { row -> keyOf(row)?.takeIf { it !in unselectable }?.let { tick(row, it in selected) } }
+    private fun tickAll() = rows().forEach { row -> keyOf(row)?.takeIf { it !in unselectable && lockOf(row) == null }?.let { tick(row, it in selected) } }
 
     private fun toggle(key: K) {
         if (!selected.add(key)) selected.remove(key)

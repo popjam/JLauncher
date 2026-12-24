@@ -39,7 +39,7 @@ class ShopListFragment : ListPageFragment() {
         shown.forEach { shop ->
             val row = placeIconRow(shop, ItemIcons.icon(context, ItemIcons.Kind.SHOP, shop), moneyGoldColor, ListSources.money(month[shop] ?: 0L))
             rows.addView(row)
-            shops.item(row, shop, label = shop, onTap = { openPage(R.id.shopPageFragment, ShopPageFragment.args(shop)) }, actions = listOf(
+            shops.item(row, shop, label = shop, open = NavRoute(R.id.shopPageFragment, ShopPageFragment.args(shop)), onTap = { openPage(R.id.shopPageFragment, ShopPageFragment.args(shop)) }, actions = listOf(
                 HoldList.Action(getString(R.string.hide)) { hideItem(shop) },
                 HoldList.Action(getString(R.string.money_merge)) { mergeShops(shop, purchases) { if (view != null) rebuild() } },
             ))
@@ -81,7 +81,7 @@ class CategoryListFragment : ListPageFragment() {
         shown.forEach { category ->
             val row = placeIconRow(category, ItemIcons.icon(context, ItemIcons.Kind.CATEGORY, category), moneyGoldColor, ListSources.money(month[category] ?: 0L))
             rows.addView(row)
-            categories.item(row, category, label = category, onTap = { openPage(R.id.categoryPageFragment, CategoryPageFragment.args(category)) },
+            categories.item(row, category, label = category, open = NavRoute(R.id.categoryPageFragment, CategoryPageFragment.args(category)), onTap = { openPage(R.id.categoryPageFragment, CategoryPageFragment.args(category)) },
                 actions = listOf(HoldList.Action(getString(R.string.hide)) { hideItem(category) }))
         }
     }

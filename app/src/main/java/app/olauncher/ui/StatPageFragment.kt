@@ -91,8 +91,9 @@ class StatPageFragment : CardPageFragment() {
     override fun iconOfLabel(label: String): String? = stats.firstOrNull { it.name == label }?.let { StatIcons.forStat(it) }
 
     /** The page's stat counted in something real (hours, dollars) rather than faces, by day; null for faces */
-    internal var real: Map<LocalDate, Float>? = null
-    internal var unit: Measure? = null
+    internal val real: Map<LocalDate, Float>? get() = figures.real
+    internal lateinit var figures: StatFigures
+    internal val unit: Measure? get() = figures.unit
 
     internal enum class Measure { HOURS, DOLLARS, DEGREES }
 
@@ -192,13 +193,7 @@ class StatPageFragment : CardPageFragment() {
         dates = data.days.keys.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.sorted()
 
         renderHeader()
-        real = realValues()
-        unit = when (stat.kind) {
-            StatKind.SCREEN, StatKind.VIBECODING, StatKind.MUSIC, StatKind.LOCKDOWN -> Measure.HOURS
-            StatKind.WEATHER -> Measure.DEGREES.takeIf { real != null }
-            StatKind.MONEY -> Measure.DOLLARS.takeIf { real != null }
-            else -> null
-        }
+        figures = StatFigures(requireContext(), data, stats, stat, dates)
 
         binding.cards.removeAllViews()
         trackingNotice()
@@ -378,60 +373,18 @@ class StatPageFragment : CardPageFragment() {
         binding.back.setTextColor(onColor)
     }
 
-    /**
-     * The page's stat in real terms, where it has them: Screen time's hours on every device, Vibecoding's
-     * and Music's hours, and Money's dollars since purchases have been read (days without any being $0).
-     */
-    internal fun realValues(): Map<LocalDate, Float>? {
-        val context = requireContext()
-        return when (stat.kind) {
-            StatKind.SCREEN -> data.days.entries.mapNotNull { (key, day) ->
-                day.totalUsageMs?.let { ms -> runCatching { LocalDate.parse(key) }.getOrNull()?.let { it to ms / HOUR_MS } }
-            }.toMap()
-            StatKind.VIBECODING -> Vibecoding.timeDays(context).mapValues { it.value.minutes / 60f }
-            StatKind.LOCKDOWN -> app.olauncher.helper.LockdownStats.hoursByDay(app.olauncher.helper.LockdownLog.days(app.olauncher.data.Prefs(context)), LocalDate.now())
-            // Each day's high, in °C
-            StatKind.WEATHER -> app.olauncher.helper.WeatherHistory.days(context).mapValues { it.value.max }.takeIf { it.isNotEmpty() }
-            StatKind.MUSIC -> Music.days(context).mapValues { it.value.ms / HOUR_MS }.let { played ->
-                // Days logged with nothing played count as none
-                played + dates.filter { !played.containsKey(it) && dayOf(it)?.face(stat.id) != null }.associateWith { 0f }
-            }
-            StatKind.MONEY -> {
-                val since = Spending.trackedSince(context) ?: return null
-                val spent = Spending.dailyCents(context)
-                val today = LocalDate.now()
-                (0..ChronoUnit.DAYS.between(since, today)).associate { since.plusDays(it) to (spent[since.plusDays(it)] ?: 0L) / 100f }
-            }
-            else -> null
-        }
-    }
 
     // --- Values ---
 
-    internal val usage get() = stat.id == MoodStore.USAGE
+    internal val usage get() = figures.usage
 
-    internal fun dayOf(date: LocalDate) = data.days[date.toString()]
+    internal fun dayOf(date: LocalDate) = figures.dayOf(date)
 
-    /** [s]'s value on [date]: in real terms for the page's own stat if it has them ([real]), else [scoreOf]. */
-    internal fun valueOf(s: StatInfo, date: LocalDate): Float? {
-        if (s.id == stat.id) real?.let { return it[date] }
-        return scoreOf(s, date)
-    }
+    internal fun valueOf(s: StatInfo, date: LocalDate): Float? = figures.valueOf(s, date)
 
-    /** [s]'s face's score on [date], 1 to 5 (hours for Screen time) */
-    internal fun scoreOf(s: StatInfo, date: LocalDate): Float? {
-        val day = dayOf(date) ?: return null
-        if (s.id == MoodStore.USAGE) return day.totalUsageMs?.let { it / HOUR_MS }
-        return day.face(s.id)?.let { MoodStore.score(it, s.inverted).toFloat() }
-    }
+    internal fun scoreOf(s: StatInfo, date: LocalDate): Float? = figures.scoreOf(s, date)
 
-    /** What [value] says in the page's unit: a time, an amount or a score */
-    internal fun valueText(value: Float): String = when (unit) {
-        Measure.HOURS -> duration((value * HOUR_MS).toLong())
-        Measure.DOLLARS -> moneyShort((value * 100).roundToInt().toLong())
-        Measure.DEGREES -> app.olauncher.helper.WeatherHistory.tempText(requireContext(), value)
-        null -> decimal(value)
-    }
+    internal fun valueText(value: Float): String = figures.valueText(value)
 
     /** The top of an axis for values up to [highest]: whole hours (at least [minHours]), or a round amount of money */
     internal fun axisMax(highest: Float?, minHours: Float = if (usage) 8f else 2f): Float = when (unit) {
@@ -468,80 +421,25 @@ class StatPageFragment : CardPageFragment() {
         null -> listOf(1f, 3f, 5f).map { it to it.toInt().toString() }
     }
 
-    /** The face [value] is nearest, or for a medicine [taken] at all, its nearest dose. */
-    internal fun faceFor(s: StatInfo, value: Float, taken: Boolean = false): Int {
-        if (s.id == MoodStore.USAGE) return MoodStore.moodForTotalUsage((value * HOUR_MS).toLong())
-        val faces = if (taken) s.faces.filter { !s.isBlank(it) } else s.faces
-        return faces.minBy { abs(MoodStore.score(it, s.inverted) - value) }
-    }
+    internal fun faceFor(s: StatInfo, value: Float, taken: Boolean = false): Int = figures.faceFor(s, value, taken)
 
-    /** Null for a medicine's blank face, left empty like on the calendar. */
-    internal fun colorFor(s: StatInfo, value: Float, taken: Boolean = false, faces: Boolean = false): Int? {
-        // Real values other than Screen time's hours have no faces to match; they're the stat's own colour
-        if (!faces && s.id == stat.id && unit != null && !usage) return if (value > 0f) s.themeColor else null
-        return faceFor(s, value, taken).let { face -> if (s.isBlank(face)) null else s.faceColor(requireContext(), face) }
-    }
+    internal fun colorFor(s: StatInfo, value: Float, taken: Boolean = false, faces: Boolean = false): Int? = figures.colorFor(s, value, taken, faces)
 
-    /** The medicine's dose counted towards [date]: the day before's when it affects the next day. */
-    internal fun doseFor(med: StatInfo, date: LocalDate): Int? =
-        dayOf(if (med.nextDay) date.minusDays(1) else date)?.face(med.id)
+    internal fun doseFor(med: StatInfo, date: LocalDate): Int? = figures.doseFor(med, date)
 
-    internal fun takenOn(med: StatInfo, date: LocalDate): Boolean? = doseFor(med, date)?.let { !med.isBlank(it) }
+    internal fun takenOn(med: StatInfo, date: LocalDate): Boolean? = figures.takenOn(med, date)
 
-    /** A face's label, or failing that a name for it: Mood's word, a medicine's dose, or a plain score, 1 to 5. */
-    internal fun faceName(s: StatInfo, face: Int): String {
-        val place = s.faces.indexOf(face)
-        s.labels.getOrNull(place)?.takeIf { it.isNotEmpty() }?.let { return it }
-        return when {
-            s.id == MoodStore.USAGE -> resources.getStringArray(R.array.usage_faces)[face]
-            s.id == MoodStore.MOOD -> resources.getStringArray(R.array.mood_names)[face]
-            !s.medicine -> MoodStore.score(face, s.inverted).toString()
-            place <= 0 -> getString(R.string.none_taken)
-            s.faces.size == 2 -> getString(R.string.taken)
-            else -> getString(R.string.dose_number, place)
-        }
-    }
+    internal fun faceName(s: StatInfo, face: Int): String = figures.faceName(s, face)
 
-    /** [s]'s day in words: its face's name, or Screen time's time. */
-    internal fun dayText(s: StatInfo, date: LocalDate): String? {
-        if (s.id == stat.id && unit != null && !usage) real?.get(date)?.let { return valueText(it) }
-        val day = dayOf(date) ?: return null
-        if (s.id == MoodStore.USAGE) return day.totalUsageMs?.let { Formats.duration(it) }
-        return day.face(s.id)?.let { faceName(s, it) }
-    }
+    internal fun dayText(s: StatInfo, date: LocalDate): String? = figures.dayText(s, date)
 
-    internal fun averageText(s: StatInfo, average: Float): String = when {
-        s.id == MoodStore.USAGE -> getString(R.string.a_day, Formats.duration((average * HOUR_MS).toLong()))
-        s.id == stat.id && unit == Measure.DEGREES -> valueText(average)
-        s.id == stat.id && unit != null -> getString(R.string.a_day, valueText(average))
-        else -> String.format(Locale.getDefault(), "%.1f", average)
-    }
+    internal fun averageText(s: StatInfo, average: Float): String = figures.averageText(s, average)
 
-    /** [s]'s average over the days [keyOf] puts in each group, leaving out days it gives null. */
-    internal fun averages(s: StatInfo, keyOf: (LocalDate) -> Int?, value: (StatInfo, LocalDate) -> Float? = ::valueOf): Map<Int, Float> {
-        val values = mutableMapOf<Int, MutableList<Float>>()
-        dates.forEach { date ->
-            val key = keyOf(date) ?: return@forEach
-            val value = value(s, date) ?: return@forEach
-            values.getOrPut(key) { mutableListOf() }.add(value)
-        }
-        return values.mapValues { (_, list) -> list.average().toFloat() }
-    }
+    internal fun averages(s: StatInfo, keyOf: (LocalDate) -> Int?, value: (StatInfo, LocalDate) -> Float? = ::valueOf): Map<Int, Float> = figures.averages(s, keyOf, value)
 
-    /** For a medicine, the days it was taken and the days with an entry at all, in each group. */
-    internal fun takenCounts(keyOf: (LocalDate) -> Int?): Map<Int, Pair<Int, Int>> {
-        val counts = mutableMapOf<Int, Pair<Int, Int>>()
-        dates.forEach { date ->
-            val key = keyOf(date) ?: return@forEach
-            val face = dayOf(date)?.face(stat.id) ?: return@forEach
-            val (taken, all) = counts[key] ?: (0 to 0)
-            counts[key] = (taken + if (stat.isBlank(face)) 0 else 1) to all + 1
-        }
-        return counts
-    }
+    internal fun takenCounts(keyOf: (LocalDate) -> Int?): Map<Int, Pair<Int, Int>> = figures.takenCounts(keyOf)
 
-    internal val firstDate: LocalDate?
-        get() = listOfNotNull(real?.filterValues { it > 0f }?.keys?.minOrNull(), dates.firstOrNull { valueOf(stat, it) != null }).minOrNull()
+    internal val firstDate: LocalDate? get() = figures.firstDate
 
     /** An hours axis: at least [minHours], rounded up to an even number to fit [highest]. */
     internal fun hoursMax(highest: Float?, minHours: Float = 8f) = maxOf(minHours, ceil((highest ?: 0f) / 2) * 2)
@@ -1029,7 +927,7 @@ class StatPageFragment : CardPageFragment() {
         horizontalBars(card, rows) { it.toString() }
     }
 
-    internal fun recentDays(): List<LocalDate> = LocalDate.now().let { today -> (0L until RECENT_DAYS).map { today.minusDays(it) } }
+    internal fun recentDays(): List<LocalDate> = figures.recentDays()
 
     /** The average of every Monday, every Tuesday and so on. */
     internal fun weekdayCard() {
@@ -1040,12 +938,9 @@ class StatPageFragment : CardPageFragment() {
             Measure.DEGREES -> R.string.average_high
             null -> R.string.averages
         }))
-        val byDay = DayOfWeek.values().associateWith { mutableListOf<Float>() }
-        dates.forEach { date -> valueOf(stat, date)?.let { byDay.getValue(date.dayOfWeek).add(it) } }
-        if (byDay.values.sumOf { it.size } < MIN_WEEKDAY_DAYS) return card.showNote(getString(R.string.needs_more_days))
+        val averages = figures.weekdayAverages() ?: return card.showNote(getString(R.string.needs_more_days))
         // From the day weeks start on
         val order = (0 until 7).map { app.olauncher.helper.Week.first.plus(it.toLong()) }
-        val averages = order.map { day -> byDay.getValue(day).takeIf { it.isNotEmpty() }?.average()?.toFloat() }
         val max = if (unit != null) trendMax(averages.filterNotNull().maxOrNull()) else axisMax(null)
         card.draw { s ->
             val column = s.width / 7
@@ -1059,12 +954,7 @@ class StatPageFragment : CardPageFragment() {
                     val barTop = bottom - minOf(average, max) / max * (bottom - top)
                     // Real amounts in the stat's own colour: their categories are only for Over time
                     s.rect(x, barTop, x + barWidth, bottom, (if (unit != null) stat.themeColor else colorFor(stat, average)) ?: faint(70), s.dp(6f))
-                    val label = when (unit) {
-                        Measure.DOLLARS -> "$" + average.roundToInt()
-                        Measure.HOURS -> String.format(Locale.getDefault(), "%.1fh", average)
-                        Measure.DEGREES -> app.olauncher.helper.WeatherHistory.tempText(requireContext(), average)
-                        null -> String.format(Locale.getDefault(), "%.1f", average)
-                    }
+                    val label = figures.weekdayText(average)
                     s.text(label, x + barWidth / 2, barTop - s.dp(6f), faint(220), s.sp(11.5f))
                 }
                 s.text(order[i].getDisplayName(TextStyle.NARROW, Locale.getDefault()), x + barWidth / 2, bottom + s.dp(18f), faint(140), s.sp(12f))
@@ -1078,32 +968,14 @@ class StatPageFragment : CardPageFragment() {
      * counts as taken, filled, and on the days it doesn't, a ring, joined by a line.
      */
     internal fun takenVsNotCard() {
-        class Row(val name: String, val color: Int, val taken: Float, val takenDays: Int, val notTaken: Float, val notDays: Int)
 
         // Screen time's hours don't share the other stats' axis
-        val pairs = if (stat.isMedicine) stats.filter { !it.medicine && it.id != MoodStore.USAGE }.map { it to stat }
-        else stats.filter { it.isMedicine && it.id != stat.id }.map { stat to it }
-        if (pairs.isEmpty()) return
+        val rows = figures.takenVsNot() ?: return
         val card = Card(getString(R.string.stat_taken_vs_not))
         if (unit == Measure.HOURS) card.subtitle(getString(R.string.hours))
         card.keyItem(faint(170), getString(R.string.days_not_taken), ring = true)
         card.keyItem(faint(170), getString(R.string.days_taken))
 
-        val rows = pairs.mapNotNull { (measured, med) ->
-            val taken = mutableListOf<Float>()
-            val notTaken = mutableListOf<Float>()
-            dates.forEach { date ->
-                val value = valueOf(measured, date) ?: return@forEach
-                when (takenOn(med, date)) {
-                    true -> taken.add(value)
-                    false -> notTaken.add(value)
-                    null -> Unit
-                }
-            }
-            if (taken.size < MIN_TAKEN_DAYS || notTaken.size < MIN_TAKEN_DAYS) return@mapNotNull null
-            val other = if (stat.isMedicine) measured else med
-            Row(other.name, other.color, taken.average().toFloat(), taken.size, notTaken.average().toFloat(), notTaken.size)
-        }.sortedByDescending { abs(it.taken - it.notTaken) }
         if (rows.isEmpty()) return card.showNote(getString(R.string.needs_more_days))
 
         val measuredStat = if (stat.isMedicine) null else stat

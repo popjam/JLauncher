@@ -343,13 +343,13 @@ internal object T3Lists {
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
         actions = { context, _ -> t3SignInAction(context) },
         headerAction = { context, _ ->
-            val any = T3Lock.current(context) == null && T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).any { !it.assistant })
+            val any = T3Lock.current(context) == null && !RowGate.inboxLocked(context) && T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).any { !it.assistant })
             if (!any) null else ListAction(context.getString(R.string.clear)) { f -> clearInbox(f.requireContext().applicationContext) }
         },
         searchable = { false },
         load = { context, _ ->
             val all = T3Sync.refresh(context) ?: T3Sync.cached(context)
-            val locked = T3Lock.current(context) != null
+            val locked = T3Lock.current(context) != null || RowGate.inboxLocked(context)
             val paLocked = T3Lock.assistantLocked(T3Lock.current(context))
             val items = if (locked) T3Inbox.duringLock(all, paLocked, T3Lock.current(context)?.held == true) else all
             val meta = T3Sync.meta(context)
@@ -565,7 +565,7 @@ private object T3FolderHints {
     }
 
     fun inbox(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
-        val locked = T3Lock.current(context) != null
+        val locked = T3Lock.current(context) != null || RowGate.inboxLocked(context)
         if (!locked && T3Outbox.list(context).any { o -> o.state == T3OutState.NOT_SENT }) return context.getString(R.string.t3p_not_sent)
         val cards = T3Sync.cards(context)
         if (cards != null) {
@@ -640,6 +640,7 @@ internal object T3Open {
             if (item == null) return app.showToast(app.getString(R.string.t3_item_gone))
             if (T3Gate.refusesItem(activity, item)) return
             val route = route(app, item) ?: return
+            if (RowGate.refuses(activity, route.destination, route.args)) return
             BackToApp.arm(fromApp?.takeIf { nav.currentDestination?.id == R.id.mainFragment })
             runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }.onFailure { BackToApp.clear() }
         }
@@ -658,6 +659,7 @@ internal fun openT3Inbox(activity: androidx.fragment.app.FragmentActivity, nav: 
     if (nav.currentDestination?.id != R.id.mainFragment) nav.popBackStack(R.id.mainFragment, false)
     // The T3 › Inbox folder itself, so holding its title opens its settings and swiping up climbs to T3
     val route = ProjectFolders.route(activity, app.olauncher.helper.FolderPaths.child(ProjectRegistry.T3, "inbox"))
+    if (RowGate.refuses(activity, route.destination, route.args)) return
     runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }
 }
 

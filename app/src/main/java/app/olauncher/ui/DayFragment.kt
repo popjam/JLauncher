@@ -28,7 +28,7 @@ class DayFragment : Fragment() {
         val opened = arguments?.getString(DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.coerceAtMost(today) ?: today
         val earliest = DayRange.earliest(MoodStore(context).load().days.keys, today)
         val first = DayRange.first(earliest, today, opened)
-        val count = ChronoUnit.DAYS.between(first, today).toInt() + 1
+        val dates = RowGate.unlocked(context, (0..ChronoUnit.DAYS.between(first, today)).map { first.plusDays(it) }, opened) { NavRoute(R.id.dayFragment, args(it)) }
         val pager = ViewPager2(context).apply {
             catchQuickSwipes()
             // With an id its pages are kept while a page opened from it is on top, and reused coming back
@@ -36,16 +36,22 @@ class DayFragment : Fragment() {
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             neighboursAfterFirstFrame()
             adapter = object : FragmentStateAdapter(this@DayFragment) {
-                override fun getItemCount() = count
+                override fun getItemCount() = dates.size
                 override fun createFragment(position: Int) = DayPageFragment().apply {
-                    arguments = bundleOf(DATE to first.plusDays(position.toLong()).toString())
+                    arguments = bundleOf(DATE to dates[position].toString())
                 }
             }
-            setCurrentItem(ChronoUnit.DAYS.between(first, opened).toInt(), false)
+            setCurrentItem(dates.indexOf(opened).coerceAtLeast(0), false)
             // Remembered, so coming back (from a stat's page, say) returns to the day swiped to
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
-                    arguments?.putString(DATE, first.plusDays(position.toLong()).toString())
+                    val before = arguments?.getString(DATE)
+                    val now = dates[position].toString()
+                    if (now != before && RowGate.refuses(context, R.id.dayFragment, bundleOf(DATE to now))) {
+                        post { setCurrentItem(dates.indexOfFirst { it.toString() == before }.coerceAtLeast(0), true) }
+                        return
+                    }
+                    arguments?.putString(DATE, now)
                 }
             })
         }

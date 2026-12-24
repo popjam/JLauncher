@@ -57,7 +57,7 @@ internal fun StatPageFragment.workoutsCard(title: Int, iconName: String) {
 }
 
 /** A rest day: none, for something counted from none, otherwise the lowest score */
-internal fun StatPageFragment.isRest(face: Int) = if (stat.medicine) stat.isBlank(face) else MoodStore.score(face, stat.inverted) <= 1
+internal fun StatPageFragment.isRest(face: Int) = figures.isRest(face)
 
 /** Days in a row with some, the best run, and the last [STREAK_DAYS] days as dots */
 internal fun StatPageFragment.streakCard() {

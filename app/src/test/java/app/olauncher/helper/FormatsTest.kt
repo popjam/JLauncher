@@ -79,4 +79,31 @@ class FormatsTest {
         assertEquals("21:30", Formats.timeOrDate(today.atTime(21, 30), today, true, java.util.Locale.UK))
         assertEquals("3 Nov", Formats.timeOrDate(java.time.LocalDate.of(2026, 11, 3).atTime(9, 0), today, false, java.util.Locale.UK))
     }
+
+    @Test
+    fun `ages count minutes, hours, days, then give the date`() {
+        val now = java.time.LocalDateTime.of(2026, 3, 10, 9, 0)
+        fun ago(at: java.time.LocalDateTime) = Formats.ago(at, now, java.util.Locale.UK)
+        assertEquals("now", ago(now.minusSeconds(20)))
+        assertEquals("now", ago(now.plusMinutes(3)))
+        assertEquals("59m ago", ago(now.minusMinutes(59)))
+        assertEquals("23h ago", ago(now.minusHours(23)))
+        assertEquals("1d ago", ago(now.minusHours(24)))
+        assertEquals("6d ago", ago(now.minusDays(6)))
+        assertEquals("3 Mar", ago(now.minusDays(7)))
+        assertEquals("9 Dec 2025", ago(java.time.LocalDateTime.of(2025, 12, 9, 9, 0)))
+    }
+
+    @Test
+    fun `money, counts and empty folders`() {
+        val uk = java.util.Locale.UK
+        assertEquals("$0.00", Formats.money(0, uk))
+        assertEquals("$1,234.50", Formats.money(123450, uk))
+        assertEquals("\u2212$5.00", Formats.money(-500, uk))
+        assertEquals("$99.99", Formats.moneyShort(9999, uk))
+        assertEquals("$101", Formats.moneyShort(10050, uk))
+        assertEquals("12,000", Formats.count(12000, uk))
+        assertEquals(null, Formats.folderCount(0, uk))
+        assertEquals("42", Formats.folderCount(42, uk))
+    }
 }

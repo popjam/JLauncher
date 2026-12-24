@@ -30,7 +30,7 @@ class JournalEntriesFragment : Fragment() {
         val written = MoodStore(context).load().days.mapNotNull { (key, day) ->
             if (day.note.isNullOrBlank()) null else runCatching { LocalDate.parse(key) }.getOrNull()
         }
-        val dates = (written + opened + today).distinct().sorted()
+        val dates = RowGate.unlocked(context, (written + opened + today).distinct().sorted(), opened) { NavRoute(R.id.journalEntryFragment, args(it)) }
         val pager = ViewPager2(context).apply {
             catchQuickSwipes()
             // With an id its pages are kept while a page opened from it is on top, and reused coming back
@@ -49,6 +49,11 @@ class JournalEntriesFragment : Fragment() {
             // Remembered, so coming back (from the day's page, say) returns to the note swiped to
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
+                    val before = arguments?.getString(DATE)
+                    if (dates[position].toString() != before && RowGate.refuses(context, R.id.journalEntryFragment, args(dates[position]))) {
+                        post { setCurrentItem(dates.indexOfFirst { it.toString() == before }.coerceAtLeast(0), true) }
+                        return
+                    }
                     arguments?.putString(DATE, dates[position].toString())
                     arguments?.putString(QUERY, if (dates[position] == opened) query else "")
                 }

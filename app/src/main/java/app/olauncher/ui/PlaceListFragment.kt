@@ -58,7 +58,7 @@ class PlaceListFragment : ListPageFragment() {
             val place = byId[key] ?: return@forEach
             val row = placeIconRow(place.name, place.icon, place.color, last[place.id])
             list.addView(row)
-            places.item(row, key, label = place.name, onTap = { openPlace(place.id) }, actions = listOf(
+            places.item(row, key, label = place.name, open = NavRoute(R.id.placePageFragment, PlacePageFragment.args(place.id)), onTap = { openPlace(place.id) }, actions = listOf(
                 HoldList.Action(getString(R.string.hide)) { hideItem(key) },
                 HoldList.Action(getString(R.string.action_delete)) { removePlace(place) { if (view != null) rebuild() } },
             ))

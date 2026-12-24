@@ -18,6 +18,7 @@ import app.olauncher.helper.HomeColors
 import app.olauncher.helper.HomeLook
 import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.ListSearch
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSystem
 import app.olauncher.helper.NewApps
@@ -354,6 +355,10 @@ object AssistantSettings {
             SettingDef("lists.autoSearch", "autoSearch", LISTS, R.string.auto_search, SettingType.BOOL,
                 get = { c -> ListSearch.autoOn(c) }, set = { c, v -> ListSearch.setAutoOn(c, bool(v)) }),
 
+            SettingDef("cards.pageStyle", "pageStyle", CARDS, R.string.lists_page_style, SettingType.CHOICE,
+                choices = { listOf(Choice(Lists.LISTS, R.string.lists_style_lists), Choice(Lists.CARDS, R.string.lists_style_cards)) },
+                get = { c -> Lists.style(c) }, set = { c, v -> Lists.setStyle(c, str(v)) },
+                unavailable = { c -> if (Lists.on(c)) null else "This build only has cards." }),
             SettingDef("cards.titleStyle", "cardTitle", CARDS, R.string.card_title_style, SettingType.CHOICE,
                 choices = { TitleStyle.entries.map { Choice(it.name.lowercase(), it.label) } },
                 get = { c -> CardLook.titleStyle(c).name.lowercase() }, set = { c, v -> CardLook.setTitleStyle(c, TitleStyle.valueOf(str(v).uppercase())) }),

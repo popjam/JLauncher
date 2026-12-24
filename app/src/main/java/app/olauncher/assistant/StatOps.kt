@@ -105,6 +105,9 @@ internal object StatOps : OpArea {
 
     private fun after(c: Ctx, id: String) = objOf(MoodStore(c.context).load(), id)
 
+    private fun refuseLocked(c: Ctx, stat: JSONObject) =
+        RowLockOps.refuseLocked(c.context, RowLockOps.route(c.context, ListOps.STATS, stat.getString("id")), stat.getString("name"))
+
     override val ops = listOf(
         Op("stats.create") { c ->
             val scale = c.optInt("scale") ?: 5
@@ -124,6 +127,7 @@ internal object StatOps : OpArea {
             val before = stat(c, d)
             val id = before.getString("id")
             val changes = c.obj("changes")
+            if (changes.has("name")) refuseLocked(c, before)
             val (_, t) = Mood.run(c) { store ->
                 val custom = d.stat(id)
                 if (custom != null) {
@@ -141,6 +145,7 @@ internal object StatOps : OpArea {
         Op("stats.delete", current = { c -> stat(c) }) { c ->
             val before = stat(c)
             if (before.optBoolean("builtIn")) AssistantRules.invalid("${before.getString("name")} is built in and can't be deleted.")
+            refuseLocked(c, before)
             val (_, t) = Mood.run(c) { it.deleteStat(before.getString("id")) }
             Applied(before, null, t)
         },

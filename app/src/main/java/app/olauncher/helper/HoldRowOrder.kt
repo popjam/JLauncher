@@ -13,9 +13,10 @@ object HoldRowOrder {
     )
     private const val OWN = 10
 
-    fun starting(ids: List<String>): List<String> = ids.withIndex().sortedWith(compareBy({ RANK[it.value] ?: OWN }, { it.index })).map { it.value }
+    fun starting(ids: List<String>, lists: Boolean = false): List<String> = ids.withIndex()
+        .sortedWith(compareBy({ if (lists && it.value == "open") -1 else RANK[it.value] ?: OWN }, { it.index })).map { it.value }
 
-    fun arranged(ids: List<String>, saved: List<String>): List<String> = HoldOrder.arrange(starting(ids), saved)
+    fun arranged(ids: List<String>, saved: List<String>, lists: Boolean = false): List<String> = HoldOrder.arrange(starting(ids, lists), saved)
 
     fun moved(saved: List<String>, shown: List<String>, id: String): List<String> = HoldOrder.moved(saved, shown, id)
 

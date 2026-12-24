@@ -142,6 +142,10 @@
         android:name="app.olauncher.ui.DataListFragment"
         android:label="DataListFragment" />
     <fragment
+        android:id="@+id/rowPageFragment"
+        android:name="app.olauncher.ui.RowPageFragment"
+        android:label="RowPageFragment" />
+    <fragment
         android:id="@+id/personPageFragment"
         android:name="app.olauncher.ui.PersonPagerFragment"
         android:label="PersonPageFragment" />

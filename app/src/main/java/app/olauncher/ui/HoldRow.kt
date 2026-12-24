@@ -22,13 +22,14 @@ import app.olauncher.helper.HoldRowOrder
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 
-internal class HoldButton(val id: String, val label: String, val icon: Int, val enabled: Boolean = true, val fullLabel: String = label, val run: () -> Unit)
+internal class HoldButton(val id: String, val label: String, val icon: Int, val enabled: Boolean = true, val fullLabel: String = label, val stays: Boolean = false, val run: () -> Unit)
 
 internal object HoldButtons {
 
     private class Kind(val res: Int, val id: String, val icon: Int, val short: Int = 0)
 
     private val KINDS = listOf(
+        Kind(R.string.lock, "lock", R.drawable.ic_app_lock),
         Kind(R.string.select, "select", R.drawable.ic_hold_select),
         Kind(R.string.hide, "hide", R.drawable.ic_hide),
         Kind(R.string.unhide, "unhide", R.drawable.ic_hold_eye),
@@ -99,7 +100,7 @@ internal object HoldRow {
     private const val SCROLL_CELL_DP = 64
 
     private class Opened(val host: ViewGroup, val row: View, val backdrop: View, val held: View, val back: OnBackPressedCallback?,
-                         val detach: View.OnAttachStateChangeListener)
+                         val detach: View.OnAttachStateChangeListener, val onClosed: (() -> Unit)?)
 
     private var opened: Opened? = null
 
@@ -111,7 +112,7 @@ internal object HoldRow {
 
     fun resetOrder(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
 
-    fun arrange(context: Context, key: String, ids: List<String>): List<String> = HoldRowOrder.arranged(ids, savedOrder(context, key))
+    fun arrange(context: Context, key: String, ids: List<String>): List<String> = HoldRowOrder.arranged(ids, savedOrder(context, key), app.olauncher.helper.Lists.on(context))
 
     fun fits(count: Int, width: Int) = count * CELL_DP.dpToPx() <= width - 8.dpToPx()
 
@@ -145,10 +146,12 @@ internal object HoldRow {
         (o.row.parent as? ViewGroup)?.removeView(o.row)
         (o.backdrop.parent as? ViewGroup)?.removeView(o.backdrop)
         o.held.visibility = View.VISIBLE
+        o.onClosed?.invoke()
         return true
     }
 
-    fun show(held: View, buttons: List<HoldButton>, key: String, scroll: ScrollView?, onHoldAt: ((Float, Float) -> Unit)?) {
+    fun show(held: View, buttons: List<HoldButton>, key: String, scroll: ScrollView?, refresh: (() -> List<HoldButton>)? = null,
+             onClosed: (() -> Unit)? = null, onHoldAt: ((Float, Float) -> Unit)?) {
         close()
         val context = held.context
         val activity = context.activity() ?: return
@@ -169,7 +172,7 @@ internal object HoldRow {
         val fits = fits(sorted.size, width)
         val cellWidth = if (fits) 0 else scrollCell(width)
         sorted.forEach { b ->
-            cells.addView(cell(context, b), if (fits) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            cells.addView(cell(context, b) { refresh?.let { rebind(cells, it()) } }, if (fits) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 else LinearLayout.LayoutParams(cellWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         val row: ViewGroup = if (fits) FrameLayout(context).apply {
@@ -211,7 +214,7 @@ internal object HoldRow {
             override fun onViewDetachedFromWindow(v: View) { if (opened?.held === v) close() }
         }
         held.addOnAttachStateChangeListener(detach)
-        opened = Opened(host, row, backdrop, held, back, detach)
+        opened = Opened(host, row, backdrop, held, back, detach, onClosed)
     }
 
     private fun topOver(held: View, host: View, rowHeight: Int): Int {
@@ -220,10 +223,23 @@ internal object HoldRow {
         return at[1] - hostAt[1] + held.height / 2 - rowHeight / 2
     }
 
-    private fun cell(context: Context, b: HoldButton) = TextView(context, null, 0, R.style.TextSmall).apply {
-        text = b.label
-        contentDescription = b.fullLabel
+    private fun rebind(cells: LinearLayout, buttons: List<HoldButton>) {
+        val byId = buttons.associateBy { it.id }
+        (0 until cells.childCount).mapNotNull { cells.getChildAt(it) as? TextView }.forEach { cell -> byId[cell.tag]?.let { bind(cell, it) } }
+    }
+
+    private fun bind(cell: TextView, b: HoldButton) {
+        cell.text = b.label
+        cell.contentDescription = b.fullLabel
+        cell.alpha = if (b.enabled) 1f else 0.4f
+        cell.setTag(R.id.holdButton, b)
+    }
+
+    private val RED = setOf("delete", "uninstall")
+
+    private fun cell(context: Context, b: HoldButton, stayed: () -> Unit) = TextView(context, null, 0, R.style.TextSmall).apply {
         tag = b.id
+        bind(this, b)
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -231,12 +247,21 @@ internal object HoldRow {
         setPadding(2.dpToPx(), 0, 2.dpToPx(), 0)
         compoundDrawablePadding = 2.dpToPx()
         setCompoundDrawablesRelativeWithIntrinsicBounds(0, b.icon, 0, 0)
-        alpha = if (b.enabled) 1f else 0.4f
+        if (b.id in RED && app.olauncher.helper.Lists.on(context)) {
+            setTextColor(Style.DANGER)
+            androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(this, android.content.res.ColorStateList.valueOf(Style.DANGER))
+        }
         isClickable = true
         setOnClickListener {
-            if (!b.enabled) return@setOnClickListener
-            close()
-            b.run()
+            val now = getTag(R.id.holdButton) as? HoldButton ?: return@setOnClickListener
+            if (!now.enabled) return@setOnClickListener
+            if (now.stays) {
+                now.run()
+                stayed()
+            } else {
+                close()
+                now.run()
+            }
         }
     }
 

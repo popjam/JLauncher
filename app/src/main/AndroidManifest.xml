@@ -183,6 +183,9 @@
             android:name=".t3.T3TestReceiver"
             android:exported="true" />
         <receiver
+            android:name=".helper.ListsTestReceiver"
+            android:exported="true" />
+        <receiver
             android:name=".helper.DefensiveTestReceiver"
             android:exported="true" />
         <receiver

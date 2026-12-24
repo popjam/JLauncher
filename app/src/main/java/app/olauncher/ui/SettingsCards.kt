@@ -30,6 +30,11 @@ internal fun SettingsFragment.cardsRows(): SettingsBaseFragment.Rows {
         SettingRow(key, getString(name), getString(about), control = Control.Chips(chips, selected, columns) { onPick(it); render() },
             level = level, enabled = enabled)
     return SettingsBaseFragment.Rows(
+        if (app.olauncher.helper.Lists.on(context)) segment("pageStyle", getString(R.string.lists_page_style), R.string.info_lists_page_style,
+            listOf(getString(R.string.lists_style_lists), getString(R.string.lists_style_cards)), app.olauncher.helper.Lists.STYLES.indexOf(app.olauncher.helper.Lists.style(context))) {
+            app.olauncher.helper.Lists.setStyle(context, app.olauncher.helper.Lists.STYLES[it])
+            render()
+        } else null,
         SettingLabel(getString(R.string.card_group_title)),
         chips("cardTitle", R.string.card_title_style, R.string.info_card_title_style,
             TitleStyle.entries.map { Chip(getString(it.label), titlePicture(it)) }, title.ordinal) {

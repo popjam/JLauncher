@@ -98,25 +98,23 @@ internal fun StatPageFragment.stepsCard() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) askActivity.launch(Manifest.permission.ACTIVITY_RECOGNITION)
         }
     }
-    val days = Steps.days(context)
-    // No steps yet: no card
+    val steps = figures.steps()
+    val days = steps.days
     if (days.isEmpty()) return
     val card = Card(getString(R.string.steps_title), icon = StatIcons.STEPS, iconColor = stat.themeColor)
-    val today = LocalDate.now()
-    val past = days.filterKeys { it < today && it >= today.minusDays(HABIT_DAYS.toLong()) }.values
     val format = java.text.NumberFormat.getIntegerInstance(Locale.getDefault())
-    card.headline(format.format(days[today] ?: 0), listOfNotNull(getString(R.string.steps_so_far),
-        past.takeIf { it.isNotEmpty() }?.average()?.roundToInt()?.let { getString(R.string.usually_text, format.format(it)) }).joinToString(" · "))
-    card.keyItem(faint(110), getString(R.string.steps_goal, format.format(Steps.goal(requireContext()))))
-    dayBars(card, days.mapValues { it.value.toFloat() }, goal = Steps.goal(requireContext()).toFloat()) { _, value ->
+    card.headline(format.format(steps.today), listOfNotNull(getString(R.string.steps_so_far),
+        steps.usual?.let { getString(R.string.usually_text, format.format(it)) }).joinToString(" · "))
+    card.keyItem(faint(110), getString(R.string.steps_goal, format.format(steps.goal)))
+    dayBars(card, days.mapValues { it.value.toFloat() }, goal = steps.goal.toFloat()) { _, value ->
         getString(R.string.steps_count, format.format(value.toInt()))
     }
-    if (past.size >= 2) {
+    if (steps.past.size >= 2) {
         val tilesCard = Card(getString(R.string.steps_usual_heading))
-        tiles(tilesCard, getString(R.string.social_usual, past.size), listOf(
-            format.format(past.average().roundToInt()) to getString(R.string.steps_tile_average),
-            format.format(past.max()) to getString(R.string.steps_tile_best),
-            past.count { it >= Steps.goal(requireContext()) }.toString() to getString(R.string.steps_tile_goal),
+        tiles(tilesCard, getString(R.string.social_usual, steps.past.size), listOf(
+            format.format(steps.usual) to getString(R.string.steps_tile_average),
+            format.format(steps.best) to getString(R.string.steps_tile_best),
+            steps.reached.toString() to getString(R.string.steps_tile_goal),
         ))
     }
 }

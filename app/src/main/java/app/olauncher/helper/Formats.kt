@@ -82,4 +82,43 @@ object Formats {
 
     /** A share in whole percent: "<1%" for one above nothing but under 1%, else rounded, "25%" */
     fun percent(share: Float): String = if (share > 0f && share < 1f) "<1%" else "${Math.round(share)}%"
+
+    fun ago(at: LocalDateTime, now: LocalDateTime, locale: Locale = Locale.getDefault()): String {
+        val minutes = java.time.Duration.between(at, now).toMinutes()
+        val days = java.time.temporal.ChronoUnit.DAYS.between(at.toLocalDate(), now.toLocalDate())
+        return when {
+            minutes < 1 -> "now"
+            minutes < 60 -> "${minutes}m ago"
+            minutes < 24 * 60 -> "${minutes / 60}h ago"
+            days < AGO_DAYS -> "${days}d ago"
+            else -> date(at.toLocalDate(), now.toLocalDate(), locale)
+        }
+    }
+
+    fun ago(epochMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+        val zone = ZoneId.systemDefault()
+        return ago(LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMs), zone), LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMs), zone))
+    }
+
+    fun date(date: LocalDate, today: LocalDate, locale: Locale = Locale.getDefault()): String =
+        date.format(DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMM" else "d MMM yyyy", locale))
+
+    private const val AGO_DAYS = 7L
+
+    fun count(value: Long, locale: Locale = Locale.getDefault()): String = String.format(locale, "%,d", value)
+
+    fun count(value: Int, locale: Locale = Locale.getDefault()): String = count(value.toLong(), locale)
+
+    fun folderCount(value: Int, locale: Locale = Locale.getDefault()): String? = value.takeIf { it != 0 }?.let { count(it, locale) }
+
+    fun decimal(value: Float, locale: Locale = Locale.getDefault()): String = String.format(locale, "%.1f", value)
+
+    fun money(cents: Long, locale: Locale = Locale.getDefault()): String =
+        if (cents < 0) "−" + money(-cents, locale) else String.format(locale, "$%,d.%02d", cents / 100, cents % 100)
+
+    fun moneyShort(cents: Long, locale: Locale = Locale.getDefault()): String = when {
+        cents < 0 -> "−" + moneyShort(-cents, locale)
+        cents >= 10_000 -> String.format(locale, "$%,d", (cents + 50) / 100)
+        else -> money(cents, locale)
+    }
 }

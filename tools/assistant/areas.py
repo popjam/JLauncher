@@ -47,6 +47,7 @@ ACTS = [
     Act("apps.split", "apps", "split", ("shown",), help="undo a combine"),
     Act("lists.row.hide", "lists", "hide", ("list", "key"), {"hidden": True}, help="hide a row in a list page"),
     Act("lists.row.hide", "lists", "unhide", ("list", "key"), {"hidden": False}, help="show a hidden row again"),
+    Act("lists.row.lock", "lists", "lock", ("list", "key", "minutes"), help="lock a row's page for some minutes (none = the usual lock); adds up, no early unlock, no undo"),
     Act("lists.order.set", "lists", "order", ("list", "keys"), help="set a list's order (rows not named keep their place after)"),
     Act("cards.hide", "cards", "hide", ("page", "card"), {"hidden": True}, help="hide a card on a page"),
     Act("cards.hide", "cards", "unhide", ("page", "card"), {"hidden": False}, help="show a hidden card again"),

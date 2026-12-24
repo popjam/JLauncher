@@ -41,7 +41,7 @@ class PeopleListFragment : ListPageFragment() {
             val person = byKey[key] ?: return@forEach
             val row = row(person.name, ListIcons.PERSON, ListSources.personColor(key), ListSources.agoText(context, person.last))
             rows.addView(row)
-            people.item(row, key, label = person.name, onTap = { openPerson(key) }, actions = listOf(
+            people.item(row, key, label = person.name, open = NavRoute(R.id.personPageFragment, PersonPageFragment.args(key)), onTap = { openPerson(key) }, actions = listOf(
                 HoldList.Action(getString(R.string.hide)) { hideItem(key) },
             ))
         }

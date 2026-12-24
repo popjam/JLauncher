@@ -115,6 +115,7 @@ class Prefs(context: Context) {
     private val LOCKDOWN_HOME_WIDGET = "LOCKDOWN_HOME_WIDGET"
     private val LOCKDOWN_SETUP_OFFERED = "LOCKDOWN_SETUP_OFFERED"
     private val LOCKDOWN_WIDGET_MINUTES = "LOCKDOWN_WIDGET_MINUTES"
+    private val PAGE_STYLE = "PAGE_STYLE"
     private val LOCKDOWN_BLOCKED_DAYS = "LOCKDOWN_BLOCKED_DAYS"
     private val APP_LIMITS = "APP_LIMITS"
     private val USE_FOR_APPS = "USE_FOR_APPS"
@@ -777,6 +778,10 @@ class Prefs(context: Context) {
     var lockdownBreakBubbleY: Float
         get() = prefs.getFloat("LOCKDOWN_BREAK_BUBBLE_Y", -1f)
         set(value) = prefs.edit { putFloat("LOCKDOWN_BREAK_BUBBLE_Y", value) }
+
+    var pageStyle: String
+        get() = prefs.getString(PAGE_STYLE, null) ?: "lists"
+        set(value) = prefs.edit { putString(PAGE_STYLE, value) }
 
     /** How much a tap on the home widget adds */
     var lockdownWidgetMinutes: Int

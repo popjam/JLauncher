@@ -84,7 +84,8 @@ class ProjectListFragment : ListPageFragment() {
             val project = item.project
             val row = row(project.name, project.icon, project.color, data.hints[key])
             rows.addView(row)
-            projects.item(row, key, label = project.name, onTap = { Nav.open(this, ProjectFolders.route(requireContext(), project.id)) },
+            projects.item(row, key, label = project.name, open = ProjectFolders.route(requireContext(), project.id),
+                onTap = { Nav.open(this, ProjectFolders.route(requireContext(), project.id)) },
                 onHintTap = data.hintTaps[key]?.let { tap -> { tap(this) } }, actions = listOf(
                 HoldList.Action(getString(R.string.hide)) { hideItem(key) },
             ))

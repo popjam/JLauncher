@@ -135,6 +135,7 @@ object WhereIWasPages {
 
     private fun keep(activity: FragmentActivity, page: WhereIWas.Page<Bundle>): WhereIWas.Keep = when {
         T3Gate.lockedPage(activity, page.destination, page.args) != null -> WhereIWas.Keep.CUT
+        RowGate.locked(activity, page.destination, page.args) -> WhereIWas.Keep.CUT
         else -> keepOpen(activity, page)
     }
 

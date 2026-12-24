@@ -283,7 +283,7 @@ internal object ProjectFolders {
         val hintTap = hintTap(context, child, hint)
         return when (val kind = child.kind) {
             is Folder.Kind.Children, is Folder.Kind.Data, is Folder.Kind.Custom -> DataRow(child.name, title, child.icon, color, hint, open = route(context, child.path), hintTap = hintTap)
-            is Folder.Kind.Page -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> Nav.open(f, kind.route(f)) }, hintTap = hintTap)
+            is Folder.Kind.Page -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> Nav.open(f, kind.route(f)) }, hintTap = hintTap, lock = { f -> kind.route(f) })
             is Folder.Kind.Link -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> kind.open(f) }, hintTap = hintTap)
         }
     }

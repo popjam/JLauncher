@@ -94,6 +94,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         navController.addOnDestinationChangedListener { _, destination, _ -> if (destination.id != R.id.mainFragment) app.olauncher.helper.OwnUse.pageOpened(this) }
         app.olauncher.ui.WhereIWasPages.watch(navController)
         t3Grace = app.olauncher.ui.T3Grace.forNav(this, navController)
+        app.olauncher.ui.RowGate.watch(this, navController)
         navController.addOnDestinationChangedListener { _, _, _ -> t3Grace?.recheck() }
         navController.addOnDestinationChangedListener { _, destination, _ ->
             app.olauncher.ui.t3ui.BackToApp.onPage(this, destination.id == R.id.mainFragment, isResumed)
@@ -281,7 +282,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
             intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_OPEN)
             intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_PAGE)
             intent.removeExtra(app.olauncher.t3.T3Push.EXTRA_PAGE_ARGS)
-            if (app.olauncher.ui.T3Gate.refuses(this, page, args)) return true
+            if (app.olauncher.ui.T3Gate.refuses(this, page, args) || app.olauncher.ui.RowGate.refuses(this, page, args)) return true
             if (navController.currentDestination?.id != R.id.mainFragment) navController.popBackStack(R.id.mainFragment, false)
             runCatching { navController.navigate(page, args, app.olauncher.ui.Nav.FADE) }
             return true

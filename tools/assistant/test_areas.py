@@ -195,6 +195,16 @@ class Names(unittest.TestCase):
         run(["lists", "order", "stats", "steps", "sleep"], db=db)
         self.assertEqual(db.calls[-1][2]["args"], {"list": "stats", "keys": ["steps", "sleep"]})
 
+    def test_lock_a_row(self):
+        code, out, db = run(["lists", "lock", "stats", "steps"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["op"], "lists.row.lock")
+        self.assertEqual(db.calls[-1][2]["args"], {"list": "stats", "key": "steps"})
+        code, out, db = run(["lists", "lock", "stats", "steps", "45"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(db.calls[-1][2]["args"], {"list": "stats", "key": "steps", "minutes": 45})
+        self.assertNotIn("unlock <list>", J.help_text(OPS))
+
     def test_without_state_words_pass_through_but_numbers_are_needed(self):
         code, out, db = run(["apps", "hide", "Reddit"], db=phone_db())
         self.assertEqual(code, 0, out)

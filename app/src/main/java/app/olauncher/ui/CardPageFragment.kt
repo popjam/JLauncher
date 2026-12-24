@@ -334,16 +334,11 @@ abstract class CardPageFragment : Fragment() {
     /** A time in the phone's own style, 24-hour or not */
     internal fun clock(time: java.time.LocalTime): String = Formats.time(requireContext(), time)
     internal fun duration(ms: Long) = Formats.duration(ms)
-    internal fun decimal(value: Float) = String.format(Locale.getDefault(), "%.1f", value)
-    internal fun money(cents: Long): String =
-        if (cents < 0) "−" + money(-cents) else String.format(Locale.getDefault(), "$%,d.%02d", cents / 100, cents % 100)
+    internal fun decimal(value: Float) = Formats.decimal(value)
+    internal fun money(cents: Long): String = Formats.money(cents)
 
     /** Whole dollars when it's at least $100, else dollars and cents */
-    internal fun moneyShort(cents: Long): String = when {
-        cents < 0 -> "−" + moneyShort(-cents)
-        cents >= 10_000 -> String.format(Locale.getDefault(), "$%,d", (cents + 50) / 100)
-        else -> money(cents)
-    }
+    internal fun moneyShort(cents: Long): String = Formats.moneyShort(cents)
 
     // --- One rhythm down the page: with bottom tags on some cards, the others get extra room below them ---
 

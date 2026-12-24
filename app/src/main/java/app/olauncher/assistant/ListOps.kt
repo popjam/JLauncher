@@ -118,7 +118,7 @@ internal object ListOps : OpArea {
             cards.put(JSONObject().put("id", page).put("name", AssistantCards.title(context, page))
                 .put("cards", JSONArray(keys.map { JSONObject().put("key", it).put("name", it.substringBefore('#')).put("hidden", it in hidden) })))
         }
-        return JSONObject().put("lists", lists).put("cards", cards)
+        return JSONObject().put("lists", lists).put("cards", cards).put("locks", RowLockOps.state(context))
     }
 
     fun people(context: Context): JSONObject {
@@ -143,6 +143,8 @@ internal object ListOps : OpArea {
     private fun row(c: Ctx, def: ListDef, key: String): Pair<String, String> =
         def.rows().firstOrNull { it.first == key } ?: def.rows().firstOrNull { it.second.equals(key, true) }
             ?: AssistantRules.missing("That row isn't in ${def.name}.")
+
+    fun found(c: Ctx): Triple<String, String, String> = listDef(c).let { d -> row(c, d, c.str("key")).let { (key, name) -> Triple(d.id, key, name) } }
 
     private const val ROW = "row"
     private const val ORDER = "order"
@@ -173,7 +175,8 @@ internal object ListOps : OpArea {
     override val ops = listOf(
         Op("lists.row.hide", current = { c -> val d = listDef(c); val (k, n) = row(c, d, c.str("key")); rowObj(c.context, d.id, k, n) }) { c ->
             val d = listDef(c)
-            val (key, _) = row(c, d, c.str("key"))
+            val (key, name) = row(c, d, c.str("key"))
+            if (c.bool("hidden")) RowLockOps.refuseLocked(c.context, RowLockOps.route(c.context, d.id, key), name)
             setHidden(c, d.id, key, c.bool("hidden"))
         },
         Op("cards.hide") { c ->
