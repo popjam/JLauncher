@@ -167,4 +167,5 @@ The build is one local commit on the Mac, branch `recents-final` in `~/jl-recent
   650 / 650 ms, memory on Home and idle Home the same. Making the card costs the main thread about 50 to 220 ms on this emulator, against about 250 ms for
   opening the page itself; once per visit.
 - So that this never lands on a scroll, the card now waits until the page hasn't been touched for 1.5 s (6 s at most). Limit: leave while still scrolling,
-  and an existing card keeps its old place in the list. 8 of 8 returns since. Scrolling right after opening a page, before and after: waiting for the emulator.
+  and an existing card keeps its old place in the list. 8 of 8 returns since. Not run: scrolling right after opening a page, before and after (it waited 50 minutes
+  for the emulator and was stopped at the two-hour limit). Script: `ps.sh` in `~/jl-recents/.dev/recents-tools`. The speed numbers above are from the build without this wait.
