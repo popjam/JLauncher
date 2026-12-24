@@ -168,6 +168,7 @@ the T3 `machines` tool first (see the global AGENTS.md).
 
 ## Standard UI
 Every page is one of two building blocks; build new pages from them, not by hand.
+New pages are list pages, with no card version, unless James says otherwise (25 Dec 2026).
 - **List page**: `ui/ListPageFragment` (Stats, `StatListFragment`, is one). Title header with the list's pixel
   icon, rows from `StatListFragment.statRow` (pixel icon, name, value on the right), `HoldList` for hold-drag reorder,
   the hold menu (Hide, Delete, Select) and select mode; order and hidden rows in `Arrangement` (`arrangeName`). A

@@ -78,3 +78,17 @@ Overview loses the most as a list, since it exists to show several things at onc
 - Sideways on a chart page: the next row's page (drawn) or the same chart of the next stat.
 - Whether card pages stay available as a choice, or go.
 - Settings: whether choices open under the row (drawn) or step on a tap as four- and five-way ones do now.
+
+## Decisions from the quiz (25 Dec 2026)
+
+These win over everything above. Pictures: `G:\My Drive\JLauncher\2026-12-25 List quiz` (made-up data; source
+`card-lists-mockups/quiz/`). Confirmed differences inside the app, found by reading the code: `card-lists-audit/`.
+
+**Part 1**
+- Pages: all of them (stats, single days, places/people/shops/apps, Massage, updates and newsletter runs, Settings, Lockdown).
+- Old card pages stay behind one switch in Settings (all lists or all cards). His words: "Yes, but future should only do list
+  pages unless otherwise specified". So new pages are lists only, with no card version.
+- A chart opens on its own page. A row has one number, today's size, its icon in the page's colour.
+- Rows sit in one plain hand-ordered list with no headings, under a plain title (no coloured band, no big number).
+- Overview becomes a list of its cards.
+- Go into detail on: every area offered.
