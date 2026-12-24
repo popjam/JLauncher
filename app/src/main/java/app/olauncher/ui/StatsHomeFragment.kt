@@ -359,21 +359,23 @@ class StatsHomeFragment : CardPageFragment() {
             orientation = LinearLayout.HORIZONTAL
             updatePadding(top = 8.dpToPx())
             val names = resources.getStringArray(R.array.mood_names)
+            val levels = Faces.levels(context)
             mood.faces.forEach { face ->
                 addView(PixelFaceView(context).apply {
                     this.mood = face
                     color = mood.faceColor(context, face)
+                    wear(levels)
                     alpha = if (face == chosen) 1f else 0.3f
                     contentDescription = names[face]
                     val pad = 6.dpToPx()
-                    setPadding(pad, pad, pad, pad)
+                    if (levels == null) setPadding(pad, pad, pad, pad)
                     setOnClickListener {
                         store.setFace(selectedDate, MoodStore.MOOD, if (chosen == face) null else face)
                         load()
                         renderDay(container)
                         redraws.forEach { it() }
                     }
-                }, LinearLayout.LayoutParams(0, 46.dpToPx(), 1f))
+                }, LinearLayout.LayoutParams(0, (if (levels == null) 46 else 54).dpToPx(), 1f))
             }
         })
         // The note, to read: tapping it opens it on its own page to write, holding it records
@@ -547,10 +549,12 @@ class StatsHomeFragment : CardPageFragment() {
             gravity = Gravity.CENTER_VERTICAL
             data.days[date.toString()]?.face(MoodStore.MOOD)?.let { face ->
                 val mood = stats.first { it.id == MoodStore.MOOD }
+                val levels = Faces.levels(context)
                 addView(PixelFaceView(context).apply {
                     this.mood = face
                     color = mood.faceColor(context, face)
-                }, LinearLayout.LayoutParams(34.dpToPx(), 34.dpToPx()).apply { marginEnd = 14.dpToPx() })
+                    wear(levels)
+                }, Faces.spot(levels != null, 34).apply { marginEnd = 14.dpToPx() })
             }
             addView(card.textView(Style.TEXT_BODY, 235).apply {
                 text = getString(R.string.quoted, app.olauncher.helper.JournalText.preview(note, 400))

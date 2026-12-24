@@ -3,21 +3,20 @@ package app.olauncher.ui
 import android.content.Context
 import androidx.core.content.ContextCompat
 import app.olauncher.R
+import app.olauncher.t3.T3Moods
 
-/**
- * The pixel face that talks to you in every popup ([Sheet]), with a look for what it's saying:
- *
- * - [RESTRICTIVE] lockdown blocks, limits, refusals: red, angled brows, frown
- * - [WARNING] warnings and delete confirmations: amber, wide eyes, wavy mouth
- * - [SETTINGS] setting explanations and pickers, about text: grey, small smile
- * - [QUESTION] plain choices: white (ink), straight mouth, one raised brow
- * - [SUCCESS] done, and the tutorial: accent colour, ^ ^ eyes and a smile
- * - [CHECK_IN] the check-in: the face chosen there, in its mood colour ([Sheet.setMascot] with the face)
- */
 enum class Mascot {
     RESTRICTIVE, WARNING, SETTINGS, QUESTION, SUCCESS, CHECK_IN;
 
-    /** This look on a page whose ink is light ([darkPage]) or dark; null for [CHECK_IN], drawn from its mood */
+    fun mood(asks: Boolean): String? = when (this) {
+        RESTRICTIVE -> "locked"
+        WARNING -> "needs-you"
+        QUESTION -> if (asks) "needs-you" else T3Moods.NORMAL
+        SETTINGS -> T3Moods.NORMAL
+        SUCCESS -> "landed"
+        CHECK_IN -> null
+    }
+
     fun look(context: Context, darkPage: Boolean): PixelFaceView.Look? = when (this) {
         RESTRICTIVE -> PixelFaceView.Look(STERN, ContextCompat.getColor(context, R.color.moodSad))
         WARNING -> PixelFaceView.Look(WORRIED, Style.WARNING)
@@ -27,7 +26,6 @@ enum class Mascot {
         CHECK_IN -> null
     }
 
-    /** Puts this look (or, for [CHECK_IN], the mood [face]) on [view] */
     fun showOn(view: PixelFaceView, darkPage: Boolean, face: Int = app.olauncher.data.MoodStore.NEUTRAL) {
         val look = look(view.context, darkPage)
         if (look == null) {

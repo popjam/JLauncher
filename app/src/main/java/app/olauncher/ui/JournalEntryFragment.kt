@@ -86,8 +86,11 @@ class JournalEntryFragment : Fragment() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             day?.mood?.let { mood ->
-                addView(PixelFaceView(context).apply { this.mood = mood },
-                    LinearLayout.LayoutParams(22.dpToPx(), 22.dpToPx()).apply { marginEnd = 10.dpToPx() })
+                val levels = Faces.levels(context)
+                addView(PixelFaceView(context).apply {
+                    this.mood = mood
+                    wear(levels)
+                }, Faces.spot(levels != null, 22).apply { marginEnd = 10.dpToPx() })
             }
             addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             cleanUp = pillButton(context, ink, getString(R.string.journal_clean_up), null) { cleanUpTapped() }

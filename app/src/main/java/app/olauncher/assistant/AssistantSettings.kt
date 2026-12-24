@@ -42,6 +42,7 @@ import app.olauncher.ui.QuickSheetSettings
 import app.olauncher.ui.CardControls
 import app.olauncher.ui.CardLook
 import app.olauncher.ui.ControlStyle
+import app.olauncher.ui.Faces
 import app.olauncher.ui.HomeSettingsPage
 import app.olauncher.ui.ListPages
 import app.olauncher.ui.StatsHomeFragment
@@ -269,6 +270,9 @@ object AssistantSettings {
                 choices = { listOf(Choice("dot", R.string.badge_dot), Choice("number", R.string.badge_number), Choice("both", R.string.badge_both),
                     Choice("off", R.string.off)) },
                 get = { c -> prefs(c).assistantDrawingBadge }, set = { c, v -> prefs(c).assistantDrawingBadge = str(v) }),
+            SettingDef("home.faces", "faces", HOME, R.string.faces, SettingType.CHOICE,
+                choices = { listOf(Choice(Faces.ASSISTANT, R.string.faces_assistant), Choice(Faces.PLAIN, R.string.faces_plain)) },
+                get = { c -> prefs(c).faces }, set = { c, v -> prefs(c).faces = str(v) }),
             SettingDef("home.textSize", "textSize", HOME, R.string.text_size, SettingType.CHOICE, restyles = true,
                 choices = { listOf(Choice("smallest", R.string.size_smallest), Choice("small", R.string.size_small), Choice("normal", R.string.size_normal),
                     Choice("large", R.string.size_large), Choice("larger", R.string.size_larger)) },

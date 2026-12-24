@@ -265,6 +265,7 @@ class JournalFragment : Fragment() {
         list.removeAllViews()
         noteList.attach(list, scroll)
         val ink = ink
+        val levels = Faces.levels(context)
         var lastMonth: String? = null
         shown.take(limit).forEach { (date, day) ->
             // A heading for each month
@@ -288,7 +289,8 @@ class JournalFragment : Fragment() {
                 addView(PixelFaceView(context).apply {
                     val mood = day.mood
                     if (mood != null) this.mood = mood else visibility = View.INVISIBLE
-                }, LinearLayout.LayoutParams(26.dpToPx(), 26.dpToPx()).apply { marginEnd = 14.dpToPx(); topMargin = 2.dpToPx() })
+                    wear(levels)
+                }, Faces.spot(levels != null, 26).apply { marginEnd = 14.dpToPx(); topMargin = 2.dpToPx() })
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(TextView(context, null, 0, R.style.TextSmall).apply {

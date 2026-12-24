@@ -11,7 +11,6 @@ import app.olauncher.helper.MusicNow
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.t3.AssistantChat
 import app.olauncher.t3.Avatar
-import app.olauncher.t3.AvatarDrawing
 import app.olauncher.t3.PhoneNow
 import app.olauncher.t3.Portrait
 import app.olauncher.t3.T3Assistant
@@ -29,7 +28,7 @@ object AvatarNow {
         return T3Moods.avatarName(chat.faceSchedule, chat.avatar, now)
     }
 
-    private fun avatar(context: Context): Avatar? {
+    internal fun avatar(context: Context): Avatar? {
         if (!HomeDrawing.available(context)) return null
         return name(context)?.let { T3Avatars.get(context, it) }
     }
@@ -62,8 +61,6 @@ object AvatarNow {
         val chat = T3AssistantStore.chat(context) ?: return
         if (T3Moods.watchesMusic(chat.moods)) T3Signals.report(context, chat, phone(context), retry = true)
     }
-
-    fun levels(context: Context): List<AvatarDrawing>? = avatar(context)?.let { T3Moods.levels(it) }
 
     fun needsScreenTime(context: Context): Boolean =
         avatar(context) != null && T3AssistantStore.chat(context)?.let { T3Moods.watchesScreen(it.moods) } == true

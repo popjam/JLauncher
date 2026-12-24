@@ -32,20 +32,3 @@ object AvatarPaint {
         if (sign != null) canvas.drawBitmap(bitmap(sign, -1), null, box, paint)
     }
 }
-
-class AvatarView(context: android.content.Context, drawing: AvatarDrawing?) : android.view.View(context) {
-
-    var drawing: AvatarDrawing? = drawing
-        set(value) {
-            if (field == value) return
-            field = value
-            invalidate()
-        }
-
-    override fun onDraw(canvas: Canvas) {
-        val shown = drawing ?: return
-        val size = minOf(width - paddingLeft - paddingRight, height - paddingTop - paddingBottom).toFloat()
-        AvatarPaint.draw(canvas, shown, null, -1, paddingLeft + (width - paddingLeft - paddingRight - size) / 2f,
-            paddingTop + (height - paddingTop - paddingBottom - size) / 2f, size)
-    }
-}

@@ -505,8 +505,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
         viewModel.screenTimeMillis.observe(viewLifecycleOwner) {
             it ?: return@observe
-            // Every device's screen time together, so the face goes by Screen time's hours
-            binding.moodAvatar.mood = MoodStore.moodForTotalUsage(it)
+            showScreenFace(it)
             binding.moodAvatar.visibility = View.VISIBLE
             top?.refresh()
             if (top == null) drawing?.show()
@@ -1146,7 +1145,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val moneyBeside = (Arrangement.MONEY !in Arrangement.underClock(context) && Spending.showOnHome(context)) ||
             (Arrangement.LOCKDOWN !in Arrangement.underClock(context) && prefs.lockdownHomeWidget)
         binding.screenTimeColumn.isVisible = showScreenTime
-        // Holds the avatar's place beside the weather icon until there's a screen time, so the texts line up
+        showScreenFace(viewModel.screenTimeMillis.value)
         binding.moodAvatar.visibility = when {
             showScreenTime && viewModel.screenTimeMillis.value != null -> View.VISIBLE
             showScreenTime && showWeather -> View.INVISIBLE
@@ -1618,6 +1617,18 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 listOf(binding.setDefaultLauncher, binding.firstRunTips, binding.appUpdate), topHost)
             if (isResumed) top?.resume()
         }
+    }
+
+    private fun showScreenFace(millis: Long?) {
+        val levels = Faces.levels(requireContext())
+        binding.moodAvatar.mood = millis?.let { MoodStore.moodForTotalUsage(it) } ?: MoodStore.NEUTRAL
+        binding.moodAvatar.wear(levels)
+        val size = Faces.spot(levels != null, 32)
+        val params = binding.moodAvatar.layoutParams
+        if (params.width == size.width && params.height == size.height) return
+        params.width = size.width
+        params.height = size.height
+        binding.moodAvatar.layoutParams = params
     }
 
     private val topHost = object : HomeTop.Host {

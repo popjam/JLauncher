@@ -663,6 +663,11 @@ class SettingsFragment : LockdownBaseFragment() {
                 Arrangement.setDrawingAt(context, null)
                 render()
             },
+            segment("faces", getString(R.string.faces), R.string.info_faces, listOf(R.string.faces_assistant, R.string.faces_plain).map { getString(it) },
+                if (prefs.faces == Faces.PLAIN) 1 else 0) {
+                prefs.faces = if (it == 1) Faces.PLAIN else Faces.ASSISTANT
+                render()
+            },
             if (sizes.size <= 5) cycle("textSize", getString(R.string.text_size), R.string.info_text_size, sizes.map { sizeName(it) }, size) { setTextSize(sizes[it]) }
             else row("textSize", getString(R.string.text_size), R.string.info_text_size, value = sizeName(prefs.textSizeScale)) {
                 choose(getString(R.string.text_size), sizes.map { sizeName(it) }, size) { setTextSize(sizes[it]) }

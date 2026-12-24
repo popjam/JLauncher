@@ -1170,6 +1170,10 @@
     <string name="badge_both">Both</string>
     <string name="reset_position">Reset position</string>
     <string name="info_drawing_reset">Puts the face back in its usual place.</string>
+    <string name="faces">Faces in popups</string>
+    <string name="info_faces">INFO</string>
+    <string name="faces_assistant">Assistant</string>
+    <string name="faces_plain">Plain</string>
     <string name="drawing_unread">%1$s, %2$d unread</string>
     <string name="info_temperature">Shows temperatures in °C or °F, or uses your phone\'s region setting.</string>
     <string name="units_auto">Automatic</string>

@@ -4,10 +4,12 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import app.olauncher.R
 import app.olauncher.databinding.FragmentPauseBinding
 import app.olauncher.helper.appUsagePermissionGranted
@@ -51,6 +53,15 @@ class PauseScreen(
 
     init {
         binding.pauseFace.mood = app.olauncher.helper.BlockScreen.WARNING
+        Faces.popup(context, Mascot.WARNING)?.let { drawn ->
+            binding.pauseFace.drawing = drawn
+            binding.pauseFace.updateLayoutParams {
+                width = Faces.popupSize()
+                height = Faces.popupSize()
+            }
+            (binding.pauseCard.background.mutate() as? GradientDrawable)
+                ?.setStroke((Sheet.EDGE_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), Style.WARNING)
+        }
         binding.pauseCancel.setOnClickListener { onCancel() }
         binding.pauseOpen.setOnClickListener { onOpen(null) }
         listOf(binding.useFor2, binding.useFor5, binding.useFor10, binding.useFor30)

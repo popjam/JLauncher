@@ -172,6 +172,7 @@ class DayPageFragment : CardPageFragment() {
         card.scene.visibility = View.GONE
         val chosen = day?.face(stat.id)
         val faces = stat.faces
+        val levels = if (stat.wearsAvatar) Faces.levels(context) else null
         val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         body.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -179,15 +180,15 @@ class DayPageFragment : CardPageFragment() {
             faces.forEach { face ->
                 addView(PixelFaceView(context).apply {
                     mood = face
-                    // Counted stats (medicines, coffee and the like) in their own shades
-                    if (stat.medicine || stat.kind == StatKind.SLEEP) color = stat.faceColor(context, face)
+                    if (!stat.wearsAvatar) color = stat.faceColor(context, face)
+                    wear(levels)
                     alpha = if (chosen == null || chosen == face) 1f else 0.3f
                     contentDescription = faceName(stat, face)
                     setOnClickListener {
                         store.setFace(date, stat.id, if (chosen == face) null else face)
                         render()
                     }
-                }, LinearLayout.LayoutParams(0, 44.dpToPx(), 1f))
+                }, LinearLayout.LayoutParams(0, (if (levels == null) 44 else 54).dpToPx(), 1f))
             }
         })
         if (stat.labels.any { it.isNotEmpty() } || stat.id != MoodStore.MOOD) {

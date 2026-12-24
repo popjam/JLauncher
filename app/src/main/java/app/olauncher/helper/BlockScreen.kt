@@ -13,32 +13,26 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.ui.Faces
 import app.olauncher.ui.Mascot
 import app.olauncher.ui.PixelFaceView
 import app.olauncher.ui.Sheet
 
-/**
- * Lockdown's sheet, shown by the accessibility service over whatever is on screen: a card at the
- * bottom in the check-in's style, with a pixel face beside a light title, a line or two under it, and
- * a wide Close. Used for blocked apps, sites and settings pages, and for limit notices.
- */
 object BlockScreen {
 
-    /**
-     * The whole overlay: [shade] over the screen and the card at the bottom. [mood] picks the face
-     * ([BLOCKED]: the restrictive mascot; [WARNING]: the worried one). A tap on the shade closes it
-     * like Close, unless [dismissable] is false (something that must be finished first).
-     */
     fun view(context: Context, title: String, lines: List<String>, mood: Int, shade: Int, actions: List<Pair<String, () -> Unit>> = emptyList(),
              dismissable: Boolean = true, onClose: () -> Unit): View {
         val ink = Color.WHITE
         fun faint(alpha: Int) = ColorUtils.setAlphaComponent(ink, alpha)
+        val mascot = if (mood == BLOCKED) Mascot.RESTRICTIVE else Mascot.WARNING
+        val drawn = Faces.popup(context, mascot)
+        val edge = if (drawn == null) null else Faces.edge(context, mascot, darkPage = true)
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 cornerRadius = Style.radiusLarge
                 setColor(Color.BLACK)
-                setStroke((0.8f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), faint(128))
+                setStroke(((if (edge == null) 0.8f else Sheet.EDGE_DP) * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), edge ?: faint(128))
             }
             setPadding(20.dpToPx(), 20.dpToPx(), 20.dpToPx(), 18.dpToPx())
             // Touches on the card stay on the card
@@ -46,13 +40,11 @@ object BlockScreen {
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                val size = if (drawn == null) Sheet.FACE.dpToPx() else Faces.popupSize()
                 addView(PixelFaceView(context).apply {
-                    when (mood) {
-                        BLOCKED -> Mascot.RESTRICTIVE.showOn(this, darkPage = true)
-                        WARNING -> Mascot.WARNING.showOn(this, darkPage = true)
-                        else -> this.mood = mood
-                    }
-                }, LinearLayout.LayoutParams(Sheet.FACE.dpToPx(), Sheet.FACE.dpToPx()).apply {
+                    mascot.showOn(this, darkPage = true)
+                    drawing = drawn
+                }, LinearLayout.LayoutParams(size, size).apply {
                     marginEnd = 14.dpToPx()
                 })
                 addView(TextView(context, null, 0, R.style.TextLarge).apply {
@@ -110,10 +102,8 @@ object BlockScreen {
         }
     }
 
-    /** The sad red face, for anything blocked */
     const val BLOCKED = MoodStore.SAD
 
-    /** A warning face, for a limit running low */
     const val WARNING = MoodStore.SAD - 1
 
     /** Over a blocked app: nearly black, so the app doesn't show through */

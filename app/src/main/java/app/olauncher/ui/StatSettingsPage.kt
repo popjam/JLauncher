@@ -450,6 +450,7 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
         orientation = LinearLayout.VERTICAL
         setPadding(4.dpToPx(), 4.dpToPx(), 4.dpToPx(), 4.dpToPx())
         val faces = rowFaces(d)
+        val levels = if (d.medicine) null else Faces.levels(context)
         MoodStore.facesFor(d.scale).zip(faces).forEach { (place, face) ->
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -457,7 +458,8 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
                 addView(PixelFaceView(context).apply {
                     mood = face
                     color = PixelFaceView.faceColor(context, face, faces, d.medicine)
-                }, LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()))
+                    wear(levels)
+                }, Faces.spot(levels != null, 24))
                 addView(textBox(texts[place].orEmpty(), maxLength, InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, kept?.let { "$it|$place" }) {
                     texts[place] = it
                     onChange()

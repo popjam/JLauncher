@@ -272,6 +272,14 @@ Behaviours (keep them on every page):
 - The mascot (`ui/Mascot.kt`, drawn by `PixelFaceView`): `RESTRICTIVE` (red: lockdown blocks, limits, refusals),
   `WARNING` (amber: warnings, deletes), `SETTINGS` (grey: setting explanations and pickers), `QUESTION` (white: plain
   choices; the default), `SUCCESS` (accent: done, the tutorial), `CHECK_IN` (the face chosen in the check-in).
+- Faces (`ui/Faces.kt`, tested): the mascot and the mood faces show the assistant's avatar, still, whenever Home would
+  (`HomeDrawing.available`), unless Settings › Home screen › `home.faces` is Plain. What the popup is about picks the drawing
+  (`Mascot.mood`), never the assistant's mood now: blocked = `locked`; warnings and questions with two or more buttons and no list =
+  `needs-you`; settings, lists and pickers = `normal`; done = `landed`; moods and screen time = the five `level-` drawings. A missing
+  drawing is `normal`; no avatar = the pixel face. Always ask `Faces`, which reads only drawings kept on the phone, and never build
+  in a face or body. With an avatar the popup's border carries the colour (red, amber, accent) and a mood drawing has a line in its mood colour under it.
+  Whole pixels per cell (`Faces.fit`), 36dp at the smallest: below that the levels look alike, so the Days list, the 13dp scale samples and the icon in
+  Home's new header keep pixel faces, as do counted stats and Sleep, whose shade is the meaning (`StatInfo.wearsAvatar`).
 - Cards keep their size when their toggles change (held at the tallest state; shorter states fill the space). Card
   look (title style and size, toggle style) comes from Settings › Cards through `Card`/`CardControls`; no page draws
   its own titles or toggles. Buttons on cards are the standard card button: filled in the page's colour (outlined for
@@ -314,7 +322,7 @@ Behaviours (keep them on every page):
   last one stops. A change is also reported with no avatar on screen, but only while a mood uses it. Only on or off leaves the phone, never a title or app.
 - Bedtime mode is read from Digital Wellbeing's ongoing notification through the notification listener (`helper/Bedtime.kt`).
   It is unproved on a real phone; the server's bedtime hours work without it.
-- Shown on Home, the Assistant page, the side key card and the check-in (the five `level-` drawings for the daily mood only; saved
+- Shown on Home, the Assistant page, the side key card, popups and mood faces (see Faces in Standard UI; saved
   answers are unchanged). Hold plays the mood's animation (Home, the page); where there is none, hold does what it did before. Tap on the
   page's avatar says why. Only Home moves by itself (`ui/t3ui/AvatarMotion.kt`): while visible and focused, not while touched, nor in battery
   saver when `assistant.avatarBatterySaver` is off (on by default; it goes on when saver ends). Android's animations being off never stops it (James's choice;
@@ -454,8 +462,8 @@ Behaviours (keep them on every page):
     `apps.style` and `apps.autoDraw`.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
     `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
-    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | place <x> <y>|reset` (the
-    assistant's drawing on Home; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
+    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | place <x> <y>|reset` (the
+    assistant's drawing on Home, and which faces popups and moods show; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
     `order` (Stats › Lists is the list `Stats › Lists`; its lists on or off are also the setting `lists.pages`); `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
     `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |
     `add|edit|delete|taken|not-taken`; `limits` | `set|remove|pause`; `money` | `icon|merge|split|add|delete|essential|

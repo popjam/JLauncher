@@ -51,6 +51,8 @@ data class AvatarDrawing(val colors: List<Int>, val rows: List<String>, val hold
 
 data class Avatar(val name: String, val changedAt: String, val moods: Map<String, AvatarDrawing>) {
 
+    fun drawing(mood: String): AvatarDrawing? = moods[mood] ?: moods[T3Moods.NORMAL]
+
     companion object {
         const val SIGNS = "signs"
 

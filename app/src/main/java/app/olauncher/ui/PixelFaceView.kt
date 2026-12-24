@@ -10,11 +10,9 @@ import androidx.core.graphics.ColorUtils
 import app.olauncher.R
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.dpToPx
+import app.olauncher.t3.AvatarDrawing
+import app.olauncher.ui.t3ui.AvatarPaint
 
-/**
- * One-colour 16x16 pixel face. [mood] is 0 (happy) to 4 (sad); the mouth and colour change with it.
- * Set [look] instead for one of the mascot's looks in popups ([Mascot]): its own eyes, brows and mouth.
- */
 class PixelFaceView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -37,7 +35,23 @@ class PixelFaceView @JvmOverloads constructor(
             invalidate()
         }
 
-    /** The mascot's look: drawn instead of [mood]'s face when set */
+    var drawing: AvatarDrawing? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var underlined = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    fun wear(levels: List<AvatarDrawing>?) {
+        drawing = levels?.getOrNull(mood)
+        underlined = drawing != null
+    }
+
     var look: Look? = null
         set(value) {
             field = value
@@ -60,7 +74,24 @@ class PixelFaceView @JvmOverloads constructor(
         )
     }
 
+    private fun drawAvatar(canvas: Canvas, shown: AvatarDrawing) {
+        val line = if (underlined) Faces.LINE_DP.dpToPx() else 0
+        val gap = if (underlined) Faces.LINE_GAP_DP.dpToPx() else 0
+        val wide = width - paddingLeft - paddingRight
+        val high = height - paddingTop - paddingBottom
+        val room = minOf(wide, high - line - gap)
+        if (room <= 0) return
+        val side = if (room >= AvatarDrawing.SIZE) room / AvatarDrawing.SIZE * AvatarDrawing.SIZE else room
+        val left = paddingLeft + (wide - side) / 2
+        val top = paddingTop + (high - side - line - gap) / 2
+        AvatarPaint.draw(canvas, shown, null, -1, left.toFloat(), top.toFloat(), side.toFloat())
+        if (line == 0) return
+        val inset = side / 6f
+        canvas.drawRect(left + inset, (top + side + gap).toFloat(), left + side - inset, (top + side + gap + line).toFloat(), paint)
+    }
+
     override fun onDraw(canvas: Canvas) {
+        drawing?.let { return drawAvatar(canvas, it) }
         val size = minOf(width - paddingLeft - paddingRight, height - paddingTop - paddingBottom)
         // Whole-pixel cells keep the edges crisp
         val cell = (size / GRID).coerceAtLeast(1)

@@ -738,6 +738,10 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("ASSISTANT_DRAWING", true)
         set(value) = prefs.edit { putBoolean("ASSISTANT_DRAWING", value) }
 
+    var faces: String
+        get() = prefs.getString("FACES", null) ?: "assistant"
+        set(value) = prefs.edit { putString("FACES", value) }
+
     var assistantDrawingSize: String
         get() = prefs.getString("ASSISTANT_DRAWING_SIZE", null) ?: "large"
         set(value) = prefs.edit { putString("ASSISTANT_DRAWING_SIZE", value) }

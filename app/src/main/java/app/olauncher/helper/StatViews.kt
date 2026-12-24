@@ -55,6 +55,8 @@ data class StatInfo(
         return PixelFaceView.faceColor(context, face, faces, false)
     }
 
+    val wearsAvatar get() = !medicine && kind != StatKind.SLEEP
+
     /** The colour its own cards are drawn in: Mood's for Mood, a medicine's purple, the theme's middle shade, or its own colour. */
     val themeColor: Int
         get() = kind.shades?.takeIf { medicine }?.let { androidx.core.graphics.ColorUtils.blendARGB(it.first, it.second, 0.45f) }

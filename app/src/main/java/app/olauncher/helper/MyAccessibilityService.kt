@@ -53,6 +53,7 @@ class MyAccessibilityService : AccessibilityService() {
         runCatching { registerReceiver(unlocked, android.content.IntentFilter(Intent.ACTION_USER_PRESENT)) }
         runCatching { registerReceiver(screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         breakBubble.start()
+        app.olauncher.ui.Faces.warm(this)
     }
 
     /** The break's countdown over every app, when it's turned on */

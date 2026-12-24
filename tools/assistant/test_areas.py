@@ -143,9 +143,12 @@ class Drawing(unittest.TestCase):
              "choices": [{"value": "large", "label": "Large"}, {"value": "xlarge", "label": "Extra large"}]},
             {"id": "home.drawingBadge", "label": "Unread badge", "page": ["Settings", "Home screen"], "type": "choice", "value": "dot",
              "choices": [{"value": "dot", "label": "Dot"}, {"value": "number", "label": "Number"}, {"value": "off", "label": "Off"}]},
+            {"id": "home.faces", "label": "Faces", "page": ["Settings", "Home screen"], "type": "choice", "value": "assistant",
+             "choices": [{"value": "assistant", "label": "Assistant"}, {"value": "plain", "label": "Plain"}]},
         ]
         for argv, sent in ((["drawing", "off"], ("home.drawing", False)), (["drawing", "size", "extra", "large"], ("home.drawingSize", "xlarge")),
-                           (["drawing", "sign", "count"], ("home.drawingBadge", "number")), (["drawing", "sign", "none"], ("home.drawingBadge", "off"))):
+                           (["drawing", "sign", "count"], ("home.drawingBadge", "number")), (["drawing", "sign", "none"], ("home.drawingBadge", "off")),
+                           (["drawing", "faces", "plain"], ("home.faces", "plain"))):
             db = state_db()
             db.data["assistant"]["schema"]["settings"] = schema
             code, out, _ = run(argv, db=db)
