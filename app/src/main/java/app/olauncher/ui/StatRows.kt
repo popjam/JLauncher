@@ -104,20 +104,21 @@ internal fun StatFigures.moodByRow(
     dates: Collection<LocalDate>,
     groupings: List<Pair<List<String>, (LocalDate) -> Int?>>,
     measured: List<StatInfo> = stats.filter { it.id == MoodStore.MOOD },
-    minDays: Int = StatPageFragment.SLEEP_MIN_NIGHTS,
+    groupMin: Int = 1,
+    extra: List<DataRow> = emptyList(),
 ): DataRow? {
     val mood = stats.firstOrNull { it.id == MoodStore.MOOD } ?: return null
     val today = LocalDate.now()
     val past = dates.filter { it < today && valueOf(mood, it) != null }
-    if (past.size < minDays) return missingRow(title, StatIcons.MOOD, text(R.string.lists_after_days, minDays))
+    if (past.size < StatPageFragment.SLEEP_MIN_NIGHTS) return missingRow(title, StatIcons.MOOD, text(R.string.lists_after_days, StatPageFragment.SLEEP_MIN_NIGHTS))
     val tables = groupings.map { (names, groupOf) ->
-        names to measured.map { s -> StatRanks.averages(names.size, past, { groupOf(it) }, { valueOf(s, it) }) }
+        names to measured.map { s -> StatRanks.averages(names.size, past, { groupOf(it) }, { valueOf(s, it) }).map { found -> found?.takeIf { it.second >= groupMin } } }
     }.filter { (_, perStat) -> (perStat.firstOrNull()?.count { it != null } ?: 0) >= 2 }
     if (tables.isEmpty()) return missingRow(title, StatIcons.MOOD, text(R.string.needs_more_days))
     val (firstNames, firstStats) = tables.first()
     val best = firstStats.first().indices.filter { firstStats.first()[it] != null }.maxByOrNull { firstStats.first()[it]!!.first }
-    return pageRow(title, StatIcons.MOOD, best?.let { firstNames[it] }, tables.map { it.second }) {
-        tables.map { (names, perStat) ->
+    return pageRow(title, StatIcons.MOOD, best?.let { firstNames[it] }, tables.map { it.second } to extra.map { it.value }) {
+        val shown: List<RowPart> = tables.map { (names, perStat) ->
             RowPart.Groups(
                 names.mapIndexed { g, name ->
                     val average = perStat.first()[g]?.first
@@ -134,6 +135,7 @@ internal fun StatFigures.moodByRow(
                 },
             )
         }
+        if (extra.isEmpty()) shown else shown + RowPart.Rows(extra)
     }
 }
 

@@ -37,6 +37,8 @@ internal object StatLists {
         StatKind.WEATHER to ::weatherRows,
         StatKind.PEOPLE to ::peopleRows,
         StatKind.WORK to ::workRows,
+        StatKind.MUSIC to ::musicRows,
+        StatKind.VIBECODING to ::vibeRows,
     )
 
     fun converted(kind: StatKind): Boolean = kind in PAGES

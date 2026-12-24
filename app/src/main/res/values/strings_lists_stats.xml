@@ -19,4 +19,10 @@
     <string name="lists_stats_work_a_day">A day at work</string>
     <string name="lists_stats_arrive">Arrive</string>
     <string name="lists_stats_leave">Leave</string>
+    <string name="lists_stats_nothing_played">Nothing played yet</string>
+    <string name="lists_stats_usual_day">A usual day</string>
+    <string name="lists_stats_sleep_late">Sleep after late nights</string>
+    <string name="lists_stats_sleep_otherwise">Sleep otherwise</string>
+    <string name="lists_stats_late_share">Late at night</string>
+    <string name="lists_stats_read">Read</string>
 </resources>
