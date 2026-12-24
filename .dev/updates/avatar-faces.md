@@ -25,12 +25,14 @@ Size: moderate. Orchestrator: PC thread "Popups and other pixel faces show the a
 - Setting: Settings › Home screen › "Faces" (`home.faces`): Assistant (default) or Plain. PC tool: `drawing faces assistant|plain`, undoable.
 
 ## Steps
-- [ ] Second opinion on this plan (Neon)
-- [ ] Popups, block screen, pause screen
-- [ ] Mood and screen time faces
-- [ ] Setting and assistant action, AGENTS.md, What's new
-- [ ] Wording (Neon)
+- [x] Second opinion on this plan (Neon)
+- [x] Popups, block screen, pause screen
+- [x] Mood and screen time faces
+- [x] Setting and assistant action, AGENTS.md, What's new
+- [x] Wording (Neon)
 - [ ] Mac: unit tests, emulator at normal and Jelly Star size, popup open time before and after, phone build
 - [ ] PC: publish
 
 ## Notes
+- Neon's opinion: questions could stay on `normal`; kept `needs-you`, as James's brief asks. On a counted stat the check-in's header shows the
+  `normal` drawing. The quick sheet's project list keeps its own icon (a project icon, not a mood). The line sits outside the drawing's square.
