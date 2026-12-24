@@ -7,6 +7,7 @@ import android.os.BatteryManager
 import androidx.core.content.ContextCompat
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.Bedtime
+import app.olauncher.helper.MusicNow
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.t3.AssistantChat
 import app.olauncher.t3.Avatar
@@ -43,7 +44,7 @@ object AvatarNow {
         val screen = if (!context.appUsagePermissionGranted()) null
             else ((runCatching { MoodStore(context).getDay(LocalDate.now())?.usageMs }.getOrNull() ?: 0L) / 60_000L).toInt()
         val time = LocalTime.now()
-        return PhoneNow(time.hour * 60 + time.minute, T3Gate.cardsOnly(context), listening, Bedtime.on(), charging,
+        return PhoneNow(time.hour * 60 + time.minute, T3Gate.cardsOnly(context), listening, Bedtime.on(), charging, MusicNow.on(context),
             if (level >= 0 && scale > 0) level * 100 / scale else null, screen)
     }
 
@@ -55,6 +56,11 @@ object AvatarNow {
         T3Signals.report(context, chat, phone)
         return T3Moods.pick(chat.moods, avatar, T3Avatars.get(context, Avatar.SIGNS), phone,
             T3Moods.serverOn(T3AssistantStore.states(context, now), now, T3AssistantStore.statesRead(context).at, T3Assistant.availabilityNow(chat, now)))
+    }
+
+    fun report(context: Context) {
+        val chat = T3AssistantStore.chat(context) ?: return
+        if (T3Moods.watchesMusic(chat.moods)) T3Signals.report(context, chat, phone(context), retry = true)
     }
 
     fun levels(context: Context): List<AvatarDrawing>? = avatar(context)?.let { T3Moods.levels(it) }

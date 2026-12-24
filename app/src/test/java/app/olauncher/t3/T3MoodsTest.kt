@@ -122,6 +122,20 @@ class T3MoodsTest {
     }
 
     @Test
+    fun musicShowsOnlyWhereAMoodAsksForIt() {
+        val withMusic = T3Moods.parse("""[{"name":"music","label":"Music playing","when":[{"signal":"music"}]},
+            {"name":"later","label":"Later","when":[{"signal":"notYetKnown","above":1}]}]""")
+        val all = avatar("normal", "music", "later")
+        fun mood(phone: PhoneNow) = T3Moods.pick(withMusic, all, null, phone, emptyMap())!!.mood
+        assertEquals("music", mood(noon.copy(music = true)))
+        assertNull(mood(noon))
+        assertEquals("music", T3Moods.reported(withMusic, noon.copy(music = true)))
+        assertEquals(T3Moods.reported(moods, noon), T3Moods.reported(moods, noon.copy(music = true)))
+        assertTrue(T3Moods.watchesMusic(withMusic))
+        assertEquals(false, T3Moods.watchesMusic(moods))
+    }
+
+    @Test
     fun thePauseHasAReason() {
         val still = Portrait(drawing(1), null, "bedtime", null)
         val moving = still.copy(drawing = drawing(1).copy(hold = listOf(AvatarFrame(List(24) { "a".repeat(24) }, 100))))
@@ -165,7 +179,7 @@ class T3MoodsTest {
 
     @Test
     fun theChatKeepsTheAvatarFields() {
-        val body = """{"enabled":true,"name":"A","avatar":"x","avatarHold":false,"avatarMoves":"always","avatarEverySeconds":7,"avatarBatterySaver":false,
+        val body = """{"enabled":true,"name":"A","avatar":"x","avatarHold":false,"avatarMoves":"always","avatarEverySeconds":7,"avatarBatterySaver":false,"moodMusicSeconds":9,
             "avatars":[{"name":"x","changedAt":"2"}],"states":[{"name":"hot","why":"Warm","phone":true}],
             "moods":[{"name":"hot","label":"Hot","when":[]}]}"""
         val chat = T3Assistant.parse(T3Assistant.json(T3Assistant.parse(body)!!))!!
@@ -174,6 +188,7 @@ class T3MoodsTest {
         assertEquals("always", chat.avatarMoves)
         assertEquals(7, chat.avatarEverySeconds)
         assertEquals(false, chat.avatarBatterySaver)
+        assertEquals(9, chat.moodMusicSeconds)
         assertTrue(T3Assistant.parse("""{"enabled":true,"name":"A"}""")!!.avatarBatterySaver)
         assertEquals("2", chat.avatars!!.single().changedAt)
         assertEquals("Warm", chat.states.single().why)

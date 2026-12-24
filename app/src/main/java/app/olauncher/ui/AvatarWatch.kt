@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
+import app.olauncher.helper.MusicNow
 
 class AvatarWatch(context: Context, private val onChange: () -> Unit) {
 
@@ -29,6 +30,7 @@ class AvatarWatch(context: Context, private val onChange: () -> Unit) {
     fun on(wanted: Boolean) {
         if (wanted == registered) return
         registered = wanted
+        if (wanted) MusicNow.addListener(onChange) else MusicNow.removeListener(onChange)
         if (!wanted) {
             runCatching { app.unregisterReceiver(receiver) }
             return

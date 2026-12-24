@@ -1,4 +1,5 @@
 # 2026-12-25
+- Your assistant's drawing now changes while your phone is playing music, a podcast or a video. You can set how long it stays after playback stops in your assistant's settings.
 - Your assistant's face on Home stops thinking by itself soon after its message is ready, even when the notification arrives late.
 
 # 2026-12-24

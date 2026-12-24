@@ -12,6 +12,7 @@ data class PhoneNow(
     val listening: Boolean = false,
     val bedtimeMode: Boolean = false,
     val charging: Boolean = false,
+    val music: Boolean = false,
     val battery: Int? = null,
     val screenMinutes: Int? = null,
 )
@@ -38,9 +39,10 @@ object T3Moods {
 
     private const val BEDTIME = "bedtimeMode"
     private const val CHARGING = "charging"
+    private const val MUSIC = "music"
     private const val BATTERY = "battery"
     private const val SCREEN = "screenMinutes"
-    private val REPORTED = setOf(BEDTIME, CHARGING, BATTERY, SCREEN)
+    private val REPORTED = setOf(BEDTIME, CHARGING, MUSIC, BATTERY, SCREEN)
     private val NEEDS_MACHINE = setOf("thinking")
     private const val REPLYING = "replying"
     private val WAITS = setOf(REPLYING, "thinking")
@@ -81,6 +83,7 @@ object T3Moods {
         "listening" -> phone.listening
         BEDTIME -> phone.bedtimeMode
         CHARGING -> phone.charging
+        MUSIC -> phone.music
         BATTERY -> !phone.charging && within(phone.battery, c)
         SCREEN -> within(phone.screenMinutes, c)
         else -> false
@@ -138,7 +141,11 @@ object T3Moods {
     fun reported(moods: List<Mood>, phone: PhoneNow): String =
         moods.filter { m -> m.conditions.any { it.signal in REPORTED && holds(it, phone) } }.joinToString(",") { it.name }
 
-    fun watchesScreen(moods: List<Mood>): Boolean = moods.any { m -> m.conditions.any { it.signal == SCREEN } }
+    fun watchesScreen(moods: List<Mood>): Boolean = watches(moods, SCREEN)
+
+    fun watchesMusic(moods: List<Mood>): Boolean = watches(moods, MUSIC)
+
+    private fun watches(moods: List<Mood>, signal: String) = moods.any { m -> m.conditions.any { it.signal == signal } }
 
     fun avatarName(schedule: List<AssistantFaceAt>, avatar: String?, now: Long): String? {
         val entry = schedule.lastOrNull { it.at <= now }

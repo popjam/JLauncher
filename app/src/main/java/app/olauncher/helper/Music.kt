@@ -201,10 +201,15 @@ class MusicTracker(private val context: Context, private val listener: Component
 
     private val sessions = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
     private val tracked = mutableMapOf<android.media.session.MediaSession.Token, Tracked>()
+    private var active = emptySet<android.media.session.MediaSession.Token>()
     private val onChanged = MediaSessionManager.OnActiveSessionsChangedListener { follow(it.orEmpty()) }
 
     private inner class Tracked(val controller: MediaController) : MediaController.Callback() {
         var playingSince: Long? = null
+        private var here = isHere(controller.playbackInfo)
+
+        fun soundsHere() = playingSince != null && here && controller.sessionToken in active && controller.packageName != context.packageName
+
         var artist: String? = artistOf(controller.metadata)
         var title: String? = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
 
@@ -233,9 +238,15 @@ class MusicTracker(private val context: Context, private val listener: Component
                 flush()
                 playingSince = null
             }
+            tell()
         }
 
         override fun onPlaybackStateChanged(state: PlaybackState?) = runSafely { update(state) }
+
+        override fun onAudioInfoChanged(info: MediaController.PlaybackInfo) = runSafely {
+            here = isHere(info)
+            tell()
+        }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) = runSafely {
             // The time so far goes to the track that was playing
@@ -254,6 +265,7 @@ class MusicTracker(private val context: Context, private val listener: Component
             flush()
             playingSince = null
             tracked.remove(controller.sessionToken)
+            tell()
         }
     }
 
@@ -274,10 +286,16 @@ class MusicTracker(private val context: Context, private val listener: Component
                 it.controller.unregisterCallback(it)
             }
             tracked.clear()
+            tell()
         }
     }
 
+    private fun tell() = MusicNow.set(context, tracked.values.any { it.soundsHere() })
+
+    private fun isHere(info: MediaController.PlaybackInfo?) = info?.playbackType != MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
+
     private fun follow(controllers: List<MediaController>) {
+        active = controllers.map { it.sessionToken }.toSet()
         controllers.forEach { controller ->
             if (tracked.containsKey(controller.sessionToken)) return@forEach
             val session = Tracked(controller)
@@ -285,6 +303,7 @@ class MusicTracker(private val context: Context, private val listener: Component
             controller.registerCallback(session)
             session.update(controller.playbackState)
         }
+        tell()
     }
 
     private fun artistOf(metadata: MediaMetadata?): String? =
