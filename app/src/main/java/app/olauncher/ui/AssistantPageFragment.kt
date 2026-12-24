@@ -25,7 +25,9 @@ import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import app.olauncher.QuickSheetActivity
 import app.olauncher.R
+import app.olauncher.helper.Away
 import app.olauncher.helper.Dictation
+import app.olauncher.helper.Reach
 import app.olauncher.helper.copyToClipboard
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
@@ -175,7 +177,7 @@ class AssistantPageFragment : Fragment() {
     private var sending = false
     private var savedText: String? = null
     private var started = false
-    private var unavailable = false
+    private var phoneOff = false
     private var shownSig: Any? = null
     private var stick = false
     private val handler = Handler(Looper.getMainLooper())
@@ -233,11 +235,10 @@ class AssistantPageFragment : Fragment() {
             val app = context?.applicationContext ?: return
             looking = true
             thread(name = "t3-assistant-poll") {
-                val result = T3AssistantStore.refresh(app)
+                T3AssistantStore.refresh(app)
                 handler.post {
                     if (view == null || gen != pollGen) return@post
                     looking = false
-                    unavailable = result !is T3AssistantStore.Result.Fresh
                     render()
                     val chat = T3AssistantStore.chat(app)
                     val quick = chat?.answering == true || chat?.chat?.any { it.fromUser && it.answer == "waiting" } == true || T3Outbox.list(app).any { it.assistant && it.state != T3OutState.NOT_SENT }
@@ -521,7 +522,7 @@ class AssistantPageFragment : Fragment() {
         T3AssistantStore.addListener(onStore)
         T3BackupAnswers.watching(true)
         Dictation.addListener(onRecording)
-        (watch ?: AvatarWatch(requireContext()) { if (view != null) render() }.also { watch = it }).on(true)
+        (watch ?: AvatarWatch(requireContext()) { if (view != null) connectionChanged() }.also { watch = it }).on(true)
         shotView?.refresh()
         showDraft()
         cardView.start()
@@ -535,6 +536,13 @@ class AssistantPageFragment : Fragment() {
         lookAgain = false
         handler.removeCallbacks(poll)
         handler.post(poll)
+    }
+
+    private fun connectionChanged() {
+        val off = Reach.phoneOff(requireContext())
+        if (phoneOff && !off) restartPoll()
+        phoneOff = off
+        render()
     }
 
     private fun chatChanged() {
@@ -664,7 +672,7 @@ class AssistantPageFragment : Fragment() {
         val now = System.currentTimeMillis()
         listening = bar.recording
         face.portrait = AvatarNow.portrait(context, listening)
-        face.motion.look = if (face.portrait == null) T3Assistant.lookNow(chat, now, unavailable) else null
+        face.motion.look = if (face.portrait == null) T3AssistantStore.look(app) else null
         if (why.visibility == View.VISIBLE) showWhy(face.portrait != null)
         handler.removeCallbacks(changeLook)
         if (isResumed) chat?.let { T3AssistantLooks.nextChangeAt(it.states, now) }?.let { handler.postDelayed(changeLook, it - now + 200) }
@@ -895,6 +903,11 @@ class AssistantPageFragment : Fragment() {
         why.setTextColor(ColorUtils.setAlphaComponent(T3AssistantStyles.readable(pageInk), 200))
         why.text = portrait?.why ?: getString(R.string.avatar_normal)
         handler.postDelayed(hideWhy, WHY_MS)
+        hideRepeatedWhy()
+    }
+
+    private fun hideRepeatedWhy() {
+        if (status.visibility == View.VISIBLE && TextUtils.equals(status.text, why.text)) why.visibility = View.GONE
     }
 
     private var readSent: String? = null
@@ -926,12 +939,14 @@ class AssistantPageFragment : Fragment() {
         val context = requireContext()
         val machine = chat?.machine?.takeIf { it.isNotBlank() }
         val availability = T3Assistant.availabilityNow(chat, System.currentTimeMillis())
-        val away = chat?.backupFor ?: machine
+        val gone = chat?.backupFor ?: machine
+        val away = Reach.away(context)
         val words = when {
             chat?.enabled == false -> getString(R.string.off)
-            chat?.backupFor != null && !unavailable -> getString(R.string.t3a_backup, machine.orEmpty())
+            away == Away.PHONE -> getString(R.string.t3_phone_offline)
+            chat?.backupFor != null && away == null -> getString(R.string.t3a_backup, machine.orEmpty())
             availability == "restarting" -> machine?.let { getString(R.string.t3_machine_restarting, it) } ?: getString(R.string.t3_restarting)
-            availability == "offline" || unavailable -> away?.let { getString(R.string.t3_machine_offline, it) } ?: getString(R.string.t3_offline)
+            availability == "offline" || away != null -> gone?.let { getString(R.string.t3_machine_offline, it) } ?: getString(R.string.t3_offline)
             else -> null
         }
         status.text = words
@@ -940,6 +955,7 @@ class AssistantPageFragment : Fragment() {
             status.text = getString(R.string.t3_sign_in)
             status.visibility = View.VISIBLE
         }
+        hideRepeatedWhy()
     }
 
     private fun stampWords(at: Long): String {

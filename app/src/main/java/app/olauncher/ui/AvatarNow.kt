@@ -7,7 +7,9 @@ import android.os.BatteryManager
 import androidx.core.content.ContextCompat
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.Bedtime
+import app.olauncher.helper.Away
 import app.olauncher.helper.MusicNow
+import app.olauncher.helper.Reach
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.t3.AssistantChat
 import app.olauncher.t3.Avatar
@@ -44,7 +46,14 @@ object AvatarNow {
             else ((runCatching { MoodStore(context).getDay(LocalDate.now())?.usageMs }.getOrNull() ?: 0L) / 60_000L).toInt()
         val time = LocalTime.now()
         return PhoneNow(time.hour * 60 + time.minute, T3Gate.cardsOnly(context), listening, Bedtime.on(), charging, MusicNow.on(context),
-            if (level >= 0 && scale > 0) level * 100 / scale else null, screen)
+            if (level >= 0 && scale > 0) level * 100 / scale else null, screen, away(context))
+    }
+
+    private fun away(context: Context): String? {
+        val gone = Reach.away(context) ?: Away.COMPUTER.takeIf {
+            T3Assistant.availabilityNow(T3AssistantStore.chat(context), System.currentTimeMillis()) == "offline"
+        }
+        return Reach.words(context, gone)
     }
 
     fun portrait(context: Context, listening: Boolean = false): Portrait? {
@@ -54,7 +63,7 @@ object AvatarNow {
         val phone = phone(context, listening)
         T3Signals.report(context, chat, phone)
         return T3Moods.pick(chat.moods, avatar, T3Avatars.get(context, Avatar.SIGNS), phone,
-            T3Moods.serverOn(T3AssistantStore.states(context, now), now, T3AssistantStore.statesRead(context).at, T3Assistant.availabilityNow(chat, now)))
+            T3Moods.serverOn(T3AssistantStore.states(context, now), now, T3AssistantStore.statesRead(context).at, if (phone.away != null) "offline" else T3Assistant.availabilityNow(chat, now)))
     }
 
     fun report(context: Context) {

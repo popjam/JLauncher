@@ -8,6 +8,7 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation.NavController
 import app.olauncher.R
+import app.olauncher.helper.Reach
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Drafts
@@ -30,7 +31,7 @@ import kotlin.concurrent.thread
 internal object T3QueueRows {
 
     fun words(context: Context) = T3QueueWords(
-        waitingFor = { m -> context.getString(R.string.t3p_waiting_for, m) },
+        waitingFor = { m -> if (Reach.phoneOff(context)) context.getString(R.string.t3p_waiting_internet) else context.getString(R.string.t3p_waiting_for, m) },
         waiting = context.getString(R.string.t3p_waiting),
         notSent = context.getString(R.string.t3p_not_sent),
         sendsAfterRestart = context.getString(R.string.t3_sends_after_restart),

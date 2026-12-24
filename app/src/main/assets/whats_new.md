@@ -8,6 +8,7 @@
 - Each computer shows one word for how it is doing, such as Resting, Working or Overheating.
 - The T3 page shows the word for whichever computer is worst off. Tap the word to open that computer.
 - The Usage and Stats numbers on the T3 page are already up to date when you open it. Change how often they're checked, or turn it off, in Settings › Projects › T3.
+- Your assistant's drawing now switches to its offline look by itself when your phone has no internet or your computer can't be reached, and returns once the connection is back. The chat also says whether your phone or your computer is offline.
 
 # 2026-12-24
 - The assistant's answers appear while they are being written.

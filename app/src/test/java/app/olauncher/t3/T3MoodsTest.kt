@@ -233,4 +233,22 @@ class T3MoodsTest {
         assertEquals(waits.sorted(), waits)
         assertTrue(waits.sum() < 10 * 60_000L)
     }
+
+    @Test
+    fun noConnectionShowsTheOfflineMoodInItsPlace() {
+        val list = T3Moods.parse("""[{"name":"locked","label":"Locked","when":[{"signal":"locked"}]},
+            {"name":"offline","label":"Offline","when":[{"signal":"finding","like":"x"},{"signal":"usageOut"},{"signal":"noConnection"}]},
+            {"name":"landed","label":"Update finished","when":[{"signal":"updateMinutes","below":30}]}]""")
+        val set = avatar("normal", "locked", "offline", "landed")
+        val landed = T3Moods.serverOn(listOf(AssistantState("landed", now + 60_000, "An update finished")), now, now, "online")
+        val gone = noon.copy(away = "Phone offline")
+        assertEquals("landed", T3Moods.pick(list, set, null, noon, landed)!!.mood)
+        val off = T3Moods.pick(list, set, null, gone, landed)!!
+        assertEquals("offline", off.mood)
+        assertEquals("Phone offline", off.why)
+        assertEquals("locked", T3Moods.pick(list, set, null, gone.copy(locked = true), landed)!!.mood)
+        assertEquals("landed", T3Moods.pick(list.reversed(), set, null, gone, landed)!!.mood)
+        assertEquals("landed", T3Moods.pick(list.filter { it.name != "offline" }, set, null, gone, landed)!!.mood)
+        assertEquals("", T3Moods.reported(list, gone))
+    }
 }

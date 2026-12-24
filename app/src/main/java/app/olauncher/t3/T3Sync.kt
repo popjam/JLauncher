@@ -3,6 +3,7 @@ package app.olauncher.t3
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import app.olauncher.helper.Reach
 import app.olauncher.ui.t3quiz.QuizSession
 
 /**
@@ -161,6 +162,7 @@ object T3Sync {
                 T3Backup.learn(app, json)
                 runCatching { T3Block.learn(app, org.json.JSONObject(json).optJSONObject("assistant")?.optJSONObject("blocked")) }
                 T3Backup.failover.primaryAnswered()
+                Reach.answered()
                 T3Cards.parse(json)?.let { T3Restart.learn(app, it.machines) }
                 val asked = refreshRequests(app, json)
                 if (before != json || wasOnline != true || asked) changed()
@@ -178,6 +180,7 @@ object T3Sync {
                 items
             } catch (e: T3Failure) {
                 T3Backup.failover.primaryFailed(e)
+                if (T3Backup.ref(app) == null) Reach.failed(app, e)
                 if (e.unauthorized) {
                     signedOut(app)
                 } else if (store.online != false) {

@@ -44,6 +44,7 @@
 
     <!-- Sending -->
     <string name="t3p_waiting_for">Waiting for %s</string>
+    <string name="t3p_waiting_internet">Waiting for internet</string>
     <string name="t3p_waiting">Waiting</string>
     <string name="t3p_not_sent">Not sent</string>
     <string name="t3p_reply_sent">Reply sent</string>

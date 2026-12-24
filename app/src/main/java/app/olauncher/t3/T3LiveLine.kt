@@ -60,7 +60,7 @@ class T3LiveLine private constructor(private val app: Context, private val liste
             val started = System.currentTimeMillis()
             var up = false
             try {
-                val stream = T3Backup.call(app) { api, _ -> api.assistantLive { connection = it } }
+                val stream = T3Backup.call(app, counts = false) { api, _ -> api.assistantLive { connection = it } }
                 if (closed) break
                 up = true
                 connected = true

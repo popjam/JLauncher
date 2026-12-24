@@ -329,13 +329,24 @@ Behaviours (keep them on every page):
   itself (`t3/T3Moods.kt`, pure, tested): the first mood in the server's `moods` that is on and has a drawing, else a sign from the
   `signs` avatar over `normal`. Limits and order are the server's; never write them into the phone. No avatar or an older server =
   the 12x12 face and its `looks`, as before.
-- The phone works out `clock`, `locked`, `listening`, `bedtimeMode`, `charging`, `music`, `battery` (unplugged only) and `screenMinutes`
-  (`ui/AvatarNow.kt`); server states marked `phone` are ignored. A state without `until` counts for an hour after the chat copy was
+- The phone works out `clock`, `locked`, `listening`, `bedtimeMode`, `charging`, `music`, `battery` (unplugged only), `screenMinutes`
+  and `noConnection` (`ui/AvatarNow.kt`); server states marked `phone` are ignored. A state without `until` counts for an hour after the chat copy was
   read from the server, so a lockdown with no connection still shows locked.
 - `POST /assistant/signals` goes only when which phone moods are on changes, with work already going on (`t3/T3Signals.kt`).
 - `music` (`helper/MusicNow.kt`, fed by `MusicTracker`'s session callbacks, no polling) is on while an active media session on this phone plays: music, podcasts,
   radio and videos. Not calls (no session), JLauncher's own voice notes or sound cast to another device. It goes off the server's `moodMusicSeconds` after the
   last one stops. A change is also reported with no avatar on screen, but only while a mood uses it. Only on or off leaves the phone, never a title or app.
+- `noConnection` (`helper/Reach.kt`, rule `ReachRule`, tested) is a condition of the server's `offline` mood, so a phone without internet shows the offline
+  drawing by itself, in the mood's own place and only while it is on. It holds after the server's `moodOfflineSeconds` ("Offline shows after") with no network, or
+  when requests to the assistant fail and one still fails that long after the first, with no answer between. Any answer ends it; a returning network ends the phone's, and an away computer's
+  gets one look then.
+  Networks are counted without VPNs, because Tailscale's stays up with Wi-Fi and data off. A Wi-Fi without internet counts as the phone's fault only once requests
+  fail too. A restart notice and the live answer line (`counts = false`) are no evidence; a backup that answers is an answer. The inbox's failures count only without a backup.
+- It never polls: Android's callback runs only while an avatar is on screen (`AvatarWatch`), evidence is `T3Backup.call` and `T3Sync.refresh`, and the only
+  requests of its own are one look to confirm a first failure and one when an avatar comes on screen while the computer is thought away (at most once a minute).
+  So on Home a computer that is back shows at the next request, push or arrival. It is never sent in the signals.
+- Words blame the right one: `Reach.phoneOff` gives "Phone offline" and "Waiting for internet" (chat status, tapped avatar, queued messages, Usage), else the
+  computer's name. New text about something that can't be reached asks it too.
 - Bedtime mode is read from Digital Wellbeing's ongoing notification through the notification listener (`helper/Bedtime.kt`).
   It is unproved on a real phone; the server's bedtime hours work without it.
 - Shown on Home, the Assistant page, the side key card, popups and mood faces (see Faces in Standard UI; saved

@@ -172,8 +172,11 @@ internal object T3UsageLists {
         T3UsageStatus.COLD -> context.getString(R.string.t3_usage_not_checked)
     }
 
+    private fun offlineWords(context: Context) =
+        context.getString(if (app.olauncher.helper.Reach.phoneOff(context)) R.string.t3_phone_offline else R.string.t3_usage_pc_offline)
+
     private fun failureText(context: Context, failure: T3UsageFailure?): String? = when (failure) {
-        T3UsageFailure.OFFLINE -> context.getString(R.string.t3_usage_pc_offline)
+        T3UsageFailure.OFFLINE -> offlineWords(context)
         T3UsageFailure.FAILED -> context.getString(R.string.t3_usage_couldnt_check)
         null -> null
     }
@@ -214,7 +217,7 @@ internal object T3UsageLists {
             DataRow(id, name(context, id), icon(id), amber, hint, dimHint = dim, open = route(context, id))
         }
         val offline = if (data != null && T3Usage.failure() == T3UsageFailure.OFFLINE)
-            listOf(DataRow("offline", context.getString(R.string.t3_usage_pc_offline), StatIcons.SLEEP, null, dim = true)) else emptyList()
+            listOf(DataRow("offline", offlineWords(context), StatIcons.SLEEP, null, dim = true)) else emptyList()
         val checkedAt = data?.providers?.mapNotNull { it.checkedAt }?.maxOrNull()
         return rows + offline + checkedRow(context, null, checkedAt, now)
     }

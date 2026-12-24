@@ -3,6 +3,7 @@ package app.olauncher.t3
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import app.olauncher.helper.Reach
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
@@ -83,7 +84,7 @@ object T3AssistantStore {
         T3Moods.settled(statesRead(context), chat(context)?.moods.orEmpty(), now)
 
     fun look(context: Context): AssistantLook? = System.currentTimeMillis().let { now ->
-        T3Assistant.lookNow(chat(context), now, states = states(context, now))
+        T3Assistant.lookNow(chat(context), now, Reach.away(context) != null, states(context, now))
     }
 
     fun style(context: Context): AssistantStyle? = chat(context)?.styleJson?.let { T3AssistantStyles.parse(it) }

@@ -15,6 +15,7 @@ data class PhoneNow(
     val music: Boolean = false,
     val battery: Int? = null,
     val screenMinutes: Int? = null,
+    val away: String? = null,
 )
 
 data class Portrait(val drawing: AvatarDrawing, val sign: AvatarDrawing?, val mood: String?, val why: String?) {
@@ -42,6 +43,7 @@ object T3Moods {
     private const val MUSIC = "music"
     private const val BATTERY = "battery"
     private const val SCREEN = "screenMinutes"
+    private const val NO_CONNECTION = "noConnection"
     private val REPORTED = setOf(BEDTIME, CHARGING, MUSIC, BATTERY, SCREEN)
     private val NEEDS_MACHINE = setOf("thinking")
     private const val REPLYING = "replying"
@@ -86,6 +88,7 @@ object T3Moods {
         MUSIC -> phone.music
         BATTERY -> !phone.charging && within(phone.battery, c)
         SCREEN -> within(phone.screenMinutes, c)
+        NO_CONNECTION -> phone.away != null
         else -> false
     }
 
@@ -120,7 +123,7 @@ object T3Moods {
             val state = server[mood.name]
             if (state == null && mood.conditions.none { holds(it, phone) }) continue
             val own = avatar.moods[mood.name] ?: if (mood.name == MIDDLE) normal else null
-            val why = state?.why ?: mood.label.takeIf { it.isNotBlank() }
+            val why = phone.away?.takeIf { mood.conditions.any { it.signal == NO_CONNECTION } } ?: state?.why ?: mood.label.takeIf { it.isNotBlank() }
             if (own != null) return Portrait(own, null, mood.name, why)
             val sign = signs?.moods?.get(mood.name)
             if (sign != null && normal != null) return Portrait(normal, sign, mood.name, why)

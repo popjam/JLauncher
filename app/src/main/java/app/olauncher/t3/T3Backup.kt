@@ -1,6 +1,7 @@
 package app.olauncher.t3
 
 import android.content.Context
+import app.olauncher.helper.Reach
 import org.json.JSONObject
 
 data class T3BackupRef(val url: String, val machine: String) {
@@ -80,14 +81,19 @@ object T3Backup {
         if (next != store.backup) store.backup = next
     }
 
-    fun <T> call(context: Context, block: (api: T3Api, onBackup: Boolean) -> T): T {
+    fun <T> call(context: Context, counts: Boolean = true, block: (api: T3Api, onBackup: Boolean) -> T): T {
         val store = T3Store(context)
         val server = store.server
         val token = store.token
         if (server == null || token == null) throw T3Failure(0, "Not signed in")
         val backup = store.backup
         val primary = if (backup == null) T3Api(server, token) else T3Api(server, token, CONNECT_MS)
-        return failover.run({ block(primary, false) }, backup?.let { b -> { block(T3Api(b.url, token), true) } })
+        return try {
+            failover.run({ block(primary, false) }, backup?.let { b -> { block(T3Api(b.url, token), true) } }).also { if (counts) Reach.answered() }
+        } catch (e: T3Failure) {
+            if (counts) Reach.failed(context, e)
+            throw e
+        }
     }
 
     fun send(context: Context, api: T3Api, onBackup: Boolean, text: String, clientRequestId: String, attachmentIds: List<String>) {
