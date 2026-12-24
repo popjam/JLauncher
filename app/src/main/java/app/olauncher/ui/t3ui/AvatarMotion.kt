@@ -118,6 +118,7 @@ class AvatarMotion(private val view: View) {
     fun refresh() {
         if (asked) return
         arrival.check(SystemClock.uptimeMillis(), view.hasWindowFocus())
+        if (!running && waiting && playingArrival()) return
         if (!allowed() && !(automatic() && touching)) {
             cancel()
             rest()
