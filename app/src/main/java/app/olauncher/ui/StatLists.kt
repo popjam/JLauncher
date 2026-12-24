@@ -39,6 +39,7 @@ internal object StatLists {
         StatKind.WORK to ::workRows,
         StatKind.MUSIC to ::musicRows,
         StatKind.VIBECODING to ::vibeRows,
+        StatKind.SOCIAL to ::socialRows,
     )
 
     fun converted(kind: StatKind): Boolean = kind in PAGES
@@ -71,7 +72,7 @@ internal object StatLists {
         val figures = StatFigures.of(context, id) ?: return emptyList()
         kinds[id] = figures.stat.kind
         val rows = PAGES[figures.stat.kind]?.let { it(figures) + shared(figures) }.orEmpty()
-        AssistantCards.seen(context, Arrangement.statPage(figures.stat.kind.name), rows.map { it.key })
+        AssistantCards.seen(context, Arrangement.statPage(figures.stat.kind.name), rows.filterNot { it.status }.map { it.key })
         return tracking(context, figures.stat.kind) + rows
     }
 

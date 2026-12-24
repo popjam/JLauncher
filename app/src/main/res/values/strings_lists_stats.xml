@@ -25,4 +25,6 @@
     <string name="lists_stats_sleep_otherwise">Sleep otherwise</string>
     <string name="lists_stats_late_share">Late at night</string>
     <string name="lists_stats_read">Read</string>
+    <string name="lists_stats_usual_out">Usual time out</string>
+    <string name="lists_stats_first_out">Usually first out</string>
 </resources>
