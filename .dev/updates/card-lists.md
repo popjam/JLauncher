@@ -212,6 +212,20 @@ Every file has one owner; another lane asks for a change in its report instead o
 Each lane also does its assistant actions (op, `areas.py` row, help line, tests) and unit tests. No comments in code. No emulator in the lanes: the build
 and unit tests only; one device agent checks the running app after `merge`.
 
+## The computers' history (T3 Mod `61bfe8db64`, on main, not installed yet)
+`GET /api/mods/jlauncher-quiz/stats/history?env=&measure=&range=`; measure `cpu|heat|memory|battery|disk|agents`, range `day|week|month|year|all`.
+```json
+{"environmentId": "env-pc", "name": "PC", "measure": "heat", "range": "day", "unit": "celsius", "recording": true, "hotAt": 95,
+ "from": "2030-01-01T09:00:00.000Z", "to": "2030-01-02T09:04:00.000Z", "stepSeconds": 600,
+ "points": [{"at": "2030-01-02T08:40:00.000Z", "average": 71.4, "highest": 78, "program": "WSL VM"},
+            {"at": "2030-01-02T08:50:00.000Z", "average": 90.2, "highest": 97, "program": "chrome", "hot": true}],
+ "unavailable": null, "reason": null}
+```
+- At most 200 points. Break the line where the next `at` is more than one step later. `program` only for cpu and heat.
+- Disk = used percent of the fullest disk, with `disk {name, totalBytes}`: show it as free space. Always drawn from this, never made up.
+- Offline or older machine: 200 with no points, `unavailable` `offline|outdated` and a `reason`. An older T3 Mod answers 404: say it needs a T3 update.
+- To do at the end: check it on the Mac (cost of a reading, heat, the answer over the link), then install T3 Mod on both machines.
+
 ## Risks to watch
 - Lockdown and Home: a mistake can leave the phone unusable. `settings` and `same` keep every rule function as it is and change only drawing;
   the device agent checks Home, the app list and starting and ending a lockdown first.
