@@ -1,6 +1,6 @@
 # Card pages as lists
 
-**Status, 25 Dec 2026: mock-ups only. Nothing is built, and nothing gets built until James says so.**
+**Status, 25 Dec 2026: James chose "Build all of it" in the last question of the quiz. Being built; see "Building plan".**
 
 James (25 Dec): "Can you mockup lists for every type of card page? Including settings, stats, etc and how they would work",
 then "List pages". On 23 Dec he said lists are simpler and easier to view.
@@ -166,3 +166,75 @@ These win over everything above. Pictures: `G:\My Drive\JLauncher\2026-12-25 Lis
   chat and in the Inbox. Journal notes have no Delete. The newsletter reader has no swipe up.
 - Hidden things come back through different words (Unhide, Restore, a switch); part 2's "switches in the page's settings"
   settles where, not every word.
+
+## Lock on every row (James, 25 Dec 2026, 9:41 am)
+"I forgot, any list item should have a lock option for 1hr like apps do". Decided, not a question.
+
+How the app lock works today (`helper/AppLocks.kt`, `HomeFragment.lockApp`): Lock in the hold menu locks for the lockdown
+widget's length (`prefs.lockdownWidgetMinutes`); pressing again adds the same again; the button then shows the time left as its word
+("1h", "2h"), one buzz, no toast. It ends by itself only: no early unlock, breaks don't lift it, and it survives a changed clock and
+a restart. The locked app is faded with a lock and the time left; opening it refuses with the block sheet.
+
+For rows:
+- Lock sits second in the hold menu, after Open, with the same word, icon, length, adding up, buzz and time left.
+- Own store `helper/RowLocks.kt` (pure rules, tested) on `AppLocks.Lock`/`msLeft`, so the clock handling is shared. A lock is kept by
+  the thing it opens (`NavRoute` destination + key), not by the row: the same place is locked in every list, from a hint, a swipe to a
+  sibling, a link inside another page, Where I was and a notification. The check sits in `Nav.open` and the pagers.
+- An app row anywhere uses the app's own lock (`AppLocks`), never a second one. T3 rows go through `T3Gate`.
+- Locking never stops recording (steps, sleep, spending) or lockdown itself, and never hides a password, yes/no or permission request.
+- Rows that open nothing (a fact, a tile's number) and Add rows have no Lock.
+- A locked row can't be deleted, hidden or renamed to get around the lock; unhiding still works. The assistant gets `lock` as an action
+  and its state; there is no unlock action, as with apps. The assistant's reads of locked data keep working.
+- Not opened early by the restore of a backup: the store is left out of backups.
+- Pictures: `quiz/r7.js`; drawn in Drive, `Round 7, Lock`. Open points are asked in the quiz; answers below.
+
+# Building plan
+
+James chose **Build all of it** on 25 Dec 2026 as the last answer of the quiz. Everything under "Decisions from the quiz" and the lock
+above is in; "Found in the audit, not asked and not planned" is out. The decisions win over the older "Rules" section where they differ.
+
+## Order
+1. `before`: lag and battery on the Mac (`.dev/bin/measure`) on today's master.
+2. `base`: one lane, alone. Everything the others build on, pushed before they start.
+3. Five lanes side by side, each in its own worktree on the Mac, one Gradle build at a time (`gradle-locked`): `stats`, `things`,
+   `settings`, `projects`, `same`. The computers' history (`history`) is T3 Mod work on the PC and starts straight away.
+4. `rename` and `ahead` once those are merged, as they touch every list.
+5. `merge`, unit tests, `words` (Neon), `review` (Neon, diff and pictures), `device` (one agent), `fixes`, `after`, `install`.
+
+Lanes don't push to master one by one: a half-changed app must not reach the phone through Tama's automatic build. They push to the
+shared branch-free ref `refs/heads/card-lists` until `merge` puts it on master in one go.
+
+## base
+- `ui/ListPageFragment` rows: `ThingRow` (icon, name, one number, optional thin bar, optional chart), faded empty, offline and loading rows, search
+  row, Add row on top. A page declares its rows once; hidden rows, hand order and hold buttons come with it.
+- `ui/ChartPageFragment`: bars, line with zone, several series as groups, ranked bars, timeline; Week/Month/Year/All at the bottom,
+  arrows for older, a tapped bar fills the rows below. Built on `PeriodMath` and `StatSceneView`; the card's numbers come from the same
+  functions as today, moved out of the card code, so a list and its old card can never disagree.
+- `ui/CalendarPageFragment`: month of faces or marks.
+- Choices opening under a row, typing in a row, slider under a row, sixteen colours and the wheel.
+- Hold menu: `HoldButtons` with the settled words, order, red Delete last, sideways scroll; Undo bar; `RowLocks` and Lock.
+- `pageStyle` switch (Lists, the default; Cards) in Settings, read by `Routes`, with its `SettingDef`. New pages are lists only.
+- A sample page behind the debug build and a `.dev/lists/API.md` for the lanes.
+
+## Lanes
+| Step | Pages | Main files |
+|---|---|---|
+| `stats` | Every stat page, Overview, medicines, Battery | `StatPage*`, `StatsHomeFragment`, `SupplementsFragment`, `BatteryFragment` |
+| `things` | Day, place, person, app, shop, category, money | `DayPageFragment`, `PlacePageFragment`, `PersonPageFragment`, `AppPageFragment`, `MoneyCards`, `DetailCards` |
+| `settings` | Every settings page, Lockdown | `Settings*`, `Lockdown*Fragment` |
+| `projects` | Massage, T3 update, reply, permissions, Computers, newsletter, Meowfia, Tama encyclopedia | `MassagePages`, `T3Pages`, `T3Folders`, `NewsletterPages`, `MeowfiaCardPages`, `Tama*Pages` |
+| `same` | Home, app list, chat, Journal, Inbox; the twelve repairs; ask or Undo; times as 9 pm | `HomeFragment`, `AppDrawer*`, `AssistantPageFragment`, `Journal*`, `HoldList` |
+| `rename` | Name and icon for every row, icon from a description | new `helper/RowNames.kt`, `IconRequests`, `tools/app-icons` |
+| `ahead` | Pages read on unlock | `ListPages`, `DataLists.preload` |
+| `history` | Both computers' minute and hour readings, `GET` for the phone, line in the morning brief | T3 Mod `SystemStats.ts` and a store beside it |
+
+Each lane also does its assistant actions (op, `areas.py` row, help line, tests), its unit tests and its What's new line. No comments in
+code. No emulator in the lanes: the build and unit tests only; the one device agent checks the running app.
+
+## Risks to watch
+- Lockdown and Home: a mistake can leave the phone unusable. `settings` and `same` keep every rule function as it is and change only
+  drawing; the device agent checks Home, the app list and starting and ending a lockdown first.
+- Fetching ahead on unlock costs battery: only what is already on the phone, off the main thread, at most every 10 minutes; measured before and
+  after, and left out of the build if it is slower.
+- Heat and load readings every minute: appended to a small file, never PowerShell started more often than now.
+- Swiping sideways now means the next row's page: sliders and pictures take the drag first.
