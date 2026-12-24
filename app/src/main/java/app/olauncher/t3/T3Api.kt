@@ -203,6 +203,8 @@ class T3Api(server: String, private val token: String? = null, private val conne
 
     fun statsJson(): String = call("GET", "/stats")
 
+    fun numbersJson(maxAgeSeconds: Long): String = call("GET", "/numbers?maxAge=$maxAgeSeconds")
+
     fun usageJson(provider: String?, refresh: Boolean): String {
         val query = listOfNotNull(if (refresh) "refresh=1" else null, provider?.let { "provider=${enc(it)}" }).joinToString("&")
         return call("GET", "/usage" + (if (query.isEmpty()) "" else "?$query"), readMs = USAGE_READ_MS)

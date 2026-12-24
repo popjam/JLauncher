@@ -10,12 +10,12 @@ internal object LiveList {
         else -> seconds * 1_000L
     }
 
-    fun merge(shown: List<DataRow>, read: List<DataRow>): List<DataRow>? {
+    fun merge(shown: List<DataRow>, read: List<DataRow>, blanks: Boolean = false): List<DataRow>? {
         if (shown.size != read.size) return null
         val byKey = read.associateBy { it.key }
-        return shown.map { old -> byKey[old.key]?.takeIf { sameLook(old, it) } ?: return null }
+        return shown.map { old -> byKey[old.key]?.takeIf { sameLook(old, it, blanks) } ?: return null }
     }
 
-    private fun sameLook(a: DataRow, b: DataRow) = a.section == b.section && a.icon == b.icon && a.color == b.color && (a.value == null) == (b.value == null) &&
+    private fun sameLook(a: DataRow, b: DataRow, blanks: Boolean) = a.section == b.section && a.icon == b.icon && a.color == b.color && (blanks || (a.value == null) == (b.value == null)) && a.locked == b.locked &&
         a.dim == b.dim && a.valueColor == b.valueColor && (!a.section || a.name == b.name)
 }

@@ -146,6 +146,7 @@ internal object DataLists {
         val reorders: (String) -> Boolean = { reorder != null },
         val loadsWhenShown: (String) -> Boolean = { false },
         val preloadFreshMs: Long = FRESH_MS,
+        val preloads: Boolean = true,
         val shown: ((Fragment, String) -> Unit)? = null,
         val live: Live? = null,
         val load: (Context, String) -> List<DataRow>,
@@ -231,6 +232,8 @@ internal object DataLists {
 
     fun cached(id: String, key: String): List<DataRow>? = cache[id to key]
 
+    fun live(id: String, key: String): Live? = if (id == FOLDER) ProjectFolders.live(key) else sources[id]?.live
+
     fun loadedTime(id: String, key: String): Long? = loadedWall[id to key]
 
     fun invalidate(id: String, key: String) {
@@ -263,7 +266,7 @@ internal object DataLists {
     fun load(context: Context, id: String, key: String, done: (List<DataRow>) -> Unit) {
         val app = context.applicationContext
         val source = sources[id] ?: return done(emptyList())
-        val executor = if (source.live != null) liveLoader else if (source.loadsWhenShown(key)) shownLoader else loader
+        val executor = if (live(id, key) != null) liveLoader else if (source.loadsWhenShown(key)) shownLoader else loader
         executor.execute {
             val rows = runCatching { source.load(app, key) }.getOrElse {
                 android.util.Log.w("DataLists", "Couldn't load $id/$key", it)
@@ -377,6 +380,8 @@ class DataListPageFragment : ListPageFragment() {
         fun of(source: String, key: String) = DataListPageFragment().apply {
             arguments = bundleOf(DataLists.SOURCE to source, DataLists.KEY to key)
         }
+
+        private const val POSTPONED_MS = 1_000L
     }
 
     internal val sourceId get() = arguments?.getString(DataLists.SOURCE).orEmpty()
@@ -402,7 +407,11 @@ class DataListPageFragment : ListPageFragment() {
         private set
     private var reading = false
     private var failing = false
-    private val live get() = source?.live
+    private val live get() = DataLists.live(sourceId, key)
+    private val inPlace get() = live != null || folderRows
+    private val folderRows get() = sourceId == DataLists.FOLDER && arrangeName != null
+    private var readAgain = false
+    private var actionsDrawn: List<Pair<String, Boolean>> = emptyList()
     private val timer = Handler(Looper.getMainLooper())
     private val tick = Runnable { if (isResumed) load(quiet = true) }
     private val rowViews = HashMap<String, ViewGroup>()
@@ -488,7 +497,9 @@ class DataListPageFragment : ListPageFragment() {
     }
 
     internal fun dataChanged() {
-        if (live == null) reload()
+        if (live == null) {
+            if (reading) readAgain = true else if (folderRows) load(quiet = true) else reload()
+        }
         else if (isResumed && (failing || !DataLists.fresh(sourceId, key))) load(quiet = true)
     }
 
@@ -510,7 +521,9 @@ class DataListPageFragment : ListPageFragment() {
             loading = false
             failing = live?.failed?.invoke(rows) == true
             val before = rowsLoaded
-            val same = if (live == null || failing || before == null || rowViews.isEmpty()) null else LiveList.merge(before, rows)
+            val same = if (!inPlace || failing || before == null || rowViews.isEmpty() || folderRows && actionsLook() != actionsDrawn) null
+                else LiveList.merge(before, rows, blanks = folderRows)
+            var postponed = false
             when {
                 view == null -> rowsLoaded = rows
                 same != null -> {
@@ -518,7 +531,7 @@ class DataListPageFragment : ListPageFragment() {
                     showValues(same)
                     showStatus()
                 }
-                live != null && !asked && (dragged.busy || arranged.busy || items.busy || HoldRow.isOpen()) -> Unit
+                inPlace && !asked && (dragged.busy || arranged.busy || items.busy || HoldRow.isOpen()) -> postponed = live == null
                 else -> {
                     rowsLoaded = rows
                     val typing = searchBox?.input?.hasFocus() == true
@@ -527,8 +540,14 @@ class DataListPageFragment : ListPageFragment() {
                 }
             }
             schedule()
+            if (readAgain) {
+                readAgain = false
+                if (view != null) load(quiet = true)
+            } else if (postponed) timer.postDelayed(tick, POSTPONED_MS)
         }
     }
+
+    private fun actionsLook() = source?.actions?.invoke(requireContext(), key).orEmpty().map { it.label to it.locked }
 
     private fun setText(row: ViewGroup, child: Int, text: String) {
         (row.getChildAt(child) as? TextView)?.let { if (it.text.toString() != text) it.text = text }
@@ -537,7 +556,7 @@ class DataListPageFragment : ListPageFragment() {
     private fun showValues(rows: List<DataRow>) = rows.forEach { r ->
         val view = rowViews[r.key] ?: return@forEach
         setText(view, 1, r.name)
-        r.value?.let { setText(view, 2, it) }
+        if (folderRows) setText(view, 2, r.value.orEmpty()) else r.value?.let { setText(view, 2, it) }
     }
 
     private fun showStatus() = statusViews.forEach { (action, view) ->
@@ -574,7 +593,9 @@ class DataListPageFragment : ListPageFragment() {
             query = ""
         }
         statusViews.clear()
-        source?.actions?.invoke(context, key).orEmpty().forEach { action ->
+        val pinned = source?.actions?.invoke(context, key).orEmpty()
+        actionsDrawn = pinned.map { it.label to it.locked }
+        pinned.forEach { action ->
             val status = action.status?.invoke(this)
             val view = row(status?.first ?: action.label, action.icon, color, status?.let { it.second.orEmpty() }, faded = true, locked = action.locked) { action.onTap(this) }
             if (status != null) (view as? ViewGroup)?.let { statusViews.add(action to it) }
@@ -624,7 +645,7 @@ class DataListPageFragment : ListPageFragment() {
                 return@forEach
             }
             val color = r.color ?: ink
-            val row = if (r.placeIcon) placeIconRow(r.name, r.icon, color, r.value) else row(r.name, r.icon, color, r.value, locked = r.locked)
+            val row = if (r.placeIcon) placeIconRow(r.name, r.icon, color, r.value) else row(r.name, r.icon, color, if (folderRows) r.value.orEmpty() else r.value, locked = r.locked)
             r.iconDrawable?.invoke(context)?.let { drawable ->
                 (row as? ViewGroup)?.getChildAt(0)?.background = drawable
             }
@@ -637,7 +658,7 @@ class DataListPageFragment : ListPageFragment() {
             if (r.dimHint) ((row as? ViewGroup)?.getChildAt(2) as? TextView)?.alpha = 0.3f
             r.valueColor?.let { c -> ((row as? ViewGroup)?.getChildAt(2) as? TextView)?.apply { setTextColor(c); alpha = 1f } }
             list.addView(row)
-            if (live != null) (row as? ViewGroup)?.let { rowViews[r.key] = it }
+            if (inPlace) (row as? ViewGroup)?.let { rowViews[r.key] = it }
             val tap: (() -> Unit)? = when {
                 r.open != null -> ({ Nav.open(this, r.open) })
                 r.onTap != null -> ({ r.onTap.invoke(this) })
@@ -646,7 +667,8 @@ class DataListPageFragment : ListPageFragment() {
             val actions = r.actions.map { a -> HoldList.Action(a.label) { if (a.run(this)) reload() } }
             val group = if (r.fixed) "$section#fixed" else section
             if (hand) {
-                hold.item(row, r.key, label = r.name, onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, group = group, movable = !r.fixed,
+                hold.item(row, r.key, label = r.name, onTap = tap, group = group, movable = !r.fixed,
+                    onHintTap = if (folderRows) ({ rowsLoaded?.firstOrNull { it.key == r.key }?.hintTap?.invoke(this) ?: tap?.invoke() }) else r.hintTap?.let { h -> { h(this) } },
                     actions = actions + HoldList.Action(getString(R.string.hide)) { hideItem(r.key) })
             } else {
                 hold.item(row, r.key, label = r.name, selectable = false, actions = actions,

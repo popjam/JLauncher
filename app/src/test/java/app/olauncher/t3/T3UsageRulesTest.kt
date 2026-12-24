@@ -89,7 +89,7 @@ class T3UsageRulesTest {
         ))
         assertEquals("5h", T3UsageRules.rowHint(data, now)!!.id)
         val passed = data.copy(providers = listOf(p("codex", w("5h", "session", 20.0, -min), w("wk", "weekly", 90.0, 3 * day))))
-        assertNull(T3UsageRules.rowHint(passed, now))
+        assertEquals("5h", T3UsageRules.rowHint(passed, now)!!.id)
         val weeklyOnly = data.copy(providers = listOf(p("codex", w("wk", "weekly", 90.0, 3 * day))))
         assertEquals("wk", T3UsageRules.rowHint(weeklyOnly, now)!!.id)
         assertNull(T3UsageRules.rowHint(null, now))
@@ -118,6 +118,16 @@ class T3UsageRulesTest {
         assertEquals(listOf("g"), merged.provider("antigravity")!!.windows.map { it.id })
         val signedOut = T3UsageRules.merge(kept, fresh.copy(providers = listOf(p("claudeAgent", status = T3UsageStatus.SIGNED_OUT))))
         assertEquals(emptyList<T3UsageWindow>(), signedOut.provider("claudeAgent")!!.windows)
+    }
+
+    @Test fun aLightReadNeverPutsBackOlderNumbers() {
+        val kept = T3UsageData("claudeAgent", listOf(p("claudeAgent", w("5h", "session", 40.0)).copy(checkedAt = now), p("codex", w("5h", "session", 30.0)).copy(checkedAt = now - hour)))
+        val light = T3UsageData("codex", listOf(p("claudeAgent", w("5h", "session", 20.0)).copy(checkedAt = now - min), p("codex", w("5h", "session", 35.0)).copy(checkedAt = now)))
+        val after = T3UsageRules.mergeNewer(kept, light)
+        assertEquals("codex", after.main)
+        assertEquals(40.0, after.provider("claudeAgent")!!.windows[0].usedPercent, 0.0)
+        assertEquals(35.0, after.provider("codex")!!.windows[0].usedPercent, 0.0)
+        assertEquals(light, T3UsageRules.mergeNewer(null, light))
     }
 
     @Test fun aResetReplacesOneProvider() {

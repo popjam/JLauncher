@@ -149,6 +149,13 @@ object T3UsageRules {
         })
     }
 
+    fun mergeNewer(kept: T3UsageData?, fresh: T3UsageData): T3UsageData {
+        val merged = merge(kept, fresh)
+        return merged.copy(providers = merged.providers.map { p ->
+            kept?.provider(p.id)?.takeIf { old -> old.checkedAt != null && p.checkedAt != null && old.checkedAt > p.checkedAt } ?: p
+        })
+    }
+
     fun replace(data: T3UsageData?, provider: T3UsageProvider): T3UsageData? {
         if (data == null) return null
         val merged = merge(data, data.copy(providers = listOf(provider))).provider(provider.id) ?: provider
@@ -213,8 +220,7 @@ object T3UsageRules {
         val p = data?.provider(data.main) ?: return null
         val shown = shown(p)
         val session = lowest(shown.filter { it.kind == SESSION }, now)
-        if (session != null) return session.takeIf { it.resetsAt == null || it.resetsAt > now }
-        return lowest(shown, now)
+        return session ?: lowest(shown, now)
     }
 
     fun age(checkedAt: Long, now: Long): Pair<T3AgeUnit, Long> {

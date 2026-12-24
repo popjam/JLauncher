@@ -48,6 +48,7 @@
     <string name="t3p_discard_seconds">Ask before discarding after</string>
     <string name="t3p_secret_minutes">Keep typed passwords for</string>
     <string name="t3p_stats_seconds">Computer stats update every</string>
+    <string name="t3p_row_minutes">Usage and Stats checked every</string>
     <string name="t3p_journal_words">Shortest note summarised</string>
     <string name="t3p_unit_minutes">%1$d min</string>
     <string name="t3p_unit_seconds">%1$d s</string>
@@ -63,6 +64,7 @@
     <string name="info_t3p_discard_seconds">A recording shorter than this is thrown away without asking.</string>
     <string name="info_t3p_secret_minutes">How long a password box keeps what you typed after you leave it. It is never saved to the phone, and is cleared once sent.</string>
     <string name="info_t3p_stats_seconds">How often the numbers on T3 › Stats update while you look at it. At most once a minute in battery saver or when T3 can\'t be reached. Off = only when you open the page or tap Refresh.</string>
+    <string name="info_t3p_row_minutes">How old the Usage and Stats numbers on the T3 page may get. They are checked when you go Home and while the T3 page is open, never with the screen off. At most every 15 minutes in battery saver. Off = only when you open Usage or Stats.</string>
     <string name="info_t3p_journal_words">A note needs at least this many words to get a one-line summary.</string>
     <string name="t3_quick_sheet">Side button</string>
 </resources>

@@ -110,6 +110,16 @@ object T3Usage {
         return true
     }
 
+    fun take(context: Context, json: String): Boolean {
+        val fresh = T3UsageRules.parse(json) ?: return false
+        return synchronized(lock) {
+            val before = kept(context)
+            val next = T3UsageRules.mergeNewer(before, fresh)
+            if (next != before) store(context, next)
+            next != before
+        }
+    }
+
     fun reset(context: Context, provider: String, creditId: String?): T3ResetResult {
         val app = context.applicationContext
         val api = T3Api.from(app) ?: return T3ResetResult.Failed(T3Failure(401, "Not signed in"))

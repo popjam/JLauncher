@@ -37,6 +37,32 @@ class LiveListTest {
         assertNull(LiveList.merge(listOf(row("m", name = "PC", section = true)), listOf(row("m", name = "Mac", section = true))))
     }
 
+    @Test fun aFolderRowsHintComesAndGoesInPlace() {
+        assertEquals("93%", LiveList.merge(listOf(row("usage", null)), listOf(row("usage", "93%")), blanks = true)?.single()?.value)
+        assertNull(LiveList.merge(listOf(row("usage", null)), listOf(row("usage", null), row("stats")), blanks = true))
+        assertNull(LiveList.merge(listOf(DataRow("inbox", "Inbox")), listOf(DataRow("inbox", "Inbox", locked = true)), blanks = true))
+    }
+
+    @Test fun rowNumbersAreReadOnlyWhenOld() {
+        assertNull(RowNumberRules.waitMs(0, saving = false))
+        assertEquals(120_000L, RowNumberRules.waitMs(2, saving = false))
+        assertEquals(900_000L, RowNumberRules.waitMs(2, saving = true))
+        assertEquals(3_600_000L, RowNumberRules.waitMs(60, saving = true))
+        assertEquals(0L, left(null))
+        assertEquals(90_000L, left(30_000L))
+        assertEquals(0L, left(120_000L))
+    }
+
+    @Test fun aFailedReadIsTriedAgainOnlyByTheT3Page() {
+        assertEquals(90_000L, left(30_000L, failed = true, from = RowNumberRules.From.HOME))
+        assertEquals(0L, left(1_000L, failed = true, from = RowNumberRules.From.OPENED))
+        assertEquals(30_000L, left(30_000L, failed = true, from = RowNumberRules.From.STAYING))
+        assertEquals(90_000L, left(30_000L, from = RowNumberRules.From.OPENED))
+    }
+
+    private fun left(age: Long?, failed: Boolean = false, from: RowNumberRules.From = RowNumberRules.From.HOME) =
+        RowNumberRules.leftMs(age, 120_000L, failed, from)
+
     @Test fun neverReadsMoreOftenThanEveryFiveSeconds() {
         assertEquals(0, T3PhoneKey.STATS_SECONDS.clamp(0))
         assertEquals(5, T3PhoneKey.STATS_SECONDS.clamp(1))

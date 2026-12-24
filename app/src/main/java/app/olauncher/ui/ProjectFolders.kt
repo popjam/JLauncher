@@ -43,6 +43,7 @@ internal class Folder(
     val projectSettings: Boolean = false,
     val shown: ((Context) -> Boolean)? = null,
     val settingsPage: String? = null,
+    val onShown: ((Fragment) -> Unit)? = null,
 ) {
     sealed class Kind {
         class Children(val children: List<Folder>) : Kind()
@@ -234,7 +235,10 @@ internal object ProjectFolders {
         searchRows = { context, path, query -> find(path)?.searchRows?.invoke(context, query) },
         searchId = { path -> searchId(path) },
         loadsWhenShown = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.loadsWhenShown?.invoke(d.key) } ?: false },
-        shown = { f, path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.shown?.invoke(f, d.key) } },
+        shown = { f, path ->
+            find(path)?.onShown?.invoke(f)
+            data(path)?.let { d -> DataLists.source(d.sourceId)?.shown?.invoke(f, d.key) }
+        },
         reorder = { context, path, keys -> data(path)?.let { d -> DataLists.source(d.sourceId)?.reorder?.invoke(context, d.key, keys) } },
         reorders = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.reorders?.invoke(d.key) } ?: false },
         load = { context, path ->
@@ -247,10 +251,12 @@ internal object ProjectFolders {
         },
     )
 
+    fun live(path: String): DataLists.Live? = data(path)?.let { DataLists.source(it.sourceId)?.live }
+
     private fun preloadShown(context: Context, children: List<Folder>) = children.forEach { child ->
         val d = child.kind as? Folder.Kind.Data ?: return@forEach
         val source = DataLists.source(d.sourceId) ?: return@forEach
-        if (source.loadsWhenShown(d.key)) DataLists.preload(context, DataLists.FOLDER, child.path, source.preloadFreshMs)
+        if (source.preloads && source.loadsWhenShown(d.key)) DataLists.preload(context, DataLists.FOLDER, child.path, source.preloadFreshMs)
     }
 
     /** A child's row: its icon in its colour, its title and its hint; tapped, its page (or what it does) */
@@ -318,10 +324,10 @@ internal object ProjectFolders {
 
     /** A project's root: its name and icon from the registry. Its [hint] and [hintTarget] are the Projects list row's. */
     fun root(projectId: String, children: List<Folder>, hint: ((Context) -> String?)? = null, actions: (Context) -> List<ListAction> = { emptyList() },
-             settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null, hintTarget: ((Context) -> HintTarget?)? = null): Folder {
+             settings: ((SettingsFragment) -> SettingsBaseFragment.Rows)? = null, hintTarget: ((Context) -> HintTarget?)? = null, onShown: ((Fragment) -> Unit)? = null): Folder {
         val project = ProjectRegistry.upgraded.first { it.id == projectId }
         return Folder(projectId, { project.name }, project.icon, Folder.Kind.Children(children), hint = hint, actions = actions, settings = settings,
-            hintTarget = hintTarget)
+            hintTarget = hintTarget, onShown = onShown)
     }
 
     /** A website row: opens [url] in the browser */
