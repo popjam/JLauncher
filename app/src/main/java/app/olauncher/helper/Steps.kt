@@ -11,6 +11,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import app.olauncher.data.MoodStore
 import org.json.JSONObject
@@ -162,6 +163,7 @@ class StepWatcher(private val context: Context) : SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent) {
         runCatching { Workload.track(context, Workload.STEPS) { Steps.counted(context, event.values[0].toLong()) } }
+        runCatching { Walks.counted(context, System.currentTimeMillis() - (SystemClock.elapsedRealtimeNanos() - event.timestamp) / 1_000_000, event.values[0].toLong()) }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}

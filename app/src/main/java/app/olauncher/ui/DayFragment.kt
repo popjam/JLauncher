@@ -12,6 +12,7 @@ import androidx.viewpager2.widget.ViewPager2
 import app.olauncher.R
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.DayRange
+import app.olauncher.helper.Lists
 import app.olauncher.helper.getColorFromAttr
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -20,7 +21,29 @@ import java.time.temporal.ChronoUnit
  * The day pages ([DayPageFragment]), side by side from the first day with anything in it up to today:
  * swiping goes a day either way, pulling down closes them.
  */
-class DayFragment : Fragment() {
+class DayFragment : Fragment(), PageHost {
+
+    private var pager: ViewPager2? = null
+
+    override val scrolls = HashMap<String, Int>()
+
+    override fun lock(on: Boolean) {
+        pager?.isUserInputEnabled = !on
+    }
+
+    private val voiceAdded: (LocalDate, String) -> Unit = { _, _ -> DataLists.changed(DayList.SOURCE) }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        app.olauncher.helper.VoiceNotes.addListener(voiceAdded)
+    }
+
+    override fun onDestroyView() {
+        app.olauncher.helper.VoiceNotes.removeListener(voiceAdded)
+        DayList.facesOpen = null
+        pager = null
+        super.onDestroyView()
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
@@ -29,6 +52,7 @@ class DayFragment : Fragment() {
         val earliest = DayRange.earliest(MoodStore(context).load().days.keys, today)
         val first = DayRange.first(earliest, today, opened)
         val dates = RowGate.unlocked(context, (0..ChronoUnit.DAYS.between(first, today)).map { first.plusDays(it) }, opened) { NavRoute(R.id.dayFragment, args(it)) }
+        val lists = Lists.pages(context)
         val pager = ViewPager2(context).apply {
             catchQuickSwipes()
             // With an id its pages are kept while a page opened from it is on top, and reused coming back
@@ -37,9 +61,9 @@ class DayFragment : Fragment() {
             neighboursAfterFirstFrame()
             adapter = object : FragmentStateAdapter(this@DayFragment) {
                 override fun getItemCount() = dates.size
-                override fun createFragment(position: Int) = DayPageFragment().apply {
-                    arguments = bundleOf(DATE to dates[position].toString())
-                }
+                override fun createFragment(position: Int): Fragment =
+                    if (lists) DataListPageFragment.of(DayList.SOURCE, dates[position].toString())
+                    else DayPageFragment().apply { arguments = bundleOf(DATE to dates[position].toString()) }
             }
             setCurrentItem(dates.indexOf(opened).coerceAtLeast(0), false)
             // Remembered, so coming back (from a stat's page, say) returns to the day swiped to
@@ -51,10 +75,13 @@ class DayFragment : Fragment() {
                         post { setCurrentItem(dates.indexOfFirst { it.toString() == before }.coerceAtLeast(0), true) }
                         return
                     }
+                    if (now != before) DayList.facesOpen = null
                     arguments?.putString(DATE, now)
                 }
             })
         }
+        this.pager = pager
+        if (lists) return pager
         return PullDismissLayout(context).apply {
             addView(pager)
             onDismiss = { if (isAdded) findNavController().popBackStack() }

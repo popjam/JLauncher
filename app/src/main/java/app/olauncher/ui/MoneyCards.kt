@@ -99,12 +99,7 @@ internal fun CardPageFragment.purchaseRow(card: Card, list: HoldList<Spending.Pu
     }
 }
 
-/**
- * A purchase's menu: its shop's and category's pages, count it (or everything in its category, or at its
- * shop without one) as an essential or not, put it back to how it would go by itself, mark it as a
- * subscription or not, or delete it (with Undo for a few seconds).
- */
-internal fun CardPageFragment.purchaseActions(purchase: Spending.Purchase, here: MoneyHere, redraw: () -> Unit): List<HoldList.Action> {
+internal fun Fragment.purchaseChoices(purchase: Spending.Purchase, here: MoneyHere, redraw: () -> Unit): List<HoldList.Action> {
     val context = requireContext()
     val group = purchase.group
     val rule = Spending.groupRule(context, group)
@@ -128,13 +123,12 @@ internal fun CardPageFragment.purchaseActions(purchase: Spending.Purchase, here:
     if (rule != null) action(getString(R.string.essential_reset_group, group)) { Spending.setGroupEssential(context, group, null) }
     if (!purchase.manual) {
         if (Subscriptions.of(context, purchase) != null) action(getString(R.string.subscription_not)) { Subscriptions.remove(context, purchase.merchant) }
-        // Asks how often, then draws the page again itself
         else actions += HoldList.Action(getString(R.string.subscription_is)) { askPeriod(purchase.merchant, purchase.cents, null, redraw) }
     }
     actions += HoldList.Action(getString(R.string.action_delete)) {
         Spending.delete(context, purchase)
         if (isAdded) redraw()
-        undoBar(getString(R.string.money_deleted, purchase.brand, money(purchase.cents))) {
+        undoBar(getString(R.string.money_deleted, purchase.brand, app.olauncher.helper.Formats.money(purchase.cents))) {
             Spending.restore(context, purchase)
             if (isAdded) redraw()
         }
@@ -142,8 +136,10 @@ internal fun CardPageFragment.purchaseActions(purchase: Spending.Purchase, here:
     return actions
 }
 
+internal fun CardPageFragment.purchaseActions(purchase: Spending.Purchase, here: MoneyHere, redraw: () -> Unit) = purchaseChoices(purchase, here, redraw)
+
 /** How often [merchant] charges, to mark it as a subscription; [current] ticked */
-internal fun CardPageFragment.askPeriod(merchant: String, cents: Long, current: Subscriptions.Period?, redraw: () -> Unit) {
+internal fun Fragment.askPeriod(merchant: String, cents: Long, current: Subscriptions.Period?, redraw: () -> Unit) {
     val context = requireContext()
     val periods = Subscriptions.Period.values()
     Sheet(context)
@@ -219,7 +215,7 @@ internal const val UNDO_MS = 5000L
  * from those purchases have had, and the day (today unless changed). "Add another" saves it and stays
  * open for the next; Save saves it and closes. [redraw] runs after each one is saved.
  */
-internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
+internal fun Fragment.addEntrySheet(redraw: () -> Unit) {
     val context = requireContext()
     val ink = context.getColorFromAttr(R.attr.primaryColor)
     var refund = false
@@ -280,7 +276,7 @@ internal fun CardPageFragment.addEntrySheet(redraw: () -> Unit) {
     }
     drawCategory()
     val dateField = box(TextView(context, null, 0, R.style.TextSmall).apply { textSize = Style.TEXT_BODY })
-    fun drawDate() { dateField.text = if (date == LocalDate.now()) getString(R.string.today) else dateText(date) }
+    fun drawDate() { dateField.text = if (date == LocalDate.now()) getString(R.string.today) else date.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.getDefault())) }
     dateField.setOnClickListener {
         Sheet.pickDate(context, getString(R.string.money_day), date, max = LocalDate.now()) { date = it; drawDate() }
     }

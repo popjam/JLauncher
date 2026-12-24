@@ -284,16 +284,7 @@ class DayPageFragment : CardPageFragment() {
         card.root.addView(list, card.root.indexOfChild(card.scene))
     }
 
-    private fun faceName(stat: StatInfo, face: Int): String {
-        val place = stat.faces.indexOf(face)
-        stat.labels.getOrNull(place)?.takeIf { it.isNotEmpty() }?.let { return it }
-        return when {
-            stat.id == MoodStore.MOOD -> resources.getStringArray(R.array.mood_names)[face]
-            stat.id == MoodStore.USAGE -> resources.getStringArray(R.array.usage_faces)[face]
-            stat.isBlank(face) -> getString(R.string.none_taken)
-            else -> resources.getStringArray(R.array.mood_names)[face]
-        }
-    }
+    private fun faceName(stat: StatInfo, face: Int) = DayList.faceName(requireContext(), stat, face)
 
     // --- What filled itself in ---
 

@@ -201,6 +201,7 @@ internal object DataLists {
         FOLDER to ProjectFolders.source(),
         StatLists.SOURCE to StatLists.source(),
         JournalRows.SOURCE to JournalRows.source(),
+        DayList.SOURCE to DayList.source(),
         GoosepipeLists.UPDATES to GoosepipeLists.source(),
         NewsletterLists.SUBREDDITS to NewsletterLists.subredditsSource(),
         TamaEncyclopedia.SOURCE to TamaEncyclopedia.dataSource(),

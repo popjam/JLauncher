@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="things_woke">Woke up</string>
+    <string name="things_bed">Went to bed</string>
+    <string name="things_walk">Walk</string>
+    <string name="things_call">Call</string>
+    <string name="things_missed">Missed call</string>
+    <string name="things_note">Note</string>
+    <string name="things_record">Record</string>
+    <string name="things_open_stat">Open</string>
+    <string name="things_messages">Messages</string>
+    <string name="things_top_app">Top app</string>
+    <string name="things_essentials">Essentials</string>
+    <string name="things_map">Map</string>
+    <string name="things_steps">%s steps</string>
+</resources>

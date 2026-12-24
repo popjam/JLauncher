@@ -229,6 +229,7 @@ class MoodStore(context: Context) {
 
     /** Sets [MOOD] or a custom stat; null clears it. */
     fun setFace(date: LocalDate, statId: String, face: Int?) = update { data ->
+        app.olauncher.helper.DayTimes.stamp(appContext, date, statId, face != null)
         data.editDay(date.toString()) { day ->
             if (statId == MOOD) day.copy(mood = face)
             else day.copy(values = if (face == null) day.values - statId else day.values + (statId to face))
@@ -252,6 +253,7 @@ class MoodStore(context: Context) {
 
     /** Cleaned with [sanitizeNote]; a blank note removes it. */
     fun setNote(date: LocalDate, note: String?) = update { data ->
+        app.olauncher.helper.DayTimes.stamp(appContext, date, app.olauncher.helper.DayTimes.NOTE, !note.isNullOrBlank())
         data.editDay(date.toString()) { it.copy(note = sanitizeNote(note)) }
     }
 
@@ -450,6 +452,8 @@ class MoodStore(context: Context) {
         } else {
             // The supplements answer is kept on its own, not as a stat
             val changed = supplementsChanged ?: faces[SUPPLEMENTS]?.let { it == HAPPY }
+            (faces.keys - SUPPLEMENTS - SUPPLEMENT_CHANGES).forEach { app.olauncher.helper.DayTimes.stamp(appContext, date, it, true) }
+            if (sanitizeNote(note) != null) app.olauncher.helper.DayTimes.stamp(appContext, date, app.olauncher.helper.DayTimes.NOTE, true)
             data.editDay(date.toString()) { day ->
                 day.copy(
                     mood = faces[MOOD] ?: day.mood,
