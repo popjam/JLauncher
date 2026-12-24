@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lists_stats_no_days">No days yet</string>
+    <string name="lists_stats_no_nights">No nights yet</string>
+    <string name="lists_stats_usual_asleep">Usual sleep</string>
+    <string name="lists_stats_usual_bed">Usual bedtime</string>
+    <string name="lists_stats_usual_wake">Usual wake-up</string>
+    <string name="lists_stats_late_nights">Nights 30m+ late</string>
+    <string name="lists_stats_low">Low</string>
+    <string name="lists_stats_rain">Rain</string>
+    <string name="lists_stats_mm">%1$s mm</string>
+    <string name="lists_stats_sun">Sun</string>
+    <string name="lists_stats_daylight">Daylight</string>
+    <string name="lists_stats_usual_messages">Usual messages</string>
+    <string name="lists_stats_usual_people">Usual people</string>
+    <string name="lists_stats_usual_talking">Usual time talking</string>
+    <string name="lists_stats_best_run">Best run</string>
+    <string name="lists_stats_set_work">Set work’s Wi-Fi</string>
+    <string name="lists_stats_work_a_day">A day at work</string>
+    <string name="lists_stats_arrive">Arrive</string>
+    <string name="lists_stats_leave">Leave</string>
+</resources>

@@ -27,6 +27,16 @@ internal object StatLists {
 
     private val PAGES: Map<StatKind, (StatFigures) -> List<DataRow>> = mapOf(
         StatKind.EXERCISE to ::exercise,
+        StatKind.PLAIN to ::plain,
+        StatKind.MOOD to ::plain,
+        StatKind.MEDICINE to ::medicineRows,
+        StatKind.MEDITATION to ::meditationRows,
+        StatKind.COFFEE to ::coffeeRows,
+        StatKind.LIBIDO to ::libidoRows,
+        StatKind.SLEEP to ::sleepRows,
+        StatKind.WEATHER to ::weatherRows,
+        StatKind.PEOPLE to ::peopleRows,
+        StatKind.WORK to ::workRows,
     )
 
     fun converted(kind: StatKind): Boolean = kind in PAGES
@@ -58,7 +68,7 @@ internal object StatLists {
     private fun load(context: Context, id: String): List<DataRow> {
         val figures = StatFigures.of(context, id) ?: return emptyList()
         kinds[id] = figures.stat.kind
-        val rows = PAGES[figures.stat.kind]?.invoke(figures).orEmpty()
+        val rows = PAGES[figures.stat.kind]?.let { it(figures) + shared(figures) }.orEmpty()
         AssistantCards.seen(context, Arrangement.statPage(figures.stat.kind.name), rows.map { it.key })
         return tracking(context, figures.stat.kind) + rows
     }
@@ -68,9 +78,21 @@ internal object StatLists {
             onTap = problem.fix?.let { fix -> { f: Fragment -> f.context?.let(fix) } }, status = true)
     }
 
-    private fun exercise(f: StatFigures): List<DataRow> = listOfNotNull(
-        workouts(f), steps(f), stepsUsual(f), trend(f), overTime(f), if (f.stat.medicine) dose(f) else howOften(f), weekdays(f), takenVsNot(f),
-    )
+    private fun exercise(f: StatFigures): List<DataRow> = listOfNotNull(workouts(f), steps(f), stepsUsual(f))
+
+    private fun plain(f: StatFigures): List<DataRow> = listOf(f.dailyRow())
+
+    private fun shared(f: StatFigures): List<DataRow> {
+        val stat = f.stat
+        val counted = stat.kind == StatKind.MONEY || stat.kind == StatKind.MUSIC || stat.kind == StatKind.WORK || f.unit != null
+        return listOfNotNull(
+            if (stat.kind == StatKind.WORK) workTrendRow(f) else trend(f) ?: f.missingRow(R.string.stat_trend, FolderIcons.PROGRESS, f.text(R.string.lists_stats_no_days)),
+            overTime(f) ?: f.missingRow(R.string.stat_over_time, DayIcons.CALENDAR, f.text(R.string.lists_stats_no_days)),
+            if (counted) null else if (stat.medicine) dose(f) else howOften(f),
+            if (!stat.medicine || f.unit != null || stat.kind == StatKind.EXERCISE) weekdays(f) else null,
+            if (stat.isMedicine || !stat.medicine) takenVsNot(f) else null,
+        )
+    }
 
     private fun workouts(f: StatFigures): DataRow {
         val context = f.context
