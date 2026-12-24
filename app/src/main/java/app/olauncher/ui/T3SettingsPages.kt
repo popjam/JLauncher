@@ -125,7 +125,7 @@ internal object T3SettingsPage {
         T3SettingsLists.settingOf(path)?.let { id -> settings.get(id)?.let { return subRows(page, settings, it) } }
         val group = T3SettingsLists.groupOf(path)
         val own = if (group == "assistant") assistantRows(page) else emptyList()
-        return SettingsBaseFragment.Rows(own + T3ServerSettingsRules.sections(settings.inGroup(group)).flatMap { (heading, inside) ->
+        return SettingsBaseFragment.Rows(own + T3ServerSettingsRules.sections(settings.inGroup(group).filter { T3ServerSettingsRules.applies(it, settings) }).flatMap { (heading, inside) ->
             listOf<SettingItem?>(SettingLabel(heading)) + inside.map { row(page, settings, it) }
         })
     }

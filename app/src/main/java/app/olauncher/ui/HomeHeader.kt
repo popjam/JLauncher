@@ -101,6 +101,10 @@ class HomePartView(context: Context, val part: Part) : View(context) {
         drawing?.moving?.refresh()
     }
 
+    fun arrive() {
+        drawing?.moving?.arrive()
+    }
+
     fun press(): Boolean = drawing?.moving?.press() == true
 
     fun release() {

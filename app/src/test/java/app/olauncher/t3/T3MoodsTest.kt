@@ -125,7 +125,7 @@ class T3MoodsTest {
     fun thePauseHasAReason() {
         val still = Portrait(drawing(1), null, "bedtime", null)
         val moving = still.copy(drawing = drawing(1).copy(hold = listOf(AvatarFrame(List(24) { "a".repeat(24) }, 100))))
-        for (mode in listOf(T3Moods.MOVES_SOMETIMES, T3Moods.MOVES_ALWAYS)) {
+        for (mode in listOf(T3Moods.MOVES_HOME, T3Moods.MOVES_SOMETIMES, T3Moods.MOVES_ALWAYS, "later")) {
             fun reason(portrait: Portrait?, saver: Boolean = false, inSaver: Boolean = true) =
                 T3Moods.paused(mode, portrait, saver, inSaver)
             assertNull(reason(moving))

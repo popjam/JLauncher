@@ -316,6 +316,9 @@ Behaviours (keep them on every page):
   page's avatar says why. Only Home moves by itself (`ui/t3ui/AvatarMotion.kt`): while visible and focused, not while touched, nor in battery
   saver when `assistant.avatarBatterySaver` is off (on by default; it goes on when saver ends). Android's animations being off never stops it (James's choice;
   plain `postDelayed`, no animator; every other animation still respects them). It works by redrawing only the avatar's view, no alarms.
+  `home` (When you go Home) plays the mood's animation once per arrival on Home or Home press and has no timer (`t3/AvatarArrival.kt`, tested): it starts
+  300 ms after Home's first drawn frame, a second arrival while it plays changes nothing, and Android's pause and resume around a Home press carries on
+  from the same frame. An arrival that can't play (saver, a finger down) lapses 3 s after Home has focus. A value the phone doesn't know acts as Now and then.
   `T3Moods.paused` (tested) is the one rule for why it stands still; the settings row "Moves by itself on Home" shows that reason. Receivers (`ui/AvatarWatch.kt`) live only while an avatar is on screen.
 - Testing: `t3-mock` `/_avatars` (see its docstring) with test drawings in Drive `My Drive/2026-12-23 Avatar sets/drawings`.
 
@@ -931,7 +934,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   the notification's extras, so a late `resolved` never clears a newer one of the same thread (`T3NotifyRules.sameItem`, tested).
 - T3 settings (`ui/T3SettingsPages.kt`, `t3/T3ServerSettings.kt`, `t3/T3Settings.kt`, tested against the real server's JSON in `src/test/resources/t3`):
   `GET/PATCH /settings` drawn as the groups it names (Settings › Projects › T3 › T3 settings, and the long press on a T3 page's title); a later server
-  setting needs no phone build. When the server has a `quiet…` setting the Inbox page's own quiet-hours rows hide (one shared schedule).
+  setting needs no phone build. A row with `onlyWhen` `{id, is}` shows only while that other setting has one of those values. When the server has a `quiet…` setting the Inbox page's own quiet-hours rows hide (one shared schedule).
 - `T3Settings` keeps the last copy, parsed once: read it with `kept` (or `shown`, with edits on their way laid over it), never by parsing the stored text.
   Edits go through `T3Settings.edit` one at a time and list edits (`T3SettingEdit`) are applied to the latest list, so quick taps and edits from another
   device don't undo each other. The copy is refreshed after an inbox refresh when it is over 10 minutes old; it has no timer of its own.

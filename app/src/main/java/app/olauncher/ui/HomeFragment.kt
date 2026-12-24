@@ -205,11 +205,13 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     override fun onStart() {
         super.onStart()
         closeAppRowHook = { closeAppRow() }
+        homePressedHook = { if (top == null) drawing?.arrive() else top?.arrive() }
     }
 
     override fun onStop() {
         closeAppRow()
         closeAppRowHook = null
+        homePressedHook = null
         super.onStop()
     }
 
@@ -2309,6 +2311,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         const val BOTTOM = "bottom"
 
         var closeAppRowHook: (() -> Boolean)? = null
+        var homePressedHook: (() -> Unit)? = null
 
         fun fitLabels(row: ViewGroup) {
             val labels = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<TextView>().filter { it.isVisible }

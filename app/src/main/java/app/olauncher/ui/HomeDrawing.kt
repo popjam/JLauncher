@@ -59,6 +59,8 @@ class HomeDrawing(
         if (view.isVisible) refreshIfStale(context)
     }
 
+    fun arrive() = view.moving.arrive()
+
     fun pause() {
         resumed = false
         view.motion.running = false

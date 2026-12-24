@@ -92,6 +92,10 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         if (faceShown() || nameShown()) HomeDrawing.refreshIfStale(context)
     }
 
+    fun arrive() {
+        header.view(Part.FACE)?.arrive()
+    }
+
     fun pause() {
         if (!resumed) return
         resumed = false

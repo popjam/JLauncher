@@ -17,6 +17,8 @@ data class T3SettingType(
     val ordered: Boolean = false,
 )
 
+data class T3OnlyWhen(val id: String, val values: List<String>)
+
 data class T3ServerSetting(
     val id: String,
     val label: String,
@@ -29,6 +31,7 @@ data class T3ServerSetting(
     val valueLabel: String,
     val default: Any?,
     val help: String? = null,
+    val onlyWhen: T3OnlyWhen? = null,
 )
 
 data class T3ServerSettings(val groups: List<T3SettingGroup>, val settings: List<T3ServerSetting>, val machines: List<T3Machine>) {
@@ -56,6 +59,18 @@ object T3ServerSettingsRules {
         return T3Machine(env, o.optString("name"))
     }
 
+    private fun onlyWhen(s: JSONObject): T3OnlyWhen? {
+        val o = s.optJSONObject("onlyWhen") ?: return null
+        val values = o.optJSONArray("is") ?: return null
+        return T3OnlyWhen(o.str("id") ?: return null, (0 until values.length()).map { values.optString(it) })
+    }
+
+    fun applies(setting: T3ServerSetting, all: T3ServerSettings): Boolean {
+        val rule = setting.onlyWhen ?: return true
+        val other = all.get(rule.id) ?: return true
+        return other.value?.toString() in rule.values
+    }
+
     fun parse(body: String?): T3ServerSettings? {
         val root = runCatching { JSONObject(body ?: return null) }.getOrNull() ?: return null
         val groupsArray = root.optJSONArray("groups") ?: return null
@@ -73,7 +88,7 @@ object T3ServerSettingsRules {
                     id, s.optString("label"), s.optString("group"), s.str("section"), machineOf(s), s.optBoolean("shared", true),
                     T3SettingType(type.optString("kind"), options, type.int("min"), type.int("max"),
                         type.str("unit"), type.str("none"), type.optBoolean("ordered", false)),
-                    any(s, "value"), s.optString("valueLabel"), any(s, "default"), s.str("help"),
+                    any(s, "value"), s.optString("valueLabel"), any(s, "default"), s.str("help"), onlyWhen(s),
                 )
             }
         }.orEmpty()

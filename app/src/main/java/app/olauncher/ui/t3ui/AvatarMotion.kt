@@ -2,7 +2,9 @@ package app.olauncher.ui.t3ui
 
 import android.content.Context
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.View
+import app.olauncher.t3.AvatarArrival
 import app.olauncher.t3.AvatarFrame
 import app.olauncher.t3.Portrait
 import app.olauncher.t3.T3Moods
@@ -17,6 +19,7 @@ class AvatarMotion(private val view: View) {
     private var held = false
     private var asked = false
     private var waiting = false
+    private val arrival = AvatarArrival()
 
     var frame = -1
         private set
@@ -25,7 +28,18 @@ class AvatarMotion(private val view: View) {
         set(value) {
             if (field == value) return
             field = value
-            if (value) refresh() else stop()
+            when {
+                value -> {
+                    cancel()
+                    if (frame < 0) arrival.arrive()
+                    refresh()
+                }
+                playingArrival() -> {
+                    cancel()
+                    post(CARRY_ON_MS)
+                }
+                else -> stop()
+            }
         }
 
     private val tick = Runnable {
@@ -36,6 +50,7 @@ class AvatarMotion(private val view: View) {
             return@Runnable
         }
         frame++
+        arrival.played()
         if (frame >= frames.size) {
             frame = -1
             if (!held) asked = false
@@ -44,12 +59,16 @@ class AvatarMotion(private val view: View) {
         schedule()
     }
 
+    private val start = Runnable { view.postDelayed(tick, START_MS) }
+
     fun set(next: Portrait?) {
         val same = portrait != null && portrait?.drawing == next?.drawing && portrait?.sign == next?.sign
         portrait = next
         if (same || next == null && frames.isEmpty()) return
+        val again = running && playingArrival()
         frames = next?.moves.orEmpty()
         stop()
+        if (again) arrival.arrive()
         view.invalidate()
         refresh()
     }
@@ -64,8 +83,15 @@ class AvatarMotion(private val view: View) {
         refresh()
     }
 
+    fun arrive() {
+        if (moves != T3Moods.MOVES_HOME || asked || frame >= 0 || arrival.pending && waiting) return
+        arrival.arrive()
+        refresh()
+    }
+
     fun press(): Boolean {
         if (frames.isEmpty()) return false
+        arrival.played()
         held = true
         asked = true
         if (frame < 0) {
@@ -87,6 +113,7 @@ class AvatarMotion(private val view: View) {
 
     fun refresh() {
         if (asked) return
+        arrival.check(SystemClock.uptimeMillis(), view.hasWindowFocus())
         if (!allowed() && !(automatic() && touching)) {
             cancel()
             rest()
@@ -109,6 +136,7 @@ class AvatarMotion(private val view: View) {
     }
 
     private fun cancel() {
+        view.removeCallbacks(start)
         view.removeCallbacks(tick)
         waiting = false
     }
@@ -117,6 +145,8 @@ class AvatarMotion(private val view: View) {
         waiting = true
         view.postDelayed(tick, ms)
     }
+
+    private fun playingArrival() = moves == T3Moods.MOVES_HOME && frame >= 0 && !asked
 
     private fun automatic() = running && frames.isNotEmpty() && moves != T3Moods.MOVES_OFF && view.isAttachedToWindow && view.hasWindowFocus()
 
@@ -128,6 +158,13 @@ class AvatarMotion(private val view: View) {
         when {
             frame >= 0 -> post(frames[frame].ms)
             asked -> post(frames.last().ms)
+            moves == T3Moods.MOVES_HOME -> if (arrival.check(SystemClock.uptimeMillis(), view.hasWindowFocus())) {
+                if (automatic() && touching) post(ARRIVAL_RECHECK_MS)
+                else if (allowed()) {
+                    waiting = true
+                    view.postOnAnimation(start)
+                }
+            }
             automatic() && touching -> post(TOUCH_RECHECK_MS)
             allowed() -> post(if (moves == T3Moods.MOVES_ALWAYS) frames.last().ms else everyMs)
         }
@@ -135,6 +172,9 @@ class AvatarMotion(private val view: View) {
 
     companion object {
         private const val TOUCH_RECHECK_MS = 1000L
+        private const val ARRIVAL_RECHECK_MS = 250L
+        private const val START_MS = 300L
+        private const val CARRY_ON_MS = 1000L
         var touching = false
 
         fun batterySaver(context: Context) = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true

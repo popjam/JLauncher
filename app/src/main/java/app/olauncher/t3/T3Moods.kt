@@ -27,6 +27,7 @@ object T3Moods {
     const val NORMAL = "normal"
     const val MIDDLE = "level-3"
     const val MOVES_OFF = "off"
+    const val MOVES_HOME = "home"
     const val MOVES_SOMETIMES = "sometimes"
     const val MOVES_ALWAYS = "always"
     const val STATES_FRESH_MS = 60L * 60 * 1000
@@ -100,7 +101,7 @@ object T3Moods {
     }
 
     fun paused(mode: String?, portrait: Portrait?, batterySaver: Boolean, movesInSaver: Boolean): AvatarPause? = when {
-        mode != MOVES_SOMETIMES && mode != MOVES_ALWAYS || portrait == null -> null
+        mode == null || mode == MOVES_OFF || portrait == null -> null
         batterySaver && !movesInSaver -> AvatarPause.BATTERY_SAVER
         portrait.moves.isEmpty() -> AvatarPause.STILL_MOOD
         else -> null
