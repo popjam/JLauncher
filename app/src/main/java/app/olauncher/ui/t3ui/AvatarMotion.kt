@@ -174,7 +174,7 @@ class AvatarMotion(private val view: View) {
         private const val TOUCH_RECHECK_MS = 1000L
         private const val ARRIVAL_RECHECK_MS = 250L
         private const val START_MS = 300L
-        private const val CARRY_ON_MS = 1000L
+        private const val CARRY_ON_MS = 300L
         var touching = false
 
         fun batterySaver(context: Context) = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true

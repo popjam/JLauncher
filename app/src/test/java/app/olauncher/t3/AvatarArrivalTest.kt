@@ -28,6 +28,14 @@ class AvatarArrivalTest {
     }
 
     @Test
+    fun aPopupOverHomeStartsTheWaitAgain() {
+        arrival.arrive()
+        assertTrue(arrival.check(1_000, true))
+        assertTrue(arrival.check(1_100, false))
+        assertTrue(arrival.check(20_000, true))
+    }
+
+    @Test
     fun anArrivalLapsesWhenItCannotPlay() {
         arrival.arrive()
         assertTrue(arrival.check(1_000, true))

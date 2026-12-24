@@ -16,6 +16,7 @@ class AvatarArrival {
     }
 
     fun check(now: Long, focused: Boolean): Boolean {
+        if (!focused) since = 0L
         if (!pending || !focused) return pending
         if (since == 0L) since = now
         if (now - since > WAIT_MS) pending = false

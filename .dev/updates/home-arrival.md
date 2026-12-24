@@ -10,9 +10,9 @@ Asked for 24 Dec 2026: "Instead of now and then, I'd like a new setting that ani
   - `running` turning on (Home's resume) or `arrive()` (Home pressed, from `MainActivity.onNewIntent`) marks an arrival. Android pauses and
     resumes Home around a Home press, so one press can give both; they count once.
   - The start waits for one drawn frame, then 300 ms, posted on the view. Nothing is read or worked out for it.
-  - An arrival while it plays changes nothing. A pause under 1 s in the middle (the Home press) carries on from the same frame.
+  - An arrival while it plays changes nothing. A pause under 0.3 s in the middle (the Home press) carries on from the same frame.
   - It stands still as before for battery saver (when its switch is off), no focus and touch. An arrival waits up to 3 s for those,
-    counted from when Home has focus, then lapses. Unlocking counts from focus, so it plays once unlocked.
+    counted from when Home last got focus, then lapses, so a popup closed on Home is followed by the play. Unlocking counts from focus, so it plays once unlocked.
   - A mood change in the middle starts the new mood's animation; one while it stands still doesn't.
 - A value the phone doesn't know acts as Now and then (already so in older builds, now also for the reasons).
 - An older T3 Mod can't read `home` in the shared settings, so the setting is changed only after both computers have the new version.
