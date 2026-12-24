@@ -16,11 +16,14 @@ object T3Live {
     const val HOLD_MS = 1_500L
     const val RECHECK_MS = 10 * 60_000L
     const val STEADY_MS = 30_000L
+    const val DRAW_GAP_MS = 500L
     private val GAPS = longArrayOf(2_000, 5_000, 15_000, 30_000)
 
     data class Kept(val live: AssistantLive, val endsAt: Long? = null)
 
     fun gap(drops: Int): Long = GAPS[drops.coerceIn(0, GAPS.size - 1)]
+
+    fun drawIn(drawnAt: Long, now: Long): Long = (drawnAt + DRAW_GAP_MS - now).coerceIn(0, DRAW_GAP_MS)
 
     fun unsupported(status: Int): Boolean = status != 0 && status !in 502..504
 

@@ -195,6 +195,15 @@ class AssistantPageFragment : Fragment() {
     private var liveView: TextView? = null
     private val liveDone = HashSet<String>()
     private var wasAnswering = false
+    private var liveDrawnAt = 0L
+    private val drawLive = Runnable {
+        val words = live?.live?.words.orEmpty()
+        val drawn = liveView
+        if (drawn != null && words.isNotBlank() && drawn.text.toString() != words) {
+            drawn.text = words
+            liveDrawnAt = android.os.SystemClock.uptimeMillis()
+        }
+    }
     private val liveEnds = Runnable { if (view != null) render() }
     private val liveListener = object : T3LiveLine.Listener {
         override fun onEvent(event: T3LiveEvent) {
@@ -557,7 +566,8 @@ class AssistantPageFragment : Fragment() {
             if (words.isNotBlank() || drawn != null) render()
             return
         }
-        if (drawn.text.toString() != words) drawn.text = words
+        handler.removeCallbacks(drawLive)
+        handler.postDelayed(drawLive, T3Live.drawIn(liveDrawnAt, android.os.SystemClock.uptimeMillis()))
     }
 
     override fun onStop() {

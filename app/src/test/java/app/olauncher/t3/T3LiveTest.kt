@@ -32,6 +32,13 @@ class T3LiveTest {
     }
 
     @Test
+    fun redrawsAreSpacedOut() {
+        assertEquals(0, T3Live.drawIn(0, 10_000))
+        assertEquals(400, T3Live.drawIn(10_000, 10_100))
+        assertEquals(0, T3Live.drawIn(10_000, 10_500))
+    }
+
+    @Test
     fun onlyARealAnswerCountsAsNotSupported() {
         listOf(200, 401, 404, 423, 500).forEach { assertTrue(T3Live.unsupported(it)) }
         listOf(0, 502, 503, 504).forEach { assertFalse(T3Live.unsupported(it)) }
