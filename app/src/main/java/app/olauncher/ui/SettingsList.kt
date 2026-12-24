@@ -54,6 +54,9 @@ internal data class SettingRow(
     val note: String? = null,
     val valueColor: Int? = null,
     val valueLines: Int = 1,
+    val icon: String? = null,
+    val color: Int? = null,
+    val hold: List<HoldList.Action> = emptyList(),
     val onTap: (() -> Unit)? = null,
 ) : SettingItem()
 
@@ -85,6 +88,14 @@ internal sealed class Control {
      * place empty, so the buttons line up down a list
      */
     class Devices(val buttons: List<DeviceButton?>) : Control()
+
+    class Number(val value: Double?, val min: Double, val max: Double, val decimals: Int = 0, val onClear: (() -> Unit)? = null,
+                 val onSet: (Double) -> Unit) : Control()
+
+    class Slider(val value: Int, val min: Int, val max: Int, val step: Int = 1, val words: (Int) -> String = { it.toString() },
+                 val onMove: ((Int) -> Unit)? = null, val onChange: (Int) -> Unit) : Control()
+
+    class Colour(val color: Int?, val onPick: (Int) -> Unit) : Control()
 }
 
 /**
@@ -94,7 +105,7 @@ internal sealed class Control {
 internal class Chip(val label: String, val draw: (android.graphics.Canvas, android.graphics.RectF, Int, Int) -> Unit)
 
 /** One of [Control.Devices]' buttons */
-internal class DeviceButton(val label: String, val on: Boolean, val onTap: () -> Unit)
+internal class DeviceButton(val label: String, val on: Boolean, val icon: String? = null, val onTap: () -> Unit)
 
 /** What [settingsList] made: the list, and each row's view by its key */
 internal class RenderedList(val view: LinearLayout, val rows: Map<String, View>)
@@ -106,6 +117,7 @@ internal class RenderedList(val view: LinearLayout, val rows: Map<String, View>)
  */
 internal fun CardPageFragment.settingsList(items: List<SettingItem>): RenderedList {
     val context = requireContext()
+    if (app.olauncher.helper.Lists.on(context)) return plainSettings(items)
     val rows = linkedMapOf<String, View>()
     val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     app.olauncher.helper.SettingsPages.groups(items) { (it as? SettingLabel)?.text }.forEach { (label, groupItems) ->
@@ -260,7 +272,6 @@ internal fun CardPageFragment.settingRowView(row: SettingRow): LinearLayout {
 /** A [Control.Chips] row: its title, then the chips in a grid of equal columns (a short last row doesn't stretch) */
 private fun CardPageFragment.chipsRow(row: SettingRow, control: Control.Chips, active: Boolean, about: String): LinearLayout {
     val context = requireContext()
-    val accent = Style.accent(darkPage)
     val dim = if (active) 1f else 0.4f
     return LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -274,23 +285,29 @@ private fun CardPageFragment.chipsRow(row: SettingRow, control: Control.Chips, a
             alpha = dim
             setOnLongClickListener { explainSetting(this, row.title, about); true }
         })
-        control.chips.chunked(control.columns).forEachIndexed { r, chunk ->
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                (0 until control.columns).forEach { c ->
-                    val i = r * control.columns + c
-                    val chip = chunk.getOrNull(c)
-                    val view = if (chip == null) View(context) else chipView(chip, i == control.selected, accent).apply {
-                        alpha = dim
-                        if (active) setOnClickListener { if (i != control.selected) control.onPick(i) }
-                        setOnLongClickListener { explainSetting(this, row.title, about); true }
-                    }
-                    addView(view, LinearLayout.LayoutParams(0, 54.dpToPx(), 1f).apply { if (c > 0) marginStart = 8.dpToPx() })
+        chipGrid(this, control, active, dim) { explainSetting(it, row.title, about) }
+    }
+}
+
+internal fun CardPageFragment.chipGrid(into: LinearLayout, control: Control.Chips, active: Boolean, dim: Float, onHold: ((View) -> Unit)?) {
+    val context = requireContext()
+    val accent = Style.accent(darkPage)
+    control.chips.chunked(control.columns).forEachIndexed { r, chunk ->
+        into.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            (0 until control.columns).forEach { c ->
+                val i = r * control.columns + c
+                val chip = chunk.getOrNull(c)
+                val view = if (chip == null) View(context) else chipView(chip, i == control.selected, accent).apply {
+                    alpha = dim
+                    if (active) setOnClickListener { if (i != control.selected) control.onPick(i) }
+                    if (onHold != null) setOnLongClickListener { onHold(into); true }
                 }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = 8.dpToPx()
-            })
-        }
+                addView(view, LinearLayout.LayoutParams(0, 54.dpToPx(), 1f).apply { if (c > 0) marginStart = 8.dpToPx() })
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = 8.dpToPx()
+        })
     }
 }
 
@@ -330,7 +347,7 @@ private fun CardPageFragment.chipView(chip: Chip, selected: Boolean, accent: Int
 }
 
 /** A switch in the accent, flipped by tapping its row rather than itself */
-private fun CardPageFragment.settingSwitch(on: Boolean, active: Boolean) = SwitchCompat(requireContext()).apply {
+internal fun CardPageFragment.settingSwitch(on: Boolean, active: Boolean, dim: Float = 0.4f) = SwitchCompat(requireContext()).apply {
     isChecked = on
     isClickable = false
     isFocusable = false
@@ -340,7 +357,7 @@ private fun CardPageFragment.settingSwitch(on: Boolean, active: Boolean) = Switc
     val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
     thumbTintList = ColorStateList(states, intArrayOf(accent, ColorUtils.blendARGB(ink, panelColor, 0.35f)))
     trackTintList = ColorStateList(states, intArrayOf(ColorUtils.setAlphaComponent(accent, 110), faint(60)))
-    if (!active) alpha = 0.4f
+    if (!active) alpha = dim
 }
 
 /** The options side by side in a thin outline, the selected one filled with the accent */

@@ -146,6 +146,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
         val context = requireContext()
         val band = headerBand()
         val view = when {
+            app.olauncher.helper.Lists.on(context) -> listHeader()
             band != null -> bandHeader(band)
             listTitle() -> listHeader()
             else -> pageHeader(context, icon(), title()) { findNavController().popBackStack() }
@@ -162,7 +163,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(24.dpToPx(), 4.dpToPx(), 24.dpToPx(), 20.dpToPx())
             icon()?.let { icon ->
-                addView(View(context).apply { background = StatIcons.drawable(icon, ink, 24.dpToPx()) },
+                addView(View(context).apply { background = StatIcons.drawable(icon, if (app.olauncher.helper.Lists.on(context)) cardColor() else ink, 24.dpToPx()) },
                     LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()).apply { marginEnd = 14.dpToPx() })
             }
             addView(TextView(context, null, 0, R.style.TextLarge).apply {

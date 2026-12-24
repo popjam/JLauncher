@@ -224,6 +224,8 @@ abstract class CardPageFragment : Fragment() {
      */
     internal open val pageColor: Int? get() = null
 
+    internal val openSetting = OpenSetting()
+
     /** [pageColor], or the accent */
     internal fun cardColor(): Int = pageColor ?: Style.accent(darkPage)
 
