@@ -143,6 +143,14 @@ James's answers (25 Dec, about 9:55 am):
   yes/no and permission requests still open, as in a T3 lock.
 - The Personal Assistant's chat row gets Lock. Only his own press locks it; "Lock Personal Assistant" stays off for lockdowns.
 
+## Titles that fit (James, 25 Dec 2026, 1:02 pm)
+"Also unrelated and can be done later. Um, titles Are cut off and they should be like shortened to A few words." With a screenshot of an update's page: "Every page as…".
+- T3 Mod gives updates and threads a short name of 2 to 3 words (step `shortnames`, optional `shortName` and `ownName` fields); the phone shows it as the page's title and
+  the full name as a row on the page (step `titles`, after the leftovers).
+- No page title ends in "…": one that is still too long gets smaller, then two lines. A name he typed stays as he wrote it. Checked on every page with a back arrow and icon, at his T3
+  text size and at 480x854.
+- Before picture: Drive, `2026-12-25 List quiz/Titles`. The final report shows before and after.
+
 # Building plan
 
 James chose **Build all of it** on 25 Dec 2026 as the last answer of the quiz. Everything under "Decisions from the quiz" and the lock
