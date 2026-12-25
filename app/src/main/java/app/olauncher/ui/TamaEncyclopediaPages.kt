@@ -34,7 +34,12 @@ import app.olauncher.tama.TamaTheme
 class TamaEncyclopediaPagerFragment : DetailPagerFragment() {
     override val listId: String get() = "tama.encyclopedia." + groupId()
     override fun newPage() = TamaEncyclopediaPageFragment()
-    override fun args(key: String) = TamaEncyclopediaPageFragment.args(key)
+    override fun newPage(key: String): androidx.fragment.app.Fragment =
+        if (app.olauncher.helper.Lists.pages(requireContext())) DataListPageFragment.of(TamaPageRows.SOURCE, key) else newPage()
+    override fun args(key: String) = TamaEncyclopediaPageFragment.args(key).apply {
+        putString(DataLists.SOURCE, TamaPageRows.SOURCE)
+        putString(DataLists.KEY, key)
+    }
     override fun keyOf(args: Bundle) = args.getString(TamaEncyclopediaPageFragment.SLUG).orEmpty()
     override fun listKeys(context: Context): List<String> =
         TamaEncyclopediaData.siblingSlugs(TamaEncyclopedia.load(context), keyOf(requireArguments()))

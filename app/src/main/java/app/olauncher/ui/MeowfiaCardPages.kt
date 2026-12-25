@@ -100,7 +100,12 @@ class MeowfiaCardPageFragment : ProjectCardPageFragment() {
 class MeowfiaCardPagerFragment : DetailPagerFragment() {
     override val listId = DataLists.MEOWFIA_ROLES
     override fun newPage() = MeowfiaCardPageFragment()
-    override fun args(key: String) = MeowfiaCardPageFragment.args(key)
+    override fun newPage(key: String): androidx.fragment.app.Fragment =
+        if (app.olauncher.helper.Lists.pages(requireContext())) DataListPageFragment.of(MeowfiaRows.SOURCE, key) else newPage()
+    override fun args(key: String) = MeowfiaCardPageFragment.args(key).apply {
+        putString(DataLists.SOURCE, MeowfiaRows.SOURCE)
+        putString(DataLists.KEY, key)
+    }
     override fun keyOf(args: Bundle) = args.getString(MeowfiaCardPageFragment.CARD).orEmpty()
     override fun listKeys(context: Context): List<String> {
         val cards = MeowfiaWeb.cards(context, fetch = false)

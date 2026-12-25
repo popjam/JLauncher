@@ -192,6 +192,8 @@ internal object DataLists {
             load = { _, key -> snapshots[key]?.rows.orEmpty() },
         ),
         MEOWFIA_ROLES to projectRolesSource(),
+        MeowfiaRows.SOURCE to MeowfiaRows.source(),
+        TamaPageRows.SOURCE to TamaPageRows.source(),
         JLAUNCHER_CHANGES to changesSource(),
         SuggestedPlaces.SOURCE to SuggestedPlaces.source(),
         PlaceLists.VISITS to PlaceLists.visitsSource(),
