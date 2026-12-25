@@ -23,6 +23,7 @@ import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
+import app.olauncher.helper.Lists
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hideKeyboard
@@ -178,19 +179,22 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         val i = item()
         val stopped = (i?.kind?.wire ?: requireArguments().getString(KIND)) == T3Kind.STOPPED.wire
         val ink = context.getColorFromAttr(R.attr.primaryColor)
-        val perHeading = T3Drafts.perHeading(context)
+        val lists = Lists.pages(context)
+        val perHeading = !lists && T3Drafts.perHeading(context)
         val text = i?.let(::shown)
         val sections = if (perHeading && text != null) T3Sections.split(text) else listOf(null to text.orEmpty())
         // Text that opens with a heading: the first card is that heading's (a stopped run's reason still leads)
         val leadHeading = sections.firstOrNull()?.first?.takeIf { !(stopped && i?.reason != null) }
-        val first = Card(leadHeading ?: getString(when {
+        val first = if (lists) null else Card(leadHeading ?: getString(when {
             stopped -> R.string.t3_stopped_card
             i?.ongoing == true -> R.string.t3_ongoing_card
             else -> R.string.t3_summary
         }))
 
         fun body(card: Card) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }.also { card.addBody(it) }
-        fun LinearLayout.paragraph(card: Card, words: String, alpha: Int = 255, top: Int = 0) = addView(card.textView(Style.TEXT_BODY, alpha).apply {
+        fun LinearLayout.paragraph(words: String, alpha: Int = 255, top: Int = 0) = addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            textSize = Style.TEXT_BODY
+            setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(ink, alpha))
             this.text = words
             updatePadding(top = top.dpToPx())
             setLineSpacing(2.dpToPx().toFloat(), 1f)
@@ -213,8 +217,11 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             updatePadding(top = top.dpToPx())
         }.also { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
 
-        val firstBody = body(first)
-        if (stopped) i?.reason?.let { firstBody.paragraph(first, it) }
+        val firstBody = if (first != null) body(first) else LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            updatePadding(left = 24.dpToPx(), right = 24.dpToPx(), bottom = 12.dpToPx())
+        }.also { cards.addView(it) }
+        if (stopped) i?.reason?.let { firstBody.paragraph(it) }
         sections.forEachIndexed { n, (heading, md) ->
             if (n == 0 && heading == leadHeading) {
                 if (md.isNotBlank()) firstBody.markdown(md, top = if (firstBody.childCount > 0) 10 else 0)
@@ -234,15 +241,22 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
         i?.needsYou?.let { needs ->
             if (perHeading) body(Card(getString(R.string.t3_needs_you))).markdown(needs, top = 0, reply = false)
             else {
-                firstBody.paragraph(first, getString(R.string.t3_needs_you), alpha = 150, top = 14)
+                firstBody.paragraph(getString(R.string.t3_needs_you), alpha = 150, top = 14)
                 firstBody.markdown(needs, top = 2, reply = false)
             }
         }
-        if (firstBody.childCount == 0 && sections.size <= 1 && i?.needsYou == null) first.showNote(getString(R.string.t3_no_message))
-        if (i != null && hasShort(i)) first.buttons(first.button(getString(if (full) R.string.t3p_show_short else R.string.t3p_show_full)) {
-            full = !full
-            rebuild()
-        })
+        if (firstBody.childCount == 0 && sections.size <= 1 && i?.needsYou == null) {
+            if (first != null) first.showNote(getString(R.string.t3_no_message)) else firstBody.paragraph(getString(R.string.t3_no_message), alpha = 150)
+        }
+        if (i != null && hasShort(i)) {
+            val label = getString(if (full) R.string.t3p_show_short else R.string.t3p_show_full)
+            val toggle = {
+                full = !full
+                rebuild()
+            }
+            if (first != null) first.buttons(first.button(label) { toggle() })
+            else cards.addView(StatListFragment.statRow(context, label, FolderIcons.LIST, ProjectRegistry.T3_AMBER, null, onTap = { toggle() }))
+        }
     }
 
     private fun pendingNow(): T3Item? = context?.let { c ->

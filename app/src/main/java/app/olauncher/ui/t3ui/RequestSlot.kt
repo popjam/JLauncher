@@ -104,6 +104,7 @@ class RequestSlot(context: Context) : ScrollView(context) {
         secretFields.clear()
         controls.clear()
         busy = false
+        setPadding(18.dpToPx(), 10.dpToPx(), 18.dpToPx(), 0)
         visibility = GONE
     }
 
@@ -187,8 +188,9 @@ class RequestSlot(context: Context) : ScrollView(context) {
 
     fun showPermission(title: String, command: String?, canAlways: Boolean, color: Int, onDeny: () -> Unit, onAlways: () -> Unit, onAllow: () -> Unit) {
         clear()
-        val card = card()
-        card.addView(title(title))
+        val lists = app.olauncher.helper.Lists.pages(context)
+        val card = if (lists) LinearLayout(context).apply { orientation = LinearLayout.VERTICAL } else card()
+        card.addView(title(title).apply { if (lists) setPadding(24.dpToPx(), 0, 24.dpToPx(), 0) })
         if (!command.isNullOrBlank()) card.addView(TextView(context, null, 0, R.style.TextSmall).apply {
             text = command
             typeface = Typeface.MONOSPACE
@@ -207,7 +209,27 @@ class RequestSlot(context: Context) : ScrollView(context) {
                 setColor(ColorUtils.setAlphaComponent(T3Colors.AMBER, 28))
                 setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(T3Colors.AMBER, 70))
             }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10.dpToPx() })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = 10.dpToPx()
+            if (lists) {
+                marginStart = 24.dpToPx()
+                marginEnd = 24.dpToPx()
+            }
+        })
+        if (lists) {
+            setPadding(0, 10.dpToPx(), 0, 0)
+            fun choice(label: Int, icon: String, tint: Int, onTap: () -> Unit) =
+                app.olauncher.ui.StatListFragment.statRow(context, context.getString(label), icon, tint, null, onTap = onTap).also {
+                    card.addView(it)
+                    controls += it
+                }
+            choice(R.string.t3r_allow, app.olauncher.ui.StatIcons.CHECK, color, onAllow)
+            if (canAlways) choice(R.string.t3r_always, app.olauncher.ui.StatIcons.LOOP, color, onAlways)
+            choice(R.string.t3r_deny, app.olauncher.ui.StatIcons.CROSS, app.olauncher.ui.Style.Palette.RED, onDeny)
+            column.addView(card)
+            visibility = VISIBLE
+            return
+        }
         val deny = cardButton(context, color, context.getString(R.string.t3r_deny), secondary = true, onTap = onDeny)
         val always = if (canAlways) cardButton(context, color, context.getString(R.string.t3r_always), secondary = true, onTap = onAlways) else null
         val allow = cardButton(context, color, context.getString(R.string.t3r_allow), onTap = onAllow)
