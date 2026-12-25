@@ -13,6 +13,8 @@ class TitleText @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     TextView(context, attrs, defStyleAttr, defStyleRes) {
 
     private var full = 0f
+    var least = TitleFit.READABLE
+    var fits = true
     private val measuring = TextPaint()
 
     init {
@@ -34,14 +36,20 @@ class TitleText @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         requestLayout()
     }
 
+    fun fullWidth(): Float {
+        measuring.set(paint)
+        measuring.textSize = full
+        return ceil(measuring.measureText(text.toString())) + 1f
+    }
+
     val widestLine: Float
         get() = layout?.let { l -> (0 until l.lineCount).maxOf { l.getLineWidth(it) } } ?: 0f
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val room = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && room > 0 && full > 0f) {
+        if (fits && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && room > 0 && full > 0f) {
             measuring.set(paint)
-            val size = TitleFit.fit(text.toString(), room - 1f, full) { words, at ->
+            val size = TitleFit.fit(text.toString(), room - 1f, full, least) { words, at ->
                 measuring.textSize = at
                 ceil(measuring.measureText(words))
             }

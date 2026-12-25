@@ -62,6 +62,7 @@ class RowNamesTest {
         assertFalse(RowNames.keepsRow("massage.upcoming", "abc"))
         assertFalse(RowNames.keepsRow("t3.inbox", "abc"))
         assertFalse(RowNames.keepsRow("overview.insight", "list"))
+        assertFalse(RowNames.keepsRow("lockdown.stopped", "list"))
         assertFalse(RowNames.keepsRow("money.purchases", "abc"))
         assertTrue(RowNames.keepsRow("jlauncher.about", "build"))
         assertTrue(RowNames.keepsRow("jlauncher.about", "days"))

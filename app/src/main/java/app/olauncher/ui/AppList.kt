@@ -67,7 +67,7 @@ internal object AppList {
             val devices = context.getString(R.string.app_devices)
             val top = used.maxByOrNull { s -> recent.sumOf { ms(s.key, it) } }
             rows += DataRow(devices, devices, StatIcons.LAPTOP, color, top?.name ?: "–", page = RowPage {
-                RowContent(RowPart.Rows(deviceRows(recent), context.getString(R.string.no_data)))
+                RowContent(RowPart.Rows(deviceRows(recent), context.getString(R.string.lists_stats_no_days)))
             })
             usualHours(context, members, used, recent.filter { total(it) > 0 }, ::ms)?.let { rows += it }
         }

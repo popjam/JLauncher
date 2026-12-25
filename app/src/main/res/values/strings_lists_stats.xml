@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="lists_stats_no_days">No days yet</string>
-    <string name="lists_stats_no_nights">No nights yet</string>
+    <string name="lists_stats_no_days">Nothing yet</string>
+    <string name="lists_stats_no_nights">Nothing yet</string>
     <string name="lists_stats_usual_asleep">Usual sleep</string>
     <string name="lists_stats_usual_bed">Usual bedtime</string>
     <string name="lists_stats_usual_wake">Usual wake-up</string>

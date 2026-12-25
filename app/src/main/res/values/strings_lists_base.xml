@@ -17,7 +17,7 @@
     <string name="lists_later">Later</string>
     <string name="lists_open_day">Open this day</string>
     <string name="lists_hot">Hot, above %1$s</string>
-    <string name="lists_needs_access">Needs access</string>
+    <string name="lists_needs_access">Allow access</string>
     <string name="lists_average">Average</string>
     <string name="lists_best">Best day</string>
     <string name="lists_goal">Goal</string>

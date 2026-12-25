@@ -45,6 +45,9 @@ Every page is a list; build new pages from `ui/DataLists.kt` sources, not by han
 - A day (`ui/DayList.kt`) is a timeline from `helper/DayTimeline.kt` (pure, tested): app sessions of 15 minutes or more, no messages, a long note only as its summary. `helper/DayTimes`
   keeps when a mood, stat or note was set, `helper/Walks` a step count a minute; both start with this build and stay out of the backup.
 
+- A row's name is never cut off: `rowName` in a `FlatRow` (`ui/FlatText.kt`, rules in `helper/TitleFit.kt`, tested) shrinks to 85%, then wraps. The value stays on one line and gets smaller
+  only when it needs more than half the row and the name needs the rest. Keep names short anyway; a row whose old card title is long gets its shorter name in `ui/RowTitles.kt`, its key stays the title.
+
 ## New section: Lock on every row
 - `ui/RowGate.kt` is the one gate, `helper/RowLocks.kt` the rules (tested) and the store (`row_locks`, never in the backup). Same length as Lock one app, adds up, no early unlock.
 - What's locked is the thing opened (destination + `Nav.keyArgs`), so it is locked in every list, pager, hint and notification. `Nav.open` asks the gate; a direct `navigate` must ask it itself.

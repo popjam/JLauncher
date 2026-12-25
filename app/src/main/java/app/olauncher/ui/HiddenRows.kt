@@ -5,6 +5,7 @@ import app.olauncher.R
 import app.olauncher.assistant.ListOps
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.Arrangement
+import app.olauncher.helper.Lists
 import app.olauncher.helper.StatInfo
 import app.olauncher.helper.allStats
 
@@ -40,7 +41,7 @@ internal object HiddenRows {
                 }
                 else -> look(list, stats).let { (page, icon, color) ->
                     keys.map { key ->
-                        val name = if (list == Arrangement.STATS_HOME) context.getString(StatsHomeFragment.cardName(key)) else key.substringBefore('#')
+                        val name = if (list == Arrangement.STATS_HOME) context.getString(StatsHomeFragment.cardName(key)) else if (Lists.pages(context)) RowTitles.ofKey(context, key) else key.substringBefore('#')
                         HiddenRow(list, key, name, page, icon ?: SettingsIcons.CARDS, color)
                     }
                 }

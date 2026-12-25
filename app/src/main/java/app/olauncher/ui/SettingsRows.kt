@@ -34,6 +34,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
+import app.olauncher.helper.Lists
 import app.olauncher.helper.SettingValues
 import app.olauncher.helper.dpToPx
 
@@ -104,7 +105,7 @@ private fun CardPageFragment.plainSettingRow(row: SettingRow, own: SettingRow, t
     val side = StatListFragment.ROW_SIDE_DP.dpToPx()
     val iconSize = StatListFragment.ROW_ICON_DP.dpToPx()
     val gap = StatListFragment.ROW_GAP_DP.dpToPx()
-    return LinearLayout(context).apply {
+    return FlatRow(context, layered = true).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = 48.dpToPx()
@@ -123,12 +124,11 @@ private fun CardPageFragment.plainSettingRow(row: SettingRow, own: SettingRow, t
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, StatListFragment.ROW_PAD_DP.dpToPx(), 0, StatListFragment.ROW_PAD_DP.dpToPx())
-            addView(TextView(context, null, 0, R.style.TextLarge).apply {
+            addView(rowName(context, R.style.TextLarge, lines = 2).apply {
                 text = row.title
                 textSize = if (row.level == 0) Style.TEXT_TITLE else Style.TEXT_BODY
                 setTextColor(if (row.danger) Style.DANGER else ink)
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
+                fit(this)
             })
             if (row.note != null) addView(TextView(context, null, 0, R.style.TextSmall).apply {
                 text = row.note
@@ -193,7 +193,7 @@ private fun settingValue(context: Context, text: String, tint: Int?, lines: Int)
     }
     ellipsize = TextUtils.TruncateAt.END
     gravity = Gravity.END
-    maxWidth = (resources.displayMetrics.widthPixels * 0.45f).toInt()
+    if (lines > 1 || !Lists.on(context)) maxWidth = (resources.displayMetrics.widthPixels * 0.45f).toInt()
 }
 
 private fun CardPageFragment.choiceTap(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit): (() -> Unit)? = when (SettingValues.picking(options.size)) {
@@ -287,12 +287,10 @@ private fun CardPageFragment.choicesUnder(options: List<String>, selected: Int, 
                 })
                 addView(View(context).apply { if (i == selected) background = StatIcons.drawable(StatIcons.CHECK, color, icon) },
                     LinearLayout.LayoutParams(icon, icon).apply { marginEnd = 14.dpToPx() })
-                addView(TextView(context, null, 0, R.style.TextLarge).apply {
+                addView(rowName(context, R.style.TextLarge, lines = 2).apply {
                     text = option
                     textSize = Style.TEXT_BODY
                     setTextColor(if (i == selected) color else ink)
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
                     setPadding(0, 9.dpToPx(), 0, 9.dpToPx())
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 isSelected = i == selected

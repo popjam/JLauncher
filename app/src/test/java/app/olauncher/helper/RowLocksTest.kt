@@ -83,6 +83,7 @@ class RowLocksTest {
             .forEach { assertFalse(it, RowLocks.allowed(it)) }
         assertFalse(RowLocks.allowed("dataListFragment", "massage.clients", ""))
         assertFalse(RowLocks.allowed("rowPageFragment", "massage.client", "12"))
+        assertFalse(RowLocks.allowed("dataListFragment", "lockdown.stopped"))
         listOf("massage", "massage/clients", "massage/appointments/upcoming", "MassageClientPageFragment/3/Visits")
             .forEach { assertFalse(it, RowLocks.allowed("dataListFragment", "folder", it)) }
     }

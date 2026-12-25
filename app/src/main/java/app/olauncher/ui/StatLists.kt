@@ -260,7 +260,7 @@ internal object StatLists {
         val compared = f.takenVsNot() ?: return null
         val context = f.context
         val name = context.getString(R.string.stat_taken_vs_not)
-        if (compared.isEmpty()) return ListRows.missing(name, name, StatIcons.CAPSULE, f.stat.themeColor, context.getString(R.string.needs_more_days))
+        if (compared.isEmpty()) return ListRows.missing(name, name, StatIcons.CAPSULE, f.stat.themeColor, context.getString(R.string.lists_short_not_enough))
         fun text(value: Float) = if (f.stat.isMedicine) Formats.decimal(value) else f.averageText(f.stat, value)
         return DataRow(name, name, StatIcons.CAPSULE, f.stat.themeColor, compared.first().name, page = RowPage {
             val rows = compared.map { DataRow(it.id, it.name, StatIcons.CAPSULE, it.color, context.getString(R.string.lists_versus, text(it.taken), text(it.notTaken)), open = route(it.id, it.name)) }

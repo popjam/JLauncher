@@ -395,23 +395,23 @@ private fun ListPageFragment.timeline(into: LinearLayout, part: RowPart.Timeline
     val page = ColorUtils.setAlphaComponent(context.getColorFromAttr(R.attr.primaryShadeDarkColor), 255)
     part.moments.forEachIndexed { i, moment ->
         val r = moment.row
-        val row = LinearLayout(context).apply {
+        val row = FlatRow(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = 50.dpToPx()
             setPadding(24.dpToPx(), 0, 24.dpToPx(), 0)
             setBackgroundResource(android.R.drawable.list_selector_background)
             addView(TimelineMark(context, r.icon, r.color ?: ink, page, i > 0, i < part.moments.lastIndex),
-                LinearLayout.LayoutParams(38.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT).apply { height = 50.dpToPx() })
-            addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                LinearLayout.LayoutParams(38.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(rowName(context, R.style.TextSmall).apply {
                 text = r.name
                 textSize = 17f
                 setTextColor(ink)
-                maxLines = if (r.wrap) 4 else 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
+                if (r.wrap) wrapped()
                 setPadding(8.dpToPx(), 4.dpToPx(), 0, 4.dpToPx())
+                fit(this)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            addView(FlatTextView(context, R.style.TextSmall).apply {
                 text = r.value.orEmpty()
                 textSize = 14f
                 setTextColor(r.valueColor ?: ink)

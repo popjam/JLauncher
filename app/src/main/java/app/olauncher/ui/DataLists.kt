@@ -214,6 +214,7 @@ internal object DataLists {
         OverviewRows.PICKED to OverviewRows.pickedSource(),
         OverviewRows.INSIGHTS to OverviewRows.insightsSource(),
         OverviewRows.INSIGHT to OverviewRows.insightSource(),
+        MacStops.SOURCE to MacStops.source(),
         WeatherRows.SOURCE to WeatherRows.source(),
         JournalRows.SOURCE to JournalRows.source(),
         DayList.SOURCE to DayList.source(),

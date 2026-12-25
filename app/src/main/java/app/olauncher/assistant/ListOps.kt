@@ -3,6 +3,7 @@ package app.olauncher.assistant
 import android.content.Context
 import app.olauncher.assistant.AssistantRules.Guard
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.PeopleList
 import app.olauncher.helper.Places
@@ -14,6 +15,7 @@ import app.olauncher.ui.ListSources
 import app.olauncher.ui.ProjectFolders
 import app.olauncher.ui.ProjectRegistry
 import app.olauncher.ui.RowLooks
+import app.olauncher.ui.RowTitles
 import app.olauncher.ui.StatFragment
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,6 +34,8 @@ internal object AssistantCards {
     fun all(context: Context): Map<String, List<String>> =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).all.mapNotNull { (k, v) -> (v as? String)?.let { k to it.split('\n').filter { s -> s.isNotEmpty() } } }
             .toMap().toSortedMap()
+
+    fun shown(context: Context, key: String): String = if (Lists.pages(context)) RowTitles.ofKey(context, key) else key.substringBefore('#')
 
     fun title(context: Context, page: String): String {
         if (page == Arrangement.STATS_HOME) return "Stats"
@@ -55,9 +59,10 @@ internal object CardNames {
             ?: pages.entries.firstOrNull { it.value.lowercase() == w || it.value.lowercase().removeSuffix(" page") == w }?.key
     }
 
-    fun card(keys: List<String>, words: String): String? {
+    fun card(keys: List<String>, words: String, shown: (String) -> String = { it }): String? {
         val w = words.trim().lowercase()
         return keys.firstOrNull { it.lowercase() == w } ?: keys.firstOrNull { it.substringBefore('#').lowercase() == w }
+            ?: keys.firstOrNull { shown(it).lowercase() == w }
     }
 }
 
@@ -121,7 +126,7 @@ internal object ListOps : OpArea {
         AssistantCards.all(context).forEach { (page, keys) ->
             val hidden = Arrangement.hidden(context, page)
             cards.put(JSONObject().put("id", page).put("name", AssistantCards.title(context, page))
-                .put("cards", JSONArray(keys.map { JSONObject().put("key", it).put("name", it.substringBefore('#')).put("hidden", it in hidden) })))
+                .put("cards", JSONArray(keys.map { JSONObject().put("key", it).put("name", AssistantCards.shown(context, it)).put("hidden", it in hidden) })))
         }
         return JSONObject().put("lists", lists).put("cards", cards).put("locks", RowLockOps.state(context))
     }
@@ -188,7 +193,7 @@ internal object ListOps : OpArea {
         },
         Op("cards.hide") { c ->
             val (page, keys) = cardPage(c)
-            val key = CardNames.card(keys, c.str("card")) ?: AssistantRules.missing("That card isn't on ${AssistantCards.title(c.context, page)}.")
+            val key = CardNames.card(keys, c.str("card")) { AssistantCards.shown(c.context, it) } ?: AssistantRules.missing("That card isn't on ${AssistantCards.title(c.context, page)}.")
             setHidden(c, page, key, c.bool("hidden"))
         },
         Op("lists.order.set") { c ->

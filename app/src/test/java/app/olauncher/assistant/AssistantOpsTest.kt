@@ -180,6 +180,9 @@ class AssistantOpsTest {
         assertEquals(null, CardNames.find(pages, "shop"))
         assertEquals("Visits#2", CardNames.card(listOf("Time", "Visits#2"), "visits"))
         assertEquals("Time", CardNames.card(listOf("Time"), "TIME"))
+        val shown = { key: String -> if (key == "Bed and wake times") "Bed and wake" else key }
+        assertEquals("Bed and wake times", CardNames.card(listOf("Time", "Bed and wake times"), "bed and wake", shown))
+        assertEquals("Bed and wake times", CardNames.card(listOf("Bed and wake times"), "Bed and wake times", shown))
     }
 
     @Test

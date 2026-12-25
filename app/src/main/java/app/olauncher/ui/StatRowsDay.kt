@@ -142,7 +142,7 @@ internal fun weatherRows(f: StatFigures): List<DataRow> {
         }))
     val lengths = days.values.map { it.daylightHours }.sorted()
     val daylight = if (lengths.size < 30 || lengths.last() - lengths.first() < 1.5f) {
-        f.missingRow(R.string.weather_daylight_and_mood, StatIcons.SUNRISE, f.text(R.string.needs_more_days))
+        f.missingRow(R.string.weather_daylight_and_mood, StatIcons.SUNRISE, f.text(R.string.lists_short_not_enough))
     } else {
         val low = lengths[lengths.size / 3]
         val high = lengths[lengths.size * 2 / 3]
@@ -274,7 +274,7 @@ internal fun libidoRows(f: StatFigures): List<DataRow> {
     if (!DeviceTime.pornOn(context)) return listOf(f.dailyRow())
     val title = R.string.porn_usage
     val icon = StatIcons.LAPTOP
-    if (DeviceTime.folder(context).isEmpty()) return listOf(f.missingRow(title, icon, f.text(R.string.needs_drive_folder), FolderPick::open), f.dailyRow())
+    if (DeviceTime.folder(context).isEmpty()) return listOf(f.missingRow(title, icon, f.text(R.string.lists_short_drive), FolderPick::open), f.dailyRow())
     val days = DeviceTime.days(context, DeviceTime.Device.MAC)
     if (days.isEmpty()) return listOf(f.missingRow(title, icon, f.text(R.string.lists_stats_no_days)), f.dailyRow())
     val minutes = days.mapValues { (_, day) -> day.apps.entries.filter { it.key.contains("VLC", ignoreCase = true) }.sumOf { it.value } }

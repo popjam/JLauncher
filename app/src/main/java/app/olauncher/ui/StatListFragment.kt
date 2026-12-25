@@ -255,12 +255,11 @@ class StatListFragment : ListPageFragment() {
                 }
                 addView(View(context).apply { background = StatIcons.drawable(if (locked) StatIcons.LOCK else icon, if (locked) ink else color, ROW_ICON_DP.dpToPx()) },
                     LinearLayout.LayoutParams(ROW_ICON_DP.dpToPx(), ROW_ICON_DP.dpToPx()).apply { marginEnd = ROW_GAP_DP.dpToPx() })
-                addView(TextView(context, null, 0, R.style.TextLarge).apply {
+                addView(rowName(context, R.style.TextLarge).apply {
                     text = name
-                    textSize = if (home) Style.TEXT_TITLE else Style.TEXT_TITLE
+                    textSize = Style.TEXT_TITLE
                     setTextColor(ink)
-                    isSingleLine = true
-                    ellipsize = TextUtils.TruncateAt.END
+                    fit(this)
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 if (value != null) addView(valueView(context).apply { text = value })
                 setOnClickListener { onTap() }

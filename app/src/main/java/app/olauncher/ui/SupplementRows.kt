@@ -114,7 +114,7 @@ internal object SupplementRows {
             val name = context.getString(title)
             return DataRow(name, name, icon, s.color, value, page = RowPage { RowContent(parts(), same) })
         }
-        fun missing(title: Int, icon: String, what: String = context.getString(R.string.needs_more_days)): DataRow {
+        fun missing(title: Int, icon: String, what: String = context.getString(R.string.lists_short_not_enough)): DataRow {
             val name = context.getString(title)
             return ListRows.missing(name, name, icon, s.color, what)
         }

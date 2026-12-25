@@ -27,13 +27,11 @@ internal fun StatFigures.shortDate(date: LocalDate): String = date.format(DateTi
 internal fun StatFigures.statIcon() = StatIcons.forStat(stat)
 
 internal fun StatFigures.pageRow(title: Int, icon: String, value: String?, same: Any?, parts: () -> List<RowPart>): DataRow {
-    val name = text(title)
-    return DataRow(name, name, icon, stat.themeColor, value ?: "–", page = RowPage { RowContent(parts(), same) })
+    return DataRow(text(title), RowTitles.name(context, title), icon, stat.themeColor, value ?: "–", page = RowPage { RowContent(parts(), same) })
 }
 
 internal fun StatFigures.missingRow(title: Int, icon: String, what: String, onTap: ((Fragment) -> Unit)? = null): DataRow {
-    val name = text(title)
-    return ListRows.missing(name, name, icon, stat.themeColor, what, onTap)
+    return ListRows.missing(text(title), RowTitles.name(context, title), icon, stat.themeColor, what, onTap)
 }
 
 internal fun StatFigures.line(key: String, name: String, value: String?, icon: String = statIcon(), color: Int? = null, open: NavRoute? = null, onTap: ((Fragment) -> Unit)? = null) =
@@ -56,7 +54,7 @@ internal fun StatFigures.barsRow(
     dayRows: (LocalDate) -> List<DataRow> = { emptyList() },
     rows: (List<LocalDate>) -> List<DataRow> = { days -> average(days.mapNotNull { values[it] }, text) },
 ): DataRow {
-    val name = this.text(title)
+    val name = RowTitles.name(context, title)
     return pageRow(title, icon, value, same) {
         listOf(RowPart.Bars(values, stat.themeColor, name, icon, text, total = total, goal = goal, top = top, barColor = barColor, dayRows = dayRows, rows = rows))
     }
@@ -70,7 +68,7 @@ internal fun StatFigures.calendarRow(
     dayText: (LocalDate) -> String? = { dayText(stat, it) },
     totals: (YearMonth) -> List<DataRow> = { emptyList() },
 ): DataRow {
-    val name = text(title)
+    val name = RowTitles.name(context, title)
     return pageRow(title, icon, value, days.map { (date, day) -> Triple(date, day.color, day.hollow) }) {
         listOf(RowPart.Calendar(days, name, icon, dayText, totals))
     }
@@ -114,7 +112,7 @@ internal fun StatFigures.moodByRow(
     val tables = groupings.map { (names, groupOf) ->
         names to measured.map { s -> StatRanks.averages(names.size, past, { groupOf(it) }, { valueOf(s, it) }).map { found -> found?.takeIf { it.second >= groupMin } } }
     }.filter { (_, perStat) -> (perStat.firstOrNull()?.count { it != null } ?: 0) >= 2 }
-    if (tables.isEmpty()) return missingRow(title, StatIcons.MOOD, text(R.string.needs_more_days))
+    if (tables.isEmpty()) return missingRow(title, StatIcons.MOOD, text(R.string.lists_short_not_enough))
     val (firstNames, firstStats) = tables.first()
     val best = firstStats.first().indices.filter { firstStats.first()[it] != null }.maxByOrNull { firstStats.first()[it]!!.first }
     return pageRow(title, StatIcons.MOOD, best?.let { firstNames[it] }, tables.map { it.second } to extra.map { it.value }) {

@@ -51,7 +51,7 @@ private fun trendRow(context: Context, series: DailySeries, today: LocalDate): D
 private fun overTimeRow(context: Context, series: DailySeries, today: LocalDate): DataRow {
     val name = context.getString(R.string.stat_over_time)
     val all = DetailMath.allTime(series.values, series.first, today)
-    if (all.activeDays == 0) return ListRows.missing(name, name, DayIcons.CALENDAR, series.color, context.getString(R.string.no_data))
+    if (all.activeDays == 0) return ListRows.missing(name, name, DayIcons.CALENDAR, series.color, context.getString(R.string.lists_stats_no_days))
     return DataRow(name, name, DayIcons.CALENDAR, series.color, series.full(all.total), page = RowPage {
         val active = series.values.filter { it.value > 0f && it.key >= series.first && it.key <= today }
         fun opens(date: LocalDate?) = date?.let { NavRoute(R.id.dayFragment, DayFragment.args(it)) }
@@ -96,7 +96,7 @@ private fun howOftenRow(context: Context, series: DailySeries, today: LocalDate)
 private fun weekdayRow(context: Context, series: DailySeries, today: LocalDate, usualDays: String?): DataRow {
     val name = context.getString(R.string.stat_by_weekday)
     if (java.time.temporal.ChronoUnit.DAYS.between(series.first, today) < WEEKDAY_DAYS - 1)
-        return ListRows.missing(name, name, FolderIcons.WEEKLY, series.color, context.getString(R.string.needs_more_days))
+        return ListRows.missing(name, name, FolderIcons.WEEKLY, series.color, context.getString(R.string.lists_short_not_enough))
     val averages = DetailMath.weekdayAverages(series.values, series.first, today, Week.first)
     val order = (0 until 7).map { Week.first.plus(it.toLong()) }
     val full = order.map { it.getDisplayName(TextStyle.FULL, Locale.getDefault()) }

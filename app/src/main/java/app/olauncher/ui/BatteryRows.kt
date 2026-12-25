@@ -41,19 +41,17 @@ internal object BatteryRows {
     }
 
     private fun row(context: Context, title: Int, icon: String, value: String, same: Any?, parts: () -> List<RowPart>): DataRow {
-        val name = context.getString(title)
-        return DataRow(name, name, icon, Style.Palette.GREEN, value, page = RowPage { RowContent(parts(), same) })
+        return DataRow(context.getString(title), RowTitles.name(context, title), icon, Style.Palette.GREEN, value, page = RowPage { RowContent(parts(), same) })
     }
 
     private fun missing(context: Context, title: Int, icon: String, what: String, onTap: ((androidx.fragment.app.Fragment) -> Unit)? = null): DataRow {
-        val name = context.getString(title)
-        return ListRows.missing(name, name, icon, Style.Palette.GREEN, what, onTap)
+        return ListRows.missing(context.getString(title), RowTitles.name(context, title), icon, Style.Palette.GREEN, what, onTap)
     }
 
     private fun line(key: String, name: String, value: String?, icon: String = StatIcons.BATTERY) = DataRow(key, name, icon, Style.Palette.GREEN, value)
 
     private fun now(context: Context, samples: List<Battery.Sample>): DataRow {
-        val now = BatteryFigures.now(context, samples) ?: return missing(context, R.string.battery_now, StatIcons.BATTERY, context.getString(R.string.battery_waiting))
+        val now = BatteryFigures.now(context, samples) ?: return missing(context, R.string.battery_now, StatIcons.BATTERY, context.getString(R.string.lists_stats_no_days))
         val rows = listOfNotNull(
             line("level", context.getString(R.string.lists_stats_level), "${now.level}%"),
             if (now.charging) line("charging", context.getString(R.string.battery_charging), null, StatIcons.BOLT) else null,
@@ -68,7 +66,7 @@ internal object BatteryRows {
         val end = System.currentTimeMillis()
         val start = end - 2 * Battery.DAY_MS
         val shown = samples.filter { it.time >= start }
-        if (shown.size < 2) return missing(context, R.string.battery_two_days, FolderIcons.CHART, context.getString(R.string.battery_waiting))
+        if (shown.size < 2) return missing(context, R.string.battery_two_days, FolderIcons.CHART, context.getString(R.string.lists_stats_no_days))
         val zone = ZoneId.systemDefault()
         val midnights = generateSequence(LocalDate.now()) { it.minusDays(1) }.map { it.atStartOfDay(zone).toInstant().toEpochMilli() to it }
             .takeWhile { it.first >= start }.map { (at, date) -> at to Formats.date(date, LocalDate.now()) }.toList()
@@ -84,7 +82,7 @@ internal object BatteryRows {
     }
 
     private fun drain(context: Context, samples: List<Battery.Sample>): DataRow {
-        val drain = BatteryFigures.drain(samples) ?: return missing(context, R.string.battery_drain, StatIcons.BOLT, context.getString(R.string.battery_waiting))
+        val drain = BatteryFigures.drain(samples) ?: return missing(context, R.string.battery_drain, StatIcons.BOLT, context.getString(R.string.lists_stats_no_days))
         val rows = listOf(
             line("on", context.getString(R.string.lists_stats_screen_on), drain.on ?: BatteryFigures.NONE, StatIcons.SUN),
             line("off", context.getString(R.string.lists_stats_screen_off), drain.off ?: BatteryFigures.NONE, StatIcons.SLEEP),
@@ -94,7 +92,7 @@ internal object BatteryRows {
     }
 
     private fun charging(context: Context, samples: List<Battery.Sample>): DataRow {
-        val charging = BatteryFigures.charging(samples) ?: return missing(context, R.string.battery_charges, StatIcons.BOLT, context.getString(R.string.battery_waiting))
+        val charging = BatteryFigures.charging(samples) ?: return missing(context, R.string.battery_charges, StatIcons.BOLT, context.getString(R.string.lists_stats_no_days))
         val rows = listOf(
             line("perDay", context.getString(R.string.lists_stats_charges_day), charging.perDay, StatIcons.BOLT),
             line("plugged", context.getString(R.string.lists_stats_plugged), charging.pluggedAt ?: BatteryFigures.NONE),
@@ -107,7 +105,7 @@ internal object BatteryRows {
         if (!context.appUsagePermissionGranted()) return missing(context, R.string.battery_uses, StatIcons.PHONE, context.getString(R.string.lists_needs_access), ::usageAccess)
         val usage = BatteryFigures.todaysUse(context)
         val total = usage.values.sum()
-        if (total <= 0) return missing(context, R.string.battery_uses, StatIcons.PHONE, context.getString(R.string.battery_no_use))
+        if (total <= 0) return missing(context, R.string.battery_uses, StatIcons.PHONE, context.getString(R.string.lists_stats_no_days))
         val top = BatteryFigures.topApps(context, usage)
         val rows = ListRows.ranked(top.map {
             DataRow(it.pkg, it.name, StatIcons.PHONE, Style.Palette.GREEN, "${Formats.duration(it.ms)} · ${it.ms * 100 / total}%")
@@ -118,7 +116,7 @@ internal object BatteryRows {
     private fun own(context: Context, samples: List<Battery.Sample>): DataRow {
         val since = System.currentTimeMillis() - Battery.DAY_MS
         val all = Workload.since(context, since, false)
-        if (all.isEmpty()) return missing(context, R.string.battery_own, StatIcons.GEAR, context.getString(R.string.battery_own_waiting))
+        if (all.isEmpty()) return missing(context, R.string.battery_own, StatIcons.GEAR, context.getString(R.string.lists_short_not_enough))
         val off = Workload.since(context, since, true)
         val capacity = Workload.capacityMah(context)
         fun percent(mAh: Double) = mAh * 100 / capacity

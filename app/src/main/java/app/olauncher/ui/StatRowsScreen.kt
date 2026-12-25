@@ -91,7 +91,7 @@ private fun pickupsRow(f: StatFigures, access: Boolean): DataRow {
 private fun folderRow(f: StatFigures): DataRow? {
     val context = f.context
     if (DeviceTime.folder(context).isNotEmpty() || DeviceTime.Device.values().any { DeviceTime.days(context, it).isNotEmpty() }) return null
-    return f.missingRow(R.string.mac_screen_time, StatIcons.LAPTOP, f.text(R.string.needs_drive_folder), FolderPick::open)
+    return f.missingRow(R.string.mac_screen_time, StatIcons.LAPTOP, f.text(R.string.lists_short_drive), FolderPick::open)
 }
 
 private fun onRow(f: StatFigures): DataRow {

@@ -18,7 +18,7 @@ object RowLocks {
     fun allowed(page: String, source: String? = null, path: String? = null): Boolean {
         if (page.isBlank() || page in NEVER) return false
         if (LOCKDOWN_WORDS.any { page.contains(it, ignoreCase = true) }) return false
-        if (source != null && source.startsWith(PROJECT_WITH_ALL, ignoreCase = true)) return false
+        if (source != null && (source.startsWith(PROJECT_WITH_ALL, ignoreCase = true) || source.startsWith("lockdown", ignoreCase = true))) return false
         val first = path?.substringBefore('/').orEmpty()
         if (path != null && path in NEVER_FOLDERS) return false
         return !first.startsWith(PROJECT_WITH_ALL, ignoreCase = true)

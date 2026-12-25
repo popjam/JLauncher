@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lists_short_not_enough">Not enough yet</string>
+    <string name="lists_short_drive">Connect Drive</string>
+    <string name="lists_short_mac">Connect Mac</string>
+    <string name="lists_short_offline">No connection</string>
+    <string name="lists_short_messages">Most messages</string>
+    <string name="lists_short_bed">Bed and wake</string>
+    <string name="lists_short_own_use">JLauncher’s use</string>
+    <string name="lists_short_times_out">Times out</string>
+    <string name="lists_short_listening">Listening times</string>
+    <string name="lists_short_longest_out">Longest out</string>
+    <string name="lists_short_mac_stopped">Mac stopped</string>
+    <string name="lists_short_from">From</string>
+    <string name="lists_short_until">Until</string>
+    <string name="lists_short_still_stopped">Still stopped</string>
+</resources>

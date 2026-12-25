@@ -83,7 +83,7 @@ internal fun musicRows(f: StatFigures): List<DataRow> {
     val timed = recent.values.filter { it.hours.size == 24 }
     val hours = (0 until 24).map { h -> timed.sumOf { it.hours[h] } }
     val total = hours.sum()
-    val whenRow = if (total < 10 * MINUTE) f.missingRow(R.string.music_when, FolderIcons.CLOCK, f.text(R.string.needs_more_days)) else {
+    val whenRow = if (total < 10 * MINUTE) f.missingRow(R.string.music_when, FolderIcons.CLOCK, f.text(R.string.lists_short_not_enough)) else {
         val peak = (0 until 24).maxBy { h -> (0..2).sumOf { hours[(h + it) % 24] } }
         f.pageRow(R.string.music_when, FolderIcons.CLOCK, f.text(R.string.sleep_span, Formats.hour(context, peak), Formats.hour(context, (peak + 3) % 24)), hours) {
             listOf(RowPart.Rows(f.hourRows(hours)))
@@ -114,7 +114,7 @@ internal fun musicRows(f: StatFigures): List<DataRow> {
     val since = maxOf(first.plusDays(StatPageFragment.MUSIC_NEW_AFTER), today.minusDays(StatPageFragment.MUSIC_DAYS.toLong()))
     val found = heard.filterValues { it > since }.keys.associateWith { artist -> recent.values.sumOf { it.artists[artist] ?: 0L } }
         .entries.sortedByDescending { it.value }
-    val new = if (found.isEmpty()) f.missingRow(R.string.music_new, StatIcons.BULB, f.text(R.string.needs_more_days)) else {
+    val new = if (found.isEmpty()) f.missingRow(R.string.music_new, StatIcons.BULB, f.text(R.string.lists_short_not_enough)) else {
         f.pageRow(R.string.music_new, StatIcons.BULB, Formats.count(found.size), found.map { it.key to it.value }) {
             val rows = found.map { (artist, ms) -> DataRow(artist, artist, icon, f.stat.themeColor, f.shortDate(heard.getValue(artist)) + " · " + f.length(ms)) }
             listOf(RowPart.Rows(ListRows.ranked(rows, found.map { it.value.toFloat() })))
@@ -141,7 +141,7 @@ internal fun musicRows(f: StatFigures): List<DataRow> {
 internal fun vibeRows(f: StatFigures): List<DataRow> {
     val context = f.context
     val icon = StatIcons.CODE
-    if (DeviceTime.folder(context).isEmpty()) return listOf(f.missingRow(R.string.vibe_today, icon, f.text(R.string.needs_drive_folder), FolderPick::open))
+    if (DeviceTime.folder(context).isEmpty()) return listOf(f.missingRow(R.string.vibe_today, icon, f.text(R.string.lists_short_drive), FolderPick::open))
     val days = Vibecoding.days(context).filterValues { it.hasTime }
     if (days.isEmpty()) return listOf(f.missingRow(R.string.vibe_today, icon, f.text(R.string.lists_stats_no_days)))
     val today = LocalDate.now()

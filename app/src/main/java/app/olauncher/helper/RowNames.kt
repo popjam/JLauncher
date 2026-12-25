@@ -61,7 +61,7 @@ object RowNames {
 
     private val PASSING_SOURCES = listOf("massage.", "money.purchases", "snapshot", "jlauncher.changes", "places.", "place.suggestion", "newsletter.issues",
         "newsletter.subreddits", "newsletter.run", "goosepipe.updates", "t3.inbox", "t3.old", "t3.changes", "t3.added", "t3.skills", "t3.update", "t3.projects",
-        "t3.order", "tama.editor", "journal", "day", "overview.insight", "overview.picked")
+        "t3.order", "tama.editor", "journal", "day", "overview.insight", "overview.picked", "lockdown.stopped")
     private val PASSING_STARTS = listOf("day", "night", "on2", "hour", "change", "stretch", "step:", "activity:", "wait:", "build:", "session:", "lane:", "buy/", "call/",
         "app/", "music/", "walk/", "once:", "out:", "closed:", "off:", "reason:", "status/", "app:", "spot", "clip:", "f:", "#", "place", "group:")
     private val PASSING_KEYS = setOf("note", "earlier", "picked", "openDay", "offline", "none", "checked", "signedOut", "unavailable", "loadFailed", "rowFailed",

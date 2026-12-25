@@ -62,7 +62,7 @@ internal object NewsletterRows {
     private fun name(context: Context, profile: String) = NewsletterPageFragment.profileName(context, profile)
 
     private fun pairing(context: Context) = listOf(
-        ListRows.status(context.getString(R.string.newsletter_needs_pairing), StatIcons.WARNING, null),
+        ListRows.status(context.getString(R.string.lists_short_mac), StatIcons.WARNING, null),
         DataRow("pair", context.getString(R.string.lockdown), StatIcons.LOCK, color, onTap = { f -> Nav.open(f, Routes.settings(f, SettingsFragment.LOCKDOWN)) }),
     )
 
@@ -74,7 +74,7 @@ internal object NewsletterRows {
         val status = snap?.status
         val running = status?.running == true
         val rows = mutableListOf<DataRow>()
-        if (failed) rows += ListRows.status(context.getString(R.string.newsletter_cant_reach), StatIcons.WARNING, context.getString(R.string.lists_try_again), { it.reload() })
+        if (failed) rows += ListRows.status(context.getString(R.string.lists_short_offline), StatIcons.WARNING, context.getString(R.string.lists_try_again), { it.reload() })
         if (running && status != null) rows += progress(context, status)
         lastRun(context, status)?.let { rows += text("last", it, FolderIcons.HISTORY) }
         away(context, snap)?.let { rows += text("away", it, StatIcons.LAPTOP) }
@@ -212,7 +212,7 @@ internal object NewsletterRows {
         val s = snap?.schedules?.get(profile) ?: NewsletterSchedule()
         val now = NewsletterSchedule.now()
         val rows = mutableListOf<DataRow>()
-        if (failed) rows += ListRows.status(context.getString(R.string.newsletter_cant_reach), StatIcons.WARNING, context.getString(R.string.lists_try_again), { it.reload() })
+        if (failed) rows += ListRows.status(context.getString(R.string.lists_short_offline), StatIcons.WARNING, context.getString(R.string.lists_try_again), { it.reload() })
         rows += DataRow("profile", context.getString(R.string.folder_issues), StatIcons.NEWSPAPER, color, name(context, profile), onTap = { f ->
             val options = CardKind.SCHEDULE.options
             val next = options[(options.indexOf(profile) + 1) % options.size]

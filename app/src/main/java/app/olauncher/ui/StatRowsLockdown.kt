@@ -26,6 +26,28 @@ private fun openSettings(page: Fragment) {
     Nav.open(page, Routes.settings(page, SettingsFragment.LOCKDOWN))
 }
 
+internal object MacStops {
+
+    const val SOURCE = "lockdown.stopped"
+
+    fun source() = DataLists.Source(
+        title = { context, _ -> context.getString(R.string.lists_short_mac_stopped) },
+        icon = { _, _ -> StatIcons.WARNING },
+        iconColor = { _, _ -> Style.WARNING },
+        settings = { f, _ -> Routes.settings(f, SettingsFragment.LOCKDOWN) },
+        searchable = { false },
+        load = { context, key ->
+            MacWatch.log(context).firstOrNull { it.start.toString() == key }?.let { o ->
+                fun row(id: String, name: Int, value: String) = DataRow(id, context.getString(name), FolderIcons.CLOCK, Style.WARNING, value)
+                listOf(
+                    row("from", R.string.lists_short_from, LockdownGate.time(context, o.start)),
+                    row("until", R.string.lists_short_until, if (o.open) context.getString(R.string.lists_short_still_stopped) else LockdownGate.time(context, o.end)),
+                )
+            }.orEmpty()
+        },
+    )
+}
+
 internal fun lockdownRows(f: StatFigures): List<DataRow> {
     val context = f.context
     val prefs = Prefs(context)
@@ -74,8 +96,7 @@ private fun timeRow(f: StatFigures, days: Map<LocalDate, LockdownLog.Day>, log: 
                 f.line("gaps", f.text(R.string.lockdown_mac_gaps), f.length(gaps), StatIcons.LAPTOP).takeIf { gaps > 0 },
                 f.line("total", f.text(R.string.lockdown_total), "", StatIcons.CHECK).takeIf { date in total },
             ) + stopped.filter { it.start < end && (it.open || it.end > start) }.mapIndexed { i, o ->
-                f.line("stopped$i", f.text(R.string.mac_stopped_row, if (o.open) LockdownGate.time(context, o.start)
-                else Formats.timeRange(Lockdown.localTime(o.start, zone).toLocalTime(), Lockdown.localTime(o.end, zone).toLocalTime(), is24)), null, StatIcons.WARNING, Style.WARNING)
+                f.line("stopped$i", f.text(R.string.lists_short_mac_stopped), null, StatIcons.WARNING, Style.WARNING, open = DataLists.route(context, MacStops.SOURCE, o.start.toString()))
             }
         })
 }
@@ -153,7 +174,7 @@ private fun breaksRow(f: StatFigures, days: Map<LocalDate, LockdownLog.Day>, log
                     f.line("average", f.text(R.string.lockdown_breaks_average), f.length(summary.averageMs), StatIcons.PAUSE),
                     f.line("total", f.text(R.string.lockdown_breaks_total), f.length(summary.totalMs), StatIcons.PAUSE),
                     summary.lockedPerBreakMs?.takeIf { it > 0 }?.let { f.line("every", f.text(R.string.lockdown_breaks_every, f.length(it)), null, StatIcons.LOCK) },
-                    summary.commonHours.takeIf { it.isNotEmpty() }?.joinToString(", ") { Formats.hour(it, is24) }
+                    summary.commonHours.take(2).takeIf { it.isNotEmpty() }?.joinToString(", ") { Formats.hour(it, is24) }
                         ?.let { f.line("mostly", f.text(R.string.lockdown_breaks_mostly, it), null, FolderIcons.CLOCK) },
                 )
             }
@@ -179,7 +200,7 @@ private fun devicesRow(f: StatFigures, days: Map<LocalDate, LockdownLog.Day>): D
 
 private fun totalRow(f: StatFigures, days: Map<LocalDate, LockdownLog.Day>, total: Set<LocalDate>): DataRow {
     val title = R.string.lockdown_total
-    if (total.isEmpty() && !Lockdown.macPaired(f.context)) return f.missingRow(title, StatIcons.CHECK, f.text(R.string.lockdown_total_needs_mac), ::openSettings)
+    if (total.isEmpty() && !Lockdown.macPaired(f.context)) return f.missingRow(title, StatIcons.CHECK, f.text(R.string.lists_short_mac), ::openSettings)
     if (days.isEmpty()) return f.missingRow(title, StatIcons.CHECK, f.text(R.string.lists_stats_no_days))
     val (streak, record) = LockdownStats.streaks(total, LocalDate.now())
     fun count(n: Int) = f.context.resources.getQuantityString(R.plurals.day_count, n, n)

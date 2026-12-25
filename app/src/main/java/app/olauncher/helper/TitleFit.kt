@@ -5,22 +5,19 @@ import kotlin.math.max
 
 object TitleFit {
 
-    private const val READABLE = 0.72f
+    const val READABLE = 0.72f
+    const val ROW_READABLE = 0.85f
     private const val WORD_FLOOR = 0.54f
     private val BREAKS = Regex("(?<=[ \\-/])")
 
-    fun fit(text: String, width: Float, full: Float, widthAt: (String, Float) -> Float): Float {
+    fun fit(text: String, width: Float, full: Float, least: Float = READABLE, widthAt: (String, Float) -> Float): Float {
         if (width <= 0f || full <= 0f || text.isEmpty()) return full
         if (widthAt(text, full) <= width) return full
-        val readable = full * READABLE
+        val readable = full * least
         val step = max(1f, full / 52f)
-        var size = max(readable, floor(full * width / widthAt(text, full)))
-        while (size >= readable) {
-            if (widthAt(text, size) <= width) return size
-            size -= step
-        }
+        oneLine(text, width, full, least, widthAt)?.let { return it }
         val words = text.split(BREAKS).filter { it.isNotEmpty() }
-        size = full
+        var size = full
         while (size >= readable) {
             if (lines(words, width, size, widthAt) <= 2) return size
             size -= step
@@ -32,6 +29,23 @@ object TitleFit {
             size -= step
         }
         return readable
+    }
+
+    private fun oneLine(text: String, width: Float, full: Float, least: Float, widthAt: (String, Float) -> Float): Float? {
+        val floor = full * least
+        var size = max(floor, floor(full * width / widthAt(text, full)))
+        while (size >= floor) {
+            if (widthAt(text, size) <= width) return size
+            size -= max(1f, full / 52f)
+        }
+        return null
+    }
+
+    fun beside(room: Float, name: Float): Float = max(room / 2f, room - name)
+
+    fun value(text: String, width: Float, full: Float, widthAt: (String, Float) -> Float): Float {
+        if (width <= 0f || full <= 0f || text.isEmpty() || widthAt(text, full) <= width) return full
+        return oneLine(text, width, full, READABLE, widthAt) ?: (full * READABLE)
     }
 
     fun lines(words: List<String>, width: Float, size: Float, widthAt: (String, Float) -> Float): Int {

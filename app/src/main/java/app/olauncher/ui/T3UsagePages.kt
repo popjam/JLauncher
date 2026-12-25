@@ -197,7 +197,7 @@ internal object T3UsageLists {
 
     private fun checkedRow(context: Context, provider: String?, checkedAt: Long?, now: Long): DataRow {
         val value = if (T3Usage.checking(provider)) context.getString(R.string.t3_usage_checking) else age(context, checkedAt, now)
-        return DataRow("checked", context.getString(R.string.t3_usage_checked), T3UsageIcons.DOT, null, value, dim = true,
+        return DataRow("checked", context.getString(if (app.olauncher.helper.Lists.on(context)) R.string.gp_updated else R.string.t3_usage_checked), T3UsageIcons.DOT, null, value, dim = true,
             onTap = { f -> f.context?.let { refresh(it, force = true) } })
     }
 

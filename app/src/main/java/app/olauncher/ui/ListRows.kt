@@ -85,8 +85,7 @@ internal fun ListPageFragment.dataRowView(r: DataRow, blankValue: Boolean = fals
     val group = row as? ViewGroup
     r.iconDrawable?.invoke(context)?.let { group?.getChildAt(0)?.background = it }
     if (r.wrap) (group?.getChildAt(1) as? TextView)?.apply {
-        isSingleLine = false
-        maxLines = 4
+        wrapped()
         textSize = Style.TEXT_BODY
     }
     r.nameColor?.let { c -> (group?.getChildAt(1) as? TextView)?.setTextColor(c) }

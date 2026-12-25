@@ -76,7 +76,7 @@ internal object OverviewRows {
         title = { context, _ -> context.getString(R.string.insights) },
         icon = { _, _ -> icon },
         searchable = { false },
-        empty = { R.string.needs_more_days },
+        empty = { R.string.lists_short_not_enough },
         load = { context, _ ->
             val figures = OverviewFigures(context)
             insights(figures).map {
@@ -89,7 +89,7 @@ internal object OverviewRows {
         title = { context, _ -> context.getString(R.string.insights) },
         icon = { _, _ -> icon },
         searchable = { false },
-        empty = { R.string.needs_more_days },
+        empty = { R.string.lists_short_not_enough },
         load = { context, group -> insight(context, group) },
     )
 
@@ -141,7 +141,7 @@ internal object OverviewRows {
 
     private fun dailyPage(context: Context): RowContent {
         val figures = OverviewFigures(context)
-        val mood = figures.stats.firstOrNull { it.id == MoodStore.MOOD } ?: return RowContent(listOf(RowPart.Rows(emptyList(), context.getString(R.string.no_data))))
+        val mood = figures.stats.firstOrNull { it.id == MoodStore.MOOD } ?: return RowContent(listOf(RowPart.Rows(emptyList(), context.getString(R.string.lists_stats_no_days))))
         val today = LocalDate.now()
         val day = figures.data.days[today.toString()]
         val chosen = day?.face(MoodStore.MOOD)
@@ -209,7 +209,7 @@ internal object OverviewRows {
         val key = Arrangement.TRENDS
         val name = name(context, key)
         val main = figures.shown.sortedByDescending { it.id == MoodStore.MOOD }.firstOrNull { !figures.scores[it.id].isNullOrEmpty() }
-            ?: return ListRows.missing(key, name, FolderIcons.CHART, null, context.getString(R.string.no_data))
+            ?: return ListRows.missing(key, name, FolderIcons.CHART, null, context.getString(R.string.lists_stats_no_days))
         return DataRow(key, name, FolderIcons.CHART, main.color, weekAverage(figures, main)?.let { Formats.decimal(it) } ?: "–",
             page = RowPage { c -> trendsPage(c, main.id) })
     }
@@ -217,7 +217,7 @@ internal object OverviewRows {
     private fun trendsPage(context: Context, id: String): RowContent {
         val figures = OverviewFigures(context)
         val main = figures.shown.firstOrNull { it.id == trend } ?: figures.stats.firstOrNull { it.id == id }
-            ?: return RowContent(listOf(RowPart.Rows(emptyList(), context.getString(R.string.no_data))))
+            ?: return RowContent(listOf(RowPart.Rows(emptyList(), context.getString(R.string.lists_stats_no_days))))
         val values = figures.scores[main.id].orEmpty().mapValues { it.value.toFloat() }
         fun averages(days: List<LocalDate>) = figures.shown.mapNotNull { stat ->
             val scores = figures.scores[stat.id].orEmpty()
@@ -258,21 +258,21 @@ internal object OverviewRows {
     private fun insightsRow(context: Context, figures: OverviewFigures): DataRow {
         val key = Arrangement.INSIGHTS
         val found = insights(figures).size
-        if (found == 0) return ListRows.missing(key, name(context, key), StatIcons.DIAMOND, null, context.getString(R.string.needs_more_days))
+        if (found == 0) return ListRows.missing(key, name(context, key), StatIcons.DIAMOND, null, context.getString(R.string.lists_short_not_enough))
         return DataRow(key, name(context, key), StatIcons.DIAMOND, null, Formats.count(found), open = route(INSIGHTS, "", name(context, key)))
     }
 
     private fun thisWeek(context: Context, figures: OverviewFigures): DataRow {
         val key = Arrangement.THIS_WEEK
         val week = figures.thisWeek()
-        if (week.isEmpty()) return ListRows.missing(key, name(context, key), FolderIcons.CHART, null, context.getString(R.string.no_data))
+        if (week.isEmpty()) return ListRows.missing(key, name(context, key), FolderIcons.CHART, null, context.getString(R.string.lists_stats_no_days))
         val main = week.firstOrNull { it.stat.id == MoodStore.MOOD } ?: week.first()
         return DataRow(key, name(context, key), FolderIcons.CHART, main.stat.color, changeText(context, main), page = RowPage { c ->
             val fresh = OverviewFigures(c)
             val rows = fresh.thisWeek()
             RowContent(listOf(RowPart.Rows(rows.map {
                 statRow(c, fresh, it.stat, Formats.decimal(it.now) + "  " + changeText(c, it))
-            }, c.getString(R.string.no_data))), rows.map { Triple(it.stat.id, it.now, it.before) })
+            }, c.getString(R.string.lists_stats_no_days))), rows.map { Triple(it.stat.id, it.now, it.before) })
         })
     }
 
@@ -298,14 +298,14 @@ internal object OverviewRows {
     private fun compare(context: Context, figures: OverviewFigures): DataRow {
         val key = Arrangement.COMPARE
         val (x, _) = pair(figures, figures.buildComparables())
-            ?: return ListRows.missing(key, name(context, key), StatIcons.DIAMOND, null, context.getString(R.string.needs_more_days))
+            ?: return ListRows.missing(key, name(context, key), StatIcons.DIAMOND, null, context.getString(R.string.lists_short_not_enough))
         return DataRow(key, name(context, key), StatIcons.DIAMOND, null, x.name, page = RowPage { c -> comparePage(c) })
     }
 
     private fun comparePage(context: Context): RowContent {
         val figures = OverviewFigures(context)
         val all = figures.buildComparables()
-        val (x, y) = pair(figures, all) ?: return RowContent(listOf(RowPart.Rows(emptyList(), context.getString(R.string.needs_more_days))))
+        val (x, y) = pair(figures, all) ?: return RowContent(listOf(RowPart.Rows(emptyList(), context.getString(R.string.lists_short_not_enough))))
         val lag = compareLag
         fun choose(f: Fragment, pick: (String) -> Unit) {
             Sheet(f.requireContext())
@@ -333,7 +333,7 @@ internal object OverviewRows {
     private fun bars(context: Context, figures: OverviewFigures, x: OverviewFigures.Measured, y: OverviewFigures.Measured, lag: Int): List<RowPart> {
         val groups = figures.groups(x, y, lag)
         val valid = groups.filter { it.average != null }
-        if (valid.size < 2) return listOf(RowPart.Rows(emptyList(), context.getString(R.string.needs_more_days)))
+        if (valid.size < 2) return listOf(RowPart.Rows(emptyList(), context.getString(R.string.lists_short_not_enough)))
         val yName = if (lag == 1) context.getString(R.string.compare_next_day_of, y.name) else y.name
         val scored = figures.stats.firstOrNull { it.id == y.key }?.takeIf { y.kind == OverviewFigures.ValueKind.SCORE }
         val top = when (y.kind) {

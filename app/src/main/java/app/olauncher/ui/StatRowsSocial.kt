@@ -201,7 +201,7 @@ internal fun socialRows(f: StatFigures): List<DataRow> {
                 val dates = generateSequence(month.atDay(1)) { it.plusDays(1) }.takeWhile { it <= month.atEndOfMonth() && it < today }.toList()
                 listOf(
                     f.line("in", f.text(R.string.social_longest_in), dayCount(run(dates, true)), StatIcons.SLEEP),
-                    f.line("out", f.text(R.string.social_longest_out), dayCount(run(dates, false)), StatIcons.SOCIAL),
+                    f.line("out", f.text(R.string.lists_short_longest_out), dayCount(run(dates, false)), StatIcons.SOCIAL),
                 )
             })
     }
