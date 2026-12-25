@@ -42,7 +42,7 @@ internal object T3UpdateRows {
     private fun find(context: Context, name: String) = GoosepipeLists.updates(context).firstOrNull { it.name == name }
 
     private fun rows(context: Context, name: String): List<DataRow> {
-        val u = find(context, name) ?: return listOf(ListRows.status(context.getString(R.string.project_loading), FolderIcons.PROGRESS, null))
+        val u = find(context, name) ?: return listOf(ListRows.status(context.getString(R.string.project_loading), FolderIcons.PROGRESS, null, { it.reload() }))
         val amber = ProjectRegistry.T3_AMBER
         val list = mutableListOf<DataRow>()
         val percent = if (u.finished) context.getString(R.string.project_done) else context.getString(R.string.proj_hint_percent, u.percent)

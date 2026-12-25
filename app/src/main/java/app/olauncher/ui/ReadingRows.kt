@@ -59,7 +59,7 @@ internal object MeowfiaRows {
     private fun folder(card: MeowfiaData.Card?) = if (card?.flower == true) "meowfia/flowers" else "meowfia/roles"
 
     private fun rows(context: Context, name: String): List<DataRow> {
-        val c = find(context, name) ?: return listOf(ListRows.status(context.getString(R.string.project_loading), FolderIcons.CARDS, null))
+        val c = find(context, name) ?: return listOf(ListRows.status(context.getString(R.string.project_loading), FolderIcons.CARDS, null, { it.reload() }))
         val color = MeowfiaWeb.color(c)
         val kind = if (c.flower) c.group ?: context.getString(R.string.project_flower) else c.team ?: context.getString(R.string.project_roles)
         return listOfNotNull(

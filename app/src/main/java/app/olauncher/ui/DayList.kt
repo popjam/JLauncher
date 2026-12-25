@@ -48,6 +48,7 @@ import app.olauncher.helper.bindFaceLabels
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.statAmount
+import app.olauncher.t3.T3PhoneSettings
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -280,7 +281,7 @@ internal object DayList {
 
     private fun note(context: Context, date: LocalDate, day: MoodStore.Day?, into: MutableList<Timed>) {
         val note = day?.note.orEmpty()
-        val text = if (note.isBlank()) null else JournalSummaries.get(context, date, note) ?: note
+        val text = if (note.isBlank()) null else JournalSummaries.get(context, date, note) ?: DayTimeline.shortNote(note, T3PhoneSettings.journalWords(context))
         into += Timed(text?.let { DayTimes.at(context, date, DayTimes.NOTE) }, DataRow("note", text ?: context.getString(R.string.things_note),
             StatIcons.BOOK, null, "–".takeIf { text == null }, wrap = true,
             onTap = { f -> f.openNote(date, fromDay = true) }, lock = { JournalRows.route(date) },

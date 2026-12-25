@@ -5,6 +5,7 @@
     <string name="ahead_read_every">Load ahead every</string>
     <string name="ahead_info_read_every">How many minutes a list stays fresh before it’s loaded ahead again.</string>
     <string name="ahead_minutes">%d min</string>
+    <string name="ahead_info_computers">How often the numbers on T3 › Computers update while you look at it. At most once a minute in battery saver or when T3 can’t be reached. Off = only when you open the page or tap Refresh.</string>
     <plurals name="ahead_delete_vouchers">
         <item quantity="one">Delete %d voucher?</item>
         <item quantity="other">Delete %d vouchers?</item>

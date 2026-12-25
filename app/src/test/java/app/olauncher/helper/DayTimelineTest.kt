@@ -79,4 +79,12 @@ class DayTimelineTest {
         val items = listOf("x" to null, "c" to 3L, "a" to 1L, "b" to 3L)
         assertEquals(listOf("a", "c", "b", "x"), DayTimeline.ordered(items) { it.second }.map { it.first })
     }
+
+    @Test fun aLongNoteWithoutASummaryIsCutAndAShortOneIsKept() {
+        val short = "Walked to the lake and back"
+        assertEquals(short, DayTimeline.shortNote(short, 150))
+        val long = (1..200).joinToString(" ") { "word$it" }
+        assertEquals((1..30).joinToString(" ") { "word$it" } + "…", DayTimeline.shortNote(long, 150))
+        assertEquals(long, DayTimeline.shortNote(long, 300))
+    }
 }

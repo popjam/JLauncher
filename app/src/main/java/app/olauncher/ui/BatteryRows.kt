@@ -7,6 +7,7 @@ import app.olauncher.helper.Battery
 import app.olauncher.helper.Formats
 import app.olauncher.helper.Workload
 import app.olauncher.helper.appUsagePermissionGranted
+import app.olauncher.helper.getColorFromAttr
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -73,8 +74,12 @@ internal object BatteryRows {
             .takeWhile { it.first >= start }.map { (at, date) -> at to Formats.date(date, LocalDate.now()) }.toList()
         val title = context.getString(R.string.battery_two_days)
         return row(context, R.string.battery_two_days, FolderIcons.CHART, "${shown.minOf { it.level }}–${shown.maxOf { it.level }}%", shown.size to shown.last().level) {
-            listOf(RowPart.Line(listOf(RowPart.LineSpan(title, title, start, end, shown.map { RowPart.Point(it.time, it.level.toFloat()) }, midnights)),
-                Style.Palette.GREEN, { "${it.roundToInt()}%" }, top = 100f))
+            val green = Style.Palette.GREEN
+            val chargingMs = shown.zipWithNext().filter { it.first.charging }.sumOf { (a, b) -> b.time - a.time }
+            listOf(RowPart.Line(listOf(RowPart.LineSpan(title, title, start, end,
+                shown.map { RowPart.Point(it.time, it.level.toFloat(), green.takeIf { _ -> it.charging }) }, midnights,
+                rows = listOf(DataRow("charging", context.getString(R.string.battery_charging), StatIcons.BOLT, green, Formats.duration(chargingMs))))),
+                context.getColorFromAttr(R.attr.primaryColor), { "${it.roundToInt()}%" }, top = 100f))
         }
     }
 

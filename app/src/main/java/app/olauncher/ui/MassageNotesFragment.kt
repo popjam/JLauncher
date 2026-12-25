@@ -48,7 +48,10 @@ class MassageNotesFragment : Fragment() {
         val ink = context.getColorFromAttr(R.attr.primaryColor)
         sent = stored()
         val unsent = KeptText.take(context, keptKey)
-        val header = pageHeader(context, StatIcons.BOOK, arguments?.getString(TITLE).orEmpty()) { close() }
+        val header = pageHeader(context, StatIcons.BOOK, arguments?.getString(TITLE).orEmpty()) { close() }.holdOpens(this) {
+            save()
+            ProjectFolders.settingsRoute(this, if (client) "massage/clients" else "massage/appointments")
+        }
         savedWord = SavedWord(header)
         val box = EditText(context).apply {
             setText(unsent ?: sent)

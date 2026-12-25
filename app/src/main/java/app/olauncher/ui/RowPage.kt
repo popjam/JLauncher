@@ -53,7 +53,7 @@ internal sealed class RowPart {
 
     class Groups(val groups: List<Group>, val color: Int, val top: Float? = null, val axis: String? = null, val rows: List<DataRow> = emptyList()) : RowPart()
 
-    class Point(val at: Long, val value: Float)
+    class Point(val at: Long, val value: Float, val color: Int? = null)
 
     class LineSpan(val label: String, val title: String, val from: Long, val until: Long, val points: List<Point>, val ticks: List<Pair<Long, String>> = emptyList(),
                    val gapMs: Long = Long.MAX_VALUE, val rows: List<DataRow> = emptyList())

@@ -382,7 +382,8 @@ internal object T3Lists {
                 }.getOrNull()
             }
             val rows = queued + closed + itemRows
-            rows + listOfNotNull(failed?.let { DataRow("rowFailed", context.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true) })
+            if (failed != null && Lists.on(context)) ListRows.failed(context, rows)
+            else rows + listOfNotNull(failed?.let { DataRow("rowFailed", context.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true) })
         },
     )
 

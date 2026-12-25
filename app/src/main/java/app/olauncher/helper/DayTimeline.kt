@@ -7,6 +7,7 @@ object DayTimeline {
 
     private const val MINUTE = 60_000L
     const val SESSION_MS = 15 * MINUTE
+    private const val NOTE_WORDS = 30
     const val SESSION_GAP_MS = 2 * MINUTE
     const val STAY_MS = 5 * MINUTE
     const val STAY_GAP_MS = 5 * MINUTE
@@ -108,4 +109,9 @@ object DayTimeline {
     fun <T> ordered(items: List<T>, at: (T) -> Long?): List<T> = items.withIndex()
         .sortedWith(compareBy<IndexedValue<T>> { at(it.value) == null }.thenBy { at(it.value) ?: 0L }.thenBy { it.index })
         .map { it.value }
+
+    fun shortNote(note: String, longFrom: Int): String {
+        val words = note.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return if (words.size < longFrom || words.size <= NOTE_WORDS) note else words.take(NOTE_WORDS).joinToString(" ") + "…"
+    }
 }

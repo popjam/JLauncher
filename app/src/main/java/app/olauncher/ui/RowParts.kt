@@ -281,7 +281,11 @@ private fun ListPageFragment.line(into: LinearLayout, key: String, part: RowPart
             last = p.at
         }
         s.polyline(points, part.color, s.dp(2.5f))
-        points.lastOrNull()?.let { s.circle(it.x, it.y, s.dp(4f), part.color) }
+        val ordered = span.points.sortedBy { it.at }
+        ordered.zipWithNext().filter { (a, b) -> a.color != null && b.at - a.at <= span.gapMs }.forEach { (a, b) ->
+            s.line(x(a.at), y(a.value), x(b.at), y(b.value), a.color!!, s.dp(2.5f))
+        }
+        ordered.lastOrNull()?.let { s.circle(x(it.at), y(it.value), s.dp(4f), it.color ?: part.color) }
         span.ticks.forEach { (ms, label) ->
             val align = if (x(ms) < s.dp(20f)) Paint.Align.LEFT else if (x(ms) > s.width - s.dp(20f)) Paint.Align.RIGHT else Paint.Align.CENTER
             s.text(label, x(ms), bottom + s.dp(18f), inkFaint(140), s.sp(12.5f), align)
