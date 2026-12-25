@@ -203,6 +203,7 @@ internal object DataLists {
         NewsletterIssueList.SOURCE to NewsletterIssueList.source(),
         FOLDER to ProjectFolders.source(),
         StatLists.SOURCE to StatLists.source(),
+        BatteryRows.SOURCE to BatteryRows.source(),
         JournalRows.SOURCE to JournalRows.source(),
         DayList.SOURCE to DayList.source(),
         PlaceList.SOURCE to PlaceList.source(),

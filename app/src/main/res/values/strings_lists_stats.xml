@@ -27,4 +27,13 @@
     <string name="lists_stats_read">Read</string>
     <string name="lists_stats_usual_out">Usual time out</string>
     <string name="lists_stats_first_out">Usually first out</string>
+    <string name="lists_stats_level">Level</string>
+    <string name="lists_stats_screen_on">Screen on, an hour</string>
+    <string name="lists_stats_screen_off">Screen off, an hour</string>
+    <string name="lists_stats_full_lasts">A full charge, in use</string>
+    <string name="lists_stats_charges_day">Charges a day</string>
+    <string name="lists_stats_plugged">Plugged in at</string>
+    <string name="lists_stats_unplugged">Unplugged at</string>
+    <string name="lists_stats_of_lost">%1$s of %2$d%%</string>
+    <string name="lists_stats_slash">%1$s / %2$s</string>
 </resources>

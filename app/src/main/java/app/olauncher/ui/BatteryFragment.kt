@@ -41,6 +41,7 @@ class BatteryFragment : CardPageFragment() {
             orientation = LinearLayout.VERTICAL
             updatePadding(bottom = 64.dpToPx())
         }
+        if (app.olauncher.helper.Lists.pages(context)) return listHost { DataListPageFragment.of(BatteryRows.SOURCE, "") }
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             updatePadding(top = 48.dpToPx())
@@ -68,6 +69,7 @@ class BatteryFragment : CardPageFragment() {
 
     override fun onResume() {
         super.onResume()
+        if (app.olauncher.helper.Lists.pages(requireContext())) return
         render()
         // A new reading (off the main thread) draws the page again
         Battery.recordLater(requireContext()) { if (isResumed) render() }
