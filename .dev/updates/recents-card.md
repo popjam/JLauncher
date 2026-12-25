@@ -1,6 +1,6 @@
 # JLauncher in recent apps
 
-**Status, 24 Dec 02:20: running again, on Android 13 only (his phone). Not in the app yet.** Newest findings are at the end.
+**Status, 26 Dec 07:00: built, checked and measured on Android 13. Waiting for the orchestrator's review. Not in the app yet.** Newest findings are at the end.
 
 James goes back and forth between Bitwarden and a box in JLauncher and wants to switch back from recent apps.
 His condition: no lag. Orchestrator: PC thread 710a4bc5-2124-49c6-a794-e7faf9ab0980 (Jomes, 84c24064-7c4f-40f7-9cc4-0bd05ee21960).
@@ -169,3 +169,19 @@ The build is one local commit on the Mac, branch `recents-final` in `~/jl-recent
 - So that this never lands on a scroll, the card now waits until the page hasn't been touched for 1.5 s (6 s at most). Limit: leave while still scrolling,
   and an existing card keeps its old place in the list. 8 of 8 returns since. Not run: scrolling right after opening a page, before and after (it waited 50 minutes
   for the emulator and was stopped at the two-hour limit). Script: `ps.sh` in `~/jl-recents/.dev/recents-tools`. The speed numbers above are from the build without this wait.
+
+### 26 Dec, 07:00: final version, `f54c8305` on `4111700d` (Android 13)
+Local commit on the Mac, branch `recents-final` in `~/jl-recents-b`. Patch in Drive `JLauncher/recents-card.patch`, sha256 `2e723803ef45e715b8d50944c22c6cdf5c13951dafdfa49e7873fe59ed6aad3d`.
+It applies to master `d4e5ccf0` without conflicts; the two haven't been built or tested together. 1,668 unit and 168 + 59 Python tests pass.
+- The card is hidden whenever JLauncher is in front, Home included. A quick switch from Home or a page goes to the last app, as on master.
+- Opening: the card used to stay blank until Android said its animation was over. It now shows a picture of the page (Android 13 and later), made in memory
+  when the card is opened and never on leaving a page. The page itself takes over on Android's signal. Backup if no signal comes: after 3 s, only with
+  window focus; after 10 s in any case. Opening before the signal leaves the screen stuck in recents.
+- Blank time, card on screen to page on screen (n=10, 480x854, measured on `2aa346ec`): quick switch 3.70 s before, 0.22 s now; tap 2.16 s before, 0.10 s now.
+- STILL SLOWER than an ordinary app until it takes touches (same version): quick switch 7.78 s against 4.49 s, tap 5.05 s against 2.10 s.
+- Tap on an app on Home, `f54c8305` against `4111700d`, n=10 each: 1376 ms without, 1406 ms with the card.
+- "Not responding" in testing: the traced one was the overloaded emulator (main thread idle, 8.6 s run, 40 s waiting for the processor). One on the
+  card's own screen has no trace and hasn't come back.
+- Known limits: after leaving through a notification the card is listed only once Android has stopped JLauncher (mostly 2.5 to 4 s here, 8 s at most);
+  the "Locked until" sheet shows over recents up to about 1.5 s before the page; password boxes look empty until the page itself takes over.
+- Script lessons: wait until the card is listed before opening recents; set the clock to noon, or the test's lockdown schedule blocks the apps.
