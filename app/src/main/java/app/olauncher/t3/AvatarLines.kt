@@ -109,10 +109,12 @@ object AvatarLines {
 
     private fun answered(app: Context, name: String, line: BubbleLine?) {
         asking = null
-        failedAt = if (line == null) SystemClock.elapsedRealtime() else 0L
-        if (line != null && AvatarNow.name(app) == line.avatar && lines(app).none { it.text == line.text }) save(app, lines(app) + line)
         val moved = AvatarNow.name(app) != name
-        if (line != null || moved) fill(app)
+        val new = line != null && AvatarNow.name(app) == line.avatar && lines(app).none { it.text == line.text }
+        if (line != null && new) save(app, lines(app) + line)
+        val useful = line != null && new && usable(app, name, settings(app)).any { it.text == line.text }
+        failedAt = if (useful || (line != null && moved)) 0L else SystemClock.elapsedRealtime()
+        if (useful || moved) fill(app)
         if (!moved || pick(app) != null) wait.answer(pick(app) != null)
     }
 
