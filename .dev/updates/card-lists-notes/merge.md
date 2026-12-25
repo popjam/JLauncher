@@ -1,0 +1,7 @@
+# For the merge, from the main thread
+
+- Weather sky behind the avatar (another thread, `refs/wip/avatar-sky`, goes to master after its own test phone check): adds `drawingSky`, `skyHot`, `skyFrosty`, `skyWindy`
+  to `SettingsFragment.homeRows` under Assistant face, with `SettingDef`s. Keep all four, as `Control.Number` while `Lists.on` (20 to 50 °C, -20 to 10 °C, 20 to 100 km/h).
+  Whichever lands last carries the other's rows. The settings lane knows.
+- "Opens" in Home settings (`same.md`): given to the settings lane; check that it is there.
+- Left over from the twelve repairs (`same.md`): 2, 3, 5, 9, 11, 12.
