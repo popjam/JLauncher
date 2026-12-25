@@ -17,6 +17,8 @@ import app.olauncher.helper.Places
 import app.olauncher.helper.RowNames
 import app.olauncher.helper.isPrivateSpaceProfile
 import app.olauncher.t3.AvatarLines
+import app.olauncher.t3.AvatarMixStore
+import app.olauncher.ui.AvatarNow
 import app.olauncher.ui.HomeDrawing
 import org.json.JSONArray
 import org.json.JSONObject
@@ -116,7 +118,7 @@ internal object HomeOps : OpArea {
             pages.put(JSONObject().put("page", p + 1).put("apps", apps))
         }
         return JSONObject().put("appsOnHome", prefs.homeAppsNum).put("pageCount", prefs.homePages).put("pages", pages)
-            .put("drawing", drawingPlace(context)).put("bubble", bubble(context)).put("look", HomeLookOps.state(context))
+            .put("drawing", drawingPlace(context)).put("bubble", bubble(context)).put("mix", mix(context)).put("look", HomeLookOps.state(context))
     }
 
     private fun drawingPlace(context: Context): JSONObject = Arrangement.drawingAt(context)
@@ -125,6 +127,24 @@ internal object HomeOps : OpArea {
     private fun bubble(context: Context): JSONObject {
         val clock = AvatarLines.clock(context)
         return JSONObject().put("ready", AvatarLines.waiting(context)).put("spokeAt", clock.spokeAt).put("asked", clock.asked)
+    }
+
+    private fun mix(context: Context): JSONObject {
+        AvatarNow.onHome(context)
+        val all = AvatarMixStore.mixes(context)
+        return JSONObject().apply {
+            all.on?.let { put("on", it.text).put("until", it.until) }
+            all.shown?.takeIf { it.avatar == AvatarNow.name(context) }?.let { put("last", it.text) }
+        }
+    }
+
+    private fun turn(c: Ctx): Applied {
+        val before = mix(c.context)
+        if (c.bool("on")) {
+            if (!HomeDrawing.available(c.context) || !c.prefs.assistantDrawing) AssistantRules.invalid("The avatar isn't shown on Home.")
+            if (!AvatarMixStore.turn(c.context)) AssistantRules.missing("This avatar hasn't shown a picture mix yet.")
+        } else AvatarMixStore.off(c.context)
+        return Applied(before, mix(c.context), null)
     }
 
     private fun speak(c: Ctx): Applied {
@@ -155,6 +175,7 @@ internal object HomeOps : OpArea {
     }
 
     override val ops = listOf(
+        Op("home.drawing.mix", current = { c -> mix(c.context) }, locks = Locks.none(HOME_ROWS), apply = ::turn),
         Op("home.drawing.speak", current = { c -> bubble(c.context) }, locks = Locks.none(HOME_ROWS), apply = ::speak),
         Op("home.drawing.place", current = { c -> drawingPlace(c.context) }, locks = Locks.none(HOME_ROWS), apply = ::placeDrawing),
         Op("home.slot.set", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }, locks = Locks.none(HOME_ROWS)) { c ->

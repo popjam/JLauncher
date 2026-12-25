@@ -229,6 +229,10 @@
       "label": "Mash-ups"
      },
      {
+      "value": "picture",
+      "label": "Picture mixes"
+     },
+     {
       "value": "song",
       "label": "Song quotes"
      },
@@ -308,6 +312,7 @@
     "word=normal",
     "dream=normal",
     "mash-up=normal",
+    "picture=normal",
     "song=normal",
     "news=normal",
     "did-you-know=normal",
@@ -334,6 +339,7 @@
     "word=normal",
     "dream=normal",
     "mash-up=normal",
+    "picture=normal",
     "song=normal",
     "news=normal",
     "did-you-know=normal",
@@ -342,7 +348,7 @@
     "sighting=normal",
     "old-book=normal"
    ],
-   "help": "How often each kind of line comes up. The percentage is its share of all lines, and what comes next is always random. Personal lines are about you recently and memories are real past events; neither includes names, money amounts, health details or appointments. Did you know, On this day and Word of the day come up at most once a day each, and news stories never repeat.",
+   "help": "How often each kind of line comes up. The percentage is its share of all lines, and what comes next is always random. Personal lines are about you recently and memories are real past events; neither includes names, money amounts, health details or appointments. Did you know, On this day and Word of the day come up at most once a day each, and news stories never repeat. Picture mixes blend the avatar with a random word: tap one and the avatar on Home turns into it for a while.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -504,6 +510,30 @@
    "valueLabel": "2 days",
    "default": 2,
    "help": "How long ago something must have happened before it can be a memory. When nothing suitable is that old, no memory is shown.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubblePictureMinutes",
+   "label": "Mix stays for",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 720,
+    "unit": "min"
+   },
+   "value": 10,
+   "valueLabel": "10 min",
+   "default": 10,
+   "help": "How long the avatar on Home stays turned into a picture mix you tapped. A new mix, another avatar or a new mood ends it sooner.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [

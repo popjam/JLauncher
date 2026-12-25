@@ -30,6 +30,7 @@ import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.t3.AssistantFace
+import app.olauncher.t3.AvatarMixStore
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Moods
 import app.olauncher.t3.T3Sync
@@ -101,6 +102,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         }
         T3AssistantStore.addListener(changed)
         T3Sync.addListener(changed)
+        AvatarMixStore.addListener(changed)
         refresh()
         if (faceShown() || nameShown()) HomeDrawing.refreshIfStale(context)
         if (faceShown()) answer.resume()
@@ -120,6 +122,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         header.removeCallbacks(turn)
         T3AssistantStore.removeListener(changed)
         T3Sync.removeListener(changed)
+        AvatarMixStore.removeListener(changed)
     }
 
     private fun faceShown() = prefs.assistantDrawing && HomeDrawing.available(context)
@@ -139,7 +142,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         if (faceShown()) answer.changed() else answer.pause()
         header.removeCallbacks(turn)
         val now = System.currentTimeMillis()
-        if (resumed && faceShown()) listOfNotNull(T3AssistantStore.nextFaceAt(context, now), T3AssistantStore.nextStateAt(context, now)).minOrNull()?.let { header.postDelayed(turn, it - now + 500) }
+        if (resumed && faceShown()) listOfNotNull(T3AssistantStore.nextFaceAt(context, now), T3AssistantStore.nextStateAt(context, now), AvatarMixStore.endsAt(context)).minOrNull()?.let { header.postDelayed(turn, it - now + 500) }
     }
 
     fun relayout() = header.requestLayout()
@@ -188,7 +191,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
                     HomePiece.Face(zone, size, if (unread > 0) context.getString(R.string.drawing_unread, name, unread) else name,
                         if (!zone.top) 42.7f else if (middle) 114.7f else 93.3f, ColorUtils.blendARGB(paper, ink, 0.12f), color(part, ink),
                         T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge, T3AssistantStore.look(context),
-                        AvatarNow.portrait(context), chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20, chat?.avatarBatterySaver ?: true)
+                        AvatarNow.onHome(context), chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20, chat?.avatarBatterySaver ?: true)
                 }
                 Part.NAME -> {
                     val near = order.filter { look.part(it).zone == zone }

@@ -23,6 +23,7 @@ import app.olauncher.data.Prefs
 import app.olauncher.helper.Bedtime
 import app.olauncher.t3.AvatarBubble
 import app.olauncher.t3.AvatarLines
+import app.olauncher.t3.AvatarMixStore
 import app.olauncher.t3.BubbleLayout
 import app.olauncher.t3.BubbleLine
 import app.olauncher.t3.BubbleSettings
@@ -38,6 +39,7 @@ import app.olauncher.t3.T3Block
 import app.olauncher.t3.T3Hints
 import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3Sync
+import app.olauncher.ui.t3ui.AvatarPaint
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.abs
@@ -73,6 +75,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     private var arrow = false
     private var dot = 0
     private var bitmap: Bitmap? = null
+    private var pictured = false
     private var bitmapX = 0
     private var bitmapY = 0
     private val paint = Paint()
@@ -286,6 +289,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         }
         val base = (share * (if (s.spot.side == BubbleShape.Side.TOP || s.spot.side == BubbleShape.Side.BOTTOM) w else h)).roundToInt()
         val drawn = BubbleShape.draw(bubble, w, h, BubbleShape.Tail(s.spot.side, app.olauncher.t3.Cell(s.tail.tip.x - dx, s.tail.tip.y - dy), base))
+        pictured = false
         put(drawn.cells, s.x + dx + drawn.left, s.y + dy + drawn.top)
     }
 
@@ -299,6 +303,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             !whole || s.talk.count > 0 || s.talk.stage != BubbleTalk.Stage.TEXT -> s.spot.layout.words(cells, x, y, s.talk)
         }
         if (arrow) s.spot.layout.arrow(cells, x, y)
+        pictured = s.line?.picture != null
         put(cells, s.x + s.shell.left, s.y + s.shell.top)
     }
 
@@ -343,6 +348,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             val perWeek = AvatarLines.settings(context).perWeek
             AvatarLines.setClock(context, BubbleTiming.spoke(AvatarLines.clock(context), perWeek, System.currentTimeMillis(), ZoneId.systemDefault()))
         } else AvatarLines.setClock(context, AvatarLines.clock(context).copy(spokeAt = System.currentTimeMillis(), asked = false))
+        AvatarMixStore.shown(context, line)
         AvatarLines.shown(context, line)
     }
 
@@ -391,6 +397,9 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         val c = cell
         target.set(bitmapX * c, bitmapY * c, (bitmapX + b.width) * c, (bitmapY + b.height) * c)
         canvas.drawBitmap(b, null, target, paint)
+        val s = shown?.takeIf { pictured } ?: return
+        val at = s.spot.layout.picture ?: return
+        AvatarPaint.draw(canvas, s.line?.picture ?: return, null, -1, ((s.x + at.left) * c).toFloat(), ((s.y + at.top) * c).toFloat(), (at.width * c).toFloat())
     }
 
     private val holding = Runnable {
@@ -439,6 +448,12 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     private fun tapped(event: MotionEvent?) {
         val s = shown ?: return
         val talk = s.talk ?: return close()
+        if (s.line?.picture != null) {
+            if (!pictured) return
+            take()
+            AvatarMixStore.turn(context)
+            return close()
+        }
         val x = event?.let { floor(it.x / cell).toInt() - s.x }
         val y = event?.let { floor(it.y / cell).toInt() - s.y }
         val inside = x == null || y == null || (x in 0 until s.spot.layout.width && y in 0 until s.spot.layout.height)

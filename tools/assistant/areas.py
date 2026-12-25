@@ -41,6 +41,7 @@ ACTS = [
     Act("home.slot.remove", "home", "remove", ("page", "slot"), help="empty a Home slot"),
     Act("home.slot.move", "home", "move", ("page", "slot", "toPage", "toSlot"), help="move a Home app to another slot"),
     Act("home.drawing.place", "drawing", "place", ("x", "y"), help="move the assistant's drawing on Home (x y from 0 to 1, or reset)"),
+    Act("home.drawing.mix", "drawing", "mix", ("on",), help="turn the avatar on Home into the last picture mix it showed (on), or back into itself (off)"),
     Act("home.drawing.speak", "drawing", "speak", (), help="have the avatar say a line the next time Home is in front (not during lockdown or bedtime)"),
     Act("apps.hide", "apps", "hide", ("package",), help="hide an app from the app list"),
     Act("apps.unhide", "apps", "unhide", ("package",), help="show a hidden app again"),
@@ -606,6 +607,14 @@ def show_drawing(ctx):
         lines.append("Speech bubble: %s, %s" % ("a new line is ready" if b.get("ready") else "no new line is ready",
                                                "last spoke %s" % dt.datetime.fromtimestamp(spoke / 1000).strftime("%a %d %b %H:%M") if spoke else "hasn't spoken yet"))
         lines.append("What it says, how often and what holding it does are its settings in T3 Mod (settings, group avatar).")
+    m = home.get("mix")
+    if isinstance(m, dict):
+        if m.get("on") and m.get("until", 0) > ctx.now_ms():
+            lines.append("Picture mix: %s until %s (unless replaced)" % (m["on"], dt.datetime.fromtimestamp(m["until"] / 1000).strftime("%H:%M")))
+        elif m.get("last"):
+            lines.append("Picture mix: off, last was %s" % m["last"])
+        else:
+            lines.append("Picture mix: none shown yet")
     lines.append("Its pictures are the assistant's faces: add or change them with T3 Mod's assistant tool.")
     print("\n".join(lines))
 

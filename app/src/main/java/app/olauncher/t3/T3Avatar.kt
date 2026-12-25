@@ -12,6 +12,10 @@ data class AvatarDrawing(val colors: List<Int>, val rows: List<String>, val hold
         if (c == '.') 0 else colors[KEYS.indexOf(c)]
     }
 
+    fun json(): JSONObject = JSONObject().put("colors", JSONArray(colors.map { "#%06X".format(it and 0xFFFFFF) })).put("rows", JSONArray(rows)).apply {
+        if (hold.isNotEmpty()) put("hold", JSONArray(hold.map { JSONObject().put("rows", JSONArray(it.rows)).put("ms", it.ms) }))
+    }
+
     companion object {
         const val SIZE = 24
         const val MOST_FRAMES = 12

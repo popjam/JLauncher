@@ -17,6 +17,7 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
 import app.olauncher.t3.AssistantFace
+import app.olauncher.t3.AvatarMixStore
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Moods
 import app.olauncher.t3.T3Sync
@@ -57,6 +58,7 @@ class HomeDrawing(
         view.moving.running = true
         T3AssistantStore.addListener(changed)
         T3Sync.addListener(changed)
+        AvatarMixStore.addListener(changed)
         show()
         if (view.isVisible) {
             refreshIfStale(context)
@@ -81,6 +83,7 @@ class HomeDrawing(
         view.removeCallbacks(turn)
         T3AssistantStore.removeListener(changed)
         T3Sync.removeListener(changed)
+        AvatarMixStore.removeListener(changed)
     }
 
     fun show() {
@@ -92,7 +95,7 @@ class HomeDrawing(
             return
         }
         val unread = T3AssistantStore.unread(context)
-        val portrait = AvatarNow.portrait(context)
+        val portrait = AvatarNow.onHome(context)
         val chat = T3AssistantStore.chat(context)
         view.show(T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge, T3AssistantStore.look(context), portrait)
         view.moving.setMoves(chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20, chat?.avatarBatterySaver ?: true)
@@ -101,7 +104,7 @@ class HomeDrawing(
         val name = T3AssistantStore.name(context)
         view.removeCallbacks(turn)
         val now = System.currentTimeMillis()
-        if (resumed) listOfNotNull(T3AssistantStore.nextFaceAt(context, now), T3AssistantStore.nextStateAt(context, now)).minOrNull()
+        if (resumed) listOfNotNull(T3AssistantStore.nextFaceAt(context, now), T3AssistantStore.nextStateAt(context, now), AvatarMixStore.endsAt(context)).minOrNull()
             ?.let { view.postDelayed(turn, it - now + 500) }
         answer.changed()
         view.contentDescription = if (unread > 0) context.getString(R.string.drawing_unread, name, unread) else name

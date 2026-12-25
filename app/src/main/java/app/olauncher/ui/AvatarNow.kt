@@ -12,7 +12,9 @@ import app.olauncher.helper.MusicNow
 import app.olauncher.helper.Reach
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.t3.AssistantChat
+import app.olauncher.t3.AssistantState
 import app.olauncher.t3.Avatar
+import app.olauncher.t3.AvatarMixStore
 import app.olauncher.t3.PhoneNow
 import app.olauncher.t3.Portrait
 import app.olauncher.t3.T3Assistant
@@ -56,14 +58,32 @@ object AvatarNow {
         return Reach.words(context, gone)
     }
 
-    fun portrait(context: Context, listening: Boolean = false): Portrait? {
+    private class Look(val chat: AssistantChat, val avatar: Avatar, val signs: Avatar?, val phone: PhoneNow, val server: Map<String, AssistantState>) {
+        fun portrait() = T3Moods.pick(chat.moods, avatar, signs, phone, server)
+        fun moods() = T3Moods.on(chat.moods, avatar, signs, phone, server)
+    }
+
+    private fun look(context: Context, listening: Boolean): Look? {
         val avatar = avatar(context) ?: return null
         val chat: AssistantChat = T3AssistantStore.chat(context) ?: return null
         val now = System.currentTimeMillis()
         val phone = phone(context, listening)
-        T3Signals.report(context, chat, phone)
-        return T3Moods.pick(chat.moods, avatar, T3Avatars.get(context, Avatar.SIGNS), phone,
+        return Look(chat, avatar, T3Avatars.get(context, Avatar.SIGNS), phone,
             T3Moods.serverOn(T3AssistantStore.states(context, now), now, T3AssistantStore.statesRead(context).at, if (phone.away != null) "offline" else T3Assistant.availabilityNow(chat, now)))
+    }
+
+    fun portrait(context: Context, listening: Boolean = false): Portrait? = look(context, listening)?.let {
+        T3Signals.report(context, it.chat, it.phone)
+        it.portrait()
+    }
+
+    fun moods(context: Context): Set<String> = look(context, listening = false)?.moods().orEmpty()
+
+    fun onHome(context: Context): Portrait? {
+        val look = look(context, listening = false) ?: return null
+        T3Signals.report(context, look.chat, look.phone)
+        val mix = AvatarMixStore.now(context) { look.moods() } ?: return look.portrait()
+        return Portrait(mix.drawing, null, null, null, mixed = true)
     }
 
     fun report(context: Context) {

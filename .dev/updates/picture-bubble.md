@@ -19,7 +19,7 @@ instructions, no guesses about James, no line says what its speaker is, no sourc
 
 ## Round 2: the picture
 ### T3 Mod
-- New kind `picture`, label "Pictures", so it has its own slider and share like every kind.
+- New kind `picture`, label "Picture mixes", so it has its own slider and share like every kind.
 - The noun is drawn by the secure random source from all of `commonNouns.json`: no filter, never drawn again. The other word is `nounOf(avatar)`.
   `text` is "Avocado + Nutrition" (first letters capital).
 - One lean session (`writeLine`, `models.avatarLines`) gets the drawing rules, the two words and the avatar's own normal drawing as data (without it the mix
@@ -31,7 +31,7 @@ instructions, no guesses about James, no line says what its speaker is, no sourc
   another kind; the next ask for that avatar gets the finished picture. Its chance is corrected so its share stays what the slider says (up to half).
   With every other kind off the ask waits for it. Nothing runs on a timer, and one is made only when a draw picked it.
 - A line gets `picture: AvatarDrawing`. Only a phone that sends `pictures: true` in its ask is given the kind, so older builds never see it.
-- Setting `assistant.bubblePictureMinutes`, "Picture stays for", 1 to 720 minutes, 10 by default, in the `avatar` group (phone and T3 Mod).
+- Setting `assistant.bubblePictureMinutes`, "Mix stays for", 1 to 720 minutes, 10 by default, in the `avatar` group (phone and T3 Mod).
 - Tokens are logged as "Avatar line written" with kind `picture`.
 
 ### Phone
@@ -48,6 +48,19 @@ instructions, no guesses about James, no line says what its speaker is, no sourc
 
 ### Texts
 - What's new, help texts of the setting and of Kinds of line, AGENTS.md of both repos.
+
+## Results
+- Server: T3 Mod main a5d417ea4a, driven end to end on a scratch server: made in the background, handed out until seen, only to a phone that asks for pictures, the wait only when
+  every other kind is off. About 14,300 tokens in (13,000 cached), 4,500 to 7,200 written (6,200 on average), 48 to 67 s, $0.10 to 0.26 a picture.
+- Bubble changing while read and too small (James, 3:54 pm): one answer per hold, size by the screen's width, Bubble size setting. Goes out first, as its own version.
+
+## Second check on the test phone (check2)
+`t3-mock` `/_bubble` with `app/src/test/resources/t3/bubble-pictures.json`, in this order:
+1. Hold the avatar: picture and words appear, nothing cut off, at Small, Medium and Large. Tap: the avatar changes in scattered steps and stays; holding it plays the mix's movement.
+2. It stays after Home, the launcher restarting and screen off; it changes back by itself when the time is over (set Mix stays for to 1 minute), also while Home stays open.
+3. A mood that starts after the tap (thinking, new message) replaces it for good; one already on (lockdown, offline) doesn't. Another picture replaces it. Back and Home close the bubble without changing anything.
+4. The chat still shows the avatar. Slider "Picture mixes" and "Mix stays for" on the Avatar page.
+5. Animations off: changes at once.
 
 ## Steps
 - [ ] fit (this thread) · [ ] check1 (Mac) · [ ] server (this thread) · [ ] phone (this thread) · [ ] assistant · [ ] text (Neon) · [ ] check2 (Mac) · [ ] release

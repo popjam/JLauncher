@@ -409,7 +409,12 @@ Behaviours (keep them on every page):
   `skip` and `seen`, with the local day and a place rounded to 0.2° (only while Wildlife nearby is on). A `once` line waiting is dropped when its kind was shown today.
 - How often each kind comes up is one setting, `assistant.bubbleLevels` (type `levels`, any server setting may use it): `ui/T3SettingsPages.kt` `levelRows`, a slider per kind. An edit
   changes one kind on the latest list. `SettingSlider.careful` = only a sideways drag or a tap moves it, so the page can be scrolled from a slider.
-- Testing: `t3-mock` `/_bubble` (its docstring) with `app/src/test/resources/t3/avatar-settings.json`, and avatars with a `bubble` in Drive `My Drive/2026-12-25 Avatar bubbles`.
+- Picture mixes (kind `picture`, James 2026-12-25): the line carries `picture`, a drawing like an avatar's, shown at the avatar's size with the two words under it (`BubbleLayout.PICTURE`). A tap
+  anywhere closes the bubble and turns the avatar on Home into it for `assistant.bubblePictureMinutes`; Back and Home close it without. Rules in `t3/AvatarMix.kt` (tested), kept in
+  `filesDir/t3-avatar-mix.json` by `t3/AvatarMixStore.kt`. It ends early for another picture, another avatar or a mood that wasn't on at the tap; `level-` moods and `normal` don't count
+  (`everyday`), so lockdown's own mood, already on, doesn't stop it. Only Home shows it (`AvatarNow.onHome`), the chat and popups keep the avatar. Its end is one of Home's one-shot redraw times, no alarm.
+  Only a phone that sends `pictures: true` with the ask gets this kind.
+- Testing: `t3-mock` `/_bubble` (its docstring; `app/src/test/resources/t3/bubble-pictures.json` has two picture lines) with `app/src/test/resources/t3/avatar-settings.json`, and avatars with a `bubble` in Drive `My Drive/2026-12-25 Avatar bubbles`.
 
 ## App list and app icons
 - Settings › Apps › Style: Pixel (default; `HomeAppView`, Home's row, in `adapter_app_drawer`) or Text (the same view with `row == null`, the old plain list).
@@ -520,7 +525,7 @@ Behaviours (keep them on every page):
     `apps.style` and `apps.autoDraw`.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
     `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
-    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | bubble small|medium|large | place <x> <y>|reset | speak` (the
+    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | bubble small|medium|large | mix [on|off] | place <x> <y>|reset | speak` (the
     assistant's drawing on Home, and which faces popups and moods show; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
     `order` (Stats › Lists is the list `Stats › Lists`; its lists on or off are also the setting `lists.pages`); `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
     `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |

@@ -18,7 +18,15 @@ data class PhoneNow(
     val away: String? = null,
 )
 
-data class Portrait(val drawing: AvatarDrawing, val sign: AvatarDrawing?, val mood: String?, val why: String?) {
+data class Portrait(val drawing: AvatarDrawing, val sign: AvatarDrawing?, val mood: String?, val why: String?, val mixed: Boolean = false) {
+    val pixels: IntArray get() {
+        val under = drawing.pixels(drawing.rows)
+        val over = sign?.let { it.pixels(it.rows) } ?: return under
+        return IntArray(under.size) { if (over[it] != 0) over[it] else under[it] }
+    }
+
+    fun changesFrom(other: Portrait) = (mixed || other.mixed) && drawing != other.drawing
+
     val moves: List<AvatarFrame> get() = if (sign == null) drawing.hold else emptyList()
 }
 
@@ -30,6 +38,7 @@ object T3Moods {
 
     const val NORMAL = "normal"
     const val MIDDLE = "level-3"
+    private const val LEVEL = "level-"
     const val MOVES_OFF = "off"
     const val MOVES_HOME = "home"
     const val MOVES_SOMETIMES = "sometimes"
@@ -116,6 +125,12 @@ object T3Moods {
             !s.phone && (if (s.until != null) s.until > now else now - readAt < STATES_FRESH_MS) && !(away && s.name in NEEDS_MACHINE)
         }.associateBy { it.name }
     }
+
+    fun everyday(mood: String) = mood == NORMAL || mood.startsWith(LEVEL)
+
+    fun on(moods: List<Mood>, avatar: Avatar, signs: Avatar?, phone: PhoneNow, server: Map<String, AssistantState>): Set<String> = moods.filter { mood ->
+        (mood.name in server || mood.conditions.any { holds(it, phone) }) && (mood.name in avatar.moods || signs?.moods?.containsKey(mood.name) == true)
+    }.map { it.name }.toSet()
 
     fun pick(moods: List<Mood>, avatar: Avatar, signs: Avatar?, phone: PhoneNow, server: Map<String, AssistantState>): Portrait? {
         val normal = avatar.moods[NORMAL]

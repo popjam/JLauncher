@@ -1161,7 +1161,7 @@
     <string name="avatar_show">Show on Home</string>
     <string name="info_home_avatar">How your assistant\'s avatar looks, where it sits and what it says.</string>
     <string name="bubble_size">Bubble size</string>
-    <string name="info_bubble_size">How big the speech bubble and its letters are. A line too long to fit is shown smaller.</string>
+    <string name="info_bubble_size">How big the speech bubble and its text are. Long lines shrink to fit.</string>
     <string name="bubble_none_yet">Nothing new yet</string>
     <string name="t3_setting_all_equal">Make all equal</string>
     <string name="t3_setting_all_off">Disable all</string>

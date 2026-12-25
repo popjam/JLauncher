@@ -134,7 +134,7 @@ data class LineMemory(val day: String = "", val once: Set<String> = emptySet(), 
 data class LineAsk(val name: String, val habits: List<String>, val skip: Set<String>, val seen: Set<String>, val day: LocalDate, val zone: ZoneId, val near: Pair<Double, Double>?,
     val journal: Pair<LocalDate, String>? = null) {
 
-    fun json(): JSONObject = JSONObject().put("name", name).put("day", day.toString()).put("dayEnds", day.plusDays(1).atStartOfDay(zone).toInstant().toString()).apply {
+    fun json(): JSONObject = JSONObject().put("name", name).put("day", day.toString()).put("dayEnds", day.plusDays(1).atStartOfDay(zone).toInstant().toString()).put("pictures", true).apply {
         if (habits.isNotEmpty()) put("habits", JSONArray(habits))
         if (skip.isNotEmpty()) put("skip", JSONArray(skip.toList()))
         if (seen.isNotEmpty()) put("seen", JSONArray(seen.toList()))

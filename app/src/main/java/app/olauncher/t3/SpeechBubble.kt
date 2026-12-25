@@ -123,7 +123,8 @@ data class CellBox(val left: Int, val top: Int, val width: Int, val height: Int)
 data class BubbleChoice(val text: String, val reply: String)
 
 data class BubbleLine(val id: String, val avatar: String, val kind: String, val text: String, val answer: String? = null, val choices: List<BubbleChoice> = emptyList(),
-                      val source: String? = null, val until: Long? = null, val once: Boolean = false, val item: String? = null) {
+                      val source: String? = null, val until: Long? = null, val once: Boolean = false, val item: String? = null,
+                      val picture: AvatarDrawing? = null) {
 
     fun fresh(now: Long) = until == null || now < until
 
@@ -133,6 +134,7 @@ data class BubbleLine(val id: String, val avatar: String, val kind: String, val 
         until?.let { put("until", Instant.ofEpochMilli(it).toString()) }
         if (once) put("once", true)
         item?.let { put("item", it) }
+        picture?.let { put("picture", it.json()) }
         if (choices.isNotEmpty()) put("choices", JSONArray(choices.map { JSONObject().put("text", it.text).put("reply", it.reply) }))
     }
 
@@ -150,19 +152,20 @@ data class BubbleLine(val id: String, val avatar: String, val kind: String, val 
                 }
             }.orEmpty()
             return BubbleLine(o.optString("id"), avatar, o.optString("kind"), text, words(o, "answer").takeIf { it.isNotEmpty() }, if (choices.size == 2) choices else emptyList(),
-                words(o, "source").takeIf { it.isNotEmpty() }, runCatching { Instant.parse(words(o, "until")).toEpochMilli() }.getOrNull(), o.optBoolean("once"), words(o, "item").takeIf { it.isNotEmpty() })
+                words(o, "source").takeIf { it.isNotEmpty() }, runCatching { Instant.parse(words(o, "until")).toEpochMilli() }.getOrNull(), o.optBoolean("once"), words(o, "item").takeIf { it.isNotEmpty() },
+                AvatarDrawing.parse(o.optJSONObject("picture")))
         }
     }
 }
 
 class BubbleLayout private constructor(val bubble: AvatarBubble, val line: BubbleLine?, val width: Int, val height: Int, private val textX: Int, private val textY: Int,
                                        val lines: List<String>, private val moreY: Int, private val answer: List<String>, private val replies: List<List<String>>,
-                                       val choices: List<Pair<CellBox, List<String>>>, val split: Boolean) {
+                                       val choices: List<Pair<CellBox, List<String>>>, val split: Boolean, val picture: CellBox? = null) {
 
     private fun typeOn(cells: Cells, x: Int, y: Int, text: List<String>, count: Int, color: Int) {
         var left = count
         text.forEachIndexed { k, row ->
-            if (left > 0) BubbleFont.draw(row.take(left), x + textX, y + k * BubbleFont.LINE) { a, b -> cells.set(a, b, color) }
+            if (left > 0) BubbleFont.draw(row.take(left), x + if (picture == null) textX else picture.left + (picture.width - BubbleFont.width(row)) / 2, y + k * BubbleFont.LINE) { a, b -> cells.set(a, b, color) }
             left = if (left == Int.MAX_VALUE) left else left - row.length - 1
         }
     }
@@ -202,6 +205,7 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
 
     companion object {
         const val PAD = 4
+        const val PICTURE = 32
         private const val GAP = 4
         private const val CHOICE_PAD = 4
         private const val DOTS_WIDE = 18
@@ -232,16 +236,19 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
             val picks = options.map { high(it.size) - (BubbleFont.DEEP - BubbleFont.CAPS) + 2 * CHOICE_PAD }
             val more = max(high(answer.size), max(replies.maxOfOrNull { high(it.size) } ?: 0, if (picks.isEmpty()) 0 else picks.sum() + GAP - 1))
             val moreAt = high(lines.size) + GAP
-            val content = if (more == 0) high(lines.size) else moreAt + more
-            val (width, height) = fitted(bubble, max(LEAST_WIDE, inner + i.left + i.right + 2 * PAD), content + i.top + i.bottom + 2 * PAD)
+            val above = if (line.picture == null) 0 else PICTURE + GAP
+            val content = above + if (more == 0) high(lines.size) else moreAt + more
+            val (width, height) = fitted(bubble, max(LEAST_WIDE, max(inner, if (line.picture == null) 0 else PICTURE) + i.left + i.right + 2 * PAD), content + i.top + i.bottom + 2 * PAD)
             val textX = i.left + PAD
-            val textY = i.top + PAD + (height - i.top - i.bottom - 2 * PAD - content) / 2
+            val from = i.top + PAD + (height - i.top - i.bottom - 2 * PAD - content) / 2
+            val textY = from + above
             val across = width - i.left - i.right - 2 * PAD
             var y = textY + moreAt
             val boxes = options.mapIndexed { k, rows -> (CellBox(textX, y, across, picks[k]) to rows).also { y += picks[k] + GAP - 1 } }
             return BubbleLayout(bubble, line, width, height, textX, textY, lines, textY + moreAt, answer, replies, boxes,
                 BubbleFont.splits(line.text, room) || BubbleFont.splits(line.answer.orEmpty(), room) ||
-                    line.choices.any { BubbleFont.splits(it.reply, room) || BubbleFont.splits(it.text, room - 2 * CHOICE_PAD) })
+                    line.choices.any { BubbleFont.splits(it.reply, room) || BubbleFont.splits(it.text, room - 2 * CHOICE_PAD) },
+                if (line.picture == null) null else CellBox(i.left + (width - i.left - i.right - PICTURE) / 2, from, PICTURE, PICTURE))
         }
 
         fun waiting(bubble: AvatarBubble): BubbleLayout {

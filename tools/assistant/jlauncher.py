@@ -84,6 +84,7 @@ The assistant's drawing on Home (its pictures are changed with T3 Mod's assistan
   drawing size small|medium|large|extra large   (or 50-200 when Home isn't Classic)
   drawing speak                   say a line the next time Home is in front (never during lockdown or bedtime)
   drawing bubble small|medium|large   how big its speech bubble is
+  drawing mix | mix on | mix off  the picture mix it is now, turn it into the last one it showed, or turn it back
   drawing sign dot|number|both|off    how unread messages show on it
   drawing faces assistant|plain   what popups and mood faces show: its drawings, or the plain pixel face
 
@@ -840,6 +841,8 @@ def main(argv=None, ctx=None):
         return L.main(["plan", "t3-lock"] + argv[1:])
     if argv[0] == "drawing" and len(argv) > 1 and argv[1] in A.DRAWING_SETTINGS.keys() | {"off"}:
         argv = A.drawing_settings_argv(argv[1:2] + ([" ".join(argv[2:])] if argv[2:] else []))
+    if argv == ["drawing", "mix"]:
+        argv = ["drawing"]
     if argv[0] == "t3-settings":
         rest = argv[1:]
         return L.main(["plan", "t3-settings"] + rest if any("=" in x for x in rest) else ["t3-settings"] + rest)

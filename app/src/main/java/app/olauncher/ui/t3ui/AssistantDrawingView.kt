@@ -1,6 +1,8 @@
 package app.olauncher.ui.t3ui
 
+import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -8,9 +10,15 @@ import android.util.TypedValue
 import android.view.View
 import app.olauncher.t3.AssistantFace
 import app.olauncher.t3.AssistantLook
+import app.olauncher.t3.CellChange
 import app.olauncher.t3.Portrait
 
 class AssistantDrawingView(context: Context, private val ink: Int, on: View? = null) : View(context) {
+
+    private val host = on ?: this
+    private var changing: Pair<Portrait, Portrait>? = null
+    private var changeStep = 0
+    private var changeCells: Bitmap? = null
 
     private var face: AssistantFace = AssistantFace.DEFAULT
     private var unread = 0
@@ -47,11 +55,40 @@ class AssistantDrawingView(context: Context, private val ink: Int, on: View? = n
         motion.look = if (portrait == null) look else null
         moving.set(portrait)
         if (this.face == face && this.unread == unread && this.badge == badge && this.portrait == portrait) return
+        val before = this.portrait
         this.portrait = portrait
+        if (before != null && portrait != null && portrait.changesFrom(before) && moving.running && ValueAnimator.areAnimatorsEnabled()) change(before, portrait) else endChange()
         this.face = face
         this.unread = unread
         this.badge = badge
         invalidate()
+    }
+
+    private val nextStep = Runnable {
+        changeStep++
+        step()
+    }
+
+    private fun change(from: Portrait, to: Portrait) {
+        endChange()
+        changing = from to to
+        changeStep = 0
+        step()
+    }
+
+    private fun step() {
+        val (from, to) = changing ?: return
+        if (changeStep >= CellChange.STEPS) endChange() else {
+            changeCells = AvatarPaint.change(from, to, changeStep)
+            host.postDelayed(nextStep, CellChange.STEP_MS)
+        }
+        host.invalidate()
+    }
+
+    private fun endChange() {
+        host.removeCallbacks(nextStep)
+        changing = null
+        changeCells = null
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -60,7 +97,9 @@ class AssistantDrawingView(context: Context, private val ink: Int, on: View? = n
         val left = (width - side) / 2
         val top = (height - side) / 2
         val shown = portrait
+        val cells = changeCells
         if (shown == null) AssistantFaceDraw.drawLook(canvas, face, motion, left.toFloat(), top.toFloat(), side.toFloat(), ink, paint)
+        else if (cells != null) AvatarPaint.draw(canvas, cells, 0f, 0f, minOf(width, height).toFloat())
         else AvatarPaint.draw(canvas, shown, moving.frame, 0f, 0f, minOf(width, height).toFloat())
         if (unread <= 0 || badge == "off") return
         val right = (left + side).toFloat()

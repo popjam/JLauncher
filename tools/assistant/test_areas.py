@@ -139,6 +139,19 @@ class Drawing(unittest.TestCase):
         code, out, _ = run(["drawing"], db=db)
         self.assertIn("a new line is ready, hasn't spoken yet", out)
 
+    def test_mix(self):
+        for word, on in (("on", True), ("off", False)):
+            code, out, db = run(["drawing", "mix", word], db=state_db())
+            self.assertEqual(code, 0, out)
+            self.assertEqual((db.calls[-1][2]["op"], db.calls[-1][2]["args"]), ("home.drawing.mix", {"on": on}))
+        for mix, words in (({}, "none shown yet"), ({"last": "Teapot + Bonnet"}, "off, last was Teapot + Bonnet"),
+                           ({"on": "Teapot + Bonnet", "until": 9e12, "last": "Teapot + Bonnet"}, "Picture mix: Teapot + Bonnet until")):
+            db = state_db()
+            db.data["assistant"]["state"]["home"]["mix"] = mix
+            code, out, _ = run(["drawing", "mix"], db=db)
+            self.assertEqual(code, 0, out)
+            self.assertIn(words, out)
+
     def test_place_needs_both_in_range(self):
         for argv in (["drawing", "place"], ["drawing", "place", "0.5"], ["drawing", "place", "2", "0.5"]):
             code, out, db = run(argv, db=state_db())
