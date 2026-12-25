@@ -51,7 +51,7 @@ class BubbleTest {
     @Test
     fun wrappingKeepsEveryWordInItsRoom() {
         val text = "Would you rather by law carry an avocado everywhere, or eat one whole every time you lie?"
-        listOf(40, 56, 80, 96).forEach { room ->
+        listOf(60, 80, 96).forEach { room ->
             val lines = BubbleFont.wrap(text, room)
             assertEquals(text, lines.joinToString(" "))
             assertTrue(lines.all { BubbleFont.width(it) <= room || ' ' !in it })
@@ -134,11 +134,71 @@ class BubbleTest {
         val page = BubbleSpot.Page(160, 284, 12, 270, 4)
         val face = CellBox(120, 20, 32, 32)
         val apps = (0..5).map { CellBox(8, 110 + it * 24, 60, 14) }
-        val spot = BubbleSpot.find(page, face, apps, listOf(104, 88, 72, 56).map { BubbleLayout.of(bubble, line("My stone hums on Tuesdays."), it) }, 3)
+        val layouts = listOf(104, 88, 72, 56).map { BubbleLayout.of(bubble, line("My stone hums on Tuesdays."), it) }
+        val spot = BubbleSpot.find(page, BubbleSpot.Around(face, clear = apps), layouts, 3)
         assertEquals(0, spot.overlap)
         assertTrue(spot.box.left >= page.edge && spot.box.right <= page.width - page.edge && spot.box.top >= page.top && spot.box.bottom <= page.bottom)
-        val tail = BubbleSpot.tail(spot, face, null)
-        assertTrue(tail.base in 0..maxOf(spot.box.width, spot.box.height))
+        assertTrue(spot.tail.base in 0..maxOf(spot.box.width, spot.box.height))
+    }
+
+    private val phone = BubbleSpot.Page(160, 284, 1, 283, 4)
+
+    private fun px(left: Int, top: Int, right: Int, bottom: Int) = CellBox(left / 3, top / 3, (right - left) / 3, (bottom - top) / 3)
+
+    private val home = BubbleSpot.Around(px(311, 22, 451, 162), px(338, 143, 425, 180), listOf(px(28, 55, 178, 118), px(28, 137, 181, 158)) + listOf(198, 200, 145, 148, 143, 162, 196, 149)
+        .mapIndexed { k, right -> px(30, 305 + k * 67, right, 332 + k * 67) }, listOf(px(28, 207, 86, 232), px(130, 207, 208, 232), px(252, 207, 321, 232), px(366, 207, 450, 232)))
+
+    private fun spot(text: String, around: BubbleSpot.Around, who: String = "noel") =
+        BubbleSpot.find(phone, around, (104 downTo 56 step 4).map { BubbleLayout.of(avatar(who), line(text), it) }, 6)
+
+    @Test
+    fun itSitsWideUnderTheNameAndNeverBesideTheClock() {
+        listOf("Plop.", "Geese respect ladders.", "Can anyone shiver on purpose and make it look real?", "A squirrel ate a whole pizza on a balcony.",
+            "Would you rather keep your Christmas tree up until 1 July, or only get it for 1 hour?").forEach { text ->
+            listOf("noel", "pip", "tock", "milo").forEach { who ->
+                val spot = spot(text, home, who)
+                assertEquals("$who: $text", BubbleShape.Side.TOP, spot.side)
+                assertEquals("$who: $text", 0, spot.overlap)
+                assertTrue("$who: $text at ${spot.box}", spot.box.top - home.name!!.bottom <= 3)
+                if (text.length < 60) assertTrue("$who: $text at ${spot.box}", spot.box.width * 10 >= spot.box.height * 9)
+            }
+        }
+    }
+
+    @Test
+    fun aMovedAvatarStillGetsARoomyBubble() {
+        val low = home.copy(face = px(330, 640, 426, 736), name = null)
+        val above = spot("Can anyone shiver on purpose and make it look real?", low)
+        assertEquals(0, above.overlap)
+        assertTrue(above.box.bottom <= phone.bottom && above.box.width > above.box.height)
+        val corner = home.copy(face = px(20, 700, 116, 796), name = null, clear = home.clear.take(2))
+        assertEquals(BubbleShape.Side.BOTTOM, spot("Geese respect ladders.", corner).side)
+    }
+
+    @Test
+    fun theTailKeepsOffWhatItWouldCross() {
+        val row = home.copy(clear = home.clear + home.brief + px(260, 190, 470, 206), brief = emptyList())
+        val spot = spot("Geese respect ladders.", row)
+        val tip = spot.tail.tip.x + spot.box.left
+        assertTrue(tip < row.name!!.left || tip >= row.name.right)
+    }
+
+    @Test
+    fun aWordWiderThanItsRowIsSplit() {
+        val word = "Incomprehensibilities"
+        val lines = BubbleFont.wrap("$word + tea", 50)
+        assertTrue(lines.all { BubbleFont.width(it) <= 50 })
+        assertEquals("$word+tea", lines.joinToString("").replace("-", "").replace(" ", ""))
+        assertTrue(BubbleFont.splits(word, 50))
+        assertFalse(BubbleFont.splits(word, 140))
+        val bubble = avatar("pip")
+        val narrow = BubbleLayout.of(bubble, line(word), 56)
+        assertTrue(narrow.split)
+        fun dots(layout: BubbleLayout, talk: BubbleTalk) = Cells(layout.width, layout.height).also { layout.words(it, 0, 0, talk) }.pixels.count { it != 0 }
+        val typed = BubbleTalk(line(word), typed = true).also { typed(it) }
+        assertEquals(dots(narrow, BubbleTalk(line(word), typed = false)), dots(narrow, typed))
+        val wide = spot("Extraordinarily", home, "pip")
+        assertFalse(wide.layout.split)
     }
 
     @Test

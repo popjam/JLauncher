@@ -387,6 +387,8 @@ Behaviours (keep them on every page):
 - `ui/HomeBubble.kt` is one see-through view over Home for the bubble (closed, it lets every touch through); `HomeFragment` gives it the face's box, the boxes to keep clear
   and the room. Pure and tested (`BubbleTest`): `t3/SpeechBubble.kt` (shape, layout, placing, tail, taps and typing), `t3/BubbleFont.kt` (pixel letters),
   `t3/BubbleTiming.kt` (when, settings, habits). `t3/AvatarLines.kt` keeps the lines in `filesDir/t3-avatar-lines.json`.
+- Placing (`BubbleSpot`, James 2026-12-25): right under the name, as wide as the room beside the app names allows, never beside the clock. It may cover the widget row
+  (`Around.brief`), not the clock, date or app names (`Around.clear`); the tail goes up on the side of the name where it covers least. A word wider than its row is split with a hyphen.
 - The bubble is the avatar's own `bubble` (`{text, fill, tail, frame?}`, T3 Mod's AGENTS.md); without one, a plain bubble in the avatar's colours. Never build a frame into the app.
 - Lines come from `POST /assistant/line`, asked for only right after one was shown, when none is ready on Home's arrival, or on a hold with none ready; never on a timer, and
   after a failure not again for 10 minutes unless held. A shown line is deleted at once; a line of another avatar, of a kind that is off, or past its `until` (news) is dropped.

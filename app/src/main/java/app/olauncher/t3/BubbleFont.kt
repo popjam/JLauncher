@@ -106,9 +106,25 @@ object BubbleFont {
         }
     }
 
+    private fun words(text: String) = text.split(' ').filter { it.isNotEmpty() }
+
+    fun splits(text: String, room: Int): Boolean = words(text).any { width(it) > room }
+
+    private fun pieces(word: String, room: Int): List<String> {
+        val out = ArrayList<String>()
+        var rest = word
+        while (width(rest) > room) {
+            fun piece(count: Int) = rest.take(count).let { if (it.last().isLetterOrDigit()) "$it-" else it }
+            val count = (rest.length - 2 downTo 2).firstOrNull { width(piece(it)) <= room } ?: break
+            out += piece(count)
+            rest = rest.drop(count)
+        }
+        return out + rest
+    }
+
     private fun greedy(text: String, room: Int): List<String> {
         val lines = ArrayList<String>()
-        text.split(' ').filter { it.isNotEmpty() }.forEach { word ->
+        words(text).flatMap { pieces(it, room) }.forEach { word ->
             val longer = lines.lastOrNull()?.let { "$it $word" }
             if (longer != null && width(longer) <= room) lines[lines.lastIndex] = longer else lines.add(word)
         }
@@ -120,7 +136,7 @@ object BubbleFont {
         val count = lines.size
         for (narrower in room - 1 downTo 20) {
             val next = greedy(text, narrower)
-            if (next.size != count || next.any { width(it) > narrower }) break
+            if (splits(text, narrower) != splits(text, room) || next.size != count || next.any { width(it) > narrower }) break
             lines = next
         }
         return lines

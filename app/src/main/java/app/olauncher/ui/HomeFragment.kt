@@ -1688,9 +1688,11 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
         override fun keep(): List<Rect> {
             val apps = appViews.filter { it.isShown }.flatMap { app -> app.inkBoxes().map { inMain(app, it) } }
-            val own = top?.boxes() ?: listOf(binding.clock, binding.date, binding.screenTimeLayout, underRow).filter { it.isShown && it.width > 0 }.map { inMain(it) }
+            val own = top?.boxes(widgets = false) ?: listOf(binding.clock, binding.date).filter { it.isShown && it.width > 0 }.map { inMain(it) }
             return apps + own + listOf(binding.pageIndicator, binding.setDefaultLauncher, binding.firstRunTips, binding.appUpdate).filter { it.isShown && it.width > 0 }.map { inMain(it) }
         }
+
+        override fun widgets(): List<Rect> = top?.boxes(widgets = true) ?: listOf(binding.screenTimeLayout, underRow).filter { it.isShown && it.width > 0 }.map { inMain(it) }
 
         override fun room(): Rect {
             val bars = androidx.core.view.ViewCompat.getRootWindowInsets(binding.mainLayout)

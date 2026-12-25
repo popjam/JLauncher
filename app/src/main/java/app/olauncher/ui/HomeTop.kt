@@ -81,7 +81,8 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
 
     fun box(part: Part): Rect? = header.box(part)?.apply { offset(header.left, header.top) }
 
-    fun boxes(): List<Rect> = Part.entries.filter { it != Part.FACE && it != Part.NAME }.mapNotNull { box(it) }
+    fun boxes(widgets: Boolean): List<Rect> =
+        Part.entries.filter { it != Part.FACE && it != Part.NAME && (it != Part.CLOCK && it != Part.DATE && it != Part.BATTERY) == widgets }.mapNotNull { box(it) }
 
     fun remove() {
         pause()

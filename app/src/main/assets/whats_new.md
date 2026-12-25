@@ -1,6 +1,7 @@
 # 2026-12-25
 - Page titles are no longer cut off with dots. A long one gets smaller or takes two lines. T3 pages show a short name when your computer sends one, with the full name on the page.
 - Hold your avatar on Home and it says something new in a pixel speech bubble, typed out letter by letter. Tap anywhere to close it.
+- The speech bubble now opens right under your avatar's name and is wider. It no longer squeezes in beside the clock.
 - It picks from odd thoughts, jokes, facts, trivia, puzzles, "would you rather" questions, song quotes, light news and more. Tap a trivia question or a puzzle to see the answer.
 - Your avatar speaks on its own about twice a week. It stays quiet during bedtime, while your assistant is locked, or when something is waiting for you.
 - Choose how often each kind of line comes up: every kind has a slider from Disabled to Very often in Settings › Home screen › Avatar › Kinds of line.

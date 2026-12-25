@@ -50,6 +50,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         fun face(): Rect?
         fun name(): Rect?
         fun keep(): List<Rect>
+        fun widgets(): List<Rect>
         fun room(): Rect
         fun press(): Boolean
         fun release()
@@ -216,9 +217,9 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         val page = BubbleSpot.Page(width / cell, height / cell, room.top + 1, room.bottom - 1, EDGE)
         val most = page.width - 2 * EDGE
         val layouts = if (line == null) listOf(BubbleLayout.waiting(bubble)) else WIDTHS.map { BubbleLayout.of(bubble, line, minOf(it, most)) }
-        val name = host.name()?.cells()
-        val spot = BubbleSpot.find(page, face, host.keep().map { it.cells() } + listOfNotNull(name), layouts, GAP)
-        val tail = BubbleSpot.tail(spot, face, name)
+        val around = BubbleSpot.Around(face, host.name()?.cells(), host.keep().map { it.cells() }, host.widgets().map { it.cells() })
+        val spot = BubbleSpot.find(page, around, layouts, GAP)
+        val tail = spot.tail
         val typed = AvatarLines.settings(context).typing && ValueAnimator.areAnimatorsEnabled()
         val was = open
         stopTicking()
@@ -439,7 +440,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         private const val GAP = 6
         private const val SETTLE_MS = 1200L
         private const val WAIT_MS = 15_000L
-        private val WIDTHS = listOf(104, 96, 88, 80, 72, 64, 56)
+        private val WIDTHS = (104 downTo 56 step 4).toList()
 
     }
 }

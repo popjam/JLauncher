@@ -157,22 +157,23 @@ data class BubbleLine(val id: String, val avatar: String, val kind: String, val 
 
 class BubbleLayout private constructor(val bubble: AvatarBubble, val line: BubbleLine?, val width: Int, val height: Int, private val textX: Int, private val textY: Int,
                                        val lines: List<String>, private val moreY: Int, private val answer: List<String>, private val replies: List<List<String>>,
-                                       val choices: List<Pair<CellBox, List<String>>>) {
+                                       val choices: List<Pair<CellBox, List<String>>>, val split: Boolean) {
 
     private fun typeOn(cells: Cells, x: Int, y: Int, text: List<String>, count: Int, color: Int) {
         var left = count
         text.forEachIndexed { k, row ->
             if (left > 0) BubbleFont.draw(row.take(left), x + textX, y + k * BubbleFont.LINE) { a, b -> cells.set(a, b, color) }
-            left -= row.length + 1
+            left = if (left == Int.MAX_VALUE) left else left - row.length - 1
         }
     }
 
     fun words(cells: Cells, x: Int, y: Int, talk: BubbleTalk) {
-        typeOn(cells, x, y + textY, lines, if (talk.stage == BubbleTalk.Stage.TEXT) talk.count else Int.MAX_VALUE, bubble.text)
+        val count = if (talk.still) Int.MAX_VALUE else talk.count
+        typeOn(cells, x, y + textY, lines, if (talk.stage == BubbleTalk.Stage.TEXT) count else Int.MAX_VALUE, bubble.text)
         when (talk.stage) {
             BubbleTalk.Stage.TEXT -> Unit
-            BubbleTalk.Stage.ANSWER -> typeOn(cells, x, y + moreY, answer, talk.count, bubble.accent)
-            BubbleTalk.Stage.REPLY -> typeOn(cells, x, y + moreY, replies[talk.picked], talk.count, bubble.text)
+            BubbleTalk.Stage.ANSWER -> typeOn(cells, x, y + moreY, answer, count, bubble.accent)
+            BubbleTalk.Stage.REPLY -> typeOn(cells, x, y + moreY, replies[talk.picked], count, bubble.text)
             BubbleTalk.Stage.CHOICES -> choices.forEach { (box, rows) ->
                 for (i in 0 until box.width) for (j in 0 until box.height) {
                     val edgeX = i == 0 || i == box.width - 1
@@ -238,13 +239,15 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
             val across = width - i.left - i.right - 2 * PAD
             var y = textY + moreAt
             val boxes = options.mapIndexed { k, rows -> (CellBox(textX, y, across, picks[k]) to rows).also { y += picks[k] + GAP - 1 } }
-            return BubbleLayout(bubble, line, width, height, textX, textY, lines, textY + moreAt, answer, replies, boxes)
+            return BubbleLayout(bubble, line, width, height, textX, textY, lines, textY + moreAt, answer, replies, boxes,
+                BubbleFont.splits(line.text, room) || BubbleFont.splits(line.answer.orEmpty(), room) ||
+                    line.choices.any { BubbleFont.splits(it.reply, room) || BubbleFont.splits(it.text, room - 2 * CHOICE_PAD) })
         }
 
         fun waiting(bubble: AvatarBubble): BubbleLayout {
             val i = bubble.insets
             val (width, height) = fitted(bubble, DOTS_WIDE + i.left + i.right + 2 * PAD, BubbleFont.DEEP + i.top + i.bottom + PAD)
-            return BubbleLayout(bubble, null, width, height, 0, 0, emptyList(), 0, emptyList(), emptyList(), emptyList())
+            return BubbleLayout(bubble, null, width, height, 0, 0, emptyList(), 0, emptyList(), emptyList(), emptyList(), false)
         }
     }
 }
@@ -258,6 +261,8 @@ object BubbleShape {
     class Drawn(val cells: Cells, val left: Int, val top: Int)
 
     private const val CUT = 2
+
+    fun half(length: Int) = (3 + length / 4).coerceIn(4, 7)
 
     private fun inBox(x: Int, y: Int, w: Int, h: Int): Boolean {
         if (x !in 0 until w || y !in 0 until h) return false
@@ -313,7 +318,7 @@ object BubbleShape {
                 Side.LEFT -> -tail.tip.x
                 Side.RIGHT -> tail.tip.x - width + 1
             }
-            val half = (3 + length / 4).coerceIn(4, 7)
+            val half = half(length)
             val tx = tail.tip.x + 0.5
             val ty = tail.tip.y + 0.5
             val a = tail.base - half + 0.0
@@ -350,29 +355,42 @@ object BubbleSpot {
 
     data class Page(val width: Int, val height: Int, val top: Int, val bottom: Int, val edge: Int)
 
-    data class Spot(val box: CellBox, val side: BubbleShape.Side, val overlap: Int, val layout: BubbleLayout)
+    data class Around(val face: CellBox, val name: CellBox? = null, val clear: List<CellBox> = emptyList(), val brief: List<CellBox> = emptyList())
+
+    data class Spot(val box: CellBox, val side: BubbleShape.Side, val overlap: Int, val layout: BubbleLayout, val tail: BubbleShape.Tail)
 
     private const val FAR = 6
+    private const val MARGIN = 2
+    private const val NAME_GAP = 3
+    private const val TAIL_EDGE = 14
+    private const val ABOVE = 60
+    private const val BESIDE = 500
 
     private fun over(a: CellBox, b: CellBox): Int = max(0, min(a.right, b.right) - max(a.left, b.left)) * max(0, min(a.bottom, b.bottom) - max(a.top, b.top))
 
     private fun near(a: CellBox, b: CellBox): Int =
         max(0, max(b.left - a.right, a.left - b.right)) + max(0, max(b.top - a.bottom, a.top - b.bottom))
 
-    fun find(page: Page, face: CellBox, keep: List<CellBox>, layouts: List<BubbleLayout>, gap: Int): Spot {
+    private fun wider(b: CellBox) = CellBox(b.left - MARGIN, b.top - MARGIN, b.width + 2 * MARGIN, b.height + 2 * MARGIN)
+
+    fun find(page: Page, around: Around, layouts: List<BubbleLayout>, gap: Int): Spot {
+        val face = around.face
+        val name = around.name
+        val clear = (around.clear + listOfNotNull(name)).map { wider(it) }
+        val under = if (name != null && name.bottom + NAME_GAP > face.bottom + gap && name.top >= face.top) name.bottom + NAME_GAP else face.bottom + gap
+        val centre = face.left + face.width / 2
+        val middle = face.top + face.height / 2
         var best: Spot? = null
         var bestScore = Int.MAX_VALUE
-        layouts.distinctBy { it.width to it.height }.forEach { layout ->
+        layouts.filter { !it.split }.ifEmpty { layouts }.distinctBy { it.width to it.height }.forEach { layout ->
             val w = layout.width
             val h = layout.height
-            val centre = face.left + face.width / 2
-            val middle = face.top + face.height / 2
             val lefts = (0..8).map { page.edge + (page.width - 2 * page.edge - w) * it / 8 } + (centre - w / 2)
             val spots = ArrayList<Pair<BubbleShape.Side, CellBox>>()
             lefts.forEach { l ->
                 val left = l.coerceIn(min(page.edge, page.width - w), max(page.edge, page.width - page.edge - w))
                 for (step in 0..FAR) {
-                    spots += BubbleShape.Side.TOP to CellBox(left, face.bottom + gap + step * 5, w, h)
+                    spots += BubbleShape.Side.TOP to CellBox(left, under + step * 5, w, h)
                     spots += BubbleShape.Side.BOTTOM to CellBox(left, face.top - gap - step * 5 - h, w, h)
                 }
             }
@@ -382,45 +400,80 @@ object BubbleSpot {
             }
             spots.forEach { (side, box) ->
                 val out = w * h - over(box, CellBox(page.edge, page.top, page.width - 2 * page.edge, page.bottom - page.top))
-                val hidden = keep.sumOf { over(box, it) }
-                val away = near(box, face)
+                val hidden = clear.sumOf { over(box, it) }
                 val aside = when (side) {
                     BubbleShape.Side.TOP -> abs(centre - (box.left + w / 2)) / 8
-                    BubbleShape.Side.BOTTOM -> 6 + abs(centre - (box.left + w / 2)) / 8
-                    else -> 10
+                    BubbleShape.Side.BOTTOM -> ABOVE + abs(centre - (box.left + w / 2)) / 8
+                    else -> BESIDE
                 }
-                val score = out * 40 + over(box, face) * 60 + hidden * 8 + away * 2 + aside + h / 3
-                if (score < bestScore) {
-                    bestScore = score
-                    best = Spot(box, side, hidden, layout)
-                }
+                val score = out * 40 + over(box, face) * 60 + hidden * 8 + around.brief.sumOf { over(box, it) } / 8 + near(box, face) * 6 + aside + h * 3 + max(0, h * 5 / 4 - w) * 6
+                if (score >= bestScore) return@forEach
+                val (tail, covered) = tail(box, side, around)
+                if (score + covered * 8 >= bestScore) return@forEach
+                bestScore = score + covered * 8
+                best = Spot(box, side, hidden, layout, tail)
             }
         }
         return best!!
     }
 
-    fun tail(spot: Spot, face: CellBox, name: CellBox?): BubbleShape.Tail {
-        val box = spot.box
-        val upright = spot.side == BubbleShape.Side.TOP || spot.side == BubbleShape.Side.BOTTOM
-        fun base(want: Int, size: Int) = want.coerceIn(min(14, size / 2), max(size - 14, size / 2))
-        if (upright) {
-            val under = spot.side == BubbleShape.Side.TOP
-            val centre = face.left + face.width / 2
-            var x = (box.left + box.width / 2).coerceIn(face.left + face.width / 4, face.right - face.width / 4)
-            var y = if (under) face.bottom else face.top - 1
-            val between = name != null && (if (under) name.top >= face.top + face.height / 2 && name.top < box.top else name.bottom <= face.top + face.height / 2 && name.bottom > box.top) &&
-                x in name.left - 2 until name.right + 2
-            if (between) {
-                val leftwards = box.left + box.width / 2 <= centre
-                x = if (leftwards) min(name!!.left - 3, face.left + face.width / 4) else max(name!!.right + 2, face.right - face.width / 4)
-                y = if (under) min(face.bottom, name.top) - 1 else max(face.top, name.bottom)
-            }
-            x = x.coerceIn(box.left - 30, box.right + 30)
-            return BubbleShape.Tail(spot.side, Cell(x - box.left, y - box.top), base(x - box.left, box.width))
+    private fun covered(box: CellBox, side: BubbleShape.Side, tail: BubbleShape.Tail, over: CellBox): Int {
+        val upright = side == BubbleShape.Side.TOP || side == BubbleShape.Side.BOTTOM
+        val tipAlong = if (upright) tail.tip.x + box.left else tail.tip.y + box.top
+        val tipAway = if (upright) tail.tip.y + box.top else tail.tip.x + box.left
+        val base = tail.base + if (upright) box.left else box.top
+        val edge = when (side) {
+            BubbleShape.Side.TOP -> box.top
+            BubbleShape.Side.BOTTOM -> box.bottom
+            BubbleShape.Side.LEFT -> box.left
+            BubbleShape.Side.RIGHT -> box.right
         }
-        val y = (box.top + box.height / 2).coerceIn(face.top + face.height / 4, face.bottom - face.height / 4)
-        val x = if (spot.side == BubbleShape.Side.LEFT) face.right else face.left - 1
-        return BubbleShape.Tail(spot.side, Cell(x - box.left, y - box.top), base(y - box.top, box.height))
+        val from = if (upright) over.top else over.left
+        val to = if (upright) over.bottom else over.right
+        val low = if (upright) over.left else over.top
+        val high = if (upright) over.right else over.bottom
+        val length = abs(edge - tipAway)
+        val half = BubbleShape.half(length)
+        var sum = 0
+        for (at in max(from, min(edge, tipAway)) until min(to, max(edge, tipAway))) {
+            val share = abs(at - tipAway) / max(1, length).toFloat()
+            val mid = tipAlong + (base - tipAlong) * share
+            sum += max(0f, min(high.toFloat(), mid + half * share + 1) - max(low.toFloat(), mid - half * share - 1)).roundToInt()
+        }
+        return sum
+    }
+
+    private fun tail(box: CellBox, side: BubbleShape.Side, around: Around): Pair<BubbleShape.Tail, Int> {
+        val face = around.face
+        val name = around.name
+        val upright = side == BubbleShape.Side.TOP || side == BubbleShape.Side.BOTTOM
+        val under = side == BubbleShape.Side.TOP
+        val size = if (upright) box.width else box.height
+        val least = min(TAIL_EDGE, size / 2)
+        val most = max(size - TAIL_EDGE, size / 2)
+        val tips = if (upright) {
+            val x = (box.left + box.width / 2).coerceIn(face.left + face.width / 4, face.right - face.width / 4)
+            val between = name != null && (if (under) name.top >= face.top + face.height / 2 && name.top < box.top else name.bottom <= face.top + face.height / 2 && name.bottom > box.top)
+            val y = when {
+                !between -> if (under) face.bottom else face.top - 1
+                under -> min(face.bottom, name!!.top) - 1
+                else -> max(face.top, name!!.bottom)
+            }
+            val at = if (between) listOf(min(name!!.left - 3, face.left + face.width / 4), max(name.right + 2, face.right - face.width / 4)) else listOf(x)
+            at.map { Cell(it.coerceIn(box.left - 30, box.right + 30) - box.left, y - box.top) }
+        } else {
+            val y = (box.top + box.height / 2).coerceIn(face.top + face.height / 4, face.bottom - face.height / 4)
+            listOf(Cell((if (side == BubbleShape.Side.LEFT) face.right else face.left - 1) - box.left, y - box.top))
+        }
+        val keep = around.clear + around.brief + listOfNotNull(name)
+        return tips.flatMap { tip ->
+            val straight = (if (upright) tip.x else tip.y).coerceIn(least, most)
+            (listOf(straight) + (least..most step 6)).distinct().map { BubbleShape.Tail(side, tip, it) }
+        }.map { tail ->
+            val lean = abs(tail.base - if (upright) tail.tip.x else tail.tip.y)
+            val middle = abs(tail.tip.x + box.left - box.left - box.width / 2)
+            Triple(tail, keep.sumOf { covered(box, side, tail, it) }, lean + if (upright) middle / 4 else 0)
+        }.minWith(compareBy({ it.second }, { it.third })).let { it.first to it.second }
     }
 }
 
