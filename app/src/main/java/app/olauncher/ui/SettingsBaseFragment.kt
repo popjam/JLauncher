@@ -168,12 +168,10 @@ abstract class SettingsBaseFragment : CardPageFragment() {
                 addView(View(context).apply { background = StatIcons.drawable(look?.grid ?: icon, if (app.olauncher.helper.Lists.on(context)) cardColor() else ink, 24.dpToPx()) },
                     LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()).apply { marginEnd = 14.dpToPx() })
             }
-            addView(TextView(context, null, 0, R.style.TextLarge).apply {
+            addView(TitleText(context, null, 0, R.style.TextLarge).apply {
                 text = look?.name ?: own
                 textSize = Style.TEXT_LARGE
                 setTextColor(ink)
-                isSingleLine = true
-                ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
     }
@@ -207,13 +205,11 @@ abstract class SettingsBaseFragment : CardPageFragment() {
                 addView(View(context).apply { background = StatIcons.drawable(icon, onColor, 26.dpToPx(), liftDark = false) },
                     LinearLayout.LayoutParams(26.dpToPx(), 26.dpToPx()).apply { marginEnd = 12.dpToPx() })
             }
-            addView(TextView(context, null, 0, R.style.TextLarge).apply {
+            addView(TitleText(context, null, 0, R.style.TextLarge).apply {
                 text = title()
                 textSize = Style.TEXT_LARGE
                 setTextColor(onColor)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                isSingleLine = true
-                ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
     }

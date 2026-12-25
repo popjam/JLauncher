@@ -1,4 +1,5 @@
 # 2026-12-25
+- Page titles are no longer cut off with dots. A long one gets smaller or takes two lines. T3 pages show a short name when your computer sends one, with the full name on the page.
 - Popups, block screens and the pause before an app now show your assistant's drawing instead of the plain pixel face. The border is red when something is blocked, amber for warnings and your accent colour when something is done.
 - Moods, journal entries, screen time and your happy-to-sad stats use your assistant's five drawings too, with a line in the mood's colour underneath. Switch back in Settings › Home screen › Faces.
 - Your assistant's drawing now changes while your phone is playing music, a podcast or a video. You can set how long it stays after playback stops in your assistant's settings.

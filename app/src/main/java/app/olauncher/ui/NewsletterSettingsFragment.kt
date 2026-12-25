@@ -235,12 +235,10 @@ class NewsletterSettingsFragment : CardPageFragment() {
         setPadding(24.dpToPx(), 4.dpToPx(), 24.dpToPx(), 20.dpToPx())
         addView(View(context).apply { background = StatIcons.drawable(StatIcons.NEWSPAPER, cardColor(), 24.dpToPx()) },
             LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()).apply { marginEnd = 14.dpToPx() })
-        addView(android.widget.TextView(context, null, 0, R.style.TextLarge).apply {
+        addView(TitleText(context, null, 0, R.style.TextLarge).apply {
             text = title
             textSize = Style.TEXT_LARGE
             setTextColor(ink)
-            isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 

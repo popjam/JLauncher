@@ -1,0 +1,52 @@
+package app.olauncher.ui
+
+import android.content.Context
+import android.text.Layout
+import android.text.TextPaint
+import android.util.AttributeSet
+import android.util.TypedValue
+import android.widget.TextView
+import app.olauncher.helper.TitleFit
+import kotlin.math.ceil
+
+class TitleText @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0, defStyleRes: Int = 0) :
+    TextView(context, attrs, defStyleAttr, defStyleRes) {
+
+    private var full = 0f
+    private val measuring = TextPaint()
+
+    init {
+        isSingleLine = false
+        maxLines = Int.MAX_VALUE
+        ellipsize = null
+        breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+        hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+        full = textSize
+    }
+
+    override fun setTextSize(unit: Int, size: Float) {
+        super.setTextSize(unit, size)
+        full = textSize
+    }
+
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        requestLayout()
+    }
+
+    val widestLine: Float
+        get() = layout?.let { l -> (0 until l.lineCount).maxOf { l.getLineWidth(it) } } ?: 0f
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val room = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && room > 0 && full > 0f) {
+            measuring.set(paint)
+            val size = TitleFit.fit(text.toString(), room - 1f, full) { words, at ->
+                measuring.textSize = at
+                ceil(measuring.measureText(words))
+            }
+            if (size != textSize) super.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}

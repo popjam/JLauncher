@@ -215,16 +215,14 @@ abstract class DetailPageFragment : CardPageFragment() {
                 marginStart = (-6).dpToPx()
                 marginEnd = 8.dpToPx()
             })
-            addView(TextView(context, null, 0, R.style.TextLarge).apply {
+            addView(TitleText(context, null, 0, R.style.TextLarge).apply {
                 text = look?.name ?: title
                 textSize = Style.TEXT_LARGE
                 setTextColor(onColor)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                isSingleLine = true
-                ellipsize = android.text.TextUtils.TruncateAt.END
                 // A banner keeps clear of the title
                 if (banner != null) addOnLayoutChangeListener { v, left, _, _, _, _, _, _, _ ->
-                    val text = (v as TextView).layout?.getLineWidth(0) ?: 0f
+                    val text = (v as TitleText).widestLine
                     banner.clearUntil = left + v.paddingLeft + text.toInt() + 12.dpToPx()
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

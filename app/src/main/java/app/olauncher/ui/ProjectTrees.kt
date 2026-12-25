@@ -160,7 +160,7 @@ internal object GoosepipeLists {
                 val waiting = !u.finished && u.waiting != null
                 val waitHint = if (u.finished) null else app.olauncher.t3.T3Waits.hint(u.wait, u.build, words) { clock(context, it) }
                 val look = looks(u)
-                DataRow(u.name, look?.name ?: u.name, look?.icon ?: if (u.finished) StatIcons.CHECK else FolderIcons.PROGRESS,
+                DataRow(u.name, shownName(u, look), look?.icon ?: if (u.finished) StatIcons.CHECK else FolderIcons.PROGRESS,
                     look?.color ?: when { u.finished -> Style.Palette.GREY; waiting -> Style.WARNING; else -> Style.Palette.SKY },
                     value = waitHint ?: when {
                         u.finished -> context.getString(R.string.project_done)
@@ -194,7 +194,7 @@ internal object GoosepipeLists {
             ?: run {
                 val (project, rest) = GoosepipeUpdates.split(u.name) ?: ("" to u.name)
                 app.olauncher.t3.T3Item(id = "update:${u.environmentId.orEmpty()}/$threadId", kind = app.olauncher.t3.T3Kind.DONE, threadId = threadId,
-                    projectId = "", projectTitle = project, threadTitle = rest, at = u.updated.orEmpty(),
+                    projectId = "", projectTitle = project, threadTitle = rest, shortName = u.shortName, at = u.updated.orEmpty(),
                     message = listOfNotNull(u.summary, u.waiting?.takeIf { !u.finished }?.let { context.getString(R.string.t3_waiting_body, it) })
                         .joinToString("\n\n").ifBlank { u.name },
                     environmentId = u.environmentId, machine = u.machine.orEmpty(), ongoing = !u.finished)
@@ -203,6 +203,8 @@ internal object GoosepipeLists {
     }
 
     class Look(val name: String, val icon: String, val color: Int)
+
+    fun shownName(u: GoosepipeUpdates.Update, look: Look?): String = u.shortName ?: look?.name ?: u.name
 
     fun looks(context: Context): (GoosepipeUpdates.Update) -> Look? {
         val store = app.olauncher.t3.T3Store(context)
@@ -217,9 +219,10 @@ internal object GoosepipeLists {
                 val shared = if (icons.isEmpty()) null else app.olauncher.t3.T3Inbox.resolve(icons, iconId, project)
                     ?.takeIf { it.id != app.olauncher.t3.T3Inbox.FALLBACK_ICON || iconId == it.id }
                 val local = ProjectRegistry.upgraded(project)
+                val own = if (u.ownName) u.name else rest
                 when {
-                    shared != null -> Look(rest, shared.grid, shared.color)
-                    local != null -> Look(rest, local.icon, local.color)
+                    shared != null -> Look(own, shared.grid, shared.color)
+                    local != null -> Look(own, local.icon, local.color)
                     else -> null
                 }
             }

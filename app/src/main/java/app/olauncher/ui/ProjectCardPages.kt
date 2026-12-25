@@ -117,7 +117,7 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
     private val name get() = requireArguments().getString(UPDATE).orEmpty()
     private val update get() = GoosepipeLists.updates(requireContext()).firstOrNull { it.name == name }
     private val look get() = update?.let { GoosepipeLists.looks(requireContext())(it) }
-    override val title get() = look?.name ?: name
+    override val title get() = update?.let { GoosepipeLists.shownName(it, look) } ?: name
     override val icon get() = look?.icon ?: FolderIcons.PROGRESS
     override val arrangeName = "page.goosepipe.update"
     override val scrollKey: String? get() = name
@@ -135,6 +135,7 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
 
     override fun ownCards() {
         val u = update ?: return run { Card(getString(R.string.project_updates)).showNote(getString(R.string.project_loading)) }
+        if (u.shortName != null && u.shortName != u.name) cards.addView(nameRow(requireContext(), u.name))
         if (!u.finished) {
             u.wait?.let { waitCard(it) }
             u.build?.takeIf { it.place >= 1 && u.wait?.kind != "build" }?.let { buildCard(it) }

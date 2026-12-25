@@ -214,6 +214,9 @@ Lists:
   colour underneath, no box. Settings search uses the same look.
 
 Behaviours (keep them on every page):
+- A page header's title is a `ui/TitleText`, never one line with "…": full size, else smaller, else more lines (`helper/TitleFit.kt`, tested).
+- T3 pages and their rows show the server's optional `shortName` as the title, with a "Name" row on the page for the full one; an update
+  with `ownName` keeps its project prefix.
 - Swipe down from the top = back. Home button = Home (it also closes open sheets, except the check-in).
 - Home on Home (Settings › Gestures › Home on Home: Nothing / Recent apps / Where I was; old "show recents" migrates).
   Where I was: leaving the launcher (Home, another app) keeps an in-memory snapshot of the page stack (each page's

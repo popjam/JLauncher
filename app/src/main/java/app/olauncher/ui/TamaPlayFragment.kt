@@ -130,14 +130,13 @@ class TamaPlayFragment : Fragment() {
                 addView(View(context).apply { background = StatIcons.drawable(icon, onColor, 26.dpToPx(), liftDark = false) },
                     LinearLayout.LayoutParams(26.dpToPx(), 26.dpToPx()).apply { marginEnd = 10.dpToPx() })
             }
-            addView(TextView(context, null, 0, R.style.TextLarge).apply {
+            addView(TitleText(context, null, 0, R.style.TextLarge).apply {
                 text = getString(if (experimental) R.string.tama_experimental else R.string.tama_project)
                 textSize = Style.TEXT_LARGE
                 setTextColor(onColor)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                isSingleLine = true
                 if (banner != null) addOnLayoutChangeListener { v, left, _, _, _, _, _, _, _ ->
-                    val text = (v as TextView).layout?.getLineWidth(0) ?: 0f
+                    val text = (v as TitleText).widestLine
                     banner.clearUntil = left + v.paddingLeft + text.toInt() + 12.dpToPx()
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

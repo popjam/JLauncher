@@ -248,11 +248,9 @@ class TamaSpriteEditorFragment : Fragment(), TamaSpriteCanvas.Listener {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(24.dpToPx(), 36.dpToPx(), 12.dpToPx(), 4.dpToPx())
-        addView(TextView(c, null, 0, R.style.TextLarge).apply {
+        addView(TitleText(c, null, 0, R.style.TextLarge).apply {
             textSize = Style.TEXT_LARGE
             setTextColor(ink)
-            isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.START
             titleView = this
             setOnLongClickListener { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); settings(); true }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

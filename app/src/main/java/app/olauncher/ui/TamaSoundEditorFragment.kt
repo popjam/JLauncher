@@ -105,8 +105,8 @@ class TamaSoundEditorFragment : Fragment(), TamaPianoRoll.Listener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(24.dpToPx(), 36.dpToPx(), 12.dpToPx(), 0)
-            addView(TextView(c, null, 0, R.style.TextLarge).apply {
-                textSize = Style.TEXT_LARGE; setTextColor(ink); isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
+            addView(TitleText(c, null, 0, R.style.TextLarge).apply {
+                textSize = Style.TEXT_LARGE; setTextColor(ink)
                 titleView = this
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(button(c, TamaEditorIcons.PLAY, ink, getString(R.string.tama_ed_play)) { togglePlay() }.also { playView = it })

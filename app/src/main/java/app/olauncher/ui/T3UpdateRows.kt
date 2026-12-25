@@ -25,7 +25,7 @@ internal object T3UpdateRows {
     private val earlierShown: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     fun source() = DataLists.Source(
-        title = { c, name -> find(c, name)?.let { GoosepipeLists.looks(c)(it)?.name } ?: name },
+        title = { c, name -> find(c, name)?.let { GoosepipeLists.shownName(it, GoosepipeLists.looks(c)(it)) } ?: name },
         icon = { c, name -> find(c, name)?.let { GoosepipeLists.looks(c)(it)?.icon } ?: FolderIcons.PROGRESS },
         iconColor = { _, _ -> ProjectRegistry.T3_AMBER },
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3/updates") } },
@@ -45,6 +45,8 @@ internal object T3UpdateRows {
         val u = find(context, name) ?: return listOf(ListRows.status(context.getString(R.string.project_loading), FolderIcons.PROGRESS, null, { it.reload() }))
         val amber = ProjectRegistry.T3_AMBER
         val list = mutableListOf<DataRow>()
+        if (u.shortName != null && u.shortName != u.name) list += DataRow("name", context.getString(R.string.titles_name_row, u.name), StatIcons.BOOK, amber,
+            wrap = true, onTap = { f -> f.read(null, u.name) })
         val percent = if (u.finished) context.getString(R.string.project_done) else context.getString(R.string.proj_hint_percent, u.percent)
         list += DataRow("progress", context.getString(R.string.gp_progress), FolderIcons.PROGRESS, amber, part = RowPart.Custom { page -> progress(page, u, percent) })
         if (u.timeline) list += steps(context, u)

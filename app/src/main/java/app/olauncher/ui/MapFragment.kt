@@ -176,12 +176,10 @@ internal fun mapTopBar(fragment: Fragment, title: String): LinearLayout {
             contentDescription = fragment.getString(R.string.back)
             setOnClickListener { if (fragment.isAdded) fragment.findNavController().popBackStack() }
         }, LinearLayout.LayoutParams(BAR_DP.dpToPx(), BAR_DP.dpToPx()))
-        addView(TextView(context, null, 0, R.style.TextSmall).apply {
+        addView(TitleText(context, null, 0, R.style.TextSmall).apply {
             text = title
             textSize = Style.TEXT_BODY
             setTextColor(android.graphics.Color.WHITE)
-            isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8.dpToPx() })
     }
     ViewCompat.setOnApplyWindowInsetsListener(bar) { v, insets ->

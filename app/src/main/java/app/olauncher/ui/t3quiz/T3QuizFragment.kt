@@ -215,25 +215,42 @@ class T3QuizFragment : Fragment(), QuizHost {
         }
     }
 
+    private var nameShown = false
+
     private fun meta(s: QuizSession): View {
         val context = requireContext()
         val item = s.item
         val meta = T3Sync.meta(context)
         val icon = if (meta.icons.isEmpty()) null else T3Inbox.resolve(meta.icons, item.iconId, item.projectTitle)
         val grey = QuizStyle.faint(context.getColorFromAttr(R.attr.primaryColor), 150)
-        return LinearLayout(context).apply {
+        val own = icon != null && icon.id != T3Inbox.FALLBACK_ICON
+        val thread = item.threadTitle.ifBlank { s.quiz.title.orEmpty() }
+        val full = listOf(item.projectTitle, thread).filter { it.isNotBlank() }.joinToString(" · ")
+        val line = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(android.widget.ImageView(context).apply {
                 setImageDrawable(StatIcons.drawable(icon?.grid ?: T3Icons.QUESTION, grey, 14.dpToPx(), liftDark = false))
             }, LinearLayout.LayoutParams(14.dpToPx(), 14.dpToPx()).apply { marginEnd = 7.dpToPx() })
-            addView(TextView(context, null, 0, R.style.TextSmall).apply {
-                text = listOf(item.projectTitle, item.threadTitle.ifBlank { s.quiz.title.orEmpty() }).filter { it.isNotBlank() }.joinToString(" · ")
+            addView(app.olauncher.ui.TitleText(context, null, 0, R.style.TextSmall).apply {
+                text = item.shortName ?: thread.takeIf { own && it.isNotBlank() } ?: full
                 textSize = Style.TEXT_SMALL
                 setTextColor(grey)
                 setShadowLayer(0f, 0f, 0f, 0)
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        if (item.shortName == null || item.shortName == full) return line
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            val name = app.olauncher.ui.nameRow(context, full, 0).apply {
+                visibility = if (nameShown) View.VISIBLE else View.GONE
+                setPadding(0, 4.dpToPx(), 0, 4.dpToPx())
+            }
+            addView(line)
+            addView(name)
+            line.setOnClickListener {
+                nameShown = !nameShown
+                name.visibility = if (nameShown) View.VISIBLE else View.GONE
+            }
         }
     }
 

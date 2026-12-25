@@ -105,7 +105,9 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
 
     override val projectId = ProjectRegistry.T3
     override val folderPath get() = if (requireArguments().getBoolean(OLD)) "t3/old" else "t3/inbox"
-    override val title get() = requireArguments().getString(TITLE).orEmpty()
+    override val title get() = shortName ?: fullName
+    private val fullName get() = arguments?.getString(TITLE).orEmpty()
+    private val shortName get() = if (context == null || arguments == null) null else item()?.shortName
     override val icon get() = when {
         isRequestPage -> if ((pendingNow()?.kind?.wire ?: requireArguments().getString(KIND)) == T3Kind.YESNO.wire) T3Icons.QUESTION else FolderIcons.KEY
         requireArguments().getString(KIND) == T3Kind.STOPPED.wire -> StatIcons.CROSS
@@ -164,7 +166,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private val target: T3Target
         get() {
             val i = item()
-            return T3Target(draftKey, i?.environmentId ?: requireArguments().getString(ENV), i?.projectId, reply = true, title = title)
+            return T3Target(draftKey, i?.environmentId ?: requireArguments().getString(ENV), i?.projectId, reply = true, title = fullName)
         }
 
     /** The text shown: the short one unless Show full (or there's none) */
@@ -174,6 +176,7 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
     private fun hasShort(i: T3Item) = !i.shortMessage.isNullOrBlank() && !i.message.isNullOrBlank() && i.shortMessage != i.message
 
     override fun ownCards() {
+        if (shortName != null && shortName != fullName) cards.addView(nameRow(requireContext(), fullName))
         if (isRequestPage) return requestCard()
         val context = requireContext()
         val i = item()

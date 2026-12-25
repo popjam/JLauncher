@@ -220,7 +220,7 @@ internal object T3Lists {
         val answer = T3Cards.heldAnswer(card, held)
         val hint = T3Cards.hint(card, list.machines, meta.machines.size > 1 || list.machines.size > 1, cardWords, answer != null,
             T3Held.words(context, item.environmentId))
-        return DataRow(card.key, card.threadTitle.ifBlank { card.projectTitle }.ifBlank { base.name }, base.icon, base.color, hint.text,
+        return DataRow(card.key, card.shortName ?: item.shortName ?: card.threadTitle.ifBlank { card.projectTitle }.ifBlank { base.name }, base.icon, base.color, hint.text,
             searchText = base.searchText, onTap = base.onTap,
             actions = base.actions + listOfNotNull(answer?.let { T3QueueRows.cancelAction(context, it) }), valueColor = toneColor(hint.tone), thing = base.thing)
     }
@@ -254,7 +254,7 @@ internal object T3Lists {
                 .show()
             false
         }
-        return DataRow(item.key, item.threadTitle.ifBlank { item.projectTitle }, icon?.grid ?: kindIcon, icon?.color ?: kindColor,
+        return DataRow(item.key, item.threadName, icon?.grid ?: kindIcon, icon?.color ?: kindColor,
             T3Inbox.hint(item, meta.machines, words), searchText = item.title, onTap = { f -> T3Open.open(f, item) }, actions = actions,
             thing = if (item.kind == T3Kind.SECRET) null else RowLooks.thread(item.threadId, item.environmentId, item.machine))
     }
@@ -276,7 +276,7 @@ internal object T3Lists {
                 .show()
             false
         }
-        return DataRow("closed:${item.threadId}/$requestId", item.threadTitle.ifBlank { item.projectTitle }, icon?.grid ?: T3Icons.QUESTION,
+        return DataRow("closed:${item.threadId}/$requestId", item.threadName, icon?.grid ?: T3Icons.QUESTION,
             icon?.color ?: ProjectRegistry.T3_AMBER, context.getString(R.string.t3q_closed_hint), searchText = item.title,
             onTap = { f -> Nav.open(f, Routes.t3Quiz(item.threadId, requestId)) }, actions = listOf(remove))
     }
@@ -437,7 +437,7 @@ internal object T3Lists {
                 false
             },
         )
-        return DataRow(item.key, item.threadTitle.ifBlank { item.projectTitle }, icon?.grid ?: kindIcon, icon?.color ?: kindColor,
+        return DataRow(item.key, item.threadName, icon?.grid ?: kindIcon, icon?.color ?: kindColor,
             words.kind(item.kind), searchText = item.title, onTap = { f -> Nav.open(f, T3SummaryPageFragment.route(f.requireContext(), item, old = true)) },
             actions = actions, thing = RowLooks.thread(item.threadId, item.environmentId, item.machine))
     }

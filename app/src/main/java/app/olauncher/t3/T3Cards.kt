@@ -38,6 +38,7 @@ data class T3Card(
     val unread: String?,
     val snoozedUntil: String? = null,
     val restartingUntil: String? = null,
+    val shortName: String? = null,
 )
 
 data class T3MachineState(val environmentId: String, val name: String, val availability: T3Availability, val restartingUntil: String?)
@@ -100,6 +101,7 @@ object T3Cards {
                 unread = o.str("unread"),
                 snoozedUntil = o.str("snoozedUntil"),
                 restartingUntil = o.str("restartingUntil"),
+                shortName = o.str("shortName")?.trim()?.takeIf { it.isNotEmpty() },
             )
         }
         val machines = root.optJSONArray("machineStates")?.let { a ->

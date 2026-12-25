@@ -157,12 +157,10 @@ internal object T3Overlay {
             setPadding(24.dpToPx(), 4.dpToPx(), 24.dpToPx(), 16.dpToPx())
             addView(View(context).apply { background = StatIcons.drawable(icon, T3Colors.AMBER, 24.dpToPx()) },
                 LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()).apply { marginEnd = 14.dpToPx() })
-            addView(TextView(context, null, 0, R.style.TextLarge).apply {
+            addView(app.olauncher.ui.TitleText(context, null, 0, R.style.TextLarge).apply {
                 text = title
                 textSize = Style.TEXT_LARGE
                 setTextColor(ink)
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
     }

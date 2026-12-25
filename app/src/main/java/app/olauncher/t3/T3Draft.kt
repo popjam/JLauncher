@@ -362,6 +362,7 @@ object T3ItemJson {
             i.url?.let { put("url", it) }
             i.placeholder?.let { put("placeholder", it) }
             i.delivery?.let { put("delivery", it) }
+            i.shortName?.let { put("shortName", it) }
             i.approvalKind?.let { put("approvalKind", it) }
             i.summary?.let { put("summary", it) }
             i.detail?.let { put("detail", it) }

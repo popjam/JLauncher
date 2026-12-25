@@ -362,12 +362,10 @@ abstract class ListPageFragment : Fragment() {
             setPadding(24.dpToPx(), 4.dpToPx(), 24.dpToPx(), 4.dpToPx())
             addView(View(context).apply { background = StatIcons.drawable(look?.grid ?: titleIcon, titleIconColor ?: ink, 24.dpToPx()) },
                 LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()).apply { marginEnd = 14.dpToPx() })
-            addView(TextView(context, null, 0, R.style.TextLarge).apply {
+            addView(TitleText(context, null, 0, R.style.TextLarge).apply {
                 text = named
                 textSize = Style.TEXT_LARGE
                 setTextColor(ink)
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             headerEnd?.let { end ->
                 addView(TextView(context, null, 0, R.style.TextSmall).apply {

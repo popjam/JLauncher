@@ -247,7 +247,10 @@ data class T3Item(
     val placeholder: String? = null,
     val fields: List<T3SecretField> = emptyList(),
     val delivery: String? = null,
+    val shortName: String? = null,
 ) {
+    val threadName get() = shortName ?: threadTitle.ifBlank { projectTitle }
+    val pageName get() = shortName ?: title
     /** What a summary shows first: the short one when there is one */
     val summaryText get() = shortMessage?.takeIf { it.isNotBlank() } ?: message
     /** "Massage · Vouchers": a notification's title */
@@ -448,6 +451,7 @@ object T3Models {
                 T3SecretField(name, f.str("label"), f.str("placeholder"), f.optBoolean("secret", true), f.optBoolean("optional", false))
             },
             delivery = o.str("delivery"),
+            shortName = o.str("shortName")?.trim()?.takeIf { it.isNotEmpty() },
         ).takeIf {
             when (kind) {
                 T3Kind.QUIZ, T3Kind.YESNO -> it.quiz != null && it.requestId != null
