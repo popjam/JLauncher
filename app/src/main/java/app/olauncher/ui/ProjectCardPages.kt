@@ -12,6 +12,7 @@ import androidx.core.view.updatePadding
 import app.olauncher.R
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.GoosepipeUpdates
+import app.olauncher.helper.Lists
 import app.olauncher.helper.OwnUse
 import app.olauncher.helper.PeriodMode
 import app.olauncher.helper.Transcript
@@ -334,7 +335,12 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
 class GoosepipeUpdatePagerFragment : DetailPagerFragment() {
     override val listId = GoosepipeLists.UPDATES
     override fun newPage() = GoosepipeUpdatePageFragment()
-    override fun args(key: String) = GoosepipeUpdatePageFragment.args(key)
+    override fun newPage(key: String): androidx.fragment.app.Fragment =
+        if (Lists.pages(requireContext())) DataListPageFragment.of(T3UpdateRows.SOURCE, key) else newPage()
+    override fun args(key: String) = GoosepipeUpdatePageFragment.args(key).apply {
+        putString(DataLists.SOURCE, T3UpdateRows.SOURCE)
+        putString(DataLists.KEY, key)
+    }
     override fun keyOf(args: Bundle) = args.getString(GoosepipeUpdatePageFragment.UPDATE).orEmpty()
     override fun listKeys(context: Context) = GoosepipeLists.updates(context).map { it.name }
 }
