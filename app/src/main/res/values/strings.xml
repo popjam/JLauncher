@@ -1159,8 +1159,10 @@
     <string name="temperature">Temperature</string>
     <string name="avatar_on_home">On Home</string>
     <string name="avatar_show">Show on Home</string>
-    <string name="info_home_avatar">How your assistant\'s avatar looks, moves and speaks.</string>
-    <string name="bubble_none_yet">No new line yet</string>
+    <string name="info_home_avatar">How your assistant\'s avatar looks, where it sits and what it says.</string>
+    <string name="bubble_none_yet">Nothing new yet</string>
+    <string name="t3_setting_all_equal">Make all equal</string>
+    <string name="t3_setting_all_off">Disable all</string>
     <string name="assistant_drawing">Avatar</string>
     <string name="info_drawing">Shows your assistant\'s avatar on Home.</string>
     <string name="size">Size</string>

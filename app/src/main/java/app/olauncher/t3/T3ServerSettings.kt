@@ -7,6 +7,8 @@ data class T3SettingGroup(val id: String, val label: String, val value: String?)
 
 data class T3SettingOption(val value: String, val label: String)
 
+data class T3SettingLevel(val value: String, val label: String, val weight: Int)
+
 data class T3SettingType(
     val kind: String,
     val options: List<T3SettingOption> = emptyList(),
@@ -15,6 +17,8 @@ data class T3SettingType(
     val unit: String? = null,
     val none: String? = null,
     val ordered: Boolean = false,
+    val levels: List<T3SettingLevel> = emptyList(),
+    val usual: String? = null,
 )
 
 data class T3OnlyWhen(val id: String, val values: List<String>)
@@ -43,7 +47,7 @@ data class T3ServerSettings(val groups: List<T3SettingGroup>, val settings: List
 
 object T3ServerSettingsRules {
 
-    val EDITABLE = setOf("switch", "choice", "list", "number", "numbers", "time", "text", "texts", "model", "models", "machine", "machines", "project")
+    val EDITABLE = setOf("switch", "choice", "list", "number", "numbers", "time", "text", "texts", "model", "models", "machine", "machines", "project", "levels")
 
     private fun JSONObject.str(name: String): String? = if (isNull(name)) null else optString(name).takeIf { it.isNotEmpty() }
 
@@ -84,10 +88,13 @@ object T3ServerSettingsRules {
                 val options = type.optJSONArray("options")?.let { o ->
                     (0 until o.length()).mapNotNull { o.optJSONObject(it) }.map { T3SettingOption(it.optString("value"), it.optString("label")) }
                 }.orEmpty()
+                val levels = type.optJSONArray("levels")?.let { o ->
+                    (0 until o.length()).mapNotNull { o.optJSONObject(it) }.map { T3SettingLevel(it.optString("value"), it.optString("label"), it.optInt("weight")) }
+                }.orEmpty()
                 T3ServerSetting(
                     id, s.optString("label"), s.optString("group"), s.str("section"), machineOf(s), s.optBoolean("shared", true),
                     T3SettingType(type.optString("kind"), options, type.int("min"), type.int("max"),
-                        type.str("unit"), type.str("none"), type.optBoolean("ordered", false)),
+                        type.str("unit"), type.str("none"), type.optBoolean("ordered", false), levels, type.str("usual")),
                     any(s, "value"), s.optString("valueLabel"), any(s, "default"), s.str("help"), onlyWhen(s),
                 )
             }
@@ -176,6 +183,28 @@ object T3ServerSettingsRules {
         if (value.isEmpty()) "" else machines.firstOrNull { it.environmentId == value }?.name ?: value
 
     fun texts(value: Any?): List<String> = (value as? List<*>).orEmpty().map { it.toString() }
+
+    const val LEVEL_OFF = "off"
+
+    fun levelsOf(setting: T3ServerSetting): Map<String, String> {
+        val said = texts(setting.value).associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        return setting.type.options.associate { it.value to (said[it.value]?.takeIf { l -> l.isNotEmpty() } ?: setting.type.usual.orEmpty()) }
+    }
+
+    fun levelWords(type: T3SettingType, levels: Map<String, String>, kind: String): String {
+        fun weight(level: String?) = type.levels.firstOrNull { it.value == level }?.weight ?: 0
+        val label = type.levels.firstOrNull { it.value == levels[kind] }?.label.orEmpty()
+        val own = weight(levels[kind])
+        if (own == 0) return label
+        val share = 100.0 * own / levels.values.sumOf { weight(it) }
+        return "$label · ${if (share < 1) "<1" else Math.round(share).toString()}%"
+    }
+
+    fun levelsLabel(setting: T3ServerSetting, levels: Map<String, String>): String {
+        fun name(level: String) = setting.type.levels.firstOrNull { it.value == level }?.label.orEmpty()
+        levels.values.distinct().singleOrNull()?.let { return "All ${name(it)}" }
+        return setting.type.options.filter { levels[it.value] != setting.type.usual }.joinToString(", ") { "${it.label} ${name(levels[it.value].orEmpty())}" }
+    }
 
     fun numbers(value: Any?): List<Number> = (value as? List<*>).orEmpty().mapNotNull { it as? Number }
 

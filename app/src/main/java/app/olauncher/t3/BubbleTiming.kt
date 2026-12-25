@@ -1,11 +1,13 @@
 package app.olauncher.t3
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
 data class BubbleClock(val next: Long = 0L, val perWeek: Int = 0, val day: String = "", val today: Int = 0, val spokeAt: Long = 0L, val asked: Boolean = false) {
 
@@ -59,11 +61,16 @@ data class BubbleSettings(
     val quietTo: String = "07:00",
     val ready: Int = 1,
     val kinds: Set<String>? = null,
+    val sources: Set<String>? = null,
     val hold: String = HOLD_LINE,
 ) {
     val wanted: Boolean get() = on && kinds?.isEmpty() != true && (hold == HOLD_LINE || alone)
 
-    fun allows(line: BubbleLine) = kinds == null || line.kind in kinds
+    fun allows(line: BubbleLine) = speaks(line.kind)
+
+    fun speaks(kind: String) = kinds == null || kind in kinds
+
+    fun uses(source: String) = speaks(PERSONAL) && (sources == null || source in sources)
 
     companion object {
         const val HOLD_LINE = "line"
@@ -71,6 +78,10 @@ data class BubbleSettings(
         const val HOLD_SETTINGS = "settings"
         const val HOLD_NOTHING = "nothing"
         const val PERSONAL = "personal"
+        const val WILDLIFE = "sighting"
+        const val SCREEN = "screen"
+        const val SPENDING = "spending"
+        const val NOTIFICATIONS = "notifications"
 
         fun of(settings: T3ServerSettings?, animates: Boolean): BubbleSettings {
             fun value(name: String) = T3ServerSettingsRules.valueOf(settings, "assistant.$name")
@@ -79,18 +90,98 @@ data class BubbleSettings(
             val known = settings?.get("assistant.bubble") != null
             return BubbleSettings(known && on("bubble"), on("bubbleTyping"), on("bubbleAlone"), number("bubblesPerWeek", 2), number("bubblesPerDay", 1),
                 value("bubbleQuietFrom") as? String ?: "23:00", value("bubbleQuietTo") as? String ?: "07:00", number("bubbleReady", 1).coerceIn(1, 5),
-                settings?.get("assistant.bubbleKindsOn")?.let { T3ServerSettingsRules.texts(it.value).toSet() },
+                settings?.get("assistant.bubbleLevels")?.let { s -> T3ServerSettingsRules.levelsOf(s).filterValues { it != T3ServerSettingsRules.LEVEL_OFF }.keys },
+                settings?.get("assistant.bubbleSourcesOn")?.let { T3ServerSettingsRules.texts(it.value).toSet() },
                 value("avatarHoldDoes") as? String ?: if (animates) HOLD_ANIMATION else HOLD_SETTINGS)
         }
+    }
+}
+
+data class LineMemory(val day: String = "", val once: Set<String> = emptySet(), val items: Map<String, Long> = emptyMap()) {
+
+    fun onceOn(today: LocalDate): Set<String> = if (day == today.toString()) once else emptySet()
+
+    fun shown(line: BubbleLine, today: LocalDate): LineMemory {
+        val now = today.toEpochDay()
+        val kept = items.filterValues { now - it in 0 until DAYS } - setOfNotNull(line.item)
+        val next = if (line.item == null) kept else kept + (line.item to now)
+        return LineMemory(today.toString(), onceOn(today) + setOfNotNull(line.kind.takeIf { line.once }), next.entries.toList().takeLast(MOST).associate { it.key to it.value })
+    }
+
+    fun json(): String = JSONObject().put("day", day).put("once", JSONArray(once.toList()))
+        .put("items", JSONArray(items.map { JSONObject().put("item", it.key).put("day", it.value) })).toString()
+
+    companion object {
+        const val DAYS = 7
+        const val MOST = 100
+
+        fun parse(text: String?): LineMemory = runCatching {
+            val o = JSONObject(text ?: return LineMemory())
+            val once = o.getJSONArray("once")
+            val items = o.getJSONArray("items")
+            LineMemory(o.optString("day"), (0 until once.length()).map { once.getString(it) }.toSet(),
+                (0 until items.length()).associate { i -> items.getJSONObject(i).let { it.getString("item") to it.getLong("day") } })
+        }.getOrDefault(LineMemory())
+    }
+}
+
+data class LineAsk(val name: String, val habits: List<String>, val skip: Set<String>, val seen: Set<String>, val day: LocalDate, val zone: ZoneId, val near: Pair<Double, Double>?) {
+
+    fun json(): JSONObject = JSONObject().put("name", name).put("day", day.toString()).put("dayEnds", day.plusDays(1).atStartOfDay(zone).toInstant().toString()).apply {
+        if (habits.isNotEmpty()) put("habits", JSONArray(habits))
+        if (skip.isNotEmpty()) put("skip", JSONArray(skip.toList()))
+        if (seen.isNotEmpty()) put("seen", JSONArray(seen.toList()))
+        near?.let { (lat, lon) -> put("near", JSONObject().put("lat", lat).put("lon", lon)) }
+    }
+
+    companion object {
+        fun rough(lat: Float, lon: Float): Pair<Double, Double>? = if (lat.isNaN() || lon.isNaN()) null else rough(lat) to rough(lon)
+
+        private fun rough(degrees: Float) = (degrees * 5).roundToInt() / 5.0
     }
 }
 
 object BubbleHabits {
 
     const val MOST = 12
-    private val PRIVATE = listOf("pharmac", "chemist", "health", "medical", "doctor", "dental", "clinic", "hospital", "psych", "transfer", "payment", "bank", "loan", "adult", "gambl", "bet")
+    private const val HOUR = 60 * 60_000L
+    private val PRIVATE = listOf("pharmac", "chemist", "health", "medical", "doctor", "dental", "clinic", "hospital", "psych", "transfer", "payment", "bank", "loan", "adult", "gambl", "bet",
+        "medic", "fertil", "period", "flo ", "clue", "therap", "tinder", "bumble", "hinge", "grindr", "dating", "feeld", "paypal", "wise", "invest", "crypto", "mygov", "authenticator",
+        "password", "sex", "porn", "sober", "wallet")
 
     data class Bought(val shop: String, val category: String?, val date: LocalDate)
+
+    data class Noise(val app: String, val count: Int, val opened: Int, val swiped: Int)
+
+    private fun isPrivate(name: String) = "$name ".lowercase().let { text -> PRIVATE.any { it in text } }
+
+    private fun named(name: String) = name.isNotBlank() && name.length <= 40 && !isPrivate(name)
+
+    fun apps(today: LocalDate, used: Map<LocalDate, Map<String, Long>>): List<String> {
+        fun total(days: LongRange) = days.mapNotNull { used[today.minusDays(it)] }.flatMap { it.entries }.filter { named(it.key) }
+            .groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }
+        if ((1..7L).count { today.minusDays(it) in used } < 5) return emptyList()
+        val late = total(1..7L)
+        val out = ArrayList<String>()
+        val most = late.maxByOrNull { it.value }?.takeIf { it.value >= 2 * HOUR }
+        most?.let { out += "has used ${it.key} more than any other app this past week" }
+        if ((8..14L).count { today.minusDays(it) in used } < 5) return out
+        val before = total(8..14L)
+        late.filter { (name, ms) -> ms >= 2 * HOUR && ms > 1.6 * (before[name] ?: 0L) }.maxByOrNull { it.value - (before[it.key] ?: 0L) }
+            ?.let { out += if (it.key in before) "has been using ${it.key} much more lately than before" else "has started using ${it.key} a lot lately" }
+        before.filter { (name, ms) -> ms >= 2 * HOUR && (late[name] ?: 0L) < 0.5 * ms }.maxByOrNull { it.value - (late[it.key] ?: 0L) }
+            ?.let { out += "has been using ${it.key} much less lately than before" }
+        return out
+    }
+
+    fun noise(all: List<Noise>): List<String> {
+        val fine = all.filter { named(it.app) }
+        val out = ArrayList<String>()
+        fine.maxByOrNull { it.count }?.takeIf { it.count >= 20 }?.let { out += "gets more notifications from ${it.app} than from any other app" }
+        fine.filter { it.swiped >= 10 && it.swiped >= 4 * (it.opened + 1) }.maxByOrNull { it.swiped }
+            ?.let { out += "swipes away nearly every notification from ${it.app} without opening it" }
+        return out
+    }
 
     private fun trend(days: Map<LocalDate, Long>, today: LocalDate): Double? {
         val late = (1..7L).mapNotNull { days[today.minusDays(it)] }
@@ -118,7 +209,7 @@ object BubbleHabits {
             if (week > before * 1.35) out += "has been spending more money lately than before"
         }
         bought.filter { it.date > today.minusDays(14) && it.date <= today }
-            .filter { b -> b.shop.isNotBlank() && b.shop.length <= 40 && !b.category.isNullOrBlank() && PRIVATE.none { it in "${b.shop} ${b.category}".lowercase() } }
+            .filter { b -> b.shop.isNotBlank() && b.shop.length <= 40 && !b.category.isNullOrBlank() && !isPrivate("${b.shop} ${b.category}") }
             .groupBy { it.shop }.filter { it.value.size >= 2 }.entries.sortedByDescending { it.value.size }.take(5)
             .forEach { (shop, times) -> out += "has bought from $shop ${if (times.size >= 4) "many times" else "more than once"} lately (${times.first().category!!.lowercase()})" }
         return out.take(MOST)

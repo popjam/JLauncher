@@ -20,7 +20,7 @@
    "value": true,
    "valueLabel": "On",
    "default": true,
-   "help": "The avatar can speak in a speech bubble on the phone's Home screen. A tap anywhere closes it; for trivia the first tap shows the answer, and a choice of two answers when you tap one. Off means it never says anything there."
+   "help": "The avatar can speak in a speech bubble on the phone's Home screen. A tap anywhere closes it; for trivia and puzzles the first tap shows the answer, and a choice of two answers when you tap one. Off means it never says anything there."
   },
   {
    "id": "assistant.bubbleTyping",
@@ -155,14 +155,14 @@
    }
   },
   {
-   "id": "assistant.bubbleKindsOn",
+   "id": "assistant.bubbleLevels",
    "label": "Kinds of line",
    "group": "avatar",
    "section": "What it says",
    "machine": null,
    "shared": true,
    "type": {
-    "kind": "list",
+    "kind": "levels",
     "options": [
      {
       "value": "weird",
@@ -187,6 +187,10 @@
      {
       "value": "trivia",
       "label": "Trivia"
+     },
+     {
+      "value": "puzzle",
+      "label": "Puzzles"
      },
      {
       "value": "question",
@@ -221,54 +225,124 @@
       "label": "Dreams"
      },
      {
+      "value": "mash-up",
+      "label": "Mash-ups"
+     },
+     {
       "value": "song",
       "label": "Song quotes"
      },
      {
       "value": "news",
       "label": "Light news"
+     },
+     {
+      "value": "did-you-know",
+      "label": "Did you know"
+     },
+     {
+      "value": "on-this-day",
+      "label": "On this day"
+     },
+     {
+      "value": "word-of-the-day",
+      "label": "Word of the day"
+     },
+     {
+      "value": "sighting",
+      "label": "Wildlife nearby"
+     },
+     {
+      "value": "old-book",
+      "label": "Old book quotes"
      }
     ],
-    "ordered": false
+    "levels": [
+     {
+      "value": "off",
+      "label": "Disabled",
+      "weight": 0
+     },
+     {
+      "value": "very-rare",
+      "label": "Very rare",
+      "weight": 1
+     },
+     {
+      "value": "rare",
+      "label": "Rare",
+      "weight": 4
+     },
+     {
+      "value": "normal",
+      "label": "Normal",
+      "weight": 10
+     },
+     {
+      "value": "often",
+      "label": "Often",
+      "weight": 20
+     },
+     {
+      "value": "very-often",
+      "label": "Very often",
+      "weight": 40
+     }
+    ],
+    "usual": "normal"
    },
    "value": [
-    "weird",
-    "joke",
-    "noise",
-    "fact",
-    "affirmation",
-    "trivia",
-    "question",
-    "worry",
-    "memory",
-    "personal",
-    "rather",
-    "this-or-that",
-    "word",
-    "dream",
-    "song",
-    "news"
+    "weird=normal",
+    "joke=normal",
+    "noise=normal",
+    "fact=normal",
+    "affirmation=normal",
+    "trivia=normal",
+    "puzzle=normal",
+    "question=normal",
+    "worry=normal",
+    "memory=normal",
+    "personal=normal",
+    "rather=normal",
+    "this-or-that=normal",
+    "word=normal",
+    "dream=normal",
+    "mash-up=normal",
+    "song=normal",
+    "news=normal",
+    "did-you-know=normal",
+    "on-this-day=normal",
+    "word-of-the-day=normal",
+    "sighting=normal",
+    "old-book=normal"
    ],
-   "valueLabel": "Weird, Jokes, Noises, Facts, Affirmations, Trivia, Questions, Small worries, Memories, Personal, Would you rather, This or that, New words, Dreams, Song quotes, Light news",
+   "valueLabel": "All Normal",
    "default": [
-    "weird",
-    "joke",
-    "noise",
-    "fact",
-    "affirmation",
-    "trivia",
-    "question",
-    "worry",
-    "memory",
-    "personal",
-    "rather",
-    "this-or-that",
-    "word",
-    "dream",
-    "song",
-    "news"
+    "weird=normal",
+    "joke=normal",
+    "noise=normal",
+    "fact=normal",
+    "affirmation=normal",
+    "trivia=normal",
+    "puzzle=normal",
+    "question=normal",
+    "worry=normal",
+    "memory=normal",
+    "personal=normal",
+    "rather=normal",
+    "this-or-that=normal",
+    "word=normal",
+    "dream=normal",
+    "mash-up=normal",
+    "song=normal",
+    "news=normal",
+    "did-you-know=normal",
+    "on-this-day=normal",
+    "word-of-the-day=normal",
+    "sighting=normal",
+    "old-book=normal"
    ],
-   "help": "Which kinds of line the avatar says. Each one that is on is as likely as the others. Personal lines are about your habits or something you told the assistant lately, without names, amounts of money, health or appointments.",
+   "help": "How often each kind of line comes up. The percentage is its share of all lines. Which one comes next is always random. Personal lines are about you lately and memories are real ones, both without names, amounts of money, health or appointments. Did you know, On this day and Word of the day come at most once a day each, and a news story never twice.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -290,7 +364,7 @@
    "value": [],
    "valueLabel": "None",
    "default": [],
-   "help": "Your own kinds of line, each written as a name, a colon and what it means, such as \"riddle: a short riddle without the answer\". Each gets its own switch in Kinds of line.",
+   "help": "Your own kinds of line, each written as a name, a colon and what it means, such as \"riddle: a short riddle without the answer\". Each gets its own slider in Kinds of line.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -300,7 +374,7 @@
   },
   {
    "id": "assistant.bubbleThemed",
-   "label": "Trivia and would you rather in theme",
+   "label": "Lines in theme",
    "group": "avatar",
    "section": "What it says",
    "machine": null,
@@ -314,7 +388,42 @@
    "value": 50,
    "valueLabel": "50%",
    "default": 50,
-   "help": "How often a trivia question or a would you rather has to do with the avatar itself. The others can be about anything.",
+   "help": "How often a question, a trivia question, a puzzle, a would you rather, a news story or an old book quote has to do with the avatar itself. The others can be about anything.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubblePuzzles",
+   "label": "Puzzles are",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "easy",
+      "label": "Easy"
+     },
+     {
+      "value": "medium",
+      "label": "Medium"
+     },
+     {
+      "value": "hard",
+      "label": "Hard"
+     }
+    ]
+   },
+   "value": "hard",
+   "valueLabel": "Hard",
+   "default": "hard",
+   "help": "How hard the avatar's puzzles are. Easy takes about half a minute, Medium about two and Hard several, with a scrap of paper. Every puzzle is solved a second time before you see it, and dropped when the answers differ.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -324,7 +433,7 @@
   },
   {
    "id": "assistant.bubbleNewsFeeds",
-   "label": "News comes from",
+   "label": "News sources",
    "group": "avatar",
    "section": "What it says",
    "machine": null,
@@ -336,15 +445,233 @@
    "value": [
     "https://rss.upi.com/news/odd_news.rss",
     "https://feeds.bbci.co.uk/news/world/rss.xml",
-    "https://www.abc.net.au/news/feed/51120/rss.xml"
+    "https://www.abc.net.au/news/feed/51120/rss.xml",
+    "https://www.goodnewsnetwork.org/feed/"
    ],
-   "valueLabel": "https://rss.upi.com/news/odd_news.rss, https://feeds.bbci.co.uk/news/world/rss.xml, https://www.abc.net.au/news/feed/51120/rss.xml",
+   "valueLabel": "https://rss.upi.com/news/odd_news.rss, https://feeds.bbci.co.uk/news/world/rss.xml, https://www.abc.net.au/news/feed/51120/rss.xml, https://www.goodnewsnetwork.org/feed/",
    "default": [
     "https://rss.upi.com/news/odd_news.rss",
     "https://feeds.bbci.co.uk/news/world/rss.xml",
-    "https://www.abc.net.au/news/feed/51120/rss.xml"
+    "https://www.abc.net.au/news/feed/51120/rss.xml",
+    "https://www.goodnewsnetwork.org/feed/"
    ],
-   "help": "The news feeds a light news line is taken from, each an RSS address starting with https. Only stories from the last day are used.",
+   "help": "Feeds used for light news, each an RSS address starting with https://. Only stories from the last day are used. Stories about the avatar itself are searched for on Google News.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleBooks",
+   "label": "Books quoted",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "texts",
+    "max": 20
+   },
+   "value": [
+    "972",
+    "10136",
+    "11",
+    "2680",
+    "17396"
+   ],
+   "valueLabel": "972, 10136, 11, 2680, 17396",
+   "default": [
+    "972",
+    "10136",
+    "11",
+    "2680",
+    "17396"
+   ],
+   "help": "The books quotes are taken from, each by the number in its address on gutenberg.org. 972 is The Devil's Dictionary, 10136 Mrs Beeton's Household Management, 11 Alice in Wonderland, 2680 Meditations and 17396 The Secret Garden.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleWildlifeKm",
+   "label": "Wildlife within",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 200,
+    "unit": "km"
+   },
+   "value": 25,
+   "valueLabel": "25 km",
+   "default": 25,
+   "help": "How far from you an animal may have been seen for Wildlife nearby. Sightings come from iNaturalist, which is only told roughly where you are.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleSourcesOn",
+   "label": "Personal lines and memories use",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "chat",
+      "label": "Your chat with the assistant"
+     },
+     {
+      "value": "notes",
+      "label": "The assistant's notes"
+     },
+     {
+      "value": "screen",
+      "label": "Screen time and apps"
+     },
+     {
+      "value": "spending",
+      "label": "Spending"
+     },
+     {
+      "value": "notifications",
+      "label": "Notifications"
+     },
+     {
+      "value": "computers",
+      "label": "Computers"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "chat",
+    "notes",
+    "screen",
+    "spending",
+    "notifications",
+    "computers"
+   ],
+   "valueLabel": "Your chat with the assistant, The assistant's notes, Screen time and apps, Spending, Notifications, Computers",
+   "default": [
+    "chat",
+    "notes",
+    "screen",
+    "spending",
+    "notifications",
+    "computers"
+   ],
+   "help": "What personal lines and memories may rest on. Memories are real things from more than a few days ago, out of the chat and the notes; personal lines are about lately. From notifications only which app sends the most is used, never what they say.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleDaysOn",
+   "label": "Special days",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "birthday",
+      "label": "Your birthday"
+     },
+     {
+      "value": "new-year",
+      "label": "New Year"
+     },
+     {
+      "value": "australia-day",
+      "label": "Australia Day"
+     },
+     {
+      "value": "chinese-new-year",
+      "label": "Chinese New Year"
+     },
+     {
+      "value": "easter",
+      "label": "Easter"
+     },
+     {
+      "value": "kings-birthday",
+      "label": "King's Birthday"
+     },
+     {
+      "value": "halloween",
+      "label": "Halloween"
+     },
+     {
+      "value": "christmas",
+      "label": "Christmas"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "birthday",
+    "new-year",
+    "australia-day",
+    "chinese-new-year",
+    "easter",
+    "kings-birthday",
+    "halloween",
+    "christmas"
+   ],
+   "valueLabel": "Your birthday, New Year, Australia Day, Chinese New Year, Easter, King's Birthday, Halloween, Christmas",
+   "default": [
+    "birthday",
+    "new-year",
+    "australia-day",
+    "chinese-new-year",
+    "easter",
+    "kings-birthday",
+    "halloween",
+    "christmas"
+   ],
+   "help": "Days on which what the avatar says is about the day. New Year is both the eve and the day itself. Facts, news and personal lines stay as they are.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.birthday",
+   "label": "Your birthday",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "text",
+    "max": 5
+   },
+   "value": "",
+   "valueLabel": "",
+   "default": "",
+   "help": "The day and month of your birthday, such as 03/04 for 3 April.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -1053,10 +1380,5 @@
    "help": "How many minutes your computer and Raycast keep using the phone's last battery, charging, music, bedtime and screen-time report before forgetting it."
   }
  ],
- "machines": [
-  {
-   "environmentId": "env-pc",
-   "name": "PC"
-  }
- ]
+ "machines": []
 }

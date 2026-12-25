@@ -6,10 +6,11 @@ Main thread "Pixel speech bubble for the assistant's avatar on Home" (PC). What 
 
 ## State
 - T3 Mod: done and on main, not installed on either computer yet.
-- JLauncher: written, first build and device check on the Mac.
+- JLauncher: first round built on the Mac; the second round (above) still needs its build and device check.
 - Frames and voices for Avocado, Clockwork robot, Christmas tree and Milo: Drive `My Drive/2026-12-25 Avatar bubbles`. Save them (`chat-avatar-save`) only once BOTH
   computers run the new T3 Mod: an older one drops the new fields for good.
-- Left for a follow-up: the "visitor" kind (a small drawing of each deleted daily character would have to be kept), and lines from outside sources (James hasn't picked any).
+- Puzzles, outside sources, once-a-day kinds and a slider per kind: written on both sides; the phone's part is not built or checked yet.
+- Waiting for James: a kind that is a small picture (a separate job makes mock-ups). Don't build it here.
 
 ## Mac check
 - `.dev/updates/avatar-bubble/mock.py <path of t3-mock>` adds `/_bubble` to the Mac's own `t3-mock`.

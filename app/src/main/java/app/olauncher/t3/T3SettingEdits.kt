@@ -9,6 +9,8 @@ sealed class T3SettingEdit {
     data class Remove(override val id: String, val value: String) : T3SettingEdit()
     data class Order(override val id: String, val values: List<String>) : T3SettingEdit()
 
+    data class Level(override val id: String, val kind: String?, val level: String) : T3SettingEdit()
+
     val buildsOnLatest get() = this !is Put
 }
 
@@ -24,6 +26,7 @@ object T3SettingEdits {
             is T3SettingEdit.Add -> if (edit.value in now) now else now + edit.value
             is T3SettingEdit.Remove -> now.filter { it != edit.value }
             is T3SettingEdit.Order -> reordered(now, edit.values)
+            is T3SettingEdit.Level -> setting?.let { T3ServerSettingsRules.levelsOf(it) }.orEmpty().map { (kind, level) -> "$kind=${if (edit.kind == null || edit.kind == kind) edit.level else level}" }
         }
     }
 
@@ -54,6 +57,7 @@ object T3SettingEdits {
             "list", "models", "machines" -> joined { entries[it] ?: T3ServerSettingsRules.entryLabel(s, it, machines) }.ifEmpty { "None" }
             "machine" -> if (value?.toString().isNullOrEmpty()) "Automatic" else entries[value] ?: machines.firstOrNull { it.environmentId == value }?.name.orEmpty()
             "texts" -> joined { it }
+            "levels" -> T3ServerSettingsRules.levelsLabel(s, T3ServerSettingsRules.levelsOf(s.copy(value = value)))
             "numbers" -> joined { listOfNotNull(it, type.unit).joinToString(" ") }
             "number" -> when {
                 value == null || (type.none != null && value == 0) -> type.none.orEmpty()

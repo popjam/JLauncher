@@ -189,7 +189,7 @@ class BubbleTest {
     fun aSettingHidesWithWhateverItDependsOn() {
         val off = all.copy(settings = all.settings.map { if (it.id == "assistant.bubble") it.copy(value = false) else it })
         fun applies(id: String, s: T3ServerSettings) = T3ServerSettingsRules.applies(s.get(id)!!, s)
-        listOf("assistant.bubbleAlone", "assistant.bubblesPerWeek", "assistant.bubbleKindsOn").forEach {
+        listOf("assistant.bubbleAlone", "assistant.bubblesPerWeek", "assistant.bubbleLevels").forEach {
             assertTrue(it, applies(it, all))
             assertFalse(it, applies(it, off))
         }
@@ -206,5 +206,76 @@ class BubbleTest {
         assertTrue(notes.any { "McDonald's" in it })
         assertTrue(notes.none { "harmac" in it || it.any { c -> c.isDigit() } })
         assertTrue(BubbleHabits.notes(today, emptyMap(), emptyMap(), emptyMap(), emptyList()).isEmpty())
+    }
+
+    @Test
+    fun appsAndNotificationsAreNamedWithoutNumbers() {
+        val today = LocalDate.of(2026, 12, 25)
+        val hour = 60 * 60_000L
+        val used = (1..14L).associate { d ->
+            today.minusDays(d) to if (d <= 7) mapOf("Reddit" to 2 * hour, "Chess" to hour, "CommBank" to 5 * hour) else mapOf("Reddit" to 2 * hour, "Maps" to hour)
+        }
+        val apps = BubbleHabits.apps(today, used)
+        assertTrue(apps.any { "used Reddit more than any other app" in it })
+        assertTrue(apps.any { "started using Chess" in it })
+        assertTrue(apps.any { "Maps much less" in it })
+        assertTrue(apps.none { "Bank" in it || it.any { c -> c.isDigit() } })
+        assertTrue(BubbleHabits.apps(today, used.filterKeys { it > today.minusDays(4) }).isEmpty())
+        val noise = BubbleHabits.noise(listOf(BubbleHabits.Noise("Gmail", 60, 30, 20), BubbleHabits.Noise("Shop", 25, 0, 22), BubbleHabits.Noise("Tinder", 90, 0, 90)))
+        assertEquals(2, noise.size)
+        assertTrue("Gmail" in noise[0] && "Shop" in noise[1])
+        assertTrue(BubbleHabits.noise(listOf(BubbleHabits.Noise("Gmail", 5, 0, 5))).isEmpty())
+    }
+
+    @Test
+    fun aKindShownOnceIsOutUntilTheNextDay() {
+        val today = LocalDate.of(2026, 12, 25)
+        val fact = BubbleLine("1", "Pip", "did-you-know", "A fact.", once = true, item = "fact one")
+        val memory = LineMemory.parse(LineMemory().shown(fact, today).json())
+        assertEquals(setOf("did-you-know"), memory.onceOn(today))
+        assertTrue(memory.onceOn(today.plusDays(1)).isEmpty())
+        val news = memory.shown(BubbleLine("2", "Pip", "news", "News.", item = "a story"), today.plusDays(1))
+        assertTrue(news.onceOn(today.plusDays(1)).isEmpty())
+        assertEquals(setOf("fact one", "a story"), news.items.keys)
+        assertEquals(setOf("a story"), LineMemory(items = news.items).shown(BubbleLine("3", "Pip", "joke", "Ha."), today.plusDays(7)).items.keys)
+        var many = LineMemory()
+        repeat(130) { many = many.shown(BubbleLine("$it", "Pip", "news", "n", item = "s$it"), today) }
+        assertEquals(LineMemory.MOST, many.items.size)
+        assertTrue("s129" in many.items && "s0" !in many.items)
+        assertEquals(LineMemory(), LineMemory.parse("broken"))
+    }
+
+    @Test
+    fun anAskSaysTheDayAndOnlyRoughlyWhere() {
+        val zone = ZoneId.of("Australia/Sydney")
+        val ask = LineAsk("Pip", emptyList(), setOf("on-this-day"), setOf("x"), LocalDate.of(2026, 12, 25), zone, LineAsk.rough(-33.8688f, 151.2093f)).json()
+        assertEquals("2026-12-25", ask.getString("day"))
+        assertEquals("2026-12-25T13:00:00Z", ask.getString("dayEnds"))
+        assertEquals(-33.8, ask.getJSONObject("near").getDouble("lat"), 1e-9)
+        assertEquals(151.2, ask.getJSONObject("near").getDouble("lon"), 1e-9)
+        assertFalse(ask.has("habits"))
+        assertEquals(null, LineAsk.rough(Float.NaN, 1f))
+        val line = BubbleLine("1", "Pip", "news", "News.", once = true, item = "a story")
+        assertEquals(line, BubbleLine.parse(line.json()))
+    }
+
+    @Test
+    fun aSliderMovesOneKindAndTheRestKeepTheirShare() {
+        val row = all.get("assistant.bubbleLevels")!!
+        assertTrue(T3ServerSettingsRules.editable(row))
+        assertEquals("All Normal", row.valueLabel)
+        assertEquals(listOf("off", "very-rare", "rare", "normal", "often", "very-often"), row.type.levels.map { it.value })
+        fun after(vararg edits: T3SettingEdit) = T3SettingEdits.overlay(all, edits.toList())
+        val off = after(T3SettingEdit.Level(row.id, "joke", "off"), T3SettingEdit.Level(row.id, "trivia", "often"))
+        val moved = off.get(row.id)!!
+        assertEquals("Jokes Disabled, Trivia Often", moved.valueLabel)
+        val levels = T3ServerSettingsRules.levelsOf(moved)
+        assertEquals("Disabled", T3ServerSettingsRules.levelWords(row.type, levels, "joke"))
+        assertEquals("Often · ${Math.round(2000.0 / (10 * levels.size))}%", T3ServerSettingsRules.levelWords(row.type, levels, "trivia"))
+        val s = BubbleSettings.of(off, animates = true)
+        assertFalse("joke" in s.kinds!!)
+        assertTrue("trivia" in s.kinds!!)
+        assertFalse(BubbleSettings.of(after(T3SettingEdit.Level(row.id, null, "off")), animates = true).wanted)
+        assertEquals(row.value, after(T3SettingEdit.Level(row.id, "joke", "off"), T3SettingEdit.Level(row.id, null, "normal")).get(row.id)!!.value)
     }
 }

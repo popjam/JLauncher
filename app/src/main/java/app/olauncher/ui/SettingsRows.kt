@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityNodeInfo
@@ -37,6 +38,7 @@ import app.olauncher.helper.Arrangement
 import app.olauncher.helper.Lists
 import app.olauncher.helper.SettingValues
 import app.olauncher.helper.dpToPx
+import kotlin.math.abs
 
 internal class OpenSetting {
     var key: String? = null
@@ -327,6 +329,41 @@ private fun CardPageFragment.sliderUnder(row: SettingRow, control: Control.Slide
     }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 48.dpToPx()))
 }
 
+internal fun CardPageFragment.levelRow(title: String, at: Int, last: Int, words: (Int) -> String, value: (TextView) -> Unit, onMove: (Int) -> Unit, onChange: (Int) -> Unit): View {
+    val context = requireContext()
+    val side = StatListFragment.ROW_SIDE_DP.dpToPx()
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(side, 8.dpToPx(), side, 0)
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(TextView(context, null, 0, R.style.TextLarge).apply {
+                text = title
+                textSize = Style.TEXT_BODY
+                setTextColor(ink)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(StatListFragment.valueView(context).also(value))
+        })
+        addView(SettingSlider(context, cardColor(), faint(70), title).apply {
+            careful = true
+            this.words = words
+            set(at, 0, last, 1)
+            var kept = at
+            this.onMove = onMove
+            onDone = { v ->
+                if (v != kept) {
+                    kept = v
+                    onChange(v)
+                }
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx()))
+    }
+}
+
 private fun valueOf(row: View): TextView? = (row as? ViewGroup)?.let { it.getChildAt(it.childCount - 1) } as? TextView
 
 private fun colourDot(context: Context, color: Int) = View(context).apply {
@@ -537,6 +574,14 @@ internal class SettingSlider(context: Context, color: Int, trackColor: Int, priv
     var words: (Int) -> String = { it.toString() }
     var onMove: ((Int) -> Unit)? = null
     var onDone: ((Int) -> Unit)? = null
+    var careful = false
+
+    private enum class Hold { WAITING, HELD, LEFT }
+
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var hold = Hold.LEFT
+    private var downX = 0f
+    private var downY = 0f
 
     private var value = 0
     private var min = 0
@@ -566,15 +611,48 @@ internal class SettingSlider(context: Context, color: Int, trackColor: Int, priv
         val half = 2f.dpToPxF()
         canvas.drawRoundRect(knob, y - half, end, y + half, half, half, track)
         canvas.drawRoundRect(knob, y - half, x, y + half, half, half, fill)
+        if (careful) for (v in min..max step step) canvas.drawCircle(knob + (end - knob) * SettingValues.share(v, min, max), y, 2 * half, if (v <= value) fill else track)
         canvas.drawCircle(x, y, knob, fill)
+    }
+
+    private fun under(event: MotionEvent) = SettingValues.at((event.x - knob) / (width - 2 * knob).coerceAtLeast(1f), min, max, step)
+
+    private fun carefulTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                hold = Hold.WAITING
+                downX = event.x
+                downY = event.y
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val across = abs(event.x - downX)
+                val along = abs(event.y - downY)
+                if (hold == Hold.WAITING && along > slop && along > across) {
+                    hold = Hold.LEFT
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                } else if (hold == Hold.WAITING && across > slop) hold = Hold.HELD
+                if (hold == Hold.HELD) move(under(event))
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (hold == Hold.WAITING && event.actionMasked == MotionEvent.ACTION_UP) move(under(event))
+                if (hold != Hold.LEFT) onDone?.invoke(value)
+                hold = Hold.LEFT
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (careful) {
+            carefulTouch(event)
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
-                move(SettingValues.at((event.x - knob) / (width - 2 * knob).coerceAtLeast(1f), min, max, step))
+                move(under(event))
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
@@ -589,6 +667,7 @@ internal class SettingSlider(context: Context, color: Int, trackColor: Int, priv
         value = to
         contentDescription = name + ", " + words(to)
         invalidate()
+        if (careful) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         onMove?.invoke(to)
     }
 

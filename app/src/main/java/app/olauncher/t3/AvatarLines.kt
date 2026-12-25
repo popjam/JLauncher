@@ -4,8 +4,10 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import app.olauncher.data.Prefs
 import app.olauncher.helper.Defensive
 import app.olauncher.helper.DefensiveCheck
+import app.olauncher.helper.NotificationHistory
 import app.olauncher.helper.Spending
 import app.olauncher.ui.AvatarNow
 import app.olauncher.ui.HomeDrawing
@@ -14,6 +16,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.SecureRandom
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.Executors
 
 object AvatarLines {
@@ -21,8 +24,10 @@ object AvatarLines {
     private const val FILE = "t3-avatar-lines.json"
     private const val PREFS = "t3bubble"
     private const val CLOCK = "clock"
+    private const val MEMORY = "memory"
     private const val RETRY_MS = 10 * 60_000L
     private const val LATE_MS = 30 * 60_000L
+    private const val HABIT_DAYS = 7
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -55,7 +60,12 @@ object AvatarLines {
         }
     }
 
-    private fun usable(context: Context, name: String, settings: BubbleSettings) = lines(context).filter { it.avatar == name && settings.allows(it) && it.fresh(System.currentTimeMillis()) }
+    private fun usable(context: Context, name: String, settings: BubbleSettings): List<BubbleLine> {
+        val ready = lines(context).filter { it.avatar == name && settings.allows(it) && it.fresh(System.currentTimeMillis()) }
+        if (ready.none { it.once }) return ready
+        val gone = memory(context).onceOn(LocalDate.now())
+        return ready.filterNot { it.once && it.kind in gone }
+    }
 
     fun pick(context: Context): BubbleLine? {
         val name = AvatarNow.name(context) ?: return null
@@ -65,6 +75,7 @@ object AvatarLines {
 
     fun shown(context: Context, line: BubbleLine) {
         save(context, lines(context) - line)
+        prefs(context).edit().putString(MEMORY, memory(context).shown(line, LocalDate.now()).json()).apply()
         fill(context, force = true)
     }
 
@@ -79,11 +90,15 @@ object AvatarLines {
         val now = SystemClock.elapsedRealtime()
         if (!force && failedAt != 0L && now - failedAt < RETRY_MS) return
         asking = name
-        val personal = settings.kinds == null || BubbleSettings.PERSONAL in settings.kinds
+        val today = LocalDate.now()
+        val memory = memory(app)
+        val skip = memory.onceOn(today) + ready.filter { it.once }.map { it.kind }
+        val seen = memory.items.keys + ready.mapNotNull { it.item }
+        val near = if (settings.speaks(BubbleSettings.WILDLIFE)) Prefs(app).let { LineAsk.rough(it.weatherLatitude, it.weatherLongitude) } else null
         worker.execute {
             val line = runCatching {
-                val habits = if (personal) runCatching { habits(app) }.getOrDefault(emptyList()) else emptyList()
-                val body = T3Backup.call(app) { api, _ -> api.assistantLine(name, habits) }
+                val ask = LineAsk(name, habits(app, settings, today), skip, seen, today, ZoneId.systemDefault(), near)
+                val body = T3Backup.call(app) { api, _ -> api.assistantLine(ask) }
                 BubbleLine.parse(JSONObject(body).optJSONObject("line"))
             }.getOrNull()
             main.post { answered(app, name, line) }
@@ -99,13 +114,31 @@ object AvatarLines {
         if (!moved || pick(app) != null) onAnswer?.invoke(pick(app) != null)
     }
 
-    private fun habits(context: Context): List<String> {
-        val signals = DefensiveCheck.signals(context, setOf(Defensive.Habit.SCREEN, Defensive.Habit.LATE, Defensive.Habit.SPEND))
-        val today = LocalDate.now()
-        val bought = if (!Spending.isEnabled(context)) emptyList() else Spending.purchases(context).filter { it.cents > 0 && it.date > today.minusDays(14) }
-            .map { BubbleHabits.Bought(it.brand, it.category, it.date) }
-        return BubbleHabits.notes(today, signals.totals, signals.nights.mapValues { it.value.lateMs > LATE_MS }, signals.spend, bought)
+    private fun habits(context: Context, settings: BubbleSettings, today: LocalDate): List<String> {
+        val screen = settings.uses(BubbleSettings.SCREEN)
+        val spending = settings.uses(BubbleSettings.SPENDING)
+        val used = if (!screen && !spending) emptyList() else runCatching {
+            val wanted = (if (screen) setOf(Defensive.Habit.SCREEN, Defensive.Habit.LATE, Defensive.Habit.APP) else emptySet()) + if (spending) setOf(Defensive.Habit.SPEND) else emptySet()
+            val signals = DefensiveCheck.signals(context, wanted)
+            val bought = if (!spending || !Spending.isEnabled(context)) emptyList() else Spending.purchases(context).filter { it.cents > 0 && it.date > today.minusDays(14) }
+                .map { BubbleHabits.Bought(it.brand, it.category, it.date) }
+            val hidden = hiddenNames(context)
+            BubbleHabits.apps(today, signals.apps.mapValues { it.value - hidden }) +
+                BubbleHabits.notes(today, signals.totals, signals.nights.mapValues { it.value.lateMs > LATE_MS }, signals.spend, bought)
+        }.getOrDefault(emptyList())
+        val noise = if (!settings.uses(BubbleSettings.NOTIFICATIONS)) emptyList() else runCatching {
+            val hidden = hiddenNames(context)
+            BubbleHabits.noise(NotificationHistory.noise(context, HABIT_DAYS).filterNot { it.app in hidden })
+        }.getOrDefault(emptyList())
+        return (noise + used).take(BubbleHabits.MOST)
     }
+
+    private fun hiddenNames(context: Context): Set<String> {
+        val hidden = Prefs(context).hiddenApps.map { it.substringBefore('|') }.toSet() + context.packageName
+        return DefensiveCheck.launchable(context).filterValues { it in hidden }.keys
+    }
+
+    private fun memory(context: Context): LineMemory = LineMemory.parse(prefs(context).getString(MEMORY, null))
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

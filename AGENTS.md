@@ -390,11 +390,16 @@ Behaviours (keep them on every page):
 - The bubble is the avatar's own `bubble` (`{text, fill, tail, frame?}`, T3 Mod's AGENTS.md); without one, a plain bubble in the avatar's colours. Never build a frame into the app.
 - Lines come from `POST /assistant/line`, asked for only right after one was shown, when none is ready on Home's arrival, or on a hold with none ready; never on a timer, and
   after a failure not again for 10 minutes unless held. A shown line is deleted at once; a line of another avatar, of a kind that is off, or past its `until` (news) is dropped.
-  A hold with nothing ready shows three dots, then the line, or "No new line yet" after 15 s: never an old line, never a wait that blocks Home.
+  A hold with nothing ready shows three dots, then the line, or "Nothing new yet" after 15 s: never an old line, never a wait that blocks Home.
 - Holding always speaks, also during lockdown, a T3 lock and bedtime. By itself (`bubblesPerWeek`, `bubblesPerDay`, random gaps) it is only looked at when Home comes to the
   front, and never during lockdown, a T3 lock, quiet hours, bedtime mode, a call, an alarm (ringing or within 20 minutes), with a sheet open or while anything waits for James.
-- A tap anywhere closes it and reaches nothing under it, except: trivia shows its answer first, and this-or-that takes a pick. Back and Home close it too.
-- `personal` lines rest on `BubbleHabits.notes`: trends and shops only, never an amount, a number, a health shop or a place.
+- A tap anywhere closes it and reaches nothing under it, except: trivia and puzzles show their answer first, and this-or-that takes a pick. Back and Home close it too.
+- `personal` lines rest on `BubbleHabits` (trends, shops, most used app, noisiest app): names only, never an amount, a number, a message, a hidden app, or a health, bank or dating
+  one. `assistant.bubbleSourcesOn` says which are read (screen, spending, notifications); the notification counts need Notification history on.
+- `LineMemory` (prefs `t3bubble`) keeps the `once` kinds shown today and the `item` of what was shown in the last 7 days, written only when a line is shown; `LineAsk` sends them as
+  `skip` and `seen`, with the local day and a place rounded to 0.2° (only while Wildlife nearby is on). A `once` line waiting is dropped when its kind was shown today.
+- How often each kind comes up is one setting, `assistant.bubbleLevels` (type `levels`, any server setting may use it): `ui/T3SettingsPages.kt` `levelRows`, a slider per kind. An edit
+  changes one kind on the latest list. `SettingSlider.careful` = only a sideways drag or a tap moves it, so the page can be scrolled from a slider.
 - Testing: `t3-mock` `/_bubble` (its docstring) with `app/src/test/resources/t3/avatar-settings.json`, and avatars with a `bubble` in Drive `My Drive/2026-12-25 Avatar bubbles`.
 
 ## App list and app icons

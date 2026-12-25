@@ -61,7 +61,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
         const val PATH = "/api/mods/jlauncher-quiz"
         private const val CONNECT_MS = 5_000
         private const val READ_MS = 20_000
-        private const val LINE_READ_MS = 45_000
+        private const val LINE_READ_MS = 240_000
         private const val RECEIPT_MS = 4_000
         private const val UPLOAD_READ_MS = 120_000
         private const val USAGE_READ_MS = 50_000
@@ -334,11 +334,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
 
     fun assistantAvatar(name: String): String = call("GET", "/assistant/avatars?name=" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
 
-    fun assistantLine(name: String, habits: List<String>): String {
-        val body = JSONObject().put("name", name)
-        if (habits.isNotEmpty()) body.put("habits", org.json.JSONArray(habits))
-        return call("POST", "/assistant/line", body.toString(), readMs = LINE_READ_MS)
-    }
+    fun assistantLine(ask: LineAsk): String = call("POST", "/assistant/line", ask.json().toString(), readMs = LINE_READ_MS)
 
     fun assistantSignals(body: String) {
         call("POST", "/assistant/signals", body)

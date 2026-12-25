@@ -3,6 +3,7 @@ package app.olauncher.ui
 import android.content.Context
 import android.text.InputType
 import android.widget.EditText
+import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -268,15 +269,33 @@ internal object T3SettingsPage {
         }
     }
 
-    private val OPENS = setOf("list", "models", "machines")
+    private val OPENS = setOf("list", "models", "machines", "levels")
 
     private fun subRows(page: SettingsFragment, all: T3ServerSettings, s: T3ServerSetting): SettingsBaseFragment.Rows {
         if (T3ServerSettingsRules.draggable(s)) return orderedRows(page, all, s)
+        if (s.type.kind == "levels") return levelRows(page, s)
         val current = T3ServerSettingsRules.texts(s.value)
         return SettingsBaseFragment.Rows(s.type.options.map { o ->
             page.rowText("t3.set.${s.id}.${o.value}", o.label, null, control = Control.Switch(o.value in current, inPlace = true) { on ->
                 change(page, T3SettingEdit.Toggle(s.id, o.value, on), redraw = false)
             })
+        })
+    }
+
+    private fun levelRows(page: SettingsFragment, s: T3ServerSetting): SettingsBaseFragment.Rows {
+        val levels = T3ServerSettingsRules.levelsOf(s).toMutableMap()
+        val shown = LinkedHashMap<String, TextView>()
+        val words = { kind: String -> T3ServerSettingsRules.levelWords(s.type, levels, kind) }
+        fun all(key: String, label: Int, level: String) = page.rowText("t3.set.${s.id}.$key", page.getString(label), null) {
+            change(page, T3SettingEdit.Level(s.id, null, level))
+        }
+        val top = listOf(all("equal", R.string.t3_setting_all_equal, s.type.usual.orEmpty()), all("off", R.string.t3_setting_all_off, T3ServerSettingsRules.LEVEL_OFF))
+        return SettingsBaseFragment.Rows(top + s.type.options.map { o ->
+            val at = s.type.levels.indexOfFirst { it.value == levels[o.value] }.coerceAtLeast(0)
+            SettingView(page.levelRow(o.label, at, s.type.levels.lastIndex, { s.type.levels[it].label }, { shown[o.value] = it }, onMove = { i ->
+                levels[o.value] = s.type.levels[i].value
+                shown.forEach { (kind, view) -> view.text = words(kind) }
+            }) { i -> change(page, T3SettingEdit.Level(s.id, o.value, s.type.levels[i].value), redraw = false) }.also { shown[o.value]?.text = words(o.value) }, "t3.set.${s.id}.${o.value}")
         })
     }
 

@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import app.olauncher.BuildConfig
 import app.olauncher.helper.NotificationRules.Entry
 import app.olauncher.helper.NotificationRules.State
+import app.olauncher.t3.BubbleHabits
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -73,6 +74,11 @@ object NotificationHistory {
         if (text.contains('.') && runCatching { context.packageManager.getApplicationInfo(text, 0) }.isSuccess) return text
         return DefensiveCheck.launchable(context).entries.firstOrNull { it.key.equals(text, true) }?.value
             ?: runCatching { synchronized(LOCK) { db(context).packageNamed(text) } }.getOrNull()
+    }
+
+    fun noise(context: Context, days: Int): List<BubbleHabits.Noise> {
+        if (!on(context)) return emptyList()
+        return synchronized(LOCK) { db(context).noise(System.currentTimeMillis() - days * 24 * 60 * 60_000L) }
     }
 
     private fun active(context: Context) = on(context) && LockdownSync.linked(context)
@@ -320,6 +326,10 @@ object NotificationHistory {
 
         fun packageNamed(name: String) = readableDatabase.rawQuery("SELECT pkg FROM n WHERE app = ? COLLATE NOCASE LIMIT 1", arrayOf(name))
             .use { if (it.moveToFirst()) it.getString(0) else null }
+
+        fun noise(since: Long): List<BubbleHabits.Noise> =
+            readableDatabase.rawQuery("SELECT app, COUNT(*), SUM(state = 'opened'), SUM(state = 'dismissed') FROM n WHERE dead = 0 AND hidden = 0 AND at >= ? GROUP BY pkg", arrayOf(since.toString()))
+                .use { c -> ArrayList<BubbleHabits.Noise>().apply { while (c.moveToNext()) add(BubbleHabits.Noise(c.getString(0), c.getInt(1), c.getInt(2), c.getInt(3))) } }
 
         private fun together(block: (SQLiteDatabase) -> Unit) {
             val db = writableDatabase

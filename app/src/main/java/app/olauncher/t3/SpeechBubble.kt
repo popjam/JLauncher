@@ -123,7 +123,7 @@ data class CellBox(val left: Int, val top: Int, val width: Int, val height: Int)
 data class BubbleChoice(val text: String, val reply: String)
 
 data class BubbleLine(val id: String, val avatar: String, val kind: String, val text: String, val answer: String? = null, val choices: List<BubbleChoice> = emptyList(),
-                      val source: String? = null, val until: Long? = null) {
+                      val source: String? = null, val until: Long? = null, val once: Boolean = false, val item: String? = null) {
 
     fun fresh(now: Long) = until == null || now < until
 
@@ -131,6 +131,8 @@ data class BubbleLine(val id: String, val avatar: String, val kind: String, val 
         answer?.let { put("answer", it) }
         source?.let { put("source", it) }
         until?.let { put("until", Instant.ofEpochMilli(it).toString()) }
+        if (once) put("once", true)
+        item?.let { put("item", it) }
         if (choices.isNotEmpty()) put("choices", JSONArray(choices.map { JSONObject().put("text", it.text).put("reply", it.reply) }))
     }
 
@@ -148,7 +150,7 @@ data class BubbleLine(val id: String, val avatar: String, val kind: String, val 
                 }
             }.orEmpty()
             return BubbleLine(o.optString("id"), avatar, o.optString("kind"), text, words(o, "answer").takeIf { it.isNotEmpty() }, if (choices.size == 2) choices else emptyList(),
-                words(o, "source").takeIf { it.isNotEmpty() }, runCatching { Instant.parse(words(o, "until")).toEpochMilli() }.getOrNull())
+                words(o, "source").takeIf { it.isNotEmpty() }, runCatching { Instant.parse(words(o, "until")).toEpochMilli() }.getOrNull(), o.optBoolean("once"), words(o, "item").takeIf { it.isNotEmpty() })
         }
     }
 }
