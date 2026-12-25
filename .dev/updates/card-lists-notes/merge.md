@@ -7,3 +7,5 @@
 - Left over from the twelve repairs (`same.md`): 2, 3, 5, 9, 11, 12.
 - From `things`: a place deleted while its page is open must close the page, not leave an empty list. An app's page still sits in a pager of one: swipe sideways
   to the next app (repair 2). Holding a journal note on the day uses the Journal's menu (repair 5).
+- From `projects`: `DataRow` needs a colour for its name, so Cancel, Delete and the like are red words, not only a red icon. Massage's notes save themselves and say Saved,
+  as longer text does everywhere. Massage's pages get the Offline row. The newsletter's custom run: James left only the reading page as it is, so its last step becomes rows.
