@@ -265,6 +265,10 @@ Behaviours (keep them on every page):
   - Disconnected is only for always-on computers; any other computer that can't be reached is Asleep. For T3 Mod's own computer the phone decides: two
     failed reads at least 45 s apart, no restart announced, the phone's internet validated and, for a Tailscale address, its VPN on. When it can't tell,
     the last word stays. The other computers' words are blank meanwhile.
+- A setting saves at once and its page redraws after the finger is up: `SettingsBaseFragment.render` and `ListPageFragment` ask `helper/RedrawGate.kt` (tested), because
+  taking views away inside their own touch crashes Android. `render()` may therefore return before the page is redrawn.
+- Settings search reads every page's rows on its own thread inside `indexSettings { }` (`SettingsFragment.readIndex`, rules in `helper/SettingsSearch.kt`, tested). A page's rows
+  function must make no views, ask no network and watch no lifecycle while `indexingSettings`. Results are drawn 20 at a time; a switch in them is checked against its live row first.
 - Tap a row = its page. Hold a row = its button row (`ui/HoldRow.kt`, built by `HoldList` from its actions): Home's held-app
   look (icon over a short word on the dark band), laid over the held row; tap elsewhere, Back or holding another row
   closes it; too many buttons scroll sideways; refused buttons are faded and do nothing. Each action's icon, short word

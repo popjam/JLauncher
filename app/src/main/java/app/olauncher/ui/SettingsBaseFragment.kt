@@ -114,8 +114,11 @@ abstract class SettingsBaseFragment : CardPageFragment() {
             // Pulling up: one level up (the Settings list from a category, a category from one thing's page)
             pullUpTo(this@SettingsBaseFragment) { parentRoute }
             pull = this
+            onTouching = { on -> if (on) gateOfDraws.touched() else if (gateOfDraws.letGo()) main.post { render() } }
         }
     }
+
+    private val gateOfDraws = app.olauncher.helper.RedrawGate()
 
     /**
      * While the keyboard's up the page can scroll past it (room under the list as tall as the keyboard),
@@ -262,6 +265,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
         topSlot = null
         pull = null
         shown.clear()
+        gateOfDraws.forget()
         main.removeCallbacksAndMessages(null)
         super.onDestroyView()
     }
@@ -270,7 +274,11 @@ abstract class SettingsBaseFragment : CardPageFragment() {
     private val shown = mutableMapOf<String, View>()
 
     internal fun render() {
-        if (!isAdded || view == null) return
+        if (!isAdded || view == null || !gateOfDraws.draws()) return
+        if (gateOfDraws.draw(::redraw)) main.post { render() }
+    }
+
+    private fun redraw() {
         buildPending = false
         headerSlot?.let { slot ->
             slot.removeAllViews()

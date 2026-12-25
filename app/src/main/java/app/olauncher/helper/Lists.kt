@@ -41,5 +41,15 @@ class ListsTestReceiver : BroadcastReceiver() {
         if (intent.hasExtra("on")) Lists.tryOut(context, intent.getBooleanExtra("on", false))
         intent.getStringExtra("style")?.takeIf { it in Lists.STYLES }?.let { Lists.setStyle(context, it) }
         if (intent.getBooleanExtra("unlock", false)) RowLocks.forgetAll(context)
+        intent.getStringExtra("lock")?.let { lock(context.applicationContext, it, intent.getIntExtra("inSeconds", 0), intent.getIntExtra("minutes", 2)) }
+    }
+
+    private fun lock(context: Context, what: String, inSeconds: Int, minutes: Int) {
+        val ms = minutes.coerceIn(1, 60) * 60_000L
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (what == "t3") AppLocks.add(context, app.olauncher.t3.T3Lock.FAMILY, ms)
+            else if (RowLocks.allowed(RowLocks.page(what))) RowLocks.lock(context, what, what.substringAfter('|'), ms)
+            android.util.Log.i("ListsTest", "Locked $what for $minutes min")
+        }, inSeconds.coerceIn(0, 600) * 1000L)
     }
 }

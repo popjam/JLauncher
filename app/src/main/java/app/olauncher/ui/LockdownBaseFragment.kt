@@ -194,6 +194,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
 
     private fun appsRead(): Boolean {
         if (InstalledApps.isRead()) return true
+        if (indexingSettings) return InstalledApps.packages(requireContext()).isNotEmpty()
         InstalledApps.readLater(requireContext()) { if (view != null) render() }
         return false
     }
@@ -414,7 +415,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val context = requireContext()
         val appContext = context.applicationContext
         val settings = T3Lock.settings(context)
-        if (!t3Fetched && T3Store(appContext).signedIn) {
+        if (!indexingSettings && !t3Fetched && T3Store(appContext).signedIn) {
             t3Fetched = true
             kotlin.concurrent.thread(name = "t3-lock-settings") {
                 runCatching { T3LockSync.pull(appContext) }

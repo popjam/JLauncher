@@ -45,7 +45,7 @@ internal object AvatarSettings {
         val prefs = Prefs(context)
         val classic = HomeLooks.classic(context)
         val on = prefs.assistantDrawing
-        val top = if (HomeDrawing.available(context)) listOf(SettingView(preview(page), "avatarPreview")) else emptyList()
+        val top = if (!indexingSettings && HomeDrawing.available(context)) listOf(SettingView(preview(page), "avatarPreview")) else emptyList()
         return SettingsBaseFragment.Rows(top + SettingLabel(context.getString(R.string.avatar_on_home))) + SettingsBaseFragment.Rows(
             page.switch("drawing", context.getString(R.string.avatar_show), R.string.info_drawing, on) {
                 prefs.assistantDrawing = it

@@ -77,6 +77,13 @@ class SettingsFragment : LockdownBaseFragment() {
     companion object {
         /** Argument: the page to show, one of the keys below; none for the list of them */
         const val PAGE = "page"
+        private const val INDEX_AFTER_MS = 300L
+        private val indexer = java.util.concurrent.Executors.newSingleThreadExecutor { work ->
+            Thread({
+                Process.setThreadPriority(Process.THREAD_PRIORITY_LESS_FAVORABLE)
+                work.run()
+            }, "settings-search").apply { isDaemon = true }
+        }
 
         /** Argument: as [PAGE], from pages that open Settings at their own settings ([MONEY], [TRACKING]) */
         const val OPEN = "open"
@@ -354,7 +361,10 @@ class SettingsFragment : LockdownBaseFragment() {
         val context = requireContext()
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(box(context, R.string.settings_search_hint, { query = it; searchFromIndex() }).apply { setText(query) })
+            addView(box(context, R.string.settings_search_hint, { query = it; searchFromIndex() }).apply {
+                setText(query)
+                input.setOnFocusChangeListener { _, has -> if (has) readIndex() }
+            })
             if (!Lists.on(context)) addView(TextView(context, null, 0, R.style.TextSmall).apply {
                 setText(R.string.settings_hold_hint)
                 textSize = Style.TEXT_SMALL
@@ -397,14 +407,8 @@ class SettingsFragment : LockdownBaseFragment() {
         showRestoreSummary()
     }
 
-    /** Only Lockdown's page (and search results, which can flip its switches) change lockdown */
     override fun afterRender() {
-        if (page == LOCKDOWN || (page == null && query.isNotBlank())) super.afterRender()
-    }
-
-    override fun onDestroyView() {
-        searchIndex = null
-        super.onDestroyView()
+        if (page == LOCKDOWN || (page == null && query.isNotBlank() && !typing)) super.afterRender()
     }
 
     override val holdLists: List<HoldList<*>> get() = super.holdLists + hiddenList + listOrder + homePage.order
@@ -419,7 +423,11 @@ class SettingsFragment : LockdownBaseFragment() {
         }
         listItem?.let { return present(Rows(ProjectFolders.searchRow(this, it))) }
         when (val shown = page) {
-            null -> if (query.isBlank()) categoryList() else present(searchRows())
+            null -> if (query.isNotBlank()) showResults() else {
+                if (!typing) indexState.changed()
+                categoryList()
+                if (!indexState.ready) main.postDelayed({ readIndex() }, INDEX_AFTER_MS)
+            }
             CARDS -> {
                 if (!Lists.pages(requireContext())) cardMockup()
                 present(pageRows(shown))
@@ -537,85 +545,152 @@ class SettingsFragment : LockdownBaseFragment() {
 
     private var query = ""
 
-    /** A setting found by search: its row, the page it's on ("Lockdown › Screen time"), and how to open that page at it */
-    private class Found(val row: SettingRow, val path: String, val open: (String) -> Unit)
+    private class FoundPage(val path: String, val open: (String) -> Unit, val rows: () -> List<SettingRow>)
 
-    /**
-     * Every setting, kept while typing a search so each letter only filters; built again by anything else
-     * that draws the page (a switch flipped in the results, coming back to it)
-     */
-    private var searchIndex: List<Found>? = null
+    private class Found(val row: SettingRow, val page: FoundPage, val text: String)
+
+    private var searchIndex: Map<FoundPage, List<Found>> = emptyMap()
+    private val indexState = app.olauncher.helper.SearchIndexState()
+    private var touchedPage: FoundPage? = null
     private var typing = false
+    private var results: List<Found> = emptyList()
+    private var shownResults = 0
 
     private fun searchFromIndex() {
         typing = true
         try { render() } finally { typing = false }
     }
 
-    private fun index(): List<Found> = (if (typing) searchIndex else null) ?: everything().also { searchIndex = it }
-
-    /** Every setting on every page, Lockdown's included */
-    private fun everything(): List<Found> {
-        indexingSettings = true
-        return try { indexed() } finally { indexingSettings = false }
+    private fun readIndex() {
+        if (page != null || view == null) return
+        val names = context?.applicationContext ?: return
+        indexState.starts() ?: return
+        indexer.execute {
+            val read = runCatching { indexSettings { searchPages().associateWith { found(names, it) } } }
+                .onFailure { android.util.Log.w("SettingsSearch", "Couldn't read the settings", it) }.getOrNull()
+            android.os.Handler(android.os.Looper.getMainLooper()).post { indexRead(read) }
+        }
     }
 
-    private fun indexed(): List<Found> {
-        val found = mutableListOf<Found>()
-        fun add(rows: Rows, path: String, scope: String?, open: (String) -> Unit) =
-            dressed(requireContext(), rows.items).filterIsInstance<SettingRow>().filter { !it.key.startsWith("group:") }
-                .forEach { found += Found(it.copy(thing = RowLooks.setting(this, scope, it)), path, open) }
-        fun name(scope: String?, own: String) = scope?.let { RowLooks.look(requireContext(), RowThing(it))?.name } ?: own
+    private fun indexRead(read: Map<FoundPage, List<Found>>?) {
+        val again = indexState.done(read != null && isAdded)
+        if (read == null || !isAdded) return
+        searchIndex = read
+        if (view == null) return
+        if (query.isNotBlank()) searchFromIndex()
+        if (again && query.isNotBlank()) readIndex()
+    }
+
+    private fun found(names: Context, from: FoundPage): List<Found> = runCatching {
+        from.rows().map { Found(it, from, app.olauncher.helper.SettingsSearch.text(it.title, RowLooks.name(names, it.thing, it.title), it.about, from.path)) }
+    }.onFailure { android.util.Log.w("SettingsSearch", "Couldn't read ${from.path}", it) }.getOrDefault(emptyList())
+
+    private fun refreshFound(from: FoundPage) {
+        if (from !in searchIndex) return
+        val names = requireContext().applicationContext
+        searchIndex = searchIndex + (from to indexSettings { found(names, from) })
+    }
+
+    private fun searchPages(): List<FoundPage> {
+        val context = requireContext()
+        val pages = mutableListOf<FoundPage>()
+        fun add(path: String, scope: String?, open: (String) -> Unit, rows: () -> Rows) {
+            pages += FoundPage(path, open) {
+                dressed(context, rows().items).filterIsInstance<SettingRow>().filter { !it.key.startsWith("group:") }
+                    .map { it.copy(thing = RowLooks.setting(this, scope, it)) }
+            }
+        }
+        fun name(scope: String?, own: String) = scope?.let { RowLooks.look(context, RowThing(it))?.name } ?: own
         val lockdown = getString(R.string.lockdown)
-        add(lockdownRows(), lockdown, RowLooks.settingsKey(LOCKDOWN)) { openPage(LOCKDOWN, it) }
+        add(lockdown, RowLooks.settingsKey(LOCKDOWN), { openPage(LOCKDOWN, it) }) { lockdownRows() }
         SECTIONS.forEach { section ->
-            val scope = RowLooks.thing(requireContext(), R.id.lockdownFragment, bundleOf(LockdownFragment.SECTION to section))?.key
-            add(sectionRows(section), lockdown + " › " + name(scope, sectionTitle(section)), scope) { openSection(section, it) }
+            val scope = RowLooks.thing(context, R.id.lockdownFragment, bundleOf(LockdownFragment.SECTION to section))?.key
+            add(lockdown + " › " + name(scope, sectionTitle(section)), scope, { openSection(section, it) }) { sectionRows(section) }
         }
-        add(beforeOpeningRows(), listOf(lockdown, getString(R.string.lockdown_app_limits)).joinToString(" › "),
-            RowLooks.thing(requireContext(), R.id.lockdownPageFragment, bundleOf(LockdownPageFragment.PAGE to LockdownPageFragment.LIMITS, LockdownPageFragment.PKG to null))?.key) {
-            open(LockdownPageFragment.LIMITS, highlight = it)
+        add(listOf(lockdown, getString(R.string.lockdown_app_limits)).joinToString(" › "),
+            RowLooks.thing(context, R.id.lockdownPageFragment, bundleOf(LockdownPageFragment.PAGE to LockdownPageFragment.LIMITS, LockdownPageFragment.PKG to null))?.key,
+            { open(LockdownPageFragment.LIMITS, highlight = it) }) { beforeOpeningRows() }
+        CATEGORIES.filter { it != LOCKDOWN }.forEach { key ->
+            add(name(RowLooks.settingsKey(key), pageTitle(key)), RowLooks.settingsKey(key), { openPage(key, it) }) { pageRows(key) }
         }
-        CATEGORIES.filter { it != LOCKDOWN }.forEach { key -> add(pageRows(key), name(RowLooks.settingsKey(key), pageTitle(key)), RowLooks.settingsKey(key)) { openPage(key, it) } }
-        (listOf(HomeSettingsPage.AVATAR, HomeSettingsPage.PARTS, HomeSettingsPage.APP_LIST) + HomeLooks.look(requireContext()).order.map { HomeSettingsPage.PART + it.id }
+        (listOf(HomeSettingsPage.AVATAR, HomeSettingsPage.PARTS, HomeSettingsPage.APP_LIST) + HomeLooks.look(context).order.map { HomeSettingsPage.PART + it.id }
             .filterNot { it != HomeSettingsPage.AVATAR && AvatarSettings.isFace(it) }).forEach { item ->
             val path = listOfNotNull(pageTitle(HOME), getString(R.string.home_parts).takeIf { HomeSettingsPage.partOf(item) != null }, name(RowLooks.settingsKey(HOME, item), homePage.title(item)))
-            add(homePage.rows(item), path.joinToString(" › "), RowLooks.settingsKey(HOME, item)) { key ->
+            add(path.joinToString(" › "), RowLooks.settingsKey(HOME, item), { key ->
                 Nav.open(this, Routes.itemSettings(this, HOME, item).also { it.args.putString(HIGHLIGHT, key) })
-            }
+            }) { homePage.rows(item) }
         }
-        requireContext().allStats(moodStore.load()).forEach { stat ->
-            add(Rows(statPage.ownRows(stat)), pageTitle(STATS) + " › " + stat.name, RowLooks.settingsKey(STATS, stat.id)) { key ->
+        context.allStats(moodStore.load()).forEach { stat ->
+            add(pageTitle(STATS) + " › " + stat.name, RowLooks.settingsKey(STATS, stat.id), { key ->
                 Nav.open(this, Routes.statSettings(this, stat.id).also { it.args.putString(HIGHLIGHT, key) })
-            }
+            }) { Rows(statPage.ownRows(stat)) }
         }
-        return found
+        return pages
     }
 
-    /**
-     * The settings matching the search, by name, what holding them says, or their page's name, each
-     * with its page under it. Switches work here; tapping anything else opens its page at it.
-     */
-    private fun searchRows(): Rows {
-        val words = query.trim().lowercase(Locale.getDefault()).split(Regex("\\s+")).filter { it.isNotEmpty() }
-        fun matches(text: String) = text.lowercase(Locale.getDefault()).let { t -> words.all { it in t } }
-        val found = index().filter { matches(it.row.title + "\n" + RowLooks.name(requireContext(), it.row.thing, it.row.title) + "\n" + it.row.about + "\n" + it.path) }
-        if (found.isEmpty()) return Rows(SettingView(note(getString(R.string.settings_search_none, query.trim())).apply { gravity = Gravity.CENTER }))
-        return Rows(found.mapIndexed { i, f ->
-            val row = f.row
-            val control = row.control
-            val base = row.copy(key = FOUND + i, level = 0, note = f.path, hold = emptyList())
-            when {
-                control is Control.Switch && row.enabled -> base
-                control is Control.Switch -> base.copy(control = Control.Opens, value = onOff(control.on), onTap = { f.open(row.key) })
-                control is Control.Segment -> base.copy(control = Control.Opens, value = control.options.getOrNull(control.selected), onTap = { f.open(row.key) })
-                control is Control.Cycle -> base.copy(control = Control.Opens, value = control.options.getOrNull(control.selected), onTap = { f.open(row.key) })
-                control is Control.Slider -> base.copy(control = Control.Opens, value = control.words(control.value), onTap = { f.open(row.key) })
-                control is Control.Devices -> base.copy(control = Control.Opens, onTap = { f.open(row.key) })
-                control is Control.Chips -> base.copy(control = Control.Opens, value = control.chips.getOrNull(control.selected)?.label, onTap = { f.open(row.key) })
-                else -> base.copy(control = Control.Opens, enabled = true, onTap = { f.open(row.key) })
-            }
-        })
+    private fun showResults() {
+        if (!typing) {
+            touchedPage?.let { refreshFound(it) }
+            indexState.changed()
+        }
+        readIndex()
+        val context = requireContext()
+        val before = shownResults
+        shownResults = 0
+        results = emptyList()
+        if (!indexState.ready) return present(Rows(SettingView(note(getString(R.string.lists_loading)).apply { gravity = Gravity.CENTER })))
+        val words = app.olauncher.helper.SettingsSearch.words(query)
+        results = searchIndex.values.flatten().filter { app.olauncher.helper.SettingsSearch.matches(words, it.text) }
+        if (results.isEmpty()) return present(Rows(SettingView(note(getString(R.string.settings_search_none, query.trim())).apply { gravity = Gravity.CENTER })))
+        val all = !Lists.on(context)
+        do moreResults() while (shownResults < results.size && (all || !typing && shownResults < before))
+        scrollView()?.setOnScrollChangeListener { _, _, _, _, _ -> fillResults() }
+        view?.post { fillResults() }
+    }
+
+    private fun moreResults() {
+        val next = app.olauncher.helper.SettingsSearch.next(shownResults, results.size) ?: return
+        val batch = if (Lists.on(requireContext())) next else results.indices
+        shownResults = batch.last + 1
+        present(Rows(batch.map { resultRow(it, results[it]) }))
+    }
+
+    private fun fillResults() {
+        val scroll = scrollView() ?: return
+        if (query.isBlank() || shownResults >= results.size || !scroll.isLaidOut) return
+        if (!app.olauncher.helper.SettingsSearch.wantsMore(scroll.getChildAt(0).height, scroll.scrollY, scroll.height)) return
+        moreResults()
+        scroll.post { fillResults() }
+    }
+
+    private fun flipFound(found: Found, on: Boolean) {
+        touchedPage = found.page
+        val now = indexSettings { runCatching { found.page.rows() }.getOrDefault(emptyList()) }.firstOrNull { it.key == found.row.key }
+        val control = now?.control as? Control.Switch
+        if (now == null || control == null || app.olauncher.helper.SettingsSearch.flip(!on, control.on, now.enabled, now.locked) == app.olauncher.helper.SettingsSearch.Flip.STALE)
+            return render()
+        control.onChange(on)
+        if (control.inPlace) {
+            refreshFound(found.page)
+            indexState.changed()
+        }
+    }
+
+    private fun resultRow(i: Int, found: Found): SettingItem {
+        val row = found.row
+        val control = row.control
+        val base = row.copy(key = FOUND + i, level = 0, note = found.page.path, hold = emptyList())
+        val open = { found.page.open(row.key) }
+        return when {
+            control is Control.Switch && row.enabled -> base.copy(control = Control.Switch(control.on, control.inPlace) { flipFound(found, it) })
+            control is Control.Switch -> base.copy(control = Control.Opens, value = onOff(control.on), onTap = open)
+            control is Control.Segment -> base.copy(control = Control.Opens, value = control.options.getOrNull(control.selected), onTap = open)
+            control is Control.Cycle -> base.copy(control = Control.Opens, value = control.options.getOrNull(control.selected), onTap = open)
+            control is Control.Slider -> base.copy(control = Control.Opens, value = control.words(control.value), onTap = open)
+            control is Control.Devices -> base.copy(control = Control.Opens, onTap = open)
+            control is Control.Chips -> base.copy(control = Control.Opens, value = control.chips.getOrNull(control.selected)?.label, onTap = open)
+            else -> base.copy(control = Control.Opens, enabled = true, onTap = open)
+        }
     }
 
     // --- Home screen ---
@@ -1505,7 +1580,7 @@ class SettingsFragment : LockdownBaseFragment() {
         val context = requireContext()
         val names = context.getSharedPreferences("settings_ui", Context.MODE_PRIVATE)
         names.getString("folderName:" + treeUri, null)?.let { return it }
-        if (lookingUpFolder != treeUri) {
+        if (!indexingSettings && lookingUpFolder != treeUri) {
             lookingUpFolder = treeUri
             val app = context.applicationContext
             Thread {
@@ -1569,7 +1644,7 @@ class SettingsFragment : LockdownBaseFragment() {
 
     /** Whether JLauncher is the default launcher: as last read off the main thread, else asked now */
     private fun isDefault(context: android.content.Context): Boolean =
-        (viewModel.isOlauncherDefault.value ?: isOlauncherDefault(context)).also { shownDefault = it }
+        (viewModel.isOlauncherDefault.value ?: isOlauncherDefault(context)).also { if (!indexingSettings) shownDefault = it }
 
     private fun aboutRows(): Rows {
         val context = requireContext()

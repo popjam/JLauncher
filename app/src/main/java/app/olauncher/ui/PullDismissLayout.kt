@@ -98,7 +98,16 @@ class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: Attri
         super.requestDisallowInterceptTouchEvent(disallowIntercept)
     }
 
+    var onTouching: ((Boolean) -> Unit)? = null
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) onTouching?.invoke(true)
+        val handled = follow(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) onTouching?.invoke(false)
+        return handled
+    }
+
+    private fun follow(event: MotionEvent): Boolean {
         if (dismissing) return true
         if (pulling != PullGesture.NONE) return drag(event)
         x = event.x

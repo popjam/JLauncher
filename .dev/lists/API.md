@@ -9,6 +9,8 @@ The finished example is the exercise stat: `ui/StatLists.kt` (its list, Workouts
 - Settings and the hold menu ask `on` (they have no card version to go back to).
 - Debug build: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.ListsTestReceiver --ez on true`, also
   `--es style cards|lists` and `--ez unlock true` (drops every row lock). Reopen the page afterwards.
+- Debug build, a lock that starts while a page is open: `--es lock t3 --ei inSeconds 15 --ei minutes 2` locks T3 Code (needs `t3-code-stub.apk`);
+  `adb shell "am broadcast -n … --es lock 'dataListFragment|folder/t3/updates' --ei inSeconds 15"` locks that row (`RowGate.thing`'s key). logcat `ListsTest`.
 
 ## Converting a page
 1. Keep the nav destination and its arguments. Inside the destination's fragment show the list or the old cards:

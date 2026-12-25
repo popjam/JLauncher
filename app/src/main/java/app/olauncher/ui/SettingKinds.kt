@@ -28,7 +28,19 @@ import app.olauncher.helper.showToast
 
 internal const val FOUND = "found."
 
-internal var indexingSettings = false
+private val indexing = ThreadLocal<Boolean>()
+
+internal val indexingSettings: Boolean get() = indexing.get() == true
+
+internal fun <T> indexSettings(make: () -> T): T {
+    val before = indexing.get()
+    indexing.set(true)
+    try {
+        return make()
+    } finally {
+        indexing.set(before)
+    }
+}
 
 internal fun SettingsBaseFragment.empty(key: String, title: Int): SettingItem =
     if (Lists.on(requireContext())) SettingRow(key, getString(title), "", faded = true) else noneRow(key)

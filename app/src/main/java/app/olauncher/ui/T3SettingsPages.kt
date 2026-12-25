@@ -135,9 +135,9 @@ internal object T3SettingsPage {
     }
 
     fun groupRows(page: SettingsFragment, group: String, after: Map<String, SettingItem?> = emptyMap()): SettingsBaseFragment.Rows {
-        pull(page)
+        if (!indexingSettings) pull(page)
         val settings = T3SettingsLists.kept(page.requireContext()) ?: return SettingsBaseFragment.Rows()
-        drawn[page] = settings
+        if (!indexingSettings) drawn[page] = settings
         val own = if (group == "assistant") assistantRows(page) else emptyList()
         return SettingsBaseFragment.Rows(own + T3ServerSettingsRules.sections(settings.inGroup(group).filter { T3ServerSettingsRules.applies(it, settings) }).flatMap { (heading, inside) ->
             val rows = inside.flatMap { listOf(row(page, settings, it), after[it.id]) }.filterNotNull()
@@ -163,8 +163,10 @@ internal object T3SettingsPage {
     private fun movesValue(page: SettingsFragment, s: T3ServerSetting): String? {
         val context = page.requireContext()
         val pause = pause(context, s)
-        pauses[page] = pause
-        watchPause(page)
+        if (!indexingSettings) {
+            pauses[page] = pause
+            watchPause(page)
+        }
         return when (pause) {
             AvatarPause.BATTERY_SAVER -> context.getString(R.string.t3_moves_battery_saver, s.valueLabel)
             AvatarPause.STILL_MOOD -> context.getString(R.string.t3_moves_still_mood, s.valueLabel)

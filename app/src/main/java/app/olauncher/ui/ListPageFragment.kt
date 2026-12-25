@@ -328,6 +328,7 @@ abstract class ListPageFragment : Fragment() {
     override fun onDestroyView() {
         if (!scrollPending) _scroll?.let { keptScroll = it.scrollY }
         scrollKey?.let { pager?.scrolls?.put(it, keptScroll) }
+        redraws.forget()
         main.removeCallbacks(fade)
         mark = null
         _rows = null
@@ -343,7 +344,14 @@ abstract class ListPageFragment : Fragment() {
     }
 
     /** Draws the header and the rows from what's read now */
+    private val redraws = app.olauncher.helper.RedrawGate()
+
     private fun draw() {
+        if (_rows == null || !redraws.draws()) return
+        if (redraws.draw(::redraw)) main.post { draw() }
+    }
+
+    private fun redraw() {
         val list = _rows ?: return
         (header as? FrameLayout)?.let { slot ->
             slot.removeAllViews()

@@ -302,8 +302,9 @@ class StatSceneView @JvmOverloads constructor(
                 val hit = customHit?.invoke(x, y) ?: targets.firstOrNull { it.area.contains(x, y) }?.key
                 // Tapping the picked one again, or nothing, lets go
                 picked = if (hit == picked) null else hit
-                onPicked?.invoke(picked)
                 invalidate()
+                val now = picked
+                post { onPicked?.invoke(now) }
             }
         }
         return true
