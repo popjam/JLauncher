@@ -610,6 +610,7 @@ object AssistantSettings {
     internal val op: OpArea = object : OpArea {
         override val ops = listOf(Op(
             name = "setting.set",
+            locks = Locks.none("settings are never locked"),
             guard = { c ->
                 val d = def(c.str("id")) ?: AssistantRules.missing(SettingValues.MISSING)
                 val new = convert(c.context, d, c.args.opt("value"))

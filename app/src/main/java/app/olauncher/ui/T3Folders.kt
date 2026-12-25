@@ -345,15 +345,15 @@ internal object T3Lists {
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
         actions = { context, _ -> t3SignInAction(context) },
         headerAction = { context, _ ->
-            val any = T3Lock.current(context) == null && !RowGate.inboxLocked(context) && T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).any { !it.assistant })
+            val any = !T3Gate.inboxView(context).locked && T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).any { !it.assistant })
             if (!any) null else ListAction(context.getString(R.string.clear)) { f -> clearInbox(f.requireContext().applicationContext) }
         },
         searchable = { false },
         load = { context, _ ->
             val all = T3Sync.refresh(context) ?: T3Sync.cached(context)
-            val locked = T3Lock.current(context) != null || RowGate.inboxLocked(context)
-            val paLocked = T3Lock.assistantLocked(T3Lock.current(context))
-            val items = if (locked) T3Inbox.duringLock(all, paLocked, T3Lock.current(context)?.held == true) else all
+            val view = T3Gate.inboxView(context)
+            val locked = view.locked
+            val items = view.items(all)
             val meta = T3Sync.meta(context)
             val words = hintWords(context)
             var failed: Throwable? = null
@@ -367,7 +367,7 @@ internal object T3Lists {
             val itemRows = if (list != null && cards != null) {
                 val raw = T3Sync.rawItems(context)
                 val held = T3Outbox.list(context)
-                val shown = T3Cards.newestFirst(if (locked) T3Cards.duringLock(cards, raw, paLocked, T3Lock.current(context)?.held == true) else cards)
+                val shown = T3Cards.newestFirst(view.cards(cards, raw))
                 val cardWords = cardWords(context)
                 shown.mapNotNull { card ->
                     runCatching { cardRow(context, card, raw, meta, list, words, cardWords, held) }.onFailure { e ->
@@ -556,13 +556,13 @@ private object T3FolderHints {
         val store = T3Store(context)
         if (store.signedIn && store.online == false) return context.getString(R.string.t3_offline)
         if (store.signedIn) {
-            val lock = T3Lock.current(context)
-            val locked = lock != null
-            T3Hints.top(T3Sync.cached(context).let { all -> if (locked) T3Inbox.duringLock(all, T3Lock.assistantLocked(lock), lock?.held == true) else all })?.let { (kind, count) -> return topText(context, kind, count) }
-            if (locked) return null
+            T3Hints.top(T3Gate.inboxView(context).items(T3Sync.cached(context)))?.let { (kind, count) -> return topText(context, kind, count) }
+            if (T3Lock.current(context) != null) return null
         }
-        return running(context)
+        return if (RowGate.folderLocked(context, UPDATES_PATH)) null else running(context)
     }
+
+    private const val UPDATES_PATH = "t3/updates"
 
     private fun topText(context: Context, kind: T3Kind, count: Int): String = when (kind) {
         T3Kind.SECRET -> context.resources.getQuantityString(R.plurals.t3_hint_passwords, count, count)
@@ -585,11 +585,10 @@ private object T3FolderHints {
         val store = T3Store(context)
         if (store.signedIn && store.online == false) return null
         if (store.signedIn) {
-            val lock = T3Lock.current(context)
-            val items = T3Sync.cached(context).let { all -> if (lock != null) T3Inbox.duringLock(all, T3Lock.assistantLocked(lock), lock?.held == true) else all }
+            val items = T3Gate.inboxView(context).items(T3Sync.cached(context))
             T3Hints.top(items)?.let { (kind, _) -> items.firstOrNull { it.kind == kind || (kind == T3Kind.QUIZ && it.kind == T3Kind.YESNO) }?.let { item -> return HintTarget("t3/inbox", open = { f -> T3Open.open(f, item) }) } }
         }
-        return if (running(context) != null) GoosepipeLists.target(context) else null
+        return if (!RowGate.folderLocked(context, UPDATES_PATH) && running(context) != null) GoosepipeLists.target(context) else null
     }
 
     fun assistant(context: Context): String? = app.olauncher.t3.T3AssistantStore.unread(context).takeIf { it > 0 }?.toString()
@@ -599,14 +598,14 @@ private object T3FolderHints {
     }
 
     fun inbox(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
-        val locked = T3Lock.current(context) != null || RowGate.inboxLocked(context)
-        if (!locked && T3Outbox.list(context).any { o -> o.state == T3OutState.NOT_SENT }) return context.getString(R.string.t3p_not_sent)
+        val view = T3Gate.inboxView(context)
+        if (!view.locked && T3Outbox.list(context).any { o -> o.state == T3OutState.NOT_SENT }) return context.getString(R.string.t3p_not_sent)
         val cards = T3Sync.cards(context)
         if (cards != null) {
-            val shown = if (locked) T3Cards.duringLock(cards, T3Sync.rawItems(context), T3Lock.assistantLocked(T3Lock.current(context)), T3Lock.current(context)?.held == true) else cards
+            val shown = view.cards(cards, T3Sync.rawItems(context))
             return shown.count { card -> !T3Cards.snoozed(card) }.takeIf { n -> n > 0 }?.toString()
         }
-        val items = T3Sync.cached(context).let { all -> if (locked) T3Inbox.duringLock(all, T3Lock.assistantLocked(T3Lock.current(context)), T3Lock.current(context)?.held == true) else all }
+        val items = view.items(T3Sync.cached(context))
         items.count { item -> !T3Inbox.snoozed(item) }.takeIf { n -> n > 0 }?.toString()
     }
 }
@@ -644,16 +643,16 @@ internal object T3Open {
         fun openKept(): Boolean {
             val waiting = T3Sync.cached(app).filter(::mine).maxByOrNull { it.at }
             if (waiting != null) {
-                open(from, waiting)
+                if (!T3Gate.refusesItem(from.requireContext(), waiting)) Nav.open(from, route(app, waiting)?.elsewhere())
                 return true
             }
             val old = T3OldMail.cached(app)?.items?.filter(::mine)?.maxByOrNull { it.at }
             if (old != null) {
-                if (!T3Gate.refusesItem(from.requireContext(), old)) Nav.open(from, T3SummaryPageFragment.route(app, old, old = true))
+                if (!T3Gate.refusesItem(from.requireContext(), old)) Nav.open(from, T3SummaryPageFragment.route(app, old, old = true).elsewhere())
                 return true
             }
             val update = GoosepipeLists.updates(app).firstOrNull { it.threadId == threadId && (it.environmentId == null || it.environmentId == environmentId) } ?: return false
-            Nav.open(from, GoosepipeUpdatePageFragment.route(update.name))
+            Nav.open(from, GoosepipeUpdatePageFragment.route(update.name).elsewhere())
             return true
         }
         if (openKept()) return

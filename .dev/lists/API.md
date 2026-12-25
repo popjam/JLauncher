@@ -52,7 +52,7 @@ ListRows.status(name, icon, value, onTap)
 - `(page as? DataListPageFragment)?.ask(Manifest.permission.X) { app -> … }` asks for a permission and reads the list again.
 
 ## A row's own page
-`RowPage(title, settings) { context -> RowContent(listOf(parts), same = key) }`. `load` runs off the main thread. `same` is any value that equals itself
+`RowPage(title, settings) { context -> RowContent(listOf(parts), same = key) }`. `load` runs off the main thread. `same` is any value that equals itself `readsItself = true` for a page whose `load` reads its own data, so an edit reads it again.
 while the page would look the same (a data class, a list of the numbers); without it every read redraws the page and loses the tapped bar.
 Sideways goes to the next row that has a `page`, locked ones left out.
 

@@ -11,7 +11,6 @@ import app.olauncher.helper.JournalSummaries
 import app.olauncher.helper.JournalText
 import app.olauncher.helper.VoiceNotes
 import app.olauncher.helper.dpToPx
-import app.olauncher.helper.getColorFromAttr
 import app.olauncher.ui.t3ui.MarkdownView
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -43,10 +42,9 @@ internal object JournalRows {
     }.sortedByDescending { it.first }
 
     private fun row(context: Context, date: LocalDate, day: MoodStore.Day?, name: String, value: String?, wrap: Boolean = false, query: String = ""): DataRow {
-        val ink = context.getColorFromAttr(R.attr.primaryColor)
         val mood = day?.mood
         return DataRow(date.toString(), name, DayIcons.face(mood),
-            if (mood != null) PixelFaceView.moodColor(context, mood) else androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 120), value,
+            mood?.let { PixelFaceView.moodColor(context, it) }, value, faint = mood == null,
             open = route(date, query), wrap = wrap, actions = actions(context, date, day?.note.orEmpty()))
     }
 

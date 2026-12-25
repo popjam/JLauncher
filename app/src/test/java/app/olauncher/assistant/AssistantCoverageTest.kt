@@ -97,4 +97,18 @@ class AssistantCoverageTest {
         val extra = handled - opNames
         assertTrue("Phone handlers missing from ops.json: $extra", extra.isEmpty())
     }
+
+    @Test
+    fun everyOpSaysWhichRowsLocksStopIt() {
+        val silent = AssistantOps.all.values.filter { it.locks == null || it.locks.free?.isBlank() == true }.map { it.name }
+        assertTrue("Ops without a lock check (Locks) or a reason to have none: $silent", silent.isEmpty())
+    }
+
+    @Test
+    fun opsThatChangeALockableRowCheckItsLock() {
+        val rows = listOf("lists.row.", "cards.", "places.", "stats.", "supplements.", "journal.", "money.shop.", "money.icon.", "apps.")
+        val free = setOf("lists.row.lock", "places.night.set", "places.history.delete", "supplements.day.set")
+        val open = AssistantOps.all.values.filter { op -> rows.any { op.name.startsWith(it) } && op.locks?.free != null }.map { it.name }.toSet()
+        assertTrue("Ops that skip the lock check: ${open - free}", open == free)
+    }
 }

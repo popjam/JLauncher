@@ -16,8 +16,6 @@ object RowNames {
     private const val DRAWINGS = "drawings"
     private const val SALT = "salt"
 
-    private val ROW_ONLY = listOf("rowPageFragment|", "row|", "setting|")
-
     data class Entry(val name: String? = null, val was: String = "", val grid: String? = null) {
         val empty get() = name == null && grid == null
     }
@@ -35,9 +33,11 @@ object RowNames {
     fun put(all: Map<String, Entry>, key: String, entry: Entry?): Map<String, Entry> =
         if (entry == null || entry.empty) all - key else all + (key to entry)
 
-    fun titles(all: Map<String, Entry>): Map<String, Entry> =
-        all.entries.filter { (key, e) -> e.was.isNotBlank() && ROW_ONLY.none { key.startsWith(it) } }
-            .groupBy({ it.value.was }, { it.value }).filterValues { it.toSet().size == 1 }.mapValues { it.value.first() }
+    fun shown(own: String, name: String?, within: String?): String = when {
+        name == null -> own
+        within == null -> name
+        else -> own.replace(within, name)
+    }
 
     fun read(saved: String?): Map<String, Entry> {
         val o = runCatching { JSONObject(saved ?: "{}") }.getOrNull() ?: return emptyMap()
@@ -84,9 +84,7 @@ object RowNames {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private class Kept(val saved: String?, val all: Map<String, Entry>) {
-        val titles by lazy { titles(all) }
-    }
+    private class Kept(val saved: String?, val all: Map<String, Entry>)
 
     @Volatile private var kept: Kept? = null
 
@@ -99,8 +97,6 @@ object RowNames {
     fun all(c: Context): Map<String, Entry> = now(c).all
 
     fun of(c: Context, key: String?): Entry? = key?.let { all(c)[it] }
-
-    fun titled(c: Context, title: String): Entry? = now(c).let { if (it.all.isEmpty()) null else it.titles[title] }
 
     @Synchronized
     private fun change(c: Context, by: (Map<String, Entry>) -> Map<String, Entry>) {

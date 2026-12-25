@@ -20,7 +20,6 @@ internal object RowNameOps : OpArea {
         if (!Lists.on(c.context)) AssistantRules.refuse(AssistantRules.Code.OLD_BUILD, AssistantRules.Messages.OLD_BUILD)
         val (list, key, name) = ListOps.found(c)
         val thing = RowLooks.inList(c.context, list, key) ?: AssistantRules.invalid("$name can't be changed from here.")
-        RowLockOps.refuseLocked(c.context, RowLockOps.route(c.context, list, key), name)
         return Found(list, key, name, thing)
     }
 
@@ -64,7 +63,10 @@ internal object RowNameOps : OpArea {
         return Applied(change.first?.grid, change.second?.grid, tombstone(c, f, change))
     }
 
-    override val ops = listOf(Op("lists.row.rename", apply = ::rename), Op("lists.row.icon", apply = ::icon))
+    override val ops = listOf(
+        Op("lists.row.rename", locks = Locks.both(ListOps::row), apply = ::rename),
+        Op("lists.row.icon", locks = Locks.both(ListOps::row), apply = ::icon),
+    )
 
     private fun conflict(): Nothing = AssistantRules.refuse(AssistantRules.Code.CONFLICT, AssistantRules.Messages.CONFLICT)
 

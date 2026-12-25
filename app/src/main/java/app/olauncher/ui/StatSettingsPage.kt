@@ -237,6 +237,14 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
         return rows
     }
 
+    private fun restoreTexts(app: Context, d: Draft, labels: Boolean) {
+        val store = MoodStore(app)
+        val now = store.load().stat(d.id) ?: return
+        val texts = MoodStore.facesFor(d.scale).map { (if (labels) d.labels else d.phrases)[it].orEmpty() }
+        store.editStat(now.id, now.name, now.color, now.daily, now.question, if (labels) texts else now.labels, now.inverted,
+            if (labels) now.phrases else texts, now.medicine, now.nextDay)
+    }
+
     private fun plainRows(id: String, d: Draft): SettingsBaseFragment.Rows {
         val builtIn = id == MoodStore.MOOD || id == MoodStore.USAGE
         val isNew = id == NEW
@@ -290,10 +298,19 @@ internal class StatSettingsPage(private val page: SettingsFragment) {
                 texts.clear()
                 texts.putAll(with)
                 now()
+                val app = context.applicationContext
                 page.undoBar(context.getString(done)) {
                     texts.clear()
                     texts.putAll(before)
-                    if (page.isAdded && page.view != null) now()
+                    val here = page.isAdded && page.view != null
+                    if (here && (isNew || draft === d)) return@undoBar now()
+                    if (isNew) return@undoBar
+                    if (here) flush()
+                    restoreTexts(app, d, texts === d.labels)
+                    if (here) {
+                        draft = null
+                        page.render()
+                    }
                 }
             }
             items += page.row("labels", context.getString(R.string.stat_labels), R.string.info_stat_labels)

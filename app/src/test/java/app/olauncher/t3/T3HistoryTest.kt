@@ -49,4 +49,18 @@ class T3HistoryTest {
         assertNull(T3History.measureOf("wsl:env-pc"))
         assertNull(T3History.measureOf("app:env-pc:0"))
     }
+
+    @Test
+    fun theTopRoundsUp() {
+        fun top(degrees: Int) = T3History.top(T3History.parse("""{"measure":"heat","unit":"celsius","points":[{"at":"2030-01-02T08:00:00.000Z","average":$degrees,"highest":$degrees}]}"""))
+        assertEquals(100f, top(94))
+        assertEquals(90f, top(90))
+    }
+
+    @Test
+    fun theLeastFreeSpaceIsAtTheFullestMoment() {
+        val h = T3History.parse("""{"measure":"disk","unit":"percent","disk":{"name":"C:","totalBytes":1000},
+            "points":[{"at":"2030-01-02T08:00:00.000Z","average":75,"highest":80},{"at":"2030-01-02T08:10:00.000Z","average":76,"highest":77}]}""")
+        assertEquals(200f, h.least()!!, 0.01f)
+    }
 }

@@ -101,6 +101,7 @@ abstract class DetailPagerFragment : Fragment(), PageHost {
                         post { setCurrentItem(at, true) }
                         return
                     }
+                    if (position != at) arguments?.remove(Nav.ELSEWHERE)
                     at = position
                     arguments?.putAll(args(key))
                 }

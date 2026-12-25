@@ -203,5 +203,5 @@ internal object HomeLookOps : OpArea {
             .put("appIcons", icons).put("iconNames", JSONArray(AppIcons.ALL.map { it.name })).put("colorNames", JSONArray(HomeColors.NAMES.keys))
     }
 
-    override val ops = listOf(Op("home.look.set", apply = ::set), Op("home.look.reset", apply = ::reset), Op("home.app.look", apply = ::appLook))
+    override val ops = listOf(Op("home.look.set", locks = Locks.none(HOME_ROWS), apply = ::set), Op("home.look.reset", locks = Locks.none(HOME_ROWS), apply = ::reset), Op("home.app.look", locks = Locks.none("a locked app's Icon button works on the phone too"), apply = ::appLook))
 }

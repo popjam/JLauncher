@@ -82,7 +82,7 @@ class SupplementsFragment : CardPageFragment() {
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             updatePadding(top = 48.dpToPx())
-            addView(pageHeader(context, StatIcons.TABLET, getString(R.string.supplements)) { findNavController().popBackStack() }
+            addView(pageHeader(context, StatIcons.TABLET, getString(R.string.supplements), RowLooks.page(this@SupplementsFragment)) { findNavController().popBackStack() }
                 .also { holdForSettings(it) })
             addView(cardList)
         }

@@ -168,7 +168,8 @@ internal object SupplementRows {
         val sinceRows = points.flatMapIndexed { index, change ->
             val (before, since) = Supplements.beforeAndSince(s, change, today)
             compare(since, before).map { found ->
-                DataRow("$index/${found.key}", found.name + " · " + short(change.from), found.icon, found.color, found.value, open = found.open, wrap = true)
+                DataRow("$index/${found.key}", found.name + " · " + short(change.from), found.icon, found.color, found.value, open = found.open, wrap = true,
+                    thing = RowLooks.thing(context, found.open)?.inside(found.name))
             }
         }
         val beforeSince = if (sinceRows.isEmpty()) missing(R.string.supplement_before_since, FolderIcons.PROGRESS)

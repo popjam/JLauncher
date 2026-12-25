@@ -19,6 +19,7 @@ import java.time.YearMonth
 internal class RowPage(
     val title: String? = null,
     val settings: ((Fragment) -> NavRoute?)? = null,
+    val readsItself: Boolean = false,
     val load: (Context) -> RowContent,
 )
 
@@ -58,7 +59,7 @@ internal sealed class RowPart {
     class LineSpan(val label: String, val title: String, val from: Long, val until: Long, val points: List<Point>, val ticks: List<Pair<Long, String>> = emptyList(),
                    val gapMs: Long = Long.MAX_VALUE, val rows: List<DataRow> = emptyList())
 
-    class Line(val spans: List<LineSpan>, val color: Int, val text: (Float) -> String, val hot: Float? = null, val top: Float? = null, val low: Float = 0f) : RowPart()
+    class Line(val spans: List<LineSpan>, val color: Int?, val text: (Float) -> String, val hot: Float? = null, val top: Float? = null, val low: Float = 0f) : RowPart()
 
     class Day(val color: Int, val face: Int? = null, val hollow: Boolean = false)
 
@@ -84,6 +85,8 @@ class RowPageFragment : Fragment(), PageHost {
     }
 
     override val scrolls = HashMap<String, Int>()
+    internal var returned = false
+        private set
     private var pager: ViewPager2? = null
     private var frame: FrameLayout? = null
 
@@ -149,6 +152,7 @@ class RowPageFragment : Fragment(), PageHost {
     }
 
     override fun onDestroyView() {
+        returned = true
         pager = null
         frame = null
         super.onDestroyView()
@@ -161,10 +165,39 @@ class RowPageBody : ListPageFragment() {
     private val key get() = arguments?.getString(DataLists.KEY).orEmpty()
     private val rowKey get() = arguments?.getString(RowPageFragment.ROW).orEmpty()
 
-    private class Loaded(val row: DataRow, val content: RowContent) {
-        private val look = listOf(row.name, row.icon, row.color)
-        override fun equals(other: Any?) = other is Loaded && other.look == look && other.content == content
+    private class Loaded(val row: DataRow?, val content: RowContent, val edit: Int) {
+        private val look = listOf(row?.name, row?.icon, row?.color)
+        override fun equals(other: Any?) = other is Loaded && other.edit == edit && other.look == look && other.content == content
         override fun hashCode() = look.hashCode()
+    }
+
+    @Volatile private var since = 0L
+    @Volatile private var edits = 0
+    private var wasStarted = false
+
+    private fun askFresh() {
+        since = android.os.SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        if (wasStarted || (parentFragment as? RowPageFragment)?.returned == true) {
+            askFresh()
+            edits++
+        }
+        wasStarted = true
+        super.onStart()
+    }
+
+    override fun rebuild() {
+        askFresh()
+        edits++
+        super.rebuild()
+    }
+
+    override fun wasRead() {
+        if (since != 0L || DataLists.fresh(source, key)) return
+        askFresh()
+        reload()
     }
 
     private val shown get() = loaded as? Loaded
@@ -180,9 +213,13 @@ class RowPageBody : ListPageFragment() {
     override val loadsOffMain = true
 
     override fun load(context: Context): Any? {
-        val row = DataLists.rowsNow(context, source, key).firstOrNull { it.key == rowKey } ?: return null
-        val page = row.page ?: return null
-        return Loaded(row, page.load(context))
+        val edit = edits
+        val kept = DataLists.cached(source, key)?.firstOrNull { it.key == rowKey }
+        val row = if (kept?.page?.readsItself == true) kept else DataLists.rowsSince(context, source, key, since).firstOrNull { it.key == rowKey }
+        val page = row?.page
+        if (page != null) return Loaded(row, page.load(context), edit)
+        val words = row?.value?.takeIf { row.missing } ?: context.getString(R.string.no_data)
+        return Loaded(row ?: kept ?: shown?.row, RowContent(listOf(RowPart.Rows(emptyList(), words)), words), edit)
     }
 
     private var periods: FrameLayout? = null

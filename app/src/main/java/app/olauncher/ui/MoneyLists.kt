@@ -58,10 +58,12 @@ internal fun Fragment.deletePurchases(keys: Set<String>) {
     }
 }
 
-internal fun purchaseDataRow(context: Context, p: Spending.Purchase, here: MoneyHere = MoneyHere(), name: String = p.merchant): DataRow =
-    DataRow(buyKey(p), name, ItemIcons.icon(context, ItemIcons.Kind.SHOP, p.brand), moneyGoldColor, Formats.money(p.cents),
+internal fun purchaseDataRow(context: Context, p: Spending.Purchase, here: MoneyHere = MoneyHere(), name: String = p.merchant): DataRow {
+    val shop = if (p.manual || here.shop == p.brand) null else NavRoute(R.id.shopPageFragment, ShopPageFragment.args(p.brand), p.brand)
+    return DataRow(buyKey(p), name, ItemIcons.icon(context, ItemIcons.Kind.SHOP, p.brand), moneyGoldColor, Formats.money(p.cents),
         placeIcon = true,
-        open = if (p.manual || here.shop == p.brand) null else NavRoute(R.id.shopPageFragment, ShopPageFragment.args(p.brand), p.brand),
+        open = shop,
+        thing = if (name == p.merchant) null else RowLooks.thing(context, shop)?.inside(p.merchant),
         dim = p.essential,
         actions = purchaseLabels(context, p, here).map { label ->
             DataAction(label) { f ->
@@ -69,6 +71,7 @@ internal fun purchaseDataRow(context: Context, p: Spending.Purchase, here: Money
                 false
             }
         })
+}
 
 private fun dayName(date: LocalDate) = date.format(DateTimeFormatter.ofPattern(if (date.year == LocalDate.now().year) "EEE d MMM" else "d MMM yy", Locale.getDefault()))
 
@@ -344,7 +347,9 @@ internal object MoneyLists {
         val breakdown = context.getString(R.string.money_breakdown)
         val other = context.getString(R.string.other)
         val top = if (here.shop != null) purchases.groupBy { it.category ?: other } else purchases.groupBy { it.brand }
-        rows += DataRow(breakdown, breakdown, FolderIcons.CHART, moneyGoldColor, top.maxBy { (_, l) -> l.sumOf { it.cents } }.key, page = RowPage {
+        val most = top.maxBy { (_, l) -> l.sumOf { it.cents } }.key
+        val mostRoute = if (here.shop != null) NavRoute(R.id.categoryPageFragment, CategoryPageFragment.args(most)) else NavRoute(R.id.shopPageFragment, ShopPageFragment.args(most))
+        rows += DataRow(breakdown, breakdown, FolderIcons.CHART, moneyGoldColor, most, valueThing = RowLooks.thing(context, mostRoute), page = RowPage {
             val bars = spendBars(purchases, breakdown, moneyGoldColor, here, context) { shown ->
                 if (here.shop != null) categoryRows(context, shown, moneyGoldColor) else shopRows(context, shown)
             }

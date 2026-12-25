@@ -140,8 +140,8 @@ internal object HomeOps : OpArea {
     }
 
     override val ops = listOf(
-        Op("home.drawing.place", current = { c -> drawingPlace(c.context) }, apply = ::placeDrawing),
-        Op("home.slot.set", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }) { c ->
+        Op("home.drawing.place", current = { c -> drawingPlace(c.context) }, locks = Locks.none(HOME_ROWS), apply = ::placeDrawing),
+        Op("home.slot.set", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }, locks = Locks.none(HOME_ROWS)) { c ->
             val page = page(c)
             val slot = slot(c)
             val app = AppList.find(c.context, c.str("package"), c.optStr("user"))
@@ -153,20 +153,20 @@ internal object HomeOps : OpArea {
                 ))
             }
         },
-        Op("home.slot.rename", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }) { c ->
+        Op("home.slot.rename", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }, locks = Locks.none(HOME_ROWS)) { c ->
             val page = page(c)
             val slot = slot(c)
             val label = c.str("label").trim().ifEmpty { AssistantRules.invalid("label is empty") }
             if (c.prefs.isHomeSlotEmpty(page, slot)) AssistantRules.missing("That Home slot is empty.")
             applied(c, page, listOf(slot)) { c.prefs.setHomeSlot(page, slot, c.prefs.homeSlot(page, slot) + ("APP_NAME" to label)) }
         },
-        Op("home.slot.remove", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }) { c ->
+        Op("home.slot.remove", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }, locks = Locks.none(HOME_ROWS)) { c ->
             val page = page(c)
             val slot = slot(c)
             if (c.prefs.isHomeSlotEmpty(page, slot)) AssistantRules.missing("That Home slot is already empty.")
             applied(c, page, (1..c.prefs.homeAppsNum.coerceIn(1, 8)).toList()) { c.prefs.removeHomeSlot(page, slot) }
         },
-        Op("home.slot.move", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }) { c ->
+        Op("home.slot.move", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }, locks = Locks.none(HOME_ROWS)) { c ->
             val page = page(c)
             val slot = slot(c)
             val toPage = page(c, "toPage")
@@ -192,6 +192,9 @@ internal object HomeOps : OpArea {
 
     override val restorers = listOf(Snap.restorer)
 }
+
+internal const val HOME_ROWS = "Home has its own rules, lockdown's Changing apps"
+private const val LOCKDOWN_RULES = "follows lockdown's rules"
 
 internal object HomeSlots {
     fun moved(count: Int, from: Int, to: Int): List<Int> {
@@ -238,15 +241,17 @@ internal object AppOps : OpArea {
         return Applied(app.label, name.ifEmpty { app.was }, t)
     }
 
+    private fun app(name: String) = name.trim().let { listOf(RowRef(RowLockOps.APPS, it, it)) }
+
     private val GROUPS_FILE = "app_groups"
 
     private fun groups(context: Context) = JSONObject(AppGroups.manual(context))
 
     override val ops = listOf(
-        Op("apps.hide", { Guard.CHANGING_APPS }, ::current) { c -> hide(c, true) },
-        Op("apps.unhide", { Guard.HIDDEN_APPS }, ::current) { c -> hide(c, false) },
-        Op("apps.rename", { Guard.CHANGING_APPS }, { c -> AppList.obj(c.prefs, AppList.find(c.context, c.str("package"), null)) }, apply = ::rename),
-        Op("apps.combine") { c ->
+        Op("apps.hide", { Guard.CHANGING_APPS }, ::current, locks = Locks.now { c -> app(c.str("package")) }) { c -> hide(c, true) },
+        Op("apps.unhide", { Guard.HIDDEN_APPS }, ::current, locks = Locks.undo { c, _ -> app(c.str("package")) }) { c -> hide(c, false) },
+        Op("apps.rename", { Guard.CHANGING_APPS }, { c -> AppList.obj(c.prefs, AppList.find(c.context, c.str("package"), null)) }, locks = Locks.both { c -> app(c.str("package")) }, apply = ::rename),
+        Op("apps.combine", locks = Locks.both { c -> (c.list("names") + c.str("shown")).flatMap(::app) }) { c ->
             val shown = c.str("shown").trim()
             val names = c.list("names").map { it.trim() }.filter { it.isNotEmpty() }
             if (names.isEmpty()) AssistantRules.invalid("names is empty")
@@ -256,7 +261,7 @@ internal object AppOps : OpArea {
             }
             Applied(before, groups(c.context), t)
         },
-        Op("apps.split") { c ->
+        Op("apps.split", locks = Locks.both { c -> app(c.str("shown")) }) { c ->
             val shown = c.str("shown").trim()
             val manual = AppGroups.manual(c.context)
             if (!AppGroups.isCombined(manual, shown)) AssistantRules.missing("$shown isn't a combined app.")
@@ -350,13 +355,13 @@ internal object LimitOps : OpArea {
         .getOrElse { JSONObject().put("package", c.str("package")) }
 
     override val ops = listOf(
-        Op("limits.set", { c -> val old = limit(c.prefs, c.str("package")); if (loosens(old, wanted(c, old))) Guard.LOOSENS else Guard.NONE }, ::app) { c ->
+        Op("limits.set", { c -> val old = limit(c.prefs, c.str("package")); if (loosens(old, wanted(c, old))) Guard.LOOSENS else Guard.NONE }, ::app, locks = Locks.none(LOCKDOWN_RULES)) { c ->
             change(c) { wanted(c, it) }
         },
-        Op("limits.remove", { c -> val old = limit(c.prefs, c.str("package")); if (loosens(old, removed(old))) Guard.LOOSENS else Guard.NONE }, ::app) { c ->
+        Op("limits.remove", { c -> val old = limit(c.prefs, c.str("package")); if (loosens(old, removed(old))) Guard.LOOSENS else Guard.NONE }, ::app, locks = Locks.none(LOCKDOWN_RULES)) { c ->
             change(c, ::removed)
         },
-        Op("pauses.set", { c -> val old = limit(c.prefs, c.str("package")); if (loosens(old, pauses(c, old))) Guard.LOOSENS else Guard.NONE }, ::app) { c ->
+        Op("pauses.set", { c -> val old = limit(c.prefs, c.str("package")); if (loosens(old, pauses(c, old))) Guard.LOOSENS else Guard.NONE }, ::app, locks = Locks.none(LOCKDOWN_RULES)) { c ->
             change(c) { pauses(c, it) }
         },
     )
@@ -393,8 +398,8 @@ internal object LockdownPlaceOps : OpArea {
     private fun current(c: Ctx): Any? = Places.place(c.context, c.int("place"))?.let { PlaceState.obj(c.context, c.prefs, it) }
 
     override val ops = listOf(
-        Op("lockdown.places.add", current = ::current) { c -> change(c, true) },
-        Op("lockdown.places.remove", { Guard.LOOSENS }, ::current) { c -> change(c, false) },
+        Op("lockdown.places.add", current = ::current, locks = Locks.none(LOCKDOWN_RULES)) { c -> change(c, true) },
+        Op("lockdown.places.remove", { Guard.LOOSENS }, ::current, locks = Locks.none(LOCKDOWN_RULES)) { c -> change(c, false) },
     )
 
     override val restorers = listOf(Snap.restorer)

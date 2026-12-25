@@ -169,7 +169,7 @@ abstract class DetailPageFragment : CardPageFragment() {
         val context = requireContext()
         slot.removeAllViews()
         val color = headerColor
-        val look = RowLooks.page(this, title)
+        val look = RowLooks.page(this)
         val header = if (color == null) pageHeader(context, look?.grid ?: icon, look?.name ?: title) { findNavController().popBackStack() } else bandHeader(color, look)
         holdForSettings(header)
         slot.addView(header)

@@ -20,6 +20,7 @@ import app.olauncher.helper.ListSearch
 import app.olauncher.helper.SwipeTargets
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.inAppTheme
 import java.util.concurrent.Executors
 
 /**
@@ -64,12 +65,15 @@ internal class DataRow(
     val part: RowPart? = null,
     val thing: RowThing? = null,
     val nameColor: Int? = null,
+    val valueThing: RowThing? = null,
+    val faint: Boolean = false,
 ) {
     val pinned: Boolean get() = status || part != null
 
-    fun with(value: String? = this.value, bar: Float? = this.bar, page: RowPage? = this.page, actions: List<DataAction> = this.actions): DataRow =
+    fun with(value: String? = this.value, bar: Float? = this.bar, page: RowPage? = this.page, actions: List<DataAction> = this.actions,
+             valueThing: RowThing? = this.valueThing): DataRow =
         DataRow(key, name, icon, color, value, placeIcon, open, onTap, actions, section, wrap, searchText, onHold, iconDrawable, hintTap, iconTap, fixed, locked,
-            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing, nameColor)
+            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing, nameColor, valueThing, faint)
 }
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -240,7 +244,38 @@ internal object DataLists {
     fun home(context: Context, id: String, key: String): NavRoute = sources[id]?.host?.invoke(context, key) ?: route(context, id, key)
 
     fun rowsNow(context: Context, id: String, key: String): List<DataRow> =
-        cache[id to key] ?: sources[id]?.load?.invoke(context, key).orEmpty().also { if (it.isNotEmpty()) cache[id to key] = it }
+        cache[id to key] ?: read(context, id, key)
+
+    fun rowsSince(context: Context, id: String, key: String, since: Long): List<DataRow> =
+        cache[id to key]?.takeIf { app.olauncher.helper.AheadRules.covers(readFrom[id to key], since) } ?: read(context, id, key)
+
+    private fun read(context: Context, id: String, key: String): List<DataRow> {
+        val source = sources[id] ?: return emptyList()
+        val began = android.os.SystemClock.elapsedRealtime()
+        return source.load(context.inAppTheme(), key).also { keep(id, key, it, began) }
+    }
+
+    private fun keep(id: String, key: String, rows: List<DataRow>, began: Long) {
+        if (!app.olauncher.helper.AheadRules.keeps(readFrom[id to key], began)) return
+        cache[id to key] = rows
+        readFrom[id to key] = began
+        loadedAt[id to key] = android.os.SystemClock.elapsedRealtime()
+        loadedWall[id to key] = System.currentTimeMillis()
+    }
+
+    fun cardRoutes(context: Context, page: String, card: String): List<NavRoute> {
+        fun hosts(id: String, key: String) = runCatching { sources[id]?.arrangeName?.invoke(key) }.getOrNull() == page
+        val shown = cache.entries.filter { (at, _) -> hosts(at.first, at.second) }.mapNotNull { (at, rows) ->
+            rows.firstOrNull { it.key == card }?.let { r -> r.open ?: rowRoute(at.first, at.second, r) }
+        }
+        val locked = app.olauncher.helper.RowLocks.live(context).mapNotNull { app.olauncher.helper.RowLocks.host(it.key, card) }.mapNotNull { at ->
+            val folder = at.removePrefix("folder/").takeIf { it != at }?.let { ProjectFolders.find(it)?.kind as? Folder.Kind.Data }
+            val id = folder?.sourceId ?: at.substringBefore('/')
+            val key = folder?.key ?: at.substringAfter('/', "")
+            if (hosts(id, key)) NavRoute(R.id.rowPageFragment, bundleOf(SOURCE to id, KEY to key, RowPageFragment.ROW to card)) else null
+        }
+        return shown + locked
+    }
 
     fun rowRoute(id: String, key: String, row: DataRow): NavRoute =
         NavRoute(R.id.rowPageFragment, bundleOf(SOURCE to id, KEY to key, RowPageFragment.ROW to row.key), row.name)
@@ -278,6 +313,8 @@ internal object DataLists {
 
     private val loadedAt = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
 
+    private val readFrom = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
+
     private val loadedWall = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
 
     fun cached(id: String, key: String): List<DataRow>? = cache[id to key]
@@ -308,11 +345,9 @@ internal object DataLists {
     fun readAhead(context: Context, id: String, key: String) {
         val source = sources[id] ?: return
         val began = android.os.SystemClock.elapsedRealtime()
-        val rows = source.load(context.applicationContext, key)
+        val rows = source.load(context.inAppTheme(), key)
         if (!app.olauncher.helper.AheadRules.keeps(loadedAt[id to key], began)) return
-        cache[id to key] = rows
-        loadedAt[id to key] = android.os.SystemClock.elapsedRealtime()
-        loadedWall[id to key] = System.currentTimeMillis()
+        keep(id, key, rows, began)
     }
 
     /** The list pages started now (shown, or built beside the one shown), so fresh data reaches them */
@@ -334,15 +369,14 @@ internal object DataLists {
         val source = sources[id] ?: return done(emptyList())
         val executor = if (live(id, key) != null) liveLoader else if (source.loadsWhenShown(key)) shownLoader else loader
         executor.execute {
-            val rows = runCatching { source.load(app, key) }.getOrElse {
+            val began = android.os.SystemClock.elapsedRealtime()
+            val rows = runCatching { source.load(app.inAppTheme(), key) }.getOrElse {
                 android.util.Log.w("DataLists", "Couldn't load $id/$key", it)
                 // Said on the page, not an empty list that looks like no data
                 if (Lists.on(app)) ListRows.failed(app, cache[id to key].orEmpty()) { page -> page.reload() }
                 else listOf(DataRow("loadFailed", app.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true))
             }
-            cache[id to key] = rows
-            loadedAt[id to key] = android.os.SystemClock.elapsedRealtime()
-            loadedWall[id to key] = System.currentTimeMillis()
+            keep(id, key, rows, began)
             main.post { done(rows) }
         }
     }
@@ -596,9 +630,9 @@ class DataListPageFragment : ListPageFragment() {
         super.onDestroyView()
     }
 
-    /** Loads the rows again (after an action changed them) and draws them */
-    internal fun reload() {
+    override fun reload() {
         if (loadsWhenShown && !isResumed) return
+        if (reading && live == null) readAgain = true
         load()
     }
 
@@ -665,9 +699,10 @@ class DataListPageFragment : ListPageFragment() {
     private fun showValues(rows: List<DataRow>) = rows.forEach { r ->
         val view = rowViews[r.key] ?: return@forEach
         val context = requireContext()
-        setText(view, 1, RowLooks.name(context, thingOf(r), r.name))
+        setText(view, 1, RowLooks.shown(context, thingOf(r), r.name))
         if (view.getTag(R.id.lockedRow) != null) return@forEach
-        if (folderRows) setText(view, 2, RowLooks.hint(context, r.value.orEmpty())) else r.value?.let { setText(view, 2, RowLooks.hint(context, it)) }
+        val value = r.value?.let { RowLooks.shown(context, r.valueThing, it) }
+        if (folderRows) setText(view, 2, value.orEmpty()) else value?.let { setText(view, 2, it) }
     }
 
     private fun routeOf(r: DataRow): NavRoute? = if (!Lists.on(requireContext())) null
@@ -682,7 +717,7 @@ class DataListPageFragment : ListPageFragment() {
     }
 
     private fun searched(r: DataRow): String = (r.searchText ?: r.name).let { text ->
-        val name = RowLooks.name(requireContext(), thingOf(r), r.name)
+        val name = RowLooks.shown(requireContext(), thingOf(r), r.name)
         if (name == r.name) text else "$text $name"
     }
 

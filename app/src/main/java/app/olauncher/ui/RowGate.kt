@@ -25,7 +25,6 @@ import app.olauncher.helper.showToast
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Block
 import app.olauncher.t3.T3ChatRequests
-import app.olauncher.t3.T3Inbox
 import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.T3Sync
 
@@ -94,9 +93,26 @@ internal object RowGate {
 
     fun until(context: Context, destination: Int, args: Bundle?): Long? {
         if (!Lists.on(context)) return null
-        if (destination != R.id.appPageFragment && !RowLocks.any(context)) return null
-        return until(context, thing(context, destination, args))
+        val own = if (destination != R.id.appPageFragment && !RowLocks.any(context)) return null else until(context, thing(context, destination, args))
+        return (over(context, destination, args) + own).filterNotNull().maxOrNull()
     }
+
+    private fun over(context: Context, destination: Int, args: Bundle?): List<Long?> {
+        if (!RowLocks.any(context)) return emptyList()
+        val page = runCatching { context.resources.getResourceEntryName(destination) }.getOrNull() ?: return emptyList()
+        if (destination != R.id.assistantFragment && destination != R.id.t3RequestFragment && T3Gate.paOf(context, destination, args)) return listOf(assistantUntil(context))
+        val source = args?.getString(DataLists.SOURCE)
+        val key = args?.getString(DataLists.KEY).orEmpty()
+        val path = if (source == DataLists.FOLDER) key else source?.let { folderOf(it, key) }
+        val folders = RowLocks.over(page, source, path, args?.getBoolean(T3SummaryPageFragment.OLD) == true, args?.getBoolean(Nav.ELSEWHERE) == true)
+            .map { RowLocks.until(context, RowLocks.key("dataListFragment", "folder/$it")) }
+        if (destination != R.id.rowPageFragment || source == null || source == DataLists.FOLDER) return folders
+        val list = DataLists.route(context, source, key)
+        val host = if (source == SupplementRows.ONE) null else DataLists.home(context, source, key).takeIf { it.destination != R.id.dataListFragment && it.destination != R.id.rowPageFragment }
+        return folders + until(context, list) + until(context, host)
+    }
+
+    private fun assistantUntil(context: Context): Long? = until(context, thing(context, R.id.assistantFragment, null))
 
     fun locked(context: Context, destination: Int, args: Bundle?): Boolean {
         until(context, destination, args) ?: return false
@@ -112,7 +128,7 @@ internal object RowGate {
 
     private fun opensForRequests(context: Context, destination: Int, args: Bundle?): Boolean = when (destination) {
         R.id.assistantFragment -> T3ChatRequests.locked(T3AssistantStore.requests(context)).isNotEmpty()
-        R.id.dataListFragment -> isInbox(args) && T3Inbox.duringLock(T3Sync.cached(context), assistantLocked(context)).isNotEmpty()
+        R.id.dataListFragment -> isInbox(args) && T3Gate.inboxView(context).items(T3Sync.cached(context)).isNotEmpty()
         else -> false
     }
 
@@ -129,7 +145,7 @@ internal object RowGate {
             putString(DataLists.KEY, path)
         }) != null
 
-    private fun assistantLocked(context: Context): Boolean = until(context, R.id.assistantFragment, null) != null
+    fun assistantLocked(context: Context): Boolean = until(context, R.id.assistantFragment, null) != null
 
     fun lock(context: Context, thing: Thing, name: String, minutes: Int? = null, buzz: Boolean = true): Long? {
         val prefs = Prefs(context)

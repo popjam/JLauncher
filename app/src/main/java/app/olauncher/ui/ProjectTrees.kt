@@ -199,7 +199,7 @@ internal object GoosepipeLists {
                         .joinToString("\n\n").ifBlank { u.name },
                     environmentId = u.environmentId, machine = u.machine.orEmpty(), ongoing = !u.finished)
             }
-        return T3SummaryPageFragment.route(context, item)
+        return T3SummaryPageFragment.route(context, item).elsewhere()
     }
 
     class Look(val name: String, val icon: String, val color: Int)

@@ -51,8 +51,13 @@ Every page is a list; build new pages from `ui/DataLists.kt` sources, not by han
 ## New section: Lock on every row
 - `ui/RowGate.kt` is the one gate, `helper/RowLocks.kt` the rules (tested) and the store (`row_locks`, never in the backup). Same length as Lock one app, adds up, no early unlock.
 - What's locked is the thing opened (destination + `Nav.keyArgs`), so it is locked in every list, pager, hint and notification. `Nav.open` asks the gate; a direct `navigate` must ask it itself.
-  Locking a list locks only the list. An app row uses `AppLocks`.
+  A locked row refuses wherever it is tapped (`helper/RowTap.kt`, tested). An app row uses `AppLocks`.
+- A lock covers what is under it (`RowLocks.over`, tested): T3 = its folders and pages, Inbox = its replies, a project = its pages. Things with a page elsewhere stay open: a locked list of places,
+  people or stats locks only the list, and a reply opened from another page than the Inbox (`NavRoute.elsewhere()`) is only under T3. The assistant's items follow the assistant's own lock.
+  What a locked Inbox still shows is one check, `T3Gate.inboxView`.
 - Never lockable: Settings, Lockdown, Massage, what's inside them and what leads to them (Projects, JLauncher). Requests always open. A locked row can't be deleted, hidden, renamed or ticked.
+- Every assistant op says in `Op(locks = …)` which rows it changes (`Locks.now`, `undo`, `both`) or why none can be locked (`Locks.none`); `AssistantCoverageTest` fails without it. The rows
+  are kept with the undo, so taking a change back is refused too while its row is locked; bringing back something deleted never is.
 - Assistant: `lists lock <list> <row> [minutes]`, no undo and no unlock. The Personal Assistant chat's lock is only James's own press.
 
 ## New section: Names and icons
@@ -60,8 +65,15 @@ Every page is a list; build new pages from `ui/DataLists.kt` sources, not by han
   supplements and apps keep their own store; massage clients, T3 projects and threads are renamed on their server. Never add a second store for a name. An empty name restores.
 - `HoldList.named(… thing)` and `SettingRow.thing` say what a row is when its route doesn't. Something passing (a date, a status, one purchase) must not be renamable: add it to the
   `PASSING_*` lists. Arrangement keys, assistant ids and lock keys never change with a name; the phone shares `was` beside a changed one.
+- A name is found by the thing's key, never by its words: a value that names a thing says so (`valueThing`), a longer text with a name in it uses `RowThing.inside`, a page's header `RowLooks.page`.
 - Row icon requests carry `kind: "row"`, only the typed words and a salted id, never the row's name.
 - Assistant: `lists rename`, `lists icon`, `people rename`, `projects rename`, `apps rename` (`help`).
+
+## New section: Fresh rows and colours
+- A row page keeps rows, not what its parent captured: `rebuild()` and coming back read the source again off the main thread (`DataLists.rowsSince`, `AheadRules.covers`, tested). A page that
+  loads its own data sets `RowPage(readsItself = true)`.
+- Loads run with `Context.inAppTheme()`. Page ink is never read there: leave a row's colour out (or `faint`) and it is resolved when drawn.
+- An undo saves first and redraws only if its page is still there. Views kept between redraws are let go in `onDestroyView` (`OpenSetting.letGo`).
 
 ## New section: Loading ahead
 - `ui/ReadAhead.kt` reads the likely pages' rows once Home itself is showing and has settled; rules in `helper/AheadRules.kt` (tested). Its own background-priority thread, one page at a time,

@@ -105,11 +105,12 @@ internal object StatOps : OpArea {
 
     private fun after(c: Ctx, id: String) = objOf(MoodStore(c.context).load(), id)
 
-    private fun refuseLocked(c: Ctx, stat: JSONObject) =
-        RowLockOps.refuseLocked(c.context, RowLockOps.route(c.context, ListOps.STATS, stat.getString("id")), stat.getString("name"))
+    private fun row(stat: JSONObject) = listOf(RowRef(ListOps.STATS, stat.getString("id"), stat.getString("name")))
+
+    private fun made(a: Applied) = (a.after as? JSONObject)?.let(::row).orEmpty()
 
     override val ops = listOf(
-        Op("stats.create") { c ->
+        Op("stats.create", locks = Locks.undo { _, a -> made(a) }) { c ->
             val scale = c.optInt("scale") ?: 5
             if (scale !in SCALES) AssistantRules.invalid("scale must be 2, 3 or 5")
             val name = MoodStore.sanitizeName(c.str("name"))
@@ -122,12 +123,11 @@ internal object StatOps : OpArea {
             }
             Applied(null, statObj(stat), t)
         },
-        Op("stats.edit", current = { c -> stat(c) }) { c ->
+        Op("stats.edit", current = { c -> stat(c) }, locks = Locks.both { c -> if (c.obj("changes").has("name")) row(stat(c)) else emptyList() }) { c ->
             val d = MoodStore(c.context).load()
             val before = stat(c, d)
             val id = before.getString("id")
             val changes = c.obj("changes")
-            if (changes.has("name")) refuseLocked(c, before)
             val (_, t) = Mood.run(c) { store ->
                 val custom = d.stat(id)
                 if (custom != null) {
@@ -142,10 +142,9 @@ internal object StatOps : OpArea {
             }
             Applied(before, after(c, id), t)
         },
-        Op("stats.delete", current = { c -> stat(c) }) { c ->
+        Op("stats.delete", current = { c -> stat(c) }, locks = Locks.now { c -> row(stat(c)) }) { c ->
             val before = stat(c)
             if (before.optBoolean("builtIn")) AssistantRules.invalid("${before.getString("name")} is built in and can't be deleted.")
-            refuseLocked(c, before)
             val (_, t) = Mood.run(c) { it.deleteStat(before.getString("id")) }
             Applied(before, null, t)
         },
@@ -229,8 +228,12 @@ internal object SupplementOps : OpArea {
         return s.copy(fixes = if (taken == s.isScheduled(date)) s.fixes - date else s.fixes + (date to taken))
     }
 
+    private fun row(c: Ctx) = find(c).let { listOf(RowRef(RowLockOps.SUPPLEMENTS, it.id, it.name)) }
+
+    private fun made(a: Applied) = (a.after as? JSONObject)?.let { listOf(RowRef(RowLockOps.SUPPLEMENTS, it.getString("id"), it.getString("name"))) }.orEmpty()
+
     override val ops = listOf(
-        Op("supplements.add") { c ->
+        Op("supplements.add", locks = Locks.undo { _, a -> made(a) }) { c ->
             val today = LocalDate.now()
             val amount = c.optDouble("amount")?.toFloat() ?: 1f
             if (amount <= 0f) AssistantRules.invalid("amount must be more than 0")
@@ -240,7 +243,7 @@ internal object SupplementOps : OpArea {
             }
             Applied(null, s?.let { obj(it, today) }, t)
         },
-        Op("supplements.edit", current = ::current) { c ->
+        Op("supplements.edit", current = ::current, locks = Locks.both(::row)) { c ->
             val today = LocalDate.now()
             val s = find(c)
             val changes = c.obj("changes")
@@ -251,12 +254,12 @@ internal object SupplementOps : OpArea {
             }
             Applied(obj(s, today), obj(new, today), t)
         },
-        Op("supplements.delete", current = ::current) { c ->
+        Op("supplements.delete", current = ::current, locks = Locks.now(::row)) { c ->
             val s = find(c)
             val (_, t) = Mood.run(c) { it.deleteSupplement(s.id) }
             Applied(obj(s, LocalDate.now()), null, t)
         },
-        Op("supplements.day.set", current = ::current) { c ->
+        Op("supplements.day.set", current = ::current, locks = Locks.none("records whether it was taken")) { c ->
             val s = find(c)
             val date = runCatching { LocalDate.parse(c.str("date")) }.getOrNull() ?: AssistantRules.invalid("date must be YYYY-MM-DD")
             val new = dayFixed(s, date, c.bool("taken"))
@@ -272,15 +275,17 @@ internal object JournalOps : OpArea {
 
     private fun date(c: Ctx): LocalDate = runCatching { LocalDate.parse(c.str("date")) }.getOrNull() ?: AssistantRules.invalid("date must be YYYY-MM-DD")
 
+    private fun row(c: Ctx) = date(c).let { listOf(RowRef(RowLockOps.JOURNAL, it.toString(), it.toString())) }
+
     override val ops = listOf(
-        Op("journal.replace") { c ->
+        Op("journal.replace", locks = Locks.both(::row)) { c ->
             val date = date(c)
             val text = c.str("text")
             val before = MoodStore(c.context).getDay(date)?.note
             val (_, t) = Mood.run(c) { it.setNote(date, text) }
             Applied(before, MoodStore(c.context).getDay(date)?.note, t)
         },
-        Op("journal.delete") { c ->
+        Op("journal.delete", locks = Locks.now(::row)) { c ->
             val date = date(c)
             val before = MoodStore(c.context).getDay(date)?.note ?: AssistantRules.missing("There's no journal entry for $date.")
             val (_, t) = Mood.run(c) { it.setNote(date, null) }

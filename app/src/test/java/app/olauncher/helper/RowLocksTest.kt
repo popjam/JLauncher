@@ -130,4 +130,36 @@ class RowLocksTest {
         assertTrue("lock" in RowLocks.WHILE_LOCKED)
         assertTrue("unhide" in RowLocks.WHILE_LOCKED)
     }
+
+    @Test
+    fun aLockCoversWhatIsUnderIt() {
+        assertEquals(listOf("t3", "t3/inbox"), RowLocks.over("t3SummaryFragment"))
+        assertEquals(listOf("t3", "t3/old"), RowLocks.over("t3SummaryFragment", old = true))
+        assertEquals(listOf("t3", "t3/updates"), RowLocks.over("goosepipeUpdateFragment"))
+        assertEquals(listOf("t3", "t3/stats"), RowLocks.over("dataListFragment", "t3.stats.program"))
+        assertEquals(listOf("newsletter", "newsletter/issues"), RowLocks.over("newsletterReaderFragment"))
+    }
+
+    @Test
+    fun aReplyOpenedFromAnotherPageIsOnlyUnderT3() {
+        assertEquals(listOf("t3"), RowLocks.over("t3SummaryFragment", elsewhere = true))
+    }
+
+    @Test
+    fun aLockedListLeavesItsThingsOpen() {
+        assertTrue(RowLocks.over("dataListFragment", "folder", "stats/lists/places").isEmpty())
+        assertTrue(RowLocks.over("placePageFragment").isEmpty())
+        assertTrue(RowLocks.over("statFragment").isEmpty())
+    }
+
+    @Test
+    fun aRequestIsUnderNoLock() = assertTrue(RowLocks.over("t3RequestFragment").isEmpty())
+
+    @Test
+    fun aLockedCardIsFoundByItsPage() {
+        val key = RowLocks.key("rowPageFragment", "money.overview//This week")
+        assertEquals("money.overview/", RowLocks.host(key, "This week"))
+        assertNull(RowLocks.host(key, "week"))
+        assertNull(RowLocks.host(place, "4"))
+    }
 }

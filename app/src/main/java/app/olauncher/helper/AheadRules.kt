@@ -14,5 +14,7 @@ object AheadRules {
 
     fun keeps(newestAt: Long?, startedAt: Long): Boolean = newestAt == null || newestAt <= startedAt
 
+    fun covers(readFrom: Long?, since: Long): Boolean = since == 0L || readFrom != null && readFrom >= since
+
     fun everyMs(minutes: Int): Long = minutes.coerceIn(EVERY_MIN, EVERY_MAX) * 60_000L
 }

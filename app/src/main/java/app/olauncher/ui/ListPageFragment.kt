@@ -18,6 +18,7 @@ import app.olauncher.helper.RowLocks
 import app.olauncher.helper.SwipeTargets
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.inAppTheme
 
 /**
  * The standard list page (the Stats list is one): a title header with the list's pixel icon (holding it
@@ -80,7 +81,7 @@ abstract class ListPageFragment : Fragment() {
         internal fun readAhead(context: android.content.Context, page: ListPageFragment) {
             val key = page.cacheKey
             val began = android.os.SystemClock.elapsedRealtime()
-            val data = page.load(context.applicationContext) ?: return
+            val data = page.load(context.inAppTheme()) ?: return
             if (!app.olauncher.helper.AheadRules.keeps(readAt[key], began)) return
             cache[key] = data
             readAt[key] = android.os.SystemClock.elapsedRealtime()
@@ -282,29 +283,32 @@ abstract class ListPageFragment : Fragment() {
     /** Which read is the latest: an older one finishing late is dropped */
     private var reads = 0
 
-    /** Reads the rows' data again off the main thread, and draws them again if it changed */
-    private fun reload() {
+    internal open fun reload() {
         val context = context?.applicationContext ?: return
         val key = cacheKey
         val asked = ++reads
         if (loaded != null) waiting(true)
         worker.execute {
-            val data = runCatching { load(context) }.getOrNull() ?: return@execute main.post { if (asked == reads) waiting(false) }.let {}
+            val data = runCatching { load(context.inAppTheme()) }.getOrNull() ?: return@execute main.post { if (asked == reads) waiting(false) }.let {}
             readAt[key] = android.os.SystemClock.elapsedRealtime()
             main.post {
                 if (asked != reads || _rows == null) return@post
                 waiting(false)
                 cache[key] = data
-                if (data == loaded) return@post
-                loaded = data
-                draw()
-                if (scrollPending) {
-                    scrollPending = false
-                    _scroll?.restoreScroll(keptScroll)
+                if (data != loaded) {
+                    loaded = data
+                    draw()
+                    if (scrollPending) {
+                        scrollPending = false
+                        _scroll?.restoreScroll(keptScroll)
+                    }
                 }
+                wasRead()
             }
         }
     }
+
+    internal open fun wasRead() {}
 
     private val renamed: () -> Unit = { if (view != null) redrawLocks() }
 
@@ -332,8 +336,7 @@ abstract class ListPageFragment : Fragment() {
         super.onDestroyView()
     }
 
-    /** Draws the header and the rows again (and again once they're read afresh, for a list that [loadsOffMain] and changed) */
-    internal fun rebuild() {
+    internal open fun rebuild() {
         draw()
         if (loadsOffMain && _rows != null) reload()
     }
@@ -354,7 +357,7 @@ abstract class ListPageFragment : Fragment() {
         val context = requireContext()
         val ink = context.getColorFromAttr(R.attr.primaryColor)
         val own = title
-        val look = RowLooks.page(this, own)
+        val look = RowLooks.page(this)
         val named = look?.name ?: own
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL

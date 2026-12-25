@@ -46,6 +46,13 @@ internal class OpenSetting {
     var under: View? = null
     var typing: (() -> Unit)? = null
     var typed: Pair<String, String>? = null
+
+    fun letGo() {
+        row = null
+        ripple = null
+        under = null
+        typing = null
+    }
 }
 
 internal fun CardPageFragment.plainSettings(items: List<SettingItem>): RenderedList {

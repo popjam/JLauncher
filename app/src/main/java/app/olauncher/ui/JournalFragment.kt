@@ -115,7 +115,7 @@ class JournalFragment : Fragment(), PageHost {
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20.dpToPx(), 48.dpToPx(), 20.dpToPx(), 64.dpToPx())
-            addView(pageHeader(context, StatIcons.BOOK, getString(R.string.journal)) { findNavController().popBackStack() }
+            addView(pageHeader(context, StatIcons.BOOK, getString(R.string.journal), RowLooks.page(this@JournalFragment)) { findNavController().popBackStack() }
                 .holdOpens(this@JournalFragment) { Routes.settings(this@JournalFragment, SettingsFragment.NOTES) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = (-20).dpToPx() })
             addView(today, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })

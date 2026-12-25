@@ -327,3 +327,10 @@ data class T3WatchdogSettings(
         }
     }
 }
+
+class T3InboxView(val locked: Boolean, private val hidesAssistant: Boolean, private val requestsOnly: Boolean) {
+
+    fun items(all: List<T3Item>): List<T3Item> = if (locked) T3Inbox.duringLock(all, hidesAssistant, requestsOnly) else all
+
+    fun cards(all: List<T3Card>, items: List<T3Item>): List<T3Card> = if (locked) T3Cards.duringLock(all, items, hidesAssistant, requestsOnly) else all
+}

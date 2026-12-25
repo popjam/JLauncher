@@ -12,6 +12,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import app.olauncher.R
+import app.olauncher.helper.RowTap
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 
@@ -125,12 +126,16 @@ class HoldList<K : Any>(
         // Where the finger went down, to tell a tap on the hint from one on the rest of the row
         var downX = 0f
         row.setOnClickListener {
-            when {
-                selecting -> if (selectable && lockOf(row) == null) toggle(key)
-                onHintTap != null && row.width > 0 && downX >= row.width * (1 - HINT_SHARE) -> onHintTap()
-                onIconTap != null && downX <= ICON_DP * row.resources.displayMetrics.density -> onIconTap()
-                onTap != null -> onTap()
-                tapOpensMenu -> menu()
+            val side = when {
+                onHintTap != null && row.width > 0 && downX >= row.width * (1 - HINT_SHARE) -> onHintTap
+                onIconTap != null && downX <= ICON_DP * row.resources.displayMetrics.density -> onIconTap
+                else -> onTap
+            }
+            when (RowTap.of(selecting, selectable, lockOf(row) != null, side != null, tapOpensMenu) { routes[row]?.let { RowGate.refuses(row.context, it.destination, it.args) } == true }) {
+                RowTap.SELECT -> toggle(key)
+                RowTap.RUN -> side?.invoke()
+                RowTap.MENU -> menu()
+                RowTap.NOTHING -> {}
             }
         }
         row.setOnLongClickListener(null)
@@ -184,7 +189,7 @@ class HoldList<K : Any>(
         val context = row.context
         val route = routes[row] ?: return actions + RowLooks.actions(row, things[row], name.orEmpty(), false, actions.map { it.id ?: HoldButtons.look(context, it.label).id }.toSet())
         val thing = RowGate.thing(context, route)
-        val until = RowGate.until(context, thing)
+        val until = RowGate.until(context, route)
         val open = context.getString(R.string.open_app)
         val opens = onTap?.takeIf { actions.none { HoldButtons.look(context, it.label).id == "open" } }?.let { Action(open, id = "open", run = it) }
         val lock = thing?.let {

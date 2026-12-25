@@ -49,8 +49,10 @@ internal sealed class RowOwner {
     data class ThreadName(val thread: String, val machine: String?, val machineName: String?) : RowOwner()
 }
 
-internal class RowThing(val key: String, val owner: RowOwner = RowOwner.Kept, val original: String? = null) {
-    fun titled(title: String) = RowThing(key, owner, original ?: title)
+internal class RowThing(val key: String, val owner: RowOwner = RowOwner.Kept, val original: String? = null, val within: String? = null) {
+    fun titled(title: String) = RowThing(key, owner, original ?: title, within)
+
+    fun inside(text: String) = RowThing(key, owner, original ?: text, text)
 }
 
 internal class RowLook(val name: String?, val grid: String?)
@@ -131,19 +133,13 @@ internal object RowLooks {
         return kept?.let { RowLook(it.name, it.grid) }
     }
 
-    fun titled(context: Context, title: String): RowLook? =
-        if (!Lists.on(context)) null else RowNames.titled(context, title)?.let { RowLook(it.name, it.grid) }
+    fun app(name: String): RowThing = RowThing("appPageFragment|$name", RowOwner.AppName(name))
 
-    fun hint(context: Context, value: String): String =
-        if (!Lists.on(context)) value else RowNames.titled(context, value)?.name ?: RowApps.renamed(context, value) ?: value
+    fun shown(context: Context, thing: RowThing?, text: String): String = RowNames.shown(text, look(context, thing)?.name, thing?.within)
 
     fun name(context: Context, thing: RowThing?, original: String): String = look(context, thing)?.name ?: original
 
-    fun page(page: Fragment, title: String): RowLook? {
-        val context = page.context ?: return null
-        if (!Lists.on(context)) return null
-        return look(context, pageThing(page)) ?: titled(context, title)
-    }
+    fun page(page: Fragment): RowLook? = page.context?.takeIf { Lists.on(it) }?.let { look(it, pageThing(page)) }
 
     fun pageThing(page: Fragment): RowThing? {
         val context = page.context ?: return null
@@ -193,7 +189,7 @@ internal object RowLooks {
 
     fun named(context: Context, row: SettingRow, thing: RowThing?): SettingRow {
         val look = look(context, thing)
-        val value = row.value?.let { hint(context, it) }
+        val value = row.value?.let { shown(context, row.valueThing, it) }
         if (look == null && value == row.value) return row
         return row.copy(title = look?.name ?: row.title, icon = if (row.icon == null) null else look?.grid ?: row.icon, value = value)
     }
@@ -205,7 +201,7 @@ internal object RowLooks {
         val icon = group.getChildAt(0)
         val look = look(context, thing)
         if (look != null) {
-            look.name?.let { (group.getChildAt(1) as? TextView)?.text = it }
+            if (look.name != null) (group.getChildAt(1) as? TextView)?.let { it.text = RowNames.shown(it.text.toString(), look.name, thing?.within) }
             look.grid?.let { grid ->
                 if (icon != null && icon !is TextView) {
                     val was = icon.background
@@ -214,10 +210,6 @@ internal object RowLooks {
                 }
             }
         }
-        val value = group.getChildAt(2) as? TextView ?: return
-        val text = value.text.toString()
-        val shown = if (text.isEmpty()) text else hint(context, text)
-        if (shown != text) value.text = shown
     }
 
     fun actions(row: View, thing: RowThing?, label: String, locked: Boolean, taken: Set<String?>): List<HoldList.Action> {
@@ -397,8 +389,6 @@ internal object RowApps {
     fun pkgNow(context: Context, name: String): String? = (packages ?: read(context))[name]
 
     fun label(context: Context, pkg: String): String? = Prefs(context).getAppRenameLabel(pkg).trim().ifEmpty { null }
-
-    fun renamed(context: Context, name: String): String? = pkg(context, name)?.let { label(context, it) }
 
     fun grid(context: Context, pkg: String): String? =
         HomeLooks.apps(context)[HomeLooks.appKey(pkg, android.os.Process.myUserHandle().toString())]?.let { it.grid ?: AppIcons.named(it.icon)?.grid }

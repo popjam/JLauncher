@@ -190,12 +190,14 @@ private fun clientPageRows(context: Context, id: String): List<DataRow> {
     val delete = if (!MassageSync.signedIn(context)) emptyList() else listOf(action(context, "delete", R.string.massage_delete_client, StatIcons.CROSS, Style.Palette.RED) { f ->
         f.massageDeleteClient(c) { Nav.open(f, ProjectFolders.route(f.requireContext(), "massage/clients")) }
     })
-    return shownCards(context, CLIENT_ARRANGE, listOf(
+    val (last, first) = shownCards(context, CLIENT_ARRANGE, listOf(
         context.getString(R.string.massage_profile) to profile,
         context.getString(R.string.massage_client_notes) to notes,
         context.getString(R.string.massage_appointments) to visits,
         context.getString(R.string.massage_session_notes) to sessions,
-    )) + actions + shownCards(context, CLIENT_ARRANGE, listOf(context.getString(R.string.massage_delete_client) to delete))
+        context.getString(R.string.massage_delete_client) to delete,
+    )).partition { it in delete }
+    return first + actions + last
 }
 
 internal fun clientActions(context: Context, client: MassageData.Client): List<DataAction> {

@@ -366,7 +366,7 @@ class NewsletterCustomSummaryFragment : CardPageFragment() {
         if (view == null) return
         val context = requireContext()
         headerHolder?.removeAllViews()
-        headerHolder?.addView(pageHeader(context, NewsletterArt.ICON, getString(R.string.nl_custom_run_title)) { findNavController().popBackStack() }.apply {
+        headerHolder?.addView(pageHeader(context, NewsletterArt.ICON, getString(R.string.nl_custom_run_title), RowLooks.page(this)) { findNavController().popBackStack() }.apply {
             (this as? LinearLayout)?.addView(TextView(context, null, 0, R.style.TextSmall).apply {
                 text = getString(R.string.nl_custom_step, 3)
                 textSize = Style.TEXT_BODY

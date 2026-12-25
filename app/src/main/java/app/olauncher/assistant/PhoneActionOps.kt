@@ -54,14 +54,16 @@ internal object PhoneActionOps : OpArea {
     private fun audio(c: Context) = c.getSystemService(AudioManager::class.java)
     private fun notifications(c: Context) = c.getSystemService(NotificationManager::class.java)
 
+    private val NO_ROW = Locks.none("has no row")
+
     override val ops: List<Op> = listOf(
-        Op("alarm.set", offMain = true, apply = ::alarm),
-        Op("timer.set", offMain = true, apply = ::timer),
-        Op("sound.mode", offMain = true, apply = ::soundMode),
-        Op("volume.set", offMain = true, apply = ::volume),
-        Op("brightness.set", offMain = true, apply = ::brightness),
-        Op("torch.set", offMain = true, apply = ::torch),
-        Op("dnd.set", offMain = true, apply = ::dnd),
+        Op("alarm.set", offMain = true, locks = NO_ROW, apply = ::alarm),
+        Op("timer.set", offMain = true, locks = NO_ROW, apply = ::timer),
+        Op("sound.mode", offMain = true, locks = NO_ROW, apply = ::soundMode),
+        Op("volume.set", offMain = true, locks = NO_ROW, apply = ::volume),
+        Op("brightness.set", offMain = true, locks = NO_ROW, apply = ::brightness),
+        Op("torch.set", offMain = true, locks = NO_ROW, apply = ::torch),
+        Op("dnd.set", offMain = true, locks = NO_ROW, apply = ::dnd),
     )
 
     override val restorers: List<Restorer> = listOf(

@@ -12,6 +12,7 @@ import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3ChatRequests
 import app.olauncher.t3.T3AssistantSend
 import app.olauncher.t3.T3Drafts
+import app.olauncher.t3.T3InboxView
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Lock
@@ -56,7 +57,13 @@ internal object T3Gate {
         else -> null
     }
 
-    private fun paOf(context: Context, destination: Int, args: Bundle?): Boolean {
+    fun inboxView(context: Context): T3InboxView {
+        val lock = T3Lock.current(context)
+        val row = RowGate.inboxLocked(context)
+        return T3InboxView(lock != null || row, T3Lock.assistantLocked(lock), lock?.held == true || row && RowGate.assistantLocked(context))
+    }
+
+    internal fun paOf(context: Context, destination: Int, args: Bundle?): Boolean {
         if (destination == R.id.assistantFragment) return true
         val item = when (destination) {
             R.id.t3QuizFragment -> args?.getString(T3QuizFragment.THREAD)?.let { t ->

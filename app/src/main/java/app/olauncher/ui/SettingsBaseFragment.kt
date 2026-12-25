@@ -159,7 +159,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
     private fun listHeader(): View {
         val context = requireContext()
         val own = title()
-        val look = RowLooks.look(context, RowLooks.settingsPage(this)) ?: RowLooks.titled(context, own)
+        val look = RowLooks.look(context, RowLooks.settingsPage(this))
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -261,6 +261,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
         headerSlot = null
         topSlot = null
         pull = null
+        shown.clear()
         main.removeCallbacksAndMessages(null)
         super.onDestroyView()
     }

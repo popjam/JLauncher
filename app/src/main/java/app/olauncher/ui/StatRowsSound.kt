@@ -131,9 +131,9 @@ internal fun musicRows(f: StatFigures): List<DataRow> {
     val used = StatRanks.totals(recent.keys.toList()) { recent.getValue(it).apps }
     val apps = if (used.size < 2) null else f.pageRow(R.string.music_apps, StatIcons.PHONE, f.playerName(used.first().first), used) {
         listOf(RowPart.Rows(f.rankedRows(used, { StatIcons.PHONE }, { f.length(it) }) { pkg, value, image ->
-            DataRow(pkg, f.playerName(pkg), image, f.stat.themeColor, value)
+            DataRow(pkg, f.playerName(pkg), image, f.stat.themeColor, value, thing = RowLooks.app(f.playerName(pkg)))
         }))
-    }
+    }.with(valueThing = RowLooks.app(f.playerName(used.first().first)))
 
     return listOfNotNull(listening, calendar, whenRow, artists, tracks, new, mood, apps)
 }

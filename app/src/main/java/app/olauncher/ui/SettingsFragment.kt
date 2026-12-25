@@ -821,8 +821,8 @@ class SettingsFragment : LockdownBaseFragment() {
         // Shown on only while the service that does it is on too, so a tap on one that looks off always turns it on
         val lockOn = prefs.lockModeOn && (!needsService || service)
         return Rows(
-            row("swipeLeft", getString(R.string.swipe_left), R.string.info_swipe_left, value = swipeName(true)) { pickSwipe(true) }.let { swipeRow(it, true) },
-            row("swipeRight", getString(R.string.swipe_right), R.string.info_swipe_right, value = swipeName(false)) { pickSwipe(false) }.let { swipeRow(it, false) },
+            row("swipeLeft", getString(R.string.swipe_left), R.string.info_swipe_left, value = swipeName(true)) { pickSwipe(true) }.copy(valueThing = swipeThing(true)).let { swipeRow(it, true) },
+            row("swipeRight", getString(R.string.swipe_right), R.string.info_swipe_right, value = swipeName(false)) { pickSwipe(false) }.copy(valueThing = swipeThing(false)).let { swipeRow(it, false) },
             segment("swipeDown", getString(R.string.swipe_down), R.string.info_swipe_down, listOf(getString(R.string.notifications), getString(R.string.search)),
                 downs.indexOf(prefs.swipeDownAction)) {
                 prefs.swipeDownAction = downs[it]
@@ -861,6 +861,13 @@ class SettingsFragment : LockdownBaseFragment() {
         if (choice == WhereIWas.Choice.RECENTS && !service) return askAccessibility(ASKED_FOR_RECENTS)
         prefs.homeOnHome = choice
         render()
+    }
+
+    private fun swipeThing(left: Boolean): RowThing? = when (swipeIndex(left)) {
+        1 -> RowLooks.folder(ProjectRegistry.STATS)
+        2 -> RowLooks.thing(requireContext(), R.id.statsHomeFragment, null)
+        SWIPE_APP -> (if (left) prefs.appNameSwipeLeft else prefs.appNameSwipeRight).takeIf { it.isNotEmpty() }?.let { RowLooks.app(it) }
+        else -> null
     }
 
     private fun swipeRow(row: SettingRow, left: Boolean): SettingRow {
@@ -1655,11 +1662,7 @@ internal fun finishAccessibilityAsk(context: Context, prefs: Prefs) {
     }
 }
 
-/**
- * The header the stats pages share: ‹, an icon, and the title, large. Tapping ‹ goes back.
- */
-fun pageHeader(context: android.content.Context, icon: String?, title: String, onBack: () -> Unit): View {
-    val look = RowLooks.titled(context, title)
+internal fun pageHeader(context: android.content.Context, icon: String?, title: String, look: RowLook? = null, onBack: () -> Unit): View {
     val ink = context.getColorFromAttr(R.attr.primaryColor)
     return LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL

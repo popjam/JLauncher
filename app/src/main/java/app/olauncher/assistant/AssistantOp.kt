@@ -57,13 +57,28 @@ internal fun JSONObject.textList(name: String): List<String> {
 
 internal class Applied(val before: Any?, val after: Any?, val tombstone: String? = null)
 
+internal data class RowRef(val list: String, val key: String, val name: String)
+
+internal class Locks private constructor(val free: String?, val now: (Ctx) -> List<RowRef>, val undo: (Ctx, Applied, List<RowRef>) -> List<RowRef>) {
+    companion object {
+        fun none(why: String) = Locks(why, { emptyList() }, { _, _, _ -> emptyList() })
+        fun now(rows: (Ctx) -> List<RowRef>) = Locks(null, rows) { _, _, _ -> emptyList() }
+        fun undo(rows: (Ctx, Applied) -> List<RowRef>) = Locks(null, { emptyList() }, { c, done, _ -> rows(c, done) })
+        fun split(now: (Ctx) -> List<RowRef>, undo: (Ctx, Applied) -> List<RowRef>) = Locks(null, now, { c, done, _ -> undo(c, done) })
+        fun both(rows: (Ctx) -> List<RowRef>) = Locks(null, rows) { _, _, before -> before }
+    }
+}
+
 internal class Op(
     val name: String,
     val guard: (Ctx) -> Guard = { Guard.NONE },
     val current: ((Ctx) -> Any?)? = null,
     val offMain: Boolean = false,
-    val apply: (Ctx) -> Applied,
-)
+    val locks: Locks? = null,
+    apply: (Ctx) -> Applied,
+) {
+    val apply: (Ctx) -> Applied = { c -> RowLockOps.guarded(c, locks, apply) }
+}
 
 internal fun jsonList(items: Collection<Any?>) = JSONArray(items)
 

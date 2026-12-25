@@ -7,7 +7,6 @@ import app.olauncher.helper.Battery
 import app.olauncher.helper.Formats
 import app.olauncher.helper.Workload
 import app.olauncher.helper.appUsagePermissionGranted
-import app.olauncher.helper.getColorFromAttr
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -77,7 +76,7 @@ internal object BatteryRows {
             listOf(RowPart.Line(listOf(RowPart.LineSpan(title, title, start, end,
                 shown.map { RowPart.Point(it.time, it.level.toFloat(), green.takeIf { _ -> it.charging }) }, midnights,
                 rows = listOf(DataRow("charging", context.getString(R.string.battery_charging), StatIcons.BOLT, green, Formats.duration(chargingMs))))),
-                context.getColorFromAttr(R.attr.primaryColor), { "${it.roundToInt()}%" }, top = 100f))
+                null, { "${it.roundToInt()}%" }, top = 100f))
         }
     }
 
@@ -108,9 +107,10 @@ internal object BatteryRows {
         if (total <= 0) return missing(context, R.string.battery_uses, StatIcons.PHONE, context.getString(R.string.lists_stats_no_days))
         val top = BatteryFigures.topApps(context, usage)
         val rows = ListRows.ranked(top.map {
-            DataRow(it.pkg, it.name, StatIcons.PHONE, Style.Palette.GREEN, "${Formats.duration(it.ms)} · ${it.ms * 100 / total}%")
+            DataRow(it.pkg, it.name, StatIcons.PHONE, Style.Palette.GREEN, "${Formats.duration(it.ms)} · ${it.ms * 100 / total}%", thing = RowLooks.app(it.name))
         }, top.map { it.ms.toFloat() })
-        return row(context, R.string.battery_uses, StatIcons.PHONE, top.first().name, rows.map { it.value }) { listOf(RowPart.Rows(rows)) }
+        return row(context, R.string.battery_uses, StatIcons.PHONE, top.first().name, rows.map { it.name to it.value }) { listOf(RowPart.Rows(rows)) }
+            .with(valueThing = RowLooks.app(top.first().name))
     }
 
     private fun own(context: Context, samples: List<Battery.Sample>): DataRow {

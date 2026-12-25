@@ -12,12 +12,13 @@ object Walks {
 
     private fun file(context: Context) = File(context.noBackupFilesDir, "step_minutes")
 
+    fun counted(context: Context, at: Long, total: Long) = counted(file(context), at, total)
+
     @Synchronized
-    fun counted(context: Context, at: Long, total: Long) {
+    internal fun counted(file: File, at: Long, total: Long) {
         val minute = at / MINUTE
         if (minute == last) return
         last = minute
-        val file = file(context)
         file.appendText("$at $total\n")
         if (file.length() > TRIM_BYTES) trim(file, at - KEEP_MS)
     }
@@ -27,9 +28,11 @@ object Walks {
         file.writeText(kept.joinToString("") { "$it\n" })
     }
 
+    fun samples(context: Context, from: Long, until: Long): List<Pair<Long, Long>> = samples(file(context), from, until)
+
     @Synchronized
-    fun samples(context: Context, from: Long, until: Long): List<Pair<Long, Long>> = runCatching {
-        file(context).takeIf { it.exists() }?.useLines { lines ->
+    internal fun samples(file: File, from: Long, until: Long): List<Pair<Long, Long>> = runCatching {
+        file.takeIf { it.exists() }?.useLines { lines ->
             lines.mapNotNull { line ->
                 val at = line.substringBefore(' ').toLongOrNull() ?: return@mapNotNull null
                 val total = line.substringAfter(' ').toLongOrNull() ?: return@mapNotNull null

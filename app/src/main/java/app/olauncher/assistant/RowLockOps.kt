@@ -3,10 +3,14 @@ package app.olauncher.assistant
 import android.content.Context
 import androidx.core.os.bundleOf
 import app.olauncher.R
+import app.olauncher.helper.AppLocks
 import app.olauncher.helper.Lists
+import app.olauncher.helper.NotificationHistory
 import app.olauncher.helper.RowLocks
 import app.olauncher.ui.CategoryPageFragment
+import app.olauncher.ui.DataLists
 import app.olauncher.ui.Folder
+import app.olauncher.ui.JournalRows
 import app.olauncher.ui.NavRoute
 import app.olauncher.ui.PersonPageFragment
 import app.olauncher.ui.PlacePageFragment
@@ -14,9 +18,12 @@ import app.olauncher.ui.ProjectFolders
 import app.olauncher.ui.RowGate
 import app.olauncher.ui.ShopPageFragment
 import app.olauncher.ui.StatFragment
+import app.olauncher.ui.SuggestedPlacePageFragment
+import app.olauncher.ui.SupplementRows
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -39,9 +46,37 @@ internal object RowLockOps : OpArea {
         else -> null
     }
 
-    fun refuseLocked(context: Context, route: NavRoute?, name: String) {
-        val until = RowGate.until(context, route) ?: return
-        AssistantRules.refuse(AssistantRules.Code.LOCKDOWN, "$name is locked on the phone until ${at(until)}.")
+    const val APPS = "apps"
+    const val SUPPLEMENTS = "supplements"
+    const val JOURNAL = "journal"
+    const val SUGGESTED = "suggestedPlaces"
+    private const val CARD = "card/"
+
+    fun card(page: String, card: String, name: String) = RowRef(CARD + page, card, name)
+
+    private fun until(context: Context, row: RowRef): Long? = when {
+        !Lists.on(context) -> null
+        row.list == APPS -> NotificationHistory.packageOf(context, row.key)?.let { AppLocks.until(context, it) }
+        !RowLocks.any(context) -> null
+        row.list.startsWith(CARD) -> DataLists.cardRoutes(context, row.list.removePrefix(CARD), row.key).mapNotNull { RowGate.until(context, it) }.maxOrNull()
+        row.list == SUPPLEMENTS -> RowGate.until(context, NavRoute(R.id.dataListFragment, bundleOf(DataLists.SOURCE to SupplementRows.ONE, DataLists.KEY to row.key)))
+        row.list == JOURNAL -> RowGate.until(context, JournalRows.route(LocalDate.parse(row.key)))
+        row.list == SUGGESTED -> RowGate.until(context, NavRoute(R.id.suggestedPlaceFragment, SuggestedPlacePageFragment.args(row.key)))
+        else -> RowGate.until(context, route(context, row.list, row.key))
+    }
+
+    fun refuseLocked(context: Context, rows: List<RowRef>) {
+        val (row, until) = rows.firstNotNullOfOrNull { r -> until(context, r)?.let { r to it } } ?: return
+        AssistantRules.refuse(AssistantRules.Code.LOCKDOWN, "${row.name} is locked on the phone until ${at(until)}.")
+    }
+
+    fun guarded(c: Ctx, locks: Locks?, apply: (Ctx) -> Applied): Applied {
+        if (locks == null || locks.free != null || !Lists.on(c.context)) return apply(c)
+        val rows = locks.now(c)
+        refuseLocked(c.context, rows)
+        val done = apply(c)
+        done.tombstone?.let { id -> locks.undo(c, done, rows).takeIf { it.isNotEmpty() }?.let { Tombstones.tag(c.context, id, it) } }
+        return done
     }
 
     private fun at(until: Long): String = TIME.format(Instant.ofEpochMilli(until).atZone(ZoneId.systemDefault()))
@@ -50,7 +85,7 @@ internal object RowLockOps : OpArea {
         if (!Lists.on(context)) emptyList() else RowLocks.live(context).map { JSONObject().put("name", it.name).put("page", it.key).put("until", at(it.until)) })
 
     override val ops = listOf(
-        Op("lists.row.lock") { c ->
+        Op("lists.row.lock", locks = Locks.none("a locked row can be locked for longer")) { c ->
             if (!Lists.on(c.context)) AssistantRules.refuse(AssistantRules.Code.OLD_BUILD, AssistantRules.Messages.OLD_BUILD)
             val (list, key, name) = ListOps.found(c)
             val minutes = c.optInt("minutes")

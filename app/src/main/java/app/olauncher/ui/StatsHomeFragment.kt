@@ -248,7 +248,7 @@ class StatsHomeFragment : CardPageFragment() {
     }
 
     private fun header() {
-        cardList.addView(pageHeader(requireContext(), StatIcons.HOME, getString(R.string.stats_home)) { findNavController().popBackStack() }.holdOpens(this) { statsSettings() })
+        cardList.addView(pageHeader(requireContext(), StatIcons.HOME, getString(R.string.stats_home), RowLooks.page(this)) { findNavController().popBackStack() }.holdOpens(this) { statsSettings() })
     }
 
     // --- The days: a grid of the last days, and the picked day's mood and thoughts ---

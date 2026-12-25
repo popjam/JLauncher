@@ -102,7 +102,7 @@ internal object T3HistoryPage {
                 valueColor = if (history.hotNow()) Style.Palette.RED else null) },
             history.usual()?.let { DataRow("usual", context.getString(R.string.lists_average), FolderIcons.CHART, color, text(context, history, it)) },
             extreme?.let { p ->
-                val value = if (history.free) history.points.minOf { history.shown(it.value) } else p.highest
+                val value = if (history.free) history.least()!! else p.highest
                 DataRow("highest", context.getString(if (history.free) R.string.lists_least else R.string.lists_highest), FolderIcons.PROGRESS, color,
                     if (history.free) text(context, history, value) else text(context, history, value) + ", " + moment(context, p.at, range))
             },

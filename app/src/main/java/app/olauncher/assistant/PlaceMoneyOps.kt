@@ -11,6 +11,7 @@ import app.olauncher.helper.Places
 import app.olauncher.helper.Social
 import app.olauncher.helper.Spending
 import app.olauncher.helper.Subscriptions
+import app.olauncher.ui.SuggestedPlaces
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -84,8 +85,15 @@ internal object PlaceOps : OpArea {
     private fun tomb(c: Ctx, id: Int, b: PlaceMath.Place?, a: PlaceMath.Place?, extra: JSONObject.() -> Unit = {}) = Tombstones.put(c.context, KIND,
         JSONObject().put("id", id).put("b", b?.let(::placeJson) ?: JSONObject.NULL).put("a", a?.let(::placeJson) ?: JSONObject.NULL).apply(extra))
 
+    private fun row(p: PlaceMath.Place) = RowRef(ListOps.PLACES, p.id.toString(), p.name)
+
+    private fun made(a: Applied) = (a.after as? JSONObject)?.let { listOf(RowRef(ListOps.PLACES, it.getInt("id").toString(), it.getString("name"))) }.orEmpty()
+
+    private fun suggested(c: Ctx) = listOf(RowRef(RowLockOps.SUGGESTED,
+        SuggestedPlaces.keyOf(Places.Suggestion(c.double("lat"), c.double("lon"), emptySet(), 0, 0, 0L, 0L)), "That suggested place"))
+
     override val ops = listOf(
-        Op("places.add") { c ->
+        Op("places.add", locks = Locks.undo { _, a -> made(a) }) { c ->
             val lat = c.optDouble("lat")
             val lon = c.optDouble("lon")
             if ((lat == null) != (lon == null)) AssistantRules.invalid("Give latitude and longitude together.")
@@ -95,17 +103,15 @@ internal object PlaceOps : OpArea {
             forgetSuggestions()
             Applied(null, PlaceState.obj(c.context, c.prefs, p), tomb(c, p.id, null, p))
         },
-        Op("places.edit", current = ::current) { c ->
+        Op("places.edit", current = ::current, locks = Locks.both { c -> if (c.obj("changes").let { it.has("name") || it.has("icon") }) listOf(row(place(c))) else emptyList() }) { c ->
             val old = place(c)
             val new = edited(old, c.obj("changes"))
-            if (new.name != old.name) RowLockOps.refuseLocked(c.context, RowLockOps.route(c.context, ListOps.PLACES, old.id.toString()), old.name)
             if (new == old) return@Op Applied(PlaceState.obj(c.context, c.prefs, old), PlaceState.obj(c.context, c.prefs, new))
             Places.update(c.context, new)
             Applied(PlaceState.obj(c.context, c.prefs, old), PlaceState.obj(c.context, c.prefs, new), tomb(c, old.id, old, new))
         },
-        Op("places.delete", { c -> if (c.int("place") in c.prefs.lockdownPlaces) Guard.LOOSENS else Guard.NONE }, ::current) { c ->
+        Op("places.delete", { c -> if (c.int("place") in c.prefs.lockdownPlaces) Guard.LOOSENS else Guard.NONE }, ::current, locks = Locks.now { c -> listOf(row(place(c))) }) { c ->
             val old = place(c)
-            RowLockOps.refuseLocked(c.context, RowLockOps.route(c.context, ListOps.PLACES, old.id.toString()), old.name)
             val nights = JSONObject().apply { Places.nights(c.context).filterValues { it == old.id }.forEach { (d, id) -> put(d.toString(), id) } }
             val before = PlaceState.obj(c.context, c.prefs, old)
             val at = System.currentTimeMillis()
@@ -119,7 +125,7 @@ internal object PlaceOps : OpArea {
                 put("formerHome", former ?: JSONObject.NULL)
             })
         },
-        Op("places.night.set") { c ->
+        Op("places.night.set", locks = Locks.none("records where a night was spent")) { c ->
             val date = runCatching { LocalDate.parse(c.str("date")) }.getOrNull() ?: AssistantRules.invalid("date must be YYYY-MM-DD")
             val id = c.optInt("place")
             if (id != null && id != Places.NOWHERE && Places.place(c.context, id) == null) AssistantRules.missing("That place isn't on the phone.")
@@ -127,14 +133,14 @@ internal object PlaceOps : OpArea {
             val (_, t) = Snap.run(c, listOf(Places.PREFS), Guard.NONE) { Places.setNight(c.context, date, id) }
             Applied(before, Places.nights(c.context)[date], t)
         },
-        Op("places.suggestion.dismiss") { c ->
+        Op("places.suggestion.dismiss", locks = Locks.both(::suggested)) { c ->
             val lat = c.double("lat")
             val lon = c.double("lon")
             Places.dismiss(c.context, Places.Suggestion(lat, lon, emptySet(), 0, 0, 0L, 0L))
             forgetSuggestions()
             Applied(null, jsonOf("lat" to lat, "lon" to lon), Tombstones.put(c.context, UNDISMISS, jsonOf("lat" to lat, "lon" to lon)))
         },
-        Op("places.history.delete") { c ->
+        Op("places.history.delete", locks = Locks.none("no row of its own")) { c ->
             val old = Places.history(c.context)
             Places.deleteHistory(c.context)
             forgetSuggestions()
@@ -286,69 +292,81 @@ internal object MoneyOps : OpArea {
 
     private fun optEssential(c: Ctx) = essential(c.args)
 
+    private fun shops(names: List<String>) = names.distinct().map { RowRef(ListOps.SHOPS, it, it) }
+
+    private fun shop(c: Ctx) = purchase(c).let { if (it.manual) emptyList() else shops(listOf(it.brand)) }
+
+    private fun iconRow(c: Ctx): List<RowRef> = c.str("name").let { name ->
+        when (kind(c.str("kind"))) {
+            ItemIcons.Kind.SHOP -> shops(listOf(name))
+            ItemIcons.Kind.CATEGORY -> listOf(RowRef(ListOps.CATEGORIES, name, name))
+            ItemIcons.Kind.PROJECT -> emptyList()
+        }
+    }
+
     override val ops = listOf(
-        Op("money.icon.set") { c ->
+        Op("money.icon.set", locks = Locks.both(::iconRow)) { c ->
             val kind = kind(c.str("kind"))
             val name = c.str("name")
             val before = ItemIcons.icon(c.context, kind, name)
             val (_, t) = Snap.run(c, listOf(ItemIcons.PREFS), Guard.NONE) { ItemIcons.set(c.context, kind, name, c.optStr("icon")?.ifBlank { null }) }
             Applied(before, ItemIcons.icon(c.context, kind, name), t)
         },
-        Op("money.shop.merge") { c ->
+        Op("money.shop.merge", locks = Locks.both { c -> shops(c.list("shops") + c.str("into")) }) { c ->
             val into = c.str("into")
             val shops = c.list("shops")
             val names = (shops + into).flatMap { shopNames(c, it) }.distinct()
             val t = snap(c) { Spending.mergeShops(c.context, into, names) }
             Applied(JSONArray(shops), JSONArray(Spending.names(c.context, into)), t)
         },
-        Op("money.shop.split") { c ->
+        Op("money.shop.split", locks = Locks.both { c -> shops(listOf(c.str("shop"))) }) { c ->
             val shop = c.str("shop")
             val names = shopNames(c, shop)
             val t = snap(c) { Spending.splitShops(c.context, names) }
             Applied(JSONArray(names), null, t)
         },
-        Op("money.purchase.add") { c ->
+        Op("money.purchase.add", locks = Locks.none(NO_PAGE)) { c ->
             val cents = c.long("cents")
             if (cents == 0L) AssistantRules.invalid("The amount can't be zero.")
             val p = Spending.addManual(c.context, cents, c.str("title").trim(), c.optStr("category"), c.optLong("time") ?: System.currentTimeMillis())
             Applied(null, obj(p), Tombstones.put(c.context, PURCHASE, JSONObject().put("b", JSONObject.NULL).put("a", raw(p)).put("id", id(p))))
         },
-        Op("money.move.add") { c ->
+        Op("money.move.add", locks = Locks.none(NO_PAGE)) { c ->
             val m = MoneyMoves.add(c.context, direction(c.str("direction")), positive(c.long("cents")), c.optStr("who"), c.optStr("kind"), c.optLong("time") ?: System.currentTimeMillis())
             Applied(null, hashed(moveObj(m)), moveTomb(c, m.id, null))
         },
-        Op("money.move.edit", current = ::currentMove, apply = ::editMove),
-        Op("money.move.delete", current = ::currentMove) { c ->
+        Op("money.move.edit", current = ::currentMove, locks = Locks.none(NO_PAGE), apply = ::editMove),
+        Op("money.move.delete", current = ::currentMove, locks = Locks.none(NO_PAGE)) { c ->
             val m = move(c)
             MoneyMoves.delete(c.context, m.id)
             Applied(moveObj(m), null, moveTomb(c, m.id, m))
         },
-        Op("money.purchase.delete", current = ::current) { c ->
+        Op("money.purchase.delete", current = ::current, locks = Locks.now(::shop)) { c ->
             val p = purchase(c)
             Spending.delete(c.context, p)
             Applied(obj(p), null, Tombstones.put(c.context, PURCHASE, JSONObject().put("b", raw(p)).put("a", JSONObject.NULL).put("id", id(p))))
         },
-        Op("money.purchase.essential", current = ::current) { c ->
+        Op("money.purchase.essential", current = ::current, locks = Locks.both(::shop)) { c ->
             val p = purchase(c)
             val e = optEssential(c)
             Spending.setEssential(c.context, p, e)
             Applied(p.mark, e, Tombstones.put(c.context, MARK, JSONObject().put("id", id(p)).put("b", p.mark ?: JSONObject.NULL).put("a", e ?: JSONObject.NULL)))
         },
-        Op("money.group.essential") { c ->
+        Op("money.group.essential", locks = Locks.none("a rule for a whole group, no row of its own")) { c ->
             val g = c.str("group")
             val before = Spending.groupRules(c.context)[g]
             val e = optEssential(c)
             Spending.setGroupEssential(c.context, g, e)
             Applied(before, e, Tombstones.put(c.context, GROUP, JSONObject().put("group", g).put("b", before ?: JSONObject.NULL).put("a", e ?: JSONObject.NULL)))
         },
-        Op("money.subscription.set") { c ->
+        Op("money.subscription.set", locks = Locks.none(NO_PAGE)) { c ->
             val m = c.str("merchant")
             val cents = c.long("cents")
             if (cents <= 0) AssistantRules.invalid("The amount must be more than zero.")
             val p = period(c.str("period"))
             Applied(null, jsonOf("merchant" to m, "cents" to cents, "period" to p.name.lowercase()), snap(c) { Subscriptions.mark(c.context, m, cents, p) })
         },
-        Op("money.subscription.remove") { c ->
+        Op("money.subscription.remove", locks = Locks.none(NO_PAGE)) { c ->
             val m = c.str("merchant")
             Applied(m, null, snap(c) { Subscriptions.remove(c.context, m) })
         },
@@ -398,6 +416,7 @@ internal object MoneyOps : OpArea {
 }
 
 private const val MAX_MOVES = 300
+private const val NO_PAGE = "has no page that can be locked"
 private val MOVE_FIELDS = listOf("direction", "cents", "who", "kind")
 
 internal object ListMoney {

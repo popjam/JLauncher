@@ -44,7 +44,7 @@ class BatteryFragment : CardPageFragment() {
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             updatePadding(top = 48.dpToPx())
-            addView(pageHeader(context, StatIcons.BATTERY, getString(R.string.battery)) { findNavController().popBackStack() }.holdOpens(this@BatteryFragment) { statsSettings() })
+            addView(pageHeader(context, StatIcons.BATTERY, getString(R.string.battery), RowLooks.page(this@BatteryFragment)) { findNavController().popBackStack() }.holdOpens(this@BatteryFragment) { statsSettings() })
             addView(cardList)
         }
         val page = FrameLayout(context).apply {

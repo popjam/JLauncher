@@ -19,10 +19,12 @@ internal object AssistantOps {
 
     private val restore = Op(
         name = "restore",
+        locks = Locks.none("checked from the rows of the change it takes back"),
         guard = { c -> Tombstones.peek(c.context, c.str("tombstone"))?.let { (kind, data) -> restorers[kind]?.guard?.invoke(c, data) } ?: Guard.NONE },
         apply = { c ->
             val id = c.str("tombstone")
             val (kind, data) = Tombstones.peek(c.context, id) ?: AssistantRules.missing("Nothing to restore: it's over 30 days old or already restored.")
+            RowLockOps.refuseLocked(c.context, Tombstones.rows(c.context, id))
             val restorer = restorers[kind] ?: AssistantRules.refuse(AssistantRules.Code.OLD_BUILD, AssistantRules.Messages.OLD_BUILD)
             val after = restorer.run(c, data)
             Tombstones.take(c.context, id)

@@ -48,12 +48,16 @@ class RowNamesTest {
     }
 
     @Test
-    fun titlesOnlyWhenOneThingHadThatName() {
-        val one = mapOf(key to Entry("People", "Clients"))
-        assertEquals("People", RowNames.titles(one)["Clients"]?.name)
-        assertNull(RowNames.titles(one + ("dataListFragment|folder/x/clients" to Entry("Buyers", "Clients")))["Clients"])
-        assertNull(RowNames.titles(mapOf("setting|settingsFragment|home/|clock" to Entry("Time", "Clock")))["Clock"])
-        assertNull(RowNames.titles(mapOf("row|jlauncher.about/|build" to Entry("Version", "Build")))["Build"])
+    fun aNewNameShowsOnlyForItsOwnThing() {
+        val all = mapOf(key to Entry("People", "Clients"))
+        assertEquals("People", RowNames.shown("Clients", all[key]?.name, null))
+        assertEquals("Clients", RowNames.shown("Clients", all["dataListFragment|folder/x/clients"]?.name, null))
+    }
+
+    @Test
+    fun aNewNameInsideALongerTextKeepsTheRest() {
+        assertEquals("Corner shop · 3 Dec", RowNames.shown("Shop A · 3 Dec", "Corner shop", "Shop A"))
+        assertEquals("Shop A · 3 Dec", RowNames.shown("Shop A · 3 Dec", null, "Shop A"))
     }
 
     @Test

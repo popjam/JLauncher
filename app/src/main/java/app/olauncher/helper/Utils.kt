@@ -481,6 +481,19 @@ fun isTablet(context: Context): Boolean {
     return false
 }
 
+fun Context.inAppTheme(): Context {
+    val app = applicationContext
+    val night = when (Prefs(app).appTheme) {
+        AppCompatDelegate.MODE_NIGHT_YES -> UI_MODE_NIGHT_YES
+        AppCompatDelegate.MODE_NIGHT_NO -> Configuration.UI_MODE_NIGHT_NO
+        else -> null
+    }
+    val now = app.resources.configuration
+    val shown = if (night == null || now.uiMode and Configuration.UI_MODE_NIGHT_MASK == night) app
+        else app.createConfigurationContext(Configuration(now).apply { uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or night })
+    return android.view.ContextThemeWrapper(shown, R.style.AppTheme)
+}
+
 fun Context.isDarkThemeOn(): Boolean {
     return resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK == UI_MODE_NIGHT_YES

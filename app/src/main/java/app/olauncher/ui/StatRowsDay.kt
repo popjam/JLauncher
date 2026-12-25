@@ -164,7 +164,7 @@ internal fun peopleRows(f: StatFigures): List<DataRow> {
     val icon = StatIcons.CHAT
     val today = LocalDate.now()
     val notify: (androidx.fragment.app.Fragment) -> Unit = { page -> page.context?.let { Spending.openSettings(it) } }
-    fun person(name: String, value: String, image: String) = DataRow(name, name, image, f.stat.themeColor, value, onTap = { page -> page.openPerson(name) })
+    fun person(name: String, value: String, image: String) = DataRow(name, name, image, f.stat.themeColor, value, open = personRoute(name))
 
     fun usual(): List<DataRow> {
         val past = days.filterKeys { it < today && it >= today.minusDays(StatPageFragment.HABIT_DAYS.toLong()) }.values
@@ -203,7 +203,7 @@ internal fun peopleRows(f: StatFigures): List<DataRow> {
         { Formats.count(Math.round(it)) }, total = true, same = days.map { it.key to it.value.from }, rows = { shown ->
             val found = StatRanks.totals(shown) { date -> days[date]?.from?.mapValues { it.value.toLong() }.orEmpty() }
             f.rankedRows(found, { icon }, { Formats.count(it) }, ::person)
-        })
+        }).with(valueThing = RowLooks.thing(context, personRoute(top.first().first)))
 
     val talked = StatRanks.totals(days.keys.toList()) { date -> days.getValue(date).talkedWith }
     val phone = when {

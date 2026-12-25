@@ -1,6 +1,7 @@
 package app.olauncher.assistant
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -43,6 +44,15 @@ internal object Tombstones {
         t.optString("kind") to (t.optJSONObject("data") ?: JSONObject())
     }
 
+    fun tag(context: Context, id: String, rows: List<RowRef>) = synchronized(LOCK) {
+        val all = read(context)
+        val t = all.optJSONObject(id) ?: return
+        t.put("rows", TombstoneRules.rowsJson(rows))
+        write(context, all)
+    }
+
+    fun rows(context: Context, id: String): List<RowRef> = synchronized(LOCK) { TombstoneRules.rows(read(context).optJSONObject(id)) }
+
     fun prune(context: Context, now: Long = System.currentTimeMillis()) = synchronized(LOCK) {
         val all = read(context)
         val kept = TombstoneRules.prune(all, now)
@@ -51,6 +61,13 @@ internal object Tombstones {
 }
 
 internal object TombstoneRules {
+    fun rowsJson(rows: List<RowRef>): JSONArray = JSONArray(rows.map { JSONObject().put("list", it.list).put("key", it.key).put("name", it.name) })
+
+    fun rows(tombstone: JSONObject?): List<RowRef> {
+        val a = tombstone?.optJSONArray("rows") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { RowRef(it.optString("list"), it.optString("key"), it.optString("name")) }
+    }
+
     fun prune(all: JSONObject, now: Long): JSONObject {
         val kept = JSONObject()
         all.keys().forEach { k ->

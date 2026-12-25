@@ -10,7 +10,7 @@ internal object DefensiveOps : OpArea {
     const val ANSWER = "defensive.answer"
     private const val ANSWERED = "That suggestion was already answered."
 
-    override val ops = listOf(Op(ANSWER, apply = { c ->
+    override val ops = listOf(Op(ANSWER, locks = Locks.none("only adds locks"), apply = { c ->
         val id = c.str("id")
         if (id in DefensiveStore.answered(c.context)) AssistantRules.refuse(AssistantRules.Code.CONFLICT, ANSWERED)
         val s = DefensiveCheck.open(c.context)?.takeIf { it.id == id }

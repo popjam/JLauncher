@@ -53,4 +53,11 @@ class AheadRulesTest {
         runCatching { OnPhone.only { error("made up") } }
         assertFalse(OnPhone.now)
     }
+
+    @Test fun anEditIsOnlyCoveredByAReadThatBeganAfterIt() {
+        assertTrue(AheadRules.covers(null, 0L))
+        assertFalse(AheadRules.covers(null, 500L))
+        assertFalse(AheadRules.covers(499L, 500L))
+        assertTrue(AheadRules.covers(500L, 500L))
+    }
 }

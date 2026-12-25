@@ -260,6 +260,7 @@ private fun ListPageFragment.line(into: LinearLayout, key: String, part: RowPart
     val at = state.span.coerceIn(part.spans.indices)
     val span = part.spans[at]
     into.addView(stepper(span.title, null, null))
+    val color = part.color ?: inkFaint(255)
     val max = part.top ?: ChartPeriods.top(maxOf(span.points.maxOfOrNull { it.value } ?: 0f, (part.hot ?: 0f) * 1.1f))
     into.addView(chart { s ->
         val top = s.dp(18f)
@@ -280,19 +281,19 @@ private fun ListPageFragment.line(into: LinearLayout, key: String, part: RowPart
             points.add(PointF(x(p.at), y(p.value)))
             last = p.at
         }
-        s.polyline(points, part.color, s.dp(2.5f))
+        s.polyline(points, color, s.dp(2.5f))
         val ordered = span.points.sortedBy { it.at }
         ordered.zipWithNext().filter { (a, b) -> a.color != null && b.at - a.at <= span.gapMs }.forEach { (a, b) ->
             s.line(x(a.at), y(a.value), x(b.at), y(b.value), a.color!!, s.dp(2.5f))
         }
-        ordered.lastOrNull()?.let { s.circle(x(it.at), y(it.value), s.dp(4f), it.color ?: part.color) }
+        ordered.lastOrNull()?.let { s.circle(x(it.at), y(it.value), s.dp(4f), it.color ?: color) }
         span.ticks.forEach { (ms, label) ->
             val align = if (x(ms) < s.dp(20f)) Paint.Align.LEFT else if (x(ms) > s.width - s.dp(20f)) Paint.Align.RIGHT else Paint.Align.CENTER
             s.text(label, x(ms), bottom + s.dp(18f), inkFaint(140), s.sp(12.5f), align)
         }
         s.height = bottom + s.dp(24f)
     })
-    if (part.spans.size > 1) placePill(into, key, pill(part.spans.map { it.label }, at, part.color) { i ->
+    if (part.spans.size > 1) placePill(into, key, pill(part.spans.map { it.label }, at, color) { i ->
         state.span = i
         redraw()
     })

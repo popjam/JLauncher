@@ -76,7 +76,7 @@ private fun appsRow(f: StatFigures): DataRow {
                 val most = SCREENS.maxBy { screen -> shown.sumOf { perDay[it]?.get(app)?.get(screen.key) ?: 0L } }
                 DataRow(app, app, most.icon, f.stat.themeColor, f.length(ms), open = NavRoute(R.id.appPageFragment, AppPageFragment.args(app), app))
             }, found.map { it.second.toFloat() })
-        })
+        }).with(valueThing = top?.let { RowLooks.app(it) })
 }
 
 private fun pickupsRow(f: StatFigures, access: Boolean): DataRow {

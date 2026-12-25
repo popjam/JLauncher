@@ -10,6 +10,8 @@ import app.olauncher.helper.PeopleList
 import app.olauncher.helper.PeriodMode
 import java.time.LocalDate
 
+internal fun personRoute(name: String) = NavRoute(R.id.personPageFragment, PersonPageFragment.args(app.olauncher.helper.People.nameKey(name)), name)
+
 /** Opens the page of the person [name] (any spelling of their name) by [Nav.open]'s rule */
 internal fun Fragment.openPerson(name: String) =
     openPage(R.id.personPageFragment, PersonPageFragment.args(app.olauncher.helper.People.nameKey(name)))

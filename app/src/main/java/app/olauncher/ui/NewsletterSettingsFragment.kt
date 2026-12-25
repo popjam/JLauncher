@@ -276,9 +276,8 @@ class NewsletterSettingsFragment : CardPageFragment() {
                 Nav.open(this, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(profile, null))
             })
 
-    /** A group of settings under [title], each read from and written to [place]: "reddit", "defaults" or "epub" */
-    private fun section(title: Int, s: JSONObject, settings: List<Pair<String, Setting>>): List<SettingItem> =
-        listOf(SettingLabel(getString(title))) + settings.map { (place, setting) ->
+    private fun section(title: Int, s: JSONObject, group: List<Pair<String, Setting>>): List<SettingItem> =
+        listOf(SettingLabel(getString(title))) + group.map { (place, setting) ->
             rowFor(setting, holder(s, place).opt(setting.key), allowDefault = false) { value ->
                 val next = JSONObject((settings ?: s).toString())
                 holder(next, place).apply { if (value == null) remove(setting.key) else put(setting.key, value) }

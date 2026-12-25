@@ -229,4 +229,20 @@ class T3InboxTest {
         assertEquals(4, T3Inbox.meta("""{"items":[],"runningTotal":4}""").runningTotal)
         assertNull(T3Inbox.meta("""{"items":[]}""").runningTotal)
     }
+
+    private fun waiting(key: String, kind: T3Kind, assistant: Boolean = false) = T3Item(id = key, kind = kind, threadId = "t-$key", projectId = "p",
+        projectTitle = if (assistant) "Personal Assistant" else "Tama", threadTitle = "T", at = "2026-12-19T10:00:00Z", requestId = "r-$key", key = key,
+        iconId = if (assistant) T3Pa.ICON_ID else null, turnId = "turn-$key")
+
+    private val everything = listOf(waiting("done", T3Kind.DONE), waiting("quiz", T3Kind.QUIZ), waiting("ask", T3Kind.SECRET), waiting("paQuiz", T3Kind.QUIZ, true),
+        waiting("paAsk", T3Kind.SECRET, true))
+
+    @Test fun aLockedInboxShowsOnlyWhatWaits() {
+        assertEquals(listOf("ask", "paQuiz", "paAsk"), T3InboxView(true, hidesAssistant = false, requestsOnly = false).items(everything).map { it.key })
+        assertEquals(everything, T3InboxView(false, hidesAssistant = true, requestsOnly = true).items(everything))
+    }
+
+    @Test fun aLockedAssistantIsLeftOutOfALockedInbox() {
+        assertEquals(listOf("ask"), T3InboxView(true, hidesAssistant = true, requestsOnly = false).items(everything).map { it.key })
+    }
 }

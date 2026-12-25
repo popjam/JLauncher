@@ -158,6 +158,19 @@ internal object ListOps : OpArea {
 
     fun found(c: Ctx): Triple<String, String, String> = listDef(c).let { d -> row(c, d, c.str("key")).let { (key, name) -> Triple(d.id, key, name) } }
 
+    fun row(c: Ctx): List<RowRef> = found(c).let { (list, key, name) -> listOf(RowRef(list, key, name)) }
+
+    private fun whenHiding(rows: (Ctx) -> List<RowRef>) = Locks.split(
+        { c -> if (c.bool("hidden")) rows(c) else emptyList() },
+        { c, _ -> if (c.bool("hidden")) emptyList() else rows(c) },
+    )
+
+    private fun foundCard(c: Ctx): Pair<String, String> {
+        val (page, keys) = cardPage(c)
+        return page to (CardNames.card(keys, c.str("card")) { AssistantCards.shown(c.context, it) }
+            ?: AssistantRules.missing("That card isn't on ${AssistantCards.title(c.context, page)}."))
+    }
+
     private const val ROW = "row"
     private const val ORDER = "order"
 
@@ -185,18 +198,16 @@ internal object ListOps : OpArea {
     }
 
     override val ops = listOf(
-        Op("lists.row.hide", current = { c -> val d = listDef(c); val (k, n) = row(c, d, c.str("key")); rowObj(c.context, d.id, k, n) }) { c ->
+        Op("lists.row.hide", current = { c -> val d = listDef(c); val (k, n) = row(c, d, c.str("key")); rowObj(c.context, d.id, k, n) }, locks = whenHiding(::row)) { c ->
             val d = listDef(c)
-            val (key, name) = row(c, d, c.str("key"))
-            if (c.bool("hidden")) RowLockOps.refuseLocked(c.context, RowLockOps.route(c.context, d.id, key), name)
+            val key = row(c, d, c.str("key")).first
             setHidden(c, d.id, key, c.bool("hidden"))
         },
-        Op("cards.hide") { c ->
-            val (page, keys) = cardPage(c)
-            val key = CardNames.card(keys, c.str("card")) { AssistantCards.shown(c.context, it) } ?: AssistantRules.missing("That card isn't on ${AssistantCards.title(c.context, page)}.")
+        Op("cards.hide", locks = whenHiding { c -> foundCard(c).let { (page, key) -> listOf(RowLockOps.card(page, key, AssistantCards.shown(c.context, key))) } }) { c ->
+            val (page, key) = foundCard(c)
             setHidden(c, page, key, c.bool("hidden"))
         },
-        Op("lists.order.set") { c ->
+        Op("lists.order.set", locks = Locks.none("a locked row can still be moved")) { c ->
             val d = listDef(c)
             val keys = c.list("keys").map { row(c, d, it).first }.distinct()
             val full = Arrangement.order(c.context, d.id, d.rows().map { it.first })

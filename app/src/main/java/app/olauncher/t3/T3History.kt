@@ -30,6 +30,8 @@ data class T3History(
 
     fun extreme(): T3HistoryPoint? = points.maxByOrNull { it.highest }
 
+    fun least(): Float? = extreme()?.let { shown(it.highest) }
+
     fun hotNow(): Boolean = points.lastOrNull()?.hot == true
 
     companion object {
@@ -95,11 +97,12 @@ data class T3History(
         }
 
         fun top(history: T3History): Float {
+            fun tens(value: Float) = kotlin.math.ceil(value / 10f).toInt() * 10
             val most = history.points.maxOfOrNull { history.shown(it.value) } ?: 0f
             return when {
                 history.free -> history.diskTotal!!.toFloat()
                 history.unit == "percent" -> 100f
-                history.unit == "celsius" -> (maxOf(most, (history.hotAt ?: 0f) * 1.1f) / 10f).roundToInt().coerceAtLeast(1) * 10f
+                history.unit == "celsius" -> maxOf(tens(most), tens(history.hotAt ?: 0f), 10).toFloat()
                 else -> maxOf(most.roundToInt() + 1, 4).toFloat()
             }
         }

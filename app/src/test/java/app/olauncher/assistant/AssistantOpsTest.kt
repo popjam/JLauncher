@@ -409,4 +409,13 @@ class AssistantOpsTest {
             assertEquals(AssistantRules.Code.INVALID, r.code)
         }
     }
+
+    @Test
+    fun rowsKeptWithAChangeAreReadBack() {
+        val rows = listOf(RowRef("list.places", "4", "Made-up cafe"), RowRef("journal", "2030-01-02", "2030-01-02"))
+        val kept = JSONObject(JSONObject().put("kind", "mood").put("rows", TombstoneRules.rowsJson(rows)).toString())
+        assertEquals(rows, TombstoneRules.rows(kept))
+        assertTrue(TombstoneRules.rows(JSONObject().put("kind", "mood")).isEmpty())
+        assertTrue(TombstoneRules.rows(null).isEmpty())
+    }
 }

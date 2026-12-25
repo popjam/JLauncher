@@ -136,7 +136,7 @@ internal object OverviewRows {
         val today = LocalDate.now()
         val face = figures.data.days[today.toString()]?.face(MoodStore.MOOD)
         return DataRow(key, name(context, key), FolderIcons.DAILY, mood?.color, face?.let { f -> mood?.let { figures.faceName(it, f) } } ?: "–",
-            page = RowPage { c -> dailyPage(c) })
+            page = RowPage(readsItself = true) { c -> dailyPage(c) })
     }
 
     private fun dailyPage(context: Context): RowContent {
@@ -211,7 +211,7 @@ internal object OverviewRows {
         val main = figures.shown.sortedByDescending { it.id == MoodStore.MOOD }.firstOrNull { !figures.scores[it.id].isNullOrEmpty() }
             ?: return ListRows.missing(key, name, FolderIcons.CHART, null, context.getString(R.string.lists_stats_no_days))
         return DataRow(key, name, FolderIcons.CHART, main.color, weekAverage(figures, main)?.let { Formats.decimal(it) } ?: "–",
-            page = RowPage { c -> trendsPage(c, main.id) })
+            page = RowPage(readsItself = true) { c -> trendsPage(c, main.id) })
     }
 
     private fun trendsPage(context: Context, id: String): RowContent {
@@ -299,7 +299,7 @@ internal object OverviewRows {
         val key = Arrangement.COMPARE
         val (x, _) = pair(figures, figures.buildComparables())
             ?: return ListRows.missing(key, name(context, key), StatIcons.DIAMOND, null, context.getString(R.string.lists_short_not_enough))
-        return DataRow(key, name(context, key), StatIcons.DIAMOND, null, x.name, page = RowPage { c -> comparePage(c) })
+        return DataRow(key, name(context, key), StatIcons.DIAMOND, null, x.name, page = RowPage(readsItself = true) { c -> comparePage(c) })
     }
 
     private fun comparePage(context: Context): RowContent {

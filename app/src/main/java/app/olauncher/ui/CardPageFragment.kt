@@ -289,6 +289,8 @@ abstract class CardPageFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        openSetting.letGo()
+        inkView = null
         runCatching { pageScroll()?.scrollY }.getOrNull()?.let { keptScroll = it }
         super.onDestroyView()
     }

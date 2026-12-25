@@ -80,8 +80,10 @@ internal class RowBar(private val share: Float, private val color: Int) : Drawab
 
 internal fun ListPageFragment.dataRowView(r: DataRow, blankValue: Boolean = false): View {
     val context = requireContext()
-    val color = r.color ?: context.getColorFromAttr(R.attr.primaryColor)
-    val row = if (r.placeIcon) placeIconRow(r.name, r.icon, color, r.value) else row(r.name, r.icon, color, if (blankValue) r.value.orEmpty() else r.value, locked = r.locked)
+    val ink = context.getColorFromAttr(R.attr.primaryColor)
+    val color = r.color ?: if (r.faint) ColorUtils.setAlphaComponent(ink, 120) else ink
+    val value = r.value?.let { RowLooks.shown(context, r.valueThing, it) }
+    val row = if (r.placeIcon) placeIconRow(r.name, r.icon, color, value) else row(r.name, r.icon, color, if (blankValue) value.orEmpty() else value, locked = r.locked)
     val group = row as? ViewGroup
     r.iconDrawable?.invoke(context)?.let { group?.getChildAt(0)?.background = it }
     if (r.wrap) (group?.getChildAt(1) as? TextView)?.apply {

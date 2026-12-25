@@ -10,7 +10,8 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
+import android.os.Process
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import app.olauncher.data.MoodStore
@@ -33,15 +34,17 @@ object Steps {
     private fun sensor(context: Context) =
         (context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
 
-    fun days(context: Context): Map<LocalDate, Int> = synchronized(LOCK) {
+    fun days(context: Context): Map<LocalDate, Int> {
         val json = prefs(context).getString(KEY, null) ?: return emptyMap()
-        if (json === parsedJson) return parsedDays
+        parsed?.takeIf { it.first === json }?.let { return it.second }
         val days = runCatching { JSONObject(json) }.getOrNull() ?: return emptyMap()
-        parsedJson = json
-        parsedDays = days.keys().asSequence().mapNotNull { key ->
+        return days.keys().asSequence().mapNotNull { key ->
             runCatching { LocalDate.parse(key) }.getOrNull()?.let { it to days.getInt(key) }
-        }.toMap()
-        return parsedDays
+        }.toMap().also { parsed = json to it }
+    }
+
+    internal val counting: Handler by lazy {
+        Handler(HandlerThread("steps", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }.looper)
     }
 
     /** A reading of the step counter's running total */
@@ -73,7 +76,6 @@ object Steps {
         if (!hasPermission(context)) return
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
         val sensor = sensor(context) ?: return
-        val handler = Handler(Looper.getMainLooper())
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 manager.unregisterListener(this)
@@ -82,9 +84,8 @@ object Steps {
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
-        handler.post { runCatching { manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL) } }
-        // In case no reading comes
-        handler.postDelayed({ manager.unregisterListener(listener) }, ONE_SHOT_MS)
+        counting.post { runCatching { manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL, counting) } }
+        counting.postDelayed({ manager.unregisterListener(listener) }, ONE_SHOT_MS)
     }
 
     /** Steps had a stat of its own; it's shown on Exercise's page now, so the old one goes. */
@@ -129,8 +130,7 @@ object Steps {
 
     private val LOCK = Any()
     private const val PREFS = "steps"
-    private var parsedJson: String? = null
-    private var parsedDays: Map<LocalDate, Int> = emptyMap()
+    @Volatile private var parsed: Pair<String, Map<LocalDate, Int>>? = null
     private const val KEY = "days"
     private const val COUNTER_KEY = "counter"
     private const val KEEP_DAYS = 400L
@@ -152,8 +152,7 @@ class StepWatcher(private val context: Context) : SensorEventListener {
         if (!Steps.hasPermission(context)) return
         val manager = manager ?: return
         val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
-        // Batched by the hardware for up to a few minutes, so it barely wakes the phone
-        running = runCatching { manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL, BATCH_US) }.getOrDefault(false)
+        running = runCatching { manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL, BATCH_US, Steps.counting) }.getOrDefault(false)
     }
 
     fun stop() {
