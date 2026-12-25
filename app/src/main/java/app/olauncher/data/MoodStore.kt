@@ -150,23 +150,13 @@ class MoodStore(context: Context) {
         null
     }
 
-    /**
-     * The stats, or the last good copy if the file can't be read. Empty only when there's nothing at
-     * all yet, or neither can be read (and then [update] won't save over them).
-     */
-    fun load(): Data = synchronized(LOCK) {
-        // Read once for each time it's saved; what comes back is shared, so it's only read, never changed
-        val stamp = file.lastModified() to file.length()
-        if (cached != null && stamp == cachedStamp && cachedPath == file.path) return cached!!
-        val data = loadForWrite() ?: Data()
-        cached = data
-        cachedStamp = stamp
-        cachedPath = file.path
-        return data
-    }
+    fun load(): Data = last.get(LOCK, ::stamp) { loadForWrite() ?: Data() }
 
-    /** Whether the stats have been read into memory already, so [load] needn't go to the disk for them */
-    fun isLoaded(): Boolean = cached != null && cachedPath == file.path
+    fun known(): Data? = last.known { it.path == file.path }
+
+    fun isLoaded(): Boolean = known() != null
+
+    private fun stamp() = Stamp(file.path, file.lastModified(), file.length())
 
     /** Like [load], but null when there's a file that can't be read and no good copy, so nothing is saved over it */
     private fun loadForWrite(): Data? = loadChecked().first
@@ -202,9 +192,7 @@ class MoodStore(context: Context) {
             val tmp = File(file.parentFile, "$FILE_NAME.tmp")
             tmp.writeText(toJson(saved).toString())
             tmp.renameTo(file)
-            cached = saved
-            cachedStamp = file.lastModified() to file.length()
-            cachedPath = file.path
+            last.keep(stamp(), saved)
         }
         if (sync) {
             BackupManager.requestSync(appContext)
@@ -215,7 +203,7 @@ class MoodStore(context: Context) {
         }
     }
 
-    fun json(): JSONObject = synchronized(LOCK) { toJson(load()) }
+    fun json(): JSONObject = toJson(load())
 
     fun patch(edit: (JSONObject) -> Unit) = update(replace = { data -> fromJson(toJson(data).also(edit)) }) {}
 
@@ -502,10 +490,7 @@ class MoodStore(context: Context) {
 
     // --- Backup ---
 
-    /** Everything except the backup folder link, which only makes sense on this device. */
-    fun toBackupJson(): JSONObject = synchronized(LOCK) {
-        toJson(load()).apply { remove("backupFolder") }
-    }
+    fun toBackupJson(): JSONObject = toJson(load()).apply { remove("backupFolder") }
 
     /**
      * Merges a backup into local data: stats, moods, stat values and notes from the backup win, usage
@@ -746,10 +731,9 @@ class MoodStore(context: Context) {
     }
 
     companion object {
-        /** The last stats read, and the file's time and size then */
-        @Volatile private var cached: Data? = null
-        private var cachedStamp: Pair<Long, Long>? = null
-        private var cachedPath: String? = null
+        private data class Stamp(val path: String, val time: Long, val size: Long)
+
+        private val last = LastRead<Stamp, Data>()
 
         const val DIR = "mood"
         const val FILE_NAME = "mood_data.json"

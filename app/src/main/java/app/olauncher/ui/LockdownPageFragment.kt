@@ -104,7 +104,10 @@ class LockdownPageFragment : LockdownBaseFragment() {
                 .filterIsInstance<AppModel.App>().distinctBy { it.appPackage }
             if (page == BLOCKS) {
                 val app = requireContext().applicationContext
-                weekUse = withContext(Dispatchers.IO) { Limits.averageUse(app) }
+                weekUse = withContext(Dispatchers.IO) {
+                    InstalledApps.packages(app)
+                    Limits.averageUse(app)
+                }
             }
             render()
         }

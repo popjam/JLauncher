@@ -5,11 +5,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.core.content.ContextCompat
-import app.olauncher.data.MoodStore
 import app.olauncher.helper.Bedtime
 import app.olauncher.helper.Away
 import app.olauncher.helper.MusicNow
 import app.olauncher.helper.Reach
+import app.olauncher.helper.ScreenToday
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.t3.AssistantChat
 import app.olauncher.t3.AssistantState
@@ -22,7 +22,6 @@ import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Avatars
 import app.olauncher.t3.T3Moods
 import app.olauncher.t3.T3Signals
-import java.time.LocalDate
 import java.time.LocalTime
 
 object AvatarNow {
@@ -45,7 +44,7 @@ object AvatarNow {
         val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         val charging = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
         val screen = if (!context.appUsagePermissionGranted()) null
-            else ((runCatching { MoodStore(context).getDay(LocalDate.now())?.usageMs }.getOrNull() ?: 0L) / 60_000L).toInt()
+            else (ScreenToday.ms(context) / 60_000L).toInt()
         val time = LocalTime.now()
         return PhoneNow(time.hour * 60 + time.minute, T3Gate.cardsOnly(context), listening, Bedtime.on(), charging, MusicNow.on(context),
             if (level >= 0 && scale > 0) level * 100 / scale else null, screen, away(context))

@@ -37,6 +37,7 @@ import app.olauncher.helper.NotificationRules
 import app.olauncher.helper.Places
 import app.olauncher.helper.Social
 import app.olauncher.helper.dpToPx
+import app.olauncher.helper.InstalledApps
 import app.olauncher.helper.isAccessServiceEnabled
 import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.showToast
@@ -191,13 +192,15 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     /** Taps on the status, counting to 500 to show the password, when that way of getting it back is on */
     private var recoveryTaps = 0
 
-    /**
-     * The Lockdown page: its status and what can be done now, then when it turns on, what it blocks,
-     * getting out, what works all day, and more
-     */
+    private fun appsRead(): Boolean {
+        if (InstalledApps.isRead()) return true
+        InstalledApps.readLater(requireContext()) { if (view != null) render() }
+        return false
+    }
+
     internal fun lockdownRows(): Rows {
         val context = requireContext()
-        val limits = Limits.appsWithRules(context, prefs)
+        val limits = if (appsRead()) Limits.appsWithRules(context, prefs) else null
         return Rows(statusRows() + listOf(
             SettingLabel(getString(R.string.lockdown_when_it_turns_on)),
             sectionRow(SCHEDULES), sectionRow(PLACES), sectionRow(SCREEN_TIME), sectionRow(DEFENSIVE),
@@ -211,7 +214,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             sectionRow(UNLOCK), sectionRow(BREAKS), sectionRow(SECRET),
             SettingLabel(getString(R.string.lockdown_always_active)),
             row("limits", getString(R.string.lockdown_app_limits), R.string.info_app_limits, control = Control.Opens,
-                value = if (limits == 0) getString(R.string.off) else resources.getQuantityString(R.plurals.lockdown_apps_count, limits, limits)) {
+                value = limits?.let { if (it == 0) getString(R.string.off) else resources.getQuantityString(R.plurals.lockdown_apps_count, it, it) }) {
                 open(LockdownPageFragment.LIMITS)
             },
             SettingLabel(getString(R.string.lockdown_more)),
@@ -357,23 +360,19 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
 
     // --- What it blocks ---
 
-    /** Apps and websites: what each device blocks, opening the page of them */
     internal fun appsRow(): SettingRow {
         val context = requireContext()
         val items = BlockItems.effective(prefs.lockdownItems, LockdownSync.macInstalled(context), LockdownSync.tvInstalled(context))
-        return row("appsAndSites", getString(R.string.lockdown_apps_and_sites), R.string.info_lockdown_blocks, value = blockedValue(items),
+        return row("appsAndSites", getString(R.string.lockdown_apps_and_sites), R.string.info_lockdown_blocks, value = if (appsRead()) blockedValue(items) else null,
             control = Control.Opens, note = getString(R.string.lockdown_nothing_blocked).takeIf { items.values.none { it.shown } }) {
             open(LockdownPageFragment.BLOCKS)
         }
     }
 
-    /** Phone settings: what lockdown locks besides apps and websites, and accessibility when it's needed and off */
     internal fun blocksRows(): Rows {
         val context = requireContext()
-        val items = BlockItems.effective(prefs.lockdownItems, LockdownSync.macInstalled(context), LockdownSync.tvInstalled(context))
-        val limits = Limits.appsWithRules(context, prefs)
-        val needsService = items.values.any { it.phone } || prefs.lockdownProtect || prefs.lockdownSystemSettings || prefs.lockdownChangeLauncher ||
-            limits > 0 || prefs.lockdownBlockNew
+        val serviceMissing = !isAccessServiceEnabled(context) && (prefs.lockdownProtect || prefs.lockdownSystemSettings || prefs.lockdownChangeLauncher ||
+            prefs.lockdownBlockNew || blocksOnPhone(context) || appsRead() && Limits.appsWithRules(context, prefs) > 0)
         return Rows(Lockdown.Lock.values().flatMap { lock ->
             listOfNotNull(lockRow(lock),
                 // Taking Home back hangs off the launcher lock
@@ -382,11 +381,13 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
                     if (prefs.lockdownKeepHome) gate.loosen { prefs.lockdownKeepHome = false; render() } else { prefs.lockdownKeepHome = true; render() }
                 } else null)
         } + appLockRows() + listOf(
-            // Only when it's needed and off, since nothing outside the launcher is blocked without it
-            if (needsService && !isAccessServiceEnabled(context)) row("accessibility", getString(R.string.accessibility), R.string.info_lockdown_accessibility,
+            if (serviceMissing) row("accessibility", getString(R.string.accessibility), R.string.info_lockdown_accessibility,
                 value = onOff(false)) { runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } } else null,
         ))
     }
+
+    private fun blocksOnPhone(context: android.content.Context) =
+        BlockItems.effective(prefs.lockdownItems, LockdownSync.macInstalled(context), LockdownSync.tvInstalled(context)).values.any { it.phone }
 
     private fun appLockRows(): List<SettingItem?> {
         val context = requireContext()
@@ -455,7 +456,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     private fun blockedValue(items: Map<String, BlockItems.Item>): String {
         val context = requireContext()
         fun count(device: Lockdown.Device) = when (device) {
-            Lockdown.Device.PHONE -> app.olauncher.helper.InstalledApps.packages(context).let { installed ->
+            Lockdown.Device.PHONE -> InstalledApps.packages(context).let { installed ->
                 (BlockItems.phoneApps(items).count { it in installed } + BlockItems.phoneSites(items).size).toString()
             }
             Lockdown.Device.MAC -> (BlockItems.macApps(items).size + BlockItems.macSites(items).size).toString()

@@ -2,36 +2,62 @@ package app.olauncher.helper
 
 import android.content.Context
 import android.content.pm.LauncherApps
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
-/**
- * The phone's apps with a launcher icon (for this user), read in one call and kept a minute, so pages
- * that ask about many apps (Lockdown's lists) don't ask the system once per app. Read again sooner
- * when an app is installed or removed ([invalidate]).
- */
 object InstalledApps {
 
-    private class Read(val at: Long, val packages: Set<String>)
+    private class Read(val at: Long, val change: Int, val packages: Set<String>)
 
     @Volatile private var read: Read? = null
+    private val changes = AtomicInteger()
+    private val reading = AtomicBoolean(false)
+    private val waiting = java.util.concurrent.ConcurrentLinkedQueue<() -> Unit>()
 
-    /** Every launchable package; read now if what's kept is over a minute old */
     fun packages(context: Context): Set<String> {
-        val now = SystemClock.elapsedRealtime()
-        read?.let { if (now - it.at < KEEP_MS) return it.packages }
+        val last = read
+        if (last != null && fresh(last.at, last.change, SystemClock.elapsedRealtime(), changes.get())) return last.packages
+        if (last != null && Looper.myLooper() == Looper.getMainLooper()) {
+            readLater(context)
+            return last.packages
+        }
+        return readNow(context) ?: last?.packages ?: emptySet()
+    }
+
+    internal fun fresh(at: Long, change: Int, now: Long, changed: Int) = change == changed && now - at < KEEP_MS
+
+    fun isRead() = read != null
+
+    fun readLater(context: Context, then: (() -> Unit)? = null) {
+        then?.let { waiting += it }
+        if (!reading.compareAndSet(false, true)) return
+        val app = context.applicationContext
+        thread(name = "installed-apps") {
+            val done = try { readNow(app) != null } finally { reading.set(false) }
+            val told = generateSequence { waiting.poll() }.toList()
+            if (done) Handler(Looper.getMainLooper()).post { told.forEach { it() } }
+        }
+    }
+
+    private fun readNow(context: Context): Set<String>? {
+        val change = changes.get()
+        val at = SystemClock.elapsedRealtime()
         val packages = runCatching {
             val launcher = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
             launcher.getActivityList(null, android.os.Process.myUserHandle()).mapTo(HashSet()) { it.applicationInfo.packageName }
-        }.getOrNull() ?: return emptySet()
-        read = Read(now, packages)
+        }.getOrNull() ?: return null
+        read = Read(at, change, packages)
         return packages
     }
 
-    /** Whether [pkg] has a launcher icon: [isPackageInstalled], from the list kept */
     fun has(context: Context, pkg: String) = pkg in packages(context)
 
     fun invalidate() {
-        read = null
+        changes.incrementAndGet()
     }
 
     private const val KEEP_MS = 60_000L

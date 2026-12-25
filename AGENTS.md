@@ -144,6 +144,10 @@ the T3 `machines` tool first (see the global AGENTS.md).
 - On the PC (only when asked) use Windows adb (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`); WSL's adb can't see the
   emulator. On the Mac use `.dev/bin/adb`. For
   screenshots, `adb shell screencap -p /sdcard/s.png` then `adb pull`; PowerShell's `>` corrupts `exec-out` output.
+- A `uiautomator` dump unbinds the accessibility service, which takes a block popup ("Locked", lockdown's sheet) off the screen. To
+  check one, take the picture before any dump (`see`, `ui-dump`, `tap-text`), then run `rebind-a11y`.
+- `MoodStore.load()` waits only for the first read of the file; after that it returns the copy in memory, also during a save. What is drawn on Home
+  uses `MoodStore.known()` (never waits) and reads in the background when it's null (`helper/ScreenToday.kt`).
 - If it stops responding (`adb shell` hangs, or the device tools say they can't communicate), fix it yourself: stop
   the stuck adb shell processes, `adb kill-server`, then `emu-up` (it restarts a sick emulator), or
   `restart-emu --force` if it still claims to be healthy (the small one: `emu-small stop`, then `emu-up`).
