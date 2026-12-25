@@ -5,3 +5,5 @@
   Whichever lands last carries the other's rows. The settings lane knows.
 - "Opens" in Home settings (`same.md`): given to the settings lane; check that it is there.
 - Left over from the twelve repairs (`same.md`): 2, 3, 5, 9, 11, 12.
+- From `things`: a place deleted while its page is open must close the page, not leave an empty list. An app's page still sits in a pager of one: swipe sideways
+  to the next app (repair 2). Holding a journal note on the day uses the Journal's menu (repair 5).
