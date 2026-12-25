@@ -354,6 +354,13 @@ object AssistantSettings {
                 }),
             SettingDef("lists.autoSearch", "autoSearch", LISTS, R.string.auto_search, SettingType.BOOL,
                 get = { c -> ListSearch.autoOn(c) }, set = { c, v -> ListSearch.setAutoOn(c, bool(v)) }),
+            SettingDef("lists.readAhead", "readAhead", LISTS, R.string.ahead_read, SettingType.BOOL,
+                get = { c -> Prefs(c).readAhead }, set = { c, v -> Prefs(c).readAhead = bool(v) },
+                unavailable = { c -> if (Lists.on(c)) null else "This build only has cards." }),
+            SettingDef("lists.readAheadMinutes", "readAheadMinutes", LISTS, R.string.ahead_read_every, SettingType.INT,
+                min = app.olauncher.helper.AheadRules.EVERY_MIN, max = app.olauncher.helper.AheadRules.EVERY_MAX,
+                get = { c -> Prefs(c).readAheadMinutes }, set = { c, v -> Prefs(c).readAheadMinutes = int(v) },
+                unavailable = { c -> if (Lists.on(c)) null else "This build only has cards." }),
 
             SettingDef("cards.pageStyle", "pageStyle", CARDS, R.string.lists_page_style, SettingType.CHOICE,
                 choices = { listOf(Choice(Lists.LISTS, R.string.lists_style_lists), Choice(Lists.CARDS, R.string.lists_style_cards)) },

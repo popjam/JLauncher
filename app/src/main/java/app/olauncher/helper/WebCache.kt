@@ -39,6 +39,7 @@ object WebCache {
         val prefs = prefs(context)
         val now = System.currentTimeMillis()
         val old = cached(context, key)
+        if (OnPhone.now) return old
         if (!force && !due(old.fetchedAt, now, minMs) && old.text != null) return old
         for (source in sources) {
             val etag = prefs.getString("$key.etag", null)?.takeIf { prefs.getString("$key.url", null) == source.url && old.text != null }
@@ -61,6 +62,7 @@ object WebCache {
         val prefs = prefs(context)
         val now = System.currentTimeMillis()
         val old = cached(context, key)
+        if (OnPhone.now) return old
         if (!force && !due(old.fetchedAt, now, minMs) && old.text != null) return old
         val kept = runCatching { load() }.getOrNull()
         if (kept == null) {

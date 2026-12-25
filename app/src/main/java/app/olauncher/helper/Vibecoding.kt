@@ -93,6 +93,7 @@ object Vibecoding {
 
     /** Reads both machines' files, at most every [REFRESH_MS] unless [force]; on a background thread. */
     fun refresh(context: Context, force: Boolean = false) {
+        if (OnPhone.now) return
         val prefs = prefs(context)
         val now = System.currentTimeMillis()
         if (!force && now - prefs.getLong(LAST_KEY, 0) < REFRESH_MS) return

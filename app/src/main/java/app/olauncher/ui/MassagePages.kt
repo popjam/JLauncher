@@ -871,7 +871,7 @@ internal object MassageLists {
 
     /** Fetches afresh in the background when it's been a while (the list shows what's kept meanwhile) */
     internal fun refresh(context: Context) {
-        if (!MassageSync.due(context)) return
+        if (app.olauncher.helper.OnPhone.now || !MassageSync.due(context)) return
         thread(name = "massage-refresh") {
             val before = MassageSync.cached(context).fetchedAt
             val offline = MassageSync.offline(context)

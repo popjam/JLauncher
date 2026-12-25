@@ -40,7 +40,7 @@ internal object RowIcons {
             "find" to ListIcons.PIN, "today" to FolderIcons.DAILY, "routes" to StatIcons.STEPS, "dayPlaces" to FolderIcons.CALENDAR, "delete" to TRASH, "homes" to StatIcons.HOME,
             "item." to StatIcons.CHECK, "calls" to StatIcons.PHONE, "weekStarts" to FolderIcons.CALENDAR, "newOnHome" to PLUS, "report" to FolderIcons.CHART,
             "claudeKey" to FolderIcons.KEY, "summarise" to SettingsIcons.NOTES, "dictationLanguage" to FolderIcons.GLOBE, "voiceToText" to StatIcons.MIC, "liveWords" to StatIcons.CHAT,
-            "list." to FolderIcons.LIST, "autoSearch" to FolderIcons.SEARCH, "holdOrder" to StatIcons.LOOP, "hidden." to EYE, "stat." to StatIcons.MOOD, "newStat" to PLUS,
+            "list." to FolderIcons.LIST, "autoSearch" to FolderIcons.SEARCH, "readAhead" to StatIcons.LOOP, "readAheadMinutes" to CLOCK, "holdOrder" to StatIcons.LOOP, "hidden." to EYE, "stat." to StatIcons.MOOD, "newStat" to PLUS,
             "folder" to StatIcons.FOLDER, "export" to TamaToolIcons.EXPORT, "import" to TamaToolIcons.IMPORT,
             "launcher" to StatIcons.HOME, "tutorial" to StatIcons.BOOK, "appInfo" to SettingsIcons.ABOUT, "version" to ListIcons.TAG, "lastError" to StatIcons.WARNING, "update" to DOWN,
             "pageStyle" to FolderIcons.LIST, "cardTitle" to SettingsIcons.CARDS, "cardTitleSize" to SIZE, "cardTitleSide" to LEFT, "cardControls" to FolderIcons.SLIDERS,

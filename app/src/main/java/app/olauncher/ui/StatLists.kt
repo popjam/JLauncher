@@ -47,6 +47,8 @@ internal object StatLists {
 
     fun converted(kind: StatKind): Boolean = kind in PAGES
 
+    fun has(context: Context, id: String): Boolean = stat(context, id)?.let { converted(it.kind) } == true
+
     fun page(context: Context, id: String): Fragment? {
         if (!Lists.pages(context)) return null
         val kind = stat(context, id)?.kind ?: return null

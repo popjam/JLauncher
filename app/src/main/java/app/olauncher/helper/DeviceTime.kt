@@ -67,6 +67,7 @@ object DeviceTime {
 
     /** Reads every device's file, at most every [REFRESH_MS] unless [force]; on a background thread. */
     fun refresh(context: Context, force: Boolean = false) {
+        if (OnPhone.now) return
         removeOldMacStat(context)
         val prefs = prefs(context)
         val now = System.currentTimeMillis()

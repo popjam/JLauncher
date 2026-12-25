@@ -187,6 +187,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     }
 
     override fun onPause() {
+        app.olauncher.ui.ReadAhead.left()
         t3Grace?.stop()
         queueRetry.removeCallbacks(retryQueue)
         super.onPause()

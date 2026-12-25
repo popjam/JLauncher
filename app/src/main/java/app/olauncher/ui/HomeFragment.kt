@@ -175,10 +175,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         android.os.Looper.myQueue().addIdleHandler {
             val context = context ?: return@addIdleHandler false
             if (!isResumed) return@addIdleHandler false
-            ListPageFragment.warm(context, listOfNotNull(ProjectListFragment(), ProjectFolders.customPage(ListPages.STATS) as? ListPageFragment))
-            // The recorded routes, which Social's page and the day pages read, so they're read here and not on opening
-            val appContext = context.applicationContext
-            Thread { runCatching { app.olauncher.helper.Routes.fixes(appContext) } }.start()
+            ReadAhead.home(context)
             false
         }
         // The drawer's rows, one each time the main thread is idle, so Home never waits on them

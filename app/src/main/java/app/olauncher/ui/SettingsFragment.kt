@@ -1377,6 +1377,15 @@ class SettingsFragment : LockdownBaseFragment() {
                 app.olauncher.helper.ListSearch.setAutoOn(context, on)
                 render()
             },
+            if (!Lists.on(context)) null else switch("readAhead", getString(R.string.ahead_read), R.string.ahead_info_read, prefs.readAhead) { on ->
+                prefs.readAhead = on
+                render()
+            },
+            if (!Lists.on(context) || !prefs.readAhead) null else numbered(row("readAheadMinutes", getString(R.string.ahead_read_every), R.string.ahead_info_read_every,
+                getString(R.string.ahead_minutes, prefs.readAheadMinutes)), prefs.readAheadMinutes, app.olauncher.helper.AheadRules.EVERY_MIN, app.olauncher.helper.AheadRules.EVERY_MAX) {
+                prefs.readAheadMinutes = it
+                render()
+            },
             SettingLabel(getString(R.string.hold_buttons)),
             row("holdOrder", getString(R.string.hold_reset_order), R.string.info_hold_reset_order, control = Control.Opens) {
                 Sheet(requireContext()).setMascot(Mascot.WARNING).setTitle(R.string.hold_reset_order)

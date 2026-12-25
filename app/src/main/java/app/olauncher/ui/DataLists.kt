@@ -296,10 +296,22 @@ internal object DataLists {
     private const val FRESH_MS = 15_000L
 
     internal fun fresh(id: String, key: String, ms: Long = FRESH_MS): Boolean =
-        loadedAt[id to key]?.let { android.os.SystemClock.elapsedRealtime() - it < ms } == true
+        !app.olauncher.helper.AheadRules.due(loadedAt[id to key], android.os.SystemClock.elapsedRealtime(), ms)
 
     fun preload(context: Context, id: String, key: String, freshMs: Long = FRESH_MS) {
-        if (!fresh(id, key, freshMs)) load(context, id, key) {}
+        if (!app.olauncher.helper.OnPhone.now && !fresh(id, key, freshMs)) load(context, id, key) {}
+    }
+
+    fun readAt(id: String, key: String): Long? = loadedAt[id to key]
+
+    fun readAhead(context: Context, id: String, key: String) {
+        val source = sources[id] ?: return
+        val began = android.os.SystemClock.elapsedRealtime()
+        val rows = source.load(context.applicationContext, key)
+        if (!app.olauncher.helper.AheadRules.keeps(loadedAt[id to key], began)) return
+        cache[id to key] = rows
+        loadedAt[id to key] = android.os.SystemClock.elapsedRealtime()
+        loadedWall[id to key] = System.currentTimeMillis()
     }
 
     /** The list pages started now (shown, or built beside the one shown), so fresh data reaches them */

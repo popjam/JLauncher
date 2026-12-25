@@ -40,7 +40,7 @@ internal object SuggestedPlaces {
 
     /** What [s] is called: the street it's near when known (looked up when [lookUp], which may use the network), else "Suggested place" */
     fun name(context: Context, s: Places.Suggestion, lookUp: Boolean = false): String {
-        val near = Places.knownNearName(context, s.lat, s.lon) ?: if (lookUp) runCatching { Places.nearName(context, s.lat, s.lon) }.getOrNull() else null
+        val near = Places.knownNearName(context, s.lat, s.lon) ?: if (lookUp && !app.olauncher.helper.OnPhone.now) runCatching { Places.nearName(context, s.lat, s.lon) }.getOrNull() else null
         return near?.let { context.getString(R.string.places_near, it) } ?: context.getString(R.string.places_suggested_single)
     }
 

@@ -73,18 +73,17 @@ abstract class ListPageFragment : Fragment() {
         private val worker: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
         private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
-        /** When the lists were last warmed ([warm]), so Home coming back often doesn't read them each time */
-        @Volatile private var warmedAt = 0L
+        private val readAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-        fun warm(context: android.content.Context, pages: List<ListPageFragment>) {
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (warmedAt != 0L && now - warmedAt < 20_000) return
-            warmedAt = now
-            val app = context.applicationContext
-            pages.filter { it.loadsOffMain }.forEach { page ->
-                val key = page.cacheKey
-                worker.execute { runCatching { page.load(app) }.getOrNull()?.let { cache[key] = it } }
-            }
+        internal fun readAt(page: ListPageFragment): Long? = readAt[page.cacheKey]
+
+        internal fun readAhead(context: android.content.Context, page: ListPageFragment) {
+            val key = page.cacheKey
+            val began = android.os.SystemClock.elapsedRealtime()
+            val data = page.load(context.applicationContext) ?: return
+            if (!app.olauncher.helper.AheadRules.keeps(readAt[key], began)) return
+            cache[key] = data
+            readAt[key] = android.os.SystemClock.elapsedRealtime()
         }
     }
 
@@ -291,6 +290,7 @@ abstract class ListPageFragment : Fragment() {
         if (loaded != null) waiting(true)
         worker.execute {
             val data = runCatching { load(context) }.getOrNull() ?: return@execute main.post { if (asked == reads) waiting(false) }.let {}
+            readAt[key] = android.os.SystemClock.elapsedRealtime()
             main.post {
                 if (asked != reads || _rows == null) return@post
                 waiting(false)

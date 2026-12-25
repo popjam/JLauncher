@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ahead_read">Load ahead</string>
+    <string name="ahead_info_read">Reads the lists you’re likely to open next after you unlock the phone, so they show at once. Only while JLauncher is showing, and never in battery saver.</string>
+    <string name="ahead_read_every">Load ahead every</string>
+    <string name="ahead_info_read_every">How many minutes a list stays fresh before it’s loaded ahead again.</string>
+    <string name="ahead_minutes">%d min</string>
     <plurals name="ahead_delete_vouchers">
         <item quantity="one">Delete %d voucher?</item>
         <item quantity="other">Delete %d vouchers?</item>
