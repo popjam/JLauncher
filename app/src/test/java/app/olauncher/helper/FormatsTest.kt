@@ -15,6 +15,13 @@ class FormatsTest {
         assertEquals("12:30 am", Formats.time(LocalTime.of(0, 30), false))
     }
 
+    @Test fun prices() {
+        assertEquals("$120", Formats.price(12_000))
+        assertEquals("$97.50", Formats.price(9_750))
+        assertEquals("$1,240", Formats.price(124_000))
+        assertEquals("$0", Formats.price(0))
+    }
+
     @Test fun timesIn24Hours() {
         assertEquals("21:30", Formats.time(LocalTime.of(21, 30), true))
         assertEquals("09:00", Formats.time(LocalTime.of(9, 0), true))

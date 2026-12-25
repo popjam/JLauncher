@@ -174,7 +174,7 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
             u.phase?.let { fact(card, body, getString(R.string.gp_phase), it.replaceFirstChar { c -> c.titlecase() }) }
             u.machine?.let { fact(card, body, getString(R.string.gp_machine), it) }
             if (!u.finished && waiting == null) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
-            u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), ago(it)) } }
+            u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), app.olauncher.helper.Formats.ago(it.toEpochMilli())) } }
         }
         if (u.threadId != null) card.buttons(card.button(getString(R.string.gp_open_thread)) {
             GoosepipeLists.threadRoute(requireContext(), u)?.let { Nav.open(this, it) }
@@ -299,16 +299,6 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         "failed" -> getString(R.string.gp_failed)
         "done" -> getString(R.string.project_done)
         else -> state
-    }
-
-    /** "5m ago", "3h ago", or the day */
-    private fun ago(at: Instant): String {
-        val minutes = ((System.currentTimeMillis() - at.toEpochMilli()) / 60_000L).coerceAtLeast(0)
-        return when {
-            minutes < 60 -> getString(R.string.gp_minutes_ago, minutes)
-            minutes < 24 * 60 -> getString(R.string.gp_hours_ago, minutes / 60)
-            else -> ListSources.agoText(requireContext(), ListSources.dateOf(at.toEpochMilli()))
-        }
     }
 
     override fun onResume() {

@@ -140,7 +140,9 @@ class T3NewUpdateFragment : Fragment() {
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 48.dpToPx(), 0, 0)
-            addView(pageHeader(context, ProjectArt.T3, projectTitle) { close() },
+            addView(pageHeader(context, ProjectArt.T3, projectTitle) { close() }.holdOpens(this@T3NewUpdateFragment) {
+                Routes.itemSettings(this@T3NewUpdateFragment, Routes.SETTINGS_PROJECTS, "t3").takeIf { app.olauncher.helper.Lists.on(context) }
+            },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(LinearLayout(context).apply {
                 gravity = Gravity.BOTTOM

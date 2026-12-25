@@ -320,7 +320,7 @@ internal fun Fragment.addEntrySheet(redraw: () -> Unit) {
         .setTitle(R.string.money_add)
         .setView(form)
         .showKeyboard()
-        .setPositiveButton(R.string.save, null)
+        .setPositiveButton(R.string.add, null)
         .setNeutralButton(R.string.money_add_another, null)
         .setNegativeButton(R.string.cancel, null)
         .show()
@@ -460,7 +460,7 @@ internal fun CardPageFragment.moneyBars(card: Card, rows: List<Pair<String, Long
     val context = requireContext()
     card.topList(rows.size, more = card.moreList("${kind.key}/${periodStates[card.cardTitle]}", StatIcons.MONEY, moneyGoldColor) {
         rows.map { (name, cents) ->
-            DataRow(name, name, ItemIcons.icon(context, kind, name), color, "$" + (cents / 100), placeIcon = true, open = when (kind) {
+            DataRow(name, name, ItemIcons.icon(context, kind, name), color, app.olauncher.helper.Formats.money(cents), placeIcon = true, open = when (kind) {
                 ItemIcons.Kind.SHOP -> NavRoute(R.id.shopPageFragment, ShopPageFragment.args(name))
                 ItemIcons.Kind.CATEGORY -> NavRoute(R.id.categoryPageFragment, CategoryPageFragment.args(name))
                 else -> null

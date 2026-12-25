@@ -361,7 +361,7 @@ class MassageVoucherEditFragment : ListPageFragment() {
     override val settingsRoute: NavRoute? get() = ProjectFolders.settingsRoute(this, "massage/vouchers")
     override val headerAction: ListAction?
         get() = if (!MassageSync.signedIn(requireContext())) null
-            else ListAction(getString(if (busy) R.string.massage_saving else R.string.save), StatIcons.CHECK) { save() }
+            else ListAction(getString(if (busy) R.string.massage_saving else if (isNew) R.string.add else R.string.save), StatIcons.CHECK) { save() }
 
     private fun saved() = voucher?.let { MassageData.voucherForm(it) } ?: MassageData.VoucherForm("", MassagePrefs.discount(requireContext()).toString())
 

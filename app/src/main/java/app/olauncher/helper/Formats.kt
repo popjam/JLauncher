@@ -116,6 +116,12 @@ object Formats {
     fun money(cents: Long, locale: Locale = Locale.getDefault()): String =
         if (cents < 0) "−" + money(-cents, locale) else String.format(locale, "$%,d.%02d", cents / 100, cents % 100)
 
+    fun price(cents: Long, locale: Locale = Locale.getDefault()): String = when {
+        cents < 0 -> "−" + price(-cents, locale)
+        cents % 100 == 0L -> String.format(locale, "$%,d", cents / 100)
+        else -> money(cents, locale)
+    }
+
     fun moneyShort(cents: Long, locale: Locale = Locale.getDefault()): String = when {
         cents < 0 -> "−" + moneyShort(-cents, locale)
         cents >= 10_000 -> String.format(locale, "$%,d", (cents + 50) / 100)

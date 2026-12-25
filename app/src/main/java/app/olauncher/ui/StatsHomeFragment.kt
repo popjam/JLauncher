@@ -248,7 +248,7 @@ class StatsHomeFragment : CardPageFragment() {
     }
 
     private fun header() {
-        cardList.addView(pageHeader(requireContext(), StatIcons.HOME, getString(R.string.stats_home)) { findNavController().popBackStack() })
+        cardList.addView(pageHeader(requireContext(), StatIcons.HOME, getString(R.string.stats_home)) { findNavController().popBackStack() }.holdOpens(this) { statsSettings() })
     }
 
     // --- The days: a grid of the last days, and the picked day's mood and thoughts ---
@@ -382,7 +382,7 @@ class StatsHomeFragment : CardPageFragment() {
             setPadding(14.dpToPx(), 12.dpToPx(), 14.dpToPx(), 12.dpToPx())
             setOnClickListener { openNote(date) }
             setOnLongClickListener {
-                recordInto(date)
+                if (app.olauncher.helper.Lists.on(context)) JournalRows.hold(this@StatsHomeFragment, this, date, text.toString()) { redrawDay(date) } else recordInto(date)
                 true
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -395,13 +395,15 @@ class StatsHomeFragment : CardPageFragment() {
 
     /** Records a voice note for [date], its words added to that day's note, which is shown again if it's still the day picked */
     private fun recordInto(date: LocalDate) {
-        recordVoiceNote(date, onText = {
-            val container = dayView
-            if (view != null && container != null && selectedDate == date) {
-                load()
-                renderDay(container)
-            }
-        })
+        recordVoiceNote(date, onText = { redrawDay(date) })
+    }
+
+    private fun redrawDay(date: LocalDate) {
+        val container = dayView
+        if (view != null && container != null && selectedDate == date) {
+            load()
+            renderDay(container)
+        }
     }
 
     /** Each picked stat's face on [date], by name */

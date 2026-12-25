@@ -68,7 +68,7 @@ class DayPageFragment : CardPageFragment() {
             updatePadding(top = 4.dpToPx(), bottom = 64.dpToPx())
         }
         val ink = context.getColorFromAttr(R.attr.primaryColor)
-        val header = pageHeader(context, null, "") { findNavController().popBackStack() }.also { h ->
+        val header = pageHeader(context, null, "") { findNavController().popBackStack() }.holdOpens(this) { statsSettings() }.also { h ->
             // The day's name goes in the header's title
             title = (h as LinearLayout).getChildAt(h.childCount - 1) as TextView
             title.textSize = Style.TEXT_LARGE
@@ -213,7 +213,7 @@ class DayPageFragment : CardPageFragment() {
                 openNote(date, fromDay = true)
             }
             setOnLongClickListener {
-                recordVoiceNote(date)
+                if (app.olauncher.helper.Lists.on(context)) JournalRows.hold(this@DayPageFragment, this, date, note) { if (view != null) render() } else recordVoiceNote(date)
                 true
             }
         }

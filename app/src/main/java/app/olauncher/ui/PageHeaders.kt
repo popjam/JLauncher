@@ -20,6 +20,8 @@ internal fun <V : View> V.holdOpens(from: Fragment, route: () -> NavRoute?): V =
     }
 }
 
+internal fun Fragment.statsSettings(): NavRoute? = if (Lists.on(requireContext())) Routes.settings(this, SettingsFragment.STATS) else null
+
 internal fun Fragment.settingsAction(route: () -> NavRoute): HoldList.Action? =
     if (!Lists.on(requireContext())) null else HoldList.Action(getString(R.string.settings)) { Nav.open(this, route()) }
 

@@ -162,11 +162,14 @@ private fun timing(page: SettingsFragment, settings: T3InboxSettings): List<Sett
         T3InboxPatch::escalateMinutes),
 )
 
+private fun clock(context: android.content.Context, saved: String) =
+    app.olauncher.helper.Formats.time(context, app.olauncher.helper.Formats.minutesOfDay(T3Clock.minutes(saved)))
+
 private fun quiet(page: SettingsFragment, settings: T3InboxSettings): List<SettingItem?> {
     val context = page.requireContext()
     val on = settings.quietEnabled
     fun time(key: String, title: Int, now: String, patch: (String) -> JSONObject) =
-        page.row(key, context.getString(title), R.string.info_t3_inbox_quiet_times, value = now, level = 1, enabled = on) {
+        page.row(key, context.getString(title), R.string.info_t3_inbox_quiet_times, value = clock(context, now), level = 1, enabled = on) {
             Sheet.pickTime(context, context.getString(title), T3Clock.minutes(now)) { picked -> change(page, patch(T3Clock.text(picked))) }
         }
     return listOf(
@@ -272,7 +275,7 @@ private fun watchdog(page: SettingsFragment, settings: T3InboxSettings): List<Se
     val checkNames = listOf(R.string.t3_wd_idle, R.string.t3_wd_stuck, R.string.t3_wd_usage, R.string.t3_wd_outages,
         R.string.t3_wd_machines, R.string.t3_wd_alarms, R.string.t3_wd_errors, R.string.t3_wd_updates)
     fun time(key: String, title: Int, now: String, enabled: Boolean, patch: (String) -> JSONObject) =
-        page.row(key, context.getString(title), R.string.info_t3_wd_time, value = now, level = 1, enabled = enabled) {
+        page.row(key, context.getString(title), R.string.info_t3_wd_time, value = clock(context, now), level = 1, enabled = enabled) {
             Sheet.pickTime(context, context.getString(title), T3Clock.minutes(now)) { picked -> change(page, patch(T3Clock.text(picked))) }
         }
     return listOf(

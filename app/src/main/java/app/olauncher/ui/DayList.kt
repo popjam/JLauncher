@@ -77,6 +77,7 @@ internal object DayList {
         title = { context, key -> title(context, dateOf(key)) },
         icon = { _, _ -> DayIcons.CALENDAR },
         parent = { f, key -> Routes.days(f, dateOf(key)) },
+        settings = { f, _ -> Routes.settings(f, SettingsFragment.STATS) },
         arrangeName = { ARRANGE },
         searchable = { false },
         host = { context, key -> NavRoute(R.id.dayFragment, DayFragment.args(dateOf(key)), title(context, dateOf(key))) },
@@ -282,8 +283,8 @@ internal object DayList {
         val text = if (note.isBlank()) null else JournalSummaries.get(context, date, note) ?: note
         into += Timed(text?.let { DayTimes.at(context, date, DayTimes.NOTE) }, DataRow("note", text ?: context.getString(R.string.things_note),
             StatIcons.BOOK, null, "–".takeIf { text == null }, wrap = true,
-            onTap = { f -> f.openNote(date, fromDay = true) },
-            actions = listOf(DataAction(context.getString(R.string.things_record)) { f -> f.recordVoiceNote(date); false })))
+            onTap = { f -> f.openNote(date, fromDay = true) }, lock = { JournalRows.route(date) },
+            actions = JournalRows.noteActions(context, date, note, ::reload)))
     }
 
     private fun faces(date: LocalDate, stat: StatInfo, chosen: Int?) = RowPart.Custom { page ->

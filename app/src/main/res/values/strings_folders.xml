@@ -43,8 +43,6 @@
     <string name="gp_waiting_on_you">Waiting on you</string>
     <string name="gp_stuck">Stuck</string>
     <string name="gp_failed">Failed</string>
-    <string name="gp_minutes_ago">%1$dm ago</string>
-    <string name="gp_hours_ago">%1$dh ago</string>
     <plurals name="gp_steps">
         <item quantity="one">%1$d of %2$d step</item>
         <item quantity="other">%1$d of %2$d steps</item>

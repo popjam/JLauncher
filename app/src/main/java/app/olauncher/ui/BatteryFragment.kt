@@ -14,7 +14,6 @@ import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.helper.Battery
 import app.olauncher.helper.Workload
-import app.olauncher.helper.usageStats.EventLogWrapper
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
@@ -45,7 +44,7 @@ class BatteryFragment : CardPageFragment() {
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             updatePadding(top = 48.dpToPx())
-            addView(pageHeader(context, StatIcons.BATTERY, getString(R.string.battery)) { findNavController().popBackStack() })
+            addView(pageHeader(context, StatIcons.BATTERY, getString(R.string.battery)) { findNavController().popBackStack() }.holdOpens(this@BatteryFragment) { statsSettings() })
             addView(cardList)
         }
         val page = FrameLayout(context).apply {
@@ -118,7 +117,7 @@ class BatteryFragment : CardPageFragment() {
             val total = percent(uses.values.sumOf { it.mAh })
             val lost = Battery.lost(samples, since, screenOffOnly)
             body.addView(card.textView(Style.TEXT_BODY, 230).apply {
-                text = getString(if (screenOffOnly) R.string.battery_own_summary_off else R.string.battery_own_summary_all, share(total), lost)
+                text = getString(if (screenOffOnly) R.string.battery_own_summary_off else R.string.battery_own_summary_all, BatteryFigures.share(total), lost)
             })
             if (lost > 0) body.addView(card.textView(Style.TEXT_SMALL, 150).apply {
                 val ofDrain = total * 100 / lost
@@ -133,8 +132,8 @@ class BatteryFragment : CardPageFragment() {
                     setPadding(0, 7.dpToPx(), 0, 7.dpToPx())
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.HORIZONTAL
-                        addView(card.textView(Style.TEXT_BODY, 240).apply { text = partName(part) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                        addView(card.textView(Style.TEXT_BODY, 200).apply { text = share(percent(use.mAh)) })
+                        addView(card.textView(Style.TEXT_BODY, 240).apply { text = BatteryFigures.partName(context, part) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        addView(card.textView(Style.TEXT_BODY, 200).apply { text = BatteryFigures.share(percent(use.mAh)) })
                     })
                     addView(View(context).apply {
                         background = android.graphics.drawable.GradientDrawable().apply {
@@ -145,7 +144,7 @@ class BatteryFragment : CardPageFragment() {
                         topMargin = 5.dpToPx()
                     })
                     addView(card.textView(Style.TEXT_SMALL, 140).apply {
-                        text = partDetails(use)
+                        text = BatteryFigures.partDetails(context, use)
                         updatePadding(top = 4.dpToPx())
                     })
                 })
@@ -158,76 +157,10 @@ class BatteryFragment : CardPageFragment() {
         fill()
     }
 
-    /** A share of the battery: two places when it's small, as most of these are */
-    private fun share(percent: Double) = when {
-        percent < 0.01 -> "<0.01%"
-        percent < 1 -> String.format(Locale.getDefault(), "%.2f%%", percent)
-        else -> String.format(Locale.getDefault(), "%.1f%%", percent)
-    }
-
-    private fun partName(part: String) = getString(when (part) {
-        Workload.PLACES -> R.string.battery_part_places
-        Workload.WIFI -> R.string.battery_part_wifi
-        Workload.STEPS -> R.string.battery_part_steps
-        Workload.BATTERY -> R.string.battery_part_battery
-        Workload.NOTIFICATIONS -> R.string.battery_part_notifications
-        Workload.MUSIC -> R.string.battery_part_music
-        Workload.WEATHER -> R.string.battery_part_weather
-        Workload.PEOPLE -> R.string.battery_part_people
-        else -> R.string.battery_part_other
-    })
-
-    /** "Ran 32 times · 1.4s working · 18 location checks · 6 Wi-Fi scans" */
-    private fun partDetails(use: Workload.Use): String {
-        val r = resources
-        return listOfNotNull(
-            use.runs.takeIf { it > 0 }?.let { r.getQuantityString(R.plurals.battery_runs, it.toInt(), it.toInt()) },
-            use.cpuUs.takeIf { it >= 1000 }?.let { working(it) },
-            use.locations.takeIf { it > 0 }?.let { r.getQuantityString(R.plurals.battery_locations, it.toInt(), it.toInt()) },
-            use.scans.takeIf { it > 0 }?.let { r.getQuantityString(R.plurals.battery_scans, it.toInt(), it.toInt()) },
-            use.downloads.takeIf { it > 0 }?.let { r.getQuantityString(R.plurals.battery_downloads, it.toInt(), it.toInt()) },
-        ).joinToString(" · ")
-    }
-
-    /** Processor time: "40ms", "1.4s" or "3m 10s" working */
-    private fun working(us: Long): String {
-        val ms = us / 1000
-        val text = when {
-            ms < 1000 -> "${ms}ms"
-            ms < 60_000 -> String.format(Locale.getDefault(), "%.1fs", ms / 1000f)
-            else -> "${ms / 60_000}m ${ms % 60_000 / 1000}s"
-        }
-        return getString(R.string.battery_working, text)
-    }
-
-    private fun hours(h: Float) = app.olauncher.helper.Formats.duration((h * 3_600_000L).toLong())
-
-    private fun rate(r: Float) = String.format(Locale.getDefault(), "%.1f%%", r)
-
-    /** The level now, and how long until empty or full */
     private fun nowCard(samples: List<Battery.Sample>) {
-        val now = samples.lastOrNull() ?: return Card(getString(R.string.battery_now)).showNote(getString(R.string.battery_waiting))
         val card = Card(getString(R.string.battery_now))
-        val dayAgo = System.currentTimeMillis() - Battery.DAY_MS
-        val caption = if (now.charging) {
-            // Its usual charging speed, from the charges kept
-            val speeds = Battery.charges(samples).filter { it.end > it.start && it.toLevel > it.fromLevel }
-                .map { (it.toLevel - it.fromLevel) / ((it.end - it.start) / 3_600_000f) }
-            val speed = speeds.takeIf { it.isNotEmpty() }?.average()?.toFloat()
-            listOfNotNull(getString(R.string.battery_charging),
-                speed?.takeIf { it > 0 && now.level < 100 }?.let { getString(R.string.battery_full_in, hours((100 - now.level) / it)) }).joinToString(" · ")
-        } else {
-            val on = Battery.drainPerHour(samples, dayAgo, true)
-            val off = Battery.drainPerHour(samples, dayAgo, false)
-            // Time left as the phone's usually used: mostly off, some on
-            val blended = listOfNotNull(on?.let { it * 0.25f }, off?.let { it * 0.75f }).takeIf { on != null && off != null }?.sum() ?: on ?: off
-            val unplugged = Battery.charges(samples).lastOrNull()?.end
-            listOfNotNull(
-                unplugged?.let { getString(R.string.battery_off_charger, hours((System.currentTimeMillis() - it) / 3_600_000f)) },
-                blended?.takeIf { it > 0 }?.let { getString(R.string.battery_left, hours(now.level / it)) },
-            ).joinToString(" · ")
-        }
-        card.headline("${now.level}%", caption)
+        val now = BatteryFigures.now(requireContext(), samples) ?: return card.showNote(getString(R.string.battery_waiting))
+        card.headline("${now.level}%", listOfNotNull(getString(R.string.battery_charging).takeIf { now.charging }, now.fullIn, now.offCharger, now.left).joinToString(" · "))
         card.scene.visibility = View.GONE
     }
 
@@ -278,29 +211,21 @@ class BatteryFragment : CardPageFragment() {
         return dateText(at.toLocalDate()) + " " + clock(at.toLocalTime())
     }
 
-    /** How fast it drains, screen on and off, over the last week */
     private fun drainCard(samples: List<Battery.Sample>) {
-        val week = System.currentTimeMillis() - 7 * Battery.DAY_MS
-        val on = Battery.drainPerHour(samples, week, true)
-        val off = Battery.drainPerHour(samples, week, false)
-        if (on == null && off == null) return
+        val drain = BatteryFigures.drain(samples) ?: return
         tiles(Card(getString(R.string.battery_drain)), getString(R.string.battery_drain_note), listOf(
-            (on?.let(::rate) ?: "–") to getString(R.string.battery_screen_on),
-            (off?.let(::rate) ?: "–") to getString(R.string.battery_screen_off),
-            (on?.takeIf { it > 0 }?.let { hours(100 / it) } ?: "–") to getString(R.string.battery_full_lasts),
+            (drain.on ?: BatteryFigures.NONE) to getString(R.string.battery_screen_on),
+            (drain.off ?: BatteryFigures.NONE) to getString(R.string.battery_screen_off),
+            (drain.fullLasts ?: BatteryFigures.NONE) to getString(R.string.battery_full_lasts),
         ))
     }
 
-    /** How often it's charged, from where, and to where */
     private fun chargingCard(samples: List<Battery.Sample>) {
-        val week = System.currentTimeMillis() - 7 * Battery.DAY_MS
-        val charges = Battery.charges(samples).filter { it.start >= week }
-        val perDay = Battery.chargesPerDay(samples, 7) ?: return
+        val charging = BatteryFigures.charging(samples) ?: return
         tiles(Card(getString(R.string.battery_charges)), getString(R.string.battery_last_week), listOf(
-            String.format(Locale.getDefault(), "%.1f", perDay) to getString(R.string.battery_charges_day),
-            (charges.takeIf { it.isNotEmpty() }?.map { it.fromLevel }?.average()?.roundToInt()?.let { "$it%" } ?: "–") to getString(R.string.battery_plugged_at),
-            (charges.filter { it.end < samples.last().time || !samples.last().charging }.takeIf { it.isNotEmpty() }
-                ?.map { it.toLevel }?.average()?.roundToInt()?.let { "$it%" } ?: "–") to getString(R.string.battery_unplugged_at),
+            charging.perDay to getString(R.string.battery_charges_day),
+            (charging.pluggedAt ?: BatteryFigures.NONE) to getString(R.string.battery_plugged_at),
+            (charging.unpluggedAt ?: BatteryFigures.NONE) to getString(R.string.battery_unplugged_at),
         ))
     }
 
@@ -316,13 +241,7 @@ class BatteryFragment : CardPageFragment() {
         card.showNote(getString(R.string.insights_working))
         val app = context.applicationContext
         Thread {
-            val start = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            // Today's own screen time per app, as Screen time works it out (Android's totals can run over days)
-            val usage = runCatching {
-                val events = EventLogWrapper(app)
-                events.aggregateForegroundStats(events.getForegroundStatsByTimestamps(start, System.currentTimeMillis()))
-                    .groupBy { it.applicationId }.mapValues { (_, list) -> list.sumOf { it.timeUsed } }.filterValues { it > 60_000L }
-            }.getOrDefault(emptyMap())
+            val usage = BatteryFigures.todaysUse(app)
             view?.post { if (isAdded) fillUses(card, usage) }
         }.start()
     }
@@ -331,12 +250,8 @@ class BatteryFragment : CardPageFragment() {
         val context = requireContext()
         val total = usage.values.sum().takeIf { it > 0 } ?: return card.showNote(getString(R.string.battery_no_use))
         card.note.visibility = View.GONE
-        val pm = context.packageManager
-        fun name(pkg: String) = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
         val self = context.packageName
-        val top = usage.entries.filter { it.key != self }.sortedByDescending { it.value }.take(6)
-        val rows = top.map { Triple(name(it.key), it.value, null as String?) } +
-            Triple(getString(R.string.app_name), usage[self] ?: 0L, getString(R.string.battery_self_below))
+        val rows = BatteryFigures.topApps(context, usage).map { Triple(it.name, it.ms, getString(R.string.battery_self_below).takeIf { _ -> it.pkg == self }) }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         rows.forEach { (label, ms, extra) ->
             list.addView(LinearLayout(context).apply {

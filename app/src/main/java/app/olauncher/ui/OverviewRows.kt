@@ -40,6 +40,7 @@ internal object OverviewRows {
         title = { context, _ -> context.getString(R.string.stats_home) },
         icon = { _, _ -> icon },
         parent = { f, _ -> Routes.list(f, ListPages.STATS) ?: Routes.home() },
+        settings = { f, _ -> Routes.settings(f, SettingsFragment.STATS) },
         arrangeName = { Arrangement.STATS_HOME },
         headerAction = { context, _ ->
             ListAction(context.getString(R.string.lists_stats_shown)) { f -> Nav.open(f, route(PICKED, "", context.getString(R.string.lists_stats_shown))) }
@@ -159,11 +160,8 @@ internal object OverviewRows {
         if (open) parts += faces(figures, mood, today, chosen)
         parts += RowPart.Rows(listOf(DataRow("note", note.ifBlank { context.getString(R.string.things_note) }, StatIcons.BOOK,
             value = "–".takeIf { note.isBlank() }, wrap = true,
-            onTap = { f -> f.openNote(today) },
-            actions = listOf(DataAction(context.getString(R.string.things_record)) { f ->
-                f.recordVoiceNote(today, onText = { (f as? ListPageFragment)?.rebuild() })
-                false
-            }))))
+            onTap = { f -> f.openNote(today) }, lock = { JournalRows.route(today) },
+            actions = JournalRows.noteActions(context, today, note) { f -> (f as? ListPageFragment)?.rebuild() })))
         parts += RowPart.Calendar(days, name(context, Arrangement.DAILY), FolderIcons.DAILY, dayText = { date ->
             val on = figures.data.days[date.toString()]
             figures.shown.mapNotNull { stat -> on?.face(stat.id)?.let { context.getString(R.string.stat_label, stat.name, figures.faceName(stat, it)) } }

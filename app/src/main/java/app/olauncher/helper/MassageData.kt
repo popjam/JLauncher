@@ -236,9 +236,7 @@ object MassageData {
     /** "Relaxation", "Remedial" */
     fun treatmentName(treatment: String): String = treatment.replaceFirstChar { it.titlecase(Locale.ROOT) }
 
-    /** "$120", "$97.50" */
-    fun money(amount: Double): String =
-        if (amount == Math.floor(amount)) "$" + amount.toLong() else String.format(Locale.ROOT, "$%.2f", amount)
+    fun money(amount: Double): String = Formats.price(Math.round(amount * 100))
 
     /** "+61400111222" or "0400 111 222" as a number to dial */
     fun dialable(phone: String): String = phone.filter { it.isDigit() || it == '+' }

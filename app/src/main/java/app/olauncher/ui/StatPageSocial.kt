@@ -546,7 +546,7 @@ internal fun StatPageFragment.socialTimelineCard(days: Map<LocalDate, Social.Day
             fun to(date: LocalDate) = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
             PlaceList.HOUR_LABELS.forEach { h ->
                 val hx = left + PlaceList.hourAt(h) * (s.width - left)
-                s.text(app.olauncher.helper.Formats.hour(requireContext(), h).replace(" ", ""), hx, s.sp(11f), faint(130), s.sp(11f),
+                s.text(app.olauncher.helper.Formats.hour(requireContext(), h), hx, s.sp(11f), faint(130), s.sp(11f),
                     when (h) {
                         PlaceList.HOUR_LABELS.first() -> Paint.Align.LEFT
                         PlaceList.HOUR_LABELS.last() -> Paint.Align.RIGHT

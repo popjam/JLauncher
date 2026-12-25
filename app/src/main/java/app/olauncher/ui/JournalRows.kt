@@ -47,7 +47,7 @@ internal object JournalRows {
         val mood = day?.mood
         return DataRow(date.toString(), name, DayIcons.face(mood),
             if (mood != null) PixelFaceView.moodColor(context, mood) else androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 120), value,
-            open = NavRoute(R.id.journalEntryFragment, JournalEntriesFragment.args(date, query)), wrap = wrap, actions = actions(context, date, day?.note.orEmpty()))
+            open = route(date, query), wrap = wrap, actions = actions(context, date, day?.note.orEmpty()))
     }
 
     private fun rows(context: Context): List<DataRow> {
@@ -78,17 +78,32 @@ internal object JournalRows {
     private fun actions(context: Context, date: LocalDate, note: String): List<DataAction> =
         buttons(context, date, note, day = true).map { b -> DataAction(b.first) { f -> b.second(f); false } }
 
+    fun route(date: LocalDate, query: String = "") = NavRoute(R.id.journalEntryFragment, JournalEntriesFragment.args(date, query))
+
+    fun noteActions(context: Context, date: LocalDate, note: String, redraw: (Fragment) -> Unit): List<DataAction> = listOf(
+        DataAction(context.getString(R.string.voice_note_button)) { f ->
+            f.recordVoiceNote(date, onText = { redraw(f) })
+            false
+        }) + (if (note.isBlank()) emptyList() else listOf(
+        DataAction(context.getString(R.string.copy)) { f ->
+            MarkdownView.copy(f.requireContext(), note)
+            false
+        },
+        DataAction(context.getString(R.string.action_delete)) { f ->
+            f.deleteNote(date) { redraw(f) }
+            false
+        }))
+
     private fun buttons(context: Context, date: LocalDate, note: String, day: Boolean, redraw: () -> Unit = {}): List<Pair<String, (Fragment) -> Unit>> = listOfNotNull(
         if (day) context.getString(R.string.journal_open_day) to { f: Fragment -> Nav.open(f, R.id.dayFragment, DayFragment.args(date)) } else null,
-        context.getString(R.string.voice_note_button) to { f: Fragment -> f.recordVoiceNote(date) },
+        context.getString(R.string.voice_note_button) to { f: Fragment -> f.recordVoiceNote(date, onText = { redraw() }) },
         if (note.isBlank()) null else context.getString(R.string.copy) to { f: Fragment -> MarkdownView.copy(f.requireContext(), note) },
         if (note.isBlank()) null else context.getString(R.string.action_delete) to { f: Fragment -> f.deleteNote(date, redraw) },
     )
 
     fun hold(fragment: Fragment, held: View, date: LocalDate, note: String, day: Boolean = false, redraw: () -> Unit = {}) {
         val context = fragment.requireContext()
-        val open = NavRoute(R.id.journalEntryFragment, JournalEntriesFragment.args(date))
-        val thing = RowGate.thing(context, open)
+        val thing = RowGate.thing(context, route(date))
         val all = listOf<Pair<String, (Fragment) -> Unit>>(context.getString(R.string.open_app) to { f -> f.openNote(date, fromDay = !day) }) + buttons(context, date, note, day, redraw)
         fun shown(): List<HoldButton> {
             val until = RowGate.until(context, thing)

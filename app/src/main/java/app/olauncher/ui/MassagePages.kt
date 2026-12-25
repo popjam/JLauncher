@@ -48,7 +48,6 @@ internal object MassageRoutes {
     /** The folder an appointment's list is: `massage/appointments/upcoming`, `…/past` or `…/cancelled` */
     fun folderOf(a: Appointment) = "massage/appointments/" + MassageData.bucket(a, Instant.now()).key
 
-    /** "Today 2pm", "Thu 2:30pm" (within a week), "18 Dec 9am"; 24-hour times when the phone uses them */
     fun shortWhen(context: Context, at: Instant): String {
         val local = at.atZone(MassageData.ZONE)
         val today = LocalDate.now(MassageData.ZONE)
@@ -57,10 +56,7 @@ internal object MassageRoutes {
             local.toLocalDate() < today.plusDays(7) -> local.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault()))
             else -> local.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
         }
-        val time = if (android.text.format.DateFormat.is24HourFormat(context)) local.format(DateTimeFormatter.ofPattern("H:mm"))
-            else (if (local.hour % 12 == 0) 12 else local.hour % 12).toString() + (if (local.minute != 0) ":%02d".format(local.minute) else "") +
-                (if (local.hour < 12) "am" else "pm")
-        return "$day $time"
+        return day + " " + app.olauncher.helper.Formats.time(context, local.toLocalTime())
     }
 
     /** "Tue 9 Dec" (with the year when it's not this one) */
