@@ -53,6 +53,7 @@ object LockdownSystem {
         runCatching { app.olauncher.t3.T3Lock.invalidate(); app.olauncher.t3.T3Lock.current(context) }
         runCatching { LockdownSync.push(context) }
         runCatching { app.olauncher.t3.T3Hold.check(context) }
+        MyAccessibilityService.setMayBlock(Lockdown.mayBlock(context, prefs))
     }
 
     private val background = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -107,12 +108,18 @@ object LockdownSystem {
     fun canNotify(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    private var shown: List<String>? = null
+
     private fun syncNotification(context: Context, prefs: Prefs) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (!prefs.lockdownNotification || !canNotify(context) || !Lockdown.isOn(context, prefs)) {
             manager.cancel(NOTIFICATION_ID)
+            shown = null
             return
         }
+        val title = LockdownGate.notificationTitle(context)
+        val words = listOf(title, context.getString(R.string.lockdown_add_hour), context.getString(R.string.lockdown_open), context.getString(R.string.lockdown))
+        if (words == shown && runCatching { manager.activeNotifications.any { it.id == NOTIFICATION_ID } }.getOrDefault(false)) return
         manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.lockdown), NotificationManager.IMPORTANCE_LOW).apply {
             setShowBadge(false)
         })
@@ -122,7 +129,7 @@ object LockdownSystem {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_lock)
-            .setContentTitle(LockdownGate.notificationTitle(context))
+            .setContentTitle(title)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -131,6 +138,7 @@ object LockdownSystem {
             .addAction(0, context.getString(R.string.lockdown_add_hour), addHour)
             .addAction(0, context.getString(R.string.lockdown_open), open)
         manager.notify(NOTIFICATION_ID, builder.build())
+        shown = words
     }
 
     const val ACTION_ADD_HOUR = "app.olauncher.LOCKDOWN_ADD_HOUR"

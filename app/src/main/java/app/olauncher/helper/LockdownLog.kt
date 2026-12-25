@@ -43,7 +43,9 @@ object LockdownLog {
         }.toMap()
     }.getOrDefault(emptyMap())
 
-    fun encode(days: Map<LocalDate, Day>): String = JSONObject().apply { days.forEach { (date, day) -> put(date.toString(), day.json()) } }.toString()
+    private val texts = DayTexts<Day> { it.json().toString() }
+
+    fun encode(days: Map<LocalDate, Day>): String = texts.json(days)
 
     /** What was on over a stretch of time, and which devices were switched on ([Lockdown.Device] bits) */
     data class State(val phone: Boolean, val mac: Boolean, val onBreak: Boolean, val tv: Boolean = false, val paired: Int = 0)

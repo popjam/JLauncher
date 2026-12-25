@@ -47,11 +47,13 @@ class MyAccessibilityService : AccessibilityService() {
         instance = this
         keyboardPackages = (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .enabledInputMethodList.map { it.packageName }.toSet()
-        main.postDelayed(recheck, RECHECK_MS)
+        watch(PowerRules.ALL_EVENTS)
+        main.postDelayed(recheck, PowerRules.CHECK_MS)
         // The quick sheet's side key, when it's caught here
         QuickKey.apply(this)
         runCatching { registerReceiver(unlocked, android.content.IntentFilter(Intent.ACTION_USER_PRESENT)) }
         runCatching { registerReceiver(screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)) }
+        runCatching { registerReceiver(screenOn, android.content.IntentFilter(Intent.ACTION_SCREEN_ON)) }
         breakBubble.start()
         app.olauncher.ui.Faces.warm(this)
     }
@@ -70,6 +72,74 @@ class MyAccessibilityService : AccessibilityService() {
         }
     }
 
+    private val screenOn = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            lookSoon()
+            checkNowIfSlow()
+        }
+    }
+
+    private var slowly = false
+
+    private fun checkNowIfSlow() {
+        if (!slowly) return
+        slowly = false
+        main.removeCallbacks(recheck)
+        main.post(recheck)
+    }
+
+    private fun nextCheck(): Long {
+        val seconds = Prefs(this).screenOffCheckSeconds
+        if (seconds * 1_000L <= PowerRules.CHECK_MS || mayBlock) return PowerRules.CHECK_MS.also { slowly = false }
+        val on = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+        val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val sound = audio.isMusicActive || audio.mode != android.media.AudioManager.MODE_NORMAL
+        return PowerRules.nextCheckMs(seconds, on, mayBlock, sound).also { slowly = it > PowerRules.CHECK_MS }
+    }
+
+    private var watched = 0
+    private var lookPending = false
+    private val look = Runnable {
+        lookPending = false
+        CrashLog.guard { watchWhatMatters() }
+    }
+
+    private fun lookSoon() {
+        if (lookPending) return
+        lookPending = true
+        main.postDelayed(look, 300)
+    }
+
+    private fun watchWhatMatters() {
+        val fewer = Prefs(this).fewerScreenChanges
+        val blocks = mayBlock || runCatching { Lockdown.isOn(this) }.getOrDefault(true)
+        watch(PowerRules.eventTypes(fewer, blocks, !fewer || blocks || watchedOnScreen()))
+    }
+
+    private fun watch(types: Int) {
+        if (types == watched) return
+        val info = runCatching { serviceInfo }.getOrNull() ?: return
+        info.eventTypes = types
+        serviceInfo = info
+        watched = types
+    }
+
+    private fun isWatched(pkg: String) = pkg in SETTINGS_PACKAGES || pkg in INSTALLER_PACKAGES || pkg in RESOLVER_PACKAGES || isBrowser(pkg)
+
+    private fun watchedOnScreen(): Boolean = runCatching {
+        val shown = windows
+        foregroundPackage?.let { isWatched(it) } == true || shown.isEmpty() || shown.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+            .any { window -> window.root?.packageName?.toString()?.let { isWatched(it) } ?: true } || browsers.isEmpty()
+    }.getOrDefault(true)
+
+    private fun lookAt(event: AccessibilityEvent) {
+        if (watched == PowerRules.ALL_EVENTS && mayBlock) return
+        val pkg = event.packageName?.toString()
+        if (pkg != null && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && isWatched(pkg) && !mayBlock)
+            watch(PowerRules.eventTypes(Prefs(this).fewerScreenChanges, mayBlock, watchedOnScreen = true))
+        lookSoon()
+    }
+
     /** The phone was unlocked: a moment the Mac's requests are read, as it's in use */
     private val unlocked = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -79,11 +149,6 @@ class MyAccessibilityService : AccessibilityService() {
         }
     }
 
-    /**
-     * Lockdown can start by itself (a schedule, screen time) and limits run out while an app is open, and
-     * that app may not open another window for a long time, so the app on screen is checked again now
-     * and then. Grayscale and the notification are kept up to date at the same time.
-     */
     private val recheck = object : Runnable {
         override fun run() {
             val service = this@MyAccessibilityService
@@ -103,7 +168,8 @@ class MyAccessibilityService : AccessibilityService() {
                 if (blockView == null && browserInFront()) checkSite()
                 LockdownSystem.syncLater(service)
             }
-            main.postDelayed(this, RECHECK_MS)
+            if (runCatching { (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive }.getOrDefault(true)) lookSoon()
+            main.postDelayed(this, runCatching { nextCheck() }.getOrDefault(PowerRules.CHECK_MS))
         }
     }
 
@@ -111,7 +177,9 @@ class MyAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) = CrashLog.guard {
         when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> lookAt(event)
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                lookAt(event)
                 onWindowChanged(event)
                 guardSoon(event)
                 siteSoon(event)
@@ -378,7 +446,6 @@ class MyAccessibilityService : AccessibilityService() {
         main.postDelayed(siteCheck, 400)
     }
 
-    /** Apps that open web links, read now and then, so a browser installed later is covered */
     @Volatile private var browsers: Set<String> = emptySet()
     private var browsersRead = 0L
 
@@ -396,13 +463,12 @@ class MyAccessibilityService : AccessibilityService() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (browsersRead == 0L || now - browsersRead > 10 * 60_000L) {
             browsersRead = now
-            // Read off the main thread; until then, the last list read
             val pm = packageManager
             Thread {
                 runCatching {
                     val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com"))
                     pm.queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_ALL).map { it.activityInfo.packageName }.toSet()
-                }.getOrNull()?.let { browsers = it }
+                }.getOrNull()?.let { browsers = it; main.post(look) }
             }.start()
         }
         return pkg in browsers
@@ -760,10 +826,12 @@ class MyAccessibilityService : AccessibilityService() {
         instance = null
         runCatching { unregisterReceiver(unlocked) }
         runCatching { unregisterReceiver(screenOff) }
+        runCatching { unregisterReceiver(screenOn) }
         breakBubble.stop()
         main.removeCallbacks(guard)
         main.removeCallbacks(recheck)
         main.removeCallbacks(siteCheck)
+        main.removeCallbacks(look)
         removeBlock()
         removeGate()
         return super.onUnbind(intent)
@@ -773,10 +841,12 @@ class MyAccessibilityService : AccessibilityService() {
         instance = null
         runCatching { unregisterReceiver(unlocked) }
         runCatching { unregisterReceiver(screenOff) }
+        runCatching { unregisterReceiver(screenOn) }
         breakBubble.stop()
         main.removeCallbacks(guard)
         main.removeCallbacks(recheck)
         main.removeCallbacks(siteCheck)
+        main.removeCallbacks(look)
         removeBlock()
         removeGate()
         super.onDestroy()
@@ -787,7 +857,6 @@ class MyAccessibilityService : AccessibilityService() {
         @Volatile var lastAppLeft: Long = 0L
 
         private const val SYSTEM_UI = "com.android.systemui"
-        private const val RECHECK_MS = 15_000L
 
         /** Where JLauncher can be turned off or uninstalled from */
         private val SETTINGS_PACKAGES = setOf("com.android.settings", "com.miui.securitycenter",
@@ -826,6 +895,22 @@ class MyAccessibilityService : AccessibilityService() {
 
         /** The service, for the quick sheet: Add screen's screenshot ([ScreenGrab]) and the side key ([QuickKey]) */
         val service: AccessibilityService? get() = instance
+
+        @Volatile private var mayBlock = true
+
+        fun setMayBlock(now: Boolean) {
+            if (mayBlock == now) return
+            mayBlock = now
+            refreshWatching()
+        }
+
+        fun refreshWatching() {
+            val service = instance ?: return
+            service.main.post {
+                service.look.run()
+                if (mayBlock) service.checkNowIfSlow()
+            }
+        }
 
         /** Shows or hides the break's countdown now, after a break or its setting changes */
         fun refreshBreakBubble() {

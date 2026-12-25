@@ -41,7 +41,6 @@ import org.json.JSONObject
 object LockdownSync {
 
     const val PREFS = "lockdown_sync"
-    private const val READ_EVERY_MS = 60_000L
 
     /** What [pull] reads of /lockdown/<key> */
     private val PULLED = listOf("mac", "items", "tv")
@@ -328,7 +327,7 @@ object LockdownSync {
                 .put("passwordSet", prefs.isLockdownPasswordSet))
             // Written again, so breaks always say they're shared
             .put("breaks", Lockdown.breaks(prefs).encode())
-            .put("breakLog", Breaks.encodeLog(Breaks.trim(Lockdown.breakLog(prefs), now)))
+            .put("breakLog", Breaks.sentLog(Lockdown.breakLog(prefs), now))
             // The break time saved up (ms), and when it next gets more while it's earning, or 0. Counted
             // from the last look, so it stays the same between looks and doesn't make a new send each time
             .put("breakPool", Lockdown.pool(prefs).banked)
@@ -425,8 +424,20 @@ object LockdownSync {
         }
     }
 
-    /** The shared list as last seen in the database */
-    private fun remoteItems(context: Context) = BlockItems.decode(store(context).getString("remoteItems", null))
+    private val remoteRead = ParsedCache<Map<String, BlockItems.Item>>()
+
+    private fun remoteItems(context: Context): Map<String, BlockItems.Item> =
+        store(context).getString("remoteItems", null)?.let { remoteRead.get(it, BlockItems::decodeFresh) }.orEmpty()
+
+    private data class ItemsLeft(val server: String, val local: String, val remote: String?, val stale: Set<String>?)
+
+    @Volatile private var itemsLeft: ItemsLeft? = null
+
+    private fun itemsNow(context: Context, prefs: Prefs, server: String?): ItemsLeft? {
+        val local = prefs.lockdownItemsText ?: return null
+        val s = store(context)
+        return ItemsLeft(server ?: return null, local, s.getString("remoteItems", null), s.getStringSet("staleItems", null)?.toSet())
+    }
 
     /** Sends the items that differ from the database's copy, each switch on its own so the Mac's changes to others aren't undone */
     private fun pushItems(context: Context, prefs: Prefs) {
@@ -460,14 +471,12 @@ object LockdownSync {
         (0 until a.length()).map { a.getString(it) }
     }.getOrDefault(emptyList())
 
-    /**
-     * Reads the Mac's side when the phone is in use: at most once a minute unless [force] (turning
-     * sharing on, opening the Lockdown page).
-     */
     fun pull(context: Context, force: Boolean = false) {
         if (!linked(context)) return
         val now = SystemClock.elapsedRealtime()
-        if (!force && lastPull != 0L && now - lastPull < READ_EVERY_MS) return
+        if (!force && lastPull != 0L && now - lastPull < PowerRules.PULL_MS) return
+        if (!force && lastPull != 0L && Prefs(context).newsMinutes > 1 &&
+            now - lastPull < PowerRules.pullEveryMs(Prefs(context).newsMinutes, Lockdown.mayBlock(context))) return
         lastPull = now
         val app = context.applicationContext
         val base = "${url(context)}/lockdown/${key(context)}"
@@ -509,6 +518,7 @@ object LockdownSync {
     fun syncAssistant(context: Context) {
         if (!linked(context)) return
         val app = context.applicationContext
+        if (Prefs(app).newsMinutes > 1) android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { pull(app, force = true) } }
         runCatching { AssistantSync.sync(app, "${url(context)}/lockdown/${key(context)}") }
         runCatching { NotificationHistory.share(app, true) }
     }
@@ -524,6 +534,23 @@ object LockdownSync {
             remove.put(pushId, JSONObject.NULL)
         }
         if (remove.length() > 0) request(context, "PATCH", "$base/mac/commands.json", remove.toString())
+    }
+
+    private fun takeItems(context: Context, prefs: Prefs, mac: JSONObject?, itemsJson: String?) {
+        val remote = BlockItems.decode(itemsJson)
+        var local = prefs.lockdownItems
+        if (remote.isEmpty()) mac?.optJSONArray("apps")?.let { apps ->
+            val names = macInstalled(context)
+            for (i in 0 until apps.length()) {
+                val bundle = apps.optString(i).ifEmpty { null } ?: continue
+                if (local.values.none { it.bundle == bundle }) local = BlockItems.set(local, BlockItems.Kind.APP, names[bundle] ?: bundle, phone = null, mac = true, now = 1, bundle = bundle)
+            }
+        }
+        val merged = BlockItems.mergeAll(local, remote)
+        if (merged != prefs.lockdownItems) prefs.lockdownItems = merged
+        store(context).edit().putString("remoteItems", BlockItems.encode(BlockItems.decodeExact(itemsJson)))
+            .putStringSet("staleItems", BlockItems.staleKeys(itemsJson)).apply()
+        itemsLeft = itemsNow(context, prefs, itemsJson)
     }
 
     /** Takes in the Mac's side: its requests, its changes to the shared list, its apps */
@@ -546,24 +573,9 @@ object LockdownSync {
             tv.optJSONArray("installed")?.let { s.edit().putString("tvInstalled", it.toString()).apply() }
             tv.optLong("seen").takeIf { it > 0L }?.let { s.edit().putLong("tvSeen", it).apply() }
         }
-        // The shared list: taken together with this phone's copy
-        // Copies of one app under old keys (before the names were seen as the same) are taken together here,
-        // and remembered so the item is sent to its own key and the old ones deleted
         val itemsJson = root.optJSONObject("items")?.toString()
-        val remote = BlockItems.decode(itemsJson)
-        var local = prefs.lockdownItems
-        // Mac apps chosen before the list was shared
-        if (remote.isEmpty()) mac?.optJSONArray("apps")?.let { apps ->
-            val names = macInstalled(context)
-            for (i in 0 until apps.length()) {
-                val bundle = apps.optString(i).ifEmpty { null } ?: continue
-                if (local.values.none { it.bundle == bundle }) local = BlockItems.set(local, BlockItems.Kind.APP, names[bundle] ?: bundle, phone = null, mac = true, now = 1, bundle = bundle)
-            }
-        }
-        val merged = BlockItems.mergeAll(local, remote)
-        if (merged != prefs.lockdownItems) prefs.lockdownItems = merged
-        s.edit().putString("remoteItems", BlockItems.encode(BlockItems.decodeExact(itemsJson)))
-            .putStringSet("staleItems", BlockItems.staleKeys(itemsJson)).apply()
+        val left = itemsNow(context, prefs, itemsJson)
+        if (left == null || left != itemsLeft) takeItems(context, prefs, mac, itemsJson)
         val macOn = deviceOn(context, Lockdown.Device.MAC)
         val assistantOn = assistantOn(context)
         val commands = mac?.optJSONObject("commands")

@@ -137,8 +137,7 @@ class MoodStore(context: Context) {
         }
     }
 
-    /** When the stats were last saved, to tell whether something drawn from them is out of date */
-    fun lastSaved(): Long = file.lastModified()
+    fun lastSaved(): Long = file.lastModified() + touches.get()
 
     /** The last good copy, kept beside the file each time it's replaced */
     private val previous get() = File(file.parentFile, "$FILE_NAME.bak")
@@ -197,13 +196,18 @@ class MoodStore(context: Context) {
             tmp.renameTo(file)
             last.keep(stamp(), saved)
         }
-        if (sync) {
-            BackupManager.requestSync(appContext)
-            // Notes and moods, to the Mac's journal
-            runCatching { app.olauncher.helper.JournalSync.changed(appContext) }
-            // The days and stats, to the Mac's Days window and daily check
-            runCatching { app.olauncher.helper.StatsSync.changed(appContext) }
-        }
+        if (sync) sendChanges()
+    }
+
+    private fun sendChanges(backup: (Context) -> Unit = BackupManager::requestSync) {
+        backup(appContext)
+        runCatching { app.olauncher.helper.JournalSync.changed(appContext) }
+        runCatching { app.olauncher.helper.StatsSync.changed(appContext) }
+    }
+
+    private fun unchanged(backup: (Context) -> Unit = BackupManager::requestSync) {
+        touches.incrementAndGet()
+        sendChanges(backup)
     }
 
     fun json(): JSONObject = toJson(load())
@@ -218,12 +222,18 @@ class MoodStore(context: Context) {
         if (day.isEmpty) days.remove(key) else days[key] = day
     }
 
-    /** Sets [MOOD] or a custom stat; null clears it. */
-    fun setFace(date: LocalDate, statId: String, face: Int?) = update { data ->
-        app.olauncher.helper.DayTimes.stamp(appContext, date, statId, face != null)
-        data.editDay(date.toString()) { day ->
-            if (statId == MOOD) day.copy(mood = face)
-            else day.copy(values = if (face == null) day.values - statId else day.values + (statId to face))
+    fun setFace(date: LocalDate, statId: String, face: Int?, backupIfSame: (Context) -> Unit = BackupManager::requestSync) {
+        val now = load().days[date.toString()]
+        if ((if (statId == MOOD) now?.mood else now?.values?.get(statId)) == face) {
+            app.olauncher.helper.DayTimes.stamp(appContext, date, statId, face != null)
+            return unchanged(backupIfSame)
+        }
+        update { data ->
+            app.olauncher.helper.DayTimes.stamp(appContext, date, statId, face != null)
+            data.editDay(date.toString()) { day ->
+                if (statId == MOOD) day.copy(mood = face)
+                else day.copy(values = if (face == null) day.values - statId else day.values + (statId to face))
+            }
         }
     }
 
@@ -232,11 +242,14 @@ class MoodStore(context: Context) {
         data.stats.indices.forEach { i -> data.stats[i] = data.stats[i].copy(daily = data.stats[i].id in ids) }
     }
 
-    /** Several days' faces for [statId] in one save, only where they've changed */
-    fun setFaces(statId: String, faces: Map<LocalDate, Int>) {
+    fun setFaces(statId: String, faces: Map<LocalDate, Int>, sendIfSame: Boolean = false) {
+        if (sendIfSame) faces.keys.forEach { app.olauncher.helper.DayTimes.stamp(appContext, it, statId, true) }
         val days = load().days
         val changed = faces.filter { (date, face) -> days[date.toString()]?.values?.get(statId) != face }
-        if (changed.isEmpty()) return
+        if (changed.isEmpty()) {
+            if (sendIfSame && faces.isNotEmpty()) unchanged()
+            return
+        }
         update { data ->
             changed.forEach { (date, face) -> data.editDay(date.toString()) { day -> day.copy(values = day.values + (statId to face)) } }
         }
@@ -734,6 +747,8 @@ class MoodStore(context: Context) {
     }
 
     companion object {
+        private val touches = java.util.concurrent.atomic.AtomicLong()
+
         private data class Stamp(val path: String, val time: Long, val size: Long)
 
         private val last = LastRead<Stamp, Data>()

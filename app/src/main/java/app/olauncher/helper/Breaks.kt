@@ -237,18 +237,33 @@ object Breaks {
         log.forEach { put(JSONObject().put("id", it.id).put("start", it.start).put("end", it.end).put("device", it.device)) }
     }.toString()
 
-    fun decodeLog(text: String?): List<Entry> = runCatching {
+    private val logRead = ParsedCache<List<Entry>>()
+
+    fun decodeLog(text: String?): List<Entry> = if (text == null) emptyList() else logRead.get(text, ::readLog)
+
+    private class Sent(val log: List<Entry>, val at: Long, val trimmed: List<Entry>, val text: String)
+
+    @Volatile private var sent: Sent? = null
+
+    fun sentLog(log: List<Entry>, now: Long): String {
+        sent?.let { if (it.log === log && now >= it.at && it.trimmed.all { entry -> entry.start > now - SENT_MS }) return it.text }
+        val trimmed = trim(log, now)
+        return encodeLog(trimmed).also { sent = Sent(log, now, trimmed, it) }
+    }
+
+    private fun readLog(text: String?): List<Entry> = runCatching {
         val a = JSONArray(text ?: return emptyList())
         (0 until a.length()).map { a.getJSONObject(it) }.map {
             Entry(it.optString("id"), it.getLong("start"), it.getLong("end"), it.optString("device", PHONE))
         }
     }.getOrDefault(emptyList())
 
-    /** How long the phone keeps its log, for the Lockdown page; what's sent to the Mac is the last 9 days */
+    private const val SENT_MS = 9 * 24 * 60 * 60_000L
+
     const val LOG_KEEP_MS = 400 * 24 * 60 * 60_000L
 
     /** The log without breaks older than [keepMs], and one entry per id (the latest end) */
-    fun trim(log: List<Entry>, now: Long, keepMs: Long = 9 * 24 * 60 * 60_000L): List<Entry> =
+    fun trim(log: List<Entry>, now: Long, keepMs: Long = SENT_MS): List<Entry> =
         log.filter { it.start > now - keepMs }.groupBy { it.id.ifEmpty { "${it.start}:${it.device}" } }
             .map { (_, same) -> same.maxByOrNull { it.end }!! }.sortedBy { it.start }
 

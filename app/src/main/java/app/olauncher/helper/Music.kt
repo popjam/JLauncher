@@ -7,6 +7,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import app.olauncher.data.BackupManager
 import app.olauncher.data.MoodStore
 import org.json.JSONObject
 import java.time.Instant
@@ -154,26 +155,27 @@ object Music {
             minutes < 120 -> 3
             else -> 4
         }
-        store.setFace(date, id, rowOf(stat)[place.coerceAtMost(stat.scale - 1)])
+        store.setFace(date, id, rowOf(stat)[place.coerceAtMost(stat.scale - 1)], BackupManager::requestMusicSync)
     }
 
     /** The faces left to right, so place 0 is the medicine-style blank for none. */
     private fun rowOf(stat: MoodStore.Stat) = MoodStore.facesFor(stat.scale).let { if (stat.inverted) it.reversed() else it }
 
+    internal fun encode(day: Day): String {
+        val artists = JSONObject()
+        day.artists.forEach { (name, ms) -> artists.put(name, ms) }
+        val tracks = JSONObject().also { o -> day.tracks.forEach { (k, v) -> o.put(k, v) } }
+        val plays = JSONObject().also { o -> day.plays.forEach { (k, v) -> o.put(k, v) } }
+        val apps = JSONObject().also { o -> day.apps.forEach { (k, v) -> o.put(k, v) } }
+        val entry = JSONObject().put("ms", day.ms).put("artists", artists).put("tracks", tracks).put("plays", plays).put("apps", apps)
+        if (day.hours.size == 24) entry.put("hours", org.json.JSONArray(day.hours))
+        return entry.toString()
+    }
+
+    private val texts = DayTexts(::encode)
+
     private fun save(context: Context, days: Map<LocalDate, Day>) {
-        val json = JSONObject()
-        days.forEach { (date, day) ->
-            val artists = JSONObject()
-            day.artists.forEach { (name, ms) -> artists.put(name, ms) }
-            val tracks = JSONObject().also { o -> day.tracks.forEach { (k, v) -> o.put(k, v) } }
-            val plays = JSONObject().also { o -> day.plays.forEach { (k, v) -> o.put(k, v) } }
-            val apps = JSONObject().also { o -> day.apps.forEach { (k, v) -> o.put(k, v) } }
-            val entry = JSONObject().put("ms", day.ms).put("artists", artists).put("tracks", tracks).put("plays", plays).put("apps", apps)
-            if (day.hours.size == 24) entry.put("hours", org.json.JSONArray(day.hours))
-            json.put(date.toString(), entry)
-        }
-        val text = json.toString()
-        // Kept, so the next read doesn't parse what was just written
+        val text = texts.json(days)
         parsedDays = days
         parsedJson = text
         prefs(context).edit().putString(KEY, text).apply()

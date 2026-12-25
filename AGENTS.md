@@ -673,6 +673,23 @@ Behaviours (keep them on every page):
   them to James only, never pass them to another service or person.
 - `run.sh` runs a tool from `~/jl-tools`, a worktree on the PC used only for this: it moves itself to the latest `origin/master` first (at most every 5 minutes), so never work in it or leave changes there. The shared `~/JLauncher` checkout may be behind.
 
+## Battery settings and kept reads
+- Settings › Battery, one setting each, all in the assistant's registry (`battery.*`); rules in `helper/PowerRules.kt` (tested):
+  - Fewer screen checks (on): the accessibility service leaves out content-change events, only while `Lockdown.mayBlock` is
+    false (lockdown on, breaks included, an app lock, a T3 lock or a reached limit = everything is watched) and no browser,
+    Android settings, installer or home-picker window is on screen (all application windows: split screen, pop-ups). Any doubt
+    (no windows, an unreadable window, browser list not read yet) = everything. Anything new that can block must count in `mayBlock`.
+  - Checks with the screen off: slower only while nothing may block and there's no sound or call; the screen coming on checks at once.
+  - Back up song history: only listening that didn't change the day's face waits; `BACKUP_MUSIC_WAITING` survives a restart.
+  - Check Mac, TV and assistant: every minute whatever it says while something may block; an assistant push reads at once.
+- Pages in another app's own built-in browser (WebView) aren't seen by site blocking; Chrome custom tabs are.
+- App use today: `UsageEventSession` keeps the day's events older than 60 s and asks Android only for the rest. It reads in full on a
+  new process, day, zone or clock change (and for 2 minutes after), every 5 minutes, and in the first 10 minutes after midnight. `FinishedDays` keeps a day only
+  once it ended 24 hours ago. `ForegroundStats` does the sums and is tested against the old code (`OldForegroundStats`). Check on
+  the emulator: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.UsageTestReceiver`, logcat `UsageCheck` must say `same`.
+- A save that changes nothing isn't written, but still asks for the backup and the sends (`MoodStore`). Big histories keep each
+  day's text by instance (`DayTexts`): never change a kept day in place, make a new one.
+
 ## Voice to text
 - One recording path for every mic (T3 boxes, the side key sheet, the Journal's popup, Voice note): `helper/Dictation.kt`. `VoiceNotes.Recorder`
   alone opens the mic and always writes the WAV. Settings › Notes: Voice to text (`notes.voiceToText`: live, the default, or after) and

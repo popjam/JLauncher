@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
+import app.olauncher.helper.PowerRules
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -26,6 +27,7 @@ object BackupManager {
     private const val LEGACY_BACKUP_FILE_NAME = "jlauncher_mood.json"
     private const val VERSION = 2
     private const val SYNC_DELAY_MS = 2_000L
+    private const val MUSIC_WAITING = "BACKUP_MUSIC_WAITING"
     private const val DAILY_SYNC_MS = 24 * 60 * 60 * 1000L
 
     // Backup bookkeeping, kept with the settings but never backed up themselves
@@ -38,6 +40,7 @@ object BackupManager {
         LAST_SYNC,
         SYNC_FAILED,
         BACKUP_DOC,
+        MUSIC_WAITING,
         "FIRST_OPEN",                   // first-run setup state
         "LOCKDOWN_PASSWORD_PLAINTEXT",  // the password itself, kept only on the phone
         "LOCKDOWN_UNTIL_ELAPSED",       // timed lockdown's end by this phone's clock since it started (its wall clock end is kept)
@@ -77,6 +80,7 @@ object BackupManager {
 
     private val io = Executors.newSingleThreadScheduledExecutor()
     private var pendingSync: ScheduledFuture<*>? = null
+    private var pendingMusic: ScheduledFuture<*>? = null
     @Volatile
     private var lastSyncedJson: String? = null
     private var settingsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
@@ -330,26 +334,52 @@ object BackupManager {
         }
     }
 
-    /**
-     * Usage changes don't trigger a sync on their own (they change on nearly every return to the
-     * home screen), so this picks them up once a day. Call when the launcher comes to the front.
-     */
+    fun requestMusicSync(context: Context) {
+        val app = context.applicationContext
+        if (Prefs(app).musicBackupMinutes <= 0) return requestSync(app)
+        if (!isMainProcess(app)) return
+        prefs(app).edit().putBoolean(MUSIC_WAITING, true).apply()
+        scheduleMusic(app)
+    }
+
+    private fun scheduleMusic(app: Context) = synchronized(this) {
+        if (pendingMusic?.isDone == false) return
+        val delay = PowerRules.musicBackupInMs(Prefs(app).musicBackupMinutes, lastSaved(app), System.currentTimeMillis())
+        pendingMusic = io.schedule({ if (musicWaits(app)) requestSync(app) }, delay, TimeUnit.MILLISECONDS)
+    }
+
+    private fun musicWaits(context: Context) = prefs(context).getBoolean(MUSIC_WAITING, false)
+
+    fun musicBackupChanged(context: Context) {
+        val app = context.applicationContext
+        synchronized(this) {
+            pendingMusic?.cancel(false)
+            pendingMusic = null
+        }
+        if (musicWaits(app)) scheduleMusic(app)
+    }
+
     fun syncIfStale(context: Context) {
+        if (musicWaits(context) && isMainProcess(context)) scheduleMusic(context.applicationContext)
         if (System.currentTimeMillis() - prefs(context).getLong(LAST_SYNC, 0L) >= DAILY_SYNC_MS)
             requestSync(context)
     }
 
+    internal fun withSavedAt(json: String, at: Long): String =
+        if (json.endsWith("\n}")) json.removeSuffix("\n}") + ",\n  \"savedAt\": $at\n}"
+        else JSONObject(json).put("savedAt", at).toString(2)
+
     private fun syncNow(context: Context) {
+        val prefs = prefs(context)
+        val music = musicWaits(context)
+        if (music) prefs.edit().remove(MUSIC_WAITING).apply()
         val folder = backupFolder(context)
         if (folder.isEmpty()) return
-        val prefs = prefs(context)
         try {
-            val backup = buildBackup(context)
-            // Compared without the timestamp, which is different every time
-            val json = backup.toString(2)
+            val json = buildBackup(context).toString(2)
             if (json != lastSyncedJson) {
                 val treeUri = Uri.parse(folder)
-                val bytes = backup.put("savedAt", System.currentTimeMillis()).toString(2).toByteArray()
+                val bytes = withSavedAt(json, System.currentTimeMillis()).toByteArray()
                 fun write(doc: Uri) = (context.contentResolver.openOutputStream(doc, "wt")
                     ?: throw IllegalStateException("Couldn't open the backup file")).use { it.write(bytes) }
                 try {
@@ -365,6 +395,7 @@ object BackupManager {
         } catch (e: Exception) {
             e.printStackTrace()
             prefs.edit().putBoolean(SYNC_FAILED, true).apply()
+            if (music) prefs.edit().putBoolean(MUSIC_WAITING, true).apply()
         }
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import app.olauncher.R
 import app.olauncher.assistant.AssistantRules.Guard
+import app.olauncher.data.BackupManager
 import app.olauncher.data.Constants
 import app.olauncher.data.MoodStore
 import app.olauncher.data.Prefs
@@ -21,6 +22,7 @@ import app.olauncher.helper.ListSearch
 import app.olauncher.helper.Lists
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSystem
+import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.NewApps
 import app.olauncher.helper.NotificationHistory
 import app.olauncher.helper.NotificationRules
@@ -96,6 +98,7 @@ object AssistantSettings {
     private val PLACES = listOf(SETTINGS, R.string.places_title_short)
     private val MONEY = listOf(SETTINGS, R.string.settings_spending)
     private val NOTES = listOf(SETTINGS, R.string.settings_notes)
+    private val BATTERY = listOf(SETTINGS, R.string.battery)
     private val PROJECTS_PA = listOf(SETTINGS, R.string.settings_projects, R.string.t3_quick_sheet)
     private val LOCKDOWN = listOf(SETTINGS, R.string.lockdown)
     private val LOCKDOWN_GUARDS = LOCKDOWN + R.string.lockdown_phone_settings
@@ -443,6 +446,20 @@ object AssistantSettings {
             SettingDef("notes.liveWords", "liveWords", NOTES, R.string.live_words, SettingType.CHOICE,
                 choices = { listOf(Choice("end", R.string.live_words_end), Choice("speaking", R.string.live_words_speaking)) },
                 get = { c -> if (VoiceNotes.liveWords(c)) "speaking" else "end" }, set = { c, v -> VoiceNotes.setLiveWords(c, v == "speaking") }),
+
+            SettingDef("battery.fewerScreenChanges", "fewerScreenChanges", BATTERY, R.string.fewer_screen_changes, SettingType.BOOL,
+                get = { c -> prefs(c).fewerScreenChanges },
+                set = { c, v -> prefs(c).fewerScreenChanges = bool(v); MyAccessibilityService.refreshWatching() }),
+            SettingDef("battery.screenOffChecks", "screenOffChecks", BATTERY, R.string.screen_off_checks, SettingType.CHOICE,
+                choices = { listOf(Choice("15", R.string.every_15_seconds), Choice("60", R.string.every_minute), Choice("300", R.string.every_5_minutes)) },
+                get = { c -> prefs(c).screenOffCheckSeconds.toString() }, set = { c, v -> prefs(c).screenOffCheckSeconds = str(v).toInt() }),
+            SettingDef("battery.musicBackup", "musicBackup", BATTERY, R.string.music_backup, SettingType.CHOICE,
+                choices = { listOf(Choice("0", R.string.after_every_song), Choice("15", R.string.every_15_minutes), Choice("60", R.string.every_hour)) },
+                get = { c -> prefs(c).musicBackupMinutes.toString() },
+                set = { c, v -> prefs(c).musicBackupMinutes = str(v).toInt(); BackupManager.musicBackupChanged(c) }),
+            SettingDef("battery.newsEvery", "newsEvery", BATTERY, R.string.news_every, SettingType.CHOICE,
+                choices = { listOf(Choice("1", R.string.every_minute), Choice("5", R.string.every_5_minutes), Choice("15", R.string.every_15_minutes)) },
+                get = { c -> prefs(c).newsMinutes.toString() }, set = { c, v -> prefs(c).newsMinutes = str(v).toInt() }),
 
             SettingDef("pa.sideButton", "t3s.sideButton", PROJECTS_PA, R.string.t3s_side_button_opens, SettingType.CHOICE,
                 choices = { T3SideButton.entries.map { Choice(it.wire, QuickSheetSettings.label(it)) } },

@@ -23,6 +23,8 @@
 - A popup list that is too long for the screen now ends in half a row, so you can see there is more to scroll to.
 - In lists, text on the right that doesn't fit beside a long name now goes on its own line under the name instead of being cut off.
 - Deleting the only purchase of a day no longer leaves "Money spent $0" on that day.
+- JLauncher does less work in the background: it saves only what changed and reads only new app use.
+- Settings has a new Battery page, where you can choose how often the launcher checks and backs up. Fewer screen checks is on; the other settings stay as before.
 
 # 2026-12-25
 - Page titles are no longer cut off with dots. A long one gets smaller or takes two lines. T3 pages show a short name when your computer sends one, with the full name on the page.

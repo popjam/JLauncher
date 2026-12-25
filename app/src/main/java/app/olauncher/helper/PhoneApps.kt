@@ -24,15 +24,16 @@ object PhoneApps {
 
     private val cache = ParsedCache<Map<LocalDate, Map<String, Long>>>()
 
-    fun save(context: Context, date: LocalDate, apps: Map<String, Long>) = synchronized(LOCK) {
+    internal fun encode(apps: Map<String, Long>): String = JSONObject().apply { apps.forEach { (app, ms) -> put(app, ms) } }.toString()
+
+    private val texts = DayTexts(::encode)
+
+    fun save(context: Context, date: LocalDate, apps: Map<String, Long>): Unit = synchronized(LOCK) {
         val all = days(context).toMutableMap()
-        all[date] = apps.entries.filter { it.value >= MIN_MS }.sortedByDescending { it.value }.take(KEEP_APPS).associate { it.key to it.value }
-        // Kept for good, for Screen time's Year and All
-        val json = JSONObject()
-        all.forEach { (day, map) ->
-            json.put(day.toString(), JSONObject().apply { map.forEach { (app, ms) -> put(app, ms) } })
-        }
-        val text = json.toString()
+        val day = apps.entries.filter { it.value >= MIN_MS }.sortedByDescending { it.value }.take(KEEP_APPS).associate { it.key to it.value }
+        if (all[date] == day) return@synchronized
+        all[date] = day
+        val text = texts.json(all)
         cache.put(text, all.toMap())
         prefs(context).edit().putString(KEY, text).apply()
     }

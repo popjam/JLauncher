@@ -120,9 +120,8 @@ object Vibecoding {
         } ?: return
         val store = MoodStore(context)
         val today = LocalDate.now()
-        // A day with only commits (no prompts) has no time to show
-        days(context).filterKeys { it > today.minusDays(DAYS_BACK) }.filterValues { it.hasTime }
-            .forEach { (date, day) -> store.setFace(date, id, faceFor(day.minutes)) }
+        store.setFaces(id, days(context).filterKeys { it > today.minusDays(DAYS_BACK) }.filterValues { it.hasTime }
+            .mapValues { faceFor(it.value.minutes) }, sendIfSame = true)
     }
 
     /** Under an hour is the happiest face, then 1–2, 2–3, 3–5, and 5 hours or more the saddest. */

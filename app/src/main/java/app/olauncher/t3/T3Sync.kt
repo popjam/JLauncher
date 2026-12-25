@@ -34,12 +34,16 @@ object T3Sync {
         app.olauncher.ui.DataLists.changed()
     }
 
+    private val itemsRead = app.olauncher.helper.ParsedCache<List<T3Item>>()
+
+    private fun items(json: String): List<T3Item> = itemsRead.get(json) { T3Models.inbox(it) }
+
     /** The kept inbox, newest first, without done and stopped turns already opened here */
     fun cached(context: Context): List<T3Item> {
         val store = T3Store(context)
         val json = store.inboxJson ?: return emptyList()
         val read = store.readTurns()
-        return runCatching { T3Models.inbox(json) }.getOrDefault(emptyList())
+        return runCatching { items(json) }.getOrDefault(emptyList())
             .filterNot { it.turnId != null && "${it.threadId}/${it.turnId}" in read }
     }
 
@@ -63,12 +67,12 @@ object T3Sync {
     fun cards(context: Context): List<T3Card>? {
         val store = T3Store(context)
         val list = cardList(context) ?: return null
-        val items = runCatching { T3Models.inbox(store.inboxJson ?: return null) }.getOrDefault(emptyList())
+        val items = runCatching { items(store.inboxJson ?: return null) }.getOrDefault(emptyList())
         return T3Cards.visible(list.cards, items, store.readTurns())
     }
 
     fun rawItems(context: Context): List<T3Item> =
-        runCatching { T3Models.inbox(T3Store(context).inboxJson ?: return emptyList()) }.getOrDefault(emptyList())
+        runCatching { items(T3Store(context).inboxJson ?: return emptyList()) }.getOrDefault(emptyList())
 
     /** The item [key] in the kept inbox */
     fun byKey(context: Context, key: String): T3Item? = cached(context).firstOrNull { it.key == key }

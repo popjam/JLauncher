@@ -10,6 +10,7 @@ import kotlin.concurrent.thread
 object T3AssistantStore {
 
     private const val FILE = "t3assistant"
+    private const val TIMES = "t3assistant_at"
     private const val RECHECK_MS = 10 * 60_000L
     private const val KEPT_QUIZZES = 10
     private const val KEPT_READ = 200
@@ -39,15 +40,25 @@ object T3AssistantStore {
 
     fun clear(context: Context) {
         prefs(context).edit().clear().apply()
+        times(context).edit().clear().apply()
         T3Avatars.clear(context)
         parsed = null
         T3CardMemory.clear()
         changed()
     }
 
-    fun chatAt(context: Context): Long = prefs(context).getLong("chatAt", 0)
+    private fun times(context: Context) = context.applicationContext.getSharedPreferences(TIMES, Context.MODE_PRIVATE)
 
-    fun readAt(context: Context): Long = prefs(context).getLong("readAt", 0)
+    private fun timeOf(context: Context, key: String): Long = times(context).getLong(key, 0).takeIf { it != 0L } ?: prefs(context).getLong(key, 0)
+
+    fun chatAt(context: Context): Long = timeOf(context, "chatAt")
+
+    fun readAt(context: Context): Long = timeOf(context, "readAt")
+
+    private fun changedAt(context: Context, read: Boolean = false) {
+        val now = System.currentTimeMillis()
+        times(context).edit().putLong("chatAt", now).apply { if (read) putLong("readAt", now) }.apply()
+    }
 
     @Volatile private var parsedRow: Pair<String?, AssistantInboxRow?>? = null
 
@@ -121,8 +132,15 @@ object T3AssistantStore {
         synchronized(lock) {
             if (ask < keptAsk) return false
             keptAsk = ask
-            val edit = prefs(context).edit().putString("chat", T3Assistant.withRead(json, readHere(context).toSet())).putString("chatFrom", from)
-                .putLong("chatAt", System.currentTimeMillis()).putLong("readAt", System.currentTimeMillis()).remove("unsupportedAt")
+            val p = prefs(context)
+            val now = T3Assistant.withRead(json, readHere(context).toSet())
+            if (now == p.getString("chat", null) && from == p.getString("chatFrom", null) && !p.contains("unsupportedAt")) {
+                changedAt(context, read = true)
+                T3CardMemory.keep(chat(context)?.requests.orEmpty().map { it.key }.toSet())
+                return true
+            }
+            val edit = p.edit().putString("chat", now).putString("chatFrom", from).remove("unsupportedAt")
+            changedAt(context, read = true)
             val requests = T3Assistant.parse(json)?.requests.orEmpty()
             T3CardMemory.keep(requests.map { it.key }.toSet())
             val quizzes = JSONObject(prefs(context).getString("quizzes", null) ?: "{}")
@@ -178,7 +196,8 @@ object T3AssistantStore {
                 T3CardMemory.finished(it.key)
                 json = T3ChatRequests.without(json, it.key) ?: json
             }
-            prefs(app).edit().putString("chat", json).putLong("chatAt", System.currentTimeMillis()).apply()
+            prefs(app).edit().putString("chat", json).apply()
+            changedAt(app)
         }
         changed()
     }
@@ -277,7 +296,7 @@ object T3AssistantStore {
                 .putString("readWaiting", upTo).apply()
             chat(app)?.takeIf { c -> c.chat.any { it.id == upTo } }?.let {
                 keepChat(app, T3Assistant.readUpTo(it, upTo))
-                prefs(app).edit().putLong("chatAt", System.currentTimeMillis()).apply()
+                changedAt(app)
             }
         }
         T3AssistantNotify.cancel(app)

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: plain HTTP to the emulator's host, for stand-in servers while testing -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:networkSecurityConfig="@xml/test_network" />
+    <application android:networkSecurityConfig="@xml/test_network">
+        <receiver android:name="app.olauncher.helper.UsageTestReceiver" android:exported="true" />
+    </application>
 </manifest>

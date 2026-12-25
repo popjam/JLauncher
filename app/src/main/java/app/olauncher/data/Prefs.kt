@@ -106,6 +106,10 @@ class Prefs(context: Context) {
     private val LOCKDOWN_KEEP_HOME = "LOCKDOWN_KEEP_HOME"
     private val LOCKDOWN_SITES = "LOCKDOWN_SITES"
     private val LOCKDOWN_ITEMS = "LOCKDOWN_ITEMS"
+    private val FEWER_SCREEN_CHANGES = "FEWER_SCREEN_CHANGES"
+    private val SCREEN_OFF_CHECK_SECONDS = "SCREEN_OFF_CHECK_SECONDS"
+    private val MUSIC_BACKUP_MINUTES = "MUSIC_BACKUP_MINUTES"
+    private val NEWS_MINUTES = "NEWS_MINUTES"
     private val LOCKDOWN_ITEMS_PER_DEVICE = "LOCKDOWN_ITEMS_PER_DEVICE"
     private val LOCKDOWN_PLACES = "LOCKDOWN_PLACES"
     private val LOCKDOWN_GRAYSCALE = "LOCKDOWN_GRAYSCALE"
@@ -502,6 +506,25 @@ class Prefs(context: Context) {
             return items
         }
         set(value) = prefs.edit { putString(LOCKDOWN_ITEMS, BlockItems.encode(value)) }
+
+    var fewerScreenChanges: Boolean
+        get() = prefs.getBoolean(FEWER_SCREEN_CHANGES, true)
+        set(value) = prefs.edit { putBoolean(FEWER_SCREEN_CHANGES, value) }
+
+    var screenOffCheckSeconds: Int
+        get() = prefs.getInt(SCREEN_OFF_CHECK_SECONDS, 15)
+        set(value) = prefs.edit { putInt(SCREEN_OFF_CHECK_SECONDS, value) }
+
+    var musicBackupMinutes: Int
+        get() = prefs.getInt(MUSIC_BACKUP_MINUTES, 0)
+        set(value) = prefs.edit { putInt(MUSIC_BACKUP_MINUTES, value) }
+
+    var newsMinutes: Int
+        get() = prefs.getInt(NEWS_MINUTES, 1)
+        set(value) = prefs.edit { putInt(NEWS_MINUTES, value) }
+
+    val lockdownItemsText: String?
+        get() = if (prefs.getBoolean(LOCKDOWN_ITEMS_PER_DEVICE, false)) prefs.getString(LOCKDOWN_ITEMS, null) else null
 
     /** [lockdownItems] with what the phone blocks worked out, kept while the list is unchanged */
     fun lockdownView(): BlockItems.View {

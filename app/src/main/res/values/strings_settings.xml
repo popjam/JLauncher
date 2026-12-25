@@ -12,6 +12,7 @@
     <string name="info_page_stats">Week start day, individual stats and appointment reports.</string>
     <string name="info_page_notes">Cleaning up and summarising journal notes with Claude.</string>
     <string name="info_page_backup">Automatic backup folder, plus manual export and import.</string>
+    <string name="info_page_battery">How much the launcher checks and backs up in the background.</string>
     <string name="info_page_about">Default launcher setting, tutorial, app info, version, updates and error reports.</string>
 
     <!-- Rows on the pages -->
@@ -89,4 +90,19 @@
     <string name="widgets_moved">Moved</string>
     <string name="move_widgets_none">No widgets on the home screen</string>
     <string name="done">Done</string>
+
+    <string name="fewer_screen_changes">Fewer screen checks</string>
+    <string name="info_fewer_screen_changes">Changes inside apps are checked only when a browser, Settings, an installer or similar is on screen. Everything is checked while lockdown, an app lock, a T3 lock or a used-up limit is on. Blocked sites opened inside another app\'s own built-in browser aren\'t seen, with this on or off.</string>
+    <string name="screen_off_checks">Checks with the screen off</string>
+    <string name="info_screen_off_checks">How often lockdown is checked while the screen is off. It stays at 15 seconds while anything is blocked, or while sound is playing or you\'re on a call.</string>
+    <string name="music_backup">Back up song history</string>
+    <string name="info_music_backup">How often your song history is saved to your backup folder. Songs you play are always recorded on the phone straight away.</string>
+    <string name="news_every">Check Mac, TV and assistant</string>
+    <string name="info_news_every">How often the phone checks for changes from the Mac, TV and assistant while you use it. When nothing is blocked, a lockdown started on the Mac can take this long to reach the phone. While anything is blocked, it checks every minute.</string>
+    <string name="every_15_seconds">Every 15 seconds</string>
+    <string name="every_minute">Every minute</string>
+    <string name="every_5_minutes">Every 5 minutes</string>
+    <string name="every_15_minutes">Every 15 minutes</string>
+    <string name="every_hour">Every hour</string>
+    <string name="after_every_song">After every song</string>
 </resources>

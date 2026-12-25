@@ -100,6 +100,7 @@ class SettingsFragment : LockdownBaseFragment() {
         /** No longer a category: the Newsletter's settings are on its project page */
         const val NEWSLETTER = "newsletter"
         const val BACKUP = "backup"
+        const val BATTERY = "battery"
         const val ABOUT = "about"
         const val LISTS = Routes.SETTINGS_LISTS
         const val PEOPLE = Routes.SETTINGS_PEOPLE
@@ -111,7 +112,7 @@ class SettingsFragment : LockdownBaseFragment() {
         const val HIDDEN_APPS = "hiddenApps"
 
         /** In the Settings list's order, which is also the order swiping goes through them */
-        val CATEGORIES = listOf(LOCKDOWN, HOME, GESTURES, APPS, CHECK_IN, LISTS, CARDS, STATS, PLACES, PEOPLE, PROJECTS, MONEY, TRACKING, NOTES, BACKUP, ABOUT)
+        val CATEGORIES = listOf(LOCKDOWN, HOME, GESTURES, APPS, CHECK_IN, LISTS, CARDS, STATS, PLACES, PEOPLE, PROJECTS, MONEY, TRACKING, NOTES, BACKUP, BATTERY, ABOUT)
 
         /** Which setting asked for the accessibility service, to turn on once it's allowed */
         const val ASKED_FOR_LOCK = "lock"
@@ -222,6 +223,7 @@ class SettingsFragment : LockdownBaseFragment() {
         TRACKING -> SettingsIcons.TRACKING
         NOTES -> SettingsIcons.NOTES
         BACKUP -> SettingsIcons.BACKUP
+        BATTERY -> StatIcons.BATTERY
         else -> SettingsIcons.ABOUT
     }
 
@@ -454,6 +456,7 @@ class SettingsFragment : LockdownBaseFragment() {
         STATS -> R.string.stats_title
         NOTES -> R.string.settings_notes
         BACKUP -> R.string.backup
+        BATTERY -> R.string.battery
         LISTS -> R.string.settings_lists
         CARDS -> R.string.settings_cards
         PEOPLE -> R.string.settings_people
@@ -474,6 +477,7 @@ class SettingsFragment : LockdownBaseFragment() {
         STATS -> R.string.info_page_stats
         NOTES -> R.string.info_page_notes
         BACKUP -> R.string.info_page_backup
+        BATTERY -> R.string.info_page_battery
         LISTS -> R.string.info_page_lists
         CARDS -> R.string.info_page_cards
         PEOPLE -> R.string.info_page_people
@@ -493,6 +497,7 @@ class SettingsFragment : LockdownBaseFragment() {
         STATS -> statsRows() + eachStatRows() + hiddenRows(ListPages.STATS, R.string.hidden_stats)
         NOTES -> notesRows()
         BACKUP -> backupRows()
+        BATTERY -> batteryRows()
         LISTS -> listsRows()
         CARDS -> cardsRows()
         PEOPLE -> peopleRows() + hiddenRows(ListPages.PEOPLE, R.string.hidden_people)
@@ -1562,6 +1567,32 @@ class SettingsFragment : LockdownBaseFragment() {
     }
 
     // --- Backup ---
+
+    private fun batteryRows(): Rows {
+        val context = requireContext()
+        val rules = app.olauncher.helper.PowerRules
+        fun pick(key: String, title: Int, about: Int, labels: List<Int>, values: List<Int>, now: Int, set: (Int) -> Unit): SettingRow {
+            val options = labels.map { getString(it) }
+            val at = values.indexOf(now).coerceAtLeast(0)
+            return picked(row(key, getString(title), about, value = options[at]), options, at) { set(values[it]); render() }
+        }
+        return Rows(
+            switch("fewerScreenChanges", getString(R.string.fewer_screen_changes), R.string.info_fewer_screen_changes, prefs.fewerScreenChanges) {
+                prefs.fewerScreenChanges = it
+                app.olauncher.helper.MyAccessibilityService.refreshWatching()
+                render()
+            },
+            pick("screenOffChecks", R.string.screen_off_checks, R.string.info_screen_off_checks,
+                listOf(R.string.every_15_seconds, R.string.every_minute, R.string.every_5_minutes), rules.SCREEN_OFF_SECONDS, prefs.screenOffCheckSeconds) { prefs.screenOffCheckSeconds = it },
+            pick("musicBackup", R.string.music_backup, R.string.info_music_backup,
+                listOf(R.string.after_every_song, R.string.every_15_minutes, R.string.every_hour), rules.MUSIC_BACKUP_MINUTES, prefs.musicBackupMinutes) {
+                prefs.musicBackupMinutes = it
+                BackupManager.musicBackupChanged(context)
+            },
+            pick("newsEvery", R.string.news_every, R.string.info_news_every,
+                listOf(R.string.every_minute, R.string.every_5_minutes, R.string.every_15_minutes), rules.NEWS_MINUTES, prefs.newsMinutes) { prefs.newsMinutes = it },
+        )
+    }
 
     private fun backupRows(): Rows {
         val context = requireContext()

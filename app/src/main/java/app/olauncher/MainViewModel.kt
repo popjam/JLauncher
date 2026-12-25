@@ -42,6 +42,7 @@ import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.isPrivateSpaceLocked
 import app.olauncher.helper.showToast
 import app.olauncher.helper.usageStats.EventLogWrapper
+import app.olauncher.helper.usageStats.FinishedDays
 import app.olauncher.helper.usageStats.SimpleUsageStat
 import app.olauncher.data.MoodStore
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +61,7 @@ private const val USAGE_HISTORY_DAYS = 7
 private const val APP_LIST_FRESH_MS = 5_000L
 
 private const val SKY_WEATHER_MINUTES = 120
+private val finishedDays = FinishedDays<List<SimpleUsageStat>>()
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext by lazy { application.applicationContext }
@@ -608,12 +610,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Android keeps only about a week of detailed usage events, so the mood tracker stores each day's
-     * total itself. Today's value is saved on every refresh; this re-reads the last few full days so
-     * time spent after the last refresh of a day is not lost. Runs at most once an hour, on the
-     * caller's background thread.
-     */
     private fun refreshRecentUsage(eventLogWrapper: EventLogWrapper) {
         if (prefs.usageHistoryLastUpdated.hasBeenMinutes(60).not()) return
         prefs.usageHistoryLastUpdated = System.currentTimeMillis()
@@ -623,9 +619,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val day = LocalDate.now().minusDays(daysAgo.toLong())
                 val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
                 val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
-                val appStats = eventLogWrapper.aggregateForegroundStats(
-                    eventLogWrapper.getForegroundStatsByTimestamps(start, end)
-                )
+                val appStats = finishedDays.get(start, end, System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime()) {
+                    eventLogWrapper.aggregateForegroundStats(eventLogWrapper.getForegroundStatsByTimestamps(start, end))
+                }
                 val timeSpent = eventLogWrapper.aggregateSimpleUsageStats(appStats)
                 if (timeSpent > 0) saveUsage(day, appStats, timeSpent)
             } catch (e: Exception) {

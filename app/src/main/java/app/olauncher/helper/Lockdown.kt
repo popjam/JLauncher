@@ -398,9 +398,12 @@ object Lockdown {
     fun timedEnd(context: Context, prefs: Prefs = Prefs(context)): Long? =
         timedMsLeft(context, prefs).takeIf { it > 0 }?.let { System.currentTimeMillis() + it }
 
-    fun schedules(prefs: Prefs) = parseSchedules(prefs.lockdownSchedules)
+    private val schedulesRead = ParsedCache<List<Schedule>>()
+    private val triggersRead = ParsedCache<List<Trigger>>()
 
-    fun triggers(prefs: Prefs) = parseTriggers(prefs.lockdownTriggers)
+    fun schedules(prefs: Prefs) = schedulesRead.get(prefs.lockdownSchedules, ::parseSchedules)
+
+    fun triggers(prefs: Prefs) = triggersRead.get(prefs.lockdownTriggers, ::parseTriggers)
 
     /** The lockdowns screen time has started that haven't ended */
     fun triggerWindows(prefs: Prefs): List<Window> {
@@ -589,10 +592,17 @@ object Lockdown {
         return lockdownBlock(context, packageName, prefs) ?: limit
     }
 
-    private fun lockdownBlock(context: Context, packageName: String, prefs: Prefs): Block? = when {
-        isActive(context, prefs) -> if (Limits.anyOf(prefs.lockdownBlockedApps, packageName)) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
-        hardActive(context, prefs) -> if (Limits.anyOf(prefs.lockdownHardApps, packageName)) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
-        else -> null
+    fun mayBlock(context: Context, prefs: Prefs = Prefs(context)): Boolean = runCatching {
+        isOn(context, prefs) || AppLocks.active(context, prefs).isNotEmpty() || app.olauncher.t3.T3Lock.current(context) != null ||
+            Limits.rules(prefs).any { (pkg, rule) ->
+                Limits.over(rule, Limits.usedByFamily(context, pkg), Limits.opensByFamily(context, pkg), opening = false) != null
+            }
+    }.getOrDefault(true)
+
+    private fun lockdownBlock(context: Context, packageName: String, prefs: Prefs): Block? {
+        if (!isOn(context, prefs)) return null
+        val apps = if (onBreak(prefs)) prefs.lockdownHardApps else prefs.lockdownBlockedApps
+        return if (Limits.anyOf(apps, packageName)) Block(Reason.BLOCKED, activeUntil(context, prefs)) else null
     }
 
     fun laterEnd(lockdownUntil: Long?, appUntil: Long): Boolean = lockdownUntil == null || lockdownUntil > appUntil

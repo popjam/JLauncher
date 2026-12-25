@@ -88,9 +88,7 @@ object Sleep {
             val cutoff = today.minusDays(KEEP_DAYS)
             nights.filterKeys { it >= cutoff }.also { save(context, it) }
         }
-        found.forEach { (date, night) ->
-            if (saved.containsKey(date)) store.setFace(date, id, faceFor(night.asleepMs))
-        }
+        store.setFaces(id, found.filter { it.first in saved }.associate { (date, night) -> date to faceFor(night.asleepMs) }, sendIfSame = true)
     }
 
     /** Under 5 hours is the saddest face, then a face an hour up to 8 hours and more. */

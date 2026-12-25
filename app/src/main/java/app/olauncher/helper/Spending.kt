@@ -339,14 +339,19 @@ object Spending {
         app.olauncher.data.BackupManager.requestSync(context)
     }
 
-    /** Everything in [group] counts as essential or not from now on, or (null) as its words say; their days' totals follow */
     fun setGroupEssential(context: Context, group: String, essential: Boolean?) {
         synchronized(LOCK) {
             val rules = groupRules(prefs(context).getString(GROUP_RULES, null)).toMutableMap()
             if (essential == null) rules.remove(group) else rules[group] = essential
             prefs(context).edit().putString(GROUP_RULES, JSONObject(rules as Map<*, *>).toString()).apply()
         }
-        purchases(context).filter { it.group == group }.map { it.date }.distinct().forEach { apply(context, it) }
+        val store = MoodStore(context)
+        moneyStat(store.load())?.let { stat ->
+            val all = purchases(context)
+            val spent = all.filter { !it.essential }.groupBy { it.date }.mapValues { (_, bought) -> bought.sumOf { it.cents } }
+            val dates = all.filter { it.group == group }.map { it.date }.distinct()
+            store.setFaces(stat.id, dates.associateWith { faceFor(stat, spent[it] ?: 0L) }, sendIfSame = true)
+        }
         app.olauncher.data.BackupManager.requestSync(context)
     }
 

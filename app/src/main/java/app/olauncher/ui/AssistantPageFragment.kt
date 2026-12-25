@@ -235,11 +235,11 @@ class AssistantPageFragment : Fragment() {
             val app = context?.applicationContext ?: return
             looking = true
             thread(name = "t3-assistant-poll") {
-                T3AssistantStore.refresh(app)
+                val result = T3AssistantStore.refresh(app)
                 handler.post {
                     if (view == null || gen != pollGen) return@post
                     looking = false
-                    render()
+                    if (result !is T3AssistantStore.Result.Fresh) render()
                     val chat = T3AssistantStore.chat(app)
                     val quick = chat?.answering == true || chat?.chat?.any { it.fromUser && it.answer == "waiting" } == true || T3Outbox.list(app).any { it.assistant && it.state != T3OutState.NOT_SENT }
                     handler.removeCallbacks(this)
