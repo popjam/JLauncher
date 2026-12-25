@@ -112,7 +112,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
             override fun handleOnBackPressed() {
                 if (navController.currentDestination?.id != R.id.mainFragment) navController.popBackStack()
                 else (supportFragmentManager.findFragmentById(R.id.nav_host_fragment)?.childFragmentManager
-                    ?.primaryNavigationFragment as? app.olauncher.ui.HomeFragment)?.closeAppRow()
+                    ?.primaryNavigationFragment as? app.olauncher.ui.HomeFragment)?.back()
             }
         }
         onBackPressedDispatcher.addCallback(this, onBackPressedCallback)

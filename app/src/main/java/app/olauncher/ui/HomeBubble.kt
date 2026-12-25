@@ -17,7 +17,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.Bedtime
@@ -81,14 +80,9 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     private var resumed = false
     private val cell get() = max(1, (CELL_DP * resources.displayMetrics.density).roundToInt())
 
-    private val back = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = close()
-    }
-
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         main.addView(this, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        fragment.requireActivity().onBackPressedDispatcher.addCallback(fragment.viewLifecycleOwner, back)
     }
 
     val open: Boolean get() = shown != null
@@ -232,7 +226,6 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         taking = line != null && line.id.isNotEmpty()
         arrow = false
         dot = 0
-        back.isEnabled = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         contentDescription = line?.text ?: context.getString(R.string.bubble_none_yet)
         if (was || !ValueAnimator.areAnimatorsEnabled()) {
@@ -357,7 +350,6 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         removeCallbacks(holding)
         shown = null
         taking = false
-        back.isEnabled = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         contentDescription = null
     }

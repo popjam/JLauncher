@@ -1675,6 +1675,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     private var bubble: HomeBubble? = null
 
+    fun back() {
+        if (bubble?.open == true) bubble?.close() else closeAppRow()
+    }
+
     private val bubbleHost = object : HomeBubble.Host {
         private fun inMain(view: View, box: Rect = Rect(0, 0, view.width, view.height)) = box.also { binding.mainLayout.offsetDescendantRectToMyCoords(view, it) }
 
