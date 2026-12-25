@@ -193,6 +193,7 @@ internal object DataLists {
         ),
         MEOWFIA_ROLES to projectRolesSource(),
         MeowfiaRows.SOURCE to MeowfiaRows.source(),
+        UseRows.SOURCE to UseRows.source(),
         TamaPageRows.SOURCE to TamaPageRows.source(),
         JLAUNCHER_CHANGES to changesSource(),
         SuggestedPlaces.SOURCE to SuggestedPlaces.source(),
@@ -214,7 +215,7 @@ internal object DataLists {
         GoosepipeLists.UPDATES to GoosepipeLists.source(),
         NewsletterLists.SUBREDDITS to NewsletterLists.subredditsSource(),
         TamaEncyclopedia.SOURCE to TamaEncyclopedia.dataSource(),
-    ).apply { putAll(MassageLists.sources()) }.apply { putAll(T3Lists.sources()) }
+    ).apply { putAll(MassageLists.sources()) }.apply { putAll(T3Lists.sources()) }.apply { putAll(NewsletterRows.sources()) }
 
     fun source(id: String?): Source? = id?.let { sources[it] }
 

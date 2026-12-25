@@ -14,4 +14,6 @@
     <string name="lists_nothing_recorded">Nothing recorded</string>
     <string name="lists_not_recording">Not recording</string>
     <string name="lists_needs_t3_update">Needs a T3 update</string>
+    <string name="lists_words">Words written</string>
+    <string name="lists_days_tracked">Days tracked</string>
 </resources>

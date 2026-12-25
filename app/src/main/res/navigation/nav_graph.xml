@@ -304,16 +304,16 @@
     <!-- Project folders' card pages -->
     <fragment
         android:id="@+id/newsletterRunFragment"
-        android:name="app.olauncher.ui.NewsletterRunPageFragment"
-        android:label="NewsletterRunPageFragment" />
+        android:name="app.olauncher.ui.NewsletterRunHostFragment"
+        android:label="NewsletterRunHostFragment" />
     <fragment
         android:id="@+id/newsletterScheduleFragment"
-        android:name="app.olauncher.ui.NewsletterSchedulePageFragment"
-        android:label="NewsletterSchedulePageFragment" />
+        android:name="app.olauncher.ui.NewsletterScheduleHostFragment"
+        android:label="NewsletterScheduleHostFragment" />
     <fragment
         android:id="@+id/jlauncherUseFragment"
-        android:name="app.olauncher.ui.JLauncherUsePageFragment"
-        android:label="JLauncherUsePageFragment" />
+        android:name="app.olauncher.ui.JLauncherUseHostFragment"
+        android:label="JLauncherUseHostFragment" />
     <fragment
         android:id="@+id/goosepipeUpdateFragment"
         android:name="app.olauncher.ui.GoosepipeUpdatePagerFragment"
