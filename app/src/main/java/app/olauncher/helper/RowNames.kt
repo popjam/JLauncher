@@ -11,7 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 object RowNames {
 
     const val PREFS = "row_names"
-    const val NAME_MAX = 40
+    const val NAME_MAX = 100
     private const val ALL = "all"
     private const val DRAWINGS = "drawings"
     private const val SALT = "salt"

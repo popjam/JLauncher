@@ -382,7 +382,8 @@ internal object T3Lists {
                     if (failed == null) failed = e
                 }.getOrNull()
             }
-            val rows = queued + closed + itemRows
+            val store = T3Store(context)
+            val rows = ListRows.unreached(context, store.signedIn && store.inboxJson == null, queued + closed + itemRows)
             if (failed != null && Lists.on(context)) ListRows.failed(context, rows)
             else rows + listOfNotNull(failed?.let { DataRow("rowFailed", context.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true) })
         },

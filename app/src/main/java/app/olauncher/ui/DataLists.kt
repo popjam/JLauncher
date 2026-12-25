@@ -347,6 +347,7 @@ internal object DataLists {
         val began = android.os.SystemClock.elapsedRealtime()
         val rows = source.load(context.inAppTheme(), key)
         app.olauncher.helper.OnPhone.goOn()
+        if (app.olauncher.helper.OnPhone.short) return
         if (!app.olauncher.helper.AheadRules.keeps(loadedAt[id to key], began)) return
         keep(id, key, rows, began)
     }
@@ -492,6 +493,14 @@ class DataListPageFragment : ListPageFragment() {
         private const val POSTPONED_MS = 1_000L
     }
 
+    private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
+
+    override fun getContext(): android.content.Context? {
+        val base = super.getContext() ?: return null
+        val t3 = app.olauncher.ui.t3ui.T3TextContext.follows(sourceId, key) && app.olauncher.helper.Lists.on(base)
+        return if (t3) t3Text.of(base) else base
+    }
+
     internal val sourceId get() = arguments?.getString(DataLists.SOURCE).orEmpty()
     internal val key get() = arguments?.getString(DataLists.KEY).orEmpty()
     private val source get() = DataLists.source(sourceId)
@@ -548,7 +557,7 @@ class DataListPageFragment : ListPageFragment() {
     })
     private val arranged = holdList<String>(
         onReorder = { shown -> saveOrder(shown, rowsLoaded.orEmpty().filter { !it.pinned }.map { it.key }) },
-        onRemove = { picked -> hideKeys(picked) },
+        onRemove = { picked -> hideItems(picked) },
         removeLabel = R.string.hide,
     )
 
@@ -727,13 +736,6 @@ class DataListPageFragment : ListPageFragment() {
         val (label, value) = action.status?.invoke(this) ?: return@forEach
         setText(view, 1, label)
         setText(view, 2, value.orEmpty())
-    }
-
-    private fun hideKeys(keys: Set<String>) {
-        val name = arrangeName ?: return
-        val context = context ?: return
-        Arrangement.setHidden(context, name, Arrangement.hidden(context, name) + keys)
-        if (view != null) rebuild()
     }
 
     override fun render() {

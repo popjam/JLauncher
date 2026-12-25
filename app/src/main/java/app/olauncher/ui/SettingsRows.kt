@@ -47,6 +47,12 @@ internal class OpenSetting {
     var ripple: android.graphics.drawable.Drawable? = null
     var under: View? = null
     var typing: (() -> Unit)? = null
+        set(value) {
+            field = value
+            onTyping?.invoke(value != null)
+        }
+    var typingIn: View? = null
+    var onTyping: ((Boolean) -> Unit)? = null
     var typed: Pair<String, String>? = null
 
     fun letGo() {
@@ -54,6 +60,8 @@ internal class OpenSetting {
         ripple = null
         under = null
         typing = null
+        typingIn = null
+        onTyping = null
     }
 }
 
@@ -533,6 +541,7 @@ private fun CardPageFragment.typeNumber(row: LinearLayout, setting: SettingRow, 
         }
     })
     box.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_DONE).also { if (it) finish() } }
+    openSetting.typingIn = box
     openSetting.typing = { finish() }
     box.requestFocus()
     if (typed == null) box.selectAll() else box.setSelection(box.length())

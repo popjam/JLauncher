@@ -83,6 +83,7 @@ abstract class ListPageFragment : Fragment() {
             val began = android.os.SystemClock.elapsedRealtime()
             val data = page.load(context.inAppTheme()) ?: return
             app.olauncher.helper.OnPhone.goOn()
+            if (app.olauncher.helper.OnPhone.short) return
             if (!app.olauncher.helper.AheadRules.keeps(readAt[key], began)) return
             cache[key] = data
             readAt[key] = android.os.SystemClock.elapsedRealtime()
@@ -444,10 +445,9 @@ abstract class ListPageFragment : Fragment() {
     }
 
     /** Hides [key] from the list (its settings page shows it again) */
-    internal fun hideItem(key: String) {
-        val name = arrangeName ?: return
-        val context = context ?: return
-        Arrangement.setHidden(context, name, Arrangement.hidden(context, name) + key)
-        if (view != null) rebuild()
+    internal fun hideItem(key: String) = hideItems(setOf(key))
+
+    internal fun hideItems(keys: Set<String>) {
+        hideRows(arrangeName ?: return, keys) { rebuild() }
     }
 }

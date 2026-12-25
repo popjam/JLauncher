@@ -9,9 +9,10 @@ Under the day's heading in `whats_new.md`, biggest first.
 - Every setting is a row with its icon. Tap a choice to change it, type numbers and names in the row, and pick from sixteen colours or use the colour wheel.
 - In Lockdown, each app and website shows three small icons for phone, Mac and TV. Tap one to block it there; hold it to keep it blocked on breaks too.
 - Massage appointments, clients, vouchers and takings are lists, with their buttons as rows. Notes save as you type.
+- T3's lists and update pages follow T3 text size too.
 - T3's Stats is now called Computers, and tapping a number shows its history. Updates start with their steps, and permission requests show Allow, Always allow and Deny as rows.
 - The Journal is a list. Entries save as you type, and holding a day lets you record, copy or delete it.
-- Deleting something small happens at once, with Undo. You're only asked first when other people would see it or a lot would be lost.
+- Deleting or hiding something small happens at once, with Undo. You're only asked first when other people would see it or a lot would be lost.
 - Hold an assistant message to copy, select, share or reply to it. Hold a widget on Home to open its settings.
 - The lists you're likely to open next load when you unlock your phone, so they show at once. Change how often, or turn it off, in Settings › Lists.
 

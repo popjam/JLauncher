@@ -43,8 +43,5 @@ internal val ADD_ICON = listOf(
 
 /** Hides the rows [keys] of list [list] at once (Select › Hide) */
 internal fun ListPageFragment.hideAll(list: String, keys: Set<String>) {
-    val context = context ?: return
-    val name = ListSources.arrangeName(list)
-    app.olauncher.helper.Arrangement.setHidden(context, name, app.olauncher.helper.Arrangement.hidden(context, name) + keys)
-    if (view != null) rebuild()
+    hideRows(ListSources.arrangeName(list), keys) { rebuild() }
 }

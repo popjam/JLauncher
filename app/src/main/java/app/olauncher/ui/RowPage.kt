@@ -73,7 +73,7 @@ internal sealed class RowPart {
 
     class Moment(val time: String?, val row: DataRow)
 
-    class Timeline(val moments: List<Moment>, val empty: String? = null) : RowPart()
+    class Timeline(val moments: List<Moment>, val empty: String? = null, val times: List<String> = moments.mapNotNull { it.time }) : RowPart()
 
     class Custom(val view: (ListPageFragment) -> View) : RowPart()
 }
@@ -161,6 +161,14 @@ class RowPageFragment : Fragment(), PageHost {
 }
 
 class RowPageBody : ListPageFragment() {
+
+    private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
+
+    override fun getContext(): android.content.Context? {
+        val base = super.getContext() ?: return null
+        val t3 = app.olauncher.ui.t3ui.T3TextContext.follows(source, key) && app.olauncher.helper.Lists.on(base)
+        return if (t3) t3Text.of(base) else base
+    }
 
     private val source get() = arguments?.getString(DataLists.SOURCE).orEmpty()
     private val key get() = arguments?.getString(DataLists.KEY).orEmpty()

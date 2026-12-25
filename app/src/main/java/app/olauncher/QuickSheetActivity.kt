@@ -3,7 +3,6 @@ package app.olauncher
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
@@ -69,9 +68,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         else T3Lock.lockedFor(this, T3Lock.Surface.QUICK_SHEET, pa = card?.showingAssistant ?: true)
 
     override fun attachBaseContext(context: Context) {
-        val config = Configuration(context.resources.configuration)
-        config.fontScale = Prefs(context).textSizeScale
-        applyOverrideConfiguration(config)
+        applyOverrideConfiguration(app.olauncher.helper.AppLook.overrides(context))
         super.attachBaseContext(context)
     }
 

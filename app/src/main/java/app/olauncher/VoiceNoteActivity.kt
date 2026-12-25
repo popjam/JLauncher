@@ -3,7 +3,6 @@ package app.olauncher
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -25,9 +24,7 @@ class VoiceNoteActivity : AppCompatActivity() {
     private var popup = false
 
     override fun attachBaseContext(context: Context) {
-        val config = Configuration(context.resources.configuration)
-        config.fontScale = Prefs(context).textSizeScale
-        applyOverrideConfiguration(config)
+        applyOverrideConfiguration(app.olauncher.helper.AppLook.overrides(context))
         super.attachBaseContext(context)
     }
 

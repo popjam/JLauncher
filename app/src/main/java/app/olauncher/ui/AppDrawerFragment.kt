@@ -185,6 +185,13 @@ class AppDrawerFragment : Fragment() {
                     newSet.add(appModel.appPackage + "|" + appModel.user.toString())
 
                 prefs.hiddenApps = newSet
+                if (flag != Constants.FLAG_HIDDEN_APPS) {
+                    val key = appModel.appPackage + "|" + appModel.user.toString()
+                    undoHide(1, { prefs.hiddenApps = prefs.hiddenApps.toMutableSet().apply { remove(key) } }) {
+                        viewModel.getAppList()
+                        viewModel.getHiddenApps()
+                    }
+                }
                 if (newSet.isEmpty())
                     findNavController().popBackStack()
                 if (prefs.firstHide) {

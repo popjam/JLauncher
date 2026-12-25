@@ -34,8 +34,11 @@ class RowNamesTest {
     }
 
     @Test
-    fun aLongNameIsCut() {
-        assertEquals(RowNames.NAME_MAX, RowNames.clean("a".repeat(100)).length)
+    fun aLongNameIsKept() {
+        val name = "The little wooden kiosk behind the old boat shed at the far end of the pier"
+        assertTrue(name.length > 40)
+        assertEquals(name, RowNames.clean(name))
+        assertEquals(RowNames.NAME_MAX, RowNames.clean("a".repeat(300)).length)
     }
 
     @Test

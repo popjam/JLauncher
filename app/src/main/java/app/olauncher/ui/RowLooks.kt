@@ -203,7 +203,8 @@ internal object RowLooks {
         if (look != null) {
             if (look.name != null) (group.getChildAt(1) as? TextView)?.let { it.text = RowNames.shown(it.text.toString(), look.name, thing?.within) }
             look.grid?.let { grid ->
-                if (icon != null && icon !is TextView) {
+                if (icon is TimelineMark) icon.show(grid)
+                else if (icon != null && icon !is TextView) {
                     val was = icon.background
                     row.setTag(R.id.rowOwnIcon, was)
                     icon.background = StatIcons.drawable(grid, (was as? PixelIcon)?.tint ?: context.getColorFromAttr(R.attr.primaryColor), StatListFragment.ROW_ICON_DP.dpToPx())

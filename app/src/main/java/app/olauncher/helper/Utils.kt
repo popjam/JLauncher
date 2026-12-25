@@ -483,11 +483,7 @@ fun isTablet(context: Context): Boolean {
 
 fun Context.inAppTheme(): Context {
     val app = applicationContext
-    val night = when (Prefs(app).appTheme) {
-        AppCompatDelegate.MODE_NIGHT_YES -> UI_MODE_NIGHT_YES
-        AppCompatDelegate.MODE_NIGHT_NO -> Configuration.UI_MODE_NIGHT_NO
-        else -> null
-    }
+    val night = AppLook.night(Prefs(app).appTheme)
     val now = app.resources.configuration
     val shown = if (night == null || now.uiMode and Configuration.UI_MODE_NIGHT_MASK == night) app
         else app.createConfigurationContext(Configuration(now).apply { uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or night })

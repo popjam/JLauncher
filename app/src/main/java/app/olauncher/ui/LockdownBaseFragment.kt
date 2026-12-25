@@ -186,6 +186,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
 
     private fun sectionRow(section: String) =
         row("section.$section", sectionTitle(section), sectionAbout(section), value = sectionValue(section), control = Control.Opens) { openSection(section) }
+            .copy(valueLines = if (app.olauncher.helper.Lists.on(requireContext())) 2 else 1)
 
     // --- The Lockdown page: now, then grouped by question ---
 
@@ -1007,10 +1008,16 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
 
     private fun onScreenValue(): String {
         val context = requireContext()
+        val canGrey = LockdownSystem.canGrayscale(context)
+        val canNotify = LockdownSystem.canNotify(context)
+        if (app.olauncher.helper.Lists.on(context)) {
+            val on = listOfNotNull(prefs.lockdownHomeWidget, prefs.lockdownGrayscale.takeIf { canGrey }, prefs.lockdownNotification.takeIf { canNotify })
+            return if (on.none { it }) getString(R.string.off) else getString(R.string.n_of, on.count { it }, on.size)
+        }
         return listOfNotNull(
             getString(R.string.lockdown_home_widget).takeIf { prefs.lockdownHomeWidget },
-            getString(R.string.lockdown_greyscale).takeIf { LockdownSystem.canGrayscale(context) && prefs.lockdownGrayscale },
-            getString(R.string.lockdown_notification).takeIf { prefs.lockdownNotification && LockdownSystem.canNotify(context) },
+            getString(R.string.lockdown_greyscale).takeIf { canGrey && prefs.lockdownGrayscale },
+            getString(R.string.lockdown_notification).takeIf { prefs.lockdownNotification && canNotify },
         ).joinToString(" · ").ifEmpty { getString(R.string.off) }
     }
 

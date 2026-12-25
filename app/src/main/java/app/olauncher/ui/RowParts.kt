@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -15,6 +16,7 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import app.olauncher.R
 import app.olauncher.helper.ChartPeriods
+import app.olauncher.helper.TimeColumn
 import app.olauncher.helper.Week
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
@@ -362,12 +364,17 @@ private fun ListPageFragment.calendar(into: LinearLayout, part: RowPart.Calendar
     rows.forEach { into.addView(partRow(state, it)) }
 }
 
-private class TimelineMark(context: android.content.Context, private var icon: String, private var color: Int, private val page: Int, private val above: Boolean, private val below: Boolean) : View(context), LockIcon {
+internal class TimelineMark(context: android.content.Context, private var icon: String, private var color: Int, private var own: Drawable?, private val page: Int, private val above: Boolean, private val below: Boolean) : View(context), LockIcon {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun showLock(ink: Int) {
-        icon = StatIcons.LOCK
         color = ink
+        show(StatIcons.LOCK)
+    }
+
+    fun show(grid: String) {
+        icon = grid
+        own = null
         invalidate()
     }
 
@@ -382,8 +389,16 @@ private class TimelineMark(context: android.content.Context, private var icon: S
         val size = 18.dpToPx().toFloat()
         paint.color = page
         canvas.drawRect(middle - size / 2 - 3.dpToPx(), half - size / 2 - 3.dpToPx(), middle + size / 2 + 3.dpToPx(), half + size / 2 + 3.dpToPx(), paint)
-        StatIcons.draw(canvas, icon, middle - size / 2, half - size / 2, size, color, paint)
+        val drawn = own ?: return StatIcons.draw(canvas, icon, middle - size / 2, half - size / 2, size, color, paint)
+        drawn.setBounds((middle - size / 2).toInt(), (half - size / 2).toInt(), (middle + size / 2).toInt(), (half + size / 2).toInt())
+        drawn.draw(canvas)
     }
+}
+
+private fun timeText(context: android.content.Context, time: String) = TextView(context, null, 0, R.style.TextSmall).apply {
+    text = time
+    textSize = 13f
+    isSingleLine = true
 }
 
 private fun ListPageFragment.timeline(into: LinearLayout, part: RowPart.Timeline, state: PartState) {
@@ -394,15 +409,18 @@ private fun ListPageFragment.timeline(into: LinearLayout, part: RowPart.Timeline
     }
     val ink = context.getColorFromAttr(R.attr.primaryColor)
     val page = ColorUtils.setAlphaComponent(context.getColorFromAttr(R.attr.primaryShadeDarkColor), 255)
+    val measure = timeText(context, "").paint
+    val times = TimeColumn.width(part.times.maxOfOrNull { measure.measureText(it) } ?: 0f, 58.dpToPx(), 6.dpToPx())
     part.moments.forEachIndexed { i, moment ->
         val r = moment.row
+        val tint = r.color ?: ink
         val row = FlatRow(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = 50.dpToPx()
             setPadding(24.dpToPx(), 0, 24.dpToPx(), 0)
             setBackgroundResource(android.R.drawable.list_selector_background)
-            addView(TimelineMark(context, r.icon, r.color ?: ink, page, i > 0, i < part.moments.lastIndex),
+            addView(TimelineMark(context, r.icon, tint, r.iconDrawable?.invoke(context) ?: if (r.placeIcon) PlaceIcons.drawable(r.icon, tint, 18.dpToPx()) else null, page, i > 0, i < part.moments.lastIndex),
                 LinearLayout.LayoutParams(38.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT))
             addView(rowName(context, R.style.TextSmall).apply {
                 text = r.name
@@ -421,21 +439,18 @@ private fun ListPageFragment.timeline(into: LinearLayout, part: RowPart.Timeline
                 setPadding(10.dpToPx(), 0, 0, 0)
             })
         }
-        into.addView(TimedRow(context, row, moment.time.orEmpty(), ink))
+        into.addView(TimedRow(context, row, moment.time.orEmpty(), ink, times))
         hold(state, row, r)
     }
 }
 
-private class TimedRow(context: android.content.Context, row: View, time: String, ink: Int) : FrameLayout(context) {
+internal class TimedRow(context: android.content.Context, row: View, time: String, ink: Int, times: Int) : FrameLayout(context) {
     init {
         addView(row, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        (row as LinearLayout).setPadding(24.dpToPx() + 58.dpToPx(), 0, 24.dpToPx(), 0)
-        addView(TextView(context, null, 0, R.style.TextSmall).apply {
-            text = time
-            textSize = 13f
+        (row as LinearLayout).setPadding(24.dpToPx() + times, 0, 24.dpToPx(), 0)
+        addView(timeText(context, time).apply {
             setTextColor(ink)
             alpha = 0.5f
-            isSingleLine = true
-        }, LayoutParams(58.dpToPx(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL).apply { marginStart = 24.dpToPx() })
+        }, LayoutParams(times, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL).apply { marginStart = 24.dpToPx() })
     }
 }

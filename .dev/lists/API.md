@@ -65,7 +65,7 @@ Sideways goes to the next row that has a `page`, locked ones left out.
 | `RowPart.Groups(groups, color, top, axis, rows)` | Fixed groups (weekdays, hours). |
 | `RowPart.Line(spans, color, text, hot, top, low)` | Readings over time; `hot` draws the red zone; more than one `LineSpan` gives the bottom bar; `gapMs` breaks the line; `rows` per span. |
 | `RowPart.Calendar(days, name, icon, dayText, totals)` | A month of faces (`Day.face`) or coloured squares, `hollow` for a zero. |
-| `RowPart.Timeline(moments, empty)` | Rows in time order. `Moment(time, DataRow)`; put totals in a `Rows` part after it. |
+| `RowPart.Timeline(moments, empty, times)` | Rows in time order. A timeline cut in two gives both halves all its `times`, so their columns line up. `Moment(time, DataRow)`; put totals in a `Rows` part after it. |
 | `RowPart.Rows(rows, empty)` | Plain rows. |
 | `RowPart.Custom { page -> view }` | Anything else (a map, a picture). |
 
@@ -95,7 +95,8 @@ Holding a bar or a day opens that day. Tapping it shows its rows.
 ## Hold menu
 `HoldList.Action(label, icon, id, enabled, stays) { … }`. Open is first, Lock second, red Delete last (`HoldRowOrder`). `stays = true` keeps the menu open and
 draws the buttons again after the press. A new button needs a `Kind` in `HoldButtons` and a line in ops.json `holdButtons`. The card pages' lists get
-the same button row while `Lists.on`. Undo: `undoBar(text) { … }`.
+the same button row while `Lists.on`. Undo: `undoBar(text) { … }`; hiding rows goes through `hideItems` or `hideRows`, other hides through `undoHide`. A button's word is at most
+9 characters and never the plain dot (`HoldWordsTest`).
 
 ## Settings
 Pages keep building `SettingRow`s with `row`, `switch`, `segment`, `cycle`; the new look is drawn from the same items. Give each row its icon:

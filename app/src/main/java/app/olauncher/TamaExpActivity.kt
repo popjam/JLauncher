@@ -3,7 +3,6 @@ package app.olauncher
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
@@ -37,9 +36,7 @@ class TamaExpActivity : AppCompatActivity() {
     }
 
     override fun attachBaseContext(context: Context) {
-        val newConfig = Configuration(context.resources.configuration)
-        newConfig.fontScale = Prefs(context).textSizeScale
-        applyOverrideConfiguration(newConfig)
+        applyOverrideConfiguration(app.olauncher.helper.AppLook.overrides(context))
         super.attachBaseContext(context)
     }
 

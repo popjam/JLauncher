@@ -109,7 +109,7 @@ internal fun Fragment.purchaseChoices(purchase: Spending.Purchase, here: MoneyHe
         openPage(R.id.shopPageFragment, ShopPageFragment.args(purchase.brand))
     }
     val category = purchase.category
-    if (category != null && here.category != category) actions += HoldList.Action(getString(R.string.money_open, category)) {
+    if (category != null && here.category != category) actions += HoldList.Action(getString(R.string.money_open_category, category)) {
         openPage(R.id.categoryPageFragment, CategoryPageFragment.args(category))
     }
     action(getString(if (purchase.essential) R.string.essential_not_this else R.string.essential_this)) {

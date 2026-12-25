@@ -1766,6 +1766,7 @@
     <string name="undo">Undo</string>
     <string name="money_deleted">Deleted %1$s · %2$s</string>
     <string name="money_open">Open %1$s</string>
+    <string name="money_open_category">Open category %1$s</string>
     <string name="money_add">Add entry</string>
     <string name="money_add_another">Add another</string>
     <string name="money_amount">Amount</string>

@@ -115,7 +115,18 @@ abstract class SettingsBaseFragment : CardPageFragment() {
             pullUpTo(this@SettingsBaseFragment) { parentRoute }
             pull = this
             onTouching = { on -> if (on) gateOfDraws.touched() else if (gateOfDraws.letGo()) main.post { render() } }
+            onTap = { x, y -> if (openSetting.typingIn?.let { it.isAttachedToWindow && covers(it, x, y) } != true) finishTyping() }
+            val back = object : androidx.activity.OnBackPressedCallback(false) {
+                override fun handleOnBackPressed() = openSetting.typing?.invoke() ?: Unit
+            }
+            requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, back)
+            openSetting.onTyping = { back.isEnabled = it }
         }
+    }
+
+    private fun finishTyping() {
+        val typing = openSetting.typing ?: return
+        main.post { if (openSetting.typing === typing) typing() }
     }
 
     private val gateOfDraws = app.olauncher.helper.RedrawGate()
@@ -255,6 +266,8 @@ abstract class SettingsBaseFragment : CardPageFragment() {
 
     override fun onPause() {
         holdLists.forEach { it.end() }
+        val leavesPage = activity?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true
+        if (leavesPage && app.olauncher.helper.Lockdown.isOpen(requireContext(), prefs)) openSetting.typing?.invoke()
         super.onPause()
     }
 

@@ -40,7 +40,16 @@ internal object HoldButtons {
         Kind(R.string.rename, "rename", R.drawable.ic_rename),
         Kind(R.string.tama_ed_rename, "rename", R.drawable.ic_rename),
         Kind(R.string.settings, "settings", R.drawable.ic_hold_settings),
+        Kind(R.string.day_open_journal, "journal", R.drawable.ic_hold_book, R.string.journal),
+        Kind(R.string.money_open_category, "category", R.drawable.ic_hold_tag, R.string.hold_category),
         Kind(R.string.money_open, "open", R.drawable.ic_hold_open, R.string.open_app),
+        Kind(R.string.essential_this, "essential", R.drawable.ic_hold_star, R.string.hold_essential),
+        Kind(R.string.essential_not_this, "essential", R.drawable.ic_hold_star_off, R.string.hold_optional),
+        Kind(R.string.essential_group, "essential-all", R.drawable.ic_hold_stars, R.string.hold_always),
+        Kind(R.string.essential_not_group, "essential-all", R.drawable.ic_hold_stars_off, R.string.hold_never),
+        Kind(R.string.essential_reset_this, "essential-reset", R.drawable.ic_hold_auto, R.string.hold_reset),
+        Kind(R.string.essential_reset_group, "essential-reset-all", R.drawable.ic_hold_auto_all, R.string.hold_reset_all),
+        Kind(R.string.money_add, "add", R.drawable.ic_hold_add, R.string.massage_add),
         Kind(R.string.open_app, "open", R.drawable.ic_hold_open),
         Kind(R.string.money_merge, "merge", R.drawable.ic_hold_merge, R.string.hold_merge),
         Kind(R.string.action_delete, "delete", R.drawable.ic_delete),
@@ -60,10 +69,10 @@ internal object HoldButtons {
         Kind(R.string.t3_old_back_to_inbox, "to-inbox", R.drawable.ic_hold_inbox, R.string.hold_to_inbox),
         Kind(R.string.t3_old_copy, "copy", R.drawable.ic_hold_copy, R.string.hold_copy),
         Kind(R.string.t3p_switch_machine, "switch", R.drawable.ic_hold_machine, R.string.hold_switch),
-        Kind(R.string.t3p_cancel_send, "cancel", R.drawable.ic_close),
-        Kind(R.string.t3a_send_again, "send-again", R.drawable.ic_hold_refresh),
+        Kind(R.string.t3p_cancel_send, "cancel", R.drawable.ic_close, R.string.cancel),
+        Kind(R.string.t3a_send_again, "send-again", R.drawable.ic_hold_refresh, R.string.hold_send_again),
         Kind(R.string.t3q_send_as_reply, "send-reply", R.drawable.ic_hold_open, R.string.t3p_reply_hint),
-        Kind(R.string.massage_new_booking, "new-booking", R.drawable.ic_hold_cal_plus),
+        Kind(R.string.massage_new_booking, "new-booking", R.drawable.ic_hold_cal_plus, R.string.hold_new_booking),
         Kind(R.string.massage_edit_notice_series, "later-notice", R.drawable.ic_hold_bell_later, R.string.hold_later_notice),
         Kind(R.string.massage_edit_notice, "notice", R.drawable.ic_hold_bell, R.string.hold_notice),
         Kind(R.string.massage_remove_series, "remove-later", R.drawable.ic_hold_remove_later, R.string.hold_remove_later),
@@ -84,11 +93,12 @@ internal object HoldButtons {
         Kind(R.string.copy, "copy", R.drawable.ic_hold_copy),
         Kind(R.string.voice_note_button, "record", R.drawable.ic_hold_mic),
         Kind(R.string.journal_open_day, "day", R.drawable.ic_hold_cal),
-        Kind(R.string.day_open_journal, "journal", R.drawable.ic_hold_book),
         Kind(R.string.t3p_view, "view", R.drawable.ic_hold_eye),
         Kind(R.string.same_share, "share", R.drawable.ic_hold_share),
         Kind(R.string.same_reply, "reply", R.drawable.ic_hold_reply),
     )
+
+    private val PLACE = Regex("%(\\d+\\$)?[sd]")
 
     class Look(val id: String, val icon: Int, val label: String)
 
@@ -98,7 +108,7 @@ internal object HoldButtons {
         KINDS.indices.firstOrNull { texts[it] == label }?.let { return of(KINDS[it]) }
         KINDS.indices.firstOrNull { i ->
             val cut = texts[i].indexOf('%')
-            cut > 0 && label.startsWith(texts[i].substring(0, cut))
+            cut > 0 && label.startsWith(texts[i].substring(0, cut)) && label.endsWith(texts[i].substring(cut).replaceFirst(PLACE, ""))
         }?.let { return of(KINDS[it]) }
         return Look(label.lowercase(), R.drawable.ic_hold_dot, label)
     }
@@ -215,7 +225,7 @@ internal object HoldRow {
         host.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = top.coerceIn(0, room)
         })
-        if (fits) HomeFragment.fitLabels(cells)
+        HomeFragment.fitLabels(cells)
         held.visibility = View.INVISIBLE
 
         val back = (activity as? ComponentActivity)?.let { a ->

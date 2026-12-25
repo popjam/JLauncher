@@ -68,11 +68,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 //    }
 
     override fun attachBaseContext(context: Context) {
-        // Only the font scale is overridden: a copy of the whole configuration would carry the system's day uiMode, and
-        // the first WebView (a quiz's mockups) makes that override beat AppCompat's night mode: the whole launcher turned dark on dark
-        val newConfig = Configuration()
-        newConfig.fontScale = Prefs(context).textSizeScale
-        applyOverrideConfiguration(newConfig)
+        applyOverrideConfiguration(app.olauncher.helper.AppLook.overrides(context))
         super.attachBaseContext(context)
     }
 
@@ -88,6 +84,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         kotlin.concurrent.thread(name = "t3-push-register") { app.olauncher.t3.T3Push.register(applicationContext) }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        app.olauncher.helper.AppLook.statusBar(window, prefs.showStatusBar)
 
         navController = this.findNavController(R.id.nav_host_fragment)
         // Pages opened a day, for JLauncher's project page (a counter, nothing more)

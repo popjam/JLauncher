@@ -165,6 +165,16 @@ class HomeAppView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         return listOfNotNull(box(b.left, b.left + b.content), count)
     }
 
+    fun nameSpan(): Pair<Int, Int>? {
+        val row = row ?: return null
+        if (width == 0 || height == 0) return null
+        val b = ready(row)
+        val edge = px(TypedValue.COMPLEX_UNIT_DIP, StatListFragment.ROW_SIDE_DP.toFloat())
+        return if (side == Gravity.END) edge.toInt() to ceilInt(b.left + b.content - b.icon - b.gap) else (b.left + b.icon + b.gap).toInt() to ceilInt(width - edge)
+    }
+
+    fun nameSize(): Float = row?.let { textFor(it) } ?: textSize
+
     fun ink(row: Row): Int = row.textColor ?: currentTextColor
 
     private fun onLabel(x: Float): Boolean {

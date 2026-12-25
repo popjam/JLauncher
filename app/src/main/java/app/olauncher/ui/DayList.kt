@@ -9,9 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.GradientDrawable
 import android.provider.CallLog
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
@@ -129,13 +127,14 @@ internal object DayList {
         val totals = totals(context, date, stats, day)
         AssistantCards.seen(context, ARRANGE, totals.map { it.key })
         val split = open?.let { id -> moments.indexOfFirst { it.row.key == "stat/$id" } }?.takeIf { it >= 0 }
+        val times = moments.mapNotNull { it.time }
         val parts = if (split == null) listOf(part("timeline", RowPart.Timeline(moments)))
         else {
             val stat = stats.first { it.id == open }
             listOfNotNull(
-                part("timeline", RowPart.Timeline(moments.take(split + 1))),
+                part("timeline", RowPart.Timeline(moments.take(split + 1), times = times)),
                 part("faces", faces(date, stat, day?.face(stat.id))),
-                moments.drop(split + 1).takeIf { it.isNotEmpty() }?.let { part("timeline2", RowPart.Timeline(it)) },
+                moments.drop(split + 1).takeIf { it.isNotEmpty() }?.let { part("timeline2", RowPart.Timeline(it, times = times)) },
             )
         }
         return parts + totals
@@ -327,30 +326,23 @@ internal object DayList {
         }
     }
 
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
     fun tapAwayCloses(view: View, close: () -> Unit) {
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            private var scroller: View? = null
+            private var page: PullDismissLayout? = null
+            private val away = { x: Float, y: Float ->
+                val outside = page?.covers(view, x, y) == false
+                if (outside) close()
+                outside
+            }
+
             override fun onViewAttachedToWindow(v: View) {
-                var parent = v.parent
-                while (parent != null && parent !is android.widget.ScrollView) parent = parent.parent
-                val scroll = parent as? android.widget.ScrollView ?: return
-                scroller = scroll
-                val slop = ViewConfiguration.get(v.context).scaledTouchSlop
-                var x = 0f
-                var y = 0f
-                scroll.setOnTouchListener { _, e ->
-                    if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                        x = e.x
-                        y = e.y
-                    } else if (e.actionMasked == MotionEvent.ACTION_UP && kotlin.math.abs(e.x - x) < slop && kotlin.math.abs(e.y - y) < slop) close()
-                    false
-                }
+                page = generateSequence(v.parent) { it.parent }.filterIsInstance<PullDismissLayout>().firstOrNull()
+                page?.tapAway = away
             }
 
             override fun onViewDetachedFromWindow(v: View) {
-                scroller?.setOnTouchListener(null)
-                scroller = null
+                if (page?.tapAway === away) page?.tapAway = null
+                page = null
             }
         })
     }

@@ -100,11 +100,35 @@ class PullDismissLayout @JvmOverloads constructor(context: Context, attrs: Attri
 
     var onTouching: ((Boolean) -> Unit)? = null
 
+    var onTap: ((Float, Float) -> Unit)? = null
+
+    var tapAway: ((Float, Float) -> Boolean)? = null
+
+    private val taps = app.olauncher.helper.TapWatch(touchSlop)
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) onTouching?.invoke(true)
-        val handled = follow(event)
+        val tapped = taps.follow(event.actionMasked, event.x, event.y)
+        val caught = tapped && event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout() && tapAway?.invoke(event.x, event.y) == true
+        val handled = if (caught) cancelled(event) else follow(event)
+        if (tapped && !caught) onTap?.invoke(event.x, event.y)
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) onTouching?.invoke(false)
         return handled
+    }
+
+    fun covers(view: View, x: Float, y: Float): Boolean {
+        val here = IntArray(2).also { getLocationInWindow(it) }
+        val there = IntArray(2).also { view.getLocationInWindow(it) }
+        val left = there[0] - here[0]
+        val top = there[1] - here[1]
+        return x >= left && x < left + view.width && y >= top && y < top + view.height
+    }
+
+    private fun cancelled(event: MotionEvent): Boolean {
+        val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+        follow(cancel)
+        cancel.recycle()
+        return true
     }
 
     private fun follow(event: MotionEvent): Boolean {

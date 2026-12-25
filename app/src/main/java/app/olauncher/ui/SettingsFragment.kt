@@ -14,7 +14,6 @@ import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -753,7 +752,7 @@ class SettingsFragment : LockdownBaseFragment() {
                 themes.indexOf(prefs.appTheme)) { setTheme(themes[it]) },
             switch("statusBar", getString(R.string.notification_bar), R.string.info_status_bar, prefs.showStatusBar) {
                 prefs.showStatusBar = it
-                showStatusBar(it)
+                app.olauncher.helper.AppLook.statusBar(requireActivity().window, it)
                 render()
             },
             screenTimeRow("screenTime", getString(R.string.screen_time)),
@@ -838,16 +837,6 @@ class SettingsFragment : LockdownBaseFragment() {
         prefs.appTheme = mode
         AppCompatDelegate.setDefaultNightMode(mode)
         rebuildPage()
-    }
-
-    private fun showStatusBar(show: Boolean) {
-        val window = requireActivity().window
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (show) window.insetsController?.show(WindowInsets.Type.statusBars()) else window.insetsController?.hide(WindowInsets.Type.statusBars())
-        } else @Suppress("DEPRECATION") {
-            window.decorView.systemUiVisibility = if (show) View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-            else View.SYSTEM_UI_FLAG_IMMERSIVE or View.SYSTEM_UI_FLAG_FULLSCREEN
-        }
     }
 
     internal fun toggleWeather() {

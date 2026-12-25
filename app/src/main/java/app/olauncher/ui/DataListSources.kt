@@ -20,10 +20,11 @@ internal fun projectRolesSource() = DataLists.Source(
     siblings = { _, _ -> listOf("roles", "flowers") },
     parent = { f, key -> f.context?.let { ProjectFolders.route(it, "meowfia/$key") } },
     load = { context, key ->
-        MeowfiaWeb.cards(context, fetch = true).filter { it.flower == (key == "flowers") }.map { c ->
+        val cards = MeowfiaWeb.cards(context, fetch = true)
+        ListRows.unreached(context, cards.isEmpty(), cards.filter { it.flower == (key == "flowers") }.map { c ->
             DataRow(c.name, c.name, MeowfiaWeb.icon(c), MeowfiaWeb.color(c), value = if (c.flower) c.group else c.team,
                 open = MeowfiaCardPageFragment.route(c.name))
-        }
+        })
     },
 )
 
@@ -39,8 +40,9 @@ internal fun labSource() = DataLists.Source(
     parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "meowfia/lab") } },
     reorder = { context, _, keys -> Arrangement.saveDragged(context, LAB_ORDER, keys) },
     load = { context, _ ->
-        val measures = MeowfiaWeb.health(context, fetch = true)?.measures.orEmpty().distinctBy { it.label }.associateBy { it.label }
-        Arrangement.order(context, LAB_ORDER, measures.keys.toList()).mapNotNull { measures[it] }.map { m ->
+        val health = MeowfiaWeb.health(context, fetch = true)
+        val measures = health?.measures.orEmpty().distinctBy { it.label }.associateBy { it.label }
+        ListRows.unreached(context, health == null, Arrangement.order(context, LAB_ORDER, measures.keys.toList()).mapNotNull { measures[it] }.map { m ->
             val target = MeowfiaData.target(m)
             DataRow(m.label, m.label, if (m.met) StatIcons.CHECK else StatIcons.CROSS, if (m.met) Style.Palette.GREEN else Style.Palette.GREY,
                 value = m.value?.let { MeowfiaData.format(it, m.unit) } ?: "–", onTap = { f ->
@@ -49,7 +51,7 @@ internal fun labSource() = DataLists.Source(
                             target.takeIf { it.isNotEmpty() }?.let { f.getString(R.string.project_lab_target, it) }).joinToString("\n\n"))
                         .setPositiveButton(android.R.string.ok, null).show()
                 })
-        }
+        })
     },
 )
 

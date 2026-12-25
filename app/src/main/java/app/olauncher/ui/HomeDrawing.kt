@@ -155,7 +155,7 @@ class HomeDrawing(
         session = DragSession(view, x, y, zones = listOf(zone), bounds = bounds) { key ->
             if (key == HomeFragment.HIDE) {
                 prefs.assistantDrawing = false
-                context.showToast(context.getString(R.string.hidden_turn_on))
+                fragment.hiddenBar({ prefs.assistantDrawing = true }) { if (fragment.view != null) show() }
             } else {
                 val to = session.ghostAt
                 Arrangement.setDrawingAt(context, (to.x - origin[0]) / main.width to (to.y - origin[1]) / main.height)

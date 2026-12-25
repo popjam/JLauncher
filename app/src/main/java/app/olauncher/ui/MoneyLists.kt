@@ -60,7 +60,7 @@ internal class PurchaseRows(private val context: Context, private val here: Mone
         return labels.getOrPut(listOf(p.brand, p.category, p.group, p.manual, p.essential, usually, p.mark != null, rule != null, charged)) {
             listOfNotNull(
                 context.getString(R.string.money_open, p.brand).takeIf { !p.manual && here.shop != p.brand },
-                p.category?.takeIf { it != here.category }?.let { context.getString(R.string.money_open, it) },
+                p.category?.takeIf { it != here.category }?.let { context.getString(R.string.money_open_category, it) },
                 context.getString(if (p.essential) R.string.essential_not_this else R.string.essential_this),
                 context.getString(if (usually) R.string.essential_not_group else R.string.essential_group, p.group),
                 context.getString(R.string.essential_reset_this).takeIf { p.mark != null },

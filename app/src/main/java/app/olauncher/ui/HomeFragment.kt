@@ -19,7 +19,6 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -151,8 +150,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         app.olauncher.helper.IconRequests.watch(requireContext(), this) { if (_binding != null && top != null) populateHomeApps() }
         verifyHomeAppsLater()
         viewModel.isOlauncherDefault()
-        if (prefs.showStatusBar) showStatusBar()
-        else hideStatusBar()
+        app.olauncher.helper.AppLook.statusBar(requireActivity().window, prefs.showStatusBar)
         showMoodPromptIfDue()
         WhatsNewSheet.showIfUpdated(requireContext())
         DefensivePrompt.showIfDue(this) { if (_binding != null) populateHomeScreen(false) }
@@ -829,7 +827,14 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     private fun hideZone(label: Int = R.string.hide) = DragSession.Zone(HIDE, getString(label), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
 
-    private fun hiddenToast() = requireContext().showToast(getString(R.string.hidden_turn_on))
+    private fun hid(undo: (Context) -> Unit) = hiddenBar(undo) { if (_binding != null) shownAgain() }
+
+    private fun shownAgain() {
+        viewModel.toggleDateTime()
+        viewModel.getWeather()
+        placeClock()
+        populateHomeScreen(false)
+    }
 
     /** Glides the widgets aside while one is dragged */
     private var widgetReflow: Reflow? = null
@@ -994,9 +999,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             val context = requireContext()
             when (key) {
                 HIDE -> {
+                    val before = prefs.dateTimeVisibility
                     prefs.dateTimeVisibility = Constants.DateTime.OFF
                     viewModel.toggleDateTime()
-                    hiddenToast()
+                    hid { prefs.dateTimeVisibility = before }
                 }
                 TOP, BOTTOM -> Arrangement.setClockAtBottom(context, key == BOTTOM)
             }
@@ -1102,7 +1108,13 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                         Arrangement.LOCKDOWN -> prefs.lockdownHomeWidget = false
                         else -> Spending.setShowOnHome(context, false)
                     }
-                    if (key != Arrangement.SCREEN_TIME) hiddenToast()
+                    if (key != Arrangement.SCREEN_TIME) hid { app ->
+                        when (key) {
+                            Arrangement.WEATHER -> prefs.weatherOn = true
+                            Arrangement.LOCKDOWN -> prefs.lockdownHomeWidget = true
+                            else -> Spending.setShowOnHome(app, true)
+                        }
+                    }
                 }
                 landed != null && landed != start -> {
                     val (r, k) = landed
@@ -1811,6 +1823,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     private fun hidePart(part: Part) {
         val context = requireContext()
+        val dateTime = prefs.dateTimeVisibility
+        val battery = HomeLooks.look(context).battery
         when (part) {
             Part.CLOCK -> prefs.dateTimeVisibility = if (Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)) Constants.DateTime.DATE_ONLY else Constants.DateTime.OFF
             Part.DATE -> prefs.dateTimeVisibility = if (Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)) Constants.DateTime.TIME_ONLY else Constants.DateTime.OFF
@@ -1828,14 +1842,25 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 populateMoney()
             }
         }
-        hiddenToast()
+        hid { app ->
+            when (part) {
+                Part.CLOCK, Part.DATE -> prefs.dateTimeVisibility = dateTime
+                Part.BATTERY -> HomeLooks.set(app, HomeLook.BATTERY, battery)
+                Part.FACE -> prefs.assistantDrawing = true
+                Part.NAME -> HomeLooks.setShowsName(app, true)
+                Part.WEATHER -> prefs.weatherOn = true
+                Part.LOCKDOWN -> prefs.lockdownHomeWidget = true
+                Part.MONEY -> Spending.setShowOnHome(app, true)
+                Part.SCREEN_TIME -> Unit
+            }
+        }
     }
 
     private fun hideScreenTime() = lockdownGate.loosen {
         val context = context ?: return@loosen
         Arrangement.save(context, Arrangement.HOME, Arrangement.order(context, Arrangement.HOME, Arrangement.HOME_ITEMS),
             Arrangement.hidden(context, Arrangement.HOME) + Arrangement.SCREEN_TIME)
-        hiddenToast()
+        hid { app -> Arrangement.setHidden(app, Arrangement.HOME, Arrangement.hidden(app, Arrangement.HOME) - Arrangement.SCREEN_TIME) }
         if (_binding != null) populateScreenTime()
     }
 
@@ -2194,27 +2219,6 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             } catch (e: Exception) {
                 requireContext().showToast(getString(R.string.launcher_failed_to_lock_device), Toast.LENGTH_LONG)
                 prefs.lockModeOn = false
-            }
-        }
-    }
-
-    private fun showStatusBar() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-            requireActivity().window.insetsController?.show(WindowInsets.Type.statusBars())
-        else
-            @Suppress("DEPRECATION", "InlinedApi")
-            requireActivity().window.decorView.apply {
-                systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-            }
-    }
-
-    private fun hideStatusBar() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-            requireActivity().window.insetsController?.hide(WindowInsets.Type.statusBars())
-        else {
-            @Suppress("DEPRECATION")
-            requireActivity().window.decorView.apply {
-                systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE or View.SYSTEM_UI_FLAG_FULLSCREEN
             }
         }
     }

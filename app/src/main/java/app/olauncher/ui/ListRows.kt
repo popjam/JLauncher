@@ -30,6 +30,9 @@ internal object ListRows {
         status(context.getString(R.string.lists_offline), StatIcons.WARNING,
             updatedAt?.let { context.getString(R.string.lists_updated, Formats.timeOrDate(context, it)) }, retry)
 
+    fun unreached(context: Context, unread: Boolean, rows: List<DataRow>): List<DataRow> =
+        if (unread && rows.isEmpty() && app.olauncher.helper.Lists.on(context)) listOf(offline(context, null)) else rows
+
     fun withOffline(context: Context, offline: Boolean, updatedAt: Long?, rows: List<DataRow>): List<DataRow> =
         if (offline) listOf(offline(context, updatedAt)) + rows.filter { !it.status } else rows
 

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hold_later_notice">Later notice</string>
+    <string name="hold_later_notice">Notices</string>
     <string name="hold_notice">Notice</string>
-    <string name="hold_remove_later">Remove later</string>
-    <string name="hold_subscription">Subscription</string>
-    <string name="hold_not_one">Not one</string>
+    <string name="hold_remove_later">End</string>
+    <string name="hold_subscription">Repeats</string>
+    <string name="hold_not_one">One-off</string>
     <string name="hold_how_often">How often</string>
     <string name="hold_snooze">Snooze</string>
     <string name="hold_stop">Stop</string>
@@ -12,6 +12,15 @@
     <string name="hold_copy">Copy</string>
     <string name="hold_switch">Switch</string>
     <string name="hold_move">Move</string>
+    <string name="hold_category">Category</string>
+    <string name="hold_essential">Essential</string>
+    <string name="hold_optional">Optional</string>
+    <string name="hold_always">Always</string>
+    <string name="hold_never">Never</string>
+    <string name="hold_reset">Reset</string>
+    <string name="hold_reset_all">Reset all</string>
+    <string name="hold_send_again">Resend</string>
+    <string name="hold_new_booking">Book</string>
     <string name="hold_merge">Merge</string>
     <string name="hold_buttons">Buttons</string>
     <string name="hold_reset_order">Reset button order</string>

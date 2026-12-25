@@ -8,11 +8,18 @@ object OnPhone {
 
     private class Reading(val stop: () -> Boolean) {
         var stopped = false
+        var short = false
     }
 
     private val only = ThreadLocal<Reading>()
 
     val now: Boolean get() = only.get() != null
+
+    val short: Boolean get() = only.get()?.short == true
+
+    fun nothingKept() {
+        only.get()?.short = true
+    }
 
     fun <T> only(stop: () -> Boolean = { false }, read: () -> T): T {
         val before = only.get()

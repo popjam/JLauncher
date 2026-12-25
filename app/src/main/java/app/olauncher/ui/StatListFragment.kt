@@ -56,9 +56,7 @@ class StatListFragment : ListPageFragment() {
 
     /** Hides the row [id] (a stat, Supplements or Projects) from the list and the stat pages; Settings › Hidden brings it back */
     private fun hideRow(id: String) {
-        val context = requireContext()
-        Arrangement.setHidden(context, Arrangement.STATS_LIST, Arrangement.hidden(context, Arrangement.STATS_LIST) + id)
-        if (view != null) build()
+        hideRows(Arrangement.STATS_LIST, setOf(id)) { build() }
     }
 
     /** A stat's settings page (Settings › Stats › the stat) */

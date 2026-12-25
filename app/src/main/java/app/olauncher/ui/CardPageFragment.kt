@@ -173,7 +173,10 @@ abstract class CardPageFragment : Fragment() {
         return DragSession(root, x, y, zones = listOf(DragSession.Zone(HIDE_CARD, getString(R.string.hide), Gravity.TOP or Gravity.CENTER_HORIZONTAL)),
             onMove = { _, fingerY -> list.move(fingerY) }, onEnd = { list.stop() }, onCancel = { list.restore() }) { drop ->
             if (!isAdded) return@DragSession
-            if (drop == HIDE_CARD) hideCard(key, root)
+            if (drop == HIDE_CARD) {
+                hideCard(key, root)
+                undoHide(1, { app -> Arrangement.setHidden(app, name, Arrangement.hidden(app, name) - key) }) { if (view != null) unhideCards(setOf(key)) }
+            }
             else Arrangement.save(requireContext(), name, savedOrder(name), Arrangement.hidden(requireContext(), name))
         }
     }

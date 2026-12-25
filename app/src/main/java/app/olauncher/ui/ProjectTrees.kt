@@ -156,7 +156,7 @@ internal object GoosepipeLists {
             val entry = runCatching { GoosepipeUpdates.fetch(context) }.getOrElse { GoosepipeUpdates.cached(context) }
             val looks = looks(context)
             val words = waitWords(context)
-            GoosepipeUpdates.parse(entry.text).map { u ->
+            ListRows.unreached(context, entry.text == null && app.olauncher.t3.T3Store(context).signedIn, GoosepipeUpdates.parse(entry.text).map { u ->
                 val waiting = !u.finished && u.waiting != null
                 val waitHint = if (u.finished) null else app.olauncher.t3.T3Waits.hint(u.wait, u.build, words) { clock(context, it) }
                 val look = looks(u)
@@ -169,7 +169,7 @@ internal object GoosepipeLists {
                     },
                     open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name,
                     valueColor = if (waitHint != null) Style.Palette.BLUE_DEEP else null)
-            }
+            })
         },
     )
 
