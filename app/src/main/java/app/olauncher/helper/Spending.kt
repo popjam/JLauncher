@@ -613,26 +613,26 @@ class SpendingListener : NotificationListenerService() {
     private var places: PlaceWatcher? = null
     private var battery: BatteryWatcher? = null
 
-    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val worker = InOrder(java.util.concurrent.Executors.newSingleThreadExecutor())
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
         NotificationCounts.changed()
         val key = sbn?.key ?: return
         val context = applicationContext
         if (sbn.isOngoing || !NotificationHistory.on(context)) return
-        worker.execute { runCatching { NotificationHistory.removed(context, key, reason) } }
+        worker.run({ NotificationHistory.removed(context, key, reason) })
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         NotificationCounts.changed()
         val context = applicationContext
-        worker.execute {
+        worker.run({
             Workload.track(context, Workload.NOTIFICATIONS) {
                 runCatching { Spending.record(context, sbn) }
                 runCatching { People.record(context, sbn) }
                 runCatching { NotificationHistory.posted(context, sbn, rankingMap) }
             }
-        }
+        })
     }
 
     override fun onListenerConnected() {
@@ -640,16 +640,17 @@ class SpendingListener : NotificationListenerService() {
         Week.load(applicationContext)
         Tracking.listenerConnected(applicationContext)
         NotificationCounts.source = { activeNotifications }
-        runCatching { activeNotifications?.forEach { Spending.record(applicationContext, it) } }
-        runCatching {
-            val showing = activeNotifications.orEmpty().toList()
-            val ranking = currentRanking
-            worker.execute { runCatching { NotificationHistory.connected(applicationContext, showing, ranking) } }
+        val context = applicationContext
+        val showing = runCatching { activeNotifications.orEmpty().toList() }.getOrNull()
+        if (showing != null) {
+            val ranking = runCatching { currentRanking }.getOrNull()
+            worker.each(showing) { Spending.record(context, it) }
+            worker.run({ NotificationHistory.connected(context, showing, ranking) })
         }
         music?.stop()
         music = MusicTracker(applicationContext, ComponentName(this, SpendingListener::class.java)).also { it.start() }
-        wifi?.stop()
-        wifi = WifiWatcher(applicationContext).also { it.start() }
+        stopWifi()
+        wifi = WifiWatcher(applicationContext).also { watcher -> worker.run({ watcher.start() }) }
         steps?.stop()
         steps = StepWatcher(applicationContext).also { it.start() }
         places?.stop()
@@ -658,14 +659,18 @@ class SpendingListener : NotificationListenerService() {
         battery = BatteryWatcher(applicationContext).also { it.start() }
     }
 
+    private fun stopWifi() {
+        wifi?.let { watcher -> worker.run({ watcher.stop() }) }
+        wifi = null
+    }
+
     override fun onListenerDisconnected() {
         running = null
         NotificationCounts.source = null
         Tracking.listenerDisconnected(applicationContext)
         music?.stop()
         music = null
-        wifi?.stop()
-        wifi = null
+        stopWifi()
         steps?.stop()
         steps = null
         places?.stop()
@@ -684,8 +689,7 @@ class SpendingListener : NotificationListenerService() {
         steps = null
         music?.stop()
         music = null
-        wifi?.stop()
-        wifi = null
+        stopWifi()
         super.onDestroy()
     }
 }
