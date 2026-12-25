@@ -90,6 +90,7 @@ object AvatarLines {
         if (ready.size >= settings.ready || asking != null) return
         val now = SystemClock.elapsedRealtime()
         if (!force && failedAt != 0L && now - failedAt < RETRY_MS) return
+        if (OffPhoneStore.nightWithNone(app)) return
         asking = name
         val today = LocalDate.now()
         val memory = memory(app)

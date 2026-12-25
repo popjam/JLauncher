@@ -1,4 +1,7 @@
 # 2026-12-26
+- Your avatar's speech bubble fits the words it shows, with no empty space under them. It grows when an answer or a choice comes.
+- In lockdown your avatar's lines are earned: one for every hour off your phone, plus a free one each morning. Nights don't count. With none left it tells you to put the phone down.
+- An hour off your phone makes your avatar one stage happier, and more use makes it sadder again. Your screen time numbers stay the same.
 - Pages with cards are now simple lists: one number per row. Tap a row for its chart or calendar. Switch back to cards in Settings › Cards.
 - A day is one list in time order: waking, places, purchases, calls, longer app sessions, music, walks, your mood and your note, with the totals underneath.
 - Hold any row and tap Lock to lock its page for the same time as an app. Tap again for longer. Settings, Lockdown and Massage can't be locked.

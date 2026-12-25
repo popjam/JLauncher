@@ -155,6 +155,51 @@
    }
   },
   {
+   "id": "assistant.bubbleEarn",
+   "label": "Earn lines in lockdown",
+   "group": "avatar",
+   "section": "Speech bubble",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleEarnMinutes",
+   "label": "Time off per line",
+   "group": "avatar",
+   "section": "Speech bubble",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 720,
+    "unit": "min"
+   },
+   "value": 60,
+   "valueLabel": "60 min",
+   "default": 60,
+   "help": "",
+   "onlyWhen": {
+    "id": "assistant.bubbleEarn",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
    "id": "assistant.bubbleLevels",
    "label": "Kinds of line",
    "group": "avatar",
@@ -1386,6 +1431,45 @@
    "valueLabel": "240 min",
    "default": 240,
    "help": "Shows the sad drawing while phone screen time today is under this many minutes. At this or above, the saddest drawing shows."
+  },
+  {
+   "id": "assistant.moodRest",
+   "label": "Happier off the phone",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": ""
+  },
+  {
+   "id": "assistant.moodRestMinutes",
+   "label": "Time off per stage",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 720,
+    "unit": "min"
+   },
+   "value": 60,
+   "valueLabel": "60 min",
+   "default": 60,
+   "help": "",
+   "onlyWhen": {
+    "id": "assistant.moodRest",
+    "is": [
+     "true"
+    ]
+   }
   },
   {
    "id": "assistant.moodPhoneMinutes",

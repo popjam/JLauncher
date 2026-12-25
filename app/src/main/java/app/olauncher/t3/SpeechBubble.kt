@@ -160,7 +160,9 @@ data class BubbleLine(val id: String, val avatar: String, val kind: String, val 
 
 class BubbleLayout private constructor(val bubble: AvatarBubble, val line: BubbleLine?, val width: Int, val height: Int, private val textX: Int, private val textY: Int,
                                        val lines: List<String>, private val moreY: Int, private val answer: List<String>, private val replies: List<List<String>>,
-                                       val choices: List<Pair<CellBox, List<String>>>, val split: Boolean, val picture: CellBox? = null) {
+                                       val choices: List<Pair<CellBox, List<String>>>, val split: Boolean, val picture: CellBox? = null, private val parts: Parts? = null) {
+
+    fun at(stage: BubbleTalk.Stage, picked: Int): BubbleLayout = parts?.layout(stage, picked) ?: this
 
     private fun typeOn(cells: Cells, x: Int, y: Int, text: List<String>, count: Int, color: Int) {
         var left = count
@@ -225,36 +227,65 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
             return whole(frame.width, wide, frame.across) to whole(frame.height, high, frame.down)
         }
 
-        fun of(bubble: AvatarBubble, line: BubbleLine, most: Int): BubbleLayout {
-            val i = bubble.insets
-            val room = max(most - i.left - i.right - 2 * PAD, 20)
-            val lines = BubbleFont.wrap(line.text, room)
-            val answer = line.answer?.let { BubbleFont.wrap(it, room) }.orEmpty()
-            val replies = line.choices.map { BubbleFont.wrap(it.reply, room) }
-            val options = line.choices.map { BubbleFont.wrap(it.text, room - 2 * CHOICE_PAD) }
-            val inner = max(max(wide(lines), wide(answer)), max(replies.maxOfOrNull { wide(it) } ?: 0, (options.maxOfOrNull { wide(it) } ?: -2 * CHOICE_PAD) + 2 * CHOICE_PAD))
-            val picks = options.map { high(it.size) - (BubbleFont.DEEP - BubbleFont.CAPS) + 2 * CHOICE_PAD }
-            val more = max(high(answer.size), max(replies.maxOfOrNull { high(it.size) } ?: 0, if (picks.isEmpty()) 0 else picks.sum() + GAP - 1))
-            val moreAt = high(lines.size) + GAP
-            val above = if (line.picture == null) 0 else PICTURE + GAP
-            val content = above + if (more == 0) high(lines.size) else moreAt + more
-            val (width, height) = fitted(bubble, max(LEAST_WIDE, max(inner, if (line.picture == null) 0 else PICTURE) + i.left + i.right + 2 * PAD), content + i.top + i.bottom + 2 * PAD)
-            val textX = i.left + PAD
-            val from = i.top + PAD + (height - i.top - i.bottom - 2 * PAD - content) / 2
-            val textY = from + above
-            val across = width - i.left - i.right - 2 * PAD
-            var y = textY + moreAt
-            val boxes = options.mapIndexed { k, rows -> (CellBox(textX, y, across, picks[k]) to rows).also { y += picks[k] + GAP - 1 } }
-            return BubbleLayout(bubble, line, width, height, textX, textY, lines, textY + moreAt, answer, replies, boxes,
-                BubbleFont.splits(line.text, room) || BubbleFont.splits(line.answer.orEmpty(), room) ||
-                    line.choices.any { BubbleFont.splits(it.reply, room) || BubbleFont.splits(it.text, room - 2 * CHOICE_PAD) },
-                if (line.picture == null) null else CellBox(i.left + (width - i.left - i.right - PICTURE) / 2, from, PICTURE, PICTURE))
-        }
+        fun of(bubble: AvatarBubble, line: BubbleLine, most: Int): BubbleLayout =
+            Parts(bubble, line, max(most - bubble.insets.left - bubble.insets.right - 2 * PAD, 20)).layout(null, 0)
 
         fun waiting(bubble: AvatarBubble): BubbleLayout {
             val i = bubble.insets
             val (width, height) = fitted(bubble, DOTS_WIDE + i.left + i.right + 2 * PAD, BubbleFont.DEEP + i.top + i.bottom + PAD)
             return BubbleLayout(bubble, null, width, height, 0, 0, emptyList(), 0, emptyList(), emptyList(), emptyList(), false)
+        }
+    }
+
+    private class Parts(val bubble: AvatarBubble, val line: BubbleLine, val room: Int) {
+        val i = bubble.insets
+        val lines = BubbleFont.wrap(line.text, room)
+        val answer = line.answer?.let { BubbleFont.wrap(it, room) }.orEmpty()
+        val replies = line.choices.map { BubbleFont.wrap(it.reply, room) }
+        val options = line.choices.map { BubbleFont.wrap(it.text, room - 2 * CHOICE_PAD) }
+        val picks = options.map { high(it.size) - (BubbleFont.DEEP - BubbleFont.CAPS) + 2 * CHOICE_PAD }
+        val above = if (line.picture == null) 0 else PICTURE + GAP
+        val split = BubbleFont.splits(line.text, room) || BubbleFont.splits(line.answer.orEmpty(), room) ||
+            line.choices.any { BubbleFont.splits(it.reply, room) || BubbleFont.splits(it.text, room - 2 * CHOICE_PAD) }
+
+        val stages = listOf(BubbleTalk.Stage.TEXT to 0) + (if (answer.isEmpty()) emptyList() else listOf(BubbleTalk.Stage.ANSWER to 0)) +
+            (if (options.isEmpty()) emptyList() else listOf(BubbleTalk.Stage.CHOICES to 0) + replies.indices.map { BubbleTalk.Stage.REPLY to it })
+
+        fun moreHigh(stage: BubbleTalk.Stage?, picked: Int): Int = when (stage) {
+            null -> stages.maxOf { moreHigh(it.first, it.second) }
+            BubbleTalk.Stage.TEXT -> 0
+            BubbleTalk.Stage.ANSWER -> high(answer.size)
+            BubbleTalk.Stage.CHOICES -> picks.sum() + GAP - 1
+            BubbleTalk.Stage.REPLY -> high(replies[picked].size)
+        }
+
+        fun moreWide(stage: BubbleTalk.Stage?, picked: Int): Int = when (stage) {
+            null -> stages.maxOf { moreWide(it.first, it.second) }
+            BubbleTalk.Stage.TEXT -> 0
+            BubbleTalk.Stage.ANSWER -> wide(answer)
+            BubbleTalk.Stage.CHOICES -> options.maxOf { wide(it) } + 2 * CHOICE_PAD
+            BubbleTalk.Stage.REPLY -> wide(replies[picked])
+        }
+
+        fun content(more: Int) = above + high(lines.size) + if (more == 0) 0 else GAP + more
+
+        fun size(stage: BubbleTalk.Stage?, picked: Int): Pair<Int, Int> {
+            val inner = max(max(wide(lines), moreWide(stage, picked)), if (line.picture == null) 0 else PICTURE)
+            return fitted(bubble, max(LEAST_WIDE, inner + i.left + i.right + 2 * PAD), content(moreHigh(stage, picked)) + i.top + i.bottom + 2 * PAD)
+        }
+
+        val lead = stages.minOf { (stage, picked) -> (size(stage, picked).second - i.top - i.bottom - 2 * PAD - content(moreHigh(stage, picked))) / 2 }
+
+        fun layout(stage: BubbleTalk.Stage?, picked: Int): BubbleLayout {
+            val (width, height) = size(stage, picked)
+            val textX = i.left + PAD
+            val from = i.top + PAD + lead
+            val textY = from + above
+            val moreY = textY + high(lines.size) + GAP
+            var y = moreY
+            val boxes = options.mapIndexed { k, rows -> (CellBox(textX, y, width - i.left - i.right - 2 * PAD, picks[k]) to rows).also { y += picks[k] + GAP - 1 } }
+            return BubbleLayout(bubble, line, width, height, textX, textY, lines, moreY, answer, replies, boxes, split,
+                if (line.picture == null) null else CellBox(i.left + (width - i.left - i.right - PICTURE) / 2, from, PICTURE, PICTURE), this)
         }
     }
 }
@@ -364,7 +395,28 @@ object BubbleSpot {
 
     data class Around(val face: CellBox, val name: CellBox? = null, val clear: List<CellBox> = emptyList(), val brief: List<CellBox> = emptyList())
 
-    data class Spot(val box: CellBox, val side: BubbleShape.Side, val overlap: Int, val layout: BubbleLayout, val tail: BubbleShape.Tail)
+    class Fit(val layout: BubbleLayout, val box: CellBox, val tail: BubbleShape.Tail)
+
+    data class Spot(val box: CellBox, val side: BubbleShape.Side, val overlap: Int, val layout: BubbleLayout, val tail: BubbleShape.Tail) {
+
+        private fun slide(size: Int, whole: Int) = (tail.base - size + min(TAIL_EDGE, size / 2)).coerceIn(0, whole - size)
+
+        fun at(stage: BubbleTalk.Stage, picked: Int): Fit {
+            val now = layout.at(stage, picked)
+            val upright = side == BubbleShape.Side.TOP || side == BubbleShape.Side.BOTTOM
+            val x = when (side) {
+                BubbleShape.Side.LEFT -> 0
+                BubbleShape.Side.RIGHT -> layout.width - now.width
+                else -> slide(now.width, layout.width)
+            }
+            val y = when (side) {
+                BubbleShape.Side.TOP -> 0
+                BubbleShape.Side.BOTTOM -> layout.height - now.height
+                else -> slide(now.height, layout.height)
+            }
+            return Fit(now, CellBox(box.left + x, box.top + y, now.width, now.height), BubbleShape.Tail(side, Cell(tail.tip.x - x, tail.tip.y - y), tail.base - if (upright) x else y))
+        }
+    }
 
     private const val FAR = 6
     private const val MARGIN = 2

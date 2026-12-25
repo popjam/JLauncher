@@ -33,6 +33,7 @@ import app.olauncher.t3.BubbleSpot
 import app.olauncher.t3.BubbleTalk
 import app.olauncher.t3.BubbleTiming
 import app.olauncher.t3.CellBox
+import app.olauncher.t3.OffPhoneStore
 import app.olauncher.t3.Cells
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Block
@@ -48,6 +49,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 @SuppressLint("ViewConstructor")
 class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, private val host: Host) : View(main.context) {
@@ -62,16 +64,30 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         fun release()
         fun busy(): Boolean
         fun openSettings()
+        fun redraw()
     }
 
-    private class Shown(val spot: BubbleSpot.Spot, val shell: BubbleShape.Drawn, val tail: BubbleShape.Tail, val line: BubbleLine?, val talk: BubbleTalk?) {
-        val x = spot.box.left
-        val y = spot.box.top
+    private class Shown(val spot: BubbleSpot.Spot, val line: BubbleLine?, val talk: BubbleTalk?) {
+        private var stage = talk?.stage ?: BubbleTalk.Stage.TEXT
+        var fit = spot.at(stage, 0)
+            private set
+        var shell = shape()
+            private set
+
+        private fun shape() = BubbleShape.draw(fit.layout.bubble, fit.box.width, fit.box.height, fit.tail)
+
+        fun refit() {
+            if (talk == null || talk.stage == stage) return
+            stage = talk.stage
+            fit = spot.at(stage, talk.picked)
+            shell = shape()
+        }
     }
 
     private var shown: Shown? = null
     private var alone = false
     private var needs = 0
+    private var said = 0
     private var arrow = false
     private var dot = 0
     private var bitmap: Bitmap? = null
@@ -101,6 +117,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             T3Sync.addListener(changed)
         }
         resumed = true
+        OffPhoneStore.look(context)
         AvatarLines.onAsked = { arrived() }
         arrived()
     }
@@ -139,8 +156,10 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             BubbleSettings.HOLD_SETTINGS -> false
             BubbleSettings.HOLD_NOTHING -> true
             BubbleSettings.HOLD_LINE -> {
+                val speaks = canSpeak(settings)
+                if (speaks) look(told = noneLeft())
                 val moved = host.press()
-                if (!canSpeak(settings)) moved else {
+                if (!speaks) moved else {
                     speak(byHold = true)
                     true
                 }
@@ -156,6 +175,9 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         needs = needsNow()
         AvatarLines.wait.stop()
         removeCallbacks(late)
+        val spent = noneLeft()
+        look(told = spent)
+        if (spent) return present(BubbleLine("", "", "", putDownWords()), waiting = false)
         val line = AvatarLines.pick(context)
         if (line != null) return present(line, waiting = false)
         present(null, waiting = true)
@@ -165,6 +187,20 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         }
         postDelayed(late, WAIT_MS)
         AvatarLines.fill(context, force = true)
+    }
+
+    private fun noneLeft() = OffPhoneStore.limited(context) && OffPhoneStore.left(context) == 0
+
+    private fun putDownWords(): String {
+        val all = context.resources.getStringArray(R.array.bubble_put_down)
+        said = (said + 1 + Random.nextInt(all.size - 1)) % all.size
+        return all[said]
+    }
+
+    private fun look(told: Boolean) {
+        if (AvatarNow.told == told) return
+        AvatarNow.told = told
+        host.redraw()
     }
 
     private val late = Runnable { notYet() }
@@ -190,6 +226,10 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         val clock = BubbleTiming.set(kept, settings.perWeek, now)
         if (clock != kept) AvatarLines.setClock(context, clock)
         if (!BubbleTiming.due(clock, settings.perDay, now, ZoneId.systemDefault()) || !quietPlace(settings)) return
+        if (noneLeft()) {
+            if (clock.asked) AvatarLines.setClock(context, clock.copy(asked = false))
+            return
+        }
         if (AvatarLines.pick(context) == null) {
             if (clock.asked) AvatarLines.wait.start { ready -> if (ready) arrived() }
             return
@@ -245,11 +285,10 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             cell--
             spot = place(bubble, line, face)
         }
-        val tail = spot.tail
         val typed = AvatarLines.settings(context).typing && ValueAnimator.areAnimatorsEnabled()
         val was = open
         stopTicking()
-        shown = Shown(spot, BubbleShape.draw(bubble, spot.layout.width, spot.layout.height, tail), tail, line, line?.let { BubbleTalk(it, typed) })
+        shown = Shown(spot, line, line?.let { BubbleTalk(it, typed) })
         taking = line != null && line.id.isNotEmpty()
         arrow = false
         dot = 0
@@ -276,35 +315,39 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
 
     private fun small(size: Float) {
         val s = shown ?: return
-        val bubble = s.spot.layout.bubble
+        val fit = s.fit
+        val bubble = fit.layout.bubble
+        val upright = s.spot.side == BubbleShape.Side.TOP || s.spot.side == BubbleShape.Side.BOTTOM
         fun least(whole: Int, span: IntRange) = whole - (span.last - span.first)
-        val w = max(bubble.frame?.let { least(it.width, it.across) } ?: 10, (s.spot.layout.width * size).roundToInt())
-        val h = max(bubble.frame?.let { least(it.height, it.down) } ?: 10, (s.spot.layout.height * size).roundToInt())
-        val share = s.tail.base / (if (s.spot.side == BubbleShape.Side.TOP || s.spot.side == BubbleShape.Side.BOTTOM) s.spot.layout.width else s.spot.layout.height).toFloat()
+        val w = max(bubble.frame?.let { least(it.width, it.across) } ?: 10, (fit.box.width * size).roundToInt())
+        val h = max(bubble.frame?.let { least(it.height, it.down) } ?: 10, (fit.box.height * size).roundToInt())
+        val share = fit.tail.base / (if (upright) fit.box.width else fit.box.height).toFloat()
         val (dx, dy) = when (s.spot.side) {
-            BubbleShape.Side.TOP -> ((s.spot.layout.width - w) * share).roundToInt() to 0
-            BubbleShape.Side.BOTTOM -> ((s.spot.layout.width - w) * share).roundToInt() to s.spot.layout.height - h
-            BubbleShape.Side.LEFT -> 0 to ((s.spot.layout.height - h) * share).roundToInt()
-            BubbleShape.Side.RIGHT -> s.spot.layout.width - w to ((s.spot.layout.height - h) * share).roundToInt()
+            BubbleShape.Side.TOP -> ((fit.box.width - w) * share).roundToInt() to 0
+            BubbleShape.Side.BOTTOM -> ((fit.box.width - w) * share).roundToInt() to fit.box.height - h
+            BubbleShape.Side.LEFT -> 0 to ((fit.box.height - h) * share).roundToInt()
+            BubbleShape.Side.RIGHT -> fit.box.width - w to ((fit.box.height - h) * share).roundToInt()
         }
-        val base = (share * (if (s.spot.side == BubbleShape.Side.TOP || s.spot.side == BubbleShape.Side.BOTTOM) w else h)).roundToInt()
-        val drawn = BubbleShape.draw(bubble, w, h, BubbleShape.Tail(s.spot.side, app.olauncher.t3.Cell(s.tail.tip.x - dx, s.tail.tip.y - dy), base))
+        val base = (share * (if (upright) w else h)).roundToInt()
+        val drawn = BubbleShape.draw(bubble, w, h, BubbleShape.Tail(s.spot.side, app.olauncher.t3.Cell(fit.tail.tip.x - dx, fit.tail.tip.y - dy), base))
         pictured = false
-        put(drawn.cells, s.x + dx + drawn.left, s.y + dy + drawn.top)
+        put(drawn.cells, fit.box.left + dx + drawn.left, fit.box.top + dy + drawn.top)
     }
 
     private fun draw(whole: Boolean = false) {
         val s = shown ?: return
+        s.refit()
+        val layout = s.fit.layout
         val cells = Cells(s.shell.cells.width, s.shell.cells.height, s.shell.cells.pixels.copyOf())
         val x = -s.shell.left
         val y = -s.shell.top
         when {
-            s.talk == null -> s.spot.layout.dots(cells, x, y, dot)
-            !whole || s.talk.count > 0 || s.talk.stage != BubbleTalk.Stage.TEXT -> s.spot.layout.words(cells, x, y, s.talk)
+            s.talk == null -> layout.dots(cells, x, y, dot)
+            !whole || s.talk.count > 0 || s.talk.stage != BubbleTalk.Stage.TEXT -> layout.words(cells, x, y, s.talk)
         }
-        if (arrow) s.spot.layout.arrow(cells, x, y)
+        if (arrow) layout.arrow(cells, x, y)
         pictured = s.line?.picture != null
-        put(cells, s.x + s.shell.left, s.y + s.shell.top)
+        put(cells, s.fit.box.left + s.shell.left, s.fit.box.top + s.shell.top)
     }
 
     private fun put(cells: Cells, x: Int, y: Int) {
@@ -348,6 +391,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             val perWeek = AvatarLines.settings(context).perWeek
             AvatarLines.setClock(context, BubbleTiming.spoke(AvatarLines.clock(context), perWeek, System.currentTimeMillis(), ZoneId.systemDefault()))
         } else AvatarLines.setClock(context, AvatarLines.clock(context).copy(spokeAt = System.currentTimeMillis(), asked = false))
+        if (OffPhoneStore.limited(context)) OffPhoneStore.use(context)
         AvatarMixStore.shown(context, line)
         AvatarLines.shown(context, line)
     }
@@ -380,6 +424,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         removeCallbacks(holding)
         shown = null
         taking = false
+        look(told = false)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         contentDescription = null
     }
@@ -398,8 +443,8 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         target.set(bitmapX * c, bitmapY * c, (bitmapX + b.width) * c, (bitmapY + b.height) * c)
         canvas.drawBitmap(b, null, target, paint)
         val s = shown?.takeIf { pictured } ?: return
-        val at = s.spot.layout.picture ?: return
-        AvatarPaint.draw(canvas, s.line?.picture ?: return, null, -1, ((s.x + at.left) * c).toFloat(), ((s.y + at.top) * c).toFloat(), (at.width * c).toFloat())
+        val at = s.fit.layout.picture ?: return
+        AvatarPaint.draw(canvas, s.line?.picture ?: return, null, -1, ((s.fit.box.left + at.left) * c).toFloat(), ((s.fit.box.top + at.top) * c).toFloat(), (at.width * c).toFloat())
     }
 
     private val holding = Runnable {
@@ -454,10 +499,11 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             AvatarMixStore.turn(context)
             return close()
         }
-        val x = event?.let { floor(it.x / cell).toInt() - s.x }
-        val y = event?.let { floor(it.y / cell).toInt() - s.y }
-        val inside = x == null || y == null || (x in 0 until s.spot.layout.width && y in 0 until s.spot.layout.height)
-        val choice = if (x == null || y == null) null else s.spot.layout.choices.indexOfFirst { (box, _) -> box.contains(x, y) }.takeIf { it >= 0 }
+        val fit = s.fit
+        val x = event?.let { floor(it.x / cell).toInt() - fit.box.left }
+        val y = event?.let { floor(it.y / cell).toInt() - fit.box.top }
+        val inside = x == null || y == null || (x in 0 until fit.box.width && y in 0 until fit.box.height)
+        val choice = if (x == null || y == null) null else fit.layout.choices.indexOfFirst { (box, _) -> box.contains(x, y) }.takeIf { it >= 0 }
         stopTicking()
         take()
         if (talk.tap(inside, choice) == BubbleTalk.Tap.CLOSE) return close()

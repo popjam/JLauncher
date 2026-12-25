@@ -13,11 +13,13 @@ import app.olauncher.helper.Arrangement
 import app.olauncher.helper.DefensiveStore
 import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.Limits
+import app.olauncher.helper.Lockdown
 import app.olauncher.helper.Places
 import app.olauncher.helper.RowNames
 import app.olauncher.helper.isPrivateSpaceProfile
 import app.olauncher.t3.AvatarLines
 import app.olauncher.t3.AvatarMixStore
+import app.olauncher.t3.OffPhoneStore
 import app.olauncher.ui.AvatarNow
 import app.olauncher.ui.HomeDrawing
 import org.json.JSONArray
@@ -126,7 +128,11 @@ internal object HomeOps : OpArea {
 
     private fun bubble(context: Context): JSONObject {
         val clock = AvatarLines.clock(context)
-        return JSONObject().put("ready", AvatarLines.waiting(context)).put("spokeAt", clock.spokeAt).put("asked", clock.asked)
+        val off = OffPhoneStore.settings(context)
+        val lockdown = JSONObject().put("earns", off.earn).put("minutes", off.earnMinutes).put("on", Lockdown.isOn(context, Prefs(context)))
+        if (off.earn && Lockdown.isOn(context, Prefs(context))) lockdown.put("left", OffPhoneStore.left(context)).put("nextAt", OffPhoneStore.next(context))
+        return JSONObject().put("ready", AvatarLines.waiting(context)).put("spokeAt", clock.spokeAt).put("asked", clock.asked).put("lockdown", lockdown)
+            .put("rest", JSONObject().put("on", off.rest).put("minutes", off.restMinutes))
     }
 
     private fun mix(context: Context): JSONObject {
@@ -150,6 +156,7 @@ internal object HomeOps : OpArea {
     private fun speak(c: Ctx): Applied {
         if (!HomeDrawing.available(c.context) || !c.prefs.assistantDrawing) AssistantRules.invalid("The avatar isn't shown on Home.")
         if (!AvatarLines.settings(c.context).wanted) AssistantRules.invalid("The speech bubble is off in the avatar's settings.")
+        if (OffPhoneStore.limited(c.context) && OffPhoneStore.left(c.context) == 0) AssistantRules.invalid("No lines are left in this lockdown.")
         val before = bubble(c.context)
         AvatarLines.askToSpeak(c.context)
         return Applied(before, bubble(c.context), null)

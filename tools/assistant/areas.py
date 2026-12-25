@@ -42,7 +42,7 @@ ACTS = [
     Act("home.slot.move", "home", "move", ("page", "slot", "toPage", "toSlot"), help="move a Home app to another slot"),
     Act("home.drawing.place", "drawing", "place", ("x", "y"), help="move the assistant's drawing on Home (x y from 0 to 1, or reset)"),
     Act("home.drawing.mix", "drawing", "mix", ("on",), help="turn the avatar on Home into the last picture mix it showed (on), or back into itself (off)"),
-    Act("home.drawing.speak", "drawing", "speak", (), help="have the avatar say a line the next time Home is in front (not during lockdown or bedtime)"),
+    Act("home.drawing.speak", "drawing", "speak", (), help="have the avatar say a line the next time Home is in front (not at bedtime; in lockdown it uses one earned line)"),
     Act("apps.hide", "apps", "hide", ("package",), help="hide an app from the app list"),
     Act("apps.unhide", "apps", "unhide", ("package",), help="show a hidden app again"),
     Act("apps.rename", "apps", "rename", ("package", "name"), help="give an app another name (no name = its own again)"),
@@ -592,6 +592,30 @@ def place_words(d):
     return "x %s, y %s" % (scalar(d["x"]), scalar(d["y"])) if "x" in d and "y" in d else "the usual place"
 
 
+def length_words(minutes):
+    return "1 hour" if minutes == 60 else "%d hours" % (minutes // 60) if minutes % 60 == 0 else "%d minutes" % minutes
+
+
+def lockdown_lines(bubble):
+    out = []
+    lock = bubble.get("lockdown")
+    if isinstance(lock, dict):
+        if not lock.get("earns"):
+            out.append("Lines in lockdown: not limited (assistant.bubbleEarn is off)")
+        else:
+            rule = "one for each %s off the phone, not at night, and one free each morning" % length_words(lock.get("minutes", 60))
+            if lock.get("on") and "left" in lock:
+                at = lock.get("nextAt")
+                soon = ", the next at %s if the phone is put down now" % dt.datetime.fromtimestamp(at / 1000).strftime("%a %H:%M") if at else ""
+                out.append("Lines left in this lockdown: %d%s (%s)" % (lock["left"], soon, rule))
+            else:
+                out.append("Lines in lockdown: %s; lockdown is off now, so they aren't limited" % rule)
+    rest = bubble.get("rest")
+    if isinstance(rest, dict):
+        out.append("Happier off the phone: %s" % ("one stage for each %s" % length_words(rest.get("minutes", 60)) if rest.get("on") else "off"))
+    return out
+
+
 def show_drawing(ctx):
     lines = []
     try:
@@ -607,6 +631,7 @@ def show_drawing(ctx):
         spoke = b.get("spokeAt")
         lines.append("Speech bubble: %s, %s" % ("a new line is ready" if b.get("ready") else "no new line is ready",
                                                "last spoke %s" % dt.datetime.fromtimestamp(spoke / 1000).strftime("%a %d %b %H:%M") if spoke else "hasn't spoken yet"))
+        lines += lockdown_lines(b)
         lines.append("What it says, how often and what holding it does are its settings in T3 Mod (settings, group avatar).")
     m = home.get("mix")
     if isinstance(m, dict):

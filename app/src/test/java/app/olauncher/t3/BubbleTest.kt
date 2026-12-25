@@ -165,6 +165,59 @@ class BubbleTest {
         }
     }
 
+    private fun filled(layout: BubbleLayout, talk: BubbleTalk): IntRange {
+        val cells = Cells(layout.width, layout.height).also { layout.words(it, 0, 0, talk) }
+        val rows = (0 until cells.height).filter { y -> (0 until cells.width).any { cells.get(it, y) != 0 } }
+        return rows.first()..rows.last()
+    }
+
+    @Test
+    fun theBubbleFitsWhatItShowsAndGrowsFromItsTop() {
+        val puzzle = "On day n of the 12 days of Christmas I eat 2n% of the cake left. Which day do I eat most?"
+        val long = "Day 7. The share still grows, but from there on so little cake is left that every later piece is smaller, even though the percentage keeps going up."
+        val tea = listOf(BubbleChoice("Tea", "Tea it is."), BubbleChoice("Coffee with a very long name", "Then stay awake until the whole orchard has gone to sleep, one tree at a time."))
+        val lines = listOf(line(puzzle, long), line(puzzle, "Day 7."), line("Plop?", long), line("Plop?", "Plop."), line("Tea or coffee?", choices = tea), line(puzzle, choices = tea))
+        val low = home.copy(face = px(20, 700, 116, 796), name = null, clear = home.clear.take(2))
+        listOf("noel", "pip", "tock", "milo").forEach { who ->
+            val bubble = avatar(who)
+            listOf(home, low).forEach { around ->
+                lines.forEach { line ->
+                    val spot = BubbleSpot.find(phone, around, (104 downTo 56 step 4).map { BubbleLayout.of(bubble, line, it) }, 6)
+                    val whole = spot.box
+                    val stages = listOf(BubbleTalk.Stage.TEXT to 0) + (if (line.answer != null) listOf(BubbleTalk.Stage.ANSWER to 0)
+                        else listOf(BubbleTalk.Stage.CHOICES to 0, BubbleTalk.Stage.REPLY to 0, BubbleTalk.Stage.REPLY to 1))
+                    val first = spot.at(BubbleTalk.Stage.TEXT, 0)
+                    val step = bubble.frame!!.down.let { it.last - it.first + 1 }
+                    val across = bubble.frame.across.let { it.last - it.first + 1 }
+                    stages.forEach { (stage, picked) ->
+                        val fit = spot.at(stage, picked)
+                        val what = "$who ${spot.side} $stage: ${line.text}"
+                        assertTrue(what, fit.box.left >= whole.left && fit.box.right <= whole.right && fit.box.top >= whole.top && fit.box.bottom <= whole.bottom)
+                        assertEquals(what, fit.box.width to fit.box.height, fit.layout.width to fit.layout.height)
+                        assertEquals(what, spot.tail.tip.x + whole.left, fit.tail.tip.x + fit.box.left)
+                        assertEquals(what, spot.tail.tip.y + whole.top, fit.tail.tip.y + fit.box.top)
+                        if (spot.side == BubbleShape.Side.TOP) assertEquals(what, first.box.top, fit.box.top)
+                        if (spot.side == BubbleShape.Side.BOTTOM) assertEquals(what, whole.bottom, fit.box.bottom)
+                        assertTrue(what, fit.tail.base in 0..if (spot.side == BubbleShape.Side.TOP || spot.side == BubbleShape.Side.BOTTOM) fit.box.width else fit.box.height)
+                        val talk = BubbleTalk(line, typed = false)
+                        when (stage) {
+                            BubbleTalk.Stage.ANSWER -> talk.tap(true, null)
+                            BubbleTalk.Stage.REPLY -> talk.tap(true, picked)
+                            else -> Unit
+                        }
+                        if (stage == BubbleTalk.Stage.TEXT && line.choices.isNotEmpty()) return@forEach
+                        val rows = filled(fit.layout, talk)
+                        val blank = fit.box.height - bubble.insets.bottom - 1 - rows.last
+                        assertTrue("$what: $blank blank", blank in 0..BubbleLayout.PAD + step + BubbleFont.DEEP - BubbleFont.CAPS)
+                        assertTrue(what, rows.first >= bubble.insets.top)
+                    }
+                    if (stages.size == 2 && line.answer == long) assertTrue(first.box.height < spot.at(BubbleTalk.Stage.ANSWER, 0).box.height)
+                    if (line.text == "Plop?" && spot.side == BubbleShape.Side.TOP) assertTrue("$who: ${first.box}", first.box.width <= 60 + across)
+                }
+            }
+        }
+    }
+
     @Test
     fun aMovedAvatarStillGetsARoomyBubble() {
         val low = home.copy(face = px(330, 640, 426, 736), name = null)

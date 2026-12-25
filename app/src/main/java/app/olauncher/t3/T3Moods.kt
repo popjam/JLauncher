@@ -16,6 +16,7 @@ data class PhoneNow(
     val battery: Int? = null,
     val screenMinutes: Int? = null,
     val away: String? = null,
+    val moodMinutes: Int? = null,
 )
 
 data class Portrait(val drawing: AvatarDrawing, val sign: AvatarDrawing?, val mood: String?, val why: String?, val mixed: Boolean = false) {
@@ -96,7 +97,7 @@ object T3Moods {
         CHARGING -> phone.charging
         MUSIC -> phone.music
         BATTERY -> !phone.charging && within(phone.battery, c)
-        SCREEN -> within(phone.screenMinutes, c)
+        SCREEN -> within(phone.moodMinutes ?: phone.screenMinutes, c)
         NO_CONNECTION -> phone.away != null
         else -> false
     }

@@ -22,6 +22,8 @@ object ScreenToday {
 
     fun removeListener(l: () -> Unit) { listeners -= l }
 
+    fun changed() { main.post { listeners.forEach { it() } } }
+
     fun ms(context: Context): Long {
         val app = context.applicationContext
         val today = LocalDate.now()

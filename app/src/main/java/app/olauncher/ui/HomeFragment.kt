@@ -1724,6 +1724,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         override fun busy() = appRow != null || endMovingOnBack.isEnabled || !isResumed
 
         override fun openSettings() = HomeDrawing.openSettings(this@HomeFragment)
+
+        override fun redraw() {
+            if (_binding != null) top?.refresh() ?: drawing?.show()
+        }
     }
 
     private val topHost = object : HomeTop.Host {

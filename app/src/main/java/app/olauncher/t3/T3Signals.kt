@@ -18,6 +18,7 @@ object T3Signals {
         .put("charging", phone.charging).put("music", phone.music).apply {
             phone.battery?.takeIf { !phone.charging }?.let { put("battery", it) }
             phone.screenMinutes?.let { put("screenMinutes", it) }
+            phone.moodMinutes?.let { put("moodMinutes", it) }
         }
 
     fun report(context: Context, chat: AssistantChat, phone: PhoneNow, retry: Boolean = false) {

@@ -137,6 +137,19 @@ class Drawing(unittest.TestCase):
         db = state_db()
         db.data["assistant"]["state"]["home"]["bubble"] = {"ready": 1, "spokeAt": 0, "asked": False}
         code, out, _ = run(["drawing"], db=db)
+        self.assertNotIn("lockdown", out.lower())
+        bubble = db.data["assistant"]["state"]["home"]["bubble"]
+        bubble["rest"] = {"on": True, "minutes": 90}
+        bubble["lockdown"] = {"on": True, "earns": True, "minutes": 60, "left": 2, "nextAt": 1766700000000}
+        out = run(["drawing"], db=db)[1]
+        self.assertIn("Lines left in this lockdown: 2, the next at ", out)
+        self.assertIn("one for each 1 hour off the phone", out)
+        self.assertIn("Happier off the phone: one stage for each 90 minutes", out)
+        bubble["lockdown"] = {"on": False, "earns": True, "minutes": 120}
+        self.assertIn("one for each 2 hours off the phone", run(["drawing"], db=db)[1])
+        bubble["lockdown"] = {"on": True, "earns": False, "minutes": 60}
+        self.assertIn("not limited", run(["drawing"], db=db)[1])
+        code, out, _ = run(["drawing"], db=db)
         self.assertIn("a new line is ready, hasn't spoken yet", out)
 
     def test_mix(self):

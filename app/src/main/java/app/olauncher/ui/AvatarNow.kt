@@ -15,6 +15,7 @@ import app.olauncher.t3.AssistantChat
 import app.olauncher.t3.AssistantState
 import app.olauncher.t3.Avatar
 import app.olauncher.t3.AvatarMixStore
+import app.olauncher.t3.OffPhoneStore
 import app.olauncher.t3.PhoneNow
 import app.olauncher.t3.Portrait
 import app.olauncher.t3.T3Assistant
@@ -25,6 +26,8 @@ import app.olauncher.t3.T3Signals
 import java.time.LocalTime
 
 object AvatarNow {
+
+    private const val LOCKED = "locked"
 
     fun name(context: Context, now: Long = System.currentTimeMillis()): String? {
         val chat = T3AssistantStore.chat(context) ?: return null
@@ -43,11 +46,11 @@ object AvatarNow {
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         val charging = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-        val screen = if (!context.appUsagePermissionGranted()) null
-            else (ScreenToday.ms(context) / 60_000L).toInt()
+        val used = if (!context.appUsagePermissionGranted()) null else ScreenToday.ms(context)
         val time = LocalTime.now()
         return PhoneNow(time.hour * 60 + time.minute, T3Gate.cardsOnly(context), listening, Bedtime.on(), charging, MusicNow.on(context),
-            if (level >= 0 && scale > 0) level * 100 / scale else null, screen, away(context))
+            if (level >= 0 && scale > 0) level * 100 / scale else null, used?.let { (it / 60_000L).toInt() }, away(context),
+            used?.let { OffPhoneStore.moodMinutes(context, it) })
     }
 
     private fun away(context: Context): String? {
@@ -78,9 +81,15 @@ object AvatarNow {
 
     fun moods(context: Context): Set<String> = look(context, listening = false)?.moods().orEmpty()
 
+    var told = false
+
+    private fun locked(look: Look): Portrait? = look.avatar.moods[LOCKED]?.let { Portrait(it, null, LOCKED, null) }
+        ?: look.signs?.moods?.get(LOCKED)?.let { sign -> look.avatar.moods[T3Moods.NORMAL]?.let { Portrait(it, sign, LOCKED, null) } }
+
     fun onHome(context: Context): Portrait? {
         val look = look(context, listening = false) ?: return null
         T3Signals.report(context, look.chat, look.phone)
+        if (told) locked(look)?.let { return it }
         val mix = AvatarMixStore.now(context) { look.moods() } ?: return look.portrait()
         return Portrait(mix.drawing, null, null, null, mixed = true)
     }

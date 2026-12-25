@@ -158,6 +158,10 @@ class BatteryWatcher(private val context: Context) {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_SCREEN_OFF) Workload.screenChanged(context)
+            if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_USER_PRESENT)
+                runCatching { app.olauncher.t3.OffPhoneStore.look(context, unlocked = intent.action == Intent.ACTION_USER_PRESENT) }
+            if (intent.action == Intent.ACTION_USER_PRESENT) return
+            if (intent.action == Intent.ACTION_SCREEN_OFF) runCatching { app.olauncher.t3.OffPhoneStore.putDown(context) }
             // Also here, for when the accessibility service (which does the same) isn't on
             if (intent.action == Intent.ACTION_SCREEN_OFF) runCatching { if (Lockdown.screenOff(context)) LockdownSystem.syncLater(context) }
             // Off the main thread: the battery's broadcast comes every few seconds, and the first reading parses
@@ -176,6 +180,7 @@ class BatteryWatcher(private val context: Context) {
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
             }
             ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             background.execute { runCatching { Battery.record(context) } }

@@ -469,9 +469,20 @@ Behaviours (keep them on every page):
 - Lines come from `POST /assistant/line`, asked for only right after one was shown, when none is ready on Home's arrival, or on a hold with none ready; never on a timer, and
   after a failure not again for 10 minutes unless held. A shown line is deleted at once; a line of another avatar, of a kind that is off, or past its `until` (news) is dropped.
   A hold with nothing ready shows three dots, then the line, or "Nothing new yet" after 15 s: never an old line, never a wait that blocks Home.
-- Holding always speaks, also during lockdown, a T3 lock and bedtime. By itself (`bubblesPerWeek`, `bubblesPerDay`, random gaps) it is only looked at when Home comes to the
+- Holding always speaks outside lockdown, also during a T3 lock and bedtime. In lockdown lines are earned (below). By itself (`bubblesPerWeek`, `bubblesPerDay`, random gaps) it is only looked at when Home comes to the
   front. It speaks during lockdown and a T3 lock as long as the assistant itself isn't locked (`T3Lock.assistantLocked`: Lock Personal Assistant on, or a timed block of the
   assistant, keeps it silent). Never during quiet hours, bedtime mode, a call, an alarm (ringing or within 20 minutes), with a sheet open or while anything waits for James.
+- Earned lines (James, 2026-12-26; `t3/OffPhone.kt` pure and tested, `t3/OffPhoneStore.kt`, prefs `t3bubble`): in lockdown each full hour off the phone earns one line, nights earn
+  nothing, and each morning inside the lockdown gives one. None left = the avatar's `locked` drawing while the bubble is open (`AvatarNow.told`, Home only) and one of `bubble_put_down`,
+  kept in the app, no line fetched. Off the phone = from the screen going off until the phone is unlocked; only receivers that already ran write it (`MyAccessibilityService`, `BatteryWatcher`),
+  and it is counted when use starts, Home shows or the avatar is held: never add a timer. Kept times move with the clock within one boot (`timed`), so changing the clock gives nothing. A line is
+  used when it starts to show, also one it says by itself; no answer or "Nothing new yet" uses none. A lockdown starts with none, no maximum, a break doesn't count or limit. With none left at
+  night no line is asked for. Settings are T3 Mod's `assistant.bubbleEarn`, `assistant.bubbleEarnMinutes`; the night is `assistant.moodBedtimeFrom` to `assistant.moodBedtimeTo`.
+- Happier off the phone (James, 2026-12-26; `MoodRest`, tested): always, each full hour off (not at night, only since midnight) drops the mood minutes to the start of the next happier `level-` stage.
+  `credit` is what the mood minutes are below the real ones that day. It needs the minutes used before the rest, so `OffPhoneStore.settle` reads them off the main thread, once per rest.
+  Real screen time never changes; `T3Signals` sends both. Settings `assistant.moodRest`, `assistant.moodRestMinutes`.
+- The bubble is as big as what it shows: the place is chosen for the largest it will get (`BubbleLayout.of`), `Spot.at(stage, picked)` gives the box for now. Under the avatar its top edge and tail stay
+  put when an answer comes; above the avatar the bottom edge does.
 - A tap anywhere closes it and reaches nothing under it, except: trivia and puzzles show their answer first, and this-or-that takes a pick. Back and Home close it too.
 - The bubble shows only the line: `BubbleLine.source` (site, author, song) stays in the data and is never drawn (James, 2026-12-25).
 - `personal` lines rest on `BubbleHabits` (trends, shops, most used app, noisiest app): names only, never an amount, a number, a message, a hidden app, or a health, bank or dating
@@ -600,7 +611,8 @@ Behaviours (keep them on every page):
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
     `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
     app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | sky on|off | glass on|off | hot|frosty|windy <n> | bubble small|medium|large | mix [on|off] | place <x> <y>|reset | speak` (the
-    assistant's drawing on Home, the weather sky behind it and its levels, and which faces popups and moods show; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
+    assistant's drawing on Home, the weather sky behind it and its levels, and which faces popups and moods show; the show also gives the lines left in this lockdown, when the next comes if the phone is put down now, and whether time
+    off the phone makes it happier; `speak` uses one line in lockdown and is refused with none left; its pictures are T3 Mod's assistant tool, and its earned lines and moods T3 Mod's `settings`); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
     `order` (Stats › Lists is the list `Stats › Lists`; its lists on or off are also the setting `lists.pages`); `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
     `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |
     `add|edit|delete|taken|not-taken`; `limits` | `set|remove|pause`; `money` | `icon|merge|split|add|delete|essential|

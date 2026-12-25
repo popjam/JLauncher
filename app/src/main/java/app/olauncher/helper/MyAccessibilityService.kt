@@ -62,6 +62,7 @@ class MyAccessibilityService : AccessibilityService() {
     /** The screen went off: a break taken on the phone ends, when that's chosen */
     private val screenOff = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = CrashLog.guard {
+            app.olauncher.t3.OffPhoneStore.putDown(context)
             if (Lockdown.screenOff(context)) {
                 LockdownSystem.syncLater(context)
                 breakBubble.refresh()
@@ -73,6 +74,7 @@ class MyAccessibilityService : AccessibilityService() {
     private val unlocked = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             app.olauncher.t3.SecretMemory.sweepLater()
+            CrashLog.guard { app.olauncher.t3.OffPhoneStore.look(context, unlocked = true) }
             LockdownSync.pull(context)
         }
     }
