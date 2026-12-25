@@ -560,7 +560,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             prefs.lockdownSchedules = Lockdown.formatSchedules((Lockdown.schedules(prefs) + schedule).distinct())
             render()
         }
-        if (schedule.covers(LocalDateTime.now()) && !Lockdown.isOn(requireContext(), prefs)) confirmStartsNow(save) else save()
+        if (schedule.covers(LocalDateTime.now()) && !Lockdown.isOn(requireContext(), prefs)) confirmStartsNow(adds = true, save = save) else save()
     }
 
     /** Changing a schedule so it covers less of the week loosens */
@@ -571,7 +571,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val save = { prefs.lockdownSchedules = Lockdown.formatSchedules(after); render() }
         when {
             Lockdown.coverageLost(before, after) -> gate.loosen(save)
-            new.covers(LocalDateTime.now()) && !Lockdown.isOn(requireContext(), prefs) -> confirmStartsNow(save)
+            new.covers(LocalDateTime.now()) && !Lockdown.isOn(requireContext(), prefs) -> confirmStartsNow(save = save)
             else -> save()
         }
     }
@@ -593,7 +593,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
                 val id = others[which].first
                 val save = { prefs.lockdownPlaces = prefs.lockdownPlaces + id; addedHere += "place:$id"; render() }
                 val here = runCatching { Social.currentPlace(context) }.getOrNull() == id
-                if (here && !Lockdown.isActive(context, prefs)) confirmStartsNow(save) else save()
+                if (here && !Lockdown.isActive(context, prefs)) confirmStartsNow(adds = true, save = save) else save()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -628,12 +628,12 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
     }
 
     /** Something that turns lockdown on straight away is asked about first */
-    internal fun confirmStartsNow(save: () -> Unit) {
+    internal fun confirmStartsNow(adds: Boolean = false, save: () -> Unit) {
         Sheet(requireContext())
             .setMascot(Mascot.WARNING)
             .setTitle(R.string.lockdown_starts_now)
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.save) { _, _ -> save() }
+            .setPositiveButton(if (adds && Lists.on(requireContext())) R.string.add else R.string.save) { _, _ -> save() }
             .show()
     }
 
@@ -711,7 +711,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
                 val now = Lockdown.totalScreenTimeToday(context) >= trigger.minutes * 60_000L
                 when {
                     old != null && old.key !in addedHere && Lockdown.triggerLoosens(old, trigger) -> gate.loosen(save)
-                    now && !Lockdown.isOn(context, prefs) -> confirmStartsNow(save)
+                    now && !Lockdown.isOn(context, prefs) -> confirmStartsNow(adds = old == null, save = save)
                     else -> save()
                 }
             }

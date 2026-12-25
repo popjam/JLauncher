@@ -75,3 +75,11 @@ Assistant: `lockdown.pauseLength` is now a whole number from 5 to 60 (was one of
 3. Apps and websites at 480x854: names beside three icons, scroll, search, add a site.
 4. A place's name: type, swipe back at once, open again.
 5. Hidden: unhide one, Unhide all, Undo.
+
+## From the main thread and `same`
+- **Opens** is done: a row on Clock's, Date's and Screen time's settings, and the three rows at the end of Settings › Home screen on Classic. The picker is
+  the one the held widget opened, with no lock check added or removed. `part.opens.` is phone only for the assistant.
+- Holding Hidden's title opens Settings › Home screen. A new schedule, place or screen time amount says Add. "Reset menu order" is off T3's settings.
+- **Sky rows** (`drawingSky`, `skyHot`, `skyFrosty`, `skyWindy`) weren't on master when this landed. When they arrive, wrap each value row in
+  `numbered(row, value, min, max) { … }` (20 to 50, -20 to 10, 20 to 100), which gives the old row while the lists are off, and add their icons to `RowIcons`
+  (`RowIconsTest` fails until then). The Assistant face rows in `homeRows` weren't moved or changed.

@@ -538,7 +538,7 @@ object AssistantSettings {
         "setPassword" to "phoneOnly", "recovery" to "phoneOnly", "phone" to "nav", "mac" to "phoneOnly", "tv" to "phoneOnly", "assistant" to "phoneOnly", "screenPictures" to "phoneOnly",
         "modifySettings" to "phoneOnly", "dndAccess" to "phoneOnly",
         "addSite" to "lockdown.py", "usageAccess" to "phoneOnly", "noBlocked" to "nav", "noApps" to "nav", "columns" to "nav", "add:" to "limits.set",
-        "limitTime" to "limits.set", "limitOpens" to "limits.set", "limitMode" to "limits.set", "limitPause" to "pauses.set", "limitUseFor" to "pauses.set",
+        "part.opens." to "phoneOnly", "limitTime" to "limits.set", "limitOpens" to "limits.set", "limitMode" to "limits.set", "limitPause" to "pauses.set", "limitUseFor" to "pauses.set",
         "limitLockdown" to "lockdown.py", "suggest:" to "lockdown.py",
         "usage" to "phoneOnly", "blocks" to "nav", "turnsOn" to "nav", "unlock" to "nav", "permissions" to "nav",
         "showInList" to "lists.row.hide", "name" to "places.edit", "icon" to "places.edit", "colour" to "places.edit", "bubbleSize" to "places.edit",

@@ -10,6 +10,7 @@ import app.olauncher.helper.HomeLook
 import app.olauncher.helper.HomeLook.Part
 import app.olauncher.helper.HomeLook.Zone
 import app.olauncher.helper.HomeLooks
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Spending
 import app.olauncher.helper.Weather
 import app.olauncher.helper.appUsagePermissionGranted
@@ -195,6 +196,7 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
         val loose = on && !(part == Part.BATTERY && look.battery == HomeLook.BATTERY_DATE)
         return SettingsBaseFragment.Rows(
             showRow(part, on),
+            opensRow(part, getString(R.string.same_opens)),
             page.row("part.place.${part.id}", getString(R.string.home_place), R.string.info_home_place, getString(place(own.zone)), enabled = loose).let { row ->
                 page.picked(row, Zone.entries.map { getString(place(it)) }, own.zone.ordinal) {
                     set(HomeLook.key(part, HomeLook.PLACE), Zone.entries[it].id)
@@ -208,6 +210,14 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
             },
         )
     }
+
+    private fun opensRow(part: Part, title: String): SettingRow? =
+        if (!Lists.on(context) || !WidgetOpens.has(part)) null
+        else page.row("part.opens.${part.id}", title, R.string.settings_info_opens, WidgetOpens.value(context, part), Control.Opens) { WidgetOpens.pick(page, part) }
+
+    fun classicOpens(): SettingsBaseFragment.Rows =
+        if (!HomeLooks.classic(context)) SettingsBaseFragment.Rows()
+        else SettingsBaseFragment.Rows(Part.entries.map { opensRow(it, context.getString(R.string.settings_part_opens, getString(name(it)))) })
 
     private fun appRows(): SettingsBaseFragment.Rows {
         val apps = HomeLooks.look(context).apps

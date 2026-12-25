@@ -694,7 +694,7 @@ class SettingsFragment : LockdownBaseFragment() {
                 control = Control.Opens) {
                 Nav.open(this, R.id.hiddenFragment)
             },
-        )
+        ) + homePage.classicOpens()
     }
 
     private fun setHomeApps(count: Int) {
@@ -1371,7 +1371,6 @@ class SettingsFragment : LockdownBaseFragment() {
                     .setNegativeButton(R.string.cancel, null)
                     .setPositiveButton(R.string.t3_reset) { _, _ ->
                         HoldRow.resetOrder(requireContext())
-                        if (Lists.on(requireContext())) app.olauncher.ui.t3ui.HoldMenu.resetOrder(requireContext())
                         android.widget.Toast.makeText(requireContext(), R.string.hold_order_reset, android.widget.Toast.LENGTH_SHORT).show()
                     }
                     .show()

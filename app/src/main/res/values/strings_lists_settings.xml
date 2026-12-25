@@ -29,4 +29,6 @@
     <string name="settings_info_limit_pause">Shows a short pause before the app opens.</string>
     <string name="settings_info_limit_use_for">Asks how long you want to use the app, and closes it after that.</string>
     <string name="settings_info_limit_lockdown">Blocks the app while lockdown is on.</string>
+    <string name="settings_part_opens">%1$s opens</string>
+    <string name="settings_info_opens">The app that opens when you tap it on Home.</string>
 </resources>

@@ -37,6 +37,8 @@ class HiddenFragment : DetailPageFragment() {
     /** Pulling up: Settings › Home, where it's opened from */
     override val parentRoute get() = Routes.settings(this, SettingsFragment.HOME)
 
+    override val settingsRoute get() = if (Lists.on(requireContext())) parentRoute else super.settingsRoute
+
     private val items = HoldList<String>(tapOpensMenu = true)
     private val rows = HoldList<HiddenRow>(onRemove = { unhide(it) }, tapOpensMenu = true, removeLabel = R.string.unhide)
     private var loaded: List<HiddenRow>? = null

@@ -30,7 +30,7 @@ internal object RowIcons {
             "drawing" to StatIcons.MOOD, "drawingSize" to SIZE, "drawingBadge" to BELL, "drawingReset" to StatIcons.LOOP, "faces" to StatIcons.MOOD,
             "textSize" to LETTER, "home.t3TextSize" to LETTER, "t3.textSize" to LETTER, "theme" to HALF, "statusBar" to StatIcons.BATTERY,
             "screenTime" to StatIcons.SCREEN, "weather" to StatIcons.SUN, "temperature" to T3Icons.THERMOMETER, "hidden" to EYE,
-            "part.show." to EYE, "part.place." to ListIcons.PIN, "part.size." to SIZE, "part.color." to COLOUR, "part." to FolderIcons.CARDS,
+            "part.show." to EYE, "part.place." to ListIcons.PIN, "part.size." to SIZE, "part.color." to COLOUR, "part.opens." to SettingsIcons.APPS, "part." to FolderIcons.CARDS,
             "widgetDetails" to FolderIcons.LIST, "lookReset" to StatIcons.LOOP, "partReset" to StatIcons.LOOP, "icons" to SettingsIcons.APPS, "iconSize" to SIZE,
             "iconColors" to COLOUR, "iconColor" to COLOUR, "appTextSize" to LETTER, "appTextColor" to COLOUR, "rowTap" to SettingsIcons.GESTURES, "counts" to BELL,
             "swipeLeft" to LEFT, "swipeRight" to RIGHT, "swipeDown" to DOWN, "doubleTap" to StatIcons.LOCK, "homeOnHome" to StatIcons.HOME,
