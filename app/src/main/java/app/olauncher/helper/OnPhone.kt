@@ -2,17 +2,31 @@ package app.olauncher.helper
 
 object OnPhone {
 
-    private val only = ThreadLocal<Boolean>()
+    class Stopped : RuntimeException() {
+        override fun fillInStackTrace(): Throwable = this
+    }
 
-    val now: Boolean get() = only.get() == true
+    private class Reading(val stop: () -> Boolean) {
+        var stopped = false
+    }
 
-    fun <T> only(read: () -> T): T {
+    private val only = ThreadLocal<Reading>()
+
+    val now: Boolean get() = only.get() != null
+
+    fun <T> only(stop: () -> Boolean = { false }, read: () -> T): T {
         val before = only.get()
-        only.set(true)
+        only.set(Reading(stop))
         try {
             return read()
         } finally {
             if (before == null) only.remove() else only.set(before)
         }
+    }
+
+    fun goOn() {
+        val reading = only.get() ?: return
+        if (!reading.stopped && reading.stop()) reading.stopped = true
+        if (reading.stopped) throw Stopped()
     }
 }

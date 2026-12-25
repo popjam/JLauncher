@@ -62,7 +62,8 @@ private fun appsRow(f: StatFigures): DataRow {
     val dates = usage.values.flatMap { days -> days.filterValues { it.isNotEmpty() }.keys }.toSortedSet()
     if (dates.isEmpty()) return f.missingRow(title, StatIcons.PHONE, f.text(R.string.apps_none))
     val names = AppGroups.resolve(AppGroups.totals(usage), AppGroups.manual(context))
-    val perDay = dates.associateWith { date -> AppGroups.byApp(usage, names) { it == date } }
+    val byDay = AppGroups.byDay(usage, names)
+    val perDay = dates.associateWith { byDay[it].orEmpty() }
     val sums = perDay.mapValues { (_, apps) -> apps.mapValues { it.value.values.sum() } }
     val top = StatRanks.totals(listOf(LocalDate.now())) { sums[it].orEmpty() }.firstOrNull()?.first
     val today = LocalDate.now()

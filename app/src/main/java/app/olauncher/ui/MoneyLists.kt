@@ -30,18 +30,46 @@ internal fun redrawn(f: Fragment) {
     if (f is DataListPageFragment) f.reload() else (f as? ListPageFragment)?.rebuild()
 }
 
-private fun purchaseLabels(context: Context, p: Spending.Purchase, here: MoneyHere): List<String> {
-    val rule = Spending.groupRule(context, p.group)
-    return listOfNotNull(
-        context.getString(R.string.money_open, p.brand).takeIf { !p.manual && here.shop != p.brand },
-        p.category?.takeIf { it != here.category }?.let { context.getString(R.string.money_open, it) },
-        context.getString(if (p.essential) R.string.essential_not_this else R.string.essential_this),
-        context.getString(if (rule ?: p.usuallyEssential) R.string.essential_not_group else R.string.essential_group, p.group),
-        context.getString(R.string.essential_reset_this).takeIf { p.mark != null },
-        context.getString(R.string.essential_reset_group, p.group).takeIf { rule != null },
-        if (p.manual) null else context.getString(if (Subscriptions.of(context, p) != null) R.string.subscription_not else R.string.subscription_is),
-        context.getString(R.string.action_delete),
-    )
+internal class PurchaseRows(private val context: Context, private val here: MoneyHere = MoneyHere()) {
+
+    private val rules = Spending.groupRules(context)
+    private val subscriptions = Subscriptions.all(context)
+    private val icons = HashMap<String, String>()
+    private val things = HashMap<String, RowThing?>()
+    private val labels = HashMap<List<Any?>, List<String>>()
+
+    fun row(p: Spending.Purchase, name: String = p.merchant): DataRow {
+        val shop = if (p.manual || here.shop == p.brand) null else NavRoute(R.id.shopPageFragment, ShopPageFragment.args(p.brand), p.brand)
+        return DataRow(buyKey(p), name, icons.getOrPut(p.brand) { ItemIcons.icon(context, ItemIcons.Kind.SHOP, p.brand) }, moneyGoldColor, Formats.money(p.cents),
+            placeIcon = true,
+            open = shop,
+            thing = if (name == p.merchant || shop == null) null else things.getOrPut(p.brand) { RowLooks.thing(context, shop) }?.inside(p.merchant),
+            dim = p.essential,
+            actions = labels(p).map { label ->
+                DataAction(label) { f ->
+                    f.purchaseChoices(p, here) { redrawn(f) }.firstOrNull { it.label == label }?.run?.invoke()
+                    false
+                }
+            })
+    }
+
+    private fun labels(p: Spending.Purchase): List<String> {
+        val rule = rules[p.group]
+        val usually = rule ?: p.usuallyEssential
+        val charged = !p.manual && Subscriptions.of(subscriptions, p) != null
+        return labels.getOrPut(listOf(p.brand, p.category, p.group, p.manual, p.essential, usually, p.mark != null, rule != null, charged)) {
+            listOfNotNull(
+                context.getString(R.string.money_open, p.brand).takeIf { !p.manual && here.shop != p.brand },
+                p.category?.takeIf { it != here.category }?.let { context.getString(R.string.money_open, it) },
+                context.getString(if (p.essential) R.string.essential_not_this else R.string.essential_this),
+                context.getString(if (usually) R.string.essential_not_group else R.string.essential_group, p.group),
+                context.getString(R.string.essential_reset_this).takeIf { p.mark != null },
+                context.getString(R.string.essential_reset_group, p.group).takeIf { rule != null },
+                if (p.manual) null else context.getString(if (charged) R.string.subscription_not else R.string.subscription_is),
+                context.getString(R.string.action_delete),
+            )
+        }
+    }
 }
 
 private fun buyKey(p: Spending.Purchase) = "buy/${p.time}/${p.cents}/${p.merchant}"
@@ -58,22 +86,14 @@ internal fun Fragment.deletePurchases(keys: Set<String>) {
     }
 }
 
-internal fun purchaseDataRow(context: Context, p: Spending.Purchase, here: MoneyHere = MoneyHere(), name: String = p.merchant): DataRow {
-    val shop = if (p.manual || here.shop == p.brand) null else NavRoute(R.id.shopPageFragment, ShopPageFragment.args(p.brand), p.brand)
-    return DataRow(buyKey(p), name, ItemIcons.icon(context, ItemIcons.Kind.SHOP, p.brand), moneyGoldColor, Formats.money(p.cents),
-        placeIcon = true,
-        open = shop,
-        thing = if (name == p.merchant) null else RowLooks.thing(context, shop)?.inside(p.merchant),
-        dim = p.essential,
-        actions = purchaseLabels(context, p, here).map { label ->
-            DataAction(label) { f ->
-                f.purchaseChoices(p, here) { redrawn(f) }.firstOrNull { it.label == label }?.run?.invoke()
-                false
-            }
-        })
-}
+private class DayNames {
+    private val today = LocalDate.now()
+    private val thisYear = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
+    private val before = DateTimeFormatter.ofPattern("d MMM yy", Locale.getDefault())
+    private val names = HashMap<LocalDate, String>()
 
-private fun dayName(date: LocalDate) = date.format(DateTimeFormatter.ofPattern(if (date.year == LocalDate.now().year) "EEE d MMM" else "d MMM yy", Locale.getDefault()))
+    fun of(date: LocalDate): String = names.getOrPut(date) { date.format(if (date.year == today.year) thisYear else before) }
+}
 
 private fun purchasesRoute(context: Context, key: String = "") = DataLists.route(context, MoneyLists.PURCHASES, key)
 
@@ -109,7 +129,7 @@ internal fun spendBars(purchases: List<Spending.Purchase>, name: String, color: 
         text = { Formats.money(Math.round(it * 100.0)) },
         axis = { Formats.moneyShort(Math.round(it * 100.0)) },
         total = true,
-        dayRows = { date -> byDay[date].orEmpty().sortedBy { it.time }.map { purchaseDataRow(context, it, here) } },
+        dayRows = { date -> byDay[date].orEmpty().sortedBy { it.time }.let { list -> PurchaseRows(context, here).let { r -> list.map { r.row(it) } } } },
         rows = { days -> rows(days.flatMap { byDay[it].orEmpty() }) },
     )
 }
@@ -299,9 +319,12 @@ internal object MoneyLists {
         deletes = { f, keys -> f.deletePurchases(keys) },
         load = { context, key ->
             val (purchases, here) = chosen(context, key)
+            val days = DayNames()
+            val rows = PurchaseRows(context, here)
             purchases.map { p ->
-                val name = if (here.shop != null) dayName(p.date) else dayName(p.date) + " · " + p.merchant
-                purchaseDataRow(context, p, here, name)
+                app.olauncher.helper.OnPhone.goOn()
+                val day = days.of(p.date)
+                rows.row(p, if (here.shop != null) day else day + " · " + p.merchant)
             }
         },
     )

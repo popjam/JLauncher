@@ -84,6 +84,17 @@ object AppGroups {
         return rows
     }
 
+    fun byDay(usage: Map<String, Map<LocalDate, Map<String, Long>>>, shown: Map<String, String>): Map<LocalDate, Map<String, Map<String, Long>>> {
+        val days = mutableMapOf<LocalDate, MutableMap<String, MutableMap<String, Long>>>()
+        usage.forEach { (device, byDay) ->
+            byDay.forEach { (date, apps) ->
+                val rows = days.getOrPut(date) { mutableMapOf() }
+                apps.forEach { (app, ms) -> rows.getOrPut(shown[app] ?: app) { mutableMapOf() }.merge(device, ms, Long::plus) }
+            }
+        }
+        return days
+    }
+
     fun manual(context: Context): Map<String, String> {
         val json = runCatching { JSONObject(prefs(context).getString(KEY, null) ?: return emptyMap()) }.getOrNull() ?: return emptyMap()
         return json.keys().asSequence().associateWith { json.getString(it) }

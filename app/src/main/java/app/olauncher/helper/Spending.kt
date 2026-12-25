@@ -39,22 +39,31 @@ object Spending {
         /** A manual entry's category, if it was given one */
         val manualCategory: String? = null,
         val brandName: String? = null,
+        from: Read? = null,
     ) {
-        /** Worked out once: it's read for every purchase each time a page groups them by day */
-        val date: LocalDate by lazy(LazyThreadSafetyMode.PUBLICATION) { Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate() }
+        class Read(time: Long, manual: Boolean, text: String, manualCategory: String?) {
+            val date: LocalDate by lazy(LazyThreadSafetyMode.PUBLICATION) { Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate() }
+
+            val parsed: Pair<String, String?> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+                if (manual) text to manualCategory?.takeIf { it.isNotBlank() } else parseShop(text)
+            }
+
+            val usuallyEssential: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
+                val words = listOfNotNull(parsed.second, parsed.first).joinToString(" ").lowercase()
+                ESSENTIAL.any { it in words }
+            }
+        }
+
+        private val read = from ?: Read(time, source == MANUAL, text, manualCategory)
+
+        val date: LocalDate get() = read.date
 
         /** Added by hand rather than read from a notification */
         val manual: Boolean get() = source == MANUAL
 
-        private val parsed: Pair<String, String?> by lazy {
-            if (manual) text to manualCategory?.takeIf { it.isNotBlank() } else parseShop(text)
-        }
+        val merchant: String get() = read.parsed.first
 
-        /** The shop as the notification names it: "Google Australia" */
-        val merchant: String get() = parsed.first
-
-        /** CommBank's category for it, like "Entertainment", if it gave one */
-        val category: String? get() = parsed.second
+        val category: String? get() = read.parsed.second
 
         /** The shop it counts as: [merchant], or the group it's in */
         val brand: String get() = brandName ?: merchant
@@ -62,11 +71,7 @@ object Spending {
         /** What a set of rules goes by: its category, or the shop when there isn't one */
         val group: String get() = category ?: merchant
 
-        /** Whether it reads like a need (groceries, health) by its words alone */
-        val usuallyEssential: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
-            val words = listOfNotNull(category, merchant).joinToString(" ").lowercase()
-            ESSENTIAL.any { it in words }
-        }
+        val usuallyEssential: Boolean get() = read.usuallyEssential
 
         /** Spent on needs, so left out of Money spent's total: as marked, else as its group is, else by its words */
         val essential: Boolean get() = mark ?: groupRule ?: usuallyEssential
@@ -75,7 +80,7 @@ object Spending {
         fun same(other: Purchase) = key == other.key && time == other.time
 
         internal fun copy(mark: Boolean? = this.mark, groupRule: Boolean? = this.groupRule, brandName: String? = this.brandName) =
-            Purchase(time, cents, source, text, key, mark, groupRule, manualCategory, brandName)
+            Purchase(time, cents, source, text, key, mark, groupRule, manualCategory, brandName, read)
     }
 
     /**
@@ -346,8 +351,10 @@ object Spending {
         app.olauncher.data.BackupManager.requestSync(context)
     }
 
-    /** Every category (or shop) set by hand as essential (true) or not */
-    fun groupRules(context: Context): Map<String, Boolean> = groupRules(prefs(context).getString(GROUP_RULES, null))
+    fun groupRules(context: Context): Map<String, Boolean> =
+        prefs(context).getString(GROUP_RULES, null)?.let { text -> rulesCache.get(text) { groupRules(it) } }.orEmpty()
+
+    private val rulesCache = ParsedCache<Map<String, Boolean>>()
 
     private fun noteUnread(context: Context, time: Long) = synchronized(LOCK) {
         val prefs = prefs(context)
@@ -361,8 +368,7 @@ object Spending {
     fun unreadSince(context: Context, time: Long) =
         prefs(context).getString(UNREAD, null)?.split(',')?.mapNotNull { it.toLongOrNull() }?.count { it >= time } ?: 0
 
-    /** How [group] is set to count, if it's been set */
-    fun groupRule(context: Context, group: String): Boolean? = groupRules(prefs(context).getString(GROUP_RULES, null))[group]
+    fun groupRule(context: Context, group: String): Boolean? = groupRules(context)[group]
 
     /** What [date] went on things that aren't essentials, which is what Money spent counts */
     fun totalCents(context: Context, date: LocalDate) = purchases(context).filter { it.date == date && !it.essential }.sumOf { it.cents }

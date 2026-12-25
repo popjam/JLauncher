@@ -187,12 +187,40 @@ object People {
 
     private class Calls(val count: Int, val ms: Long, val missed: Int, val who: Set<String>, val byName: Map<String, Long>, val countByName: Map<String, Int>)
 
+    private val callsChanged = java.util.concurrent.atomic.AtomicInteger()
+    private val callsWatched = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun watchCalls(context: Context): Boolean {
+        if (callsWatched.get()) return true
+        return runCatching {
+            context.contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true,
+                object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        callsChanged.incrementAndGet()
+                    }
+                })
+            callsWatched.set(true)
+        }.isSuccess
+    }
+
+    private data class CallsAt(val from: LocalDate, val changed: Int, val zone: ZoneId)
+
+    @Volatile private var callsKept: Pair<CallsAt, Map<LocalDate, Calls>>? = null
+
     private fun calls(context: Context, from: LocalDate): Map<LocalDate, Calls> {
+        ReadInputs.note("calls") { hasCallLog(context) to callsChanged.get() }
         if (!hasCallLog(context)) return emptyMap()
+        val watched = watchCalls(context)
+        val at = CallsAt(from, callsChanged.get(), ZoneId.systemDefault())
+        callsKept?.let { if (watched && it.first == at) return it.second }
+        return readCalls(context, from)?.also { callsKept = at to it }.orEmpty()
+    }
+
+    private fun readCalls(context: Context, from: LocalDate): Map<LocalDate, Calls>? {
         val start = from.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val rows = mutableListOf<Triple<LocalDate, Pair<Int, Long>, String>>()
         val names = mutableListOf<String>()
-        runCatching {
+        val read = runCatching {
             context.contentResolver.query(CallLog.Calls.CONTENT_URI,
                 arrayOf(CallLog.Calls.DATE, CallLog.Calls.DURATION, CallLog.Calls.TYPE, CallLog.Calls.CACHED_NAME, CallLog.Calls.NUMBER),
                 "${CallLog.Calls.DATE} >= ?", arrayOf(start.toString()), null)?.use { c ->
@@ -203,7 +231,8 @@ object People {
                     names += shown.take(MAX_NAME)
                 }
             }
-        }
+        }.getOrNull()
+        if (read == null) return null
         return rows.zip(names).groupBy { it.first.first }.mapValues { (_, list) ->
             val talked = list.filter { (row, _) -> row.second.second > 0 && row.second.first in setOf(CallLog.Calls.INCOMING_TYPE, CallLog.Calls.OUTGOING_TYPE) }
             Calls(talked.size, talked.sumOf { it.first.second.second }, list.count { it.first.second.first == CallLog.Calls.MISSED_TYPE },
@@ -215,13 +244,13 @@ object People {
 
     // --- Days ---
 
-    /** Each day since counting began: calls, time talking, messages, and how many people */
     fun days(context: Context): Map<LocalDate, Day> {
         val since = since(context) ?: return emptyMap()
-        // The messages read once for each time they're saved (only read here, never changed)
-        val counts = prefs(context).getString(MESSAGES, null)?.let { text -> messagesCache.get(text) { runCatching { JSONObject(it) }.getOrNull() } } ?: JSONObject()
+        val text = prefs(context).getString(MESSAGES, null)
+        val counts = text?.let { messagesCache.get(it) { saved -> runCatching { JSONObject(saved) }.getOrNull() } } ?: JSONObject()
         val calls = calls(context, since)
         val today = LocalDate.now()
+        kept?.let { if (it.text === text && it.calls === calls && it.since == since && it.today == today) return it.days }
         return generateSequence(since) { it.plusDays(1) }.takeWhile { it <= today }.associateWith { date ->
             val m = counts.optJSONObject(date.toString())
             val c = calls[date]
@@ -229,8 +258,12 @@ object People {
             val from = m?.optJSONObject("from")?.let { f -> mergeNames(f.keys().asSequence().associateWith { f.optInt(it) }) }.orEmpty()
             Day(c?.count ?: 0, c?.ms ?: 0L, c?.missed ?: 0, m?.optInt("in") ?: 0, m?.optInt("out") ?: 0, who.toSet().size,
                 from, c?.byName.orEmpty(), c?.countByName.orEmpty())
-        }
+        }.also { kept = Kept(text, calls, since, today, it) }
     }
+
+    private class Kept(val text: String?, val calls: Map<LocalDate, Calls>, val since: LocalDate, val today: LocalDate, val days: Map<LocalDate, Day>)
+
+    @Volatile private var kept: Kept? = null
 
     private val messagesCache = ParsedCache<JSONObject?>()
 

@@ -12,6 +12,7 @@ import app.olauncher.helper.AheadRules
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.Lists
 import app.olauncher.helper.OnPhone
+import app.olauncher.helper.ReadInputs
 import java.time.LocalDate
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -51,34 +52,73 @@ internal object ReadAhead {
     }
 
     private fun now(context: Context): AheadRules.Now {
-        if (!Lists.on(context)) return AheadRules.Now(on = true, showing = showing, locked = false, saving = false)
+        val power = context.getSystemService(PowerManager::class.java)
+        val screenOn = power?.isInteractive != false
+        if (!Lists.on(context)) return AheadRules.Now(on = true, showing = showing, locked = false, saving = false, screenOn = screenOn)
         return AheadRules.Now(
             on = Prefs(context).readAhead,
             showing = showing,
             locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true,
-            saving = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true,
+            saving = power?.isPowerSaveMode == true,
+            screenOn = screenOn,
         )
     }
+
+    private val inputs = HashMap<String, ReadInputs>()
+    private val gaveUp = HashMap<String, Long>()
 
     private fun read(context: Context) {
         val began = SystemClock.elapsedRealtime()
         var count = 0
+        var unchanged = 0
         var slowest = "" to 0L
+        var ended = ""
+        var looked = began
+        fun stops(at: Long): Boolean {
+            if (AheadRules.over(began, at)) ended = ", gave up"
+            else if (!showing || !AheadRules.reads(now(context))) ended = ", stopped"
+            looked = at
+            return ended.isNotEmpty()
+        }
+        val stop = {
+            val at = SystemClock.elapsedRealtime()
+            !showing || at - looked >= AheadRules.LOOK_MS && stops(at)
+        }
         try {
             if (!AheadRules.reads(now(context))) return
             val freshMs = if (Lists.on(context)) AheadRules.everyMs(Prefs(context).readAheadMinutes) else CARDS_FRESH_MS
-            for (page in pages(context)) {
-                if (!AheadRules.reads(now(context))) break
+            val watching = ReadInputs.watching(context)
+            for (page in pages(watching)) {
                 val at = SystemClock.elapsedRealtime()
-                if (!AheadRules.due(page.readAt(), at, freshMs)) continue
-                runCatching { OnPhone.only(page.read) }.onFailure { android.util.Log.w("ReadAhead", "Couldn't read ${page.name}", it) }
+                if (stops(at)) break
+                if (!AheadRules.due(page.readAt(), at, freshMs) || AheadRules.rests(gaveUp[page.name], at, freshMs)) continue
+                if (!AheadRules.again(page.readAt(), at, freshMs) { inputs[page.name]?.changed() != false }) {
+                    unchanged++
+                    continue
+                }
+                val noted = ReadInputs()
+                inputs.remove(page.name)
+                gaveUp.remove(page.name)
+                val done = runCatching {
+                    noted.read {
+                        ReadInputs.note("day") { LocalDate.now() }
+                        OnPhone.only(stop, page.read)
+                    }
+                }.onFailure { if (it !is OnPhone.Stopped) android.util.Log.w("ReadAhead", "Couldn't read ${page.name}", it) }
+                val now = SystemClock.elapsedRealtime()
+                if (done.exceptionOrNull() is OnPhone.Stopped) {
+                    if (AheadRules.over(began, now) && AheadRules.gaveUp(at, now)) gaveUp[page.name] = now
+                    if (ended.isEmpty()) ended = ", stopped"
+                    break
+                }
+                if (done.isSuccess) inputs[page.name] = noted
                 count++
-                val took = SystemClock.elapsedRealtime() - at
-                if (took > slowest.second) slowest = page.name to took
+                if (now - at > slowest.second) slowest = page.name to now - at
             }
         } finally {
             reading.set(false)
-            if (count > 0) android.util.Log.i("ReadAhead", "$count pages in ${SystemClock.elapsedRealtime() - began} ms, slowest ${slowest.first} ${slowest.second} ms")
+            if (count > 0 || ended.isNotEmpty())
+                android.util.Log.i("ReadAhead", "$count pages in ${SystemClock.elapsedRealtime() - began} ms, $unchanged unchanged, slowest ${slowest.first} ${slowest.second} ms$ended")
         }
     }
 
@@ -89,7 +129,7 @@ internal object ReadAhead {
         (ProjectFolders.customPage(path) as? ListPageFragment)?.takeIf { it.loadsOffMain }?.let { list(context, it) }
 
     private fun data(context: Context, source: String, key: String = ""): Page =
-        Page(source, { DataLists.readAt(source, key) }, { DataLists.readAhead(context, source, key) })
+        Page(if (key.isEmpty()) source else "$source/$key", { DataLists.readAt(source, key) }, { DataLists.readAhead(context, source, key) })
 
     private fun pages(context: Context): Sequence<Page> = sequence {
         yield(list(context, ProjectListFragment()))

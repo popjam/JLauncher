@@ -356,9 +356,7 @@ internal fun StatPageFragment.socialSpotsCard(days: Map<LocalDate, Social.Day>) 
     forgetOldSuggestedCard()
     val places = Places.all(context)
     val zone = ZoneId.systemDefault()
-    val last = places.associate { p ->
-        p.id to PlaceList.lastVisit(days.values.flatMap { d -> d.stretches.filter { it.place == p.id }.map { it.start to it.end } })
-    }
+    val last = PlaceList.lastVisits(days.values)
     val ordered = PlaceList.byRecent(places, { last[it.id] }, { it.name })
     val today = LocalDate.now()
     fun agoText(ms: Long?): String {

@@ -334,7 +334,10 @@ object MassageSync {
 
     private fun file(context: Context, name: String) = File(File(context.noBackupFilesDir, "massage"), "$name.json")
 
-    private fun read(context: Context, name: String): String? = runCatching { file(context, name).takeIf { it.exists() }?.readText() }.getOrNull()
+    private fun read(context: Context, name: String): String? {
+        ReadInputs.file(file(context, name))
+        return runCatching { file(context, name).takeIf { it.exists() }?.readText() }.getOrNull()
+    }
 
     private fun write(context: Context, name: String, text: String) {
         runCatching {

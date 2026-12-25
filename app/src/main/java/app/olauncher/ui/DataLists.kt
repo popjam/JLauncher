@@ -346,6 +346,7 @@ internal object DataLists {
         val source = sources[id] ?: return
         val began = android.os.SystemClock.elapsedRealtime()
         val rows = source.load(context.inAppTheme(), key)
+        app.olauncher.helper.OnPhone.goOn()
         if (!app.olauncher.helper.AheadRules.keeps(loadedAt[id to key], began)) return
         keep(id, key, rows, began)
     }

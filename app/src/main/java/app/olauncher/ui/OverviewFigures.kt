@@ -147,6 +147,8 @@ internal class OverviewFigures(val context: Context) {
 
     internal fun numberText(v: Float) = if (abs(v - Math.round(v)) < 0.05f) Math.round(v).toString() else String.format(Locale.getDefault(), "%.1f", v)
 
+    internal val comparables: List<Measured> by lazy(LazyThreadSafetyMode.PUBLICATION) { buildComparables() }
+
     internal fun buildComparables(): List<Measured> {
         val context = context
         val list = mutableListOf<Measured>()
@@ -334,12 +336,15 @@ internal class OverviewFigures(val context: Context) {
     }
 
     internal fun groups(x: Measured, y: Measured, lag: Int): List<Group> {
-        val pairs = x.values.mapNotNull { (date, xv) -> y.values[date.plusDays(lag.toLong())]?.let { xv to it } }
+        fun after(date: LocalDate) = y.values[if (lag == 0) date else date.plusDays(lag.toLong())]
+        val pairs by lazy(LazyThreadSafetyMode.NONE) { x.values.mapNotNull { (date, xv) -> after(date)?.let { xv to it } } }
         return when (x.kind) {
-            ValueKind.YES_NO -> listOf(
-                Group(x.yesNo.first, pairs.filter { it.first < 0.5f }.map { it.second }),
-                Group(x.yesNo.second, pairs.filter { it.first >= 0.5f }.map { it.second }),
-            )
+            ValueKind.YES_NO -> {
+                val no = ArrayList<Float>()
+                val yes = ArrayList<Float>()
+                x.values.forEach { (date, xv) -> after(date)?.let { if (xv >= 0.5f) yes += it else if (xv < 0.5f) no += it } }
+                listOf(Group(x.yesNo.first, no), Group(x.yesNo.second, yes))
+            }
             ValueKind.SCORE -> x.values.values.map { Math.round(it) }.distinct().sorted().map { score ->
                 Group(x.scoreLabel(score), pairs.filter { Math.round(it.first) == score }.map { it.second })
             }
@@ -511,6 +516,7 @@ internal class OverviewFigures(val context: Context) {
     internal fun pairInsights(comparables: List<Measured>, outcomes: List<Measured>, extras: List<Measured>): List<Insight> {
         val found = mutableListOf<Insight>()
         for (y in outcomes) for (x in comparables + extras) {
+            app.olauncher.helper.OnPhone.goOn()
             if (baseOf(x) == baseOf(y) || setOf(kindOf(x), kindOf(y)) in MADE_FROM) continue
             if (x.key.endsWith(":dose") && kindOf(x) == StatKind.MEDICINE) continue
             if (x.fromSleep && kindOf(y) == StatKind.SLEEP) continue
@@ -581,10 +587,11 @@ internal class OverviewFigures(val context: Context) {
         }
         val socialDays = Social.days(context)
         val today = LocalDate.now()
-        if (social != null) app.olauncher.helper.Places.all(context).filter { !it.isHome }.forEach { place ->
-            val went = socialDays.filter { (date, day) -> date == today || day.trackedMs >= 12 * 3_600_000L }.mapValues { (_, day) ->
-                if (app.olauncher.helper.PlaceMath.wentTo(day.stretches.filter { it.place == place.id }.sumOf { it.ms })) 1f else 0f
-            }
+        val tracked = socialDays.filter { (date, day) -> date == today || day.trackedMs >= 12 * 3_600_000L }
+        val wentOn = app.olauncher.helper.PlaceList.wentOn(tracked)
+        if (social != null) app.olauncher.helper.Places.all(context).filter { !it.isHome && wentOn[it.id].orEmpty().size >= INSIGHT_DAYS }.forEach { place ->
+            val there = wentOn.getValue(place.id)
+            val went = tracked.mapValues { (date, _) -> if (date in there) 1f else 0f }
             list.add(Measured("place:" + place.id, place.name, place.color, StatIcons.forStat(social), ValueKind.YES_NO, went, ::percentText).also {
                 it.opens = social.id
                 it.says = { yes -> getString(if (yes) R.string.ins_at_place else R.string.ins_not_at_place, place.name) }

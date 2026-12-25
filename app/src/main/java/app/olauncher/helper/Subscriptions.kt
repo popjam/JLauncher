@@ -41,13 +41,23 @@ object Subscriptions {
     /** A shop marked by hand as a subscription, charging about [cents] each [period] */
     class Mark(val period: Period, val cents: Long)
 
-    /** Those still running, the most a month first */
-    fun all(context: Context): List<Subscription> =
-        find(Spending.purchases(context), marks(context), dismissed(context), LocalDate.now())
+    fun all(context: Context): List<Subscription> {
+        val purchases = Spending.purchases(context)
+        val marks = marks(context)
+        val dismissed = dismissed(context)
+        val today = LocalDate.now()
+        last?.let { if (it.purchases === purchases && it.marks === marks && it.dismissed === dismissed && it.today == today) return it.found }
+        return find(purchases, marks, dismissed, today).also { last = Last(purchases, marks, dismissed, today, it) }
+    }
 
-    /** The subscription [purchase] is a charge of, if any */
-    fun of(context: Context, purchase: Spending.Purchase): Subscription? =
-        all(context).firstOrNull { it.merchant == purchase.merchant && similar(it.cents, purchase.cents, HAND_TOLERANCE) }
+    private class Last(val purchases: List<Spending.Purchase>, val marks: Map<String, Mark>, val dismissed: Set<String>, val today: LocalDate, val found: List<Subscription>)
+
+    @Volatile private var last: Last? = null
+
+    fun of(context: Context, purchase: Spending.Purchase): Subscription? = of(all(context), purchase)
+
+    fun of(all: List<Subscription>, purchase: Spending.Purchase): Subscription? =
+        all.firstOrNull { it.merchant == purchase.merchant && similar(it.cents, purchase.cents, HAND_TOLERANCE) }
 
     fun find(purchases: List<Spending.Purchase>, marks: Map<String, Mark>, dismissed: Set<String>, today: LocalDate): List<Subscription> {
         val found = mutableListOf<Subscription>()

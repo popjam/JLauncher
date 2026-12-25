@@ -1,7 +1,6 @@
 package app.olauncher.ui
 
 import android.content.Context
-import android.os.SystemClock
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.ListRows
@@ -75,16 +74,7 @@ internal object ListSources {
 
     // --- People ---
 
-    private var peopleCache: Pair<Long, Map<LocalDate, People.Day>>? = null
-
-    /** [People.days], read again at most every [PEOPLE_CACHE_MS] (it reads the call log) */
-    fun peopleDays(context: Context): Map<LocalDate, People.Day> {
-        val now = SystemClock.elapsedRealtime()
-        peopleCache?.let { (at, days) -> if (now - at < PEOPLE_CACHE_MS) return days }
-        return runCatching { People.days(context) }.getOrDefault(emptyMap()).also { peopleCache = now to it }
-    }
-
-    private const val PEOPLE_CACHE_MS = 60_000L
+    fun peopleDays(context: Context): Map<LocalDate, People.Day> = runCatching { People.days(context) }.getOrDefault(emptyMap())
 
     fun people(context: Context): List<PeopleList.Person> = PeopleList.people(peopleDays(context), LocalDate.now())
 

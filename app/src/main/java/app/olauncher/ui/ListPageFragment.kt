@@ -82,6 +82,7 @@ abstract class ListPageFragment : Fragment() {
             val key = page.cacheKey
             val began = android.os.SystemClock.elapsedRealtime()
             val data = page.load(context.inAppTheme()) ?: return
+            app.olauncher.helper.OnPhone.goOn()
             if (!app.olauncher.helper.AheadRules.keeps(readAt[key], began)) return
             cache[key] = data
             readAt[key] = android.os.SystemClock.elapsedRealtime()

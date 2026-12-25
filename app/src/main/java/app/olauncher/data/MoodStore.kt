@@ -150,7 +150,10 @@ class MoodStore(context: Context) {
         null
     }
 
-    fun load(): Data = last.get(LOCK, ::stamp) { loadForWrite() ?: Data() }
+    fun load(): Data {
+        app.olauncher.helper.ReadInputs.file(file)
+        return last.get(LOCK, ::stamp) { loadForWrite() ?: Data() }
+    }
 
     fun known(): Data? = last.known { it.path == file.path }
 

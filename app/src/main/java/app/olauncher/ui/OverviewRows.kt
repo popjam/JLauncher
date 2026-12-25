@@ -103,7 +103,7 @@ internal object OverviewRows {
     }
 
     private fun insights(figures: OverviewFigures) =
-        runCatching { figures.findInsights(figures.buildComparables()) }.getOrDefault(emptyList())
+        runCatching { figures.findInsights(figures.comparables) }.getOrDefault(emptyList())
 
     private fun rows(context: Context): List<DataRow> {
         val figures = OverviewFigures(context)
@@ -297,14 +297,14 @@ internal object OverviewRows {
 
     private fun compare(context: Context, figures: OverviewFigures): DataRow {
         val key = Arrangement.COMPARE
-        val (x, _) = pair(figures, figures.buildComparables())
+        val (x, _) = pair(figures, figures.comparables)
             ?: return ListRows.missing(key, name(context, key), StatIcons.DIAMOND, null, context.getString(R.string.lists_short_not_enough))
         return DataRow(key, name(context, key), StatIcons.DIAMOND, null, x.name, page = RowPage(readsItself = true) { c -> comparePage(c) })
     }
 
     private fun comparePage(context: Context): RowContent {
         val figures = OverviewFigures(context)
-        val all = figures.buildComparables()
+        val all = figures.comparables
         val (x, y) = pair(figures, all) ?: return RowContent(listOf(RowPart.Rows(emptyList(), context.getString(R.string.lists_short_not_enough))))
         val lag = compareLag
         fun choose(f: Fragment, pick: (String) -> Unit) {
@@ -372,7 +372,7 @@ internal object OverviewRows {
 
     private fun insight(context: Context, group: String): List<DataRow> {
         val figures = OverviewFigures(context)
-        val all = figures.buildComparables()
+        val all = figures.comparables
         val insight = runCatching { figures.findInsights(all) }.getOrDefault(emptyList()).firstOrNull { it.group == group } ?: return emptyList()
         val parts = mutableListOf<RowPart>(words(insight.text), words(insight.detail))
         insight.compare?.let { (x, y, lag) ->

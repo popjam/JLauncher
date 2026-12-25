@@ -23,18 +23,19 @@ object ShopGroups {
         return distinct.associateWith { groupOf(it, emptySet()) }
     }
 
-    /** Each of [names] with the shop it's grouped into by how it starts; one that starts like no other stays as it is */
     fun autoGroups(names: Collection<String>): Map<String, String> {
         val words = names.distinct().associateWith { words(it) }.filterValues { it.isNotEmpty() }
         val result = mutableMapOf<String, String>()
-        val keys = words.mapValues { (name, own) ->
-            // The fewest words it shares with another name, if that's enough to tell a shop by
-            val others = words.filterKeys { it != name }.values
-            (1..own.size).firstOrNull { k ->
-                val prefix = own.take(k)
-                others.any { it.size >= k && it.take(k).map { w -> w.key } == prefix.map { w -> w.key } } &&
-                    tellsShop(prefix.map { it.key }, words.values.any { it.map { w -> w.key } == prefix.map { w -> w.key } })
-            }?.let { k -> own.take(k).map { it.key } }
+        val whole = HashSet<List<String>>()
+        val starts = HashMap<List<String>, Int>()
+        words.values.forEach { own ->
+            val key = own.map { it.key }
+            whole += key
+            for (k in 1..key.size) starts.merge(key.take(k), 1, Int::plus)
+        }
+        val keys = words.mapValues { (_, own) ->
+            val key = own.map { it.key }
+            (1..key.size).asSequence().map { key.take(it) }.firstOrNull { starts.getValue(it) > 1 && tellsShop(it, it in whole) }
         }
         keys.entries.filter { it.value != null }.groupBy({ it.value!! }, { it.key }).forEach { (prefix, members) ->
             val name = displayName(prefix, members, words)
@@ -57,7 +58,7 @@ object ShopGroups {
     private class Word(val key: String, val written: String)
 
     private fun words(name: String, dropSuburb: Boolean = true): List<Word> {
-        val list = name.trim().split(Regex("\\s+")).mapNotNull { written ->
+        val list = name.trim().split(SPACES).mapNotNull { written ->
             val key = written.lowercase().replace("&", "and").filter { it.isLetterOrDigit() }
             if (key.isEmpty()) null else Word(key, written)
         }.toMutableList()
@@ -71,10 +72,11 @@ object ShopGroups {
         return list
     }
 
+    private val SPACES = Regex("\\s+")
+
     private fun isNoise(word: String) = word.all { it.isDigit() } || word in NOISE || (word.length > 1 && word[0] == 'n' && word.drop(1).all { it.isDigit() })
 
-    /** Whether shops sharing [prefix] are one shop: two words, or one that isn't a common word */
-    private fun tellsShop(prefix: List<String>, isWholeName: Boolean): Boolean {
+    internal fun tellsShop(prefix: List<String>, isWholeName: Boolean): Boolean {
         if (prefix.size >= 2) return true
         val word = prefix.single()
         if (word in COMMON || word.all { it.isDigit() }) return false

@@ -162,9 +162,7 @@ internal fun socialRows(f: StatFigures): List<DataRow> {
             })
     }
 
-    val last = places.values.associate { p ->
-        p.id to PlaceList.lastVisit(days.values.flatMap { d -> d.stretches.filter { it.place == p.id }.map { it.start to it.end } })
-    }
+    val last = PlaceList.lastVisits(days.values)
     fun ago(ms: Long?) = ms?.let { Formats.date(Instant.ofEpochMilli(it).atZone(zone).toLocalDate(), today) } ?: f.text(R.string.places_not_visited)
     val spots = if (!location) f.missingRow(R.string.places_title_short, StatIcons.HOME, f.text(R.string.lists_needs_access), askLocation) else {
         val suggestions = if (Places.enabled(context)) Places.suggestions(context) else emptyList()

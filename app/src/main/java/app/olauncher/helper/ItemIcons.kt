@@ -69,13 +69,14 @@ object ItemIcons {
         "heart" to listOf("gift", "gifts", "charity", "donation", "donations"),
     )
 
-    /** An icon for [name] from the words in it; the [kind]'s own icon when none match */
+    private val SHOP_KEYWORDS = KEYWORDS.filter { it.first != "terminal" && it.first != "code" }
+    private val BETWEEN = Regex("[^\\p{L}\\p{N}]+")
+
     fun auto(kind: Kind, name: String): String {
-        val text = name.lowercase(Locale.ROOT).replace("'", "").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        val text = name.lowercase(Locale.ROOT).replace("'", "").replace(BETWEEN, " ").trim()
         if (text.isEmpty()) return kind.fallback
         val words = text.split(' ')
-        // Shops and categories are rarely about code; "Shell" the petrol station isn't a terminal
-        val lists = if (kind == Kind.PROJECT) KEYWORDS else KEYWORDS.filter { it.first != "terminal" && it.first != "code" }
+        val lists = if (kind == Kind.PROJECT) KEYWORDS else SHOP_KEYWORDS
         for ((icon, keywords) in lists) {
             if (keywords.any { matches(it, text, words) }) return icon
         }

@@ -246,6 +246,10 @@ Behaviours (keep them on every page):
   (`SWIPE_BACK`) has no neighbours: swiping it back returns Home. Exception: a data list whose read is costly elsewhere
   (a computer in T3 › Stats is measured on that computer) sets `DataLists.Source.loadsWhenShown`: it loads once
   when its page is shown, never before, on its own thread, uncached, so building it as a neighbour costs nothing.
+- Home reads the list pages ahead (`ui/ReadAhead.kt`, rules in `helper/AheadRules.kt`, tested): one at a time, low priority, stopped when Home goes, and
+  given up after a few seconds. A page whose data hasn't changed since is skipped: `helper/ReadInputs.kt` notes the preferences each read uses by itself, so a
+  source that reads a file calls `ReadInputs.file`, one that asks Android for something always new calls `ReadInputs.live`, and a loop over
+  many rows calls `OnPhone.goOn`. Work out once per list what every row needs (rules, subscriptions, icons), never per row.
 - A data list that keeps itself current sets `DataLists.Source.live` (a computer in T3 › Stats, `t3p.statsSeconds`, 10 s; the list of computers, once a minute): it reads again only while its
   page is resumed, that long after the last read ended, at most once a minute in battery saver or while reads fail, on its own thread.
   Values change in place (`LiveList`, tested); the page is redrawn only when its rows differ, and never during a drag or an open hold row.

@@ -32,6 +32,22 @@ object PlaceList {
     fun lastVisit(stretches: List<Pair<Long, Long>>): Long? =
         PlaceMath.joinStays(stretches).filter { it.second - it.first >= PlaceMath.MIN_VISIT_MS }.maxOfOrNull { it.second }
 
+    fun wentOn(days: Map<LocalDate, Social.Day>): Map<Int, Set<LocalDate>> {
+        val went = HashMap<Int, MutableSet<LocalDate>>()
+        days.forEach { (date, day) ->
+            val spent = HashMap<Int, Long>()
+            day.stretches.forEach { if (it.place >= 0) spent.merge(it.place, it.ms, Long::plus) }
+            spent.forEach { (place, ms) -> if (PlaceMath.wentTo(ms)) went.getOrPut(place) { HashSet() } += date }
+        }
+        return went
+    }
+
+    fun lastVisits(days: Collection<Social.Day>): Map<Int, Long> {
+        val stays = HashMap<Int, MutableList<Pair<Long, Long>>>()
+        days.forEach { day -> day.stretches.forEach { if (it.place >= 0) stays.getOrPut(it.place) { mutableListOf() } += it.start to it.end } }
+        return stays.entries.mapNotNull { (place, list) -> lastVisit(list)?.let { place to it } }.toMap()
+    }
+
     /** [items] most recently visited first (by [last]), then the never visited ones by [name] */
     fun <T> byRecent(items: List<T>, last: (T) -> Long?, name: (T) -> String): List<T> =
         items.sortedWith(compareByDescending<T, Long?>(nullsFirst()) { last(it) }.thenBy(String.CASE_INSENSITIVE_ORDER) { name(it) })

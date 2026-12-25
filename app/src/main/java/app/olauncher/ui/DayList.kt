@@ -184,7 +184,8 @@ internal object DayList {
     }
 
     private fun purchases(context: Context, date: LocalDate, into: MutableList<Timed>) {
-        Spending.purchases(context).filter { it.date == date }.forEach { into += Timed(it.time, purchaseDataRow(context, it)) }
+        val rows = PurchaseRows(context)
+        Spending.purchases(context).filter { it.date == date }.forEach { into += Timed(it.time, rows.row(it)) }
     }
 
     private fun calls(context: Context, start: Long, end: Long, into: MutableList<Timed>) {
@@ -219,6 +220,7 @@ internal object DayList {
         val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
         val until = minOf(end, System.currentTimeMillis())
         if (until <= start) return
+        app.olauncher.helper.ReadInputs.live()
         val read = usage.queryEvents(start - LOOK_BACK_MS, until) ?: return
         val event = UsageEvents.Event()
         val events = mutableListOf<AppHabits.Event>()
@@ -406,7 +408,7 @@ internal object DayList {
         safely {
             val bought = Spending.purchases(context).filter { it.date == date }.sortedBy { it.time }
             if (bought.isNotEmpty()) {
-                val list = listTap("day.money/$date", R.string.day_money, StatIcons.MONEY) { bought.map { purchaseDataRow(context, it) } }
+                val list = listTap("day.money/$date", R.string.day_money, StatIcons.MONEY) { PurchaseRows(context).let { rows -> bought.map { rows.row(it) } } }
                 add(key(R.string.day_money), context.getString(R.string.day_money), StatIcons.MONEY, Formats.money(bought.filter { !it.essential }.sumOf { it.cents }), list)
                 bought.filter { it.essential }.sumOf { it.cents }.takeIf { it > 0 }?.let {
                     add(key(R.string.day_money, 2), context.getString(R.string.things_essentials), StatIcons.MONEY, Formats.money(it), list)

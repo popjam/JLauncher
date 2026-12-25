@@ -59,6 +59,7 @@ object Routes {
     /** Every fix kept, oldest first; read again only when the file has changed (each day page asks) */
     fun fixes(context: Context): List<RouteMath.Fix> = synchronized(LOCK) {
         val file = file(context)
+        ReadInputs.file(file)
         val stamp = file.lastModified() to file.length()
         if (stamp == readStamp) return cached
         runCatching { read(file) }.getOrDefault(emptyList()).also {
