@@ -48,6 +48,16 @@ class SpendingTest {
     }
 
     @Test
+    fun aDayWithNothingBoughtHasNoFace() {
+        val stat = app.olauncher.data.MoodStore.Stat("m", "Money spent", 0, false, 5, "", emptyList(), false, emptyList(), false, false)
+        val groceries = purchase("\$10.00 spent at Woolworths on Groceries.")
+        val game = purchase("\$10.00 spent at Steam on Entertainment.")
+        assertNull(Spending.dayFace(stat, emptyList()))
+        assertEquals(Spending.faceFor(stat, 0), Spending.dayFace(stat, listOf(groceries)))
+        assertEquals(Spending.faceFor(stat, 1000), Spending.dayFace(stat, listOf(groceries, game)))
+    }
+
+    @Test
     fun weeklyLimitWithoutCarryingOver() {
         val monday = LocalDate.of(2026, 11, 2)
         assertEquals(12000L, Spending.allowanceCents(12000, null, monday, mapOf(monday.minusDays(3) to 50000L)))

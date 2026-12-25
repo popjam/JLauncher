@@ -286,7 +286,6 @@ object Spending {
     internal fun wasDeleted(deleted: List<Triple<String, Long, Long>>, key: String, time: Long, cents: Long): Boolean =
         deleted.any { (k, t, c) -> c == cents && (k == key || abs(t - time) < SAME_PURCHASE_MS) }
 
-    /** Takes [purchase] out of every total; [restore] puts it back */
     fun delete(context: Context, purchase: Purchase) {
         synchronized(LOCK) {
             save(context, purchases(context).filterNot { it.same(purchase) })
@@ -416,17 +415,16 @@ object Spending {
         apply(context, date)
     }
 
-    /**
-     * Sets [date]'s Money spent to the face for its total, if there's a stat for it and anything was bought
-     * (or, [evenIfNone], when the last one that day was just deleted).
-     */
     fun apply(context: Context, date: LocalDate, evenIfNone: Boolean = false) {
         val store = MoodStore(context)
         val stat = moneyStat(store.load()) ?: return
-        // A day with only essentials bought still counts as $0 spent
-        if (!evenIfNone && purchases(context).none { it.date == date }) return
-        store.setFace(date, stat.id, faceFor(stat, totalCents(context, date)))
+        val bought = purchases(context).filter { it.date == date }
+        if (!evenIfNone && bought.isEmpty()) return
+        store.setFace(date, stat.id, dayFace(stat, bought))
     }
+
+    internal fun dayFace(stat: MoodStore.Stat, bought: List<Purchase>): Int? =
+        if (bought.isEmpty()) null else faceFor(stat, bought.filter { !it.essential }.sumOf { it.cents })
 
     /**
      * The face for spending [cents]. With a number in every label ("$0", "<$20", "$20–50", "$100+"), the
