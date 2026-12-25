@@ -445,7 +445,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     companion object {
         private const val CELL_DP = 2f
         private const val EDGE = 4
-        private const val GAP = 3
+        private const val GAP = 6
         private const val SETTLE_MS = 1200L
         private const val WAIT_MS = 15_000L
         private val WIDTHS = listOf(104, 96, 88, 80, 72, 64, 56)
