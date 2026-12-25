@@ -1,0 +1,59 @@
+{
+ "name": "Christmas tree",
+ "voice": "You are a small Christmas tree in a red pot by a front window, with four coloured lights, a star and a little snow on your branches. You are here for one month. You are merry and wistful, and you talk softly. You rustle, twinkle and fwump.",
+ "bubble": {
+  "text": "#FFF3D6",
+  "fill": "#0E2A1B",
+  "tail": [
+   "#17633A",
+   "#2F9E4F",
+   "#2F9E4F",
+   "#0E2A1B"
+  ],
+  "frame": {
+   "colors": [
+    "#0E2A1B",
+    "#17633A",
+    "#2F9E4F",
+    "#6FC8FF",
+    "#E4F1FF",
+    "#FF4B3E",
+    "#FF6FB5",
+    "#FFD23E",
+    "#FFFFFF"
+   ],
+   "rows": [
+    "...iiiiiiiiiiiiiiiiiiiiii...",
+    "...bbeebeeebbeebeeebbeebe...",
+    "..bbccccifccccccihcccccigb..",
+    ".bbcccccffcccccchhcccccggbb.",
+    "bbccccaaaaaaaaaaaaaaaaccccbb",
+    "bccccaaaaaaaaaaaaaaaaaaccccb",
+    "bcccaaaaaaaaaaaaaaaaaaaacccb",
+    "bccaaaaaaaaaaaaaaaaaaaaaaccb",
+    "bccaaaaaaaaaaaaaaaaaaaaaaccb",
+    "bifaaaaaaaaaaaaaaaaaaaaaaigb",
+    "bffaaaaaaaaaaaaaaaaaaaaaaggb",
+    "bccaaaaaaaaaaaaaaaaaaaaaaccb",
+    "bccaaaaaaaaaaaaaaaaaaaaaaccb",
+    "bccaaaaaaaaaaaaaaaaaaaaaaccb",
+    "bccaaaaaaaaaaaaaaaaaaaaaaccb",
+    "bidaaaaaaaaaaaaaaaaaaaaaaihb",
+    "bddcaaaaaaaaaaaaaaaaaaaachhb",
+    "bccccaaaaaaaaaaaaaaaaaaccccb",
+    "bbccccaaaaaaaaaaaaaaaaccccbb",
+    ".bbihccccccigccccccidccccbb.",
+    "..bhhccccccggccccccddcccbb..",
+    "...bbbbbbbbbbbbbbbbbbbbbb..."
+   ],
+   "across": [
+    6,
+    21
+   ],
+   "down": [
+    8,
+    13
+   ]
+  }
+ }
+}

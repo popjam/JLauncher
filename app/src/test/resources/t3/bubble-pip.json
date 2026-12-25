@@ -1,0 +1,57 @@
+{
+ "name": "Avocado",
+ "voice": "You are half an avocado, sliced lengthwise, with the big brown stone still in your middle and a thin green skin. You sit cut side up on a kitchen board near a lemon, a fruit bowl and a window. You are soft, slow and earnest, and you talk quietly. You squish, plop and thud.",
+ "bubble": {
+  "text": "#1B1838",
+  "fill": "#F1F3A6",
+  "tail": [
+   "#356B2C",
+   "#6FB04A",
+   "#A6D64F",
+   "#F1F3A6"
+  ],
+  "frame": {
+   "colors": [
+    "#23874A",
+    "#356B2C",
+    "#3FA045",
+    "#6FB04A",
+    "#7FE05A",
+    "#84481F",
+    "#A6D64F",
+    "#F1F3A6"
+   ],
+   "rows": [
+    "......................eee...ccc......",
+    ".....................eeecc.cccca.....",
+    "......................ccccfaaaa......",
+    "....bbbbbbbbbbbbbbbbbbbbbbfbbbbbb....",
+    "...bbdddddddddddddddddddddddddddbb...",
+    "..bbddgggggggggggggggggggggggggddbb..",
+    ".bbddgghhhhhhhhhhhhhhhhhhhhhhhggddbb.",
+    "bbddgghhhhhhhhhhhhhhhhhhhhhhhhhggddbb",
+    "bddgghhhhhhhhhhhhhhhhhhhhhhhhhhhggddb",
+    "bdgghhhhhhhhhhhhhhhhhhhhhhhhhhhhhggdb",
+    "bdghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhgdb",
+    "bdgghhhhhhhhhhhhhhhhhhhhhhhhhhhhhggdb",
+    "bddgghhhhhhhhhhhhhhhhhhhhhhhhhhhggddb",
+    "bbddgghhhhhhhhhhhhhhhhhhhhhhhhhggddbb",
+    ".bbddgghhhhhhhhhhhhhhhhhhhhhhhggddbb.",
+    "..bbddgggggggggggggggggggggggggddbb..",
+    "...bbdddddddddddddddddddddddddddbb...",
+    "....bbbbbfbbbbbbbbbbbbbbbbbbbbbbb....",
+    ".....aaaafcccc.......................",
+    "....acccc.cceee......................",
+    ".....ccc...eee......................."
+   ],
+   "across": [
+    17,
+    19
+   ],
+   "down": [
+    10,
+    10
+   ]
+  }
+ }
+}

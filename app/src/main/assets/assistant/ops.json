@@ -21,6 +21,7 @@
     {"op": "home.slot.move", "area": "home", "args": {"page": "int", "slot": "int", "toPage": "int", "toSlot": "int"}, "loosens": "changing-apps", "undo": true},
 
     {"op": "home.drawing.place", "area": "home", "args": {"x": "number?", "y": "number?"}, "loosens": "never", "undo": true},
+    {"op": "home.drawing.speak", "area": "home", "args": {}, "loosens": "never", "undo": false},
     {"op": "home.look.set", "area": "home", "args": {"layout": "text?", "order": "list?", "parts": "object?", "apps": "object?"}, "loosens": "never", "undo": true},
     {"op": "home.look.reset", "area": "home", "args": {"part": "text?"}, "loosens": "never", "undo": true},
     {"op": "home.app.look", "area": "home", "args": {"package": "text", "user": "text?", "icon": "text?", "grid": "text?", "color": "text?", "count": "bool?", "back": "bool?"}, "loosens": "never", "undo": true},

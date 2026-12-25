@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -118,7 +119,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, closeRowOnBack)
         setHomeAlignment(prefs.homeAlignment)
         drawing = HomeDrawing(this, binding.mainLayout, binding.mainLayout.indexOfChild(underRow), binding.dateTimeLayout,
-            listOf(binding.clock, binding.date), binding.homeAppsLayout, appViews) { listOf(binding.screenTimeLayout, underRow) }
+            listOf(binding.clock, binding.date), binding.homeAppsLayout, appViews, { bubble }) { listOf(binding.screenTimeLayout, underRow) }
+        bubble = HomeBubble(this, binding.mainLayout, bubbleHost)
         appsSides = binding.homeAppsLayout.paddingLeft
         appPadding = binding.homeApp1.paddingTop
         dotsMargin = (binding.pageIndicator.layoutParams as FrameLayout.LayoutParams).bottomMargin
@@ -163,6 +165,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         scheduleMidnightRefresh()
         warmLists()
         if (top == null) drawing?.resume() else top?.resume()
+        bubble?.resume()
         if (viewModel.moveHomeWidgets && top != null) viewModel.moveHomeWidgets = false
         if (viewModel.moveHomeWidgets) {
             viewModel.moveHomeWidgets = false
@@ -187,6 +190,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     override fun onPause() {
         app.olauncher.t3.T3AppUpdate.onChange = null
+        bubble?.pause()
         drawing?.pause()
         top?.pause()
         app.olauncher.helper.NotificationCounts.listen(null)
@@ -204,7 +208,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     override fun onStart() {
         super.onStart()
         closeAppRowHook = { closeAppRow() || RowRename.close() }
-        homePressedHook = { if (top == null) drawing?.arrive() else top?.arrive() }
+        homePressedHook = {
+            if (top == null) drawing?.arrive() else top?.arrive()
+            bubble?.homePressed()
+        }
     }
 
     override fun onStop() {
@@ -324,7 +331,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     }
 
     private fun openPartSettings(part: Part) {
-        if (HomeLooks.classic(requireContext())) Nav.open(this, Routes.settings(this, SettingsFragment.HOME))
+        if (part == Part.FACE) AvatarSettings.route(this).let { Nav.open(this, it) }
+        else if (HomeLooks.classic(requireContext())) Nav.open(this, Routes.settings(this, SettingsFragment.HOME))
         else Nav.open(this, Routes.itemSettings(this, SettingsFragment.HOME, HomeSettingsPage.PART + part.id))
     }
 
@@ -1665,6 +1673,40 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         binding.moodAvatar.layoutParams = params
     }
 
+    private var bubble: HomeBubble? = null
+
+    private val bubbleHost = object : HomeBubble.Host {
+        private fun inMain(view: View, box: Rect = Rect(0, 0, view.width, view.height)) = box.also { binding.mainLayout.offsetDescendantRectToMyCoords(view, it) }
+
+        override fun face(): Rect? = if (_binding == null) null else top?.let { it.box(Part.FACE) } ?: drawing?.faceBox().takeIf { top == null }
+
+        override fun name(): Rect? = top?.box(Part.NAME)
+
+        override fun keep(): List<Rect> {
+            val apps = appViews.filter { it.isShown }.flatMap { app -> app.inkBoxes().map { inMain(app, it) } }
+            val own = top?.boxes() ?: listOf(binding.clock, binding.date, binding.screenTimeLayout, underRow).filter { it.isShown && it.width > 0 }.map { inMain(it) }
+            return apps + own + listOf(binding.pageIndicator, binding.setDefaultLauncher, binding.firstRunTips, binding.appUpdate).filter { it.isShown && it.width > 0 }.map { inMain(it) }
+        }
+
+        override fun room(): Rect {
+            val bars = androidx.core.view.ViewCompat.getRootWindowInsets(binding.mainLayout)
+            val kinds = androidx.core.view.WindowInsetsCompat.Type.displayCutout() or androidx.core.view.WindowInsetsCompat.Type.navigationBars() or
+                (if (prefs.showStatusBar) androidx.core.view.WindowInsetsCompat.Type.statusBars() else 0)
+            val insets = bars?.getInsets(kinds)
+            return Rect(0, insets?.top ?: 0, binding.mainLayout.width, binding.mainLayout.height - (insets?.bottom ?: 0))
+        }
+
+        override fun press() = (if (top == null) drawing?.press() else top?.press()) == true
+
+        override fun release() {
+            if (top == null) drawing?.release() else top?.release()
+        }
+
+        override fun busy() = appRow != null || endMovingOnBack.isEnabled || !isResumed
+
+        override fun openSettings() = HomeDrawing.openSettings(this@HomeFragment)
+    }
+
     private val topHost = object : HomeTop.Host {
         override fun battery() = shownBattery
 
@@ -1714,9 +1756,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 override fun onClick(view: View) = partTapped((view as HomePartView).part, icon)
             }
             val hold = HoldToDrag(swipes, onHold = { if (!played) partHeld(view.part, icon) },
-                onLift = { played = view.part == Part.FACE && app.olauncher.t3.T3AssistantStore.chat(requireContext())?.avatarHold == true && view.press() },
+                onLift = { played = view.part == Part.FACE && bubble?.hold() == true },
                 onLetGo = { view.release() },
                 onLongHold = if (view.part == Part.LOCKDOWN) { _ -> openLockdown() } else null) { v, x, y ->
+                bubble?.close()
                 top?.startDrag(v as HomePartView, x, y) { hidePart(view.part) }
             }
             return View.OnTouchListener { v, event ->
@@ -2334,6 +2377,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         widgetMover = null
         widgetOutline = null
         endMovingOnBack.isEnabled = false
+        bubble = null
         drawing = null
         top?.remove()
         top = null

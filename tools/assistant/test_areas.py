@@ -130,6 +130,15 @@ class Drawing(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(db.calls[-1][2]["args"], {})
 
+    def test_speak(self):
+        code, out, db = run(["drawing", "speak"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual((db.calls[-1][2]["op"], db.calls[-1][2]["args"]), ("home.drawing.speak", {}))
+        db = state_db()
+        db.data["assistant"]["state"]["home"]["bubble"] = {"ready": 1, "spokeAt": 0, "asked": False}
+        code, out, _ = run(["drawing"], db=db)
+        self.assertIn("a new line is ready, hasn't spoken yet", out)
+
     def test_place_needs_both_in_range(self):
         for argv in (["drawing", "place"], ["drawing", "place", "0.5"], ["drawing", "place", "2", "0.5"]):
             code, out, db = run(argv, db=state_db())

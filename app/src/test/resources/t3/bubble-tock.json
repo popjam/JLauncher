@@ -1,0 +1,57 @@
+{
+ "name": "Clockwork robot",
+ "voice": "You are a small clockwork robot of riveted brass, wound with a key in your back, with a dark glass screen for a face and two cyan eyes. You live on a watchmaker's shelf among springs, oil cans and older machines. You speak exactly and politely, with small gaps. You tick, whirr, click and ping.",
+ "bubble": {
+  "text": "#35E8E0",
+  "fill": "#1B1838",
+  "tail": [
+   "#965F28",
+   "#FFEDB0",
+   "#CC8C30"
+  ],
+  "frame": {
+   "colors": [
+    "#1B1838",
+    "#5E3A18",
+    "#965F28",
+    "#CC8C30",
+    "#FFEDB0",
+    "#FFFFFF"
+   ],
+   "rows": [
+    "..cccccccccccccccccccccccc..",
+    ".ccceeeeeeeeeceeeeeeeeeeccc.",
+    "cccfbdddddddcfbddddddddcfbcc",
+    "cedbdddddddddbddddddddddbdec",
+    "cedddddddddddddddddddddddddc",
+    "cedddccccccccccccccccccddddc",
+    "cedddcaaaaaaaaaaaaaaaacddddc",
+    "cedddcaaaaaaaaaaaaaaaacddddc",
+    "cedddcaaaaaaaaaaaaaaaacddddc",
+    "cedddcaaaaaaaaaaaaaaaacddddc",
+    "cecddcaaaaaaaaaaaaaaaacddcdc",
+    "ccfbdcaaaaaaaaaaaaaaaacdcfbc",
+    "cebddcaaaaaaaaaaaaaaaacddbdc",
+    "cedddcaaaaaaaaaaaaaaaacddddc",
+    "cedddcaaaaaaaaaaaaaaaacddddc",
+    "cedddcaaaaaaaaaaaaaaaacddddc",
+    "cedddcaaaaaaaaaaaaaaaacddddc",
+    "cedddcaaaaaaaaaaaaaaaacddddc",
+    "cedddccccccccccccccccccddddc",
+    "cedddddddddddddddddddddddddc",
+    "cedcdddddddddcddddddddddcddc",
+    "cccfbdddddddcfbddddddddcfbcc",
+    ".ccbdddddddddbddddddddddbcc.",
+    "..cccccccccccccccccccccccc.."
+   ],
+   "across": [
+    8,
+    19
+   ],
+   "down": [
+    8,
+    15
+   ]
+  }
+ }
+}

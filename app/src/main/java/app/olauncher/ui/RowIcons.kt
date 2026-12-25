@@ -27,7 +27,7 @@ internal object RowIcons {
         mapOf(
             "layout" to SettingsIcons.CARDS, "homeParts" to FolderIcons.CARDS, "homeAppList" to SettingsIcons.APPS, "appsOnHome" to SettingsIcons.APPS,
             "homePages" to FolderIcons.BUBBLES, "clock" to CLOCK, "alignment" to FolderIcons.LIST, "bottom" to DOWN, "moveWidgets" to SettingsIcons.GESTURES,
-            "drawing" to StatIcons.MOOD, "drawingSize" to SIZE, "drawingBadge" to BELL, "drawingReset" to StatIcons.LOOP, "faces" to StatIcons.MOOD,
+            "homeAvatar" to StatIcons.MOOD, "drawing" to EYE, "drawingSize" to SIZE, "drawingBadge" to BELL, "drawingReset" to StatIcons.LOOP, "faces" to StatIcons.MOOD,
             "textSize" to LETTER, "home.t3TextSize" to LETTER, "t3.textSize" to LETTER, "theme" to HALF, "statusBar" to StatIcons.BATTERY,
             "screenTime" to StatIcons.SCREEN, "weather" to StatIcons.SUN, "temperature" to T3Icons.THERMOMETER, "hidden" to EYE,
             "part.show." to EYE, "part.place." to ListIcons.PIN, "part.size." to SIZE, "part.color." to COLOUR, "part.opens." to SettingsIcons.APPS, "part." to FolderIcons.CARDS,

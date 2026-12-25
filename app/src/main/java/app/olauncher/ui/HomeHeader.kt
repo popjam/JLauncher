@@ -249,6 +249,9 @@ class HomeHeader(context: Context, private val page: (width: Int, height: Int, u
             views.values.forEach { it.running = value }
         }
 
+    fun box(part: Part): Rect? = views[part]?.takeIf { it.visibility == VISIBLE && it.width > 0 }
+        ?.let { Rect(it.left + it.slackX, it.top + it.slackY, it.right - it.slackX, it.bottom - it.slackY) }
+
     fun shows(part: Part) = views[part]?.visibility == VISIBLE
 
     fun show(pieces: Map<Part, HomePiece>) {

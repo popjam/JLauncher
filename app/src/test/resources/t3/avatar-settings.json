@@ -1,0 +1,1062 @@
+{
+ "groups": [
+  {
+   "id": "avatar",
+   "label": "Avatar",
+   "value": null
+  }
+ ],
+ "settings": [
+  {
+   "id": "assistant.bubble",
+   "label": "Speech bubble",
+   "group": "avatar",
+   "section": "Speech bubble",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "The avatar can speak in a speech bubble on the phone's Home screen. A tap anywhere closes it; for trivia the first tap shows the answer, and a choice of two answers when you tap one. Off means it never says anything there."
+  },
+  {
+   "id": "assistant.bubbleTyping",
+   "label": "Letters type out",
+   "group": "avatar",
+   "section": "Speech bubble",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "The words appear letter by letter. When off, or when animations are off on the phone, the whole line appears at once.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleAlone",
+   "label": "Speaks by itself",
+   "group": "avatar",
+   "section": "Speech bubble",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Now and then the avatar says something when you go Home. It stays quiet during a lockdown, in Bedtime mode and while something is waiting for you.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubblesPerWeek",
+   "label": "Average times a week",
+   "group": "avatar",
+   "section": "Speech bubble",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 50,
+    "unit": ""
+   },
+   "value": 2,
+   "valueLabel": "2",
+   "default": 2,
+   "help": "Roughly how many times a week the avatar speaks by itself. The days and times are random.",
+   "onlyWhen": {
+    "id": "assistant.bubbleAlone",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubblesPerDay",
+   "label": "Most in a day",
+   "group": "avatar",
+   "section": "Speech bubble",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 10,
+    "unit": ""
+   },
+   "value": 1,
+   "valueLabel": "1",
+   "default": 1,
+   "help": "The most times the avatar may speak by itself in one day. Holding it doesn't count.",
+   "onlyWhen": {
+    "id": "assistant.bubbleAlone",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleQuietFrom",
+   "label": "Quiet from",
+   "group": "avatar",
+   "section": "Speech bubble",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "time"
+   },
+   "value": "23:00",
+   "valueLabel": "23:00",
+   "default": "23:00",
+   "help": "The time of day the avatar stops speaking by itself.",
+   "onlyWhen": {
+    "id": "assistant.bubbleAlone",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleQuietTo",
+   "label": "Quiet until",
+   "group": "avatar",
+   "section": "Speech bubble",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "time"
+   },
+   "value": "07:00",
+   "valueLabel": "07:00",
+   "default": "07:00",
+   "help": "The time of day the avatar may speak by itself again.",
+   "onlyWhen": {
+    "id": "assistant.bubbleAlone",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleKindsOn",
+   "label": "Kinds of line",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "weird",
+      "label": "Weird"
+     },
+     {
+      "value": "joke",
+      "label": "Jokes"
+     },
+     {
+      "value": "noise",
+      "label": "Noises"
+     },
+     {
+      "value": "fact",
+      "label": "Facts"
+     },
+     {
+      "value": "affirmation",
+      "label": "Affirmations"
+     },
+     {
+      "value": "trivia",
+      "label": "Trivia"
+     },
+     {
+      "value": "question",
+      "label": "Questions"
+     },
+     {
+      "value": "worry",
+      "label": "Small worries"
+     },
+     {
+      "value": "memory",
+      "label": "Memories"
+     },
+     {
+      "value": "personal",
+      "label": "Personal"
+     },
+     {
+      "value": "rather",
+      "label": "Would you rather"
+     },
+     {
+      "value": "this-or-that",
+      "label": "This or that"
+     },
+     {
+      "value": "word",
+      "label": "New words"
+     },
+     {
+      "value": "dream",
+      "label": "Dreams"
+     },
+     {
+      "value": "song",
+      "label": "Song quotes"
+     },
+     {
+      "value": "news",
+      "label": "Light news"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "weird",
+    "joke",
+    "noise",
+    "fact",
+    "affirmation",
+    "trivia",
+    "question",
+    "worry",
+    "memory",
+    "personal",
+    "rather",
+    "this-or-that",
+    "word",
+    "dream",
+    "song",
+    "news"
+   ],
+   "valueLabel": "Weird, Jokes, Noises, Facts, Affirmations, Trivia, Questions, Small worries, Memories, Personal, Would you rather, This or that, New words, Dreams, Song quotes, Light news",
+   "default": [
+    "weird",
+    "joke",
+    "noise",
+    "fact",
+    "affirmation",
+    "trivia",
+    "question",
+    "worry",
+    "memory",
+    "personal",
+    "rather",
+    "this-or-that",
+    "word",
+    "dream",
+    "song",
+    "news"
+   ],
+   "help": "Which kinds of line the avatar says. Each one that is on is as likely as the others. Personal lines are about your habits or something you told the assistant lately, without names, amounts of money, health or appointments.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleKinds",
+   "label": "Your own kinds",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "texts",
+    "max": 20
+   },
+   "value": [],
+   "valueLabel": "None",
+   "default": [],
+   "help": "Your own kinds of line, each written as a name, a colon and what it means, such as \"riddle: a short riddle without the answer\". Each gets its own switch in Kinds of line.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleThemed",
+   "label": "Trivia and would you rather in theme",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 100,
+    "unit": "%"
+   },
+   "value": 50,
+   "valueLabel": "50%",
+   "default": 50,
+   "help": "How often a trivia question or a would you rather has to do with the avatar itself. The others can be about anything.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleNewsFeeds",
+   "label": "News comes from",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "texts",
+    "max": 6
+   },
+   "value": [
+    "https://rss.upi.com/news/odd_news.rss",
+    "https://feeds.bbci.co.uk/news/world/rss.xml",
+    "https://www.abc.net.au/news/feed/51120/rss.xml"
+   ],
+   "valueLabel": "https://rss.upi.com/news/odd_news.rss, https://feeds.bbci.co.uk/news/world/rss.xml, https://www.abc.net.au/news/feed/51120/rss.xml",
+   "default": [
+    "https://rss.upi.com/news/odd_news.rss",
+    "https://feeds.bbci.co.uk/news/world/rss.xml",
+    "https://www.abc.net.au/news/feed/51120/rss.xml"
+   ],
+   "help": "The news feeds a light news line is taken from, each an RSS address starting with https. Only stories from the last day are used.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.bubbleReady",
+   "label": "Lines kept ready",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 5,
+    "unit": ""
+   },
+   "value": 1,
+   "valueLabel": "1",
+   "default": 1,
+   "help": "How many new lines wait on the phone. One is written each time one is shown, and a line is deleted once you have seen it. More than one helps if you hold it several times in a row or are often offline.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "models.avatarLines",
+   "label": "Model for its lines",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "model"
+   },
+   "value": "newest:opus",
+   "valueLabel": "Newest Opus",
+   "default": "newest:opus",
+   "help": "The model that writes the avatar's lines, one short line at a time.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
+   "id": "assistant.avatarHoldDoes",
+   "label": "Holding it",
+   "group": "avatar",
+   "section": "Holding and movement",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "line",
+      "label": "Says a new line"
+     },
+     {
+      "value": "animation",
+      "label": "Plays its animation"
+     },
+     {
+      "value": "settings",
+      "label": "Opens its settings"
+     },
+     {
+      "value": "nothing",
+      "label": "Nothing"
+     }
+    ]
+   },
+   "value": "line",
+   "valueLabel": "Says a new line",
+   "default": "line",
+   "help": "What happens when you hold the avatar on the phone's Home screen. Saying a new line also plays its animation, or just the animation when Speech bubble is off."
+  },
+  {
+   "id": "assistant.avatarMoves",
+   "label": "Moves by itself",
+   "group": "avatar",
+   "section": "Holding and movement",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "choice",
+    "options": [
+     {
+      "value": "off",
+      "label": "Off"
+     },
+     {
+      "value": "home",
+      "label": "When you go Home"
+     },
+     {
+      "value": "sometimes",
+      "label": "Now and then"
+     },
+     {
+      "value": "always",
+      "label": "Always"
+     }
+    ]
+   },
+   "value": "sometimes",
+   "valueLabel": "Now and then",
+   "default": "sometimes",
+   "help": "Plays the current mood's animation on the phone's Home screen. \"When you go Home\" plays it once each time you arrive or press the Home button. \"Always\" uses the most battery."
+  },
+  {
+   "id": "assistant.avatarEverySeconds",
+   "label": "Moves every",
+   "group": "avatar",
+   "section": "Holding and movement",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 2,
+    "max": 3600,
+    "unit": "s"
+   },
+   "value": 20,
+   "valueLabel": "20 s",
+   "default": 20,
+   "help": "How many seconds the avatar waits between animations on the phone's Home screen when set to Now and then.",
+   "onlyWhen": {
+    "id": "assistant.avatarMoves",
+    "is": [
+     "sometimes"
+    ]
+   }
+  },
+  {
+   "id": "assistant.avatarBatterySaver",
+   "label": "Moves in battery saver",
+   "group": "avatar",
+   "section": "Holding and movement",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Keeps the avatar moving on the phone's Home screen while battery saver is on. When off, it stays still by itself until battery saver ends; holding it still works as set."
+  },
+  {
+   "id": "assistant.keepFace",
+   "label": "Keep this avatar",
+   "group": "avatar",
+   "section": "Which avatar",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": false,
+   "valueLabel": "Off",
+   "default": false,
+   "help": "Keeps the current avatar so plans and messages the assistant sends on its own won't switch it. Moods still change its drawing."
+  },
+  {
+   "id": "assistant.faceHoldMinutes",
+   "label": "New avatar stays for",
+   "group": "avatar",
+   "section": "Which avatar",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 10080,
+    "unit": "min"
+   },
+   "value": 60,
+   "valueLabel": "60 min",
+   "default": 60,
+   "help": "How many minutes an avatar set by hand or sent with a message stays on screen before plans can switch it again."
+  },
+  {
+   "id": "assistant.looks",
+   "label": "Shows moods",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "switch"
+   },
+   "value": true,
+   "valueLabel": "On",
+   "default": true,
+   "help": "Changes the avatar's drawing to match the current mood. Turn it off to always show the normal drawing instead."
+  },
+  {
+   "id": "assistant.moodsOn",
+   "label": "Moods shown",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "locked",
+      "label": "Locked"
+     },
+     {
+      "value": "listening",
+      "label": "Listening"
+     },
+     {
+      "value": "thinking",
+      "label": "Thinking"
+     },
+     {
+      "value": "hot",
+      "label": "Computer overheating"
+     },
+     {
+      "value": "bedtime",
+      "label": "Bedtime"
+     },
+     {
+      "value": "offline",
+      "label": "Offline or no Claude usage left"
+     },
+     {
+      "value": "overloaded",
+      "label": "Computer overloaded"
+     },
+     {
+      "value": "outage",
+      "label": "Claude is down"
+     },
+     {
+      "value": "broken",
+      "label": "A job failed"
+     },
+     {
+      "value": "needs-you",
+      "label": "Needs your answer"
+     },
+     {
+      "value": "battery-low",
+      "label": "Phone battery low"
+     },
+     {
+      "value": "landed",
+      "label": "Update finished"
+     },
+     {
+      "value": "over-budget",
+      "label": "Over budget"
+     },
+     {
+      "value": "usage-low",
+      "label": "Claude usage low"
+     },
+     {
+      "value": "under-budget",
+      "label": "Under budget"
+     },
+     {
+      "value": "charging",
+      "label": "Phone charging"
+     },
+     {
+      "value": "level-1",
+      "label": "Very low screen time"
+     },
+     {
+      "value": "level-2",
+      "label": "Low screen time"
+     },
+     {
+      "value": "level-3",
+      "label": "Moderate screen time"
+     },
+     {
+      "value": "level-4",
+      "label": "High screen time"
+     },
+     {
+      "value": "level-5",
+      "label": "Very high screen time"
+     }
+    ],
+    "ordered": false
+   },
+   "value": [
+    "locked",
+    "listening",
+    "thinking",
+    "hot",
+    "bedtime",
+    "offline",
+    "overloaded",
+    "outage",
+    "broken",
+    "needs-you",
+    "battery-low",
+    "landed",
+    "over-budget",
+    "usage-low",
+    "under-budget",
+    "charging",
+    "level-1",
+    "level-2",
+    "level-3",
+    "level-4",
+    "level-5"
+   ],
+   "valueLabel": "Locked, Listening, Thinking, Computer overheating, Bedtime, Offline or no Claude usage left, Computer overloaded, Claude is down, A job failed, Needs your answer, Phone battery low, Update finished, Over budget, Claude usage low, Under budget, Phone charging, Very low screen time, Low screen time, Moderate screen time, High screen time, Very high screen time",
+   "default": [
+    "locked",
+    "listening",
+    "thinking",
+    "hot",
+    "bedtime",
+    "offline",
+    "overloaded",
+    "outage",
+    "broken",
+    "needs-you",
+    "battery-low",
+    "landed",
+    "over-budget",
+    "usage-low",
+    "under-budget",
+    "charging",
+    "level-1",
+    "level-2",
+    "level-3",
+    "level-4",
+    "level-5"
+   ],
+   "help": "Turns each mood on or off for the avatar. Any mood turned off never shows, and the next mood that applies shows instead."
+  },
+  {
+   "id": "assistant.moodOrder",
+   "label": "Mood order",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "list",
+    "options": [
+     {
+      "value": "locked",
+      "label": "Locked"
+     },
+     {
+      "value": "listening",
+      "label": "Listening"
+     },
+     {
+      "value": "thinking",
+      "label": "Thinking"
+     },
+     {
+      "value": "hot",
+      "label": "Computer overheating"
+     },
+     {
+      "value": "bedtime",
+      "label": "Bedtime"
+     },
+     {
+      "value": "offline",
+      "label": "Offline or no Claude usage left"
+     },
+     {
+      "value": "overloaded",
+      "label": "Computer overloaded"
+     },
+     {
+      "value": "outage",
+      "label": "Claude is down"
+     },
+     {
+      "value": "broken",
+      "label": "A job failed"
+     },
+     {
+      "value": "needs-you",
+      "label": "Needs your answer"
+     },
+     {
+      "value": "battery-low",
+      "label": "Phone battery low"
+     },
+     {
+      "value": "landed",
+      "label": "Update finished"
+     },
+     {
+      "value": "over-budget",
+      "label": "Over budget"
+     },
+     {
+      "value": "usage-low",
+      "label": "Claude usage low"
+     },
+     {
+      "value": "under-budget",
+      "label": "Under budget"
+     },
+     {
+      "value": "charging",
+      "label": "Phone charging"
+     },
+     {
+      "value": "level-1",
+      "label": "Very low screen time"
+     },
+     {
+      "value": "level-2",
+      "label": "Low screen time"
+     },
+     {
+      "value": "level-3",
+      "label": "Moderate screen time"
+     },
+     {
+      "value": "level-4",
+      "label": "High screen time"
+     },
+     {
+      "value": "level-5",
+      "label": "Very high screen time"
+     }
+    ],
+    "ordered": true
+   },
+   "value": [
+    "locked",
+    "listening",
+    "thinking",
+    "hot",
+    "bedtime",
+    "offline",
+    "overloaded",
+    "outage",
+    "broken",
+    "needs-you",
+    "battery-low",
+    "landed",
+    "over-budget",
+    "usage-low",
+    "under-budget",
+    "charging",
+    "level-1",
+    "level-2",
+    "level-3",
+    "level-4",
+    "level-5"
+   ],
+   "valueLabel": "Locked, Listening, Thinking, Computer overheating, Bedtime, Offline or no Claude usage left, Computer overloaded, Claude is down, A job failed, Needs your answer, Phone battery low, Update finished, Over budget, Claude usage low, Under budget, Phone charging, Very low screen time, Low screen time, Moderate screen time, High screen time, Very high screen time",
+   "default": [
+    "locked",
+    "listening",
+    "thinking",
+    "hot",
+    "bedtime",
+    "offline",
+    "overloaded",
+    "outage",
+    "broken",
+    "needs-you",
+    "battery-low",
+    "landed",
+    "over-budget",
+    "usage-low",
+    "under-budget",
+    "charging",
+    "level-1",
+    "level-2",
+    "level-3",
+    "level-4",
+    "level-5"
+   ],
+   "help": "Sets which mood wins when several apply at once, with higher ones first. No Claude usage left lasts until it resets."
+  },
+  {
+   "id": "assistant.moodBedtimeFrom",
+   "label": "Bedtime from",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "time"
+   },
+   "value": "23:00",
+   "valueLabel": "23:00",
+   "default": "23:00",
+   "help": "When the bedtime drawing starts showing each evening. It also shows whenever the phone's Bedtime mode is on."
+  },
+  {
+   "id": "assistant.moodBedtimeTo",
+   "label": "Bedtime until",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "time"
+   },
+   "value": "07:00",
+   "valueLabel": "07:00",
+   "default": "07:00",
+   "help": "When the bedtime drawing stops showing each morning. It also shows whenever the phone's Bedtime mode is on."
+  },
+  {
+   "id": "assistant.moodBrokenMinutes",
+   "label": "Failed job shows for",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 10080,
+    "unit": "min"
+   },
+   "value": 240,
+   "valueLabel": "240 min",
+   "default": 240,
+   "help": "How many minutes the failed-job drawing stays on show after a job fails, before the avatar moves on to the next mood."
+  },
+  {
+   "id": "assistant.moodUpdateMinutes",
+   "label": "Finished update for",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 30,
+   "valueLabel": "30 min",
+   "default": 30,
+   "help": "How many minutes the finished-update drawing stays on show after an update finishes, before the avatar moves on."
+  },
+  {
+   "id": "assistant.moodBatteryPercent",
+   "label": "Low battery under",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 90,
+    "unit": "%"
+   },
+   "value": 15,
+   "valueLabel": "15%",
+   "default": 15,
+   "help": "Shows the low-battery drawing when the phone's battery drops below this percentage. It does not show while the phone is charging."
+  },
+  {
+   "id": "assistant.moodMusicSeconds",
+   "label": "Music stays for",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 300,
+    "unit": "s"
+   },
+   "value": 5,
+   "valueLabel": "5 s",
+   "default": 5,
+   "help": "How many seconds the music drawing stays on show after your phone stops playing, so it does not flicker between songs. At 0, it switches off right away."
+  },
+  {
+   "id": "assistant.moodOfflineSeconds",
+   "label": "Offline shows after",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 0,
+    "max": 300,
+    "unit": "s"
+   },
+   "value": 10,
+   "valueLabel": "10 s",
+   "default": 10,
+   "help": "How many seconds to wait without internet on your phone, or with your computer out of reach, before the offline drawing shows, so brief drops do not make it flicker. At 0, it switches on right away."
+  },
+  {
+   "id": "assistant.level1Minutes",
+   "label": "Happiest under",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 30,
+   "valueLabel": "30 min",
+   "default": 30,
+   "help": "Shows the happiest drawing while phone screen time today is under this many minutes. At this or above, the happy drawing shows."
+  },
+  {
+   "id": "assistant.level2Minutes",
+   "label": "Happy under",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 60,
+   "valueLabel": "60 min",
+   "default": 60,
+   "help": "Shows the happy drawing while phone screen time today is under this many minutes. At this or above, the normal drawing shows."
+  },
+  {
+   "id": "assistant.level3Minutes",
+   "label": "Normal under",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 120,
+   "valueLabel": "120 min",
+   "default": 120,
+   "help": "Shows the normal drawing while phone screen time today is under this many minutes. At this or above, the sad drawing shows."
+  },
+  {
+   "id": "assistant.level4Minutes",
+   "label": "Sad under",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 240,
+   "valueLabel": "240 min",
+   "default": 240,
+   "help": "Shows the sad drawing while phone screen time today is under this many minutes. At this or above, the saddest drawing shows."
+  },
+  {
+   "id": "assistant.moodPhoneMinutes",
+   "label": "Keep phone state for",
+   "group": "avatar",
+   "section": "Moods",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 5,
+    "max": 1440,
+    "unit": "min"
+   },
+   "value": 180,
+   "valueLabel": "180 min",
+   "default": 180,
+   "help": "How many minutes your computer and Raycast keep using the phone's last battery, charging, music, bedtime and screen-time report before forgetting it."
+  }
+ ],
+ "machines": [
+  {
+   "environmentId": "env-pc",
+   "name": "PC"
+  }
+ ]
+}

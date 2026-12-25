@@ -79,9 +79,10 @@ Lockdown and locks
   defensive settings              Defensive mode's switches as the phone has them (change them with settings set)
 
 The assistant's drawing on Home (its pictures are changed with T3 Mod's assistant tool)
-  drawing                         whether it shows, its size, unread badge and place
+  drawing                         whether it shows, its size, unread badge and place, and when it last spoke
   drawing on | off                show or hide it
   drawing size small|medium|large|extra large   (or 50-200 when Home isn't Classic)
+  drawing speak                   say a line the next time Home is in front (never during lockdown or bedtime)
   drawing sign dot|number|both|off    how unread messages show on it
   drawing faces assistant|plain   what popups and mood faces show: its drawings, or the plain pixel face
 

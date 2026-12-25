@@ -68,7 +68,7 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
                 return null
             }
             if (T3SettingsLists.isGroupPath(path)) {
-                T3SettingsLists.settingOf(path)?.let { return Routes.itemSettings(from, SettingsFragment.PROJECTS, T3SettingsLists.groupPath(T3SettingsLists.groupOf(path))) }
+                T3SettingsLists.settingOf(path)?.let { return T3SettingsLists.route(from, T3SettingsLists.groupOf(path)) }
                 if (T3SettingsLists.groupOf(path) == "assistant") return AssistantPageFragment.route()
                 return from.context?.let { DataLists.route(it, T3SettingsLists.SETTINGS) }
             }
@@ -90,6 +90,7 @@ internal class ProjectSettingsPage(private val page: SettingsFragment) {
 
     fun rows(path: String): SettingsBaseFragment.Rows {
         if (path == QuickSheetSettings.PATH) return QuickSheetSettings.rows(page)
+        if (T3SettingsLists.isAvatar(path) && T3SettingsLists.settingOf(path) == null) return HomeSettingsPage(page).avatarRows()
         if (T3SettingsLists.isGroupPath(path)) return T3SettingsPage.rows(page, path)
         val folder = ProjectFolders.find(path)
         if (FolderPaths.isProject(path)) {

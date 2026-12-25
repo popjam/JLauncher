@@ -1,0 +1,454 @@
+package app.olauncher.ui
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.SystemClock
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
+import androidx.fragment.app.Fragment
+import app.olauncher.R
+import app.olauncher.helper.Bedtime
+import app.olauncher.helper.Lockdown
+import app.olauncher.t3.AvatarLines
+import app.olauncher.t3.BubbleLayout
+import app.olauncher.t3.BubbleLine
+import app.olauncher.t3.BubbleSettings
+import app.olauncher.t3.BubbleShape
+import app.olauncher.t3.BubbleSpot
+import app.olauncher.t3.BubbleTalk
+import app.olauncher.t3.BubbleTiming
+import app.olauncher.t3.CellBox
+import app.olauncher.t3.Cells
+import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3Block
+import app.olauncher.t3.T3Hints
+import app.olauncher.t3.T3Lock
+import app.olauncher.t3.T3Sync
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+@SuppressLint("ViewConstructor")
+class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, private val host: Host) : View(main.context) {
+
+    interface Host {
+        fun face(): Rect?
+        fun name(): Rect?
+        fun keep(): List<Rect>
+        fun room(): Rect
+        fun press(): Boolean
+        fun release()
+        fun busy(): Boolean
+        fun openSettings()
+    }
+
+    private class Shown(val spot: BubbleSpot.Spot, val shell: BubbleShape.Drawn, val tail: BubbleShape.Tail, val line: BubbleLine?, val talk: BubbleTalk?) {
+        val x = spot.box.left
+        val y = spot.box.top
+    }
+
+    private var shown: Shown? = null
+    private var alone = false
+    private var needs = 0
+    private var arrow = false
+    private var dot = 0
+    private var bitmap: Bitmap? = null
+    private var bitmapX = 0
+    private var bitmapY = 0
+    private val paint = Paint()
+    private val target = Rect()
+    private var touchedAt = 0L
+    private var downX = 0f
+    private var downY = 0f
+    private var taking = false
+    private var heldAgain = false
+    private var resumed = false
+    private val cell get() = max(1, (CELL_DP * resources.displayMetrics.density).roundToInt())
+
+    private val back = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = close()
+    }
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        main.addView(this, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        fragment.requireActivity().onBackPressedDispatcher.addCallback(fragment.viewLifecycleOwner, back)
+    }
+
+    val open: Boolean get() = shown != null
+
+    fun resume() {
+        if (!resumed) {
+            T3AssistantStore.addListener(changed)
+            T3Sync.addListener(changed)
+        }
+        resumed = true
+        AvatarLines.onAsked = { arrived() }
+        arrived()
+    }
+
+    fun arrived() {
+        removeCallbacks(check)
+        if (resumed) postDelayed(check, SETTLE_MS)
+    }
+
+    fun homePressed() {
+        if (open) return close()
+        arrived()
+    }
+
+    fun pause() {
+        if (resumed) {
+            T3AssistantStore.removeListener(changed)
+            T3Sync.removeListener(changed)
+        }
+        resumed = false
+        AvatarLines.onAsked = null
+        removeCallbacks(check)
+        clear()
+    }
+
+    private val changed: () -> Unit = {
+        val other = shown?.line?.avatar?.takeIf { it.isNotEmpty() }?.let { it != AvatarNow.name(context) } == true
+        if (open && (other || needsNow() > needs)) close()
+        AvatarLines.fill(context)
+        if (AvatarLines.clock(context).asked) arrived()
+    }
+
+    fun hold(): Boolean {
+        val settings = AvatarLines.settings(context)
+        return when (settings.hold) {
+            BubbleSettings.HOLD_SETTINGS -> false
+            BubbleSettings.HOLD_NOTHING -> true
+            BubbleSettings.HOLD_LINE -> {
+                val moved = host.press()
+                if (!canSpeak(settings)) moved else {
+                    speak(byHold = true)
+                    true
+                }
+            }
+            else -> host.press()
+        }
+    }
+
+    private fun canSpeak(settings: BubbleSettings) = settings.on && settings.kinds?.isEmpty() != true && AvatarNow.avatar(context) != null && host.face() != null
+
+    private fun speak(byHold: Boolean) {
+        alone = !byHold
+        needs = needsNow()
+        AvatarLines.onAnswer = null
+        removeCallbacks(late)
+        val line = AvatarLines.pick(context)
+        if (line != null) return present(line, waiting = false)
+        present(null, waiting = true)
+        AvatarLines.onAnswer = { ready -> if (ready) AvatarLines.pick(context)?.let { present(it, waiting = false) } else notYet() }
+        postDelayed(late, WAIT_MS)
+        AvatarLines.fill(context, force = true)
+    }
+
+    private val late = Runnable { notYet() }
+
+    private fun notYet() {
+        AvatarLines.onAnswer = null
+        removeCallbacks(late)
+        if (shown?.line != null || !open) return
+        present(BubbleLine("", "", "", context.getString(R.string.bubble_none_yet)), waiting = false)
+    }
+
+    private fun needsNow(): Int = T3AssistantStore.unread(context) + T3AssistantStore.requests(context).size + (T3Hints.top(T3Sync.cached(context), requestsOnly = true)?.second ?: 0)
+
+    private val check = Runnable { checkAlone() }
+
+    private fun checkAlone() {
+        if (!resumed || open) return
+        AvatarLines.fill(context)
+        val settings = AvatarLines.settings(context)
+        val now = System.currentTimeMillis()
+        val kept = AvatarLines.clock(context)
+        if (!settings.alone && !kept.asked || !canSpeak(settings)) return
+        val clock = BubbleTiming.set(kept, settings.perWeek, now)
+        if (clock != kept) AvatarLines.setClock(context, clock)
+        if (!BubbleTiming.due(clock, settings.perDay, now, ZoneId.systemDefault()) || !quietPlace(settings)) return
+        if (AvatarLines.pick(context) == null) {
+            if (clock.asked) AvatarLines.onAnswer = { ready -> if (ready) arrived() }
+            return
+        }
+        if (SystemClock.uptimeMillis() - touchedAt < SETTLE_MS) return arrived()
+        speak(byHold = false)
+    }
+
+    private fun quietPlace(settings: BubbleSettings): Boolean {
+        if (BubbleTiming.quiet(LocalTime.now(), settings.quietFrom, settings.quietTo) || Bedtime.on()) return false
+        if (Lockdown.isOn(context) || T3Lock.current(context) != null || T3Block.on(context)) return false
+        if (needsNow() > 0 || T3AssistantStore.chat(context)?.answering == true) return false
+        if (Sheet.anyShown() || host.busy() || fragment.view?.hasWindowFocus() != true) return false
+        val audio = context.getSystemService(AudioManager::class.java)
+        if (audio.mode != AudioManager.MODE_NORMAL) return false
+        if (audio.activePlaybackConfigurations.any {
+                it.audioAttributes.usage == AudioAttributes.USAGE_ALARM || it.audioAttributes.usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+            }) return false
+        val alarm = context.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime ?: return true
+        return alarm - System.currentTimeMillis() > BubbleTiming.ALARM_NEAR
+    }
+
+    private fun Rect.cells(): CellBox {
+        val c = cell.toFloat()
+        val l = floor(left / c).toInt()
+        val t = floor(top / c).toInt()
+        return CellBox(l, t, ceil(right / c).toInt() - l, ceil(bottom / c).toInt() - t)
+    }
+
+    private fun present(line: BubbleLine?, waiting: Boolean) {
+        val bubble = AvatarNow.avatar(context)?.bubble
+        val face = host.face()?.cells()
+        if (bubble == null || face == null || width == 0) return clear()
+        val room = host.room().cells()
+        val page = BubbleSpot.Page(width / cell, height / cell, room.top + 1, room.bottom - 1, EDGE)
+        val most = page.width - 2 * EDGE
+        val layouts = if (line == null) listOf(BubbleLayout.waiting(bubble)) else WIDTHS.map { BubbleLayout.of(bubble, line, minOf(it, most)) }
+        val name = host.name()?.cells()
+        val spot = BubbleSpot.find(page, face, host.keep().map { it.cells() } + listOfNotNull(name), layouts, GAP)
+        val tail = BubbleSpot.tail(spot, face, name)
+        val typed = AvatarLines.settings(context).typing && ValueAnimator.areAnimatorsEnabled()
+        val was = open
+        stopTicking()
+        shown = Shown(spot, BubbleShape.draw(bubble, spot.layout.width, spot.layout.height, tail), tail, line, line?.let { BubbleTalk(it, typed) })
+        taking = line != null && line.id.isNotEmpty()
+        arrow = false
+        dot = 0
+        back.isEnabled = true
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        contentDescription = line?.let { listOfNotNull(it.text, it.source).joinToString(". ") } ?: context.getString(R.string.bubble_none_yet)
+        if (was || !ValueAnimator.areAnimatorsEnabled()) {
+            draw(whole = true)
+            postDelayed(tick, if (waiting) BubbleTalk.Pace.DOTS else if (typed) BubbleTalk.Pace.EMPTY else 0L)
+        } else grow(0)
+    }
+
+    private fun grow(at: Int) {
+        val size = BubbleTalk.Pace.SIZES.getOrNull(at)
+        if (size == null) {
+            draw(whole = true)
+            postDelayed(tick, BubbleTalk.Pace.EMPTY)
+            return
+        }
+        small(size)
+        step = Runnable { grow(at + 1) }.also { postDelayed(it, BubbleTalk.Pace.GROW) }
+    }
+
+    private var step: Runnable? = null
+
+    private fun small(size: Float) {
+        val s = shown ?: return
+        val bubble = s.spot.layout.bubble
+        fun least(whole: Int, span: IntRange) = whole - (span.last - span.first)
+        val w = max(bubble.frame?.let { least(it.width, it.across) } ?: 10, (s.spot.layout.width * size).roundToInt())
+        val h = max(bubble.frame?.let { least(it.height, it.down) } ?: 10, (s.spot.layout.height * size).roundToInt())
+        val share = s.tail.base / (if (s.spot.side == BubbleShape.Side.TOP || s.spot.side == BubbleShape.Side.BOTTOM) s.spot.layout.width else s.spot.layout.height).toFloat()
+        val (dx, dy) = when (s.spot.side) {
+            BubbleShape.Side.TOP -> ((s.spot.layout.width - w) * share).roundToInt() to 0
+            BubbleShape.Side.BOTTOM -> ((s.spot.layout.width - w) * share).roundToInt() to s.spot.layout.height - h
+            BubbleShape.Side.LEFT -> 0 to ((s.spot.layout.height - h) * share).roundToInt()
+            BubbleShape.Side.RIGHT -> s.spot.layout.width - w to ((s.spot.layout.height - h) * share).roundToInt()
+        }
+        val base = (share * (if (s.spot.side == BubbleShape.Side.TOP || s.spot.side == BubbleShape.Side.BOTTOM) w else h)).roundToInt()
+        val drawn = BubbleShape.draw(bubble, w, h, BubbleShape.Tail(s.spot.side, app.olauncher.t3.Cell(s.tail.tip.x - dx, s.tail.tip.y - dy), base))
+        put(drawn.cells, s.x + dx + drawn.left, s.y + dy + drawn.top)
+    }
+
+    private fun draw(whole: Boolean = false) {
+        val s = shown ?: return
+        val cells = Cells(s.shell.cells.width, s.shell.cells.height, s.shell.cells.pixels.copyOf())
+        val x = -s.shell.left
+        val y = -s.shell.top
+        when {
+            s.talk == null -> s.spot.layout.dots(cells, x, y, dot)
+            !whole || s.talk.count > 0 || s.talk.stage != BubbleTalk.Stage.TEXT -> s.spot.layout.words(cells, x, y, s.talk)
+        }
+        if (arrow) s.spot.layout.arrow(cells, x, y)
+        put(cells, s.x + s.shell.left, s.y + s.shell.top)
+    }
+
+    private fun put(cells: Cells, x: Int, y: Int) {
+        val b = bitmap?.takeIf { it.width == cells.width && it.height == cells.height } ?: Bitmap.createBitmap(cells.width, cells.height, Bitmap.Config.ARGB_8888).also { bitmap = it }
+        b.setPixels(cells.pixels, 0, cells.width, 0, 0, cells.width, cells.height)
+        bitmapX = x
+        bitmapY = y
+        invalidate()
+    }
+
+    private val tick = Runnable { beat() }
+
+    private fun beat() {
+        val s = shown ?: return
+        val talk = s.talk
+        if (talk == null) {
+            dot = (dot + 1) % 3
+            draw()
+            postDelayed(tick, BubbleTalk.Pace.DOTS)
+            return
+        }
+        take()
+        if (!talk.still) {
+            arrow = false
+            val next = talk.step()
+            draw()
+            postDelayed(tick, next ?: BubbleTalk.Pace.STOP)
+            return
+        }
+        if (!talk.arrow) return draw()
+        arrow = !arrow || !ValueAnimator.areAnimatorsEnabled()
+        draw()
+        if (ValueAnimator.areAnimatorsEnabled()) postDelayed(tick, if (arrow) BubbleTalk.Pace.ARROW_ON else BubbleTalk.Pace.ARROW_OFF)
+    }
+
+    private fun take() {
+        val line = shown?.line ?: return
+        if (!taking) return
+        taking = false
+        if (alone) {
+            val perWeek = AvatarLines.settings(context).perWeek
+            AvatarLines.setClock(context, BubbleTiming.spoke(AvatarLines.clock(context), perWeek, System.currentTimeMillis(), ZoneId.systemDefault()))
+        } else AvatarLines.setClock(context, AvatarLines.clock(context).copy(spokeAt = System.currentTimeMillis(), asked = false))
+        AvatarLines.shown(context, line)
+    }
+
+    private fun stopTicking() {
+        removeCallbacks(tick)
+        step?.let { removeCallbacks(it) }
+        step = null
+    }
+
+    fun close() {
+        if (!open) return
+        val s = shown
+        stopTicking()
+        letGo()
+        if (s == null || !ValueAnimator.areAnimatorsEnabled()) return clear()
+        fun shrink(at: Int) {
+            val size = BubbleTalk.Pace.SIZES.getOrNull(at) ?: return clear()
+            shown = s
+            small(size)
+            shown = null
+            step = Runnable { shrink(at - 1) }.also { postDelayed(it, BubbleTalk.Pace.GROW) }
+        }
+        shrink(BubbleTalk.Pace.SIZES.lastIndex)
+    }
+
+    private fun letGo() {
+        AvatarLines.onAnswer = null
+        removeCallbacks(late)
+        removeCallbacks(holding)
+        shown = null
+        taking = false
+        back.isEnabled = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        contentDescription = null
+    }
+
+    private fun clear() {
+        stopTicking()
+        letGo()
+        if (bitmap == null) return
+        bitmap = null
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val b = bitmap ?: return
+        val c = cell
+        target.set(bitmapX * c, bitmapY * c, (bitmapX + b.width) * c, (bitmapY + b.height) * c)
+        canvas.drawBitmap(b, null, target, paint)
+    }
+
+    private val holding = Runnable {
+        heldAgain = true
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        if (!hold()) {
+            clear()
+            host.openSettings()
+        }
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        tapped(null)
+        return true
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            touchedAt = SystemClock.uptimeMillis()
+            if (!open) return false
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                heldAgain = false
+                parent?.requestDisallowInterceptTouchEvent(true)
+                if (host.face()?.contains(event.x.toInt(), event.y.toInt()) == true)
+                    postDelayed(holding, (ViewConfiguration.getLongPressTimeout() - 60L).coerceAtLeast(250L))
+            }
+            MotionEvent.ACTION_MOVE -> if (abs(event.x - downX) + abs(event.y - downY) > ViewConfiguration.get(context).scaledTouchSlop) removeCallbacks(holding)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(holding)
+                if (heldAgain) host.release() else if (event.actionMasked == MotionEvent.ACTION_UP) tapped(event)
+            }
+        }
+        return true
+    }
+
+    private fun tapped(event: MotionEvent?) {
+        val s = shown ?: return
+        val talk = s.talk ?: return close()
+        val x = event?.let { floor(it.x / cell).toInt() - s.x }
+        val y = event?.let { floor(it.y / cell).toInt() - s.y }
+        val inside = x == null || y == null || (x in 0 until s.spot.layout.width && y in 0 until s.spot.layout.height)
+        val choice = if (x == null || y == null) null else s.spot.layout.choices.indexOfFirst { (box, _) -> box.contains(x, y) }.takeIf { it >= 0 }
+        stopTicking()
+        take()
+        if (talk.tap(inside, choice) == BubbleTalk.Tap.CLOSE) return close()
+        arrow = false
+        draw()
+        announceForAccessibility(when (talk.stage) {
+            BubbleTalk.Stage.ANSWER -> talk.line.answer
+            BubbleTalk.Stage.REPLY -> talk.line.choices[talk.picked].reply
+            BubbleTalk.Stage.CHOICES -> talk.line.choices.joinToString(". ") { it.text }
+            else -> talk.line.text
+        })
+        postDelayed(tick, BubbleTalk.Pace.EMPTY)
+    }
+
+    companion object {
+        private const val CELL_DP = 2f
+        private const val EDGE = 4
+        private const val GAP = 3
+        private const val SETTLE_MS = 1200L
+        private const val WAIT_MS = 15_000L
+        private val WIDTHS = listOf(104, 96, 88, 80, 72, 64, 56)
+
+    }
+}

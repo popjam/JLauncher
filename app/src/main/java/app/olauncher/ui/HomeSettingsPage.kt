@@ -20,14 +20,16 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
     companion object {
         const val PARTS = "parts"
         const val APP_LIST = "appList"
+        const val AVATAR = "avatar"
         const val PART = "part:"
 
         fun partOf(item: String): Part? = item.takeIf { it.startsWith(PART) }?.let { Part.of(it.removePrefix(PART)) }
 
-        fun valid(item: String) = item == PARTS || item == APP_LIST || partOf(item) != null
+        fun valid(item: String) = item == PARTS || item == APP_LIST || item == AVATAR || partOf(item) != null
 
         fun siblings(context: Context, item: String): List<String> =
-            if (partOf(item) != null) HomeLooks.look(context).order.map { PART + it.id } else listOf(PARTS, APP_LIST)
+            if (AvatarSettings.isFace(item)) listOf(item)
+            else if (partOf(item) != null) HomeLooks.look(context).order.filter { it != Part.FACE }.map { PART + it.id } else listOf(PARTS, APP_LIST)
 
         fun name(part: Part): Int = when (part) {
             Part.CLOCK -> R.string.home_part_clock
@@ -77,11 +79,12 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
     fun title(item: String): String = getString(when (item) {
         PARTS -> R.string.home_parts
         APP_LIST -> R.string.home_app_list
+        AVATAR -> R.string.assistant_drawing
         else -> name(partOf(item) ?: Part.CLOCK)
     })
 
     fun icon(item: String): String = when (partOf(item)) {
-        null -> if (item == APP_LIST) SettingsIcons.APPS else SettingsIcons.CARDS
+        null -> if (item == APP_LIST) SettingsIcons.APPS else if (item == AVATAR) StatIcons.MOOD else SettingsIcons.CARDS
         Part.CLOCK -> AppIcons.named("clock")!!.grid
         Part.DATE -> AppIcons.named("calendar")!!.grid
         Part.BATTERY -> StatIcons.BATTERY
@@ -114,6 +117,7 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
     fun rows(item: String): SettingsBaseFragment.Rows = when (item) {
         PARTS -> partsRows()
         APP_LIST -> appRows()
+        AVATAR, PART + Part.FACE.id -> avatarRows()
         else -> partOf(item)?.let { partRows(it) } ?: SettingsBaseFragment.Rows()
     }
 
@@ -124,7 +128,7 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
         val classic = HomeLooks.classic(context)
         val rows = look.order.map { part ->
             part to page.row("part.${part.id}", getString(name(part)), R.string.info_home_part,
-                if (shows(context, part)) getString(place(look.part(part).zone)) else getString(R.string.off), Control.Opens, enabled = !classic) { open(PART + part.id) }
+                if (shows(context, part)) getString(place(look.part(part).zone)) else getString(R.string.off), Control.Opens, enabled = !classic) { open(if (part == Part.FACE) AVATAR else PART + part.id) }
                 .copy(icon = icon(PART + part.id))
         }
         return SettingsBaseFragment.Rows(rows.map { it.second }) { views ->
@@ -189,13 +193,15 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
         }
     }
 
+    fun avatarRows(): SettingsBaseFragment.Rows = AvatarSettings.rows(page) { partRows(Part.FACE) }
+
     private fun partRows(part: Part): SettingsBaseFragment.Rows {
         val look = HomeLooks.look(context)
         val own = look.part(part)
         val on = !HomeLooks.classic(context)
         val loose = on && !(part == Part.BATTERY && look.battery == HomeLook.BATTERY_DATE)
         return SettingsBaseFragment.Rows(
-            showRow(part, on),
+            if (part == Part.FACE) null else showRow(part, on),
             opensRow(part, getString(R.string.same_opens)),
             page.row("part.place.${part.id}", getString(R.string.home_place), R.string.info_home_place, getString(place(own.zone)), enabled = loose).let { row ->
                 page.picked(row, Zone.entries.map { getString(place(it)) }, own.zone.ordinal) {

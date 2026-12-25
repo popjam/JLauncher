@@ -68,7 +68,7 @@ object T3ServerSettingsRules {
     fun applies(setting: T3ServerSetting, all: T3ServerSettings): Boolean {
         val rule = setting.onlyWhen ?: return true
         val other = all.get(rule.id) ?: return true
-        return other.value?.toString() in rule.values
+        return other.value?.toString() in rule.values && (other.id == setting.id || applies(other, all))
     }
 
     fun parse(body: String?): T3ServerSettings? {

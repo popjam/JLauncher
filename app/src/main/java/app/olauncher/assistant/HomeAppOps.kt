@@ -16,6 +16,8 @@ import app.olauncher.helper.Limits
 import app.olauncher.helper.Places
 import app.olauncher.helper.RowNames
 import app.olauncher.helper.isPrivateSpaceProfile
+import app.olauncher.t3.AvatarLines
+import app.olauncher.ui.HomeDrawing
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -114,11 +116,24 @@ internal object HomeOps : OpArea {
             pages.put(JSONObject().put("page", p + 1).put("apps", apps))
         }
         return JSONObject().put("appsOnHome", prefs.homeAppsNum).put("pageCount", prefs.homePages).put("pages", pages)
-            .put("drawing", drawingPlace(context)).put("look", HomeLookOps.state(context))
+            .put("drawing", drawingPlace(context)).put("bubble", bubble(context)).put("look", HomeLookOps.state(context))
     }
 
     private fun drawingPlace(context: Context): JSONObject = Arrangement.drawingAt(context)
         ?.let { JSONObject().put("x", it.first.toDouble()).put("y", it.second.toDouble()) } ?: JSONObject().put("default", true)
+
+    private fun bubble(context: Context): JSONObject {
+        val clock = AvatarLines.clock(context)
+        return JSONObject().put("ready", AvatarLines.waiting(context)).put("spokeAt", clock.spokeAt).put("asked", clock.asked)
+    }
+
+    private fun speak(c: Ctx): Applied {
+        if (!HomeDrawing.available(c.context) || !c.prefs.assistantDrawing) AssistantRules.invalid("The avatar isn't shown on Home.")
+        if (!AvatarLines.settings(c.context).wanted) AssistantRules.invalid("The speech bubble is off in the avatar's settings.")
+        val before = bubble(c.context)
+        AvatarLines.askToSpeak(c.context)
+        return Applied(before, bubble(c.context), null)
+    }
 
     private fun placeDrawing(c: Ctx): Applied {
         if (!HomeLooks.classic(c.context)) AssistantRules.invalid(c.context.getString(R.string.home_only_classic))
@@ -140,6 +155,7 @@ internal object HomeOps : OpArea {
     }
 
     override val ops = listOf(
+        Op("home.drawing.speak", current = { c -> bubble(c.context) }, locks = Locks.none(HOME_ROWS), apply = ::speak),
         Op("home.drawing.place", current = { c -> drawingPlace(c.context) }, locks = Locks.none(HOME_ROWS), apply = ::placeDrawing),
         Op("home.slot.set", CHANGING, current = { c -> slotObj(c.prefs, page(c), slot(c)) }, locks = Locks.none(HOME_ROWS)) { c ->
             val page = page(c)

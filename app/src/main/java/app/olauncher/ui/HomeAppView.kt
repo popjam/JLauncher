@@ -154,6 +154,17 @@ class HomeAppView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
     }
 
+    fun inkBoxes(): List<android.graphics.Rect> {
+        val row = row ?: return listOf(android.graphics.Rect(paddingLeft, paddingTop, width - paddingRight, height - paddingBottom))
+        if (width == 0 || height == 0) return emptyList()
+        val b = ready(row)
+        val half = maxOf(b.icon, b.textSize) / 2f
+        fun box(from: Float, to: Float) = android.graphics.Rect(from.toInt(), (height / 2f - half).toInt(), ceilInt(to), ceilInt(height / 2f + half))
+        val edge = px(TypedValue.COMPLEX_UNIT_DIP, StatListFragment.ROW_SIDE_DP.toFloat())
+        val count = if (b.count == 0f) null else if (side == Gravity.END) box(edge, edge + b.count) else box(width - edge - b.count, width - edge)
+        return listOfNotNull(box(b.left, b.left + b.content), count)
+    }
+
     fun ink(row: Row): Int = row.textColor ?: currentTextColor
 
     private fun onLabel(x: Float): Boolean {

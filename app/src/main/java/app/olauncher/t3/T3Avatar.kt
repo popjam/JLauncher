@@ -49,7 +49,9 @@ data class AvatarDrawing(val colors: List<Int>, val rows: List<String>, val hold
     }
 }
 
-data class Avatar(val name: String, val changedAt: String, val moods: Map<String, AvatarDrawing>) {
+data class Avatar(val name: String, val changedAt: String, val moods: Map<String, AvatarDrawing>, val ownBubble: AvatarBubble? = null) {
+
+    val bubble: AvatarBubble by lazy { ownBubble ?: AvatarBubble.plain(drawing(T3Moods.NORMAL)?.let { it.pixels(it.rows).toList() }.orEmpty()) }
 
     fun drawing(mood: String): AvatarDrawing? = moods[mood] ?: moods[T3Moods.NORMAL]
 
@@ -62,7 +64,7 @@ data class Avatar(val name: String, val changedAt: String, val moods: Map<String
             val moods = o.optJSONObject("moods") ?: return null
             val drawings = LinkedHashMap<String, AvatarDrawing>()
             moods.keys().forEach { id -> AvatarDrawing.parse(moods.optJSONObject(id))?.let { drawings[id] = it } }
-            return Avatar(o.optString("name"), o.optString("changedAt"), drawings)
+            return Avatar(o.optString("name"), o.optString("changedAt"), drawings, AvatarBubble.parse(o.optJSONObject("bubble")))
         }
     }
 }

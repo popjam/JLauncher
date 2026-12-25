@@ -562,7 +562,8 @@ class SettingsFragment : LockdownBaseFragment() {
             open(LockdownPageFragment.LIMITS, highlight = it)
         }
         CATEGORIES.filter { it != LOCKDOWN }.forEach { key -> add(pageRows(key), name(RowLooks.settingsKey(key), pageTitle(key)), RowLooks.settingsKey(key)) { openPage(key, it) } }
-        (listOf(HomeSettingsPage.PARTS, HomeSettingsPage.APP_LIST) + HomeLooks.look(requireContext()).order.map { HomeSettingsPage.PART + it.id }).forEach { item ->
+        (listOf(HomeSettingsPage.AVATAR, HomeSettingsPage.PARTS, HomeSettingsPage.APP_LIST) + HomeLooks.look(requireContext()).order.map { HomeSettingsPage.PART + it.id }
+            .filterNot { it != HomeSettingsPage.AVATAR && AvatarSettings.isFace(it) }).forEach { item ->
             val path = listOfNotNull(pageTitle(HOME), getString(R.string.home_parts).takeIf { HomeSettingsPage.partOf(item) != null }, name(RowLooks.settingsKey(HOME, item), homePage.title(item)))
             add(homePage.rows(item), path.joinToString(" › "), RowLooks.settingsKey(HOME, item)) { key ->
                 Nav.open(this, Routes.itemSettings(this, HOME, item).also { it.args.putString(HIGHLIGHT, key) })
@@ -603,9 +604,6 @@ class SettingsFragment : LockdownBaseFragment() {
     }
 
     // --- Home screen ---
-
-    private val DRAWING_SIZES = listOf("small", "medium", "large", "xlarge")
-    private val DRAWING_BADGES = listOf("dot", "number", "both", "off")
 
     private fun homeRows(): Rows {
         val context = requireContext()
@@ -653,32 +651,8 @@ class SettingsFragment : LockdownBaseFragment() {
                 viewModel.moveHomeWidgets = true
                 runCatching { findNavController().popBackStack(R.id.mainFragment, false) }
             },
-            switch("drawing", getString(R.string.assistant_drawing), R.string.info_drawing, prefs.assistantDrawing) {
-                prefs.assistantDrawing = it
-                render()
-            },
-            cycle("drawingSize", getString(R.string.size), R.string.info_drawing_size,
-                listOf(R.string.size_small, R.string.size_medium, R.string.size_large, R.string.size_extra_large).map { getString(it) },
-                DRAWING_SIZES.indexOf(prefs.assistantDrawingSize), level = 1, enabled = classic && prefs.assistantDrawing) {
-                prefs.assistantDrawingSize = DRAWING_SIZES[it]
-                render()
-            },
-            cycle("drawingBadge", getString(R.string.unread_badge), R.string.info_drawing_badge,
-                listOf(R.string.badge_dot, R.string.badge_number, R.string.badge_both, R.string.off).map { getString(it) },
-                DRAWING_BADGES.indexOf(prefs.assistantDrawingBadge), level = 1, enabled = prefs.assistantDrawing) {
-                prefs.assistantDrawingBadge = DRAWING_BADGES[it]
-                render()
-            },
-            row("drawingReset", getString(R.string.reset_position), R.string.info_drawing_reset,
-                value = if (Arrangement.drawingAt(context) != null) getString(R.string.widgets_moved) else null, level = 1,
-                enabled = classic && prefs.assistantDrawing) {
-                Arrangement.setDrawingAt(context, null)
-                render()
-            },
-            segment("faces", getString(R.string.faces), R.string.info_faces, listOf(R.string.faces_assistant, R.string.faces_plain).map { getString(it) },
-                if (prefs.faces == Faces.PLAIN) 1 else 0) {
-                prefs.faces = if (it == 1) Faces.PLAIN else Faces.ASSISTANT
-                render()
+            row("homeAvatar", getString(R.string.assistant_drawing), R.string.info_home_avatar, control = Control.Opens) {
+                Nav.open(this, AvatarSettings.route(this))
             },
             if (sizes.size <= 5) cycle("textSize", getString(R.string.text_size), R.string.info_text_size, sizes.map { sizeName(it) }, size) { setTextSize(sizes[it]) }
             else row("textSize", getString(R.string.text_size), R.string.info_text_size, value = sizeName(prefs.textSizeScale)) {

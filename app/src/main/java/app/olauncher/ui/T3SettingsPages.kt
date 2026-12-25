@@ -41,6 +41,11 @@ internal object T3SettingsLists {
 
     fun settingOf(path: String) = path.removePrefix(PATH).removePrefix("/").substringAfter('/', "").takeIf { it.isNotEmpty() }
 
+    fun isAvatar(path: String) = isGroupPath(path) && groupOf(path) == AvatarSettings.GROUP
+
+    fun route(from: Fragment, group: String): NavRoute =
+        if (group == AvatarSettings.GROUP) AvatarSettings.route(from) else Routes.itemSettings(from, SettingsFragment.PROJECTS, groupPath(group))
+
     fun settingPath(group: String, id: String) = "$PATH/$group/$id"
 
     fun kept(context: Context): T3ServerSettings? = T3Settings.shown(context)
@@ -53,6 +58,7 @@ internal object T3SettingsLists {
         "watchdog" -> FolderIcons.CLOCK
         "updates" -> FolderIcons.PROGRESS
         "assistant" -> T3Pa.GRID
+        AvatarSettings.GROUP -> StatIcons.MOOD
         else -> StatIcons.GEAR
     }
 
@@ -72,7 +78,7 @@ internal object T3SettingsLists {
                 if (settings == null) listOf(DataRow("unavailable", context.getString(R.string.t3_settings_unavailable), section = true))
                 else settings.groups.map { g ->
                     DataRow(g.id, if (g.id == "assistant") T3AssistantStore.name(context) else g.label, icon(g.id), ProjectRegistry.T3_AMBER, g.value,
-                        onTap = { f -> Nav.open(f, Routes.itemSettings(f, SettingsFragment.PROJECTS, groupPath(g.id))) })
+                        onTap = { f -> Nav.open(f, route(f, g.id)) })
                 }
             }
         },
@@ -90,7 +96,7 @@ internal object T3SettingsPage {
     }
 
     fun siblings(context: Context): List<String> =
-        T3SettingsLists.kept(context)?.groups?.map { T3SettingsLists.groupPath(it.id) }.orEmpty()
+        T3SettingsLists.kept(context)?.groups?.filter { it.id != AvatarSettings.GROUP }?.map { T3SettingsLists.groupPath(it.id) }.orEmpty()
 
     private val pulling = java.util.concurrent.atomic.AtomicBoolean(false)
     private var pulledAt = 0L
@@ -124,7 +130,13 @@ internal object T3SettingsPage {
         val settings = T3SettingsLists.kept(context) ?: return SettingsBaseFragment.Rows()
         drawn[page] = settings
         T3SettingsLists.settingOf(path)?.let { id -> settings.get(id)?.let { return subRows(page, settings, it) } }
-        val group = T3SettingsLists.groupOf(path)
+        return groupRows(page, T3SettingsLists.groupOf(path))
+    }
+
+    fun groupRows(page: SettingsFragment, group: String): SettingsBaseFragment.Rows {
+        pull(page)
+        val settings = T3SettingsLists.kept(page.requireContext()) ?: return SettingsBaseFragment.Rows()
+        drawn[page] = settings
         val own = if (group == "assistant") assistantRows(page) else emptyList()
         return SettingsBaseFragment.Rows(own + T3ServerSettingsRules.sections(settings.inGroup(group).filter { T3ServerSettingsRules.applies(it, settings) }).flatMap { (heading, inside) ->
             val rows = inside.map { row(page, settings, it) }

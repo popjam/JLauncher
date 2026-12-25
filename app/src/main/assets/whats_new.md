@@ -1,7 +1,11 @@
 # 2026-12-25
 - Page titles are no longer cut off with dots. A long one gets smaller or takes two lines. T3 pages show a short name when your computer sends one, with the full name on the page.
+- Hold your avatar on Home and it says something new in a pixel speech bubble, typed out letter by letter. Tap anywhere to close it.
+- What it says is different every time: odd thoughts, jokes, facts, trivia, would you rather, song quotes, light news and more. Tap a trivia question to see the answer.
+- Now and then your avatar speaks by itself, about twice a week. It never does during lockdown or bedtime, or when something is waiting for you.
+- All of your avatar's settings are now on one page: Settings › Home screen › Avatar. Choose what it says, how often, and what holding it does.
 - Popups, block screens and the pause before an app now show your assistant's drawing instead of the plain pixel face. The border is red when something is blocked, amber for warnings and your accent colour when something is done.
-- Moods, journal entries, screen time and your happy-to-sad stats use your assistant's five drawings too, with a line in the mood's colour underneath. Switch back in Settings › Home screen › Faces.
+- Moods, journal entries, screen time and your happy-to-sad stats use your assistant's five drawings too, with a line in the mood's colour underneath. Switch back in Settings › Home screen › Avatar.
 - Your assistant's drawing now changes while your phone is playing music, a podcast or a video. You can set how long it stays after playback stops in your assistant's settings.
 - Your assistant's face on Home stops thinking by itself soon after its message is ready, even when the notification arrives late.
 - T3 › Stats now has a page for each computer.

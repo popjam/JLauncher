@@ -289,7 +289,7 @@ Behaviours (keep them on every page):
   `WARNING` (amber: warnings, deletes), `SETTINGS` (grey: setting explanations and pickers), `QUESTION` (white: plain
   choices; the default), `SUCCESS` (accent: done, the tutorial), `CHECK_IN` (the face chosen in the check-in).
 - Faces (`ui/Faces.kt`, tested): the mascot and the mood faces show the assistant's avatar, still, whenever Home would
-  (`HomeDrawing.available`), unless Settings › Home screen › `home.faces` is Plain. What the popup is about picks the drawing
+  (`HomeDrawing.available`), unless Settings › Home screen › Avatar › `home.faces` is Plain. What the popup is about picks the drawing
   (`Mascot.mood`), never the assistant's mood now: blocked = `locked`; warnings and questions with two or more buttons and no list =
   `needs-you`; settings, lists and pickers = `normal`; done = `landed`; moods and screen time = the five `level-` drawings. A missing
   drawing is `normal`; no avatar = the pixel face. Always ask `Faces`, which reads only drawings kept on the phone, and never build
@@ -374,11 +374,28 @@ Behaviours (keep them on every page):
 - Placing is pure (`helper/DrawingPlace.kt`, tested): beside the widget rows on their inner side at the upper row's top,
   shrunk (to 32dp at least) rather than covering the clock, date or an app; else the other top corner, else under or over
   the widgets (moved widgets and centred Home skip "beside"). Sizes 32/44/64/80dp, whole-pixel cells.
-- Tap = the chat (through `T3Gate`, so lockdown and T3 lock rules are the chat's). Hold = Settings › Home screen.
+- Tap = the chat (through `T3Gate`, so lockdown and T3 lock rules are the chat's). Hold = what "Holding it" is set to (see The avatar's speech bubble).
   Hold-drag = anywhere (`Arrangement.drawingAt`, fractions, in the backup); the Hide zone is at the bottom.
 - Unread badge: dot, number ("9+"), both or off, with a black edge so it shows on a face of its own colour. Unread and the face come from the fresher of the chat copy (`chatAt`,
   bumped by reading) and the inbox copy (`inboxAt`); `T3Sync.dropRequest` keeps `inboxAt`.
 - The pictures and their rotation belong to T3 Mod (`faceSchedule`); the phone has no collection or picker.
+- Every avatar setting is on one page, Settings › Home screen › Avatar (`ui/AvatarSettings.kt`, item `HomeSettingsPage.AVATAR`): a live preview, the phone's own rows
+  (shown, size, place, badge, popups), then the server's whole `avatar` group. Everything else that means the avatar's settings (the face part, T3 settings › Avatar,
+  holding it) opens this page; a new avatar setting goes there and nowhere else. A setting hides with whatever it depends on, all the way up (`applies`).
+
+## The avatar's speech bubble
+- `ui/HomeBubble.kt` is one see-through view over Home for the bubble (closed, it lets every touch through); `HomeFragment` gives it the face's box, the boxes to keep clear
+  and the room. Pure and tested (`BubbleTest`): `t3/SpeechBubble.kt` (shape, layout, placing, tail, taps and typing), `t3/BubbleFont.kt` (pixel letters),
+  `t3/BubbleTiming.kt` (when, settings, habits). `t3/AvatarLines.kt` keeps the lines in `filesDir/t3-avatar-lines.json`.
+- The bubble is the avatar's own `bubble` (`{text, fill, tail, frame?}`, T3 Mod's AGENTS.md); without one, a plain bubble in the avatar's colours. Never build a frame into the app.
+- Lines come from `POST /assistant/line`, asked for only right after one was shown, when none is ready on Home's arrival, or on a hold with none ready; never on a timer, and
+  after a failure not again for 10 minutes unless held. A shown line is deleted at once; a line of another avatar, of a kind that is off, or past its `until` (news) is dropped.
+  A hold with nothing ready shows three dots, then the line, or "No new line yet" after 15 s: never an old line, never a wait that blocks Home.
+- Holding always speaks, also during lockdown, a T3 lock and bedtime. By itself (`bubblesPerWeek`, `bubblesPerDay`, random gaps) it is only looked at when Home comes to the
+  front, and never during lockdown, a T3 lock, quiet hours, bedtime mode, a call, an alarm (ringing or within 20 minutes), with a sheet open or while anything waits for James.
+- A tap anywhere closes it and reaches nothing under it, except: trivia shows its answer first, and this-or-that takes a pick. Back and Home close it too.
+- `personal` lines rest on `BubbleHabits.notes`: trends and shops only, never an amount, a number, a health shop or a place.
+- Testing: `t3-mock` `/_bubble` (its docstring) with `app/src/test/resources/t3/avatar-settings.json`, and avatars with a `bubble` in Drive `My Drive/2026-12-25 Avatar bubbles`.
 
 ## App list and app icons
 - Settings › Apps › Style: Pixel (default; `HomeAppView`, Home's row, in `adapter_app_drawer`) or Text (the same view with `row == null`, the old plain list).
@@ -489,7 +506,7 @@ Behaviours (keep them on every page):
     `apps.style` and `apps.autoDraw`.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
     `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
-    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | place <x> <y>|reset` (the
+    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | place <x> <y>|reset | speak` (the
     assistant's drawing on Home, and which faces popups and moods show; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
     `order` (Stats › Lists is the list `Stats › Lists`; its lists on or off are also the setting `lists.pages`); `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
     `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |

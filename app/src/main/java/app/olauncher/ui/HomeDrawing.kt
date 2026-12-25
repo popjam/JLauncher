@@ -30,6 +30,7 @@ class HomeDrawing(
     private val clockLines: List<View>,
     private val appsLayout: View,
     private val apps: List<TextView>,
+    private val bubble: () -> HomeBubble?,
     private val widgetRows: () -> List<View>,
 ) {
     private val context = main.context
@@ -45,7 +46,7 @@ class HomeDrawing(
         main.addView(view, index, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
         view.setOnClickListener { Nav.open(fragment, AssistantPageFragment.route()) }
         var played = false
-        view.setOnTouchListener(HoldToDrag(onHold = { if (!played) openSettings() }, onLift = { played = holds() && view.moving.press() },
+        view.setOnTouchListener(HoldToDrag(onHold = { if (!played) openSettings() }, onLift = { played = bubble()?.hold() == true },
             onLetGo = { view.moving.release() }) { _, x, y -> startDrag(x, y) })
     }
 
@@ -64,6 +65,12 @@ class HomeDrawing(
     }
 
     fun arrive() = view.moving.arrive()
+
+    fun press() = view.moving.press()
+
+    fun release() = view.moving.release()
+
+    fun faceBox(): Rect? = if (view.isVisible && view.width > 0) Rect(view.left, view.top, view.right, view.bottom) else null
 
     fun pause() {
         resumed = false
@@ -137,6 +144,7 @@ class HomeDrawing(
 
     private fun startDrag(x: Float, y: Float): DragSession? {
         if (!view.isVisible || view.width == 0) return null
+        bubble()?.close()
         val origin = IntArray(2).also { main.getLocationOnScreen(it) }
         val bounds = Rect(origin[0], origin[1], origin[0] + main.width, origin[1] + main.height)
         val zone = DragSession.Zone(HomeFragment.HIDE, context.getString(R.string.hide), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
@@ -156,8 +164,6 @@ class HomeDrawing(
 
     private fun openSettings() = openSettings(fragment)
 
-    private fun holds() = T3AssistantStore.chat(context)?.avatarHold == true
-
     fun hide() {
         watch.on(false)
         view.removeCallbacks(turn)
@@ -174,8 +180,7 @@ class HomeDrawing(
         private const val RETRY_MS = 10L * 60 * 1000
         private var triedAt = 0L
 
-        fun openSettings(fragment: Fragment) = Nav.open(fragment, R.id.settingsFragment, androidx.core.os.bundleOf(
-            SettingsFragment.PAGE to SettingsFragment.HOME, SettingsBaseFragment.HIGHLIGHT to "drawing"))
+        fun openSettings(fragment: Fragment) = Nav.open(fragment, AvatarSettings.route(fragment))
 
         fun available(context: android.content.Context) = T3AssistantStore.usable(context) && T3AssistantStore.chat(context)?.enabled != false
 

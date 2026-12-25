@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Rect
 import android.graphics.RectF
 import android.text.format.DateFormat
 import android.view.Gravity
@@ -71,6 +72,16 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
             insets
         }
     }
+
+    fun press() = header.view(Part.FACE)?.press() == true
+
+    fun release() {
+        header.view(Part.FACE)?.release()
+    }
+
+    fun box(part: Part): Rect? = header.box(part)?.apply { offset(header.left, header.top) }
+
+    fun boxes(): List<Rect> = Part.entries.filter { it != Part.FACE && it != Part.NAME }.mapNotNull { box(it) }
 
     fun remove() {
         pause()

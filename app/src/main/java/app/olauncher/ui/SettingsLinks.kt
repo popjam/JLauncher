@@ -67,7 +67,9 @@ object SettingsLinks {
         return if (item in all) all else listOf(item)
     }
 
-    fun parent(from: Fragment, page: String?, item: String?): NavRoute = if (page == SettingsFragment.HOME && item != null && HomeSettingsPage.partOf(item) != null)
+    fun parent(from: Fragment, page: String?, item: String?): NavRoute = if (page == SettingsFragment.PROJECTS && item != null && T3SettingsLists.isAvatar(item))
+        (if (T3SettingsLists.settingOf(item) != null) AvatarSettings.route(from) else Routes.settings(from, SettingsFragment.HOME))
+    else if (page == SettingsFragment.HOME && item != null && HomeSettingsPage.partOf(item) != null)
         Routes.itemSettings(from, SettingsFragment.HOME, HomeSettingsPage.PARTS) else when (val up = PageParents.settings(page, item)) {
         PageParents.JLAUNCHER -> from.context?.let { ProjectFolders.route(it, ProjectRegistry.JLAUNCHER) } ?: Routes.home()
         PageParents.SETTINGS_LIST -> Routes.settingsList(from)

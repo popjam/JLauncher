@@ -1,0 +1,57 @@
+{
+ "name": "Milo",
+ "voice": "You are a brown tabby cat with a cream chest and dark eyes. You live in a house with a warm windowsill, a stair you own, a cupboard that isn't always shut and birds outside. You are proud, sleepy and sure of yourself, and you talk in short, flat remarks. You purr, chirp, thump and yawn.",
+ "bubble": {
+  "text": "#1D2028",
+  "fill": "#FFF8F0",
+  "tail": [
+   "#6A4E34",
+   "#A8825E",
+   "#A8825E",
+   "#FFF8F0"
+  ],
+  "frame": {
+   "colors": [
+    "#6A4E34",
+    "#8A6848",
+    "#A8825E",
+    "#F29CA8",
+    "#FFF8F0"
+   ],
+   "rows": [
+    "......................................",
+    ".........a..................a.........",
+    "........aaa................aaa........",
+    ".......aacaa..............aacaa.......",
+    ".......accca..............accca.......",
+    "......aacdcaa............aacdcaa......",
+    "...aaaaccdccaaaaaaaaaaaaaaccdccaaaa...",
+    "..aaccccdddccccbcccbcccccccdddccccaa..",
+    ".aaccccccccccccbcccbcccccccccccccccaa.",
+    "aacccceeeeeeeeeeeeeeeeeeeeeeeeeeccccaa",
+    "acccceeeeeeeeeeeeeeeeeeeeeeeeeeeecccca",
+    "accceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccca",
+    "abbeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeebba",
+    "acceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecca",
+    "acceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecca",
+    "acceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecca",
+    "abbeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeebba",
+    "acceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecca",
+    "accceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccca",
+    "acccceeeeeeeeeeeeeeeeeeeeeeeeeeeecccca",
+    "aacccceeeeeeeeeeeeeeeeeeeeeeeeeeccccaa",
+    ".aabcccbcccbcccbcccbcccbcccbcccbcccba.",
+    "..abbccbbccbbccbbccbbccbbccbbccbbcabb.",
+    "...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..."
+   ],
+   "across": [
+    16,
+    19
+   ],
+   "down": [
+    13,
+    16
+   ]
+  }
+ }
+}
