@@ -17,6 +17,7 @@ import app.olauncher.helper.Tracking
 import app.olauncher.data.MoodStore
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.AutoStats
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Music
 import app.olauncher.helper.Sleep
 import app.olauncher.helper.Spending
@@ -41,8 +42,9 @@ class StatListFragment : ListPageFragment() {
 
     /** The stats and Supplements: moved by holding and dragging, and removed one or several at a time */
     private val statList = holdList<String>(
-        onReorder = { ids -> if (view != null) MoodStore(requireContext()).setOrder(Arrangement.merge(rowIds(requireContext()), ids)) },
+        onReorder = { ids -> if (view != null) MoodStore(requireContext()).setOrder(Arrangement.merge(rowIds(requireContext()), ids.filterNot { it.startsWith(FIXED) })) },
         onRemove = { ids -> deleteStats(ids) },
+        removeLabel = R.string.action_delete,
     )
 
     override fun onResume() {
@@ -110,6 +112,7 @@ class StatListFragment : ListPageFragment() {
         val data = loaded as? Data ?: return
         stats = data.stats
         rows.removeAllViews()
+        statList.attach(rows, scroll)
         // The action row, pinned at the top
         rows.addView(line(getString(R.string.action_add_stat), ADD, titleIconColor, null, faded = true) {
             NewMedicine.pick(context, store, onNewStat = { Nav.open(this, Routes.statSettings(this, StatSettingsPage.NEW)) }) { if (view != null) build() }
@@ -136,28 +139,18 @@ class StatListFragment : ListPageFragment() {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             setMargins(20.dpToPx(), 0, 20.dpToPx(), 12.dpToPx())
         })
-        rows.addView(line(getString(R.string.stats_home), StatIcons.HOME, context.getColorFromAttr(R.attr.primaryColor), null, home = true) {
-            Nav.open(this, R.id.statsHomeFragment)
-        })
-        // Today's day page (its parent is the Days list, which has every day)
+        val ink = context.getColorFromAttr(R.attr.primaryColor)
+        fixed(getString(R.string.stats_home), StatIcons.HOME, ink, null, NavRoute(R.id.statsHomeFragment), home = true)
         val today = LocalDate.now()
-        rows.addView(line(getString(R.string.period_day), DayIcons.CALENDAR, context.getColorFromAttr(R.attr.primaryColor),
-            today.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))) {
-            Nav.open(this, R.id.dayFragment, DayFragment.args(LocalDate.now()))
-        })
-        rows.addView(line(getString(R.string.journal), StatIcons.BOOK, context.getColorFromAttr(R.attr.primaryColor),
-            data.notes.takeIf { it > 0 }?.toString()) {
-            Nav.open(this, R.id.journalFragment)
-        })
-        rows.addView(line(getString(R.string.battery), StatIcons.BATTERY, context.getColorFromAttr(R.attr.primaryColor),
-            data.battery) {
-            Nav.open(this, R.id.batteryFragment)
-        })
-        rows.addView(line(getString(R.string.settings_lists), SettingsIcons.LISTS, context.getColorFromAttr(R.attr.primaryColor), data.lists.toString()) {
-            Nav.open(this, ProjectFolders.route(requireContext(), ListPages.FOLDER))
-        })
+        fixed(getString(R.string.period_day), DayIcons.CALENDAR, ink,
+            today.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())),
+            NavRoute(R.id.dayFragment, DayFragment.args(today)))
+        fixed(getString(R.string.journal), StatIcons.BOOK, ink, data.notes.takeIf { it > 0 }?.toString(),
+            NavRoute(R.id.journalFragment), Routes.settings(this, SettingsFragment.NOTES))
+        fixed(getString(R.string.battery), StatIcons.BATTERY, ink, data.battery, NavRoute(R.id.batteryFragment))
+        fixed(getString(R.string.settings_lists), SettingsIcons.LISTS, ink, data.lists.toString(),
+            ProjectFolders.route(context, ListPages.FOLDER), Routes.settings(this, SettingsFragment.LISTS))
         val values = data.values
-        statList.attach(rows, scroll)
         fun route(id: String) = NavRoute(R.id.statFragment, bundleOf(StatFragment.STAT_ID to id))
         fun open(id: String) = Nav.open(this, route(id))
         // In the stat pages' order: Supplements sits among the stats where it was dragged to, at the top until
@@ -183,9 +176,18 @@ class StatListFragment : ListPageFragment() {
             statList.item(row, id, label = stat.name, selectable = own, open = route(id), onTap = { open(id) }, actions = listOfNotNull(
                 if (builtIn || own) HoldList.Action(getString(R.string.settings)) { edit(id) } else null,
                 hide(id),
-                if (own) HoldList.Action(getString(R.string.remove)) { deleteStats(setOf(id)) } else null,
+                if (own) HoldList.Action(getString(R.string.action_delete)) { deleteStats(setOf(id)) } else null,
             ))
         }
+    }
+
+    private fun fixed(name: String, icon: String, color: Int, value: String?, route: NavRoute, settings: NavRoute? = null, home: Boolean = false) {
+        val open = { Nav.open(this, route) }
+        val row = line(name, icon, color, value, home) { open() }
+        rows.addView(row)
+        if (!Lists.on(requireContext())) return
+        statList.item(row, FIXED + name, label = name, selectable = false, group = FIXED, movable = false, open = route, onTap = { open() },
+            actions = listOfNotNull(settings?.let { HoldList.Action(getString(R.string.settings)) { Nav.open(this, it) } }))
     }
 
     /** A row: the icon in its colour, the name, and today's value on the right. */
@@ -221,6 +223,8 @@ class StatListFragment : ListPageFragment() {
     }
 
     companion object {
+        private const val FIXED = "fixed:"
+
         /**
          * Every row among the stats, by id, in the list's order: the stat pages' ([StatFragment.pageIds]), and
          * Projects where it was dragged to (last until then); hidden ones too

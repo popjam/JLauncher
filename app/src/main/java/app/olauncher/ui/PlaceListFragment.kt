@@ -38,6 +38,14 @@ class PlaceListFragment : ListPageFragment() {
         removeLabel = R.string.hide,
     )
 
+    private fun delete(place: app.olauncher.helper.PlaceMath.Place, visited: Boolean) {
+        val redraw = { if (view != null) rebuild() }
+        if (visited || place.isHome || !app.olauncher.helper.Lists.on(requireContext())) return removePlace(place, redraw)
+        placeChange(place.id) {
+            deleteWithUndo(getString(R.string.same_deleted, place.name), listOf(UndoDelete.step("places.delete", "place" to place.id)), redraw = redraw)
+        }
+    }
+
     override fun render() {
         val context = requireContext()
         val data = loaded as? Data ?: return
@@ -58,9 +66,10 @@ class PlaceListFragment : ListPageFragment() {
             val place = byId[key] ?: return@forEach
             val row = placeIconRow(place.name, place.icon, place.color, last[place.id])
             list.addView(row)
-            places.item(row, key, label = place.name, open = NavRoute(R.id.placePageFragment, PlacePageFragment.args(place.id)), onTap = { openPlace(place.id) }, actions = listOf(
+            places.item(row, key, label = place.name, open = NavRoute(R.id.placePageFragment, PlacePageFragment.args(place.id)), onTap = { openPlace(place.id) }, actions = listOfNotNull(
+                settingsAction { Routes.itemSettings(this, SettingsFragment.PLACES, key) },
                 HoldList.Action(getString(R.string.hide)) { hideItem(key) },
-                HoldList.Action(getString(R.string.action_delete)) { removePlace(place) { if (view != null) rebuild() } },
+                HoldList.Action(getString(R.string.action_delete)) { delete(place, visited = place.id in last) },
             ))
         }
     }

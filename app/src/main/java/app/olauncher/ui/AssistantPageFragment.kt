@@ -32,6 +32,7 @@ import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.openUrl
 import app.olauncher.helper.showToast
+import app.olauncher.t3.T3Quote
 import app.olauncher.t3.T3Held
 import app.olauncher.t3.AssistantChat
 import app.olauncher.t3.AssistantFace
@@ -72,6 +73,8 @@ import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3VoiceSend
 import app.olauncher.ui.t3ui.AssistantCardView
+import app.olauncher.ui.t3ui.HoldFrame
+import app.olauncher.ui.t3ui.MessageHold
 import app.olauncher.ui.t3ui.T3Overlay
 import app.olauncher.ui.t3ui.CardPictures
 import app.olauncher.ui.t3quiz.QuizFullScreen
@@ -714,7 +717,7 @@ class AssistantPageFragment : Fragment() {
                 is T3Assistant.Row.Bubble -> {
                     val m = r.message
                     val again = m.fromUser && m.answer == "failed" && m.text.isNotBlank() && !sentAgain(m)
-                    row(T3Assistant.messageRow(m.id), m.fromUser, m.text, m.files, m.threads, m.pictures, chat?.environmentId, again, blockedUntil == null) {
+                    row(T3Assistant.messageRow(m.id), m.fromUser, m.text, m.files, m.threads, m.pictures, chat?.environmentId, again, blockedUntil == null, m.id == selectingId) {
                         bubble(m, chat?.environmentId, again)
                     }
                 }
@@ -948,7 +951,7 @@ class AssistantPageFragment : Fragment() {
             T3Assistant.sameDay(at, now - 24L * 60 * 60 * 1000, offset(at), offset(now)) -> getString(R.string.t3a_yesterday)
             else -> DateFormat.format("EEE d MMM", Date(at)).toString()
         }
-        val time = DateFormat.getTimeFormat(context).format(Date(at)).lowercase()
+        val time = app.olauncher.helper.Formats.time(context, at)
         return "$day, $time"
     }
 
@@ -1028,24 +1031,26 @@ class AssistantPageFragment : Fragment() {
         }
     }
 
-    private fun wrap(box: View, user: Boolean): View {
+    private fun wrap(box: View, user: Boolean): HoldFrame {
         val wide = (resources.displayMetrics.widthPixels * 0.14f).toInt()
-        return FrameLayout(requireContext()).apply {
+        return HoldFrame(requireContext()).apply {
             setPadding(if (user) wide else 0, 0, if (user) 0 else wide, 0)
             addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, if (user) Gravity.END else Gravity.START))
             layoutParams = rowParams()
         }
     }
 
-    private fun words(box: LinearLayout, text: String, user: Boolean, select: Boolean = true) {
+    private fun words(box: LinearLayout, text: String, user: Boolean, select: Boolean = true): MarkdownView {
         val colors = inks(user)
-        box.addView(MarkdownView(requireContext()).apply {
+        val words = MarkdownView(requireContext()).apply {
             ink = colors.text
             accent = colors.accent
             textSizeSp = (if (user) style.user else style.assistant).size.toFloat()
             selectable = select
             setMarkdown(text)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        box.addView(words, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return words
     }
 
     private fun small(text: String, color: Int, top: Int = 6): TextView = TextView(requireContext(), null, 0, R.style.TextSmall).apply {
@@ -1108,7 +1113,12 @@ class AssistantPageFragment : Fragment() {
     private fun bubble(m: AssistantMessage, env: String?, again: Boolean): View {
         val colors = inks(m.fromUser)
         val box = bubbleBox(m.fromUser)
-        if (m.text.isNotBlank()) words(box, m.text, m.fromUser)
+        val rows = app.olauncher.helper.Lists.on(requireContext())
+        val selecting = m.id == selectingId
+        if (m.text.isNotBlank()) {
+            val words = words(box, m.text, m.fromUser, select = !rows || selecting)
+            if (selecting) words.textViews.firstOrNull()?.let { MessageHold.startSelecting(it) { stopSelecting(m.id) } }
+        }
         pictures(box, m, env, colors)
         fileNames(box, T3Assistant.fileNames(m), colors.accent)
         if (blockedUntil == null) m.threads.forEach { t ->
@@ -1118,11 +1128,54 @@ class AssistantPageFragment : Fragment() {
             box.addView(small(getString(R.string.t3a_send_again), colors.accent, 8).apply { setOnClickListener { sendAgain(m) } })
         }
         return wrap(box, m.fromUser).also { v ->
-            v.setOnLongClickListener {
+            if (rows) {
+                if (m.text.isNotBlank() && !selecting) v.onHold = { anchor -> holdMessage(anchor, m) }
+            } else v.setOnLongClickListener {
                 if (m.text.isNotBlank()) requireContext().copyToClipboard(m.text)
                 true
             }
         }
+    }
+
+    private var selectingId: String? = null
+
+    private fun stopSelecting(id: String) {
+        if (selectingId != id) return
+        selectingId = null
+        renderNow()
+    }
+
+    private fun holdMessage(anchor: View, m: AssistantMessage) {
+        val context = requireContext()
+        MessageHold.show(anchor, listOfNotNull(
+            MessageHold.button(context, R.string.copy) { MarkdownView.copy(context, m.text) },
+            MessageHold.button(context, R.string.select) {
+                selectingId = m.id
+                renderNow()
+            },
+            MessageHold.button(context, R.string.same_share) { leaving { MessageHold.share(context, m.text) } },
+            if (canReply()) MessageHold.button(context, R.string.same_reply) { quote(m) } else null,
+        ))
+    }
+
+    private fun canReply() = blockedUntil == null && !cardsOnly && !bar.recording && composeHost.visibility == View.VISIBLE
+
+    private fun quote(m: AssistantMessage) {
+        if (view == null || !canReply()) return
+        bar.text = T3Quote.into(bar.text, m.text)
+        saveText()
+        focusBox()
+        bar.box.setSelection(bar.box.length())
+    }
+
+    private fun holdWaiting(anchor: View, o: T3Outgoing) {
+        val context = requireContext()
+        val text = o.draft.text
+        MessageHold.show(anchor, listOfNotNull(
+            if (text.isBlank()) null else MessageHold.button(context, R.string.copy) { MarkdownView.copy(context, text) },
+            if (text.isBlank()) null else MessageHold.button(context, R.string.same_share) { leaving { MessageHold.share(context, text) } },
+            MessageHold.button(context, R.string.t3p_cancel_send) { T3QueueRows.confirmCancel(context, o.id) { renderNow() } },
+        ))
     }
 
     private fun heldBubble(o: T3Outgoing, state: String, failed: Boolean, ink: Int): View {
@@ -1144,7 +1197,8 @@ class AssistantPageFragment : Fragment() {
             })
         }
         val view = wrap(column, true)
-        view.setOnLongClickListener {
+        if (app.olauncher.helper.Lists.on(requireContext())) view.onHold = { anchor -> holdWaiting(anchor, o) }
+        else view.setOnLongClickListener {
             T3QueueRows.confirmCancel(requireContext(), o.id) { renderNow() }
             true
         }

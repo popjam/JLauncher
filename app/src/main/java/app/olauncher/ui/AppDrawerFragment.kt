@@ -25,6 +25,8 @@ import app.olauncher.databinding.FragmentAppDrawerBinding
 import app.olauncher.helper.AppLocks
 import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.IconRequests
+import app.olauncher.helper.Lists
+import app.olauncher.helper.PendingDelete
 import app.olauncher.helper.deletePinnedShortcut
 import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.isEinkDisplay
@@ -143,7 +145,8 @@ class AppDrawerFragment : Fragment() {
                 when (appModel) {
                     is AppModel.PrivateSpaceHeader -> {}
                     is AppModel.PinnedShortcut ->
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+                        if (Lists.on(requireContext())) deleteLater(appModel)
+                        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
                             requireContext().deletePinnedShortcut(
                                 packageName = appModel.appPackage,
                                 shortcutIdToDelete = appModel.shortcutId,
@@ -305,12 +308,24 @@ class AppDrawerFragment : Fragment() {
         }
     }
 
+    private fun deleteLater(shortcut: AppModel.PinnedShortcut) {
+        val app = requireContext().applicationContext
+        PendingDelete.start(shortcut.shortcutId, UNDO_MS + 500L) {
+            app.deletePinnedShortcut(shortcut.appPackage, shortcut.shortcutId, shortcut.user)
+        }
+        updateCombinedAppList()
+        undoBar(getString(R.string.same_deleted, shortcut.appLabel)) {
+            PendingDelete.cancel(shortcut.shortcutId)
+            if (_binding != null) updateCombinedAppList()
+        }
+    }
+
     /** The list last handed to the adapter, so the same list from another observer isn't submitted again */
     private var submittedList: List<AppModel>? = null
 
     private fun updateCombinedAppList() {
         val apps = currentAppList ?: return
-        val combined = apps.toMutableList()
+        val combined = apps.filterNot { it is AppModel.PinnedShortcut && PendingDelete.has(it.shortcutId) }.toMutableList()
 
         if (flag == Constants.FLAG_LAUNCH_APP && currentPrivateSpaceAvailable) {
             combined.add(AppModel.PrivateSpaceHeader(isLocked = currentPrivateSpaceLocked))

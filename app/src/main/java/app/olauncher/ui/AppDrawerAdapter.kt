@@ -23,6 +23,7 @@ import app.olauncher.databinding.AdapterAppDrawerMenuBinding
 import app.olauncher.databinding.AdapterAppDrawerRenameBinding
 import app.olauncher.databinding.AdapterPrivateSpaceHeaderBinding
 import app.olauncher.data.Prefs
+import app.olauncher.helper.Lists
 import app.olauncher.helper.AppLocks
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.hideKeyboard
@@ -425,6 +426,11 @@ class AppDrawerAdapter(
                 appLock.isVisible = appModel is AppModel.App && app.olauncher.helper.AppLocks.canLock(root.context, appModel.appPackage)
                 if (appLock.isVisible) HomeFragment.showLockLeft(appLock, root.context, appModel.appPackage, app.olauncher.data.Prefs(root.context))
                 appIcon.isVisible = binding.appTitle.row != null && appModel is AppModel.App
+                val lists = app.olauncher.helper.Lists.on(root.context)
+                val shortcut = appModel is AppModel.PinnedShortcut
+                appHide.isVisible = !lists || !shortcut
+                appDelete.isVisible = !lists || shortcut || !root.context.isSystemApp(appModel.appPackage, appModel.user)
+                AppMenu.warn(appDelete)
                 fade(this, appModel)
             }
             closeOpenMenu()
@@ -522,7 +528,8 @@ class AppDrawerAdapter(
                 val appModel = appModel
                 if (actionCode == EditorInfo.IME_ACTION_DONE && appModel != null) {
                     val renameLabel = et.text.toString().trim()
-                    if (renameLabel.isNotBlank() && appModel.appPackage.isNotBlank()) {
+                    if (Lists.on(et.context)) r.tvSaveRename.performClick()
+                    else if (renameLabel.isNotBlank() && appModel.appPackage.isNotBlank()) {
                         appRenameListener(appModel, renameLabel)
                         r.root.visibility = View.GONE
                     }

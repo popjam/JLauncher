@@ -206,7 +206,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     override fun onStart() {
         super.onStart()
-        closeAppRowHook = { closeAppRow() }
+        closeAppRowHook = { closeAppRow() || RowRename.close() }
         homePressedHook = { if (top == null) drawing?.arrive() else top?.arrive() }
     }
 
@@ -290,6 +290,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
     override fun onLongClick(view: View): Boolean {
         if (view.id in HOME_APP_IDS) return true.also { showHomeAppRow(view) }
+        if (app.olauncher.helper.Lists.on(requireContext())) partOf(view)?.let { return true.also { _ -> openPartSettings(it) } }
         when (view.id) {
             R.id.moodAvatar -> runCatching {
                 if (RowGate.refuses(requireContext(), R.id.statFragment, bundleOf(StatFragment.STAT_ID to MoodStore.MOOD))) return true
@@ -314,6 +315,20 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             }
         }
         return true
+    }
+
+    private fun partOf(view: View): Part? = when (view.id) {
+        R.id.clock -> Part.CLOCK
+        R.id.date -> Part.DATE
+        R.id.moodAvatar, R.id.tvScreenTime -> Part.SCREEN_TIME
+        R.id.weatherIcon, R.id.tvWeather -> Part.WEATHER
+        R.id.moneyWidget -> Part.MONEY
+        else -> null
+    }
+
+    private fun openPartSettings(part: Part) {
+        if (HomeLooks.classic(requireContext())) Nav.open(this, Routes.settings(this, SettingsFragment.HOME))
+        else Nav.open(this, Routes.itemSettings(this, SettingsFragment.HOME, HomeSettingsPage.PART + part.id))
     }
 
     private var appRow: View? = null
@@ -379,7 +394,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             if (menu.root.parent === main) fitLabels(menu.root)
         }
         button(menu.homeAppReplace, true, true) { showAppList(flag, true, true) }
-        button(menu.homeAppRename, true, true) { renameHomeApp(slot, name) }
+        button(menu.homeAppRename, true, true) {
+            if (app.olauncher.helper.Lists.on(context)) renameInRow(view, page, slot, name, if (isApp) pkg else "", user) else renameHomeApp(slot, name)
+        }
         button(menu.homeAppRemove, true, true) {
             prefs.removeHomeSlot(page, slot)
             hideHomeApps()
@@ -394,6 +411,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             else context.uninstall(pkg)
         }
         fade()
+        AppMenu.warn(menu.homeAppUninstall)
         val appButtons = mapOf<View, String>(menu.homeAppLock to "lock", menu.homeAppReplace to "replace", menu.homeAppRename to "rename",
             menu.homeAppRemove to "remove", menu.homeAppIcon to "icon", menu.homeAppInfo to "info", menu.homeAppUninstall to "uninstall")
         HoldRow.ordered(menu.root, app.olauncher.helper.HoldRowOrder.APPS) { appButtons[it] }
@@ -434,7 +452,17 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
     }
 
-    /** A new name for home app [slot] on this page; left empty, it goes back to the app's own */
+    private fun renameInRow(view: View, page: Int, slot: Int, name: String, pkg: String, user: android.os.UserHandle) {
+        val context = requireContext()
+        val own = if (pkg.isEmpty()) "" else AppNames.own(context, pkg, user)
+        RowRename.show(view, name, own, "home|$page|$slot|$pkg") { typed ->
+            val text = typed.ifEmpty { own }
+            if (text.isEmpty() || text == name || _binding == null || prefs.homeSlot(page, slot)["APP_NAME"] != name) return@show
+            prefs.setHomeSlot(page, slot, prefs.homeSlot(page, slot) + ("APP_NAME" to text))
+            populateHomeApps()
+        }
+    }
+
     private fun renameHomeApp(slot: Int, name: String) {
         val context = requireContext()
         val input = android.widget.EditText(context).apply {
@@ -561,6 +589,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         binding.moneyWidget.setOnClickListener(this)
         binding.weatherIcon.setOnClickListener(this)
         binding.tvWeather.setOnClickListener(this)
+        if (app.olauncher.helper.Lists.on(requireContext()))
+            listOf(binding.moneyWidget, binding.weatherIcon, binding.tvWeather).forEach { it.setOnLongClickListener(this) }
         // Holding and dragging moves them; holding and letting go does what holding always did
         listOf(binding.clock, binding.date).forEach { it.setOnTouchListener(HoldToDrag { _, x, y -> startClockDrag(x, y) }) }
         listOf(binding.weatherIcon to Arrangement.WEATHER, binding.tvWeather to Arrangement.WEATHER,
@@ -1712,6 +1742,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     }
 
     private fun partHeld(part: Part, icon: Boolean) {
+        if (part != Part.LOCKDOWN && app.olauncher.helper.Lists.on(requireContext())) return openPartSettings(part)
         when (part) {
             Part.CLOCK -> onLongClick(binding.clock)
             Part.DATE, Part.BATTERY -> onLongClick(binding.date)
