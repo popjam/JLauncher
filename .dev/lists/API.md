@@ -1,14 +1,12 @@
 # Lists: how to turn a card page into a list
 
-The look and James's answers are in `.dev/updates/card-lists.md` and `card-lists-mockups/quiz/`. This file is the code.
 The finished example is the exercise stat: `ui/StatLists.kt` (its list, Workouts calendar, Steps chart, How often, By weekday).
 
 ## The switch
-- `Lists.on(context)`: the whole update. False in every build until `merge` sets `READY`. While it's off nothing may look or behave differently.
-- `Lists.pages(context)`: also "Pages" is set to Lists, not Cards. Ask this where a page that had cards chooses what to show. New pages ask `on`.
-- Settings and the hold menu ask `on` (they have no card version to go back to).
-- Debug build: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.ListsTestReceiver --ez on true`, also
-  `--es style cards|lists` and `--ez unlock true` (drops every row lock). Reopen the page afterwards.
+- `Lists.pages(context)`: "Pages" is set to Lists, not Cards. Ask this where a page that had cards chooses what to show.
+- `Lists.on(context)` is always true. New code doesn't ask it.
+- Debug build: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.ListsTestReceiver --es style cards|lists`, also
+  `--ez unlock true` (drops every row lock). Reopen the page afterwards.
 - Debug build, a lock that starts while a page is open: `--es lock t3 --ei inSeconds 15 --ei minutes 2` locks T3 Code (needs `t3-code-stub.apk`);
   `adb shell "am broadcast -n … --es lock 'dataListFragment|folder/t3/updates' --ei inSeconds 15"` locks that row (`RowGate.thing`'s key). logcat `ListsTest`.
 
@@ -95,7 +93,7 @@ Holding a bar or a day opens that day. Tapping it shows its rows.
 ## Hold menu
 `HoldList.Action(label, icon, id, enabled, stays) { … }`. Open is first, Lock second, red Delete last (`HoldRowOrder`). `stays = true` keeps the menu open and
 draws the buttons again after the press. A new button needs a `Kind` in `HoldButtons` and a line in ops.json `holdButtons`. The card pages' lists get
-the same button row while `Lists.on`. Undo: `undoBar(text) { … }`; hiding rows goes through `hideItems` or `hideRows`, other hides through `undoHide`. A button's word is at most
+the same button row. Undo: `undoBar(text) { … }`; hiding rows goes through `hideItems` or `hideRows`, other hides through `undoHide`. A button's word is at most
 9 characters and never the plain dot (`HoldWordsTest`).
 
 ## Settings
@@ -111,8 +109,6 @@ Pages keep building `SettingRow`s with `row`, `switch`, `segment`, `cycle`; the 
 | `Control.Colour(color) { c -> … }` | Sixteen dots and Any colour. |
 | `Control.Devices(listOf(DeviceButton(label, on) { … }, …))` | Phone, Mac, TV icons in that order; `null` keeps a place empty; `icon` for another device. |
 
-`Number`, `Slider` and `Colour` are drawn only while `Lists.on`; with it off return the old row:
-`if (Lists.on(context)) row(…, control = Control.Number(…)) else row(…, onTap = ::oldPopup)`.
 `onChange`, `onPick` and `onSet` save and call `render()`; the open row stays open. Holding gives About; add `hold = listOf(HoldList.Action(…))` for more.
 `show(pageRows(arrangeName, listOf(PageRow(key, title, icon))))` adds the switches for a page's rows, hidden ones off. It replaces "Hidden cards".
 A new setting still needs its `SettingDef`.
@@ -124,7 +120,6 @@ A new setting still needs its `SettingDef`.
 - No new destination, no new `Arrangement` name for a page that had cards, no write to the cards' remembered period (`chartPeriod`, …).
 - No reading of files, stats or purchases in `render()` or on the main thread.
 - No views built by hand where a row or part exists, no headings, no explanation lines.
-- Nothing visible while `Lists.on` is false.
 - Don't edit the shared parts (`DataLists`, `ListPageFragment`, `HoldList`, `HoldRow`, `RowPage`, `RowParts`, `RowGate`, `RowLocks`, `ListRows`, `SettingsRows`,
   `SettingsList`, `SettingsBaseFragment`, `Formats`); registering a source is the exception. Ask for a change in your report.
 - No code comments. Delete one on code you change.

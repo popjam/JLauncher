@@ -171,26 +171,30 @@ the T3 `machines` tool first (see the global AGENTS.md).
   check compares each device agent's elapsed time with its deadline and stops one that runs well over.
 
 ## Standard UI
-Every page is one of two building blocks; build new pages from them, not by hand.
-New pages are list pages, with no card version, unless James says otherwise (25 Dec 2026).
-- **List page**: `ui/ListPageFragment` (Stats, `StatListFragment`, is one). Title header with the list's pixel
-  icon, rows from `StatListFragment.statRow` (pixel icon, name, value on the right), `HoldList` for hold-drag reorder,
-  the hold menu (Hide, Delete, Select) and select mode; order and hidden rows in `Arrangement` (`arrangeName`). A
-  new one is a folder in a project's tree (`ProjectFolders.custom`, `ui/ProjectTrees.kt`).
-- **Card page**: `ui/CardPageFragment` (stat pages; `DetailPageFragment` pages: place, shop, category, project, app,
-  person):
-  coloured band header, bubble cards (`Card`), hold-drag a card's title to move or hide it.
-- **Settings page**: `ui/SettingsBaseFragment` (categories and one thing's settings, side by side in
-  `SettingsPagerFragment`, the nav graph's `settingsFragment`).
+Every page is a list; build new pages from `ui/DataLists.kt` sources, not by hand (`.dev/lists/API.md`). No card version of a new page.
+- **List page**: `ui/ListPageFragment`. Plain title with the list's pixel icon, rows (icon, name, one number on the right) in one hand-ordered list without headings, `HoldList`
+  for dragging and the hold menu, order and hidden rows in `Arrangement` (`arrangeName`). A project's folder is `ProjectFolders.custom` (`ui/ProjectTrees.kt`).
+- **Row page**: a row's own page (`RowPage` of `RowPart`s: bars, line, calendar, timeline, rows, custom). Charts open on Week, with Week, Month, Year and All at the
+  bottom; a tapped bar fills the rows under it. Sideways = the next row's page.
+- **Settings page**: `ui/SettingsBaseFragment`, rows too. Icons by key in `ui/RowIcons.kt` (`RowIconsTest`); pages call `present(…)`. `ui/SettingKinds.kt` has the
+  controls: up to 4 choices change with each tap, more open under the row, numbers and names are typed in the row, a slider opens under it, sixteen colours and the wheel. A
+  heading only stays as a parent row (`helper/SettingShape.kt`, tested). A page's hidden rows are switches in its settings; Settings › Home screen › Hidden lists them all.
+- **Old card pages** (`ui/CardPageFragment`) only show when Settings › Cards › Pages is Cards (`Lists.pages`). A destination that had cards picks its form through
+  `ui/ListHost.kt`; both use the same functions for their numbers (`StatFigures`, `OverviewFigures`, `BatteryFigures`), and a row's key is its old card's title.
+- Exceptions: Money starts with what's left of the week and a bar; a place has its map on top; a Meowfia role and a Tama encyclopedia page start with their picture.
+  Quizzes, passwords, yes/no, New update, the newsletter reader and Tama's game and editors keep their own pages.
+- A row without data says what's missing (`ListRows.missing`). Can't connect = a dim Offline row on top with the time of the last numbers (`ListRows.offline`); a read that
+  failed = `ListRows.failed`; both retry on a tap, never the error's own text.
+- Longer text saves by itself and says Saved (`SavedWord`): the Journal, Massage's notes (`ui/MassageNotesFragment.kt`), names and sentences in settings.
 
-Projects are a file system of list pages, not card pages: Projects list → a project's folder list (Massage: Appointments,
+Projects are a file system of list pages: Projects list → a project's folder list (Massage: Appointments,
 Availability, Clients, Vouchers, Takings, Website) → sub-folders where needed (Appointments: Upcoming, Past, Cancelled) →
-the items. Only a single item (one client, one appointment, one voucher) or a chart (Takings, Your use) opens a card page.
+the items. A single item (one client, one appointment, one voucher) is a page of rows: facts first, then what you can do, the red one last.
+A chart (Takings, Your use) is a row page.
 Every folder row has a pixel icon and a short live hint on the right (Appointments "Thu 2pm", Clients "42"); no second
 line, no overview page. Folders swipe left/right to their sibling folders, swipe up to their parent, and holding a
 folder's title opens that folder's own settings (Settings › Projects › Massage › Clients), or the project's when the
-folder has none (`Folder.settingsPage` names another: Stats › Lists opens Settings › Lists). Projects have no vibecoding
-cards. Folder pages remember their scroll while a page opened from them is on top (`DataListFragment.scrolls`).
+folder has none (`Folder.settingsPage` names another: Stats › Lists opens Settings › Lists).  Folder pages remember their scroll while a page opened from them is on top (`DataListFragment.scrolls`).
 
 Projects is the only list reached straight from Home (`projectListFragment`):
 - Projects › Stats (`StatListFragment`, a Custom root): Overview, Day, Journal, Battery, Lists, then the stats. Lists holds
@@ -204,10 +208,10 @@ Projects is the only list reached straight from Home (`projectListFragment`):
 
 Lists:
 - Anything that is itself a list of data (vouchers, T3 Mod updates, a newsletter's issues, a client's appointments)
-  opens as a list page of that data, never as a card.
+  opens as a list page of that data.
 - Folder lists and fixed lists are hand-ordered (hold-drag). Data lists (clients, appointments) keep their natural order
-  (name, date); holding a row gives its options sheet, no drag.
-- A list mixing both (a computer's page in T3 Stats: its Processor, Memory, WSL, Heat, Battery and disks, then its biggest programs) hand-orders
+  (name, date); holding a row gives its button row, no drag.
+- A list mixing both (a computer's page in T3 › Computers: its Processor, Memory, WSL, Heat, Battery and disks, then its biggest programs) hand-orders
   the fixed rows and keeps the data rows in their natural order below them (`DataRow.fixed`). In any list a dragged row
   stays under its own section heading. Fixed lists from a server (Meowfia's lab) are hand-ordered too.
 - Action rows ("Add place", "Add voucher", "Add times", "Sign in") are pinned at the top of their list, in a
@@ -238,25 +242,25 @@ Behaviours (keep them on every page):
   through `SecretMemory`); a box on a page calls `KeptText.bind(box, key, original)`, with `lasting = false` for a search. Forms are
   written to `noBackupFilesDir`, never secrets. `Sheet.forgetsText()` is only for lockdown's unlock challenges and a popup with its own draft. The app list's search
   isn't refilled: it opens an app as soon as one matches.
-- Swipe left/right = next/previous thing, always a `ViewPager2` of the siblings (folders, card page pagers,
+- Swipe left/right = next/previous thing, always a `ViewPager2` of the siblings (folders, row pages,
   settings categories, one thing's settings pages): the page follows the finger and the neighbour shows. The pages
   either side are built ahead (`offscreenPageLimit = 1`; draw on start, not on resume; slow reads off the main thread,
   e.g. `ListPageFragment.loadsOffMain` + `load`), so nothing pops in. A pager built in code gets
   `id = R.id.siblingPager` so its pages are reused coming back. A page opened by a swipe on Home
   (`SWIPE_BACK`) has no neighbours: swiping it back returns Home. Exception: a data list whose read is costly elsewhere
-  (a computer in T3 › Stats is measured on that computer) sets `DataLists.Source.loadsWhenShown`: it loads once
+  (a computer in T3 › Computers is measured on that computer) sets `DataLists.Source.loadsWhenShown`: it loads once
   when its page is shown, never before, on its own thread, uncached, so building it as a neighbour costs nothing.
 - Home reads the list pages ahead (`ui/ReadAhead.kt`, rules in `helper/AheadRules.kt`, tested): one at a time, low priority, stopped when Home goes, and
   given up after a few seconds. A page whose data hasn't changed since is skipped: `helper/ReadInputs.kt` notes the preferences each read uses by itself, so a
   source that reads a file calls `ReadInputs.file`, one that asks Android for something always new calls `ReadInputs.live`, and a loop over
   many rows calls `OnPhone.goOn`. Work out once per list what every row needs (rules, subscriptions, icons), never per row.
-- A data list that keeps itself current sets `DataLists.Source.live` (a computer in T3 › Stats, `t3p.statsSeconds`, 10 s; the list of computers, once a minute): it reads again only while its
+- A data list that keeps itself current sets `DataLists.Source.live` (a computer in T3 › Computers, `t3p.statsSeconds`, 10 s; the list of computers, once a minute): it reads again only while its
   page is resumed, that long after the last read ended, at most once a minute in battery saver or while reads fail, on its own thread.
   Values change in place (`LiveList`, tested); the page is redrawn only when its rows differ, and never during a drag or an open hold row.
 - The T3 page's Usage and Stats numbers are read before the page opens (`ui/T3RowNumbers.kt`, rules tested): one small `GET /numbers` when Home is
   shown and the last read is older than `t3p.rowMinutes` (15 min at least in battery saver), and again while the T3 page itself is on screen. No alarm
   or wake-up. The last known number stays when a read fails. Folder pages change values in place, like live lists.
-- T3 › Stats is a list of computers (`ui/T3StatsPages.kt`, rules in `t3/T3Computers.kt`, tested), any number of them, each with its own page (siblings swiped),
+- T3 › Computers is a list of computers (`ui/T3StatsPages.kt`, rules in `t3/T3Computers.kt`, tested), any number of them, each with its own page (siblings swiped),
   hinted with one word for how it is doing. T3 Mod works the words out (`machineState.ts`; meanings, order and settings in its AGENTS.md) and sends
   `state` and `rank` per computer in `/stats` and `/numbers`; the phone only words them. The T3 row shows the word of the highest rank. The kept copy
   (prefs `t3stats`) feeds the T3 row, the list and the tap alike, and comes with the `/numbers` check above.
@@ -273,26 +277,26 @@ Behaviours (keep them on every page):
   look (icon over a short word on the dark band), laid over the held row; tap elsewhere, Back or holding another row
   closes it; too many buttons scroll sideways; refused buttons are faded and do nothing. Each action's icon, short word
   and stable id come from `HoldButtons` (add new actions there). Holding a button and sliding it reorders it, saved per
-  list (`helper/HoldRowOrder.kt`, tested; Home's row and the app list share one order). A `HoldList` inside a card page (not a `ListPageFragment` or `SettingsBaseFragment`) still shows the `Sheet`. Pickers and other choices keep
-  `Sheet`. Hold-drag = reorder (rows and cards).
+  list (`helper/HoldRowOrder.kt`, tested; Home's row and the app list share one order). Pickers and other choices keep
+  `Sheet`. Hold-drag = reorder.
 - Tap a row's hint (the right ~40% of the row, no visual change) = the one item the hint is about, opened like any
   other jump (`Nav.open`): Back returns to the page you tapped it on, swipe up climbs the item's folders (Projects ›
   T3 › Updates, an update's "88%" → that update). Folders declare it with `hintTarget` (`.dev/folders/API.md`); count hints ("42")
   have none.
 - Hold a data point (a day, a stat, a place, a shop...) = its own page.
-- Hold the header (card page band / list page title) = the settings page of exactly that thing (this place, this
+- Hold the title = the settings page of exactly that thing (this place, this
   stat), not its parent's; hold that settings page's header = back to the thing's page (popped if it's underneath).
-  A thing's own settings live in Settings, not as cards on its page. Pairs are wired in `ui/SettingsLinks.kt`.
+  A thing's own settings live in Settings, not as rows on its page. Pairs are wired in `ui/SettingsLinks.kt`.
 - Swipe up from the bottom = the page's parent, the mirror of swipe down: the gesture that scrolls to the end carries
   straight on into the pull, same distance, flings count (but not a flick that only just reached the end). No label,
-  only motion. Every page has a parent (Home when nothing else fits; card pages → their list, day pages → the Days list,
+  only motion. Every page has a parent (Home when nothing else fits; things → their list, day pages → the Days list,
   settings → their category / the Settings list → JLauncher).
 - Pages declare `parentRoute`, `settingsRoute` and, for settings pages, `pageRoute` (`NavRoute`s made by `Routes` in
   `ui/Nav.kt`) instead of wiring gestures themselves; `PullDismissLayout` does the pulls.
 - Every jump goes through `Nav.open` (`openPage`, `openStat` and `openDay` use it). Rule: if the page asked for (same
   destination + same key: which place, which stat, which list) is on the back stack, go back to it; else push it. So
   swipe-up to a parent list directly below is the same as Back; a list not on the stack is pushed, and swiping down from
-  it returns to the card page. Loops (place → shop → place) never pile up. Pure rule: `helper/NavStack.kt` (tested).
+  it returns to the page you came from. Loops (place → shop → place) never pile up. Pure rule: `helper/NavStack.kt` (tested).
 - Every popup is a `ui/Sheet` (bottom card with the mascot; tap outside or Back closes it; `setCancelable(false)` only
   for things that must be finished). Its API is like `AlertDialog.Builder`, plus `Sheet.confirmDelete`,
   `Sheet.pickTime`, `Sheet.pickDate` (wheel pickers). Don't add `AppDialog`, `AlertDialog`, `PopupWindow`, `PopupMenu`
@@ -308,12 +312,60 @@ Behaviours (keep them on every page):
   in a face or body. With an avatar the popup's border carries the colour (red, amber, accent) and a mood drawing has a line in its mood colour under it.
   Whole pixels per cell (`Faces.fit`), 36dp at the smallest: below that the levels look alike, so the Days list, the 13dp scale samples and the icon in
   Home's new header keep pixel faces, as do counted stats and Sleep, whose shade is the meaning (`StatInfo.wearsAvatar`).
-- Cards keep their size when their toggles change (held at the tallest state; shorter states fill the space). Card
+- Old card pages: cards keep their size when their toggles change (held at the tallest state; shorter states fill the space). Card
   look (title style and size, toggle style) comes from Settings › Cards through `Card`/`CardControls`; no page draws
   its own titles or toggles. Buttons on cards are the standard card button: filled in the page's colour (outlined for
   secondary actions), never text-like rows.
-- "Show more" opens a list page with all the data (a data list page keyed for `Nav.open`); cards never expand.
+- "Show more" opens a list page with all the data (a data list page keyed for `Nav.open`).
 - Maps show places as translucent bubbles; hold a bubble = that place's page.
+- T3 › Computers: tap a meter = its history (`ui/T3HistoryPage.kt`, `t3/T3History.kt`), from `GET /stats/history?env=&measure=&range=`, loaded only
+  when shown; 404 = needs a T3 update. Heat has a red zone.
+- Delete = gone for good, Remove = off this list only, Hide = can be brought back. Ask first only when others see it or a lot is lost (a stat, a supplement, a visited place, newsletter issues,
+  times on the booking site); otherwise do it at once with `deleteWithUndo` (`ui/UndoDelete.kt`). A deleted shortcut or website is only hidden until the Undo bar
+  is gone (`helper/PendingDelete.kt`).
+- Hold menu order: Open, Lock, the row's own, Select, red Delete last. An app has the same buttons on Home and in the app list: Lock, Rename, Icon, Info, Replace, Remove, Hide, Uninstall, only those
+  that apply. Select shows where a source has `deletes`; `deleteLabel` changes its word, `gone` closes a page whose thing was deleted, `nameColor` makes a row's name red.
+- Add for new things, Save for changes, "Don't send" and the like for the way out. Times "9 pm", all formats from `helper/Formats.kt`.
+- Assistant messages: `ui/t3ui/MessageHold.kt` (Copy, Select, Share, Reply). Words can be selected only after Select.
+- A day (`ui/DayList.kt`) is a timeline from `helper/DayTimeline.kt` (pure, tested): app sessions of 15 minutes or more, no messages, a long note only as its summary. `helper/DayTimes`
+  keeps when a mood, stat or note was set, `helper/Walks` a step count a minute; both start with this build and stay out of the backup.
+
+- A row's name is never cut off: `rowName` in a `FlatRow` (`ui/FlatText.kt`, rules in `helper/TitleFit.kt`, tested) shrinks to 85%, then wraps. The value stays on one line and gets smaller
+  only when it needs more than half the row and the name needs the rest. Keep names short anyway; a row whose old card title is long gets its shorter name in `ui/RowTitles.kt`, its key stays the title.
+
+## Lock on every row
+- `ui/RowGate.kt` is the one gate, `helper/RowLocks.kt` the rules (tested) and the store (`row_locks`, never in the backup). Same length as Lock one app, adds up, no early unlock.
+- What's locked is the thing opened (destination + `Nav.keyArgs`), so it is locked in every list, pager, hint and notification. `Nav.open` asks the gate; a direct `navigate` must ask it itself.
+  A locked row refuses wherever it is tapped (`helper/RowTap.kt`, tested). An app row uses `AppLocks`.
+- A lock is only that row. A locked list, folder, project or T3 row leaves the pages under it open from other routes, and never closes one that is open. What goes through the locked list
+  refuses: its row wherever tapped, a hint into it (`RowGate.refusesPath`), sideways swipes along it (`siblings`, `refusesSwipe`) and, for the Inbox, its replies' notifications. "Lock T3" is
+  the lock on the T3 app (`T3Lock`), which covers every T3 page. A lock on one thing holds from every route; the assistant's items follow the assistant's row.
+- Requests get through a locked T3 or Inbox: both then list only those (`T3Gate.inboxView`; behind a locked T3 row, `T3Lists.REQUESTS`).
+- The assistant's row locked = the side button's chat and card refuse too, Share included (`T3QuickRules.refuses`, tested); the chat still opens for a waiting request. A voice note isn't covered.
+- Every assistant op says in `Op(locks = …)` which rows it changes (`Locks.now`, `undo`, `both`) or why none can be locked (`Locks.none`); `AssistantCoverageTest` fails without it. The rows
+  are kept with the undo, so taking a change back is refused too while its row is locked; bringing back something deleted never is.
+- Assistant: `lists lock <list> <row> [minutes]`, no undo and no unlock. The Personal Assistant chat's lock is only James's own press.
+
+## Names and icons
+- `helper/RowNames.kt` (rules tested; prefs `row_names`, in the backup) keeps a name and icon per thing; `ui/RowLooks.kt` decides which thing a row is and who owns its name (`RowOwner`). Places, stats,
+  supplements and apps keep their own store; massage clients, T3 projects and threads are renamed on their server. Never add a second store for a name. An empty name restores.
+- `HoldList.named(… thing)` and `SettingRow.thing` say what a row is when its route doesn't. Something passing (a date, a status, one purchase) must not be renamable: add it to the
+  `PASSING_*` lists. Arrangement keys, assistant ids and lock keys never change with a name; the phone shares `was` beside a changed one.
+- A name is found by the thing's key, never by its words: a value that names a thing says so (`valueThing`), a longer text with a name in it uses `RowThing.inside`, a page's header `RowLooks.page`.
+- Row icon requests carry `kind: "row"`, only the typed words and a salted id, never the row's name.
+- Assistant: `lists rename`, `lists icon`, `people rename`, `projects rename`, `apps rename` (`help`).
+
+## Fresh rows and colours
+- A row page keeps rows, not what its parent captured: `rebuild()` and coming back read the source again off the main thread (`DataLists.rowsSince`, `AheadRules.covers`, tested). A page that
+  loads its own data sets `RowPage(readsItself = true)`.
+- Loads run with `Context.inAppTheme()`. Page ink is never read there: leave a row's colour out (or `faint`) and it is resolved when drawn.
+- An undo saves first and redraws only if its page is still there. Views kept between redraws are let go in `onDestroyView` (`OpenSetting.letGo`).
+
+## Loading ahead
+- `ui/ReadAhead.kt` reads the likely pages' rows once Home itself is showing and has settled; rules in `helper/AheadRules.kt` (tested). Its own background-priority thread, one page at a time,
+  stopped in `MainActivity.onPause`, never in battery saver, locked or in another app. Settings › Lists › Load ahead and Load ahead every (`lists.readAhead`, `lists.readAheadMinutes`, 5).
+- Never the network: it runs inside `OnPhone.only { }`. A new source or helper that fetches must check `OnPhone` first, or it would fetch on every unlock. Massage's and T3's lists aren't read ahead.
+- It is the only place that reads ahead; `DataLists.fresh` uses the same rule. How long it took is in logcat (`ReadAhead`).
 
 ## Home's layouts
 - `home.layout`: `faceRight` (default), `faceMiddle`, `classic`. Classic keeps its own code path in `HomeFragment` and must stay pixel-identical;
@@ -464,6 +516,7 @@ Behaviours (keep them on every page):
   as `appLocks` `[{until, bundle, sites, tv}]` in /phone; Firebase may return the list as an index-keyed object, so the
   Mac app and tools/tv-time read both. Both block them whatever lockdown or a break is doing.
 - The emulator's Google keyboard swallows Back on every page: disable it (`ime disable`) before testing Back.
+- The pages are rows; no rule changed. `lockdown.pauseLength` is a whole number from 5 to 60. Blocking an app or website is three small icons: tap = block, hold = blocked on breaks too.
 
 ## Defensive mode
 - Suggestions are written by the Personal Assistant, not by rules on the phone. Settings › Lockdown › Defensive mode:
@@ -597,7 +650,7 @@ Behaviours (keep them on every page):
   - The Personal Assistant chat, its replies and its settings (name, personality, message length, topics, what it may do alone, Keep this face) and the T3 server settings: T3 Mod's own tools serve them (`/assistant`, `/settings`), not this tool.
 - Testing against an emulator, never the real phone: `JL_LOCKDOWN_PAIRING=<file with {url, key}>` points both tools at
   the emulator's own pairing key, and `JL_PA_STATE_DIR=<dir>` keeps their plans and change log apart from the real ones.
-- T3 › Stats' words and numbers: T3 Mod's assistant tool, action `stats` (`state` per computer, `worst`).
+- T3 › Computers' words and numbers: T3 Mod's assistant tool, action `stats` (`state` per computer, `worst`).
 - Never output: the database URL or pairing key, the lockdown password or a password file's contents, the unlock
   phrase or challenge answers. Journal, mood, medicine and health stats, sleep, places, spending and notifications are private: show
   them to James only, never pass them to another service or person.
@@ -869,7 +922,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   it doesn't fit (rows by the arrow in view). Keep holding and slide onto a circle to pick it (it grows with a white ring,
   a tick of haptics; lifting elsewhere leaves the grid open); a tap off the circles, the arrow, a swipe down, Back or Home
   closes it. Hold a circle and drag = reorder; one order for every menu (`t3/HoldOrder.kt`, tested; each `HoldAction`
-  has a stable `id`), reset in Settings › Projects › T3 › Reset menu order. Quiz actions: Mock it up
+  has a stable `id`), reset with the hold menus' own order in Settings › Lists. Quiz actions: Mock it up
   (New mockups when the question has mockups), Shuffle, You decide; the own answer goes along as the shuffle's steer.
   Each caller lists its actions nearest-the-arrow first, every one with an explicit `key`. Gotcha: a cell's `animate()`
   keeps the pop's start delay and overshoot, so every later animation resets them.
@@ -1042,7 +1095,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   in `noBackupFilesDir`, so notifications still work after the process was killed); `MainActivity` ignores the extras of any other intent.
 - Phone-only settings `t3p.*` (`t3/T3PhoneSettings.kt`, rows in `ui/T3PhoneSettings.kt`, `SettingDef`s in `AssistantSettings`): screenshot offered for (5 min),
   photos grouped within (60 s), reply pictures kept for (30 days) and space (250 MB), photo size (2000 px), ask before discarding a recording after (10 s), typed passwords kept for (5 min) and
-  the shortest note summarised (150 words, Settings › Notes) how often T3 › Stats updates (10 s, 0 = off, never under 5) and how old the Usage and Stats numbers on the T3 page may get (`rowMinutes`, 5 min, 0 = off). The T3 lock countdown reads `t3Lock.graceSeconds` and journal summaries `models.journal`
+  the shortest note summarised (150 words, Settings › Notes) how often T3 › Computers updates (10 s, 0 = off, never under 5) and how old the Usage and Stats numbers on the T3 page may get (`rowMinutes`, 5 min, 0 = off). The T3 lock countdown reads `t3Lock.graceSeconds` and journal summaries `models.journal`
   from the kept `/settings`.
 - Testing: `.dev/bin/t3-mock` serves all of it (its docstring: `/_cards`, `/_restart`, `/_waits`, `/_settings`; `/_push?kind=restarting`).
 

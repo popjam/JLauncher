@@ -1,5 +1,0 @@
-<!DOCTYPE html><meta charset=utf8><link rel=stylesheet href=style.css><body><script src=data.js></script><script src=lib.js></script><script src=pics.js></script><script>
-const p=PICS[+location.hash.slice(1)];document.body.innerHTML=`<h1>${p[0]}</h1><div class=wrap>${p.slice(1).map(x=>`<div class=col><div class=cap>${x.cap}</div>${x.html}</div>`).join('')}</div>`
-const over=[...document.querySelectorAll('.ph')].map(e=>{const bad=[],R=e.getBoundingClientRect();const cover=Math.min(R.bottom,...[...e.querySelectorAll('.kb,.cmp')].map(x=>x.getBoundingClientRect().top));e.querySelectorAll('.row,.txt,.band,.ch,.cal').forEach(x=>{if(x.getBoundingClientRect().bottom>cover+1)bad.push('low:'+x.innerText.slice(0,20))});e.querySelectorAll('.nm,.hd h2').forEach(x=>{if(x.scrollWidth>x.clientWidth+1)bad.push('cut:'+x.innerText)});return bad.join(';')}).join('|')
-document.title=over+' MISSING '+[...missing].join()
-</script>
