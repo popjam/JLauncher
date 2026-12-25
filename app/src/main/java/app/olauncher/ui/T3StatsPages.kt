@@ -9,6 +9,7 @@ import android.os.SystemClock
 import app.olauncher.BuildConfig
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
+import app.olauncher.helper.Lists
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3Computer
 import app.olauncher.t3.T3ComputerState
@@ -16,6 +17,7 @@ import app.olauncher.t3.T3Computers
 import app.olauncher.t3.T3Failover
 import app.olauncher.t3.T3Failure
 import app.olauncher.t3.T3HeatLevel
+import app.olauncher.t3.T3History
 import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.T3Reach
 import app.olauncher.t3.T3Requests
@@ -102,7 +104,9 @@ internal object T3StatsLists {
     private val main = Handler(Looper.getMainLooper())
     private val measuredAt = ConcurrentHashMap<String, Long>()
 
-    fun sources(): Map<String, DataLists.Source> = mapOf(T3Lists.STATS to listSource(), COMPUTER to computerSource())
+    fun sources(): Map<String, DataLists.Source> = mapOf(T3Lists.STATS to listSource(), COMPUTER to computerSource(), T3HistoryPage.SOURCE to T3HistoryPage.source())
+
+    fun title(context: Context): String = context.getString(if (Lists.on(context)) R.string.lists_computers else R.string.t3_stats)
 
     fun word(context: Context, state: T3ComputerState?): String? = state?.let {
         context.getString(when (it) {
@@ -145,7 +149,7 @@ internal object T3StatsLists {
     }.ifEmpty { offline(context) }
 
     private fun listSource() = DataLists.Source(
-        title = { context, _ -> context.getString(R.string.t3_stats) },
+        title = { context, _ -> title(context) },
         icon = { _, _ -> T3Icons.GAUGE },
         iconColor = { _, _ -> ProjectRegistry.T3_AMBER },
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, ProjectRegistry.T3) } },
@@ -175,7 +179,7 @@ internal object T3StatsLists {
     }
 
     private fun computerSource() = DataLists.Source(
-        title = { context, id -> T3ComputerStore.kept(context).firstOrNull { it.id == id }?.name ?: context.getString(R.string.t3_stats) },
+        title = { context, id -> T3ComputerStore.kept(context).firstOrNull { it.id == id }?.name ?: title(context) },
         icon = { _, _ -> StatIcons.SCREEN },
         iconColor = { _, _ -> ProjectRegistry.T3_AMBER },
         siblings = { context, _ -> computers(context).map { it.id } },
@@ -239,22 +243,31 @@ internal object T3StatsLists {
         fun ofTotal(a: T3StatAmount) = context.getString(R.string.t3_stats_of_gb, T3Stats.gb(a.used), T3Stats.wholeGb(a.total))
         val meters = listOfNotNull(
             stats.cpuPercent?.let { DataRow("cpu:$id", context.getString(R.string.t3_stats_processor), T3Icons.GAUGE, amber,
-                context.getString(R.string.t3_stats_percent, it)) },
-            stats.memory?.let { DataRow("mem:$id", context.getString(R.string.t3_stats_memory), T3Icons.CHIP, amber, ofTotal(it)) },
+                context.getString(R.string.t3_stats_percent, it), open = history(context, id, T3History.CPU)) },
+            stats.memory?.let { DataRow("mem:$id", context.getString(R.string.t3_stats_memory), T3Icons.CHIP, amber, ofTotal(it), open = history(context, id, T3History.MEMORY)) },
             stats.wsl?.let { DataRow("wsl:$id", context.getString(R.string.t3_stats_wsl), StatIcons.CODE, amber, ofTotal(it)) },
-            stats.heat?.let { DataRow("heat:$id", context.getString(R.string.t3_stats_heat), T3Icons.THERMOMETER, amber, heatHint(context, it)) },
-            stats.battery?.let { DataRow("bat:$id", context.getString(R.string.t3_stats_battery), StatIcons.BATTERY, amber, batteryHint(context, it)) },
+            stats.heat?.let { heat ->
+                val red = Lists.on(context) && (heat.level == T3HeatLevel.HOT || heat.level == T3HeatLevel.CRITICAL)
+                DataRow("heat:$id", context.getString(R.string.t3_stats_heat), T3Icons.THERMOMETER, amber, heatHint(context, heat),
+                    open = history(context, id, T3History.HEAT), valueColor = if (red) Style.Palette.RED else null)
+            },
+            stats.battery?.let { DataRow("bat:$id", context.getString(R.string.t3_stats_battery), StatIcons.BATTERY, amber, batteryHint(context, it),
+                open = history(context, id, T3History.BATTERY)) },
+            history(context, id, T3History.AGENTS)?.let { DataRow("agents:$id", context.getString(R.string.lists_agents), StatIcons.BOLT, amber, open = it) },
         ) + stats.disks.map { d ->
             val letter = T3Stats.driveLetter(d.name)
             val name = if (letter != null) context.getString(R.string.t3_stats_drive, letter) else d.name.ifBlank { context.getString(R.string.t3_stats_disk) }
             DataRow("disk:$id:${d.name}", name, T3Icons.DISK, amber, if (T3Stats.overTb(d.free)) context.getString(R.string.t3_stats_tb_free, T3Stats.tb(d.free))
-                else context.getString(R.string.t3_stats_gb_free, T3Stats.gb(d.free)))
+                else context.getString(R.string.t3_stats_gb_free, T3Stats.gb(d.free)), open = history(context, id, T3History.DISK))
         }
         val byKey = meters.associateBy { it.key }
         return Arrangement.order(context, ORDER, meters.map { it.key }).mapNotNull { byKey[it] } + stats.programs.mapIndexed { i, p ->
             DataRow("app:$id:$i", p.name, StatIcons.SCREEN, amber, gb(p.bytes), fixed = true)
         }
     }
+
+    private fun history(context: Context, id: String, measure: String): NavRoute? =
+        if (Lists.on(context)) T3HistoryPage.route(context, id, measure) else null
 
     private fun heatHint(context: Context, heat: T3StatHeat): String {
         val word = context.getString(when (heat.level) {

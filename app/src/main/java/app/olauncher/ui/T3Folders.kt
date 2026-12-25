@@ -585,7 +585,7 @@ internal fun t3Folders(): Folder = with(ProjectFolders) {
             settings = ::t3InboxSettingsRows),
         data("old", R.string.t3_old_mail, T3Icons.ARCHIVE, T3Lists.OLD, hint = T3FolderHints::old),
         data("updates", R.string.project_updates, FolderIcons.PROGRESS, GoosepipeLists.UPDATES, hint = T3FolderHints::running, hintTarget = GoosepipeLists::target),
-        data("stats", R.string.t3_stats, T3Icons.GAUGE, T3Lists.STATS, hint = T3StatsLists::hint, hintTarget = T3StatsLists::hintTarget),
+        Folder("stats", T3StatsLists::title, T3Icons.GAUGE, Folder.Kind.Data(T3Lists.STATS, ""), hint = T3StatsLists::hint, hintTarget = T3StatsLists::hintTarget),
         data("usage", R.string.t3_usage, T3UsageIcons.USAGE, T3UsageLists.USAGE, hint = T3UsageLists::hint, hintTarget = T3UsageLists::hintTarget,
             projectSettings = true),
     ))

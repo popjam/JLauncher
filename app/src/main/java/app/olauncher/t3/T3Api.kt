@@ -204,6 +204,9 @@ class T3Api(server: String, private val token: String? = null, private val conne
     fun statsJson(env: String? = null, maxAgeSeconds: Long? = null): String =
         call("GET", "/stats?${query("env" to env, "maxAge" to maxAgeSeconds?.toString())}".removeSuffix("?"))
 
+    fun statsHistoryJson(env: String, measure: String, range: String): String =
+        call("GET", "/stats/history?${query("env" to env, "measure" to measure, "range" to range)}")
+
     fun numbersJson(maxAgeSeconds: Long): String = call("GET", "/numbers?maxAge=$maxAgeSeconds")
 
     fun usageJson(provider: String?, refresh: Boolean): String {

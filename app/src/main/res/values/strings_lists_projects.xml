@@ -4,4 +4,14 @@
     <string name="lists_massage_remove_times">Remove this and later times?</string>
     <string name="lists_massage_discount">Discount</string>
     <string name="lists_massage_calendar">Calendar</string>
+    <string name="lists_computers">Computers</string>
+    <string name="lists_agents">Agents</string>
+    <string name="lists_day">Day</string>
+    <string name="lists_now">Now</string>
+    <string name="lists_usual">Usual</string>
+    <string name="lists_highest">Highest</string>
+    <string name="lists_least">Least</string>
+    <string name="lists_nothing_recorded">Nothing recorded</string>
+    <string name="lists_not_recording">Not recording</string>
+    <string name="lists_needs_t3_update">Needs a T3 update</string>
 </resources>
