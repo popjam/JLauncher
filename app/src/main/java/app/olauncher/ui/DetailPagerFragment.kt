@@ -76,7 +76,8 @@ abstract class DetailPagerFragment : Fragment(), PageHost {
             ListSources.pagerOrder(context, listId, listKeys(context), openedInList)
                 .mapNotNull { if (it == openedInList) opened else pageKeyOf(it) }.distinct()
         }.getOrDefault(emptyList()).ifEmpty { listOf(opened) }.also { order = it }
-        val keys = RowGate.unlocked(context, all, opened) { key -> pageDestination?.let { NavRoute(it, args(key)) } }
+        val list = listId.takeIf { DataLists.source(it) != null }?.let { DataLists.route(context, it) }
+        val keys = RowGate.siblings(context, list, all, opened) { key -> pageDestination?.let { NavRoute(it, args(key)) } }
         val lists = app.olauncher.helper.Lists.pages(context)
         return ViewPager2(context).apply {
             pager = this
@@ -97,11 +98,10 @@ abstract class DetailPagerFragment : Fragment(), PageHost {
                 private var at = keys.indexOf(opened).coerceAtLeast(0)
                 override fun onPageSelected(position: Int) {
                     val key = keys.getOrNull(position) ?: return
-                    if (position != at && pageDestination?.let { RowGate.refuses(context, it, args(key)) } == true) {
+                    if (position != at && pageDestination?.let { RowGate.refusesSwipe(context, list, it, args(key)) } == true) {
                         post { setCurrentItem(at, true) }
                         return
                     }
-                    if (position != at) arguments?.remove(Nav.ELSEWHERE)
                     at = position
                     arguments?.putAll(args(key))
                 }

@@ -39,6 +39,15 @@ class T3QuickTest {
         assertEquals("folder", T3Inbox.resolve(listOf(folder), null, "Tama")?.id)
     }
 
+    @Test fun aLockedAssistantRowShutsTheCardAndTheChat() {
+        assertTrue(T3QuickRules.refuses(true, T3SideButton.CARD, requestWaits = false))
+        assertTrue(T3QuickRules.refuses(true, T3SideButton.CARD, requestWaits = true))
+        assertTrue(T3QuickRules.refuses(true, T3SideButton.CHAT, requestWaits = false))
+        assertFalse(T3QuickRules.refuses(true, T3SideButton.CHAT, requestWaits = true))
+        assertFalse(T3QuickRules.refuses(true, T3SideButton.VOICE, requestWaits = false))
+        T3SideButton.entries.forEach { assertFalse(T3QuickRules.refuses(false, it, requestWaits = false)) }
+    }
+
     // --- The side key ---
 
     @Test fun pressOnAnEmptyNewMessageStartsTheMic() {

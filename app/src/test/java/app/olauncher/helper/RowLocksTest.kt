@@ -132,28 +132,15 @@ class RowLocksTest {
     }
 
     @Test
-    fun aLockCoversWhatIsUnderIt() {
-        assertEquals(listOf("t3", "t3/inbox"), RowLocks.over("t3SummaryFragment"))
-        assertEquals(listOf("t3", "t3/old"), RowLocks.over("t3SummaryFragment", old = true))
-        assertEquals(listOf("t3", "t3/updates"), RowLocks.over("goosepipeUpdateFragment"))
-        assertEquals(listOf("t3", "t3/stats"), RowLocks.over("dataListFragment", "t3.stats.program"))
-        assertEquals(listOf("newsletter", "newsletter/issues"), RowLocks.over("newsletterReaderFragment"))
+    fun aHintIntoALockedListIsRefused() {
+        val locked = setOf("newsletter/issues", "t3/inbox")
+        assertTrue(RowLocks.throughLocked("newsletter/issues/all") { it in locked })
+        assertFalse(RowLocks.throughLocked("newsletter/subreddits") { it in locked })
+        assertFalse(RowLocks.throughLocked("newsletterish/issues") { it in locked })
     }
 
     @Test
-    fun aReplyOpenedFromAnotherPageIsOnlyUnderT3() {
-        assertEquals(listOf("t3"), RowLocks.over("t3SummaryFragment", elsewhere = true))
-    }
-
-    @Test
-    fun aLockedListLeavesItsThingsOpen() {
-        assertTrue(RowLocks.over("dataListFragment", "folder", "stats/lists/places").isEmpty())
-        assertTrue(RowLocks.over("placePageFragment").isEmpty())
-        assertTrue(RowLocks.over("statFragment").isEmpty())
-    }
-
-    @Test
-    fun aRequestIsUnderNoLock() = assertTrue(RowLocks.over("t3RequestFragment").isEmpty())
+    fun aHintToAWaitingRequestIsNeverRefused() = assertFalse(RowLocks.throughLocked("t3/inbox") { true })
 
     @Test
     fun aLockedCardIsFoundByItsPage() {

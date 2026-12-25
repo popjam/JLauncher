@@ -57,9 +57,9 @@ internal object T3Gate {
         else -> null
     }
 
-    fun inboxView(context: Context): T3InboxView {
+    fun inboxView(context: Context, behindLock: Boolean = false): T3InboxView {
         val lock = T3Lock.current(context)
-        val row = RowGate.inboxLocked(context)
+        val row = behindLock || RowGate.inboxLocked(context)
         return T3InboxView(lock != null || row, T3Lock.assistantLocked(lock), lock?.held == true || row && RowGate.assistantLocked(context))
     }
 

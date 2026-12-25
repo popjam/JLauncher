@@ -19,8 +19,6 @@ import app.olauncher.helper.SwipeTargets
  */
 class NavRoute(val destination: Int, val args: Bundle = Bundle(), val label: String = "")
 
-internal fun NavRoute.elsewhere() = apply { args.putBoolean(Nav.ELSEWHERE, true) }
-
 /**
  * Every page-to-page jump goes through [open] (list → page, hold a thing → its page, header → settings,
  * swipe up → parent list): if the page asked for (same destination and same key — the same place, the
@@ -33,8 +31,6 @@ internal fun NavRoute.elsewhere() = apply { args.putBoolean(Nav.ELSEWHERE, true)
  * the key of a page on the stack is the thing it shows now.
  */
 object Nav {
-
-    internal const val ELSEWHERE = "openedElsewhere"
 
     /** The key argument of each destination that has one */
     private val keyArgs: Map<Int, String> = mapOf(
@@ -57,7 +53,7 @@ object Nav {
     )
 
     private val ignored = setOf(SwipeTargets.SWIPE_BACK, SettingsBaseFragment.HIGHLIGHT, SupplementsFragment.SELECTED, NewsletterStoriesFragment.ORDER,
-        Routes.FOCUS, LockdownFragment.LOCK_FOR, ELSEWHERE)
+        Routes.FOCUS, LockdownFragment.LOCK_FOR)
 
     /** Destinations there's only ever one of: whatever their arguments, asking for one goes back to it */
     private val single = setOf(R.id.mainFragment)

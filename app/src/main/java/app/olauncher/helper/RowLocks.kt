@@ -24,33 +24,13 @@ object RowLocks {
         return !first.startsWith(PROJECT_WITH_ALL, ignoreCase = true)
     }
 
-    private val REACHED_ELSEWHERE = setOf("stats")
-
-    private fun home(page: String, source: String?, path: String?, old: Boolean, elsewhere: Boolean): String? = when {
-        path != null -> path
-        page == "t3SummaryFragment" || page == "t3QuizFragment" -> if (elsewhere) "t3" else if (old) "t3/old" else "t3/inbox"
-        page == "goosepipeUpdateFragment" || source == "t3.update" -> if (elsewhere) "t3" else "t3/updates"
-        page == "t3NewUpdateFragment" -> "t3"
-        source != null && source.startsWith("t3.stats") -> "t3/stats"
-        source != null && source.startsWith("t3.usage") -> "t3/usage"
-        source != null && source.startsWith("t3.") -> "t3"
-        page == "newsletterRunFragment" || page == "newsletterCustomRunFragment" || source == "newsletter.run" -> "newsletter/run"
-        page == "newsletterStoriesFragment" || page == "newsletterReaderFragment" -> "newsletter/issues"
-        page == "newsletterSubredditsFragment" -> "newsletter/subreddits"
-        page == "newsletterFragment" -> "newsletter"
-        page == "meowfiaCardFragment" || source != null && source.startsWith("meowfia.") -> "meowfia"
-        page in setOf("tamaStatsFragment", "tamaEncyclopediaPageFragment", "tamaViewerFragment") || source != null && source.startsWith("tama.") -> "tama"
-        page == "jlauncherUseFragment" || source == "jlauncher.use" -> "jlauncher/use"
-        else -> null
+    fun throughLocked(path: String, locked: (String) -> Boolean): Boolean {
+        if (path == REQUESTS_PATH) return false
+        val parts = path.split('/')
+        return parts.indices.any { locked(parts.take(it + 1).joinToString("/")) }
     }
 
-    fun over(page: String, source: String? = null, path: String? = null, old: Boolean = false, elsewhere: Boolean = false): List<String> {
-        if (page in NEVER) return emptyList()
-        val home = home(page, source, path, old, elsewhere) ?: return emptyList()
-        val parts = home.split('/')
-        if (parts.first() in REACHED_ELSEWHERE) return emptyList()
-        return parts.indices.map { parts.take(it + 1).joinToString("/") }
-    }
+    private const val REQUESTS_PATH = "t3/inbox"
 
     fun behindLock(folder: String, locked: Boolean, children: List<String>): List<String> =
         if (locked && folder == "t3") children.filter { it == "inbox" } else children

@@ -406,8 +406,9 @@ class DataListFragment : Fragment(), PageHost {
         val id = args.getString(DataLists.SOURCE).orEmpty()
         val key = args.getString(DataLists.KEY).orEmpty()
         val source = DataLists.source(id)
+        val parent = if (id == DataLists.FOLDER) app.olauncher.helper.FolderPaths.parent(key)?.let { ProjectFolders.route(context, it) } else null
         val keys = if (fromHome) listOf(key) else source?.siblings?.invoke(context, key)?.takeIf { key in it }
-            ?.let { all -> RowGate.unlocked(context, all, key) { k -> DataLists.route(context, id, k) } } ?: listOf(key)
+            ?.let { all -> RowGate.siblings(context, parent, all, key) { k -> DataLists.route(context, id, k) } } ?: listOf(key)
         return ViewPager2(context).apply {
             catchQuickSwipes()
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
@@ -433,7 +434,7 @@ class DataListFragment : Fragment(), PageHost {
                             T3Gate.showBlock(context, state)
                             return
                         }
-                        if (RowGate.refuses(context, R.id.dataListFragment, target)) {
+                        if (RowGate.refusesSwipe(context, parent, R.id.dataListFragment, target)) {
                             keys.indexOf(shown).takeIf { it >= 0 }?.let { back -> post { setCurrentItem(back, true) } }
                             return
                         }

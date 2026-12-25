@@ -105,6 +105,12 @@ object T3QuickRules {
     /** The sheet's own draft (apart from New update's per project) */
     const val DRAFT_KEY = "quick"
 
+    fun refuses(rowLocked: Boolean, opens: T3SideButton, requestWaits: Boolean): Boolean = rowLocked && when (opens) {
+        T3SideButton.VOICE -> false
+        T3SideButton.CHAT -> !requestWaits
+        T3SideButton.CARD -> true
+    }
+
     fun opens(choice: T3SideButton, cardAsked: Boolean, chatUsable: Boolean, chatHidden: Boolean): T3SideButton = when {
         cardAsked -> T3SideButton.CARD
         choice == T3SideButton.CHAT && (!chatUsable || chatHidden) -> T3SideButton.CARD

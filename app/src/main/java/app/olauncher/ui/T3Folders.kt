@@ -153,6 +153,7 @@ internal object T3Icons {
 /** Lists the T3 project shows: the Inbox, and the projects a new update can start in */
 internal object T3Lists {
     const val INBOX = "t3.inbox"
+    const val REQUESTS = "requests"
     const val PROJECTS = "t3.projects"
     const val ADDED = "t3.added"
     const val SKILLS = "t3.skills"
@@ -344,14 +345,14 @@ internal object T3Lists {
         iconColor = { _, _ -> ProjectRegistry.T3_AMBER },
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
         actions = { context, _ -> t3SignInAction(context) },
-        headerAction = { context, _ ->
-            val any = !T3Gate.inboxView(context).locked && T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).any { !it.assistant })
+        headerAction = { context, key ->
+            val any = !T3Gate.inboxView(context, key == REQUESTS).locked && T3Store(context).signedIn && (T3Sync.cached(context).isNotEmpty() || app.olauncher.t3.T3Outbox.list(context).any { !it.assistant })
             if (!any) null else ListAction(context.getString(R.string.clear)) { f -> clearInbox(f.requireContext().applicationContext) }
         },
         searchable = { false },
-        load = { context, _ ->
+        load = { context, key ->
             val all = T3Sync.refresh(context) ?: T3Sync.cached(context)
-            val view = T3Gate.inboxView(context)
+            val view = T3Gate.inboxView(context, key == REQUESTS)
             val locked = view.locked
             val items = view.items(all)
             val meta = T3Sync.meta(context)
@@ -549,15 +550,16 @@ private fun t3Actions(context: Context): List<ListAction> =
     })
 
 /** The hints, from what [T3Sync] and goosepipe's updates kept (they run off the main thread) */
-private object T3FolderHints {
+internal object T3FolderHints {
 
     /** The Projects list's: Offline, else the most urgent waiting kind with its count, else how many updates run */
     fun project(context: Context): String? {
         val store = T3Store(context)
         if (store.signedIn && store.online == false) return context.getString(R.string.t3_offline)
         if (store.signedIn) {
-            T3Hints.top(T3Gate.inboxView(context).items(T3Sync.cached(context)))?.let { (kind, count) -> return topText(context, kind, count) }
-            if (T3Lock.current(context) != null) return null
+            val behind = RowGate.folderLocked(context, ProjectRegistry.T3)
+            T3Hints.top(T3Gate.inboxView(context, behind).items(T3Sync.cached(context)))?.let { (kind, count) -> return topText(context, kind, count) }
+            if (behind || T3Lock.current(context) != null) return null
         }
         return if (RowGate.folderLocked(context, UPDATES_PATH)) null else running(context)
     }
@@ -585,10 +587,10 @@ private object T3FolderHints {
         val store = T3Store(context)
         if (store.signedIn && store.online == false) return null
         if (store.signedIn) {
-            val items = T3Gate.inboxView(context).items(T3Sync.cached(context))
+            val items = T3Gate.inboxView(context, RowGate.folderLocked(context, ProjectRegistry.T3)).items(T3Sync.cached(context))
             T3Hints.top(items)?.let { (kind, _) -> items.firstOrNull { it.kind == kind || (kind == T3Kind.QUIZ && it.kind == T3Kind.YESNO) }?.let { item -> return HintTarget("t3/inbox", open = { f -> T3Open.open(f, item) }) } }
         }
-        return if (!RowGate.folderLocked(context, UPDATES_PATH) && running(context) != null) GoosepipeLists.target(context) else null
+        return if (!RowGate.folderLocked(context, ProjectRegistry.T3) && !RowGate.folderLocked(context, UPDATES_PATH) && running(context) != null) GoosepipeLists.target(context) else null
     }
 
     fun assistant(context: Context): String? = app.olauncher.t3.T3AssistantStore.unread(context).takeIf { it > 0 }?.toString()
@@ -596,6 +598,9 @@ private object T3FolderHints {
     fun old(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
         T3OldMail.cached(context)?.items?.size?.takeIf { n -> n > 0 }?.toString()
     }
+
+    fun requests(context: Context): String? =
+        T3Gate.inboxView(context, behindLock = true).items(T3Sync.cached(context)).count { !T3Inbox.snoozed(it) }.takeIf { it > 0 }?.toString()
 
     fun inbox(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
         val view = T3Gate.inboxView(context)
@@ -643,16 +648,16 @@ internal object T3Open {
         fun openKept(): Boolean {
             val waiting = T3Sync.cached(app).filter(::mine).maxByOrNull { it.at }
             if (waiting != null) {
-                if (!T3Gate.refusesItem(from.requireContext(), waiting)) Nav.open(from, route(app, waiting)?.elsewhere())
+                if (!T3Gate.refusesItem(from.requireContext(), waiting)) Nav.open(from, route(app, waiting))
                 return true
             }
             val old = T3OldMail.cached(app)?.items?.filter(::mine)?.maxByOrNull { it.at }
             if (old != null) {
-                if (!T3Gate.refusesItem(from.requireContext(), old)) Nav.open(from, T3SummaryPageFragment.route(app, old, old = true).elsewhere())
+                if (!T3Gate.refusesItem(from.requireContext(), old)) Nav.open(from, T3SummaryPageFragment.route(app, old, old = true))
                 return true
             }
             val update = GoosepipeLists.updates(app).firstOrNull { it.threadId == threadId && (it.environmentId == null || it.environmentId == environmentId) } ?: return false
-            Nav.open(from, GoosepipeUpdatePageFragment.route(update.name).elsewhere())
+            Nav.open(from, GoosepipeUpdatePageFragment.route(update.name))
             return true
         }
         if (openKept()) return
@@ -673,7 +678,7 @@ internal object T3Open {
             if (item == null) return app.showToast(app.getString(R.string.t3_item_gone))
             if (T3Gate.refusesItem(activity, item)) return
             val route = route(app, item) ?: return
-            if (RowGate.refuses(activity, route.destination, route.args)) return
+            if (RowGate.refusesInboxReply(activity, item) || RowGate.refuses(activity, route.destination, route.args)) return
             BackToApp.arm(fromApp?.takeIf { nav.currentDestination?.id == R.id.mainFragment })
             runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }.onFailure { BackToApp.clear() }
         }

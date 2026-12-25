@@ -113,7 +113,8 @@ class RowPageFragment : Fragment(), PageHost {
         val arrange = DataLists.source(source)?.arrangeName?.invoke(key)
         val rows = ListRows.shown(context, arrange, all).filter { it.page != null }.map { it.key }
         val list = if (opened in rows) rows else listOf(opened)
-        val keys = RowGate.unlocked(context, list, opened) { NavRoute(R.id.rowPageFragment, args(it)) }
+        val from = DataLists.route(context, source, key)
+        val keys = RowGate.siblings(context, from, list, opened) { NavRoute(R.id.rowPageFragment, args(it)) }
         val pages = ViewPager2(context).apply {
             catchQuickSwipes()
             id = R.id.siblingPager
@@ -128,7 +129,7 @@ class RowPageFragment : Fragment(), PageHost {
                 override fun onPageSelected(position: Int) {
                     val now = keys.getOrNull(position) ?: return
                     val before = arguments?.getString(ROW)
-                    if (now != before && RowGate.refuses(context, R.id.rowPageFragment, args(now))) {
+                    if (now != before && RowGate.refusesSwipe(context, from, R.id.rowPageFragment, args(now))) {
                         post { setCurrentItem(keys.indexOf(before).coerceAtLeast(0), true) }
                         return
                     }

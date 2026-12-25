@@ -141,6 +141,7 @@ internal object ProjectFolders {
      */
     fun openHint(from: Fragment, target: HintTarget) {
         val context = from.context ?: return
+        if (RowGate.refusesPath(context, target.path)) return
         when {
             target.route != null -> Nav.open(from, target.route)
             target.open != null -> target.open.invoke(from)
@@ -262,8 +263,11 @@ internal object ProjectFolders {
     private fun childRows(context: Context, path: String, kind: Folder.Kind.Children): List<DataRow> {
         val shown = kind.children.filter { it.shown?.invoke(context) != false }
         val open = RowLocks.behindLock(path, behindT3Lock(context, path), shown.map { it.name }).toSet()
-        return shown.filter { it.name in open }.map { child -> childRow(context, child) }
+        return shown.filter { it.name in open }.map { child -> if (behindT3Lock(context, path)) requestsRow(context, child) else childRow(context, child) }
     }
+
+    private fun requestsRow(context: Context, inbox: Folder): DataRow = DataRow(inbox.name, inbox.title(context), inbox.icon, color(inbox.path), T3FolderHints.requests(context),
+        open = DataLists.route(context, T3Lists.INBOX, T3Lists.REQUESTS))
 
     fun redoRows(context: Context, path: String) {
         val kind = find(path)?.kind as? Folder.Kind.Children ?: return

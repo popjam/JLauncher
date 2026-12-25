@@ -20,6 +20,7 @@ import app.olauncher.helper.OwnIntents
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Block
+import app.olauncher.t3.T3ChatRequests
 import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3Pa
@@ -30,6 +31,7 @@ import app.olauncher.t3.T3SideButton
 import app.olauncher.t3.T3Store
 import app.olauncher.ui.AssistantPageFragment
 import app.olauncher.ui.QuickSheetFragment
+import app.olauncher.ui.RowGate
 import app.olauncher.ui.T3Gate
 import app.olauncher.ui.T3Grace
 import app.olauncher.ui.T3PickerHost
@@ -79,6 +81,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         if (phoneLocked()) return finish()
         val opens = opens(intent)
         if (savedInstanceState == null && opens == T3SideButton.VOICE) return voiceNote()
+        if (rowRefuses(opens)) return finish()
         if (!allowed()) return finish()
         if (savedInstanceState == null && opens == T3SideButton.CHAT) AssistantPageFragment.front?.let {
             it.press()
@@ -103,8 +106,16 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         return if (opens == T3SideButton.CARD && T3Block.on(this) && !hasOtherProject() && !T3ShareIntent.isShare(intent)) T3SideButton.CHAT else opens
     }
 
+    private fun rowRefuses(opens: T3SideButton): Boolean {
+        val until = RowGate.assistantUntil(this)
+        val waits = until != null && T3ChatRequests.locked(T3AssistantStore.requests(this)).isNotEmpty()
+        if (until == null || !T3QuickRules.refuses(true, opens, waits)) return false
+        RowGate.showBlock(applicationContext, until)
+        return true
+    }
+
     private val closeBlockedCard: () -> Unit = {
-        if (card?.view != null && card?.showingAssistant == true && T3Block.on(this)) close()
+        if (card?.view != null && (card?.showingAssistant == true && T3Block.on(this) || RowGate.assistantLocked(this))) close()
     }
 
     private fun keyboardFor(chat: Boolean) {
@@ -162,8 +173,13 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         super.onNewIntent(intent)
         setIntent(intent)
         val opens = opens(intent)
+        val cardAsked = T3ShareIntent.isShare(intent) || intent.getBooleanExtra(EXTRA_CARD, false)
+        val asked = if (cardAsked || shown && card != null) T3SideButton.CARD else if (shown && chat != null) T3SideButton.CHAT else opens
+        if (rowRefuses(asked)) {
+            if (!shown || chat == null) finish()
+            return
+        }
         if (shown) {
-            val cardAsked = T3ShareIntent.isShare(intent) || intent.getBooleanExtra(EXTRA_CARD, false)
             if (cardAsked) return show(T3SideButton.CARD, intent, opening = false)
             return chat?.press() ?: card?.arrived(intent, opening = false) ?: Unit
         }

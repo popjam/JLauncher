@@ -52,10 +52,11 @@ Every page is a list; build new pages from `ui/DataLists.kt` sources, not by han
 - `ui/RowGate.kt` is the one gate, `helper/RowLocks.kt` the rules (tested) and the store (`row_locks`, never in the backup). Same length as Lock one app, adds up, no early unlock.
 - What's locked is the thing opened (destination + `Nav.keyArgs`), so it is locked in every list, pager, hint and notification. `Nav.open` asks the gate; a direct `navigate` must ask it itself.
   A locked row refuses wherever it is tapped (`helper/RowTap.kt`, tested). An app row uses `AppLocks`.
-- A lock covers what is under it (`RowLocks.over`, tested): T3 = its folders and pages, Inbox = its replies, a project = its pages. Things with a page elsewhere stay open: a locked list of places,
-  people or stats locks only the list, and a reply opened from another page than the Inbox (`NavRoute.elsewhere()`) is only under T3. The assistant's items follow the assistant's own lock.
-  What a locked Inbox still shows is one check, `T3Gate.inboxView`.
-- Never lockable: Settings, Lockdown, Massage, what's inside them and what leads to them (Projects, JLauncher). Requests always open. A locked row can't be deleted, hidden, renamed or ticked.
+- A lock is only that row. A locked list, folder, project or T3 row leaves the pages under it open from other routes, and never closes one that is open. What goes through the locked list
+  refuses: its row wherever tapped, a hint into it (`RowGate.refusesPath`), sideways swipes along it (`siblings`, `refusesSwipe`) and, for the Inbox, its replies' notifications. "Lock T3" is
+  the lock on the T3 app (`T3Lock`), which covers every T3 page. A lock on one thing holds from every route; the assistant's items follow the assistant's row.
+- Requests get through a locked T3 or Inbox: both then list only those (`T3Gate.inboxView`; behind a locked T3 row, `T3Lists.REQUESTS`).
+- The assistant's row locked = the side button's chat and card refuse too, Share included (`T3QuickRules.refuses`, tested); the chat still opens for a waiting request. A voice note isn't covered.
 - Every assistant op says in `Op(locks = …)` which rows it changes (`Locks.now`, `undo`, `both`) or why none can be locked (`Locks.none`); `AssistantCoverageTest` fails without it. The rows
   are kept with the undo, so taking a change back is refused too while its row is locked; bringing back something deleted never is.
 - Assistant: `lists lock <list> <row> [minutes]`, no undo and no unlock. The Personal Assistant chat's lock is only James's own press.

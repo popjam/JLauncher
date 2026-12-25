@@ -79,14 +79,16 @@ Holding a bar or a day opens that day. Tapping it shows its rows.
 - A row gets Lock by itself when it has `page`, `open` or `lock`; in a hand-built list pass `open = route` to `HoldList.item`. That also adds Open, fades
   the locked row, shows the time left, and refuses Delete, Hide, Rename and ticking while it's locked. `unhide` keeps working.
 - `Nav.open` asks the gate. A direct `navigate(…)` must ask first: `if (RowGate.refuses(context, destination, args)) return`.
-- A pager of siblings: `RowGate.unlocked(context, keys, opened) { route }` for its pages and `refuses` in `onPageSelected` (see `StatFragment`).
+- A pager of siblings: `RowGate.unlocked(context, keys, opened) { route }` for its pages and `refuses` in `onPageSelected` (see `StatFragment`); one that swipes along a list uses
+  `siblings(context, list, …)` and `refusesSwipe`, so a locked list isn't swiped through.
+- Locking a list, folder or project locks only that row's page: what is in it still opens from other pages and stays open. Hints into it refuse by themselves (`HintTarget.path`).
 - What's locked is the thing opened (destination + `Nav.keyArgs`), so the same place locked in one list is locked in all, and with cards too. A new page
   argument that names a thing must be in `Nav.keyArgs`.
 - Never lockable: Settings, Lockdown, Massage, everything in them, and Projects and JLauncher which lead to them (`RowLocks.allowed`). Requests
   (passwords, yes/no, permissions) always open: `RowGate.opensForRequests`.
 - App rows open `appPageFragment` and use the app's own lock (`AppLocks`).
 - A place that deletes, hides or renames without the hold menu asks `RowGate.until(context, route) != null` first. In an assistant op:
-  `RowLockOps.refuseLocked(context, route, name)`; a new list in `ListOps.defs` also needs its route in `RowLockOps.route`.
+  declare the rows in `Op(locks = …)` (`Locks`); a new list in `ListOps.defs` also needs its route in `RowLockOps.route`.
 
 ## Hold menu
 `HoldList.Action(label, icon, id, enabled, stays) { … }`. Open is first, Lock second, red Delete last (`HoldRowOrder`). `stays = true` keeps the menu open and
