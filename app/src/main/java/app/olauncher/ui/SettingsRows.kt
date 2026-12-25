@@ -147,7 +147,7 @@ private fun CardPageFragment.plainSettingRow(row: SettingRow, own: SettingRow, t
                 setTextColor(if (row.danger) Style.DANGER else ink)
                 fit(this)
             })
-            if (row.note != null) addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            if (row.note != null) addView((if (row.noteFits) rowName(context, R.style.TextSmall) else TextView(context, null, 0, R.style.TextSmall)).apply {
                 text = row.note
                 textSize = Style.TEXT_SMALL
                 setTextColor(faint(150))

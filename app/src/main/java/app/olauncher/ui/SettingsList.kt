@@ -54,6 +54,7 @@ internal data class SettingRow(
     val note: String? = null,
     val valueColor: Int? = null,
     val valueLines: Int = 1,
+    val noteFits: Boolean = false,
     val icon: String? = null,
     val color: Int? = null,
     val hold: List<HoldList.Action> = emptyList(),

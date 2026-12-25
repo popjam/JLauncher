@@ -26,6 +26,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.SheetPeek
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.t3.AssistantFace
@@ -222,7 +223,7 @@ class Sheet(val context: Context) : DialogInterface {
             setBackgroundColor(Style.SHADE_DIM)
             alpha = 0f
         }
-        val card = SheetCard(context, buildHead(), buildBody(), buildFoot()).apply {
+        val card = SheetCard(context, buildHead(), buildBody(), buildFoot(), itemList).apply {
             background = GradientDrawable().apply {
                 cornerRadius = Style.radiusLarge
                 setColor(cardColor)
@@ -378,6 +379,7 @@ class Sheet(val context: Context) : DialogInterface {
         }
         items?.let { list ->
             column.addView(LinearLayout(context).apply {
+                itemList = this
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, 8.dpToPx(), 0, 0)
                 list.forEachIndexed { i, label -> addView(itemRow(i, label)) }
@@ -399,6 +401,7 @@ class Sheet(val context: Context) : DialogInterface {
     }
 
     private val ticks = mutableListOf<TextView>()
+    private var itemList: ViewGroup? = null
 
     private fun itemRow(i: Int, label: CharSequence): View {
         val ripple = TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
@@ -499,7 +502,7 @@ class Sheet(val context: Context) : DialogInterface {
      * The card's three parts, top to bottom: [head] and [foot] at their own height, [body] in what's
      * left of 75% of the room, scrolling if it needs more.
      */
-    private class SheetCard(context: Context, val head: View?, val body: View?, val foot: View?) : ViewGroup(context) {
+    private class SheetCard(context: Context, val head: View?, val body: View?, val foot: View?, private val list: ViewGroup?) : ViewGroup(context) {
         init {
             listOfNotNull(head, body, foot).forEach { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
         }
@@ -534,10 +537,20 @@ class Sheet(val context: Context) : DialogInterface {
                 val want = b.measuredHeight
                 if (want > bodyMax && want - bodyMax <= SPILL.dpToPx() && fixed + want + padding <= room * TIGHT_SHARE) bodyMax = want
             }
+            if (body != null && body.measuredHeight > bodyMax)
+                bodyMax = SheetPeek.height(rowsIn(body), bodyMax, minOf((room * TIGHT_SHARE).toInt() - padding - fixed, bodyMax + SPILL.dpToPx()))
             body?.measure(inner, MeasureSpec.makeMeasureSpec(bodyMax, MeasureSpec.AT_MOST))
             // Never taller than the room above the keyboard, so the top never goes off the screen
             val total = minOf(fixed + (body?.measuredHeight ?: 0) + padding, room)
             setMeasuredDimension(width, total)
+        }
+
+        private fun rowsIn(body: View): List<Pair<Int, Int>> {
+            val list = list ?: return emptyList()
+            val column = list.parent as? ViewGroup ?: return emptyList()
+            var top = body.paddingTop + column.paddingTop + list.paddingTop
+            for (i in 0 until column.indexOfChild(list)) top += column.getChildAt(i).let { it.measuredHeight + ((it.layoutParams as? MarginLayoutParams)?.let { m -> m.topMargin + m.bottomMargin } ?: 0) }
+            return (0 until list.childCount).map { i -> top to (top + list.getChildAt(i).measuredHeight).also { top = it } }
         }
 
         /** Lays three or more stacked buttons in a row ([compact]) or back one under another; true when that changed */

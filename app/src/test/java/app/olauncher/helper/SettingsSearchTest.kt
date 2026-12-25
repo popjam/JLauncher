@@ -63,4 +63,10 @@ class SettingsSearchTest {
         assertEquals(SettingsSearch.Flip.STALE, SettingsSearch.flip(shownOn = false, nowOn = false, enabled = false, locked = false))
         assertEquals(SettingsSearch.Flip.STALE, SettingsSearch.flip(shownOn = false, nowOn = null, enabled = true, locked = false))
     }
+
+    @Test fun aLongValueIsLeftOutOfTheResults() {
+        assertEquals("30% bigger", SettingsSearch.shortValue("30% bigger"))
+        assertNull(SettingsSearch.shortValue("A made up sentence to type"))
+        assertNull(SettingsSearch.shortValue(null))
+    }
 }

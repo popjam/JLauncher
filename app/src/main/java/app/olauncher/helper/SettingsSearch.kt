@@ -29,6 +29,9 @@ internal class SearchIndexState {
 internal object SettingsSearch {
 
     const val BATCH = 20
+    private const val VALUE_MAX = 12
+
+    fun shortValue(value: String?): String? = value?.takeIf { it.length <= VALUE_MAX }
 
     fun text(vararg parts: String?): String = parts.filterNotNull().joinToString("\n").lowercase()
 

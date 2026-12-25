@@ -79,7 +79,7 @@ class SettingsFragment : LockdownBaseFragment() {
         private const val INDEX_AFTER_MS = 300L
         private val indexer = java.util.concurrent.Executors.newSingleThreadExecutor { work ->
             Thread({
-                Process.setThreadPriority(Process.THREAD_PRIORITY_LESS_FAVORABLE)
+                Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
                 work.run()
             }, "settings-search").apply { isDaemon = true }
         }
@@ -564,19 +564,52 @@ class SettingsFragment : LockdownBaseFragment() {
         if (page != null || view == null) return
         val names = context?.applicationContext ?: return
         indexState.starts() ?: return
+        val first = !indexState.ready
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
         indexer.execute {
-            val read = runCatching { indexSettings { searchPages().associateWith { found(names, it) } } }
-                .onFailure { android.util.Log.w("SettingsSearch", "Couldn't read the settings", it) }.getOrNull()
-            android.os.Handler(android.os.Looper.getMainLooper()).post { indexRead(read) }
+            if (!isAdded) return@execute main.post { indexRead(null) }.let {}
+            val began = android.os.SystemClock.elapsedRealtime()
+            var slowest = "" to 0L
+            val read = runCatching {
+                indexSettings {
+                    searchPages().associateWith { page ->
+                        val at = android.os.SystemClock.elapsedRealtime()
+                        found(names, page).also {
+                            if (first) main.post { indexPart(page, it) }
+                            val took = android.os.SystemClock.elapsedRealtime() - at
+                            if (took > slowest.second) slowest = page.path to took
+                        }
+                    }
+                }
+            }.onFailure { android.util.Log.w("SettingsSearch", "Couldn't read the settings", it) }.getOrNull()
+            android.util.Log.i("SettingsSearch", "${read?.size} pages in ${android.os.SystemClock.elapsedRealtime() - began} ms, slowest ${slowest.second} ms")
+            main.post { indexRead(read) }
         }
+    }
+
+    private fun matching(rows: List<Found>): List<Found> {
+        val words = app.olauncher.helper.SettingsSearch.words(query)
+        return rows.filter { app.olauncher.helper.SettingsSearch.matches(words, it.text) }
+    }
+
+    private fun indexPart(page: FoundPage, rows: List<Found>) {
+        if (indexState.ready || !isAdded || view == null) return
+        searchIndex = searchIndex + (page to rows)
+        if (query.isBlank()) return
+        val more = matching(rows)
+        if (more.isEmpty()) return
+        if (results.isEmpty()) return searchFromIndex()
+        results = results + more
+        fillResults()
     }
 
     private fun indexRead(read: Map<FoundPage, List<Found>>?) {
         val again = indexState.done(read != null && isAdded)
         if (read == null || !isAdded) return
+        val kept = searchIndex.size == read.size && read.all { (page, rows) -> searchIndex[page] === rows }
         searchIndex = read
         if (view == null) return
-        if (query.isNotBlank()) searchFromIndex()
+        if (query.isNotBlank() && !(kept && results.isNotEmpty())) searchFromIndex()
         if (again && query.isNotBlank()) readIndex()
     }
 
@@ -637,9 +670,8 @@ class SettingsFragment : LockdownBaseFragment() {
         val before = shownResults
         shownResults = 0
         results = emptyList()
-        if (!indexState.ready) return present(Rows(SettingView(note(getString(R.string.lists_loading)).apply { gravity = Gravity.CENTER })))
-        val words = app.olauncher.helper.SettingsSearch.words(query)
-        results = searchIndex.values.flatten().filter { app.olauncher.helper.SettingsSearch.matches(words, it.text) }
+        results = matching(searchIndex.values.flatten())
+        if (results.isEmpty() && !indexState.ready) return present(Rows(SettingView(note(getString(R.string.lists_loading)).apply { gravity = Gravity.CENTER })))
         if (results.isEmpty()) return present(Rows(SettingView(note(getString(R.string.settings_search_none, query.trim())).apply { gravity = Gravity.CENTER })))
         val all = !Lists.on(context)
         do moreResults() while (shownResults < results.size && (all || !typing && shownResults < before))
@@ -680,7 +712,7 @@ class SettingsFragment : LockdownBaseFragment() {
         val control = row.control
         val base = row.copy(key = FOUND + i, level = 0, note = found.page.path, hold = emptyList())
         val open = { found.page.open(row.key) }
-        return when {
+        val shown = when {
             control is Control.Switch && row.enabled -> base.copy(control = Control.Switch(control.on, control.inPlace) { flipFound(found, it) })
             control is Control.Switch -> base.copy(control = Control.Opens, value = onOff(control.on), onTap = open)
             control is Control.Segment -> base.copy(control = Control.Opens, value = control.options.getOrNull(control.selected), onTap = open)
@@ -690,6 +722,7 @@ class SettingsFragment : LockdownBaseFragment() {
             control is Control.Chips -> base.copy(control = Control.Opens, value = control.chips.getOrNull(control.selected)?.label, onTap = open)
             else -> base.copy(control = Control.Opens, enabled = true, onTap = open)
         }
+        return if (Lists.on(requireContext())) shown.copy(value = app.olauncher.helper.SettingsSearch.shortValue(shown.value), noteFits = true) else shown
     }
 
     // --- Home screen ---
