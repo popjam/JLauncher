@@ -411,7 +411,7 @@ private fun ListPageFragment.timeline(into: LinearLayout, part: RowPart.Timeline
     val page = ColorUtils.setAlphaComponent(context.getColorFromAttr(R.attr.primaryShadeDarkColor), 255)
     val measure = timeText(context, "").paint
     val times = TimeColumn.width(part.times.maxOfOrNull { measure.measureText(it) } ?: 0f, 58.dpToPx(), 6.dpToPx())
-    part.moments.forEachIndexed { i, moment ->
+    fun build(i: Int, moment: RowPart.Moment) {
         val r = moment.row
         val tint = r.color ?: ink
         val row = FlatRow(context).apply {
@@ -439,9 +439,12 @@ private fun ListPageFragment.timeline(into: LinearLayout, part: RowPart.Timeline
                 setPadding(10.dpToPx(), 0, 0, 0)
             })
         }
-        into.addView(TimedRow(context, row, moment.time.orEmpty(), ink, times))
+        val timed = TimedRow(context, row, moment.time.orEmpty(), ink, times)
+        rowSpots[r.key] = timed
+        into.addView(timed)
         hold(state, row, r)
     }
+    part.moments.forEachIndexed { i, moment -> if (steps.running) steps.add { build(i, moment) } else build(i, moment) }
 }
 
 internal class TimedRow(context: android.content.Context, row: View, time: String, ink: Int, times: Int) : FrameLayout(context) {

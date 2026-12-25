@@ -16,6 +16,10 @@ class TitleText @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     var least = TitleFit.READABLE
     var fits = true
     private val measuring = TextPaint()
+    private var wideFor: List<Any?>? = null
+    private var wide = 0f
+    private var fitFor: List<Any?>? = null
+    private var fit = 0f
 
     init {
         isSingleLine = false
@@ -37,9 +41,13 @@ class TitleText @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     }
 
     fun fullWidth(): Float {
+        val asked = listOf(text.toString(), full, typeface)
+        if (asked == wideFor) return wide
         measuring.set(paint)
         measuring.textSize = full
-        return ceil(measuring.measureText(text.toString())) + 1f
+        wideFor = asked
+        wide = ceil(measuring.measureText(text.toString())) + 1f
+        return wide
     }
 
     fun linesIn(width: Float): Int {
@@ -56,12 +64,16 @@ class TitleText @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val room = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
         if (fits && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && room > 0 && full > 0f) {
-            measuring.set(paint)
-            val size = TitleFit.fit(text.toString(), room - 1f, full, least) { words, at ->
-                measuring.textSize = at
-                ceil(measuring.measureText(words))
+            val asked = listOf(text.toString(), room, full, least, typeface)
+            if (asked != fitFor) {
+                measuring.set(paint)
+                fit = TitleFit.fit(text.toString(), room - 1f, full, least) { words, at ->
+                    measuring.textSize = at
+                    ceil(measuring.measureText(words))
+                }
+                fitFor = asked
             }
-            if (size != textSize) super.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            if (fit != textSize) super.setTextSize(TypedValue.COMPLEX_UNIT_PX, fit)
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }

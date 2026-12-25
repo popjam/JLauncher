@@ -39,6 +39,7 @@ import app.olauncher.helper.Spending
 import app.olauncher.helper.StatInfo
 import app.olauncher.helper.StatKind
 import app.olauncher.helper.Steps
+import app.olauncher.helper.Took
 import app.olauncher.helper.Vibecoding
 import app.olauncher.helper.Walks
 import app.olauncher.helper.allStats
@@ -58,6 +59,7 @@ internal object DayList {
     const val SOURCE = "day"
     private const val ARRANGE = "page.day"
     private const val LOOK_BACK_MS = 6 * 3600_000L
+    private const val EARLY_MS = 250L
 
     @Volatile var facesOpen: Pair<LocalDate, String>? = null
 
@@ -106,25 +108,33 @@ internal object DayList {
     }
 
     private fun rows(context: Context, date: LocalDate): List<DataRow> {
+        val took = Took("day $date read")
         val store = MoodStore(context)
-        val data = store.load()
-        val stats = context.allStats(data)
+        val data = took.step("mood") { store.load() }
+        val stats = took.step("stats") { context.allStats(data) }
         val day = data.days[date.toString()]
         val (start, end) = Social.dayBounds(context, date)
         val open = facesOpen?.takeIf { it.first == date }?.second
         val timed = mutableListOf<Timed>()
-        safely { sleep(context, date, start, end, stats, timed) }
-        safely { places(context, date, start, end, timed) }
-        safely { purchases(context, date, timed) }
-        safely { calls(context, start, end, timed) }
-        safely { appointments(context, start, end, timed) }
-        safely { apps(context, start, end, timed) }
-        safely { music(context, date, stats, timed) }
-        safely { walks(context, start, end, timed) }
-        answers(context, date, data, stats, day, timed)
-        note(context, date, day, timed)
-        val moments = DayTimeline.ordered(timed) { it.at }.map { RowPart.Moment(it.at?.let { at -> Formats.time(context, at) }, it.row) }
-        val totals = totals(context, date, stats, day)
+        fun moments() = DayTimeline.ordered(timed) { it.at }.map { RowPart.Moment(it.at?.let { at -> Formats.time(context, at) }, it.row) }
+        fun read(name: String, block: () -> Unit) {
+            safely { took.step(name, block) }
+            if (open != null || !DataLists.takesEarly || took.soFarMs < EARLY_MS || timed.none { it.at != null }) return
+            DataLists.soFar(listOf(part("timeline", RowPart.Timeline(moments()))))
+        }
+        took.step("answers") { answers(context, date, data, stats, day, timed) }
+        took.step("note") { note(context, date, day, timed) }
+        read("sleep") { sleep(context, date, start, end, stats, timed) }
+        read("places") { places(context, date, start, end, timed) }
+        read("purchases") { purchases(context, date, timed) }
+        read("calls") { calls(context, start, end, timed) }
+        read("appointments") { appointments(context, start, end, timed) }
+        read("music") { music(context, date, stats, timed) }
+        read("walks") { walks(context, start, end, timed) }
+        read("apps") { apps(context, start, end, timed) }
+        val moments = moments()
+        val totals = took.step("totals") { totals(context, date, stats, day) }
+        took.log()
         AssistantCards.seen(context, ARRANGE, totals.map { it.key })
         val split = open?.let { id -> moments.indexOfFirst { it.row.key == "stat/$id" } }?.takeIf { it >= 0 }
         val times = moments.mapNotNull { it.time }
@@ -152,7 +162,7 @@ internal object DayList {
         val stat = stats.firstOrNull { it.kind == StatKind.SLEEP }
         val tap: ((Fragment) -> Unit)? = stat?.let { s -> { f: Fragment -> openStat(f, s.id) } }
         fun add(key: String, at: Long, name: Int, value: String?) {
-            into += Timed(at, DataRow(key, context.getString(name), StatIcons.SLEEP, stat?.color, value, onTap = tap))
+            into += Timed(at, DataRow(key, context.getString(name), StatIcons.SLEEP, stat?.color, value, onTap = tap, stamp = stat?.id.orEmpty()))
         }
         nights[date]?.let { night ->
             add("woke", night.wake.atZone(zone).toInstant().toEpochMilli(), R.string.things_woke, Formats.duration(night.asleepMs))
@@ -250,7 +260,7 @@ internal object DayList {
         val zone = ZoneId.systemDefault()
         DayTimeline.music(day.hours).forEach { block ->
             into += Timed(DayTimeline.hourStart(date, block.hour, zone), DataRow("music/${block.hour}", context.getString(R.string.day_music), StatIcons.MUSIC,
-                stat?.color, Formats.duration(block.ms), onTap = stat?.let { s -> { f: Fragment -> openStat(f, s.id) } }))
+                stat?.color, Formats.duration(block.ms), onTap = stat?.let { s -> { f: Fragment -> openStat(f, s.id) } }, stamp = stat?.id.orEmpty()))
         }
     }
 
@@ -276,7 +286,7 @@ internal object DayList {
                     facesOpen = (date to stat.id).takeIf { facesOpen != it }
                     reload(f)
                 },
-                onHold = { f -> openStat(f, stat.id) }))
+                onHold = { f -> openStat(f, stat.id) }, stamp = "$date/$face"))
         }
     }
 
@@ -285,7 +295,7 @@ internal object DayList {
         val text = if (note.isBlank()) null else JournalSummaries.get(context, date, note) ?: DayTimeline.shortNote(note, T3PhoneSettings.journalWords(context))
         into += Timed(text?.let { DayTimes.at(context, date, DayTimes.NOTE) }, DataRow("note", text ?: context.getString(R.string.things_note),
             StatIcons.BOOK, null, "–".takeIf { text == null }, wrap = true,
-            onTap = { f -> f.openNote(date, fromDay = true) }, lock = { JournalRows.route(date) },
+            stamp = note, onTap = { f -> f.openNote(date, fromDay = true) }, lock = { JournalRows.route(date) },
             actions = JournalRows.noteActions(context, date, note, ::reload)))
     }
 
@@ -360,25 +370,25 @@ internal object DayList {
         val out = mutableListOf<DataRow>()
         fun stat(kind: StatKind): ((Fragment) -> Unit)? = stats.firstOrNull { it.kind == kind }?.let { s -> { f: Fragment -> openStat(f, s.id) } }
         fun key(title: Int, n: Int = 1) = context.getString(title) + if (n > 1) "#$n" else ""
-        fun add(key: String, name: String, icon: String, value: String?, tap: ((Fragment) -> Unit)? = null) {
-            out += DataRow(key, name, icon, null, value, onTap = tap)
+        fun add(key: String, name: String, icon: String, value: String?, stamp: Any = "", tap: ((Fragment) -> Unit)? = null) {
+            out += DataRow(key, name, icon, null, value, onTap = tap, stamp = stamp)
         }
         day?.totalUsageMs?.let { total ->
             val screen = stat(StatKind.SCREEN)
-            add(key(R.string.screen_time), context.getString(R.string.screen_time), StatIcons.SCREEN, Formats.duration(total), screen)
-            day.deviceMs["mac"]?.takeIf { it > 0 }?.let { add(key(R.string.screen_time, 2), context.getString(R.string.device_mac), StatIcons.LAPTOP, Formats.duration(it), screen) }
-            day.deviceMs["tv"]?.takeIf { it > 0 }?.let { add(key(R.string.screen_time, 3), context.getString(R.string.device_tv), StatIcons.TV, Formats.duration(it), screen) }
+            add(key(R.string.screen_time), context.getString(R.string.screen_time), StatIcons.SCREEN, Formats.duration(total), tap = screen)
+            day.deviceMs["mac"]?.takeIf { it > 0 }?.let { add(key(R.string.screen_time, 2), context.getString(R.string.device_mac), StatIcons.LAPTOP, Formats.duration(it), tap = screen) }
+            day.deviceMs["tv"]?.takeIf { it > 0 }?.let { add(key(R.string.screen_time, 3), context.getString(R.string.device_tv), StatIcons.TV, Formats.duration(it), tap = screen) }
             day.topApp?.let { app ->
                 out += DataRow(key(R.string.screen_time, 4), app, StatIcons.PHONE, null, Formats.duration(day.topAppMs ?: 0),
                     open = NavRoute(R.id.appPageFragment, AppPageFragment.args(app), app))
             }
         }
         safely {
-            Sleep.nights(context)[date]?.let { add(key(R.string.day_sleep), context.getString(R.string.day_sleep), StatIcons.SLEEP, Formats.duration(it.asleepMs), stat(StatKind.SLEEP)) }
+            Sleep.nights(context)[date]?.let { add(key(R.string.day_sleep), context.getString(R.string.day_sleep), StatIcons.SLEEP, Formats.duration(it.asleepMs), tap = stat(StatKind.SLEEP)) }
         }
         safely {
             val places = stretchTotals(context, date)
-            if (places.isNotEmpty()) add(key(R.string.day_places), context.getString(R.string.day_places), ListIcons.PIN, Formats.count(places.size),
+            if (places.isNotEmpty()) add(key(R.string.day_places), context.getString(R.string.day_places), ListIcons.PIN, Formats.count(places.size), places,
                 listTap("day.places/$date", R.string.day_places, ListIcons.PIN) { places.map { (place, ms) -> placeRow(context, place.toString(), place, Formats.duration(ms)) } })
         }
         safely {
@@ -386,24 +396,25 @@ internal object DayList {
             val one = days[date]?.let { PeopleList.byPerson(mapOf(date to it)) }.orEmpty()
                 .mapNotNull { (who, d) -> d[date]?.takeIf { it.total > 0 }?.let { who to it.total } }.sortedByDescending { it.second }
             if (one.isNotEmpty()) {
-                val names = PeopleList.names(days)
-                add(key(R.string.day_people), context.getString(R.string.day_people), ListIcons.PERSON, Formats.count(one.size),
+                add(key(R.string.day_people), context.getString(R.string.day_people), ListIcons.PERSON, Formats.count(one.size), one,
                     listTap("day.people/$date", R.string.day_people, StatIcons.CHAT) {
+                        val names = PeopleList.names(days)
                         one.map { (who, total) -> DataRow(who, names[who] ?: who, ListIcons.PERSON, ListSources.personColor(who), Formats.count(total),
                             open = NavRoute(R.id.personPageFragment, PersonPageFragment.args(who))) }
                     })
             }
             People.days(context)[date]?.messages?.takeIf { it > 0 }?.let {
-                add(key(R.string.day_people, 2), context.getString(R.string.things_messages), StatIcons.CHAT, Formats.count(it), stat(StatKind.PEOPLE))
+                add(key(R.string.day_people, 2), context.getString(R.string.things_messages), StatIcons.CHAT, Formats.count(it), tap = stat(StatKind.PEOPLE))
             }
         }
         safely {
             val bought = Spending.purchases(context).filter { it.date == date }.sortedBy { it.time }
             if (bought.isNotEmpty()) {
+                val which = bought.map { listOf(it.time, it.cents, it.text, it.brandName, it.essential, it.manualCategory) }
                 val list = listTap("day.money/$date", R.string.day_money, StatIcons.MONEY) { PurchaseRows(context).let { rows -> bought.map { rows.row(it) } } }
-                add(key(R.string.day_money), context.getString(R.string.day_money), StatIcons.MONEY, Formats.money(bought.filter { !it.essential }.sumOf { it.cents }), list)
+                add(key(R.string.day_money), context.getString(R.string.day_money), StatIcons.MONEY, Formats.money(bought.filter { !it.essential }.sumOf { it.cents }), which, list)
                 bought.filter { it.essential }.sumOf { it.cents }.takeIf { it > 0 }?.let {
-                    add(key(R.string.day_money, 2), context.getString(R.string.things_essentials), StatIcons.MONEY, Formats.money(it), list)
+                    add(key(R.string.day_money, 2), context.getString(R.string.things_essentials), StatIcons.MONEY, Formats.money(it), which, list)
                 }
             }
         }
@@ -415,14 +426,14 @@ internal object DayList {
                         context.resources.getQuantityString(R.plurals.music_plays, n, n))
                 }
                 val artists = music.artists.entries.sortedByDescending { it.value }.map { (a, ms) -> DataRow(a, a, StatIcons.MUSIC, null, Formats.duration(ms)) }
-                add(key(R.string.day_music), context.getString(R.string.day_music), StatIcons.MUSIC, Formats.duration(music.ms),
+                add(key(R.string.day_music), context.getString(R.string.day_music), StatIcons.MUSIC, Formats.duration(music.ms), music.plays to music.artists,
                     listTap("day.music/$date", R.string.day_music, StatIcons.MUSIC) { tracks.ifEmpty { artists } })
             }
         }
         safely {
             Steps.days(context)[date]?.let { add(key(R.string.day_more), context.getString(R.string.steps_title), StatIcons.STEPS, Formats.count(it)) }
             Vibecoding.days(context)[date]?.takeIf { it.minutes > 0 }?.let { v ->
-                add(key(R.string.day_more, 2), context.getString(R.string.day_vibecoding), StatIcons.CODE, Formats.duration(v.minutes * 60_000L), stat(StatKind.VIBECODING))
+                add(key(R.string.day_more, 2), context.getString(R.string.day_vibecoding), StatIcons.CODE, Formats.duration(v.minutes * 60_000L), tap = stat(StatKind.VIBECODING))
             }
             DeviceTime.days(context, DeviceTime.Device.MAC)[date]?.takeIf { it.first != null }?.let { d ->
                 val times = listOfNotNull(d.first, d.last).joinToString("–") { runCatching { Formats.time(context, LocalTime.parse(it)) }.getOrDefault(it) }
@@ -432,7 +443,7 @@ internal object DayList {
         safely {
             if (RouteLog.recording(context)) {
                 val route = DayMapMath.route(RouteLog.fixes(context), date, ZoneId.systemDefault())
-                if (route.isNotEmpty()) add(key(R.string.day_where), context.getString(R.string.things_map), ListIcons.PIN, null) { f ->
+                if (route.isNotEmpty()) add(key(R.string.day_where), context.getString(R.string.things_map), ListIcons.PIN, null, route.size) { f ->
                     MapFragment.open(f, f.getString(R.string.day_where) + " · " + title(f.requireContext(), date),
                         MapShapes(lines = listOf(MapShapes.Line(route, Style.Palette.SKY))))
                 }

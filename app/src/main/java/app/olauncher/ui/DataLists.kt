@@ -14,6 +14,7 @@ import androidx.fragment.app.Fragment
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import app.olauncher.R
+import app.olauncher.helper.Took
 import app.olauncher.helper.Lists
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.ListSearch
@@ -67,13 +68,14 @@ internal class DataRow(
     val nameColor: Int? = null,
     val valueThing: RowThing? = null,
     val faint: Boolean = false,
+    val stamp: Any? = null,
 ) {
     val pinned: Boolean get() = status || part != null
 
     fun with(value: String? = this.value, bar: Float? = this.bar, page: RowPage? = this.page, actions: List<DataAction> = this.actions,
              valueThing: RowThing? = this.valueThing): DataRow =
         DataRow(key, name, icon, color, value, placeIcon, open, onTap, actions, section, wrap, searchText, onHold, iconDrawable, hintTap, iconTap, fixed, locked,
-            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing, nameColor, valueThing, faint)
+            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing, nameColor, valueThing, faint, stamp)
 }
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -308,6 +310,7 @@ internal object DataLists {
     private val cache = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, List<DataRow>>()
     private val loader = Executors.newSingleThreadExecutor { Thread(it, "data-lists").apply { isDaemon = true } }
     private val shownLoader = Executors.newSingleThreadExecutor { Thread(it, "data-lists-shown").apply { isDaemon = true } }
+    private val frontLoader = Executors.newSingleThreadExecutor { Thread(it, "data-lists-front").apply { isDaemon = true } }
     private val liveLoader = Executors.newSingleThreadExecutor { Thread(it, "data-lists-live").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
 
@@ -365,12 +368,42 @@ internal object DataLists {
     /** What's typed in each list's search box ([searchId]), kept while the app runs so coming back finds it */
     internal val queries = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** Loads list [key] of [id] and hands its rows to [done] on the main thread (cached first, if it is) */
-    fun load(context: Context, id: String, key: String, done: (List<DataRow>) -> Unit) {
+    private class Asked(val id: String, val key: String, private val read: () -> Unit) : Runnable {
+        private val begun = java.util.concurrent.atomic.AtomicBoolean()
+
+        val waiting: Boolean get() = !begun.get()
+
+        override fun run() {
+            if (begun.compareAndSet(false, true)) read()
+        }
+    }
+
+    private val queued = java.util.concurrent.ConcurrentLinkedQueue<Asked>()
+
+    fun hurry(id: String, key: String) {
+        queued.filter { it.id == id && it.key == key && it.waiting }.forEach { frontLoader.execute(it) }
+    }
+
+    private val early = ThreadLocal<((List<DataRow>) -> Unit)?>()
+
+    val takesEarly: Boolean get() = early.get() != null
+
+    fun soFar(rows: List<DataRow>) {
+        early.get()?.invoke(rows)
+        early.remove()
+    }
+
+    fun load(context: Context, id: String, key: String, first: Boolean = false, soFar: ((List<DataRow>) -> Unit)? = null, done: (List<DataRow>) -> Unit) {
         val app = context.applicationContext
         val source = sources[id] ?: return done(emptyList())
-        val executor = if (live(id, key) != null) liveLoader else if (source.loadsWhenShown(key)) shownLoader else loader
-        executor.execute {
+        val executor = if (live(id, key) != null) liveLoader else if (source.loadsWhenShown(key)) shownLoader else if (first) frontLoader else loader
+        val asked = System.nanoTime()
+        lateinit var task: Asked
+        task = Asked(id, key) {
+            queued.remove(task)
+            val waited = (System.nanoTime() - asked) / 1_000_000
+            val took = Took("list $id waited $waited ms, read")
+            if (soFar != null && cache[id to key] == null) early.set { rows -> main.post { soFar(rows) } }
             val began = android.os.SystemClock.elapsedRealtime()
             val rows = runCatching { source.load(app.inAppTheme(), key) }.getOrElse {
                 android.util.Log.w("DataLists", "Couldn't load $id/$key", it)
@@ -378,9 +411,13 @@ internal object DataLists {
                 if (Lists.on(app)) ListRows.failed(app, cache[id to key].orEmpty()) { page -> page.reload() }
                 else listOf(DataRow("loadFailed", app.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true))
             }
+            early.remove()
+            took.log()
             keep(id, key, rows, began)
             main.post { done(rows) }
         }
+        if (executor === loader) queued.add(task)
+        executor.execute(task)
     }
 }
 
@@ -525,6 +562,10 @@ class DataListPageFragment : ListPageFragment() {
     private val searchId get() = source?.searchId?.invoke(key) ?: DataLists.searchId(sourceId, key)
 
     private var rowsLoaded: List<DataRow>? = null
+    private var drawn: List<DataRow>? = null
+    private var headDrawn: List<Any?> = emptyList()
+    private val opened = System.nanoTime()
+    private var told = false
     internal var loading = false
         private set
     private var reading = false
@@ -594,6 +635,8 @@ class DataListPageFragment : ListPageFragment() {
 
     override fun onResume() {
         super.onResume()
+        DataLists.hurry(sourceId, key)
+        buildRows()
         if (loadsWhenShown && (rowsLoaded == null || !DataLists.fresh(sourceId, key))) load(quiet = live != null && rowsLoaded != null)
         source?.shown?.invoke(this, key)
         schedule()
@@ -638,6 +681,9 @@ class DataListPageFragment : ListPageFragment() {
         body = null
         rowViews.clear()
         statusViews.clear()
+        steps.clear()
+        rowSpots.clear()
+        drawn = null
         super.onDestroyView()
     }
 
@@ -667,7 +713,7 @@ class DataListPageFragment : ListPageFragment() {
         timer.removeCallbacks(tick)
         if (loading) showStatus()
         waiting(!quiet)
-        DataLists.load(requireContext(), sourceId, key) { rows ->
+        DataLists.load(requireContext(), sourceId, key, first = !beside, soFar = ::showSoFar) { rows ->
             val asked = loading
             reading = false
             loading = false
@@ -678,8 +724,15 @@ class DataListPageFragment : ListPageFragment() {
             val same = if (!inPlace || failing || before == null || rowViews.isEmpty() || folderRows && actionsLook() != actionsDrawn) null
                 else LiveList.merge(before, rows, blanks = folderRows)
             var postponed = false
+            val shownEarly = partial
+            partial = false
             when {
                 view == null -> rowsLoaded = rows
+                before != null && before === drawn && head() == headDrawn && actionsLook() == actionsDrawn && RowSame.look(before)?.equals(RowSame.look(rows)) == true -> {
+                    rowsLoaded = rows
+                    drawn = rows
+                    showStatus()
+                }
                 same != null -> {
                     rowsLoaded = same
                     showValues(same)
@@ -689,7 +742,7 @@ class DataListPageFragment : ListPageFragment() {
                 else -> {
                     rowsLoaded = rows
                     val typing = searchBox?.input?.hasFocus() == true
-                    rebuild()
+                    if (shownEarly) keepingPlace { rebuild() } else rebuild()
                     if (typing) searchBox?.input?.requestFocus()
                 }
             }
@@ -699,6 +752,23 @@ class DataListPageFragment : ListPageFragment() {
                 if (view != null) load(quiet = true)
             } else if (postponed) timer.postDelayed(tick, POSTPONED_MS)
         }
+    }
+
+    private fun showSoFar(rows: List<DataRow>) {
+        if (view == null || !reading || rowsLoaded != null) return
+        partial = true
+        rowsLoaded = rows
+        rebuild()
+        waiting(true)
+    }
+
+    private fun head(): List<Any?> = listOf(title, titleIcon, titleIconColor, headerAction?.label)
+
+    private fun tell(from: Long) {
+        if (told || !app.olauncher.BuildConfig.DEBUG) return
+        told = true
+        val now = System.nanoTime()
+        android.util.Log.d("Took", "list $sourceId first rows drawn in ${(now - from) / 1_000_000} ms, ${(now - opened) / 1_000_000} ms after opening")
     }
 
     private fun actionsLook() = source?.actions?.invoke(requireContext(), key).orEmpty().map { it.label to it.locked }
@@ -741,6 +811,9 @@ class DataListPageFragment : ListPageFragment() {
     override fun render() {
         val context = requireContext()
         val rows = rowsLoaded ?: return
+        val from = System.nanoTime()
+        drawn = rows
+        headDrawn = head()
         val ink = context.getColorFromAttr(R.attr.primaryColor)
         val color = titleIconColor ?: ink
         val count = rows.count { !it.section }
@@ -771,14 +844,16 @@ class DataListPageFragment : ListPageFragment() {
         this.rows.addView(list)
         body = list
         drawRows(list)
+        tell(from)
     }
 
-    /** The rows (in their arranged order, without hidden ones, matching what's typed) into [list] */
     private fun drawRows(list: LinearLayout) {
         val context = requireContext()
         val all = rowsLoaded ?: return
         list.removeAllViews()
         rowViews.clear()
+        rowSpots.clear()
+        steps.clear()
         val customResults = if (query.isNotBlank()) source?.searchRows?.invoke(context, key, query) else null
         val customSearch = customResults != null
         val hand = arrangeName != null && !customSearch
@@ -797,10 +872,10 @@ class DataListPageFragment : ListPageFragment() {
         }
         val ink = context.getColorFromAttr(R.attr.primaryColor)
         var section = ""
-        rows.forEach { r ->
+        rows.forEach { r -> steps.add row@{
             r.part?.let { part ->
                 list.addView(partView(r.key, part))
-                return@forEach
+                return@row
             }
             if (r.section) {
                 section = r.key
@@ -812,14 +887,14 @@ class DataListPageFragment : ListPageFragment() {
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setPadding(24.dpToPx(), 18.dpToPx(), 24.dpToPx(), 4.dpToPx())
                 })
-                return@forEach
+                return@row
             }
             val row = dataRowView(r, blankValue = folderRows)
             list.addView(row)
             if (inPlace) (row as? ViewGroup)?.let { rowViews[r.key] = it }
             if (r.status) {
                 if (r.onTap != null) row.setOnClickListener { r.onTap.invoke(this) } else row.isClickable = false
-                return@forEach
+                return@row
             }
             val lists = app.olauncher.helper.Lists.on(context)
             val route = routeOf(r)
@@ -845,6 +920,7 @@ class DataListPageFragment : ListPageFragment() {
                     onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, onIconTap = r.iconTap?.let { h -> { h(this) } },
                     group = group, movable = !r.fixed)
             }
-        }
+        } }
+        buildRows()
     }
 }

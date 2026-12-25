@@ -49,7 +49,7 @@ class DayFragment : Fragment(), PageHost {
         val context = requireContext()
         val today = LocalDate.now()
         val opened = arguments?.getString(DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.coerceAtMost(today) ?: today
-        val earliest = DayRange.earliest(MoodStore(context).load().days.keys, today)
+        val earliest = DayRange.earliest(MoodStore(context).let { it.known() ?: it.load() }.days.keys, today)
         val first = DayRange.first(earliest, today, opened)
         val dates = RowGate.unlocked(context, (0..ChronoUnit.DAYS.between(first, today)).map { first.plusDays(it) }, opened) { NavRoute(R.id.dayFragment, args(it)) }
         val lists = Lists.pages(context)

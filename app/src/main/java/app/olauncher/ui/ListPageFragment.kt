@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
@@ -66,6 +67,8 @@ abstract class ListPageFragment : Fragment() {
 
     internal companion object {
         private const val FADE_AFTER_MS = 400L
+        private const val FIRST_ROWS_MS = 60L
+        private const val ROW_DP = 50
 
         /** Each list's last read ([load]), by [cacheKey], so it draws at once next time */
         private val cache = java.util.concurrent.ConcurrentHashMap<String, Any>()
@@ -141,9 +144,52 @@ abstract class ListPageFragment : Fragment() {
 
     internal open fun over(page: FrameLayout) {}
 
+    internal val steps = app.olauncher.helper.RowSteps({ step -> main.post(step) })
+    internal val rowSpots = LinkedHashMap<String, View>()
+    internal var partial = false
+
+    internal val beside: Boolean
+        get() {
+            val around = (parentFragment as? PageHost)?.let { parentFragment?.arguments } ?: return false
+            val shown = around.getString(DataLists.KEY) ?: around.getString(DayFragment.DATE) ?: return false
+            return shown != arguments?.getString(DataLists.KEY)
+        }
+
+    internal fun buildRows() {
+        val back = scrollPending && keptScroll > 0 || (_scroll?.scrollY ?: 0) > 0
+        steps.upTo(if (beside) 0 else rowsWanted(), if (back) Long.MAX_VALUE else FIRST_ROWS_MS)
+    }
+
+    private fun rowsWanted(): Int {
+        val at = maxOf(_scroll?.scrollY ?: 0, if (scrollPending) keptScroll else 0)
+        return (at + resources.displayMetrics.heightPixels) / ROW_DP.dpToPx()
+    }
+
+    private fun topIn(content: View, of: View): Int {
+        var top = 0
+        var at: View? = of
+        while (at != null && at !== content) {
+            top += at.top
+            at = at.parent as? View
+        }
+        return top
+    }
+
+    internal fun keepingPlace(change: () -> Unit) {
+        val scroll = _scroll ?: return change()
+        val content = scroll.getChildAt(0)
+        val kept = if (scroll.scrollY <= 0) null else rowSpots.entries.firstOrNull { (_, v) -> topIn(content, v) + v.height > scroll.scrollY }
+            ?.let { it.key to topIn(content, it.value) - scroll.scrollY }
+        change()
+        if (kept == null) return
+        steps.finish()
+        val spot = rowSpots[kept.first] ?: return
+        scroll.doOnPreDraw { scroll.scrollTo(0, topIn(content, spot) - kept.second) }
+    }
+
     private val fade = Runnable {
         if (_rows != null && isWaiting && _rows!!.childCount > 0) {
-            _rows!!.alpha = 0.4f
+            if (!partial) _rows!!.alpha = 0.4f
             mark?.visibility = View.VISIBLE
         }
     }

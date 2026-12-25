@@ -45,6 +45,7 @@ internal class PurchaseRows(private val context: Context, private val here: Mone
             open = shop,
             thing = if (name == p.merchant || shop == null) null else things.getOrPut(p.brand) { RowLooks.thing(context, shop) }?.inside(p.merchant),
             dim = p.essential,
+            stamp = listOf(p.time, p.cents, p.source, p.text, p.key, p.mark, p.groupRule, p.manualCategory, p.brandName),
             actions = labels(p).map { label ->
                 DataAction(label) { f ->
                     f.purchaseChoices(p, here) { redrawn(f) }.firstOrNull { it.label == label }?.run?.invoke()

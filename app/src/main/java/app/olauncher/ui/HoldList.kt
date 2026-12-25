@@ -272,6 +272,7 @@ class HoldList<K : Any>(
     }
 
     private fun select(first: K) {
+        (page as? ListPageFragment)?.steps?.finish()
         selecting = true
         selected.clear()
         selected.add(first)
@@ -372,6 +373,7 @@ class HoldList<K : Any>(
     // --- Moving ---
 
     private fun drag(row: View, x: Float, y: Float): DragSession {
+        (page as? ListPageFragment)?.steps?.finish()
         val list = list!!
         val group = groups[row]
         val drag = ListDrag(list, scroll) { keys[it] != null && groups[it] == group }
