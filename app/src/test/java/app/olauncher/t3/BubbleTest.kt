@@ -381,6 +381,17 @@ class BubbleTest {
     }
 
     @Test
+    fun theTailOfADraggedAvatarIsNeverAFlatLine() {
+        val names = listOf(px(26, 295, 110, 335), px(26, 360, 162, 400), px(26, 425, 80, 465), px(26, 490, 100, 530), px(26, 555, 106, 595), px(26, 620, 130, 660))
+        listOf(px(0, 665, 100, 740), px(380, 665, 480, 740), px(190, 665, 290, 740), px(380, 330, 480, 405)).forEach { face ->
+            listOf("Plop.", "Can anyone shiver on purpose and make it look real?").forEach { words ->
+                val spot = spot(words, BubbleSpot.Around(face, clear = names + px(28, 100, 178, 215)))
+                assertTrue("$words $face ${spot.box} ${spot.side} ${spot.tail}", BubbleSpot.flat(spot.box, spot.side, spot.tail) <= 4)
+            }
+        }
+    }
+
+    @Test
     fun aTallNarrowBubbleIsToldFromAWideOne() {
         assertTrue(BubbleSize.narrow(CellBox(0, 0, 52, 110)))
         assertFalse(BubbleSize.narrow(CellBox(0, 0, 52, 45)))

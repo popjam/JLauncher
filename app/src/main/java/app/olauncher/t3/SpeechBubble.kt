@@ -416,12 +416,23 @@ object BubbleSpot {
                 val score = out * 40 + over(box, face) * 60 + hidden * 8 + around.brief.sumOf { over(box, it) } / 8 + near(box, face) * 6 + aside + h * 3 + max(0, h * 5 / 4 - w) * 6
                 if (score >= bestScore) return@forEach
                 val (tail, covered) = tail(box, side, around)
-                if (score + covered * 8 >= bestScore) return@forEach
-                bestScore = score + covered * 8
+                val whole = score + covered * 8 + flat(box, side, tail) * 20
+                if (whole >= bestScore) return@forEach
+                bestScore = whole
                 best = Spot(box, side, hidden, layout, tail)
             }
         }
         return best!!
+    }
+
+    fun flat(box: CellBox, side: BubbleShape.Side, tail: BubbleShape.Tail): Int {
+        val (lean, length) = when (side) {
+            BubbleShape.Side.TOP -> tail.tip.x - tail.base to -tail.tip.y
+            BubbleShape.Side.BOTTOM -> tail.tip.x - tail.base to tail.tip.y - box.height
+            BubbleShape.Side.LEFT -> tail.tip.y - tail.base to -tail.tip.x
+            BubbleShape.Side.RIGHT -> tail.tip.y - tail.base to tail.tip.x - box.width
+        }
+        return max(0, abs(lean) - 2 * max(1, length))
     }
 
     private fun covered(box: CellBox, side: BubbleShape.Side, tail: BubbleShape.Tail, over: CellBox): Int {
