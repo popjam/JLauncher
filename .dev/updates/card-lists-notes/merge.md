@@ -9,3 +9,5 @@
   to the next app (repair 2). Holding a journal note on the day uses the Journal's menu (repair 5).
 - From `projects`: `DataRow` needs a colour for its name, so Cancel, Delete and the like are red words, not only a red icon. Massage's notes save themselves and say Saved,
   as longer text does everywhere. Massage's pages get the Offline row. The newsletter's custom run: James left only the reading page as it is, so its last step becomes rows.
+- From `stats`: Overview's Trends lost the other stats' lines. Tapping a stat's row under the chart shows that stat's line, so nothing he could see before is gone.
+  `BatteryRows` repeats part of `BatteryFragment`: one set of functions for both.
