@@ -164,6 +164,7 @@ internal object DataLists {
         val live: Live? = null,
         val host: ((Context, String) -> NavRoute)? = null,
         val empty: ((String) -> Int)? = null,
+        val deletes: ((Fragment, Set<String>) -> Unit)? = null,
         val load: (Context, String) -> List<DataRow>,
     )
 
@@ -199,6 +200,7 @@ internal object DataLists {
         NewsletterIssueList.SOURCE to NewsletterIssueList.source(),
         FOLDER to ProjectFolders.source(),
         StatLists.SOURCE to StatLists.source(),
+        JournalRows.SOURCE to JournalRows.source(),
         GoosepipeLists.UPDATES to GoosepipeLists.source(),
         NewsletterLists.SUBREDDITS to NewsletterLists.subredditsSource(),
         TamaEncyclopedia.SOURCE to TamaEncyclopedia.dataSource(),
@@ -426,7 +428,12 @@ class DataListPageFragment : ListPageFragment() {
     override val titleIcon: String get() = source?.icon?.invoke(requireContext(), key) ?: StatIcons.DIAMOND
     override val titleIconColor: Int? get() = source?.iconColor?.invoke(requireContext(), key)
     override val headerAction: ListAction? get() = source?.headerAction?.invoke(requireContext(), key)
-    override val parentRoute: NavRoute? get() = source?.parent?.invoke(this, key)
+    override val parentRoute: NavRoute? get() = source?.parent?.invoke(this, key) ?: below() ?: Routes.home()
+
+    private fun below(): NavRoute? = runCatching {
+        androidx.navigation.fragment.NavHostFragment.findNavController(this).previousBackStackEntry
+            ?.let { NavRoute(it.destination.id, it.arguments ?: Bundle()) }
+    }.getOrNull()
     override val arrangeName: String? get() = source?.arrangeName?.invoke(key)
 
     /** The source's settings, else (a list that can search) Settings › Lists › this list */
@@ -452,7 +459,10 @@ class DataListPageFragment : ListPageFragment() {
     private val rowViews = HashMap<String, ViewGroup>()
     private val statusViews = mutableListOf<Pair<ListAction, ViewGroup>>()
     internal val loadedTime get() = DataLists.loadedTime(sourceId, key)
-    private val items = holdList<String>()
+    private val items = holdList<String>(
+        onRemove = { picked -> source?.deletes?.invoke(this, picked) },
+        removeLabel = R.string.action_delete,
+    )
     private val dragged = holdList<String>(onReorder = { keys ->
         val context = context ?: return@holdList
         source?.reorder?.invoke(context.applicationContext, key, keys)
@@ -721,7 +731,8 @@ class DataListPageFragment : ListPageFragment() {
                     onHintTap = if (folderRows) ({ pressed?.takeIf { it.key == r.key }?.hintTap?.invoke(this) ?: tap?.invoke() }) else r.hintTap?.let { h -> { h(this) } },
                     actions = actions + HoldList.Action(getString(R.string.hide)) { hideItem(r.key) })
             } else {
-                hold.item(row, r.key, label = r.name, open = route, selectable = false, actions = actions,
+                hold.item(row, r.key, label = r.name, open = route, actions = actions,
+                    selectable = lists && hold === items && source?.deletes != null && r.actions.any { it.label == getString(R.string.action_delete) },
                     // Nothing to offer: holding does nothing rather than show an empty menu
                     onHold = r.onHold?.let { h -> { h(this) } } ?: if (r.actions.isEmpty() && route == null) ({}) else null,
                     onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, onIconTap = r.iconTap?.let { h -> { h(this) } },

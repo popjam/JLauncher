@@ -177,7 +177,8 @@ class NewsletterReaderFragment : CardPageFragment() {
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     updatePadding(top = 48.dpToPx())
-                    addView(pageHeader(context, StatIcons.BOOK, title) { findNavController().popBackStack() })
+                    addView(pageHeader(context, StatIcons.BOOK, title) { findNavController().popBackStack() }
+                        .holdOpens(this@NewsletterReaderFragment) { Routes.settings(this@NewsletterReaderFragment, SettingsFragment.NEWSLETTER) })
                     addView(cardList)
                 })
             })

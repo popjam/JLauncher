@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.Changelog
 import app.olauncher.helper.DayRange
@@ -69,7 +70,11 @@ internal object NewsletterLists {
             val settings = NewsletterSync.settingsOf(context, key, NewsletterSync.cached(context))
             settings?.let { NewsletterSync.subreddits(it) }.orEmpty().map { sub ->
                 val open: (Fragment) -> Unit = { f -> NewsletterSubredditSheet.show(f, key, sub.name) { (f as? DataListPageFragment)?.reload() } }
-                DataRow(sub.name, sub.name, NewsletterArt.icon(sub.name), NewsletterArt.color(sub.name), onTap = open, onHold = open)
+                DataRow(sub.name, sub.name, NewsletterArt.icon(sub.name), NewsletterArt.color(sub.name), onTap = open, onHold = open.takeIf { !Lists.on(context) },
+                    actions = if (!Lists.on(context)) emptyList() else listOf(
+                        DataAction(context.getString(R.string.settings)) { f -> open(f); false },
+                        DataAction(context.getString(R.string.remove)) { f -> NewsletterSubredditSheet.remove(f, key, sub.name) { (f as? DataListPageFragment)?.reload() }; false },
+                    ))
             }
         },
     )
@@ -115,16 +120,16 @@ internal object NewsletterLists {
 
 internal fun newsletterFolders(): Folder = with(ProjectFolders) {
     fun issues(profile: String, title: Int, icon: String) =
-        data(profile, title, icon, NewsletterIssueList.SOURCE, profile, hint = { c -> NewsletterLists.issueCount(c, profile).toString() })
+        data(profile, title, icon, NewsletterIssueList.SOURCE, profile, hint = { c -> Formats.folderCount(NewsletterLists.issueCount(c, profile)) })
     fun subreddits(profile: String, title: Int, icon: String) =
-        data(profile, title, icon, NewsletterLists.SUBREDDITS, profile, hint = { c -> NewsletterLists.subredditCount(c, profile)?.toString() })
+        data(profile, title, icon, NewsletterLists.SUBREDDITS, profile, hint = { c -> NewsletterLists.subredditCount(c, profile)?.let { Formats.folderCount(it) } })
     root(ProjectRegistry.NEWSLETTER, hintTarget = NewsletterLists::projectTarget, children = listOf(
         folder("issues", R.string.folder_issues, StatIcons.NEWSPAPER, hint = NewsletterLists::latestIssue, hintTarget = NewsletterLists::latestIssueTarget, children = listOf(
             issues(NewsletterSync.DAILY, R.string.folder_daily, FolderIcons.DAILY),
             issues(NewsletterSync.WEEKLY, R.string.folder_weekly, FolderIcons.WEEKLY),
             issues(NewsletterSync.CUSTOM, R.string.folder_custom, FolderIcons.SLIDERS),
         )),
-        folder("subreddits", R.string.folder_subreddits, FolderIcons.BUBBLES, hint = { c -> NewsletterLists.subredditCount(c, NewsletterSync.DAILY)?.toString() },
+        folder("subreddits", R.string.folder_subreddits, FolderIcons.BUBBLES, hint = { c -> NewsletterLists.subredditCount(c, NewsletterSync.DAILY)?.let { Formats.folderCount(it) } },
             children = listOf(
                 subreddits(NewsletterSync.DAILY, R.string.folder_daily, FolderIcons.DAILY),
                 subreddits(NewsletterSync.WEEKLY, R.string.folder_weekly, FolderIcons.WEEKLY),
@@ -178,7 +183,7 @@ internal object GoosepipeLists {
     )
 
     fun clock(context: Context, iso: String?): String? =
-        app.olauncher.t3.T3Inbox.millis(iso)?.let { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)).lowercase() }
+        app.olauncher.t3.T3Inbox.millis(iso)?.let { Formats.time(context, it) }
 
     fun threadRoute(context: Context, u: GoosepipeUpdates.Update): NavRoute? {
         val threadId = u.threadId ?: return null
@@ -266,7 +271,7 @@ private fun trackingProblems(context: Context): String? =
 
 internal fun statsFolders(): Folder {
     fun list(id: String, icon: String, count: (Context) -> Int, make: () -> Fragment) =
-        ProjectFolders.custom(id, ListPages.title(id)!!, icon, hint = { c -> count(c).toString() }, make = make)
+        ProjectFolders.custom(id, ListPages.title(id)!!, icon, hint = { c -> Formats.folderCount(count(c)) }, make = make)
     fun shown(context: Context, id: String, keys: List<String>) = ListSources.hidden(context, id).let { hidden -> keys.count { it !in hidden } }
     fun days(context: Context): Int {
         val today = LocalDate.now()
@@ -282,7 +287,7 @@ internal fun statsFolders(): Folder {
     val project = ProjectRegistry.upgraded.first { it.id == ProjectRegistry.STATS }
     return Folder(project.id, { project.name }, project.icon, Folder.Kind.Custom({ StatListFragment() }, listOf(lists)), hint = { c ->
         val hidden = Arrangement.hidden(c, Arrangement.STATS_LIST)
-        StatListFragment.rowIds(c).count { it !in hidden }.toString()
+        StatListFragment.rowIds(c).count { it !in hidden }.let { Formats.folderCount(it) }
     })
 }
 
@@ -330,9 +335,9 @@ internal fun meowfiaFolders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.MEOWFIA, hint = ::labHint, hintTarget = { HintTarget("meowfia/lab") }, children = listOf(
         link("play", R.string.project_play, FolderIcons.PLAY) { f -> MeowfiaWeb.play(f) },
         data("roles", R.string.project_roles, FolderIcons.CARDS, DataLists.MEOWFIA_ROLES, "roles",
-            hint = { c -> MeowfiaWeb.cards(c, false).count { !it.flower }.takeIf { it > 0 }?.toString() }),
+            hint = { c -> MeowfiaWeb.cards(c, false).count { !it.flower }.let { Formats.folderCount(it) } }),
         data("flowers", R.string.project_flowers, FolderIcons.FLOWER, DataLists.MEOWFIA_ROLES, "flowers",
-            hint = { c -> MeowfiaWeb.cards(c, false).count { it.flower }.takeIf { it > 0 }?.toString() }),
+            hint = { c -> MeowfiaWeb.cards(c, false).count { it.flower }.let { Formats.folderCount(it) } }),
         data("lab", R.string.project_lab, FolderIcons.FLASK, DataLists.MEOWFIA_LAB, hint = ::labHint),
         website(MeowfiaData.SITE),
     ))

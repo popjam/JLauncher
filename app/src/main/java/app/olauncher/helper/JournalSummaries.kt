@@ -56,6 +56,8 @@ object JournalSummaries {
         work.execute { make(app, date, again = false) }
     }
 
+    fun forget(context: Context, date: LocalDate) = prefs(context).edit().remove(date.toString()).apply()
+
     fun toRedo(context: Context): List<LocalDate> {
         val app = context.applicationContext
         return MoodStore(app).load().days.filter { (_, day) -> Transcript.wordCount(day.note.orEmpty()) >= T3PhoneSettings.journalWords(app) }

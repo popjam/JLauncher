@@ -27,6 +27,7 @@ internal object NewsletterIssueList {
         siblings = { _, _ -> NewsletterSync.SHELVES },
         parent = { f, key -> f.context?.let { ProjectFolders.route(it, "newsletter/issues/$key") } },
         settings = { f, _ -> Routes.itemSettings(f, SettingsFragment.PROJECTS, ProjectRegistry.NEWSLETTER) },
+        deletes = { f, files -> confirmDelete(f.requireContext(), files.toList()) { (f as? DataListPageFragment)?.reload() } },
         load = { context, key -> rows(context, key) },
     )
 

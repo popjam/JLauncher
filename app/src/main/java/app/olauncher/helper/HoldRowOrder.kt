@@ -11,10 +11,17 @@ object HoldRowOrder {
         "icon" to 5, "hide" to 5, "unhide" to 5, "info" to 6,
         "settings" to 50, "select" to 60, "delete" to 70, "uninstall" to 70,
     )
+    private val LAST = mapOf("stop" to 62, "decline" to 62, "cancel" to 62, "remove-later" to 64, "remove" to 65)
     private const val OWN = 10
+    private val APP_ORDER = listOf("lock", "rename", "icon", "info", "replace", "remove", "hide", "uninstall")
 
-    fun starting(ids: List<String>, lists: Boolean = false): List<String> = ids.withIndex()
-        .sortedWith(compareBy({ if (lists && it.value == "open") -1 else RANK[it.value] ?: OWN }, { it.index })).map { it.value }
+    private fun isApp(ids: List<String>) = ids.isNotEmpty() && "rename" in ids && "uninstall" in ids && APP_ORDER.containsAll(ids)
+
+    fun starting(ids: List<String>, lists: Boolean = false): List<String> = if (lists && isApp(ids)) APP_ORDER.filter { it in ids } else ids.withIndex()
+        .sortedWith(compareBy({ rank(it.value, lists) }, { it.index })).map { it.value }
+
+    private fun rank(id: String, lists: Boolean): Int =
+        (if (!lists) null else if (id == "open") -1 else LAST[id]) ?: RANK[id] ?: OWN
 
     fun arranged(ids: List<String>, saved: List<String>, lists: Boolean = false): List<String> = HoldOrder.arrange(starting(ids, lists), saved)
 

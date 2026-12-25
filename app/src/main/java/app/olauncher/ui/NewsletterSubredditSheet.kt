@@ -130,6 +130,24 @@ object NewsletterSubredditSheet {
             .show()
     }
 
+    fun remove(from: Fragment, profile: String, name: String, changed: () -> Unit) {
+        val context = from.requireContext()
+        val store = store(context, profile)
+        val settings = store.get() ?: return context.showToast(R.string.nl_no_settings)
+        val list = NewsletterSync.subreddits(settings)
+        val index = list.indexOfFirst { it.name == name }
+        if (index < 0) return
+        if (list.size <= 1) return context.showToast(R.string.newsletter_keep_one)
+        store.set(NewsletterSync.withSubreddits(settings, list.filterIndexed { i, _ -> i != index }))
+        changed()
+        from.undoBar(context.getString(R.string.same_removed, name)) {
+            val now = store.get() ?: return@undoBar
+            val left = NewsletterSync.subreddits(now)
+            if (left.none { it.name == name }) store.set(NewsletterSync.withSubreddits(now, left.toMutableList().apply { add(index.coerceAtMost(size), list[index]) }))
+            if (from.isAdded && from.view != null) changed()
+        }
+    }
+
     /** Asks for a subreddit to add to [profile]'s future issues, at the end */
     fun add(from: Fragment, profile: String, changed: () -> Unit) {
         val context = from.requireContext()
@@ -146,7 +164,7 @@ object NewsletterSubredditSheet {
             .setView(field)
             .showKeyboard()
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.save) { _, _ ->
+            .setPositiveButton(R.string.add) { _, _ ->
                 val name = NewsletterSync.cleanName(field.text.toString())
                     ?: return@setPositiveButton context.showToast(R.string.newsletter_bad_name)
                 val s = NewsletterSync.settingsOf(context, profile) ?: settings

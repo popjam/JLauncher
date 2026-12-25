@@ -81,6 +81,13 @@ internal object HoldButtons {
         Kind(R.string.tama_ed_revert, "revert", R.drawable.ic_hold_undo),
         Kind(R.string.undo, "undo", R.drawable.ic_hold_undo),
         Kind(R.string.tama_ed_move, "move", R.drawable.ic_hold_move, R.string.hold_move),
+        Kind(R.string.copy, "copy", R.drawable.ic_hold_copy),
+        Kind(R.string.voice_note_button, "record", R.drawable.ic_hold_mic),
+        Kind(R.string.journal_open_day, "day", R.drawable.ic_hold_cal),
+        Kind(R.string.day_open_journal, "journal", R.drawable.ic_hold_book),
+        Kind(R.string.t3p_view, "view", R.drawable.ic_hold_eye),
+        Kind(R.string.same_share, "share", R.drawable.ic_hold_share),
+        Kind(R.string.same_reply, "reply", R.drawable.ic_hold_reply),
     )
 
     class Look(val id: String, val icon: Int, val label: String)
@@ -114,7 +121,10 @@ internal object HoldRow {
     fun saveOrder(context: Context, key: String, ranked: List<String>) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, HoldRowOrder.write(ranked)).apply()
 
-    fun resetOrder(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    fun resetOrder(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        app.olauncher.ui.t3ui.HoldMenu.resetOrder(context)
+    }
 
     fun arrange(context: Context, key: String, ids: List<String>): List<String> = HoldRowOrder.arranged(ids, savedOrder(context, key), app.olauncher.helper.Lists.on(context))
 

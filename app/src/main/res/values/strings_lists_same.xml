@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="journalList" />
+    <string name="same_deleted">%1$s deleted</string>
+    <string name="same_removed">%1$s removed</string>
+    <string name="same_not_deleted">Couldn’t delete it</string>
+    <string name="same_not_undone">Couldn’t undo, it changed since</string>
+    <string name="same_saved">Saved</string>
+    <string name="same_share">Share</string>
+    <string name="same_reply">Reply</string>
+    <plurals name="same_notes_deleted">
+        <item quantity="one">Note deleted</item>
+        <item quantity="other">%d notes deleted</item>
+    </plurals>
+    <string name="same_opens">Opens</string>
+</resources>

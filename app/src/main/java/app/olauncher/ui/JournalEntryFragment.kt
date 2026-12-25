@@ -53,6 +53,7 @@ class JournalEntryFragment : Fragment() {
     private lateinit var content: LinearLayout
     private lateinit var input: EditText
     private lateinit var words: TextView
+    private lateinit var savedWord: SavedWord
     private lateinit var cleanUp: TextView
 
     /** The note as last saved (or loaded), to tell whether there's anything to save */
@@ -121,6 +122,7 @@ class JournalEntryFragment : Fragment() {
                     if (marked && s != null) unmark(s)
                     if (cleanedUp != null && s?.toString() != cleanedUp) endUndo()
                     showWords()
+                    if (s?.toString().orEmpty().trim() != saved.trim()) savedWord.show(false)
                     handler.removeCallbacks(saveSoon)
                     handler.postDelayed(saveSoon, SAVE_DELAY_MS)
                     if (hasFocus()) post { keepCursorVisible() }
@@ -131,7 +133,8 @@ class JournalEntryFragment : Fragment() {
         content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20.dpToPx(), 48.dpToPx(), 20.dpToPx(), 96.dpToPx())
-            addView(pageHeader(context, StatIcons.BOOK, title(date)) { close() },
+            addView(pageHeader(context, StatIcons.BOOK, title(date)) { close() }.also { savedWord = SavedWord(it) }
+                .holdOpens(this@JournalEntryFragment) { save(); Routes.settings(this@JournalEntryFragment, SettingsFragment.NOTES) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = (-20).dpToPx() })
             addView(meta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = 4.dpToPx() })
             // Takes the rest of the page, so a tap anywhere below the text starts writing
@@ -210,6 +213,7 @@ class JournalEntryFragment : Fragment() {
         if (text.trim() == saved.trim()) return
         store.setNote(date, text)
         saved = text
+        savedWord.show(true)
     }
 
     private fun record() {

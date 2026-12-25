@@ -28,6 +28,7 @@ import app.olauncher.data.MoodStore
 import app.olauncher.helper.JournalSummaries
 import app.olauncher.helper.JournalSync
 import app.olauncher.helper.JournalText
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Transcript
 import app.olauncher.helper.VoiceNotes
 import app.olauncher.helper.dpToPx
@@ -43,7 +44,14 @@ import java.util.Locale
  * Tapping a note opens it on a page of its own ([JournalEntryFragment]) to read or write at length;
  * holding one (or today's) opens that day's page.
  */
-class JournalFragment : Fragment() {
+class JournalFragment : Fragment(), PageHost {
+
+    override val scrolls = HashMap<String, Int>()
+
+    override fun lock(on: Boolean) {}
+
+    private val lists get() = Lists.on(requireContext())
+    private val changed = { DataLists.changed(JournalRows.SOURCE) }
 
     private lateinit var store: MoodStore
     private lateinit var list: LinearLayout
@@ -66,6 +74,7 @@ class JournalFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
+        if (lists) return FrameLayout(context).apply { id = R.id.journalList }
         store = MoodStore(context)
         val ink = ink
         list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -106,7 +115,8 @@ class JournalFragment : Fragment() {
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20.dpToPx(), 48.dpToPx(), 20.dpToPx(), 64.dpToPx())
-            addView(pageHeader(context, StatIcons.BOOK, getString(R.string.journal)) { findNavController().popBackStack() },
+            addView(pageHeader(context, StatIcons.BOOK, getString(R.string.journal)) { findNavController().popBackStack() }
+                .holdOpens(this@JournalFragment) { Routes.settings(this@JournalFragment, SettingsFragment.NOTES) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = (-20).dpToPx() })
             addView(today, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })
             addView(pending, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 14.dpToPx() })
@@ -137,6 +147,8 @@ class JournalFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        if (lists && childFragmentManager.findFragmentById(R.id.journalList) == null)
+            childFragmentManager.beginTransaction().replace(R.id.journalList, DataListPageFragment.of(JournalRows.SOURCE, "")).commitNow()
         VoiceNotes.addListener(voiceAdded)
         VoiceNotes.addPendingListener(pendingChanged)
         JournalSummaries.addListener(summaryMade)
@@ -145,7 +157,7 @@ class JournalFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        refresh()
+        if (!lists) refresh()
     }
 
     override fun onPause() {
@@ -159,19 +171,21 @@ class JournalFragment : Fragment() {
         VoiceNotes.removePendingListener(pendingChanged)
         JournalSummaries.removeListener(summaryMade)
         JournalSync.removeListener(beforeMac, macTaken)
-        search.hideKeyboard()
+        if (::search.isInitialized) search.hideKeyboard()
         super.onDestroyView()
     }
 
-    private val voiceAdded: (LocalDate, String) -> Unit = { _, _ -> if (view != null) refresh() }
-    private val pendingChanged: () -> Unit = { if (view != null) fillPending(pending) }
-    private val summaryMade: (LocalDate) -> Unit = { if (view != null) refresh() }
+    private val voiceAdded: (LocalDate, String) -> Unit = { _, _ -> if (view != null) redraw() }
+    private val pendingChanged: () -> Unit = { if (view != null) if (lists) changed() else fillPending(pending) }
+    private val summaryMade: (LocalDate) -> Unit = { if (view != null) redraw() }
     private val beforeMac: () -> Unit = {}
-    private val macTaken: (Set<LocalDate>) -> Unit = { if (view != null) refresh() }
+    private val macTaken: (Set<LocalDate>) -> Unit = { if (view != null) redraw() }
 
     /** What a note shows in the list: its summary if it has one, otherwise its start */
     private fun gist(date: LocalDate, note: String, max: Int): String =
         JournalSummaries.get(requireContext(), date, note) ?: JournalText.preview(note, max)
+
+    private fun redraw() = if (lists) changed() else refresh()
 
     private fun refresh() {
         load()

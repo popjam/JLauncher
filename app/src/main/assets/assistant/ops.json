@@ -117,7 +117,7 @@
     "settings": "Opens a settings page (no change of its own).",
     "open": "Opens a page or app (no change of its own).",
     "merge": ["money.shop.merge"],
-    "delete": ["money.purchase.delete", "places.delete", "phoneOnly:Tama editor and Massage deletes are their own tools'"],
+    "delete": ["money.purchase.delete", "places.delete", "stats.delete", "supplements.delete", "journal.delete", "phoneOnly:Tama editor and Massage deletes are their own tools'"],
     "clear": ["places.suggestion.dismiss", "phoneOnly:T3 inbox clear is T3 Mod's"],
     "restore": ["cards.hide", "restore"],
     "subscription": ["money.subscription.set"],
@@ -150,7 +150,13 @@
     "about": "Shows an explanation (no change of its own).",
     "duplicate": "phoneOnly:Tama's editors need the screen.",
     "revert": "phoneOnly:Tama's editors need the screen.",
-    "move": "phoneOnly:Tama's editors need the screen."
+    "move": "phoneOnly:Tama's editors need the screen.",
+    "record": "phoneOnly:Records with the phone's microphone.",
+    "day": "Opens the day's page (no change of its own).",
+    "journal": "Opens the day's note (no change of its own).",
+    "view": "Shows an added file (no change of its own).",
+    "share": "Opens Android's share sheet (no change of its own).",
+    "reply": "phoneOnly:Starts a reply in the assistant's chat, which only James writes in."
   },
   "phoneOnly": [
     {"what": "Playing with Tama (feeding, games, loading saves)", "why": "James chose to keep it on the phone; the assistant reads Tama's state only."},
