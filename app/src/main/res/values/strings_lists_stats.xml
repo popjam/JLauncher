@@ -36,4 +36,5 @@
     <string name="lists_stats_unplugged">Unplugged at</string>
     <string name="lists_stats_of_lost">%1$s of %2$d%%</string>
     <string name="lists_stats_slash">%1$s / %2$s</string>
+    <string name="lists_stats_weather">Weather</string>
 </resources>

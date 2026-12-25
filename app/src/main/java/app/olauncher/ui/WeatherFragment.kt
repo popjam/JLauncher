@@ -37,6 +37,7 @@ class WeatherFragment : Fragment() {
     private var selectedDate: LocalDate = LocalDate.now()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        if (app.olauncher.helper.Lists.pages(requireContext())) return listHost { DataListPageFragment.of(WeatherRows.SOURCE, "") }
         _binding = FragmentWeatherBinding.inflate(inflater, container, false)
         // Pulling down closes it, like the other pages
         return PullDismissLayout(requireContext()).apply {
@@ -49,6 +50,7 @@ class WeatherFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        if (_binding == null) return
         viewModel = ViewModelProvider(requireActivity())[MainViewModel::class.java]
         viewModel.weather.observe(viewLifecycleOwner) {
             forecast = it
@@ -60,6 +62,7 @@ class WeatherFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        if (_binding == null) return
         selectedDate = LocalDate.now()
         viewModel.getWeather()
     }

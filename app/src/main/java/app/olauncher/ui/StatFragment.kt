@@ -45,7 +45,8 @@ class StatFragment : Fragment(R.layout.fragment_stat), PageHost {
         pager.adapter = object : FragmentStateAdapter(this) {
             override fun getItemCount() = ids.size
             override fun createFragment(position: Int): Fragment =
-                if (ids[position] == MoodStore.SUPPLEMENTS) SupplementsFragment().apply {
+                if (ids[position] == MoodStore.SUPPLEMENTS && app.olauncher.helper.Lists.pages(requireContext())) DataListPageFragment.of(SupplementRows.LIST, "")
+                else if (ids[position] == MoodStore.SUPPLEMENTS) SupplementsFragment().apply {
                     // A supplement to show first, when opened from one
                     arguments = bundleOf(SupplementsFragment.IN_PAGER to true,
                         SupplementsFragment.SELECTED to this@StatFragment.arguments?.getString(SupplementsFragment.SELECTED))
