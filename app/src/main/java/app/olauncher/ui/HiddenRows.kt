@@ -35,7 +35,7 @@ internal object HiddenRows {
                     val def = defs.getValue(list)
                     def.rows().filter { it.first in keys }.map { (key, name) ->
                         val (icon, color) = rowLook(list, key, stats)
-                        HiddenRow(list, key, name, pageName(def.name), icon, color)
+                        HiddenRow(list, key, RowLooks.name(context, RowLooks.inList(context, list, key), name), pageName(def.name), icon, color)
                     }
                 }
                 else -> look(list, stats).let { (page, icon, color) ->

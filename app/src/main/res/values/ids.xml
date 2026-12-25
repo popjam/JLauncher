@@ -7,4 +7,6 @@
     <item name="lockedRow" type="id" />
     <!-- The quick Personal Assistant sheet's fragment, in its own activity -->
     <item name="quickSheetHost" type="id" />
+    <item name="rowThing" type="id" />
+    <item name="rowOwnIcon" type="id" />
 </resources>

@@ -158,16 +158,18 @@ abstract class SettingsBaseFragment : CardPageFragment() {
     /** The list of categories' title: as a list page's, its icon and name */
     private fun listHeader(): View {
         val context = requireContext()
+        val own = title()
+        val look = RowLooks.look(context, RowLooks.settingsPage(this)) ?: RowLooks.titled(context, own)
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(24.dpToPx(), 4.dpToPx(), 24.dpToPx(), 20.dpToPx())
             icon()?.let { icon ->
-                addView(View(context).apply { background = StatIcons.drawable(icon, if (app.olauncher.helper.Lists.on(context)) cardColor() else ink, 24.dpToPx()) },
+                addView(View(context).apply { background = StatIcons.drawable(look?.grid ?: icon, if (app.olauncher.helper.Lists.on(context)) cardColor() else ink, 24.dpToPx()) },
                     LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()).apply { marginEnd = 14.dpToPx() })
             }
             addView(TextView(context, null, 0, R.style.TextLarge).apply {
-                text = title()
+                text = look?.name ?: own
                 textSize = Style.TEXT_LARGE
                 setTextColor(ink)
                 isSingleLine = true
@@ -226,8 +228,11 @@ abstract class SettingsBaseFragment : CardPageFragment() {
      * Built on start, which the pages either side of the one shown reach too, so they're ready before
      * they're swiped to; they wait for the frame after the open page's, so opening only builds that one.
      */
+    private val renamed: () -> Unit = { render() }
+
     override fun onStart() {
         super.onStart()
+        app.olauncher.helper.RowNames.listen(renamed)
         buildPending = true
         view?.post { buildIfPending() }
     }
@@ -245,6 +250,7 @@ abstract class SettingsBaseFragment : CardPageFragment() {
 
     override fun onStop() {
         buildPending = false
+        app.olauncher.helper.RowNames.unlisten(renamed)
         super.onStop()
     }
 

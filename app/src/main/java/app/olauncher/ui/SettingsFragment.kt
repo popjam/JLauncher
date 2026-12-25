@@ -478,8 +478,14 @@ class SettingsFragment : LockdownBaseFragment() {
         val grey = SettingsIcons.grey(darkPage)
         cards.addView(View(context), LinearLayout.LayoutParams(1, 8.dpToPx()))
         CATEGORIES.forEach { key ->
+            val thing = RowThing(RowLooks.settingsKey(key), original = pageTitle(key)).takeIf { Lists.on(context) }
             cards.addView(StatListFragment.statRow(context, pageTitle(key), categoryIcon(key), grey, categoryValue(key)) { openPage(key) }.apply {
-                setOnLongClickListener { explainSetting(this, pageTitle(key), getString(pageAbout(key))); true }
+                RowLooks.dress(this, thing)
+                setOnLongClickListener {
+                    val about = getString(pageAbout(key))
+                    if (thing == null) explainSetting(this, pageTitle(key), about) else holdSetting(this, SettingRow(key, pageTitle(key), about), about, thing)
+                    true
+                }
             })
         }
     }
@@ -541,23 +547,29 @@ class SettingsFragment : LockdownBaseFragment() {
 
     private fun indexed(): List<Found> {
         val found = mutableListOf<Found>()
-        fun add(rows: Rows, path: String, open: (String) -> Unit) =
-            dressed(requireContext(), rows.items).filterIsInstance<SettingRow>().filter { !it.key.startsWith("group:") }.forEach { found += Found(it, path, open) }
+        fun add(rows: Rows, path: String, scope: String?, open: (String) -> Unit) =
+            dressed(requireContext(), rows.items).filterIsInstance<SettingRow>().filter { !it.key.startsWith("group:") }
+                .forEach { found += Found(it.copy(thing = RowLooks.setting(this, scope, it)), path, open) }
+        fun name(scope: String?, own: String) = scope?.let { RowLooks.look(requireContext(), RowThing(it))?.name } ?: own
         val lockdown = getString(R.string.lockdown)
-        add(lockdownRows(), lockdown) { openPage(LOCKDOWN, it) }
-        SECTIONS.forEach { section -> add(sectionRows(section), lockdown + " › " + sectionTitle(section)) { openSection(section, it) } }
-        add(beforeOpeningRows(), listOf(lockdown, getString(R.string.lockdown_app_limits)).joinToString(" › ")) {
+        add(lockdownRows(), lockdown, RowLooks.settingsKey(LOCKDOWN)) { openPage(LOCKDOWN, it) }
+        SECTIONS.forEach { section ->
+            val scope = RowLooks.thing(requireContext(), R.id.lockdownFragment, bundleOf(LockdownFragment.SECTION to section))?.key
+            add(sectionRows(section), lockdown + " › " + name(scope, sectionTitle(section)), scope) { openSection(section, it) }
+        }
+        add(beforeOpeningRows(), listOf(lockdown, getString(R.string.lockdown_app_limits)).joinToString(" › "),
+            RowLooks.thing(requireContext(), R.id.lockdownPageFragment, bundleOf(LockdownPageFragment.PAGE to LockdownPageFragment.LIMITS, LockdownPageFragment.PKG to null))?.key) {
             open(LockdownPageFragment.LIMITS, highlight = it)
         }
-        CATEGORIES.filter { it != LOCKDOWN }.forEach { key -> add(pageRows(key), pageTitle(key)) { openPage(key, it) } }
+        CATEGORIES.filter { it != LOCKDOWN }.forEach { key -> add(pageRows(key), name(RowLooks.settingsKey(key), pageTitle(key)), RowLooks.settingsKey(key)) { openPage(key, it) } }
         (listOf(HomeSettingsPage.PARTS, HomeSettingsPage.APP_LIST) + HomeLooks.look(requireContext()).order.map { HomeSettingsPage.PART + it.id }).forEach { item ->
-            val path = listOfNotNull(pageTitle(HOME), getString(R.string.home_parts).takeIf { HomeSettingsPage.partOf(item) != null }, homePage.title(item))
-            add(homePage.rows(item), path.joinToString(" › ")) { key ->
+            val path = listOfNotNull(pageTitle(HOME), getString(R.string.home_parts).takeIf { HomeSettingsPage.partOf(item) != null }, name(RowLooks.settingsKey(HOME, item), homePage.title(item)))
+            add(homePage.rows(item), path.joinToString(" › "), RowLooks.settingsKey(HOME, item)) { key ->
                 Nav.open(this, Routes.itemSettings(this, HOME, item).also { it.args.putString(HIGHLIGHT, key) })
             }
         }
         requireContext().allStats(moodStore.load()).forEach { stat ->
-            add(Rows(statPage.ownRows(stat)), pageTitle(STATS) + " › " + stat.name) { key ->
+            add(Rows(statPage.ownRows(stat)), pageTitle(STATS) + " › " + stat.name, RowLooks.settingsKey(STATS, stat.id)) { key ->
                 Nav.open(this, Routes.statSettings(this, stat.id).also { it.args.putString(HIGHLIGHT, key) })
             }
         }
@@ -571,7 +583,7 @@ class SettingsFragment : LockdownBaseFragment() {
     private fun searchRows(): Rows {
         val words = query.trim().lowercase(Locale.getDefault()).split(Regex("\\s+")).filter { it.isNotEmpty() }
         fun matches(text: String) = text.lowercase(Locale.getDefault()).let { t -> words.all { it in t } }
-        val found = index().filter { matches(it.row.title + "\n" + it.row.about + "\n" + it.path) }
+        val found = index().filter { matches(it.row.title + "\n" + RowLooks.name(requireContext(), it.row.thing, it.row.title) + "\n" + it.row.about + "\n" + it.path) }
         if (found.isEmpty()) return Rows(SettingView(note(getString(R.string.settings_search_none, query.trim())).apply { gravity = Gravity.CENTER }))
         return Rows(found.mapIndexed { i, f ->
             val row = f.row
@@ -1638,6 +1650,7 @@ internal fun finishAccessibilityAsk(context: Context, prefs: Prefs) {
  * The header the stats pages share: ‹, an icon, and the title, large. Tapping ‹ goes back.
  */
 fun pageHeader(context: android.content.Context, icon: String?, title: String, onBack: () -> Unit): View {
+    val look = RowLooks.titled(context, title)
     val ink = context.getColorFromAttr(R.attr.primaryColor)
     return LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -1651,10 +1664,10 @@ fun pageHeader(context: android.content.Context, icon: String?, title: String, o
             contentDescription = context.getString(R.string.close)
             setOnClickListener { onBack() }
         })
-        if (icon != null) addView(View(context).apply { background = StatIcons.drawable(icon, ink, 24.dpToPx()) },
+        if (icon != null) addView(View(context).apply { background = StatIcons.drawable(look?.grid ?: icon, ink, 24.dpToPx()) },
             LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()).apply { marginEnd = 12.dpToPx() })
         addView(TextView(context, null, 0, R.style.TextLarge).apply {
-            text = title
+            text = look?.name ?: title
             textSize = Style.TEXT_LARGE
             setTextColor(ink)
             isSingleLine = true

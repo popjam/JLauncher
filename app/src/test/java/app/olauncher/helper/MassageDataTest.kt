@@ -1,6 +1,7 @@
 package app.olauncher.helper
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -121,5 +122,14 @@ class MassageDataTest {
         assertEquals("0400111222", MassageData.dialable("0400 111 222"))
         assertEquals("Remedial", MassageData.treatmentName("remedial"))
         assertTrue(MassageData.appointments("not json").isEmpty())
+    }
+
+    @Test fun renamingAClient() {
+        val call = MassageData.renameClientCall("c-1", "Alex Example")
+        assertEquals("/rest/v1/rpc/rename_client", call.path)
+        assertEquals("c-1", call.body.getString("p_client_id"))
+        assertEquals("Alex Example", call.body.getString("p_name"))
+        assertTrue(MassageData.missingFunction("""{"code":"PGRST202"}"""))
+        assertFalse(MassageData.missingFunction("""{"code":"P0002","message":"Client not found"}"""))
     }
 }

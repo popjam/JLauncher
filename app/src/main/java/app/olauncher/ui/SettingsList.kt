@@ -57,6 +57,7 @@ internal data class SettingRow(
     val icon: String? = null,
     val color: Int? = null,
     val hold: List<HoldList.Action> = emptyList(),
+    val thing: RowThing? = null,
     val onTap: (() -> Unit)? = null,
 ) : SettingItem()
 

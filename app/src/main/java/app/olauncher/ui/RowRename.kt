@@ -32,7 +32,7 @@ internal object RowRename {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    fun show(held: View, name: String, hint: String, key: String, onDone: (String) -> Unit) {
+    fun show(held: View, name: String, hint: String, key: String, max: Int = MAX, onDone: (String) -> Unit) {
         close()
         val context = held.context
         val host = KeptText.activity(context)?.findViewById<FrameLayout>(android.R.id.content) ?: return
@@ -47,7 +47,7 @@ internal object RowRename {
             textSize = Style.TEXT_TITLE
             background = null
             isSingleLine = true
-            filters = arrayOf(InputFilter.LengthFilter(MAX))
+            filters = arrayOf(InputFilter.LengthFilter(maxOf(max, name.length)))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             isFocusable = true

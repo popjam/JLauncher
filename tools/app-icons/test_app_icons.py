@@ -94,6 +94,27 @@ class Works(Base):
         self.assertEqual((r["ok"], r["grid"], r["color"]), (True, GRID, "#FF8800"))
         self.assertIn("takenAt", next(c[2] for c in db.calls if c[0] == "PATCH"))
 
+    def test_a_row_is_drawn_from_its_description_only(self):
+        db = self.db(r1={"id": "r1", "at": 1, "package": "row.ab12", "label": "a sleeping cat", "kind": "row"})
+        W.clear(db, W.Count(STATE), self.asker(GRID))
+        r = db.get("assistant/icons/results/r1")
+        self.assertEqual((r["ok"], r["grid"]), (True, GRID))
+        self.assertNotIn("color", r)
+        self.assertIn('"a sleeping cat"', self.asked[0])
+        self.assertNotIn("Android app", self.asked[0])
+        self.assertNotIn("row.ab12", self.asked[0])
+
+    def test_what_it_does_not_know_is_refused_and_not_counted(self):
+        good = {"id": "r3", "at": 3, "package": "a.zed", "label": "Zed"}
+        db = self.db(r1={"id": "r1", "at": 1, "package": "x", "label": "Zed", "kind": "photo"}, r2={"id": "r2", "at": "soon", "package": "x", "label": {"a": 1}},
+                     r3=good, r4={"id": "r4", "at": 4, "package": "x", "label": "Zed", "kind": ["row"]})
+        W.clear(db, W.Count(STATE), self.asker(GRID + "\n#FF8800"))
+        results = db.get("assistant/icons/results")
+        self.assertEqual({k: v["ok"] for k, v in results.items()}, {"r1": False, "r2": False, "r3": True, "r4": False})
+        self.assertEqual(results["r1"]["error"], "The PC can't draw this yet")
+        self.assertEqual(W.Count(STATE).used(W.time.strftime("%Y-%m-%d")), 1)
+        self.assertEqual(db.get("assistant/icons/requests"), {})
+
     def test_failures_are_told(self):
         db = self.db(r1={"id": "r1", "at": 1, "package": "a.zed", "label": "Zed"})
         W.clear(db, W.Count(STATE), self.asker("no", "no"))

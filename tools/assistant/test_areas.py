@@ -195,6 +195,44 @@ class Names(unittest.TestCase):
         run(["lists", "order", "stats", "steps", "sleep"], db=db)
         self.assertEqual(db.calls[-1][2]["args"], {"list": "stats", "keys": ["steps", "sleep"]})
 
+    def test_rename_a_row(self):
+        code, out, db = run(["lists", "rename", "stats", "steps", "Walking"], db=state_db())
+        self.assertEqual(code, 0, out)
+        self.assertEqual((db.calls[-1][2]["op"], db.calls[-1][2]["args"]), ("lists.row.rename", {"list": "stats", "key": "steps", "name": "Walking"}))
+        db = state_db()
+        db.data["assistant"]["state"]["lists"]["lists"][0]["rows"][1] = {"key": "k9", "name": "Walking", "was": "Steps"}
+        for words in ("walking", "steps"):
+            code, out, db = run(["lists", "rename", "stats", words], db=db)
+            self.assertEqual(code, 0, out)
+            self.assertEqual(db.calls[-1][2]["args"], {"list": "stats", "key": "k9"})
+        code, out, db = run(["people", "rename", "sam", "Sammy"], db=state_db())
+        self.assertEqual(db.calls[-1][2]["args"], {"list": "list.people", "key": "p:sam", "name": "Sammy"})
+
+    def test_rename_an_app(self):
+        db = state_db()
+        app = db.data["assistant"]["state"]["apps"]["installed"][0]
+        old, app["was"], app["label"] = app["label"], app["label"], "Renamed app"
+        for words in ("renamed app", old):
+            code, out, db = run(["apps", "rename", words, "Other"], db=db)
+            self.assertEqual(code, 0, out)
+            self.assertEqual((db.calls[-1][2]["op"], db.calls[-1][2]["args"]["package"], db.calls[-1][2]["args"]["name"]), ("apps.rename", app["package"], "Other"))
+
+    def test_a_rows_icon(self):
+        asked, before = [], A.I.D.ask
+        grid = "\n".join(["XXXXXXXXXXX", "X.........X"] * 5 + ["XXX.....XXX"])
+        A.I.D.ask = lambda prompt: asked.append(prompt) or grid
+        try:
+            code, out, db = run(["lists", "icon", "people", "sue", "draw", "a", "red", "hat"], db=state_db())
+        finally:
+            A.I.D.ask = before
+        self.assertEqual(code, 0, out)
+        self.assertEqual((db.calls[-1][2]["op"], db.calls[-1][2]["args"]), ("lists.row.icon", {"list": "list.people", "key": "p:sue", "grid": grid}))
+        self.assertIn("a red hat", asked[0])
+        self.assertNotIn("Sue", asked[0])
+        code, out, db = run(["lists", "icon", "stats", "sleep", "reset"], db=state_db())
+        self.assertEqual(db.calls[-1][2]["args"], {"list": "stats", "key": "sleep"})
+        self.assertEqual(run(["lists", "icon", "stats", "sleep", "draw"], db=state_db())[0], 2)
+
     def test_lock_a_row(self):
         code, out, db = run(["lists", "lock", "stats", "steps"], db=state_db())
         self.assertEqual(code, 0, out)

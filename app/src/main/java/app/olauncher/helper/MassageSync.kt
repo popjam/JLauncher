@@ -253,6 +253,17 @@ object MassageSync {
         return Outcome(rpc(context, MassageData.deleteClientCall(id, reopen)), cleaned)
     }
 
+    enum class Renamed { OK, OLD_SITE, FAILED }
+
+    fun renameClient(context: Context, id: String, name: String): Renamed {
+        val reply = send(context, MassageData.renameClientCall(id, name)) ?: return Renamed.FAILED
+        return when {
+            done(context, reply) == Done.OK -> Renamed.OK
+            MassageData.missingFunction(reply.body) -> Renamed.OLD_SITE
+            else -> Renamed.FAILED
+        }
+    }
+
     /** Opens an hour at [time] on [date] (Melbourne), and at the same time for [weeks] weeks in all, each needing [noticeDays] of notice */
     fun addSlots(context: Context, date: java.time.LocalDate, time: java.time.LocalTime, weeks: Int, noticeDays: Int) =
         rpc(context, MassageData.addSlotsCall(date, time.hour, time.minute, weeks, noticeDays))

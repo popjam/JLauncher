@@ -11,6 +11,7 @@ import draw as D  # noqa: E402
 Refused = L.Refused
 
 OP = "home.app.look"
+ROW_OP = "lists.row.icon"
 KINDS = {"drawn": "drawn", "picked": "picked", "own": "its own", "letter": "no icon (a letter)"}
 WORDS = ("draw", "grid", "colour", "color", "back", "reset")
 UNSHARED = "The phone hasn't shared its apps' icons yet (it needs a newer JLauncher build, or hasn't been used since)."
@@ -23,12 +24,60 @@ HELP = """Each app's icon (the same one on Home and in the app list)
   apps icon <app> grid <file>     11 lines of 11 characters: X for a dot, . for none
   apps icon <app> colour <c> | back | reset
                                   back = the drawing before, or the built-in one; reset = the built-in one
-  Pixel or plain text list: settings set apps.style pixel|text. New apps drawn by themselves: settings set apps.autoDraw on|off"""
+  Pixel or plain text list: settings set apps.style pixel|text. New apps drawn by themselves: settings set apps.autoDraw on|off
+
+A list row's icon (the lists and rows are what lists shows; people is a list too)
+  lists icon <list> <row> draw <words>   draw one now from the words; only the words are sent, never the row's name
+  lists icon <list> <row> grid <file> | reset"""
 
 
 def add_parser(apps):
     apps.add_parser("icons").add_argument("which", nargs="?", choices=["missing"])
     apps.add_parser("icon").add_argument("words", nargs="+")
+
+
+def add_row_parser(lists):
+    p = lists.add_parser("icon")
+    p.add_argument("list")
+    p.add_argument("key")
+    p.add_argument("words", nargs="+")
+
+
+def row_plan(ctx, args, asker=None):
+    import areas as A
+    people = args.list.strip().lower() in ("people", "list.people")
+    if people:
+        list_id, rows = A.list_rows(ctx, None, "people")
+    else:
+        lists = [o for o in L.as_list((A.state(ctx, "lists") or {}).get("lists")) if isinstance(o, dict)]
+        list_id = Q.find(lists, args.list, "list").get("id") if lists else args.list
+        rows = A.list_rows(ctx, list_id, None)[1]
+    key, o = A.pick_row(rows, args.key, "person" if people else "row")
+    change = {"list": list_id, "key": key}
+    label = Q.label(o) if o else key
+    what, value = args.words[0].lower(), " ".join(args.words[1:]).strip()
+    if what == "reset" and not value:
+        return change, "Icon: %s back to its own" % label
+    if what == "grid" and value:
+        return dict(change, grid=H.grid(value)), "Icon: %s, a drawing" % label
+    if what == "draw":
+        if not value:
+            raise Refused("Say what the icon should show.")
+        Q.gate(ctx, ROW_OP)
+        try:
+            change["grid"] = D.draw_row(value, asker=asker or D.ask)[0]
+        except D.Failed as e:
+            raise Refused("Couldn't draw it: %s." % e)
+        return change, "Icon: %s drawn (%s)" % (label, value)
+    raise Refused("Say what to do: draw <words>, grid <file> or reset.")
+
+
+def row_cmd(ctx, args, asker=None):
+    change, text = row_plan(ctx, args, asker)
+    n = Q.send(ctx, ctx.store, ctx.now_ms(), ROW_OP, change, text)
+    if change.get("grid"):
+        print(change["grid"])
+    return n, text
 
 
 def shared(ctx):

@@ -239,6 +239,7 @@ object BackupManager {
     private val EXTRA_PREFS = listOf(
         "spending", "music", "social", "sleep", "steps", "phone_apps", "phone_habits", "auto_stats", "swipe_targets", "stats_home", "places", "people", "weather_days", "arrangement", "period_modes", "card_controls", "list_pages", app.olauncher.helper.ItemIcons.PREFS,
         app.olauncher.helper.HomeLooks.PREFS,
+        app.olauncher.helper.RowNames.PREFS,
         app.olauncher.helper.NotificationHistory.PREFS,
         app.olauncher.helper.JournalSummaries.NAME,
     )

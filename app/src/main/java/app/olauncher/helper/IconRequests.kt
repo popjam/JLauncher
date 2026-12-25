@@ -84,8 +84,23 @@ object IconRequests {
         return true
     }
 
+    fun askRow(c: Context, key: String, words: String): Boolean {
+        if (!LockdownSync.linked(c) || words.isBlank()) return false
+        val app = c.applicationContext
+        val pkg = RowNames.packageOf(app, key)
+        change(app) {
+            IconRules.add(it, IconRules.rowAsk(UUID.randomUUID().toString(), pkg, key, words, RowNames.of(app, key)?.grid, System.currentTimeMillis()))
+        }
+        started(app)
+        return true
+    }
+
     fun retry(c: Context, key: String) {
         val ask = of(c, key) ?: return
+        if (ask.thing.isNotEmpty()) {
+            askRow(c, ask.thing, ask.label)
+            return
+        }
         ask(c, ask.pkg, ask.user, ask.label, ask.words)
     }
 
@@ -178,6 +193,7 @@ object IconRequests {
     }
 
     private fun put(app: Context, done: IconRules.Done) {
+        if (done.ask.thing.isNotEmpty()) return RowNames.remember(app, done.ask.thing, done.drawing)
         val key = done.ask.key
         HomeLooks.remember(app, key, done.drawing)
         val look = HomeLooks.apps(app)[key]

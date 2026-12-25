@@ -56,13 +56,17 @@ internal fun CardPageFragment.plainSettings(items: List<SettingItem>): RenderedL
         when (item) {
             is SettingLabel -> list.addView(settingHeading(item.text))
             is SettingRow -> {
-                val row = plainSettingRow(item, icons)
+                val thing = RowLooks.setting(this, null, item)
+                val shown = RowLooks.named(context, item, thing)
+                val row = plainSettingRow(shown, item, thing, icons)
+                row.setTag(R.id.rowThing, thing)
+                row.setTag(R.id.rowOwnIcon, settingIcon(item))
                 list.addView(row)
                 views[item.key] = row
                 if (openSetting.key == item.key) underOf(item)?.let { openUnder(row, item.key, it, show = false) }
                 openSetting.typed?.takeIf { it.first == item.key }?.let { (_, text) ->
                     openSetting.typed = null
-                    (item.control as? Control.Number)?.let { typeNumber(row, item, it, item.color ?: cardColor(), text) }
+                    (item.control as? Control.Number)?.let { typeNumber(row, shown, it, item.color ?: cardColor(), text) }
                 }
             }
             is SettingView -> {
@@ -90,7 +94,9 @@ private fun CardPageFragment.settingHeading(text: String) = TextView(requireCont
 private fun ripple(context: Context): Int =
     TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
 
-private fun CardPageFragment.plainSettingRow(row: SettingRow, icons: Boolean): LinearLayout {
+private fun CardPageFragment.settingIcon(row: SettingRow) = row.icon?.let { StatIcons.drawable(it, row.color ?: cardColor(), StatListFragment.ROW_ICON_DP.dpToPx()) }
+
+private fun CardPageFragment.plainSettingRow(row: SettingRow, own: SettingRow, thing: RowThing?, icons: Boolean): LinearLayout {
     val context = requireContext()
     val color = row.color ?: cardColor()
     val active = row.enabled && !row.locked
@@ -171,7 +177,7 @@ private fun CardPageFragment.plainSettingRow(row: SettingRow, icons: Boolean): L
             typing?.invoke()
             if (typing == null || isAttachedToWindow) tap()
         }
-        if (about.isNotBlank() || row.hold.isNotEmpty()) setOnLongClickListener { holdSetting(this, row, about); true }
+        if (about.isNotBlank() || row.hold.isNotEmpty() || thing != null) setOnLongClickListener { holdSetting(this, own, about, thing); true }
     }
 }
 
@@ -203,15 +209,19 @@ private fun CardPageFragment.choiceTap(title: String, options: List<String>, sel
     })
 }
 
-private fun CardPageFragment.holdSetting(held: View, row: SettingRow, about: String) {
+internal fun CardPageFragment.holdSetting(held: View, row: SettingRow, about: String, thing: RowThing? = null) {
     held.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     val context = requireContext()
-    val aboutButton = if (about.isBlank()) null else HoldButton("about", getString(R.string.tama_exp_about), R.drawable.ic_info) { explainSetting(held, row.title, about) }
-    val more = row.hold.map { a ->
+    val aboutButton = if (about.isBlank()) null else HoldButton("about", getString(R.string.tama_exp_about), R.drawable.ic_info) { explainSetting(held, RowLooks.name(context, thing, row.title), about) }
+    val own = row.hold.map { it.id ?: HoldButtons.look(context, it.label).id }.toSet()
+    val names = if (row.danger) emptyList() else RowLooks.actions(held, thing, row.title, row.locked, own)
+    val more = (row.hold + names).map { a ->
         val look = HoldButtons.look(context, a.label)
         HoldButton(a.id ?: look.id, look.label, if (a.icon != 0) a.icon else look.icon, a.enabled, a.label, a.stays, a.run)
     }
-    HoldRow.show(held, listOfNotNull(aboutButton) + more, "settings", (this as? SettingsBaseFragment)?.scrollView(), onHoldAt = null)
+    val buttons = listOfNotNull(aboutButton) + more
+    if (buttons.isEmpty()) return
+    HoldRow.show(held, buttons, "settings", (this as? SettingsBaseFragment)?.scrollView(), onHoldAt = null)
 }
 
 private fun CardPageFragment.underOf(row: SettingRow): (() -> View)? {

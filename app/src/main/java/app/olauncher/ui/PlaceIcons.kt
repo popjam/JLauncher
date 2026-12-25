@@ -85,7 +85,9 @@ object PlaceIcons {
     fun draw(scene: StatSceneView.Scene, key: String, left: Float, top: Float, size: Float, color: Int) =
         scene.path(path(key, left, top, size), color)
 
-    private class IconDrawable(private val key: String, private val color: Int, private val sizePx: Int) : Drawable() {
+    private class IconDrawable(private val key: String, private val color: Int, private val sizePx: Int) : Drawable(), PixelIcon {
+        override val tint get() = color
+        override fun again(): Drawable = IconDrawable(key, color, sizePx)
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             this.color = this@IconDrawable.color

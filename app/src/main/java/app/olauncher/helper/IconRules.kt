@@ -2,12 +2,14 @@ package app.olauncher.helper
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 
 object IconRules {
 
     const val LEASE_MS = 5 * 60_000L
     const val WORDS_MAX = 200
     const val DRAWINGS = 6
+    const val ROW = "row"
     private const val AUTO_KEPT = 300
 
     enum class State { SENDING, WAITING, DRAWING, FAILED }
@@ -15,6 +17,7 @@ object IconRules {
     data class Ask(
         val id: String, val pkg: String, val user: String, val label: String, val words: String, val was: String?, val base: String, val at: Long,
         val sent: Boolean = false, val takenAt: Long = 0L, val takenSeen: Long = 0L, val error: String? = null, val cancelled: Boolean = false,
+        val thing: String = "",
     ) {
         val key get() = if (user.isEmpty()) pkg else "$pkg|$user"
         val open get() = !cancelled && error == null
@@ -46,7 +49,14 @@ object IconRules {
     fun payload(ask: Ask): JSONObject = JSONObject().put("id", ask.id).put("at", ask.at).put("package", ask.pkg).put("label", ask.label).apply {
         if (ask.words.isNotEmpty()) put("words", ask.words)
         ask.was?.let { put("was", it) }
+        if (ask.thing.isNotEmpty()) put("kind", ROW)
     }
+
+    fun rowPackage(salt: String, key: String): String =
+        "row." + MessageDigest.getInstance("SHA-256").digest("$salt|$key".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+
+    fun rowAsk(id: String, pkg: String, key: String, words: String, was: String?, at: Long): Ask =
+        Ask(id, pkg, "", words.trim().take(WORDS_MAX), "", was, "", at, thing = key)
 
     fun drawing(result: JSONObject): Drawing? {
         val grid = result.optString("grid").ifEmpty { null }?.let(HomeLook::cleanGrid) ?: return null
@@ -99,14 +109,14 @@ object IconRules {
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             Ask(o.optString("id"), o.optString("pkg"), o.optString("user"), o.optString("label"), o.optString("words"), o.optString("was").ifEmpty { null },
                 o.optString("base"), o.optLong("at"), o.optBoolean("sent"), o.optLong("takenAt"), o.optLong("takenSeen"), o.optString("error").ifEmpty { null },
-                o.optBoolean("cancelled")).takeIf { it.id.isNotEmpty() && it.pkg.isNotEmpty() }
+                o.optBoolean("cancelled"), o.optString("thing")).takeIf { it.id.isNotEmpty() && it.pkg.isNotEmpty() }
         }
     }
 
     fun write(asks: List<Ask>): String = JSONArray(asks.map { a ->
         JSONObject().put("id", a.id).put("pkg", a.pkg).put("user", a.user).put("label", a.label).put("words", a.words).put("was", a.was.orEmpty())
             .put("base", a.base).put("at", a.at).put("sent", a.sent).put("takenAt", a.takenAt).put("takenSeen", a.takenSeen).put("error", a.error.orEmpty())
-            .put("cancelled", a.cancelled)
+            .put("cancelled", a.cancelled).put("thing", a.thing)
     }).toString()
 
     fun readDrawings(saved: String?): Map<String, List<Drawing>> {

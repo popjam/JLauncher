@@ -197,6 +197,7 @@ abstract class ListPageFragment : Fragment() {
     internal fun <K : Any> holdList(onReorder: ((List<K>) -> Unit)? = null, onRemove: ((Set<K>) -> Unit)? = null, tapOpensMenu: Boolean = false,
                                     removeLabel: Int = R.string.remove): HoldList<K> =
         HoldList(onReorder, onRemove, tapOpensMenu, removeLabel).also { list ->
+            list.page = this
             list.onSelecting = { on -> selectLock(on) }
             holdLists.add(list)
         }
@@ -264,6 +265,7 @@ abstract class ListPageFragment : Fragment() {
     /** Drawn on start, so a list beside the one shown is ready before it's swiped to */
     override fun onStart() {
         super.onStart()
+        app.olauncher.helper.RowNames.listen(renamed)
         if (loadsOffMain && loaded == null) loaded = cache[cacheKey]
         draw()
         if (scrollPending && (!loadsOffMain || loaded != null)) {
@@ -302,6 +304,13 @@ abstract class ListPageFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private val renamed: () -> Unit = { if (view != null) redrawLocks() }
+
+    override fun onStop() {
+        app.olauncher.helper.RowNames.unlisten(renamed)
+        super.onStop()
     }
 
     override fun onPause() {
@@ -344,14 +353,17 @@ abstract class ListPageFragment : Fragment() {
     private fun titleHeader(): View {
         val context = requireContext()
         val ink = context.getColorFromAttr(R.attr.primaryColor)
+        val own = title
+        val look = RowLooks.page(this, own)
+        val named = look?.name ?: own
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(24.dpToPx(), 4.dpToPx(), 24.dpToPx(), 4.dpToPx())
-            addView(View(context).apply { background = StatIcons.drawable(titleIcon, titleIconColor ?: ink, 24.dpToPx()) },
+            addView(View(context).apply { background = StatIcons.drawable(look?.grid ?: titleIcon, titleIconColor ?: ink, 24.dpToPx()) },
                 LinearLayout.LayoutParams(24.dpToPx(), 24.dpToPx()).apply { marginEnd = 14.dpToPx() })
             addView(TextView(context, null, 0, R.style.TextLarge).apply {
-                text = title
+                text = named
                 textSize = Style.TEXT_LARGE
                 setTextColor(ink)
                 isSingleLine = true
@@ -392,7 +404,7 @@ abstract class ListPageFragment : Fragment() {
                 bottomMargin = 16.dpToPx()
             }
             (settingsRoute ?: pageRoute)?.let { route ->
-                contentDescription = title
+                contentDescription = named
                 setOnLongClickListener {
                     performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                     Nav.open(this@ListPageFragment, route)

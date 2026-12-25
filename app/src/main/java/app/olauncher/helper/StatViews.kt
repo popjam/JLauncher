@@ -117,9 +117,10 @@ fun Context.statKind(id: String, name: String, medicine: Boolean, data: MoodStor
  * follow: Mood, Screen time, then custom stats in the order they were added.
  */
 fun Context.allStats(data: MoodStore.Data): List<StatInfo> {
+    fun kept(id: String) = if (Lists.on(this)) RowNames.of(this, "statFragment|$id")?.name else null
     val stats = listOf(
-        StatInfo(MoodStore.MOOD, getString(R.string.mood), data.moodColor, 5, data.moodQuestion, inverted = data.moodInverted, kind = StatKind.MOOD),
-        StatInfo(MoodStore.USAGE, getString(R.string.screen_time), data.usageColor, 5, inverted = data.usageInverted, kind = StatKind.SCREEN),
+        StatInfo(MoodStore.MOOD, kept(MoodStore.MOOD) ?: getString(R.string.mood), data.moodColor, 5, data.moodQuestion, inverted = data.moodInverted, kind = StatKind.MOOD),
+        StatInfo(MoodStore.USAGE, kept(MoodStore.USAGE) ?: getString(R.string.screen_time), data.usageColor, 5, inverted = data.usageInverted, kind = StatKind.SCREEN),
     ) + data.stats.map {
         StatInfo(it.id, it.name, it.color, it.scale, it.question, it.labels, it.inverted, it.phrases, it.medicine, it.nextDay,
             statKind(it.id, it.name, it.medicine, data))

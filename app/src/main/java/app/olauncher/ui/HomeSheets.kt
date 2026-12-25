@@ -1,6 +1,7 @@
 package app.olauncher.ui
 
 import android.content.Context
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.text.InputFilter
 import android.text.InputType
@@ -18,6 +19,7 @@ import app.olauncher.helper.HomeLook
 import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.IconRequests
 import app.olauncher.helper.IconRules
+import app.olauncher.helper.RowNames
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
@@ -155,7 +157,9 @@ internal object HomeSheets {
         if (pkg != context.packageName) views.add(0, request)
         fun status() {
             request.removeAllViews()
-            requestRow(context, request, pkg, user, label, ink)
+            requestRow(context, request, key, HomeLooks.apps(context)[key]?.grid != null, ink) {
+                describe(context, label) { IconRequests.ask(context, pkg, user, label, it) }
+            }
         }
         if (HomeLooks.counts(context) && app.olauncher.helper.Spending.isEnabled(context)) views += androidx.appcompat.widget.SwitchCompat(context).apply {
             setText(R.string.home_count_this_app)
@@ -191,15 +195,82 @@ internal object HomeSheets {
         }
     }
 
-    private fun requestRow(context: Context, into: LinearLayout, pkg: String, user: String, label: String, ink: Int) {
-        val key = HomeLooks.appKey(pkg, user)
+    fun rowIcon(context: Context, thing: String, original: String, shown: String, own: Drawable?) {
+        val ink = context.getColorFromAttr(R.attr.primaryColor)
+        val tint = (own as? PixelIcon)?.tint ?: ink
+        val key = RowNames.packageOf(context, thing)
+        val side = CELL_DP.dpToPx()
+        val inset = 8.dpToPx()
+        val icons = GridLayout(context).apply { columnCount = columns(context) }
+        val saved = RowNames.of(context, thing)?.grid
+        var picked = saved
+        val cells = ArrayList<Pair<String?, View>>()
+        fun draw() = cells.forEach { (grid, cell) ->
+            val on = grid == picked
+            val picture = if (grid != null) StatIcons.drawable(grid, tint, side - 2 * inset) else (own as? PixelIcon)?.again() ?: StatIcons.drawable(StatIcons.DIAMOND, tint, side - 2 * inset)
+            cell.background = android.graphics.drawable.LayerDrawable(arrayOf(GradientDrawable().apply {
+                cornerRadius = Style.radiusSmall
+                setColor(ColorUtils.setAlphaComponent(ink, if (on) 40 else 0))
+                if (on) setStroke(2.dpToPx(), ink)
+            }, picture)).apply { setLayerInset(1, inset, inset, inset, inset) }
+            cell.isSelected = on
+        }
+        fun fill() {
+            icons.removeAllViews()
+            cells.clear()
+            val drawings = RowNames.drawings(context, thing).map { it.grid to shown }
+            val choices = listOf<Pair<String?, String>>(null to original) + drawings + listOfNotNull(saved?.let { it to shown }) + AppIcons.ALL.map { it.grid to it.name }
+            choices.distinctBy { it.first }.forEach { (grid, name) ->
+                val cell = View(context).apply {
+                    contentDescription = name
+                    setOnClickListener {
+                        picked = grid
+                        draw()
+                    }
+                }
+                icons.addView(cell, GridLayout.LayoutParams().apply { width = side; height = side })
+                cells += grid to cell
+            }
+            draw()
+        }
+        val request = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        fun status() {
+            request.removeAllViews()
+            requestRow(context, request, key, RowNames.drawings(context, thing).isNotEmpty(), ink) {
+                describe(context, shown) { words -> if (words.isNotBlank()) IconRequests.askRow(context, thing, words) }
+            }
+        }
+        fill()
+        status()
+        val app = context.applicationContext
+        var newest = RowNames.drawings(context, thing).firstOrNull()?.grid
+        val owner = Any()
+        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(shown).setView(centred(context, request, icons))
+            .setNeutralButton(R.string.restore) { _, _ -> RowNames.setGrid(app, thing, original, null) }
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.done) { _, _ -> RowNames.setGrid(app, thing, original, picked) }
+            .setOnDismissListener { IconRequests.unwatch(owner) }
+            .show()
+        IconRequests.watch(context, owner) {
+            RowNames.drawings(context, thing).firstOrNull()?.grid?.takeIf { it != newest }?.let {
+                newest = it
+                picked = it
+            }
+            fill()
+            status()
+        }
+    }
+
+    private fun requestRow(context: Context, into: LinearLayout, key: String, again: Boolean, ink: Int, describe: () -> Unit) {
         val ask = IconRequests.of(context, key)
         val wrap = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
         if (ask == null) {
             val linked = app.olauncher.helper.LockdownSync.linked(context)
-            val again = HomeLooks.apps(context)[key]?.grid != null
             into.addView(Sheet.pillButton(context, if (again) R.string.icon_redraw else R.string.icon_draw, boxed = true) {
-                if (linked) describe(context, pkg, user, label) else context.showToast(context.getString(R.string.icon_not_linked))
+                if (linked) describe() else context.showToast(context.getString(R.string.icon_not_linked))
             }.apply { alpha = if (linked) 1f else 0.4f }, wrap())
             return
         }
@@ -221,7 +292,7 @@ internal object HomeSheets {
         }, wrap())
     }
 
-    private fun describe(context: Context, pkg: String, user: String, label: String) {
+    private fun describe(context: Context, title: String, onDraw: (String) -> Unit) {
         val words = EditText(context).apply {
             setHint(R.string.icon_description)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -229,13 +300,13 @@ internal object HomeSheets {
             textSize = Style.TEXT_BODY
             filters = arrayOf(InputFilter.LengthFilter(IconRules.WORDS_MAX))
         }
-        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(label).showKeyboard()
+        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(title).showKeyboard()
             .setView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(words, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             })
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.icon_draw_go) { _, _ -> IconRequests.ask(context, pkg, user, label, words.text.toString()) }
+            .setPositiveButton(R.string.icon_draw_go) { _, _ -> onDraw(words.text.toString()) }
             .show()
     }
 }

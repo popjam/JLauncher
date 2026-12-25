@@ -374,6 +374,11 @@ object MassageData {
 
     fun deleteVoucherCall(code: String) = Call("/rest/v1/rpc/delete_voucher", JSONObject().put("p_code", normalCode(code)))
 
+    fun renameClientCall(clientId: String, name: String) =
+        Call("/rest/v1/rpc/rename_client", JSONObject().put("p_client_id", clientId).put("p_name", name))
+
+    fun missingFunction(body: String): Boolean = body.contains("PGRST202") || body.contains("42883")
+
     fun deleteClientCall(clientId: String, reopen: Boolean) =
         Call("/rest/v1/rpc/delete_client", JSONObject().put("p_client_id", clientId).put("p_reopen", reopen))
 

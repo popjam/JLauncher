@@ -169,13 +169,14 @@ abstract class DetailPageFragment : CardPageFragment() {
         val context = requireContext()
         slot.removeAllViews()
         val color = headerColor
-        val header = if (color == null) pageHeader(context, icon, title) { findNavController().popBackStack() } else bandHeader(color)
+        val look = RowLooks.page(this, title)
+        val header = if (color == null) pageHeader(context, look?.grid ?: icon, look?.name ?: title) { findNavController().popBackStack() } else bandHeader(color, look)
         holdForSettings(header)
         slot.addView(header)
     }
 
     /** Back, the icon and the title on a band of [color], like a stat page's header; tapping the icon does [onIconTap] */
-    private fun bandHeader(color: Int): View {
+    private fun bandHeader(color: Int, look: RowLook?): View {
         val context = requireContext()
         val onColor = if (ColorUtils.calculateLuminance(color) > 0.45) Style.INK_ON_LIGHT else android.graphics.Color.WHITE
         return LinearLayout(context).apply {
@@ -199,7 +200,7 @@ abstract class DetailPageFragment : CardPageFragment() {
                 contentDescription = getString(R.string.back)
                 setOnClickListener { findNavController().popBackStack() }
             })
-            val drawable = itemIcon?.let { PlaceIcons.drawable(it, onColor, 26.dpToPx()) } ?: icon?.let { StatIcons.drawable(it, onColor, 26.dpToPx(), liftDark = false) }
+            val drawable = look?.grid?.let { StatIcons.drawable(it, onColor, 26.dpToPx(), liftDark = false) } ?: itemIcon?.let { PlaceIcons.drawable(it, onColor, 26.dpToPx()) } ?: icon?.let { StatIcons.drawable(it, onColor, 26.dpToPx(), liftDark = false) }
             if (drawable != null) addView(FrameLayout(context).apply {
                 contentDescription = getString(R.string.places_icon)
                 addView(View(context).apply { background = drawable }, FrameLayout.LayoutParams(26.dpToPx(), 26.dpToPx(), Gravity.CENTER))
@@ -215,7 +216,7 @@ abstract class DetailPageFragment : CardPageFragment() {
                 marginEnd = 8.dpToPx()
             })
             addView(TextView(context, null, 0, R.style.TextLarge).apply {
-                text = title
+                text = look?.name ?: title
                 textSize = Style.TEXT_LARGE
                 setTextColor(onColor)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)

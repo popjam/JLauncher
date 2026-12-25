@@ -13,6 +13,7 @@ import app.olauncher.ui.ListPages
 import app.olauncher.ui.ListSources
 import app.olauncher.ui.ProjectFolders
 import app.olauncher.ui.ProjectRegistry
+import app.olauncher.ui.RowLooks
 import app.olauncher.ui.StatFragment
 import org.json.JSONArray
 import org.json.JSONObject
@@ -100,7 +101,11 @@ internal object ListOps : OpArea {
     }
 
     fun rowObj(context: Context, list: String, key: String, name: String) = JSONObject()
-        .put("key", key).put("name", name).put("hidden", key in Arrangement.hidden(context, list))
+        .put("key", key).put("name", shown(context, list, key, name)).put("hidden", key in Arrangement.hidden(context, list)).apply {
+            if (optString("name") != name) put("was", name)
+        }
+
+    private fun shown(context: Context, list: String, key: String, name: String) = RowLooks.name(context, RowLooks.inList(context, list, key), name)
 
     fun rows(context: Context, def: ListDef): JSONArray = JSONArray(Arrangement.order(context, def.id, def.rows().map { it.first }).let { order ->
         val names = def.rows().toMap()
@@ -141,7 +146,9 @@ internal object ListOps : OpArea {
     }
 
     private fun row(c: Ctx, def: ListDef, key: String): Pair<String, String> =
-        def.rows().firstOrNull { it.first == key } ?: def.rows().firstOrNull { it.second.equals(key, true) }
+        def.rows().let { rows ->
+            rows.firstOrNull { it.first == key } ?: rows.firstOrNull { (k, name) -> shown(c.context, def.id, k, name).equals(key, true) } ?: rows.firstOrNull { it.second.equals(key, true) }
+        }
             ?: AssistantRules.missing("That row isn't in ${def.name}.")
 
     fun found(c: Ctx): Triple<String, String, String> = listDef(c).let { d -> row(c, d, c.str("key")).let { (key, name) -> Triple(d.id, key, name) } }

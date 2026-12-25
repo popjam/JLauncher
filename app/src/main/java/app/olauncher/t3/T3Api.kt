@@ -198,6 +198,15 @@ class T3Api(server: String, private val token: String? = null, private val conne
         call("POST", "/threads/${enc(threadId)}/reply${envQuery(env)}", T3Models.replyJson(request).toString())
     }
 
+    fun renameThread(threadId: String, env: String?, title: String) {
+        call("POST", "/threads/${enc(threadId)}/title${envQuery(env)}", JSONObject().put("title", title).toString())
+    }
+
+    fun renameProject(project: T3Project, title: String) {
+        val machines = org.json.JSONArray(project.machines.map { JSONObject().put("environmentId", it.environmentId).put("projectId", it.projectId) })
+        call("POST", "/projects/rename", JSONObject().put("title", title).put("machines", machines).toString())
+    }
+
     /** `GET /projects` as the server sent it */
     fun projectsJson(): String = call("GET", "/projects")
 

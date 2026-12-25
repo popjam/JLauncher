@@ -92,4 +92,31 @@ class IconRulesTest {
         assertFalse(IconRules.wantsAuto("a", 20, 10, true, emptyList()))
         assertFalse(IconRules.wantsAuto("a", 20, 10, false, listOf("a")))
     }
+
+    @Test
+    fun aRowsRequestSaysNothingAboutTheRow() {
+        val pkg = IconRules.rowPackage("salt", "placePageFragment|4")
+        val ask = IconRules.rowAsk("1", pkg, "placePageFragment|4", " a red house ", null, 9L)
+        val sent = IconRules.payload(ask)
+        assertEquals("row", sent.getString("kind"))
+        assertEquals("a red house", sent.getString("label"))
+        assertEquals(pkg, sent.getString("package"))
+        assertFalse(sent.toString().contains("placePage"))
+        assertEquals(ask, IconRules.read(IconRules.write(listOf(ask))).single())
+    }
+
+    @Test
+    fun anAppsRequestIsAsBefore() {
+        assertFalse(IconRules.payload(ask("1")).has("kind"))
+        assertEquals("", IconRules.read(IconRules.write(listOf(ask("1")))).single().thing)
+    }
+
+    @Test
+    fun aRowsPackageIsSteadyAndSalted() {
+        val pkg = IconRules.rowPackage("salt", "a")
+        assertEquals(pkg, IconRules.rowPackage("salt", "a"))
+        assertTrue(Regex("row\\.[0-9a-f]{16}").matches(pkg))
+        assertFalse(pkg == IconRules.rowPackage("other", "a"))
+        assertFalse(pkg == IconRules.rowPackage("salt", "b"))
+    }
 }

@@ -194,18 +194,40 @@ def prompt(label, pkg, words, was):
     return "\n\n".join(out)
 
 
-def draw(label, pkg, words="", was=None, state=None, asker=ask):
-    used = in_use(state, pkg)
-    first = prompt(label, pkg, words, was)
-    text, wrong = first, None
+def row_prompt(words, was):
+    out = ["Draw a small icon for a row in a list, not for an app. It must show: %s" % json.dumps(plain(words, 200), ensure_ascii=False)]
+    if was:
+        out.append("The icon now, to change as described:\n%s" % was)
+    out.append("Answer with 11 lines of 11 characters (X = lit, . = off). Nothing else.")
+    return "\n\n".join(out)
+
+
+def tried(first, asker, check):
+    text = first
     for _ in range(2):
         answer = asker(text)
         grid, color = read(answer)
-        wrong = problem(grid, color, used)
-        if wrong is None and was and not words and apart(was, grid) < APART:
-            wrong = "it is almost the icon there is now"
+        wrong = check(grid, color)
         if wrong is None:
-            remember(pkg, grid)
             return grid, color
         text = "%s\n\nYour last try was refused because %s\nYour last try:\n%s" % (first, wrong, answer[:600])
     raise Failed("No usable drawing after two tries")
+
+
+def draw_row(words, was=None, asker=ask):
+    if not plain(words, 200):
+        raise Failed("No description")
+    return tried(row_prompt(words, was), asker, lambda grid, color: problem(grid, "#FFFFFF", {}))
+
+
+def draw(label, pkg, words="", was=None, state=None, asker=ask):
+    used = in_use(state, pkg)
+
+    def check(grid, color):
+        wrong = problem(grid, color, used)
+        if wrong is None and was and not words and apart(was, grid) < APART:
+            wrong = "it is almost the icon there is now"
+        return wrong
+    grid, color = tried(prompt(label, pkg, words, was), asker, check)
+    remember(pkg, grid)
+    return grid, color

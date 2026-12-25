@@ -345,7 +345,9 @@ def find(items, words, noun):
     keys = ("id", "key", "package", "name", "label")
     exact = [o for o in items if any(str(o.get(k) or "").lower() == w for k in keys if o.get(k) is not None)]
     if not exact:
-        exact = [o for o in items if any(w in str(o.get(k) or "").lower() for k in ("name", "label", "package"))]
+        exact = [o for o in items if str(o.get("was") or "").lower() == w]
+    if not exact:
+        exact = [o for o in items if any(w in str(o.get(k) or "").lower() for k in ("name", "label", "package", "was"))]
     unique = []
     for o in exact:
         ident = o.get("id", o.get("key", o.get("package")))

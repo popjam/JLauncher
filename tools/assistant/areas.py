@@ -43,16 +43,20 @@ ACTS = [
     Act("home.drawing.place", "drawing", "place", ("x", "y"), help="move the assistant's drawing on Home (x y from 0 to 1, or reset)"),
     Act("apps.hide", "apps", "hide", ("package",), help="hide an app from the app list"),
     Act("apps.unhide", "apps", "unhide", ("package",), help="show a hidden app again"),
+    Act("apps.rename", "apps", "rename", ("package", "name"), help="give an app another name (no name = its own again)"),
     Act("apps.combine", "apps", "combine", ("shown", "names"), help="count several apps as one in screen time"),
     Act("apps.split", "apps", "split", ("shown",), help="undo a combine"),
     Act("lists.row.hide", "lists", "hide", ("list", "key"), {"hidden": True}, help="hide a row in a list page"),
     Act("lists.row.hide", "lists", "unhide", ("list", "key"), {"hidden": False}, help="show a hidden row again"),
     Act("lists.row.lock", "lists", "lock", ("list", "key", "minutes"), help="lock a row's page for some minutes (none = the usual lock); adds up, no early unlock, no undo"),
+    Act("lists.row.rename", "lists", "rename", ("list", "key", "name"), help="give a row another name (no name = its own again)"),
     Act("lists.order.set", "lists", "order", ("list", "keys"), help="set a list's order (rows not named keep their place after)"),
     Act("cards.hide", "cards", "hide", ("page", "card"), {"hidden": True}, help="hide a card on a page"),
     Act("cards.hide", "cards", "unhide", ("page", "card"), {"hidden": False}, help="show a hidden card again"),
     Act("lists.row.hide", "people", "hide", ("key",), {"list": "@people", "hidden": True}, help="hide a person"),
     Act("lists.row.hide", "people", "unhide", ("key",), {"list": "@people", "hidden": False}, help="show a hidden person"),
+    Act("lists.row.rename", "people", "rename", ("key", "name"), {"list": "@people"}, help="give a person another name (no name = their own again)"),
+    Act("lists.row.rename", "projects", "rename", ("key", "name"), {"list": "@projects"}, help="give a project another name in JLauncher (no name = its own again)"),
     Act("lists.row.hide", "projects", "hide", ("key",), {"list": "@projects", "hidden": True}, help="hide a project from the Projects list"),
     Act("lists.row.hide", "projects", "unhide", ("key",), {"list": "@projects", "hidden": False}, help="show a project again"),
     Act("places.add", "places", "add", ("name",), help="add a place (--lat --lon --range --wifi)"),
@@ -93,6 +97,7 @@ ACTS = [
 ROUTED = {
     "setting.set": "settings set",
     "restore": "undo",
+    "lists.row.icon": "lists icon",
     "defensive.answer": "defensive answer",
     "lockdown.places.add": "lockdown plan place-add",
     "lockdown.places.remove": "lockdown plan place-remove",
@@ -180,6 +185,7 @@ def add_parsers(subs, ops, cmds):
             if cmd == "money":
                 subs[cmd].add_parser("moves").add_argument("--days", type=int, default=30)
             if cmd in ("lists",):
+                I.add_row_parser(subs[cmd])
                 subs[cmd].choices["show"].add_argument("list", nargs="?")
     return subs
 
@@ -670,6 +676,9 @@ def cmd_area(ctx, args):
         change = I.cmd(ctx, args)
         if change:
             print("Change %d: %s. The phone picks it up the next time it's used; changes shows when it has." % change)
+        return
+    if args.cmd == "lists" and args.what == "icon":
+        print("Change %d: %s. The phone picks it up the next time it's used; changes shows when it has." % I.row_cmd(ctx, args))
         return
     if args.cmd == "phone":
         return cmd_phone(ctx)

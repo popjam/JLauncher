@@ -66,6 +66,8 @@ class HoldList<K : Any>(
     private val ticks = java.util.WeakHashMap<View, TextView>()
     private val holds = java.util.WeakHashMap<View, () -> Unit>()
     private val routes = java.util.WeakHashMap<View, NavRoute>()
+    private val things = java.util.WeakHashMap<View, RowThing>()
+    internal var page: androidx.fragment.app.Fragment? = null
     private val selected = linkedSetOf<K>()
     private var bar: View? = null
     private var count: TextView? = null
@@ -103,12 +105,20 @@ class HoldList<K : Any>(
      */
     fun item(row: View, key: K, label: String? = null, actions: List<Action> = emptyList(), selectable: Boolean = true, about: String? = null,
              onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null, onHintTap: (() -> Unit)? = null, onIconTap: (() -> Unit)? = null,
-             group: Any? = null, movable: Boolean = true, onDown: (() -> Unit)? = null, open: NavRoute? = null) {
+             group: Any? = null, movable: Boolean = true, onDown: (() -> Unit)? = null, open: NavRoute? = null) =
+        named(row, key, label, actions, selectable, about, onHold, onTap, onHintTap, onIconTap, group, movable, onDown, open, null)
+
+    internal fun named(row: View, key: K, label: String? = null, actions: List<Action> = emptyList(), selectable: Boolean = true, about: String? = null,
+              onHold: (() -> Unit)? = null, onTap: (() -> Unit)? = null, onHintTap: (() -> Unit)? = null, onIconTap: (() -> Unit)? = null,
+              group: Any? = null, movable: Boolean = true, onDown: (() -> Unit)? = null, open: NavRoute? = null, thing: RowThing? = null) {
         keys[row] = key
         if (group != null) groups[row] = group else groups.remove(row)
         if (!selectable) unselectable.add(key) else unselectable.remove(key)
         val opens = open?.takeIf { app.olauncher.helper.Lists.on(row.context) }
         if (opens != null) routes[row] = opens else routes.remove(row)
+        val names = if (app.olauncher.helper.Lists.on(row.context)) thing ?: row.getTag(R.id.rowThing) as? RowThing ?: thingOf(row.context, opens, key) else null
+        if (names != null) things[row] = names else things.remove(row)
+        if (row.getTag(R.id.rowThing) == null) RowLooks.dress(row, names)
         lockOf(row)?.let { RowGate.dress(row, it) }
         fun menu() = showMenu(row, key, label, about, actions, onTap)
         row.isClickable = true
@@ -165,24 +175,28 @@ class HoldList<K : Any>(
 
     private fun rows(): List<View> = list?.let { l -> (0 until l.childCount).map { l.getChildAt(it) }.filter { keys[it] != null } }.orEmpty()
 
+    private fun thingOf(context: android.content.Context, route: NavRoute?, key: K): RowThing? =
+        if (route != null) RowLooks.thing(context, route) else (key as? String)?.let { RowLooks.plain(page, it) }
+
     private fun lockOf(row: View): Long? = routes[row]?.let { RowGate.until(row.context, it) }
 
     private fun opening(row: View, name: String?, actions: List<Action>, onTap: (() -> Unit)?): List<Action> {
         val context = row.context
-        val route = routes[row] ?: return actions
+        val route = routes[row] ?: return actions + RowLooks.actions(row, things[row], name.orEmpty(), false, actions.map { it.id ?: HoldButtons.look(context, it.label).id }.toSet())
         val thing = RowGate.thing(context, route)
         val until = RowGate.until(context, thing)
         val open = context.getString(R.string.open_app)
         val opens = onTap?.takeIf { actions.none { HoldButtons.look(context, it.label).id == "open" } }?.let { Action(open, id = "open", run = it) }
         val lock = thing?.let {
             Action(until?.let(RowGate::left) ?: context.getString(R.string.lock), R.drawable.ic_app_lock, "lock", stays = true) {
-                RowGate.lock(context, it, name ?: route.label)
+                RowGate.lock(context, it, RowLooks.name(context, things[row], name ?: route.label))
             }
         }
         val own = if (until == null) actions else actions.map { a ->
             if ((a.id ?: HoldButtons.look(context, a.label).id) in app.olauncher.helper.RowLocks.WHILE_LOCKED) a else Action(a.label, a.icon, a.id, false, a.stays, a.run)
         }
-        return listOfNotNull(opens?.let { if (until == null) it else Action(it.label, it.icon, it.id, false, run = it.run) }, lock) + own
+        return listOfNotNull(opens?.let { if (until == null) it else Action(it.label, it.icon, it.id, false, run = it.run) }, lock) + own +
+            RowLooks.actions(row, things[row], name ?: route.label, until != null, own.map { it.id ?: HoldButtons.look(context, it.label).id }.toSet())
     }
 
     private fun showMenu(row: View, key: K, label: String?, about: String?, actions: List<Action>, onTap: (() -> Unit)?) {
@@ -214,7 +228,7 @@ class HoldList<K : Any>(
     private fun sheetMenu(row: View, label: String?, about: String?, all: List<Action>) {
         val sheet = Sheet(row.context)
         if (label != null && about != null) sheet.setCustomTitle(menuTitle(row.context, label, about))
-        else if (label != null) sheet.setTitle(label)
+        else if (label != null) sheet.setTitle(RowLooks.name(row.context, things[row], label))
         sheet.setItems(all.map { it.label }.toTypedArray()) { _, which -> all[which].run() }.show()
     }
 

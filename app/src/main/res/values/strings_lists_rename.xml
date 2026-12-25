@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rename_client_title">Rename %1$s to %2$s?</string>
+    <string name="rename_client_detail">The name changes in the booking system too. The client can see it.</string>
+    <string name="rename_client_old_site">The booking system needs an update first. Nothing was changed.</string>
+    <string name="rename_too_short">A name needs at least 2 letters</string>
+    <string name="rename_t3_old">T3 needs an update first. Nothing was changed.</string>
+</resources>

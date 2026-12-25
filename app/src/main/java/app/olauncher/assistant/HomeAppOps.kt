@@ -14,6 +14,7 @@ import app.olauncher.helper.DefensiveStore
 import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.Limits
 import app.olauncher.helper.Places
+import app.olauncher.helper.RowNames
 import app.olauncher.helper.isPrivateSpaceProfile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,7 +23,7 @@ internal fun hashed(o: JSONObject): JSONObject = o.put("hash", AssistantRules.ha
 
 internal object AppList {
 
-    class App(val pkg: String, val label: String, val user: UserHandle, val activity: String) {
+    class App(val pkg: String, val label: String, val user: UserHandle, val activity: String, val was: String = label) {
         val main get() = user == Process.myUserHandle()
     }
 
@@ -37,7 +38,7 @@ internal object AppList {
             for (a in runCatching { la.getActivityList(null, profile) }.getOrDefault(emptyList())) {
                 val pkg = a.applicationInfo.packageName
                 if (pkg == context.packageName || !seen.add("$pkg|$profile")) continue
-                out += App(pkg, prefs.getAppRenameLabel(pkg).ifBlank { a.label.toString() }, profile, a.componentName.className)
+                out += App(pkg, prefs.getAppRenameLabel(pkg).ifBlank { a.label.toString() }, profile, a.componentName.className, a.label.toString())
             }
         }
         return out.sortedBy { it.label.lowercase() }
@@ -54,7 +55,7 @@ internal object AppList {
         val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
         val a = runCatching { la.getActivityList(pkg, profile) }.getOrNull()?.firstOrNull()
             ?: AssistantRules.missing("That app isn't installed.")
-        return App(pkg, Prefs(context).getAppRenameLabel(pkg).ifBlank { a.label.toString() }, profile, a.componentName.className)
+        return App(pkg, Prefs(context).getAppRenameLabel(pkg).ifBlank { a.label.toString() }, profile, a.componentName.className, a.label.toString())
     }
 
     fun label(context: Context, pkg: String): String = runCatching {
@@ -68,7 +69,10 @@ internal object AppList {
         .put("id", app.pkg)
         .put("package", app.pkg)
         .put("label", app.label)
-        .apply { if (!app.main) put("user", app.user.toString()) }
+        .apply {
+            if (!app.main) put("user", app.user.toString())
+            if (app.was != app.label) put("was", app.was)
+        }
         .put("hidden", hidden(prefs, app.pkg, app.user))
 }
 
@@ -226,6 +230,14 @@ internal object AppOps : OpArea {
         return Applied(before, AppList.obj(c.prefs, app), t)
     }
 
+    private fun rename(c: Ctx): Applied {
+        val app = AppList.find(c.context, c.str("package"), null)
+        val name = RowNames.clean(c.optStr("name").orEmpty()).takeIf { it != app.was }.orEmpty()
+        val (_, t) = Snap.run(c, listOf(Prefs.FILE_NAME), Guard.CHANGING_APPS) { c.prefs.setAppRenameLabel(app.pkg, name) }
+        RowNames.changed()
+        return Applied(app.label, name.ifEmpty { app.was }, t)
+    }
+
     private val GROUPS_FILE = "app_groups"
 
     private fun groups(context: Context) = JSONObject(AppGroups.manual(context))
@@ -233,6 +245,7 @@ internal object AppOps : OpArea {
     override val ops = listOf(
         Op("apps.hide", { Guard.CHANGING_APPS }, ::current) { c -> hide(c, true) },
         Op("apps.unhide", { Guard.HIDDEN_APPS }, ::current) { c -> hide(c, false) },
+        Op("apps.rename", { Guard.CHANGING_APPS }, { c -> AppList.obj(c.prefs, AppList.find(c.context, c.str("package"), null)) }, apply = ::rename),
         Op("apps.combine") { c ->
             val shown = c.str("shown").trim()
             val names = c.list("names").map { it.trim() }.filter { it.isNotEmpty() }

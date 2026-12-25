@@ -18,6 +18,7 @@ ROOT = "assistant/icons"
 LEASE_MS = 5 * 60_000
 KEEP_MS = 30 * 86_400_000
 A_DAY = 40
+KINDS = ("app", "row")
 LIFE_S = 6 * 3600
 CODE_S = 300
 
@@ -26,13 +27,20 @@ def now_ms():
     return int(time.time() * 1000)
 
 
+def number(v):
+    try:
+        return int(v or 0)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def valid(rid, r):
-    return isinstance(r, dict) and bool(r.get("package")) and bool(r.get("label")) and all(c.isalnum() or c in "-_" for c in rid)
+    return isinstance(r, dict) and bool(r.get("package")) and all(c.isalnum() or c in "-_" for c in rid)
 
 
 def due(requests, now):
-    waiting = [(rid, r) for rid, r in (requests or {}).items() if valid(rid, r) and now - int(r.get("takenAt") or 0) >= LEASE_MS]
-    return sorted(waiting, key=lambda x: int(x[1].get("at") or 0))
+    waiting = [(rid, r) for rid, r in (requests or {}).items() if valid(rid, r) and now - number(r.get("takenAt")) >= LEASE_MS]
+    return sorted(waiting, key=lambda x: number(x[1].get("at")))
 
 
 class Count:
@@ -65,15 +73,23 @@ def one(db, rid, r, count, asker=D.ask):
         return
     if not db.get("%s/requests/%s/package" % (ROOT, rid)):
         return
+    kind = r.get("kind") or "app"
+    if kind not in KINDS or not isinstance(r.get("label"), str) or not r["label"].strip():
+        return answer(db, rid, {"at": now_ms(), "ok": False, "error": "The PC can't draw this yet"})
     db.call("PATCH", "%s/requests/%s" % (ROOT, rid), {"takenAt": now_ms()})
     day = time.strftime("%Y-%m-%d")
     if count.used(day) >= A_DAY:
         return answer(db, rid, {"at": now_ms(), "ok": False, "error": "%d icons drawn today. Try tomorrow." % A_DAY})
     count.add(day)
     try:
-        state = {"home": db.get("assistant/state/home"), "apps": db.get("assistant/state/apps")}
-        grid, color = D.draw(r["label"], r["package"], r.get("words") or "", r.get("was") or None, state, asker)
-        body = {"at": now_ms(), "ok": True, "grid": grid, "color": color}
+        if kind == "row":
+            grid, color = D.draw_row(r["label"], r.get("was") or None, asker)
+        else:
+            state = {"home": db.get("assistant/state/home"), "apps": db.get("assistant/state/apps")}
+            grid, color = D.draw(r["label"], r["package"], r.get("words") or "", r.get("was") or None, state, asker)
+        body = {"at": now_ms(), "ok": True, "grid": grid}
+        if color:
+            body["color"] = color
     except D.Failed as e:
         body = {"at": now_ms(), "ok": False, "error": str(e)}
     answer(db, rid, body)
@@ -81,7 +97,7 @@ def one(db, rid, r, count, asker=D.ask):
 
 def sweep(db, now):
     for rid, r in (db.get(ROOT + "/results") or {}).items():
-        if not isinstance(r, dict) or now - int(r.get("at") or 0) > KEEP_MS:
+        if not isinstance(r, dict) or now - number(r.get("at")) > KEEP_MS:
             db.call("DELETE", "%s/results/%s" % (ROOT, rid))
     for rid, r in (db.get(ROOT + "/requests") or {}).items():
         if not valid(rid, r):

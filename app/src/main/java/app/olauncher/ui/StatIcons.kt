@@ -107,7 +107,9 @@ object StatIcons {
     @Volatile private var lastLift: Pair<Int, Int>? = null
 
     private class PixelIconDrawable(private val icon: String, private val color: Int, private val sizePx: Int,
-                                    liftDark: Boolean) : Drawable() {
+                                    liftDark: Boolean) : Drawable(), PixelIcon {
+        override val tint get() = color
+        override fun again(): Drawable = PixelIconDrawable(icon, color, sizePx, drawColor != color)
         private val paint = Paint()
         /** Worked out once, not on every frame */
         private val drawColor = if (liftDark) lifted(color) else color

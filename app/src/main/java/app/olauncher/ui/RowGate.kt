@@ -81,7 +81,7 @@ internal object RowGate {
         found
     }
 
-    private fun folderOf(source: String, key: String): String? = folders["$source/$key"]
+    fun folderOf(source: String, key: String): String? = folders["$source/$key"]
 
     fun until(context: Context, thing: Thing?): Long? = when {
         thing == null || !Lists.on(context) -> null

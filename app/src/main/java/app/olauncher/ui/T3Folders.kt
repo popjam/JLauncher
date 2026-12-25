@@ -221,7 +221,7 @@ internal object T3Lists {
             T3Held.words(context, item.environmentId))
         return DataRow(card.key, card.threadTitle.ifBlank { card.projectTitle }.ifBlank { base.name }, base.icon, base.color, hint.text,
             searchText = base.searchText, onTap = base.onTap,
-            actions = base.actions + listOfNotNull(answer?.let { T3QueueRows.cancelAction(context, it) }), valueColor = toneColor(hint.tone))
+            actions = base.actions + listOfNotNull(answer?.let { T3QueueRows.cancelAction(context, it) }), valueColor = toneColor(hint.tone), thing = base.thing)
     }
 
     fun inboxRow(context: Context, item: T3Item, meta: T3InboxMeta = T3Sync.meta(context), words: T3HintWords = hintWords(context)): DataRow {
@@ -254,7 +254,8 @@ internal object T3Lists {
             false
         }
         return DataRow(item.key, item.threadTitle.ifBlank { item.projectTitle }, icon?.grid ?: kindIcon, icon?.color ?: kindColor,
-            T3Inbox.hint(item, meta.machines, words), searchText = item.title, onTap = { f -> T3Open.open(f, item) }, actions = actions)
+            T3Inbox.hint(item, meta.machines, words), searchText = item.title, onTap = { f -> T3Open.open(f, item) }, actions = actions,
+            thing = if (item.kind == T3Kind.SECRET) null else RowLooks.thread(item.threadId, item.environmentId, item.machine))
     }
 
     private fun closedRow(context: Context, item: T3Item, meta: T3InboxMeta): DataRow {
@@ -429,7 +430,7 @@ internal object T3Lists {
         )
         return DataRow(item.key, item.threadTitle.ifBlank { item.projectTitle }, icon?.grid ?: kindIcon, icon?.color ?: kindColor,
             words.kind(item.kind), searchText = item.title, onTap = { f -> Nav.open(f, T3SummaryPageFragment.route(f.requireContext(), item, old = true)) },
-            actions = actions)
+            actions = actions, thing = RowLooks.thread(item.threadId, item.environmentId, item.machine))
     }
 
     private fun oldAction(f: Fragment, item: T3Item, unread: Boolean) {
@@ -473,7 +474,7 @@ internal object T3Lists {
                     val shared = if (icons.isEmpty()) null else T3Inbox.resolve(icons, p.iconId, p.title)
                     val project = ProjectRegistry.upgraded(p.title) ?: ProjectRegistry.upgraded(p.id)
                     DataRow(T3DraftRules.projectKey(p), p.title, shared?.grid ?: project?.icon ?: StatIcons.FOLDER, shared?.color ?: project?.color ?: ProjectRegistry.T3_AMBER,
-                        onTap = { f -> Nav.open(f, T3NewUpdateFragment.route(p)) })
+                        onTap = { f -> Nav.open(f, T3NewUpdateFragment.route(p)) }, thing = RowLooks.project(p))
                 }
             }
         },

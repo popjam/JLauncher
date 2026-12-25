@@ -27,11 +27,14 @@
 
     {"op": "apps.hide", "area": "apps", "args": {"package": "text", "user": "text?"}, "loosens": "changing-apps", "undo": true},
     {"op": "apps.unhide", "area": "apps", "args": {"package": "text", "user": "text?"}, "loosens": "hidden-apps", "undo": true},
+    {"op": "apps.rename", "area": "apps", "args": {"package": "text", "name": "text?"}, "loosens": "changing-apps", "undo": true},
     {"op": "apps.combine", "area": "apps", "args": {"names": "list", "shown": "text"}, "loosens": "never", "undo": true},
     {"op": "apps.split", "area": "apps", "args": {"shown": "text"}, "loosens": "never", "undo": true},
 
     {"op": "lists.row.hide", "area": "lists", "args": {"list": "text", "key": "text", "hidden": "bool"}, "loosens": "never", "undo": true},
     {"op": "lists.row.lock", "area": "lists", "args": {"list": "text", "key": "text", "minutes": "int?"}, "loosens": "never", "undo": false},
+    {"op": "lists.row.rename", "area": "lists", "args": {"list": "text", "key": "text", "name": "text?"}, "loosens": "never", "undo": true},
+    {"op": "lists.row.icon", "area": "lists", "args": {"list": "text", "key": "text", "grid": "text?"}, "loosens": "never", "undo": true},
     {"op": "lists.order.set", "area": "lists", "args": {"list": "text", "keys": "list"}, "loosens": "never", "undo": true},
     {"op": "cards.hide", "area": "lists", "args": {"page": "text", "card": "text", "hidden": "bool"}, "loosens": "never", "undo": true},
 
@@ -110,10 +113,10 @@
     "select": "Picks several rows for the actions below (no change of its own).",
     "hide": ["lists.row.hide", "apps.hide", "cards.hide"],
     "unhide": ["apps.unhide"],
-    "icon": ["home.app.look"],
+    "icon": ["home.app.look", "lists.row.icon", "phoneOnly:rows inside a page and settings rows: only the phone names them"],
     "remove": ["home.slot.remove", "limits.remove", "supplements.delete", "stats.delete", "lockdown.places.remove", "phoneOnly:lockdown schedules, triggers and break times are lockdown.py's"],
     "edit": ["limits.set", "pauses.set", "supplements.edit", "phoneOnly:lockdown schedules, triggers and break times are lockdown.py's; Massage edits are Massage's tool"],
-    "rename": ["home.slot.rename", "phoneOnly:Tama editor renames"],
+    "rename": ["home.slot.rename", "apps.rename", "lists.row.rename", "phoneOnly:Tama editor renames; rows inside a page and settings rows: only the phone names them; T3 projects and threads are T3 Mod's rename-project and rename-thread; clients are Massage's rename-client"],
     "settings": "Opens a settings page (no change of its own).",
     "open": "Opens a page or app (no change of its own).",
     "merge": ["money.shop.merge"],

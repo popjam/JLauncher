@@ -121,7 +121,8 @@ internal object T3OrderList {
                 else -> T3ProjectOrder.apply(projects, T3Drafts.projectOrder(context)).map { p ->
                     val shared = T3Inbox.resolve(icons, p.iconId, p.title)
                     val own = ProjectRegistry.upgraded(p.title)
-                    DataRow(T3ProjectOrder.key(p), p.title, shared?.grid ?: own?.icon ?: StatIcons.FOLDER, shared?.color ?: own?.color ?: ProjectRegistry.T3_AMBER)
+                    DataRow(T3ProjectOrder.key(p), p.title, shared?.grid ?: own?.icon ?: StatIcons.FOLDER, shared?.color ?: own?.color ?: ProjectRegistry.T3_AMBER,
+                        thing = RowLooks.project(p))
                 }
             }
         },

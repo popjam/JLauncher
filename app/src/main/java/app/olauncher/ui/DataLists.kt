@@ -62,12 +62,13 @@ internal class DataRow(
     val missing: Boolean = false,
     val status: Boolean = false,
     val part: RowPart? = null,
+    val thing: RowThing? = null,
 ) {
     val pinned: Boolean get() = status || part != null
 
     fun with(value: String? = this.value, bar: Float? = this.bar, page: RowPage? = this.page, actions: List<DataAction> = this.actions): DataRow =
         DataRow(key, name, icon, color, value, placeIcon, open, onTap, actions, section, wrap, searchText, onHold, iconDrawable, hintTap, iconTap, fixed, locked,
-            dim, dimHint, valueColor, bar, page, lock, missing, status, part)
+            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing)
 }
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -634,8 +635,26 @@ class DataListPageFragment : ListPageFragment() {
 
     private fun showValues(rows: List<DataRow>) = rows.forEach { r ->
         val view = rowViews[r.key] ?: return@forEach
-        setText(view, 1, r.name)
-        if (folderRows) setText(view, 2, r.value.orEmpty()) else r.value?.let { setText(view, 2, it) }
+        val context = requireContext()
+        setText(view, 1, RowLooks.name(context, thingOf(r), r.name))
+        if (view.getTag(R.id.lockedRow) != null) return@forEach
+        if (folderRows) setText(view, 2, RowLooks.hint(context, r.value.orEmpty())) else r.value?.let { setText(view, 2, RowLooks.hint(context, it)) }
+    }
+
+    private fun routeOf(r: DataRow): NavRoute? = if (!Lists.on(requireContext())) null
+        else r.open ?: r.page?.let { DataLists.rowRoute(sourceId, key, r) } ?: r.lock?.let { l -> runCatching { l(this) }.getOrNull() }
+
+    private fun thingOf(r: DataRow, route: NavRoute? = routeOf(r)): RowThing? = when {
+        r.pinned || r.section || !Lists.on(requireContext()) -> null
+        r.thing != null -> r.thing
+        sourceId == DataLists.FOLDER -> RowLooks.folder("$key/${r.key}")
+        route != null -> RowLooks.thing(requireContext(), route)
+        else -> RowLooks.plain(this, r.key)
+    }
+
+    private fun searched(r: DataRow): String = (r.searchText ?: r.name).let { text ->
+        val name = RowLooks.name(requireContext(), thingOf(r), r.name)
+        if (name == r.name) text else "$text $name"
     }
 
     private fun showStatus() = statusViews.forEach { (action, view) ->
@@ -703,7 +722,7 @@ class DataListPageFragment : ListPageFragment() {
         }
         hold.attach(list, scroll)
         val inOrder = if (hand) all.filter { it.pinned } + all.filter { !it.pinned }.associateBy { it.key }.let { byKey -> ordered(all.filter { !it.pinned }.map { it.key }).mapNotNull { byKey[it] } } else all
-        val rows = customResults ?: ListSearch.filter(inOrder.sortedBy { if (it.status) 0 else if (it.part != null) 1 else 2 }, query, { it.section }) { it.searchText ?: it.name }
+        val rows = customResults ?: ListSearch.filter(inOrder.sortedBy { if (it.status) 0 else if (it.part != null) 1 else 2 }, query, { it.section }) { if (query.isBlank()) it.searchText ?: it.name else searched(it) }
         if (rows.isEmpty()) {
             list.addView(emptyRow(getString(if (query.isBlank()) source?.empty?.invoke(key) ?: R.string.list_empty else R.string.list_no_match)))
             return
@@ -735,7 +754,8 @@ class DataListPageFragment : ListPageFragment() {
                 return@forEach
             }
             val lists = app.olauncher.helper.Lists.on(context)
-            val route = if (!lists) null else r.open ?: r.page?.let { DataLists.rowRoute(sourceId, key, r) } ?: r.lock?.let { l -> runCatching { l(this) }.getOrNull() }
+            val route = routeOf(r)
+            val thing = thingOf(r, route)
             val tap: (() -> Unit)? = when {
                 r.page != null && lists -> ({ Nav.open(this, DataLists.rowRoute(sourceId, key, r)) })
                 r.open != null -> ({ Nav.open(this, r.open) })
@@ -745,15 +765,15 @@ class DataListPageFragment : ListPageFragment() {
             val actions = r.actions.map { a -> HoldList.Action(a.label) { if (a.run(this)) reload() } }
             val group = if (r.fixed) "$section#fixed" else section
             if (hand) {
-                hold.item(row, r.key, label = r.name, open = route, onTap = tap, group = group, movable = !r.fixed,
+                hold.named(row, r.key, label = r.name, open = route, thing = thing, onTap = tap, group = group, movable = !r.fixed,
                     onDown = { pressed = rowsLoaded?.firstOrNull { it.key == r.key } },
                     onHintTap = if (folderRows) ({ pressed?.takeIf { it.key == r.key }?.hintTap?.invoke(this) ?: tap?.invoke() }) else r.hintTap?.let { h -> { h(this) } },
                     actions = actions + HoldList.Action(getString(R.string.hide)) { hideItem(r.key) })
             } else {
-                hold.item(row, r.key, label = r.name, open = route, actions = actions,
+                hold.named(row, r.key, label = r.name, open = route, thing = thing, actions = actions,
                     selectable = lists && hold === items && source?.deletes != null && r.actions.any { it.label == getString(R.string.action_delete) },
                     // Nothing to offer: holding does nothing rather than show an empty menu
-                    onHold = r.onHold?.let { h -> { h(this) } } ?: if (r.actions.isEmpty() && route == null) ({}) else null,
+                    onHold = r.onHold?.let { h -> { h(this) } } ?: if (r.actions.isEmpty() && route == null && thing == null) ({}) else null,
                     onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, onIconTap = r.iconTap?.let { h -> { h(this) } },
                     group = group, movable = !r.fixed)
             }

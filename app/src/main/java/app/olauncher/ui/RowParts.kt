@@ -73,11 +73,12 @@ private fun ListPageFragment.hold(state: PartState, row: View, r: DataRow) {
         r.onTap != null -> ({ r.onTap.invoke(this) })
         else -> null
     }
-    if (tap == null && r.actions.isEmpty() && r.onHold == null) {
+    val thing = if (route == null && app.olauncher.helper.Lists.on(requireContext())) r.thing ?: RowLooks.plain(this, r.key) else r.thing
+    if (tap == null && r.actions.isEmpty() && r.onHold == null && thing == null) {
         row.isClickable = false
         return
     }
-    state.hold.item(row, r.key, label = r.name, selectable = false, onTap = tap, open = route, movable = false,
+    state.hold.named(row, r.key, label = r.name, selectable = false, onTap = tap, open = route, movable = false, thing = thing,
         onHold = r.onHold?.let { h -> { h(this) } }, onHintTap = r.hintTap?.let { h -> { h(this) } },
         actions = r.actions.map { a -> HoldList.Action(a.label) { if (a.run(this)) rebuild() } })
 }
