@@ -108,7 +108,7 @@
         android:label="PlaceMapFragment" />
     <fragment
         android:id="@+id/appPageFragment"
-        android:name="app.olauncher.ui.AppPageFragment"
+        android:name="app.olauncher.ui.AppPagerFragment"
         android:label="AppPageFragment" />
 
     <!-- Settings › Hidden: hidden stats and cards, to restore -->

@@ -181,34 +181,8 @@ internal object DayList {
         }
     }
 
-    private fun purchaseRow(context: Context, p: Spending.Purchase): DataRow {
-        val labels = purchaseLabels(context, p)
-        return DataRow("buy/${p.time}/${p.cents}/${p.merchant}", p.merchant, StatIcons.MONEY, moneyGoldColor, Formats.money(p.cents),
-            open = if (p.manual) null else NavRoute(R.id.shopPageFragment, ShopPageFragment.args(p.brand), p.brand),
-            actions = labels.map { label ->
-                DataAction(label) { f ->
-                    f.purchaseChoices(p, MoneyHere(null, null)) { reload(f) }.firstOrNull { it.label == label }?.run?.invoke()
-                    false
-                }
-            })
-    }
-
-    private fun purchaseLabels(context: Context, p: Spending.Purchase): List<String> {
-        val rule = Spending.groupRule(context, p.group)
-        return listOfNotNull(
-            context.getString(R.string.money_open, p.brand).takeIf { !p.manual },
-            p.category?.let { context.getString(R.string.money_open, it) },
-            context.getString(if (p.essential) R.string.essential_not_this else R.string.essential_this),
-            context.getString(if (rule ?: p.usuallyEssential) R.string.essential_not_group else R.string.essential_group, p.group),
-            context.getString(R.string.essential_reset_this).takeIf { p.mark != null },
-            context.getString(R.string.essential_reset_group, p.group).takeIf { rule != null },
-            if (p.manual) null else context.getString(if (app.olauncher.helper.Subscriptions.of(context, p) != null) R.string.subscription_not else R.string.subscription_is),
-            context.getString(R.string.action_delete),
-        )
-    }
-
     private fun purchases(context: Context, date: LocalDate, into: MutableList<Timed>) {
-        Spending.purchases(context).filter { it.date == date }.forEach { into += Timed(it.time, purchaseRow(context, it)) }
+        Spending.purchases(context).filter { it.date == date }.forEach { into += Timed(it.time, purchaseDataRow(context, it)) }
     }
 
     private fun calls(context: Context, start: Long, end: Long, into: MutableList<Timed>) {
@@ -430,7 +404,7 @@ internal object DayList {
         safely {
             val bought = Spending.purchases(context).filter { it.date == date }.sortedBy { it.time }
             if (bought.isNotEmpty()) {
-                val list = listTap("day.money/$date", R.string.day_money, StatIcons.MONEY) { bought.map { purchaseRow(context, it) } }
+                val list = listTap("day.money/$date", R.string.day_money, StatIcons.MONEY) { bought.map { purchaseDataRow(context, it) } }
                 add(key(R.string.day_money), context.getString(R.string.day_money), StatIcons.MONEY, Formats.money(bought.filter { !it.essential }.sumOf { it.cents }), list)
                 bought.filter { it.essential }.sumOf { it.cents }.takeIf { it > 0 }?.let {
                     add(key(R.string.day_money, 2), context.getString(R.string.things_essentials), StatIcons.MONEY, Formats.money(it), list)

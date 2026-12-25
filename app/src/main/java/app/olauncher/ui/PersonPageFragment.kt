@@ -105,6 +105,7 @@ class PersonPageFragment : DetailPageFragment() {
 /** The people's pages side by side, in the People list's order */
 class PersonPagerFragment : DetailPagerFragment() {
     override val listId = ListPages.PEOPLE
+    override val listSource = PersonList.SOURCE
     override fun newPage() = PersonPageFragment()
     override fun args(key: String): Bundle = PersonPageFragment.args(key)
     override fun keyOf(args: Bundle) = args.getString(PersonPageFragment.PERSON).orEmpty()

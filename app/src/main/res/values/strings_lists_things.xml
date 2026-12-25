@@ -13,4 +13,11 @@
     <string name="things_essentials">Essentials</string>
     <string name="things_map">Map</string>
     <string name="things_steps">%s steps</string>
+    <string name="things_usual_days">Usual days</string>
+    <string name="things_spent_week">spent this week</string>
+    <string name="things_left_week">left of %s this week</string>
+    <string name="things_over_week">over %s this week</string>
+    <string name="things_change_limit">Change the limit</string>
+    <string name="things_every_month">a month</string>
+    <string name="things_thirty_before">The 30 days before</string>
 </resources>

@@ -20,7 +20,6 @@ import app.olauncher.helper.AppHabits
 import app.olauncher.helper.DeviceTime
 import app.olauncher.helper.PeriodMode
 import app.olauncher.helper.PhoneHabits
-import app.olauncher.helper.ScreenHeat
 import app.olauncher.helper.dpToPx
 import app.olauncher.ui.StatPageFragment.Companion.HABIT_DAYS
 import app.olauncher.ui.StatPageFragment.Companion.NOT_APPS
@@ -151,17 +150,7 @@ class AppPageFragment : DetailPageFragment() {
         val card = Card(getString(R.string.app_usual_hours))
         val used = sources.filter { s -> mine[s.key].orEmpty().isNotEmpty() }
         if (used.size > 1) used.forEach { card.keyItem(it.color, it.name, icon = it.icon) }
-        fun hours(source: Source, date: LocalDate): DoubleArray {
-            val ms = ms(source, date)
-            if (ms <= 0) return DoubleArray(24)
-            if (source.key == PHONE) {
-                val day = habits[date]
-                val known = members.mapNotNull { day?.get(it) }
-                if (known.any { it.hours.sum() > 0 }) return DoubleArray(24) { h -> known.sumOf { it.hours[h] }.toDouble() }
-                return ScreenHeat.spread(phoneSpans[date]?.spans.orEmpty(), ms / 60_000.0)
-            }
-            return ScreenHeat.spread(deviceDays[source.key]?.get(date)?.spans.orEmpty(), ms / 60_000.0)
-        }
+        fun hours(source: Source, date: LocalDate) = appHours(source.key, date, ms(source, date), members, habits, phoneSpans, deviceDays)
         fun draw() {
             val period = periodNav(card, listOf(PeriodMode.WEEK, PeriodMode.MONTH, PeriodMode.YEAR, PeriodMode.ALL), first, default = PeriodMode.MONTH, redraw = ::draw)
             val days = period.days.filter { d -> used.any { ms(it, d) > 0 } }
@@ -215,7 +204,7 @@ class AppPageFragment : DetailPageFragment() {
 }
 
 /** The phone, the Mac and the TV, in shades of Screen time's [color] (as on its page) */
-internal fun CardPageFragment.deviceSources(context: Context, color: Int): List<Source> = listOf(
+internal fun deviceSources(context: Context, color: Int): List<Source> = listOf(
     Source(PHONE, context.getString(R.string.device_phone), StatIcons.PHONE, color),
     Source(DeviceTime.Device.MAC.key, context.getString(R.string.device_mac), StatIcons.LAPTOP, ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.45f)),
     Source(DeviceTime.Device.TV.key, context.getString(R.string.device_tv), StatIcons.TV, ColorUtils.blendARGB(color, android.graphics.Color.BLACK, 0.4f)),

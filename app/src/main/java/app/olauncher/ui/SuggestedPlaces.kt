@@ -177,6 +177,7 @@ class SuggestedPlacePageFragment : DetailPageFragment() {
 /** The suggestions' pages side by side, best first */
 class SuggestedPlacePagerFragment : DetailPagerFragment() {
     override val listId = "suggested"
+    override val listSource = SuggestedPlaceList.SOURCE
     override fun newPage() = SuggestedPlacePageFragment()
     override fun args(key: String): Bundle = SuggestedPlacePageFragment.args(key)
     override fun keyOf(args: Bundle) = args.getString(SuggestedPlacePageFragment.KEY).orEmpty()

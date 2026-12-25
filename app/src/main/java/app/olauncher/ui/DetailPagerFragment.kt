@@ -32,6 +32,13 @@ abstract class DetailPagerFragment : Fragment(), PageHost {
     internal open fun newPage(key: String): Fragment = newPage()
     internal abstract fun args(key: String): Bundle
 
+    internal open val listSource: String? get() = null
+
+    private fun page(key: String, lists: Boolean): Fragment {
+        val source = listSource?.takeIf { lists } ?: return newPage(key).apply { arguments = args(key) }
+        return DataListPageFragment.of(source, key).apply { requireArguments().putAll(args(key)) }
+    }
+
     /** The key of the page [args] (the arguments it was opened with) asks for */
     internal abstract fun keyOf(args: Bundle): String
 
@@ -70,6 +77,7 @@ abstract class DetailPagerFragment : Fragment(), PageHost {
                 .mapNotNull { if (it == openedInList) opened else pageKeyOf(it) }.distinct()
         }.getOrDefault(emptyList()).ifEmpty { listOf(opened) }.also { order = it }
         val keys = RowGate.unlocked(context, all, opened) { key -> pageDestination?.let { NavRoute(it, args(key)) } }
+        val lists = app.olauncher.helper.Lists.pages(context)
         return ViewPager2(context).apply {
             pager = this
             catchQuickSwipes()
@@ -79,7 +87,7 @@ abstract class DetailPagerFragment : Fragment(), PageHost {
             neighboursAfterFirstFrame()
             adapter = object : FragmentStateAdapter(this@DetailPagerFragment) {
                 override fun getItemCount() = keys.size
-                override fun createFragment(position: Int) = newPage(keys[position]).apply { arguments = args(keys[position]) }
+                override fun createFragment(position: Int) = page(keys[position], lists)
             }
             setCurrentItem(keys.indexOf(opened).coerceAtLeast(0), false)
             // The pages own their scrolling; the pager's own overscroll glow only gets in the way
@@ -103,6 +111,7 @@ abstract class DetailPagerFragment : Fragment(), PageHost {
 
 class PlacePagerFragment : DetailPagerFragment() {
     override val listId = ListPages.PLACES
+    override val listSource = PlaceList.SOURCE
     override fun newPage() = PlacePageFragment()
     override fun args(key: String) = PlacePageFragment.args(key.toInt())
     override fun keyOf(args: Bundle) = args.getInt(PlacePageFragment.ID).toString()
@@ -111,6 +120,7 @@ class PlacePagerFragment : DetailPagerFragment() {
 
 class ShopPagerFragment : DetailPagerFragment() {
     override val listId = ListPages.SHOPS
+    override val listSource = MoneyLists.SHOP
     override fun newPage() = ShopPageFragment()
     override fun args(key: String) = ShopPageFragment.args(key)
     override fun keyOf(args: Bundle) = args.getString(ShopPageFragment.SHOP).orEmpty()
@@ -119,6 +129,7 @@ class ShopPagerFragment : DetailPagerFragment() {
 
 class CategoryPagerFragment : DetailPagerFragment() {
     override val listId = ListPages.CATEGORIES
+    override val listSource = MoneyLists.CATEGORY
     override fun newPage() = CategoryPageFragment()
     override fun args(key: String) = CategoryPageFragment.args(key)
     override fun keyOf(args: Bundle) = args.getString(CategoryPageFragment.CATEGORY).orEmpty()

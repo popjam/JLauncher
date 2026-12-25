@@ -41,6 +41,7 @@ internal object StatLists {
         StatKind.VIBECODING to ::vibeRows,
         StatKind.SOCIAL to ::socialRows,
         StatKind.LOCKDOWN to ::lockdownRows,
+        StatKind.MONEY to ::moneyRows,
     )
 
     fun converted(kind: StatKind): Boolean = kind in PAGES
@@ -73,7 +74,7 @@ internal object StatLists {
         val figures = StatFigures.of(context, id) ?: return emptyList()
         kinds[id] = figures.stat.kind
         val rows = PAGES[figures.stat.kind]?.let { it(figures) + shared(figures) }.orEmpty()
-        AssistantCards.seen(context, Arrangement.statPage(figures.stat.kind.name), rows.filterNot { it.status }.map { it.key })
+        AssistantCards.seen(context, Arrangement.statPage(figures.stat.kind.name), rows.filter { !it.pinned }.map { it.key })
         return tracking(context, figures.stat.kind) + rows
     }
 
