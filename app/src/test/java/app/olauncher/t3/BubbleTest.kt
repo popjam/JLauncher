@@ -54,7 +54,7 @@ class BubbleTest {
         listOf(40, 56, 80, 96).forEach { room ->
             val lines = BubbleFont.wrap(text, room)
             assertEquals(text, lines.joinToString(" "))
-            if (room >= 56) assertTrue(lines.all { BubbleFont.width(it) <= room })
+            assertTrue(lines.all { BubbleFont.width(it) <= room || ' ' !in it })
         }
     }
 
