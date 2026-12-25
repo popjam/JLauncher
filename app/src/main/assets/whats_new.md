@@ -5,7 +5,6 @@
 - A popup list that is too long for the screen now ends in half a row, so you can see there is more to scroll to.
 - In lists, text on the right that doesn't fit beside a long name now goes on its own line under the name instead of being cut off.
 - Deleting the only purchase of a day no longer leaves "Money spent $0" on that day.
-- Three new games to try on the experimental Tamagotchi: Sneak, Sumo and Gold mine. Turn them on under Tama, Experimental Tools, Experiments.
 
 # 2026-12-25
 - Page titles are no longer cut off with dots. A long one gets smaller or takes two lines. T3 pages show a short name when your computer sends one, with the full name on the page.
