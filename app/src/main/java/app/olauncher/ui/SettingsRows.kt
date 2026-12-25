@@ -123,6 +123,7 @@ private fun CardPageFragment.plainSettingRow(row: SettingRow, own: SettingRow, t
     val iconSize = StatListFragment.ROW_ICON_DP.dpToPx()
     val gap = StatListFragment.ROW_GAP_DP.dpToPx()
     return FlatRow(context, layered = true).apply {
+        stacks = true
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = 48.dpToPx()

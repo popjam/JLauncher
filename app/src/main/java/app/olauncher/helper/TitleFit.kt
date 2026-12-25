@@ -7,6 +7,7 @@ object TitleFit {
 
     const val READABLE = 0.72f
     const val ROW_READABLE = 0.85f
+    const val BESIDE_LINES = 3
     private const val WORD_FLOOR = 0.54f
     private val BREAKS = Regex("(?<=[ \\-/])")
 
@@ -47,6 +48,9 @@ object TitleFit {
         if (width <= 0f || full <= 0f || text.isEmpty() || widthAt(text, full) <= width) return full
         return oneLine(text, width, full, READABLE, widthAt) ?: (full * READABLE)
     }
+
+    fun wrapped(text: String, width: Float, size: Float, widthAt: (String, Float) -> Float): Int =
+        lines(text.split(BREAKS).filter { it.isNotEmpty() }, width, size, widthAt)
 
     fun lines(words: List<String>, width: Float, size: Float, widthAt: (String, Float) -> Float): Int {
         var count = 1

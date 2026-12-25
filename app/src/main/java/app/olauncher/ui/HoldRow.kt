@@ -120,7 +120,7 @@ internal object HoldRow {
     private const val CELL_DP = 52
     private const val SCROLL_CELL_DP = 64
 
-    private class Opened(val host: ViewGroup, val row: View, val backdrop: View, val held: View, val back: OnBackPressedCallback?,
+    private class Opened(val host: ViewGroup, val row: View, val backdrop: View, val held: View, val hidden: View, val back: OnBackPressedCallback?,
                          val detach: View.OnAttachStateChangeListener, val onClosed: (() -> Unit)?)
 
     private var opened: Opened? = null
@@ -169,7 +169,7 @@ internal object HoldRow {
         o.held.removeOnAttachStateChangeListener(o.detach)
         (o.row.parent as? ViewGroup)?.removeView(o.row)
         (o.backdrop.parent as? ViewGroup)?.removeView(o.backdrop)
-        o.held.visibility = View.VISIBLE
+        o.hidden.visibility = View.VISIBLE
         o.onClosed?.invoke()
         return true
     }
@@ -226,7 +226,8 @@ internal object HoldRow {
             topMargin = top.coerceIn(0, room)
         })
         HomeFragment.fitLabels(cells)
-        held.visibility = View.INVISIBLE
+        val hidden = held.parent as? TimedRow ?: held
+        hidden.visibility = View.INVISIBLE
 
         val back = (activity as? ComponentActivity)?.let { a ->
             object : OnBackPressedCallback(true) {
@@ -238,7 +239,7 @@ internal object HoldRow {
             override fun onViewDetachedFromWindow(v: View) { if (opened?.held === v) close() }
         }
         held.addOnAttachStateChangeListener(detach)
-        opened = Opened(host, row, backdrop, held, back, detach, onClosed)
+        opened = Opened(host, row, backdrop, held, hidden, back, detach, onClosed)
     }
 
     private fun topOver(held: View, host: View, rowHeight: Int): Int {

@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.content.DialogInterface
 import androidx.fragment.app.Fragment
+import app.olauncher.helper.DayRuns
 import app.olauncher.helper.Formats
 import app.olauncher.R
 import app.olauncher.data.Prefs
@@ -616,13 +617,16 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
         }
 
         /** "Weekdays 18:00–22:00" */
-        fun scheduleName(context: Context, schedule: Lockdown.Schedule): String {
+        fun scheduleName(context: Context, schedule: Lockdown.Schedule, short: Boolean = false): String {
+            fun name(day: java.time.DayOfWeek) = day.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())
             val days = when (schedule.days) {
                 Lockdown.EVERY_DAY -> context.getString(R.string.lockdown_every_day)
                 Lockdown.WEEKDAYS -> context.getString(R.string.lockdown_weekdays)
                 Lockdown.WEEKENDS -> context.getString(R.string.lockdown_weekends)
-                else -> java.time.DayOfWeek.values().filter { schedule.on(it) }
-                    .joinToString(", ") { it.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault()) }
+                else -> java.time.DayOfWeek.values().filter { schedule.on(it) }.let { on ->
+                    if (short) DayRuns.of(on).joinToString(", ") { (from, to) -> if (from == to) name(from) else name(from) + "–" + name(to) }
+                    else on.joinToString(", ") { name(it) }
+                }
             }
             if (schedule.start == schedule.end) return days + " " + context.getString(R.string.lockdown_all_day).lowercase(Locale.getDefault())
             return days + " " + Formats.timeRange(context, Formats.minutesOfDay(schedule.start), Formats.minutesOfDay(schedule.end))

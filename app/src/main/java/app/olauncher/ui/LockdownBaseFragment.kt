@@ -164,7 +164,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             SCHEDULES -> Lockdown.schedules(prefs).let { s ->
                 when (s.size) {
                     0 -> getString(R.string.off)
-                    1 -> LockdownGate.scheduleName(context, s.first())
+                    1 -> LockdownGate.scheduleName(context, s.first(), short = app.olauncher.helper.Lists.on(context))
                     else -> resources.getQuantityString(R.plurals.lockdown_schedules_count, s.size, s.size)
                 }
             }
@@ -186,7 +186,7 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
 
     private fun sectionRow(section: String) =
         row("section.$section", sectionTitle(section), sectionAbout(section), value = sectionValue(section), control = Control.Opens) { openSection(section) }
-            .copy(valueLines = if (app.olauncher.helper.Lists.on(requireContext())) 2 else 1)
+            .copy(valueLines = if (app.olauncher.helper.Lists.on(requireContext())) 3 else 1)
 
     // --- The Lockdown page: now, then grouped by question ---
 

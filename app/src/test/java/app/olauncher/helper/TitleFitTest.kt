@@ -79,4 +79,12 @@ class TitleFitTest {
         assertEquals(52f, fit("Battery", 0f), 0f)
         assertEquals(52f, fit("", 300f), 0f)
     }
+
+    @Test
+    fun aNarrowNameTakesManyLines() {
+        val each = { words: String, size: Float -> words.length * size }
+        assertEquals(1, TitleFit.wrapped("one two three", 130f, 10f, each))
+        assertEquals(3, TitleFit.wrapped("one two three", 50f, 10f, each))
+        assertEquals(Int.MAX_VALUE, TitleFit.wrapped("one two three", 40f, 10f, each))
+    }
 }

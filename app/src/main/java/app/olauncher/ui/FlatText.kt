@@ -23,7 +23,7 @@ internal class FlatTextView(context: Context, defStyleRes: Int) : TextView(conte
         full = textSize
     }
 
-    fun fitIn(width: Float) {
+    fun fitIn(width: Float): Boolean {
         measuring.set(paint)
         val words = text.toString()
         val widthAt = { text: String, at: Float ->
@@ -32,9 +32,11 @@ internal class FlatTextView(context: Context, defStyleRes: Int) : TextView(conte
         }
         val size = TitleFit.value(words, width, full, widthAt)
         if (size != textSize) super.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-        val most = if (widthAt(words, size) <= width) Int.MAX_VALUE else width.toInt() + compoundPaddingLeft + compoundPaddingRight
+        val whole = widthAt(words, size) <= width
+        val most = if (whole) Int.MAX_VALUE else width.toInt() + compoundPaddingLeft + compoundPaddingRight
         if (most != maxWidth) maxWidth = most
         if (ellipsize == null) ellipsize = TextUtils.TruncateAt.END
+        return whole
     }
 }
 
@@ -42,6 +44,8 @@ internal class FlatRow(context: Context, private val layered: Boolean = false) :
 
     private var name: TitleText? = null
     private var fitting = false
+    private var under: TextView? = null
+    var stacks = false
 
     override fun hasOverlappingRendering() = layered
 
@@ -58,16 +62,40 @@ internal class FlatRow(context: Context, private val layered: Boolean = false) :
         val name = name ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         fitting = true
         try {
-            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) fitValue(name, widthMeasureSpec, heightMeasureSpec)
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            under = if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) fitValue(name, widthMeasureSpec, heightMeasureSpec) else null
+            val value = under
+            if (value == null) super.onMeasure(widthMeasureSpec, heightMeasureSpec) else measureUnder(value, widthMeasureSpec, heightMeasureSpec)
         } finally {
             fitting = false
         }
     }
 
-    private fun fitValue(name: TitleText, widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    private fun measureUnder(value: TextView, widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val params = value.layoutParams
+        val width = params.width
+        params.width = 0
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        params.width = width
+        value.measure(MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        setMeasuredDimension(measuredWidth, measuredHeight + value.measuredHeight)
+    }
+
+    private fun column(name: View): View = generateSequence(name) { v -> (v.parent as? View)?.takeIf { it !== this } }.last()
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val value = under
+        val name = name
+        if (value == null || name == null) return super.onLayout(changed, l, t, r, b)
+        super.onLayout(changed, l, t, r, b - value.measuredHeight)
+        val column = column(name)
+        val start = column.left + (if (column === name) name.compoundPaddingLeft else column.paddingLeft + name.compoundPaddingLeft) - value.compoundPaddingLeft
+        val top = column.bottom - if (column === name) 0 else column.paddingBottom
+        value.layout(start, top, start + value.measuredWidth, top + value.measuredHeight)
+    }
+
+    private fun fitValue(name: TitleText, widthMeasureSpec: Int, heightMeasureSpec: Int): TextView? {
         val shown = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != View.GONE }
-        val value = shown.firstNotNullOfOrNull { v -> (v as? FlatTextView)?.takeIf { it.maxLines == 1 } } ?: return
+        val value = shown.firstNotNullOfOrNull { v -> (v as? FlatTextView)?.takeIf { it.maxLines == 1 } } ?: return null
         var room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
         shown.forEach { v ->
             val params = v.layoutParams as MarginLayoutParams
@@ -83,7 +111,13 @@ internal class FlatRow(context: Context, private val layered: Boolean = false) :
                 }
             }
         }
-        if (room > 0) value.fitIn(TitleFit.beside(room.toFloat(), name.fullWidth()))
+        if (room <= 0) return null
+        val whole = value.fitIn(TitleFit.beside(room.toFloat(), name.fullWidth()))
+        if (!stacks || value.text.isEmpty() || value !== shown.last()) return null
+        val besideIt = room - value.paint.measureText(value.text.toString())
+        if (whole && (!name.fits || name.linesIn(besideIt) <= TitleFit.BESIDE_LINES)) return null
+        value.fitIn(room.toFloat())
+        return value
     }
 }
 

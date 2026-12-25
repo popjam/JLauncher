@@ -42,6 +42,14 @@ class TitleText @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         return ceil(measuring.measureText(text.toString())) + 1f
     }
 
+    fun linesIn(width: Float): Int {
+        measuring.set(paint)
+        return TitleFit.wrapped(text.toString(), width, full * least) { words, at ->
+            measuring.textSize = at
+            measuring.measureText(words)
+        }
+    }
+
     val widestLine: Float
         get() = layout?.let { l -> (0 until l.lineCount).maxOf { l.getLineWidth(it) } } ?: 0f
 
