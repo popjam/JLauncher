@@ -42,6 +42,7 @@ internal object StatLists {
         StatKind.SOCIAL to ::socialRows,
         StatKind.LOCKDOWN to ::lockdownRows,
         StatKind.MONEY to ::moneyRows,
+        StatKind.SCREEN to ::screenRows,
     )
 
     fun converted(kind: StatKind): Boolean = kind in PAGES
@@ -180,6 +181,7 @@ internal object StatLists {
                 name = f.stat.name,
                 icon = icon,
                 text = { f.valueText(it) },
+                total = f.stat.kind == StatKind.MONEY && f.unit != null,
                 top = 5f.takeIf { f.unit == null },
                 barColor = { f.colorFor(f.stat, it) },
                 rows = { days ->
