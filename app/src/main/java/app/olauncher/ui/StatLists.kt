@@ -40,6 +40,7 @@ internal object StatLists {
         StatKind.MUSIC to ::musicRows,
         StatKind.VIBECODING to ::vibeRows,
         StatKind.SOCIAL to ::socialRows,
+        StatKind.LOCKDOWN to ::lockdownRows,
     )
 
     fun converted(kind: StatKind): Boolean = kind in PAGES
