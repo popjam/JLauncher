@@ -134,13 +134,13 @@ internal object T3SettingsPage {
         return groupRows(page, T3SettingsLists.groupOf(path))
     }
 
-    fun groupRows(page: SettingsFragment, group: String): SettingsBaseFragment.Rows {
+    fun groupRows(page: SettingsFragment, group: String, after: Map<String, SettingItem?> = emptyMap()): SettingsBaseFragment.Rows {
         pull(page)
         val settings = T3SettingsLists.kept(page.requireContext()) ?: return SettingsBaseFragment.Rows()
         drawn[page] = settings
         val own = if (group == "assistant") assistantRows(page) else emptyList()
         return SettingsBaseFragment.Rows(own + T3ServerSettingsRules.sections(settings.inGroup(group).filter { T3ServerSettingsRules.applies(it, settings) }).flatMap { (heading, inside) ->
-            val rows = inside.map { row(page, settings, it) }
+            val rows = inside.flatMap { listOf(row(page, settings, it), after[it.id]) }.filterNotNull()
             val parent = heading.isEmpty() && inside.size > 1 && inside.first().section.equals(inside.first().label, ignoreCase = true)
             listOf<SettingItem?>(SettingLabel(heading)) + when {
                 parent -> rows.take(1) + page.grouped(rows.drop(1))

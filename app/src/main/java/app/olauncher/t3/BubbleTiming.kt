@@ -259,6 +259,8 @@ object BubbleSize {
     val ALL = listOf(SMALL, MEDIUM, LARGE)
     private const val ACROSS = 160f
 
+    fun narrow(box: CellBox) = box.height * 4 > box.width * 5
+
     fun cell(width: Int, size: String): Int {
         val share = when (size) {
             SMALL -> 2 / 3f

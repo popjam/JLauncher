@@ -379,4 +379,11 @@ class BubbleTest {
         assertEquals(listOf(5, 7, 9), BubbleSize.ALL.map { BubbleSize.cell(1080, it) })
         assertEquals(1, BubbleSize.cell(100, BubbleSize.SMALL))
     }
+
+    @Test
+    fun aTallNarrowBubbleIsToldFromAWideOne() {
+        assertTrue(BubbleSize.narrow(CellBox(0, 0, 52, 110)))
+        assertFalse(BubbleSize.narrow(CellBox(0, 0, 52, 45)))
+        assertFalse(BubbleSize.narrow(CellBox(0, 0, 104, 44)))
+    }
 }

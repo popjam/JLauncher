@@ -27,6 +27,7 @@ import java.util.WeakHashMap
 internal object AvatarSettings {
 
     const val GROUP = "avatar"
+    private const val TYPING = "assistant.bubbleTyping"
     private const val PREVIEW_DP = 96
     private const val PREVIEW_ROOM_DP = 120
     private val SIZES = listOf("small", "medium", "large", "xlarge")
@@ -53,18 +54,21 @@ internal object AvatarSettings {
                 prefs.assistantDrawingBadge = BADGES[it]
                 page.render()
             },
-            page.cycle("bubbleSize", context.getString(R.string.bubble_size), R.string.info_bubble_size,
-                listOf(R.string.size_small, R.string.size_medium, R.string.size_large).map { context.getString(it) },
-                BubbleSize.ALL.indexOf(prefs.bubbleSize), level = 1, enabled = on) {
-                prefs.bubbleSize = BubbleSize.ALL[it]
-                page.render()
-            },
             page.segment("faces", context.getString(R.string.faces), R.string.info_faces, listOf(R.string.faces_assistant, R.string.faces_plain).map { context.getString(it) },
                 if (prefs.faces == Faces.PLAIN) 1 else 0) {
                 prefs.faces = if (it == 1) Faces.PLAIN else Faces.ASSISTANT
                 page.render()
             },
-        ) + T3SettingsPage.groupRows(page, GROUP)
+        ) + T3SettingsPage.groupRows(page, GROUP, mapOf(TYPING to bubbleSize(page, prefs)))
+    }
+
+    private fun bubbleSize(page: SettingsFragment, prefs: Prefs): SettingItem? {
+        val context = page.requireContext()
+        return page.cycle("bubbleSize", context.getString(R.string.bubble_size), R.string.info_bubble_size,
+            listOf(R.string.size_small, R.string.size_medium, R.string.size_large).map { context.getString(it) }, BubbleSize.ALL.indexOf(prefs.bubbleSize)) {
+            prefs.bubbleSize = BubbleSize.ALL[it]
+            page.render()
+        }
     }
 
     private fun classicRows(page: SettingsFragment, prefs: Prefs, on: Boolean): SettingsBaseFragment.Rows {

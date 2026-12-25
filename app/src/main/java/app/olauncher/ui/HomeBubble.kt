@@ -237,7 +237,8 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         if (bubble == null || face == null || width == 0) return clear()
         cell = BubbleSize.cell(min(width, height), Prefs(context).bubbleSize)
         var spot = place(bubble, line, face)
-        while (cell > 1 && !fits(spot.box)) {
+        val usual = BubbleSize.cell(min(width, height), BubbleSize.MEDIUM)
+        while (cell > 1 && (!fits(spot.box) || cell > usual && BubbleSize.narrow(spot.box))) {
             cell--
             spot = place(bubble, line, face)
         }
