@@ -254,7 +254,7 @@
      },
      {
       "value": "old-book",
-      "label": "Old book quotes"
+      "label": "Quotes"
      }
     ],
     "levels": [
@@ -456,40 +456,6 @@
     "https://www.goodnewsnetwork.org/feed/"
    ],
    "help": "Feeds used for light news, each an RSS address starting with https://. Only stories from the last day are used. Stories about the avatar itself are searched for on Google News.",
-   "onlyWhen": {
-    "id": "assistant.bubble",
-    "is": [
-     "true"
-    ]
-   }
-  },
-  {
-   "id": "assistant.bubbleBooks",
-   "label": "Books quoted",
-   "group": "avatar",
-   "section": "What it says",
-   "machine": null,
-   "shared": true,
-   "type": {
-    "kind": "texts",
-    "max": 20
-   },
-   "value": [
-    "972",
-    "10136",
-    "11",
-    "2680",
-    "17396"
-   ],
-   "valueLabel": "972, 10136, 11, 2680, 17396",
-   "default": [
-    "972",
-    "10136",
-    "11",
-    "2680",
-    "17396"
-   ],
-   "help": "Books to quote from, each by its number in the gutenberg.org web address. 972 is The Devil's Dictionary, 10136 Mrs Beeton's Household Management, 11 Alice in Wonderland, 2680 Meditations and 17396 The Secret Garden.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [

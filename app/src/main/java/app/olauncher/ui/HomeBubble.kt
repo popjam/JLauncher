@@ -234,7 +234,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         dot = 0
         back.isEnabled = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        contentDescription = line?.let { listOfNotNull(it.text, it.source).joinToString(". ") } ?: context.getString(R.string.bubble_none_yet)
+        contentDescription = line?.text ?: context.getString(R.string.bubble_none_yet)
         if (was || !ValueAnimator.areAnimatorsEnabled()) {
             draw(whole = true)
             postDelayed(tick, if (waiting) BubbleTalk.Pace.DOTS else if (typed) BubbleTalk.Pace.EMPTY else 0L)

@@ -395,6 +395,7 @@ Behaviours (keep them on every page):
   front. It speaks during lockdown and a T3 lock as long as the assistant itself isn't locked (`T3Lock.assistantLocked`: Lock Personal Assistant on, or a timed block of the
   assistant, keeps it silent). Never during quiet hours, bedtime mode, a call, an alarm (ringing or within 20 minutes), with a sheet open or while anything waits for James.
 - A tap anywhere closes it and reaches nothing under it, except: trivia and puzzles show their answer first, and this-or-that takes a pick. Back and Home close it too.
+- The bubble shows only the line: `BubbleLine.source` (site, author, song) stays in the data and is never drawn (James, 2026-12-25).
 - `personal` lines rest on `BubbleHabits` (trends, shops, most used app, noisiest app): names only, never an amount, a number, a message, a hidden app, or a health, bank or dating
   one. `assistant.bubbleSourcesOn` says which are read (screen, spending, notifications); the notification counts need Notification history on.
 - `memory` lines read around one random old piece: T3 Mod draws an old chat or T3 thread itself; the phone sends one random journal entry with the ask (`LineAsk.oldNote`), only while

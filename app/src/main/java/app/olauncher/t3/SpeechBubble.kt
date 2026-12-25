@@ -156,7 +156,7 @@ data class BubbleLine(val id: String, val avatar: String, val kind: String, val 
 }
 
 class BubbleLayout private constructor(val bubble: AvatarBubble, val line: BubbleLine?, val width: Int, val height: Int, private val textX: Int, private val textY: Int,
-                                       val lines: List<String>, private val moreY: Int, private val answer: List<String>, private val source: List<String>, private val replies: List<List<String>>,
+                                       val lines: List<String>, private val moreY: Int, private val answer: List<String>, private val replies: List<List<String>>,
                                        val choices: List<Pair<CellBox, List<String>>>) {
 
     private fun typeOn(cells: Cells, x: Int, y: Int, text: List<String>, count: Int, color: Int) {
@@ -170,7 +170,7 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
     fun words(cells: Cells, x: Int, y: Int, talk: BubbleTalk) {
         typeOn(cells, x, y + textY, lines, if (talk.stage == BubbleTalk.Stage.TEXT) talk.count else Int.MAX_VALUE, bubble.text)
         when (talk.stage) {
-            BubbleTalk.Stage.TEXT -> if (talk.still) typeOn(cells, x, y + moreY, source, Int.MAX_VALUE, bubble.accent)
+            BubbleTalk.Stage.TEXT -> Unit
             BubbleTalk.Stage.ANSWER -> typeOn(cells, x, y + moreY, answer, talk.count, bubble.accent)
             BubbleTalk.Stage.REPLY -> typeOn(cells, x, y + moreY, replies[talk.picked], talk.count, bubble.text)
             BubbleTalk.Stage.CHOICES -> choices.forEach { (box, rows) ->
@@ -225,12 +225,11 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
             val room = max(most - i.left - i.right - 2 * PAD, 20)
             val lines = BubbleFont.wrap(line.text, room)
             val answer = line.answer?.let { BubbleFont.wrap(it, room) }.orEmpty()
-            val source = line.source?.let { BubbleFont.wrap(it, room) }.orEmpty()
             val replies = line.choices.map { BubbleFont.wrap(it.reply, room) }
             val options = line.choices.map { BubbleFont.wrap(it.text, room - 2 * CHOICE_PAD) }
-            val inner = max(max(wide(lines), max(wide(answer), wide(source))), max(replies.maxOfOrNull { wide(it) } ?: 0, (options.maxOfOrNull { wide(it) } ?: -2 * CHOICE_PAD) + 2 * CHOICE_PAD))
+            val inner = max(max(wide(lines), wide(answer)), max(replies.maxOfOrNull { wide(it) } ?: 0, (options.maxOfOrNull { wide(it) } ?: -2 * CHOICE_PAD) + 2 * CHOICE_PAD))
             val picks = options.map { high(it.size) - (BubbleFont.DEEP - BubbleFont.CAPS) + 2 * CHOICE_PAD }
-            val more = max(max(high(answer.size), high(source.size)), max(replies.maxOfOrNull { high(it.size) } ?: 0, if (picks.isEmpty()) 0 else picks.sum() + GAP - 1))
+            val more = max(high(answer.size), max(replies.maxOfOrNull { high(it.size) } ?: 0, if (picks.isEmpty()) 0 else picks.sum() + GAP - 1))
             val moreAt = high(lines.size) + GAP
             val content = if (more == 0) high(lines.size) else moreAt + more
             val (width, height) = fitted(bubble, max(LEAST_WIDE, inner + i.left + i.right + 2 * PAD), content + i.top + i.bottom + 2 * PAD)
@@ -239,13 +238,13 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
             val across = width - i.left - i.right - 2 * PAD
             var y = textY + moreAt
             val boxes = options.mapIndexed { k, rows -> (CellBox(textX, y, across, picks[k]) to rows).also { y += picks[k] + GAP - 1 } }
-            return BubbleLayout(bubble, line, width, height, textX, textY, lines, textY + moreAt, answer, source, replies, boxes)
+            return BubbleLayout(bubble, line, width, height, textX, textY, lines, textY + moreAt, answer, replies, boxes)
         }
 
         fun waiting(bubble: AvatarBubble): BubbleLayout {
             val i = bubble.insets
             val (width, height) = fitted(bubble, DOTS_WIDE + i.left + i.right + 2 * PAD, BubbleFont.DEEP + i.top + i.bottom + PAD)
-            return BubbleLayout(bubble, null, width, height, 0, 0, emptyList(), 0, emptyList(), emptyList(), emptyList(), emptyList())
+            return BubbleLayout(bubble, null, width, height, 0, 0, emptyList(), 0, emptyList(), emptyList(), emptyList())
         }
     }
 }

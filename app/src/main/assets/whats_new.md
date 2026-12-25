@@ -2,7 +2,7 @@
 - Page titles are no longer cut off with dots. A long one gets smaller or takes two lines. T3 pages show a short name when your computer sends one, with the full name on the page.
 - Hold your avatar on Home and it says something new in a pixel speech bubble, typed out letter by letter. Tap anywhere to close it.
 - It picks from odd thoughts, jokes, facts, trivia, puzzles, "would you rather" questions, song quotes, light news and more. Tap a trivia question or a puzzle to see the answer.
-- Your avatar speaks on its own about twice a week. It stays quiet during lockdown or bedtime, or when something is waiting for you.
+- Your avatar speaks on its own about twice a week. It stays quiet during bedtime, while your assistant is locked, or when something is waiting for you.
 - Choose how often each kind of line comes up: every kind has a slider from Disabled to Very often in Settings › Home screen › Avatar › Kinds of line.
 - All of your avatar's settings are now on one page: Settings › Home screen › Avatar. Choose what it says, how often, and what holding it does.
 - Popups, block screens and the pause before an app now show your assistant's drawing instead of the plain pixel face. The border is red when something is blocked, amber for warnings and your accent colour when something is done.
