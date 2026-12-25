@@ -324,7 +324,7 @@ internal object DayList {
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
-    private fun tapAwayCloses(view: View, close: () -> Unit) {
+    fun tapAwayCloses(view: View, close: () -> Unit) {
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             private var scroller: View? = null
             override fun onViewAttachedToWindow(v: View) {

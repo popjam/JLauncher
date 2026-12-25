@@ -37,4 +37,11 @@
     <string name="lists_stats_of_lost">%1$s of %2$d%%</string>
     <string name="lists_stats_slash">%1$s / %2$s</string>
     <string name="lists_stats_weather">Weather</string>
+    <string name="lists_stats_shown">Stats shown</string>
+    <string name="lists_stats_on">On</string>
+    <string name="lists_stats_off">Off</string>
+    <string name="lists_stats_new">New</string>
+    <string name="lists_stats_first">First</string>
+    <string name="lists_stats_against">Against</string>
+    <string name="lists_stats_day">Day</string>
 </resources>
