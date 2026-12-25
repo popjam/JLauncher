@@ -55,7 +55,7 @@ internal object AssistantChangesList {
     }
 
     private fun row(context: Context, c: AssistantChange): DataRow {
-        val time = DateFormat.getTimeFormat(context).format(Date(c.at)).lowercase()
+        val time = app.olauncher.helper.Formats.time(context, c.at)
         return DataRow(c.id, listOf(c.what, c.line).filter { it.isNotEmpty() }.joinToString("\n"), FolderIcons.CLOCK, ProjectRegistry.T3_AMBER,
             if (c.undone) context.getString(R.string.t3a_undone) else time, wrap = true, dimHint = false,
             onTap = { f -> show(f, c) },
@@ -67,7 +67,7 @@ internal object AssistantChangesList {
 
     private fun show(f: Fragment, c: AssistantChange) {
         val context = f.requireContext()
-        val time = DateFormat.getTimeFormat(context).format(Date(c.at)).lowercase()
+        val time = app.olauncher.helper.Formats.time(context, c.at)
         val day = DateFormat.format("EEE d MMM", Date(c.at)).toString()
         val words = listOf(c.line, "$day, $time", if (c.undone) context.getString(R.string.t3a_undone) else "").filter { it.isNotEmpty() }.joinToString("\n")
         val sheet = Sheet(context).setMascot(Mascot.SETTINGS).setTitle(c.what).setMessage(words)

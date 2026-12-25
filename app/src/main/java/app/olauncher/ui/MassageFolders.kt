@@ -57,22 +57,22 @@ private object MassageHints {
 
     fun count(context: Context, bucket: MassageData.Bucket): String? =
         if (!MassageSync.signedIn(context) && data(context).fetchedAt == 0L) null
-        else MassageData.inBucket(data(context).appointments, bucket, Instant.now()).size.toString()
+        else MassageData.inBucket(data(context).appointments, bucket, Instant.now()).size.let { app.olauncher.helper.Formats.folderCount(it) }
 
     /** Times clients can book: closed ones (past their notice) aren't counted, as on the site */
-    fun free(context: Context): String {
+    fun free(context: Context): String? {
         val now = Instant.now()
-        return MassageData.freeDays(data(context).slots, now).sumOf { (_, slots) -> slots.count { !it.pastNotice(now) } }.toString()
+        return MassageData.freeDays(data(context).slots, now).sumOf { (_, slots) -> slots.count { !it.pastNotice(now) } }.let { app.olauncher.helper.Formats.folderCount(it) }
     }
 
-    fun clients(context: Context) = data(context).clients.size.takeIf { it > 0 || MassageSync.signedIn(context) }?.toString()
+    fun clients(context: Context) = app.olauncher.helper.Formats.folderCount(data(context).clients.size)
 
     /** Vouchers clients can use now */
     fun vouchers(context: Context): String? {
         val d = data(context)
         if (d.vouchers.isEmpty() && !MassageSync.signedIn(context)) return null
         val now = Instant.now()
-        return d.vouchers.count { MassageData.usable(it, d.appointments, now) }.toString()
+        return d.vouchers.count { MassageData.usable(it, d.appointments, now) }.let { app.olauncher.helper.Formats.folderCount(it) }
     }
 
     /** This month's takings so far */

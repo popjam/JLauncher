@@ -8,10 +8,6 @@
     <string name="list_no_people">No people</string>
     <string name="list_no_projects">No projects</string>
     <string name="list_no_purchases">No purchases</string>
-    <plurals name="list_days_ago">
-        <item quantity="one">%d day ago</item>
-        <item quantity="other">%d days ago</item>
-    </plurals>
 
     <string name="average_contacts">average contacts</string>
     <string name="person_last">Last in touch</string>

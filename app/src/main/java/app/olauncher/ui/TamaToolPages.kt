@@ -653,7 +653,7 @@ class TamaLogFragment : TamaToolPage() {
             return
         }
         shown.forEachIndexed { i, event ->
-            val row = row(event.name, TamaToolIcons.LOG_EVENT, ink, TamaToolPage.whenText(event.wallMs, withTime = true))
+            val row = row(event.name, TamaToolIcons.LOG_EVENT, ink, TamaToolPage.whenText(requireContext(), event.wallMs, withTime = true))
             list.addView(row)
             items.item(row, i, selectable = false, onHold = {}, onTap = { details(event) })
         }
@@ -661,7 +661,7 @@ class TamaLogFragment : TamaToolPage() {
 
     private fun details(event: TamaLog.Event) {
         val lines = listOf(
-            getString(R.string.tama_log_time) to TamaToolPage.whenText(event.wallMs, withTime = true),
+            getString(R.string.tama_log_time) to TamaToolPage.whenText(requireContext(), event.wallMs, withTime = true),
             getString(R.string.tama_log_pet_time) to TamaTimeText.duration(event.petSeconds),
             getString(R.string.tama_log_category) to event.category,
             getString(R.string.tama_log_detail) to event.value.toString(),

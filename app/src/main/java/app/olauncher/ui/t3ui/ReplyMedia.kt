@@ -566,6 +566,13 @@ class ReplyMediaStrip(context: Context) : TableScroller(context) {
  */
 object ReplyMediaViewer {
 
+    private var open: java.lang.ref.WeakReference<Dialog>? = null
+
+    fun dismissAll() {
+        open?.get()?.let { d -> runCatching { d.dismiss() } }
+        open = null
+    }
+
     fun show(context: Context, reply: ReplyMediaContext, index: Int) {
         val gallery = reply.gallery
         if (gallery.isEmpty()) return
@@ -593,6 +600,8 @@ object ReplyMediaViewer {
         }
         pull.addView(pager, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         dialog.setContentView(pull)
+        dismissAll()
+        open = java.lang.ref.WeakReference(dialog)
         dialog.show()
     }
 

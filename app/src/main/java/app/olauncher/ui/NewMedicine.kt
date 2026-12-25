@@ -53,7 +53,7 @@ object NewMedicine {
             .setView(box)
             .showKeyboard()
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.save) { _, _ ->
+            .setPositiveButton(R.string.add) { _, _ ->
                 val title = name.text.toString().trim()
                 if (title.isEmpty()) return@setPositiveButton
                 val list = doses.text.toString().split(',', '/', ';').map { it.trim() }.filter { it.isNotEmpty() }.take(4)

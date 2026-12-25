@@ -71,8 +71,7 @@ internal object ListSources {
         return purchases.filter { YearMonth.from(it.date) == month }.groupBy(key).mapValues { (_, list) -> list.sumOf { it.cents } }
     }
 
-    fun money(cents: Long): String =
-        if (cents < 0) "−" + money(-cents) else String.format(Locale.getDefault(), "$%,d.%02d", cents / 100, cents % 100)
+    fun money(cents: Long): String = app.olauncher.helper.Formats.money(cents)
 
     // --- People ---
 
@@ -110,7 +109,7 @@ internal object ListSources {
     fun agoText(context: Context, date: LocalDate): String = when (val ago = ListRows.ago(date, LocalDate.now())) {
         ListRows.Ago.Today -> context.getString(R.string.today)
         ListRows.Ago.Yesterday -> context.getString(R.string.yesterday)
-        is ListRows.Ago.Days -> context.resources.getQuantityString(R.plurals.list_days_ago, ago.n, ago.n)
+        is ListRows.Ago.Days -> context.getString(R.string.proj_hint_days_ago, ago.n)
         is ListRows.Ago.Date -> ago.date.format(java.time.format.DateTimeFormatter.ofPattern(if (ago.withYear) "d MMM yyyy" else "d MMM", Locale.getDefault()))
     }
 

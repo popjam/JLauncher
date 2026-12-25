@@ -225,9 +225,13 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     override fun onNewIntent(intent: Intent?) {
         app.olauncher.ui.KeptText.leaving()
-        if (openLockdownIfAsked(intent) || openT3IfAsked(intent)) return super.onNewIntent(intent)
+        if (openLockdownIfAsked(intent) || openT3IfAsked(intent)) {
+            app.olauncher.ui.t3ui.ReplyMediaViewer.dismissAll()
+            return super.onNewIntent(intent)
+        }
         // Shared to JLauncher from another app: into a T3 project's draft
         if (app.olauncher.ui.T3Share.isShare(intent)) {
+            app.olauncher.ui.t3ui.ReplyMediaViewer.dismissAll()
             app.olauncher.ui.Sheet.dismissAll()
             app.olauncher.ui.t3ui.HoldMenu.dismissAll()
             app.olauncher.ui.T3Share.handle(this, navController, intent)
@@ -384,6 +388,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         if (viewModel.isPrivateSpaceToggling || viewModel.isPickingFile) return
         app.olauncher.ui.KeptText.leaving()
         app.olauncher.ui.t3ui.BackToApp.clear()
+        app.olauncher.ui.t3ui.ReplyMediaViewer.dismissAll()
         if (navController.currentDestination?.id != R.id.mainFragment) {
             // Kept for the next Home press on Home (Where I was)
             app.olauncher.ui.WhereIWasPages.snapshot(this, navController)

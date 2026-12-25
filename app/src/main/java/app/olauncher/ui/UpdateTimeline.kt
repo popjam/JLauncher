@@ -187,18 +187,10 @@ internal class UpdateTimeline(
 
     private fun millis(iso: String?): Long? = iso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
 
-    private fun ago(at: Long): String {
-        val minutes = ((System.currentTimeMillis() - at) / 60_000L).coerceAtLeast(0)
-        return when {
-            minutes < 1 -> context.getString(R.string.gp_now)
-            minutes < 60 -> context.getString(R.string.gp_min, minutes.toInt())
-            minutes < 24 * 60 -> context.getString(R.string.gp_hr, (minutes / 60).toInt())
-            else -> context.getString(R.string.gp_day, (minutes / (24 * 60)).toInt())
-        }
-    }
+    private fun ago(at: Long): String = app.olauncher.helper.Formats.ago(at)
 
     private fun stamp(at: Long): String {
-        val time = DateFormat.getTimeFormat(context).format(java.util.Date(at)).lowercase()
+        val time = app.olauncher.helper.Formats.time(context, at)
         val zone = ZoneId.systemDefault()
         val day = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
         val days = ChronoUnit.DAYS.between(day, java.time.LocalDate.now(zone))

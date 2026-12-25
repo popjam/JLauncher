@@ -306,15 +306,12 @@ abstract class TamaToolPage : TamaLivePageFragment() {
         var miniDismissed = false
 
         private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.UK)
-        private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
-        private val DAY_TIME = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.UK)
 
-        /** "14:02" today, else "11 Dec" (or "11 Dec 14:02" with [withTime]) */
-        fun whenText(ms: Long, withTime: Boolean): String {
+        fun whenText(context: android.content.Context, ms: Long, withTime: Boolean): String {
             val at = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
             return when {
-                at.toLocalDate() == LocalDate.now() -> TIME.format(at)
-                withTime -> DAY_TIME.format(at)
+                at.toLocalDate() == LocalDate.now() -> app.olauncher.helper.Formats.time(context, ms)
+                withTime -> DAY.format(at) + " " + app.olauncher.helper.Formats.time(context, ms)
                 else -> DAY.format(at)
             }
         }
@@ -353,7 +350,7 @@ open class TamaToolsFragment : TamaToolPage() {
                     val why = busyReason(endedToo = true)
                     Item(child.name, name, child.icon, why, enabled = why == null) { openGameSettings() }
                 }
-                "log" -> Item(child.name, name, child.icon, TamaLog.events(context).lastOrNull()?.let { whenText(it.wallMs, withTime = false) }) { openChild(child.name) }
+                "log" -> Item(child.name, name, child.icon, TamaLog.events(context).lastOrNull()?.let { whenText(context, it.wallMs, withTime = false) }) { openChild(child.name) }
                 "actions" -> Item(child.name, name, child.icon, enabled = !blocked) { openChild(child.name) }
                 "experiments" -> Item(child.name, name, child.icon, if (blocked) null else TamaExperiments.list(context).count { it.on }.takeIf { it > 0 }?.toString()) { openChild(child.name) }
                 else -> Item(child.name, name, child.icon) { openChild(child.name) }

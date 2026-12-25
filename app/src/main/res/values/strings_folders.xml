@@ -60,10 +60,6 @@
     <string name="gp_reported">Reported done</string>
     <string name="gp_offline">Offline</string>
     <string name="gp_active">Active %1$s</string>
-    <string name="gp_now">now</string>
-    <string name="gp_min">%1$d min ago</string>
-    <string name="gp_hr">%1$d h ago</string>
-    <string name="gp_day">%1$d d ago</string>
     <string name="gp_state_done">Done</string>
     <string name="gp_state_open">Not started</string>
 </resources>

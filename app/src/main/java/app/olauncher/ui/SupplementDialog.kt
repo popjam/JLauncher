@@ -247,7 +247,7 @@ object SupplementDialog {
             .setTitle(supplement?.name ?: context.getString(R.string.supplement_new))
             .setView(box)
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.save) { _, _ -> save() }
+            .setPositiveButton(if (supplement == null) R.string.add else R.string.save) { _, _ -> save() }
             .show()
         drawSchedule()
         drawDate()

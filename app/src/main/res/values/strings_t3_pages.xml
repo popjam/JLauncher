@@ -47,7 +47,7 @@
     <string name="t3p_waiting">Waiting</string>
     <string name="t3p_not_sent">Not sent</string>
     <string name="t3p_reply_sent">Reply sent</string>
-    <string name="t3p_cancel_send">Cancel</string>
+    <string name="t3p_cancel_send">Don’t send</string>
     <string name="t3p_switch_machine">Switch machine</string>
     <string name="t3p_reply_hint">Reply</string>
 
