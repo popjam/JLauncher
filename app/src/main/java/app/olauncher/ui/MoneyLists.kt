@@ -30,10 +30,10 @@ internal fun redrawn(f: Fragment) {
     if (f is DataListPageFragment) f.reload() else (f as? ListPageFragment)?.rebuild()
 }
 
-internal class PurchaseRows(private val context: Context, private val here: MoneyHere = MoneyHere()) {
+internal class PurchaseRows(private val context: Context, private val here: MoneyHere = MoneyHere(), among: List<Spending.Purchase>? = null) {
 
     private val rules = Spending.groupRules(context)
-    private val subscriptions = Subscriptions.all(context)
+    private val subscriptions = among?.let { list -> Subscriptions.among(context, list.map { it.merchant }.toSet()) } ?: Subscriptions.all(context)
     private val icons = HashMap<String, String>()
     private val things = HashMap<String, RowThing?>()
     private val labels = HashMap<List<Any?>, List<String>>()

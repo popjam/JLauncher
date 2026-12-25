@@ -87,6 +87,8 @@ internal class ReadInputs {
     companion object {
         private val current = ThreadLocal<ReadInputs>()
 
+        val noting: Boolean get() = current.get() != null
+
         fun watching(context: Context): Context = Watched(context)
 
         fun file(file: File) = note("file:${file.path}") { file.lastModified() to file.length() }

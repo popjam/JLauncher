@@ -184,7 +184,10 @@ abstract class ListPageFragment : Fragment() {
         if (kept == null) return
         steps.finish()
         val spot = rowSpots[kept.first] ?: return
-        scroll.doOnPreDraw { scroll.scrollTo(0, topIn(content, spot) - kept.second) }
+        scroll.doOnPreDraw {
+            val to = topIn(content, spot) - kept.second
+            if (to != scroll.scrollY) scroll.scrollTo(0, to)
+        }
     }
 
     private val fade = Runnable {

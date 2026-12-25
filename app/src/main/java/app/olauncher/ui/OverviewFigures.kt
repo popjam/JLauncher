@@ -33,6 +33,11 @@ internal class OverviewFigures(val context: Context) {
 
     val shown: List<StatInfo> get() = stats.filter { it.id !in data.hiddenInGraph }
 
+    private val dates = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<LocalDate>>()
+
+    private fun dateOf(key: String): LocalDate? =
+        dates.getOrPut(key) { java.util.Optional.ofNullable(runCatching { LocalDate.parse(key) }.getOrNull()) }.orElse(null)
+
     init {
         data = store.load()
         stats = context.allStats(data)
@@ -57,7 +62,7 @@ internal class OverviewFigures(val context: Context) {
         scores = stats.associate { stat ->
             stat.id to data.days.entries.mapNotNull { (key, day) ->
                 val face = day.face(stat.id) ?: return@mapNotNull null
-                val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
+                val date = dateOf(key) ?: return@mapNotNull null
                 date to MoodStore.score(face, stat.inverted)
             }.toMap()
         }
@@ -152,7 +157,7 @@ internal class OverviewFigures(val context: Context) {
     internal fun buildComparables(): List<Measured> {
         val context = context
         val list = mutableListOf<Measured>()
-        fun parse(key: String) = runCatching { LocalDate.parse(key) }.getOrNull()
+        fun parse(key: String) = dateOf(key)
         stats.forEach { stat ->
             val icon = StatIcons.forStat(stat)
             val faces = data.days.entries.mapNotNull { (key, day) -> day.face(stat.id)?.let { f -> parse(key)?.let { it to f } } }.toMap()

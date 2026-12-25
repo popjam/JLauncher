@@ -266,36 +266,55 @@ object Social {
         }
     }
 
+    fun day(context: Context, date: LocalDate): Day? {
+        val changes = changes(context)
+        if (changes.isEmpty()) return null
+        val places = Places.all(context)
+        synchronized(LOCK) {
+            daysKey?.takeIf { it.first === changes && it.second == System.currentTimeMillis() / 60_000 && it.third === places }?.let { return daysCache[date] }
+        }
+        val zones = zones(context)
+        if (date < firstDay(changes, zones) || date > LocalDate.now()) return null
+        val start = date.atStartOfDay(zoneOn(zones, date)).toInstant().toEpochMilli()
+        return dayOf(changes, zones, places.filter { it.isHome }.map { it.id }.toSet(), places.filter { it.isWork }.map { it.id }.toSet(),
+            Places.formerHomes(context), date, changes.indexOfLast { it.first <= start }.coerceAtLeast(0), System.currentTimeMillis()).takeIf { it.trackedMs > 0 }
+    }
+
+    private fun firstDay(changes: List<Pair<Long, Int>>, zones: List<Pair<Long, ZoneId>>): LocalDate =
+        Instant.ofEpochMilli(changes.first().first).atZone(zones.firstOrNull()?.second ?: ZoneId.systemDefault()).toLocalDate()
+
     private fun computeDays(changes: List<Pair<Long, Int>>, zones: List<Pair<Long, ZoneId>>, homes: Set<Int>, works: Set<Int>,
                             formerHomes: Map<Int, Long>): Map<LocalDate, Day> {
         val now = System.currentTimeMillis()
-        val firstZone = zones.firstOrNull()?.second ?: ZoneId.systemDefault()
-        val first = Instant.ofEpochMilli(changes.first().first).atZone(firstZone).toLocalDate()
         val days = mutableMapOf<LocalDate, Day>()
-        var date = first
+        var date = firstDay(changes, zones)
         val today = LocalDate.now()
-        // The first change still running at each day's start, so each day only looks at its own
         var from = 0
         while (date <= today) {
-            // Midnight to midnight where the day was spent; a day the clocks change is 23 or 25 hours
-            val zone = zoneOn(zones, date)
-            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
-            val end = minOf(now, date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+            val start = date.atStartOfDay(zoneOn(zones, date)).toInstant().toEpochMilli()
             while (from + 1 < changes.size && changes[from + 1].first <= start) from++
-            val stretches = mutableListOf<Stretch>()
-            var i = from
-            while (i < changes.size && changes[i].first < end) {
-                val (time, place) = changes[i]
-                val stretchFrom = maxOf(time, start)
-                val stretchTo = minOf(changes.getOrNull(i + 1)?.first ?: now, end)
-                if (stretchTo > stretchFrom) stretches += Stretch(stretchFrom, stretchTo, place)
-                i++
-            }
-            val day = Day(merge(stretches), PlaceMath.homesOn(homes, formerHomes, start), works)
+            val day = dayOf(changes, zones, homes, works, formerHomes, date, from, now)
             if (day.trackedMs > 0) days[date] = day
             date = date.plusDays(1)
         }
         return days
+    }
+
+    private fun dayOf(changes: List<Pair<Long, Int>>, zones: List<Pair<Long, ZoneId>>, homes: Set<Int>, works: Set<Int>,
+                      formerHomes: Map<Int, Long>, date: LocalDate, from: Int, now: Long): Day {
+        val zone = zoneOn(zones, date)
+        val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = minOf(now, date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+        val stretches = mutableListOf<Stretch>()
+        var i = from
+        while (i < changes.size && changes[i].first < end) {
+            val (time, place) = changes[i]
+            val stretchFrom = maxOf(time, start)
+            val stretchTo = minOf(changes.getOrNull(i + 1)?.first ?: now, end)
+            if (stretchTo > stretchFrom) stretches += Stretch(stretchFrom, stretchTo, place)
+            i++
+        }
+        return Day(merge(stretches), PlaceMath.homesOn(homes, formerHomes, start), works)
     }
 
     /** Short drops off a home's Wi-Fi go back to that home, and stretches in the same place join up. */

@@ -6,7 +6,7 @@ package app.olauncher.helper
  * Thread-safe: the string and its value are swapped together.
  */
 class ParsedCache<T> {
-    private class Entry<T>(val text: String, val value: T)
+    class Entry<T>(val text: String, val value: T)
 
     @Volatile private var entry: Entry<T>? = null
 
@@ -15,6 +15,8 @@ class ParsedCache<T> {
         entry?.let { if (it.text === text) return it.value }
         return parse(text).also { entry = Entry(text, it) }
     }
+
+    fun known(text: String): Entry<T>? = entry?.takeIf { it.text === text }
 
     /** Notes that [text], about to be saved, reads as [value] */
     fun put(text: String, value: T) {

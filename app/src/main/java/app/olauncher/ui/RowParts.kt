@@ -29,6 +29,7 @@ internal class PartState(val hold: HoldList<String>) {
     var span = 0
     var back = 0
     var picked: Any? = null
+    val moments = LinkedHashMap<String, DrawnRow>()
 }
 
 private const val BAR_DARK = 0xFF18191C.toInt()
@@ -402,49 +403,79 @@ private fun timeText(context: android.content.Context, time: String) = TextView(
 }
 
 private fun ListPageFragment.timeline(into: LinearLayout, part: RowPart.Timeline, state: PartState) {
-    val context = requireContext()
+    state.moments.clear()
     if (part.moments.isEmpty()) {
         into.addView(emptyRow(part.empty ?: getString(R.string.list_empty)))
         return
     }
+    val times = timesWidth(part)
+    fun build(i: Int) {
+        val row = momentRow(part, i, times, state)
+        state.moments[part.moments[i].row.key] = row
+        into.addView(row.view)
+    }
+    part.moments.indices.forEach { i -> if (steps.running) steps.add { build(i) } else build(i) }
+}
+
+internal fun ListPageFragment.changeTimeline(into: View, key: String, part: RowPart.Timeline): Boolean {
+    val state = partState(key)
+    if (into !is LinearLayout || part.moments.isEmpty() || state.moments.isEmpty() || into.childCount != state.moments.size) return false
+    val times = timesWidth(part)
+    val stay = RowPlan.stay(state.moments.mapValues { it.value.look }, part.moments.indices.map { i -> part.moments[i].row.key to momentLook(part, i, times) }) ?: return false
+    val was = LinkedHashMap(state.moments)
+    state.moments.clear()
+    part.moments.forEachIndexed { i, moment ->
+        val own = moment.row.key
+        state.moments[own] = was[own]?.takeIf { own in stay }?.also { rowSpots[own] = it.view } ?: momentRow(part, i, times, state)
+    }
+    RowPlan.place(into, state.moments.values.map { it.view })
+    return true
+}
+
+private fun ListPageFragment.timesWidth(part: RowPart.Timeline): Int {
+    val measure = timeText(requireContext(), "").paint
+    return TimeColumn.width(part.times.maxOfOrNull { measure.measureText(it) } ?: 0f, 58.dpToPx(), 6.dpToPx())
+}
+
+private fun momentLook(part: RowPart.Timeline, i: Int, times: Int): Any? =
+    RowSame.look(listOf(part.moments[i].row))?.let { listOf(it, part.moments[i].time, i > 0, i < part.moments.lastIndex, times) }
+
+private fun ListPageFragment.momentRow(part: RowPart.Timeline, i: Int, times: Int, state: PartState): DrawnRow {
+    val context = requireContext()
     val ink = context.getColorFromAttr(R.attr.primaryColor)
     val page = ColorUtils.setAlphaComponent(context.getColorFromAttr(R.attr.primaryShadeDarkColor), 255)
-    val measure = timeText(context, "").paint
-    val times = TimeColumn.width(part.times.maxOfOrNull { measure.measureText(it) } ?: 0f, 58.dpToPx(), 6.dpToPx())
-    fun build(i: Int, moment: RowPart.Moment) {
-        val r = moment.row
-        val tint = r.color ?: ink
-        val row = FlatRow(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = 50.dpToPx()
-            setPadding(24.dpToPx(), 0, 24.dpToPx(), 0)
-            setBackgroundResource(android.R.drawable.list_selector_background)
-            addView(TimelineMark(context, r.icon, tint, r.iconDrawable?.invoke(context) ?: if (r.placeIcon) PlaceIcons.drawable(r.icon, tint, 18.dpToPx()) else null, page, i > 0, i < part.moments.lastIndex),
-                LinearLayout.LayoutParams(38.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(rowName(context, R.style.TextSmall).apply {
-                text = r.name
-                textSize = 17f
-                setTextColor(ink)
-                if (r.wrap) wrapped()
-                setPadding(8.dpToPx(), 4.dpToPx(), 0, 4.dpToPx())
-                fit(this)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(FlatTextView(context, R.style.TextSmall).apply {
-                text = r.value.orEmpty()
-                textSize = 14f
-                setTextColor(r.valueColor ?: ink)
-                alpha = if (r.valueColor != null) 1f else 0.55f
-                isSingleLine = true
-                setPadding(10.dpToPx(), 0, 0, 0)
-            })
-        }
-        val timed = TimedRow(context, row, moment.time.orEmpty(), ink, times)
-        rowSpots[r.key] = timed
-        into.addView(timed)
-        hold(state, row, r)
+    val moment = part.moments[i]
+    val r = moment.row
+    val tint = r.color ?: ink
+    val row = FlatRow(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = 50.dpToPx()
+        setPadding(24.dpToPx(), 0, 24.dpToPx(), 0)
+        setBackgroundResource(android.R.drawable.list_selector_background)
+        addView(TimelineMark(context, r.icon, tint, r.iconDrawable?.invoke(context) ?: if (r.placeIcon) PlaceIcons.drawable(r.icon, tint, 18.dpToPx()) else null, page, i > 0, i < part.moments.lastIndex),
+            LinearLayout.LayoutParams(38.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(rowName(context, R.style.TextSmall).apply {
+            text = r.name
+            textSize = 17f
+            setTextColor(ink)
+            if (r.wrap) wrapped()
+            setPadding(8.dpToPx(), 4.dpToPx(), 0, 4.dpToPx())
+            fit(this)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(FlatTextView(context, R.style.TextSmall).apply {
+            text = r.value.orEmpty()
+            textSize = 14f
+            setTextColor(r.valueColor ?: ink)
+            alpha = if (r.valueColor != null) 1f else 0.55f
+            isSingleLine = true
+            setPadding(10.dpToPx(), 0, 0, 0)
+        })
     }
-    part.moments.forEachIndexed { i, moment -> if (steps.running) steps.add { build(i, moment) } else build(i, moment) }
+    val timed = TimedRow(context, row, moment.time.orEmpty(), ink, times)
+    rowSpots[r.key] = timed
+    hold(state, row, r)
+    return DrawnRow(timed, momentLook(part, i, times))
 }
 
 internal class TimedRow(context: android.content.Context, row: View, time: String, ink: Int, times: Int) : FrameLayout(context) {

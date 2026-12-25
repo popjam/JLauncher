@@ -10,6 +10,8 @@ internal class RowSteps(private val post: (() -> Unit) -> Unit, private val now:
 
     val running: Boolean get() = inside != null
 
+    val waits: Boolean get() = waiting.isNotEmpty()
+
     fun clear() {
         waiting.clear()
         posted = false

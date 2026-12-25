@@ -113,14 +113,16 @@ internal object OverviewRows {
             mapOf(Arrangement.DAILY to daily(context, figures), Arrangement.TRENDS to trends(context, figures),
                 Arrangement.REMEMBER to remember(context, figures), Arrangement.THIS_WEEK to thisWeek(context, figures))
         }
-        if (DataLists.takesEarly) DataLists.soFar(Arrangement.STATS_HOME_CARDS.map { quick[it] ?: DataRow(it, name(context, it), StatIcons.DIAMOND, null, "") })
-        val rows = Arrangement.STATS_HOME_CARDS.map { key ->
-            quick[key] ?: if (key == Arrangement.INSIGHTS) took.step("insights") { insightsRow(context, figures) } else took.step("compare") { compare(context, figures) }
+        if (DataLists.takesEarly) DataLists.soFar(inPlace(quick) { DataRow(it, name(context, it), StatIcons.DIAMOND, null, "") })
+        val rows = inPlace(quick) { key ->
+            if (key == Arrangement.INSIGHTS) took.step("insights") { insightsRow(context, figures) } else took.step("compare") { compare(context, figures) }
         }
         took.log()
         AssistantCards.seen(context, Arrangement.STATS_HOME, rows.map { it.key })
         return rows
     }
+
+    internal fun inPlace(read: Map<String, DataRow>, rest: (String) -> DataRow): List<DataRow> = Arrangement.STATS_HOME_CARDS.map { read[it] ?: rest(it) }
 
     private fun name(context: Context, key: String) = context.getString(StatsHomeFragment.cardName(key))
 

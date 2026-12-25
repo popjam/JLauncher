@@ -47,13 +47,21 @@ object Music {
         parsedJson = json
         parsedDays = days.keys().asSequence().mapNotNull { key ->
             val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
-            val day = days.getJSONObject(key)
-            fun longs(name: String) = day.optJSONObject(name)?.let { a -> a.keys().asSequence().associateWith { a.getLong(it) } }.orEmpty()
-            val plays = day.optJSONObject("plays")?.let { a -> a.keys().asSequence().associateWith { a.getInt(it) } }.orEmpty()
-            val hours = day.optJSONArray("hours")?.let { a -> (0 until a.length()).map { a.getLong(it) } }.orEmpty()
-            date to Day(day.getLong("ms"), longs("artists"), longs("tracks"), plays, hours, longs("apps"))
+            date to read(days.getJSONObject(key))
         }.toMap()
         return parsedDays
+    }
+
+    fun day(context: Context, date: LocalDate): Day? = synchronized(LOCK) {
+        val json = prefs(context).getString(KEY, null) ?: return null
+        if (json === parsedJson) parsedDays[date] else DayJson.of(json, date)?.let(::read)
+    }
+
+    private fun read(day: JSONObject): Day {
+        fun longs(name: String) = day.optJSONObject(name)?.let { a -> a.keys().asSequence().associateWith { a.getLong(it) } }.orEmpty()
+        val plays = day.optJSONObject("plays")?.let { a -> a.keys().asSequence().associateWith { a.getInt(it) } }.orEmpty()
+        val hours = day.optJSONArray("hours")?.let { a -> (0 until a.length()).map { a.getLong(it) } }.orEmpty()
+        return Day(day.getLong("ms"), longs("artists"), longs("tracks"), plays, hours, longs("apps"))
     }
 
     @Volatile private var parsedJson: String? = null

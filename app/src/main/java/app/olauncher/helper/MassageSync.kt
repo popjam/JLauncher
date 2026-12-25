@@ -81,6 +81,7 @@ object MassageSync {
         prefs(context).edit().clear().apply()
         PRIVATE.forEach { file(context, it).delete() }
         memo = null
+        booked = null
     }
 
     private fun keepSession(context: Context, body: String): Boolean {
@@ -127,7 +128,7 @@ object MassageSync {
         val stamp = (listOf(at, prefs(context).getLong("slotsAt", 0)) + (PRIVATE + SLOTS).flatMap { listOf(file(context, it).lastModified(), file(context, it).length()) })
             .joinToString("/")
         memo?.takeIf { it.first == stamp }?.let { return it.second }
-        val appointments = MassageData.appointments(read(context, APPOINTMENTS))
+        val appointments = appointments(context)
         // Signed in, the owner's list (it keeps times closed by their notice, which the public one leaves out)
         val owner = read(context, OWNER_SLOTS)?.takeIf { signedIn(context) }
         val snapshot = Snapshot(
@@ -139,6 +140,16 @@ object MassageSync {
         )
         memo = stamp to snapshot
         return snapshot
+    }
+
+    @Volatile private var booked: Triple<Long, Long, List<MassageData.Appointment>>? = null
+
+    fun appointments(context: Context): List<MassageData.Appointment> {
+        val kept = file(context, APPOINTMENTS)
+        ReadInputs.file(kept)
+        val (changed, size) = kept.lastModified() to kept.length()
+        booked?.takeIf { it.first == changed && it.second == size }?.let { return it.third }
+        return MassageData.appointments(read(context, APPOINTMENTS)).also { booked = Triple(changed, size, it) }
     }
 
     /** Whether it's time to fetch again */

@@ -68,6 +68,13 @@ object Routes {
         }
     }
 
+    fun fixes(context: Context, from: Long, until: Long): List<RouteMath.Fix> = synchronized(LOCK) {
+        val file = file(context)
+        ReadInputs.file(file)
+        if (file.lastModified() to file.length() == readStamp) return cached.filter { it.time in from until until }
+        runCatching { RouteMath.between(file, from, until) }.getOrDefault(emptyList())
+    }
+
     private var cached: List<RouteMath.Fix> = emptyList()
     private var readStamp: Pair<Long, Long>? = null
 
@@ -102,6 +109,26 @@ object RouteMath {
         return Fix(parts[0].toLongOrNull() ?: return null, parts[1].toDoubleOrNull() ?: return null,
             parts[2].toDoubleOrNull() ?: return null, parts[3].toFloatOrNull() ?: return null)
     }
+
+    fun between(file: File, from: Long, until: Long): List<Fix> {
+        if (!file.exists()) return emptyList()
+        java.io.RandomAccessFile(file, "r").use { f ->
+            var low = 0L
+            var high = f.length()
+            while (high - low > CHUNK) {
+                val middle = (low + high) / 2
+                f.seek(middle)
+                f.readLine()
+                val at = f.readLine()?.let(::parse)?.time
+                if (at != null && at < from) low = middle else high = middle
+            }
+            f.seek(low)
+            if (low > 0) f.readLine()
+            return java.io.FileInputStream(f.fd).bufferedReader().lineSequence().mapNotNull(::parse).takeWhile { it.time < until }.filter { it.time >= from }.toList()
+        }
+    }
+
+    private const val CHUNK = 4_096L
 
     /** Whether [fix] (taken at [taken]) is new: not stale, not the same fix again, and somewhere real */
     fun worthKeeping(fix: Fix, taken: Long, last: Long, now: Long) =

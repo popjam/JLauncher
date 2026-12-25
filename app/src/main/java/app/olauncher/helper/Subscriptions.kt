@@ -50,6 +50,15 @@ object Subscriptions {
         return find(purchases, marks, dismissed, today).also { last = Last(purchases, marks, dismissed, today, it) }
     }
 
+    fun among(context: Context, merchants: Set<String>): List<Subscription> {
+        val purchases = Spending.purchases(context)
+        val marks = marks(context)
+        val dismissed = dismissed(context)
+        val today = LocalDate.now()
+        last?.let { if (it.purchases === purchases && it.marks === marks && it.dismissed === dismissed && it.today == today) return it.found }
+        return find(purchases.filter { it.merchant in merchants }, marks, dismissed, today)
+    }
+
     private class Last(val purchases: List<Spending.Purchase>, val marks: Map<String, Mark>, val dismissed: Set<String>, val today: LocalDate, val found: List<Subscription>)
 
     @Volatile private var last: Last? = null

@@ -145,7 +145,10 @@ object Vibecoding {
 
     internal fun parse(days: JSONObject): Map<LocalDate, Day> = days.keys().asSequence().mapNotNull { key ->
         val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
-        val day = days.getJSONObject(key)
+        date to read(days.getJSONObject(key))
+    }.toMap()
+
+    private fun read(day: JSONObject): Day {
         val hours = day.optJSONArray("hours")
         val projects = day.optJSONObject("projects")?.let { p ->
             p.keys().asSequence().associateWith { name ->
@@ -159,12 +162,19 @@ object Vibecoding {
                 }
             }
         }.orEmpty().let(::canonical)
-        date to Day(
+        return Day(
             day.optInt("minutes"), day.optInt("prompts"), day.optLong("tokens"), day.optDouble("cost", 0.0),
             day.optString("first").ifEmpty { null }, day.optString("last").ifEmpty { null },
             IntArray(24) { hours?.optInt(it) ?: 0 }, projects,
         )
-    }.toMap()
+    }
+
+    fun day(context: Context, date: LocalDate): Day? = DEVICES.mapNotNull { device ->
+        prefs(context).getString(device, null)?.let { text ->
+            val known = caches.getValue(device).known(text)
+            if (known != null) known.value?.get(date) else DayJson.of(text, date)?.let { runCatching { read(it) }.getOrNull() }
+        }
+    }.reduceOrNull(::add)
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

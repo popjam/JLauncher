@@ -381,8 +381,14 @@ internal object DataLists {
     private val queued = java.util.concurrent.ConcurrentLinkedQueue<Asked>()
 
     fun hurry(id: String, key: String) {
-        queued.filter { it.id == id && it.key == key && it.waiting }.forEach { frontLoader.execute(it) }
+        queued.filter { it.id == id && it.key == key && it.waiting }.forEach(::atFront)
     }
+
+    private val shownFirst = app.olauncher.helper.GoesFirst()
+
+    private const val GIVE_WAY_MS = 3_000L
+
+    private fun atFront(task: Runnable) = frontLoader.execute(shownFirst.ahead(task))
 
     private val early = ThreadLocal<((List<DataRow>) -> Unit)?>()
 
@@ -416,8 +422,17 @@ internal object DataLists {
             keep(id, key, rows, began)
             main.post { done(rows) }
         }
-        if (executor === loader) queued.add(task)
-        executor.execute(task)
+        when {
+            executor === frontLoader -> atFront(task)
+            executor === loader -> {
+                queued.add(task)
+                loader.execute {
+                    shownFirst.giveWay(GIVE_WAY_MS)
+                    task.run()
+                }
+            }
+            else -> executor.execute(task)
+        }
     }
 }
 
@@ -564,6 +579,7 @@ class DataListPageFragment : ListPageFragment() {
     private var rowsLoaded: List<DataRow>? = null
     private var drawn: List<DataRow>? = null
     private var headDrawn: List<Any?> = emptyList()
+    private val shownRows = LinkedHashMap<String, DrawnRow>()
     private val opened = System.nanoTime()
     private var told = false
     internal var loading = false
@@ -683,6 +699,7 @@ class DataListPageFragment : ListPageFragment() {
         statusViews.clear()
         steps.clear()
         rowSpots.clear()
+        shownRows.clear()
         drawn = null
         super.onDestroyView()
     }
@@ -724,9 +741,8 @@ class DataListPageFragment : ListPageFragment() {
             val same = if (!inPlace || failing || before == null || rowViews.isEmpty() || folderRows && actionsLook() != actionsDrawn) null
                 else LiveList.merge(before, rows, blanks = folderRows)
             var postponed = false
-            val shownEarly = partial
             partial = false
-            when {
+            run decide@{ when {
                 view == null -> rowsLoaded = rows
                 before != null && before === drawn && head() == headDrawn && actionsLook() == actionsDrawn && RowSame.look(before)?.equals(RowSame.look(rows)) == true -> {
                     rowsLoaded = rows
@@ -740,12 +756,16 @@ class DataListPageFragment : ListPageFragment() {
                 }
                 inPlace && !asked && (dragged.busy || arranged.busy || items.busy || HoldRow.isOpen()) -> postponed = live == null
                 else -> {
+                    if (before != null && before === drawn && changeRows(rows)) {
+                        showStatus()
+                        return@decide
+                    }
                     rowsLoaded = rows
                     val typing = searchBox?.input?.hasFocus() == true
-                    if (shownEarly) keepingPlace { rebuild() } else rebuild()
+                    rebuild()
                     if (typing) searchBox?.input?.requestFocus()
                 }
-            }
+            } }
             schedule()
             if (readAgain) {
                 readAgain = false
@@ -808,6 +828,9 @@ class DataListPageFragment : ListPageFragment() {
         setText(view, 2, value.orEmpty())
     }
 
+    private fun searches(rows: List<DataRow>): Boolean = source?.searchAlways?.invoke(key) == true || searchable &&
+        ListSearch.shows(ListSearch.mode(requireContext(), searchId), ListSearch.autoOn(requireContext()), rows.count { !it.section })
+
     override fun render() {
         val context = requireContext()
         val rows = rowsLoaded ?: return
@@ -816,9 +839,7 @@ class DataListPageFragment : ListPageFragment() {
         headDrawn = head()
         val ink = context.getColorFromAttr(R.attr.primaryColor)
         val color = titleIconColor ?: ink
-        val count = rows.count { !it.section }
-        val alwaysSearch = source?.searchAlways?.invoke(key) == true
-        if (alwaysSearch || (searchable && ListSearch.shows(ListSearch.mode(context, searchId), ListSearch.autoOn(context), count))) {
+        if (searches(rows)) {
             val box = searchBox ?: SearchBox(context, getString(R.string.search_hint), color, onText = { text ->
                 if (text != query) {
                     query = text
@@ -853,74 +874,125 @@ class DataListPageFragment : ListPageFragment() {
         list.removeAllViews()
         rowViews.clear()
         rowSpots.clear()
+        shownRows.clear()
         steps.clear()
         val customResults = if (query.isNotBlank()) source?.searchRows?.invoke(context, key, query) else null
         val customSearch = customResults != null
         val hand = arrangeName != null && !customSearch
-        val ownOrder = !hand && !customSearch && source?.reorders?.invoke(key) == true && query.isBlank()
-        val hold = when {
-            hand -> arranged
-            ownOrder -> dragged
-            else -> items
-        }
+        val hold = holdFor(customSearch)
         hold.attach(list, scroll)
-        val inOrder = if (hand) all.filter { it.pinned } + all.filter { !it.pinned }.associateBy { it.key }.let { byKey -> ordered(all.filter { !it.pinned }.map { it.key }).mapNotNull { byKey[it] } } else all
-        val rows = customResults ?: ListSearch.filter(inOrder.sortedBy { if (it.status) 0 else if (it.part != null) 1 else 2 }, query, { it.section }) { if (query.isBlank()) it.searchText ?: it.name else searched(it) }
+        val rows = customResults ?: ListSearch.filter(inOrder(all, hand), query, { it.section }) { if (query.isBlank()) it.searchText ?: it.name else searched(it) }
         if (rows.isEmpty()) {
             list.addView(emptyRow(getString(if (query.isBlank()) source?.empty?.invoke(key) ?: R.string.list_empty else R.string.list_no_match)))
             return
         }
-        val ink = context.getColorFromAttr(R.attr.primaryColor)
-        var section = ""
-        rows.forEach { r -> steps.add row@{
-            r.part?.let { part ->
-                list.addView(partView(r.key, part))
-                return@row
-            }
-            if (r.section) {
-                section = r.key
-                list.addView(TextView(context, null, 0, R.style.TextSmall).apply {
-                    text = r.name
-                    textSize = Style.TEXT_SMALL
-                    setTextColor(ink)
-                    alpha = 0.6f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setPadding(24.dpToPx(), 18.dpToPx(), 24.dpToPx(), 4.dpToPx())
-                })
-                return@row
-            }
-            val row = dataRowView(r, blankValue = folderRows)
+        inSections(rows).forEach { (r, section) -> steps.add {
+            val row = rowView(r, section, hold, hand)
             list.addView(row)
-            if (inPlace) (row as? ViewGroup)?.let { rowViews[r.key] = it }
-            if (r.status) {
-                if (r.onTap != null) row.setOnClickListener { r.onTap.invoke(this) } else row.isClickable = false
-                return@row
-            }
-            val lists = app.olauncher.helper.Lists.on(context)
-            val route = routeOf(r)
-            val thing = thingOf(r, route)
-            val tap: (() -> Unit)? = when {
-                r.page != null && lists -> ({ Nav.open(this, DataLists.rowRoute(sourceId, key, r)) })
-                r.open != null -> ({ Nav.open(this, r.open) })
-                r.onTap != null -> ({ r.onTap.invoke(this) })
-                else -> null
-            }
-            val actions = r.actions.map { a -> HoldList.Action(a.label) { if (a.run(this)) reload() } }
-            val group = if (r.fixed) "$section#fixed" else section
-            if (hand) {
-                hold.named(row, r.key, label = r.name, open = route, thing = thing, onTap = tap, group = group, movable = !r.fixed,
-                    onDown = { pressed = rowsLoaded?.firstOrNull { it.key == r.key } },
-                    onHintTap = if (folderRows) ({ pressed?.takeIf { it.key == r.key }?.hintTap?.invoke(this) ?: tap?.invoke() }) else r.hintTap?.let { h -> { h(this) } },
-                    actions = actions + HoldList.Action(getString(R.string.hide)) { hideItem(r.key) })
-            } else {
-                hold.named(row, r.key, label = r.name, open = route, thing = thing, actions = actions,
-                    selectable = lists && hold === items && source?.deletes != null && r.actions.any { it.label == getString(source?.deleteLabel ?: R.string.action_delete) },
-                    // Nothing to offer: holding does nothing rather than show an empty menu
-                    onHold = r.onHold?.let { h -> { h(this) } } ?: if (r.actions.isEmpty() && route == null && thing == null) ({}) else null,
-                    onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, onIconTap = r.iconTap?.let { h -> { h(this) } },
-                    group = group, movable = !r.fixed)
-            }
+            shownRows[r.key] = DrawnRow(row, look(r, section))
         } }
         buildRows()
+    }
+
+    private fun holdFor(customSearch: Boolean): HoldList<String> = when {
+        arrangeName != null && !customSearch -> arranged
+        !customSearch && source?.reorders?.invoke(key) == true && query.isBlank() -> dragged
+        else -> items
+    }
+
+    private fun inOrder(all: List<DataRow>, hand: Boolean): List<DataRow> {
+        val placed = if (hand) all.filter { it.pinned } + all.filter { !it.pinned }.associateBy { it.key }.let { byKey -> ordered(all.filter { !it.pinned }.map { it.key }).mapNotNull { byKey[it] } } else all
+        return placed.sortedBy { if (it.status) 0 else if (it.part != null) 1 else 2 }
+    }
+
+    private fun inSections(rows: List<DataRow>): List<Pair<DataRow, String>> {
+        var section = ""
+        return rows.map { r ->
+            if (r.section) section = r.key
+            r to section
+        }
+    }
+
+    private fun look(r: DataRow, section: String): Any? = RowSame.look(listOf(r))?.let { listOf(it, section) }
+
+    private fun changeRows(rows: List<DataRow>): Boolean {
+        val list = body ?: return false
+        if (!Lists.on(requireContext()) || rows.isEmpty() || query.isNotBlank() || shownRows.isEmpty() && !steps.waits) return false
+        if (head() != headDrawn || actionsLook() != actionsDrawn || searches(rows) != (searchBox != null)) return false
+        if (dragged.busy || arranged.busy || items.busy) return false
+        steps.finish()
+        val hand = arrangeName != null
+        val hold = holdFor(false)
+        val read = inSections(inOrder(rows, hand))
+        if (list.childCount != shownRows.size) return false
+        val stay = RowPlan.stay(shownRows.mapValues { it.value.look }, read.map { (r, section) -> r.key to look(r, section) }) ?: return false
+        if (read.isEmpty()) return false
+        rowsLoaded = rows
+        drawn = rows
+        keepingPlace {
+            val was = LinkedHashMap(shownRows)
+            shownRows.clear()
+            val spots = LinkedHashMap(rowSpots)
+            rowSpots.clear()
+            read.forEach { (r, section) ->
+                val old = was[r.key]
+                val timeline = r.part as? RowPart.Timeline
+                val view = when {
+                    old != null && r.key in stay -> old.view.also {
+                        if (timeline != null) timeline.moments.forEach { m -> spots[m.row.key]?.let { spot -> rowSpots[m.row.key] = spot } } else rowSpots[r.key] = it
+                    }
+                    old != null && timeline != null && changeTimeline(old.view, r.key, timeline) -> old.view
+                    else -> rowView(r, section, hold, hand)
+                }
+                shownRows[r.key] = DrawnRow(view, look(r, section))
+            }
+            RowPlan.place(list, shownRows.values.map { it.view })
+            steps.finish()
+        }
+        return true
+    }
+
+    private fun rowView(r: DataRow, section: String, hold: HoldList<String>, hand: Boolean): View {
+        val context = requireContext()
+        r.part?.let { return partView(r.key, it) }
+        if (r.section) return TextView(context, null, 0, R.style.TextSmall).apply {
+            text = r.name
+            textSize = Style.TEXT_SMALL
+            setTextColor(context.getColorFromAttr(R.attr.primaryColor))
+            alpha = 0.6f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(24.dpToPx(), 18.dpToPx(), 24.dpToPx(), 4.dpToPx())
+        }
+        val row = dataRowView(r, blankValue = folderRows)
+        rowSpots[r.key] = row
+        if (inPlace) (row as? ViewGroup)?.let { rowViews[r.key] = it }
+        if (r.status) {
+            if (r.onTap != null) row.setOnClickListener { r.onTap.invoke(this) } else row.isClickable = false
+            return row
+        }
+        val lists = Lists.on(context)
+        val route = routeOf(r)
+        val thing = thingOf(r, route)
+        val tap: (() -> Unit)? = when {
+            r.page != null && lists -> ({ Nav.open(this, DataLists.rowRoute(sourceId, key, r)) })
+            r.open != null -> ({ Nav.open(this, r.open) })
+            r.onTap != null -> ({ r.onTap.invoke(this) })
+            else -> null
+        }
+        val actions = r.actions.map { a -> HoldList.Action(a.label) { if (a.run(this)) reload() } }
+        val group = if (r.fixed) "$section#fixed" else section
+        if (hand) {
+            hold.named(row, r.key, label = r.name, open = route, thing = thing, onTap = tap, group = group, movable = !r.fixed,
+                onDown = { pressed = rowsLoaded?.firstOrNull { it.key == r.key } },
+                onHintTap = if (folderRows) ({ pressed?.takeIf { it.key == r.key }?.hintTap?.invoke(this) ?: tap?.invoke() }) else r.hintTap?.let { h -> { h(this) } },
+                actions = actions + HoldList.Action(getString(R.string.hide)) { hideItem(r.key) })
+        } else {
+            hold.named(row, r.key, label = r.name, open = route, thing = thing, actions = actions,
+                selectable = lists && hold === items && source?.deletes != null && r.actions.any { it.label == getString(source?.deleteLabel ?: R.string.action_delete) },
+                onHold = r.onHold?.let { h -> { h(this) } } ?: if (r.actions.isEmpty() && route == null && thing == null) ({}) else null,
+                onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, onIconTap = r.iconTap?.let { h -> { h(this) } },
+                group = group, movable = !r.fixed)
+        }
+        return row
     }
 }

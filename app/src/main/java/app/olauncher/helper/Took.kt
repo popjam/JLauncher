@@ -12,11 +12,9 @@ internal class Took(private val what: String, private val now: () -> Long = Syst
         try {
             return block()
         } finally {
-            steps += name to now() - from
+            synchronized(steps) { steps += name to now() - from }
         }
     }
-
-    val soFarMs: Long get() = ms(now() - began)
 
     fun words(): String = "$what ${ms(now() - began)} ms" + steps.filter { it.second >= MS }.joinToString("") { " · ${it.first} ${ms(it.second)}" }
 

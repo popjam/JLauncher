@@ -42,12 +42,18 @@ object Sleep {
         parsedJson = json
         parsedNights = nights.keys().asSequence().mapNotNull { key ->
             val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
-            val night = nights.getJSONObject(key)
-            date to Night(night.getLong("start"), night.getLong("end"), night.getLong("asleep"), night.optInt("checks"),
-                night.optLong("late"), night.optLong("morning"))
+            date to read(nights.getJSONObject(key))
         }.toMap()
         return parsedNights
     }
+
+    fun night(context: Context, date: LocalDate): Night? = synchronized(LOCK) {
+        val json = prefs(context).getString(KEY, null) ?: return null
+        if (json === parsedJson) parsedNights[date] else DayJson.of(json, date)?.let(::read)
+    }
+
+    private fun read(night: JSONObject) = Night(night.getLong("start"), night.getLong("end"), night.getLong("asleep"), night.optInt("checks"),
+        night.optLong("late"), night.optLong("morning"))
 
     private var parsedJson: String? = null
     private var parsedNights: Map<LocalDate, Night> = emptyMap()

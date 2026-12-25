@@ -629,7 +629,8 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
                 }
             }
             if (schedule.start == schedule.end) return days + " " + context.getString(R.string.lockdown_all_day).lowercase(Locale.getDefault())
-            return days + " " + Formats.timeRange(context, Formats.minutesOfDay(schedule.start), Formats.minutesOfDay(schedule.end))
+            val times = Formats.timeRange(context, Formats.minutesOfDay(schedule.start), Formats.minutesOfDay(schedule.end))
+            return days + " " + if (short) times.replace(' ', '\u00A0') else times
         }
 
         /** Says [message] in lockdown's sheet, or a toast when the accessibility service isn't on */

@@ -101,11 +101,20 @@ object DeviceTime {
         val days = json.optJSONObject("days") ?: return emptyMap()
         return days.keys().asSequence().mapNotNull { key ->
             val date = runCatching { LocalDate.parse(key) }.getOrNull() ?: return@mapNotNull null
-            val day = days.getJSONObject(key)
-            val apps = day.optJSONObject("apps")?.let { a -> a.keys().asSequence().associateWith { a.getInt(it) } }.orEmpty()
-            date to Day(day.getInt("minutes"), day.optString("first").ifEmpty { null }, day.optString("last").ifEmpty { null }, apps,
-                ScreenSpans.decode(day.optString("spans")))
+            date to read(days.getJSONObject(key))
         }.toMap()
+    }
+
+    private fun read(day: JSONObject): Day {
+        val apps = day.optJSONObject("apps")?.let { a -> a.keys().asSequence().associateWith { a.getInt(it) } }.orEmpty()
+        return Day(day.getInt("minutes"), day.optString("first").ifEmpty { null }, day.optString("last").ifEmpty { null }, apps,
+            ScreenSpans.decode(day.optString("spans")))
+    }
+
+    fun day(context: Context, device: Device, date: LocalDate): Day? = synchronized(LOCK) {
+        val json = prefs(context).getString(device.key, null) ?: return null
+        val known = parsed[device]?.takeIf { it.first === json }
+        if (known != null) known.second[date] else DayJson.of(json, date)?.let(::read)
     }
 
     /** A file's text from the picked folder, by its name */

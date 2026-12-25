@@ -216,14 +216,15 @@ object People {
         return readCalls(context, from)?.also { callsKept = at to it }.orEmpty()
     }
 
-    private fun readCalls(context: Context, from: LocalDate): Map<LocalDate, Calls>? {
+    private fun readCalls(context: Context, from: LocalDate, until: LocalDate? = null): Map<LocalDate, Calls>? {
         val start = from.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val end = until?.atStartOfDay(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: Long.MAX_VALUE
         val rows = mutableListOf<Triple<LocalDate, Pair<Int, Long>, String>>()
         val names = mutableListOf<String>()
         val read = runCatching {
             context.contentResolver.query(CallLog.Calls.CONTENT_URI,
                 arrayOf(CallLog.Calls.DATE, CallLog.Calls.DURATION, CallLog.Calls.TYPE, CallLog.Calls.CACHED_NAME, CallLog.Calls.NUMBER),
-                "${CallLog.Calls.DATE} >= ?", arrayOf(start.toString()), null)?.use { c ->
+                "${CallLog.Calls.DATE} >= ? AND ${CallLog.Calls.DATE} < ?", arrayOf(start.toString(), end.toString()), null)?.use { c ->
                 while (c.moveToNext()) {
                     val date = Instant.ofEpochMilli(c.getLong(0)).atZone(ZoneId.systemDefault()).toLocalDate()
                     val shown = (c.getString(3)?.takeIf { it.isNotBlank() } ?: c.getString(4).orEmpty()).trim()
@@ -252,13 +253,34 @@ object People {
         val today = LocalDate.now()
         kept?.let { if (it.text === text && it.calls === calls && it.since == since && it.today == today) return it.days }
         return generateSequence(since) { it.plusDays(1) }.takeWhile { it <= today }.associateWith { date ->
-            val m = counts.optJSONObject(date.toString())
-            val c = calls[date]
-            val who = (m?.optJSONArray("who")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()) + c?.who.orEmpty()
-            val from = m?.optJSONObject("from")?.let { f -> mergeNames(f.keys().asSequence().associateWith { f.optInt(it) }) }.orEmpty()
-            Day(c?.count ?: 0, c?.ms ?: 0L, c?.missed ?: 0, m?.optInt("in") ?: 0, m?.optInt("out") ?: 0, who.toSet().size,
-                from, c?.byName.orEmpty(), c?.countByName.orEmpty())
+            read(counts.optJSONObject(date.toString()), calls[date])
         }.also { kept = Kept(text, calls, since, today, it) }
+    }
+
+    private fun read(m: JSONObject?, c: Calls?): Day {
+        val who = (m?.optJSONArray("who")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()) + c?.who.orEmpty()
+        val from = m?.optJSONObject("from")?.let { f -> mergeNames(f.keys().asSequence().associateWith { f.optInt(it) }) }.orEmpty()
+        return Day(c?.count ?: 0, c?.ms ?: 0L, c?.missed ?: 0, m?.optInt("in") ?: 0, m?.optInt("out") ?: 0, who.toSet().size,
+            from, c?.byName.orEmpty(), c?.countByName.orEmpty())
+    }
+
+    fun day(context: Context, date: LocalDate): Day? {
+        val since = since(context) ?: return null
+        if (date < since || date > LocalDate.now()) return null
+        val text = prefs(context).getString(MESSAGES, null)
+        val messages = text?.let {
+            val known = messagesCache.known(it)
+            if (known != null) known.value?.optJSONObject(date.toString()) else DayJson.of(it, date)
+        }
+        return read(messages, callsOn(context, since, date))
+    }
+
+    private fun callsOn(context: Context, since: LocalDate, date: LocalDate): Calls? {
+        ReadInputs.note("calls") { hasCallLog(context) to callsChanged.get() }
+        if (!hasCallLog(context)) return null
+        val at = CallsAt(since, callsChanged.get(), ZoneId.systemDefault())
+        callsKept?.let { if (callsWatched.get() && it.first == at) return it.second[date] }
+        return readCalls(context, date, date.plusDays(1))?.get(date)
     }
 
     private class Kept(val text: String?, val calls: Map<LocalDate, Calls>, val since: LocalDate, val today: LocalDate, val days: Map<LocalDate, Day>)
