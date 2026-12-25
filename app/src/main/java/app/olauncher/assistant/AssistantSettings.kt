@@ -35,6 +35,7 @@ import app.olauncher.helper.Week
 import app.olauncher.helper.WhereIWas
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.isAccessServiceEnabled
+import app.olauncher.t3.BubbleSize
 import app.olauncher.t3.T3PhoneKey
 import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.T3QuickStore
@@ -274,6 +275,9 @@ object AssistantSettings {
                 choices = { listOf(Choice("dot", R.string.badge_dot), Choice("number", R.string.badge_number), Choice("both", R.string.badge_both),
                     Choice("off", R.string.off)) },
                 get = { c -> prefs(c).assistantDrawingBadge }, set = { c, v -> prefs(c).assistantDrawingBadge = str(v) }),
+            SettingDef("home.bubbleSize", "bubbleSize", AVATAR, R.string.bubble_size, SettingType.CHOICE,
+                choices = { listOf(Choice(BubbleSize.SMALL, R.string.size_small), Choice(BubbleSize.MEDIUM, R.string.size_medium), Choice(BubbleSize.LARGE, R.string.size_large)) },
+                get = { c -> prefs(c).bubbleSize }, set = { c, v -> prefs(c).bubbleSize = str(v) }),
             SettingDef("home.faces", "faces", AVATAR, R.string.faces, SettingType.CHOICE,
                 choices = { listOf(Choice(Faces.ASSISTANT, R.string.faces_assistant), Choice(Faces.PLAIN, R.string.faces_plain)) },
                 get = { c -> prefs(c).faces }, set = { c, v -> prefs(c).faces = str(v) }),

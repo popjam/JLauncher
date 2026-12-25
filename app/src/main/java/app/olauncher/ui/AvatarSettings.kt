@@ -18,6 +18,7 @@ import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.t3.AssistantFace
+import app.olauncher.t3.BubbleSize
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Moods
 import app.olauncher.ui.t3ui.AssistantDrawingView
@@ -50,6 +51,12 @@ internal object AvatarSettings {
                 listOf(R.string.badge_dot, R.string.badge_number, R.string.badge_both, R.string.off).map { context.getString(it) },
                 BADGES.indexOf(prefs.assistantDrawingBadge), level = 1, enabled = on) {
                 prefs.assistantDrawingBadge = BADGES[it]
+                page.render()
+            },
+            page.cycle("bubbleSize", context.getString(R.string.bubble_size), R.string.info_bubble_size,
+                listOf(R.string.size_small, R.string.size_medium, R.string.size_large).map { context.getString(it) },
+                BubbleSize.ALL.indexOf(prefs.bubbleSize), level = 1, enabled = on) {
+                prefs.bubbleSize = BubbleSize.ALL[it]
                 page.render()
             },
             page.segment("faces", context.getString(R.string.faces), R.string.info_faces, listOf(R.string.faces_assistant, R.string.faces_plain).map { context.getString(it) },

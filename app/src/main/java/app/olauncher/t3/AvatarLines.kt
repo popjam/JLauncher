@@ -38,7 +38,7 @@ object AvatarLines {
     private var failedAt = 0L
 
     var onAsked: (() -> Unit)? = null
-    var onAnswer: ((ready: Boolean) -> Unit)? = null
+    val wait = LineWait()
 
     fun settings(context: Context): BubbleSettings = BubbleSettings.of(T3Settings.shown(context), T3AssistantStore.chat(context)?.avatarHold == true)
 
@@ -112,7 +112,7 @@ object AvatarLines {
         if (line != null && AvatarNow.name(app) == line.avatar && lines(app).none { it.text == line.text }) save(app, lines(app) + line)
         val moved = AvatarNow.name(app) != name
         if (line != null || moved) fill(app)
-        if (!moved || pick(app) != null) onAnswer?.invoke(pick(app) != null)
+        if (!moved || pick(app) != null) wait.answer(pick(app) != null)
     }
 
     private fun journal(context: Context, settings: BubbleSettings, today: LocalDate) =

@@ -749,6 +749,10 @@ class Prefs(context: Context) {
         get() = prefs.getString("ASSISTANT_DRAWING_SIZE", null) ?: "large"
         set(value) = prefs.edit { putString("ASSISTANT_DRAWING_SIZE", value) }
 
+    var bubbleSize: String
+        get() = prefs.getString("BUBBLE_SIZE", null) ?: "medium"
+        set(value) = prefs.edit { putString("BUBBLE_SIZE", value) }
+
     var assistantDrawingBadge: String
         get() = prefs.getString("ASSISTANT_DRAWING_BADGE", null) ?: "dot"
         set(value) = prefs.edit { putString("ASSISTANT_DRAWING_BADGE", value) }

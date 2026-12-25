@@ -83,6 +83,7 @@ The assistant's drawing on Home (its pictures are changed with T3 Mod's assistan
   drawing on | off                show or hide it
   drawing size small|medium|large|extra large   (or 50-200 when Home isn't Classic)
   drawing speak                   say a line the next time Home is in front (never during lockdown or bedtime)
+  drawing bubble small|medium|large   how big its speech bubble is
   drawing sign dot|number|both|off    how unread messages show on it
   drawing faces assistant|plain   what popups and mood faces show: its drawings, or the plain pixel face
 

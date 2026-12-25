@@ -387,6 +387,9 @@ Behaviours (keep them on every page):
 - `ui/HomeBubble.kt` is one see-through view over Home for the bubble (closed, it lets every touch through); `HomeFragment` gives it the face's box, the boxes to keep clear
   and the room. Pure and tested (`BubbleTest`): `t3/SpeechBubble.kt` (shape, layout, placing, tail, taps and typing), `t3/BubbleFont.kt` (pixel letters),
   `t3/BubbleTiming.kt` (when, settings, habits). `t3/AvatarLines.kt` keeps the lines in `filesDir/t3-avatar-lines.json`.
+- One hold shows one line, which stays until he closes it or holds again: `LineWait` tells of an answer once, because showing a line fetches the next one (tested).
+- Its size is Bubble size (`home.bubbleSize`): Medium is 160 cells across the screen (3 px on the Jelly Star, as in the mock-up he picked), whatever the density (`BubbleSize`, tested). A
+  line that doesn't fit the page is shown with smaller cells.
 - Placing (`BubbleSpot`, James 2026-12-25): right under the name, as wide as the room beside the app names allows, never beside the clock. It may cover the widget row
   (`Around.brief`), not the clock, date or app names (`Around.clear`); the tail goes up on the side of the name where it covers least. A word wider than its row is split with a hyphen.
 - The bubble is the avatar's own `bubble` (`{text, fill, tail, frame?}`, T3 Mod's AGENTS.md); without one, a plain bubble in the avatar's colours. Never build a frame into the app.
@@ -517,7 +520,7 @@ Behaviours (keep them on every page):
     `apps.style` and `apps.autoDraw`.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
     `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
-    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | place <x> <y>|reset | speak` (the
+    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | bubble small|medium|large | place <x> <y>|reset | speak` (the
     assistant's drawing on Home, and which faces popups and moods show; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
     `order` (Stats › Lists is the list `Stats › Lists`; its lists on or off are also the setting `lists.pages`); `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
     `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |

@@ -353,4 +353,30 @@ class BubbleTest {
         assertFalse(BubbleSettings.of(after(T3SettingEdit.Level(row.id, null, "off")), animates = true).wanted)
         assertEquals(row.value, after(T3SettingEdit.Level(row.id, "joke", "off"), T3SettingEdit.Level(row.id, null, "normal")).get(row.id)!!.value)
     }
+
+    @Test
+    fun aLineThatWasWaitedForStaysWhenTheNextOneArrives() {
+        val wait = LineWait()
+        val shown = ArrayList<String>()
+        val ready = ArrayDeque(listOf("first", "second", "third"))
+        fun present(text: String) {
+            shown += text
+            if (ready.isNotEmpty()) wait.answer(true)
+        }
+        wait.start { present(ready.removeFirst()) }
+        wait.answer(true)
+        wait.answer(true)
+        assertEquals(listOf("first"), shown)
+        wait.start { shown += if (it) "a line" else "nothing yet" }
+        wait.stop()
+        wait.answer(false)
+        assertEquals(listOf("first"), shown)
+    }
+
+    @Test
+    fun theBubbleIsAsBigAsOnTheMockUpWhateverTheDensity() {
+        assertEquals(listOf(2, 3, 4), BubbleSize.ALL.map { BubbleSize.cell(480, it) })
+        assertEquals(listOf(5, 7, 9), BubbleSize.ALL.map { BubbleSize.cell(1080, it) })
+        assertEquals(1, BubbleSize.cell(100, BubbleSize.SMALL))
+    }
 }

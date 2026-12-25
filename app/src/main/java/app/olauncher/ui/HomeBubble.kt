@@ -19,12 +19,15 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.fragment.app.Fragment
 import app.olauncher.R
+import app.olauncher.data.Prefs
 import app.olauncher.helper.Bedtime
+import app.olauncher.t3.AvatarBubble
 import app.olauncher.t3.AvatarLines
 import app.olauncher.t3.BubbleLayout
 import app.olauncher.t3.BubbleLine
 import app.olauncher.t3.BubbleSettings
 import app.olauncher.t3.BubbleShape
+import app.olauncher.t3.BubbleSize
 import app.olauncher.t3.BubbleSpot
 import app.olauncher.t3.BubbleTalk
 import app.olauncher.t3.BubbleTiming
@@ -41,6 +44,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 @SuppressLint("ViewConstructor")
@@ -79,7 +83,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     private var taking = false
     private var heldAgain = false
     private var resumed = false
-    private val cell get() = max(1, (CELL_DP * resources.displayMetrics.density).roundToInt())
+    private var cell = 1
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -147,12 +151,15 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     private fun speak(byHold: Boolean) {
         alone = !byHold
         needs = needsNow()
-        AvatarLines.onAnswer = null
+        AvatarLines.wait.stop()
         removeCallbacks(late)
         val line = AvatarLines.pick(context)
         if (line != null) return present(line, waiting = false)
         present(null, waiting = true)
-        AvatarLines.onAnswer = { ready -> if (ready) AvatarLines.pick(context)?.let { present(it, waiting = false) } else notYet() }
+        AvatarLines.wait.start { ready ->
+            removeCallbacks(late)
+            if (ready) AvatarLines.pick(context)?.let { present(it, waiting = false) } else notYet()
+        }
         postDelayed(late, WAIT_MS)
         AvatarLines.fill(context, force = true)
     }
@@ -160,7 +167,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     private val late = Runnable { notYet() }
 
     private fun notYet() {
-        AvatarLines.onAnswer = null
+        AvatarLines.wait.stop()
         removeCallbacks(late)
         if (shown?.line != null || !open) return
         present(BubbleLine("", "", "", context.getString(R.string.bubble_none_yet)), waiting = false)
@@ -181,7 +188,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         if (clock != kept) AvatarLines.setClock(context, clock)
         if (!BubbleTiming.due(clock, settings.perDay, now, ZoneId.systemDefault()) || !quietPlace(settings)) return
         if (AvatarLines.pick(context) == null) {
-            if (clock.asked) AvatarLines.onAnswer = { ready -> if (ready) arrived() }
+            if (clock.asked) AvatarLines.wait.start { ready -> if (ready) arrived() }
             return
         }
         if (SystemClock.uptimeMillis() - touchedAt < SETTLE_MS) return arrived()
@@ -209,16 +216,31 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         return CellBox(l, t, ceil(right / c).toInt() - l, ceil(bottom / c).toInt() - t)
     }
 
-    private fun present(line: BubbleLine?, waiting: Boolean) {
-        val bubble = AvatarNow.avatar(context)?.bubble
-        val face = host.face()?.cells()
-        if (bubble == null || face == null || width == 0) return clear()
+    private fun page(): BubbleSpot.Page {
         val room = host.room().cells()
-        val page = BubbleSpot.Page(width / cell, height / cell, room.top + 1, room.bottom - 1, EDGE)
+        return BubbleSpot.Page(width / cell, height / cell, room.top + 1, room.bottom - 1, EDGE)
+    }
+
+    private fun fits(box: CellBox) = page().let { box.left >= it.edge && box.right <= it.width - it.edge && box.top >= it.top && box.bottom <= it.bottom }
+
+    private fun place(bubble: AvatarBubble, line: BubbleLine?, face: Rect): BubbleSpot.Spot {
+        val page = page()
         val most = page.width - 2 * EDGE
         val layouts = if (line == null) listOf(BubbleLayout.waiting(bubble)) else WIDTHS.map { BubbleLayout.of(bubble, line, minOf(it, most)) }
-        val around = BubbleSpot.Around(face, host.name()?.cells(), host.keep().map { it.cells() }, host.widgets().map { it.cells() })
-        val spot = BubbleSpot.find(page, around, layouts, GAP)
+        val around = BubbleSpot.Around(face.cells(), host.name()?.cells(), host.keep().map { it.cells() }, host.widgets().map { it.cells() })
+        return BubbleSpot.find(page, around, layouts, GAP)
+    }
+
+    private fun present(line: BubbleLine?, waiting: Boolean) {
+        val bubble = AvatarNow.avatar(context)?.bubble
+        val face = host.face()
+        if (bubble == null || face == null || width == 0) return clear()
+        cell = BubbleSize.cell(min(width, height), Prefs(context).bubbleSize)
+        var spot = place(bubble, line, face)
+        while (cell > 1 && !fits(spot.box)) {
+            cell--
+            spot = place(bubble, line, face)
+        }
         val tail = spot.tail
         val typed = AvatarLines.settings(context).typing && ValueAnimator.areAnimatorsEnabled()
         val was = open
@@ -346,7 +368,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     }
 
     private fun letGo() {
-        AvatarLines.onAnswer = null
+        AvatarLines.wait.stop()
         removeCallbacks(late)
         removeCallbacks(holding)
         shown = null
@@ -435,7 +457,6 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     }
 
     companion object {
-        private const val CELL_DP = 2f
         private const val EDGE = 4
         private const val GAP = 6
         private const val SETTLE_MS = 1200L

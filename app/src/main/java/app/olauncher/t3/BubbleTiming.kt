@@ -235,3 +235,36 @@ object BubbleHabits {
         return out.take(MOST)
     }
 }
+
+class LineWait {
+
+    private var then: ((Boolean) -> Unit)? = null
+
+    fun start(then: (ready: Boolean) -> Unit) { this.then = then }
+
+    fun stop() { then = null }
+
+    fun answer(ready: Boolean) {
+        val told = then ?: return
+        then = null
+        told(ready)
+    }
+}
+
+object BubbleSize {
+
+    const val SMALL = "small"
+    const val MEDIUM = "medium"
+    const val LARGE = "large"
+    val ALL = listOf(SMALL, MEDIUM, LARGE)
+    private const val ACROSS = 160f
+
+    fun cell(width: Int, size: String): Int {
+        val share = when (size) {
+            SMALL -> 2 / 3f
+            LARGE -> 4 / 3f
+            else -> 1f
+        }
+        return (width / ACROSS * share).roundToInt().coerceAtLeast(1)
+    }
+}
