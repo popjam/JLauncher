@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import app.olauncher.data.MoodStore
 import app.olauncher.data.Prefs
 import app.olauncher.helper.Defensive
 import app.olauncher.helper.DefensiveCheck
@@ -97,7 +98,7 @@ object AvatarLines {
         val near = if (settings.speaks(BubbleSettings.WILDLIFE)) Prefs(app).let { LineAsk.rough(it.weatherLatitude, it.weatherLongitude) } else null
         worker.execute {
             val line = runCatching {
-                val ask = LineAsk(name, habits(app, settings, today), skip, seen, today, ZoneId.systemDefault(), near)
+                val ask = LineAsk(name, habits(app, settings, today), skip, seen, today, ZoneId.systemDefault(), near, journal(app, settings, today))
                 val body = T3Backup.call(app) { api, _ -> api.assistantLine(ask) }
                 BubbleLine.parse(JSONObject(body).optJSONObject("line"))
             }.getOrNull()
@@ -113,6 +114,10 @@ object AvatarLines {
         if (line != null || moved) fill(app)
         if (!moved || pick(app) != null) onAnswer?.invoke(pick(app) != null)
     }
+
+    private fun journal(context: Context, settings: BubbleSettings, today: LocalDate) =
+        if (!settings.remembers(BubbleSettings.JOURNAL)) null
+        else runCatching { LineAsk.oldNote(MoodStore(context).load().days.mapValues { it.value.note }, today) { random.nextInt(it) } }.getOrNull()
 
     private fun habits(context: Context, settings: BubbleSettings, today: LocalDate): List<String> {
         val screen = settings.uses(BubbleSettings.SCREEN)

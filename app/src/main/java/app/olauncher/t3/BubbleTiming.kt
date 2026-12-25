@@ -70,7 +70,11 @@ data class BubbleSettings(
 
     fun speaks(kind: String) = kinds == null || kind in kinds
 
-    fun uses(source: String) = speaks(PERSONAL) && (sources == null || source in sources)
+    fun uses(source: String) = speaks(PERSONAL) && on(source)
+
+    fun remembers(source: String) = speaks(MEMORY) && on(source)
+
+    private fun on(source: String) = sources == null || source in sources
 
     companion object {
         const val HOLD_LINE = "line"
@@ -78,6 +82,8 @@ data class BubbleSettings(
         const val HOLD_SETTINGS = "settings"
         const val HOLD_NOTHING = "nothing"
         const val PERSONAL = "personal"
+        const val MEMORY = "memory"
+        const val JOURNAL = "journal"
         const val WILDLIFE = "sighting"
         const val SCREEN = "screen"
         const val SPENDING = "spending"
@@ -125,16 +131,30 @@ data class LineMemory(val day: String = "", val once: Set<String> = emptySet(), 
     }
 }
 
-data class LineAsk(val name: String, val habits: List<String>, val skip: Set<String>, val seen: Set<String>, val day: LocalDate, val zone: ZoneId, val near: Pair<Double, Double>?) {
+data class LineAsk(val name: String, val habits: List<String>, val skip: Set<String>, val seen: Set<String>, val day: LocalDate, val zone: ZoneId, val near: Pair<Double, Double>?,
+    val journal: Pair<LocalDate, String>? = null) {
 
     fun json(): JSONObject = JSONObject().put("name", name).put("day", day.toString()).put("dayEnds", day.plusDays(1).atStartOfDay(zone).toInstant().toString()).apply {
         if (habits.isNotEmpty()) put("habits", JSONArray(habits))
         if (skip.isNotEmpty()) put("skip", JSONArray(skip.toList()))
         if (seen.isNotEmpty()) put("seen", JSONArray(seen.toList()))
+        journal?.let { (date, text) -> put("journal", JSONObject().put("day", date.toString()).put("text", text)) }
         near?.let { (lat, lon) -> put("near", JSONObject().put("lat", lat).put("lon", lon)) }
     }
 
     companion object {
+        private const val OLD_DAYS = 1L
+        private const val NOTE_LEAST = 60
+        private const val NOTE_MOST = 18_000
+
+        fun oldNote(notes: Map<String, String?>, today: LocalDate, pick: (Int) -> Int): Pair<LocalDate, String>? {
+            val old = notes.mapNotNull { (key, note) ->
+                val date = runCatching { LocalDate.parse(key) }.getOrNull()?.takeIf { it < today.minusDays(OLD_DAYS) }
+                if (date == null || note == null || note.length < NOTE_LEAST) null else date to note.take(NOTE_MOST)
+            }.sortedBy { it.first }
+            return if (old.isEmpty()) null else old[pick(old.size)]
+        }
+
         fun rough(lat: Float, lon: Float): Pair<Double, Double>? = if (lat.isNaN() || lon.isNaN()) null else rough(lat) to rough(lon)
 
         private fun rough(degrees: Float) = (degrees * 5).roundToInt() / 5.0

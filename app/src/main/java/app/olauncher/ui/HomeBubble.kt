@@ -21,7 +21,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.Bedtime
-import app.olauncher.helper.Lockdown
 import app.olauncher.t3.AvatarLines
 import app.olauncher.t3.BubbleLayout
 import app.olauncher.t3.BubbleLine
@@ -196,7 +195,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
 
     private fun quietPlace(settings: BubbleSettings): Boolean {
         if (BubbleTiming.quiet(LocalTime.now(), settings.quietFrom, settings.quietTo) || Bedtime.on()) return false
-        if (Lockdown.isOn(context) || T3Lock.current(context) != null || T3Block.on(context)) return false
+        if (T3Lock.assistantLocked(T3Lock.current(context)) || T3Block.on(context)) return false
         if (needsNow() > 0 || T3AssistantStore.chat(context)?.answering == true) return false
         if (Sheet.anyShown() || host.busy() || fragment.view?.hasWindowFocus() != true) return false
         val audio = context.getSystemService(AudioManager::class.java)

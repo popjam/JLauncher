@@ -56,7 +56,7 @@
    "value": true,
    "valueLabel": "On",
    "default": true,
-   "help": "Now and then the avatar says something when you go Home. It stays quiet during a lockdown, in Bedtime mode and while something is waiting for you.",
+   "help": "Now and then the avatar says something when you go Home. It stays quiet in Bedtime mode, while something is waiting for you, and in a lockdown only when Lock Personal Assistant is on.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -522,6 +522,30 @@
    }
   },
   {
+   "id": "assistant.bubbleMemoryDays",
+   "label": "Memories older than",
+   "group": "avatar",
+   "section": "What it says",
+   "machine": null,
+   "shared": true,
+   "type": {
+    "kind": "number",
+    "min": 1,
+    "max": 60,
+    "unit": "days"
+   },
+   "value": 2,
+   "valueLabel": "2 days",
+   "default": 2,
+   "help": "How long ago something must have happened before it can be a memory. When nothing suitable is that old, no memory is shown.",
+   "onlyWhen": {
+    "id": "assistant.bubble",
+    "is": [
+     "true"
+    ]
+   }
+  },
+  {
    "id": "assistant.bubbleSourcesOn",
    "label": "Personal info used",
    "group": "avatar",
@@ -536,8 +560,12 @@
       "label": "Your chat with the assistant"
      },
      {
-      "value": "notes",
-      "label": "The assistant's notes"
+      "value": "threads",
+      "label": "Your old T3 threads"
+     },
+     {
+      "value": "journal",
+      "label": "Your journal"
      },
      {
       "value": "screen",
@@ -560,22 +588,24 @@
    },
    "value": [
     "chat",
-    "notes",
+    "threads",
+    "journal",
     "screen",
     "spending",
     "notifications",
     "computers"
    ],
-   "valueLabel": "Your chat with the assistant, The assistant's notes, Screen time and apps, Spending, Notifications, Computers",
+   "valueLabel": "Your chat with the assistant, Your old T3 threads, Your journal, Screen time and apps, Spending, Notifications, Computers",
    "default": [
     "chat",
-    "notes",
+    "threads",
+    "journal",
     "screen",
     "spending",
     "notifications",
     "computers"
    ],
-   "help": "What personal lines and memories can draw from. Memories are real events from more than a few days ago, from your chat and notes; personal lines are about you recently. For notifications, only which app sends the most or gets swiped away the most is used, never what they say.",
+   "help": "What personal lines and memories can draw from. Memories come from old chats, old T3 threads and journal entries; health, low moods, money and other people's names are left out. Personal lines are about you recently. For notifications, only which app sends the most or gets swiped away the most is used, never what they say.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [

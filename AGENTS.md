@@ -392,10 +392,13 @@ Behaviours (keep them on every page):
   after a failure not again for 10 minutes unless held. A shown line is deleted at once; a line of another avatar, of a kind that is off, or past its `until` (news) is dropped.
   A hold with nothing ready shows three dots, then the line, or "Nothing new yet" after 15 s: never an old line, never a wait that blocks Home.
 - Holding always speaks, also during lockdown, a T3 lock and bedtime. By itself (`bubblesPerWeek`, `bubblesPerDay`, random gaps) it is only looked at when Home comes to the
-  front, and never during lockdown, a T3 lock, quiet hours, bedtime mode, a call, an alarm (ringing or within 20 minutes), with a sheet open or while anything waits for James.
+  front. It speaks during lockdown and a T3 lock as long as the assistant itself isn't locked (`T3Lock.assistantLocked`: Lock Personal Assistant on, or a timed block of the
+  assistant, keeps it silent). Never during quiet hours, bedtime mode, a call, an alarm (ringing or within 20 minutes), with a sheet open or while anything waits for James.
 - A tap anywhere closes it and reaches nothing under it, except: trivia and puzzles show their answer first, and this-or-that takes a pick. Back and Home close it too.
 - `personal` lines rest on `BubbleHabits` (trends, shops, most used app, noisiest app): names only, never an amount, a number, a message, a hidden app, or a health, bank or dating
   one. `assistant.bubbleSourcesOn` says which are read (screen, spending, notifications); the notification counts need Notification history on.
+- `memory` lines read around one random old piece: T3 Mod draws an old chat or T3 thread itself; the phone sends one random journal entry with the ask (`LineAsk.oldNote`), only while
+  Memory and the journal source are on. Its text is never logged or kept elsewhere; T3 Mod drops health, low moods, money and names.
 - `LineMemory` (prefs `t3bubble`) keeps the `once` kinds shown today and the `item` of what was shown in the last 7 days, written only when a line is shown; `LineAsk` sends them as
   `skip` and `seen`, with the local day and a place rounded to 0.2° (only while Wildlife nearby is on). A `once` line waiting is dropped when its kind was shown today.
 - How often each kind comes up is one setting, `assistant.bubbleLevels` (type `levels`, any server setting may use it): `ui/T3SettingsPages.kt` `levelRows`, a slider per kind. An edit

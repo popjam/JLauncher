@@ -246,6 +246,21 @@ class BubbleTest {
     }
 
     @Test
+    fun aMemoryStartsFromOneOldJournalEntryAndOnlyWhenThatIsOn() {
+        val today = LocalDate.of(2026, 12, 25)
+        val long = "We built a raft out of old doors. ".repeat(4)
+        val notes = mapOf("2026-11-02" to long, "2026-11-03" to "Short.", "2026-11-04" to null, "2026-12-24" to long, "nonsense" to long)
+        val found = LineAsk.oldNote(notes, today) { it - 1 }
+        assertEquals(LocalDate.of(2026, 11, 2) to long, found)
+        assertEquals(null, LineAsk.oldNote(notes - "2026-11-02", today) { 0 })
+        val ask = LineAsk("Pip", emptyList(), emptySet(), emptySet(), today, ZoneId.of("UTC"), null, found).json()
+        assertEquals("2026-11-02", ask.getJSONObject("journal").getString("day"))
+        assertTrue(BubbleSettings(on = true).remembers(BubbleSettings.JOURNAL))
+        assertFalse(BubbleSettings(on = true, sources = setOf("chat")).remembers(BubbleSettings.JOURNAL))
+        assertFalse(BubbleSettings(on = true, kinds = setOf("personal")).remembers(BubbleSettings.JOURNAL))
+    }
+
+    @Test
     fun anAskSaysTheDayAndOnlyRoughlyWhere() {
         val zone = ZoneId.of("Australia/Sydney")
         val ask = LineAsk("Pip", emptyList(), setOf("on-this-day"), setOf("x"), LocalDate.of(2026, 12, 25), zone, LineAsk.rough(-33.8688f, 151.2093f)).json()
