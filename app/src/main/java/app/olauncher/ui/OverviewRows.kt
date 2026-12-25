@@ -15,6 +15,7 @@ import app.olauncher.data.MoodStore
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.Formats
 import app.olauncher.helper.StatInfo
+import app.olauncher.helper.Took
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import java.time.LocalDate
@@ -106,17 +107,17 @@ internal object OverviewRows {
         runCatching { figures.findInsights(figures.comparables) }.getOrDefault(emptyList())
 
     private fun rows(context: Context): List<DataRow> {
-        val figures = OverviewFigures(context)
-        val rows = Arrangement.STATS_HOME_CARDS.map { key ->
-            when (key) {
-                Arrangement.DAILY -> daily(context, figures)
-                Arrangement.TRENDS -> trends(context, figures)
-                Arrangement.REMEMBER -> remember(context, figures)
-                Arrangement.INSIGHTS -> insightsRow(context, figures)
-                Arrangement.THIS_WEEK -> thisWeek(context, figures)
-                else -> compare(context, figures)
-            }
+        val took = Took("overview read")
+        val figures = took.step("figures") { OverviewFigures(context) }
+        val quick = took.step("quick rows") {
+            mapOf(Arrangement.DAILY to daily(context, figures), Arrangement.TRENDS to trends(context, figures),
+                Arrangement.REMEMBER to remember(context, figures), Arrangement.THIS_WEEK to thisWeek(context, figures))
         }
+        if (DataLists.takesEarly) DataLists.soFar(Arrangement.STATS_HOME_CARDS.map { quick[it] ?: DataRow(it, name(context, it), StatIcons.DIAMOND, null, "") })
+        val rows = Arrangement.STATS_HOME_CARDS.map { key ->
+            quick[key] ?: if (key == Arrangement.INSIGHTS) took.step("insights") { insightsRow(context, figures) } else took.step("compare") { compare(context, figures) }
+        }
+        took.log()
         AssistantCards.seen(context, Arrangement.STATS_HOME, rows.map { it.key })
         return rows
     }
