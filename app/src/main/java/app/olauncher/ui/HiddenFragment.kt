@@ -117,7 +117,7 @@ class HiddenFragment : DetailPageFragment() {
                 Nav.open(this, R.id.settingsFragment, bundleOf(SettingsFragment.PAGE to SettingsFragment.HIDDEN_APPS))
             },
         ) + found.map { SettingRow(it.id, it.name, "", it.page, icon = it.icon, color = it.color) } +
-            listOfNotNull(if (found.isEmpty() && hiddenApps == 0) SettingRow("none", getString(R.string.settings_nothing_hidden), "", faded = true) else null)
+            listOfNotNull(if (found.isEmpty() && hiddenApps == 0) SettingRow("none", getString(R.string.nothing_hidden), "", faded = true) else null)
         val list = plainSettings(items)
         cards.addView(list.view)
         (list.rows[found.firstOrNull()?.id]?.parent as? LinearLayout)?.let { rows.attach(it, pageScroll()) }

@@ -48,9 +48,9 @@ internal object PersonList {
                     text = text, total = true))
             })
         fun count(value: Float) = Formats.count(Math.round(value))
-        rows += contactRow(contact, R.string.person_messages, StatIcons.CHAT, Formats.count(recent.messages), { it.messages.toFloat() }, ::count)
+        rows += contactRow(contact, R.string.things_messages, StatIcons.CHAT, Formats.count(recent.messages), { it.messages.toFloat() }, ::count)
         if (byDay.values.any { it.calls > 0 }) {
-            rows += contactRow("$contact#2", R.string.person_calls, StatIcons.PHONE,
+            rows += contactRow("$contact#2", R.string.things_calls, StatIcons.PHONE,
                 listOfNotNull(Formats.count(recent.calls), Formats.duration(recent.talkMs).takeIf { recent.talkMs > 0 }).joinToString(", "),
                 { it.calls.toFloat() }, ::count)
         }
@@ -71,8 +71,8 @@ internal object PersonList {
         val value = Formats.decimal(a.average().toFloat())
         return DataRow(key, key, StatIcons.MOOD, color = null, value = value, page = RowPage {
             RowContent(RowPart.Rows(listOf(
-                DataRow("with", context.getString(R.string.person_mood_with), StatIcons.MOOD, null, value),
-                DataRow("without", context.getString(R.string.person_mood_without), StatIcons.MOOD, null, Formats.decimal(b.average().toFloat())),
+                DataRow("with", context.getString(R.string.things_days_in_touch), StatIcons.MOOD, null, value),
+                DataRow("without", context.getString(R.string.things_other_days), StatIcons.MOOD, null, Formats.decimal(b.average().toFloat())),
             )))
         })
     }

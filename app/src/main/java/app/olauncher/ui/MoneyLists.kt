@@ -243,7 +243,7 @@ private fun monthRow(context: Context, daily: Map<LocalDate, Long>, today: Local
         RowContent(RowPart.Rows(listOfNotNull(
             DataRow("spent", context.getString(R.string.spent), StatIcons.MONEY, moneyGoldColor, Formats.money(spent)),
             if (tracked != null && tracked < today.minusDays(29)) DataRow("before", context.getString(R.string.things_thirty_before), DayIcons.CALENDAR, moneyGoldColor, Formats.money(before)) else null,
-            DataRow("usual", context.getString(R.string.a_usual_day), FolderIcons.CHART, moneyGoldColor, Formats.money(spent / counted)),
+            DataRow("usual", context.getString(R.string.lists_stats_usual_day), FolderIcons.CHART, moneyGoldColor, Formats.money(spent / counted)),
         )))
     })
 }
@@ -361,10 +361,10 @@ internal object MoneyLists {
         return DataRow(name, name, StatIcons.LOOP, moneyGoldColor, Formats.count(habits.visits), page = RowPage {
             fun row(label: Int, value: String, icon: String) = DataRow(context.getString(label), context.getString(label), icon, moneyGoldColor, value)
             RowContent(RowPart.Rows(listOfNotNull(
-                row(R.string.money_visits, Formats.count(habits.visits), StatIcons.LOOP),
-                row(R.string.money_per_visit, Formats.money(habits.averageCents), StatIcons.MONEY),
-                habits.usualDay?.let { row(R.string.money_usual_day, it.getDisplayName(TextStyle.FULL, Locale.getDefault()), DayIcons.CALENDAR) },
-                habits.usualHour?.let { row(R.string.money_usual_time, Formats.hour(context, it), StatIcons.SUNRISE) },
+                row(R.string.things_visits, Formats.count(habits.visits), StatIcons.LOOP),
+                row(R.string.things_per_visit, Formats.money(habits.averageCents), StatIcons.MONEY),
+                habits.usualDay?.let { row(R.string.things_usual_day, it.getDisplayName(TextStyle.FULL, Locale.getDefault()), DayIcons.CALENDAR) },
+                habits.usualHour?.let { row(R.string.things_usual_time, Formats.hour(context, it), StatIcons.SUNRISE) },
             )))
         })
     }

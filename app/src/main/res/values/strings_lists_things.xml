@@ -18,5 +18,17 @@
     <string name="things_over_week">over %s this week</string>
     <string name="things_change_limit">Change the limit</string>
     <string name="things_every_month">a month</string>
-    <string name="things_thirty_before">The 30 days before</string>
+    <string name="things_thirty_before">30 days before</string>
+    <string name="things_calls">Calls</string>
+    <string name="things_days_in_touch">Days in touch</string>
+    <string name="things_days_there">Days there</string>
+    <string name="things_other_days">Other days</string>
+    <string name="things_usually_arrive">Usually arrive</string>
+    <string name="things_usually_leave">Usually leave</string>
+    <string name="things_visits">Visits</string>
+    <string name="things_per_visit">Per visit</string>
+    <string name="things_usual_day">Usual day</string>
+    <string name="things_usual_time">Usual time</string>
+    <string name="things_first_day">First day</string>
+    <string name="things_last_day">Last day</string>
 </resources>

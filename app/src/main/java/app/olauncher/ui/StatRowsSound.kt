@@ -75,7 +75,7 @@ internal fun musicRows(f: StatFigures): List<DataRow> {
 
     val most = days.values.maxOf { it.ms }.coerceAtLeast(1L)
     val shades = StatKind.MUSIC.shades!!
-    val calendar = f.calendarRow(R.string.music_each_day, DayIcons.CALENDAR, context.getString(R.string.lists_days_short, days.values.count { it.ms >= MINUTE }),
+    val calendar = f.calendarRow(R.string.music_each_day, DayIcons.CALENDAR, dayWords(context, days.values.count { it.ms >= MINUTE }),
         days.filterValues { it.ms >= MINUTE }.mapValues { RowPart.Day(ColorUtils.blendARGB(shades.first, shades.second, it.value.ms.toFloat() / most)) },
         dayText = { date -> days[date]?.let { f.length(it.ms) } },
         totals = { month -> listOf(f.line("month", f.text(R.string.music_listening), f.length(days.filterKeys { YearMonth.from(it) == month }.values.sumOf { it.ms }), icon)) })
@@ -123,7 +123,7 @@ internal fun musicRows(f: StatFigures): List<DataRow> {
 
     val every = generateSequence(first) { it.plusDays(1) }.takeWhile { it <= today }.toList()
     val mood = f.moodByRow(R.string.music_and_mood, every, listOf(
-        listOf(R.string.music_none_day, R.string.music_some, R.string.music_lots).map { f.text(it) } to { date: LocalDate ->
+        listOf(R.string.lists_stats_no_music, R.string.lists_stats_under_hour, R.string.music_lots).map { f.text(it) } to { date: LocalDate ->
             val ms = days[date]?.ms ?: 0L
             if (ms < MINUTE) 0 else if (ms < HOUR) 1 else 2
         }), groupMin = StatPageFragment.MIN_TAKEN_DAYS)
@@ -155,14 +155,14 @@ internal fun vibeRows(f: StatFigures): List<DataRow> {
         dayRows = { date ->
             days[date]?.let { day ->
                 listOfNotNull(
-                    f.line("prompts", f.text(R.string.vibe_tile_prompts), Formats.count(day.prompts), StatIcons.CHAT),
+                    f.line("prompts", f.text(R.string.lists_stats_prompts), Formats.count(day.prompts), StatIcons.CHAT),
                     day.projects.maxByOrNull { it.value.minutes }?.let { f.line("project", it.key, f.length(it.value.minutes * MINUTE), StatIcons.CODE) },
                 )
             }.orEmpty()
         },
         rows = { shown ->
             f.average(shown.mapNotNull { days[it]?.minutes?.div(60f) }) { f.hours(it) } +
-                listOfNotNull(updated.takeIf { it > 0 }?.let { f.line("read", f.text(R.string.lists_stats_read), Formats.ago(it), FolderIcons.CLOCK) })
+                listOfNotNull(updated.takeIf { it > 0 }?.let { f.line("updated", f.text(R.string.gp_updated), Formats.ago(it), FolderIcons.CLOCK) })
         })
 
     val usual = if (past.size < 2) f.missingRow(R.string.vibe_usual_title, FolderIcons.CHART, f.text(R.string.lists_after_days, 2)) else {
@@ -170,8 +170,8 @@ internal fun vibeRows(f: StatFigures): List<DataRow> {
         f.pageRow(R.string.vibe_usual_title, FolderIcons.CHART, average, sig) {
             listOf(RowPart.Rows(listOf(
                 f.line("time", f.text(R.string.lists_average), average, FolderIcons.CHART),
-                f.line("prompts", f.text(R.string.vibe_tile_prompts), Formats.count(past.sumOf { it.prompts } / StatPageFragment.HABIT_DAYS), StatIcons.CHAT),
-                f.line("off", f.text(R.string.vibe_tile_off), Formats.count(StatPageFragment.HABIT_DAYS - past.size), StatIcons.SLEEP),
+                f.line("prompts", f.text(R.string.lists_stats_prompts), Formats.count(past.sumOf { it.prompts } / StatPageFragment.HABIT_DAYS), StatIcons.CHAT),
+                f.line("off", f.text(R.string.lists_stats_days_off), Formats.count(StatPageFragment.HABIT_DAYS - past.size), StatIcons.SLEEP),
             )))
         }
     }

@@ -160,7 +160,8 @@ class BatteryFragment : CardPageFragment() {
     private fun nowCard(samples: List<Battery.Sample>) {
         val card = Card(getString(R.string.battery_now))
         val now = BatteryFigures.now(requireContext(), samples) ?: return card.showNote(getString(R.string.battery_waiting))
-        card.headline("${now.level}%", listOfNotNull(getString(R.string.battery_charging).takeIf { now.charging }, now.fullIn, now.offCharger, now.left).joinToString(" · "))
+        card.headline("${now.level}%", listOfNotNull(getString(R.string.battery_charging).takeIf { now.charging }, now.fullIn?.let { getString(R.string.battery_full_in, it) }, now.offCharger,
+            now.left?.let { getString(R.string.battery_left, it) }).joinToString(" · "))
         card.scene.visibility = View.GONE
     }
 

@@ -186,9 +186,9 @@ internal fun peopleRows(f: StatFigures): List<DataRow> {
                 dayRows = { date ->
                     days[date]?.let {
                         listOf(
-                            f.line("people", f.text(R.string.people_tile_people), Formats.count(it.people), StatIcons.SOCIAL),
+                            f.line("people", f.text(R.string.lists_stats_people), Formats.count(it.people), StatIcons.SOCIAL),
                             f.line("calls", f.text(R.string.people_calls_title), Formats.count(it.calls), StatIcons.PHONE),
-                            f.line("talking", f.text(R.string.people_tile_talking), f.length(it.talkMs), StatIcons.PHONE),
+                            f.line("talking", f.text(R.string.lists_stats_on_calls), f.length(it.talkMs), StatIcons.PHONE),
                         )
                     }.orEmpty()
                 },
@@ -312,7 +312,7 @@ internal fun workRows(f: StatFigures): List<DataRow> {
         })
     val faces = f.faceDays().mapValues { (date, day) -> RowPart.Day(f.stat.themeColor, hollow = f.worked(date) != true) }
     val workDays = if (faces.isEmpty()) f.missingRow(R.string.work_days, DayIcons.CALENDAR, f.text(R.string.lists_stats_no_days))
-    else f.calendarRow(R.string.work_days, DayIcons.CALENDAR, f.context.getString(R.string.lists_days_short, f.dates.count { YearMonth.from(it) == YearMonth.now() && f.worked(it) == true }), faces,
+    else f.calendarRow(R.string.work_days, DayIcons.CALENDAR, dayWords(f.context, f.dates.count { YearMonth.from(it) == YearMonth.now() && f.worked(it) == true }), faces,
         totals = { month ->
             listOf(f.line("days", f.text(R.string.work_days), Formats.count(f.dates.count { YearMonth.from(it) == month && f.worked(it) == true }), icon))
         })

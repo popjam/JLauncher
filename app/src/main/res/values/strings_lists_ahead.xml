@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ahead_read">Load ahead</string>
-    <string name="ahead_info_read">Reads the lists you’re likely to open next after you unlock the phone, so they show at once. Only while JLauncher is showing, and never in battery saver.</string>
+    <string name="ahead_info_read">Loads the lists you’re likely to open next when you unlock your phone, so they open straight away. Only in JLauncher, never in battery saver.</string>
     <string name="ahead_read_every">Load ahead every</string>
-    <string name="ahead_info_read_every">How many minutes a list stays fresh before it’s loaded ahead again.</string>
+    <string name="ahead_info_read_every">Minutes before a list is loaded ahead again.</string>
     <string name="ahead_minutes">%d min</string>
-    <string name="ahead_info_computers">How often the numbers on T3 › Computers update while you look at it. At most once a minute in battery saver or when T3 can’t be reached. Off = only when you open the page or tap Refresh.</string>
+    <string name="ahead_info_computers">How often the numbers on T3 › Computers update while the page is open. At most once a minute in battery saver or when T3 can’t be reached. Off = only when you open the page or tap Refresh.</string>
     <plurals name="ahead_delete_vouchers">
         <item quantity="one">Delete %d voucher?</item>
         <item quantity="other">Delete %d vouchers?</item>
@@ -22,4 +22,7 @@
         <item quantity="one">Purchase deleted</item>
         <item quantity="other">%d purchases deleted</item>
     </plurals>
+    <string name="ahead_computers">Computers update</string>
+    <string name="ahead_t3_pages">Check T3 pages</string>
+    <string name="ahead_info_t3_pages">How often the Usage and Computers numbers on the T3 page are checked when you go Home or while the T3 page is open, never with the screen off. No more often than every 15 minutes in battery saver. Off = only when you open Usage or Computers.</string>
 </resources>

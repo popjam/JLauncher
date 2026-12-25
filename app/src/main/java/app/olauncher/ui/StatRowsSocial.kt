@@ -195,7 +195,7 @@ internal fun socialRows(f: StatFigures): List<DataRow> {
         fun dayCount(n: Int) = context.resources.getQuantityString(R.plurals.day_count, n, n)
         val calendar = past.associateWith { date -> RowPart.Day(Style.Palette.BLUE, hollow = days[date]?.stayedIn != true) }
         val thisMonth = past.count { YearMonth.from(it) == YearMonth.now() && days[it]?.stayedIn == true }
-        f.calendarRow(R.string.social_staying_in, StatIcons.SLEEP, context.getString(R.string.lists_days_short, thisMonth), calendar,
+        f.calendarRow(R.string.social_staying_in, StatIcons.SLEEP, dayWords(context, thisMonth), calendar,
             dayText = { date -> days[date]?.let { f.text(if (it.stayedIn) R.string.social_stayed_in else R.string.social_went_out) } },
             totals = { month ->
                 val dates = generateSequence(month.atDay(1)) { it.plusDays(1) }.takeWhile { it <= month.atEndOfMonth() && it < today }.toList()
@@ -228,7 +228,7 @@ private fun routesRow(f: StatFigures): DataRow {
     }
     val start = LocalDate.now().minusDays(ROUTE_DAYS - 1)
     val count = byDay.keys.count { it >= start }
-    return f.pageRow(title, StatIcons.STEPS, context.getString(R.string.lists_days_short, count), byDay.mapValues { it.value.size }) {
+    return f.pageRow(title, StatIcons.STEPS, dayWords(context, count), byDay.mapValues { it.value.size }) {
         listOf(RowPart.Custom { page -> routesMap(page, f, byDay, start) })
     }
 }

@@ -23,19 +23,22 @@
     <string name="lists_goal">Goal</string>
     <string name="lists_goal_days">Days at the goal</string>
     <string name="lists_after_days">After %1$d days</string>
-    <string name="lists_days_short">%1$d days</string>
     <string name="lists_workouts_total">Workouts</string>
     <string name="lists_colour_n">Colour %1$d</string>
     <string name="lists_any_colour">Any colour</string>
     <string name="lists_page_style">Pages</string>
     <string name="lists_style_lists">Lists</string>
     <string name="lists_style_cards">Cards</string>
-    <string name="info_lists_page_style">Shows pages with more than one part as lists, or as the older cards. Newer pages are always lists.</string>
+    <string name="info_lists_page_style">Shows pages as lists, or as the older cards. Newer pages are always lists.</string>
     <string name="lists_shown">Shown on the page</string>
     <string name="info_lists_row_shown">Shows this row on its page.</string>
     <string name="lists_versus">%1$s vs %2$s</string>
     <plurals name="lists_n_days">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="lists_n_of_days">
+        <item quantity="one">%1$d of %2$d day</item>
+        <item quantity="other">%1$d of %2$d days</item>
     </plurals>
 </resources>

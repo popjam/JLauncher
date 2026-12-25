@@ -402,7 +402,7 @@ class MassageVoucherEditFragment : ListPageFragment() {
         }
 
     private fun field(name: Int, icon: String, key: String, original: String, text: String, type: Int, hint: Int? = null,
-                      length: Int? = null, enabled: Boolean = true, onChange: (String) -> Unit): EditText {
+                      length: Int? = null, enabled: Boolean = true, unit: String? = null, onChange: (String) -> Unit): EditText {
         val context = requireContext()
         val input = EditText(context).apply {
             setText(text)
@@ -431,6 +431,13 @@ class MassageVoucherEditFragment : ListPageFragment() {
         val row = line(name, icon)
         (row.getChildAt(1).layoutParams as LinearLayout.LayoutParams).apply { width = ViewGroup.LayoutParams.WRAP_CONTENT; weight = 0f }
         row.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        unit?.let { sign ->
+            row.addView(android.widget.TextView(context).apply {
+                setText(sign)
+                textSize = Style.TEXT_BODY
+                setTextColor(context.getColorFromAttr(R.attr.primaryColor))
+            })
+        }
         row.isClickable = true
         row.setOnClickListener {
             input.requestFocus()
@@ -452,7 +459,7 @@ class MassageVoucherEditFragment : ListPageFragment() {
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
             length = 40, enabled = isNew) { update(code = it) }
         if (isNew) line(R.string.massage_generate, StatIcons.LOOP) { input.setText(MassageData.generateCode()) }
-        field(R.string.lists_massage_discount, StatIcons.MONEY, "percent", saved.percent, f.percent, number, length = 3) { update(percent = it) }
+        field(R.string.lists_massage_discount, StatIcons.MONEY, "percent", saved.percent, f.percent, number, length = 3, unit = "%") { update(percent = it) }
         val types = listOf(null, "relaxation", "remedial")
         val labels = types.map { t -> t?.let { MassageData.treatmentName(it) } ?: getString(R.string.massage_type_all) }
         line(R.string.massage_treatment, StatIcons.LOTUS, labels[types.indexOf(f.treatment).coerceAtLeast(0)]) {

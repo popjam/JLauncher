@@ -100,7 +100,7 @@ internal object T3HistoryPage {
             chartRow(context, key),
             history.now()?.let { DataRow("now", context.getString(R.string.lists_now), icon(measure), color, text(context, history, it),
                 valueColor = if (history.hotNow()) Style.Palette.RED else null) },
-            history.usual()?.let { DataRow("usual", context.getString(R.string.lists_usual), FolderIcons.CHART, color, text(context, history, it)) },
+            history.usual()?.let { DataRow("usual", context.getString(R.string.lists_average), FolderIcons.CHART, color, text(context, history, it)) },
             extreme?.let { p ->
                 val value = if (history.free) history.points.minOf { history.shown(it.value) } else p.highest
                 DataRow("highest", context.getString(if (history.free) R.string.lists_least else R.string.lists_highest), FolderIcons.PROGRESS, color,

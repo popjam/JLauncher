@@ -84,7 +84,7 @@ internal object T3UpdateRows {
         }
         u.summary?.let { list += wrapped("summary", it, StatIcons.BOOK) }
         u.total.takeIf { it > 0 && !u.timeline }?.let {
-            list += DataRow("tasks", context.getString(R.string.gp_progress), FolderIcons.CHART, amber, context.getString(R.string.project_tasks, u.done, it))
+            list += DataRow("tasks", context.getString(R.string.gp_progress), FolderIcons.CHART, amber, context.resources.getQuantityString(R.plurals.lists_n_of_tasks, it, u.done, it))
         }
         if (!u.timeline) u.lanes.forEachIndexed { i, lane ->
             val who = listOfNotNull(lane.name, lane.machine).joinToString(" · ")
@@ -109,7 +109,7 @@ internal object T3UpdateRows {
     private fun steps(context: Context, u: GoosepipeUpdates.Update): List<DataRow> {
         val amber = ProjectRegistry.T3_AMBER
         val hidden = if (u.name in earlierShown) 0 else u.earlier
-        val fold = if (hidden == 0) emptyList() else listOf(DataRow("earlier", context.resources.getQuantityString(R.plurals.gp_steps, hidden, hidden, hidden),
+        val fold = if (hidden == 0) emptyList() else listOf(DataRow("earlier", context.resources.getQuantityString(R.plurals.gp_earlier, hidden, hidden),
             FolderIcons.HISTORY, amber, onTap = { f ->
                 earlierShown.add(u.name)
                 (f as? DataListPageFragment)?.reload()

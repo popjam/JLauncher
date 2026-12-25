@@ -20,6 +20,8 @@ internal interface PageHost : ScrollKeeper {
     fun lock(on: Boolean)
 }
 
+internal fun dayWords(context: Context, count: Int): String = context.resources.getQuantityString(R.plurals.lists_n_days, count, count)
+
 internal object ListRows {
 
     const val STATUS = "status"

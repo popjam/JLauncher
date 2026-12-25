@@ -2,11 +2,11 @@
 
 Under the day's heading in `whats_new.md`, biggest first.
 
-- Pages with cards are now simple lists: one number a row. Tap a row for its chart or calendar. Settings › Cards › Pages brings the cards back.
+- Pages with cards are now simple lists: one number per row. Tap a row for its chart or calendar. Switch back to cards in Settings › Cards.
 - A day is one list in time order: waking, places, purchases, calls, longer app sessions, music, walks, your mood and your note, with the totals underneath.
-- Hold any row and press Lock to lock its page for the same time as an app. Press again for longer. Settings, Lockdown and Massage can't be locked.
+- Hold any row and tap Lock to lock its page for the same time as an app. Tap again for longer. Settings, Lockdown and Massage can't be locked.
 - Hold almost any row to rename it or have a new icon drawn from a few words. Renaming a massage client, a T3 project or a T3 thread changes its real name everywhere.
-- Every setting is a row with its icon. Tap a choice to change it, type numbers and names in the row, and pick from sixteen colours or any other.
+- Every setting is a row with its icon. Tap a choice to change it, type numbers and names in the row, and pick from sixteen colours or use the colour wheel.
 - In Lockdown, each app and website shows three small icons for phone, Mac and TV. Tap one to block it there; hold it to keep it blocked on breaks too.
 - Massage appointments, clients, vouchers and takings are lists, with their buttons as rows. Notes save as you type.
 - T3's Stats is now called Computers, and tapping a number shows its history. Updates start with their steps, and permission requests show Allow, Always allow and Deny as rows.

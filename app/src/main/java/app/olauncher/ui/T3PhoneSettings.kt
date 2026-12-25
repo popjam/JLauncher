@@ -25,6 +25,20 @@ internal object T3PhoneSettingRows {
 
     fun def(key: T3PhoneKey) = DEFS.first { it.key == key }
 
+    fun label(context: Context, key: T3PhoneKey): Int = when {
+        !Lists.on(context) -> def(key).label
+        key == T3PhoneKey.STATS_SECONDS -> R.string.ahead_computers
+        key == T3PhoneKey.ROW_MINUTES -> R.string.ahead_t3_pages
+        else -> def(key).label
+    }
+
+    private fun info(context: Context, key: T3PhoneKey): Int = when {
+        !Lists.on(context) -> def(key).info
+        key == T3PhoneKey.STATS_SECONDS -> R.string.ahead_info_computers
+        key == T3PhoneKey.ROW_MINUTES -> R.string.ahead_info_t3_pages
+        else -> def(key).info
+    }
+
     fun text(context: Context, key: T3PhoneKey, value: Int) =
         if ((key == T3PhoneKey.STATS_SECONDS || key == T3PhoneKey.ROW_MINUTES) && value == 0) context.getString(R.string.off) else context.getString(def(key).unit, value)
 
@@ -32,11 +46,11 @@ internal object T3PhoneSettingRows {
 
     fun row(page: SettingsFragment, key: T3PhoneKey, level: Int = 0): SettingRow {
         val context = page.requireContext()
-        val d = def(key)
+        val label = label(context, key)
         val now = T3PhoneSettings.get(context, key)
-        return page.numbered(page.row("t3p.${key.id}", context.getString(d.label), if (key == T3PhoneKey.STATS_SECONDS && Lists.on(context)) R.string.ahead_info_computers else d.info, value = text(context, key, now), level = level) {
+        return page.numbered(page.row("t3p.${key.id}", context.getString(label), info(context, key), value = text(context, key, now), level = level) {
             val values = (key.choices + now).distinct().sorted()
-            Sheet(context).setMascot(Mascot.SETTINGS).setTitle(d.label)
+            Sheet(context).setMascot(Mascot.SETTINGS).setTitle(label)
                 .setSingleChoiceItems(values.map { text(context, key, it) }.toTypedArray(), values.indexOf(now)) { dialog, i ->
                     T3PhoneSettings.set(context, key, values[i])
                     dialog.dismiss()

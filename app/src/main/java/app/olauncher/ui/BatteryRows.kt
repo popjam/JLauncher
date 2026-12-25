@@ -57,9 +57,9 @@ internal object BatteryRows {
         val rows = listOfNotNull(
             line("level", context.getString(R.string.lists_stats_level), "${now.level}%"),
             if (now.charging) line("charging", context.getString(R.string.battery_charging), null, StatIcons.BOLT) else null,
-            now.fullIn?.let { line("full", it, null, StatIcons.BOLT) },
+            now.fullIn?.let { line("full", context.getString(R.string.lists_stats_full_in, it), null, StatIcons.BOLT) },
             now.offCharger?.let { line("off", it, null, FolderIcons.CLOCK) },
-            now.left?.let { line("left", it, null, FolderIcons.CLOCK) },
+            now.left?.let { line("left", context.getString(R.string.lists_stats_left, it), null, FolderIcons.CLOCK) },
         )
         return row(context, R.string.battery_now, StatIcons.BATTERY, "${now.level}%", rows.map { it.name to it.value }) { listOf(RowPart.Rows(rows)) }
     }

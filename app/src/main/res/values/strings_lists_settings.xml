@@ -2,7 +2,6 @@
 <resources>
     <string name="settings_saved">Saved</string>
     <string name="settings_no_hidden_apps">No hidden apps</string>
-    <string name="settings_nothing_hidden">No hidden rows</string>
     <string name="settings_labels_cleared">Labels cleared</string>
     <string name="settings_sentences_cleared">Sentences cleared</string>
     <string name="settings_labels_clear">Clear labels</string>
@@ -12,20 +11,20 @@
     <string name="settings_hidden">Hidden</string>
     <string name="settings_unhide_all">Unhide all</string>
     <string name="settings_unhidden">Unhidden</string>
-    <string name="settings_info_hidden">Everything that is hidden, from every page.</string>
+    <string name="settings_info_hidden">Hidden rows and apps from every page.</string>
     <string name="settings_lockdown_on">On now</string>
     <string name="settings_lockdown_break">On a break</string>
-    <string name="settings_lockdown_until">until %1$s</string>
-    <string name="settings_lockdown_next">next %1$s</string>
+    <string name="settings_lockdown_until">Until %1$s</string>
+    <string name="settings_lockdown_next">Next %1$s</string>
     <string name="settings_no_schedules">No schedules</string>
     <string name="settings_no_lock_places">No places</string>
-    <string name="settings_no_triggers">No screen time limits</string>
+    <string name="settings_no_triggers">No time limits</string>
     <string name="settings_nothing_blocked">Nothing blocked</string>
     <string name="settings_no_apps">No apps</string>
     <string name="settings_each_day">Each day</string>
     <string name="settings_info_limit_time">Minutes the app can be open each day. 0 is no limit. Hold for a different limit on each day.</string>
     <string name="settings_info_limit_opens">How many times the app can be opened each day. 0 is no limit. Hold for a different limit on each day.</string>
-    <string name="settings_info_limit_mode">Strict blocks the app when a limit is reached. Gentle shows a notice you can pass.</string>
+    <string name="settings_info_limit_mode">Strict blocks the app when a limit is reached. Gentle shows a notice you can skip.</string>
     <string name="settings_info_limit_pause">Shows a short pause before the app opens.</string>
     <string name="settings_info_limit_use_for">Asks how long you want to use the app, and closes it after that.</string>
     <string name="settings_info_limit_lockdown">Blocks the app while lockdown is on.</string>

@@ -109,7 +109,7 @@ internal object PlaceList {
         }
         val (there, other) = days.entries.filter { it.value.trackedMs >= TRACKED_MS }.partition { PlaceMath.wentTo(at(it.key)) }
         moodRow(context, context.getString(R.string.places_mood_there), there.map { it.key }, other.map { it.key },
-            R.string.places_days_there, R.string.places_other_days)?.let { rows += it }
+            R.string.things_days_there, R.string.things_other_days)?.let { rows += it }
         moneyRow(context, id, stays)?.let { rows += it }
         val spot = Places.whereIs(context, place)
         if (spot != null) {
@@ -145,9 +145,9 @@ internal object PlaceList {
             val all = DataRow("all", c.getString(R.string.lists_all), StatIcons.STEPS, place.color, Formats.count(visits.size),
                 open = DataLists.route(c, PlaceLists.VISITS, PlaceLists.key(place.id, 0L, Long.MAX_VALUE)))
             RowContent(RowPart.Rows(listOf(
-                fact(R.string.places_arrive, time(summary.arrive)),
-                fact(R.string.places_leave, time(summary.leave)),
-                fact(R.string.places_average_stay, summary.averageMs?.let { Formats.duration(it) } ?: "–"),
+                fact(R.string.things_usually_arrive, time(summary.arrive)),
+                fact(R.string.things_usually_leave, time(summary.leave)),
+                fact(R.string.places_avg_stay, summary.averageMs?.let { Formats.duration(it) } ?: "–"),
             ) + recent + all))
         })
     }

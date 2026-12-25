@@ -61,11 +61,11 @@ private fun overTimeRow(context: Context, series: DailySeries, today: LocalDate)
                 listOf(fact("month", context.getString(R.string.total), series.full(inMonth.values.sumOf { it.toDouble() }.toFloat()), color = series.color))
             }),
             RowPart.Rows(listOfNotNull(
-                fact("total", context.getString(R.string.detail_total), series.full(all.total), color = series.color),
-                fact("aDay", context.getString(R.string.detail_a_day_lower), series.full(all.perDay), color = series.color),
-                all.bestDay?.let { fact("best", context.getString(R.string.detail_best_day), day(it) + " · " + series.full(all.best), StatIcons.SUNRISE, series.color, opens(it)) },
-                all.firstActive?.let { fact("first", context.getString(R.string.detail_first_day), day(it), DayIcons.CALENDAR, series.color, opens(it)) },
-                all.lastActive?.let { fact("last", context.getString(R.string.detail_last_day), day(it), DayIcons.CALENDAR, series.color, opens(it)) },
+                fact("total", context.getString(R.string.total), series.full(all.total), color = series.color),
+                fact("aDay", context.getString(R.string.detail_a_day), series.full(all.perDay), color = series.color),
+                all.bestDay?.let { fact("best", context.getString(R.string.lists_best), day(it) + " · " + series.full(all.best), StatIcons.SUNRISE, series.color, opens(it)) },
+                all.firstActive?.let { fact("first", context.getString(R.string.things_first_day), day(it), DayIcons.CALENDAR, series.color, opens(it)) },
+                all.lastActive?.let { fact("last", context.getString(R.string.things_last_day), day(it), DayIcons.CALENDAR, series.color, opens(it)) },
             )),
         )
     })
@@ -81,12 +81,12 @@ private fun howOftenRow(context: Context, series: DailySeries, today: LocalDate)
         return active.count { YearMonth.from(it) == month && it >= series.first } to days.coerceAtLeast(0)
     }
     val (now, of) = count(YearMonth.from(today))
-    return DataRow(name, name, StatIcons.LOOP, series.color, context.getString(R.string.n_of_days, now, of), page = RowPage {
+    return DataRow(name, name, StatIcons.LOOP, series.color, context.resources.getQuantityString(R.plurals.lists_n_of_days, of, now, of), page = RowPage {
         val months = generateSequence(YearMonth.from(today)) { it.minusMonths(1) }.takeWhile { it >= YearMonth.from(series.first) }.take(MONTHS.toInt()).toList()
         val rows = months.map { month ->
             val (n, days) = count(month)
             val label = month.format(DateTimeFormatter.ofPattern(if (month.year == today.year) "MMMM" else "MMMM yyyy", Locale.getDefault()))
-            DataRow(month.toString(), label, DayIcons.CALENDAR, series.color, context.getString(R.string.n_of_days, n, days),
+            DataRow(month.toString(), label, DayIcons.CALENDAR, series.color, context.resources.getQuantityString(R.plurals.lists_n_of_days, days, n, days),
                 bar = if (days > 0) n.toFloat() / days else 0f)
         }
         RowContent(RowPart.Rows(rows))

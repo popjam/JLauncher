@@ -73,7 +73,7 @@ internal object SupplementRows {
                 open = NavRoute(R.id.dataListFragment, androidx.core.os.bundleOf(DataLists.SOURCE to ONE, DataLists.KEY to id), s.name),
                 actions = listOf(
                     DataAction(context.getString(R.string.edit)) { page -> edit(page, id); false },
-                    DataAction(context.getString(R.string.remove)) { page -> delete(page, id); false },
+                    DataAction(context.getString(R.string.action_delete)) { page -> delete(page, id); false },
                 ))
         }
     }

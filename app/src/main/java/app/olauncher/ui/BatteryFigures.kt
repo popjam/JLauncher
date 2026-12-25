@@ -34,7 +34,7 @@ internal object BatteryFigures {
         if (now.charging) {
             val speed = Battery.charges(samples).filter { it.end > it.start && it.toLevel > it.fromLevel }
                 .map { (it.toLevel - it.fromLevel) / ((it.end - it.start) / HOUR.toFloat()) }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
-            val full = speed?.takeIf { it > 0 && now.level < 100 }?.let { context.getString(R.string.battery_full_in, hours((100 - now.level) / it)) }
+            val full = speed?.takeIf { it > 0 && now.level < 100 }?.let { hours((100 - now.level) / it) }
             return Now(now.level, true, full, null, null)
         }
         val dayAgo = System.currentTimeMillis() - Battery.DAY_MS
@@ -44,7 +44,7 @@ internal object BatteryFigures {
         val unplugged = Battery.charges(samples).lastOrNull()?.end
         return Now(now.level, false, null,
             unplugged?.let { context.getString(R.string.battery_off_charger, hours((System.currentTimeMillis() - it) / HOUR.toFloat())) },
-            blended?.takeIf { it > 0 }?.let { context.getString(R.string.battery_left, hours(now.level / it)) })
+            blended?.takeIf { it > 0 }?.let { hours(now.level / it) })
     }
 
     fun drain(samples: List<Battery.Sample>): Drain? {

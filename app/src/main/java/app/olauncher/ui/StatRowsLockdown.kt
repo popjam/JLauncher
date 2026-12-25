@@ -188,7 +188,7 @@ private fun totalRow(f: StatFigures, days: Map<LocalDate, LockdownLog.Day>, tota
         totals = {
             listOf(
                 f.line("streak", f.text(R.string.lockdown_total_streak), count(streak), StatIcons.FLAME),
-                f.line("record", f.text(R.string.lockdown_total_record), count(record), StatIcons.SUNRISE),
+                f.line("record", f.text(R.string.lists_stats_best_run), count(record), StatIcons.SUNRISE),
                 f.line("days", f.text(R.string.lockdown_total_days), Formats.count(total.size), StatIcons.CHECK),
             )
         })

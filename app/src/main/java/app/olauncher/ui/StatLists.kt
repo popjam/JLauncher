@@ -211,7 +211,7 @@ internal object StatLists {
             val color = f.colorFor(f.stat, score, faces = true)
             RowPart.Day(color ?: Style.Palette.GREY, face = f.dayOf(date)?.face(f.stat.id).takeIf { faces }, hollow = color == null)
         }
-        return DataRow(name, name, DayIcons.CALENDAR, f.stat.themeColor, context.getString(R.string.lists_days_short, dates.size), page = RowPage {
+        return DataRow(name, name, DayIcons.CALENDAR, f.stat.themeColor, dayWords(context, dates.size), page = RowPage {
             RowContent(listOf(RowPart.Calendar(days, f.stat.name, StatIcons.forStat(f.stat), dayText = { f.dayText(f.stat, it) }, totals = { month ->
                 f.stat.faces.mapNotNull { face ->
                     val count = dates.count { YearMonth.from(it) == month && f.dayOf(it)?.face(f.stat.id) == face }

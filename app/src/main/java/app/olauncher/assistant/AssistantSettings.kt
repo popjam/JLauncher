@@ -52,6 +52,7 @@ import app.olauncher.ui.TagSize
 import app.olauncher.ui.TitleSide
 import app.olauncher.ui.TitleSize
 import app.olauncher.ui.TitleStyle
+import app.olauncher.ui.T3PhoneSettingRows
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
@@ -78,6 +79,7 @@ class SettingDef(
     val accepts: List<String> = emptyList(),
     val unavailable: (Context) -> String? = { null },
     val refuses: (Context, Any) -> String? = { _, _ -> null },
+    val labelNow: (Context) -> Int = { label },
 )
 
 object AssistantSettings {
@@ -161,7 +163,7 @@ object AssistantSettings {
 
     private fun phoneNumber(key: T3PhoneKey, label: Int, page: List<Int> = PROJECTS_T3) = SettingDef(
         "t3p.${key.id}", "t3p.${key.id}", page, label, SettingType.INT, min = key.min, max = key.max,
-        get = { c -> T3PhoneSettings.get(c, key) }, set = { c, v -> T3PhoneSettings.set(c, key, int(v)) })
+        get = { c -> T3PhoneSettings.get(c, key) }, set = { c, v -> T3PhoneSettings.set(c, key, int(v)) }, labelNow = { c -> T3PhoneSettingRows.label(c, key) })
 
     private fun guardSwitch(lock: Lockdown.Lock, label: Int) = SettingDef(
         id = "lockdown.guard.${lock.name}", row = "lock.${lock.name}", page = LOCKDOWN_GUARDS, label = label, type = SettingType.BOOL,
@@ -579,7 +581,7 @@ object AssistantSettings {
             val o = JSONObject()
                 .put("id", d.id)
                 .put("page", JSONArray(d.page.map { label(context, it) }))
-                .put("label", label(context, d.label))
+                .put("label", label(context, d.labelNow(context)))
                 .put("type", d.type.wire)
                 .put("loosens", d.loosens)
                 .put("value", valueJson(runCatching { d.get(context) }.getOrNull()))
@@ -599,7 +601,7 @@ object AssistantSettings {
     }
 
     fun convert(context: Context, d: SettingDef, raw: Any?): Any {
-        val name = label(context, d.label).ifEmpty { d.id }
+        val name = label(context, d.labelNow(context)).ifEmpty { d.id }
         val choices = runCatching { d.choices(context) }.getOrDefault(emptyList())
         val labels = choices.map { it.text ?: label(context, it.label).ifEmpty { it.value } }
         return SettingValues.convert(d.type, name, raw, choices.map { it.value }, labels, d.accepts, d.min, d.max)
