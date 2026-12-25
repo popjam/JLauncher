@@ -342,7 +342,7 @@
     "sighting=normal",
     "old-book=normal"
    ],
-   "help": "How often each kind of line comes up. The percentage is its share of all lines. Which one comes next is always random. Personal lines are about you lately and memories are real ones, both without names, amounts of money, health or appointments. Did you know, On this day and Word of the day come at most once a day each, and a news story never twice.",
+   "help": "How often each kind of line comes up. The percentage is its share of all lines, and what comes next is always random. Personal lines are about you recently and memories are real past events; neither includes names, money amounts, health details or appointments. Did you know, On this day and Word of the day come up at most once a day each, and news stories never repeat.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -374,7 +374,7 @@
   },
   {
    "id": "assistant.bubbleThemed",
-   "label": "Lines in theme",
+   "label": "About the avatar",
    "group": "avatar",
    "section": "What it says",
    "machine": null,
@@ -388,7 +388,7 @@
    "value": 50,
    "valueLabel": "50%",
    "default": 50,
-   "help": "How often a question, a trivia question, a puzzle, a would you rather, a news story or an old book quote has to do with the avatar itself. The others can be about anything.",
+   "help": "How often questions, trivia, puzzles, would-you-rathers, news stories and old book quotes are about the avatar itself. The rest can be about anything.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -398,7 +398,7 @@
   },
   {
    "id": "assistant.bubblePuzzles",
-   "label": "Puzzles are",
+   "label": "Puzzle difficulty",
    "group": "avatar",
    "section": "What it says",
    "machine": null,
@@ -423,7 +423,7 @@
    "value": "hard",
    "valueLabel": "Hard",
    "default": "hard",
-   "help": "How hard the avatar's puzzles are. Easy takes about half a minute, Medium about two and Hard several, with a scrap of paper. Every puzzle is solved a second time before you see it, and dropped when the answers differ.",
+   "help": "How hard the avatar's puzzles are. Easy takes about half a minute, Medium about two minutes and Hard several, with a scrap of paper. Every puzzle is solved a second time before you see it, and dropped if the answers don't match.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -489,7 +489,7 @@
     "2680",
     "17396"
    ],
-   "help": "The books quotes are taken from, each by the number in its address on gutenberg.org. 972 is The Devil's Dictionary, 10136 Mrs Beeton's Household Management, 11 Alice in Wonderland, 2680 Meditations and 17396 The Secret Garden.",
+   "help": "Books to quote from, each by its number in the gutenberg.org web address. 972 is The Devil's Dictionary, 10136 Mrs Beeton's Household Management, 11 Alice in Wonderland, 2680 Meditations and 17396 The Secret Garden.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -513,7 +513,7 @@
    "value": 25,
    "valueLabel": "25 km",
    "default": 25,
-   "help": "How far from you an animal may have been seen for Wildlife nearby. Sightings come from iNaturalist, which is only told roughly where you are.",
+   "help": "How far away a sighting can be for Wildlife nearby. Sightings come from iNaturalist, which only gets your rough location.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -523,7 +523,7 @@
   },
   {
    "id": "assistant.bubbleSourcesOn",
-   "label": "Personal lines and memories use",
+   "label": "Personal info used",
    "group": "avatar",
    "section": "What it says",
    "machine": null,
@@ -575,7 +575,7 @@
     "notifications",
     "computers"
    ],
-   "help": "What personal lines and memories may rest on. Memories are real things from more than a few days ago, out of the chat and the notes; personal lines are about lately. From notifications only which app sends the most is used, never what they say.",
+   "help": "What personal lines and memories can draw from. Memories are real events from more than a few days ago, from your chat and notes; personal lines are about you recently. For notifications, only which app sends the most or gets swiped away the most is used, never what they say.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
@@ -649,7 +649,7 @@
     "halloween",
     "christmas"
    ],
-   "help": "Days on which what the avatar says is about the day. New Year is both the eve and the day itself. Facts, news and personal lines stay as they are.",
+   "help": "Days when the avatar's lines are about the occasion. New Year covers both New Year's Eve and New Year's Day. Facts, news and personal lines stay as they are.",
    "onlyWhen": {
     "id": "assistant.bubble",
     "is": [
