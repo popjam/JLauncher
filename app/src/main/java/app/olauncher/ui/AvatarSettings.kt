@@ -15,6 +15,7 @@ import app.olauncher.data.Prefs
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.HomeLook.Part
 import app.olauncher.helper.HomeLooks
+import app.olauncher.helper.Weather
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.t3.AssistantFace
@@ -32,6 +33,9 @@ internal object AvatarSettings {
     private const val PREVIEW_ROOM_DP = 120
     private val SIZES = listOf("small", "medium", "large", "xlarge")
     private val BADGES = listOf("dot", "number", "both", "off")
+    private val SKY_HOT = listOf(28, 30, 32, 35, 38, 40)
+    private val SKY_FROSTY = listOf(-5, 0, 2, 4, 6)
+    private val SKY_WINDY = listOf(30, 40, 50, 60, 70)
     private val previews = WeakHashMap<LifecycleOwner, AssistantDrawingView>()
 
     fun route(from: Fragment): NavRoute = Routes.itemSettings(from, SettingsFragment.HOME, HomeSettingsPage.AVATAR)
@@ -54,6 +58,7 @@ internal object AvatarSettings {
                 prefs.assistantDrawingBadge = BADGES[it]
                 page.render()
             },
+        ) + skyRows(page, prefs, !classic && on) + SettingsBaseFragment.Rows(
             page.segment("faces", context.getString(R.string.faces), R.string.info_faces, listOf(R.string.faces_assistant, R.string.faces_plain).map { context.getString(it) },
                 if (prefs.faces == Faces.PLAIN) 1 else 0) {
                 prefs.faces = if (it == 1) Faces.PLAIN else Faces.ASSISTANT
@@ -67,6 +72,42 @@ internal object AvatarSettings {
         return page.cycle("bubbleSize", context.getString(R.string.bubble_size), R.string.info_bubble_size,
             listOf(R.string.size_small, R.string.size_medium, R.string.size_large).map { context.getString(it) }, BubbleSize.ALL.indexOf(prefs.bubbleSize)) {
             prefs.bubbleSize = BubbleSize.ALL[it]
+            page.render()
+        }
+    }
+
+    private fun skyRows(page: SettingsFragment, prefs: Prefs, on: Boolean): SettingsBaseFragment.Rows {
+        val context = page.requireContext()
+        val sky = Weather.skyOn(context)
+        val shows = sky && on
+        return SettingsBaseFragment.Rows(
+            page.switch("drawingSky", context.getString(R.string.drawing_sky), R.string.info_drawing_sky, sky, level = 1, enabled = on) {
+                if (it && !Weather.hasLocationPermission(context)) page.requestSkyLocation()
+                else prefs.drawingSky = it
+                page.render()
+            },
+            skyRow(page, "skyHot", R.string.sky_hot, R.string.info_sky_hot, SKY_HOT, prefs.skyHot, 20, 50, "°C", shows) { prefs.skyHot = it },
+            skyRow(page, "skyFrosty", R.string.sky_frosty, R.string.info_sky_frosty, SKY_FROSTY, prefs.skyFrosty, -20, 10, "°C", shows) { prefs.skyFrosty = it },
+            skyRow(page, "skyWindy", R.string.sky_windy, R.string.info_sky_windy, SKY_WINDY, prefs.skyWindy, 20, 100, " km/h", shows) { prefs.skyWindy = it },
+            page.switch("drawingGlass", context.getString(R.string.drawing_glass), R.string.info_drawing_glass, prefs.drawingGlass, level = 1, enabled = on) {
+                prefs.drawingGlass = it
+                page.render()
+            },
+        )
+    }
+
+    private fun skyRow(page: SettingsFragment, key: String, title: Int, about: Int, usual: List<Int>, now: Int, min: Int, max: Int, unit: String,
+                       enabled: Boolean, set: (Int) -> Unit): SettingRow {
+        val name = page.requireContext().getString(title)
+        val steps = (usual + now).distinct().sorted()
+        val old = page.row(key, name, about, "$now$unit", level = 2, enabled = enabled) {
+            page.choose(name, steps.map { "$it$unit" }, steps.indexOf(now)) {
+                set(steps[it])
+                page.render()
+            }
+        }
+        return page.numbered(old, now, min, max) {
+            set(it)
             page.render()
         }
     }

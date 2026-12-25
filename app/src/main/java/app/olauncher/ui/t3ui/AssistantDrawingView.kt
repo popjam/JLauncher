@@ -33,6 +33,7 @@ class AssistantDrawingView(context: Context, private val ink: Int, on: View? = n
     val motion = FaceMotion(on ?: this, "home")
     val moving = AvatarMotion(on ?: this)
     private var portrait: Portrait? = null
+    var underBadge: ((Canvas) -> Unit)? = null
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -101,6 +102,7 @@ class AssistantDrawingView(context: Context, private val ink: Int, on: View? = n
         if (shown == null) AssistantFaceDraw.drawLook(canvas, face, motion, left.toFloat(), top.toFloat(), side.toFloat(), ink, paint)
         else if (cells != null) AvatarPaint.draw(canvas, cells, 0f, 0f, minOf(width, height).toFloat())
         else AvatarPaint.draw(canvas, shown, moving.frame, 0f, 0f, minOf(width, height).toFloat())
+        underBadge?.invoke(canvas)
         if (unread <= 0 || badge == "off") return
         val right = (left + side).toFloat()
         var below = top.toFloat()

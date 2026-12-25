@@ -1173,6 +1173,16 @@
     <string name="size_extra_large">Extra large</string>
     <string name="unread_badge">Unread badge</string>
     <string name="info_drawing_badge">How unread messages are shown on the avatar.</string>
+    <string name="drawing_sky">Weather sky</string>
+    <string name="info_drawing_sky">Shows the current weather as a sky behind the face. Needs location access.</string>
+    <string name="sky_hot">Hot from</string>
+    <string name="info_sky_hot">Shows the hot sky at this temperature and above.</string>
+    <string name="sky_frosty">Frosty from</string>
+    <string name="info_sky_frosty">Shows the frosty sky at this temperature and below.</string>
+    <string name="sky_windy">Windy from</string>
+    <string name="info_sky_windy">Shows the windy sky at this wind speed and above.</string>
+    <string name="drawing_glass">Glass circle</string>
+    <string name="info_drawing_glass">Makes the circle behind the face look like clear glass.</string>
     <string name="badge_dot">Dot</string>
     <string name="badge_number">Number</string>
     <string name="badge_both">Both</string>

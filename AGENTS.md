@@ -366,6 +366,15 @@ Behaviours (keep them on every page):
   300 ms after Home's first drawn frame, a second arrival while it plays changes nothing, and Android's pause and resume around a Home press carries on
   from the same frame. An arrival that can't play (saver, a finger down) lapses 3 s after Home has focus. A value the phone doesn't know acts as Now and then.
   `T3Moods.paused` (tested) is the one rule for why it stands still; the settings row "Moves by itself on Home" shows that reason. Receivers (`ui/AvatarWatch.kt`) live only while an avatar is on screen.
+- Weather sky (`home.drawingSky`, on by default): in the two layouts with a bubble, a detailed drawing stands in front of a still sky. `helper/Sky.kt` (pure, tested) picks one of 15 from
+  this hour of the forecast and holds their pixels, checked against the approved mock-up (`src/test/resources/sky`); `ui/t3ui/SkyPaint.kt` draws it in the bubble's circle,
+  its cells lined up with the avatar's, with a half-see-through edge around whatever is drawn in that frame (light for a dark character on a dark sky). The bubble under it and its shape don't know about the sky.
+  No forecast, one over 4 hours old or no location access = the plain bubble. Only clear, cloudy and rainy have a night sky; fog at night is cloudy, storm and snow stay as by day.
+  `Weather.wanted` lets the forecast be fetched with `home.weather` off: only when Home is opened, at most every 2 hours, never on a timer. Only `Weather.isEnabled` shows the weather widget.
+  Hot, frosty and windy levels are the settings `home.skyHot`, `home.skyFrosty` (°C), `home.skyWindy` (km/h).
+- Glass circle (`home.drawingGlass`, on by default, its own switch): clear-glass shading inside the same circle, with or without a sky and with the plain face too. `helper/Glass.kt` (pure, tested
+  against the approved mock-up in `src/test/resources/glass`) has the shading, `ui/t3ui/GlassPaint.kt` keeps one small picture behind the face and one in front per size. Still; nothing is worked out again per frame.
+  Drawing order in `HomePartView`: bubble, sky, glass behind, edge, face, glass in front (`AssistantDrawingView.underBadge`), unread badge. Sky and glass both off = the plain bubble as before.
 - Testing: `t3-mock` `/_avatars` (see its docstring) with test drawings in Drive `My Drive/2026-12-23 Avatar sets/drawings`.
 
 ## Assistant's drawing on Home
@@ -533,8 +542,8 @@ Behaviours (keep them on every page):
     `apps.style` and `apps.autoDraw`.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
     `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
-    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | bubble small|medium|large | mix [on|off] | place <x> <y>|reset | speak` (the
-    assistant's drawing on Home, and which faces popups and moods show; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
+    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | sky on|off | glass on|off | hot|frosty|windy <n> | bubble small|medium|large | mix [on|off] | place <x> <y>|reset | speak` (the
+    assistant's drawing on Home, the weather sky behind it and its levels, and which faces popups and moods show; its pictures are T3 Mod's assistant tool); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
     `order` (Stats › Lists is the list `Stats › Lists`; its lists on or off are also the setting `lists.pages`); `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:
     `lists hide`); `places` | `add|edit|delete|night|dismiss|clear-history`; `stats create|edit|delete`; `supplements` |
     `add|edit|delete|taken|not-taken`; `limits` | `set|remove|pause`; `money` | `icon|merge|split|add|delete|essential|

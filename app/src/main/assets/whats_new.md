@@ -8,6 +8,8 @@
 - Your avatar speaks on its own about twice a week. It stays quiet during bedtime, while your assistant is locked, or when something is waiting for you.
 - Choose how often each kind of line comes up: every kind has a slider from Disabled to Very often in Settings › Home screen › Avatar › Kinds of line.
 - All of your avatar's settings are now on one page: Settings › Home screen › Avatar. Choose what it says, how often, and what holding it does.
+- Your assistant's face on Home now shows the current weather as a sky behind it, day and night. Turn it off or adjust the hot, frosty and windy levels in Settings › Home screen › Avatar.
+- The circle behind your assistant's face on Home now looks like clear glass. Turn it off in Settings › Home screen › Avatar › Glass circle.
 - Popups, block screens and the pause before an app now show your assistant's drawing instead of the plain pixel face. The border is red when something is blocked, amber for warnings and your accent colour when something is done.
 - Moods, journal entries, screen time and your happy-to-sad stats use your assistant's five drawings too, with a line in the mood's colour underneath. Switch back in Settings › Home screen › Avatar.
 - Your assistant's drawing now changes while your phone is playing music, a podcast or a video. You can set how long it stays after playback stops in your assistant's settings.

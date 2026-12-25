@@ -49,6 +49,7 @@ import app.olauncher.helper.HomeLook.Part
 import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.MoodPrompt
+import app.olauncher.helper.Skies
 import app.olauncher.helper.Spending
 import app.olauncher.helper.SwipeTargets
 import app.olauncher.helper.isAccessServiceEnabled
@@ -548,7 +549,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         }
         viewModel.weather.observe(viewLifecycleOwner) {
             val today = it?.today
-            binding.weatherColumn.isVisible = today != null
+            binding.weatherColumn.isVisible = today != null && prefs.weatherOn
             top?.refresh()
             today ?: return@observe
             // Today's conditions, coloured by the temperature now
@@ -1716,6 +1717,14 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     private val topHost = object : HomeTop.Host {
         override fun battery() = shownBattery
 
+        override fun glass() = prefs.drawingGlass
+
+        override fun sky(): app.olauncher.helper.Sky? {
+            val context = context ?: return null
+            if (!Weather.skyOn(context)) return null
+            return Skies.now(viewModel.weather.value, System.currentTimeMillis(), java.time.LocalDateTime.now(), Weather.skyLimits(context))
+        }
+
         override fun widget(part: Part): HomeTop.Shown? {
             val context = context ?: return null
             return when (part) {
@@ -1727,6 +1736,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                     HomeTop.Shown(AppIcons.MOODS[mood.coerceIn(0, 4)], PixelFaceView.moodColor(context, mood), text, null, getString(R.string.screen_time) + ", " + text)
                 }
                 Part.WEATHER -> {
+                    if (!Weather.isEnabled(context)) return null
                     val forecast = viewModel.weather.value ?: return null
                     val today = forecast.today ?: return null
                     val now = forecast.upcomingHours(1).firstOrNull()

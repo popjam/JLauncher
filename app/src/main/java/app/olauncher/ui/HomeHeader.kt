@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
@@ -13,10 +14,14 @@ import androidx.core.graphics.ColorUtils
 import app.olauncher.helper.HomeLayout
 import app.olauncher.helper.HomeLook.Part
 import app.olauncher.helper.HomeLook.Zone
+import app.olauncher.helper.Sky
 import app.olauncher.t3.AssistantFace
 import app.olauncher.t3.AssistantLook
 import app.olauncher.t3.Portrait
 import app.olauncher.ui.t3ui.AssistantDrawingView
+import app.olauncher.ui.t3ui.AvatarPaint
+import app.olauncher.ui.t3ui.GlassPaint
+import app.olauncher.ui.t3ui.SkyPaint
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -30,7 +35,8 @@ sealed class HomePiece {
 
     data class Face(override val zone: Zone, override val size: Float, override val label: String, val across: Float, val bubble: Int, val ink: Int,
                     val face: AssistantFace, val unread: Int, val badge: String,
-                    val look: AssistantLook?, val portrait: Portrait? = null, val moves: String = "off", val every: Int = 20, val inSaver: Boolean = true) : HomePiece()
+                    val look: AssistantLook?, val portrait: Portrait? = null, val moves: String = "off", val every: Int = 20, val inSaver: Boolean = true,
+                    val sky: Sky? = null, val glass: Boolean = false) : HomePiece()
 
     data class Name(override val zone: Zone, override val size: Float, override val label: String, val text: String, val dp: Float, val color: Int,
                     val pill: Int?, val ring: Int) : HomePiece()
@@ -65,6 +71,9 @@ class HomePartView(context: Context, val part: Part) : View(context) {
     private val fill = Paint()
     private var drawing: AssistantDrawingView? = null
     private var drawingInk = 0
+    private val skyPaint by lazy { SkyPaint() }
+    private val glassPaint by lazy { GlassPaint() }
+    private val avatarBox = RectF()
     var running = false
         set(value) {
             if (field == value) return
@@ -184,6 +193,17 @@ class HomePartView(context: Context, val part: Part) : View(context) {
                 }
                 canvas.save()
                 canvas.translate(((width - face) / 2).toFloat(), ((height - face) / 2).toFloat())
+                val cx = left + wide / 2 - (width - face) / 2
+                val cy = top + high / 2 - (height - face) / 2
+                val radius = minOf(wide, high) / 2
+                val sky = p.sky.takeIf { p.portrait != null }
+                if (sky != null && p.portrait != null) {
+                    AvatarPaint.place(0f, 0f, face.toFloat(), avatarBox)
+                    skyPaint.scene(canvas, sky, cx, cy, radius, avatarBox)
+                }
+                if (p.glass) glassPaint.behind(canvas, cx, cy, radius)
+                if (sky != null && p.portrait != null) skyPaint.edge(canvas, sky, p.portrait, view.moving.frame, cx, cy, radius, avatarBox)
+                view.underBadge = if (p.glass) { on -> glassPaint.over(on, cx, cy, radius) } else null
                 view.draw(canvas)
                 canvas.restore()
             }

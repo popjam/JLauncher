@@ -27,6 +27,7 @@ import app.olauncher.helper.HomeLook
 import app.olauncher.helper.HomeLook.Part
 import app.olauncher.helper.HomeLook.Zone
 import app.olauncher.helper.HomeLooks
+import app.olauncher.helper.Sky
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.t3.AssistantFace
@@ -46,6 +47,8 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
     interface Host {
         fun battery(): Int
         fun widget(part: Part): Shown?
+        fun sky(): Sky?
+        fun glass(): Boolean
         fun touch(view: HomePartView): View.OnTouchListener
     }
 
@@ -191,7 +194,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
                     HomePiece.Face(zone, size, if (unread > 0) context.getString(R.string.drawing_unread, name, unread) else name,
                         if (!zone.top) 42.7f else if (middle) 114.7f else 93.3f, ColorUtils.blendARGB(paper, ink, 0.12f), color(part, ink),
                         T3AssistantStore.face(context) ?: AssistantFace.DEFAULT, unread, prefs.assistantDrawingBadge, T3AssistantStore.look(context),
-                        AvatarNow.onHome(context), chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20, chat?.avatarBatterySaver ?: true)
+                        AvatarNow.onHome(context), chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20, chat?.avatarBatterySaver ?: true, host.sky(), host.glass())
                 }
                 Part.NAME -> {
                     val near = order.filter { look.part(it).zone == zone }

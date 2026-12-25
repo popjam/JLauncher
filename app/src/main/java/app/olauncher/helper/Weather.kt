@@ -16,6 +16,8 @@ import androidx.core.location.LocationManagerCompat
 import androidx.core.text.util.LocalePreferences
 import app.olauncher.R
 import app.olauncher.data.Prefs
+import app.olauncher.t3.T3AssistantStore
+import app.olauncher.ui.HomeDrawing
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -43,6 +45,13 @@ object Weather {
 
     fun isEnabled(context: Context) = Prefs(context).weatherOn && hasLocationPermission(context)
 
+    fun skyOn(context: Context) = Prefs(context).drawingSky && hasLocationPermission(context)
+
+    fun skyLimits(context: Context) = Prefs(context).let { Skies.Limits(it.skyHot, it.skyFrosty, it.skyWindy) }
+
+    fun wanted(context: Context) = isEnabled(context) || skyOn(context) && Prefs(context).assistantDrawing && !HomeLooks.classic(context) &&
+        HomeDrawing.available(context) && !T3AssistantStore.chat(context)?.avatars.isNullOrEmpty()
+
     /** [code]s are WMO weather codes; temperatures, rain and wind are in the units the forecast was asked for. */
     data class Day(
         val date: LocalDate,
@@ -65,6 +74,7 @@ object Weather {
         val rainChance: Int,
         val uv: Int,
         val isDay: Boolean,
+        val wind: Int = 0,
     )
 
     /** [place] is the suburb or town the forecast is for, if it could be looked up. */
@@ -157,7 +167,7 @@ object Weather {
         }
     )
 
-    /** The last forecast fetched, if it still covers today and is in the unit wanted now. */
+    @Synchronized
     fun cached(context: Context): Forecast? {
         val prefs = Prefs(context)
         val json = prefs.weatherData
@@ -193,7 +203,7 @@ object Weather {
         val url = URL(
             "https://api.open-meteo.com/v1/forecast" +
                     "?latitude=${prefs.weatherLatitude}&longitude=${prefs.weatherLongitude}" +
-                    "&hourly=temperature_2m,apparent_temperature,weather_code,precipitation_probability,uv_index,is_day" +
+                    "&hourly=temperature_2m,apparent_temperature,weather_code,precipitation_probability,uv_index,is_day,wind_speed_10m" +
                     "&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,precipitation_probability_max," +
                     "precipitation_sum,wind_speed_10m_max,sunrise,sunset" +
                     // Two days of hours, so a cached forecast still has the next 24 hours later on
@@ -261,6 +271,7 @@ object Weather {
                 rainChance = hourly.int("precipitation_probability", i),
                 uv = hourly.int("uv_index", i),
                 isDay = hourly.int("is_day", i) == 1,
+                wind = hourly.int("wind_speed_10m", i),
             )
         }
         return Forecast(json.getBoolean(KEY_FAHRENHEIT), json.optLong(KEY_FETCHED_AT), days, hours)

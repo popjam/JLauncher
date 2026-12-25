@@ -17,6 +17,9 @@ internal object RowIcons {
     val SPLIT = icon("...........", ".........XX", "........XX.", ".......XX..", ".XXXXXXX...", "XXXXXXX....", ".XXXXXXX...", ".......XX..", "........XX.", ".........XX", "...........")
     val WIFI = icon("...........", "..XXXXXXX..", ".XX.....XX.", "XX..XXX..XX", "...XX.XX...", "..XX...XX..", ".....X.....", "....XXX....", ".....X.....", "...........", "...........")
     val HALF = icon("...XXXXX...", ".XX..XXXXX.", ".X...XXXXX.", "X....XXXXXX", "X....XXXXXX", "X....XXXXXX", "X....XXXXXX", "X....XXXXXX", ".X...XXXXX.", ".XX..XXXXX.", "...XXXXX...")
+    val FROST = icon("...........", ".....X.....", "..X..X..X..", "...X.X.X...", "....XXX....", ".XXXXXXXXX.", "....XXX....", "...X.X.X...", "..X..X..X..", ".....X.....", "...........")
+    val WIND = icon("...........", "......XX...", ".....X..X..", "........X..", ".XXXXXXX...", "...........", ".XXXXXXXX..", ".........X.", "......X..X.", ".......XX..", "...........")
+    val GLASS = icon("...XXXXX...", ".XX.....XX.", ".X..XX...X.", "X..X......X", "X.X.......X", "X.........X", "X.......X.X", "X......X..X", ".X...XX..X.", ".XX.....XX.", "...XXXXX...")
 
     private val CLOCK get() = FolderIcons.CLOCK
     private val COLOUR get() = TamaToolIcons.PALETTE
@@ -28,6 +31,7 @@ internal object RowIcons {
             "layout" to SettingsIcons.CARDS, "homeParts" to FolderIcons.CARDS, "homeAppList" to SettingsIcons.APPS, "appsOnHome" to SettingsIcons.APPS,
             "homePages" to FolderIcons.BUBBLES, "clock" to CLOCK, "alignment" to FolderIcons.LIST, "bottom" to DOWN, "moveWidgets" to SettingsIcons.GESTURES,
             "homeAvatar" to StatIcons.MOOD, "drawing" to EYE, "drawingSize" to SIZE, "bubbleSize" to SIZE, "drawingBadge" to BELL, "drawingReset" to StatIcons.LOOP, "faces" to StatIcons.MOOD,
+            "drawingSky" to StatIcons.SUN, "skyHot" to T3Icons.THERMOMETER, "skyFrosty" to FROST, "skyWindy" to WIND, "drawingGlass" to GLASS,
             "textSize" to LETTER, "home.t3TextSize" to LETTER, "t3.textSize" to LETTER, "theme" to HALF, "statusBar" to StatIcons.BATTERY,
             "screenTime" to StatIcons.SCREEN, "weather" to StatIcons.SUN, "temperature" to T3Icons.THERMOMETER, "hidden" to EYE,
             "part.show." to EYE, "part.place." to ListIcons.PIN, "part.size." to SIZE, "part.color." to COLOUR, "part.opens." to SettingsIcons.APPS, "part." to FolderIcons.CARDS,

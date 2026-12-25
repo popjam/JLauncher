@@ -23,6 +23,14 @@ object AvatarPaint {
     fun change(from: Portrait, to: Portrait, step: Int): Bitmap =
         Bitmap.createBitmap(CellChange.pixels(from.pixels, to.pixels, step), AvatarDrawing.SIZE, AvatarDrawing.SIZE, Bitmap.Config.ARGB_8888)
 
+    fun figure(portrait: Portrait, frame: Int): IntArray {
+        val drawing = portrait.drawing
+        val out = drawing.pixels(drawing.hold.getOrNull(frame)?.rows ?: drawing.rows)
+        val sign = portrait.sign ?: return out
+        sign.pixels(sign.rows).forEachIndexed { i, color -> if (color != 0) out[i] = color }
+        return out
+    }
+
     fun draw(canvas: Canvas, portrait: Portrait, frame: Int, left: Float, top: Float, size: Float) =
         draw(canvas, portrait.drawing, portrait.sign, frame, left, top, size)
 
@@ -31,12 +39,16 @@ object AvatarPaint {
         if (sign != null) canvas.drawBitmap(bitmap(sign, -1), null, box, paint)
     }
 
-    fun draw(canvas: Canvas, cells: Bitmap, left: Float, top: Float, size: Float) {
+    fun place(left: Float, top: Float, size: Float, into: RectF) {
         val whole = (size.toInt() / AvatarDrawing.SIZE * AvatarDrawing.SIZE).toFloat()
         val side = if (whole >= size * 0.85f) whole else size
         val x = (left + (size - side) / 2).toInt().toFloat()
         val y = (top + (size - side) / 2).toInt().toFloat()
-        box.set(x, y, x + side, y + side)
+        into.set(x, y, x + side, y + side)
+    }
+
+    fun draw(canvas: Canvas, cells: Bitmap, left: Float, top: Float, size: Float) {
+        place(left, top, size, box)
         canvas.drawBitmap(cells, null, box, paint)
     }
 }

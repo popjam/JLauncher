@@ -753,6 +753,26 @@ class Prefs(context: Context) {
         get() = prefs.getString("BUBBLE_SIZE", null) ?: "medium"
         set(value) = prefs.edit { putString("BUBBLE_SIZE", value) }
 
+    var drawingSky: Boolean
+        get() = prefs.getBoolean("DRAWING_SKY", true)
+        set(value) = prefs.edit { putBoolean("DRAWING_SKY", value) }
+
+    var drawingGlass: Boolean
+        get() = prefs.getBoolean("DRAWING_GLASS", true)
+        set(value) = prefs.edit { putBoolean("DRAWING_GLASS", value) }
+
+    var skyHot: Int
+        get() = prefs.getInt("SKY_HOT", 35)
+        set(value) = prefs.edit { putInt("SKY_HOT", value) }
+
+    var skyFrosty: Int
+        get() = prefs.getInt("SKY_FROSTY", 2)
+        set(value) = prefs.edit { putInt("SKY_FROSTY", value) }
+
+    var skyWindy: Int
+        get() = prefs.getInt("SKY_WINDY", 40)
+        set(value) = prefs.edit { putInt("SKY_WINDY", value) }
+
     var assistantDrawingBadge: String
         get() = prefs.getString("ASSISTANT_DRAWING_BADGE", null) ?: "dot"
         set(value) = prefs.edit { putString("ASSISTANT_DRAWING_BADGE", value) }

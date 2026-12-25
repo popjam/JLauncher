@@ -229,6 +229,21 @@ class SettingsFragment : LockdownBaseFragment() {
 
     // --- Things picked or allowed elsewhere ---
 
+    private val skyLocationAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) prefs.drawingSky = true
+        else {
+            requireContext().showToast(getString(R.string.weather_location_denied))
+            if (!shouldShowRequestPermissionRationale(android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                openAppInfo(requireContext(), Process.myUserHandle(), BuildConfig.APPLICATION_ID)
+        }
+        render()
+    }
+
+    internal fun requestSkyLocation() {
+        app.olauncher.helper.FilePicking.active = true
+        skyLocationAsk.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+
     private val requestLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             prefs.weatherOn = true

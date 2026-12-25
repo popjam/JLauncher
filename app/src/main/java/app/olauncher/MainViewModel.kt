@@ -59,6 +59,8 @@ private const val USAGE_HISTORY_DAYS = 7
 /** How long a list of apps read for the drawer counts as fresh */
 private const val APP_LIST_FRESH_MS = 5_000L
 
+private const val SKY_WEATHER_MINUTES = 120
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext by lazy { application.applicationContext }
     private val prefs = Prefs(appContext)
@@ -509,17 +511,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val weatherFetching = AtomicBoolean(false)
 
-    /** Shows today's cached forecast straight away, then refreshes it at most hourly unless [force]d. */
     fun getWeather(force: Boolean = false) {
-        if (!Weather.isEnabled(appContext)) {
+        if (!Weather.wanted(appContext)) {
             weather.value = null
             return
         }
         val cached = Weather.cached(appContext)
         weather.value = cached
-        if (!force && cached != null && prefs.weatherLastUpdated.hasBeenMinutes(60).not()) return
+        val minutes = if (Weather.isEnabled(appContext)) 60 else SKY_WEATHER_MINUTES
+        if (!force && cached != null && prefs.weatherLastUpdated.hasBeenMinutes(minutes).not()) return
         if (!force && System.currentTimeMillis() - lastWeatherTry < 30 * 60_000L) return
         lastWeatherTry = System.currentTimeMillis()
+        fetchWeather()
+    }
+
+    private fun fetchWeather() {
         if (!weatherFetching.compareAndSet(false, true)) return
         weatherLoading.value = true
 
@@ -545,7 +551,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile private var lastStatsRefresh = 0L
     private val STATS_REFRESH_MS = 10 * 60_000L
 
-    /** When the weather was last tried, so a phone offline doesn't try on every visit home */
     private var lastWeatherTry = 0L
 
     /** [force] skips the once-a-minute limit, e.g. when the day rolls over. */
