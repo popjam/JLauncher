@@ -73,7 +73,7 @@ internal object HoldButtons {
         Kind(R.string.massage_client, "client", R.drawable.ic_hold_open),
         Kind(R.string.massage_add_calendar, "calendar", R.drawable.ic_hold_cal_plus, R.string.lists_massage_calendar),
         Kind(R.string.massage_cancel, "cancel-booking", R.drawable.ic_close, R.string.cancel),
-        Kind(R.string.massage_call, "call", R.drawable.ic_hold_dot),
+        Kind(R.string.massage_call, "call", R.drawable.ic_hold_call),
         Kind(R.string.tama_load, "load", R.drawable.ic_hold_load),
         Kind(R.string.tama_internals, "internals", R.drawable.ic_hold_chip),
         Kind(R.string.tama_exp_about, "about", R.drawable.ic_info),

@@ -65,6 +65,9 @@ private fun appsRow(f: StatFigures): DataRow {
     val perDay = dates.associateWith { date -> AppGroups.byApp(usage, names) { it == date } }
     val sums = perDay.mapValues { (_, apps) -> apps.mapValues { it.value.values.sum() } }
     val top = StatRanks.totals(listOf(LocalDate.now())) { sums[it].orEmpty() }.firstOrNull()?.first
+    val today = LocalDate.now()
+    val week = generateSequence(app.olauncher.helper.Week.start(today)) { it.plusDays(1) }.takeWhile { it <= today }.toList()
+    AppOrder.keep(context, StatRanks.totals(week) { sums[it].orEmpty() }.filter { it.second >= 60_000L }.map { it.first })
     val values = sums.mapValues { it.value.values.sum() / HOUR.toFloat() }
     return f.barsRow(title, StatIcons.PHONE, top, values, { f.length((it * HOUR).toLong()) }, total = true, same = values,
         rows = { shown ->

@@ -125,6 +125,10 @@
         android:name="app.olauncher.ui.MassageClientPagerFragment"
         android:label="MassageClientPagerFragment" />
     <fragment
+        android:id="@+id/massageNotesFragment"
+        android:name="app.olauncher.ui.MassageNotesFragment"
+        android:label="MassageNotesFragment" />
+    <fragment
         android:id="@+id/massageVoucherFragment"
         android:name="app.olauncher.ui.MassageVoucherPagerFragment"
         android:label="MassageVoucherPagerFragment" />

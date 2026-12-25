@@ -45,6 +45,7 @@ internal object SupplementRows {
         settings = { f, _ -> Routes.statSettings(f, MoodStore.SUPPLEMENTS) },
         arrangeName = { Arrangement.SUPPLEMENTS_PAGE },
         searchable = { false },
+        gone = { context, id -> find(context, id) == null },
         load = { context, id -> one(context, id) },
     )
 

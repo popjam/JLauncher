@@ -75,10 +75,12 @@ internal object PlaceLists {
         iconColor = { _, _ -> moneyGoldColor },
         parent = { _, key -> parse(key)?.let { NavRoute(R.id.placePageFragment, PlacePageFragment.args(it.id)) } },
         settings = { f, key -> parse(key)?.let { Routes.itemSettings(f, SettingsFragment.PLACES, it.id.toString()) } },
+        deletes = { f, keys -> f.deletePurchases(keys) },
         load = { context, key ->
             val k = parse(key)
             if (k == null) emptyList() else purchasesThere(context, stays(context, k.id)).filter { it.time in k.start until k.end }.map { p ->
-                DataRow(p.key + "@" + p.time, p.merchant + " · " + day(p.date), ItemIcons.icon(context, ItemIcons.Kind.SHOP, p.brand), moneyGoldColor,
+                if (app.olauncher.helper.Lists.on(context)) purchaseDataRow(context, p, name = p.merchant + " · " + day(p.date))
+                else DataRow(p.key + "@" + p.time, p.merchant + " · " + day(p.date), ItemIcons.icon(context, ItemIcons.Kind.SHOP, p.brand), moneyGoldColor,
                     value = money(p.cents), placeIcon = true, wrap = true,
                     open = if (p.manual) null else NavRoute(R.id.shopPageFragment, ShopPageFragment.args(p.brand)))
             }

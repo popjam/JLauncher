@@ -30,6 +30,7 @@ internal object OverviewRows {
     const val INSIGHT = "overview.insight"
 
     private var facesOpen = false
+    private var trend: String? = null
     private var compareX: String? = null
     private var compareY: String = MoodStore.MOOD
     private var compareLag = 0
@@ -215,14 +216,27 @@ internal object OverviewRows {
 
     private fun trendsPage(context: Context, id: String): RowContent {
         val figures = OverviewFigures(context)
-        val main = figures.stats.firstOrNull { it.id == id } ?: return RowContent(listOf(RowPart.Rows(emptyList(), context.getString(R.string.no_data))))
-        val values = figures.scores[id].orEmpty().mapValues { it.value.toFloat() }
+        val main = figures.shown.firstOrNull { it.id == trend } ?: figures.stats.firstOrNull { it.id == id }
+            ?: return RowContent(listOf(RowPart.Rows(emptyList(), context.getString(R.string.no_data))))
+        val values = figures.scores[main.id].orEmpty().mapValues { it.value.toFloat() }
         fun averages(days: List<LocalDate>) = figures.shown.mapNotNull { stat ->
             val scores = figures.scores[stat.id].orEmpty()
-            days.mapNotNull { scores[it] }.takeIf { it.isNotEmpty() }?.average()?.let { statRow(context, figures, stat, Formats.decimal(it.toFloat())) }
+            days.mapNotNull { scores[it] }.takeIf { it.isNotEmpty() }?.average()?.let { trendRow(context, stat, stat.id == main.id, Formats.decimal(it.toFloat())) }
         }
         return RowContent(listOf(RowPart.Bars(values, main.color, main.name, StatIcons.forStat(main), { Formats.decimal(it) }, top = 5f,
-            dayRows = { averages(listOf(it)) }, rows = { averages(it) })), figures.shown.map { it.id to figures.scores[it.id] })
+            dayRows = { averages(listOf(it)) }, rows = { averages(it) })), main.id to figures.shown.map { it.id to figures.scores[it.id] })
+    }
+
+    private fun trendRow(context: Context, stat: StatInfo, shown: Boolean, value: String): DataRow {
+        val page = StatLists.route(stat.id, stat.name)
+        return DataRow(stat.id, stat.name, StatIcons.forStat(stat), stat.color, value,
+            onTap = { f ->
+                trend = stat.id
+                (f as? ListPageFragment)?.rebuild()
+            },
+            actions = listOf(DataAction(context.getString(R.string.open_app)) { f -> Nav.open(f, page); false }),
+            lock = { page },
+            nameColor = stat.color.takeIf { shown })
     }
 
     private fun remember(context: Context, figures: OverviewFigures): DataRow {

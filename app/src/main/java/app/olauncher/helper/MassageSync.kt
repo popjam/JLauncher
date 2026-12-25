@@ -50,6 +50,8 @@ object MassageSync {
 
     enum class SignIn { OK, WRONG, OFFLINE }
 
+    fun offline(context: Context) = prefs(context).getBoolean("offline", false)
+
     private fun prefs(context: Context) = context.getSharedPreferences("massage", Context.MODE_PRIVATE)
 
     fun signedIn(context: Context) = prefs(context).getString("refresh", null) != null
@@ -151,10 +153,12 @@ object MassageSync {
         val prefs = prefs(context)
         val now = System.currentTimeMillis()
         prefs.edit().putLong("tried", now).apply()
-        runCatching { call("POST", "/rest/v1/rpc/available_slots", "{}", null) }.getOrNull()?.takeIf { it.code in 200..299 }?.let {
+        val open = runCatching { call("POST", "/rest/v1/rpc/available_slots", "{}", null) }.getOrNull()?.takeIf { it.code in 200..299 }
+        open?.let {
             write(context, SLOTS, it.body)
             prefs.edit().putLong("slotsAt", now).apply()
         }
+        var reached = open != null
         if (signedIn(context)) {
             val appointments = all(context, "/rest/v1/appointments?select=" +
                 enc("*,slots(starts_at,ends_at,notice_days),clients(name)") + "&order=created_at,id")
@@ -163,6 +167,7 @@ object MassageSync {
             val owned = all(context, "/rest/v1/slots?select=id,starts_at,ends_at,series_id,notice_days&active=eq.true&starts_at=gt." +
                 enc(java.time.Instant.ofEpochMilli(now).toString()) + "&order=starts_at,id")
             val vouchers = all(context, "/rest/v1/discount_codes?select=*&order=code")
+            reached = appointments != null && clients != null
             if (appointments != null && clients != null) {
                 write(context, APPOINTMENTS, appointments)
                 write(context, CLIENTS, clients)
@@ -171,6 +176,7 @@ object MassageSync {
                 prefs.edit().putLong("at", now).apply()
             }
         }
+        prefs.edit().putBoolean("offline", !reached && (signedIn(context) || open == null)).apply()
         return cached(context)
     }
 

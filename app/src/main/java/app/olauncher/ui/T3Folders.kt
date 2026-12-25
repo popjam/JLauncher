@@ -9,6 +9,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import app.olauncher.R
+import app.olauncher.helper.Lists
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.copyToClipboard
 import app.olauncher.helper.showToast
@@ -392,6 +393,8 @@ internal object T3Lists {
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3") } },
         actions = { context, _ -> t3SignInAction(context) },
         loadsWhenShown = { true },
+        deletes = { f, keys -> removeOld(f, keys) },
+        deleteLabel = R.string.t3_old_remove,
         load = { context, _ ->
             if (!T3Store(context).signedIn) emptyList()
             else {
@@ -399,9 +402,14 @@ internal object T3Lists {
                 val list = fresh ?: T3OldMail.cached(context)
                 val words = hintWords(context)
                 val machines = list?.unavailable.orEmpty().map { m ->
-                    DataRow("off:${m.name}", context.getString(if (m.outdated) R.string.t3_machine_outdated else R.string.t3_machine_offline, m.name), section = true)
+                    val words = context.getString(if (m.outdated) R.string.t3_machine_outdated else R.string.t3_machine_offline, m.name)
+                    if (Lists.on(context)) ListRows.status(words, StatIcons.WARNING, null, { it.reload() }) else DataRow("off:${m.name}", words, section = true)
                 }
-                val offline = if (fresh == null) listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true)) else emptyList()
+                val offline = when {
+                    fresh != null -> emptyList()
+                    Lists.on(context) -> listOf(ListRows.offline(context, T3OldMail.keptAt(context)))
+                    else -> listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
+                }
                 offline + machines + list?.items.orEmpty().mapNotNull { item ->
                     runCatching { oldRow(context, item, list!!.icons, words) }.getOrNull()
                 }
@@ -453,6 +461,30 @@ internal object T3Lists {
         }
     }
 
+    private fun removeOld(f: Fragment, keys: Set<String>) {
+        val context = f.requireContext()
+        val app = context.applicationContext
+        val picked = T3OldMail.cached(app)?.items.orEmpty().filter { it.key in keys && it.turnId != null }
+        if (picked.isEmpty()) return
+        Sheet(context)
+            .setMascot(Mascot.WARNING)
+            .setTitle(context.resources.getQuantityString(R.plurals.ahead_remove_replies, picked.size, picked.size))
+            .setMessage(context.getString(R.string.t3_old_remove_detail))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.t3_old_remove) { _, _ ->
+                val main = android.os.Handler(android.os.Looper.getMainLooper())
+                thread(name = "t3-old") {
+                    val failure = picked.map { T3OldMail.remove(app, it) }.firstOrNull { it != null && !it.answered }
+                    main.post {
+                        (f as? DataListPageFragment)?.takeIf { it.isAdded && it.view != null }?.reload()
+                        if (failure != null) app.showToast(app.getString(R.string.t3_cant_reach))
+                    }
+                }
+            }
+            .setDestructive()
+            .show()
+    }
+
     /** The projects to start an update in, from T3 (the last list kept when it can't be reached) */
     private fun projectsSource() = DataLists.Source(
         title = { context, _ -> context.getString(R.string.t3_new_update) },
@@ -465,7 +497,7 @@ internal object T3Lists {
         reorder = { context, _, keys -> app.olauncher.t3.T3OrderSync.dragged(context, T3OrderList.kept(context), keys) },
         load = { context, _ ->
             val projects = projects(context)?.let { T3ProjectOrder.apply(it, T3Drafts.projectOrder(context)) }
-            if (projects == null) listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
+            if (projects == null) listOf(if (Lists.on(context)) ListRows.offline(context, null) else DataRow("offline", context.getString(R.string.t3_offline), section = true))
             else if (projects.isEmpty()) listOf(DataRow("none", context.getString(R.string.t3_no_projects), section = true))
             else {
                 // The shared icon set when the server sends one, else JLauncher's own project icons

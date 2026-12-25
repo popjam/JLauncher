@@ -51,7 +51,7 @@ private fun fact(key: String, context: Context, name: Int, icon: String, value: 
     DataRow(key, context.getString(name), icon, BLUE, value, onTap = onTap)
 
 private fun action(context: Context, key: String, name: Int, icon: String, color: Int = BLUE, onTap: (Fragment) -> Unit) =
-    DataRow(key, context.getString(name), icon, color, onTap = onTap)
+    DataRow(key, context.getString(name), icon, color, onTap = onTap, nameColor = color.takeIf { it == Style.Palette.RED })
 
 private fun shownCards(context: Context, arrangeName: String, cards: List<Pair<String, List<DataRow>>>): List<DataRow> {
     val present = cards.filter { it.second.isNotEmpty() }
@@ -70,7 +70,7 @@ private fun Fragment.readNotes(title: String, text: String) {
 
 private fun Fragment.writeNotes(id: String, title: Int, text: String, client: Boolean) {
     if (!MassageSync.signedIn(requireContext())) return readNotes(getString(title), text)
-    editNotes(id, getString(title), text, client) { reload(this) }
+    Nav.open(this, MassageNotesFragment.route(id, getString(title), client))
 }
 
 private fun appointmentPageRows(context: Context, id: String): List<DataRow> {
@@ -123,6 +123,27 @@ private fun appointmentPageRows(context: Context, id: String): List<DataRow> {
 }
 
 private fun cancellable(context: Context, a: Appointment) = !a.cancelled && a.end > Instant.now() && MassageSync.signedIn(context)
+
+internal fun Fragment.deleteVouchers(codes: Set<String>) {
+    Sheet.confirmDelete(requireContext(), resources.getQuantityString(R.plurals.ahead_delete_vouchers, codes.size, codes.size),
+        getString(R.string.massage_delete_voucher_detail)) {
+        massageAction({ c -> eachDone(codes) { MassageSync.deleteVoucher(c, it) } }) { reload(this) }
+    }
+}
+
+internal fun Fragment.removeTimes(ids: Set<String>) {
+    Sheet(requireContext()).setMascot(Mascot.WARNING)
+        .setTitle(resources.getQuantityString(R.plurals.ahead_remove_times, ids.size, ids.size))
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(R.string.massage_remove) { _, _ ->
+            massageAction({ c -> eachDone(ids) { MassageSync.removeSlots(c, it, series = false) } }) { reload(this) }
+        }
+        .setDestructive()
+        .show()
+}
+
+private fun eachDone(keys: Set<String>, act: (String) -> MassageSync.Done): MassageSync.Done =
+    keys.map(act).firstOrNull { it != MassageSync.Done.OK } ?: MassageSync.Done.OK
 
 internal fun appointmentActions(context: Context, a: Appointment): List<DataAction> {
     if (!Lists.on(context)) return emptyList()
@@ -299,7 +320,7 @@ internal object MassageRowPages {
             searchable = { false },
             load = { c, key ->
                 MassageLists.refresh(c)
-                load(c, key)
+                MassageLists.orOffline(c, load(c, key))
             },
         )
 

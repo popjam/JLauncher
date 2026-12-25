@@ -80,6 +80,8 @@ object T3OldMail {
 
     fun cached(context: Context): T3OldMailList? = parse(stored(context), hidden())
 
+    fun keptAt(context: Context): Long? = file(context).lastModified().takeIf { it > 0 }
+
     fun byKey(context: Context, key: String): T3Item? = cached(context)?.items?.firstOrNull { it.key == key }
 
     fun refresh(context: Context): T3OldMailList? {

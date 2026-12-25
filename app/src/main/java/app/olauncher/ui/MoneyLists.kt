@@ -44,8 +44,22 @@ private fun purchaseLabels(context: Context, p: Spending.Purchase, here: MoneyHe
     )
 }
 
+private fun buyKey(p: Spending.Purchase) = "buy/${p.time}/${p.cents}/${p.merchant}"
+
+internal fun Fragment.deletePurchases(keys: Set<String>) {
+    val app = requireContext().applicationContext
+    val picked = Spending.purchases(app).filter { buyKey(it) in keys }
+    if (picked.isEmpty()) return
+    picked.forEach { Spending.delete(app, it) }
+    redrawn(this)
+    undoBar(resources.getQuantityString(R.plurals.ahead_purchases_deleted, picked.size, picked.size)) {
+        picked.forEach { Spending.restore(app, it) }
+        if (isAdded && view != null) redrawn(this)
+    }
+}
+
 internal fun purchaseDataRow(context: Context, p: Spending.Purchase, here: MoneyHere = MoneyHere(), name: String = p.merchant): DataRow =
-    DataRow("buy/${p.time}/${p.cents}/${p.merchant}", name, ItemIcons.icon(context, ItemIcons.Kind.SHOP, p.brand), moneyGoldColor, Formats.money(p.cents),
+    DataRow(buyKey(p), name, ItemIcons.icon(context, ItemIcons.Kind.SHOP, p.brand), moneyGoldColor, Formats.money(p.cents),
         placeIcon = true,
         open = if (p.manual || here.shop == p.brand) null else NavRoute(R.id.shopPageFragment, ShopPageFragment.args(p.brand), p.brand),
         dim = p.essential,
@@ -279,6 +293,7 @@ internal object MoneyLists {
         actions = { context, key ->
             if (key.isNotEmpty()) emptyList() else listOf(ListAction(context.getString(R.string.money_add)) { f -> f.addEntrySheet { redrawn(f) } })
         },
+        deletes = { f, keys -> f.deletePurchases(keys) },
         load = { context, key ->
             val (purchases, here) = chosen(context, key)
             purchases.map { p ->

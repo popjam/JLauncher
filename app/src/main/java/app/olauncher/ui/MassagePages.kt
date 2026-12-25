@@ -874,9 +874,21 @@ internal object MassageLists {
         if (!MassageSync.due(context)) return
         thread(name = "massage-refresh") {
             val before = MassageSync.cached(context).fetchedAt
-            // The lists on screen show what came in
-            if (MassageSync.fetch(context).fetchedAt != before) DataLists.changed()
+            val offline = MassageSync.offline(context)
+            if (MassageSync.fetch(context).fetchedAt != before || MassageSync.offline(context) != offline) DataLists.changed()
         }
+    }
+
+    internal fun orOffline(context: Context, rows: List<DataRow>): List<DataRow> {
+        if (!Lists.on(context) || !MassageSync.offline(context)) return rows
+        val at = MassageSync.cached(context).fetchedAt.takeIf { it > 0 }
+        return listOf(ListRows.offline(context, at) { page ->
+            val app = page.requireContext().applicationContext
+            thread(name = "massage-retry") {
+                MassageSync.fetch(app, force = true)
+                DataLists.changed()
+            }
+        }) + rows.filter { !it.status }
     }
 
     private fun data(context: Context) = MassageSync.cached(context).also { refresh(context) }
@@ -910,7 +922,7 @@ internal object MassageLists {
         icon = { _, _ -> ProjectArt.STONES },
         iconColor = { _, _ -> ProjectArt.MASSAGE_BLUE },
         parent = parent(path),
-        load = { c, _ -> appointmentRows(c, MassageData.inBucket(data(c).appointments, bucket, Instant.now())) { it.clientName } },
+        load = { c, _ -> orOffline(c, appointmentRows(c, MassageData.inBucket(data(c).appointments, bucket, Instant.now())) { it.clientName }) },
     )
 
     fun sources(): Map<String, DataLists.Source> = mapOf(
@@ -918,6 +930,8 @@ internal object MassageLists {
         appointments(PAST, R.string.folder_past, "massage/appointments", MassageData.Bucket.PAST),
         appointments(CANCELLED, R.string.folder_cancelled, "massage/appointments", MassageData.Bucket.CANCELLED),
         FREE to DataLists.Source(
+            deletes = { f, ids -> f.removeTimes(ids) },
+            deleteLabel = R.string.massage_remove,
             title = { c, _ -> c.getString(R.string.folder_availability) },
             icon = { _, _ -> ProjectArt.STONES },
             iconColor = { _, _ -> ProjectArt.MASSAGE_BLUE },
@@ -925,7 +939,7 @@ internal object MassageLists {
             load = { c, _ ->
                 val signedIn = MassageSync.signedIn(c)
                 val now = Instant.now()
-                MassageData.freeDays(data(c).slots, now).flatMap { (day, slots) ->
+                orOffline(c, MassageData.freeDays(data(c).slots, now).flatMap { (day, slots) ->
                     listOf(DataRow("day:$day", MassageRoutes.day(day), section = true)) + slots.map { s ->
                         val reload: (Fragment) -> Unit = { f -> (f as? DataListPageFragment)?.reload() }
                         // Start time only (every time is an hour), like the appointment rows, so the notice fits on a 3-inch screen
@@ -942,7 +956,7 @@ internal object MassageLists {
                                 s.seriesId?.let { DataAction(c.getString(R.string.massage_remove_series)) { f -> f.massageRemoveSlot(s, true) { reload(f) }; false } },
                             ))
                     }
-                }
+                })
             },
         ),
         CLIENTS to DataLists.Source(
@@ -953,7 +967,7 @@ internal object MassageLists {
             load = { c, _ ->
                 val data = data(c)
                 val signedIn = MassageSync.signedIn(c)
-                sortedClients(c).map { client ->
+                orOffline(c, sortedClients(c).map { client ->
                     val visits = MassageData.visits(data.appointments, client.id, Instant.now()).size
                     DataRow(client.id, client.name, StatIcons.SOCIAL, ProjectArt.MASSAGE_BLUE,
                         value = c.resources.getQuantityString(R.plurals.massage_visits, visits, visits), open = MassageRoutes.client(client.id),
@@ -962,10 +976,11 @@ internal object MassageLists {
                             false
                         }),
                         searchText = listOf(client.name, client.phone, MassageData.dialable(client.phone), client.email).joinToString(" "))
-                }
+                })
             },
         ),
         VOUCHERS to DataLists.Source(
+            deletes = { f, codes -> f.deleteVouchers(codes) },
             title = { c, _ -> c.getString(R.string.massage_vouchers) },
             icon = { _, _ -> ProjectArt.STONES },
             iconColor = { _, _ -> ProjectArt.MASSAGE_BLUE },
@@ -973,12 +988,12 @@ internal object MassageLists {
             load = { c, _ ->
                 val data = data(c)
                 val now = Instant.now()
-                sortedVouchers(c).map { v ->
+                orOffline(c, sortedVouchers(c).map { v ->
                     DataRow(v.code, v.code, FolderIcons.TICKET, if (MassageData.usable(v, data.appointments, now)) ProjectArt.MASSAGE_BLUE else Style.Palette.GREY,
                         value = c.voucherValue(v, MassageData.voucherUse(data.appointments, v.code).uses),
                         open = MassageRoutes.voucher(v.code), actions = voucherActions(c, v),
                         searchText = v.code + " " + v.note)
-                }
+                })
             },
         ),
         CLIENT to DataLists.Source(

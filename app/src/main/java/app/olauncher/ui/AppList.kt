@@ -9,6 +9,7 @@ import app.olauncher.helper.AppGroups
 import app.olauncher.helper.AppHabits
 import app.olauncher.helper.DeviceTime
 import app.olauncher.helper.Formats
+import app.olauncher.helper.Lists
 import app.olauncher.helper.PhoneHabits
 import app.olauncher.helper.ScreenHeat
 import app.olauncher.helper.Week
@@ -135,5 +136,23 @@ class AppPagerFragment : DetailPagerFragment() {
     override fun newPage() = AppPageFragment()
     override fun args(key: String): Bundle = AppPageFragment.args(key)
     override fun keyOf(args: Bundle) = args.getString(AppPageFragment.APP).orEmpty()
-    override fun listKeys(context: Context): List<String> = emptyList()
+    override fun listKeys(context: Context): List<String> = if (Lists.pages(context)) AppOrder.kept(context) else emptyList()
+}
+
+internal object AppOrder {
+    private const val FILE = "app_order"
+    private const val APPS = "apps"
+
+    @Volatile private var apps: List<String>? = null
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun kept(context: Context): List<String> =
+        apps ?: prefs(context).getString(APPS, null).orEmpty().split('\n').filter { it.isNotEmpty() }.also { apps = it }
+
+    fun keep(context: Context, order: List<String>) {
+        if (order.isEmpty() || order == kept(context)) return
+        apps = order
+        prefs(context).edit().putString(APPS, order.joinToString("\n")).apply()
+    }
 }

@@ -64,8 +64,13 @@ internal object StatLists {
         parent = { f, _ -> Routes.list(f, ListPages.STATS) },
         settings = { f, id -> Routes.statSettings(f, id) },
         arrangeName = { id -> kinds[id]?.let { Arrangement.statPage(it.name) } },
+        actions = { context, id ->
+            if (stat(context, id)?.kind != StatKind.MONEY) emptyList()
+            else listOf(ListAction(context.getString(R.string.money_add)) { f -> f.addEntrySheet { redrawn(f) } })
+        },
         searchable = { false },
         host = { _, id -> route(id) },
+        gone = { context, id -> stat(context, id) == null },
         load = { context, id -> load(context, id) },
     )
 

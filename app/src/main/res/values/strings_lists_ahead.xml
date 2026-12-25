@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="ahead_delete_vouchers">
+        <item quantity="one">Delete %d voucher?</item>
+        <item quantity="other">Delete %d vouchers?</item>
+    </plurals>
+    <plurals name="ahead_remove_times">
+        <item quantity="one">Remove %d time?</item>
+        <item quantity="other">Remove %d times?</item>
+    </plurals>
+    <plurals name="ahead_remove_replies">
+        <item quantity="one">Remove %d reply?</item>
+        <item quantity="other">Remove %d replies?</item>
+    </plurals>
+    <plurals name="ahead_purchases_deleted">
+        <item quantity="one">Purchase deleted</item>
+        <item quantity="other">%d purchases deleted</item>
+    </plurals>
+</resources>

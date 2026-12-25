@@ -142,7 +142,8 @@ internal object T3StatsLists {
             DataLists.redo(DataLists.FOLDER, PATH, create = true) { listRows(context) }
     }
 
-    private fun offline(context: Context) = listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
+    private fun offline(context: Context) =
+        listOf(if (app.olauncher.helper.Lists.on(context)) ListRows.offline(context, null) else DataRow("offline", context.getString(R.string.t3_offline), section = true))
 
     private fun listRows(context: Context): List<DataRow> = computers(context).map { c ->
         DataRow(c.id, c.name, StatIcons.SCREEN, ProjectRegistry.T3_AMBER, word(context, c.state).orEmpty(), open = route(context, c.id))

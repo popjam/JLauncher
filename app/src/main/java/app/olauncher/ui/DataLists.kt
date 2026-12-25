@@ -63,12 +63,13 @@ internal class DataRow(
     val status: Boolean = false,
     val part: RowPart? = null,
     val thing: RowThing? = null,
+    val nameColor: Int? = null,
 ) {
     val pinned: Boolean get() = status || part != null
 
     fun with(value: String? = this.value, bar: Float? = this.bar, page: RowPage? = this.page, actions: List<DataAction> = this.actions): DataRow =
         DataRow(key, name, icon, color, value, placeIcon, open, onTap, actions, section, wrap, searchText, onHold, iconDrawable, hintTap, iconTap, fixed, locked,
-            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing)
+            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing, nameColor)
 }
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -166,6 +167,8 @@ internal object DataLists {
         val host: ((Context, String) -> NavRoute)? = null,
         val empty: ((String) -> Int)? = null,
         val deletes: ((Fragment, Set<String>) -> Unit)? = null,
+        val deleteLabel: Int = R.string.action_delete,
+        val gone: ((Context, String) -> Boolean)? = null,
         val load: (Context, String) -> List<DataRow>,
     )
 
@@ -479,10 +482,12 @@ class DataListPageFragment : ListPageFragment() {
     private val rowViews = HashMap<String, ViewGroup>()
     private val statusViews = mutableListOf<Pair<ListAction, ViewGroup>>()
     internal val loadedTime get() = DataLists.loadedTime(sourceId, key)
-    private val items = holdList<String>(
-        onRemove = { picked -> source?.deletes?.invoke(this, picked) },
-        removeLabel = R.string.action_delete,
-    )
+    private val items by lazy {
+        holdList<String>(
+            onRemove = { picked -> source?.deletes?.invoke(this, picked) },
+            removeLabel = source?.deleteLabel ?: R.string.action_delete,
+        )
+    }
     private val dragged = holdList<String>(onReorder = { keys ->
         val context = context ?: return@holdList
         source?.reorder?.invoke(context.applicationContext, key, keys)
@@ -534,6 +539,16 @@ class DataListPageFragment : ListPageFragment() {
         if (loadsWhenShown && (rowsLoaded == null || !DataLists.fresh(sourceId, key))) load(quiet = live != null && rowsLoaded != null)
         source?.shown?.invoke(this, key)
         schedule()
+        leaveIfGone()
+    }
+
+    private fun leaveIfGone() {
+        val gone = source?.gone ?: return
+        view?.post {
+            val context = context ?: return@post
+            if (!isResumed || !gone(context, key)) return@post
+            androidx.navigation.fragment.NavHostFragment.findNavController(this).popBackStack()
+        }
     }
 
     override fun onPause() {
@@ -600,6 +615,7 @@ class DataListPageFragment : ListPageFragment() {
             loading = false
             waiting(false)
             failing = live?.failed?.invoke(rows) == true
+            leaveIfGone()
             val before = rowsLoaded
             val same = if (!inPlace || failing || before == null || rowViews.isEmpty() || folderRows && actionsLook() != actionsDrawn) null
                 else LiveList.merge(before, rows, blanks = folderRows)
@@ -771,7 +787,7 @@ class DataListPageFragment : ListPageFragment() {
                     actions = actions + HoldList.Action(getString(R.string.hide)) { hideItem(r.key) })
             } else {
                 hold.named(row, r.key, label = r.name, open = route, thing = thing, actions = actions,
-                    selectable = lists && hold === items && source?.deletes != null && r.actions.any { it.label == getString(R.string.action_delete) },
+                    selectable = lists && hold === items && source?.deletes != null && r.actions.any { it.label == getString(source?.deleteLabel ?: R.string.action_delete) },
                     // Nothing to offer: holding does nothing rather than show an empty menu
                     onHold = r.onHold?.let { h -> { h(this) } } ?: if (r.actions.isEmpty() && route == null && thing == null) ({}) else null,
                     onTap = tap, onHintTap = r.hintTap?.let { h -> { h(this) } }, onIconTap = r.iconTap?.let { h -> { h(this) } },

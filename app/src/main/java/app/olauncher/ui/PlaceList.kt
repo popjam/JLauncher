@@ -75,6 +75,7 @@ internal object PlaceList {
         arrangeName = { ARRANGE },
         searchable = { false },
         host = { context, key -> NavRoute(R.id.placePageFragment, PlacePageFragment.args(idOf(key)), Places.place(context, idOf(key))?.name.orEmpty()) },
+        gone = { context, key -> Places.place(context, idOf(key)) == null },
         load = { context, key -> rows(context, idOf(key)) },
     )
 
@@ -178,6 +179,7 @@ internal object SuggestedPlaceList {
         settings = { f, _ -> Routes.settings(f, SettingsFragment.PLACES) },
         searchable = { false },
         host = { _, key -> NavRoute(R.id.suggestedPlaceFragment, SuggestedPlacePageFragment.args(key)) },
+        gone = { context, key -> SuggestedPlaces.find(context, key) == null },
         load = { context, key -> rows(context, key) },
     )
 

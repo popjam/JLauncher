@@ -69,7 +69,7 @@ class NewsletterCustomRunFragment : Fragment() {
                         arguments = bundleOf(NewsletterSettingsFragment.PROFILE to NewsletterSync.CUSTOM,
                             NewsletterSettingsFragment.STEP to context.getString(R.string.nl_custom_step, 2))
                     }
-                    else -> NewsletterCustomSummaryFragment()
+                    else -> if (app.olauncher.helper.Lists.pages(context)) NewsletterCustomSummaryList() else NewsletterCustomSummaryFragment()
                 }
             }
             (getChildAt(0) as? ViewGroup)?.overScrollMode = View.OVER_SCROLL_NEVER
@@ -124,6 +124,7 @@ class NewsletterCustomRunFragment : Fragment() {
             is NewsletterCustomSubsFragment -> if (page.view != null) page.rebuild()
             is NewsletterSettingsFragment -> page.refreshStep()
             is NewsletterCustomSummaryFragment -> page.render()
+            is NewsletterCustomSummaryList -> page.rebuild()
         }
     }
 
@@ -399,5 +400,39 @@ class NewsletterCustomSummaryFragment : CardPageFragment() {
                 }),
         )
         cardList.addView(settingsList(items).view)
+    }
+}
+
+class NewsletterCustomSummaryList : ListPageFragment() {
+
+    override val title: String get() = getString(R.string.nl_custom_run_title)
+    override val titleIcon = NewsletterArt.ICON
+    override val titleIconColor: Int = NewsletterArt.COLOR
+    override val headerEnd: String get() = getString(R.string.nl_custom_step, 3)
+    override val parentRoute: NavRoute get() = newsletterRoute()
+
+    override fun render() {
+        val context = requireContext()
+        val setup = NewsletterCustom.current(context)
+        val defaults = setup.settings.optJSONObject("reddit")?.optJSONObject("defaults")
+        val shared = NewsletterSync.settingsOf(context, NewsletterSync.SHARED)?.optJSONObject("reddit")
+        fun choice(key: String) = defaults?.optString(key)?.takeIf { it.isNotEmpty() }?.let { NewsletterSync.choiceLabel(context, key, it) }
+        fun number(key: String) = defaults?.takeIf { it.has(key) }?.optInt(key)?.toString()
+        fun onOff(on: Boolean) = getString(if (on) R.string.on else R.string.off)
+        fun step(name: Int, icon: String, value: String?, to: Int) {
+            rows.addView(row(getString(name), icon, NewsletterArt.COLOR, value) { (parentFragment as? NewsletterCustomRunFragment)?.goTo(to) })
+        }
+        val sort = defaults?.optString("sort").orEmpty()
+        step(R.string.nl_subreddits, StatIcons.NEWSPAPER, setup.ticked.size.toString(), 0)
+        step(R.string.nl_stories, FolderIcons.CARDS, number("postsPerSubreddit"), 1)
+        step(R.string.newsletter_set_sort, FolderIcons.LIST,
+            listOfNotNull(choice("sort"), if (sort == "top" || sort == "controversial") choice("timeframe") else null).joinToString(" · ").ifEmpty { null }, 1)
+        step(R.string.newsletter_comments, StatIcons.CHAT, number("commentsPerPost"), 1)
+        rows.addView(row(getString(R.string.newsletter_images), T3PageIcons.IMAGE, NewsletterArt.COLOR,
+            shared?.takeIf { it.has("downloadImages") }?.let { onOff(it.optBoolean("downloadImages")) }).apply { isClickable = false })
+        rows.addView(row(getString(R.string.nl_custom_email_kindle), StatIcons.BOOK, NewsletterArt.COLOR, onOff(setup.send)) {
+            NewsletterCustom.save(context, NewsletterCustom.current(context).withSend(!setup.send))
+            rebuild()
+        })
     }
 }

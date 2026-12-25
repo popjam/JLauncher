@@ -87,6 +87,7 @@ internal fun ListPageFragment.dataRowView(r: DataRow, blankValue: Boolean = fals
         maxLines = 4
         textSize = Style.TEXT_BODY
     }
+    r.nameColor?.let { c -> (group?.getChildAt(1) as? TextView)?.setTextColor(c) }
     if (r.dim) row.alpha = 0.45f
     if (r.missing) row.alpha = 0.6f
     r.bar?.let { row.foreground = RowBar(it, color) }

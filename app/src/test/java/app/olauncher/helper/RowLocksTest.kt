@@ -79,7 +79,7 @@ class RowLocksTest {
     @Test
     fun settingsLockdownAndMassageNeverLock() {
         listOf("settingsFragment", "lockdownFragment", "lockdownSetupFragment", "lockdownPageFragment", "newsletterSettingsFragment", "hiddenFragment",
-            "massageAppointmentFragment", "massageClientFragment", "massageVoucherFragment", "massageNewVoucherFragment", "massageTakingsFragment")
+            "massageAppointmentFragment", "massageClientFragment", "massageVoucherFragment", "massageNewVoucherFragment", "massageTakingsFragment", "massageNotesFragment")
             .forEach { assertFalse(it, RowLocks.allowed(it)) }
         assertFalse(RowLocks.allowed("dataListFragment", "massage.clients", ""))
         assertFalse(RowLocks.allowed("rowPageFragment", "massage.client", "12"))

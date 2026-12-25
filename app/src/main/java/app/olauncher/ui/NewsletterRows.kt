@@ -29,12 +29,13 @@ internal object NewsletterRows {
 
     private val color get() = NewsletterArt.COLOR
 
-    private fun source(title: Int, path: String, live: DataLists.Live, load: (Context) -> List<DataRow>) = DataLists.Source(
+    private fun source(title: Int, path: String, live: DataLists.Live, actions: (Context) -> List<ListAction> = { emptyList() }, load: (Context) -> List<DataRow>) = DataLists.Source(
         title = { c, _ -> c.getString(title) },
         icon = { _, _ -> NewsletterArt.ICON },
         iconColor = { _, _ -> NewsletterArt.COLOR },
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, ProjectRegistry.NEWSLETTER) } },
         settings = { f, _ -> f.context?.let { ProjectFolders.settingsRoute(f, path) } },
+        actions = { c, _ -> actions(c) },
         searchable = { false },
         loadsWhenShown = { true },
         preloads = false,
@@ -45,8 +46,11 @@ internal object NewsletterRows {
     fun sources(): Map<String, DataLists.Source> = mapOf(
         RUN to source(R.string.folder_run, "newsletter/run", DataLists.Live({ c ->
             if (NewsletterSync.cached(c)?.status?.running == true || System.currentTimeMillis() - askedAt < 45_000L) 5 else 30
-        }, failed = { failed }), ::runRows),
-        SCHEDULE to source(R.string.folder_schedule, "newsletter/schedule", DataLists.Live({ 30 }, failed = { failed }), ::scheduleRows),
+        }, failed = { failed }), load = ::runRows),
+        SCHEDULE to source(R.string.folder_schedule, "newsletter/schedule", DataLists.Live({ 30 }, failed = { failed }), { c ->
+            if (!NewsletterSync.paired(c)) emptyList()
+            else listOf(ListAction(c.getString(R.string.nl_add_run)) { f -> addOnce(f, profile(f.requireContext())) })
+        }, ::scheduleRows),
     )
 
     private fun snapshot(context: Context): NewsletterSync.Snapshot? {
@@ -70,11 +74,11 @@ internal object NewsletterRows {
         val status = snap?.status
         val running = status?.running == true
         val rows = mutableListOf<DataRow>()
-        if (failed) rows += ListRows.status(context.getString(R.string.newsletter_cant_reach), StatIcons.WARNING, null)
+        if (failed) rows += ListRows.status(context.getString(R.string.newsletter_cant_reach), StatIcons.WARNING, context.getString(R.string.lists_try_again), { it.reload() })
         if (running && status != null) rows += progress(context, status)
         lastRun(context, status)?.let { rows += text("last", it, FolderIcons.HISTORY) }
         away(context, snap)?.let { rows += text("away", it, StatIcons.LAPTOP) }
-        if (running) rows += DataRow("stop", context.getString(R.string.newsletter_stop), StatIcons.CROSS, Style.Palette.RED, onTap = { f -> askStop(f) })
+        if (running) rows += DataRow("stop", context.getString(R.string.newsletter_stop), StatIcons.CROSS, Style.Palette.RED, onTap = { f -> askStop(f) }, nameColor = Style.Palette.RED)
         else {
             listOf(NewsletterSync.DAILY to FolderIcons.DAILY, NewsletterSync.WEEKLY to FolderIcons.WEEKLY).forEach { (profile, icon) ->
                 rows += DataRow(profile, name(context, profile), icon, color, onTap = { f -> askRun(f, profile) })
@@ -208,7 +212,7 @@ internal object NewsletterRows {
         val s = snap?.schedules?.get(profile) ?: NewsletterSchedule()
         val now = NewsletterSchedule.now()
         val rows = mutableListOf<DataRow>()
-        if (failed) rows += ListRows.status(context.getString(R.string.newsletter_cant_reach), StatIcons.WARNING, null)
+        if (failed) rows += ListRows.status(context.getString(R.string.newsletter_cant_reach), StatIcons.WARNING, context.getString(R.string.lists_try_again), { it.reload() })
         rows += DataRow("profile", context.getString(R.string.folder_issues), StatIcons.NEWSPAPER, color, name(context, profile), onTap = { f ->
             val options = CardKind.SCHEDULE.options
             val next = options[(options.indexOf(profile) + 1) % options.size]
@@ -243,7 +247,6 @@ internal object NewsletterRows {
                 actions = listOf(DataAction(context.getString(R.string.remove)) { f -> askRemove(f, profile, id, time); false }))
         }
         s.next(now)?.let { rows += DataRow("next", context.getString(R.string.nl_next_run), FolderIcons.HISTORY, color, dateTime(context, it)) }
-        rows += DataRow("add", context.getString(R.string.nl_add_run), StatIcons.CHECK, color, onTap = { f -> addOnce(f, profile) })
         return rows
     }
 
