@@ -399,7 +399,7 @@ Behaviours (keep them on every page):
 - Its size is Bubble size (`home.bubbleSize`): Medium is 160 cells across the screen (3 px on the Jelly Star, as in the mock-up he picked), whatever the density (`BubbleSize`, tested). A
   line that doesn't fit the page is shown with smaller cells, and so is one that Large would turn into a tall, narrow column.
 - Placing (`BubbleSpot`, James 2026-12-25): right under the name, as wide as the room beside the app names allows, never beside the clock. It may cover the widget row
-  (`Around.brief`), not the clock, date or app names (`Around.clear`); the tail goes up on the side of the name where it covers least. A word wider than its row is split with a hyphen.
+  (`Around.brief`), not the clock, date or app names (`Around.clear`); the tail goes up on the side of the name where it covers least. A word wider than its row is split with a hyphen. A bubble whose tail would lie nearly flat (`BubbleSpot.flat`) loses to one beside or further away.
 - The bubble is the avatar's own `bubble` (`{text, fill, tail, frame?}`, T3 Mod's AGENTS.md); without one, a plain bubble in the avatar's colours. Never build a frame into the app.
 - Lines come from `POST /assistant/line`, asked for only right after one was shown, when none is ready on Home's arrival, or on a hold with none ready; never on a timer, and
   after a failure not again for 10 minutes unless held. A shown line is deleted at once; a line of another avatar, of a kind that is off, or past its `until` (news) is dropped.
