@@ -113,8 +113,22 @@ class MyAccessibilityService : AccessibilityService() {
     private fun watchWhatMatters() {
         val fewer = Prefs(this).fewerScreenChanges
         val blocks = mayBlock || runCatching { Lockdown.isOn(this) }.getOrDefault(true)
-        watch(PowerRules.eventTypes(fewer, blocks, !fewer || blocks || watchedOnScreen()))
+        val id = ++lookId
+        if (!fewer || blocks || foregroundPackage?.let { isWatched(it) } == true) return watch(PowerRules.eventTypes(fewer, blocks, watchedOnScreen = true))
+        runCatching {
+            looker.execute {
+                if (id != lookId) return@execute
+                val shown = appsOnScreen()
+                main.post {
+                    if (id != lookId || instance !== this) return@post
+                    CrashLog.guard { watch(PowerRules.eventTypes(fewer, mayBlock, shown.isEmpty() || shown.any { it == null || isWatched(it) } || browsers.isEmpty())) }
+                }
+            }
+        }.onFailure { watch(PowerRules.ALL_EVENTS) }
     }
+
+    @Volatile private var lookId = 0
+    private val looker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "windows").apply { isDaemon = true } }
 
     private fun watch(types: Int) {
         if (types == watched) return
@@ -126,17 +140,17 @@ class MyAccessibilityService : AccessibilityService() {
 
     private fun isWatched(pkg: String) = pkg in SETTINGS_PACKAGES || pkg in INSTALLER_PACKAGES || pkg in RESOLVER_PACKAGES || isBrowser(pkg)
 
-    private fun watchedOnScreen(): Boolean = runCatching {
-        val shown = windows
-        foregroundPackage?.let { isWatched(it) } == true || shown.isEmpty() || shown.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
-            .any { window -> window.root?.packageName?.toString()?.let { isWatched(it) } ?: true } || browsers.isEmpty()
-    }.getOrDefault(true)
+    private fun appsOnScreen(): List<String?> = runCatching {
+        windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }.map { it.root?.packageName?.toString() }
+    }.getOrDefault(emptyList())
 
     private fun lookAt(event: AccessibilityEvent) {
         if (watched == PowerRules.ALL_EVENTS && mayBlock) return
         val pkg = event.packageName?.toString()
-        if (pkg != null && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && isWatched(pkg) && !mayBlock)
+        if (pkg != null && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && isWatched(pkg) && !mayBlock) {
+            lookId++
             watch(PowerRules.eventTypes(Prefs(this).fewerScreenChanges, mayBlock, watchedOnScreen = true))
+        }
         lookSoon()
     }
 
@@ -847,6 +861,7 @@ class MyAccessibilityService : AccessibilityService() {
         main.removeCallbacks(recheck)
         main.removeCallbacks(siteCheck)
         main.removeCallbacks(look)
+        looker.shutdownNow()
         removeBlock()
         removeGate()
         super.onDestroy()
