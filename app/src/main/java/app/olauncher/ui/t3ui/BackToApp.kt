@@ -5,6 +5,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import app.olauncher.helper.Launchers
+import app.olauncher.helper.RecentsCardRule
 import app.olauncher.helper.ReturnWatch
 
 internal object BackToApp {
@@ -33,7 +34,7 @@ internal object BackToApp {
         var front: String? = null
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            if (e.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
+            if (e.eventType != UsageEvents.Event.ACTIVITY_RESUMED || RecentsCardRule.isCard(e.className)) continue
             if (e.packageName == context.packageName && now - e.timeStamp < TAP_MS) continue
             front = e.packageName
         }

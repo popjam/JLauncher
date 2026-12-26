@@ -445,6 +445,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.also { prefs.updateAppActivityClassName(packageName, it.className) }
         }
 
+        app.olauncher.helper.RecentsCard.launching()
         try {
             launcher.startMainActivity(component, userHandle, null, null)
         } catch (e: SecurityException) {

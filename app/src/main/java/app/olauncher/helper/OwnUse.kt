@@ -48,7 +48,7 @@ object OwnUse {
                 val event = UsageEvents.Event()
                 while (read.hasNextEvent()) {
                     read.getNextEvent(event)
-                    if (event.packageName != context.packageName) continue
+                    if (event.packageName != context.packageName || RecentsCardRule.isCard(event.className)) continue
                     when (event.eventType) {
                         UsageEvents.Event.ACTIVITY_RESUMED -> list.add(event.timeStamp to true)
                         UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> list.add(event.timeStamp to false)

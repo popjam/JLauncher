@@ -68,6 +68,8 @@ object WhereIWas {
         return out
     }
 
+    fun <A> anyCut(pages: List<Page<A>>, keep: (Page<A>) -> Keep): Boolean = pages.any { keep(it) == Keep.CUT }
+
     fun isHiddenApps(page: String?, open: String?): Boolean = (page ?: open) == SettingsFragment.HIDDEN_APPS
 
     /** Which way the top page comes back */

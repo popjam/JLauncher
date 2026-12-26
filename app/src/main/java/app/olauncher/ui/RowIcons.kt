@@ -37,7 +37,7 @@ internal object RowIcons {
             "part.show." to EYE, "part.place." to ListIcons.PIN, "part.size." to SIZE, "part.color." to COLOUR, "part.opens." to SettingsIcons.APPS, "part." to FolderIcons.CARDS,
             "widgetDetails" to FolderIcons.LIST, "lookReset" to StatIcons.LOOP, "partReset" to StatIcons.LOOP, "icons" to SettingsIcons.APPS, "iconSize" to SIZE,
             "iconColors" to COLOUR, "iconColor" to COLOUR, "appTextSize" to LETTER, "appTextColor" to COLOUR, "rowTap" to SettingsIcons.GESTURES, "counts" to BELL,
-            "swipeLeft" to LEFT, "swipeRight" to RIGHT, "swipeDown" to DOWN, "doubleTap" to StatIcons.LOCK, "homeOnHome" to StatIcons.HOME,
+            "swipeLeft" to LEFT, "swipeRight" to RIGHT, "swipeDown" to DOWN, "doubleTap" to StatIcons.LOCK, "homeOnHome" to StatIcons.HOME, "recentsCard" to FolderIcons.CARDS,
             "hiddenApps" to EYE, "listStyle" to FolderIcons.LIST, "autoDraw" to SettingsIcons.NOTES, "keyboard" to KEYS, "singleMatch" to FolderIcons.SEARCH, "app:" to SettingsIcons.APPS,
             "checkIn" to SettingsIcons.CHECK_IN, "time" to CLOCK, "asks" to T3Icons.QUESTION, "missed" to FolderIcons.CALENDAR, "until" to CLOCK,
             "limit" to StatIcons.MONEY, "carryOver" to FolderIcons.WEEKLY, "onHome" to StatIcons.HOME, "essentials" to ListIcons.BAG,

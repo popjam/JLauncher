@@ -32,6 +32,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import app.olauncher.helper.Dictation
 import app.olauncher.helper.FilePicking
+import app.olauncher.helper.RecentsCardRule
 import app.olauncher.helper.SpendingListener
 import app.olauncher.helper.VoiceNotes
 import app.olauncher.helper.WhatsNew
@@ -146,7 +147,7 @@ object T3AutoInstall {
         var lastApp: String? = null
         while (events.getNextEvent(event)) {
             if (event.eventType == UsageEvents.Event.SCREEN_INTERACTIVE || event.eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE) last = event.timeStamp
-            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) lastApp = event.packageName
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED && !RecentsCardRule.isCard(event.className)) lastApp = event.packageName
         }
         return Use(last?.let { now - it } ?: Long.MAX_VALUE, lastApp)
     }

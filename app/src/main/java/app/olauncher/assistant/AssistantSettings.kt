@@ -33,6 +33,7 @@ import app.olauncher.helper.Steps
 import app.olauncher.helper.SwipeTargets
 import app.olauncher.helper.VoiceNotes
 import app.olauncher.helper.Weather
+import app.olauncher.helper.RecentsCard
 import app.olauncher.helper.Week
 import app.olauncher.helper.WhereIWas
 import app.olauncher.helper.appUsagePermissionGranted
@@ -347,6 +348,8 @@ object AssistantSettings {
                     Choice("whereIWas", R.string.home_on_home_where)) },
                 get = { c -> pick(HOME_ON_HOME, prefs(c).homeOnHome, "nothing") }, set = { c, v -> prefs(c).homeOnHome = valueOf(HOME_ON_HOME, v) },
                 permission = { c, v -> if (v == "recents" && !isAccessServiceEnabled(c)) "accessibility" else null }),
+            SettingDef("gestures.recentsCard", "recentsCard", GESTURES, R.string.recents_card, SettingType.BOOL,
+                get = { c -> prefs(c).recentsCard }, set = { c, v -> RecentsCard.set(c, bool(v)) }),
 
             SettingDef("apps.style", "listStyle", APPS, R.string.app_list_style, SettingType.CHOICE,
                 choices = { listOf(Choice("pixel", R.string.app_list_pixel), Choice("text", R.string.app_list_text)) },

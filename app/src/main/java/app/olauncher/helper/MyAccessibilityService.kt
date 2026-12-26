@@ -230,8 +230,7 @@ class MyAccessibilityService : AccessibilityService() {
         if (pkg == packageName) {
             // Only the home screen counts, not the launcher's other windows such as the overlay
             if (event.className != MainActivity::class.java.name) return
-            foregroundPackage?.takeIf { it != pkg }?.let { lastApp = it; lastAppLeft = System.currentTimeMillis() }
-            foregroundPackage = pkg
+            homeInFront()
             systemOnTop = false
             AppPause.onHomeShown()
             LockdownSync.pull(this)
@@ -313,17 +312,18 @@ class MyAccessibilityService : AccessibilityService() {
     /** A system screen (a call, a permission dialog) is in front of the app, so nothing is put over it */
     private var systemOnTop = false
 
-    /**
-     * Closing a dialog such as the share sheet gives the app back its focus without a new window, so
-     * whether a system screen is still in front is checked against the active window.
-     */
+    private fun homeInFront() {
+        foregroundPackage?.takeIf { it != packageName }?.let { lastApp = it; lastAppLeft = System.currentTimeMillis() }
+        foregroundPackage = packageName
+    }
+
     private fun checkSystemOnTop() {
         if (!systemOnTop) return
         val active = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return
         if (active == SYSTEM_UI || active in keyboardPackages) return
         if (active == packageName || Lockdown.canBlock(this, active)) {
             systemOnTop = false
-            foregroundPackage = active
+            if (active == packageName) homeInFront() else foregroundPackage = active
             // Back to the app the block screen was over: it's checked as an open, as when its window comes back
             if (active == coveredBefore) {
                 coveredBefore = null

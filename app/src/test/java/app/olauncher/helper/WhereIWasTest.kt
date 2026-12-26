@@ -107,6 +107,14 @@ class WhereIWasTest {
     }
 
     @Test
+    fun oneLockedPageLocksTheOpenStack() {
+        val open = listOf(WhereIWas.Page(1, "settings"), WhereIWas.Page(2, "hidden"), WhereIWas.Page(3, "above"))
+        assertTrue(WhereIWas.anyCut(open) { if (it.args == "hidden") WhereIWas.Keep.CUT else WhereIWas.Keep.YES })
+        assertFalse(WhereIWas.anyCut(open) { if (it.args == "hidden") WhereIWas.Keep.SKIP else WhereIWas.Keep.YES })
+        assertFalse(WhereIWas.anyCut(emptyList<WhereIWas.Page<String>>()) { WhereIWas.Keep.CUT })
+    }
+
+    @Test
     fun hiddenAppsIsKnownAsAPageOfSettings() {
         assertTrue(WhereIWas.isHiddenApps(page = SettingsFragment.HIDDEN_APPS, open = null))
         assertTrue(WhereIWas.isHiddenApps(page = null, open = SettingsFragment.HIDDEN_APPS))
