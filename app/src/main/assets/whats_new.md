@@ -1,4 +1,5 @@
 # 2026-12-26
+- Three new games to try on the experimental Tamagotchi: Sneak, Sumo and Gold mine. Turn them on under Tama, Experimental Tools, Experiments.
 - Your avatar's speech bubble fits the words it shows, with no empty space under them. It grows when an answer or a choice comes.
 - In lockdown your avatar's lines are earned: one for every hour off your phone, plus a free one each morning. Nights don't count. With none left it tells you to put the phone down.
 - An hour off your phone makes your avatar one stage happier, and more use makes it sadder again. Your screen time numbers stay the same.
