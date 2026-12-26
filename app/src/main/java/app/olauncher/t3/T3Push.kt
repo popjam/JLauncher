@@ -754,6 +754,7 @@ class T3TestReceiver : BroadcastReceiver() {
         if (intent.getStringExtra("kind") == "assistant-lists") {
             val page = android.content.Intent(context, app.olauncher.MainActivity::class.java)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(T3Push.EXTRA_OPEN, true)
                 .putExtra(T3Push.EXTRA_PAGE, R.id.assistantListsFragment)
                 .putExtra(T3Push.EXTRA_PAGE_ARGS, app.olauncher.ui.AssistantListPages.route(AssistantList.of(intent.getStringExtra("list"))).args)
             context.startActivity(app.olauncher.helper.OwnIntents.marked(context, page))
