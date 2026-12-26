@@ -149,6 +149,7 @@ class AssistantListsFragment : Fragment(), PageHost {
         return ViewPager2(context).apply {
             catchQuickSwipes()
             id = R.id.siblingPager
+            isSaveEnabled = false
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             neighboursAfterFirstFrame(lists.size - 1)
             adapter = object : FragmentStateAdapter(childFragmentManager, viewLifecycleOwner.lifecycle) {
