@@ -90,7 +90,7 @@ internal object AssistantActions {
             textSize = Style.TEXT_BODY
             setTextColor(ink)
             setHintTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 110))
-            filters = arrayOf(InputFilter.LengthFilter(max))
+            filters = arrayOf(InputFilter.LengthFilter(maxOf(max, text.length)))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
                 if (lines) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0
             if (lines) {
