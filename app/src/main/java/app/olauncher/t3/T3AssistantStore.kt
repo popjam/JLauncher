@@ -42,6 +42,7 @@ object T3AssistantStore {
         prefs(context).edit().clear().apply()
         times(context).edit().clear().apply()
         T3Avatars.clear(context)
+        AssistantListsStore.clear(context)
         parsed = null
         T3CardMemory.clear()
         changed()
@@ -129,6 +130,7 @@ object T3AssistantStore {
 
     fun keep(context: Context, json: String, from: String? = null, ask: Long = System.nanoTime()): Boolean {
         runCatching { T3Block.learn(context, JSONObject(json).optJSONObject("blocked")) }
+        runCatching { AssistantListsStore.noteStamp(context, AssistantListsRules.stampOf(JSONObject(json))) }
         synchronized(lock) {
             if (ask < keptAsk) return false
             keptAsk = ask

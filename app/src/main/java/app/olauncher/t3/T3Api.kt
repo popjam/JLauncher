@@ -327,6 +327,10 @@ class T3Api(server: String, private val token: String? = null, private val conne
         }
     }
 
+    fun assistantLists(have: String?): String = call("GET", "/assistant/lists?" + query("have" to have))
+
+    fun assistantListsAct(body: JSONObject): String = call("POST", "/assistant/lists", body.toString())
+
     fun assistantAvatar(name: String): String = call("GET", "/assistant/avatars?name=" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
 
     fun assistantLine(ask: LineAsk): String = call("POST", "/assistant/line", ask.json().toString(), readMs = LINE_READ_MS)

@@ -335,6 +335,14 @@
         android:name="app.olauncher.ui.AssistantPageFragment"
         android:label="AssistantPageFragment" />
     <fragment
+        android:id="@+id/assistantListsFragment"
+        android:name="app.olauncher.ui.AssistantListsFragment"
+        android:label="AssistantListsFragment" />
+    <fragment
+        android:id="@+id/assistantItemFragment"
+        android:name="app.olauncher.ui.AssistantItemPagerFragment"
+        android:label="AssistantItemPagerFragment" />
+    <fragment
         android:id="@+id/t3NewUpdateFragment"
         android:name="app.olauncher.ui.T3NewUpdateFragment"
         android:label="T3NewUpdateFragment" />

@@ -1884,4 +1884,27 @@
     <string name="t3a_look">Look</string>
     <string name="t3a_changes">Changes</string>
     <string name="t3a_undone">Undone</string>
+    <string name="al_memories">Memories</string>
+    <string name="al_changes">Changes</string>
+    <string name="al_jobs">Jobs</string>
+    <string name="al_forget">Forget</string>
+    <string name="al_pause">Pause</string>
+    <string name="al_resume">Resume</string>
+    <string name="al_paused">Paused</string>
+    <string name="al_saved">Saved</string>
+    <string name="al_changed">Changed</string>
+    <string name="al_when">When</string>
+    <string name="al_last">Last time</string>
+    <string name="al_next">Next time</string>
+    <string name="al_full_note">Full note</string>
+    <string name="al_before">Before</string>
+    <string name="al_now">Now</string>
+    <string name="al_title">Title</string>
+    <string name="al_words">Words</string>
+    <string name="al_time">Time</string>
+    <string name="al_days">Days</string>
+    <string name="al_date">Date</string>
+    <string name="al_forget_title">Forget “%1$s”?</string>
+    <string name="al_remove_title">Remove “%1$s”?</string>
+    <string name="al_needs_update">Needs a T3 update</string>
 </resources>

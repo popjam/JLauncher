@@ -8,6 +8,7 @@ import app.olauncher.helper.Lockdown
 import app.olauncher.t3.T3Block
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.showToast
+import app.olauncher.t3.AssistantListsRules
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3ChatRequests
 import app.olauncher.t3.T3AssistantSend
@@ -41,7 +42,7 @@ internal object T3Gate {
         }
         R.id.t3SummaryFragment -> T3Lock.Surface.REPLY
         R.id.t3NewUpdateFragment -> T3Lock.Surface.NEW_UPDATE
-        R.id.assistantFragment -> T3Lock.Surface.REPLY
+        R.id.assistantFragment, R.id.assistantListsFragment, R.id.assistantItemFragment -> T3Lock.Surface.REPLY
         R.id.dataListFragment -> {
             val key = args?.getString(DataLists.KEY)
             when (args?.getString(DataLists.SOURCE)) {
@@ -64,7 +65,7 @@ internal object T3Gate {
     }
 
     internal fun paOf(context: Context, destination: Int, args: Bundle?): Boolean {
-        if (destination == R.id.assistantFragment) return true
+        if (destination == R.id.assistantFragment || lists(destination)) return true
         val item = when (destination) {
             R.id.t3QuizFragment -> args?.getString(T3QuizFragment.THREAD)?.let { t ->
                 val request = args.getString(T3QuizFragment.REQUEST)
@@ -98,7 +99,26 @@ internal object T3Gate {
         return state.takeIf { T3Lock.locks(it, surface, paOf(context, destination, args)) }
     }
 
+    private fun lists(destination: Int) = destination == R.id.assistantListsFragment || destination == R.id.assistantItemFragment
+
+    fun listsShut(context: Context): Boolean = AssistantListsRules.closed(T3Lock.assistantLocked(T3Lock.current(context)),
+        T3Block.current(context) != null, assistantShut(context), RowGate.assistantLocked(context))
+
+    fun refusesLists(context: Context): Boolean {
+        val lock = T3Lock.lockedFor(context, T3Lock.Surface.REPLY, pa = true)
+        val block = T3Block.current(context)
+        when {
+            lock != null -> showBlock(context, lock, pa = true)
+            block != null -> context.showToast(T3Block.words(context, block.until))
+            assistantShut(context) -> context.showToast(context.getString(R.string.lockdown))
+            RowGate.assistantLocked(context) -> RowGate.refuses(context, R.id.assistantFragment, null)
+            else -> return false
+        }
+        return true
+    }
+
     fun refuses(context: Context, destination: Int, args: Bundle?): Boolean {
+        if (lists(destination)) return refusesLists(context)
         if (destination == R.id.assistantFragment && assistantShut(context) && !cardsWaiting(context)) {
             val until = T3Block.current(context)?.let { T3Block.later(it.until, Lockdown.activeUntil(context)) }
             context.showToast(if (until == null) context.getString(R.string.lockdown) else T3Block.words(context, until))
