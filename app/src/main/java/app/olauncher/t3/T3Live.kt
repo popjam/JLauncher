@@ -30,6 +30,11 @@ object T3Live {
     fun eventStream(contentType: String?): Boolean =
         contentType?.substringBefore(';')?.trim()?.equals("text/event-stream", ignoreCase = true) == true
 
+    fun listsStamp(line: String): String? {
+        if (!line.startsWith("data:") || "\"lists\"" !in line) return null
+        return AssistantListsRules.stampOf(runCatching { JSONObject(line.substring(5).trim()) }.getOrNull())
+    }
+
     fun parse(line: String): T3LiveEvent? {
         if (!line.startsWith("data:")) return null
         val o = runCatching { JSONObject(line.substring(5).trim()) }.getOrNull() ?: return null

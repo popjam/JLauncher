@@ -154,15 +154,7 @@ object AssistantListsRules {
         ))
     }
 
-    fun stampOf(chat: JSONObject?): String? {
-        chat ?: return null
-        chat.text("listsStamp")?.let { return it }
-        return when (val lists = chat.opt("lists")) {
-            is String -> lists.takeIf { it.isNotEmpty() }
-            is JSONObject -> lists.text("stamp")
-            else -> null
-        }
-    }
+    fun stampOf(chat: JSONObject?): String? = (chat?.opt("lists") as? String)?.takeIf { it.isNotEmpty() }
 
     fun action(list: AssistantList, action: String, id: String): JSONObject =
         JSONObject().put("list", list.wire).put("action", action).put("id", id)

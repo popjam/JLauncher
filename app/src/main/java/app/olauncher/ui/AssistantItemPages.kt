@@ -173,10 +173,10 @@ class AssistantItemFragment : Fragment() {
             }
             AssistantList.CHANGES -> data.changes.firstOrNull { it.id == id }?.let { c ->
                 head(column, c.title, offline)
-                column.addView(assistantHeading(context, getString(R.string.al_before), rule = false))
-                column.addView(words(c.before))
-                column.addView(assistantHeading(context, getString(R.string.al_now), rule = false))
-                column.addView(words(c.now))
+                listOf(R.string.al_before to c.before, R.string.al_now to c.now).filter { it.second.isNotEmpty() }.forEach { (label, text) ->
+                    column.addView(assistantHeading(context, getString(label), rule = false))
+                    column.addView(words(text))
+                }
                 divider(column)
                 val at = AssistantListsRules.local(c.at)
                 column.addView(line(getString(R.string.al_changed), at?.let { AssistantListsRules.listChanged(it, today) }.orEmpty()))
@@ -189,7 +189,7 @@ class AssistantItemFragment : Fragment() {
                 head(column, j.title, offline)
                 column.addView(words(j.words))
                 divider(column)
-                column.addView(line(getString(R.string.al_when), j.whenText))
+                if (j.whenText.isNotEmpty()) column.addView(line(getString(R.string.al_when), j.whenText))
                 AssistantListsRules.local(j.last)?.let { at ->
                     divider(column)
                     column.addView(line(getString(R.string.al_last), AssistantListsRules.listMoment(at, today)))

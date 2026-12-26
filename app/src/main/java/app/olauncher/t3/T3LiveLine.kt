@@ -67,6 +67,7 @@ class T3LiveLine private constructor(private val app: Context, private val liste
                 stream.bufferedReader(Charsets.UTF_8).let { lines ->
                     while (!closed) {
                         val line = lines.readLine() ?: break
+                        T3Live.listsStamp(line)?.let { AssistantListsStore.noteStamp(app, it) }
                         val event = T3Live.parse(line) ?: continue
                         post { listener.onEvent(event) }
                     }
