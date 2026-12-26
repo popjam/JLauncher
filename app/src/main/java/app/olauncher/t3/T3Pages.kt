@@ -185,9 +185,15 @@ object T3PageRules {
         val shown = text(number)
         if (unit == "min" && value >= hoursFrom && value % 60 == 0.0) return "${(value / 60).toLong()} h"
         if (unit == "days" && value > 0 && value % 365 == 0.0) return if (value == 365.0) "1 year" else "${(value / 365).toLong()} years"
-        if (unit == "days" && value == 1.0) return "1 day"
         if (unit == "" || unit == "%") return "$shown$unit"
-        return "$shown ${if (unit == "characters") "letters" else unit}"
+        return "$shown ${unitWord(shown, unit)}"
+    }
+
+    fun unitWord(number: String, unit: String): String = when {
+        number.isBlank() -> ""
+        unit == "days" && number.trim() == "1" -> "day"
+        unit == "characters" -> "letters"
+        else -> unit
     }
 
     private fun counted(count: Int, many: String): String = when (count) {

@@ -14,6 +14,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.assistant.AssistantSettings
@@ -500,8 +501,8 @@ internal object T3SettingsPage {
             }
             "list", "machines", "models" -> ticks(page, title, about, s, show, value) { onPick(it, null) }
             "texts" -> if (show.options.isNotEmpty() || s.type.options.isNotEmpty()) ticks(page, title, about, s, show, value) { onPick(it, null) }
-                else typed(page, title, s, typedNow(s, value)) { text, again -> save(context, s, text, again, onPick) }
-            else -> typed(page, title, s, typedNow(s, value)) { text, again -> save(context, s, text, again, onPick) }
+                else typed(page, title, about, s, show, typedNow(s, value)) { text, again -> save(context, s, text, again, onPick) }
+            else -> typed(page, title, about, s, show, typedNow(s, value)) { text, again -> save(context, s, text, again, onPick) }
         }
     }
 
@@ -627,7 +628,7 @@ internal object T3SettingsPage {
                 val options = own.map { o -> c.show.options.firstOrNull { it.value == o.value } ?: o }
                 choices(page, line.name, line.desc, options.map { it.value }, options, now?.toString()) { if (apply(page, def, it)) page.render() }
             }
-            SettingType.INT -> number(page, line, def, (now as? Number)?.toInt() ?: 0)
+            SettingType.INT -> number(page, line, def, c.show, (now as? Number)?.toInt() ?: 0)
             SettingType.COLOR -> colour(page, line, def, now as? String)
             SettingType.LIST -> Unit
         }
@@ -649,7 +650,7 @@ internal object T3SettingsPage {
         return true
     }
 
-    private fun number(page: SettingsFragment, line: T3PageLine, def: SettingDef, now: Int) {
+    private fun number(page: SettingsFragment, line: T3PageLine, def: SettingDef, show: T3LineShow, now: Int) {
         val context = page.requireContext()
         val key = app.olauncher.t3.T3PhoneKey.entries.firstOrNull { "t3p.${it.id}" == def.id }
         if (key != null) {
@@ -664,7 +665,7 @@ internal object T3SettingsPage {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
             setSelection(text.length)
         }
-        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(line.name).setMessage(line.desc).setView(box).showKeyboard()
+        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(line.name).setMessage(line.desc).setView(withUnit(page, box, show.unit.orEmpty())).showKeyboard()
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.okay) { _, _ ->
                 val n = box.text.toString().trim().toIntOrNull()
@@ -948,11 +949,34 @@ internal object T3SettingsPage {
         }
     }
 
+    private fun withUnit(page: SettingsFragment, box: EditText, unit: String): View {
+        if (unit.isEmpty()) return box
+        val context = page.requireContext()
+        val word = TextView(context, null, 0, R.style.TextSmall).apply {
+            textSize = Style.TEXT_BODY
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(box.context.getColorFromAttr(R.attr.primaryColor))
+        }
+        fun fill() { word.text = T3PageRules.unitWord(box.text.toString(), unit) }
+        fill()
+        box.doAfterTextChanged { fill() }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+            addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(word, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                marginStart = 12.dpToPx()
+                topMargin = 4.dpToPx()
+            })
+        }
+    }
+
     private enum class Entry { NUMBER, TEXT, LONG }
 
     private const val LONG_TEXT = 120
 
-    private fun typed(page: SettingsFragment, label: String, s: T3ServerSetting, now: String, onText: (String, () -> Unit) -> Unit) {
+    private fun typed(page: SettingsFragment, label: String, about: String, s: T3ServerSetting, show: T3LineShow, now: String,
+                      onText: (String, () -> Unit) -> Unit) {
         val context = page.requireContext()
         val entry = when (s.type.kind) {
             "number" -> Entry.NUMBER
@@ -975,11 +999,12 @@ internal object T3SettingsPage {
             }
             setSelection(text.length)
         }
-        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(label).setView(box).showKeyboard()
+        val unit = if (s.type.kind == "number" || s.type.kind == "numbers") show.unit ?: s.type.unit.orEmpty() else ""
+        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(label).setMessage(about.takeIf { it.isNotEmpty() }).setView(withUnit(page, box, unit)).showKeyboard()
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.okay) { _, _ ->
                 val text = box.text.toString()
-                onText(text) { page.view?.post { if (page.isAdded) typed(page, label, s, text, onText) } }
+                onText(text) { page.view?.post { if (page.isAdded) typed(page, label, about, s, show, text, onText) } }
             }
             .show()
     }

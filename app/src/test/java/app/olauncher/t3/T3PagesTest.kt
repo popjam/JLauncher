@@ -122,6 +122,15 @@ class T3PagesTest {
     }
 
     @Test
+    fun theNumberPopUpUsesTheRowsOwnUnitWord() {
+        listOf("min" to "3", "s" to "60", "%" to "20", "days" to "1", "days" to "7", "characters" to "16", "words" to "30").forEach { (unit, number) ->
+            assertEquals(T3PageRules.amount(number.toInt(), unit).removePrefix(number).trim(), T3PageRules.unitWord(number, unit))
+        }
+        assertEquals("", T3PageRules.unitWord("", "min"))
+        assertEquals("", T3PageRules.unitWord("4", ""))
+    }
+
+    @Test
     fun lockLinesGoThroughTheLocksOwnSettings() {
         val shown = lines.flatMap { ids(it.control) }.filter { it.startsWith("t3Lock.") }.toSet()
         assertEquals(setOf("t3Lock.graceSeconds"), shown.filterNot { T3LockLines.handles(it) }.toSet())
