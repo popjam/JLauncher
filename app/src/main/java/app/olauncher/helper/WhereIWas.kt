@@ -1,5 +1,7 @@
 package app.olauncher.helper
 
+import app.olauncher.ui.SettingsFragment
+
 /**
  * Home on Home: what pressing Home does while already on the home screen, and the plain model of
  * "Where I was" (the last JLauncher page left by Home or an app switch, rebuilt on the next Home press).
@@ -65,6 +67,8 @@ object WhereIWas {
         }
         return out
     }
+
+    fun isHiddenApps(page: String?, open: String?): Boolean = (page ?: open) == SettingsFragment.HIDDEN_APPS
 
     /** Which way the top page comes back */
     enum class Edge { LEFT, RIGHT, UP }

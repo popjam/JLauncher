@@ -249,7 +249,8 @@ Behaviours (keep them on every page):
   pages below the top without animation, the top sliding in. Opening any page from Home forgets it; Back and pulls
   don't. Pure rules in `helper/WhereIWas.kt` (tested), stack work in `ui/WhereIWasPages.kt`. Never restored: the pause
   page, a request that's no longer waiting, a quiz that's sent or sending, and pages lockdown now blocks (the drawer, hidden apps). Nothing runs at startup or
-  when Home draws.
+  when Home draws. Every page put back is checked in `WhereIWasPages.keep`: one reached by arguments rather than its own destination (Hidden apps, a page of
+  Settings) needs its own line there, or it opens during lockdown.
 - A page that opens another app over itself (a file picker, a reply's file or video, a dialled number) sets
   `FilePicking.active` first, so the launcher doesn't pop to Home underneath and Back returns to the page.
 - Typed text survives leaving JLauncher (another app, Home, the screen turning off). Leaving pops the page and Home closes the popup, so a box needs

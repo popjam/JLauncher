@@ -5,6 +5,7 @@ import app.olauncher.helper.WhereIWas.Choice
 import app.olauncher.helper.WhereIWas.Edge
 import app.olauncher.helper.WhereIWas.Keep
 import app.olauncher.helper.WhereIWas.Page
+import app.olauncher.ui.SettingsFragment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -103,5 +104,13 @@ class WhereIWasTest {
         assertNull(WhereIWas.textToRestore("half a note", "half a note"))
         assertNull(WhereIWas.textToRestore("", ""))
         assertNull(WhereIWas.textToRestore(null, ""))
+    }
+
+    @Test
+    fun hiddenAppsIsKnownAsAPageOfSettings() {
+        assertTrue(WhereIWas.isHiddenApps(page = SettingsFragment.HIDDEN_APPS, open = null))
+        assertTrue(WhereIWas.isHiddenApps(page = null, open = SettingsFragment.HIDDEN_APPS))
+        assertFalse(WhereIWas.isHiddenApps(page = "apps", open = SettingsFragment.HIDDEN_APPS))
+        assertFalse(WhereIWas.isHiddenApps(page = null, open = null))
     }
 }
