@@ -104,6 +104,7 @@ internal fun ListPageFragment.heading(name: String, filled: Boolean): View {
             if (filled) {
                 setPadding(7.dpToPx(), 1.dpToPx(), 7.dpToPx(), 1.dpToPx())
                 setBackgroundColor(color)
+                setShadowLayer(0f, 0f, 0f, 0)
                 setTextColor(Style.inkOn(ColorUtils.calculateLuminance(color) > 0.4))
             } else setTextColor(color)
             ViewCompat.setAccessibilityHeading(this, true)
