@@ -272,7 +272,7 @@ class AssistantListFragment : ListPageFragment() {
         if (shut(context)) return listOf("shut")
         val data = AssistantListsStore.kept(context)
         val rows = data?.let { groups(context, it) }?.map { g -> g.heading to g.items.map { listOf(it.id, it.name, it.value) } }
-        return listOf(rows, data == null, AssistantListsStore.offline(context), AssistantListsStore.missing, T3Store(context).signedIn)
+        return listOf(rows, data?.stamp, data == null, AssistantListsStore.offline(context), AssistantListsStore.missing, T3Store(context).signedIn)
     }
 
     private fun groups(context: Context, data: AssistantListsData): List<ListGroup<ShownRow>> {
@@ -362,7 +362,7 @@ class AssistantListFragment : ListPageFragment() {
         val view = row(shown.name, StatIcons.DIAMOND, context.getColorFromAttr(R.attr.primaryColor), shown.value)
         (view as? ViewGroup)?.getChildAt(0)?.visibility = View.GONE
         rowSpots[shown.id] = view
-        val actions = AssistantActions.of(this, list, shown.id).map { a -> HoldList.Action(a.label, enabled = a.enabled) { a.run() } }
+        val actions = AssistantActions.of(this, list, shown.id).map { a -> HoldList.Action(a.label, enabled = a.enabled) { AssistantActions.of(this, list, shown.id).firstOrNull { it.label == a.label }?.run() } }
         items.named(view, shown.id, label = shown.name, actions = actions, selectable = false,
             onTap = { Nav.open(this, AssistantListPages.itemRoute(list, shown.id)) })
         return view
