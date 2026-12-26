@@ -5,11 +5,15 @@ import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
 import app.olauncher.R
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.Formats
@@ -81,11 +85,39 @@ internal class RowBar(private val share: Float, private val color: Int) : Drawab
     @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
+private const val OPENS_DP = 16
+
+internal fun ListPageFragment.heading(name: String, filled: Boolean): View {
+    val context = requireContext()
+    val color = titleIconColor ?: context.getColorFromAttr(R.attr.primaryColor)
+    val side = StatListFragment.ROW_SIDE_DP.dpToPx()
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(side, 14.dpToPx(), side, 2.dpToPx())
+        addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            text = name
+            textSize = Style.TEXT_SMALL
+            isAllCaps = true
+            letterSpacing = 0.08f
+            setTypeface(typeface, Typeface.BOLD)
+            if (filled) {
+                setPadding(7.dpToPx(), 1.dpToPx(), 7.dpToPx(), 1.dpToPx())
+                setBackgroundColor(color)
+                setTextColor(Style.inkOn(ColorUtils.calculateLuminance(color) > 0.4))
+            } else setTextColor(color)
+            ViewCompat.setAccessibilityHeading(this, true)
+        })
+        addView(View(context).apply { setBackgroundColor(ColorUtils.setAlphaComponent(color, 80)) },
+            LinearLayout.LayoutParams(0, 1.dpToPx(), 1f).apply { marginStart = 10.dpToPx() })
+    }
+}
+
 internal fun ListPageFragment.dataRowView(r: DataRow, blankValue: Boolean = false): View {
     val context = requireContext()
     val ink = context.getColorFromAttr(R.attr.primaryColor)
     val color = r.color ?: if (r.faint) ColorUtils.setAlphaComponent(ink, 120) else ink
-    val value = r.value?.let { RowLooks.shown(context, r.valueThing, it) }
+    val value = r.value?.let { RowLooks.shown(context, r.valueThing, it) } ?: "".takeIf { r.opens }
     val row = if (r.placeIcon) placeIconRow(r.name, r.icon, color, value) else row(r.name, r.icon, color, if (blankValue) value.orEmpty() else value, locked = r.locked)
     val group = row as? ViewGroup
     r.iconDrawable?.invoke(context)?.let { group?.getChildAt(0)?.background = it }
@@ -96,5 +128,10 @@ internal fun ListPageFragment.dataRowView(r: DataRow, blankValue: Boolean = fals
     r.bar?.let { row.foreground = RowBar(it, color) }
     if (r.dimHint) (group?.getChildAt(2) as? TextView)?.alpha = 0.3f
     r.valueColor?.let { c -> (group?.getChildAt(2) as? TextView)?.apply { setTextColor(c); alpha = 1f } }
+    if (r.opens) (group?.getChildAt(2) as? TextView)?.let { v ->
+        val side = OPENS_DP.dpToPx()
+        v.compoundDrawablePadding = 6.dpToPx()
+        v.setCompoundDrawables(null, null, StatIcons.drawable(FolderIcons.OPENS, ink, side).apply { setBounds(0, 0, side, side) }, null)
+    }
     return row
 }

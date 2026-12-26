@@ -10,6 +10,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.GoosepipeUpdates
+import app.olauncher.helper.UpdateSections
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
@@ -21,6 +22,8 @@ import kotlin.concurrent.thread
 
 internal object T3UpdateRows {
     const val SOURCE = "t3.update"
+
+    private const val LONG_TEXT = 160
 
     private val earlierShown: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -46,104 +49,118 @@ internal object T3UpdateRows {
         val u = find(context, name) ?: return listOf(ListRows.status(context.getString(R.string.project_loading), FolderIcons.PROGRESS, null, { it.reload() }))
         val amber = ProjectRegistry.T3_AMBER
         val list = mutableListOf<DataRow>()
-        if (u.shortName != null && u.shortName != u.name) list += DataRow("name", context.getString(R.string.titles_name_row, u.name), StatIcons.BOOK, amber,
-            wrap = true, onTap = { f -> f.read(null, u.name) })
         val percent = if (u.finished) context.getString(R.string.project_done) else context.getString(R.string.proj_hint_percent, u.percent)
-        list += DataRow("progress", context.getString(R.string.gp_progress), FolderIcons.PROGRESS, amber, part = RowPart.Custom { page -> progress(page, u, percent) })
-        if (u.timeline) list += steps(context, u)
-        else {
-            u.phase?.let { list += DataRow("phase", context.getString(R.string.gp_phase), FolderIcons.LIST, amber, it.replaceFirstChar { c -> c.titlecase() }) }
-            u.step?.takeIf { !u.finished && u.waiting == null }?.let { list += wrapped("step", it, FolderIcons.PLAY) }
-            u.machine?.let { list += DataRow("machine", context.getString(R.string.gp_machine), StatIcons.LAPTOP, amber, it) }
-            u.updated?.let { at -> GoosepipeLists.clock(context, at)?.let { list += DataRow("updated", context.getString(R.string.gp_updated), FolderIcons.CLOCK, amber, it) } }
-        }
+        val under = listOfNotNull(fullName(context, u), machines(context, u)).joinToString("\n")
+        list += DataRow("progress", context.getString(R.string.gp_progress), FolderIcons.PROGRESS, amber, part = RowPart.Custom { page -> progress(page, u, percent, under) })
         u.waiting?.takeIf { !u.finished }?.let { reason ->
-            list += DataRow("waiting", context.getString(R.string.gp_waiting_on_you), StatIcons.WARNING, Style.WARNING)
-            list += wrapped("reason", reason, FolderIcons.BUBBLES)
+            list += head(context, "needs", R.string.gp_needs_you, filled = true)
+            list += text("reason", reason, StatIcons.WARNING)
         }
-        if (!u.finished) {
-            u.wait?.let { wait ->
-                val title = T3Waits.cardTitle(wait, context.getString(R.string.t3_waiting_for))
-                list += wrapped("wait", title, FolderIcons.CLOCK)
-                T3Waits.detail(wait, title)?.let { list += wrapped("waitDetail", it, FolderIcons.LIST) }
-                GoosepipeLists.clock(context, wait.since)?.let { list += wrapped("waitSince", context.getString(R.string.t3_since, it), FolderIcons.HISTORY) }
-                wait.actions.forEach { a ->
-                    list += DataRow("wait:${a.action}", a.label, FolderIcons.PLAY, amber, onTap = { f ->
-                        f.confirmAct(a.action) { it.waitAct(wait.id, wait.environmentId, a.action) }
-                    })
-                }
-            }
-            u.build?.takeIf { it.place >= 1 && u.wait?.kind != "build" }?.let { b ->
-                val words = GoosepipeLists.waitWords(context)
-                list += wrapped("build", if (b.place == 1) words.nextToBuild else words.waitingToBuild(b.place), FolderIcons.CLOCK)
-                b.actions.forEach { a ->
-                    list += DataRow("build:$a", T3Waits.buildActionLabel(a), FolderIcons.PLAY, amber, onTap = { f ->
-                        f.confirmAct(a) { it.buildAct(b.leaseId, b.environmentId, a) }
-                    })
-                }
-            }
+        if (!u.finished) list += waiting(context, u)
+        if (u.timeline) list += steps(context, u) else list += facts(context, u)
+        val about = listOfNotNull(
+            u.summary?.let { text("summary", it, StatIcons.BOOK) },
+            u.healthText?.takeIf { u.finished }?.let { text("health", it, StatIcons.HEART) },
+            u.threadId?.let {
+                DataRow("thread", context.getString(R.string.gp_open_thread), StatIcons.CHAT, amber, opens = true, onTap = { f ->
+                    f.context?.let { c -> GoosepipeLists.threadRoute(c, u)?.let { Nav.open(f, it) } }
+                })
+            },
+        )
+        if (about.isNotEmpty()) list += listOf(head(context, "about", R.string.gp_about)) + about
+        return list
+    }
+
+    private fun head(context: Context, key: String, name: Int, filled: Boolean = false) =
+        DataRow("head/$key", context.getString(name), section = true, filled = filled)
+
+    private fun text(key: String, text: String, icon: String): DataRow {
+        val long = text.length > LONG_TEXT
+        return DataRow(key, text, icon, ProjectRegistry.T3_AMBER, wrap = true, opens = long, onTap = if (long) ({ f -> f.read(null, text) }) else null)
+    }
+
+    private fun fullName(context: Context, u: GoosepipeUpdates.Update): String? {
+        val shown = GoosepipeLists.shownName(u, GoosepipeLists.looks(context)(u))
+        val full = if (u.ownName) u.name else GoosepipeUpdates.split(u.name)?.second ?: u.name
+        return full.takeIf { !shown.endsWith(it) }
+    }
+
+    private fun machines(context: Context, u: GoosepipeUpdates.Update): String? = u.activity.takeIf { !u.finished && it.isNotEmpty() }?.joinToString(", ") { a ->
+        context.getString(when {
+            a.offline -> R.string.gp_machine_offline
+            a.working -> R.string.gp_machine_working
+            else -> R.string.gp_machine_waiting
+        }, a.machine)
+    }
+
+    private fun waiting(context: Context, u: GoosepipeUpdates.Update): List<DataRow> {
+        val word = context.getString(R.string.gp_waiting)
+        val list = mutableListOf<DataRow>()
+        u.wait?.let { wait ->
+            val title = T3Waits.cardTitle(wait, context.getString(R.string.t3_waiting_for))
+            UpdateSections.underWaiting(title, word)?.let { list += text("wait", it, FolderIcons.CLOCK) }
+            T3Waits.detail(wait, title)?.let { list += text("waitDetail", it, FolderIcons.LIST) }
+            GoosepipeLists.clock(context, wait.since)?.let { list += text("waitSince", context.getString(R.string.t3_since, it), FolderIcons.HISTORY) }
+            wait.actions.forEach { a -> list += action("wait:${a.action}", a.label, a.action) { it.waitAct(wait.id, wait.environmentId, a.action) } }
         }
-        u.summary?.let { list += wrapped("summary", it, StatIcons.BOOK) }
-        u.total.takeIf { it > 0 && !u.timeline }?.let {
-            list += DataRow("tasks", context.getString(R.string.gp_progress), FolderIcons.CHART, amber, context.resources.getQuantityString(R.plurals.lists_n_of_tasks, it, u.done, it))
+        u.build?.takeIf { it.place >= 1 && u.wait?.kind != "build" }?.let { b ->
+            val words = GoosepipeLists.waitWords(context)
+            UpdateSections.underWaiting(if (b.place == 1) words.nextToBuild else words.waitingToBuild(b.place), word)?.let { list += text("build", it, FolderIcons.CLOCK) }
+            b.actions.forEach { a -> list += action("build:$a", T3Waits.buildActionLabel(a), a) { it.buildAct(b.leaseId, b.environmentId, a) } }
         }
-        if (!u.timeline) u.lanes.forEachIndexed { i, lane ->
+        return if (list.isEmpty()) list else listOf(head(context, "waiting", R.string.gp_waiting)) + list
+    }
+
+    private fun action(key: String, label: String, action: String, call: (T3Api) -> Unit) =
+        DataRow(key, label, FolderIcons.PLAY, ProjectRegistry.T3_AMBER, opens = true, onTap = { f -> f.confirmAct(action, call) })
+
+    private fun facts(context: Context, u: GoosepipeUpdates.Update): List<DataRow> {
+        val amber = ProjectRegistry.T3_AMBER
+        val now = listOfNotNull(
+            u.step?.takeIf { !u.finished && u.waiting == null }?.let { text("step", it, FolderIcons.PLAY) },
+            u.phase?.let { DataRow("phase", context.getString(R.string.gp_phase), FolderIcons.LIST, amber, it.replaceFirstChar { c -> c.titlecase() }) },
+            u.machine?.let { DataRow("machine", context.getString(R.string.gp_machine), StatIcons.LAPTOP, amber, it) },
+            GoosepipeLists.clock(context, u.updated)?.let { DataRow("updated", context.getString(R.string.gp_updated), FolderIcons.CLOCK, amber, it) },
+            u.total.takeIf { it > 0 }?.let {
+                DataRow("tasks", context.getString(R.string.gp_progress), FolderIcons.CHART, amber, context.resources.getQuantityString(R.plurals.lists_n_of_tasks, it, u.done, it))
+            },
+        )
+        val workers = u.lanes.mapIndexed { i, lane ->
             val who = listOfNotNull(lane.name, lane.machine).joinToString(" · ")
             val color = when (lane.state) {
                 "stuck", "failed" -> Style.Palette.RED
                 "done" -> Style.Palette.GREEN
                 else -> null
             }
-            list += DataRow("lane:$i", who, ListIcons.PERSON, amber, lane.state?.let { stateName(context, it) }, valueColor = color,
+            DataRow("lane:$i", who, ListIcons.PERSON, amber, lane.state?.let { stateName(context, it) }, valueColor = color, opens = lane.step != null,
                 onTap = lane.step?.let { step -> { f: Fragment -> f.read(who, step) } })
         }
-        if (u.finished) u.healthText?.let { list += wrapped("health", it, StatIcons.HEART) }
-        if (u.threadId != null) list += DataRow("thread", context.getString(R.string.gp_open_thread), StatIcons.CHAT, amber, onTap = { f ->
-            f.context?.let { c -> GoosepipeLists.threadRoute(c, u)?.let { Nav.open(f, it) } }
-        })
-        return list
+        return (if (now.isEmpty()) now else listOf(head(context, "details", R.string.gp_details)) + now) +
+            if (workers.isEmpty()) workers else listOf(head(context, "workers", R.string.gp_lanes)) + workers
     }
 
-    private fun wrapped(key: String, text: String, icon: String) =
-        DataRow(key, text, icon, ProjectRegistry.T3_AMBER, wrap = true, onTap = { f -> f.read(null, text) })
-
     private fun steps(context: Context, u: GoosepipeUpdates.Update): List<DataRow> {
-        val amber = ProjectRegistry.T3_AMBER
-        val hidden = if (u.name in earlierShown) 0 else u.earlier
-        val fold = if (hidden == 0) emptyList() else listOf(DataRow("earlier", context.resources.getQuantityString(R.plurals.gp_earlier, hidden, hidden),
-            FolderIcons.HISTORY, amber, onTap = { f ->
+        val sections = UpdateSections.steps(u, u.name in earlierShown)
+        val fold = if (sections.folded == 0) emptyList() else listOf(DataRow("earlier",
+            context.resources.getQuantityString(R.plurals.gp_earlier, sections.folded, sections.folded), FolderIcons.HISTORY, Style.Palette.GREY, opens = true, onTap = { f ->
                 earlierShown.add(u.name)
                 (f as? DataListPageFragment)?.reload()
             }))
-        val activity = if (u.finished) emptyList() else u.activity.mapIndexed { i, a ->
-            DataRow("activity:$i", a.machine, StatIcons.LAPTOP, amber, context.getString(when {
-                a.offline -> R.string.t3_offline
-                a.working -> R.string.gp_working
-                else -> R.string.gp_waiting
-            }), dim = a.offline)
+        return sections.parts.flatMap { (part, steps) ->
+            val (name, icon, color) = look(part)
+            listOf(head(context, part.name, name)) + steps.map { step ->
+                DataRow("step:${step.id}", step.title, icon, color, wrap = true, opens = step.note != null,
+                    onTap = step.note?.let { note -> { f: Fragment -> f.read(step.title, note) } })
+            } + if (part == UpdateSections.Part.DONE) fold else emptyList()
         }
-        return activity + fold + u.steps.drop(hidden).map { step ->
-            val icon = when (step.state) {
-                GoosepipeUpdates.StepState.DONE -> StatIcons.CHECK
-                GoosepipeUpdates.StepState.WORKING -> FolderIcons.PLAY
-                GoosepipeUpdates.StepState.BUILT -> StatIcons.CHECK
-                GoosepipeUpdates.StepState.FAILED -> StatIcons.CROSS
-                GoosepipeUpdates.StepState.OPEN -> FolderIcons.LIST
-            }
-            val color = when (step.state) {
-                GoosepipeUpdates.StepState.DONE -> Style.Palette.GREEN
-                GoosepipeUpdates.StepState.FAILED -> Style.Palette.RED
-                GoosepipeUpdates.StepState.OPEN -> Style.Palette.GREY
-                else -> amber
-            }
-            val value = when (step.state) {
-                GoosepipeUpdates.StepState.BUILT -> context.getString(R.string.gp_reported)
-                GoosepipeUpdates.StepState.OPEN -> null
-                else -> GoosepipeLists.clock(context, step.at)
-            }
-            DataRow("step:${step.id}", step.title, icon, color, value, wrap = true, dim = step.state == GoosepipeUpdates.StepState.OPEN,
-                onTap = step.note?.let { note -> { f: Fragment -> f.read(step.title, note) } })
-        }
+    }
+
+    private fun look(part: UpdateSections.Part): Triple<Int, String, Int> = when (part) {
+        UpdateSections.Part.FAILED -> Triple(R.string.gp_failed, StatIcons.CROSS, Style.Palette.RED)
+        UpdateSections.Part.WORKING -> Triple(R.string.gp_working, FolderIcons.PLAY, ProjectRegistry.T3_AMBER)
+        UpdateSections.Part.TO_CHECK -> Triple(R.string.gp_to_check, StatIcons.CHECK, ProjectRegistry.T3_AMBER)
+        UpdateSections.Part.NEXT -> Triple(R.string.gp_next, FolderIcons.LIST, Style.Palette.GREY)
+        UpdateSections.Part.DONE -> Triple(R.string.project_done, StatIcons.CHECK, Style.Palette.GREEN)
     }
 
     private fun stateName(context: Context, state: String) = when (state) {
@@ -155,13 +172,13 @@ internal object T3UpdateRows {
         else -> state
     }
 
-    private fun progress(page: ListPageFragment, u: GoosepipeUpdates.Update, percent: String): View {
+    private fun progress(page: ListPageFragment, u: GoosepipeUpdates.Update, percent: String, under: String): View {
         val context = page.requireContext()
         val ink = context.getColorFromAttr(R.attr.primaryColor)
-        return LinearLayout(context).apply {
+        val side = StatListFragment.ROW_SIDE_DP.dpToPx()
+        val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(24.dpToPx(), 0, 24.dpToPx(), 12.dpToPx())
             val before = u.before.takeIf { u.timeline && !u.finished }
             addView(PercentBar(context, ProjectRegistry.T3_AMBER, ColorUtils.setAlphaComponent(ink, 30), u.percent, before),
                 LinearLayout.LayoutParams(0, 6.dpToPx(), 1f))
@@ -171,6 +188,17 @@ internal object T3UpdateRows {
                 setTextColor(ink)
                 setPadding(12.dpToPx(), 0, 0, 0)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(side, 0, side, 4.dpToPx())
+            addView(bar)
+            if (under.isNotEmpty()) addView(TextView(context, null, 0, R.style.TextSmall).apply {
+                text = under
+                textSize = Style.TEXT_BODY
+                setTextColor(ColorUtils.setAlphaComponent(ink, 185))
+                setPadding(0, 8.dpToPx(), 0, 0)
+            })
         }
     }
 

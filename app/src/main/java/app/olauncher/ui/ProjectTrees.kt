@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.data.MoodStore
+import app.olauncher.helper.UpdateSections
 import app.olauncher.helper.Lists
 import app.olauncher.helper.Arrangement
 import app.olauncher.helper.Changelog
@@ -146,7 +147,6 @@ internal object GoosepipeLists {
 
     fun updates(context: Context): List<GoosepipeUpdates.Update> = GoosepipeUpdates.kept(context)
 
-    /** The updates as the site lists them (newest first), each with its percent or Done; tapped, its page */
     fun source() = DataLists.Source(
         title = { context, _ -> context.getString(R.string.project_updates) },
         icon = { _, _ -> FolderIcons.PROGRESS },
@@ -156,22 +156,39 @@ internal object GoosepipeLists {
             val entry = runCatching { GoosepipeUpdates.fetch(context) }.getOrElse { GoosepipeUpdates.cached(context) }
             val looks = looks(context)
             val words = waitWords(context)
-            ListRows.unreached(context, entry.text == null && app.olauncher.t3.T3Store(context).signedIn, GoosepipeUpdates.parse(entry.text).map { u ->
-                val waiting = !u.finished && u.waiting != null
-                val waitHint = if (u.finished) null else app.olauncher.t3.T3Waits.hint(u.wait, u.build, words) { clock(context, it) }
-                val look = looks(u)
-                DataRow(u.name, shownName(u, look), look?.icon ?: if (u.finished) StatIcons.CHECK else FolderIcons.PROGRESS,
-                    look?.color ?: when { u.finished -> Style.Palette.GREY; waiting -> Style.WARNING; else -> Style.Palette.SKY },
-                    value = waitHint ?: when {
-                        u.finished -> context.getString(R.string.project_done)
-                        waiting -> context.getString(R.string.gp_waiting)
-                        else -> context.getString(R.string.proj_hint_percent, u.percent)
-                    },
-                    open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name,
-                    valueColor = if (waitHint != null) Style.Palette.BLUE_DEEP else null)
-            })
+            val rows = UpdateSections.grouped(GoosepipeUpdates.parse(entry.text)).flatMap { (group, list) ->
+                listOf(DataRow("head/$group", context.getString(groupName(group)), section = true, filled = group == UpdateSections.Group.NEEDS_YOU)) +
+                    list.map { u -> updateRow(context, u, group, looks(u), words) }
+            }
+            ListRows.unreached(context, entry.text == null && app.olauncher.t3.T3Store(context).signedIn, rows)
         },
     )
+
+    private fun groupName(group: UpdateSections.Group) = when (group) {
+        UpdateSections.Group.NEEDS_YOU -> R.string.gp_needs_you
+        UpdateSections.Group.WORKING -> R.string.gp_working
+        UpdateSections.Group.WAITING -> R.string.gp_waiting
+        UpdateSections.Group.DONE -> R.string.project_done
+    }
+
+    private fun updateRow(context: Context, u: GoosepipeUpdates.Update, group: UpdateSections.Group, look: Look?, words: app.olauncher.t3.T3WaitWords): DataRow {
+        val done = group == UpdateSections.Group.DONE
+        val value = when (group) {
+            UpdateSections.Group.NEEDS_YOU -> u.waiting
+            UpdateSections.Group.WORKING -> context.getString(R.string.proj_hint_percent, u.percent)
+            UpdateSections.Group.WAITING -> app.olauncher.t3.T3Waits.hint(u.wait, u.build, words) { clock(context, it) }
+                ?.let { UpdateSections.underWaiting(it, words.waiting) }
+            UpdateSections.Group.DONE -> null
+        }
+        return DataRow(u.name, shownName(u, look), look?.icon ?: if (done) StatIcons.CHECK else FolderIcons.PROGRESS,
+            look?.color ?: if (done) Style.Palette.GREY else ProjectRegistry.T3_AMBER, value = value,
+            open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name, dim = done,
+            valueColor = when (group) {
+                UpdateSections.Group.NEEDS_YOU -> ProjectRegistry.T3_AMBER
+                UpdateSections.Group.WAITING -> Style.Palette.BLUE_DEEP
+                else -> null
+            })
+    }
 
     fun waitWords(context: Context) = app.olauncher.t3.T3WaitWords(
         waiting = context.getString(R.string.gp_waiting),

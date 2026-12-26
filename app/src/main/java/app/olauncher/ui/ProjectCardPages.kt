@@ -18,6 +18,7 @@ import app.olauncher.helper.PeriodMode
 import app.olauncher.helper.Transcript
 import app.olauncher.helper.VibeProjects
 import app.olauncher.helper.WebCache
+import app.olauncher.helper.UpdateSections
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.showToast
 import java.time.Instant
@@ -330,5 +331,5 @@ class GoosepipeUpdatePagerFragment : DetailPagerFragment() {
         putString(DataLists.KEY, key)
     }
     override fun keyOf(args: Bundle) = args.getString(GoosepipeUpdatePageFragment.UPDATE).orEmpty()
-    override fun listKeys(context: Context) = GoosepipeLists.updates(context).map { it.name }
+    override fun listKeys(context: Context) = UpdateSections.ordered(GoosepipeLists.updates(context)).map { it.name }
 }

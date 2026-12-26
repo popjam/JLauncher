@@ -12,7 +12,7 @@ internal object RowSame {
         val part = r.part?.let { look(it) ?: return null }
         return listOf(r.key, r.name, r.icon, r.color, r.value, r.placeIcon, look(r.open), r.section, r.wrap, r.searchText, r.fixed, r.locked, r.dim, r.dimHint,
             r.valueColor, r.bar, r.page != null, r.page?.title, r.lock != null, r.missing, r.status, part, look(r.thing), r.nameColor, look(r.valueThing), r.faint,
-            r.onTap != null, r.onHold != null, r.hintTap != null, r.iconTap != null, r.actions.map { it.label }, r.stamp)
+            r.onTap != null, r.onHold != null, r.hintTap != null, r.iconTap != null, r.actions.map { it.label }, r.stamp, r.filled, r.opens)
     }
 
     private fun look(part: RowPart): List<Any?>? = when (part) {

@@ -8,7 +8,8 @@ heading, what isn't); pages beside the one shown are empty when swiped to.
   also sits at the top of Settings. His values don't change (Text size Large, T3 text size 30% bigger).
 - Swiping: `DataLists.Source.kept` gives last known rows without a fetch: updates, computers, Newsletter Run/Schedule, T3 settings.
   `preloads = false` stays: it stops opening a folder from fetching these pages. History and Your use have no pages beside them.
-- Updates redesign: three mock-ups, James picks one before anything of it is released.
+- Updates redesign: James picked A, orange headings (27 Dec 12:40 am; picture on the PC: Pictures/JLauncher/updates-designs/A.png). Goes in the same phone build.
+- The phone build waits until the speed update's freezes and missed swipes are fixed.
 
 ## Tasks
 - [x] rows, option, swipe: code (PC thread)

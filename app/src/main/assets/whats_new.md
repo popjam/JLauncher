@@ -1,6 +1,7 @@
 # 2026-12-27
 - See what your assistant remembers, what it changed and the jobs it does for you. Open T3 settings, then your assistant, and pick Memories, Changes or Jobs. You can edit or forget a memory, undo a change and pause or remove a job.
 - "What it changed" is gone: the new Changes list replaces it.
+- The Updates page is sorted under orange headings: Needs you, Working, Waiting and Done. An update's own page has headings too, and an arrow marks what you can tap.
 
 # 2026-12-26
 - Holding a message in your assistant's chat shows Copy, Share, Reply and Select on a solid strip, so they can be read over long messages.

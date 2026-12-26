@@ -27,9 +27,7 @@ import java.util.concurrent.Executors
 /**
  * One row of a data list page: [name] with its [icon] (a [StatIcons] grid, or with [placeIcon] one of
  * [PlaceIcons]) in [color] (the ink when null) and [value] on the right. Tapping opens [open] (through
- * [Nav.open]) or does [onTap]; holding offers [actions] (none: holding does nothing). A [section] row is
- * a small heading (a day over its changes, say) and isn't tapped.
- */
+ * [Nav.open]) or does [onTap]; holding offers [actions] (none: holding does nothing). */
 internal class DataRow(
     val key: String,
     val name: String,
@@ -69,13 +67,15 @@ internal class DataRow(
     val valueThing: RowThing? = null,
     val faint: Boolean = false,
     val stamp: Any? = null,
+    val filled: Boolean = false,
+    val opens: Boolean = false,
 ) {
     val pinned: Boolean get() = status || part != null
 
     fun with(value: String? = this.value, bar: Float? = this.bar, page: RowPage? = this.page, actions: List<DataAction> = this.actions,
              valueThing: RowThing? = this.valueThing): DataRow =
         DataRow(key, name, icon, color, value, placeIcon, open, onTap, actions, section, wrap, searchText, onHold, iconDrawable, hintTap, iconTap, fixed, locked,
-            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing, nameColor, valueThing, faint, stamp)
+            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing, nameColor, valueThing, faint, stamp, filled, opens)
 }
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
@@ -948,6 +948,7 @@ class DataListPageFragment : ListPageFragment() {
     private fun rowView(r: DataRow, section: String, hold: HoldList<String>, hand: Boolean): View {
         val context = requireContext()
         r.part?.let { return partView(r.key, it) }
+        if (r.section && !r.wrap) return heading(r.name, r.filled)
         if (r.section) return TextView(context, null, 0, R.style.TextSmall).apply {
             text = r.name
             textSize = Style.TEXT_SMALL

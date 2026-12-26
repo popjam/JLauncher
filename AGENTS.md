@@ -172,7 +172,7 @@ the T3 `machines` tool first (see the global AGENTS.md).
 
 ## Standard UI
 Every page is a list; build new pages from `ui/DataLists.kt` sources, not by hand (`.dev/lists/API.md`). No card version of a new page.
-- **List page**: `ui/ListPageFragment`. Plain title with the list's pixel icon, rows (icon, name, one number on the right) in one hand-ordered list without headings, `HoldList`
+- **List page**: `ui/ListPageFragment`. Plain title with the list's pixel icon, rows (icon, name, one number on the right) in one hand-ordered list, `HoldList`
   for dragging and the hold menu, order and hidden rows in `Arrangement` (`arrangeName`). A project's folder is `ProjectFolders.custom` (`ui/ProjectTrees.kt`).
 - **Row page**: a row's own page (`RowPage` of `RowPart`s: bars, line, calendar, timeline, rows, custom). Charts open on Week, with Week, Month, Year and All at the
   bottom; a tapped bar fills the rows under it. Sideways = the next row's page.
@@ -220,6 +220,13 @@ Lists:
   ~20 rows (two screens); each list can turn it on or off, and the automatic switch can be turned off globally. The search
   box looks like a row: pixel magnifier where the icon goes, the typed text where the name goes, a thin line in the page's
   colour underneath, no box. Settings search uses the same look.
+
+Headings:
+- A hand-ordered list has none. A data list whose rows fall into groups (updates by state, changes by day) uses `DataRow(section = true)`, drawn by
+  `heading` in `ui/ListRows.kt`: small bold capitals in the page's colour with a thin line to the edge, no icon, no value, never tapped. That look is only
+  for headings. `filled = true` (a solid band) is only for "Needs you". A group with no rows has no heading, and a row doesn't repeat its heading's word
+  ("For a thread" under Waiting).
+- On a page that mixes facts and rows to tap (an update's page), every row that does something on a tap has the arrow (`DataRow.opens`).
 
 One size:
 - Every row of every list (T3's too) has one size: name `Style.TEXT_TITLE`, value `TEXT_BODY`, icon `ROW_ICON_DP`, padding `ROW_PAD_DP`, page
@@ -1113,8 +1120,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
   app context before leaving.
 
-- An update's page draws `steps` as a timeline (`ui/UpdateTimeline.kt`) with a row per `activity` machine, `earlier` steps folded and `percent`..`before`
-  hatched; with no `steps` or `tracked` false it shows the facts and Workers card. t3-mock has one update per case (`stepped_sample`; `/_reset` moves
+- Updates list and pages: groups, step order and folding are in `helper/UpdateSections.kt` (tested), rows in `ui/T3UpdateRows.kt`. List: Needs you, Working,
+  Waiting, Done; pages are swiped in that order. An update: the bar (`percent`..`before` hatched), its full name and machines, then Needs you, Waiting,
+  Failed, Working, To check, Next, Done (newest first, `earlier` ones folded), About; with no `steps` or `tracked` false, Details and Workers. The card look
+  (Settings › Cards) still has the timeline (`ui/UpdateTimeline.kt`). t3-mock has one update per case (`stepped_sample`; `/_reset` moves
   their times).
 
 ### T3 big update (cards, waits, restarts, notifications, settings)
