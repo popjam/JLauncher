@@ -214,6 +214,16 @@ class T3QuickTest {
         assertFalse(T3Outgoing.of(o.copy(fromSheet = false).json())!!.fromSheet)
     }
 
+    @Test fun pillsShowWhatIsSwitchedOn() {
+        val five = listOf(T3ChatPill.FILE, T3ChatPill.PHOTO, T3ChatPill.IMAGE, T3ChatPill.SCREENSHOTS, T3ChatPill.COPY)
+        assertEquals(five, T3QuickRules.pills(on = true, off = emptySet(), overApp = false))
+        assertEquals(listOf(T3ChatPill.SCREEN) + five, T3QuickRules.pills(on = true, off = emptySet(), overApp = true))
+        assertEquals(five - T3ChatPill.COPY, T3QuickRules.pills(on = true, off = setOf("copy", "screen"), overApp = true))
+        assertTrue(T3QuickRules.pills(on = false, off = emptySet(), overApp = true).isEmpty())
+        assertEquals(T3PillStyle.COLOUR, T3PillStyle.of(null))
+        T3PillStyle.entries.forEach { assertEquals(it, T3PillStyle.of(it.wire)) }
+    }
+
     @Test fun theSideButtonOpensWhatWasChosen() {
         T3SideButton.entries.forEach { assertEquals(it, T3QuickRules.opens(it, cardAsked = false, chatUsable = true, chatHidden = false)) }
         T3SideButton.entries.forEach { assertEquals(it, T3SideButton.of(it.wire)) }

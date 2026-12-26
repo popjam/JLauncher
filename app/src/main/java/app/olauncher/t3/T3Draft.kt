@@ -36,10 +36,6 @@ data class T3Added(val id: String, val kind: Kind, val name: String, val path: S
     }
 }
 
-/**
- * What's typed and chosen and not sent yet: [text], the [added] images, files and skills (in the order added), the machine
- * ([environmentId], null = the project's default), the agent ([model], null = the default there), [size] and [quizFirst].
- */
 data class T3Draft(
     val text: String = "",
     val added: List<T3Added> = emptyList(),
@@ -47,11 +43,14 @@ data class T3Draft(
     val model: T3Model? = null,
     val size: T3Size = T3Size.AUTO,
     val quizFirst: Boolean = false,
+    val quote: String = "",
 ) {
-    val isEmpty get() = text.isBlank() && added.isEmpty() && environmentId == null && model == null && size == T3Size.AUTO && !quizFirst
+    val isEmpty get() = text.isBlank() && quote.isBlank() && added.isEmpty() && environmentId == null && model == null && size == T3Size.AUTO && !quizFirst
 
     /** Something to send: text, or something added (the text may be empty then) */
     val canSend get() = text.isNotBlank() || added.isNotEmpty()
+
+    val sentText get() = T3Quote.sent(quote, text)
 
     val files get() = added.filter { !it.isSkill }
     val skills get() = added.filter { it.isSkill }.map { it.name }
@@ -61,12 +60,13 @@ data class T3Draft(
 
     fun minus(id: String): T3Draft = copy(added = added.filterNot { it.id == id })
 
-    /** [other] put after this one: texts joined by a blank line, items after these (a sent draft coming back onto a new one) */
     fun merged(other: T3Draft): T3Draft {
         if (isEmpty) return other
-        val joined = listOf(text.trim(), other.text.trim()).filter { it.isNotEmpty() }.joinToString("\n\n")
+        val clash = quote.isNotBlank() && other.quote.isNotBlank() && quote != other.quote && other.text.isNotBlank()
+        val after = if (clash) other.sentText else other.text.trim()
+        val joined = listOf(text.trim(), after).filter { it.isNotEmpty() }.joinToString("\n\n")
         return copy(text = joined, added = other.added.fold(this) { d, a -> d.plus(a) }.added,
-            quizFirst = quizFirst || other.quizFirst)
+            quizFirst = quizFirst || other.quizFirst, quote = quote.ifBlank { other.quote })
     }
 
     /** The added text [words]: after what's there, a space or a blank line apart */
@@ -82,6 +82,7 @@ data class T3Draft(
         model?.let { put("model", JSONObject().put("instanceId", it.instanceId).put("model", it.model).apply { it.label?.let { l -> put("label", l) } }) }
         if (size != T3Size.AUTO) put("size", size.wire)
         if (quizFirst) put("quizFirst", true)
+        if (quote.isNotBlank()) put("quote", quote)
     }
 
     companion object {
@@ -101,6 +102,7 @@ data class T3Draft(
                 model = T3Models.model(o.optJSONObject("model")),
                 size = T3Size.of(o.optString("size").takeIf { it.isNotEmpty() }),
                 quizFirst = o.optBoolean("quizFirst", false),
+                quote = o.optString("quote"),
             )
         }
     }

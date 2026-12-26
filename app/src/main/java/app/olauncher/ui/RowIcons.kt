@@ -85,6 +85,8 @@ internal object RowIcons {
 
             "own." to StatIcons.NEWSPAPER, "subs" to StatIcons.NEWSPAPER, "nl." to StatIcons.NEWSPAPER, "nl.folder" to StatIcons.FOLDER, "nl.reader" to StatIcons.BOOK,
             "t3s.sideButton" to StatIcons.PHONE_SMALL, "t3s.after" to RIGHT, "t3s.recordOnOpen" to StatIcons.MIC, "t3s.iconsOpen" to SettingsIcons.APPS, "t3s.iconNames" to ListIcons.TAG,
+            "t3s.pills" to SettingsIcons.APPS, "t3s.pillStyle" to FolderIcons.SLIDERS, "t3s.pill." to SettingsIcons.APPS, "t3s.pill.screen" to QuickIcons.SCREEN, "t3s.pill.file" to T3PageIcons.PAPERCLIP,
+            "t3s.pill.photo" to T3PageIcons.CAMERA, "t3s.pill.image" to T3PageIcons.IMAGE, "t3s.pill.screenshots" to T3PageIcons.SCREENSHOT, "t3s.pill.copy" to T3PageIcons.COPY,
             "t3s.lockdown" to StatIcons.LOCK, "t3s.key" to StatIcons.PHONE_SMALL, "t3s.sendInBackground" to StatIcons.MIC,
             "t3.status" to T3Icons.CHIP, "t3.account" to ListIcons.PERSON, "t3.sound." to StatIcons.MUSIC, "t3.summaryCards" to SettingsIcons.CARDS, "t3.sharedInbox" to T3Icons.INBOX,
             "t3.order" to StatIcons.FOLDER, "t3.assistant" to StatIcons.MOOD, "t3.assistant.look" to StatIcons.MOOD, "t3.lists." to FolderIcons.LIST,

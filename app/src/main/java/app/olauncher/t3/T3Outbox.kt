@@ -274,7 +274,7 @@ object T3Outbox {
                     T3Failover.uploadThenSend({
                         val home = if (d.files.isEmpty()) null else assistantHome(app, at, onBackup) ?: o.environmentId.takeIf { !onBackup }
                         upload(app, at, o, home)
-                    }) { T3Backup.send(app, at, onBackup, d.text.trim(), o.id, it) }
+                    }) { T3Backup.send(app, at, onBackup, d.sentText, o.id, it) }
                 }
                 return null
             }

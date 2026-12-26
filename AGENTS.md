@@ -326,7 +326,11 @@ Behaviours (keep them on every page):
 - Hold menu order: Open, Lock, the row's own, Select, red Delete last. An app has the same buttons on Home and in the app list: Lock, Rename, Icon, Info, Replace, Remove, Hide, Uninstall, only those
   that apply. Select shows where a source has `deletes`; `deleteLabel` changes its word, `gone` closes a page whose thing was deleted, `nameColor` makes a row's name red.
 - Add for new things, Save for changes, "Don't send" and the like for the way out. Times "9 pm", all formats from `helper/Formats.kt`.
-- Assistant messages: `ui/t3ui/MessageHold.kt` (Copy, Select, Share, Reply). Words can be selected only after Select.
+- Assistant messages: `ui/t3ui/MessageHold.kt` (Copy, Select, Share, Reply). Words can be selected only after Select. Its row lies over a message that stays visible, so it is
+  opaque and kept inside the chat (`HoldRow.show(over = scroll)`); every other hold row hides the row under it and stays see-through.
+- Reply keeps the message as `T3Draft.quote` (`t3/T3Quote.kt`, tested), shown by `ui/t3ui/QuoteStrip.kt` above the "N added" row, never in the box. It is sent as `> quote`, a blank
+  line, then the words (`T3Draft.sentText`), and a sent message shows that quote cut to two lines.
+- Every T3 box is a `ui/t3ui/WholeLineBox.kt`: it scrolls by whole lines except under a finger, so no line is cut in half. Keep its lines one height (no font padding, no fallback spacing).
 - A day (`ui/DayList.kt`) is a timeline from `helper/DayTimeline.kt` (pure, tested): app sessions of 15 minutes or more, no messages, a long note only as its summary. `helper/DayTimes`
   keeps when a mood, stat or note was set, `helper/Walks` a step count a minute; both start with this build and stay out of the backup.
 
@@ -609,6 +613,7 @@ Behaviours (keep them on every page):
     whether changes are allowed, and per setting its page, label, type, choices, limits, `loosens`, value, `waiting` value and
     the last `change` with its state.
     What the side button does: `settings set pa.sideButton chat|card|voiceNote`, with `pa.recordOnOpen`, `pa.iconsOpen`, `pa.iconNames`,
+    the pills above the chat's box (`pa.pills` on|off, `pa.pillStyle` colour|outline, `pa.pill.file|photo|image|screenshots|copy|screen` on|off),
     `pa.afterSending` and `pa.openInLockdown`.
   - App icons: `apps icons [missing]` (which apps have a drawn, picked or no icon, and what's being drawn), `apps icon <app> draw [words]` (draws one at once with one small Claude
     request; again = another), `<name>`, `grid <file>`, `colour <c>`, `back` (the drawing before), `reset`. The list's style and drawing new apps by themselves are the settings
@@ -1179,6 +1184,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   and strip stay free. No Back step of its own; the keyboard opening closes it, and
   holding the arrow while recording opens it again. Back while recording throws the recording away (asking first when long) and closes. Names under icons
   (`pa.iconNames`, off) also decides the chat's held menu; every other T3 menu keeps its names.
+- Action pills (`ui/t3ui/ActionPills.kt`, rule `T3QuickRules.pills`, tested; settings `pa.pills`, `pa.pillStyle`, `pa.pill.*` on the Side button page): in the
+  chat's "N added" row, right above the box, on by default. They run the hold menu's actions by key, so an action exists once. While any shows, the icons
+  don't open by themselves (`pa.iconsOpen` is faded). Attach screen is a pill only in the chat over an app. Order above the box: quote, then added + thumbnail + pills, then the open icons.
 - Leaving for a picker, the camera or an added file while recording: `ComposeBar.goAway` pauses the recording, `comeBack` (the page's
   `onResume`) goes on; after 5 minutes, or when the page goes, it ends into the draft.
 - A send waits for files still being copied (`T3Pickers.copyInto` / `whenAdded`; every copy into a draft goes through `copyInto`). A

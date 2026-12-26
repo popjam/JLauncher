@@ -42,6 +42,9 @@ import app.olauncher.t3.T3PhoneKey
 import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3SideButton
+import app.olauncher.t3.T3ChatPill
+import app.olauncher.t3.T3PillStyle
+import app.olauncher.ui.t3ui.ActionPills
 import app.olauncher.ui.QuickSheetSettings
 import app.olauncher.ui.CardControls
 import app.olauncher.ui.CardLook
@@ -183,6 +186,11 @@ object AssistantSettings {
         id = "lockdown.appLock.$key", row = "appLock.$key", page = LOCKDOWN_GUARDS + R.string.app_lock_group, label = label, type = SettingType.BOOL,
         get = { c -> AppLocks.switch(c, key) }, set = { c, v -> AppLocks.setSwitch(c, key, bool(v)) }, loosens = "off",
         guard = { c, old, new -> if (old == true && new == false && AppLocks.active(c, prefs(c)).isNotEmpty()) Guard.LOOSENS else Guard.NONE },
+    )
+
+    private fun pill(p: T3ChatPill) = SettingDef(
+        id = "pa.pill.${p.id}", row = "t3s.pill.${p.id}", page = PROJECTS_PA, label = ActionPills.label(p), type = SettingType.BOOL,
+        get = { c -> p.id !in T3QuickStore.pillsOff(c) }, set = { c, v -> T3QuickStore.setPill(c, p, bool(v)) },
     )
 
     private fun habit(h: Defensive.Habit, label: Int) = SettingDef(
@@ -468,6 +476,17 @@ object AssistantSettings {
                 get = { c -> T3QuickStore.iconsOpen(c) }, set = { c, v -> T3QuickStore.setIconsOpen(c, bool(v)) }),
             SettingDef("pa.iconNames", "t3s.iconNames", PROJECTS_PA, R.string.t3s_icon_names, SettingType.BOOL,
                 get = { c -> T3QuickStore.iconNames(c) }, set = { c, v -> T3QuickStore.setIconNames(c, bool(v)) }),
+            SettingDef("pa.pills", "t3s.pills", PROJECTS_PA, R.string.t3s_pills, SettingType.BOOL,
+                get = { c -> T3QuickStore.pills(c) }, set = { c, v -> T3QuickStore.setPills(c, bool(v)) }),
+            SettingDef("pa.pillStyle", "t3s.pillStyle", PROJECTS_PA, R.string.t3s_pill_style, SettingType.CHOICE,
+                choices = { T3PillStyle.entries.map { Choice(it.wire, QuickSheetSettings.styleLabel(it)) } },
+                get = { c -> T3QuickStore.pillStyle(c).wire }, set = { c, v -> T3QuickStore.setPillStyle(c, T3PillStyle.of(str(v))) }),
+            pill(T3ChatPill.SCREEN),
+            pill(T3ChatPill.FILE),
+            pill(T3ChatPill.PHOTO),
+            pill(T3ChatPill.IMAGE),
+            pill(T3ChatPill.SCREENSHOTS),
+            pill(T3ChatPill.COPY),
             SettingDef("pa.afterSending", "t3s.after", PROJECTS_PA, R.string.t3s_after_sending, SettingType.CHOICE,
                 choices = { listOf(Choice("close", R.string.t3s_close), Choice("stayOpen", R.string.t3s_stay_open)) },
                 get = { c -> if (T3QuickStore.stayOpen(c)) "stayOpen" else "close" }, set = { c, v -> T3QuickStore.setStayOpen(c, v == "stayOpen") }),

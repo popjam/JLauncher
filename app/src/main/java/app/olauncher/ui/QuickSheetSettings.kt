@@ -9,11 +9,15 @@ import app.olauncher.t3.T3Inbox
 import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3OrderSync
 import app.olauncher.t3.T3ProjectOrder
+import app.olauncher.t3.T3ChatPill
+import app.olauncher.t3.T3PillStyle
+import app.olauncher.t3.T3QuickRules
 import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3SideButton
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Pa
+import app.olauncher.ui.t3ui.ActionPills
 
 internal object QuickSheetSettings {
 
@@ -27,6 +31,14 @@ internal object QuickSheetSettings {
         val context = page.requireContext()
         val code = T3QuickStore.keyCode(context)
         val opens = T3QuickStore.sideButton(context)
+        val pills = T3QuickStore.pills(context)
+        val off = T3QuickStore.pillsOff(context)
+        val each = T3ChatPill.entries.map { p ->
+            page.switch("t3s.pill.${p.id}", context.getString(ActionPills.label(p)), pillInfo(p), p.id !in off, level = 1, enabled = pills) { on ->
+                T3QuickStore.setPill(context, p, on)
+                page.render()
+            }
+        }
         return SettingsBaseFragment.Rows(
             page.segment("t3s.sideButton", context.getString(R.string.t3s_side_button_opens), R.string.info_t3s_side_button_opens,
                 T3SideButton.entries.map { context.getString(label(it)) }, opens.ordinal) {
@@ -43,7 +55,7 @@ internal object QuickSheetSettings {
                 page.render()
             },
             page.switch("t3s.iconsOpen", context.getString(R.string.t3s_icons_open), R.string.info_t3s_icons_open, T3QuickStore.iconsOpen(context),
-                enabled = opens == T3SideButton.CHAT) { on ->
+                enabled = opens == T3SideButton.CHAT && T3QuickRules.pills(pills, off, overApp = false).isEmpty()) { on ->
                 T3QuickStore.setIconsOpen(context, on)
                 page.render()
             },
@@ -51,6 +63,16 @@ internal object QuickSheetSettings {
                 T3QuickStore.setIconNames(context, on)
                 page.render()
             },
+            page.switch("t3s.pills", context.getString(R.string.t3s_pills), R.string.info_t3s_pills, pills) { on ->
+                T3QuickStore.setPills(context, on)
+                page.render()
+            },
+            page.segment("t3s.pillStyle", context.getString(R.string.t3s_pill_style), R.string.info_t3s_pill_style,
+                T3PillStyle.entries.map { context.getString(styleLabel(it)) }, T3QuickStore.pillStyle(context).ordinal, level = 1, enabled = pills) {
+                T3QuickStore.setPillStyle(context, T3PillStyle.entries[it])
+                page.render()
+            },
+            *each.toTypedArray(),
             page.switch("t3s.lockdown", context.getString(R.string.t3s_open_in_lockdown), R.string.info_t3s_open_in_lockdown, T3QuickStore.openInLockdown(context)) { on ->
                 T3QuickStore.setOpenInLockdown(context, on)
                 page.render()
@@ -67,6 +89,13 @@ internal object QuickSheetSettings {
         T3SideButton.CARD -> R.string.t3s_opens_card
         T3SideButton.VOICE -> R.string.t3s_opens_voice
     }
+
+    fun styleLabel(s: T3PillStyle): Int = when (s) {
+        T3PillStyle.COLOUR -> R.string.t3s_pill_colour
+        T3PillStyle.OUTLINE -> R.string.t3s_pill_outline
+    }
+
+    private fun pillInfo(p: T3ChatPill): Int = if (p == T3ChatPill.SCREEN) R.string.info_t3s_pill_screen else R.string.info_t3s_pill
 
     private fun sideKey(page: SettingsFragment) {
         val context = page.requireContext()

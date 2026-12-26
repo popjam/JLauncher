@@ -45,7 +45,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     private val ink = context.getColorFromAttr(R.attr.primaryColor)
     private var binding = false
 
-    val box = EditText(context)
+    val box: EditText = WholeLineBox(context)
 
     val send = ImageView(context)
 

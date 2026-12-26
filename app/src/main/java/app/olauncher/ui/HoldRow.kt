@@ -3,6 +3,9 @@ package app.olauncher.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -17,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.core.graphics.ColorUtils
 import app.olauncher.R
 import app.olauncher.helper.HoldRowOrder
 import app.olauncher.helper.dpToPx
@@ -123,6 +127,7 @@ internal object HoldRow {
     private const val PREFS = "hold_row_order"
     private const val CELL_DP = 52
     private const val SCROLL_CELL_DP = 64
+    private const val EDGE = 0.25f
 
     private class Opened(val host: ViewGroup, val row: View, val backdrop: View, val held: View, val hidden: View, val back: OnBackPressedCallback?,
                          val detach: View.OnAttachStateChangeListener, val onClosed: (() -> Unit)?)
@@ -179,7 +184,7 @@ internal object HoldRow {
     }
 
     fun show(held: View, buttons: List<HoldButton>, key: String, scroll: ScrollView?, refresh: (() -> List<HoldButton>)? = null,
-             onClosed: (() -> Unit)? = null, onHoldAt: ((Float, Float) -> Unit)?) {
+             onClosed: (() -> Unit)? = null, over: View? = null, onHoldAt: ((Float, Float) -> Unit)?) {
         close()
         val context = held.context
         val activity = context.activity() ?: return
@@ -203,16 +208,18 @@ internal object HoldRow {
             cells.addView(cell(context, b) { refresh?.let { rebind(cells, it()) } }, if (fits) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 else LinearLayout.LayoutParams(cellWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        val fill = if (over == null) ColorDrawable(context.getColorFromAttr(R.attr.primaryShadeDarkColor)) else solid(context)
         val row: ViewGroup = if (fits) FrameLayout(context).apply {
+            background = fill
             setPadding(4.dpToPx(), 6.dpToPx(), 4.dpToPx(), 6.dpToPx())
             addView(cells, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         } else HorizontalScrollView(context).apply {
+            background = fill
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             setPadding(0, 6.dpToPx(), 0, 6.dpToPx())
             addView(cells, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         }
-        row.setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
         row.isClickable = true
         row.isFocusable = true
         rearrangeable(cells, key) { it.tag as? String }
@@ -227,7 +234,7 @@ internal object HoldRow {
             top = topOver(held, host, rowHeight)
         }
         host.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = top.coerceIn(0, room)
+            topMargin = if (over == null) top.coerceIn(0, room) else inside(top, over, host, rowHeight, room)
         })
         HomeFragment.fitLabels(cells)
         val hidden = held.parent as? TimedRow ?: held
@@ -244,6 +251,21 @@ internal object HoldRow {
         }
         held.addOnAttachStateChangeListener(detach)
         opened = Opened(host, row, backdrop, held, hidden, back, detach, onClosed)
+    }
+
+    private fun inside(top: Int, over: View, host: View, rowHeight: Int, room: Int): Int {
+        val at = IntArray(2).also { over.getLocationInWindow(it) }
+        val hostAt = IntArray(2).also { host.getLocationInWindow(it) }
+        val first = (at[1] - hostAt[1]).coerceIn(0, room)
+        val last = (first + over.height - rowHeight).coerceIn(first, room)
+        return top.coerceIn(first, last)
+    }
+
+    private fun solid(context: Context): Drawable {
+        val page = ColorUtils.setAlphaComponent(context.getColorFromAttr(R.attr.primaryInverseColor), 255)
+        val fill = ColorUtils.compositeColors(context.getColorFromAttr(R.attr.primaryShadeDarkColor), page)
+        val edge = ColorUtils.blendARGB(fill, context.getColorFromAttr(R.attr.primaryColor), EDGE)
+        return LayerDrawable(arrayOf(ColorDrawable(edge), ColorDrawable(fill))).apply { setLayerInset(1, 0, 1.dpToPx(), 0, 1.dpToPx()) }
     }
 
     private fun topOver(held: View, host: View, rowHeight: Int): Int {

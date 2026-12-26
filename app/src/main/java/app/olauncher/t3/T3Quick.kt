@@ -92,6 +92,23 @@ enum class T3SideButton(val wire: String) {
     }
 }
 
+enum class T3ChatPill(val id: String, val action: String) {
+    SCREEN("screen", "addScreen"),
+    FILE("file", "attachFile"),
+    PHOTO("photo", "takePhoto"),
+    IMAGE("image", "attachImage"),
+    SCREENSHOTS("screenshots", "screenshots"),
+    COPY("copy", "copyAll"),
+}
+
+enum class T3PillStyle(val wire: String) {
+    COLOUR("colour"), OUTLINE("outline");
+
+    companion object {
+        fun of(wire: String?) = entries.firstOrNull { it.wire == wire } ?: COLOUR
+    }
+}
+
 enum class T3KeyAction { NOTHING, CLOSE_OVERLAY, START_MIC, STOP_AND_SEND, NEW_CHAT }
 
 /**
@@ -110,6 +127,9 @@ object T3QuickRules {
         T3SideButton.CHAT -> !requestWaits
         T3SideButton.CARD -> true
     }
+
+    fun pills(on: Boolean, off: Set<String>, overApp: Boolean): List<T3ChatPill> =
+        if (!on) emptyList() else T3ChatPill.entries.filter { it.id !in off && (overApp || it != T3ChatPill.SCREEN) }
 
     fun opens(choice: T3SideButton, cardAsked: Boolean, chatUsable: Boolean, chatHidden: Boolean): T3SideButton = when {
         cardAsked -> T3SideButton.CARD

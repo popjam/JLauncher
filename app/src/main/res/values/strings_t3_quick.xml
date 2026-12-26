@@ -31,6 +31,14 @@
     <string name="info_t3s_icons_open">The side button opens the chat with the attach icons already showing. When off, hold the send arrow for them.</string>
     <string name="t3s_icon_names">Names under icons</string>
     <string name="info_t3s_icon_names">Shows each attach icon\'s name under it in the assistant\'s chat. When off, the icons sit closer together.</string>
+    <string name="t3s_pills">Action pills</string>
+    <string name="info_t3s_pills">Keeps the attach and copy buttons in a row above the message box in the assistant\'s chat. When off, hold the send arrow for them.</string>
+    <string name="t3s_pill_style">Pill style</string>
+    <string name="t3s_pill_colour">Colour</string>
+    <string name="t3s_pill_outline">Outline</string>
+    <string name="info_t3s_pill_style">Colour: wide pills, each icon in its own colour. Outline: smaller pills in one colour.</string>
+    <string name="info_t3s_pill">Shows this pill above the message box. Holding the send arrow always has it too.</string>
+    <string name="info_t3s_pill_screen">Shows this pill when the side button opens the chat over an app. It attaches a picture of that app.</string>
     <string name="t3s_after_sending">After sending</string>
     <string name="t3s_close">Close</string>
     <string name="t3s_stay_open">Stay open</string>

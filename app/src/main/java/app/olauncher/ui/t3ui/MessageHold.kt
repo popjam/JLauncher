@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import app.olauncher.R
 import app.olauncher.ui.HoldButton
@@ -79,7 +80,7 @@ internal object MessageHold {
         return HoldButton(id ?: look.id, look.label, look.icon, run = run)
     }
 
-    fun show(anchor: View, buttons: List<HoldButton>) = HoldRow.show(anchor, buttons, KEY, null, onHoldAt = null)
+    fun show(anchor: View, over: ScrollView, buttons: List<HoldButton>) = HoldRow.show(anchor, buttons, KEY, null, over = over, onHoldAt = null)
 
     fun share(context: Context, text: String) = ReplyMediaViews.view(context,
         Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))

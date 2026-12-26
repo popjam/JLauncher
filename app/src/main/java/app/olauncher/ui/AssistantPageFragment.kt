@@ -49,6 +49,7 @@ import app.olauncher.t3.T3ChatRequests
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Item
 import app.olauncher.t3.T3Links
+import app.olauncher.t3.T3Markdown
 import app.olauncher.t3.T3Live
 import app.olauncher.t3.T3LiveEvent
 import app.olauncher.t3.T3LiveLine
@@ -74,6 +75,7 @@ import app.olauncher.t3.T3RowId
 import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3VoiceSend
+import app.olauncher.ui.t3ui.ActionPills
 import app.olauncher.ui.t3ui.AssistantCardView
 import app.olauncher.ui.t3ui.HoldFrame
 import app.olauncher.ui.t3ui.MessageHold
@@ -90,6 +92,7 @@ import app.olauncher.ui.t3ui.HoldMenu
 import app.olauncher.ui.t3ui.T3AddedPage
 import app.olauncher.ui.t3ui.MarkdownView
 import app.olauncher.ui.t3ui.PictureView
+import app.olauncher.ui.t3ui.QuoteStrip
 import app.olauncher.ui.t3ui.ReplyMediaContext
 import app.olauncher.ui.t3ui.ReplyMediaViews
 import app.olauncher.ui.t3ui.ScreenshotAccess
@@ -114,6 +117,7 @@ class AssistantPageFragment : Fragment() {
         private const val OVER_APP = "overApp"
         private const val HIDE_MS = 120L
         private const val SENT_PICTURE_TALL = 0.4f
+        private const val ADDED_WIDE = 0.45f
         private const val WHY_MS = 6_000L
         private const val HIDE_WITH_KEYBOARD_MS = 250L
 
@@ -133,6 +137,10 @@ class AssistantPageFragment : Fragment() {
 
     private lateinit var bar: ComposeBar
     private lateinit var line: TextView
+    private lateinit var quoted: QuoteStrip
+    private lateinit var addedRow: LinearLayout
+    private lateinit var pills: ActionPills
+    private var pillsShown: Boolean? = null
     private lateinit var face: AssistantFaceView
     private lateinit var header: FrameLayout
     private lateinit var content: LinearLayout
@@ -310,6 +318,9 @@ class AssistantPageFragment : Fragment() {
             maxLines = 2
             setOnClickListener { showAdded() }
         }
+        quoted = QuoteStrip(context, lines = 1) { T3Drafts.update(context, KEY) { it.copy(quote = "") } }.apply { setPadding(24.dpToPx(), 0, 16.dpToPx(), 0) }
+        pills = ActionPills(context) { pill -> holdActions().firstOrNull { it.key == pill.action }?.run?.invoke() }
+        pillsShown = null
         val shot = app.olauncher.ui.t3ui.RecentShotView(context).also { shotView = it }
         shot.bind(this, shotAccess, { KEY }, {})
         bar = ComposeBar(context).apply {
@@ -331,6 +342,7 @@ class AssistantPageFragment : Fragment() {
             }
         }
         icons = null
+        savedText = null
         keyboardWasDown = false
         iconsHost = FrameLayout(context).apply {
             clipChildren = false
@@ -341,10 +353,12 @@ class AssistantPageFragment : Fragment() {
         composeHost = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
+            addView(quoted, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(LinearLayout(context).apply {
-                gravity = Gravity.BOTTOM
+                addedRow = this
                 addView(line, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(shot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 18.dpToPx() })
+                addView(pills, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 16.dpToPx() })
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(iconsHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -455,11 +469,40 @@ class AssistantPageFragment : Fragment() {
         }
     }
 
+    private fun shownPills(context: android.content.Context) = T3QuickRules.pills(T3QuickStore.pills(context), T3QuickStore.pillsOff(context), overApp)
+
+    private fun showPills() {
+        val context = requireContext()
+        val shown = shownPills(context)
+        val ink = T3AssistantStyles.readable(pageInk)
+        pills.show(shown, T3QuickStore.pillStyle(context), ink, T3AssistantStyles.accentOn(T3Colors.AMBER, ink, null, pageInk))
+        val on = shown.isNotEmpty()
+        if (pillsShown == on) return
+        pillsShown = on
+        if (on) icons?.dismiss()
+        line.minHeight = if (on) 36.dpToPx() else 0
+        line.gravity = if (on) Gravity.CENTER_VERTICAL else Gravity.TOP or Gravity.START
+        addedRow.gravity = if (on) Gravity.CENTER_VERTICAL else Gravity.BOTTOM
+        addedRow.setPadding(if (on) 16.dpToPx() else 0, 0, 0, 0)
+        line.maxWidth = if (on) (resources.displayMetrics.widthPixels * ADDED_WIDE).toInt() else Int.MAX_VALUE
+        if (on) line.setPadding(8.dpToPx(), 0, 8.dpToPx(), 0) else line.setPadding(24.dpToPx(), 2.dpToPx(), 24.dpToPx(), 8.dpToPx())
+        line.layoutParams = LinearLayout.LayoutParams(if (on) ViewGroup.LayoutParams.WRAP_CONTENT else 0, ViewGroup.LayoutParams.WRAP_CONTENT, if (on) 0f else 1f)
+        shotView?.let { shot ->
+            shot.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = if (on) (-8).dpToPx() else 0
+                marginEnd = (if (on) 4 else 18).dpToPx()
+            }
+        }
+    }
+
     private fun openIcons(asked: Boolean = false) {
         val context = requireContext()
-        if (icons != null || !asked && (!T3QuickStore.iconsOpen(context) || keyboard && keyboardWasDown)) return
+        if (icons != null || !asked && (shownPills(context).isNotEmpty() || !T3QuickStore.iconsOpen(context) || keyboard && keyboardWasDown)) return
+        val shown = shownPills(context).map { it.action }
+        val actions = holdActions().filter { it.key !in shown }
+        if (actions.isEmpty()) return
         iconsHost.visibility = View.VISIBLE
-        icons = HoldMenu.pin(iconsHost, holdActions(), T3QuickStore.iconNames(context)) {
+        icons = HoldMenu.pin(iconsHost, actions, T3QuickStore.iconNames(context)) {
             icons = null
             iconsHost.visibility = View.GONE
         }
@@ -649,6 +692,7 @@ class AssistantPageFragment : Fragment() {
         val d = draft
         if (d.text != savedText && d.text != bar.text) bar.text = d.text
         savedText = d.text
+        quoted.show(d.quote)
         val words = t3DraftLine(requireContext(), d, null)
         line.text = words
         line.visibility = if (words == null) View.GONE else View.VISIBLE
@@ -733,7 +777,7 @@ class AssistantPageFragment : Fragment() {
                     val o = r.out
                     val failed = o.state == T3OutState.NOT_SENT
                     val state = if (failed && !o.error.isNullOrBlank()) getString(R.string.t3_not_sent_why, o.error) else T3QueueRows.hint(context, o)
-                    row("held:${o.id}", o.draft.text, o.draft.files.map { it.name }, failed, state) { heldBubble(o, state, failed, ink) }
+                    row("held:${o.id}", o.draft.sentText, o.draft.files.map { it.name }, failed, state) { heldBubble(o, state, failed, ink) }
                 }
             }
         }
@@ -844,6 +888,8 @@ class AssistantPageFragment : Fragment() {
         pageInk = style.pageFill ?: themePage
         page.setBackgroundColor(if (overApp) ColorUtils.setAlphaComponent(pageInk, 255) else style.pageFill ?: shade)
         status.setTextColor(ColorUtils.setAlphaComponent(T3AssistantStyles.readable(pageInk), 150))
+        T3AssistantStyles.readable(pageInk).let { quoted.dress(it, T3AssistantStyles.accentOn(T3Colors.AMBER, it, null, pageInk)) }
+        showPills()
         val input = style.input
         bar.dress(input.fill, T3AssistantStyles.textOn(input.text, input.fill, pageInk), input.border, input.corner)
     }
@@ -1056,8 +1102,15 @@ class AssistantPageFragment : Fragment() {
         }
     }
 
-    private fun words(box: LinearLayout, text: String, user: Boolean, select: Boolean = true): MarkdownView {
+    private fun words(box: LinearLayout, sent: String, user: Boolean, select: Boolean = true): MarkdownView {
         val colors = inks(user)
+        val (quote, own) = if (user) T3Quote.split(sent) else "" to sent
+        val short = quote.isNotBlank() && own.isNotBlank()
+        if (short) box.addView(QuoteStrip(requireContext(), lines = 2).apply {
+            dress(colors.text, colors.accent)
+            show(T3Markdown.oneLine(quote))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 6.dpToPx() })
+        val text = if (short) own else sent
         val words = MarkdownView(requireContext()).apply {
             ink = colors.text
             accent = colors.accent
@@ -1163,7 +1216,7 @@ class AssistantPageFragment : Fragment() {
 
     private fun holdMessage(anchor: View, m: AssistantMessage) {
         val context = requireContext()
-        MessageHold.show(anchor, listOfNotNull(
+        MessageHold.show(anchor, scroll, listOfNotNull(
             MessageHold.button(context, R.string.copy) { MarkdownView.copy(context, m.text) },
             MessageHold.button(context, R.string.select) {
                 selectingId = m.id
@@ -1178,16 +1231,17 @@ class AssistantPageFragment : Fragment() {
 
     private fun quote(m: AssistantMessage) {
         if (view == null || !canReply()) return
-        bar.text = T3Quote.into(bar.text, m.text)
         saveText()
+        T3Drafts.update(requireContext(), KEY) { it.copy(quote = T3Quote.of(m.text)) }
+        showDraft()
         focusBox()
         bar.box.setSelection(bar.box.length())
     }
 
     private fun holdWaiting(anchor: View, o: T3Outgoing) {
         val context = requireContext()
-        val text = o.draft.text
-        MessageHold.show(anchor, listOfNotNull(
+        val text = o.draft.sentText
+        MessageHold.show(anchor, scroll, listOfNotNull(
             if (text.isBlank()) null else MessageHold.button(context, R.string.copy) { MarkdownView.copy(context, text) },
             if (text.isBlank()) null else MessageHold.button(context, R.string.same_share) { leaving { MessageHold.share(context, text) } },
             MessageHold.button(context, R.string.t3p_cancel_send) { T3QueueRows.confirmCancel(context, o.id) { renderNow() } },
@@ -1197,7 +1251,7 @@ class AssistantPageFragment : Fragment() {
     private fun heldBubble(o: T3Outgoing, state: String, failed: Boolean, ink: Int): View {
         val box = bubbleBox(true)
         box.alpha = 0.6f
-        if (o.draft.text.isNotBlank()) words(box, o.draft.text, true, select = false)
+        if (o.draft.sentText.isNotBlank()) words(box, o.draft.sentText, true, select = false)
         fileNames(box, o.draft.files.map { it.name }, inks(true).accent)
         val column = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
@@ -1243,7 +1297,7 @@ class AssistantPageFragment : Fragment() {
         val app = requireContext().applicationContext
         if (m.files.isNotEmpty()) {
             saveText()
-            T3Drafts.update(app, KEY) { it.copy(text = T3VoiceSend.join(it.text, m.text)) }
+            T3Drafts.update(app, KEY) { T3Quote.again(it, m.text) }
             return focusBox()
         }
         val chat = T3AssistantStore.chat(app)

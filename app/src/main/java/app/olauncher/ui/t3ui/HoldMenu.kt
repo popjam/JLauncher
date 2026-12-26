@@ -117,7 +117,9 @@ class HoldMenu private constructor(private val anchor: View, actions: List<HoldA
             )
         }
 
-        fun colorOf(a: HoldAction): Int = if (a.color != T3Colors.AMBER) a.color else COLORS[a.icon] ?: a.color
+        fun colorOf(a: HoldAction): Int = if (a.color != T3Colors.AMBER) a.color else colorOf(a.icon)
+
+        fun colorOf(icon: String): Int = COLORS[icon] ?: T3Colors.AMBER
 
         fun pin(host: FrameLayout, actions: List<HoldAction>, names: Boolean, onClosed: () -> Unit = {}): HoldMenu? {
             if (actions.isEmpty()) return null

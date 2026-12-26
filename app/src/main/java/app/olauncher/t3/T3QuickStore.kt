@@ -71,6 +71,16 @@ object T3QuickStore {
     fun iconNames(context: Context) = prefs(context).getBoolean("iconNames", false)
     fun setIconNames(context: Context, on: Boolean) = prefs(context).edit().putBoolean("iconNames", on).apply()
 
+    fun pills(context: Context) = prefs(context).getBoolean("pills", true)
+    fun setPills(context: Context, on: Boolean) = prefs(context).edit().putBoolean("pills", on).apply()
+
+    fun pillStyle(context: Context) = T3PillStyle.of(prefs(context).getString("pillStyle", null))
+    fun setPillStyle(context: Context, s: T3PillStyle) = prefs(context).edit().putString("pillStyle", s.wire).apply()
+
+    fun pillsOff(context: Context): Set<String> = prefs(context).getStringSet("pillsOff", null).orEmpty().toSet()
+    fun setPill(context: Context, pill: T3ChatPill, on: Boolean) =
+        prefs(context).edit().putStringSet("pillsOff", if (on) pillsOff(context) - pill.id else pillsOff(context) + pill.id).apply()
+
     /** After sending: stay open showing Working until the reply comes (else the sheet closes) */
     fun stayOpen(context: Context) = prefs(context).getBoolean("stayOpen", false)
     fun setStayOpen(context: Context, on: Boolean) = prefs(context).edit().putBoolean("stayOpen", on).apply()
