@@ -85,6 +85,7 @@ internal object AssistantActions {
         val context = page.requireContext()
         val ink = context.getColorFromAttr(R.attr.primaryColor)
         return EditText(context, null, 0, R.style.TextSmall).apply {
+            isFocusableInTouchMode = true
             setHint(hint)
             setText(text)
             textSize = Style.TEXT_BODY
