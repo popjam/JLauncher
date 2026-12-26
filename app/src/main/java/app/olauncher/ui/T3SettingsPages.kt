@@ -78,7 +78,7 @@ internal object T3SettingsLists {
             else {
                 val fresh = T3Settings.refresh(context)
                 val settings = fresh ?: kept(context)
-                if (settings == null) listOf(DataRow("unavailable", context.getString(R.string.t3_settings_unavailable), section = true))
+                if (settings == null) listOf(DataRow("unavailable", context.getString(R.string.t3_settings_unavailable), section = true, wrap = true))
                 else groupRows(context, settings)
             }
         },

@@ -407,12 +407,12 @@ internal object T3Lists {
                 val words = hintWords(context)
                 val machines = list?.unavailable.orEmpty().map { m ->
                     val words = context.getString(if (m.outdated) R.string.t3_machine_outdated else R.string.t3_machine_offline, m.name)
-                    if (Lists.on(context)) ListRows.status(words, StatIcons.WARNING, null, { it.reload() }) else DataRow("off:${m.name}", words, section = true)
+                    if (Lists.on(context)) ListRows.status(words, StatIcons.WARNING, null, { it.reload() }) else DataRow("off:${m.name}", words, section = true, wrap = true)
                 }
                 val offline = when {
                     fresh != null -> emptyList()
                     Lists.on(context) -> listOf(ListRows.offline(context, T3OldMail.keptAt(context)))
-                    else -> listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
+                    else -> listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true, wrap = true))
                 }
                 offline + machines + list?.items.orEmpty().mapNotNull { item ->
                     runCatching { oldRow(context, item, list!!.icons, words) }.getOrNull()
@@ -502,7 +502,7 @@ internal object T3Lists {
         load = { context, _ ->
             val projects = projects(context)?.let { T3ProjectOrder.apply(it, T3Drafts.projectOrder(context)) }
             if (projects == null) listOf(if (Lists.on(context)) ListRows.offline(context, null) else DataRow("offline", context.getString(R.string.t3_offline), section = true))
-            else if (projects.isEmpty()) listOf(DataRow("none", context.getString(R.string.t3_no_projects), section = true))
+            else if (projects.isEmpty()) listOf(DataRow("none", context.getString(R.string.t3_no_projects), section = true, wrap = true))
             else {
                 // The shared icon set when the server sends one, else JLauncher's own project icons
                 val icons = T3Store(context).projectsJson?.let { runCatching { T3Inbox.icons(org.json.JSONObject(it).optJSONArray("icons")) }.getOrNull() }.orEmpty()

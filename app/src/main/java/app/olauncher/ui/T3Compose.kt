@@ -473,7 +473,7 @@ internal object T3DraftLists {
         load = { context, key ->
             val target = T3Target.of(key)
             val list = runCatching { T3MachineInfo.skills(context, target.env, target.projectId) }.getOrNull()
-            if (list == null) listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
+            if (list == null) listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true, wrap = true))
             else {
                 val inDraft = T3Drafts.get(context, target.draftKey).skills.toSet()
                 val added = context.getString(R.string.t3p_skill_added)
@@ -487,8 +487,8 @@ internal object T3DraftLists {
                             }
                         })
                 }
-                val head = if (list.offline) listOf(DataRow("offline", context.getString(R.string.t3p_skills_offline), section = true)) else emptyList()
-                if (rows.isEmpty()) head + DataRow("none", context.getString(R.string.t3p_no_skills), section = true) else head + rows
+                val head = if (list.offline) listOf(DataRow("offline", context.getString(R.string.t3p_skills_offline), section = true, wrap = true)) else emptyList()
+                if (rows.isEmpty()) head + DataRow("none", context.getString(R.string.t3p_no_skills), section = true, wrap = true) else head + rows
             }
         },
     )

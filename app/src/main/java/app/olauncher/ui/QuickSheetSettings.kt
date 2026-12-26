@@ -145,8 +145,8 @@ internal object T3OrderList {
             runCatching { T3OrderSync.refresh(context) }
             val icons = T3Store(context).projectsJson?.let { runCatching { T3Inbox.icons(org.json.JSONObject(it).optJSONArray("icons")) }.getOrNull() }.orEmpty()
             when {
-                projects == null -> listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true))
-                projects.isEmpty() -> listOf(DataRow("none", context.getString(R.string.t3_no_projects), section = true))
+                projects == null -> listOf(DataRow("offline", context.getString(R.string.t3_offline), section = true, wrap = true))
+                projects.isEmpty() -> listOf(DataRow("none", context.getString(R.string.t3_no_projects), section = true, wrap = true))
                 else -> T3ProjectOrder.apply(projects, T3Drafts.projectOrder(context)).map { p ->
                     val shared = T3Inbox.resolve(icons, p.iconId, p.title)
                     val own = ProjectRegistry.upgraded(p.title)
