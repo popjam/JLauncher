@@ -357,9 +357,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
         call("POST", "/assistant/style", JSONObject().put("name", name).toString())
     }
 
-    fun assistantChanges(): String = call("POST", "/assistant/changes", "{}")
 
-    fun assistantUndo(id: String): String = call("POST", "/assistant/undo", JSONObject().put("id", id).toString())
 
     fun screen(id: String, body: ByteArray, contentType: String) {
         raw("POST", "/screen/${enc(id)}", null, bytes = body, type = contentType)

@@ -167,10 +167,17 @@ class AssistantItemFragment : Fragment() {
         val found = when (list) {
             AssistantList.MEMORIES -> data.memories.firstOrNull { it.id == id }?.let { m ->
                 head(column, m.title, offline)
-                column.addView(words(m.words))
+                if (m.isPage) AssistantListsRules.sections(m.words).forEach { section ->
+                    column.addView(assistantHeading(context, section.heading, rule = false))
+                    column.addView(words(section.text))
+                } else column.addView(words(m.words))
                 divider(column)
                 column.addView(line(getString(R.string.al_saved), AssistantListsRules.listDay(m.saved, today)))
-                note(column, m.note)
+                m.source?.let {
+                    divider(column)
+                    column.addView(line(getString(R.string.al_source), it))
+                }
+                note(column, m.note, if (m.isPage) R.string.al_index else R.string.al_full_note)
             }
             AssistantList.CHANGES -> data.changes.firstOrNull { it.id == id }?.let { c ->
                 head(column, c.title, offline)
@@ -263,10 +270,10 @@ class AssistantItemFragment : Fragment() {
         }
     }
 
-    private fun note(column: LinearLayout, note: String?) {
+    private fun note(column: LinearLayout, note: String?, label: Int = R.string.al_full_note) {
         note ?: return
         divider(column)
-        column.addView(line(getString(R.string.al_full_note), if (noteOpen) "▴" else "▾").apply {
+        column.addView(line(getString(label), if (noteOpen) "▴" else "▾").apply {
             setOnClickListener {
                 noteOpen = !noteOpen
                 draw()

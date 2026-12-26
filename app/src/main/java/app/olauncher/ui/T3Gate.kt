@@ -51,7 +51,6 @@ internal object T3Gate {
                 T3Lists.OLD -> T3Lock.Surface.OLD_MAIL
                 T3Lists.PROJECTS, T3Lists.SKILLS -> T3Lock.Surface.NEW_UPDATE
                 T3Lists.ADDED -> T3Lock.Surface.ADDED
-                T3Lists.CHANGES -> T3Lock.Surface.REPLY
                 else -> null
             }
         }
@@ -75,7 +74,6 @@ internal object T3Gate {
             R.id.t3SummaryFragment, R.id.t3RequestFragment -> args?.getString(T3SummaryPageFragment.KEY)?.let { k -> T3Sync.byKey(context, k) ?: T3Drafts.keptItem(context, k) }
                 ?: args?.getString(T3SummaryPageFragment.THREAD)?.let { t -> T3Sync.cached(context).firstOrNull { it.threadId == t } }
             R.id.dataListFragment -> when (args?.getString(DataLists.SOURCE)) {
-                T3Lists.CHANGES -> return true
                 T3Lists.ADDED -> {
                     val key = args.getString(DataLists.KEY)
                     if (key == T3AssistantSend.DRAFT_KEY) return true
@@ -128,13 +126,8 @@ internal object T3Gate {
             showBlock(context, it, pa = paOf(context, destination, args))
             return true
         }
-        val block = if (changesList(destination, args)) T3Block.current(context) else null
-        if (block != null) context.showToast(T3Block.words(context, block.until))
-        return block != null
+        return false
     }
-
-    private fun changesList(destination: Int, args: Bundle?) =
-        destination == R.id.dataListFragment && args?.getString(DataLists.SOURCE) == T3Lists.CHANGES
 
     private fun assistantShut(context: Context) =
         !app.olauncher.t3.T3QuickStore.openInLockdown(context) && Lockdown.isActive(context)

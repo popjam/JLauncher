@@ -1882,7 +1882,6 @@
     <string name="t3m_cant_load">Couldn\'t load it</string>
     <string name="t3m_gif">GIF</string>
     <string name="t3a_look">Look</string>
-    <string name="t3a_changes">Changes</string>
     <string name="t3a_undone">Undone</string>
     <string name="al_memories">Memories</string>
     <string name="al_changes">Changes</string>
@@ -1897,6 +1896,9 @@
     <string name="al_last">Last time</string>
     <string name="al_next">Next time</string>
     <string name="al_full_note">Full note</string>
+    <string name="al_source">Where from</string>
+    <string name="al_index">Index</string>
+    <string name="al_lists">Lists</string>
     <string name="al_before">Before</string>
     <string name="al_now">Now</string>
     <string name="al_title">Title</string>

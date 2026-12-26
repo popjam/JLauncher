@@ -663,7 +663,8 @@ Behaviours (keep them on every page):
   - Default launcher, tutorial, app info, uninstalling apps and the side key: Android's own screens, or a key press only the phone can learn.
   - Making a report and summarising every journal day: run on the phone and shown there.
   - T3, Massage and newsletter content: their own projects' tools cover them.
-  - The assistant's chat look and its changes list with Undo: T3 Mod's own data, T3 Mod actions `chat-look`, `chat-changes`, `chat-undo`.
+  - The assistant's chat look: T3 Mod's own data, T3 Mod action `chat-look`.
+  - Its memories, changes and jobs (the Lists rows): T3 Mod's own data and assistant tool.
   - The Personal Assistant chat, its replies and its settings (name, personality, message length, topics, what it may do alone, Keep this face) and the T3 server settings: T3 Mod's own tools serve them (`/assistant`, `/settings`), not this tool.
 - Testing against an emulator, never the real phone: `JL_LOCKDOWN_PAIRING=<file with {url, key}>` points both tools at
   the emulator's own pairing key, and `JL_PA_STATE_DIR=<dir>` keeps their plans and change log apart from the real ones.
@@ -1154,6 +1155,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   file before it is read again, so a forgotten memory doesn't stay.
 - Shut whenever the chat is (`T3Gate.listsShut`: Lock Personal Assistant, a timed block, lockdown, a locked assistant row), the kept copy included; an open page closes at once.
 - No phone assistant action: T3 Mod's own `assistant` tool serves these lists.
+- The way in: a Lists heading with three rows, first on Settings › Projects › T3 › T3 settings › the assistant's page (`assistantRows` in `ui/T3SettingsPages.kt`,
+  keys `t3.lists.<list>`). A settings line with action `memories`, `changes` or `jobs` opens the same through `AssistantListPages.open(page, action)`.
+- A memory's `can.forget`, `most` and `source` are the server's. The one with id `page` is read in its `# ` sections and edited as one text, without a title.
 - Testing: `t3-mock` `/_lists`; a debug build opens them with `T3TestReceiver --es kind assistant-lists --es list memories|changes|jobs`.
 
 ### Side button: the chat, the card or a voice note
@@ -1283,7 +1287,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   latest end, never shortened by a reply that doesn't mention it. It learns it from `blocked` in `GET /assistant`,
   `assistant.blocked` in `GET /inbox`, the silent `assistant-block` push and a 423 with `reason: "blocked"`.
 - Every way of writing to the chat or reading older messages asks `T3Block`: the page (lock, messages since the start,
-  cards), the quick sheet and side key, notification Reply, the changes list and the outbox (`blockedUntil`: chat messages
+  cards), the quick sheet and side key, notification Reply, the lists and the outbox (`blockedUntil`: chat messages
   only; card answers go). It is separate from `T3Lock` and lockdown and never changes them; where one of those also shuts
   the assistant, its stricter rule applies and the later end is shown. PA project threads aren't the chat.
 - Testing: t3-mock `/_block {"minutes": 120}` (`{}` ends it on the server), `/_push?kind=assistant-block` prints the broadcast.

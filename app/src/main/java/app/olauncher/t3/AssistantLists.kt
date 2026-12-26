@@ -15,7 +15,12 @@ enum class AssistantList(val wire: String) {
     }
 }
 
-data class MemoryView(val id: String, val title: String, val heading: String, val words: String, val note: String?, val saved: String)
+data class MemoryView(val id: String, val title: String, val heading: String, val words: String, val note: String?, val saved: String,
+    val source: String? = null, val canForget: Boolean = true, val most: Int = AssistantListsRules.WORDS_MAX) {
+    val isPage get() = id == AssistantListsRules.PAGE_ID
+}
+
+data class PageSection(val heading: String, val text: String)
 
 data class ChangeView(val id: String, val title: String, val before: String, val now: String, val at: String, val undo: Boolean, val undone: Boolean)
 
@@ -55,6 +60,7 @@ object AssistantListsRules {
     val SECTION_NAMES = mapOf("day" to "Every day", "week" to "Every week", "dates" to "On set days", "once" to "Once", "always" to "Always")
     const val TITLE_MAX = 60
     const val WORDS_MAX = 1_000
+    const val PAGE_ID = "page"
 
     private val DAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
     private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -109,6 +115,12 @@ object AssistantListsRules {
         return LocalMoment(at.toLocalDate().toString(), "%02d:%02d".format(java.util.Locale.ROOT, at.hour, at.minute))
     }
 
+    fun sections(words: String): List<PageSection> = words.split(Regex("^# ", RegexOption.MULTILINE)).mapNotNull { block ->
+        val lines = block.split("\n")
+        val heading = lines.first().trim()
+        if (heading.isEmpty()) null else PageSection(heading, lines.drop(1).joinToString("\n").trim())
+    }
+
     fun memoryGroups(memories: List<MemoryView>): List<ListGroup<MemoryView>> =
         memories.groupBy { it.heading }.map { ListGroup(it.key, it.value) }
 
@@ -142,7 +154,8 @@ object AssistantListsRules {
         val jobs = o.optJSONArray("jobs") ?: return null
         return AssistantListsAnswer.Full(AssistantListsData(
             stamp,
-            memories.each { MemoryView(it.optString("id"), it.optString("title"), it.optString("heading"), it.optString("words"), it.text("note"), it.optString("saved")) },
+            memories.each { MemoryView(it.optString("id"), it.optString("title"), it.optString("heading"), it.optString("words"), it.text("note"), it.optString("saved"),
+                it.text("source"), it.optJSONObject("can")?.optBoolean("forget", true) ?: true, it.optInt("most", WORDS_MAX)) },
             changes.each { ChangeView(it.optString("id"), it.optString("title"), it.optString("before"), it.optString("now"), it.optString("at"),
                 it.optBoolean("undo"), it.optBoolean("undone")) },
             jobs.each {

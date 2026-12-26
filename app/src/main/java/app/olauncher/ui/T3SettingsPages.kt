@@ -11,6 +11,7 @@ import androidx.lifecycle.LifecycleOwner
 import app.olauncher.R
 import app.olauncher.helper.Lists
 import app.olauncher.helper.showToast
+import app.olauncher.t3.AssistantList
 import app.olauncher.t3.AvatarPause
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3AssistantStore
@@ -199,13 +200,15 @@ internal object T3SettingsPage {
 
     private fun assistantRows(page: SettingsFragment): List<SettingItem?> {
         val context = page.requireContext()
-        val style = T3AssistantStore.style(context) ?: return emptyList()
-        return listOf(
+        val lists = listOf<SettingItem?>(SettingLabel(context.getString(R.string.al_lists))) + page.grouped(AssistantList.entries.map { list ->
+            page.rowText("t3.lists.${list.wire}", AssistantListPages.title(context, list), null, control = Control.Opens) {
+                AssistantListPages.open(page, list.wire)
+            }?.copy(icon = AssistantListPages.icon(list))
+        })
+        val style = T3AssistantStore.style(context) ?: return lists
+        return lists + listOf(
             page.rowText("t3.assistant.look", context.getString(R.string.t3a_look), null, value = style.name, control = Control.Opens) {
                 pick(page, context.getString(R.string.t3a_look), style.saved.map { T3SettingOption(it, it) }, style.name) { name, _ -> look(page, name) }
-            },
-            page.rowText("t3.assistant.changes", context.getString(R.string.t3a_changes), null, control = Control.Opens) {
-                Nav.open(page, DataLists.route(context, T3Lists.CHANGES))
             },
         )
     }

@@ -87,7 +87,7 @@ internal object RowIcons {
             "t3s.sideButton" to StatIcons.PHONE_SMALL, "t3s.after" to RIGHT, "t3s.recordOnOpen" to StatIcons.MIC, "t3s.iconsOpen" to SettingsIcons.APPS, "t3s.iconNames" to ListIcons.TAG,
             "t3s.lockdown" to StatIcons.LOCK, "t3s.key" to StatIcons.PHONE_SMALL, "t3s.sendInBackground" to StatIcons.MIC,
             "t3.status" to T3Icons.CHIP, "t3.account" to ListIcons.PERSON, "t3.sound." to StatIcons.MUSIC, "t3.summaryCards" to SettingsIcons.CARDS, "t3.sharedInbox" to T3Icons.INBOX,
-            "t3.order" to StatIcons.FOLDER, "t3.assistant" to StatIcons.MOOD, "t3.assistant.look" to StatIcons.MOOD, "t3.assistant.changes" to FolderIcons.HISTORY,
+            "t3.order" to StatIcons.FOLDER, "t3.assistant" to StatIcons.MOOD, "t3.assistant.look" to StatIcons.MOOD, "t3.lists." to FolderIcons.LIST,
             "t3.menuOrder" to StatIcons.LOOP, "t3.push" to BELL, "t3.settings" to StatIcons.GEAR, "t3.set." to FolderIcons.SLIDERS, "t3." to ProjectArt.T3,
             "t3.inbox.signIn" to ListIcons.PERSON, "t3.inbox.status" to T3Icons.CHIP, "t3.inbox.rule." to BELL,
             "t3.inbox.rule.quiz.phone" to T3Icons.QUESTION, "t3.inbox.rule.quiz.desktop" to T3Icons.QUESTION, "t3.inbox.rule.approval." to StatIcons.CHECK,

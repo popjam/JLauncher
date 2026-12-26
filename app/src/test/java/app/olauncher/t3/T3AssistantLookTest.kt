@@ -149,15 +149,4 @@ class T3AssistantLookTest {
         assertFalse(T3Assistant.gone("a2", 30, 20, chat))
         assertFalse(T3Assistant.gone(null, 0, 20, chat))
     }
-
-    @Test fun changesParse() {
-        val list = T3AssistantChanges.parse("""{"changes":[{"id":"c2","at":"2026-12-22T08:00:00.000Z","kind":"setting","what":"Morning message","before":"Off","after":"On","undoneAt":null},
-            {"id":"c1","at":"2026-12-21T08:00:00.000Z","kind":"rule","what":"Added a rule","before":null,"after":"Quiet on Sunday","undoneAt":"2026-12-22T00:00:00Z"},{"what":"no id"}]}""")!!
-        assertEquals(listOf("c2", "c1"), list.map { it.id })
-        assertEquals("Off → On", list[0].line)
-        assertFalse(list[0].undone)
-        assertEquals("→ Quiet on Sunday", list[1].line)
-        assertTrue(list[1].undone)
-        assertNull(T3AssistantChanges.parse("{}"))
-    }
 }

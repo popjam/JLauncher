@@ -162,11 +162,10 @@ internal object T3Lists {
     const val ORDER = "t3.order"
     const val STATS = "t3.stats"
     const val OLD = "t3.old"
-    const val CHANGES = "t3.changes"
 
     fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource(),
         ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source(),
-        OLD to oldSource(), T3SettingsLists.SETTINGS to T3SettingsLists.source(), CHANGES to AssistantChangesList.source()) + T3UsageLists.sources() + T3StatsLists.sources() + (T3UpdateRows.SOURCE to T3UpdateRows.source())
+        OLD to oldSource(), T3SettingsLists.SETTINGS to T3SettingsLists.source()) + T3UsageLists.sources() + T3StatsLists.sources() + (T3UpdateRows.SOURCE to T3UpdateRows.source())
 
     /** The Inbox row's icon, colour and hint word for [item] */
     private fun look(item: T3Item): Triple<String, Int, Int> =

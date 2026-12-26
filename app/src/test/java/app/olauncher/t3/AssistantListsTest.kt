@@ -135,4 +135,26 @@ class AssistantListsTest {
         assertTrue(rules.closed(locked = false, blocked = false, lockdownShut = true, rowLocked = false))
         assertTrue(rules.closed(locked = false, blocked = false, lockdownShut = false, rowLocked = true))
     }
+
+    @Test
+    fun aMemoryCarriesItsSourceAndItsLimits() {
+        val data = (rules.parse("""{"stamp":"s","changes":[],"jobs":[],"memories":[
+            {"id":"page","title":"Always in mind","source":"Made up","can":{"forget":false},"most":7000},
+            {"id":"m1","title":"Tea"}]}""") as AssistantListsAnswer.Full).data
+        val (page, tea) = data.memories
+        assertTrue(page.isPage)
+        assertEquals("Made up", page.source)
+        assertFalse(page.canForget)
+        assertEquals(7000, page.most)
+        assertFalse(tea.isPage)
+        assertEquals(null, tea.source)
+        assertTrue(tea.canForget)
+        assertEquals(1000, tea.most)
+    }
+
+    @Test
+    fun thePageIsReadInItsSections() {
+        assertEquals(listOf(PageSection("Who you are", "One.\n\nTwo # not a heading."), PageSection("Right now", "")),
+            rules.sections("# Who you are\nOne.\n\nTwo # not a heading.\n\n# Right now"))
+    }
 }

@@ -35,9 +35,9 @@ internal object AssistantActions {
         fun action(words: Int, run: () -> Unit) = AssistantAction(context.getString(words), online, run)
         return when (list) {
             AssistantList.MEMORIES -> data.memories.firstOrNull { it.id == id }?.let { m ->
-                listOf(
+                listOfNotNull(
                     action(R.string.edit) { editMemory(page, m) },
-                    action(R.string.al_forget) {
+                    if (!m.canForget) null else action(R.string.al_forget) {
                         ask(page, context.getString(R.string.al_forget_title, m.title), R.string.al_forget) {
                             send(page, AssistantListsRules.action(list, "forget", id))
                         }
@@ -63,13 +63,10 @@ internal object AssistantActions {
         }
     }
 
-    private fun send(page: Fragment, body: JSONObject, done: (Boolean) -> Unit = {}) {
+    private fun send(page: Fragment, body: JSONObject, done: (Boolean, String?) -> Unit = { _, words -> words?.let { page.context?.showToast(it) } }) {
         val app = page.context?.applicationContext ?: return
-        if (T3Gate.listsShut(app)) return done(false)
-        AssistantListsStore.act(app, body) { words ->
-            words?.let { app.showToast(it) }
-            done(words == null)
-        }
+        if (T3Gate.listsShut(app)) return done(false, null)
+        AssistantListsStore.act(app, body) { words -> done(words == null, words) }
     }
 
     private fun ask(page: Fragment, title: String, yes: Int, run: () -> Unit) {
@@ -106,8 +103,15 @@ internal object AssistantActions {
         views.forEach { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
     }
 
-    private fun save(page: Fragment, view: View, body: () -> JSONObject?) {
+    private fun save(page: Fragment, view: LinearLayout, body: () -> JSONObject?) {
         val context = page.context ?: return
+        val refusal = TextView(context, null, 0, R.style.TextSmall).apply {
+            textSize = Style.TEXT_BODY
+            setTextColor(Style.WARNING)
+            setPadding(4.dpToPx(), 8.dpToPx(), 4.dpToPx(), 0)
+            visibility = View.GONE
+        }
+        view.addView(refusal)
         val sheet = Sheet(context).setMascot(Mascot.SETTINGS).setTitle(R.string.edit).setView(view)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.save, null)
@@ -117,8 +121,11 @@ internal object AssistantActions {
             val change = body() ?: return@setOnClickListener run { sheet.dismiss() }
             button.isEnabled = false
             button.alpha = 0.4f
-            send(page, change) { sent ->
+            refusal.visibility = View.GONE
+            send(page, change) { sent, words ->
                 if (sent) runCatching { sheet.dismiss() } else {
+                    refusal.text = words
+                    refusal.visibility = if (words == null) View.GONE else View.VISIBLE
                     button.isEnabled = true
                     button.alpha = 1f
                 }
@@ -128,8 +135,8 @@ internal object AssistantActions {
 
     private fun editMemory(page: Fragment, m: MemoryView) {
         val title = box(page, R.string.al_title, m.title, AssistantListsRules.TITLE_MAX, false)
-        val words = box(page, R.string.al_words, m.words, AssistantListsRules.WORDS_MAX, true)
-        save(page, form(listOf(title, words))) { AssistantListsRules.memoryEdit(m, title.text.toString(), words.text.toString()) }
+        val words = box(page, R.string.al_words, m.words, m.most, true)
+        save(page, form(if (m.isPage) listOf(words) else listOf(title, words))) { AssistantListsRules.memoryEdit(m, title.text.toString(), words.text.toString()) }
     }
 
     private fun editJob(page: Fragment, j: JobView) {

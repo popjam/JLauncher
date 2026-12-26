@@ -84,7 +84,11 @@ object AssistantListsStore {
             if (synchronized(this) { generation } != started) return
             unreachable = false
             missing = false
-            if (AssistantListsRules.parse(body) is AssistantListsAnswer.Full) cache(app).keep(body)
+            when (AssistantListsRules.parse(body)) {
+                is AssistantListsAnswer.Full -> cache(app).keep(body)
+                null -> missing = true
+                else -> Unit
+            }
         } catch (e: T3Failure) {
             if (synchronized(this) { generation } != started) return
             if (e.unauthorized) T3Sync.signedOut(app)
