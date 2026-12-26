@@ -11,6 +11,8 @@ import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.Lists
 import app.olauncher.helper.Arrangement
+import app.olauncher.helper.Away
+import app.olauncher.helper.Reach
 import app.olauncher.helper.copyToClipboard
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Card
@@ -522,14 +524,13 @@ internal object T3Lists {
         try {
             val json = api.projectsJson()
             store.projectsJson = json
-            store.online = true
             return app.olauncher.t3.T3Models.projects(json)
         } catch (e: T3Failure) {
             if (e.unauthorized) {
                 store.signOut()
                 return null
             }
-            store.online = false
+            Reach.serverFailed(context, e)
         }
         return store.projectsJson?.let { runCatching { app.olauncher.t3.T3Models.projects(it) }.getOrNull() }
     }
@@ -553,10 +554,14 @@ private fun t3Actions(context: Context): List<ListAction> =
 /** The hints, from what [T3Sync] and goosepipe's updates kept (they run off the main thread) */
 internal object T3FolderHints {
 
-    /** The Projects list's: Offline, else the most urgent waiting kind with its count, else how many updates run */
+    fun offline(context: Context): String? = if (!T3Store(context).signedIn) null else when (Reach.serverAway(context)) {
+        null -> null
+        Away.PHONE -> context.getString(R.string.t3_phone_offline)
+        Away.COMPUTER -> context.getString(R.string.t3_offline)
+    }
+
     fun project(context: Context): String? {
         val store = T3Store(context)
-        if (store.signedIn && store.online == false) return context.getString(R.string.t3_offline)
         if (store.signedIn) {
             val behind = RowGate.folderLocked(context, ProjectRegistry.T3)
             T3Hints.top(T3Gate.inboxView(context, behind).items(T3Sync.cached(context)))?.let { (kind, count) -> return topText(context, kind, count) }
@@ -586,7 +591,6 @@ internal object T3FolderHints {
     /** Where the Projects list's hint leads: the most urgent waiting item, else the running update closest to done */
     fun projectTarget(context: Context): HintTarget? {
         val store = T3Store(context)
-        if (store.signedIn && store.online == false) return null
         if (store.signedIn) {
             val items = T3Gate.inboxView(context, RowGate.folderLocked(context, ProjectRegistry.T3)).items(T3Sync.cached(context))
             T3Hints.top(items)?.let { (kind, _) -> items.firstOrNull { it.kind == kind || (kind == T3Kind.QUIZ && it.kind == T3Kind.YESNO) }?.let { item -> return HintTarget("t3/inbox", open = { f -> T3Open.open(f, item) }) } }
@@ -708,7 +712,7 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
     val store = T3Store(context)
     val account = if (store.signedIn) listOf(
         page.row("t3.status", context.getString(R.string.t3_status), R.string.info_t3_status,
-            value = context.getString(if (store.online == false) R.string.t3_offline else R.string.t3_online)),
+            value = T3FolderHints.offline(context) ?: context.getString(R.string.t3_online)),
         page.row("t3.account", context.getString(R.string.t3_sign_out), R.string.info_t3_account, value = store.server?.let { hostOf(it) }, control = Control.Opens) {
             Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.t3_sign_out)
                 .setNegativeButton(R.string.cancel, null)

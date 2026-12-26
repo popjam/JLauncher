@@ -3,6 +3,7 @@ package app.olauncher.t3
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import app.olauncher.helper.OneAtATime
 import app.olauncher.helper.Reach
 import app.olauncher.ui.t3quiz.QuizSession
 
@@ -137,27 +138,24 @@ object T3Sync {
         return failures
     }
 
-    /** Whether T3 Mod answered last time; null when never asked or not signed in */
-    fun online(context: Context): Boolean? = T3Store(context).takeIf { it.signedIn }?.online
+    private val soon = OneAtATime()
 
-    /**
-     * Reads the inbox from the server and keeps it; the items, or null when it can't be reached (the kept copy stays and
-     * [online] turns false). A copy younger than [FRESH_MS] is used as it is unless [force]. A 401 signs the phone out.
-     */
+    fun refreshSoon(context: Context, force: Boolean = false) {
+        val app = context.applicationContext
+        soon.run("t3-inbox") { refresh(app, force) }
+    }
+
     fun refresh(context: Context, force: Boolean = false): List<T3Item>? {
         val app = context.applicationContext
         val store = T3Store(app)
         val api = T3Api.from(app) ?: return null
         synchronized(lock) {
-            if (!force && System.currentTimeMillis() - store.inboxAt < FRESH_MS && store.online == true) return cached(app)
+            if (!force && System.currentTimeMillis() - store.inboxAt < FRESH_MS && !Reach.serverFailing()) return cached(app)
             return try {
+                val wasFailing = Reach.serverFailing()
                 val json = api.inboxJson()
-                val wasOnline = store.online
                 val before = synchronized(storeLock) {
-                    store.inboxJson.also {
-                        store.inboxJson = json
-                        store.online = true
-                    }
+                    store.inboxJson.also { store.inboxJson = json }
                 }
                 T3Backup.learn(app, json)
                 runCatching { T3Block.learn(app, org.json.JSONObject(json).optJSONObject("assistant")?.optJSONObject("blocked")) }
@@ -165,7 +163,7 @@ object T3Sync {
                 Reach.answered()
                 T3Cards.parse(json)?.let { T3Restart.learn(app, it.machines) }
                 val asked = refreshRequests(app, json)
-                if (before != json || wasOnline != true || asked) changed()
+                if (before != json || wasFailing || asked) changed()
                 val items = cached(app)
                 val every = items + T3AssistantStore.requests(app)
                 SecretMemory.keepRequests(every)
@@ -181,12 +179,8 @@ object T3Sync {
             } catch (e: T3Failure) {
                 T3Backup.failover.primaryFailed(e)
                 if (T3Backup.ref(app) == null) Reach.failed(app, e)
-                if (e.unauthorized) {
-                    signedOut(app)
-                } else if (store.online != false) {
-                    store.online = false
-                    changed()
-                }
+                Reach.serverFailed(app, e)
+                if (e.unauthorized) signedOut(app)
                 null
             }
         }
@@ -201,24 +195,6 @@ object T3Sync {
     }
 
     fun everyItem(context: Context): List<T3Item> = cached(context) + T3AssistantStore.requests(context)
-
-    /** Asks whether T3 Mod answers (cheap: no inbox); keeps and returns the answer */
-    fun ping(context: Context): Boolean {
-        val app = context.applicationContext
-        val store = T3Store(app)
-        val api = T3Api.from(app) ?: return false
-        val ok = try {
-            api.status()
-        } catch (e: T3Failure) {
-            if (e.unauthorized) signedOut(app)
-            false
-        }
-        if (store.online != ok) {
-            store.online = ok
-            changed()
-        }
-        return ok
-    }
 
     /** The server no longer knows this phone's token (it was removed there): sign out here too */
     fun signedOut(context: Context) {

@@ -150,7 +150,7 @@ internal object T3Gate {
         val ends = T3Block.later(block, state.until)?.let { context.getString(R.string.lockdown_until, LockdownGate.time(context, it)) }
             ?: context.getString(R.string.t3_lock_until_off)
         val store = T3Store(context)
-        val total = T3Lock.agentsWorking(T3Sync.meta(context).runningTotal, !store.signedIn || store.online == false)
+        val total = T3Lock.agentsWorking(T3Sync.meta(context).runningTotal, !store.signedIn || app.olauncher.helper.Reach.serverAway(context) != null)
         val agents = total?.let { context.resources.getQuantityString(R.plurals.t3_agents_working, it, it) }
         return listOfNotNull(ends, agents)
     }

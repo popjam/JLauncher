@@ -409,6 +409,11 @@ Behaviours (keep them on every page):
 - It never polls: Android's callback runs only while an avatar is on screen (`AvatarWatch`), evidence is `T3Backup.call` and `T3Sync.refresh`, and the only
   requests of its own are one look to confirm a first failure and one when an avatar comes on screen while the computer is thought away (at most once a minute).
   So on Home a computer that is back shows at the next request, push or arrival. It is never sent in the signals.
+- Whether T3 itself can be reached is a second `ReachRule` in `Reach` (`serverAway`), apart from the assistant's because a backup can answer for that.
+  T3's row in Projects, Settings › Projects › T3 › Status and the T3 lock's agent count read it; nothing about it is saved. Any answer to a `T3Api` made
+  for the paired server clears it; `T3Sync.refresh` and the projects read are its only failures. A page showing it registers with `addServerListener`, which
+  gives one look to confirm a first failure; an away older than a minute is dropped when such a page opens. No polling: with the page left open, it clears at the next answer.
+- A check shared by every opening of a page runs through `helper/OneAtATime.kt` (tested). Never clear such a flag in `view.post`: it never runs once the page has closed.
 - Words blame the right one: `Reach.phoneOff` gives "Phone offline" and "Waiting for internet" (chat status, tapped avatar, queued messages, Usage), else the
   computer's name. New text about something that can't be reached asks it too.
 - Bedtime mode is read from Digital Wellbeing's ongoing notification through the notification listener (`helper/Bedtime.kt`).

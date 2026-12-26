@@ -97,11 +97,6 @@ class T3Store(context: Context) {
 
     fun editInbox(json: String) = prefs.edit().putString("inbox", json).apply()
 
-    /** The last answer of /status: true online, false offline, null never asked */
-    var online: Boolean?
-        get() = if (prefs.contains("online")) prefs.getBoolean("online", false) else null
-        set(value) = prefs.edit().apply { if (value == null) remove("online") else putBoolean("online", value) }.apply()
-
     /** The shared inbox settings as `GET /inbox/settings` last sent them, and when (0: never) */
     var inboxSettingsJson: String?
         get() = prefs.getString("inboxSettings", null)

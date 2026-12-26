@@ -3,6 +3,7 @@ package app.olauncher.t3
 import android.content.Context
 import android.os.Build
 import app.olauncher.helper.CrashLog
+import app.olauncher.helper.Reach
 
 /** Signing in: the pairing link T3 Mod's QR holds (`t3jl://pair?url=<base>&code=<code>`) traded for this phone's token */
 object T3Pairing {
@@ -23,7 +24,7 @@ object T3Pairing {
             T3Usage.clear(app)
             store.server = url
             store.token = token
-            store.online = true
+            Reach.serverAnswered()
             store.fcmSent = null
             T3Push.register(app)
             T3Sync.refresh(app, force = true)

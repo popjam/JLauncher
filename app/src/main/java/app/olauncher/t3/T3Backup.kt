@@ -87,7 +87,7 @@ object T3Backup {
         val token = store.token
         if (server == null || token == null) throw T3Failure(0, "Not signed in")
         val backup = store.backup
-        val primary = if (backup == null) T3Api(server, token) else T3Api(server, token, CONNECT_MS)
+        val primary = if (backup == null) T3Api(server, token, answered = Reach::serverAnswered) else T3Api(server, token, CONNECT_MS, Reach::serverAnswered)
         return try {
             failover.run({ block(primary, false) }, backup?.let { b -> { block(T3Api(b.url, token), true) } }).also { if (counts) Reach.answered() }
         } catch (e: T3Failure) {

@@ -165,7 +165,7 @@ object T3AssistantStore {
 
     fun apiFor(context: Context, key: String? = null, threadId: String? = null, requestId: String? = null): T3Api? {
         val token = T3Store(context).token ?: return null
-        return serverFor(context, key, threadId, requestId)?.let { T3Api(it, token) }
+        return serverFor(context, key, threadId, requestId)?.let { if (it == T3Store(context).server) T3Api.from(context) else T3Api(it, token) }
     }
 
     fun dropRequest(context: Context, key: String?, threadId: String? = null, requestId: String? = null) {

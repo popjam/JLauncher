@@ -126,4 +126,30 @@ class ReachRuleTest {
         rule.failed(3_610_000, wait)
         assertEquals(Away.COMPUTER, rule.away(3_610_000, wait))
     }
+
+    @Test
+    fun anOldOfflineIsntShownUntilCheckedAgain() {
+        rule.failed(0, wait)
+        rule.failed(10_000, wait)
+        rule.forgetOld(69_999)
+        assertEquals(Away.COMPUTER, rule.away(69_999, wait))
+        rule.forgetOld(70_000)
+        assertNull(rule.away(70_000, wait))
+        assertFalse(rule.failing)
+        rule.failed(75_000, wait)
+        assertNull(rule.away(75_000, wait))
+        assertTrue(rule.looksNow(85_000, wait))
+        rule.failed(90_000, wait)
+        assertEquals(Away.COMPUTER, rule.away(90_000, wait))
+    }
+
+    @Test
+    fun anAnswerBetweenTwoFailuresStartsTheWaitAgain() {
+        rule.failed(0, wait)
+        assertTrue(rule.failing)
+        rule.answered()
+        assertFalse(rule.failing)
+        rule.failed(12_000, wait)
+        assertNull(rule.away(12_000, wait))
+    }
 }

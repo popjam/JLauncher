@@ -53,7 +53,8 @@ class T3Body(val contentType: String, val bytes: ByteArray)
  * The phone API of T3 Mod (Settings › Mods › JLauncher), `<server>/api/mods/jlauncher-quiz`: JSON in and out,
  * a bearer token on every call but [pair]. Every call blocks and throws [T3Failure]: call it off the main thread.
  */
-class T3Api(server: String, private val token: String? = null, private val connectMs: Int = CONNECT_MS) {
+class T3Api(server: String, private val token: String? = null, private val connectMs: Int = CONNECT_MS,
+            private val answered: () -> Unit = {}) {
 
     private val base = base(server)
 
@@ -82,7 +83,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
             val store = T3Store(context)
             val url = store.server ?: return null
             val token = store.token ?: return null
-            return T3Api(url, token)
+            return T3Api(url, token, answered = app.olauncher.helper.Reach::serverAnswered)
         }
 
         /** What the QR holds: `t3jl://pair?url=<base>&code=<code>`; null when [text] isn't one */
@@ -114,14 +115,6 @@ class T3Api(server: String, private val token: String? = null, private val conne
         val body = JSONObject().put("code", code).put("deviceName", deviceName)
         val reply = JSONObject(call("POST", "/pair", body.toString(), auth = false))
         return reply.optString("token").takeIf { it.isNotEmpty() } ?: throw T3Failure(0, "No token")
-    }
-
-    /** `GET /status`: whether T3 Mod answers (the phone's Online/Offline) */
-    fun status(): Boolean = try {
-        JSONObject(call("GET", "/status")).optBoolean("ok", false)
-    } catch (e: T3Failure) {
-        if (e.unauthorized) throw e
-        false
     }
 
     /** `PUT /device`: the push token for this session */
@@ -177,6 +170,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             conn.outputStream.use(write)
             val status = conn.responseCode
+            heard(status)
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
             if (status !in 200..299) throw T3Failure.of(status, text)
@@ -317,6 +311,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             opened(conn)
             val status = conn.responseCode
+            heard(status)
             if (status != 200) {
                 val body = conn.errorStream?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
                 throw T3Failure.of(status, body)
@@ -403,6 +398,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
             conn.readTimeout = READ_MS
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             val status = conn.responseCode
+            heard(status)
             if (status !in 200..299) throw T3Failure(status, "HTTP $status")
             conn.inputStream.use(read)
         } catch (e: T3AppUpdate.Stopped) {
@@ -432,6 +428,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
             conn.readTimeout = UPLOAD_READ_MS
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             val status = conn.responseCode
+            heard(status)
             if (status !in 200..299) {
                 val err = conn.errorStream?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
                 throw T3Failure.of(status, err)
@@ -445,6 +442,10 @@ class T3Api(server: String, private val token: String? = null, private val conne
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun heard(status: Int) {
+        if (status in 200..299 || status in 400..499 && status != 404) answered()
     }
 
     private fun call(method: String, path: String, body: String? = null, auth: Boolean = true, readMs: Int = READ_MS): String {
@@ -483,6 +484,7 @@ class T3Api(server: String, private val token: String? = null, private val conne
                 conn.outputStream.use { it.write(sent) }
             }
             val status = conn.responseCode
+            heard(status)
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream
             val reply = stream?.use { s ->
                 ByteArrayOutputStream().also { out -> s.copyTo(out) }.toByteArray()

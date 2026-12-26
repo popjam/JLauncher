@@ -1,17 +1,20 @@
 package app.olauncher.ui
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import app.olauncher.R
 import app.olauncher.helper.GoosepipeUpdates
 import app.olauncher.helper.NewsletterSync
+import app.olauncher.helper.OneAtATime
 import app.olauncher.helper.ProjectHints
+import app.olauncher.helper.Reach
 import app.olauncher.helper.WebCache
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.concurrent.thread
 
 /**
  * The Projects list page: the built-in projects ([ListSources.projects]) with their icons in their
@@ -77,16 +80,17 @@ class ProjectListFragment : ListPageFragment() {
         keys = all.map { it.project.id }
         val byId = all.associateBy { it.project.id }
         projects.attach(rows, scroll)
+        val offline = T3FolderHints.offline(requireContext())
         val shown = ordered(keys)
         if (shown.isEmpty()) rows.addView(emptyRow(getString(R.string.list_no_projects)))
         shown.forEach { key ->
             val item = byId[key] ?: return@forEach
             val project = item.project
-            val row = row(project.name, project.icon, project.color, data.hints[key])
+            val row = row(project.name, project.icon, project.color, offline.takeIf { key == ProjectRegistry.T3 } ?: data.hints[key])
             rows.addView(row)
             projects.item(row, key, label = project.name, open = ProjectFolders.route(requireContext(), project.id),
                 onTap = { Nav.open(this, ProjectFolders.route(requireContext(), project.id)) },
-                onHintTap = data.hintTaps[key]?.let { tap -> { tap(this) } }, actions = listOfNotNull(
+                onHintTap = data.hintTaps[key]?.takeIf { offline == null || key != ProjectRegistry.T3 }?.let { tap -> { tap(this) } }, actions = listOfNotNull(
                 settingsAction { Routes.itemSettings(this, SettingsFragment.PROJECTS, project.id) },
                 HoldList.Action(getString(R.string.hide)) { hideItem(key) },
             ))
@@ -102,9 +106,44 @@ class ProjectListFragment : ListPageFragment() {
         is ProjectHints.Text.Date -> text.date.format(DateTimeFormatter.ofPattern(if (text.withYear) "d MMM yyyy" else "d MMM", Locale.getDefault()))
     }
 
+    private val main = Handler(Looper.getMainLooper())
+
+    private val hintsChanged = Runnable { hintsChanged() }
+
+    private val onHints: () -> Unit = { hintsChanged() }
+
+    private fun hintsChanged() {
+        main.removeCallbacks(hintsChanged)
+        if (!isResumed || view == null) return
+        if (HoldRow.isOpen() || projects.busy) {
+            main.postDelayed(hintsChanged, HELD_MS)
+            return
+        }
+        rebuild()
+    }
+
+    override fun onStart() {
+        Reach.addServerListener(requireContext(), onHints)
+        super.onStart()
+    }
+
     override fun onResume() {
         super.onResume()
+        T3Sync.addListener(onHints)
+        checked = onHints
         refreshHints()
+    }
+
+    override fun onPause() {
+        T3Sync.removeListener(onHints)
+        if (checked === onHints) checked = null
+        main.removeCallbacks(hintsChanged)
+        super.onPause()
+    }
+
+    override fun onStop() {
+        Reach.removeServerListener(requireContext(), onHints)
+        super.onStop()
     }
 
     private fun refreshHints() {
@@ -112,21 +151,14 @@ class ProjectListFragment : ListPageFragment() {
         val goosepipe = T3Store(requireContext()).signedIn && WebCache.due(GoosepipeUpdates.cached(requireContext()).fetchedAt, now, HINT_MS)
         val newsletter = NewsletterSync.paired(requireContext()) && WebCache.due(newsletterAt, now, HINT_MS)
         val t3 = T3Store(requireContext()).signedIn
-        if (!goosepipe && !newsletter && !t3 || fetching) return
-        fetching = true
-        if (newsletter) newsletterAt = now
+        if (!goosepipe && !newsletter && !t3) return
         val app = requireContext().applicationContext
-        val view = view ?: return run { fetching = false }
-        thread(name = "project-hints") {
-            val before = load(app)
+        val post = main
+        checks.run("project-hints", done = { post.post { checked?.invoke() } }) {
+            if (newsletter) newsletterAt = now
+            if (t3) runCatching { T3Sync.refresh(app) }
             if (goosepipe) runCatching { GoosepipeUpdates.fetch(app, minMs = HINT_MS) }
             if (newsletter) runCatching { NewsletterSync.fetch(app) }
-            if (t3) T3Sync.refresh(app)
-            val changed = load(app) != before
-            view.post {
-                fetching = false
-                if (changed && isResumed && this.view != null) rebuild()
-            }
         }
     }
 
@@ -134,8 +166,10 @@ class ProjectListFragment : ListPageFragment() {
         /** goosepipe's updates and the Newsletter's status are fetched for the list no more often than this */
         private const val HINT_MS = 5 * 60_000L
 
-        /** When the Newsletter's status was last fetched for the list */
-        private var newsletterAt = 0L
-        private var fetching = false
+        private const val HELD_MS = 1_000L
+
+        @Volatile private var newsletterAt = 0L
+        private val checks = OneAtATime()
+        private var checked: (() -> Unit)? = null
     }
 }

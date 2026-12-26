@@ -166,8 +166,11 @@ class SettingsFragment : LockdownBaseFragment() {
         }
     }
 
+    private val reachChanged: () -> Unit = { render() }
+
     override fun onPause() {
         if (statId != null) statPage.flush()
+        app.olauncher.helper.Reach.removeServerListener(requireContext(), reachChanged)
         super.onPause()
     }
 
@@ -402,6 +405,10 @@ class SettingsFragment : LockdownBaseFragment() {
         // Permissions and services may have changed in the system's settings
         if (page == ABOUT) viewModel.isOlauncherDefault()
         finishAccessibilityAsk(requireContext(), Prefs(requireContext()))
+        if (projectId == ProjectRegistry.T3 && app.olauncher.t3.T3Store(requireContext()).signedIn) {
+            app.olauncher.helper.Reach.addServerListener(requireContext(), reachChanged)
+            app.olauncher.t3.T3Sync.refreshSoon(requireContext())
+        }
         super.onResume()
         showRestoreSummary()
     }
