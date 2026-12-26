@@ -1,16 +1,16 @@
 # 2026-12-27
 - See what your assistant remembers, what it changed and the jobs it does for you. Open T3 settings, then your assistant, and pick Memories, Changes or Jobs. You can edit or forget a memory, undo a change and pause or remove a job.
 - "What it changed" is gone: the new Changes list replaces it.
-- The Updates page is sorted under orange headings: Needs you, Working, Waiting and Done. An update's own page has headings too, and an arrow marks what you can tap.
+- Updates are grouped under Needs you, Working, Waiting and Done. Update pages have headings too, with an arrow on rows you can tap.
 
 # 2026-12-26
 - Holding a message in your assistant's chat shows Copy, Share, Reply and Select on a solid strip, so they can be read over long messages.
 - Replying to a message in your assistant's chat shows it in one line above the message box, with an X to remove it. The box holds only what you type.
 - Your assistant's chat has pills above the message box for files, the camera, pictures, screenshots and copying the chat. Choose which show, or an outline style, in Settings › Projects › T3 › Side button.
 - T3's message boxes no longer cut a line in half when your text gets long.
-- Every list in the app now has the same size of rows, T3's lists too. Long words on the right go under the name instead of making a row smaller.
-- Text size sits at the top of Settings and changes the whole app at once. T3 text size is now only for what you read in T3: the assistant chat, replies and quizzes.
-- Swiping between updates, computers and newsletter pages shows each page filled straight away instead of only its title.
+- All lists now use one row size, including T3. Long text on the right wraps under the name instead of shrinking.
+- Text size is now at the top of Settings and changes the whole app. T3 text size is only for reading: assistant chat, replies and quizzes.
+- Swiping between updates, computers and newsletter pages shows each page straight away instead of only its title.
 - Three new games to try on the experimental Tamagotchi: Sneak, Sumo and Gold mine. Turn them on under Tama, Experimental Tools, Experiments.
 - T3 in the Projects list only says Offline when T3 really can't be reached, and the word goes away by itself once it answers.
 - Your avatar's speech bubble fits the words it shows, with no empty space under them. It grows when an answer or a choice comes.

@@ -844,7 +844,7 @@
     <string name="info_clock">Shows the time and date at the top of the home screen, the date only, or the time only.</string>
     <string name="info_alignment">Aligns the app list on the home screen to the left, centre or right.</string>
     <string name="info_bottom">Places the home screen apps near the bottom of the screen.</string>
-    <string name="info_text_size">Sets the size of text and list rows everywhere in JLauncher, T3 included.</string>
+    <string name="info_text_size">Text and row size across JLauncher, including T3.</string>
     <string name="info_theme">Uses a dark or light colour theme, or follows your phone\'s system setting.</string>
     <string name="info_status_bar">Shows the system status bar at the top of the home screen.</string>
     <string name="info_screen_time">Shows today\'s screen time on the home screen under the mood face. Requires usage access.</string>
