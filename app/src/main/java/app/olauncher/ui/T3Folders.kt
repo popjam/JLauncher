@@ -501,7 +501,7 @@ internal object T3Lists {
         reorder = { context, _, keys -> app.olauncher.t3.T3OrderSync.dragged(context, T3OrderList.kept(context), keys) },
         load = { context, _ ->
             val projects = projects(context)?.let { T3ProjectOrder.apply(it, T3Drafts.projectOrder(context)) }
-            if (projects == null) listOf(if (Lists.on(context)) ListRows.offline(context, null) else DataRow("offline", context.getString(R.string.t3_offline), section = true))
+            if (projects == null) listOf(if (Lists.on(context)) ListRows.offline(context, null) else DataRow("offline", context.getString(R.string.t3_offline), section = true, wrap = true))
             else if (projects.isEmpty()) listOf(DataRow("none", context.getString(R.string.t3_no_projects), section = true, wrap = true))
             else {
                 // The shared icon set when the server sends one, else JLauncher's own project icons
