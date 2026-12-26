@@ -109,7 +109,7 @@ private fun CardPageFragment.settingHeading(text: String) = TextView(requireCont
     ViewCompat.setAccessibilityHeading(this, true)
 }
 
-private fun ripple(context: Context): Int =
+internal fun rowRipple(context: Context): Int =
     TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
 
 private fun CardPageFragment.settingIcon(row: SettingRow) = row.icon?.let { StatIcons.drawable(it, row.color ?: cardColor(), StatListFragment.ROW_ICON_DP.dpToPx()) }
@@ -128,7 +128,7 @@ private fun CardPageFragment.plainSettingRow(row: SettingRow, own: SettingRow, t
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = 48.dpToPx()
         setPadding(side, 0, side, 0)
-        setBackgroundResource(ripple(context))
+        setBackgroundResource(rowRipple(context))
         alpha = if (!active) 0.4f else if (row.faded) 0.6f else 1f
         for (l in 1..row.level) addView(View(context).apply { setBackgroundColor(faint(70)) },
             LinearLayout.LayoutParams(2.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT).apply {
@@ -297,7 +297,7 @@ private fun CardPageFragment.choicesUnder(options: List<String>, selected: Int, 
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = 44.dpToPx()
-                setBackgroundResource(ripple(context))
+                setBackgroundResource(rowRipple(context))
                 setPadding(StatListFragment.ROW_SIDE_DP.dpToPx(), 0, StatListFragment.ROW_SIDE_DP.dpToPx(), 0)
                 addView(View(context).apply { setBackgroundColor(faint(70)) }, LinearLayout.LayoutParams(2.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT).apply {
                     marginStart = 10.dpToPx()
@@ -469,7 +469,7 @@ private fun CardPageFragment.deviceIcon(button: DeviceButton?, place: Int, color
     val size = 22.dpToPx()
     return FrameLayout(context).apply {
         layoutParams = box
-        setBackgroundResource(ripple(context))
+        setBackgroundResource(rowRipple(context))
         addView(View(context).apply {
             background = StatIcons.drawable(button.icon ?: DEVICE_ICONS.getOrElse(place) { StatIcons.PHONE }, if (button.on) color else ink, size)
             alpha = if (button.on) 1f else 0.22f
@@ -560,7 +560,7 @@ private class Underline(color: Int) : android.graphics.drawable.Drawable() {
 private fun Float.dpToPxF() = this * android.content.res.Resources.getSystem().displayMetrics.density
 
 @SuppressLint("ViewConstructor")
-private class ColourDot(context: Context, color: Int, private val picked: Boolean, ink: Int) : View(context) {
+internal class ColourDot(context: Context, color: Int, private val picked: Boolean, ink: Int) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE

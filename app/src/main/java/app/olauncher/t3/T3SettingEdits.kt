@@ -7,7 +7,7 @@ sealed class T3SettingEdit {
     data class Toggle(override val id: String, val value: String, val on: Boolean) : T3SettingEdit()
     data class Add(override val id: String, val value: String) : T3SettingEdit()
     data class Remove(override val id: String, val value: String) : T3SettingEdit()
-    data class Order(override val id: String, val values: List<String>) : T3SettingEdit()
+    data class Order(override val id: String, val values: List<String>, val addMissing: Boolean = false) : T3SettingEdit()
 
     data class Level(override val id: String, val kind: String?, val level: String) : T3SettingEdit()
 
@@ -25,7 +25,7 @@ object T3SettingEdits {
                 else T3ServerSettingsRules.toggled(setting?.type?.options.orEmpty(), now, edit.value, edit.on)
             is T3SettingEdit.Add -> if (edit.value in now) now else now + edit.value
             is T3SettingEdit.Remove -> now.filter { it != edit.value }
-            is T3SettingEdit.Order -> reordered(now, edit.values)
+            is T3SettingEdit.Order -> reordered(now, edit.values) + if (edit.addMissing) edit.values.filter { it !in now } else emptyList()
             is T3SettingEdit.Level -> setting?.let { T3ServerSettingsRules.levelsOf(it) }.orEmpty().map { (kind, level) -> "$kind=${if (edit.kind == null || edit.kind == kind) edit.level else level}" }
         }
     }

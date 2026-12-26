@@ -67,4 +67,16 @@
     <string name="info_t3p_row_minutes">How often the Usage and Stats numbers on the T3 page are checked when you go Home or while the T3 page is open, never with the screen off. No more often than every 15 minutes in battery saver. Off = only when you open Usage or Stats.</string>
     <string name="info_t3p_journal_words">A note needs at least this many words to get a one-line summary.</string>
     <string name="t3_quick_sheet">Side button</string>
+    <string name="t3_on_computer">On the computer</string>
+    <string name="t3_update_mod">Update T3 Mod</string>
+    <string name="t3_is_locked">T3 locked</string>
+    <string name="t3_push_is_off">Push off</string>
+    <string name="t3_side_button">Side button</string>
+    <string name="t3_face_opens">Tapping it opens</string>
+    <string name="t3_opens_chat">Chat</string>
+    <string name="t3_in_projects">Show T3 in Projects</string>
+    <string name="t3_notifications_title">Notifications</string>
+    <string name="t3_locking">Locking T3</string>
+    <string name="t3_failed">Failed</string>
+    <string name="t3_sent">Sent</string>
 </resources>

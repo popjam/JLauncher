@@ -132,7 +132,7 @@ class AssistantPageFragment : Fragment() {
 
         internal fun route() = NavRoute(R.id.assistantFragment, bundleOf(), "assistant")
 
-        internal fun settingsPath() = T3SettingsLists.groupPath("assistant")
+        internal fun settingsPath() = T3SettingsLists.groupPath("assist")
     }
 
     private lateinit var bar: ComposeBar

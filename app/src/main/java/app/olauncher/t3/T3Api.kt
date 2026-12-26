@@ -363,9 +363,15 @@ class T3Api(server: String, private val token: String? = null, private val conne
         raw("POST", "/screen/${enc(id)}", null, bytes = body, type = contentType)
     }
 
-    fun settingsJson(): String = call("GET", "/settings")
+    fun waitingJobsJson(): String = call("GET", "/waiting-jobs")
 
-    fun patchSettings(changes: Map<String, Any?>): String = call("PATCH", "/settings", T3ServerSettingsRules.patch(changes).toString())
+    fun removeWaitingJob(id: String): String = call("POST", "/waiting-jobs/remove", JSONObject().put("id", id).toString())
+
+    fun testAlert(): String = call("POST", "/push/test", "{}")
+
+    fun settingsJson(): String = call("GET", "/settings?pages=1")
+
+    fun patchSettings(changes: Map<String, Any?>): String = call("PATCH", "/settings?pages=1", T3ServerSettingsRules.patch(changes).toString())
 
     /** `GET /inbox/settings`: the shared settings with the machines and projects they name */
     fun inboxSettingsJson(): String = call("GET", "/inbox/settings")

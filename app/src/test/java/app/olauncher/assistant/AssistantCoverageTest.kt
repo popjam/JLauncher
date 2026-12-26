@@ -36,7 +36,7 @@ class AssistantCoverageTest {
     fun scansTheSettingsFiles() {
         val names = scanned.map { it.name }.toSet()
         listOf("SettingsFragment.kt", "LockdownBaseFragment.kt", "LockdownPageFragment.kt", "ItemSettings.kt", "StatSettingsPage.kt",
-            "ProjectSettingsPage.kt", "QuickSheetSettings.kt", "SettingsCards.kt", "T3InboxSettings.kt").forEach {
+            "ProjectSettingsPage.kt", "QuickSheetSettings.kt", "SettingsCards.kt", "T3SettingsPages.kt").forEach {
             assertTrue("$it not scanned", it in names)
         }
         assertTrue(keys().values.sumOf { it.size } > 150)
@@ -51,7 +51,9 @@ class AssistantCoverageTest {
     @Test
     fun everyRegistrySettingIsARealRow() {
         val text = scanned.joinToString("\n") { it.readText() } + File("src/main/java/app/olauncher/helper/StatSettings.kt").readText()
-        val stale = rows.filterNot { r -> text.contains("\"" + r) || (r.contains('.') && text.contains("\"" + r.substringBeforeLast('.') + ".$")) }
+        val pages = JSONObject(File("src/test/resources/t3/settings-pages.json").readText()).getJSONArray("pages").toString()
+        val served = AssistantSettings.defs.filter { pages.contains("\"${it.id}\"") || it.id == "home.drawingSize" }.map { it.row }.toSet()
+        val stale = (rows - served).filterNot { r -> text.contains("\"" + r) || (r.contains('.') && text.contains("\"" + r.substringBeforeLast('.') + ".$")) }
         assertTrue("Registry settings whose row is gone:\n" + stale.joinToString("\n"), stale.isEmpty())
     }
 

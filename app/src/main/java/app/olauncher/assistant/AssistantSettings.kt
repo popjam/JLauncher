@@ -39,6 +39,10 @@ import app.olauncher.helper.WhereIWas
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.isAccessServiceEnabled
 import app.olauncher.t3.BubbleSize
+import app.olauncher.ui.ProjectRegistry
+import app.olauncher.t3.T3Store
+import app.olauncher.t3.T3Kind
+import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3PhoneKey
 import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.T3QuickStore
@@ -103,7 +107,7 @@ object AssistantSettings {
     private val MONEY = listOf(SETTINGS, R.string.settings_spending)
     private val NOTES = listOf(SETTINGS, R.string.settings_notes)
     private val BATTERY = listOf(SETTINGS, R.string.battery)
-    private val PROJECTS_PA = listOf(SETTINGS, R.string.settings_projects, R.string.t3_quick_sheet)
+    private val PROJECTS_PA = listOf(SETTINGS, R.string.settings_projects, R.string.t3_quick_sheet, R.string.t3_side_button)
     private val LOCKDOWN = listOf(SETTINGS, R.string.lockdown)
     private val LOCKDOWN_GUARDS = LOCKDOWN + R.string.lockdown_phone_settings
     private val LOCKDOWN_LIMITS = LOCKDOWN + R.string.lockdown_app_limits
@@ -168,6 +172,10 @@ object AssistantSettings {
     )
 
     private val PROJECTS_T3 = listOf(SETTINGS, R.string.settings_projects, R.string.t3_name)
+
+    private fun sound(kind: T3Kind, label: Int) = SettingDef(
+        "t3.sound.${kind.wire}", "t3.sound.${kind.wire}", PROJECTS_T3, label, SettingType.BOOL,
+        get = { c -> T3Store(c).sound(kind) }, set = { c, v -> T3Store(c).setSound(kind, bool(v)) })
 
     private fun phoneNumber(key: T3PhoneKey, label: Int, page: List<Int> = PROJECTS_T3) = SettingDef(
         "t3p.${key.id}", "t3p.${key.id}", page, label, SettingType.INT, min = key.min, max = key.max,
@@ -287,6 +295,9 @@ object AssistantSettings {
                 choices = { listOf(Choice("dot", R.string.badge_dot), Choice("number", R.string.badge_number), Choice("both", R.string.badge_both),
                     Choice("off", R.string.off)) },
                 get = { c -> prefs(c).assistantDrawingBadge }, set = { c, v -> prefs(c).assistantDrawingBadge = str(v) }),
+            SettingDef("home.part.face.opens", "faceOpens", AVATAR, R.string.t3_face_opens, SettingType.CHOICE,
+                choices = { listOf(Choice("chat", R.string.t3_opens_chat), Choice("settings", R.string.settings), Choice("nothing", R.string.nothing)) },
+                get = { c -> prefs(c).faceOpens }, set = { c, v -> prefs(c).faceOpens = str(v) }),
             SettingDef("home.bubbleSize", "bubbleSize", AVATAR, R.string.bubble_size, SettingType.CHOICE,
                 choices = { listOf(Choice(BubbleSize.SMALL, R.string.size_small), Choice(BubbleSize.MEDIUM, R.string.size_medium), Choice(BubbleSize.LARGE, R.string.size_large)) },
                 get = { c -> prefs(c).bubbleSize }, set = { c, v -> prefs(c).bubbleSize = str(v) }),
@@ -499,6 +510,22 @@ object AssistantSettings {
                 get = { c -> T3QuickStore.openInLockdown(c) }, set = { c, v -> T3QuickStore.setOpenInLockdown(c, bool(v)) },
                 loosens = "on", guard = { _, old, new -> if (old == false && new == true) Guard.LOOSENS else Guard.NONE }),
 
+            sound(T3Kind.QUIZ, R.string.t3_sound_quiz),
+            sound(T3Kind.APPROVAL, R.string.t3_sound_approval),
+            sound(T3Kind.WAITING, R.string.t3_sound_waiting),
+            sound(T3Kind.STOPPED, R.string.t3_sound_stopped),
+            sound(T3Kind.DONE, R.string.t3_sound_done),
+            SettingDef("t3.summaryCards", "t3.summaryCards", PROJECTS_T3, R.string.t3p_summary_cards, SettingType.CHOICE,
+                choices = { listOf(Choice("card", R.string.t3p_one_card), Choice("headings", R.string.t3p_per_heading)) },
+                get = { c -> if (T3Drafts.perHeading(c)) "headings" else "card" }, set = { c, v -> T3Drafts.setPerHeading(c, v == "headings") }),
+            SettingDef("t3.sendInBackground", "t3s.sendInBackground", PROJECTS_T3, R.string.t3s_send_in_background, SettingType.BOOL,
+                get = { c -> T3QuickStore.sendInBackground(c) }, set = { c, v -> T3QuickStore.setSendInBackground(c, bool(v)) }),
+            SettingDef("t3.inProjects", "t3.inProjects", PROJECTS_T3, R.string.t3_in_projects, SettingType.BOOL,
+                get = { c -> ProjectRegistry.T3 !in Arrangement.hidden(c, ListOps.PROJECTS) },
+                set = { c, v ->
+                    val hidden = Arrangement.hidden(c, ListOps.PROJECTS)
+                    Arrangement.setHidden(c, ListOps.PROJECTS, if (bool(v)) hidden - ProjectRegistry.T3 else hidden + ProjectRegistry.T3)
+                }),
             phoneNumber(T3PhoneKey.SCREENSHOT_MINUTES, R.string.t3p_screenshot_minutes),
             phoneNumber(T3PhoneKey.BURST_SECONDS, R.string.t3p_burst_seconds),
             phoneNumber(T3PhoneKey.MEDIA_DAYS, R.string.t3p_media_days),

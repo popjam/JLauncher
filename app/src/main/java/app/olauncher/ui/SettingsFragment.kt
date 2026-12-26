@@ -407,7 +407,7 @@ class SettingsFragment : LockdownBaseFragment() {
         // Permissions and services may have changed in the system's settings
         if (page == ABOUT) viewModel.isOlauncherDefault()
         finishAccessibilityAsk(requireContext(), Prefs(requireContext()))
-        if (projectId == ProjectRegistry.T3 && app.olauncher.t3.T3Store(requireContext()).signedIn) {
+        if ((projectId == ProjectRegistry.T3 || projectId == T3SettingsLists.groupPath("connect")) && app.olauncher.t3.T3Store(requireContext()).signedIn) {
             app.olauncher.helper.Reach.addServerListener(requireContext(), reachChanged)
             app.olauncher.t3.T3Sync.refreshSoon(requireContext())
         }
@@ -674,6 +674,13 @@ class SettingsFragment : LockdownBaseFragment() {
                 Nav.open(this, Routes.itemSettings(this, HOME, item).also { it.args.putString(HIGHLIGHT, key) })
             }) { homePage.rows(item) }
         }
+        T3SettingsLists.kept(context)?.pages?.let { t3 ->
+            t3.pages.filter { it.id != T3SettingsLists.AVATAR }.forEach { page ->
+                add((listOf(getString(R.string.t3_name)) + t3.path(page.id)).joinToString(" › "), null, { key ->
+                    Nav.open(this, T3SettingsLists.route(this, page.id).also { it.args.putString(HIGHLIGHT, key) })
+                }) { T3SettingsPage.rows(this, page.id) }
+            }
+        }
         context.allStats(moodStore.load()).forEach { stat ->
             add(pageTitle(STATS) + " › " + stat.name, RowLooks.settingsKey(STATS, stat.id), { key ->
                 Nav.open(this, Routes.statSettings(this, stat.id).also { it.args.putString(HIGHLIGHT, key) })
@@ -802,7 +809,9 @@ class SettingsFragment : LockdownBaseFragment() {
             else row("textSize", getString(R.string.text_size), R.string.info_text_size, value = sizeName(prefs.textSizeScale)) {
                 choose(getString(R.string.text_size), sizes.map { sizeName(it) }, size) { setTextSize(sizes[it]) }
             }.let { row -> picked(row, sizes.map { sizeName(it) }, size) { setTextSize(sizes[it]) } },
-            t3TextSizeRow(this, "home.t3TextSize"),
+            row("home.t3TextSize", getString(R.string.t3_text_size), R.string.info_t3_text_size, control = Control.Opens) {
+                Nav.open(this, T3SettingsLists.route(this, "phonelists").also { it.args.putString(HIGHLIGHT, "phonelists/text-size") })
+            },
             segment("theme", getString(R.string.theme_mode), R.string.info_theme, listOf(R.string.dark, R.string.light, R.string.system_default).map { getString(it) },
                 themes.indexOf(prefs.appTheme)) { setTheme(themes[it]) },
             switch("statusBar", getString(R.string.notification_bar), R.string.info_status_bar, prefs.showStatusBar) {

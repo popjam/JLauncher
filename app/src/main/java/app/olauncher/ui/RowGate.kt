@@ -240,7 +240,7 @@ internal object RowGate {
         val started: (String) -> Unit = { key ->
             val page = RowLocks.page(key)
             val t3 = page == "assistantFragment" || page.startsWith("t3") || key.contains("folder/t3")
-            if (t3) main.postDelayed({ closeLocked(say = true) }, T3PhoneSettings.graceMs(activity)) else closeLocked(say = true)
+            if (t3) main.postDelayed({ closeLocked(say = true) }, app.olauncher.t3.T3Lock.current(activity)?.graceMs ?: T3PhoneSettings.graceMs(activity)) else closeLocked(say = true)
         }
         RowLocks.listen(started)
         activity.lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {

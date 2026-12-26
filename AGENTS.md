@@ -71,7 +71,7 @@ is an ordinary JLauncher setting with its `/assistant` action. Code reads it whe
   channel notification (Google Clock's timer isn't marked ongoing), or the clock app being the last app open (it shows
   no notification then).
 - Settings are T3 Mod's `phone.autoInstall`, `phone.autoInstallIdleMinutes`, `phone.autoInstallBattery` and
-  `phone.autoInstallWifiOnly` (page Updates; on the phone Settings › Projects › T3 › Updates). Off = "Update ready" on Home,
+  `phone.autoInstallWifiOnly` (page Updates; on the phone T3 settings › Computers). Off = "Update ready" on Home,
   installed on a tap.
 - If Android wants to ask, or the install fails, the session is dropped without showing anything and that build waits for a
   tap. A broken download is tried 3 times, an install that never lands twice, a build whose hash is wrong once.
@@ -471,7 +471,7 @@ Behaviours (keep them on every page):
   requests of its own are one look to confirm a first failure and one when an avatar comes on screen while the computer is thought away (at most once a minute).
   So on Home a computer that is back shows at the next request, push or arrival. It is never sent in the signals.
 - Whether T3 itself can be reached is a second `ReachRule` in `Reach` (`serverAway`), apart from the assistant's because a backup can answer for that.
-  T3's row in Projects, Settings › Projects › T3 › Status and the T3 lock's agent count read it; nothing about it is saved. Any answer to a `T3Api` made
+  T3's row in Projects, the connections page's Phone line and the T3 lock's agent count read it; nothing about it is saved. Any answer to a `T3Api` made
   for the paired server clears it; `T3Sync.refresh` and the projects read are its only failures. A page showing it registers with `addServerListener`, which
   gives one look to confirm a first failure; an away older than a minute is dropped when such a page opens. No polling: with the page left open, it clears at the next answer.
 - A check shared by every opening of a page runs through `helper/OneAtATime.kt` (tested). Never clear such a flag in `view.post`: it never runs once the page has closed.
@@ -518,9 +518,9 @@ Behaviours (keep them on every page):
 - Unread badge: dot, number ("9+"), both or off, with a black edge so it shows on a face of its own colour. Unread and the face come from the fresher of the chat copy (`chatAt`,
   bumped by reading) and the inbox copy (`inboxAt`); `T3Sync.dropRequest` keeps `inboxAt`.
 - The pictures and their rotation belong to T3 Mod (`faceSchedule`); the phone has no collection or picker.
-- Every avatar setting is on one page, Settings › Home screen › Avatar (`ui/AvatarSettings.kt`, item `HomeSettingsPage.AVATAR`): a live preview, the phone's own rows
-  (shown, size, place, badge, popups), then the server's whole `avatar` group. Everything else that means the avatar's settings (the face part, T3 settings › Avatar,
-  holding it) opens this page; a new avatar setting goes there and nowhere else. A setting hides with whatever it depends on, all the way up (`applies`).
+- Every avatar setting is on one page, Settings › Home screen › Avatar (`HomeSettingsPage.AVATAR`): a live preview, then T3 Mod's `avatar` page with the phone's
+  lines in it (see "T3 settings"); Classic adds Reset position. Everything else that means the avatar's settings (the face part, T3 settings › Avatar, holding
+  it) opens this page. A new avatar setting is a line on that server page. Tapping it opens (`home.part.face.opens`: chat, settings, nothing) is the face's tap only.
 
 ## The avatar's speech bubble
 - `ui/HomeBubble.kt` is one see-through view over Home for the bubble (closed, it lets every touch through); `HomeFragment` gives it the face's box, the boxes to keep clear
@@ -663,6 +663,8 @@ Behaviours (keep them on every page):
     30 days: one still waiting is cancelled; a setting goes back to its old value; anything else is restored exactly from
     the phone's snapshot, deletes included; a check-in can't be undone), `unlock <n>` (a change the phone refused as
     needing the lockdown unlock: makes a lockdown plan, then `lockdown confirm` resends it with the unlock).
+  - T3's phone settings have the ids `t3p.*`, `pa.*`, `home.drawing*`, `home.part.face.opens` (chat, settings, nothing), `t3.sound.{quiz,approval,waiting,stopped,done}`,
+    `t3.summaryCards` (card, headings), `t3.sendInBackground`, `t3.inProjects`.
   - Settings (the `t3p.*` T3 and journal rows included): `settings find <words>`, `settings get <id|words>`, `settings set <id|words> <value>`. Words are matched
     against every setting's page, name, id and choices; when more than one fits it lists them with their ids and exits
     non-zero: ask James which, then use the id. Lockdown's own switches, Defensive mode's switches and the Personal
@@ -726,7 +728,7 @@ Behaviours (keep them on every page):
   - Making a report and summarising every journal day: run on the phone and shown there.
   - T3, Massage and newsletter content: their own projects' tools cover them.
   - The assistant's chat look: T3 Mod's own data, T3 Mod action `chat-look`.
-  - Its memories, changes and jobs (the Lists rows): T3 Mod's own data and assistant tool.
+  - Its memories, changes and jobs: T3 Mod's own data and assistant tool.
   - The Personal Assistant chat, its replies and its settings (name, personality, message length, topics, what it may do alone, Keep this face) and the T3 server settings: T3 Mod's own tools serve them (`/assistant`, `/settings`), not this tool.
 - Testing against an emulator, never the real phone: `JL_LOCKDOWN_PAIRING=<file with {url, key}>` points both tools at
   the emulator's own pairing key, and `JL_PA_STATE_DIR=<dir>` keeps their plans and change log apart from the real ones.
@@ -886,8 +888,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   "Lock T3 · 30m" sends a `lockApp` command `{at, ms, pkg}` that the phone applies once per id, counted from `at`) or by
   lockdown blocking T3 Code (T3 Code and T3 Mod are one lockdown item). No early end; agents keep running.
 - Rules in `t3/T3Lock.kt` (tested): `T3Lock.current(context)` (cached, cheap: Home's tick and pushes call it) gives until
-  (null = until lockdown is turned off), byLockdown, startedAt and the settings snapshot taken at lock start (mid-lock edits
-  apply after it ends). Settings are `mods.inbox.t3Lock` in T3 Mod's shared inbox settings (four switches and the
+  (null = until lockdown is turned off), byLockdown, startedAt and the settings and `t3Lock.graceSeconds` snapshot taken at lock start (mid-lock edits
+  apply after it ends; a lock already running without a kept grace keeps the first one it reads). Settings are `mods.inbox.t3Lock` in T3 Mod's shared inbox settings (four switches and the
   notification choice, default Urgent only), shown in Settings › Lockdown › Lock one app and in T3 Mod's Shared inbox page.
 - A change made elsewhere reaches the phone by itself: T3 Mod sends a `settings` push (no notification) and `T3LockSync.pull`
   reads the settings again and syncs /phone. If the push is missed, `pullIfStale` reads them when the launcher is used and
@@ -928,7 +930,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   server's `icons` (resolve iconId, then name/alias, then folder), hint "Quiz · Mac" / "Mac offline" / "Snoozed". Every
   thread call carries `?env=` (the item's machine); 409 = answered elsewhere, 503 = "<machine> offline" (answers kept).
   Hold a row = Snooze/Unsnooze; a quiz or approval also offers Stop update (confirm sheet, `POST /items/dismiss`): T3 Mod stops and settles
-  the thread behind it. Its settings (Settings › Projects › T3 › Inbox) are the shared T3 Mod settings, edited
+  the thread behind it. Its settings (T3 settings › Notifications) are the shared T3 Mod settings, edited
   through `GET/PATCH /inbox/settings`. Opening a finished item marks it read on every device, and T3 Mod settles its thread (not when it is running, waiting on a
   question or approval, pinned, or has a newer turn); a reply unsettles it.
   Sign in by QR (Google code scanner), a pasted `t3jl://pair?url=…&code=…` link, or that link opened from another app.
@@ -975,7 +977,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   (Markdown, at least option size, cut to three lines with "…"; tapping a cut question unfolds it whole, with no scroll of
   its own: it moves into the page's scroll, so only a question taller than the screen scrolls, together with the options;
   tapping again folds it). Only the options scroll under it. Options are wrapped in full
-  (whole name and description, Markdown), plain rows (Settings → Projects → T3 → Shared inbox → Quizzes → Option style: Plain / Lines / Boxes; rows
+  (whole name and description, Markdown), plain rows (T3 settings → Questions → Option style: Plain / Lines / Boxes; rows
   with a picture are always boxes). A card with a mockup always fits whole between the question and the box: the picture
   takes the room its label and description (cut at four lines) leave (`OptionRow.room`, from `SnapScrollView.viewport`,
   held while the keyboard is up). A mockup that can't be drawn is a faint box saying "No preview". The page of a question
@@ -994,7 +996,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   again, empty space or the question = back to the own answer. Tap the tick mark = untick. No note sheet. Typed text is
   never lost: the own answer goes next to any picks. A single-select pick moves on by itself only when it's a new pick made
   with the box empty.
-- Instant voice send (Settings › Projects › T3 › Send voice in background, on by default; off = the old wait-then-send,
+- Instant voice send (T3 settings › Voice and photos › Send in background, on by default; off = the old wait-then-send,
   `ComposeBar.stopThenSend`): the arrow tapped while a T3 box records never waits for the words. `ComposeBar.onStopAndSend`
   decides; it doesn't lock the arrow. Reply pages and New update close at once; `T3VoiceSend.send` moves the draft into the
   send (files' mtimes touched so the sweep keeps them), redirects the words and sends through `T3Outbox`
@@ -1071,7 +1073,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   (`t3/T3Explain.kt`, mirrors T3 Mod's `splitExplained`, tested) get a dotted underline; tapping one opens a Sheet with the
   term and its text and never ticks the option. T3 Mod drops both when its settings are off.
 - Every new T3 setting shows and syncs on the phone and in T3 Mod (one shared copy through the inbox settings), unless it only
-  makes sense on one device. The shared quiz settings are in Settings › Projects › T3 › Shared inbox › Quizzes; Option style
+  makes sense on one device. The shared quiz settings are in T3 settings › Questions; Option style
   is one of them (the quiz pages read it from the kept inbox settings; an old local choice is sent up once, `T3OptionStyleMigration`).
 - Follow-ups: picking an option with a follow-up question inserts it as the very next page (several in option order);
   unticking it, or shuffling its parent, removes it and its answer. Hidden when the Follow-ups setting is off.
@@ -1185,9 +1187,22 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   Reply, Mark read, Snooze; quiz = Answer, Snooze; approval = Allow, Deny. The assistant's pushes follow the push's `quiet` alone; every other is silent
   when it says `quiet` or inside the shared quiet hours (`T3Quiet`: `quiet.*` of the kept `/settings`, else the inbox settings). The item shown is kept in
   the notification's extras, so a late `resolved` never clears a newer one of the same thread (`T3NotifyRules.sameItem`, tested).
-- T3 settings (`ui/T3SettingsPages.kt`, `t3/T3ServerSettings.kt`, `t3/T3Settings.kt`, tested against the real server's JSON in `src/test/resources/t3`):
-  `GET/PATCH /settings` drawn as the groups it names (Settings › Projects › T3 › T3 settings, and the long press on a T3 page's title); a later server
-  setting needs no phone build. A row with `onlyWhen` `{id, is}` shows only while that other setting has one of those values. When the server has a `quiet…` setting the Inbox page's own quiet-hours rows hide (one shared schedule).
+- T3 settings (`ui/T3SettingsPages.kt`, `ui/T3PageRows.kt`, `t3/T3Pages.kt`, tested against `src/test/resources/t3/settings-pages.json`): the pages, their
+  lines, names and descriptions come from T3 Mod's `GET/PATCH /settings?pages=1` (`settingsPages.ts` there). A new or moved server setting needs no phone build.
+  `T3PageRules.known` leaves out a line this build can't open (unknown control, action or `phone` id, a page with nothing in it) and a heading left
+  empty; a new action needs its name in `ACTIONS` there.
+  A server without `pages` shows one row, "Update T3 Mod". `<id>@<environmentId>` changes one computer's own setting (type from `ownTypes`).
+  - `phone` lines use the `SettingDef` with that id in `assistant/AssistantSettings.kt`: same setter, refusal and permission. A new phone line needs a def there
+    before the server lists it (`T3PagesTest`). In Classic the avatar's Size line is `home.drawingSize`.
+  - `t3Lock.*` lines read `T3Lock.settings` and change through `T3LockSync.change` (`T3LockLines`); only `t3Lock.graceSeconds` goes through PATCH /settings.
+  - A page pulls only what it shows (chat only for Assistant and Avatar; inbox settings only where a line uses them) and redraws only
+    when its shown rows differ. A pop-up's edits go in one PATCH; a failed inbox-settings save puts the old copy back.
+  - A dragged order keeps what the server has and the phone doesn't show.
+  - Memories, Changes and Jobs are action lines (see that section); those pages keep their own lock and block checks, and T3 settings itself is always open.
+    An older T3 Mod's "What it changed" page is left out and its line opens Changes.
+  - Rows use the lists' one size (`StatListFragment`'s name, value, icon and padding sizes). Phone lines fade as the old rows did
+    (`T3PageRules.phoneDim`: the chat buttons' rows while "Show the buttons" is off, `pa.iconsOpen` while buttons show in the chat) and don't react.
+  - The phone words each value itself (`T3PageRules.shown`), so an unsent change shows at once; the test holds it to the server's words.
 - `T3Settings` keeps the last copy, parsed once: read it with `kept` (or `shown`, with edits on their way laid over it), never by parsing the stored text.
   Edits go through `T3Settings.edit` one at a time and list edits (`T3SettingEdit`) are applied to the latest list, so quick taps and edits from another
   device don't undo each other. The copy is refreshed after an inbox refresh when it is over 10 minutes old; it has no timer of its own.
@@ -1220,8 +1235,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   file before it is read again, so a forgotten memory doesn't stay.
 - Shut whenever the chat is (`T3Gate.listsShut`: Lock Personal Assistant, a timed block, lockdown, a locked assistant row), the kept copy included; an open page closes at once.
 - No phone assistant action: T3 Mod's own `assistant` tool serves these lists.
-- The way in: a Lists heading with three rows, first on Settings › Projects › T3 › T3 settings › the assistant's page (`assistantRows` in `ui/T3SettingsPages.kt`,
-  keys `t3.lists.<list>`). A settings line with action `memories`, `changes` or `jobs` opens the same through `AssistantListPages.open(page, action)`.
+- The way in: the settings lines with action `memories`, `changes` or `jobs` that T3 Mod's list sends first on the assistant's settings page, opened through
+  `AssistantListPages.open(page, action)`.
 - A memory's `can.forget`, `most` and `source` are the server's. The one with id `page` is read in its `# ` sections and edited as one text, without a title.
 - Testing: `t3-mock` `/_lists`; a debug build opens them with `T3TestReceiver --es kind assistant-lists --es list memories|changes|jobs`.
 
@@ -1243,7 +1258,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   and strip stay free. No Back step of its own; the keyboard opening closes it, and
   holding the arrow while recording opens it again. Back while recording throws the recording away (asking first when long) and closes. Names under icons
   (`pa.iconNames`, off) also decides the chat's held menu; every other T3 menu keeps its names.
-- Action pills (`ui/t3ui/ActionPills.kt`, rule `T3QuickRules.pills`, tested; settings `pa.pills`, `pa.pillStyle`, `pa.pill.*` on the Side button page): in the
+- Action pills (`ui/t3ui/ActionPills.kt`, rule `T3QuickRules.pills`, tested; settings `pa.pills`, `pa.pillStyle`, `pa.pill.*` on the settings page Side button › Buttons in the chat): in the
   chat's "N added" row, right above the box, on by default. They run the hold menu's actions by key, so an action exists once. While any shows, the icons
   don't open by themselves (`pa.iconsOpen` is faded). Attach screen is a pill only in the chat over an app. Order above the box: quote, then added + thumbnail + pills, then the open icons.
 - Leaving for a picker, the camera or an added file while recording: `ComposeBar.goAway` pauses the recording, `comeBack` (the page's
@@ -1264,7 +1279,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   the next open then shows them instead of starting the mic. Words arriving late go through the box on screen
   (`T3VoiceSend.showing`) so typing isn't overwritten. If they can't be written out, a recording longer than the
   "ask before discarding" time is kept in the Journal's not-written list with a "Voice recording not sent" notification.
-- Send voice in background (Settings › Projects › T3, on by default; not with Stay open): stopping with the side key or the
+- Send voice in background (T3 settings › Voice and photos, on by default; not with Stay open): stopping with the side key or the
   arrow closes the sheet at once and sends through `t3/T3VoiceSend.kt`, shared with every T3 box (see "Instant voice
   send" in the T3 section). Sign-in and the project are checked before the sheet closes. Not done yet: nothing keeps the process in the foreground
   while the words are written out (JLauncher is the home app, so it is rarely killed).
@@ -1274,7 +1289,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Project name: tap = next project, hold = the project list in the sheet (hold-drag reorders). The project order is shared:
   key `icon:<iconId>` (unless `folder`) else `title:<lowercase>` (`T3ProjectOrder.key`), stored as `projectOrder` in the
   inbox settings (PATCH replaces it whole; `T3OrderSync`). Only the phone changes it: drag in any phone project list or
-  Settings › Projects › T3 › Project order.
+  T3 settings › Advanced › Phone lists and text › Order of projects.
 - `faceSchedule: [{at, face, name?}]` (ascending, about 24 h) comes in `GET /assistant` and the `/inbox` `assistant` block: the
   face is the last entry whose `at` has passed (`T3Assistant.faceNow`, tested), else `face`. That entry's `name`, when not
   blank, is the current name (`T3AssistantStore.name`), else the fresher copy's `name`. The `assistant-face` push
@@ -1316,12 +1331,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   scroll), or once the card shows it as the reply and nothing before it is unread; a refresh never marks. `T3AssistantStore.markRead`
   keeps the ids (`readHere`), so an older copy from the server or inbox can't bring the count back, and `readWaiting` until T3 Mod has
   taken it (sent again by `T3Outbox.drainSoon`). Requests are counted apart and stay until answered.
-- T3 server settings (Settings › T3 › T3 settings, `ui/T3SettingsPages.kt`, rules `t3/T3ServerSettings.kt`, tested): every row kind is
-  editable: switch, choice, number, time, text, project, model, machine, `numbers` and `texts` (typed), and the lists: `list` opens its switches;
-  an ordered `list`, `models` and `machines` open a page of rows dragged with `HoldList` (hold without dragging = Remove, not for an ordered
-  `list`, whose entries always belong to it; Add row at the end). A model is Newest Opus / Sonnet / Haiku / Neon (Astra for computer use only) or an exact
-  model from `GET /models`; the Journal offers Claude models only. A heading that a row under it repeats is left out. Holding a setting row shows the server's `help` text, nothing when there is none.
-  Neon writes the hold-for-info text of every setting on the T3 Mod side.
+- T3 server settings: see "T3 settings" above. Every control kind is edited in place or in the app's `Sheet`; lists with a set order are dragged with
+  `HoldList`. A model is Newest Opus / Sonnet / Haiku / Neon (Astra for computer use only) or an exact model from `GET /models`; the Journal offers Claude
+  models only. Neon writes each line's description on the T3 Mod side.
 - The Journal summaries model default is the newest Opus (`claude-opus-5-6`), never `claude-opus-5-5`.
 - Request cards: a job the assistant started for James asks through the chat, not the T3 inbox (rules `t3/T3ChatRequests.kt`,
   tested; view `ui/t3ui/AssistantCardView.kt`; sends `t3/T3ChatAct.kt`). The inbox is read with `?chat=1`, which leaves those

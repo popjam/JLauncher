@@ -55,11 +55,11 @@ object T3Lock {
         }
     }
 
-    data class State(val until: Long?, val byLockdown: Boolean, val settings: Settings, val startedAt: Long, val held: Boolean = false)
+    data class State(val until: Long?, val byLockdown: Boolean, val settings: Settings, val startedAt: Long, val held: Boolean = false, val graceMs: Long = 60_000L)
 
-    data class Snap(val startedAt: Long, val settings: Settings, val end: Long?, val endElapsed: Long = -1L, val boot: Int = -1) {
+    data class Snap(val startedAt: Long, val settings: Settings, val end: Long?, val endElapsed: Long = -1L, val boot: Int = -1, val graceMs: Long? = null) {
         fun json(): JSONObject = JSONObject().put("startedAt", startedAt).put("settings", settings.json()).put("end", end ?: JSONObject.NULL)
-            .put("endElapsed", endElapsed).put("boot", boot)
+            .put("endElapsed", endElapsed).put("boot", boot).put("graceMs", graceMs ?: JSONObject.NULL)
 
         fun live(now: AppLocks.Now): Boolean = end == null || AppLocks.msLeft(AppLocks.Lock(end, endElapsed, boot), now) > 0L
 
@@ -67,12 +67,14 @@ object T3Lock {
             fun of(text: String?): Snap? = runCatching {
                 val o = JSONObject(text ?: return null)
                 Snap(o.getLong("startedAt"), Settings.of(o.optJSONObject("settings")), if (o.isNull("end")) null else o.getLong("end"),
-                    o.optLong("endElapsed", -1L), o.optInt("boot", -1))
+                    o.optLong("endElapsed", -1L), o.optInt("boot", -1),
+                    if (o.isNull("graceMs")) null else o.getLong("graceMs"))
             }.getOrNull()
         }
     }
 
-    fun resolve(appUntil: Long?, lockdown: Boolean, lockdownUntil: Long?, current: () -> Settings, prev: Snap?, now: AppLocks.Now): Pair<State?, Snap?> {
+    fun resolve(appUntil: Long?, lockdown: Boolean, lockdownUntil: Long?, current: () -> Settings, prev: Snap?, now: AppLocks.Now,
+                grace: () -> Long = { 60_000L }): Pair<State?, Snap?> {
         val app = appUntil?.takeIf { it > now.wall }
         if (app == null && !lockdown) return null to null
         val until = when {
@@ -82,9 +84,11 @@ object T3Lock {
             else -> maxOf(app, lockdownUntil)
         }
         val endElapsed = until?.let { now.elapsed + (it - now.wall) } ?: -1L
-        val snap = if (prev != null && prev.live(now)) prev.copy(end = until, endElapsed = endElapsed, boot = now.boot)
-            else Snap(now.wall, current(), until, endElapsed, now.boot)
-        return State(until, lockdown, snap.settings, snap.startedAt) to snap
+        val kept = prev?.takeIf { it.live(now) }
+        val graceMs = kept?.graceMs ?: grace()
+        val snap = kept?.copy(end = until, endElapsed = endElapsed, boot = now.boot, graceMs = graceMs)
+            ?: Snap(now.wall, current(), until, endElapsed, now.boot, graceMs)
+        return State(until, lockdown, snap.settings, snap.startedAt, graceMs = graceMs) to snap
     }
 
     enum class Surface { INBOX, OLD_MAIL, NEW_UPDATE, QUIZ, REPLY, APPROVAL, QUEUE, ADDED, QUICK_SHEET, UPDATES, STATS, SETTINGS, REQUEST }
@@ -240,7 +244,7 @@ object T3Lock {
         val lockdownUntil = if (lockdown) Lockdown.activeUntil(context, prefs) else null
         val s = store(context)
         val prevText = s.getString(SNAP, null)
-        val (state, snap) = resolve(appUntil, lockdown, lockdownUntil, { settings(context) }, Snap.of(prevText), now)
+        val (state, snap) = resolve(appUntil, lockdown, lockdownUntil, { settings(context) }, Snap.of(prevText), now) { T3PhoneSettings.graceMs(context) }
         val nextText = snap?.json()?.toString()
         if (nextText != prevText) s.edit().putString(SNAP, nextText).apply()
         if ((prevText == null) != (nextText == null)) runCatching { app.olauncher.ui.DataLists.changed() }

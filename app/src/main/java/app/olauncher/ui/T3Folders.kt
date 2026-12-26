@@ -66,6 +66,34 @@ internal object T3Icons {
         "...........",
     )
 
+    val BELL = icon(
+        ".....X.....",
+        "....XXX....",
+        "...X...X...",
+        "..X.....X..",
+        "..X.....X..",
+        "..X.....X..",
+        ".X.......X.",
+        "XXXXXXXXXXX",
+        "....XXX....",
+        "...........",
+        "...........",
+    )
+
+    val SIDE = icon(
+        "..XXXXXX...",
+        "..X....X...",
+        "..X....X...",
+        "..X....XXX.",
+        "..X....XXX.",
+        "..X....XXX.",
+        "..X....X...",
+        "..X.XX.X...",
+        "..X....X...",
+        "..XXXXXX...",
+        "...........",
+    )
+
     val ARCHIVE = icon(
         "...........",
         "XXXXXXXXXXX",
@@ -122,6 +150,34 @@ internal object T3Icons {
         "...........",
     )
 
+    val PINNED_CHIP = icon(
+        "..X.XX.X...",
+        "XXXXXXXXXX.",
+        ".X......X..",
+        "XX.XXXX.XX.",
+        ".X.XXXX.X..",
+        ".X.XXXX.X..",
+        "XX.XXXX.XX.",
+        ".X......X..",
+        "XXXXXXXXXX.",
+        "..X.XX.X...",
+        "...........",
+    )
+
+    val STAR = icon(
+        "....XX.....",
+        "....XX.....",
+        "...XXXX....",
+        "XXXXXXXXXX.",
+        ".XXXXXXXX..",
+        "..XXXXXX...",
+        "..XXXXXX...",
+        ".XXX..XXX..",
+        ".XX....XX..",
+        "X........X.",
+        "...........",
+    )
+
     val DISK = icon(
         "...........",
         "...........",
@@ -159,13 +215,12 @@ internal object T3Lists {
     const val PROJECTS = "t3.projects"
     const val ADDED = "t3.added"
     const val SKILLS = "t3.skills"
-    const val ORDER = "t3.order"
     const val STATS = "t3.stats"
     const val OLD = "t3.old"
 
     fun sources(): Map<String, DataLists.Source> = mapOf(INBOX to inboxSource(), PROJECTS to projectsSource(),
-        ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(), ORDER to T3OrderList.source(),
-        OLD to oldSource(), T3SettingsLists.SETTINGS to T3SettingsLists.source()) + T3UsageLists.sources() + T3StatsLists.sources() + (T3UpdateRows.SOURCE to T3UpdateRows.source())
+        ADDED to T3DraftLists.addedSource(), SKILLS to T3DraftLists.skillsSource(),
+        OLD to oldSource()) + T3UsageLists.sources() + T3StatsLists.sources() + (T3UpdateRows.SOURCE to T3UpdateRows.source())
 
     /** The Inbox row's icon, colour and hint word for [item] */
     private fun look(item: T3Item): Triple<String, Int, Int> =
@@ -705,54 +760,10 @@ internal fun openT3Inbox(activity: androidx.fragment.app.FragmentActivity, nav: 
     runCatching { nav.navigate(route.destination, route.args, Nav.FADE) }
 }
 
-/** Settings › Projects › T3: the account, and which notifications make a sound */
 internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
     val context = page.requireContext()
-    val store = T3Store(context)
-    val account = if (store.signedIn) listOf(
-        page.row("t3.status", context.getString(R.string.t3_status), R.string.info_t3_status,
-            value = T3FolderHints.offline(context) ?: context.getString(R.string.t3_online)),
-        page.row("t3.account", context.getString(R.string.t3_sign_out), R.string.info_t3_account, value = store.server?.let { hostOf(it) }, control = Control.Opens) {
-            Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.t3_sign_out)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.t3_sign_out) { _, _ ->
-                    val app = context.applicationContext
-                    thread(name = "t3-sign-out") {
-                        runCatching { T3Api.from(app)?.signOut() }
-                        T3Store(app).signOut()
-                        page.view?.post { if (page.isAdded) page.render() }
-                    }
-                }.show()
-        },
-    ) else listOf(
-        page.row("t3.account", context.getString(R.string.t3_sign_in), R.string.info_t3_account, control = Control.Opens) {
-            page.t3SignIn { page.render() }
-        },
-    )
-    val sounds = listOf(
-        T3Kind.QUIZ to R.string.t3_sound_quiz, T3Kind.APPROVAL to R.string.t3_sound_approval,
-        T3Kind.WAITING to R.string.t3_sound_waiting, T3Kind.STOPPED to R.string.t3_sound_stopped, T3Kind.DONE to R.string.t3_sound_done,
-    ).map { (kind, label) ->
-        page.switch("t3.sound.${kind.wire}", context.getString(label), R.string.info_t3_sound, store.sound(kind)) { on ->
-            store.setSound(kind, on)
-            page.render()
-        }
-    }
-    val summaryCards = page.segment("t3.summaryCards", context.getString(R.string.t3p_summary_cards), R.string.info_t3p_summary_cards,
-        listOf(context.getString(R.string.t3p_one_card), context.getString(R.string.t3p_per_heading)), if (T3Drafts.perHeading(context)) 1 else 0) {
-        T3Drafts.setPerHeading(context, it == 1)
-        page.render()
-    }
-    val shared = if (store.signedIn) listOf(
-        page.row("t3.sharedInbox", context.getString(R.string.t3_shared_inbox), R.string.info_t3_shared_inbox, control = Control.Opens) {
-            Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, "t3/inbox"))
-        },
-        page.row("t3.order", context.getString(R.string.t3s_project_order), R.string.info_t3s_project_order, control = Control.Opens) {
-            Nav.open(page, DataLists.route(context, T3Lists.ORDER))
-        },
-    ) else emptyList()
-    val assistant = page.row("t3.assistant", context.getString(R.string.t3_quick_sheet), R.string.info_t3s_open_settings, control = Control.Opens) {
-        Nav.open(page, Routes.itemSettings(page, SettingsFragment.PROJECTS, QuickSheetSettings.PATH))
+    val account = if (T3Store(context).signedIn) t3SettingsLinkRow(page) else page.row("t3.account", context.getString(R.string.t3_sign_in), R.string.info_t3_account, control = Control.Opens) {
+        page.t3SignIn { page.render() }
     }
     val menuOrder = if (app.olauncher.helper.Lists.on(context)) null else page.row("t3.menuOrder", context.getString(R.string.t3_reset_menu_order), R.string.info_t3_reset_menu_order, control = Control.Opens) {
         Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.t3_reset_menu_order)
@@ -763,26 +774,16 @@ internal fun t3SettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows {
             }
             .show()
     }
-    val voice = page.switch("t3s.sendInBackground", context.getString(R.string.t3s_send_in_background), R.string.info_t3s_send_in_background,
-        app.olauncher.t3.T3QuickStore.sendInBackground(context)) { on ->
-        app.olauncher.t3.T3QuickStore.setSendInBackground(context, on)
-        page.render()
-    }
-    val groups = if (store.signedIn) listOf(t3SettingsLinkRow(page)) else emptyList()
-    val phoneOnly = T3PhoneSettingRows.rows(page, listOf(T3PhoneKey.SCREENSHOT_MINUTES, T3PhoneKey.BURST_SECONDS, T3PhoneKey.MEDIA_DAYS,
-        T3PhoneKey.MEDIA_MEGABYTES, T3PhoneKey.IMAGE_PX, T3PhoneKey.DISCARD_SECONDS, T3PhoneKey.SECRET_MINUTES, T3PhoneKey.STATS_SECONDS, T3PhoneKey.ROW_MINUTES))
-    return SettingsBaseFragment.Rows(
-        listOf<SettingItem?>(SettingLabel(context.getString(R.string.t3_account))) + account + groups + shared + assistant + menuOrder + voice + phoneOnly +
-            SettingLabel(context.getString(R.string.t3_sounds)) + page.grouped(sounds) +
-            SettingLabel(context.getString(R.string.t3_summary)) + summaryCards +
-            (if (app.olauncher.t3.T3Fcm.available(context)) null else page.row("t3.push", context.getString(R.string.t3_push_off), R.string.info_t3_push, value = context.getString(R.string.off))),
-    )
+    return SettingsBaseFragment.Rows(listOfNotNull(account, menuOrder))
 }
 
 internal fun t3SettingsLinkRow(page: SettingsFragment): SettingItem =
     page.row("t3.settings", page.requireContext().getString(R.string.t3_settings_title), R.string.info_t3_settings_open, control = Control.Opens) {
-        Nav.open(page, DataLists.route(page.requireContext(), T3SettingsLists.SETTINGS))
+        Nav.open(page, T3SettingsLists.route(page, "main"))
     }
 
-/** "100.64.0.1:3773" out of an address */
-private fun hostOf(server: String): String = server.substringAfter("://").substringBefore('/')
+internal fun t3InboxSettingsRows(page: SettingsFragment): SettingsBaseFragment.Rows = SettingsBaseFragment.Rows(
+    page.row("t3.link.notif", page.requireContext().getString(R.string.t3_notifications_title), R.string.info_t3_settings_open, control = Control.Opens) {
+        Nav.open(page, T3SettingsLists.route(page, "notif"))
+    },
+)

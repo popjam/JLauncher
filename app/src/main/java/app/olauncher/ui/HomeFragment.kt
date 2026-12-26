@@ -1805,7 +1805,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         when (part) {
             Part.CLOCK -> openClockApp()
             Part.DATE, Part.BATTERY -> openCalendarApp()
-            Part.FACE, Part.NAME -> Nav.open(this, AssistantPageFragment.route())
+            Part.FACE -> HomeDrawing.tapped(this)
+            Part.NAME -> Nav.open(this, AssistantPageFragment.route())
             Part.SCREEN_TIME -> if (icon) openMoodTracker() else openScreenTimeDigitalWellbeing()
             Part.WEATHER -> openWeather()
             Part.LOCKDOWN -> addLockdownTime()

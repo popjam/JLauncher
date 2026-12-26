@@ -193,7 +193,7 @@ internal class HomeSettingsPage(private val page: SettingsFragment) {
         }
     }
 
-    fun avatarRows(): SettingsBaseFragment.Rows = AvatarSettings.rows(page) { partRows(Part.FACE) }
+    fun avatarRows(): SettingsBaseFragment.Rows = T3SettingsPage.rows(page, T3SettingsLists.AVATAR)
 
     private fun partRows(part: Part): SettingsBaseFragment.Rows {
         val look = HomeLooks.look(context)

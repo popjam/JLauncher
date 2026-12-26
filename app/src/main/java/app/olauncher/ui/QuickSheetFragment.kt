@@ -1371,7 +1371,7 @@ class QuickSheetFragment : Fragment() {
         saveText()
         finishNow()
         val intent = OwnIntents.marked(app, Intent(app, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(T3Push.EXTRA_OPEN, true).putExtra(T3Push.EXTRA_SETTINGS, QuickSheetSettings.PATH)
+            .putExtra(T3Push.EXTRA_OPEN, true).putExtra(T3Push.EXTRA_SETTINGS, T3SettingsLists.groupPath("side"))
         runCatching { app.startActivity(intent) }
     }
 

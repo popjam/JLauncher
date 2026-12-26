@@ -16,8 +16,6 @@ import androidx.core.os.bundleOf
 import app.olauncher.helper.Formats
 import app.olauncher.R
 import app.olauncher.t3.T3Lock
-import app.olauncher.t3.T3LockSync
-import app.olauncher.t3.T3Store
 import app.olauncher.helper.AppLocks
 import app.olauncher.helper.Defensive
 import app.olauncher.helper.DefensiveCheck
@@ -405,54 +403,12 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         ) + t3LockRows()
     }
 
-    private var t3Fetched = false
 
-    override fun onStop() {
-        t3Fetched = false
-        super.onStop()
-    }
-
-    private fun t3LockRows(): List<SettingItem?> {
-        val context = requireContext()
-        val appContext = context.applicationContext
-        val settings = T3Lock.settings(context)
-        if (!indexingSettings && !t3Fetched && T3Store(appContext).signedIn) {
-            t3Fetched = true
-            kotlin.concurrent.thread(name = "t3-lock-settings") {
-                runCatching { T3LockSync.pull(appContext) }
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    if (view != null && T3Lock.settings(appContext) != settings) render()
-                }
-            }
-        }
-        fun change(next: T3Lock.Settings) {
-            T3LockSync.change(context, next)
-            render()
-        }
-        fun t3Switch(key: String, title: Int, info: Int, on: Boolean, next: (Boolean) -> T3Lock.Settings) =
-            switch("t3Lock.$key", getString(title), info, on, level = 1) { change(next(!on)) }
-        val notifyLabels = listOf(R.string.t3_lock_notify_normal, R.string.t3_lock_notify_silent, R.string.t3_lock_notify_hold,
-            R.string.t3_lock_notify_urgent, R.string.t3_lock_notify_by_type).map { getString(it) }
-        val notifyChoices = listOf(T3Lock.Notify.NORMAL, T3Lock.Notify.SILENT, T3Lock.Notify.HOLD, T3Lock.Notify.URGENT, T3Lock.Notify.BY_TYPE)
-        val kindLabels = listOf(R.string.t3_lock_notify_normal, R.string.t3_lock_notify_silent, R.string.t3_lock_notify_hold).map { getString(it) }
-        val kindChoices = listOf(T3Lock.KindRule.NORMAL, T3Lock.KindRule.SILENT, T3Lock.KindRule.HOLD)
-        fun kindRow(key: String, title: Int, rule: T3Lock.KindRule, next: (T3Lock.KindRule) -> T3Lock.Settings) =
-            picked(row("t3Lock.byType.$key", getString(title), R.string.info_t3_lock_by_type, value = kindLabels[kindChoices.indexOf(rule)], level = 2),
-                kindLabels, kindChoices.indexOf(rule)) { i -> change(next(kindChoices[i])) }
-        val notifyIndex = notifyChoices.indexOf(settings.notifications)
-        return listOfNotNull(
-            t3Switch("quickSheet", R.string.t3_lock_quick_sheet, R.string.info_t3_lock_quick_sheet, settings.quickSheet) { settings.copy(quickSheet = it) },
-            t3Switch("paReplies", R.string.t3_lock_pa_replies, R.string.info_t3_lock_pa_replies, settings.paReplies) { settings.copy(paReplies = it) },
-            t3Switch("browser", R.string.t3_lock_browser, R.string.info_t3_lock_browser, settings.browser) { settings.copy(browser = it) },
-            t3Switch("raycast", R.string.t3_lock_raycast, R.string.info_t3_lock_raycast, settings.raycast) { settings.copy(raycast = it) },
-            picked(row("t3Lock.notifications", getString(R.string.t3_lock_notifications), R.string.info_t3_lock_notifications,
-                value = notifyLabels[notifyIndex], level = 1), notifyLabels, notifyIndex) { i -> change(settings.copy(notifications = notifyChoices[i])) },
-        ) + if (settings.notifications == T3Lock.Notify.BY_TYPE) listOf(
-            kindRow("finished", R.string.t3_lock_kind_finished, settings.finished) { settings.copy(finished = it) },
-            kindRow("questions", R.string.t3_lock_kind_questions, settings.questions) { settings.copy(questions = it) },
-            kindRow("approvals", R.string.t3_lock_kind_approvals, settings.approvals) { settings.copy(approvals = it) },
-        ) else emptyList()
-    }
+    private fun t3LockRows(): List<SettingItem?> = listOf(
+        row("t3Lock.link", getString(R.string.t3_locking), R.string.info_t3_settings_open, level = 1, control = Control.Opens) {
+            Nav.open(this, Routes.itemSettings(this, SettingsFragment.PROJECTS, T3SettingsLists.groupPath("lock")))
+        },
+    )
 
     /** How many apps and sites each switched-on device blocks: "12", or "Phone 12 · Mac 5 · TV 2" */
     private fun blockedValue(items: Map<String, BlockItems.Item>): String {

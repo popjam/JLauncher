@@ -45,7 +45,7 @@ class HomeDrawing(
 
     init {
         main.addView(view, index, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
-        view.setOnClickListener { Nav.open(fragment, AssistantPageFragment.route()) }
+        view.setOnClickListener { tapped(fragment) }
         var played = false
         view.setOnTouchListener(HoldToDrag(onHold = { if (!played) openSettings() }, onLift = { played = bubble()?.hold() == true },
             onLetGo = { view.moving.release() }) { _, x, y -> startDrag(x, y) })
@@ -184,6 +184,14 @@ class HomeDrawing(
         private var triedAt = 0L
 
         fun openSettings(fragment: Fragment) = Nav.open(fragment, AvatarSettings.route(fragment))
+
+        fun tapped(fragment: Fragment) {
+            when (app.olauncher.data.Prefs(fragment.requireContext()).faceOpens) {
+                "settings" -> openSettings(fragment)
+                "nothing" -> Unit
+                else -> Nav.open(fragment, AssistantPageFragment.route())
+            }
+        }
 
         fun available(context: android.content.Context) = T3AssistantStore.usable(context) && T3AssistantStore.chat(context)?.enabled != false
 

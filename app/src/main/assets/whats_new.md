@@ -1,4 +1,6 @@
 # 2026-12-27
+- T3 settings have new, simpler pages, the same as on your computer. Every line says what it does, and the old places now lead there.
+- You can choose what tapping your avatar on Home opens: the chat, its settings or nothing.
 - See what your assistant remembers, what it changed and the jobs it does for you. Open T3 settings, then your assistant, and pick Memories, Changes or Jobs. You can edit or forget a memory, undo a change and pause or remove a job.
 - "What it changed" is gone: the new Changes list replaces it.
 - Updates are grouped under Needs you, Working, Waiting and Done. Update pages have headings too, with an arrow on rows you can tap.
@@ -8,7 +10,7 @@
 # 2026-12-26
 - Holding a message in your assistant's chat shows Copy, Share, Reply and Select on a solid strip, so they can be read over long messages.
 - Replying to a message in your assistant's chat shows it in one line above the message box, with an X to remove it. The box holds only what you type.
-- Your assistant's chat has pills above the message box for files, the camera, pictures, screenshots and copying the chat. Choose which show, or an outline style, in Settings › Projects › T3 › Side button.
+- Your assistant's chat has pills above the message box for files, the camera, pictures, screenshots and copying the chat. Choose which show, or an outline style, in the side button’s settings under Buttons in the chat.
 - T3's message boxes no longer cut a line in half when your text gets long.
 - All lists now use one row size, including T3. Long text on the right wraps under the name instead of shrinking.
 - Text size is now at the top of Settings and changes the whole app. T3 text size is only for reading: assistant chat, replies and quizzes.

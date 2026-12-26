@@ -38,11 +38,13 @@ data class T3ServerSetting(
     val onlyWhen: T3OnlyWhen? = null,
 )
 
-data class T3ServerSettings(val groups: List<T3SettingGroup>, val settings: List<T3ServerSetting>, val machines: List<T3Machine>) {
+data class T3ServerSettings(val groups: List<T3SettingGroup>, val settings: List<T3ServerSetting>, val machines: List<T3Machine>, val pages: T3Pages? = null) {
+
+    private val byId by lazy { settings.associateBy { it.id } }
 
     fun inGroup(id: String) = settings.filter { it.group == id }
 
-    fun get(id: String): T3ServerSetting? = settings.firstOrNull { it.id == id }
+    fun get(id: String): T3ServerSetting? = byId[id] ?: pages?.ownTypes?.get(id)
 }
 
 object T3ServerSettingsRules {
@@ -75,6 +77,17 @@ object T3ServerSettingsRules {
         return other.value?.toString() in rule.values && (other.id == setting.id || applies(other, all))
     }
 
+    fun type(type: JSONObject): T3SettingType {
+        val options = type.optJSONArray("options")?.let { o ->
+            (0 until o.length()).mapNotNull { o.optJSONObject(it) }.map { T3SettingOption(it.optString("value"), it.optString("label")) }
+        }.orEmpty()
+        val levels = type.optJSONArray("levels")?.let { o ->
+            (0 until o.length()).mapNotNull { o.optJSONObject(it) }.map { T3SettingLevel(it.optString("value"), it.optString("label"), it.optInt("weight")) }
+        }.orEmpty()
+        return T3SettingType(type.optString("kind"), options, type.int("min"), type.int("max"),
+            type.str("unit"), type.str("none"), type.optBoolean("ordered", false), levels, type.str("usual"))
+    }
+
     fun parse(body: String?): T3ServerSettings? {
         val root = runCatching { JSONObject(body ?: return null) }.getOrNull() ?: return null
         val groupsArray = root.optJSONArray("groups") ?: return null
@@ -85,16 +98,9 @@ object T3ServerSettingsRules {
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { s ->
                 val id = s.str("id") ?: return@mapNotNull null
                 val type = s.optJSONObject("type") ?: return@mapNotNull null
-                val options = type.optJSONArray("options")?.let { o ->
-                    (0 until o.length()).mapNotNull { o.optJSONObject(it) }.map { T3SettingOption(it.optString("value"), it.optString("label")) }
-                }.orEmpty()
-                val levels = type.optJSONArray("levels")?.let { o ->
-                    (0 until o.length()).mapNotNull { o.optJSONObject(it) }.map { T3SettingLevel(it.optString("value"), it.optString("label"), it.optInt("weight")) }
-                }.orEmpty()
                 T3ServerSetting(
                     id, s.optString("label"), s.optString("group"), s.str("section"), machineOf(s), s.optBoolean("shared", true),
-                    T3SettingType(type.optString("kind"), options, type.int("min"), type.int("max"),
-                        type.str("unit"), type.str("none"), type.optBoolean("ordered", false), levels, type.str("usual")),
+                    type(type),
                     any(s, "value"), s.optString("valueLabel"), any(s, "default"), s.str("help"), onlyWhen(s),
                 )
             }
@@ -105,7 +111,7 @@ object T3ServerSettingsRules {
                 T3Machine(env, m.optString("name").ifBlank { env })
             }
         }.orEmpty()
-        return T3ServerSettings(groups, settings, machines)
+        return T3ServerSettings(groups, settings, machines, T3PageRules.parse(root))
     }
 
     fun patch(changes: Map<String, Any?>): JSONObject = JSONObject().put("changes", JSONObject().also { o ->

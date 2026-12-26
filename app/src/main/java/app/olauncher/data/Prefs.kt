@@ -777,6 +777,10 @@ class Prefs(context: Context) {
         get() = prefs.getString("ASSISTANT_DRAWING_SIZE", null) ?: "large"
         set(value) = prefs.edit { putString("ASSISTANT_DRAWING_SIZE", value) }
 
+    var faceOpens: String
+        get() = prefs.getString("FACE_OPENS", null) ?: "chat"
+        set(value) = prefs.edit { putString("FACE_OPENS", value) }
+
     var bubbleSize: String
         get() = prefs.getString("BUBBLE_SIZE", null) ?: "medium"
         set(value) = prefs.edit { putString("BUBBLE_SIZE", value) }
