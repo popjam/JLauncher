@@ -387,7 +387,7 @@ internal class TimelineMark(context: android.content.Context, private var icon: 
         paint.strokeWidth = 1.5f * resources.displayMetrics.density
         if (above) canvas.drawLine(middle, 0f, middle, half, paint)
         if (below) canvas.drawLine(middle, half, middle, height.toFloat(), paint)
-        val size = 18.dpToPx().toFloat()
+        val size = StatListFragment.ROW_ICON_DP.dpToPx().toFloat()
         paint.color = page
         canvas.drawRect(middle - size / 2 - 3.dpToPx(), half - size / 2 - 3.dpToPx(), middle + size / 2 + 3.dpToPx(), half + size / 2 + 3.dpToPx(), paint)
         val drawn = own ?: return StatIcons.draw(canvas, icon, middle - size / 2, half - size / 2, size, color, paint)
@@ -448,24 +448,25 @@ private fun ListPageFragment.momentRow(part: RowPart.Timeline, i: Int, times: In
     val r = moment.row
     val tint = r.color ?: ink
     val row = FlatRow(context).apply {
+        stacks = true
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = 50.dpToPx()
         setPadding(24.dpToPx(), 0, 24.dpToPx(), 0)
         setBackgroundResource(android.R.drawable.list_selector_background)
-        addView(TimelineMark(context, r.icon, tint, r.iconDrawable?.invoke(context) ?: if (r.placeIcon) PlaceIcons.drawable(r.icon, tint, 18.dpToPx()) else null, page, i > 0, i < part.moments.lastIndex),
+        addView(TimelineMark(context, r.icon, tint, r.iconDrawable?.invoke(context) ?: if (r.placeIcon) PlaceIcons.drawable(r.icon, tint, StatListFragment.ROW_ICON_DP.dpToPx()) else null, page, i > 0, i < part.moments.lastIndex),
             LinearLayout.LayoutParams(38.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT))
         addView(rowName(context, R.style.TextSmall).apply {
             text = r.name
-            textSize = 17f
+            textSize = Style.TEXT_TITLE
             setTextColor(ink)
             if (r.wrap) wrapped()
-            setPadding(8.dpToPx(), 4.dpToPx(), 0, 4.dpToPx())
+            setPadding(8.dpToPx(), StatListFragment.ROW_PAD_DP.dpToPx(), 0, StatListFragment.ROW_PAD_DP.dpToPx())
             fit(this)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(FlatTextView(context, R.style.TextSmall).apply {
             text = r.value.orEmpty()
-            textSize = 14f
+            textSize = Style.TEXT_BODY
             setTextColor(r.valueColor ?: ink)
             alpha = if (r.valueColor != null) 1f else 0.55f
             isSingleLine = true

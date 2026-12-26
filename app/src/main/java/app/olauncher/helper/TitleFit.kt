@@ -6,14 +6,14 @@ import kotlin.math.max
 object TitleFit {
 
     const val READABLE = 0.72f
-    const val ROW_READABLE = 0.85f
-    const val BESIDE_LINES = 3
+    const val ONE_SIZE = 1f
+    const val BESIDE_LINES = 2
     private const val WORD_FLOOR = 0.54f
     private val BREAKS = Regex("(?<=[ \\-/])")
 
     fun fit(text: String, width: Float, full: Float, least: Float = READABLE, widthAt: (String, Float) -> Float): Float {
         if (width <= 0f || full <= 0f || text.isEmpty()) return full
-        if (widthAt(text, full) <= width) return full
+        if (least >= ONE_SIZE || widthAt(text, full) <= width) return full
         val readable = full * least
         val step = max(1f, full / 52f)
         oneLine(text, width, full, least, widthAt)?.let { return it }
@@ -43,11 +43,6 @@ object TitleFit {
     }
 
     fun beside(room: Float, name: Float): Float = max(room / 2f, room - name)
-
-    fun value(text: String, width: Float, full: Float, widthAt: (String, Float) -> Float): Float {
-        if (width <= 0f || full <= 0f || text.isEmpty() || widthAt(text, full) <= width) return full
-        return oneLine(text, width, full, READABLE, widthAt) ?: (full * READABLE)
-    }
 
     fun wrapped(text: String, width: Float, size: Float, widthAt: (String, Float) -> Float): Int =
         lines(text.split(BREAKS).filter { it.isNotEmpty() }, width, size, widthAt)

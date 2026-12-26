@@ -72,19 +72,22 @@ internal object T3SettingsLists {
         settings = { f, _ -> Routes.itemSettings(f, SettingsFragment.PROJECTS, ProjectRegistry.T3) },
         searchable = { false },
         loadsWhenShown = { true },
+        kept = { context, _ -> if (T3Store(context).signedIn) kept(context)?.let { groupRows(context, it) } else null },
         load = { context, _ ->
             if (!T3Store(context).signedIn) emptyList()
             else {
                 val fresh = T3Settings.refresh(context)
                 val settings = fresh ?: kept(context)
                 if (settings == null) listOf(DataRow("unavailable", context.getString(R.string.t3_settings_unavailable), section = true))
-                else settings.groups.map { g ->
-                    DataRow(g.id, if (g.id == "assistant") T3AssistantStore.name(context) else g.label, icon(g.id), ProjectRegistry.T3_AMBER, g.value,
-                        onTap = { f -> Nav.open(f, route(f, g.id)) })
-                }
+                else groupRows(context, settings)
             }
         },
     )
+
+    private fun groupRows(context: Context, settings: T3ServerSettings): List<DataRow> = settings.groups.map { g ->
+        DataRow(g.id, if (g.id == "assistant") T3AssistantStore.name(context) else g.label, icon(g.id), ProjectRegistry.T3_AMBER, g.value,
+            onTap = { f -> Nav.open(f, route(f, g.id)) })
+    }
 }
 
 internal object T3SettingsPage {

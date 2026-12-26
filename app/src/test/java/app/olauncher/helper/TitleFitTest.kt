@@ -40,39 +40,18 @@ class TitleFitTest {
 
     @Test fun aWordTooLongForAnySizeStaysAtTheReadableSize() = assertEquals(52f * 0.72f, fit("a".repeat(200), 300f), 0.001f)
 
-    private fun row(text: String, room: Float, full: Float = 30f) = TitleFit.fit(text, room, full, TitleFit.ROW_READABLE, width)
+    private fun row(text: String, room: Float, full: Float = 30f) = TitleFit.fit(text, room, full, TitleFit.ONE_SIZE, width)
 
-    @Test fun aRowNameShrinksALittleBeforeItWraps() {
-        assertEquals(30f, row("Battery", 200f), 0f)
-        val size = row("Time by app", 150f)
-        assertTrue(size < 30f && size >= 25.5f)
-        assertTrue(width("Time by app", size) <= 150f)
-    }
-
-    @Test fun aLongerRowNameTakesTwoLinesAtFullSize() {
-        assertEquals(30f, row("Bed and wake times", 170f), 0f)
-        assertEquals(2, lines("Bed and wake times", 170f, 30f))
-    }
-
-    @Test fun aRowNameOnMoreLinesStaysReadable() = assertEquals(25.5f, row("word ".repeat(20).trim(), 170f), 0.001f)
-
-    @Test fun aLongWordInARowNameIsNotBroken() {
-        val size = row("Notifications", 130f)
-        assertTrue(size < 25.5f && width("Notifications", size) <= 130f)
+    @Test fun everyRowNameKeepsTheOneSize() {
+        listOf("Battery", "Bed and wake times", "Notifications", "word ".repeat(20).trim(), "a".repeat(200)).forEach { name ->
+            listOf(40f, 130f, 170f, 900f).forEach { room -> assertEquals("$name in $room", 30f, row(name, room), 0f) }
+        }
     }
 
     @Test fun aValueHasHalfTheRowOrWhatTheNameLeaves() {
         assertEquals(150f, TitleFit.beside(300f, 250f), 0f)
         assertEquals(240f, TitleFit.beside(300f, 60f), 0f)
         assertEquals(150f, TitleFit.beside(300f, 900f), 0f)
-    }
-
-    @Test fun aValueKeepsItsSizeUntilItNeedsMoreThanItsShare() {
-        assertEquals(22f, TitleFit.value("8h 20m", 100f, 22f, width), 0f)
-        val size = TitleFit.value("10:30 pm–7 am", 120f, 22f, width)
-        assertTrue(size < 22f && width("10:30 pm–7 am", size) <= 120f)
-        assertEquals(22f * TitleFit.READABLE, TitleFit.value("a".repeat(80), 100f, 22f, width), 0.001f)
-        assertEquals(22f, TitleFit.value("", 100f, 22f, width), 0f)
     }
 
     @Test fun noRoomOrNoTextKeepsFullSize() {

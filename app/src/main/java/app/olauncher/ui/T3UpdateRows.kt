@@ -33,6 +33,7 @@ internal object T3UpdateRows {
         searchable = { false },
         loadsWhenShown = { true },
         preloads = false,
+        kept = { c, name -> if (find(c, name) == null) null else rows(c, name) },
         load = { c, name ->
             runCatching { GoosepipeUpdates.fetch(c) }
             rows(c, name)

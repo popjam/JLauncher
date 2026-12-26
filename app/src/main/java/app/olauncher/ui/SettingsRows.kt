@@ -144,7 +144,7 @@ private fun CardPageFragment.plainSettingRow(row: SettingRow, own: SettingRow, t
             setPadding(0, StatListFragment.ROW_PAD_DP.dpToPx(), 0, StatListFragment.ROW_PAD_DP.dpToPx())
             addView(rowName(context, R.style.TextLarge, lines = 2).apply {
                 text = row.title
-                textSize = if (row.level == 0) Style.TEXT_TITLE else Style.TEXT_BODY
+                textSize = Style.TEXT_TITLE
                 setTextColor(if (row.danger) Style.DANGER else ink)
                 fit(this)
             })
@@ -307,7 +307,7 @@ private fun CardPageFragment.choicesUnder(options: List<String>, selected: Int, 
                     LinearLayout.LayoutParams(icon, icon).apply { marginEnd = 14.dpToPx() })
                 addView(rowName(context, R.style.TextLarge, lines = 2).apply {
                     text = option
-                    textSize = Style.TEXT_BODY
+                    textSize = Style.TEXT_TITLE
                     setTextColor(if (i == selected) color else ink)
                     setPadding(0, 9.dpToPx(), 0, 9.dpToPx())
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

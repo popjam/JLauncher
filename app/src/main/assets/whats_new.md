@@ -7,6 +7,9 @@
 - Replying to a message in your assistant's chat shows it in one line above the message box, with an X to remove it. The box holds only what you type.
 - Your assistant's chat has pills above the message box for files, the camera, pictures, screenshots and copying the chat. Choose which show, or an outline style, in Settings › Projects › T3 › Side button.
 - T3's message boxes no longer cut a line in half when your text gets long.
+- Every list in the app now has the same size of rows, T3's lists too. Long words on the right go under the name instead of making a row smaller.
+- Text size sits at the top of Settings and changes the whole app at once. T3 text size is now only for what you read in T3: the assistant chat, replies and quizzes.
+- Swiping between updates, computers and newsletter pages shows each page filled straight away instead of only its title.
 - Three new games to try on the experimental Tamagotchi: Sneak, Sumo and Gold mine. Turn them on under Tama, Experimental Tools, Experiments.
 - T3 in the Projects list only says Offline when T3 really can't be reached, and the word goes away by itself once it answers.
 - Your avatar's speech bubble fits the words it shows, with no empty space under them. It grows when an answer or a choice comes.
@@ -24,7 +27,6 @@
 - Deleting or hiding something small happens at once, with Undo. You're only asked first when other people would see it or a lot would be lost.
 - Hold an assistant message to copy, select, share or reply to it. Hold a widget on Home to open its settings.
 - The lists you're likely to open next load when you unlock your phone, so they show at once. Change how often, or turn it off, in Settings › Lists.
-- T3's lists and update pages follow T3 text size too.
 - The status bar stays hidden when you turned it off, also right after changing a setting or restarting.
 - Pages no longer turn grey with dark text when your phone is in light mode and JLauncher is dark.
 - The buttons for a held purchase are short words with their own icons: Essential, Optional, Always and Never.

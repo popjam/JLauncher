@@ -20,6 +20,14 @@ object GoosepipeUpdates {
         return WebCache.fetchWith(context, CACHE_KEY, force, minMs) { fromRaw(api.updatesJson()) }
     }
 
+    @Volatile private var parsed: Pair<String?, List<Update>>? = null
+
+    fun kept(context: Context): List<Update> {
+        val text = cached(context).text
+        parsed?.let { if (it.first == text) return it.second }
+        return parse(text).also { parsed = text to it }
+    }
+
     class Update(
         val name: String, val done: Int, val total: Int, val percent: Int,
         val phase: String?, val step: String?, val updated: String?,

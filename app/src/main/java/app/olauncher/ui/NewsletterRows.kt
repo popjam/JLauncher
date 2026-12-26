@@ -29,7 +29,7 @@ internal object NewsletterRows {
 
     private val color get() = NewsletterArt.COLOR
 
-    private fun source(title: Int, path: String, live: DataLists.Live, actions: (Context) -> List<ListAction> = { emptyList() }, load: (Context) -> List<DataRow>) = DataLists.Source(
+    private fun source(title: Int, path: String, live: DataLists.Live, actions: (Context) -> List<ListAction> = { emptyList() }, load: (Context, Boolean) -> List<DataRow>) = DataLists.Source(
         title = { c, _ -> c.getString(title) },
         icon = { _, _ -> NewsletterArt.ICON },
         iconColor = { _, _ -> NewsletterArt.COLOR },
@@ -40,7 +40,8 @@ internal object NewsletterRows {
         loadsWhenShown = { true },
         preloads = false,
         live = live,
-        load = { c, _ -> load(c) },
+        kept = { c, _ -> if (NewsletterSync.paired(c) && NewsletterSync.cached(c) == null) null else load(c, false) },
+        load = { c, _ -> load(c, true) },
     )
 
     fun sources(): Map<String, DataLists.Source> = mapOf(
@@ -53,7 +54,8 @@ internal object NewsletterRows {
         }, ::scheduleRows),
     )
 
-    private fun snapshot(context: Context): NewsletterSync.Snapshot? {
+    private fun snapshot(context: Context, fresh: Boolean): NewsletterSync.Snapshot? {
+        if (!fresh) return NewsletterSync.cached(context)
         val result = runCatching { NewsletterSync.fetch(context) }
         failed = result.isFailure
         return result.getOrNull() ?: NewsletterSync.cached(context)
@@ -68,9 +70,9 @@ internal object NewsletterRows {
 
     private fun text(key: String, words: String, icon: String) = DataRow(key, words, icon, color, wrap = true)
 
-    private fun runRows(context: Context): List<DataRow> {
+    private fun runRows(context: Context, fresh: Boolean): List<DataRow> {
         if (!NewsletterSync.paired(context)) return pairing(context)
-        val snap = snapshot(context)
+        val snap = snapshot(context, fresh)
         val status = snap?.status
         val running = status?.running == true
         val rows = mutableListOf<DataRow>()
@@ -205,9 +207,9 @@ internal object NewsletterRows {
         return "$day, ${Formats.time(context, local.toLocalTime())}"
     }
 
-    private fun scheduleRows(context: Context): List<DataRow> {
+    private fun scheduleRows(context: Context, fresh: Boolean): List<DataRow> {
         if (!NewsletterSync.paired(context)) return pairing(context)
-        val snap = snapshot(context)
+        val snap = snapshot(context, fresh)
         val profile = profile(context)
         val s = snap?.schedules?.get(profile) ?: NewsletterSchedule()
         val now = NewsletterSchedule.now()

@@ -37,6 +37,9 @@ internal object T3ComputerStore {
     private val reach = T3Reach()
     @Volatile private var parsed: Pair<String?, List<T3Computer>>? = null
     @Volatile private var allReadAt: Long? = null
+    private val measured = ConcurrentHashMap<String, T3StatsMachine>()
+
+    fun measured(id: String): T3StatsMachine? = measured[id]
 
     fun kept(context: Context): List<T3Computer> {
         val raw = T3Store.stats(context).getString(KEY, null)
@@ -50,11 +53,13 @@ internal object T3ComputerStore {
         reach.answered()
         if (machines.isEmpty()) return
         allReadAt = SystemClock.elapsedRealtime()
+        machines.forEach { measured[it.environmentId] = it }
         save(context) { T3Computers.of(machines) }
     }
 
     fun takeOne(context: Context, machine: T3StatsMachine) {
         reach.answered()
+        measured[machine.environmentId] = machine
         save(context) { T3Computers.update(it, machine.computer) }
     }
 
@@ -158,6 +163,7 @@ internal object T3StatsLists {
         searchable = { false },
         loadsWhenShown = { true },
         preloads = false,
+        kept = { context, _ -> if (T3ComputerStore.kept(context).isEmpty()) null else listRows(context) },
         live = DataLists.Live({ c -> T3PhoneSettings.statsSeconds(c).let { if (it == 0) 0 else maxOf(it, LIST_SECONDS) } }, failed = { false }),
         reorder = { context, _, keys -> Arrangement.saveDragged(context, COMPUTERS_ORDER, keys) },
         load = { context, _ -> loadList(context) },
@@ -197,6 +203,9 @@ internal object T3StatsLists {
         loadsWhenShown = { true },
         live = DataLists.Live({ T3PhoneSettings.statsSeconds(it) }, failed = { rows -> rows.singleOrNull()?.let { it.key == "offline" || it.key == "loadFailed" } == true }),
         reorder = { context, _, keys -> Arrangement.saveDragged(context, ORDER, keys.filter { !it.startsWith("app:") && !it.startsWith("off:") }) },
+        kept = { context, id ->
+            T3ComputerStore.measured(id)?.let { m -> m.stats?.let { statRows(context, id, it) } ?: away(context, id, m.computer.state) }
+        },
         load = ::computerRows,
     )
 

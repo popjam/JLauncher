@@ -221,6 +221,16 @@ Lists:
   box looks like a row: pixel magnifier where the icon goes, the typed text where the name goes, a thin line in the page's
   colour underneath, no box. Settings search uses the same look.
 
+One size:
+- Every row of every list (T3's too) has one size: name `Style.TEXT_TITLE`, value `TEXT_BODY`, icon `ROW_ICON_DP`, padding `ROW_PAD_DP`, page
+  title `TEXT_LARGE`. Build rows with `StatListFragment.statRow`; never give one its own text size, and nothing shrinks to fit. A long name wraps;
+  a value that doesn't fit beside the name goes under it (`FlatRow`), on two lines at most.
+- Text size (`home.textSize`, at the top of Settings and in Settings › Home screen) is the only thing that changes that size. T3 text size
+  (`home.t3TextSize`) is only for reading: the assistant chat, replies, quizzes and the boxes you type in. Rows and list titles inside those pages drop it
+  (`T3TextContext.lists`).
+- A swipeable data list whose load waits for the network or a slow read gives `DataLists.Source.kept`: its last known rows, from what's already on the
+  phone, with no fetch. The pages beside the one shown draw them at once; only the page shown loads fresh ones (`loadsWhenShown`).
+
 Behaviours (keep them on every page):
 - A page header's title is a `ui/TitleText`, never one line with "…": full size, else smaller, else more lines (`helper/TitleFit.kt`, tested).
 - T3 pages and their rows show the server's optional `shortName` as the title, with a "Name" row on the page for the full one; an update
@@ -248,8 +258,8 @@ Behaviours (keep them on every page):
   e.g. `ListPageFragment.loadsOffMain` + `load`), so nothing pops in. A pager built in code gets
   `id = R.id.siblingPager` so its pages are reused coming back. A page opened by a swipe on Home
   (`SWIPE_BACK`) has no neighbours: swiping it back returns Home. Exception: a data list whose read is costly elsewhere
-  (a computer in T3 › Computers is measured on that computer) sets `DataLists.Source.loadsWhenShown`: it loads once
-  when its page is shown, never before, on its own thread, uncached, so building it as a neighbour costs nothing.
+  (a computer in T3 › Computers is measured on that computer) sets `DataLists.Source.loadsWhenShown`: it loads
+  when its page is shown, never before, on its own thread, and shows its `kept` rows until then, so building it as a neighbour costs nothing.
 - Home reads the list pages ahead (`ui/ReadAhead.kt`, rules in `helper/AheadRules.kt`, tested): one at a time, low priority, stopped when Home goes, and
   given up after a few seconds. A page whose data hasn't changed since is skipped: `helper/ReadInputs.kt` notes the preferences each read uses by itself, so a
   source that reads a file calls `ReadInputs.file`, one that asks Android for something always new calls `ReadInputs.live`, and a loop over

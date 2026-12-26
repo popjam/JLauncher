@@ -144,7 +144,7 @@ internal fun newsletterFolders(): Folder = with(ProjectFolders) {
 internal object GoosepipeLists {
     const val UPDATES = "goosepipe.updates"
 
-    fun updates(context: Context): List<GoosepipeUpdates.Update> = GoosepipeUpdates.parse(GoosepipeUpdates.cached(context).text)
+    fun updates(context: Context): List<GoosepipeUpdates.Update> = GoosepipeUpdates.kept(context)
 
     /** The updates as the site lists them (newest first), each with its percent or Done; tapped, its page */
     fun source() = DataLists.Source(

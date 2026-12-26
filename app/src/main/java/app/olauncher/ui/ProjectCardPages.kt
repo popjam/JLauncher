@@ -101,9 +101,6 @@ class JLauncherUsePageFragment : ProjectCardPageFragment() {
 }
 
 class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
-    private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
-    override fun getContext(): android.content.Context? = t3Text.of(super.getContext())
-
     companion object {
         const val UPDATE = "goosepipeUpdate"
         fun args(name: String) = bundleOf(UPDATE to name)

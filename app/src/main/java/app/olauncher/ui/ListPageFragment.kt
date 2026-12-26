@@ -427,6 +427,7 @@ abstract class ListPageFragment : Fragment() {
             addView(TitleText(context, null, 0, R.style.TextLarge).apply {
                 text = named
                 textSize = Style.TEXT_LARGE
+                least = app.olauncher.helper.TitleFit.ONE_SIZE
                 setTextColor(ink)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             headerEnd?.let { end ->

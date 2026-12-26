@@ -149,7 +149,8 @@ internal object T3Overlay {
         doOnAttach { ViewCompat.requestApplyInsets(it) }
     }
 
-    fun header(context: Context, icon: String, title: String): View {
+    fun header(from: Context, icon: String, title: String): View {
+        val context = T3TextContext.lists(from)
         val ink = context.getColorFromAttr(R.attr.primaryColor)
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -160,6 +161,7 @@ internal object T3Overlay {
             addView(app.olauncher.ui.TitleText(context, null, 0, R.style.TextLarge).apply {
                 text = title
                 textSize = Style.TEXT_LARGE
+                least = app.olauncher.helper.TitleFit.ONE_SIZE
                 setTextColor(ink)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }

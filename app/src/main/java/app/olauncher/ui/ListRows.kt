@@ -89,10 +89,7 @@ internal fun ListPageFragment.dataRowView(r: DataRow, blankValue: Boolean = fals
     val row = if (r.placeIcon) placeIconRow(r.name, r.icon, color, value) else row(r.name, r.icon, color, if (blankValue) value.orEmpty() else value, locked = r.locked)
     val group = row as? ViewGroup
     r.iconDrawable?.invoke(context)?.let { group?.getChildAt(0)?.background = it }
-    if (r.wrap) (group?.getChildAt(1) as? TextView)?.apply {
-        wrapped()
-        textSize = Style.TEXT_BODY
-    }
+    if (r.wrap) (group?.getChildAt(1) as? TextView)?.wrapped()
     r.nameColor?.let { c -> (group?.getChildAt(1) as? TextView)?.setTextColor(c) }
     if (r.dim) row.alpha = 0.45f
     if (r.missing) row.alpha = 0.6f

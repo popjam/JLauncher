@@ -14,7 +14,6 @@ class TitleText @JvmOverloads constructor(context: Context, attrs: AttributeSet?
 
     private var full = 0f
     var least = TitleFit.READABLE
-    var fits = true
     private val measuring = TextPaint()
     private var wideFor: List<Any?>? = null
     private var wide = 0f
@@ -63,7 +62,7 @@ class TitleText @JvmOverloads constructor(context: Context, attrs: AttributeSet?
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val room = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
-        if (fits && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && room > 0 && full > 0f) {
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && room > 0 && full > 0f) {
             val asked = listOf(text.toString(), room, full, least, typeface)
             if (asked != fitFor) {
                 measuring.set(paint)

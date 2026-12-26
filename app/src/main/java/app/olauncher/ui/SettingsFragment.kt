@@ -511,6 +511,16 @@ class SettingsFragment : LockdownBaseFragment() {
         val context = requireContext()
         val grey = SettingsIcons.grey(darkPage)
         cards.addView(View(context), LinearLayout.LayoutParams(1, 8.dpToPx()))
+        val title = getString(R.string.text_size)
+        cards.addView(StatListFragment.statRow(context, title, RowIcons.LETTER, grey, sizeName(prefs.textSizeScale)) {
+            val sizes = textSizes()
+            choose(title, sizes.map { sizeName(it) }, sizes.indexOfFirst { Math.abs(it - prefs.textSizeScale) < 0.05f }) { setTextSize(sizes[it]) }
+        }.apply {
+            setOnLongClickListener {
+                explainSetting(this, title, getString(R.string.info_text_size))
+                true
+            }
+        })
         CATEGORIES.forEach { key ->
             val thing = RowThing(RowLooks.settingsKey(key), original = pageTitle(key)).takeIf { Lists.on(context) }
             cards.addView(StatListFragment.statRow(context, pageTitle(key), categoryIcon(key), grey, categoryValue(key)) { openPage(key) }.apply {
@@ -745,7 +755,7 @@ class SettingsFragment : LockdownBaseFragment() {
         val clock = listOf(Constants.DateTime.ON, Constants.DateTime.DATE_ONLY, Constants.DateTime.TIME_ONLY, Constants.DateTime.OFF)
         val themes = listOf(AppCompatDelegate.MODE_NIGHT_YES, AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         val weather = Weather.isEnabled(context)
-        val sizes = TEXT_SIZES.map { it.first } + if (isTablet(context)) listOf(1.6f, 2.0f) else emptyList()
+        val sizes = textSizes()
         val size = sizes.indexOfFirst { Math.abs(it - prefs.textSizeScale) < 0.05f }
         val classic = HomeLooks.classic(context)
         return Rows(
@@ -855,6 +865,8 @@ class SettingsFragment : LockdownBaseFragment() {
     /** A text size by name, or its number when it's one of its own */
     private fun sizeName(scale: Float) = TEXT_SIZES.firstOrNull { Math.abs(it.first - scale) < 0.05f }?.let { getString(it.second) }
         ?: String.format(Locale.getDefault(), "%.1f", scale)
+
+    private fun textSizes() = TEXT_SIZES.map { it.first } + if (isTablet(requireContext())) listOf(1.6f, 2.0f) else emptyList()
 
     private val TEXT_SIZES = listOf(0.8f to R.string.size_smallest, 0.9f to R.string.size_small, 1.0f to R.string.size_normal,
         1.15f to R.string.size_large, 1.3f to R.string.size_larger)

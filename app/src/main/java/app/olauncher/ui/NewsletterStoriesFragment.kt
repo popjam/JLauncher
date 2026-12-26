@@ -3,7 +3,6 @@ package app.olauncher.ui
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -165,20 +164,18 @@ class NewsletterStoryListFragment : ListPageFragment() {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(24.dpToPx(), 12.dpToPx(), 24.dpToPx(), 12.dpToPx())
+            setPadding(24.dpToPx(), 13.dpToPx(), 24.dpToPx(), 13.dpToPx())
             setBackgroundResource(ripple)
             alpha = if (faded) 0.5f else 1f
             addView(TextView(context, null, 0, R.style.TextSmall).apply {
                 text = story.title
-                textSize = Style.TEXT_BODY
+                textSize = Style.TEXT_TITLE
                 setTextColor(ink)
-                maxLines = 3
-                ellipsize = TextUtils.TruncateAt.END
                 setLineSpacing(0f, 1.1f)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (value != null) addView(TextView(context, null, 0, R.style.TextSmall).apply {
                 text = value
-                textSize = Style.TEXT_SMALL
+                textSize = Style.TEXT_BODY
                 setTextColor(ink)
                 alpha = 0.55f
                 isSingleLine = true

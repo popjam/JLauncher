@@ -28,6 +28,7 @@ import app.olauncher.helper.Vibecoding
 import app.olauncher.helper.allStats
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.ui.t3ui.T3TextContext
 import java.time.LocalDate
 import java.util.Locale
 
@@ -138,7 +139,7 @@ class StatListFragment : ListPageFragment() {
             setMargins(20.dpToPx(), 0, 20.dpToPx(), 12.dpToPx())
         })
         val ink = context.getColorFromAttr(R.attr.primaryColor)
-        fixed(getString(R.string.stats_home), StatIcons.HOME, ink, null, NavRoute(R.id.statsHomeFragment), home = true)
+        fixed(getString(R.string.stats_home), StatIcons.HOME, ink, null, NavRoute(R.id.statsHomeFragment))
         val today = LocalDate.now()
         fixed(getString(R.string.period_day), DayIcons.CALENDAR, ink,
             today.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())),
@@ -179,9 +180,9 @@ class StatListFragment : ListPageFragment() {
         }
     }
 
-    private fun fixed(name: String, icon: String, color: Int, value: String?, route: NavRoute, settings: NavRoute? = null, home: Boolean = false) {
+    private fun fixed(name: String, icon: String, color: Int, value: String?, route: NavRoute, settings: NavRoute? = null) {
         val open = { Nav.open(this, route) }
-        val row = line(name, icon, color, value, home) { open() }
+        val row = line(name, icon, color, value) { open() }
         rows.addView(row)
         if (!Lists.on(requireContext())) return
         statList.item(row, FIXED + name, label = name, selectable = false, group = FIXED, movable = false, open = route, onTap = { open() },
@@ -189,8 +190,8 @@ class StatListFragment : ListPageFragment() {
     }
 
     /** A row: the icon in its colour, the name, and today's value on the right. */
-    private fun line(name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false, onTap: () -> Unit): View =
-        statRow(requireContext(), name, icon, color, value, home, faded, onTap = onTap)
+    private fun line(name: String, icon: String, color: Int, value: String?, faded: Boolean = false, onTap: () -> Unit): View =
+        statRow(requireContext(), name, icon, color, value, faded, onTap = onTap)
 
     /** Each stat's today in a few words: a time or amount where it has one, else its face's name. */
     private fun todayValues(context: Context, stats: List<StatInfo>, data: MoodStore.Data): Map<String, String> {
@@ -237,15 +238,16 @@ class StatListFragment : ListPageFragment() {
         const val ROW_SIDE_DP = 24
         const val ROW_PAD_DP = 13
 
-        fun statRow(context: Context, name: String, icon: String, color: Int, value: String?, home: Boolean = false, faded: Boolean = false,
+        fun statRow(from: Context, name: String, icon: String, color: Int, value: String?, faded: Boolean = false,
                     locked: Boolean = false, onTap: () -> Unit): View {
+            val context = T3TextContext.lists(from)
             val ripple = TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
             val ink = context.getColorFromAttr(R.attr.primaryColor)
             return FlatRow(context).apply {
                 stacks = true
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(ROW_SIDE_DP.dpToPx(), (if (home) 16 else ROW_PAD_DP).dpToPx(), ROW_SIDE_DP.dpToPx(), (if (home) 16 else ROW_PAD_DP).dpToPx())
+                setPadding(ROW_SIDE_DP.dpToPx(), ROW_PAD_DP.dpToPx(), ROW_SIDE_DP.dpToPx(), ROW_PAD_DP.dpToPx())
                 setBackgroundResource(ripple)
                 alpha = when {
                     locked -> 0.4f

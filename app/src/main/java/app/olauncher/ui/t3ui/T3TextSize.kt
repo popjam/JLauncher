@@ -21,7 +21,7 @@ class T3TextContext {
         val night = now.uiMode and Configuration.UI_MODE_NIGHT_MASK
         if (base === this.base && fontScale == scale && night == this.night) return wrapped
         val config = Configuration(now).apply { this.fontScale = fontScale }
-        return ContextThemeWrapper(base, base.theme).apply { applyOverrideConfiguration(config) }.also {
+        return Scaled(base).apply { applyOverrideConfiguration(config) }.also {
             this.base = base
             scale = fontScale
             this.night = night
@@ -29,14 +29,13 @@ class T3TextContext {
         }
     }
 
+    private class Scaled(val plain: Context) : ContextThemeWrapper(plain, plain.theme)
+
     companion object {
         val SIZES = listOf(1.0f, 1.15f, 1.3f, 1.5f)
         val NAMES = listOf(R.string.size_normal, R.string.t3_text_15, R.string.t3_text_30, R.string.t3_text_50)
 
-        private val PREFIXES = listOf("t3.", "goosepipe.")
-
-        fun follows(source: String, key: String) =
-            if (source == app.olauncher.ui.DataLists.FOLDER) key == "t3" || key.startsWith("t3/") else PREFIXES.any(source::startsWith)
+        fun lists(context: Context): Context = (context as? Scaled)?.plain ?: context
 
         fun index(scale: Float) = SIZES.indexOfFirst { Math.abs(it - scale) < 0.05f }.coerceAtLeast(0)
     }

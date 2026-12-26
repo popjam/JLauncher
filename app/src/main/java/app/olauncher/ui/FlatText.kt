@@ -1,9 +1,7 @@
 package app.olauncher.ui
 
 import android.content.Context
-import android.text.TextPaint
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -13,30 +11,32 @@ import kotlin.math.ceil
 
 internal class FlatTextView(context: Context, defStyleRes: Int) : TextView(context, null, 0, defStyleRes) {
 
-    private var full = textSize
-    private val measuring = TextPaint()
+    private var wraps = false
+    val besideName get() = wraps || maxLines == 1
 
     override fun hasOverlappingRendering() = false
 
-    override fun setTextSize(unit: Int, size: Float) {
-        super.setTextSize(unit, size)
-        full = textSize
+    fun wrapIn(width: Float) {
+        if (fitIn(width)) return
+        wraps = true
+        isSingleLine = false
+        maxLines = UNDER_LINES
     }
 
     fun fitIn(width: Float): Boolean {
-        measuring.set(paint)
-        val words = text.toString()
-        val widthAt = { text: String, at: Float ->
-            measuring.textSize = at
-            ceil(measuring.measureText(text)) + 1f
+        if (wraps) {
+            wraps = false
+            isSingleLine = true
         }
-        val size = TitleFit.value(words, width, full, widthAt)
-        if (size != textSize) super.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-        val whole = widthAt(words, size) <= width
+        val whole = ceil(paint.measureText(text.toString())) + 1f <= width
         val most = if (whole) Int.MAX_VALUE else width.toInt() + compoundPaddingLeft + compoundPaddingRight
         if (most != maxWidth) maxWidth = most
         if (ellipsize == null) ellipsize = TextUtils.TruncateAt.END
         return whole
+    }
+
+    private companion object {
+        const val UNDER_LINES = 2
     }
 }
 
@@ -95,7 +95,7 @@ internal class FlatRow(context: Context, private val layered: Boolean = false) :
 
     private fun fitValue(name: TitleText, widthMeasureSpec: Int, heightMeasureSpec: Int): TextView? {
         val shown = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != View.GONE }
-        val value = shown.firstNotNullOfOrNull { v -> (v as? FlatTextView)?.takeIf { it.maxLines == 1 } } ?: return null
+        val value = shown.firstNotNullOfOrNull { v -> (v as? FlatTextView)?.takeIf { it.besideName } } ?: return null
         var room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
         shown.forEach { v ->
             val params = v.layoutParams as MarginLayoutParams
@@ -115,14 +115,14 @@ internal class FlatRow(context: Context, private val layered: Boolean = false) :
         val whole = value.fitIn(TitleFit.beside(room.toFloat(), name.fullWidth()))
         if (!stacks || value.text.isEmpty() || value !== shown.last()) return null
         val besideIt = room - value.paint.measureText(value.text.toString())
-        if (whole && (!name.fits || name.linesIn(besideIt) <= TitleFit.BESIDE_LINES)) return null
-        value.fitIn(room.toFloat())
+        if (whole && name.linesIn(besideIt) <= TitleFit.BESIDE_LINES) return null
+        value.wrapIn(room.toFloat())
         return value
     }
 }
 
 internal fun rowName(context: Context, defStyleRes: Int, lines: Int = 1): TextView =
-    if (Lists.on(context)) TitleText(context, null, 0, defStyleRes).apply { least = TitleFit.ROW_READABLE }
+    if (Lists.on(context)) TitleText(context, null, 0, defStyleRes).apply { least = TitleFit.ONE_SIZE }
     else TextView(context, null, 0, defStyleRes).apply {
         if (lines == 1) isSingleLine = true else maxLines = lines
         ellipsize = TextUtils.TruncateAt.END
@@ -132,7 +132,6 @@ private const val PREVIEW = 160
 
 internal fun TextView.wrapped() {
     isSingleLine = false
-    (this as? TitleText)?.fits = false
     maxLines = if (this is TitleText && text.length <= PREVIEW) Int.MAX_VALUE else 4
     ellipsize = TextUtils.TruncateAt.END
 }

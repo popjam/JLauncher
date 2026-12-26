@@ -168,6 +168,7 @@ internal object DataLists {
         val loadsWhenShown: (String) -> Boolean = { false },
         val preloadFreshMs: Long = FRESH_MS,
         val preloads: Boolean = true,
+        val kept: ((Context, String) -> List<DataRow>?)? = null,
         val shown: ((Fragment, String) -> Unit)? = null,
         val live: Live? = null,
         val host: ((Context, String) -> NavRoute)? = null,
@@ -545,14 +546,6 @@ class DataListPageFragment : ListPageFragment() {
         private const val POSTPONED_MS = 1_000L
     }
 
-    private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
-
-    override fun getContext(): android.content.Context? {
-        val base = super.getContext() ?: return null
-        val t3 = app.olauncher.ui.t3ui.T3TextContext.follows(sourceId, key) && app.olauncher.helper.Lists.on(base)
-        return if (t3) t3Text.of(base) else base
-    }
-
     internal val sourceId get() = arguments?.getString(DataLists.SOURCE).orEmpty()
     internal val key get() = arguments?.getString(DataLists.KEY).orEmpty()
     private val source get() = DataLists.source(sourceId)
@@ -643,7 +636,7 @@ class DataListPageFragment : ListPageFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        rowsLoaded = DataLists.cached(sourceId, key)
+        rowsLoaded = source?.kept?.invoke(requireContext(), key) ?: DataLists.cached(sourceId, key)
         if (!loadsWhenShown) reload()
     }
 

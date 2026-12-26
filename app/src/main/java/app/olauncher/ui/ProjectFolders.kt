@@ -239,6 +239,7 @@ internal object ProjectFolders {
         searchRows = { context, path, query -> find(path)?.searchRows?.invoke(context, query) },
         searchId = { path -> searchId(path) },
         loadsWhenShown = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.loadsWhenShown?.invoke(d.key) } ?: false },
+        kept = { context, path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.kept?.invoke(context, d.key) } },
         shown = { f, path ->
             find(path)?.onShown?.invoke(f)
             data(path)?.let { d -> DataLists.source(d.sourceId)?.shown?.invoke(f, d.key) }
