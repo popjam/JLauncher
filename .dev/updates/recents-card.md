@@ -185,3 +185,23 @@ It applies to master `d4e5ccf0` without conflicts; the two haven't been built or
 - Known limits: after leaving through a notification the card is listed only once Android has stopped JLauncher (mostly 2.5 to 4 s here, 8 s at most);
   the "Locked until" sheet shows over recents up to about 1.5 s before the page; password boxes look empty until the page itself takes over.
 - Script lessons: wait until the card is listed before opening recents; set the clock to noon, or the test's lockdown schedule blocks the apps.
+
+### 26 Dec, 15:50: last round, `ecc174f6` on `478d4b11` (Android 13)
+Local commit on the Mac, branch `recents-final` in `~/jl-recents-b`. Patch in Drive `JLauncher/recents-card.patch`, sha256 `e1514ebc693f16b2ba21fefc3436e15fcb0dec465b8908a2a7118c1c041759fc`.
+It applies to master `9fad3f23` without conflicts; the two haven't been built or tested together. 1,720 unit and 168 + 59 Python tests pass.
+- Changed: no 6 s cap any more, and a page still moving counts as touched; the page's picture is drawn once, not twice; the chat's connection and the app list's keyboard
+  wait until the page is really in front.
+- Time until the page takes touches, median [middle half], 480x854, one build with logging, runs alternated. The app code timed is the final one with the second picture switched off:
+  card tap 4.71 s [4.29-4.95] (n=10), ordinary app tap 1.96 s [1.57-2.33] (n=10); quick switch to the card 8.08 s [7.49-9.46], worst 16.8 (n=10), ordinary app
+  4.57 s [4.02-4.95] (n=8); today's way back without the card (Home, then Home again) 2.90 s [2.54-3.06] (n=10), about 0.6 s of it the script's own wait.
+- The second picture cost about 0.9 s (first 6 runs of each, same session): tap 5.58 s with, 4.71 s without; quick switch 8.54 and 7.62 s.
+- Where a card tap's time goes (medians): picture shown 0.32 s, Android's signal 1.31 s, page drawn 3.19 s, takes touches 4.71 s. In the traces our main thread ran about
+  0.4 to 0.7 s of an opening, and both processors were 85 to 100 % busy, mostly with Android's drawing and window work. NOT near an ordinary app, and it can't get there this way: the
+  page is a second app opening that may only start after the signal, and it alone takes 3.35 s here.
+- Long chat flings, main thread, n=12 each: 718 ms [590-934] without, 816 ms [762-1067] with the card; slow frames 44 and 42. In 3 of 12 runs the card was made early (3.5 to 8.4 s
+  in; 1214 ms median, the other 8 undisturbed ones 781 ms): a page not touched since it opened counts as quiet after 0.7 s, so a first fling right then can meet it.
+- KNOWN FLAW, not fixed: Android drops the hidden card now and then while JLauncher is in front. `left` makes a new one, and Android lists it before the app just opened.
+  After one more app, a quick switch goes to JLauncher instead of the app used last: 2 of 10 in the timing runs. Showing the card again in `onPause` might prevent it; untested,
+  and it could make a double press of recents from a page land on the card.
+- Repeated on this commit: typed text back 5 of 5; quick switch from a page 3 of 3 and from Home 4 of 4 to the last app; password page with two boxes 2 of 2, password only as
+  dots; Hidden apps left open and lockdown on: the card opens Apps with Hidden apps locked; setting off removes the card, on brings it back. No "not responding" from this build.
