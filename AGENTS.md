@@ -1147,6 +1147,15 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   goes into the kept chat, so it is never marked read. While the line is up the page looks at the chat every 10 s and at
   once on `changed`. t3-mock: `/_live` (see its docstring).
 
+### Memories, Changes, Jobs (the assistant's lists)
+- `ui/AssistantListPages.kt` (three list pages swiped in that order; `AssistantListPages.open(from, name)` is the one way in), `ui/AssistantItemPages.kt`,
+  `ui/AssistantActions.kt`; wire and wording rules in `t3/AssistantLists.kt` (tested), which mirrors T3 Mod's `contracts/src/mods/assistantLists.ts`: change both together.
+- The kept copy (`t3/AssistantListsStore.kt`, `noBackupFilesDir`) opens the pages at once and offline. A new `lists` stamp from `GET /assistant` or a live line deletes the
+  file before it is read again, so a forgotten memory doesn't stay.
+- Shut whenever the chat is (`T3Gate.listsShut`: Lock Personal Assistant, a timed block, lockdown, a locked assistant row), the kept copy included; an open page closes at once.
+- No phone assistant action: T3 Mod's own `assistant` tool serves these lists.
+- Testing: `t3-mock` `/_lists`; a debug build opens them with `T3TestReceiver --es kind assistant-lists --es list memories|changes|jobs`.
+
 ### Side button: the chat, the card or a voice note
 - `QuickSheetActivity` (JLauncher's second launcher entry, "Personal Assistant", so the side key can open it; the accessibility key
   catch starts it too): translucent, singleTask in its own task (`app.olauncher.quick`), not in recents. What it opens is Settings ›
