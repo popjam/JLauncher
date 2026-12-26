@@ -561,8 +561,8 @@ Behaviours (keep them on every page):
   rules and refused unless it locks more than now; then it runs the same code as a tap. `tomorrow` closes it so it can
   be suggested again the next day. `suggest --in chat` shows no card.
 - PC side: `tools/lockdown-pa/defensive.py` (`usage`, `suggest <file> [--in both|chat|home]`, `answers`, `clear`; tests in
-  `test_defensive.py`; `suggest` and `clear` refuse while the phone's Assistant switch is off), run each evening by the Personal Assistant's `PA: Defensive check` (rules and wording in its
-  `notes/defensive-mode.md`, preferences in `notes/lockdown.md`).
+  `test_defensive.py`; `suggest` and `clear` refuse while the phone's Assistant switch is off), run each evening by the Personal Assistant's job "Check your phone use" (rules, wording
+  and preferences in its Jobs and Memories).
 - Debug builds fake a suggestion: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.DefensiveTestReceiver
   --es habit screen|late|morning|app|spend` (optionally `--es pkg <package>`; `--es habit none` clears), then go Home
   with Defensive mode on.
