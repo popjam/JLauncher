@@ -678,7 +678,8 @@ Behaviours (keep them on every page):
   - Fewer screen checks (on): the accessibility service leaves out content-change events, only while `Lockdown.mayBlock` is
     false (lockdown on, breaks included, an app lock, a T3 lock or a reached limit = everything is watched) and no browser,
     Android settings, installer or home-picker window is on screen (all application windows: split screen, pop-ups). Any doubt
-    (no windows, an unreadable window, browser list not read yet) = everything. Anything new that can block must count in `mayBlock`.
+    (no windows, an unreadable window, browser list not read yet) = everything. Windows are read off the main thread: an app that
+    hangs can hold that call for seconds, which would freeze Home. Anything new that can block must count in `mayBlock`.
   - Checks with the screen off: slower only while nothing may block and there's no sound or call; the screen coming on checks at once.
   - Back up song history: only listening that didn't change the day's face waits; `BACKUP_MUSIC_WAITING` survives a restart.
   - Check Mac, TV and assistant: every minute whatever it says while something may block; an assistant push reads at once.
