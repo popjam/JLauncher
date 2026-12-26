@@ -1896,8 +1896,8 @@
     <string name="al_last">Last time</string>
     <string name="al_next">Next time</string>
     <string name="al_full_note">Full note</string>
-    <string name="al_source">Where from</string>
-    <string name="al_index">Index</string>
+    <string name="al_source">From</string>
+    <string name="al_index">Titles</string>
     <string name="al_lists">Lists</string>
     <string name="al_before">Before</string>
     <string name="al_now">Now</string>

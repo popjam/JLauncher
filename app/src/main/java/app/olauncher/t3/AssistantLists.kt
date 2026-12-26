@@ -115,6 +115,12 @@ object AssistantListsRules {
         return LocalMoment(at.toLocalDate().toString(), "%02d:%02d".format(java.util.Locale.ROOT, at.hour, at.minute))
     }
 
+    private val GLUED = Regex("(\\d) (?=(am|pm|${MONTHS.joinToString("|")})\\b)")
+
+    fun unbroken(moment: String): String = moment.split(", ").joinToString(", ") { it.replace(' ', '\u00A0') }
+
+    fun unbrokenTimes(words: String): String = words.replace(GLUED, "$1\u00A0")
+
     fun sections(words: String): List<PageSection> = words.split(Regex("^# ", RegexOption.MULTILINE)).mapNotNull { block ->
         val lines = block.split("\n")
         val heading = lines.first().trim()

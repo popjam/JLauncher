@@ -172,7 +172,7 @@ class AssistantItemFragment : Fragment() {
                     column.addView(words(section.text))
                 } else column.addView(words(m.words))
                 divider(column)
-                column.addView(line(getString(R.string.al_saved), AssistantListsRules.listDay(m.saved, today)))
+                column.addView(line(getString(R.string.al_saved), AssistantListsRules.unbroken(AssistantListsRules.listDay(m.saved, today))))
                 m.source?.let {
                     divider(column)
                     column.addView(line(getString(R.string.al_source), it))
@@ -187,7 +187,7 @@ class AssistantItemFragment : Fragment() {
                 }
                 divider(column)
                 val at = AssistantListsRules.local(c.at)
-                column.addView(line(getString(R.string.al_changed), at?.let { AssistantListsRules.listChanged(it, today) }.orEmpty()))
+                column.addView(line(getString(R.string.al_changed), at?.let { AssistantListsRules.unbroken(AssistantListsRules.listChanged(it, today)) }.orEmpty()))
                 if (c.undone) {
                     divider(column)
                     column.addView(line(getString(R.string.t3a_undone), ""))
@@ -197,14 +197,14 @@ class AssistantItemFragment : Fragment() {
                 head(column, j.title, offline)
                 column.addView(words(j.words))
                 divider(column)
-                if (j.whenText.isNotEmpty()) column.addView(line(getString(R.string.al_when), j.whenText))
+                if (j.whenText.isNotEmpty()) column.addView(line(getString(R.string.al_when), AssistantListsRules.unbrokenTimes(j.whenText)))
                 AssistantListsRules.local(j.last)?.let { at ->
                     divider(column)
-                    column.addView(line(getString(R.string.al_last), AssistantListsRules.listMoment(at, today)))
+                    column.addView(line(getString(R.string.al_last), AssistantListsRules.unbroken(AssistantListsRules.listMoment(at, today))))
                 }
                 j.failed?.let { column.addView(words(it, Style.WARNING)) }
                 divider(column)
-                val next = if (j.paused) getString(R.string.al_paused) else AssistantListsRules.local(j.next)?.let { AssistantListsRules.listMoment(it, today) }
+                val next = if (j.paused) getString(R.string.al_paused) else AssistantListsRules.local(j.next)?.let { AssistantListsRules.unbroken(AssistantListsRules.listMoment(it, today)) }
                 next?.let { column.addView(line(getString(R.string.al_next), it)) }
                 note(column, j.note)
             }

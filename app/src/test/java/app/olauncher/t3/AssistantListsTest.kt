@@ -157,4 +157,10 @@ class AssistantListsTest {
         assertEquals(listOf(PageSection("Who you are", "One.\n\nTwo # not a heading."), PageSection("Right now", "")),
             rules.sections("# Who you are\nOne.\n\nTwo # not a heading.\n\n# Right now"))
     }
+
+    @Test
+    fun aValueNeverBreaksInsideATimeOrADate() {
+        assertEquals("Sun\u00A027\u00A0Dec, 1:53\u00A0am", rules.unbroken("Sun 27 Dec, 1:53 am"))
+        assertEquals("Every day at 7 and 9\u00A0pm from 3\u00A0Jan", rules.unbrokenTimes("Every day at 7 and 9 pm from 3 Jan"))
+    }
 }

@@ -1,3 +1,7 @@
+# 2026-12-27
+- See what your assistant remembers, what it changed and the jobs it does for you. Open T3 settings, then your assistant, and pick Memories, Changes or Jobs. You can edit or forget a memory, undo a change and pause or remove a job.
+- "What it changed" is gone: the new Changes list replaces it.
+
 # 2026-12-26
 - Three new games to try on the experimental Tamagotchi: Sneak, Sumo and Gold mine. Turn them on under Tama, Experimental Tools, Experiments.
 - T3 in the Projects list only says Offline when T3 really can't be reached, and the word goes away by itself once it answers.
