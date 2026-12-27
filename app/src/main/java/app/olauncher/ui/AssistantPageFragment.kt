@@ -126,7 +126,7 @@ class AssistantPageFragment : Fragment() {
         internal fun takesSideButton(context: android.content.Context) =
             front != null && T3QuickStore.sideButton(context) == app.olauncher.t3.T3SideButton.CHAT
 
-        internal val front: AssistantPageFragment? get() = onScreen?.get()?.takeIf { it.started && !it.early && it.view != null && !it.cardsOnly && it.blockedUntil == null }
+        internal val front: AssistantPageFragment? get() = onScreen?.get()?.takeIf { it.started && it.view != null && !it.cardsOnly && it.blockedUntil == null }
 
         internal fun overApp() = AssistantPageFragment().apply { arguments = bundleOf(OVER_APP to true) }
 
@@ -185,7 +185,6 @@ class AssistantPageFragment : Fragment() {
     private var sending = false
     private var savedText: String? = null
     private var started = false
-    private var early = false
     private var phoneOff = false
     private var shownSig: Any? = null
     private var stick = false
@@ -239,7 +238,7 @@ class AssistantPageFragment : Fragment() {
     }
     private val poll = object : Runnable {
         override fun run() {
-            if (!started || early) return
+            if (!started) return
             val gen = pollGen
             val app = context?.applicationContext ?: return
             looking = true
@@ -558,9 +557,8 @@ class AssistantPageFragment : Fragment() {
     override fun onStart() {
         super.onStart()
         started = true
-        early = androidx.fragment.app.OutOfSight.now
         onScreen = java.lang.ref.WeakReference(this)
-        if (!early) T3QuickStore.setWordsWaiting(requireContext(), false, KEY)
+        T3QuickStore.setWordsWaiting(requireContext(), false, KEY)
         app.olauncher.helper.FilePicking.active = false
         T3Drafts.addListener(onDraft)
         T3VoiceSend.showing(KEY, onLateWords)
@@ -572,7 +570,7 @@ class AssistantPageFragment : Fragment() {
         showDraft()
         cardView.start()
         render()
-        if (!early) restartPoll()
+        restartPoll()
     }
 
     private fun restartPoll() {
@@ -597,7 +595,7 @@ class AssistantPageFragment : Fragment() {
     private fun syncLine() {
         val context = context ?: return
         val app = context.applicationContext
-        val wanted = started && !early && !cardsOnly && blockedUntil == null && T3Store(app).signedIn && T3AssistantStore.chat(app)?.enabled != false
+        val wanted = started && !cardsOnly && blockedUntil == null && T3Store(app).signedIn && T3AssistantStore.chat(app)?.enabled != false
         if (!wanted) return closeLine()
         val open = liveLine
         if (open == null || open.closed) liveLine = T3LiveLine.open(app, liveListener)
@@ -644,11 +642,6 @@ class AssistantPageFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        if (early) {
-            early = false
-            T3QuickStore.setWordsWaiting(requireContext(), false, KEY)
-            restartPoll()
-        }
         bar.comeBack()
         moving(true)
         render()

@@ -91,12 +91,6 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         // Pages opened a day, for JLauncher's project page (a counter, nothing more)
         navController.addOnDestinationChangedListener { _, destination, _ -> if (destination.id != R.id.mainFragment) app.olauncher.helper.OwnUse.pageOpened(this) }
         app.olauncher.ui.WhereIWasPages.watch(navController)
-        app.olauncher.helper.RecentsCard.host = cardHost
-        binding.root.viewTreeObserver.addOnScrollChangedListener { app.olauncher.helper.RecentsCard.touched() }
-        val onPage = { navController.currentDestination?.id.let { it != null && it != R.id.mainFragment } }
-        navController.addOnDestinationChangedListener { _, _, _ ->
-            if (onPage()) app.olauncher.helper.RecentsCard.pageShown(this, onPage)
-        }
         t3Grace = app.olauncher.ui.T3Grace.forNav(this, navController)
         app.olauncher.ui.RowGate.watch(this, navController)
         navController.addOnDestinationChangedListener { _, _, _ -> t3Grace?.recheck() }
@@ -140,7 +134,6 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         window.addFlags(FLAG_LAYOUT_NO_LIMITS)
         if (savedInstanceState == null && !openLockdownIfAsked(intent) && !openT3IfAsked(intent))
             binding.root.post { if (!isFinishing) app.olauncher.ui.T3Share.handle(this, navController, intent) }
-        if (app.olauncher.helper.RecentsCard.takeOpen(this, intent)) binding.root.post { if (!isFinishing) openedByCard() }
         // Updates and replies waiting for their machine go when the network comes back
         app.olauncher.t3.T3Outbox.watchNetwork(this)
 
@@ -164,10 +157,8 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     }
 
     override fun onStart() {
-        androidx.fragment.app.OutOfSight.over()
         super.onStart()
         app.olauncher.t3.SecretMemory.sweepLater()
-        app.olauncher.helper.RecentsCard.shown(this)
         restartLauncherOrCheckTheme()
     }
 
@@ -179,8 +170,6 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         isResumed = true
         leftForAnother = false
         app.olauncher.ui.KeptText.back()
-        app.olauncher.helper.RecentsCard.inFront(this)
-        cardHost.forgetPage()
         viewModel.isPrivateSpaceToggling = false
         viewModel.isPickingFile = false
         app.olauncher.ui.finishAccessibilityAsk(this, prefs)
@@ -213,7 +202,6 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     override fun onStop() {
         isResumed = false
-        app.olauncher.helper.RecentsCard.left(this)
         // Leaving JLauncher ends the few minutes the lockdown password was good for
         app.olauncher.helper.Lockdown.endGrace()
         val power = getSystemService(android.os.PowerManager::class.java)
@@ -230,16 +218,6 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         return super.dispatchTouchEvent(event)
     }
 
-    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
-        app.olauncher.helper.RecentsCard.launching()
-        super.startActivityForResult(intent, requestCode, options)
-    }
-
-    override fun onUserInteraction() {
-        super.onUserInteraction()
-        app.olauncher.helper.RecentsCard.touched()
-    }
-
     override fun onUserLeaveHint() {
         leftForAnother = true
         if (!app.olauncher.ui.AssistantPageFragment.takesSideButton(this)) backToHomeScreen()
@@ -247,14 +225,9 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     }
 
     override fun onNewIntent(intent: Intent?) {
-        if (!app.olauncher.helper.RecentsCard.isOpen(intent)) cardHost.forgetPage()
         app.olauncher.ui.KeptText.leaving()
         if (openLockdownIfAsked(intent) || openT3IfAsked(intent)) {
             app.olauncher.ui.t3ui.ReplyMediaViewer.dismissAll()
-            return super.onNewIntent(intent)
-        }
-        if (app.olauncher.helper.RecentsCard.takeOpen(this, intent)) {
-            openedByCard()
             return super.onNewIntent(intent)
         }
         // Shared to JLauncher from another app: into a T3 project's draft
@@ -286,93 +259,6 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
             app.olauncher.helper.WhereIWas.Action.NONE -> {}
         }
         super.onNewIntent(intent)
-    }
-
-    private fun openedByCard() {
-        val onHome = navController.currentDestination?.id == R.id.mainFragment
-        val locked = !onHome && app.olauncher.ui.WhereIWasPages.openLocked(this, navController)
-        val prepared = pagePrepared
-        pagePrepared = false
-        if (prepared && !onHome && !locked) {
-            window.decorView.requestApplyInsets()
-            return app.olauncher.ui.WhereIWasPages.settleAgain(this, navController)
-        }
-        when (app.olauncher.helper.RecentsCardRule.open(onHome, app.olauncher.ui.WhereIWasPages.remembered, locked)) {
-            app.olauncher.helper.RecentsCardRule.Open.STAY -> {}
-            app.olauncher.helper.RecentsCardRule.Open.HOME -> {
-                closePopups()
-                app.olauncher.ui.WhereIWasPages.clear()
-                if (!onHome) navController.popBackStack(R.id.mainFragment, false)
-            }
-            app.olauncher.helper.RecentsCardRule.Open.RESTORE -> {
-                closePopups()
-                app.olauncher.ui.WhereIWasPages.restore(this, navController)
-            }
-        }
-    }
-
-    private var pagePrepared = false
-
-    private val cardHost = object : app.olauncher.helper.RecentsCard.Host {
-        override fun preparePage(): app.olauncher.helper.RecentsCard.Page? = runCatching {
-            val root = window.decorView
-            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) || isFinishing || isDestroyed || root.width == 0) return null
-            if (navController.currentDestination?.id != R.id.mainFragment) {
-                if (app.olauncher.ui.WhereIWasPages.openLocked(this@MainActivity, navController)) return null
-            } else if (app.olauncher.ui.WhereIWasPages.remembered) {
-                closePopups()
-                @Suppress("DEPRECATION")
-                onStateNotSaved()
-                pagePrepared = app.olauncher.ui.WhereIWasPages.restore(this@MainActivity, navController, still = true)
-                supportFragmentManager.findFragmentById(R.id.nav_host_fragment)?.childFragmentManager?.executePendingTransactions()
-                if (pagePrepared) androidx.fragment.app.OutOfSight.start(this@MainActivity)
-                root.rootWindowInsets?.let { root.dispatchApplyWindowInsets(withoutKeyboard(it)) }
-            }
-            @Suppress("DEPRECATION")
-            app.olauncher.helper.RecentsCard.Page(draw(root), root.systemUiVisibility)
-        }.getOrNull()
-
-        private fun draw(root: View): android.graphics.Bitmap {
-            if (pagePrepared) {
-                layOut(root)
-                val visibility = root.visibility
-                root.visibility = View.VISIBLE
-                app.olauncher.ui.WhereIWasPages.settleNow(this@MainActivity, navController)
-                root.visibility = visibility
-                if (root.isLayoutRequested) layOut(root)
-            }
-            val picture = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
-            root.draw(android.graphics.Canvas(picture))
-            return picture
-        }
-
-        override fun forgetPage() {
-            if (!pagePrepared) return
-            pagePrepared = false
-            @Suppress("DEPRECATION")
-            onStateNotSaved()
-            navController.popBackStack(R.id.mainFragment, false)
-            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
-            supportFragmentManager.findFragmentById(R.id.nav_host_fragment)?.childFragmentManager?.executePendingTransactions()
-            androidx.fragment.app.OutOfSight.stop(this@MainActivity)
-        }
-
-        private fun withoutKeyboard(insets: android.view.WindowInsets): android.view.WindowInsets {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return insets
-            val keyboard = android.view.WindowInsets.Type.ime()
-            return android.view.WindowInsets.Builder(insets).setInsets(keyboard, android.graphics.Insets.NONE).setVisible(keyboard, false).build()
-        }
-
-        private fun layOut(root: View) {
-            root.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY))
-            root.layout(0, 0, root.width, root.height)
-        }
-    }
-
-    private fun closePopups() {
-        app.olauncher.ui.t3ui.ReplyMediaViewer.dismissAll()
-        app.olauncher.ui.Sheet.dismissAll()
-        app.olauncher.ui.t3ui.HoldMenu.dismissAll()
     }
 
     /** From a T3 notification: opens the quiz, approval or summary it is about */
@@ -562,7 +448,6 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     }
 
     override fun onDestroy() {
-        if (app.olauncher.helper.RecentsCard.host === cardHost) app.olauncher.helper.RecentsCard.host = null
         if (app.olauncher.assistant.AssistantSync.onApplied === assistantApplied) app.olauncher.assistant.AssistantSync.onApplied = null
         profileReceiver?.let {
             try {

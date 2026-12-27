@@ -9,7 +9,6 @@ import android.widget.EditText
 import android.widget.ScrollView
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.FragmentActivity
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph
 import androidx.navigation.NavOptions
@@ -72,9 +71,12 @@ object WhereIWasPages {
     /** Keeps the pages above Home, right before they're popped. Does nothing on Home. */
     fun snapshot(activity: FragmentActivity, nav: NavController) {
         val host = host(activity) ?: return
-        val entries = entries(nav)
+        val entries = nav.currentBackStack.value.filter { it.destination !is NavGraph && it.destination.id != R.id.mainFragment }
         if (entries.isEmpty()) return
-        val pages = pages(host, entries)
+        val pages = entries.map { entry ->
+            val args = host.childFragmentManager.findFragmentByTag(entry.id)?.arguments ?: entry.arguments
+            WhereIWas.Page(entry.destination.id, Bundle(args ?: Bundle()))
+        }
         val top = host.childFragmentManager.findFragmentByTag(entries.last().id)?.view
         var scroll: WhereIWas.Scroll? = null
         var scrollerId = View.NO_ID
@@ -91,25 +93,12 @@ object WhereIWasPages {
         snap = Snap(pages, scroll, scrollerId, scrollerClass, box)
     }
 
-    private fun entries(nav: NavController) =
-        nav.currentBackStack.value.filter { it.destination !is NavGraph && it.destination.id != R.id.mainFragment }
-
-    private fun pages(host: NavHostFragment, entries: List<NavBackStackEntry>) = entries.map { entry ->
-        val args = host.childFragmentManager.findFragmentByTag(entry.id)?.arguments ?: entry.arguments
-        WhereIWas.Page(entry.destination.id, Bundle(args ?: Bundle()))
-    }
-
-    fun openLocked(activity: FragmentActivity, nav: NavController): Boolean {
-        val host = host(activity) ?: return false
-        return WhereIWas.anyCut(pages(host, entries(nav))) { keep(activity, it) }
-    }
-
     fun clear() {
         snap = null
     }
 
     /** Pushes the kept pages again: those below without animation, the top one from the edge it left by */
-    fun restore(activity: FragmentActivity, nav: NavController, still: Boolean = false): Boolean {
+    fun restore(activity: FragmentActivity, nav: NavController): Boolean {
         val s = snap ?: return false
         val pages = WhereIWas.pagesToRestore(s.pages) { keep(activity, it) }
         if (pages.isEmpty()) {
@@ -134,7 +123,7 @@ object WhereIWasPages {
         try {
             for ((i, page) in pages.withIndex()) {
                 // Each gets its own copy, so the kept snapshot stays as it was if this page changes its arguments
-                val ok = runCatching { nav.navigate(page.destination, Bundle(page.args), if (i == pages.lastIndex && !still) last else below) }.isSuccess
+                val ok = runCatching { nav.navigate(page.destination, Bundle(page.args), if (i == pages.lastIndex) last else below) }.isSuccess
                 if (!ok) break
             }
         } finally {
@@ -142,17 +131,6 @@ object WhereIWasPages {
         }
         settle(activity, nav, s)
         return true
-    }
-
-    fun settleNow(activity: FragmentActivity, nav: NavController) {
-        val s = snap ?: return
-        val view = nav.currentBackStackEntry?.let { host(activity)?.childFragmentManager?.findFragmentByTag(it.id) }?.view ?: return
-        if (s.scroll != null) applyScroll(view, s, 0)
-        s.box?.let { applyBox(view, it, 0) }
-    }
-
-    fun settleAgain(activity: FragmentActivity, nav: NavController) {
-        snap?.let { settle(activity, nav, it) }
     }
 
     private fun keep(activity: FragmentActivity, page: WhereIWas.Page<Bundle>): WhereIWas.Keep = when {

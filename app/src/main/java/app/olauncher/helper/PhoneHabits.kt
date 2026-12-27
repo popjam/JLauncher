@@ -102,7 +102,6 @@ object PhoneHabits {
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             sawAny = true
-            if (RecentsCardRule.isCard(event.className)) continue
             when (event.eventType) {
                 UsageEvents.Event.KEYGUARD_HIDDEN -> pickups++
                 UsageEvents.Event.SCREEN_INTERACTIVE -> {

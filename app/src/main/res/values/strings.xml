@@ -1873,8 +1873,6 @@
     <string name="home_on_home_recents">Recent apps</string>
     <string name="home_on_home_where">Where I was</string>
     <string name="info_home_on_home">What pressing Home does when you\'re already on the home screen. Where I was goes back to the last page you left, as you left it. Recent apps needs the accessibility service.</string>
-    <string name="recents_card">Show in recent apps</string>
-    <string name="info_recents_card">Shows JLauncher in recent apps. Tapping it goes back to the page you left.</string>
     <string name="t3m_save">Save to phone</string>
     <string name="t3m_share">Share</string>
     <string name="t3m_copy">Copy</string>

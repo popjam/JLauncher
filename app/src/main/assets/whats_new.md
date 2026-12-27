@@ -6,7 +6,6 @@
 - Updates are grouped under Needs you, Working, Waiting and Done. Update pages have headings too, with an arrow on rows you can tap.
 - Pressing Home right after opening an app now always shows Home, not the page you had open before.
 - During lockdown, a Hidden apps page you had left open no longer comes back when you press Home again.
-- JLauncher now shows in recent apps. Tap it to go back to the page you left, with what you typed still there. Turn it off in Settings › Gestures.
 
 # 2026-12-26
 - Holding a message in your assistant's chat shows Copy, Share, Reply and Select on a solid strip, so they can be read over long messages.

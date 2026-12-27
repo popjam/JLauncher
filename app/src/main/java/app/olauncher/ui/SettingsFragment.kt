@@ -953,10 +953,6 @@ class SettingsFragment : LockdownBaseFragment() {
                 if (!service) row
                 else picked(row, homeOnHomeNames(), homeOnHomeChoices.indexOf(homeOnHomeNow(service))) { setHomeOnHome(it, service) }
             },
-            switch("recentsCard", getString(R.string.recents_card), R.string.info_recents_card, prefs.recentsCard) { on ->
-                app.olauncher.helper.RecentsCard.set(context, on)
-                render()
-            },
         )
     }
 

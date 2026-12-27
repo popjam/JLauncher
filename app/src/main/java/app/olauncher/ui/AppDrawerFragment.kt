@@ -433,16 +433,11 @@ class AppDrawerFragment : Fragment() {
 
     override fun onStart() {
         super.onStart()
-        keyboardDue = androidx.fragment.app.OutOfSight.now
-        if (!keyboardDue) binding.search.showKeyboard(prefs.autoShowKeyboard)
+        binding.search.showKeyboard(prefs.autoShowKeyboard)
     }
-
-    private var keyboardDue = false
 
     override fun onResume() {
         super.onResume()
-        if (keyboardDue) binding.search.showKeyboard(prefs.autoShowKeyboard)
-        keyboardDue = false
         if (!prefs.appListPixel) return
         IconRequests.watch(requireContext(), this) { redraw() }
         scheduleLockTick()

@@ -72,7 +72,6 @@ class Prefs(context: Context) {
     private val SHOWN_ON_DAY_OF_YEAR = "SHOWN_ON_DAY_OF_YEAR"
     private val HOME_BUTTON_SHOW_RECENTS = "HOME_BUTTON_SHOW_RECENTS"
     private val HOME_ON_HOME = "HOME_ON_HOME"
-    private val RECENTS_CARD = "RECENTS_CARD"
     private val LOCKDOWN_MODE_ON = "LOCKDOWN_MODE_ON"
     private val LOCKDOWN_PASSWORD_HASH = "LOCKDOWN_PASSWORD_HASH"
     private val LOCKDOWN_APP_DRAWER = "LOCKDOWN_APP_DRAWER"
@@ -389,10 +388,6 @@ class Prefs(context: Context) {
             if (prefs.contains(HOME_ON_HOME)) prefs.getInt(HOME_ON_HOME, -1) else null,
             if (prefs.contains(HOME_BUTTON_SHOW_RECENTS)) prefs.getBoolean(HOME_BUTTON_SHOW_RECENTS, false) else null)
         set(value) = prefs.edit { putInt(HOME_ON_HOME, value.code).remove(HOME_BUTTON_SHOW_RECENTS).apply() }
-
-    var recentsCard: Boolean
-        get() = prefs.getBoolean(RECENTS_CARD, true)
-        set(value) = prefs.edit { putBoolean(RECENTS_CARD, value).apply() }
 
     var lockdownModeOn: Boolean
         get() = prefs.getBoolean(LOCKDOWN_MODE_ON, false)

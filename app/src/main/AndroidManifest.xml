@@ -88,15 +88,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".RecentsCardActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
-            android:documentLaunchMode="intoExisting"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:taskAffinity="app.olauncher.recents"
-            android:theme="@style/RecentsCardTheme" />
-
         <!--
             Personal Assistant's quick sheet (T3), over whatever app is open: JLauncher's second app entry, so the
             phone's side key can be set to open it. One instance in its own task, so a press while it's open arrives
