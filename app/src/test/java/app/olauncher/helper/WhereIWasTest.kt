@@ -54,10 +54,19 @@ class WhereIWasTest {
 
     @Test
     fun `an app just opened from JLauncher means the next Home press only goes Home`() {
-        assertEquals(true, WhereIWas.onHome(homeShown = true, resumed = true, leftForAnother = false))
-        assertEquals(false, WhereIWas.onHome(homeShown = true, resumed = true, leftForAnother = true))
-        assertEquals(false, WhereIWas.onHome(homeShown = true, resumed = false, leftForAnother = false))
-        assertEquals(false, WhereIWas.onHome(homeShown = false, resumed = true, leftForAnother = false))
+        assertEquals(true, WhereIWas.onHome(homeShown = true, resumed = true, leftForAnother = false, sentHome = false))
+        assertEquals(false, WhereIWas.onHome(homeShown = true, resumed = true, leftForAnother = true, sentHome = false))
+        assertEquals(false, WhereIWas.onHome(homeShown = true, resumed = false, leftForAnother = false, sentHome = false))
+        assertEquals(false, WhereIWas.onHome(homeShown = false, resumed = true, leftForAnother = false, sentHome = false))
+    }
+
+    @Test
+    fun `closing a block message only goes Home`() {
+        assertEquals(false, WhereIWas.onHome(homeShown = true, resumed = true, leftForAnother = false, sentHome = true))
+        assertEquals(false, WhereIWas.sentHome(null, 10_000))
+        assertEquals(true, WhereIWas.sentHome(10_000, 10_000))
+        assertEquals(true, WhereIWas.sentHome(10_000, 12_000))
+        assertEquals(false, WhereIWas.sentHome(10_000, 12_001))
     }
 
     @Test

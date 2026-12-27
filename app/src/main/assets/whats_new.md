@@ -1,4 +1,5 @@
 # 2026-12-27
+- Closing the "Blocked until…" message now always leaves you on Home, not on the page you had open before.
 - T3 settings have new, simpler pages, the same as on your computer. Every line says what it does, and the old places now lead there.
 - You can choose what tapping your avatar on Home opens: the chat, its settings or nothing.
 - See what your assistant remembers, what it changed and the jobs it does for you. Open T3 settings, then your assistant, and pick Memories, Changes or Jobs. You can edit or forget a memory, undo a change and pause or remove a job.

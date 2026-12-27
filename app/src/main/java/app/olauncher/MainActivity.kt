@@ -277,8 +277,8 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         if (alreadyHome) app.olauncher.ui.HomeFragment.homePressedHook?.invoke()
         if (alreadyHome && app.olauncher.ui.HomeFragment.closeAppRowHook?.invoke() == true) return super.onNewIntent(intent)
         backToHomeScreen()
-        // Home on Home: recent apps, or back to the page left last
-        val action = app.olauncher.helper.WhereIWas.action(prefs.homeOnHome, app.olauncher.helper.WhereIWas.onHome(alreadyHome, isResumed, leftForAnother),
+        val sentHome = app.olauncher.helper.WhereIWas.sentHome(app.olauncher.helper.MyAccessibilityService.sentHomeAt, android.os.SystemClock.elapsedRealtime())
+        val action = app.olauncher.helper.WhereIWas.action(prefs.homeOnHome, app.olauncher.helper.WhereIWas.onHome(alreadyHome, isResumed, leftForAnother, sentHome),
             isAccessServiceEnabled(this), app.olauncher.ui.WhereIWasPages.remembered)
         when (action) {
             app.olauncher.helper.WhereIWas.Action.RECENTS -> viewModel.showRecentApps.call()

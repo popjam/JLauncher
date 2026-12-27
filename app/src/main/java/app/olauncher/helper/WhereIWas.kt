@@ -31,7 +31,12 @@ object WhereIWas {
     /** What a Home press does */
     enum class Action { NONE, RECENTS, RESTORE }
 
-    fun onHome(homeShown: Boolean, resumed: Boolean, leftForAnother: Boolean): Boolean = homeShown && resumed && !leftForAnother
+    fun onHome(homeShown: Boolean, resumed: Boolean, leftForAnother: Boolean, sentHome: Boolean): Boolean =
+        homeShown && resumed && !leftForAnother && !sentHome
+
+    private const val SENT_HOME_MS = 2_000L
+
+    fun sentHome(sentAt: Long?, now: Long): Boolean = sentAt != null && now - sentAt in 0..SENT_HOME_MS
 
     fun action(choice: Choice, alreadyHome: Boolean, service: Boolean, remembered: Boolean): Action = when {
         !alreadyHome -> Action.NONE

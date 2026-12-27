@@ -653,11 +653,8 @@ class MyAccessibilityService : AccessibilityService() {
         return ours && other
     }
 
-    /**
-     * Goes home: to JLauncher straight away when it takes Home back from another launcher, as Home would
-     * open that launcher
-     */
     private fun goHome() {
+        sentHomeAt = android.os.SystemClock.elapsedRealtime()
         if (Launchers.takesHomeBack(this)) Launchers.openJLauncher(this) else performGlobalAction(GLOBAL_ACTION_HOME)
     }
 
@@ -870,6 +867,8 @@ class MyAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var lastApp: String? = null
         @Volatile var lastAppLeft: Long = 0L
+        @Volatile var sentHomeAt: Long? = null
+            private set
 
         private const val SYSTEM_UI = "com.android.systemui"
 
