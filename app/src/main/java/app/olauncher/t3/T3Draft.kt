@@ -358,6 +358,7 @@ object T3ItemJson {
             if (i.ongoing) put("ongoing", true)
             i.userMessage?.let { put("userMessage", it) }
             i.media?.let { put("media", T3ReplyMedia.toJson(it)) }
+            i.earlier?.let { put("earlier", T3ReplyMedia.toJson(it)) }
             i.model?.let { m -> put("model", JSONObject().put("instanceId", m.instanceId).put("model", m.model).apply { m.label?.let { put("label", it) } }) }
             i.requestId?.let { put("requestId", it) }
             i.label?.let { put("label", it) }

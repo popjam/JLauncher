@@ -92,4 +92,15 @@ class GoosepipeUpdatesTest {
         assertNull(GoosepipeUpdates.split(" · Old mail"))
         assertNull(GoosepipeUpdates.split("JLauncher · "))
     }
+
+    @Test
+    fun readsPictures() {
+        val (with, without) = GoosepipeUpdates.parse("""{"updates": [
+          {"name": "A", "done": 1, "total": 1, "finished": true, "pictures": {"turnId": "run-1", "media": [{"source": "a.png", "kind": "image"}, {"source": "a.pdf", "kind": "file"}]}},
+          {"name": "B", "done": 1, "total": 1, "finished": true}
+        ]}""")
+        assertEquals("run-1", with.pictures!!.turnId)
+        assertEquals(listOf("a.png"), with.pictures!!.media.map { it.source })
+        assertNull(without.pictures)
+    }
 }

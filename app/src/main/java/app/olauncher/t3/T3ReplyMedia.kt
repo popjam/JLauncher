@@ -37,6 +37,8 @@ data class T3Media(
     val picture get() = kind != T3MediaKind.FILE
 }
 
+data class T3ReplyPictures(val turnId: String, val media: List<T3Media>)
+
 /**
  * Pictures and files in replies (pa9): reading the manifest, a fallback for servers without one (web pictures only), and
  * where each goes among a reply's blocks. Pure, so it can be tested.
@@ -69,6 +71,27 @@ object T3ReplyMedia {
         }
         return out
     }
+
+    fun pictures(o: JSONObject?): T3ReplyPictures? {
+        val turnId = o?.optString("turnId")?.takeIf { it.isNotBlank() } ?: return null
+        val media = parse(o.optJSONArray("media")).orEmpty().filter { it.picture }
+        return if (media.isEmpty()) null else T3ReplyPictures(turnId, media)
+    }
+
+    fun toJson(pictures: T3ReplyPictures): JSONObject = JSONObject().put("turnId", pictures.turnId).put("media", toJson(pictures.media))
+
+    data class Box(val width: Int, val height: Int)
+
+    fun rowBox(height: Int, room: Int, count: Int, picture: Box?, density: Float): Box {
+        val most = if (count > 1) room * PEEK_PERCENT / 100 else room
+        val shape = picture?.takeIf { it.width > 0 && it.height > 0 } ?: Box(3, 4)
+        val tall = if (picture == null) height else minOf(height, maxOf(1, (shape.height * density).toInt()))
+        val wide = (tall.toLong() * shape.width / shape.height).toInt()
+        if (wide <= most) return Box(maxOf(1, wide), tall)
+        return Box(most, maxOf(1, (most.toLong() * shape.height / shape.width).toInt()))
+    }
+
+    private const val PEEK_PERCENT = 78
 
     fun toJson(media: List<T3Media>): JSONArray = JSONArray().apply {
         media.forEach { m ->

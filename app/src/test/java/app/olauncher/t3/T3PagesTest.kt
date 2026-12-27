@@ -193,7 +193,7 @@ class T3PagesTest {
             T3Lock.Settings(),
         )
         assertEquals(
-            "screenshotMinutes=5 burstSeconds=60 mediaDays=30 mediaMegabytes=250 imagePx=2000 discardSeconds=10 secretMinutes=5 journalWords=150 statsSeconds=10 rowMinutes=5"
+            "screenshotMinutes=5 burstSeconds=60 mediaDays=30 mediaMegabytes=250 imagePx=2000 discardSeconds=10 secretMinutes=5 journalWords=150 statsSeconds=10 rowMinutes=5 pictureHeight=30"
                 .split(' ').toSet(),
             T3PhoneKey.entries.map { "${it.id}=${it.default}" }.toSet(),
         )

@@ -12,7 +12,8 @@ enum class T3PhoneKey(val id: String, val default: Int, val min: Int, val max: I
     SECRET_MINUTES("secretMinutes", 5, 1, 60, listOf(1, 2, 5, 10, 15, 30)),
     JOURNAL_WORDS("journalWords", 150, 10, 2000, listOf(50, 100, 150, 250, 400)),
     STATS_SECONDS("statsSeconds", 10, 0, 3600, listOf(0, 5, 10, 30, 60)),
-    ROW_MINUTES("rowMinutes", 5, 0, 1440, listOf(0, 1, 2, 5, 10, 15, 30, 60));
+    ROW_MINUTES("rowMinutes", 5, 0, 1440, listOf(0, 1, 2, 5, 10, 15, 30, 60)),
+    PICTURE_HEIGHT("pictureHeight", 30, 0, 60, listOf(0, 20, 25, 30, 35, 40, 50));
 
     fun clamp(value: Int) = if (this == STATS_SECONDS && value in 1..4) 5 else value.coerceIn(min, max)
 }
@@ -48,6 +49,8 @@ object T3PhoneSettings {
     fun statsSeconds(context: Context) = get(context, T3PhoneKey.STATS_SECONDS)
 
     fun rowMinutes(context: Context) = get(context, T3PhoneKey.ROW_MINUTES)
+
+    fun pictureHeightPx(context: Context) = context.resources.displayMetrics.heightPixels * get(context, T3PhoneKey.PICTURE_HEIGHT) / 100
 
     fun graceSeconds(settings: T3ServerSettings?): Int =
         T3ServerSettingsRules.intValue(settings, "t3Lock.graceSeconds", DEFAULT_GRACE_SECONDS).coerceIn(0, 3600)

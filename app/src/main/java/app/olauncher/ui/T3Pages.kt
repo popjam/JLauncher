@@ -56,6 +56,7 @@ import app.olauncher.ui.t3ui.ScreenshotAccess
 import app.olauncher.ui.t3ui.ScreenshotsPage
 import app.olauncher.ui.t3ui.MarkdownView
 import app.olauncher.ui.t3ui.ReplyMediaContext
+import app.olauncher.ui.t3ui.ReplyPictureRow
 import app.olauncher.t3.T3Detect
 import app.olauncher.ui.t3ui.T3Colors
 import java.util.UUID
@@ -194,7 +195,11 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
             else -> R.string.t3_summary
         }))
 
-        fun body(card: Card) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }.also { card.addBody(it) }
+        var lastBody: LinearLayout? = null
+        fun body(card: Card) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }.also {
+            card.addBody(it)
+            lastBody = it
+        }
         fun LinearLayout.paragraph(words: String, alpha: Int = 255, top: Int = 0) = addView(TextView(context, null, 0, R.style.TextSmall).apply {
             textSize = Style.TEXT_BODY
             setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(ink, alpha))
@@ -232,15 +237,6 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
                 body(Card(heading.orEmpty())).markdown(md, top = 0)
             }
         }
-        // Pictures and files the text shown doesn't place (all of them in the short view): after it, in the reply's order
-        if (media != null && media.media.isNotEmpty()) {
-            val placed = replyViews.flatMap { it.placed }.toSet()
-            val rest = media.media.filter { it.source !in placed }
-            if (rest.isNotEmpty()) {
-                val host = replyViews.lastOrNull() ?: firstBody.markdown("", top = 0)
-                host.appendMedia(rest)
-            }
-        }
         i?.needsYou?.let { needs ->
             if (perHeading) body(Card(getString(R.string.t3_needs_you))).markdown(needs, top = 0, reply = false)
             else {
@@ -248,6 +244,19 @@ class T3SummaryPageFragment : ProjectCardPageFragment() {
                 firstBody.markdown(needs, top = 2, reply = false)
             }
         }
+        val placed = replyViews.flatMap { it.placed }.toSet()
+        val rest = media?.media.orEmpty().filter { it.source !in placed }
+        val unplaced = media?.showing(rest.filter { it.picture })?.takeIf { it.gallery.isNotEmpty() }
+        val earlier = if (media?.gallery.isNullOrEmpty()) i?.let { ReplyMediaContext.earlier(it) { file, _ -> askAbout(file) } } else null
+        val row = (unplaced ?: earlier)?.let { ReplyPictureRow.of(context, it) }
+        val under = lastBody ?: firstBody
+        row?.let {
+            under.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = if (under.childCount > 0) 12.dpToPx() else 0
+            })
+        }
+        val below = rest.filter { !it.picture || (full && row == null) }
+        if (below.isNotEmpty()) under.markdown("", top = 0).appendMedia(below)
         if (firstBody.childCount == 0 && sections.size <= 1 && i?.needsYou == null) {
             if (first != null) first.showNote(getString(R.string.t3_no_message)) else firstBody.paragraph(getString(R.string.t3_no_message), alpha = 150)
         }

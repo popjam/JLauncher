@@ -49,6 +49,7 @@ object GoosepipeUpdates {
         val tracked: Boolean = true,
         val shortName: String? = null,
         val ownName: Boolean = false,
+        val pictures: app.olauncher.t3.T3ReplyPictures? = null,
     ) {
         val finished get() = finishedFlag ?: (percent >= 100)
         val timeline get() = tracked && steps.isNotEmpty()
@@ -83,7 +84,8 @@ object GoosepipeUpdates {
                 app.olauncher.t3.T3Waits.parseWait(u.optJSONObject("wait")), app.olauncher.t3.T3Waits.parseBuild(u.optJSONObject("build")),
                 steps, u.optInt("earlier").coerceIn(0, steps.size),
                 if (u.has("before") && !u.isNull("before")) u.optInt("before", -1).takeIf { it >= 0 }?.coerceAtMost(100) else null,
-                activity, u.optBoolean("tracked", true), u.str("shortName")?.trim(), u.optBoolean("ownName"))
+                activity, u.optBoolean("tracked", true), u.str("shortName")?.trim(), u.optBoolean("ownName"),
+                app.olauncher.t3.T3ReplyMedia.pictures(u.optJSONObject("pictures")))
         }
     }
 

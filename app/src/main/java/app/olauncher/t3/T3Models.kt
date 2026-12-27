@@ -241,6 +241,7 @@ data class T3Item(
     val userMessage: String? = null,
     /** Done/stopped: the pictures and files the full reply shows (the server's manifest); null from a server without one */
     val media: List<T3Media>? = null,
+    val earlier: T3ReplyPictures? = null,
     val progress: T3Progress? = null,
     val label: String? = null,
     val url: String? = null,
@@ -442,6 +443,7 @@ object T3Models {
             model = model(o.optJSONObject("model")),
             userMessage = o.str("userMessage"),
             media = T3ReplyMedia.parse(o.optJSONArray("media")),
+            earlier = T3ReplyMedia.pictures(o.optJSONObject("earlier")),
             progress = if (kind == T3Kind.QUIZ) (o.optJSONObject("progress") ?: o.optJSONObject("quiz")?.optJSONObject("progress"))?.let { progress(it) } else null,
             label = o.str("label"),
             url = o.str("url"),

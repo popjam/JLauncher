@@ -21,6 +21,7 @@ internal object T3PhoneSettingRows {
         Def(T3PhoneKey.JOURNAL_WORDS, R.string.t3p_journal_words, R.string.info_t3p_journal_words, R.string.t3p_unit_words),
         Def(T3PhoneKey.STATS_SECONDS, R.string.t3p_stats_seconds, R.string.info_t3p_stats_seconds, R.string.t3p_unit_seconds),
         Def(T3PhoneKey.ROW_MINUTES, R.string.t3p_row_minutes, R.string.info_t3p_row_minutes, R.string.t3p_unit_minutes),
+        Def(T3PhoneKey.PICTURE_HEIGHT, R.string.t3p_picture_height, R.string.info_t3p_picture_height, R.string.t3p_unit_percent),
     )
 
     fun def(key: T3PhoneKey) = DEFS.first { it.key == key }
@@ -40,7 +41,7 @@ internal object T3PhoneSettingRows {
     }
 
     fun text(context: Context, key: T3PhoneKey, value: Int) =
-        if ((key == T3PhoneKey.STATS_SECONDS || key == T3PhoneKey.ROW_MINUTES) && value == 0) context.getString(R.string.off) else context.getString(def(key).unit, value)
+        if (value == 0 && (key == T3PhoneKey.STATS_SECONDS || key == T3PhoneKey.ROW_MINUTES || key == T3PhoneKey.PICTURE_HEIGHT)) context.getString(R.string.off) else context.getString(def(key).unit, value)
 
     fun rows(page: SettingsFragment, keys: List<T3PhoneKey>, level: Int = 0): List<SettingRow> = keys.map { row(page, it, level) }
 

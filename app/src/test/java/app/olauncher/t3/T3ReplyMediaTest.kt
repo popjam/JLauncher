@@ -135,4 +135,37 @@ class T3ReplyMediaTest {
         assertEquals("1.5 MB", T3ReplyMedia.size(1_572_864))
         assertEquals("900 B", T3ReplyMedia.size(900))
     }
+
+    @Test
+    fun earlierPicturesKeepOnlyPictures() {
+        val json = org.json.JSONObject("""{"turnId":"run-1","media":[
+            {"source":"/home/james/shots/home.png","kind":"image","name":"home.png","mimeType":"image/png","sizeBytes":48213,"width":1080,"height":2400},
+            {"source":"out/report.pdf","kind":"file","name":"report.pdf"}
+        ]}""")
+        val pictures = T3ReplyMedia.pictures(json)
+        assertEquals(T3ReplyPictures("run-1", listOf(shot)), pictures)
+        assertEquals(pictures, T3ReplyMedia.pictures(T3ReplyMedia.toJson(pictures!!)))
+        assertNull(T3ReplyMedia.pictures(null))
+        assertNull(T3ReplyMedia.pictures(org.json.JSONObject("""{"media":[{"source":"a.png","kind":"image"}]}""")))
+        assertNull(T3ReplyMedia.pictures(org.json.JSONObject("""{"turnId":"run-1","media":[{"source":"a.pdf","kind":"file"}]}""")))
+    }
+
+    @Test
+    fun rowPicturesShareOneHeightAndStayInTheRoom() {
+        val phone = T3ReplyMedia.Box(1080, 2400)
+        val wide = T3ReplyMedia.Box(2400, 600)
+        assertEquals(T3ReplyMedia.Box(115, 256), T3ReplyMedia.rowBox(256, 420, 1, phone, 1.5f))
+        assertEquals(T3ReplyMedia.Box(420, 105), T3ReplyMedia.rowBox(256, 420, 1, wide, 1.5f))
+        assertEquals(T3ReplyMedia.Box(327, 81), T3ReplyMedia.rowBox(256, 420, 3, wide, 1.5f))
+        assertEquals(T3ReplyMedia.Box(60, 60), T3ReplyMedia.rowBox(256, 420, 1, T3ReplyMedia.Box(40, 40), 1.5f))
+        assertEquals(T3ReplyMedia.Box(192, 256), T3ReplyMedia.rowBox(256, 420, 1, null, 1.5f))
+    }
+
+    @Test
+    fun aKeptItemStillHasItsEarlierPictures() {
+        val item = T3Models.item(org.json.JSONObject("""{"id":"a","kind":"done","threadId":"t","turnId":"run-2",
+            "earlier":{"turnId":"run-1","media":[{"source":"a.png","kind":"image","name":"a.png"}]}}"""))!!
+        assertEquals("run-1", item.earlier!!.turnId)
+        assertEquals(item.earlier, T3Models.item(T3ItemJson.of(item))!!.earlier)
+    }
 }

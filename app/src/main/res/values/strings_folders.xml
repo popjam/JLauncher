@@ -31,6 +31,7 @@
 
     <!-- Goosepipe update page -->
     <string name="gp_progress">Progress</string>
+    <string name="gp_pictures">Pictures</string>
     <string name="gp_built">%1$d built</string>
     <string name="gp_phase">Phase</string>
     <string name="gp_step">Step</string>

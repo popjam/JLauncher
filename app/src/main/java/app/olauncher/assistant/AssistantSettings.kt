@@ -535,6 +535,7 @@ object AssistantSettings {
             phoneNumber(T3PhoneKey.SECRET_MINUTES, R.string.t3p_secret_minutes),
             phoneNumber(T3PhoneKey.STATS_SECONDS, R.string.t3p_stats_seconds),
             phoneNumber(T3PhoneKey.ROW_MINUTES, R.string.t3p_row_minutes),
+            phoneNumber(T3PhoneKey.PICTURE_HEIGHT, R.string.t3p_picture_height),
             phoneNumber(T3PhoneKey.JOURNAL_WORDS, R.string.t3p_journal_words, NOTES),
 
             SettingDef("lockdown.blockNewApps", "blockNew", LOCKDOWN, R.string.lockdown_block_new_apps, SettingType.BOOL, loosens = "off",

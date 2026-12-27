@@ -67,7 +67,12 @@ class ReplyMediaContext(
     /** What full screen swipes through: the pictures, GIFs and videos */
     val gallery: List<T3Media> get() = media.filter { it.picture }
 
+    fun showing(only: List<T3Media>) = ReplyMediaContext(env, threadId, turnId, only, onAsk)
+
     companion object {
+        fun earlier(item: T3Item, onAsk: ((File, T3Media) -> Unit)? = null) =
+            item.earlier?.let { ReplyMediaContext(item.environmentId, item.threadId, it.turnId, it.media, onAsk) }
+
         /** A finished item's pictures and files (its manifest, or web pictures in its text from an older T3 Mod) */
         fun of(item: T3Item, onAsk: ((File, T3Media) -> Unit)? = null) =
             ReplyMediaContext(item.environmentId, item.threadId, item.turnId, T3ReplyMedia.of(item.media, item.message), onAsk)
@@ -385,7 +390,11 @@ class PictureView(
     val media: T3Media,
     private val square: Boolean,
     private val tall: Float = 0.62f,
+    private val rowHeight: Int = 0,
+    private val rowCount: Int = 1,
 ) : FrameLayout(context) {
+
+    var rowRoom = 0
 
     var onFailed: (() -> Unit)? = null
 
@@ -497,6 +506,18 @@ class PictureView(
             super.onMeasure(MeasureSpec.makeMeasureSpec(s, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(s, MeasureSpec.EXACTLY))
             return
         }
+        if (rowHeight > 0) {
+            val shape = when {
+                failed -> T3ReplyMedia.Box(1, 1)
+                media.width != null && media.height != null -> T3ReplyMedia.Box(media.width, media.height)
+                media.kind == T3MediaKind.VIDEO -> T3ReplyMedia.Box(1600, 900)
+                else -> bitmap?.let { T3ReplyMedia.Box(it.width, it.height) }
+            }
+            val density = if (failed) rowHeight.toFloat() else resources.displayMetrics.density
+            val box = T3ReplyMedia.rowBox(rowHeight, rowRoom, rowCount, shape, density)
+            super.onMeasure(MeasureSpec.makeMeasureSpec(box.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(box.height, MeasureSpec.EXACTLY))
+            return
+        }
         val available = MeasureSpec.getSize(widthMeasureSpec)
         val r = ratio()
         val cap = (resources.displayMetrics.heightPixels * tall).toInt()
@@ -557,6 +578,40 @@ class ReplyMediaStrip(context: Context) : TableScroller(context) {
         })
         setOnClickListener { v -> ReplyMediaViews.open(v, rc, m) }
         setOnLongClickListener { v -> ReplyMediaViews.hold(v, rc, m); true }
+    }
+}
+
+class ReplyPictureRow(context: Context, rc: ReplyMediaContext, height: Int) : TableScroller(context) {
+
+    private val pictures = rc.gallery.map { PictureView(context, rc, it, square = false, rowHeight = height, rowCount = rc.gallery.size) }
+
+    init {
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            pictures.forEachIndexed { i, p ->
+                addView(p, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { if (i > 0) marginStart = 8.dpToPx() })
+            }
+        })
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        pictures.forEach { p ->
+            if (p.rowRoom != room) {
+                p.rowRoom = room
+                p.forceLayout()
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    companion object {
+        fun of(context: Context, rc: ReplyMediaContext): ReplyPictureRow? {
+            val height = app.olauncher.t3.T3PhoneSettings.pictureHeightPx(context)
+            return if (height <= 0 || rc.gallery.isEmpty()) null else ReplyPictureRow(context, rc, height)
+        }
     }
 }
 

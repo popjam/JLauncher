@@ -16,7 +16,10 @@ import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3Failure
+import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.T3Waits
+import app.olauncher.ui.t3ui.ReplyMediaContext
+import app.olauncher.ui.t3ui.ReplyPictureRow
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
@@ -52,6 +55,9 @@ internal object T3UpdateRows {
         val percent = if (u.finished) context.getString(R.string.project_done) else context.getString(R.string.proj_hint_percent, u.percent)
         val under = listOfNotNull(fullName(context, u), machines(context, u)).joinToString("\n")
         list += DataRow("progress", context.getString(R.string.gp_progress), FolderIcons.PROGRESS, amber, part = RowPart.Custom { page -> progress(page, u, percent, under) })
+        pictures(context, u)?.let { rc ->
+            list += DataRow("pictures", context.getString(R.string.gp_pictures), T3PageIcons.IMAGE, amber, part = RowPart.Custom { page -> pictureRow(page, rc) })
+        }
         u.waiting?.takeIf { !u.finished }?.let { reason ->
             list += head(context, "needs", R.string.gp_needs_you, filled = true)
             list += text("reason", reason, StatIcons.WARNING)
@@ -69,6 +75,20 @@ internal object T3UpdateRows {
         )
         if (about.isNotEmpty()) list += listOf(head(context, "about", R.string.gp_about)) + about
         return list
+    }
+
+    private fun pictures(context: Context, u: GoosepipeUpdates.Update): ReplyMediaContext? {
+        val found = u.pictures?.takeIf { u.finished && T3PhoneSettings.pictureHeightPx(context) > 0 } ?: return null
+        return ReplyMediaContext(u.environmentId, u.threadId ?: return null, found.turnId, found.media)
+    }
+
+    private fun pictureRow(page: ListPageFragment, rc: ReplyMediaContext): View {
+        val context = page.requireContext()
+        val side = StatListFragment.ROW_SIDE_DP.dpToPx()
+        return LinearLayout(context).apply {
+            setPadding(side, 4.dpToPx(), side, 8.dpToPx())
+            ReplyPictureRow.of(context, rc)?.let { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        }
     }
 
     private fun head(context: Context, key: String, name: Int, filled: Boolean = false) =
