@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     private lateinit var binding: ActivityMainBinding
     private var timerJob: Job? = null
     private var isResumed = false
+    private var leftForAnother = false
     private var profileReceiver: BroadcastReceiver? = null
 
 //    override fun onBackPressed() {
@@ -176,6 +177,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         app.olauncher.helper.UsageAccess.invalidate()
         app.olauncher.helper.Tracking.invalidate()
         isResumed = true
+        leftForAnother = false
         app.olauncher.ui.KeptText.back()
         app.olauncher.helper.RecentsCard.inFront(this)
         cardHost.forgetPage()
@@ -239,6 +241,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     }
 
     override fun onUserLeaveHint() {
+        leftForAnother = true
         if (!app.olauncher.ui.AssistantPageFragment.takesSideButton(this)) backToHomeScreen()
         super.onUserLeaveHint()
     }
@@ -275,7 +278,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         if (alreadyHome && app.olauncher.ui.HomeFragment.closeAppRowHook?.invoke() == true) return super.onNewIntent(intent)
         backToHomeScreen()
         // Home on Home: recent apps, or back to the page left last
-        val action = app.olauncher.helper.WhereIWas.action(prefs.homeOnHome, alreadyHome && isResumed,
+        val action = app.olauncher.helper.WhereIWas.action(prefs.homeOnHome, app.olauncher.helper.WhereIWas.onHome(alreadyHome, isResumed, leftForAnother),
             isAccessServiceEnabled(this), app.olauncher.ui.WhereIWasPages.remembered)
         when (action) {
             app.olauncher.helper.WhereIWas.Action.RECENTS -> viewModel.showRecentApps.call()

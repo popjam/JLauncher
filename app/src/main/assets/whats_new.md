@@ -4,6 +4,7 @@
 - See what your assistant remembers, what it changed and the jobs it does for you. Open T3 settings, then your assistant, and pick Memories, Changes or Jobs. You can edit or forget a memory, undo a change and pause or remove a job.
 - "What it changed" is gone: the new Changes list replaces it.
 - Updates are grouped under Needs you, Working, Waiting and Done. Update pages have headings too, with an arrow on rows you can tap.
+- Pressing Home right after opening an app now always shows Home, not the page you had open before.
 - During lockdown, a Hidden apps page you had left open no longer comes back when you press Home again.
 - JLauncher now shows in recent apps. Tap it to go back to the page you left, with what you typed still there. Turn it off in Settings › Gestures.
 

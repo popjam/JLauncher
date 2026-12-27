@@ -31,10 +31,8 @@ object WhereIWas {
     /** What a Home press does */
     enum class Action { NONE, RECENTS, RESTORE }
 
-    /**
-     * A Home press: only one made while JLauncher is already on Home and in front ([alreadyHome]) does anything.
-     * Recent apps needs the accessibility service ([service]); Where I was needs a page to go back to ([remembered]).
-     */
+    fun onHome(homeShown: Boolean, resumed: Boolean, leftForAnother: Boolean): Boolean = homeShown && resumed && !leftForAnother
+
     fun action(choice: Choice, alreadyHome: Boolean, service: Boolean, remembered: Boolean): Action = when {
         !alreadyHome -> Action.NONE
         choice == Choice.RECENTS && service -> Action.RECENTS

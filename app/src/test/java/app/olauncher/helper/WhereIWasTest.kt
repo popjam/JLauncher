@@ -53,6 +53,14 @@ class WhereIWasTest {
     private val settings = 6
 
     @Test
+    fun `an app just opened from JLauncher means the next Home press only goes Home`() {
+        assertEquals(true, WhereIWas.onHome(homeShown = true, resumed = true, leftForAnother = false))
+        assertEquals(false, WhereIWas.onHome(homeShown = true, resumed = true, leftForAnother = true))
+        assertEquals(false, WhereIWas.onHome(homeShown = true, resumed = false, leftForAnother = false))
+        assertEquals(false, WhereIWas.onHome(homeShown = false, resumed = true, leftForAnother = false))
+    }
+
+    @Test
     fun pagesComeBackInOrder() {
         val pages = listOf(Page(list, "stats"), Page(stat, "mood"))
         assertEquals(pages, WhereIWas.pagesToRestore(pages) { Keep.YES })
