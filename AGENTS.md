@@ -427,6 +427,8 @@ Behaviours (keep them on every page):
   - Password boxes look empty in the picture until the page itself takes over.
 - Usage events of `RecentsCardActivity` are not use of JLauncher or of another app: anything new that reads them skips `RecentsCardRule.isCard`.
 - In Android's own recents screen, Back goes Home, not to the app behind it: test scripts tap the app's card instead.
+- To take the card out, don't revert 11419c48 by itself: it conflicts with e7188b75 (the Home press fix) in `MainActivity.kt`.
+- The resolved revert is 5d122911 at `refs/wip/revert-recents-card` on GitHub: `git fetch origin refs/wip/revert-recents-card`, then `git cherry-pick FETCH_HEAD`. It keeps both fixes.
 
 ## Home's layouts
 - `home.layout`: `faceRight` (default), `faceMiddle`, `classic`. Classic keeps its own code path in `HomeFragment` and must stay pixel-identical;
