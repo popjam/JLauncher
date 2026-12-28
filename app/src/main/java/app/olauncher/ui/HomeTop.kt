@@ -40,7 +40,7 @@ import java.util.Date
 import java.util.Locale
 
 class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayout, private val apps: List<HomeAppView>, private val dots: View,
-              private val notices: List<View>, private val host: Host) {
+              private val notices: List<View>, private val floating: View, private val host: Host) {
 
     class Shown(val icon: String, val color: Int, val text: String, val more: String?, val label: String, val alpha: Float = 1f)
 
@@ -240,6 +240,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         val nav = ViewCompat.getRootWindowInsets(main)?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
         val margin = dotsMargin(nav, dp).toInt()
         (dots.layoutParams as FrameLayout.LayoutParams).let { if (it.bottomMargin != margin) { it.bottomMargin = margin; dots.layoutParams = it } }
+        float((header.measuredHeight - plan.rowsBottom).toInt().coerceAtLeast(margin))
         val top = plan.rowsTop.toInt()
         val bottom = (header.measuredHeight - plan.rowsBottom).toInt().coerceAtLeast(0)
         if (appsLayout.paddingTop != top || appsLayout.paddingBottom != bottom || appsLayout.paddingLeft != 0) appsLayout.setPadding(0, top, 0, bottom)
@@ -253,6 +254,18 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
                 app.layoutParams = params
             }
         }
+    }
+
+    private fun float(bottom: Int) {
+        val params = floating.layoutParams as FrameLayout.LayoutParams
+        val gravity = Gravity.BOTTOM or if (prefs.homeAlignment == Gravity.END) Gravity.START else Gravity.END
+        val side = StatListFragment.ROW_SIDE_DP.dpToPx()
+        if (params.bottomMargin == bottom && params.gravity == gravity && params.leftMargin == side && params.rightMargin == side) return
+        params.gravity = gravity
+        params.setMargins(side, 0, side, bottom)
+        params.marginStart = side
+        params.marginEnd = side
+        floating.layoutParams = params
     }
 
     fun startDrag(view: HomePartView, x: Float, y: Float, onHide: () -> Unit): DragSession? {

@@ -355,6 +355,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         appRowBackdrop = null
         appRowHeld = null
         closeRowOnBack.isEnabled = false
+        if (_binding != null) showAppUpdate()
         if (lockedInRow) {
             lockedInRow = false
             if (_binding != null) populateHomeApps()
@@ -437,6 +438,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         appRowBackdrop = backdrop
         appRowHeld = view
         closeRowOnBack.isEnabled = true
+        showAppUpdate()
     }
 
     private fun scrolling(cells: LinearLayout, width: Int): ViewGroup {
@@ -506,7 +508,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             app.olauncher.t3.T3AppUpdate.State.INSTALLING -> R.string.t3_update_installing
             else -> R.string.t3_update_ready
         })
-        line.isVisible = state != app.olauncher.t3.T3AppUpdate.State.NONE &&
+        line.isVisible = state != app.olauncher.t3.T3AppUpdate.State.NONE && appRow == null &&
             !binding.setDefaultLauncher.isVisible && !binding.firstRunTips.isVisible
         top?.relayout()
     }
@@ -1659,6 +1661,13 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 it.bottomMargin = dotsMargin
                 binding.pageIndicator.layoutParams = it
             }
+            (binding.appUpdate.layoutParams as FrameLayout.LayoutParams).let {
+                it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                it.setMargins(20.dpToPx(), 0, 20.dpToPx(), 56.dpToPx())
+                it.marginStart = 20.dpToPx()
+                it.marginEnd = 20.dpToPx()
+                binding.appUpdate.layoutParams = it
+            }
             underRow.isVisible = true
             if (isResumed) drawing?.resume()
         } else {
@@ -1667,7 +1676,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             drawing?.hide()
             appViews.forEach { it.setCompoundDrawablesRelative(null, null, null, null) }
             top = HomeTop(binding.mainLayout, apps, appViews, binding.pageIndicator,
-                listOf(binding.setDefaultLauncher, binding.firstRunTips, binding.appUpdate), topHost)
+                listOf(binding.setDefaultLauncher, binding.firstRunTips), binding.appUpdate, topHost)
             if (isResumed) top?.resume()
         }
     }

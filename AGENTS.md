@@ -439,6 +439,8 @@ Behaviours (keep them on every page):
 - `helper/HomeLayout.kt` (pure, tested on 320x570, 411x914 and landscape): places the parts, shrinks the header so nothing overlaps and eight rows fit. Change
   sizes there or in `HomeTop.pieces`, not in the views.
 - Hiding screen time loosens lockdown: Home's drag onto Hide goes through `lockdownGate.loosen` in every layout, as Settings does.
+- The update button (`appUpdate`) floats: it takes no room in the layout (`HomeTop.float`), sits over the end of the last app row away from the names, and hides while a row is
+  held. The first-run tips and "Set as default launcher" still take room.
 - App rows are `ui/HomeAppView.kt` (a plain TextView in Classic) and share the lists' measurements (`StatListFragment.ROW_*_DP`). App icons are 11x11 grids in
   `ui/AppIcons.kt` by package or label; without one, the first letter in a frame in the app icon's main colour (`ui/AppLooks.kt`).
 - Colours are at least 3:1 against the page (`HomeColors`): refused when set, drawn as Auto when the theme changes.
