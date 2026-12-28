@@ -60,6 +60,29 @@ class EpubTest {
         assertEquals(1, book.sectionOf(2))
     }
 
+    private fun sections(vararg paths: List<String>) = paths.mapIndexed { i, p -> Epub.Section("s$i", p.map { Epub.Page("t", it) }) }
+    private fun paths(sections: List<Epub.Section>) = sections.map { s -> s.pages.map { it.path } }
+
+    @Test
+    fun aStoryInTwoSubredditsHasItsOwnPageInEach() {
+        val repeated = ncx.replace("post_2.xhtml", "post_0.xhtml")
+        val book = book(repeated)
+        assertEquals(listOf("OEBPS/post_0.xhtml", "OEBPS/post_1.xhtml", "OEBPS/post_2.xhtml"), book.pages.map { it.path })
+        assertEquals(listOf("Flood barrier approved & funded", "Second post", "Third post"), book.pages.map { it.title })
+        assertEquals(2, book.indexOf("OEBPS/post_2.xhtml"))
+        assertEquals(1, book.sectionOf(2))
+    }
+
+    @Test
+    fun repeatsAreOnlyPutRightWhenEverythingElseAgrees() {
+        val listed = sections(listOf("a", "b"), listOf("a", "d"))
+        assertEquals(listOf(listOf("a", "b"), listOf("c", "d")), paths(Epub.repeatsRight(listed, listOf("a", "b", "c", "d"))))
+        assertEquals(paths(listed), paths(Epub.repeatsRight(listed, listOf("a", "b", "c"))))
+        assertEquals(paths(listed), paths(Epub.repeatsRight(listed, listOf("a", "x", "c", "d"))))
+        val whole = sections(listOf("b", "a"))
+        assertEquals(paths(whole), paths(Epub.repeatsRight(whole, listOf("a", "b"))))
+    }
+
     @Test
     fun withoutContentsEveryPageInTheSpine() {
         val book = book(ncxText = null)

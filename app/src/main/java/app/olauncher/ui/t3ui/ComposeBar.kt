@@ -164,6 +164,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         }
         lifecycle.addObserver(observer)
         leaving = lifecycle to observer
+        recorder = java.lang.ref.WeakReference(this)
     }
 
     val recording: Boolean get() = mine && Dictation.active
@@ -507,6 +508,12 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         const val ARROW_DP = 46
         private const val AWAY_MS = 5 * 60_000L
         private const val MANY_LINES_DP = 25.5f
+
+        private var recorder: java.lang.ref.WeakReference<ComposeBar>? = null
+
+        fun leaveRecording() {
+            recorder?.get()?.endLeft()
+        }
 
         val STOP = listOf(
             "...........",

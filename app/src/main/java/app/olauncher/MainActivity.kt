@@ -61,7 +61,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     private var timerJob: Job? = null
     private var isResumed = false
     private var leftForAnother = false
-    private var bareWhenLeft: Boolean? = null
+    private var closedPage = false
     private var profileReceiver: BroadcastReceiver? = null
 
 //    override fun onBackPressed() {
@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         if (prefs.dailyWallpaper) viewModel.cancelWallpaperWorker()
         app.olauncher.assistant.AssistantSync.onApplied = assistantApplied
         app.olauncher.t3.T3Screen.homeInFront = homeInFront
-        app.olauncher.helper.ScreenSight.launcher = bareHome
+        app.olauncher.helper.ScreenSight.launcher = inPicture
         navController.addOnDestinationChangedListener { _, destination, _ ->
             if (destination.id == R.id.mainFragment && app.olauncher.assistant.AssistantSync.restylePending)
                 binding.root.post { restyleForAssistant() }
@@ -162,12 +162,13 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         }
     }
 
-    private val bareHome: () -> Boolean? = {
+    private val inPicture: () -> Boolean? = {
         if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) null
-        else bareWhenLeft ?: showsBareHome()
+        else !closedPage && !app.olauncher.ui.Sheet.anyShown() && !privateSpaceShown() && !app.olauncher.ui.PrivatePages.shown(this, navController, binding.root)
     }
 
-    private fun showsBareHome() = navController.currentDestination?.id == R.id.mainFragment && !app.olauncher.ui.Sheet.anyShown()
+    private fun privateSpaceShown() = navController.currentDestination?.id == R.id.appListFragment &&
+        viewModel.privateSpaceAvailable.value == true && viewModel.privateSpaceLocked.value == false
 
     private val homeInFront: () -> Boolean = {
         isResumed && hasWindowFocus() && navController.currentDestination?.id == R.id.mainFragment && !app.olauncher.ui.Sheet.anyShown()
@@ -188,7 +189,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         app.olauncher.helper.Tracking.invalidate()
         isResumed = true
         leftForAnother = false
-        bareWhenLeft = null
+        closedPage = false
         app.olauncher.ui.KeptText.back()
         app.olauncher.helper.RecentsCard.inFront(this)
         cardHost.forgetPage()
@@ -253,8 +254,15 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     override fun onUserLeaveHint() {
         leftForAnother = true
-        bareWhenLeft = showsBareHome()
-        if (!app.olauncher.ui.AssistantPageFragment.takesSideButton(this)) backToHomeScreen()
+        val onPage = navController.currentDestination?.id != R.id.mainFragment
+        when {
+            app.olauncher.ui.AssistantPageFragment.takesSideButton(this) -> {}
+            onPage && QuickSheetActivity.opening(this) -> app.olauncher.ui.t3ui.ComposeBar.leaveRecording()
+            else -> {
+                backToHomeScreen()
+                closedPage = onPage
+            }
+        }
         super.onUserLeaveHint()
     }
 

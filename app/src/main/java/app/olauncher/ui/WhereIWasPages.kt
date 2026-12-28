@@ -300,6 +300,9 @@ object WhereIWasPages {
         return false
     }
 
+    fun argsOf(activity: FragmentActivity, entry: NavBackStackEntry): Bundle? =
+        host(activity)?.childFragmentManager?.findFragmentByTag(entry.id)?.arguments ?: entry.arguments
+
     private fun host(activity: FragmentActivity): NavHostFragment? =
         activity.supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as? NavHostFragment
 }

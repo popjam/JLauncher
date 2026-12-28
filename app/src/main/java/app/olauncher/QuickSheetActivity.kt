@@ -1,5 +1,6 @@
 package app.olauncher
 
+import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -48,6 +49,12 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
             Intent(context, QuickSheetActivity::class.java).putExtra(EXTRA_CARD, card).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         fun open(context: Context, card: Boolean = false) = context.startActivity(intent(context, card))
+
+        private val OVER_A_PAGE = setOf(QuickSheetActivity::class.java.name, VoiceNoteActivity::class.java.name)
+
+        fun opening(context: Context): Boolean = runCatching {
+            context.getSystemService(ActivityManager::class.java).appTasks.any { it.taskInfo.topActivity?.className in OVER_A_PAGE }
+        }.getOrDefault(false)
     }
 
     override val t3Pickers = T3Pickers(this)

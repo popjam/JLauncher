@@ -41,10 +41,6 @@ object Epub {
     fun packagePath(containerXml: String): String? =
         parse(containerXml)?.let { doc -> elements(doc.documentElement, "rootfile").firstOrNull()?.getAttribute("full-path")?.ifEmpty { null } }
 
-    /**
-     * The book from its package file (at [packagePath]) and contents, [readFile] giving a file's text
-     * by its path in the zip.
-     */
     fun book(packagePath: String, packageXml: String, readFile: (String) -> String?): Book {
         val doc = parse(packageXml) ?: return Book("", emptyList())
         val dir = packagePath.substringBeforeLast('/', "")
@@ -58,10 +54,11 @@ object Epub {
         val ncxPath = (spineElement?.getAttribute("toc")?.let { manifest[it] }
             ?: manifest.values.firstOrNull { it.getAttribute("media-type") == "application/x-dtbncx+xml" })
             ?.getAttribute("href")?.let { resolve(dir, it) }
-        val sections = ncxPath?.let(readFile)?.let { sectionsFromNcx(it, ncxPath.substringBeforeLast('/', "")) }.orEmpty()
-        if (sections.any { it.pages.isNotEmpty() }) return Book(title, sections.filter { it.pages.isNotEmpty() })
+        val ncx = ncxPath?.let(readFile)
+        val ncxDir = ncxPath?.substringBeforeLast('/', "").orEmpty()
+        val sections = ncx?.let { sectionsFromNcx(it, ncxDir) }.orEmpty().filter { it.pages.isNotEmpty() }
+        if (sections.isNotEmpty()) return Book(title, repeatsRight(sections, spine - topPages(ncx.orEmpty(), ncxDir)))
 
-        // No contents to go by: every page in the spine, as one part
         return Book(title, listOf(Section(title, spine.mapIndexed { i, path -> Page("${i + 1}", path) })))
     }
 
@@ -73,6 +70,21 @@ object Epub {
             val pages = children(point, "navPoint").mapNotNull { page(it, dir) }
             if (pages.isEmpty()) null else Section(label(point), pages)
         }
+    }
+
+    private fun topPages(ncx: String, dir: String): Set<String> {
+        val navMap = parse(ncx)?.let { elements(it.documentElement, "navMap").firstOrNull() } ?: return emptySet()
+        return children(navMap, "navPoint").mapNotNull { page(it, dir)?.path }.toSet()
+    }
+
+    internal fun repeatsRight(sections: List<Section>, stories: List<String>): List<Section> {
+        val listed = sections.flatMap { s -> s.pages.map { it.path } }
+        val seen = mutableSetOf<String>()
+        val repeats = listed.map { !seen.add(it) }
+        if (repeats.none { it } || stories.size != listed.size || stories.toSet().size != stories.size) return sections
+        if (listed.indices.any { !repeats[it] && listed[it] != stories[it] }) return sections
+        var at = 0
+        return sections.map { s -> s.copy(pages = s.pages.map { it.copy(path = stories[at++]) }) }
     }
 
     private fun page(point: Element, dir: String): Page? {

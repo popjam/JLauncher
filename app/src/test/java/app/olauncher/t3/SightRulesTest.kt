@@ -34,7 +34,7 @@ class SightRulesTest {
     }
 
     @Test
-    fun ofJLauncherOnlyABareHomeIsTaken() {
+    fun ofJLauncherOnlyWhatItAllowsIsTaken() {
         assertTrue(takes(seen(launcher = true, front = own, apps = emptyList())))
         assertTrue(takes(seen(launcher = true, front = null, apps = emptyList())))
         assertFalse(takes(seen(launcher = false, front = own, apps = emptyList())))

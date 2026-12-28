@@ -30,6 +30,7 @@ import app.olauncher.helper.Epub
 import app.olauncher.helper.NewsletterIssues
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.showToast
 import java.io.ByteArrayInputStream
 import java.util.Locale
 import kotlin.concurrent.thread
@@ -107,7 +108,6 @@ class NewsletterReaderFragment : CardPageFragment(), FolderPicked {
 
     private val file by lazy { requireArguments().getString(FILE).orEmpty() }
     private val title by lazy { requireArguments().getString(TITLE).orEmpty() }
-    /** The story to open at, until it has been */
     private var startPage: String? = null
     private var fromStory = false
     /** Each story's subreddit, by its page's path ([NewsletterContents]), once read */
@@ -190,7 +190,7 @@ class NewsletterReaderFragment : CardPageFragment(), FolderPicked {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         fromStory = arguments?.getString(PAGE) != null
-        if (savedInstanceState == null) startPage = arguments?.getString(PAGE)
+        startPage = arguments?.getString(PAGE)
     }
 
     override fun onResume() {
@@ -274,12 +274,17 @@ class NewsletterReaderFragment : CardPageFragment(), FolderPicked {
             local.delete()
             status = getString(R.string.newsletter_cant_open)
         }
-        val story = startPage?.let { path -> opened?.book?.indexOf(path)?.takeIf { it >= 0 } }
+        val asked = startPage
+        val story = asked?.let { path -> opened?.book?.indexOf(path)?.takeIf { it >= 0 } }
         startPage = null
         if (story != null) {
-            // Where it was left in this story, if it was
             val at = savedPosition()?.takeIf { it.first == story }?.second ?: 0f
             return openPage(story, at)
+        }
+        if (asked != null && opened != null) {
+            requireContext().showToast(getString(R.string.newsletter_story_missing))
+            handler.post { leave() }
+            return
         }
         renderContents()
     }
