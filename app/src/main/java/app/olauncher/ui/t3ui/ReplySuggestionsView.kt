@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
@@ -30,6 +31,7 @@ internal class ReplySuggestionsView(context: Context, words: List<String>, ink: 
     private fun pill(words: String, ink: Int, onTap: (String) -> Unit, onHold: (String) -> Unit) = TextView(context, null, 0, R.style.TextSmall).apply {
         text = words
         setTextSize(TypedValue.COMPLEX_UNIT_SP, TEXT_SP)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setTextColor(ColorUtils.setAlphaComponent(ink, WORDS_ALPHA))
         setShadowLayer(0f, 0f, 0f, 0)
         gravity = Gravity.CENTER
@@ -88,10 +90,10 @@ internal class ReplySuggestionsView(context: Context, words: List<String>, ink: 
         const val TOUCH_DP = 46
         const val PILL_DP = 28
         private const val HALF_GAP_DP = 3
-        private const val SIDE_DP = 10
+        private const val SIDE_DP = 8
         private const val LEAST_DP = 68
-        private const val TEXT_SP = 14f
-        private const val WORDS_ALPHA = 200
+        private const val TEXT_SP = 11f
+        private const val WORDS_ALPHA = 225
         private const val LINE_ALPHA = 110
         private const val PRESSED_LINE_ALPHA = 200
         private const val PRESSED_FILL_ALPHA = 45
