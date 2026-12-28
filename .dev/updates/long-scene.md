@@ -65,3 +65,23 @@ Almanac (5f21fc58) lands first; its store is the visitors' only source. Sounds (
 `floating` view to HomeTop), chat cards (d22c8857) touch neighbouring files: rebase on each.
 
 ## Second opinions
+
+## New direction (James, 28 Dec 2026): the whole top of Home is the scene
+This replaces every conflicting point above. Building is paused until he picks Wrap up.
+Mock-ups: Drive `My Drive/Personal Assistant/2026-12-28 Whole top scene mock-ups/` (scripts in `script/`).
+
+Decided in the quizzes:
+- Same height as today, all eight apps stay. One fixed room, one screen wide, nothing slides.
+- Clock and date with battery are part of the scene, always in the same place for every character, new design each day, same pixel digits.
+- The four widgets are gone as widgets: no boards, no numbers, no loose icons ("Looks like shit", "forget the widgets"). What they said is told by
+  things that belong to the place: money empties, screen time runs down, lockdown closes, weather changes.
+- Approved look: `scene-tree`, `scene-street`, `scene-camp`, `scene-outback` (all four). How full depends on the place; empty = black.
+- Lockdown: the place closes with a padlock and most lights go out (`close-dark`).
+- Night: glowing clock digits, lights in the scene turn on.
+- Character stays on the ground, walks in front of things. Bubble above its head, a bit bigger (3 px cells), growing with the text.
+- One thing moves at a time. Moving by itself follows `assistant.avatarMoves` ("changes per setting"); its value stays Off.
+- Taps as today, holds open the part's settings, no dragging while the scene is on. Hold to walk: any empty space in the scene.
+- Only the face right layout. A part switched off goes plain in the same place. No scene for a new character: yesterday's room.
+- Appointments: only the phone's calendar. Everything ships at once.
+
+Still open (skipped): the name, how weather passes the clock, the building project, how an appointment shows without numbers.
