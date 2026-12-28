@@ -1329,7 +1329,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   finishes the recording). The card stands in when the chat can't be used (signed out, older server, chat off) or a T3 lock or
   lockdown hides its messages (a locked assistant included: the card then leaves the assistant out), and always for Share, the card's own queued sends and its "not sent" notification.
 - It finishes when it leaves the screen, except while a file picker or Attach screen is running, so Back, a pull down or a send returns to
-  the app under it. On a locked phone it closes at once; lockdown blocks it unless Open in lockdown is on (a voice note isn't
+  the app under it. On a locked phone it closes at once; lockdown blocks it unless Open in lockdown is on, which during a lockdown needs the unlock step to turn on, on the phone too (a voice note isn't
   blocked by lockdown). `Nav.open` from a page in it opens the page in `MainActivity` (`leaveFor`).
 - The chat over an app is the Assistant page itself: `opened()` starts the mic before the messages are drawn and opens the icons
   (`pa.iconsOpen`), `press()` = stop and send / the mic. When the chat is already on screen in JLauncher the press goes to that page

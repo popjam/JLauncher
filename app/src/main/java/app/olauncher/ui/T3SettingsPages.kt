@@ -624,7 +624,9 @@ internal object T3SettingsPage {
         def.unavailable(context)?.let { return context.showToast(it) }
         val now = runCatching { def.get(context) }.getOrNull()
         when (def.type) {
-            SettingType.BOOL -> if (apply(page, def, now != true)) {
+            SettingType.BOOL -> if (now != null && def.guard(context, now, now != true) == app.olauncher.assistant.AssistantRules.Guard.LOOSENS) {
+                LockdownGate(page) { page.render() }.loosen { if (apply(page, def, now != true)) page.render() }
+            } else if (apply(page, def, now != true)) {
                 flip()
                 if (def.restyles || def.id.startsWith("pa.pill")) page.render()
             }
