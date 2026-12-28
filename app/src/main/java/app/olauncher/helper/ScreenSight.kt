@@ -2,6 +2,8 @@ package app.olauncher.helper
 
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -9,27 +11,37 @@ import app.olauncher.t3.SightRules
 import app.olauncher.t3.T3QuickStore
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 object ScreenSight {
 
-    private const val LIMIT_MS = 200L
+    private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newCachedThreadPool { r -> Thread(r, "screen-sight") }
 
     var launcher: (() -> Boolean?)? = null
 
-    fun allowed(context: Context): Boolean {
+    fun look(context: Context): Look? {
         val app = context.applicationContext
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !T3QuickStore.screenOnOpen(app)) return false
-        val service = MyAccessibilityService.service as? MyAccessibilityService ?: return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !T3QuickStore.screenOnOpen(app)) return null
+        val service = MyAccessibilityService.service as? MyAccessibilityService ?: return null
         val seen = SightRules.Seen(true, service.coversScreen, launcher?.invoke(), app.packageName, service.frontPackage)
-        if (seen.covered || seen.launcher != null) return SightRules.takes(seen) { true }
-        val look = worker.submit(Callable {
-            val focused = service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            val apps = service.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.map { it.root?.packageName?.toString() }
-            SightRules.takes(seen.copy(apps = apps, password = focused != null && (focused.isPassword || passwordType(focused.inputType)))) { isPrivate(app, it) }
+        if (seen.covered || seen.launcher != null) return if (SightRules.takes(seen) { true }) Look { it(true) } else null
+        val windows = service.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        val answer = worker.submit(Callable {
+            val roots = windows.map { it.root }
+            val focused = roots.mapNotNull { it?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
+            val whole = seen.copy(apps = roots.map { it?.packageName?.toString() }, password = focused.any { it.isPassword || passwordType(it.inputType) })
+            SightRules.takes(whole) { isPrivate(app, it) }
         })
-        return runCatching { look.get(LIMIT_MS, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+        return Look { then ->
+            worker.execute {
+                val yes = runCatching { answer.get() }.getOrDefault(false)
+                main.post { then(yes) }
+            }
+        }
+    }
+
+    fun interface Look {
+        fun then(answer: (Boolean) -> Unit)
     }
 
     fun isPrivate(context: Context, pkg: String): Boolean {

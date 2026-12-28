@@ -35,6 +35,7 @@ import app.olauncher.ui.t3quiz.SketchPage
 import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.SightRules
 import app.olauncher.helper.MyAccessibilityService
+import app.olauncher.helper.ScreenSight
 import app.olauncher.helper.FilePicking
 import app.olauncher.helper.Dictation
 import app.olauncher.helper.dpToPx
@@ -162,6 +163,7 @@ class QuickSheetFragment : Fragment() {
     private lateinit var card: OverlayCard
     private var strip: OverlayStrip? = null
     private var sight = 0
+    private var look: ScreenSight.Look? = null
     private var hidden = false
     private var sketch: SketchPage? = null
     private lateinit var face: PixelFaceView
@@ -462,9 +464,9 @@ class QuickSheetFragment : Fragment() {
     // --- Arriving: opened, a press of the key, a share ---
 
     /** The activity got [intent]: [opening] = the sheet wasn't on screen (a fresh open), else a press of the key in it */
-    fun arrived(intent: Intent, opening: Boolean, sight: Boolean = false) {
-        arguments?.putBoolean(SIGHT, sight)
-            if (view == null) {
+    fun arrived(intent: Intent, opening: Boolean, sight: ScreenSight.Look? = null) {
+        look = sight
+        if (view == null) {
             pending = intent to opening
             return
         }
@@ -493,7 +495,8 @@ class QuickSheetFragment : Fragment() {
         val records = !unseen && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)
         val asksMic = !VoiceNotes.canRecord(app)
         val now = ++sight
-        val service = if (arguments?.getBoolean(SIGHT) == true) MyAccessibilityService.service else null
+        val service = MyAccessibilityService.service
+        val looking = look.also { look = null }
         fun reveal() {
             if (!hidden || now != sight || view == null) return
             hidden = false
@@ -501,11 +504,14 @@ class QuickSheetFragment : Fragment() {
             slideIn()
             if (!records) focusBox() else if (asksMic) startMic()
         }
-        if (service != null) {
+        if (service != null && looking != null) {
             hidden = true
             card.visibility = View.INVISIBLE
-            AddScreen.quietly(app, key, service, wanted = { now == sight }) {
-                if (hidden) reveal() else if (now == sight) sight++
+            looking.then { yes ->
+                if (!yes || !hidden || now != sight) return@then reveal()
+                AddScreen.quietly(app, key, service, wanted = { now == sight }) {
+                    if (hidden) reveal() else if (now == sight) sight++
+                }
             }
             handler.postDelayed({ reveal() }, SIGHT_MS)
         } else if (!records) focusBox()
@@ -1600,8 +1606,7 @@ class QuickSheetFragment : Fragment() {
 
     companion object {
         private const val COMPACT = "compact"
-        private const val SIGHT = "sight"
-        private const val SIGHT_MS = 700L
+        private const val SIGHT_MS = 900L
         private const val SKETCH_PX = 1000
 
         fun overlay() = QuickSheetFragment().apply { arguments = Bundle().apply { putBoolean(COMPACT, true) } }
