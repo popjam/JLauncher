@@ -1,5 +1,7 @@
 # 2026-12-29
 - The experimental Tamagotchi can go outside. Use the door icon to walk through Littlepond, talk to people, go to school, visit the shop, pond and doctor, and take the bus to three other towns.
+- Outside, the experimental Tamagotchi now walks with A left, B right, C up and D down, two at once for diagonals. It starts and stops at once. A and B together open the bag, map and home.
+- The bus has a new look, with a driver and your Tamagotchi at the window.
 - The Updates list has a Paused heading. An update that was stopped on purpose shows there, and goes back to Working by itself when it runs again.
 
 # 2026-12-28
