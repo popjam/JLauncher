@@ -124,3 +124,10 @@ Decided in the quizzes:
 - The PC's copy of `t3-mock` still needs `creatures` in `/_numbers` and `POST /assistant/avatar/back`.
 - Second opinion done, all 12 findings fixed. All unit tests pass (debug build of 1ef44ace, on master 88546209).
 - Emulator script: scratchpad `e.sh` (mock on port 8797, avatars Milo, Toaster, Frog, Koala with places, Almanac folder).
+
+### Words for the morning plan "Draw today's character" (add at its end)
+> Then draw the place it lives in, the scene at the top of the phone's Home. Read the rules with `avatars` and one example, `~/jl-tools/tools/scene/places/tree.py` in WSL (the kit is `pixels.py`
+> and `scene.py` beside that folder). Pick the place this character would live in, not one `almanac` shows for the last month. Write a Python script like the example, beside today's drawing script,
+> with that folder's `tools/scene` on its path: background, clock board, money (full to empty), screen time (fresh to run down), what closes for lockdown, where it sleeps, where it works, music,
+> alarm, one animal (working, asleep, sad), gift, bulbs, candle and lights. Run it with an output file and a preview picture, look at the preview once and fix what can't be recognised at that size.
+> Save it with `avatar`: the character's `name` and `sceneFile`. If it still can't be saved after two tries, leave it out: the phone keeps yesterday's place.

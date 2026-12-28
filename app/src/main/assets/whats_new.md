@@ -1,4 +1,5 @@
 # 2026-12-29
+- The top of Home can be the place your assistant's character lives in: clock, money, screen time, lockdown, weather and running updates are part of it. Switches: Settings › Home screen › Avatar › Scene on Home.
 - Updates has active work on top under Working, with a separate Waiting section below that says what is holding each one up.
 - Each update's page shows a picture of it. One made before it's built is marked Mock-up.
 - Your assistant's chat now has its own text size, up to twice as big. Change it in T3 settings › Assistant.
