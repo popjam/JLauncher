@@ -1,6 +1,6 @@
 # 2026-12-29
-- Tapping a story in the newsletter always opens that story, also when it is in two subreddits. Before, some opened the issue's contents instead.
-- The side button's box now opens over JLauncher's own pages too, a newsletter story included, with a picture of the page. Closing it leaves you where you were.
+- Tapping a newsletter story now always opens it, even when it appears in more than one subreddit, instead of opening the issue's contents.
+- The side button's box now opens over JLauncher's own pages too, including newsletter stories, with a picture of the page. Closing it leaves you where you were.
 - The side button now opens a small box over any app, with a picture of your screen already attached. Tap the picture to draw or write on it, or swipe the box up for the full chat. The chat, card and voice note are still in the side button's settings.
 - Tapping the face in the side button's box, or swiping the box up, now throws the recording away. What you typed or added still comes along to the chat.
 - The top of Home can be the place your assistant's character lives in: clock, money, screen time, lockdown, weather and running updates are part of it. Switches: Settings › Home screen › Avatar › Scene on Home.
