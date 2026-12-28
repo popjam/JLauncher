@@ -1,5 +1,6 @@
 package app.olauncher.scene
 
+import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -160,6 +161,11 @@ object SceneHits {
 
     fun door(scene: SceneData): List<IntRange> = joined(scene.open, scene.closed).takeIf { it.bottom >= SceneData.GROUND - 22 }
         ?.let { box -> List(4) { box.x..box.right } }.orEmpty()
+
+    fun beside(scene: SceneData): Int {
+        val door = door(scene).firstOrNull() ?: return scene.z.first.coerceIn(scene.from, scene.to)
+        return listOf(door.first - 13, door.last + 13).filter { it in scene.from..scene.to }.minByOrNull { abs(it - scene.z.first) } ?: scene.from
+    }
 
     fun sameDoor(scene: SceneData): Boolean {
         val home = joined(scene.awake, scene.asleep)

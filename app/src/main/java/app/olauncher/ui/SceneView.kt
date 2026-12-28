@@ -64,8 +64,8 @@ class SceneView(context: Context, private val parts: () -> List<Triple<SceneTarg
 
     private val still = SceneSprite(context)
     private val others = ArrayList<SceneSprite>()
-    val visitor = SceneSprite(context).apply { visibility = GONE }
-    val me = SceneSprite(context).apply { visibility = GONE }
+    val visitor = SceneSprite(context).apply { visibility = GONE; alpha = 0f }
+    val me = SceneSprite(context).apply { visibility = GONE; alpha = 0f }
     var cell = 1
         private set
     var left0 = 0
@@ -140,11 +140,18 @@ class SceneView(context: Context, private val parts: () -> List<Triple<SceneTarg
 
     fun rect(box: Box) = Rect(left0 + box.x * cell, top0 + box.y * cell, left0 + box.right * cell, top0 + box.bottom * cell)
 
-    fun picture(cells: IntArray) = still.show(cells, SceneData.WIDTH, SceneData.HEIGHT)
+    private var painted = false
+
+    fun picture(cells: IntArray) {
+        painted = true
+        still.show(cells, SceneData.WIDTH, SceneData.HEIGHT)
+        (0 until childCount).forEach { getChildAt(it).alpha = 1f }
+    }
 
     fun sprites(count: Int): List<SceneSprite> {
         while (others.size < count) SceneSprite(context).also {
             it.cell = cell
+            if (!painted) it.alpha = 0f
             others += it
             addView(it, indexOfChild(visitor))
         }

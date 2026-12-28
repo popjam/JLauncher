@@ -20,7 +20,8 @@ object SceneStore {
     private const val PARTY = "party"
 
     private val main = Handler(Looper.getMainLooper())
-    val worker = Executors.newSingleThreadExecutor { Thread(it, "scene").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
+    val worker = Executors.newSingleThreadExecutor { Thread(it, "scene").apply { isDaemon = true } }
+    val reader = Executors.newSingleThreadExecutor { Thread(it, "scene-read").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
 
     private var key: String? = null
     private var room: SceneData? = null
@@ -44,7 +45,7 @@ object SceneStore {
     fun read(work: () -> Unit) {
         if (loading) return
         loading = true
-        worker.execute {
+        reader.execute {
             runCatching(work)
             loading = false
             changed()

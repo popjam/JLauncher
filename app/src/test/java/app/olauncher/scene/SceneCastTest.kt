@@ -106,4 +106,12 @@ class SceneCastTest {
             assertTrue("$x", x + 13 <= doors[0].first + 6 || x - 13 >= doors[0].last - 6)
         }
     }
+
+    @Test
+    fun wakesBesideTheDoor() {
+        val door = SceneHits.door(scene)[0]
+        val x = SceneHits.beside(scene)
+        assertTrue(x in scene.from..scene.to)
+        assertTrue(x + 13 <= door.first || x - 13 >= door.last)
+    }
 }

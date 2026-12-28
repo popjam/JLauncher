@@ -23,7 +23,7 @@ object SceneCalendar {
         if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return
         reading = true
         val app = context.applicationContext
-        SceneStore.worker.execute {
+        SceneStore.reader.execute {
             val found = runCatching { read(app, now) }.getOrDefault(emptyList())
             Handler(Looper.getMainLooper()).post {
                 reading = false

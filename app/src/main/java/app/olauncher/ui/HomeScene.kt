@@ -382,7 +382,7 @@ class HomeScene(private val context: Context, private val host: Host) {
         if (bed) {
             SceneStore.wokeAt = System.currentTimeMillis()
             wokeTapAt = SystemClock.uptimeMillis()
-            x = scene.z.first.coerceIn(scene.from, scene.to)
+            x = SceneHits.beside(scene)
             return onStored()
         }
         if (target == SceneTarget.Lock && SystemClock.uptimeMillis() - wokeTapAt < WAKE_GUARD_MS) return
