@@ -99,3 +99,9 @@ Still open (skipped): the name, how weather passes the clock, the building proje
 - Money low: only the object shows it (`lw-object`).
 - Visits: stand and talk, peek out, bring a present (`vs-*`). Places are where the character would live, none repeated within a month.
 - Own switches: weather, day and night, creatures and gifts, visits, money, screen time, lockdown, appointments, signs, hold to walk.
+
+### Round seven
+- Tap the thing that locks: a bubble says for how long, a second tap starts it (`lk-ask`). While the character sleeps behind that same door, the first tap wakes it.
+- A sun, moon or cloud is always in the sky; tapping it opens the weather page (`sk-sun`).
+- A new character is moving in: boxes on the first visit, gone an hour later (`ar-boxes`). Special days decorate the place and dress the character (`pt-all`).
+- Album: characters are kept with their places and can be brought back for a day. The first scene goes to a new character, not Millet.
