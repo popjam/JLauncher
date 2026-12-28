@@ -61,6 +61,7 @@ internal object AlmanacPages {
 abstract class AlmanacBasePage : ListPageFragment() {
 
     override val loadsOffMain = true
+    override val drawsAfterTouch = true
     override val titleIcon = StatIcons.BOOK
     override val titleIconColor: Int? get() = context?.let { AlmanacInk(it).accent }
     override val settingsRoute: NavRoute? get() = AlmanacPages.settings(this)

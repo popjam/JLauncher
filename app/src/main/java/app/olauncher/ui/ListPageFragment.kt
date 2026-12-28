@@ -119,6 +119,8 @@ abstract class ListPageFragment : Fragment() {
     /** Whether the rows' data is read by [load] off the main thread (see the class's notes) */
     internal open val loadsOffMain: Boolean = false
 
+    internal open val drawsAfterTouch: Boolean = false
+
     /** Reads what the rows show, off the main thread, when [loadsOffMain]; compared with equals, so a data class */
     internal open fun load(context: android.content.Context): Any? = null
 
@@ -290,6 +292,7 @@ abstract class ListPageFragment : Fragment() {
             addView(page)
             _pull = this
             onDismiss = { if (isAdded) findNavController().popBackStack() }
+            if (drawsAfterTouch) onTouching = { on -> if (on) redraws.touched() else if (redraws.letGo()) main.post { draw() } }
         }
     }
 
