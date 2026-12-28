@@ -2,7 +2,7 @@
 - A quiz you have open no longer closes when another quiz arrives or finishes. One that closed by mistake opens again with your answers.
 - Mock it up goes straight to the next open question, or to the next quiz when there is none. The quiz comes back once the pictures are drawn.
 - Jobs your assistant starts show as cards in its chat, with a picture and how far along they are. Tap one to open it.
-- Questions, yes or no and password cards in the chat can be folded to one line. Hold the line or the card's orange top to be reminded later or to drop a question.
+- Cards that need you in the chat can be folded to one line. Hold the line or the card's orange top to be reminded later or to drop a question.
 - When your assistant asks something, two or three short answers appear under its message. Tap one to send it, or hold it to edit in Reply first. Turn it off in T3 settings › Assistant.
 - Your assistant can send you sounds in its chat. Tap one to play it, tap again to pause.
 - Avatars can have their own sound for each mood. Hold the avatar on Home to hear its mood; your assistant's notifications use its sound too.

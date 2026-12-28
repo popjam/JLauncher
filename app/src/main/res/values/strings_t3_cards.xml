@@ -31,14 +31,14 @@
     <string name="t3j_tomorrow">Tomorrow</string>
     <string name="t3j_drop_title">Drop this question?</string>
     <plurals name="t3j_drop_answers">
-        <item quantity="one">Your %1$d answer is deleted.</item>
+        <item quantity="one">Your answer is deleted.</item>
         <item quantity="other">Your %1$d answers are deleted.</item>
     </plurals>
-    <string name="t3j_drop_goes_on">The job goes on without them and may choose for itself.</string>
+    <string name="t3j_drop_goes_on">The job goes on without answers and may choose for itself.</string>
     <string name="t3j_drop_no_answer">The job goes on without an answer.</string>
     <string name="t3j_drop_password">The job goes on without the password and may stop.</string>
     <string name="t3j_drop_stopped">The job has already stopped and stays stopped.</string>
     <string name="t3j_keep_it">Keep it</string>
     <string name="t3j_drop_it">Drop it</string>
-    <string name="t3j_update">Update T3 Mod on %1$s.</string>
+    <string name="t3j_update">%1$s needs a T3 update.</string>
 </resources>
