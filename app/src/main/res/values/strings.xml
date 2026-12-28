@@ -1190,12 +1190,12 @@
     <string name="scene_creatures">Creatures and gifts</string>
     <string name="scene_visits">Visits</string>
     <string name="scene_visitor">%1$s, visiting</string>
-    <string name="scene_visit_days">Visits every</string>
+    <string name="scene_visit_days">Days between visits</string>
     <string name="scene_money">Money</string>
     <string name="scene_screen">Screen time</string>
     <string name="scene_lock">Lockdown</string>
     <string name="scene_appointment">Appointments</string>
-    <string name="scene_appointment_minutes">Suitcase from</string>
+    <string name="scene_appointment_minutes">Suitcase appears before</string>
     <string name="scene_signs">Signs</string>
     <string name="scene_walk">Hold to walk</string>
     <string name="scene_alarm">Alarm</string>
