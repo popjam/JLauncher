@@ -85,3 +85,17 @@ Decided in the quizzes:
 - Appointments: only the phone's calendar. Everything ships at once.
 
 Still open (skipped): the name, how weather passes the clock, the building project, how an appointment shows without numbers.
+
+### Rounds four to six (mock-up names in brackets)
+- Weather changes the whole place (`wx-full`), also heat, wind, thunderstorm without flashing, fog (`ex-*`). It never crosses the clock's numbers.
+- Light follows the real time: midday, golden evening, dark night with glowing lights (`tod-real`).
+- No building project. Each running update is a little animal of the place (`cr-place`), new with every character. What it does shows its state
+  (`cs-state`): carries things = working, naps = waiting, question mark = needs James. Finished: it leaves a gift (acorns for a squirrel) and
+  the character celebrates (`gift`). Tap a creature = that update. Tap a gift = the finished update, gift gone; untapped gifts go at midnight.
+- Next calendar appointment: a packed suitcase from an hour before (setting), no time shown (`ap-bag`).
+- Sleeps inside its home, out of sight, only snoring letters (`rs-hid`). Tap its home = it wakes and comes out; back to sleep after ten quiet minutes (setting).
+- Works with its hands at a spot that suits the place, or something else that suits the character (`wk-place`).
+- Signs sit in a small bubble, the same bubble its speech uses (`sg-bub`). No name in the scene.
+- Money low: only the object shows it (`lw-object`).
+- Visits: stand and talk, peek out, bring a present (`vs-*`). Places are where the character would live, none repeated within a month.
+- Own switches: weather, day and night, creatures and gifts, visits, money, screen time, lockdown, appointments, signs, hold to walk.
