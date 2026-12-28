@@ -812,6 +812,70 @@ class Prefs(context: Context) {
         get() = prefs.getInt("SKY_WINDY", 40)
         set(value) = prefs.edit { putInt("SKY_WINDY", value) }
 
+    var homeScene: Boolean
+        get() = prefs.getBoolean("HOME_SCENE", true)
+        set(value) = prefs.edit { putBoolean("HOME_SCENE", value) }
+
+    var sceneWeather: Boolean
+        get() = prefs.getBoolean("SCENE_WEATHER", true)
+        set(value) = prefs.edit { putBoolean("SCENE_WEATHER", value) }
+
+    var sceneLight: Boolean
+        get() = prefs.getBoolean("SCENE_LIGHT", true)
+        set(value) = prefs.edit { putBoolean("SCENE_LIGHT", value) }
+
+    var sceneCreatures: Boolean
+        get() = prefs.getBoolean("SCENE_CREATURES", true)
+        set(value) = prefs.edit { putBoolean("SCENE_CREATURES", value) }
+
+    var sceneVisits: Boolean
+        get() = prefs.getBoolean("SCENE_VISITS", true)
+        set(value) = prefs.edit { putBoolean("SCENE_VISITS", value) }
+
+    var sceneVisitDays: Int
+        get() = prefs.getInt("SCENE_VISIT_DAYS", 3)
+        set(value) = prefs.edit { putInt("SCENE_VISIT_DAYS", value) }
+
+    var sceneMoney: Boolean
+        get() = prefs.getBoolean("SCENE_MONEY", true)
+        set(value) = prefs.edit { putBoolean("SCENE_MONEY", value) }
+
+    var sceneScreen: Boolean
+        get() = prefs.getBoolean("SCENE_SCREEN", true)
+        set(value) = prefs.edit { putBoolean("SCENE_SCREEN", value) }
+
+    var sceneLock: Boolean
+        get() = prefs.getBoolean("SCENE_LOCK", true)
+        set(value) = prefs.edit { putBoolean("SCENE_LOCK", value) }
+
+    var sceneAppointment: Boolean
+        get() = prefs.getBoolean("SCENE_APPOINTMENT", true)
+        set(value) = prefs.edit { putBoolean("SCENE_APPOINTMENT", value) }
+
+    var sceneAppointmentMinutes: Int
+        get() = prefs.getInt("SCENE_APPOINTMENT_MINUTES", 60)
+        set(value) = prefs.edit { putInt("SCENE_APPOINTMENT_MINUTES", value) }
+
+    var sceneSigns: Boolean
+        get() = prefs.getBoolean("SCENE_SIGNS", true)
+        set(value) = prefs.edit { putBoolean("SCENE_SIGNS", value) }
+
+    var sceneWalk: Boolean
+        get() = prefs.getBoolean("SCENE_WALK", true)
+        set(value) = prefs.edit { putBoolean("SCENE_WALK", value) }
+
+    var sceneAlarm: Boolean
+        get() = prefs.getBoolean("SCENE_ALARM", true)
+        set(value) = prefs.edit { putBoolean("SCENE_ALARM", value) }
+
+    var scenePhone: Boolean
+        get() = prefs.getBoolean("SCENE_PHONE", true)
+        set(value) = prefs.edit { putBoolean("SCENE_PHONE", value) }
+
+    var sceneSleepMinutes: Int
+        get() = prefs.getInt("SCENE_SLEEP_MINUTES", 10)
+        set(value) = prefs.edit { putInt("SCENE_SLEEP_MINUTES", value) }
+
     var assistantDrawingBadge: String
         get() = prefs.getString("ASSISTANT_DRAWING_BADGE", null) ?: "dot"
         set(value) = prefs.edit { putString("ASSISTANT_DRAWING_BADGE", value) }
