@@ -5,10 +5,12 @@ import android.text.format.DateFormat
 import app.olauncher.R
 import app.olauncher.helper.Weather
 import app.olauncher.scene.SceneJob
+import app.olauncher.scene.SceneStore
 import app.olauncher.scene.SceneTarget
+import app.olauncher.t3.AlmanacEntry
+import app.olauncher.t3.AlmanacRules
+import app.olauncher.t3.AlmanacStore
 import app.olauncher.t3.T3AssistantStore
-import app.olauncher.t3.T3Avatars
-import app.olauncher.t3.T3Moods
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -30,7 +32,7 @@ internal object SceneWords {
         SceneTarget.Sign -> context.getString(R.string.drawing_unread, T3AssistantStore.name(context), T3AssistantStore.unread(context))
         SceneTarget.Alarm -> context.getString(R.string.scene_alarm)
         SceneTarget.Suitcase -> context.getString(R.string.scene_appointment)
-        SceneTarget.Visitor -> context.getString(R.string.scene_visits)
+        is SceneTarget.Visitor -> context.getString(R.string.scene_visitor, ScenePast.of(context, target.who)?.name.orEmpty())
         is SceneTarget.Job -> context.getString(R.string.scene_job, target.job.name, context.getString(when (target.job.state) {
             SceneJob.WAITING -> R.string.scene_waiting
             SceneJob.NEEDS_YOU -> R.string.scene_needs_you
@@ -44,10 +46,11 @@ internal object SceneWords {
 
 internal object ScenePast {
 
-    fun names(context: Context): List<String> {
-        val now = AvatarNow.name(context)
-        return T3AssistantStore.chat(context)?.avatars.orEmpty().map { it.name }.filter { it != now && it != app.olauncher.t3.Avatar.SIGNS }
+    fun all(context: Context): List<AlmanacEntry>? {
+        AlmanacStore.loaded?.let { return AlmanacRules.past(it.characters, AvatarNow.name(context)) }
+        SceneStore.read { AlmanacStore.index(context.applicationContext) }
+        return null
     }
 
-    fun body(context: Context, name: String): IntArray? = T3Avatars.get(context, name)?.moods?.get(T3Moods.NORMAL)?.let { it.pixels(it.rows) }
+    fun of(context: Context, who: String): AlmanacEntry? = all(context)?.firstOrNull { it.number.toString() == who }
 }

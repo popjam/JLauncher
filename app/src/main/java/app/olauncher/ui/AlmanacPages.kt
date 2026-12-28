@@ -14,6 +14,7 @@ import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.helper.Formats
 import app.olauncher.helper.dpToPx
+import app.olauncher.helper.showToast
 import app.olauncher.t3.AlmanacCharacter
 import app.olauncher.t3.AlmanacEntry
 import app.olauncher.t3.AlmanacMood
@@ -148,7 +149,10 @@ class AlmanacPagerFragment : DetailPagerFragment() {
 
 class AlmanacCharacterPage : AlmanacBasePage() {
 
-    private data class Data(val entry: AlmanacEntry, val drawing: AvatarDrawing, val bubble: AvatarBubble?, val moods: Int, val sound: Pair<String, AlmanacSound>?)
+    private data class Data(val entry: AlmanacEntry, val drawing: AvatarDrawing, val bubble: AvatarBubble?, val moods: Int, val sound: Pair<String, AlmanacSound>?,
+                            val back: Back)
+
+    private enum class Back { NONE, SHOW, STOP }
 
     private val number get() = AlmanacPages.number(arguments)
     private var portrait: AlmanacPortrait? = null
@@ -162,8 +166,34 @@ class AlmanacCharacterPage : AlmanacBasePage() {
     override fun load(context: Context): Any? {
         val entry = AlmanacStore.index(context).entry(number) ?: return null
         val character: AlmanacCharacter? = AlmanacStore.character(context, number)
-        return Data(entry, character?.normal ?: entry.look, character?.bubble, character?.moods?.size ?: 0, character?.mainSound)
+        return Data(entry, character?.normal ?: entry.look, character?.bubble, character?.moods?.size ?: 0, character?.mainSound, backOf(context))
     }
+
+    private fun backOf(context: Context): Back = when {
+        !T3Store(context).signedIn -> Back.NONE
+        AlmanacStore.back(context)?.number == number -> Back.STOP
+        AlmanacPages.current(context, AlmanacStore.index(context).characters) == number -> Back.NONE
+        else -> Back.SHOW
+    }
+
+    private var asking = false
+
+    private fun bringBack(on: Boolean) {
+        if (asking) return
+        asking = true
+        val app = requireContext().applicationContext
+        AlmanacSync.bringBack(app, number.takeIf { on }) { failure ->
+            asking = false
+            if (failure != null) app.showToast(T3Rename.words(app, failure, null))
+            if (view != null) reload()
+        }
+    }
+
+    private fun wideRow(view: View) = rows.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        topMargin = 4.dpToPx()
+        marginStart = -SIDE_DP.dpToPx()
+        marginEnd = -SIDE_DP.dpToPx()
+    })
 
     private val heard: () -> Unit = { drawButton() }
 
@@ -241,12 +271,11 @@ class AlmanacCharacterPage : AlmanacBasePage() {
             drawButton()
             if (isResumed) T3Sound.watch(AlmanacPages.soundKey(number, mood), heard)
         }
-        if (data.moods > 0) rows.addView(row(getString(R.string.almanac_moods), StatIcons.MOOD, look.accent, data.moods.toString()) {
+        if (data.moods > 0) wideRow(row(getString(R.string.almanac_moods), StatIcons.MOOD, look.accent, data.moods.toString()) {
             Nav.open(this, AlmanacPages.moods(number, data.entry.name))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = 4.dpToPx()
-            marginStart = -SIDE_DP.dpToPx()
-            marginEnd = -SIDE_DP.dpToPx()
+        })
+        if (data.back != Back.NONE) wideRow(row(getString(if (data.back == Back.SHOW) R.string.almanac_show_today else R.string.almanac_stop_showing), StatIcons.HOME, look.accent, null) {
+            bringBack(data.back == Back.SHOW)
         })
     }
 

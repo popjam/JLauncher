@@ -339,6 +339,8 @@ class T3Api(server: String, private val token: String? = null, private val conne
 
     fun almanac(since: String?): String = call("GET", "/assistant/almanac" + (since?.let { "?since=" + enc(it) } ?: ""))
 
+    fun avatarBack(number: Int?): String = call("POST", "/assistant/avatar/back", JSONObject().put("number", number ?: JSONObject.NULL).toString())
+
     fun almanacCharacter(number: Int): String = call("GET", "/assistant/almanac/$number")
 
     fun avatarSound(id: String): T3Body = raw("GET", "/assistant/avatar-sound?id=${enc(id)}", null)

@@ -1189,6 +1189,7 @@
     <string name="scene_light">Day and night</string>
     <string name="scene_creatures">Creatures and gifts</string>
     <string name="scene_visits">Visits</string>
+    <string name="scene_visitor">%1$s, visiting</string>
     <string name="scene_visit_days">Visits every</string>
     <string name="scene_money">Money</string>
     <string name="scene_screen">Screen time</string>
@@ -1967,6 +1968,8 @@
     <string name="almanac_play">Play sound</string>
     <string name="almanac_stop">Stop</string>
     <string name="almanac_sound_failed">Can’t load the sound</string>
+    <string name="almanac_show_today">Show today</string>
+    <string name="almanac_stop_showing">Stop showing</string>
     <string name="almanac_new">New character</string>
     <string name="almanac_open">Open</string>
     <string name="almanac_columns">Characters in a row</string>

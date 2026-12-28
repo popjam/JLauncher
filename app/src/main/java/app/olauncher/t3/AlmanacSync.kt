@@ -17,6 +17,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 object AlmanacSync {
 
@@ -90,7 +91,9 @@ object AlmanacSync {
 
     private fun looks(context: Context, api: T3Api) {
         val before = AlmanacStore.index(context)
-        val list = AlmanacList.parse(api.almanac(before.stamp)) ?: return
+        val body = api.almanac(before.stamp)
+        val list = AlmanacList.parse(body) ?: return
+        AlmanacStore.keepBack(context, AlmanacBack.parse(body))
         var index = before.merged(list, whole = before.stamp == null)
         if (index != before) AlmanacStore.keep(context, index)
         for (entry in index.toDraw()) {
@@ -129,6 +132,20 @@ object AlmanacSync {
         check(bytes.size in 1..MOST_BYTES)
         check(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } == id)
         return AlmanacStore.keepSound(context, id, bytes)
+    }
+
+    fun bringBack(context: Context, number: Int?, done: (T3Failure?) -> Unit) {
+        val app = context.applicationContext
+        thread(name = "almanac-back") {
+            val failure = try {
+                AlmanacStore.keepBack(app, AlmanacBack.parse((api(app) ?: throw T3Failure(401, "")).avatarBack(number)))
+                null
+            } catch (e: T3Failure) {
+                e
+            }
+            if (failure == null) T3AssistantStore.refresh(app)
+            main.post { done(failure) }
+        }
     }
 
     fun sound(context: Context, id: String, done: (File?) -> Unit) {

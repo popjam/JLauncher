@@ -525,6 +525,8 @@ Behaviours (keep them on every page):
   (Wi-Fi unless `almanac.download` is any). No timer of its own. The backup machine's answers are ignored.
 - The new character sheet shows once per character, never for those there at the first copy, and never over a sheet, in a call or while the assistant is locked.
 - Its sounds play through `T3Sound`, on the media volume.
+- Show today on a character's page (`AlmanacSync.bringBack`, `POST /assistant/avatar/back`) shows that character with its scene until midnight, on every device; Stop showing ends it. T3 Mod
+  decides what shows; the phone keeps only the number and end time for the row's words. The assistant uses T3 Mod's tool for it (`chat-avatar-back`), so there is no phone op.
 - Testing: `t3-mock` `POST /_almanac {"dir", "count"}`; a higher count = a new character.
 
 ## Assistant's drawing on Home

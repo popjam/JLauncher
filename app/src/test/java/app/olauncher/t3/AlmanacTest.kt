@@ -32,6 +32,24 @@ class AlmanacTest {
     }
 
     @Test
+    fun aCharacterIsBackUntilMidnight() {
+        val back = AlmanacBack.parse("""{"back": {"number": 3, "name": "Name 3", "until": "2026-12-28T13:00:00.000Z"}}""")!!
+        assertEquals(3, back.number)
+        assertTrue(back.holds(back.until - 1))
+        assertFalse(back.holds(back.until))
+        assertNull(AlmanacBack.parse("""{"back": null}"""))
+        assertNull(AlmanacBack.parse("""{"characters": []}"""))
+        assertNull(AlmanacBack.parse("""{"back": {"number": 3, "until": "soon"}}"""))
+    }
+
+    @Test
+    fun theOneShowingNeverVisitsItself() {
+        val all = list(entry(1), entry(2)).characters
+        assertEquals(listOf(2), AlmanacRules.past(all, "Avatar 1").map { it.number })
+        assertEquals(listOf(1, 2), AlmanacRules.past(all, null).map { it.number })
+    }
+
+    @Test
     fun theIndexSurvivesBeingKept() {
         val index = AlmanacIndex().merged(list(entry(1), entry(2)), whole = true).copy(drawn = mapOf(1 to "2026-12-01"), done = mapOf(1 to "2026-12-01"))
         assertEquals(index, AlmanacIndex.parse(index.json().toString()))

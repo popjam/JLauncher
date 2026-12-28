@@ -68,7 +68,7 @@ class HomeScene(private val context: Context, private val host: Host) {
         fun spoken(target: SceneTarget): String
         fun bubbleOpen(): Boolean
         fun others(): List<String>
-        fun body(name: String): IntArray?
+        fun body(who: String): IntArray?
     }
 
     private val prefs = Prefs(context)
@@ -357,7 +357,7 @@ class HomeScene(private val context: Context, private val host: Host) {
     }
 
     private fun figures(): List<Pair<SceneTarget, Box>> = listOfNotNull(signBox()?.let { SceneTarget.Sign to it }, figureBox()?.let { SceneTarget.Face to Box(it.x - 3, it.y - 3, it.w + 6, it.h + 6) },
-        visit?.let { SceneTarget.Visitor to Box(visitX - 12, SceneData.GROUND - 24, 24, 24) })
+        visit?.let { SceneTarget.Visitor(it.who) to Box(visitX - 12, SceneData.GROUND - 24, 24, 24) })
 
     private fun hit(px: Float, py: Float): SceneTarget {
         val scene = data ?: return SceneTarget.Empty

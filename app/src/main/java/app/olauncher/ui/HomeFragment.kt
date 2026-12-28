@@ -1788,9 +1788,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
         override fun bubbleOpen() = bubble?.open == true
 
-        override fun others(): List<String> = context?.let { ScenePast.names(it) }.orEmpty()
+        override fun others(): List<String> = context?.let { ScenePast.all(it) }?.map { it.number.toString() }.orEmpty()
 
-        override fun body(name: String): IntArray? = context?.let { ScenePast.body(it, name) }
+        override fun body(who: String): IntArray? = context?.let { ScenePast.of(it, who) }?.look?.let { it.pixels(it.rows) }
     }
 
     private fun sceneTapped(target: SceneTarget) {
@@ -1804,7 +1804,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             SceneTarget.Lock -> askLockdown()
             SceneTarget.Face -> HomeDrawing.tapped(this)
             SceneTarget.Sign -> openSign()
-            SceneTarget.Visitor -> Nav.open(this, AssistantPageFragment.route())
+            is SceneTarget.Visitor -> target.who.toIntOrNull()?.let { Nav.open(this, AlmanacPages.character(it)) }
             is SceneTarget.Job -> openJob(target.job)
             SceneTarget.Bed, SceneTarget.Empty -> Unit
         }

@@ -121,7 +121,7 @@ sealed class SceneTarget {
     data object Sign : SceneTarget()
     data object Alarm : SceneTarget()
     data object Suitcase : SceneTarget()
-    data object Visitor : SceneTarget()
+    data class Visitor(val who: String) : SceneTarget()
     data class Job(val job: SceneJob) : SceneTarget()
     data object Empty : SceneTarget()
 }

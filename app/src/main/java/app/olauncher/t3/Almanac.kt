@@ -67,6 +67,20 @@ data class AlmanacCharacter(val number: Int, val name: String, val changedAt: St
     }
 }
 
+data class AlmanacBack(val number: Int, val until: Long) {
+
+    fun holds(now: Long): Boolean = now < until
+
+    companion object {
+        fun parse(body: String?): AlmanacBack? {
+            val o = runCatching { JSONObject(body ?: return null).optJSONObject("back") }.getOrNull() ?: return null
+            val number = o.optInt("number").takeIf { it > 0 } ?: return null
+            val until = runCatching { java.time.OffsetDateTime.parse(o.optString("until")).toInstant().toEpochMilli() }.getOrNull() ?: return null
+            return AlmanacBack(number, until)
+        }
+    }
+}
+
 data class AlmanacList(val characters: List<AlmanacEntry>, val moods: List<AlmanacMood>) {
 
     companion object {
@@ -140,6 +154,8 @@ object AlmanacRules {
         val names = listed.map { it.name }.toSet()
         return listed + character.moods.keys.filter { it !in names }.map { AlmanacMood(it, words(it)) }
     }
+
+    fun past(characters: List<AlmanacEntry>, avatar: String?): List<AlmanacEntry> = characters.filter { it.avatar != avatar }
 
     fun words(mood: String): String = mood.replace('-', ' ').trim().replaceFirstChar { it.uppercase() }
 

@@ -39,6 +39,18 @@ object SceneStore {
         listeners -= on
     }
 
+    @Volatile private var loading = false
+
+    fun read(work: () -> Unit) {
+        if (loading) return
+        loading = true
+        worker.execute {
+            runCatching(work)
+            loading = false
+            changed()
+        }
+    }
+
     private fun changed() = main.post { listeners.toList().forEach { it() } }
 
     fun room(context: Context, avatar: Avatar?): SceneData? {

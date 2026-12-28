@@ -117,3 +117,14 @@ Decided in the quizzes:
 
 ### Round ten
 - The bottom fades out, no seasons, collected gifts are gone, the alarm shows in the scene. Wrapped up: build it all at once.
+
+## Paused (Mon 28 Dec 2026, 9:23 pm)
+James wants other fixes first. Resume only when a message says he wants this resumed; an automatic "Carry on from where you stopped" doesn't count.
+- T3 Mod, branch `lane/long-scene` (`~/.t3/worktrees/t3-mod/long-scene`): finished, rebased on origin/main c2cb7469ed, 544 tests and the check pass. Not pushed, not installed.
+- JLauncher, branch `lane/long-scene` (`~/.t3/worktrees/JLauncher/long-scene`): sits on the Almanac's unpublished commit 59ccc533. When the Almanac is on master:
+  `git rebase --onto origin/master 59ccc533`.
+  - The scene itself (painting, view, taps, walking, creatures) builds and its tests pass, before the rebase onto the Almanac. Never seen on the emulator.
+  - The last commit (visits by Almanac characters, "Show today" and "Stop showing" on a character's page) has not been compiled or tested.
+- Mac's `.dev/bin/t3-mock` has `creatures` in `/_numbers` and `POST /assistant/avatar/back`; the PC's copy still needs both.
+- Next: build and run all unit tests, emulator look and the 3-minute processor measurements, phone labels the same as T3 Mod's, text pass, second opinions,
+  device check, release, first scene for a new character, words for the morning plan and its token cost.

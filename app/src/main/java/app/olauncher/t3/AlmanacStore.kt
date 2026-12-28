@@ -55,6 +55,18 @@ object AlmanacStore {
     fun newest(context: Context): Int = prefs(context).getInt("newest", 0)
     fun announced(context: Context) = prefs(context).edit().putInt("seen", newest(context)).apply()
 
+    fun back(context: Context): AlmanacBack? = prefs(context).let { p ->
+        AlmanacBack(p.getInt("back", 0), p.getLong("backUntil", 0L)).takeIf { it.number > 0 && it.holds(System.currentTimeMillis()) }
+    }
+
+    fun keepBack(context: Context, back: AlmanacBack?) {
+        val had = back(context)
+        prefs(context).edit().putInt("back", back?.number ?: 0).putLong("backUntil", back?.until ?: 0L).apply()
+        if (had != back) changed()
+    }
+
+    val loaded: AlmanacIndex? get() = kept
+
     @Synchronized
     fun index(context: Context): AlmanacIndex = kept
         ?: (AlmanacIndex.parse(runCatching { File(dir(context), "index.json").takeIf { it.isFile }?.readText() }.getOrNull()) ?: AlmanacIndex()).also { kept = it }
@@ -112,7 +124,7 @@ object AlmanacStore {
     fun clear(context: Context) {
         dir(context).deleteRecursively()
         kept = null
-        prefs(context).edit().remove("count").remove("asked").remove("newest").remove("unfinished").remove("seen").apply()
+        prefs(context).edit().remove("count").remove("asked").remove("newest").remove("unfinished").remove("seen").remove("back").remove("backUntil").apply()
         changed()
     }
 }
