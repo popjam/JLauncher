@@ -362,7 +362,7 @@ class QuickSheetFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         pending?.let { (intent, opening) ->
             pending = null
-            arrived(intent, opening)
+            arrived(intent, opening, look)
         }
     }
 
@@ -488,7 +488,7 @@ class QuickSheetFragment : Fragment() {
         projectKey = null
         T3QuickStore.setProject(app, null)
         T3Drafts.update(app, key) { d -> T3Draft(text = d.text, added = d.files, quote = d.quote) }
-        val unseen = T3QuickStore.wordsWaiting(app) && draft.text.isNotBlank()
+        val unseen = draft.text.isNotBlank()
         T3QuickStore.setWordsWaiting(app, false)
         bar.text = draft.text
         render()
@@ -1554,10 +1554,19 @@ class QuickSheetFragment : Fragment() {
         if (RowGate.refuses(host, R.id.assistantFragment, null) || T3Gate.refuses(host, R.id.assistantFragment, null)) return
         whenAdded {
             saveText()
+            dropUnusedChatShot(host)
+            T3QuickStore.setChatShot(host, T3QuickStore.autoShot(host))
             T3QuickStore.setAutoShot(host, null)
             endRecording(T3AssistantSend.DRAFT_KEY)
             host.openChat()
         }
+    }
+
+    private fun dropUnusedChatShot(context: android.content.Context) {
+        val old = T3Drafts.get(context, T3AssistantSend.DRAFT_KEY)
+        if (old.added.isEmpty() || !SightRules.bare(old, T3QuickStore.chatShot(context))) return
+        T3Drafts.update(context, T3AssistantSend.DRAFT_KEY) { T3Draft() }
+        T3Files.delete(old.added)
     }
 
     private fun openAssistantPage() {
