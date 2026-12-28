@@ -111,7 +111,12 @@ ROUTED = {
 
 AREA_CMDS = ["home", "apps", "lists", "cards", "people", "projects", "places", "supplements", "limits", "money", "clock", "voice", "drawing"]
 DRAWING_SETTINGS = {"on": "home.drawing", "size": "home.drawingSize", "sign": "home.drawingBadge", "faces": "home.faces", "bubble": "home.bubbleSize", "sky": "home.drawingSky", "glass": "home.drawingGlass",
-                    "hot": "home.skyHot", "frosty": "home.skyFrosty", "windy": "home.skyWindy"}
+                    "hot": "home.skyHot", "frosty": "home.skyFrosty", "windy": "home.skyWindy",
+                    "scene": "home.scene"}
+SCENE_PARTS = {"weather": "home.sceneWeather", "light": "home.sceneLight", "creatures": "home.sceneCreatures", "visits": "home.sceneVisits",
+               "money": "home.sceneMoney", "screen": "home.sceneScreen", "lock": "home.sceneLock", "appointments": "home.sceneAppointment",
+               "signs": "home.sceneSigns", "walk": "home.sceneWalk", "alarm": "home.sceneAlarm", "phone": "home.scenePhone"}
+SCENE_NUMBERS = {"visit-days": "home.sceneVisitDays", "suitcase": "home.sceneAppointmentMinutes", "sleep": "home.sceneSleepMinutes"}
 SHOWS = {"home": "home", "apps": "apps", "lists": "lists", "cards": "lists", "people": "people", "projects": "projects",
          "places": "places", "supplements": "checkin", "limits": "limits", "money": "money", "tama": "tama", "defensive": "defensive", "clock": "clock", "voice": "voice"}
 
@@ -386,6 +391,11 @@ def drawing_settings_argv(rest):
     what, value = rest[0], rest[1:]
     if what in ("on", "off"):
         return ["settings", "set", DRAWING_SETTINGS["on"], what]
+    if what == "scene" and value:
+        words = value[0].split()
+        setting = SCENE_PARTS.get(words[0].lower()) or SCENE_NUMBERS.get(words[0].lower())
+        if setting:
+            return ["settings", "set" if words[1:] else "get", setting] + ([" ".join(words[1:])] if words[1:] else [])
     if what == "sign":
         value = [{"none": "off", "count": "number"}.get(v.lower(), v) for v in value]
     return ["settings", "set" if value else "get", DRAWING_SETTINGS[what]] + value
@@ -622,7 +632,7 @@ def show_drawing(ctx):
     lines = []
     try:
         settings = {s["id"]: s for s in S.schema(ctx)}
-        lines += [S.line(ctx, settings[i]) for i in DRAWING_SETTINGS.values() if i in settings]
+        lines += [S.line(ctx, settings[i]) for i in [*DRAWING_SETTINGS.values(), *SCENE_PARTS.values(), *SCENE_NUMBERS.values()] if i in settings]
     except Refused as e:
         lines.append(str(e))
     home = state(ctx, "home") or {}

@@ -185,6 +185,12 @@ class Drawing(unittest.TestCase):
             {"id": "home.skyHot", "label": "Hot from", "page": ["Settings", "Home screen"], "type": "int", "value": 35, "min": 20, "max": 50},
             {"id": "home.skyFrosty", "label": "Frosty from", "page": ["Settings", "Home screen"], "type": "int", "value": 2, "min": -20, "max": 10},
             {"id": "home.skyWindy", "label": "Windy from", "page": ["Settings", "Home screen"], "type": "int", "value": 40, "min": 20, "max": 100},
+            {"id": "home.scene", "label": "Scene", "page": ["Settings", "Home screen"], "type": "bool", "value": True},
+            {"id": "home.sceneLock", "label": "Lockdown", "page": ["Settings", "Home screen"], "type": "bool", "value": True},
+            {"id": "home.sceneAppointment", "label": "Appointments", "page": ["Settings", "Home screen"], "type": "bool", "value": True},
+            {"id": "home.sceneVisitDays", "label": "Visits every", "page": ["Settings", "Home screen"], "type": "int", "value": 3, "min": 1, "max": 30},
+            {"id": "home.sceneAppointmentMinutes", "label": "Suitcase from", "page": ["Settings", "Home screen"], "type": "int", "value": 60, "min": 5, "max": 240},
+            {"id": "home.sceneSleepMinutes", "label": "Back to sleep after", "page": ["Settings", "Home screen"], "type": "int", "value": 10, "min": 1, "max": 120},
             {"id": "home.bubbleSize", "label": "Bubble size", "page": ["Settings", "Home screen"], "type": "choice", "value": "medium",
              "choices": [{"value": "medium", "label": "Medium"}, {"value": "large", "label": "Large"}]},
         ]
@@ -193,7 +199,12 @@ class Drawing(unittest.TestCase):
                            (["drawing", "faces", "plain"], ("home.faces", "plain")), (["drawing", "sky", "off"], ("home.drawingSky", False)),
                            (["drawing", "glass", "off"], ("home.drawingGlass", False)),
                            (["drawing", "hot", "38"], ("home.skyHot", 38)), (["drawing", "frosty", "-2"], ("home.skyFrosty", -2)),
-                           (["drawing", "windy", "50"], ("home.skyWindy", 50)), (["drawing", "bubble", "large"], ("home.bubbleSize", "large"))):
+                           (["drawing", "windy", "50"], ("home.skyWindy", 50)),
+                           (["drawing", "scene", "off"], ("home.scene", False)), (["drawing", "scene", "lock", "off"], ("home.sceneLock", False)),
+                           (["drawing", "scene", "appointments", "off"], ("home.sceneAppointment", False)),
+                           (["drawing", "scene", "visit-days", "5"], ("home.sceneVisitDays", 5)),
+                           (["drawing", "scene", "suitcase", "90"], ("home.sceneAppointmentMinutes", 90)),
+                           (["drawing", "scene", "sleep", "20"], ("home.sceneSleepMinutes", 20)), (["drawing", "bubble", "large"], ("home.bubbleSize", "large"))):
             db = state_db()
             db.data["assistant"]["schema"]["settings"] = schema
             code, out, _ = run(argv, db=db)

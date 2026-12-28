@@ -21,6 +21,7 @@ import app.olauncher.assistant.AssistantSettings
 import app.olauncher.assistant.SettingDef
 import app.olauncher.assistant.SettingType
 import app.olauncher.assistant.SettingValues
+import app.olauncher.data.Prefs
 import app.olauncher.helper.HomeColors
 import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.dpToPx
@@ -292,7 +293,7 @@ internal object T3SettingsPage {
                     val off = (control as? T3LineControl.Phone)?.let { AssistantSettings.def(it.id)?.unavailable?.invoke(context) } != null
                     val icon = projectIcon(context, control)
                     val menu = (control as? T3LineControl.Page)?.takeIf { tpage.id == T3PageRules.MAIN }?.let { pages.page(it.page) }
-                    val value = row.value ?: actionValue(context, row)
+                    val value = missingAccess(context, control) ?: row.value ?: actionValue(context, row)
                     val opens = (control is T3LineControl.Page || control is T3LineControl.Action) && value == null && row.on == null
                     var line: LineView? = null
                     val look = LineLook(
@@ -324,6 +325,10 @@ internal object T3SettingsPage {
     private fun local(context: Context, control: T3LineControl): T3LineControl =
         if (control is T3LineControl.Phone && control.id == "home.part.face.size" && HomeLooks.classic(context)) control.copy(id = "home.drawingSize")
         else control
+
+    private fun missingAccess(context: Context, control: T3LineControl): String? = context.getString(R.string.scene_needs_calendar).takeIf {
+        control is T3LineControl.Phone && control.id == "home.sceneAppointment" && Prefs(context).sceneAppointment && !AssistantSettings.hasCalendarPermission(context)
+    }
 
     private fun actionValue(context: Context, line: T3PageLine): String? {
         val action = (line.control as? T3LineControl.Action)?.action ?: return null
@@ -642,7 +647,11 @@ internal object T3SettingsPage {
             return false
         }
         def.permission(context, value)?.let {
-            if (it == "location") page.requestSkyLocation() else context.showToast(app.olauncher.assistant.AssistantRules.Messages.permission(it))
+            when (it) {
+                "location" -> page.requestSkyLocation()
+                "calendar" -> page.requestSceneCalendar()
+                else -> context.showToast(app.olauncher.assistant.AssistantRules.Messages.permission(it))
+            }
             return false
         }
         def.set(context, value)

@@ -220,6 +220,9 @@ object AssistantSettings {
     private val AVATAR = HOME + R.string.assistant_drawing
     private val HOME_APPS = HOME + R.string.home_app_list
 
+    fun hasCalendarPermission(context: Context) =
+        context.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
     private val notInClassic: (Context) -> String? = { c -> if (HomeLooks.classic(c)) c.getString(R.string.home_classic_refusal) else null }
     private val onlyInClassic: (Context) -> String? = { c -> if (HomeLooks.classic(c)) null else c.getString(R.string.home_only_classic) }
 
@@ -319,6 +322,39 @@ object AssistantSettings {
                 get = { c -> prefs(c).skyWindy }, set = { c, v -> prefs(c).skyWindy = int(v) }),
             SettingDef("home.drawingGlass", "drawingGlass", AVATAR, R.string.drawing_glass, SettingType.BOOL, unavailable = notInClassic,
                 get = { c -> prefs(c).drawingGlass }, set = { c, v -> prefs(c).drawingGlass = bool(v) }),
+            SettingDef("home.scene", "scene", AVATAR, R.string.scene, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).homeScene }, set = { c, v -> prefs(c).homeScene = bool(v) }),
+            SettingDef("home.sceneWeather", "sceneWeather", AVATAR, R.string.scene_weather, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneWeather }, set = { c, v -> prefs(c).sceneWeather = bool(v) }),
+            SettingDef("home.sceneLight", "sceneLight", AVATAR, R.string.scene_light, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneLight }, set = { c, v -> prefs(c).sceneLight = bool(v) }),
+            SettingDef("home.sceneCreatures", "sceneCreatures", AVATAR, R.string.scene_creatures, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneCreatures }, set = { c, v -> prefs(c).sceneCreatures = bool(v) }),
+            SettingDef("home.sceneVisits", "sceneVisits", AVATAR, R.string.scene_visits, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneVisits }, set = { c, v -> prefs(c).sceneVisits = bool(v) }),
+            SettingDef("home.sceneVisitDays", "sceneVisitDays", AVATAR, R.string.scene_visit_days, SettingType.INT, min = 1, max = 30, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneVisitDays }, set = { c, v -> prefs(c).sceneVisitDays = int(v) }),
+            SettingDef("home.sceneMoney", "sceneMoney", AVATAR, R.string.scene_money, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneMoney }, set = { c, v -> prefs(c).sceneMoney = bool(v) }),
+            SettingDef("home.sceneScreen", "sceneScreen", AVATAR, R.string.scene_screen, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneScreen }, set = { c, v -> prefs(c).sceneScreen = bool(v) }),
+            SettingDef("home.sceneLock", "sceneLock", AVATAR, R.string.scene_lock, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneLock }, set = { c, v -> prefs(c).sceneLock = bool(v) }),
+            SettingDef("home.sceneAppointment", "sceneAppointment", AVATAR, R.string.scene_appointment, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneAppointment && hasCalendarPermission(c) }, set = { c, v -> prefs(c).sceneAppointment = bool(v) },
+                permission = { c, v -> if (v == true && !hasCalendarPermission(c)) "calendar" else null }),
+            SettingDef("home.sceneAppointmentMinutes", "sceneAppointmentMinutes", AVATAR, R.string.scene_appointment_minutes, SettingType.INT, min = 5, max = 240, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneAppointmentMinutes }, set = { c, v -> prefs(c).sceneAppointmentMinutes = int(v) }),
+            SettingDef("home.sceneSigns", "sceneSigns", AVATAR, R.string.scene_signs, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneSigns }, set = { c, v -> prefs(c).sceneSigns = bool(v) }),
+            SettingDef("home.sceneWalk", "sceneWalk", AVATAR, R.string.scene_walk, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneWalk }, set = { c, v -> prefs(c).sceneWalk = bool(v) }),
+            SettingDef("home.sceneAlarm", "sceneAlarm", AVATAR, R.string.scene_alarm, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneAlarm }, set = { c, v -> prefs(c).sceneAlarm = bool(v) }),
+            SettingDef("home.scenePhone", "scenePhone", AVATAR, R.string.scene_phone, SettingType.BOOL, unavailable = notInClassic,
+                get = { c -> prefs(c).scenePhone }, set = { c, v -> prefs(c).scenePhone = bool(v) }),
+            SettingDef("home.sceneSleepMinutes", "sceneSleepMinutes", AVATAR, R.string.scene_sleep_minutes, SettingType.INT, min = 1, max = 120, unavailable = notInClassic,
+                get = { c -> prefs(c).sceneSleepMinutes }, set = { c, v -> prefs(c).sceneSleepMinutes = int(v) }),
             SettingDef("home.faces", "faces", AVATAR, R.string.faces, SettingType.CHOICE,
                 choices = { listOf(Choice(Faces.ASSISTANT, R.string.faces_assistant), Choice(Faces.PLAIN, R.string.faces_plain)) },
                 get = { c -> prefs(c).faces }, set = { c, v -> prefs(c).faces = str(v) }),

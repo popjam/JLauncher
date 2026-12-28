@@ -92,6 +92,9 @@ The assistant's drawing on Home (its pictures are changed with T3 Mod's assistan
   drawing faces assistant|plain   what popups and mood faces show: its drawings, or the plain pixel face
   drawing sky on|off              the current weather as a sky behind it (not in Classic)
   drawing glass on|off            the circle behind it looks like clear glass (not in Classic)
+  drawing scene on|off            the scene at the top of Home (not in Classic)
+  drawing scene weather|light|creatures|visits|money|screen|lock|appointments|signs|walk|alarm|phone on|off   one part of the scene
+  drawing scene visit-days|suitcase|sleep <n>   days between visits, minutes before an appointment, minutes until it sleeps again
   drawing hot|frosty|windy <n>    from which °C the sky is hot, at or below which °C it is frosty, from which km/h it is windy
 
 """ + A.H.HELP + """

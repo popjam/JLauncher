@@ -258,6 +258,21 @@ class SettingsFragment : LockdownBaseFragment(), FolderPicked {
         skyLocationAsk.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 
+    private val sceneCalendarAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) prefs.sceneAppointment = true
+        else {
+            requireContext().showToast(getString(R.string.scene_calendar_denied))
+            if (!shouldShowRequestPermissionRationale(android.Manifest.permission.READ_CALENDAR))
+                openAppInfo(requireContext(), Process.myUserHandle(), BuildConfig.APPLICATION_ID)
+        }
+        render()
+    }
+
+    internal fun requestSceneCalendar() {
+        app.olauncher.helper.FilePicking.active = true
+        sceneCalendarAsk.launch(android.Manifest.permission.READ_CALENDAR)
+    }
+
     private val requestLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             prefs.weatherOn = true

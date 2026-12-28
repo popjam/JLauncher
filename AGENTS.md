@@ -503,6 +503,7 @@ Behaviours (keep them on every page):
   No forecast, one over 4 hours old or no location access = the plain bubble. Only clear, cloudy and rainy have a night sky; fog at night is cloudy, storm and snow stay as by day.
   `Weather.wanted` lets the forecast be fetched with `home.weather` off: only when Home is opened, at most every 2 hours, never on a timer. Only `Weather.isEnabled` shows the weather widget.
   Hot, frosty and windy levels are the settings `home.skyHot`, `home.skyFrosty` (°C), `home.skyWindy` (km/h).
+- Scene at the top of Home: `home.scene` turns it on; `home.sceneWeather`, `sceneLight`, `sceneCreatures`, `sceneVisits`, `sceneVisitDays`, `sceneMoney`, `sceneScreen`, `sceneLock`, `sceneAppointment` (phone calendar only), `sceneAppointmentMinutes`, `sceneSigns`, `sceneWalk`, `sceneAlarm`, `scenePhone` and `sceneSleepMinutes` (all `home.*`) set its parts.
 - Glass circle (`home.drawingGlass`, on by default, its own switch): clear-glass shading inside the same circle, with or without a sky and with the plain face too. `helper/Glass.kt` (pure, tested
   against the approved mock-up in `src/test/resources/glass`) has the shading, `ui/t3ui/GlassPaint.kt` keeps one small picture behind the face and one in front per size. Still; nothing is worked out again per frame.
   Drawing order in `HomePartView`: bubble, sky, glass behind, edge, face, glass in front (`AssistantDrawingView.underBadge`), unread badge. Sky and glass both off = the plain bubble as before.
@@ -707,7 +708,7 @@ Behaviours (keep them on every page):
     `apps.style` and `apps.autoDraw`.
   - Lists and data (each name may be any words that fit one thing; several = listed and refused): `home` (show) |
     `set|rename|remove|move`; `home look` (show; how Home looks) `| layout <name> | <part> place|size|color|show|hide | order <part> … | apps … |
-    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | sky on|off | glass on|off | hot|frosty|windy <n> | bubble small|medium|large | mix [on|off] | place <x> <y>|reset | speak` (the
+    app <app> icon|grid|color|count|reset | reset [part]` (`help` has it in full); `drawing` (show) `| on|off | size <size> | sign <badge> | faces assistant|plain | sky on|off | glass on|off | scene on|off | scene weather|light|creatures|visits|money|screen|lock|appointments|signs|walk|alarm|phone on|off | scene visit-days|suitcase|sleep <n> | hot|frosty|windy <n> | bubble small|medium|large | mix [on|off] | place <x> <y>|reset | speak` (the
     assistant's drawing on Home, the weather sky behind it and its levels, and which faces popups and moods show; the show also gives the lines left in this lockdown, when the next comes if the phone is put down now, and whether time
     off the phone makes it happier; `speak` uses one line in lockdown and is refused with none left; its pictures are T3 Mod's assistant tool, and its earned lines and moods T3 Mod's `settings`); `apps` | `hide|unhide|combine|split`; `lists [show <list>]` | `hide|unhide <list> <row>` |
     `order` (Stats › Lists is the list `Stats › Lists`; its lists on or off are also the setting `lists.pages`); `cards hide|unhide <page> <card>`; `people` | `hide|unhide`; `projects` | `hide|unhide` (a project's folders:

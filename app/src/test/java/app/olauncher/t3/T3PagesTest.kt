@@ -75,6 +75,15 @@ class T3PagesTest {
     }
 
     @Test
+    fun theSceneRowsAreFadedWhileTheSceneIsOff() {
+        fun dim(id: String, scene: Boolean) = T3PageRules.phoneDim(id) { key -> if (key == "home.scene") T3PhoneValue(scene) else null }
+        assertTrue(dim("home.sceneWeather", false))
+        assertTrue(dim("home.sceneSleepMinutes", false))
+        assertFalse(dim("home.scene", false))
+        assertFalse(dim("home.sceneWeather", true))
+    }
+
+    @Test
     fun linesThisBuildCannotOpenAreLeftOut() {
         fun line(key: String, control: String) = """{"key":"$key","name":"$key","desc":"","control":$control}"""
         fun page(id: String, vararg rows: String, more: String = "") =
@@ -202,9 +211,11 @@ class T3PagesTest {
     @Test
     fun onlyTheSideButtonInLockdownLoosens() {
         val t3 = AssistantSettings.defs.filter { it.id.startsWith("t3") || it.id.startsWith("pa.") || it.id.startsWith("home.draw") || it.id == "home.part.face.opens" }
-        assertEquals(listOf("pa.openInLockdown"), t3.filter { it.loosens != "never" }.map { it.id })
+        assertEquals(listOf("pa.openInLockdown"), (t3 + AssistantSettings.defs.filter { it.id.startsWith("home.scene") }).filter { it.loosens != "never" }.map { it.id })
         listOf("pa.sideButton", "pa.iconsOpen", "pa.iconNames", "pa.afterSending", "pa.recordOnOpen", "home.drawing", "home.drawingSize", "home.drawingBadge",
-            "home.bubbleSize", "home.drawingSky", "home.drawingGlass", "home.faces", "home.t3TextSize", "home.assistantTextSize")
+            "home.bubbleSize", "home.drawingSky", "home.drawingGlass", "home.faces", "home.t3TextSize", "home.assistantTextSize", "home.scene", "home.sceneWeather", "home.sceneLight",
+            "home.sceneCreatures", "home.sceneVisits", "home.sceneVisitDays", "home.sceneMoney", "home.sceneScreen", "home.sceneLock", "home.sceneAppointment",
+            "home.sceneAppointmentMinutes", "home.sceneSigns", "home.sceneWalk", "home.sceneAlarm", "home.scenePhone", "home.sceneSleepMinutes")
             .forEach { assertNotNull(it, AssistantSettings.def(it)) }
     }
 }
