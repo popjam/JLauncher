@@ -231,6 +231,15 @@ def tamaPropsFile = rootProject.file('local.properties')
 if (tamaPropsFile.isFile()) {
     tamaPropsFile.withInputStream { tamaProps.load(it) }
 }
+if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('fast') }) {
+    [[tamaProps.getProperty('tama.dir', '../tama'), 'main'], [tamaProps.getProperty('tama.exp.dir', '../tama-experimental'), 'experimental']].each { path, branch ->
+        def process = new ProcessBuilder(rootProject.file('tools/tama-build/fresh.sh').absolutePath, rootProject.file(path).absolutePath, branch).redirectErrorStream(true).start()
+        def text = process.inputStream.getText('UTF-8').trim()
+        if (process.waitFor() != 0) throw new GradleException(text)
+        if (text) logger.warn(text)
+    }
+}
+
 def exportTamaEncyclopedia = tasks.register('exportTamaEncyclopedia', TamaEncyclopediaTask) {
     tamaDir.set(rootProject.file(tamaProps.getProperty('tama.dir', '../tama')))
 }

@@ -108,6 +108,10 @@ has an override that raises a limit.
   process). The main process never loads `libtama_exp.so`. The experimental process never writes the main
   prefs file or `"arrangement"`, and is left out of backups.
 - `cpp/tama_jni.cpp` compiles against both cores, so it may only use what both branches have.
+- `assembleFast` first brings both Tama checkouts up to date (`tools/tama-build/fresh.sh`: only when clean) and refuses to build when one stays
+  behind its origin branch: a phone build with an older experimental core can't open the saves a newer one wrote.
+- When the experimental save can't be opened, its page offers Copy real pet and New egg. The files they replace are kept beside the new ones
+  as `save-a.tama.unreadable` and `save-b.tama.unreadable`. The real pet's page only shows the message.
 
 ## Tests
 Unit tests for the logic that doesn't need a phone (reading purchases, the weekly limit's

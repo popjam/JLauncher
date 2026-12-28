@@ -23,9 +23,11 @@ import androidx.navigation.fragment.findNavController
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.showToast
 import app.olauncher.tama.TamaButtonsView
 import app.olauncher.tama.TamaColors
 import app.olauncher.tama.TamaCore
+import app.olauncher.tama.TamaLog
 import app.olauncher.tama.TamaOptions
 import app.olauncher.tama.TamaScreenView
 import app.olauncher.tama.TamaSession
@@ -51,6 +53,7 @@ class TamaPlayFragment : Fragment() {
     private var screen: TamaScreenView? = null
     private var buttons: TamaButtonsView? = null
     private var status: TextView? = null
+    private var problem: View? = null
     private val runner = TamaRunner({ context }, { activity })
     private val main = Handler(Looper.getMainLooper())
     private val themeListener: (TamaTheme) -> Unit = { theme -> main.post { applyTheme(theme) } }
@@ -65,8 +68,17 @@ class TamaPlayFragment : Fragment() {
             gravity = Gravity.CENTER
             textSize = Style.TEXT_BODY
             setTextColor(context.getColorFromAttr(R.attr.primaryColor))
-            visibility = View.GONE
         }.also { this.status = it }
+        val problem = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            addView(status)
+            if (!TamaCore.isMain) {
+                addView(wayOut(context, R.string.tama_copy_real) { copyRealPet() })
+                addView(wayOut(context, R.string.tama_act_new_egg) { newEgg() })
+            }
+        }.also { this.problem = it }
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
@@ -74,7 +86,7 @@ class TamaPlayFragment : Fragment() {
             addView(header(context))
             addView(FrameLayout(context).apply {
                 addView(screen, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                addView(problem, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(12.dpToPx(), 12.dpToPx(), 12.dpToPx(), 8.dpToPx())
             })
@@ -194,6 +206,7 @@ class TamaPlayFragment : Fragment() {
         screen = null
         buttons = null
         status = null
+        problem = null
         super.onDestroyView()
     }
 
@@ -211,10 +224,45 @@ class TamaPlayFragment : Fragment() {
         }
     }
 
-    /** An unreadable save: a plain status in place of the screen; Reset and Import are in the tools */
+    private fun wayOut(context: Context, text: Int, onTap: () -> Unit): View =
+        Sheet.pillButton(context, text, boxed = true, onTap = onTap).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = 12.dpToPx()
+            }
+        }
+
+    private fun confirm(title: Int, button: Int, onYes: () -> TamaSession.Result) {
+        Sheet(requireContext()).setMascot(Mascot.WARNING).setTitle(title)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(button) { _, _ ->
+                val context = context ?: return@setPositiveButton
+                when (onYes()) {
+                    TamaSession.Result.NOT_A_SAVE -> context.showToast(getString(R.string.tama_copy_failed))
+                    TamaSession.Result.NOT_SAVED -> context.showToast(getString(R.string.tama_save_failed))
+                    TamaSession.Result.OK -> Unit
+                }
+                showStatus()
+                runner.redraw()
+                if (isResumed) runner.start()
+                DataLists.changed()
+            }
+            .setDestructive(true)
+            .show()
+    }
+
+    private fun copyRealPet() = confirm(R.string.tama_copy_real_confirm, R.string.tama_copy_confirm) {
+        TamaSession.copyMainPet(requireContext()).also {
+            if (it != TamaSession.Result.NOT_A_SAVE) TamaLog.tool(requireContext(), getString(R.string.tama_copy_real))
+        }
+    }
+
+    private fun newEgg() = confirm(R.string.tama_new_egg_confirm, R.string.tama_act_new_egg) {
+        TamaSession.reset(requireContext()).also { TamaLog.tool(requireContext(), getString(R.string.tama_act_new_egg)) }
+    }
+
     private fun showStatus() {
         val block = TamaSession.blocked
-        status?.visibility = if (block == null) View.GONE else View.VISIBLE
+        problem?.visibility = if (block == null) View.GONE else View.VISIBLE
         status?.text = when (block) {
             TamaSession.Block.UNREADABLE -> getString(R.string.tama_unreadable)
             TamaSession.Block.TIME_OUT_OF_RANGE -> getString(R.string.tama_out_of_range)

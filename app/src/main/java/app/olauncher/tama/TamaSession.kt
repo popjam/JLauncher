@@ -62,6 +62,12 @@ object TamaSaves {
         return Slots(saves, found)
     }
 
+    fun keepUnreadable(dir: File) {
+        SLOTS.map { File(dir, it) }.filter { it.isFile }.forEach { file ->
+            runCatching { file.copyTo(File(dir, "${file.name}.unreadable"), overwrite = true) }
+        }
+    }
+
     /** Writes [bytes] into the slot for [sequence]; false when it couldn't */
     fun write(context: Context, bytes: ByteArray, sequence: Long): Boolean = writeSlot(context, SLOTS[TamaRules.slot(sequence)], bytes)
 
@@ -252,6 +258,7 @@ object TamaSession {
      * from a blocked load included), so neither slot can bring back the pet before
      */
     private fun writeNewPet(context: Context, imported: Long?): Result {
+        if (blocked == Block.UNREADABLE && !TamaCore.isMain) TamaSaves.keepUnreadable(TamaSaves.dir(context))
         blocked = null
         loaded = true
         stoppedAt = 0
