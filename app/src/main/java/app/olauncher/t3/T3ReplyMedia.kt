@@ -29,8 +29,8 @@ data class T3Media(
     val sizeBytes: Long? = null,
     val width: Int? = null,
     val height: Int? = null,
+    val durationMs: Int? = null,
 ) {
-    /** A web address, fetched by the phone directly (never with its token) */
     val web get() = T3ReplyMedia.isWeb(source)
 
     /** Shown as a picture (a video as its tile), not a file row */
@@ -66,6 +66,7 @@ object T3ReplyMedia {
                 sizeBytes = if (o.has("sizeBytes")) o.optLong("sizeBytes", -1).takeIf { it >= 0 } else null,
                 width = if (o.has("width")) o.optInt("width", 0).takeIf { it > 0 } else null,
                 height = if (o.has("height")) o.optInt("height", 0).takeIf { it > 0 } else null,
+                durationMs = o.optInt("durationMs", 0).takeIf { it > 0 },
             )
             if (out.size >= MAX) break
         }
@@ -100,6 +101,7 @@ object T3ReplyMedia {
                 m.sizeBytes?.let { put("sizeBytes", it) }
                 m.width?.let { put("width", it) }
                 m.height?.let { put("height", it) }
+                m.durationMs?.let { put("durationMs", it) }
             })
         }
     }

@@ -1883,6 +1883,8 @@
     <string name="t3m_cant_save">Couldn\'t save it</string>
     <string name="t3m_cant_load">Couldn\'t load it</string>
     <string name="t3m_gif">GIF</string>
+    <string name="t3m_play">Play %1$s</string>
+    <string name="t3m_pause">Pause %1$s</string>
     <string name="t3a_undone">Undone</string>
     <string name="al_memories">Memories</string>
     <string name="al_changes">Changes</string>

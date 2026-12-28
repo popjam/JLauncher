@@ -1320,6 +1320,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   `T3Outbox` (`T3Outgoing.assistant`) and sent once, never doubled, shown as a faint bubble with "Waiting for <machine>" or "Sends after
   restart"; one refused later stays as "Not sent" with Send again (hold = Cancel). 409 `off` puts the words back in the box, which hides. A 404 marks an older server for 10 minutes: the Assistant row is hidden and the quick
   sheet keeps today's behaviour (new message to the project's thread).
+- Sounds: a message's `sounds` (the shape of `pictures` plus `durationMs`) draw as `ui/t3ui/SoundRow.kt`, on the page and the side key sheet, and
+  come from the same `/media` route, so they play during a lockdown too. `t3/T3Sound.kt` is the only player: one sound at a time, fetched on the
+  tap, never by itself, stopped when its row or page goes. Hold a row for Save, Share and Ask about this.
 - The page redraws only what changed: each row carries a key and a signature of everything it draws from (`t3/T3RowDiff.kt`, tested), so only new
   or changed rows are built. A row that draws something new adds it to its signature in `render()`. At the bottom it stays there; scrolled up, the
   first visible row that stays keeps its place.
@@ -1359,8 +1362,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - A quiz in the chat counts as the assistant's in `T3Gate` whatever its project, so with Lock Personal Assistant off its
   quiz page opens and sends during a T3 lock. A waiting card drops Open while the thread's own page is locked. An alert
   tap for a quiz or waiting item that is refused puts its question or reason on the block page; nothing else opens.
-- Testing: t3-mock has `/_assistant {mode on|old|off|offline|restarting, say, unreadSay, face, name, autoAnswer, clear, many}` (`many`: that
-  many generated messages over 22 hours),
+- Testing: t3-mock has `/_assistant {mode on|old|off|offline|restarting, say, unreadSay, face, name, autoAnswer, clear, many, sounds}` (`many`: that
+  many generated messages over 22 hours; `sounds`: `[{path, ms}]`, one message with them, a path that isn't there can't be loaded),
   `/_push?kind=assistant`, `/_cards`, `/_settings` (the last two off = an older server). Cards: `/_add {kind, assistant: true,
   onBackup, threadId}`, `/_push?kind=secret&assistant=1[&thread=]`, `/_push?resolved=<key>&assistant=1`, `/_refuse
   {status, reason, error}` ({} = stop), `/_drop {key}`. Test pushes take `--es assistant true`.

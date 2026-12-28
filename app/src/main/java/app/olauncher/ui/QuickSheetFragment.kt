@@ -83,6 +83,7 @@ import app.olauncher.ui.t3ui.MediaLinks
 import app.olauncher.ui.t3ui.ReplyDetect
 import app.olauncher.ui.t3ui.ReplyMediaContext
 import app.olauncher.ui.t3ui.ReplyMediaStrip
+import app.olauncher.ui.t3ui.SoundRow
 import app.olauncher.ui.t3ui.PaFace
 import app.olauncher.ui.t3ui.T3Colors
 import java.io.File
@@ -350,6 +351,7 @@ class QuickSheetFragment : Fragment() {
         Dictation.removeListener(onDictation)
         handler.removeCallbacks(poll)
         handler.removeCallbacks(assistantPoll)
+        app.olauncher.t3.T3Sound.stop()
         super.onStop()
     }
 
@@ -660,6 +662,13 @@ class QuickSheetFragment : Fragment() {
                     val media = ReplyMediaContext(env, T3Assistant.ROUTE_KEY, said.id, said.pictures) { file, _ -> askAbout(file) }
                     talkBody.addView(ReplyMediaStrip(context).apply { bind(media, T3Colors.AMBER, ink, 56) },
                         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })
+                }
+                if (said.sounds.isNotEmpty()) {
+                    val media = ReplyMediaContext(T3AssistantStore.chat(context)?.environmentId, T3Assistant.ROUTE_KEY, said.id, said.sounds) { file, _ -> askAbout(file) }
+                    said.sounds.forEach { sound ->
+                        talkBody.addView(SoundRow(context, media, sound, T3Colors.AMBER, ink),
+                            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 4.dpToPx() })
+                    }
                 }
             }
             mode == T3QuickMode.REPLY && r != null -> {

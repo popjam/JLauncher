@@ -54,6 +54,7 @@ import app.olauncher.t3.T3Live
 import app.olauncher.t3.T3LiveEvent
 import app.olauncher.t3.T3LiveLine
 import app.olauncher.t3.T3Media
+import app.olauncher.t3.T3Sound
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantSend
 import app.olauncher.t3.T3AssistantStore
@@ -95,6 +96,7 @@ import app.olauncher.ui.t3ui.PictureView
 import app.olauncher.ui.t3ui.QuoteStrip
 import app.olauncher.ui.t3ui.ReplyMediaContext
 import app.olauncher.ui.t3ui.ReplyMediaViews
+import app.olauncher.ui.t3ui.SoundRow
 import app.olauncher.ui.t3ui.ScreenshotAccess
 import app.olauncher.ui.t3ui.ScreenshotsPage
 import app.olauncher.ui.t3ui.T3Colors
@@ -639,6 +641,7 @@ class AssistantPageFragment : Fragment() {
         Dictation.removeListener(onRecording)
         watch?.on(false)
         cardView.stop()
+        T3Sound.stop()
         super.onStop()
     }
 
@@ -739,6 +742,7 @@ class AssistantPageFragment : Fragment() {
         T3Live.finished(live, chat?.chat.orEmpty())?.let { liveDone.add(it) }
         live = T3Live.current(live, chat?.chat.orEmpty(), wasAnswering && !answering, now)
         wasAnswering = answering
+        if (cardsOnly) T3Sound.stop()
         val since = block?.let { if (cardsOnly) emptyList() else T3Block.visible(chat?.chat.orEmpty(), it.startedAt) }
         val shown = since ?: chat?.chat.orEmpty()
         composeHost.visibility = if (block == null && !cardsOnly && T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
@@ -776,7 +780,7 @@ class AssistantPageFragment : Fragment() {
                 is T3Assistant.Row.Bubble -> {
                     val m = r.message
                     val again = m.fromUser && m.answer == "failed" && m.text.isNotBlank() && !sentAgain(m)
-                    row(T3Assistant.messageRow(m.id), m.fromUser, m.text, m.files, m.threads, m.pictures, chat?.environmentId, again, blockedUntil == null, m.id == selectingId) {
+                    row(T3Assistant.messageRow(m.id), m.fromUser, m.text, m.files, m.threads, m.pictures, m.sounds, chat?.environmentId, again, blockedUntil == null, m.id == selectingId) {
                         bubble(m, chat?.environmentId, again)
                     }
                 }
@@ -1156,6 +1160,18 @@ class AssistantPageFragment : Fragment() {
         }
     }
 
+    private fun sounds(box: LinearLayout, m: AssistantMessage, env: String?, colors: Inks) {
+        if (m.sounds.isEmpty()) return
+        val pad = (if (m.fromUser) style.user else style.assistant).pad.dpToPx() * 2
+        val width = minOf((resources.displayMetrics.widthPixels * 0.86f).toInt() - list.paddingLeft - list.paddingRight - pad, 300.dpToPx())
+        val rc = ReplyMediaContext(env, T3Assistant.ROUTE_KEY, m.id, m.sounds) { file, _ -> askAbout(file) }
+        m.sounds.forEach { sound ->
+            box.addView(SoundRow(requireContext(), rc, sound, colors.accent, colors.text), LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (box.childCount > 0) topMargin = 4.dpToPx()
+            })
+        }
+    }
+
     private fun sentPicture(rc: ReplyMediaContext, p: T3Media, colors: Inks): View {
         val picture = PictureView(requireContext(), rc, p, square = false, tall = SENT_PICTURE_TALL)
         val name = small(p.name, colors.accent, 0).apply {
@@ -1196,6 +1212,7 @@ class AssistantPageFragment : Fragment() {
             if (selecting) words.textViews.firstOrNull()?.let { MessageHold.startSelecting(it) { stopSelecting(m.id) } }
         }
         pictures(box, m, env, colors)
+        sounds(box, m, env, colors)
         fileNames(box, T3Assistant.fileNames(m), colors.accent)
         if (blockedUntil == null) m.threads.forEach { t ->
             box.addView(small(t.title.ifBlank { t.threadId }, colors.accent, 8).apply { setOnClickListener { openThread(t) } })

@@ -70,6 +70,19 @@ class T3AssistantTest {
         assertEquals(pictures, T3Assistant.parse(T3Assistant.json(c))!!.chat.single().pictures)
     }
 
+    @Test fun soundsParseAndSurviveTheRoundTrip() {
+        val body = """{"enabled":true,"chat":[{"id":"m1","at":"2026-12-28T08:00:00.000Z","from":"assistant","text":"Six ideas",
+              "sounds":[{"source":"assistant-1-wav","kind":"audio","name":"0 All six_in a row.wav","mimeType":"audio/wav","sizeBytes":10,"durationMs":9050},
+                {"source":"assistant-2-mp3","kind":"audio","name":"Frog.mp3","mimeType":"audio/mpeg","sizeBytes":5}]}]}"""
+        val c = T3Assistant.parse(body)!!
+        val sounds = c.chat.single().sounds
+        assertEquals(listOf(9050, null), sounds.map { it.durationMs })
+        assertTrue(c.chat.single().pictures.isEmpty())
+        assertEquals(sounds, T3Assistant.parse(T3Assistant.json(c))!!.chat.single().sounds)
+        assertEquals("0 All six in a row", T3Sound.title(sounds[0].name))
+        assertEquals(listOf("0:09", "", "0:01", "1:05"), listOf(9050, null, 90, 65_000).map { T3Sound.length(it) })
+    }
+
     @Test fun aChatWithoutPicturesHasNone() {
         val body = """{"enabled":true,"chat":[{"id":"m1","at":"2026-12-22T08:00:00.000Z","from":"assistant","text":"Hi","files":[]}]}"""
         val c = T3Assistant.parse(body)!!

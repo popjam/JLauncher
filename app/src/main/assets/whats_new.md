@@ -1,3 +1,6 @@
+# 2026-12-28
+- Your assistant can send you sounds in its chat. Tap one to play it, tap again to pause.
+
 # 2026-12-27
 - Closing the "Blocked until…" message now always leaves you on Home, not on the page you had open before.
 - T3 settings have new, simpler pages, the same as on your computer. Every line says what it does, and the old places now lead there.
