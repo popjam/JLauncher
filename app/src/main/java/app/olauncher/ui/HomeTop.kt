@@ -258,7 +258,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
 
     private fun float(bottom: Int) {
         val params = floating.layoutParams as FrameLayout.LayoutParams
-        val gravity = Gravity.BOTTOM or if (prefs.homeAlignment == Gravity.END) Gravity.START else Gravity.END
+        val gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         val side = StatListFragment.ROW_SIDE_DP.dpToPx()
         if (params.bottomMargin == bottom && params.gravity == gravity && params.leftMargin == side && params.rightMargin == side) return
         params.gravity = gravity
