@@ -31,3 +31,16 @@ James's phone: Unihertz Jelly Star, 480x854 px, about 320x570 dp.
 
 ## Tasks
 overlay, screen, draw, settings, words, test, release (ids in Updates). Owner: the main thread.
+
+## Paused (28 Dec 2026, 9:25 pm, at James's request)
+Resume only when a message says James wants it resumed; an automatic "carry on" doesn't count. Not merged, no phone build.
+- Code is written, on branch `lane/side-overlay` (this worktree: `~/.t3/worktrees/JLauncher/side-overlay`). The T3 Mod part (overlay choice, two new rows) is already on its main (5ed83a7957).
+- The last build with passing unit tests (5:30 pm) has every change here except master's fd86863a, which came in with the rebase; build and test again.
+- Seen working on the emulator (an earlier build): overlay over Settings, Screen button, two photos added while recording, drawing in two colours, movable text, Done.
+- The automatic picture didn't show there: its look had only 200 ms on a slow emulator. Changed since (`ScreenSight.look`, 900 ms in all), never run on a device.
+- Not checked: automatic picture, sending (spoken, typed, silent), swipe up and face to the chat, private app, password box, protected window, bare Home, text coming back
+  after closing, clear, Take photo while recording (the old freeze), share, the other side button choices, settings rows, lockdown, T3 lock, assistant block, locked phone,
+  Jelly Star size, opening time before and after.
+- Next: rebase, build, `emu-lock take side-overlay --wait`, run `~/projects/JLauncher/.dev/shots/side-overlay/p1.sh` (its `lib.sh` and `t.sh` beside it still point at a scratch
+  folder: change the paths), with `t3-mock --port 8787` running. Then release as AGENTS.md says and delete this file.
+- The Mac's load (up to 279) and its going to sleep made two emulator turns useless.
