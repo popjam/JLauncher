@@ -643,7 +643,7 @@ internal object T3FolderHints {
 
     fun running(context: Context): String? {
         val running = GoosepipeLists.updates(context).filter { !it.finished && !it.paused }
-        running.filter { it.waiting == null }.maxByOrNull { it.percent }?.let { return context.getString(R.string.proj_hint_percent, it.percent) }
+        running.filter { app.olauncher.helper.UpdateSections.section(it) == GoosepipeUpdates.Section.WORKING }.maxByOrNull { it.percent }?.let { return context.getString(R.string.proj_hint_percent, it.percent) }
         return if (running.isEmpty()) null else context.getString(R.string.gp_waiting)
     }
 

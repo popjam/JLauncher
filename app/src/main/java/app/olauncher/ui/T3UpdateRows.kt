@@ -58,11 +58,7 @@ internal object T3UpdateRows {
         pictures(context, u)?.let { rc ->
             list += DataRow("pictures", context.getString(R.string.gp_pictures), T3PageIcons.IMAGE, amber, part = RowPart.Custom { page -> pictureRow(page, rc) })
         }
-        u.waiting?.takeIf { !u.finished }?.let { reason ->
-            list += head(context, "needs", R.string.gp_needs_you, filled = true)
-            list += text("reason", reason, StatIcons.WARNING)
-        }
-        if (!u.finished) list += waiting(context, u)
+        if (UpdateSections.section(u) == GoosepipeUpdates.Section.WAITING) list += waiting(context, u)
         if (u.timeline) list += steps(context, u) else list += facts(context, u)
         val about = listOfNotNull(
             u.summary?.let { text("summary", it, StatIcons.BOOK) },
@@ -77,9 +73,13 @@ internal object T3UpdateRows {
         return list
     }
 
-    private fun pictures(context: Context, u: GoosepipeUpdates.Update): ReplyMediaContext? {
-        val found = u.pictures?.takeIf { u.finished && T3PhoneSettings.pictureHeightPx(context) > 0 } ?: return null
-        return ReplyMediaContext(u.environmentId, u.threadId ?: return null, found.turnId, found.media)
+    fun pictures(context: Context, u: GoosepipeUpdates.Update): ReplyMediaContext? {
+        if (T3PhoneSettings.pictureHeightPx(context) <= 0) return null
+        val threadId = u.threadId ?: return null
+        u.pictures?.takeIf { u.finished }?.let { return ReplyMediaContext(u.environmentId, threadId, it.turnId, it.media) }
+        val own = u.picture ?: return null
+        return ReplyMediaContext(u.environmentId, threadId, own.shown.turnId, own.shown.media,
+            label = context.getString(R.string.gp_mockup).takeIf { own.mockup })
     }
 
     private fun pictureRow(page: ListPageFragment, rc: ReplyMediaContext): View {
@@ -114,21 +114,16 @@ internal object T3UpdateRows {
     }
 
     private fun waiting(context: Context, u: GoosepipeUpdates.Update): List<DataRow> {
-        val word = context.getString(R.string.gp_waiting)
         val list = mutableListOf<DataRow>()
+        GoosepipeLists.waitingFor(context, u)?.let { list += text("wait", it, if (u.yourTurn) StatIcons.WARNING else FolderIcons.CLOCK) }
         u.wait?.let { wait ->
-            val title = T3Waits.cardTitle(wait, context.getString(R.string.t3_waiting_for))
-            UpdateSections.underWaiting(title, word)?.let { list += text("wait", it, FolderIcons.CLOCK) }
-            T3Waits.detail(wait, title)?.let { list += text("waitDetail", it, FolderIcons.LIST) }
             GoosepipeLists.clock(context, wait.since)?.let { list += text("waitSince", context.getString(R.string.t3_since, it), FolderIcons.HISTORY) }
             wait.actions.forEach { a -> list += action("wait:${a.action}", a.label, a.action) { it.waitAct(wait.id, wait.environmentId, a.action) } }
         }
         u.build?.takeIf { it.place >= 1 && u.wait?.kind != "build" }?.let { b ->
-            val words = GoosepipeLists.waitWords(context)
-            UpdateSections.underWaiting(if (b.place == 1) words.nextToBuild else words.waitingToBuild(b.place), word)?.let { list += text("build", it, FolderIcons.CLOCK) }
             b.actions.forEach { a -> list += action("build:$a", T3Waits.buildActionLabel(a), a) { it.buildAct(b.leaseId, b.environmentId, a) } }
         }
-        return if (list.isEmpty()) list else listOf(head(context, "waiting", R.string.gp_waiting)) + list
+        return if (list.isEmpty()) list else listOf(head(context, "waiting", R.string.t3_waiting_for, filled = u.yourTurn)) + list
     }
 
     private fun action(key: String, label: String, action: String, call: (T3Api) -> Unit) =

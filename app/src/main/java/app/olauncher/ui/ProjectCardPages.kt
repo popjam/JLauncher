@@ -156,6 +156,9 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
             topMargin = 4.dpToPx()
             bottomMargin = 12.dpToPx()
         })
+        T3UpdateRows.pictures(requireContext(), u)?.let { app.olauncher.ui.t3ui.ReplyPictureRow.of(requireContext(), it) }?.let { row ->
+            body.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8.dpToPx() })
+        }
         u.summary?.let { summary ->
             body.addView(card.textView(Style.TEXT_SMALL, 255).apply { text = summary }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 6.dpToPx() })

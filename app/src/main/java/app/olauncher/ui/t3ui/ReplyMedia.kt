@@ -57,17 +57,18 @@ class ReplyMediaContext(
     val turnId: String?,
     val media: List<T3Media>,
     val onAsk: ((File, T3Media) -> Unit)? = null,
+    val label: String? = null,
 ) {
     fun ref(m: T3Media) = T3MediaCache.Ref(env, threadId, turnId, m)
 
     /** The same, with [first] run before Ask about it (full screen closes itself) */
     fun beforeAsk(first: () -> Unit) =
-        ReplyMediaContext(env, threadId, turnId, media, onAsk?.let { ask -> { f: File, m: T3Media -> first(); ask(f, m) } })
+        ReplyMediaContext(env, threadId, turnId, media, onAsk?.let { ask -> { f: File, m: T3Media -> first(); ask(f, m) } }, label)
 
     /** What full screen swipes through: the pictures, GIFs and videos */
     val gallery: List<T3Media> get() = media.filter { it.picture }
 
-    fun showing(only: List<T3Media>) = ReplyMediaContext(env, threadId, turnId, only, onAsk)
+    fun showing(only: List<T3Media>) = ReplyMediaContext(env, threadId, turnId, only, onAsk, label)
 
     companion object {
         fun earlier(item: T3Item, onAsk: ((File, T3Media) -> Unit)? = null) =
@@ -424,15 +425,15 @@ class PictureView(
         addView(image, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(badge, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         addView(progress, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER or Gravity.BOTTOM).apply { bottomMargin = 8.dpToPx() })
-        if (media.kind == T3MediaKind.GIF) addView(TextView(context, null, 0, R.style.TextSmall).apply {
-            text = context.getString(R.string.t3m_gif)
+        (rc.label ?: context.getString(R.string.t3m_gif).takeIf { media.kind == T3MediaKind.GIF })?.let { mark -> addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            text = mark
             textSize = 10f
             setTextColor(Style.INK_ON_DARK)
             setPadding(5.dpToPx(), 1.dpToPx(), 5.dpToPx(), 1.dpToPx())
             background = ReplyMediaViews.rounded(0x99000000.toInt(), 4.dpToPx().toFloat())
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.BOTTOM).apply {
             marginStart = 8.dpToPx(); bottomMargin = 8.dpToPx()
-        })
+        }) }
         if (media.kind == T3MediaKind.VIDEO) showPlay()
         setOnClickListener { v ->
             if (failed) { load(); return@setOnClickListener }

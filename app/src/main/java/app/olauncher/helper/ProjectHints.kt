@@ -42,7 +42,7 @@ object ProjectHints {
     }
 
     fun goosepipeUpdate(updates: List<GoosepipeUpdates.Update>, zone: ZoneId = ZoneId.systemDefault()): GoosepipeUpdates.Update? =
-        updates.filter { !it.finished && it.waiting == null && !it.paused }.maxByOrNull { it.percent }
+        updates.filter { UpdateSections.section(it) == GoosepipeUpdates.Section.WORKING }.maxByOrNull { it.percent }
             ?: updates.filter { !it.finished && !it.paused }.maxByOrNull { it.percent }
             ?: updates.filter { it.finished }.mapNotNull { u -> day(u.updated, zone)?.let { u to it } }.maxByOrNull { it.second }?.first
 

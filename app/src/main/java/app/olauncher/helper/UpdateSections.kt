@@ -1,24 +1,23 @@
 package app.olauncher.helper
 
-object UpdateSections {
+import app.olauncher.helper.GoosepipeUpdates.Section
 
-    enum class Group { NEEDS_YOU, WORKING, WAITING, PAUSED, DONE }
+object UpdateSections {
 
     enum class Part { FAILED, WORKING, TO_CHECK, NEXT, DONE }
 
     class Steps(val parts: List<Pair<Part, List<GoosepipeUpdates.Step>>>, val folded: Int)
 
-    fun group(u: GoosepipeUpdates.Update): Group = when {
-        u.finished -> Group.DONE
-        u.waiting != null -> Group.NEEDS_YOU
-        u.wait != null || (u.build?.place ?: 0) >= 1 -> Group.WAITING
-        u.paused -> Group.PAUSED
-        else -> Group.WORKING
+    fun section(u: GoosepipeUpdates.Update): Section = u.section ?: when {
+        u.finished -> Section.DONE
+        u.waiting != null || u.wait != null || (u.build?.place ?: 0) >= 1 -> Section.WAITING
+        u.paused -> Section.PAUSED
+        else -> Section.WORKING
     }
 
-    fun grouped(updates: List<GoosepipeUpdates.Update>): List<Pair<Group, List<GoosepipeUpdates.Update>>> {
-        val by = updates.groupBy(::group)
-        return Group.entries.mapNotNull { g -> by[g]?.let { g to it } }
+    fun grouped(updates: List<GoosepipeUpdates.Update>): List<Pair<Section, List<GoosepipeUpdates.Update>>> {
+        val by = updates.groupBy(::section)
+        return Section.entries.mapNotNull { s -> by[s]?.let { list -> s to list.sortedByDescending { it.yourTurn } } }
     }
 
     fun ordered(updates: List<GoosepipeUpdates.Update>): List<GoosepipeUpdates.Update> = grouped(updates).flatMap { it.second }

@@ -1,6 +1,6 @@
 package app.olauncher.helper
 
-import app.olauncher.helper.UpdateSections.Group
+import app.olauncher.helper.GoosepipeUpdates.Section
 import app.olauncher.helper.UpdateSections.Part
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -25,16 +25,29 @@ class UpdateSectionsTest {
     """.trimIndent())
 
     @Test
-    fun eachUpdateIsUnderOneHeadingWithTheOnesThatNeedYouFirst() {
+    fun anOlderServersUpdatesAreUnderOneHeadingEachWithYoursFirstInWaiting() {
         val shown = UpdateSections.grouped(updates).map { (g, list) -> g to list.map { it.name } }
         assertEquals(listOf(
-            Group.NEEDS_YOU to listOf("Ask", "Asks"),
-            Group.WORKING to listOf("Run", "Building", "Cut off"),
-            Group.WAITING to listOf("Thread", "Queue", "Waits"),
-            Group.PAUSED to listOf("Stopped"),
-            Group.DONE to listOf("Old", "Over"),
+            Section.WORKING to listOf("Run", "Building", "Cut off"),
+            Section.WAITING to listOf("Ask", "Asks", "Thread", "Queue", "Waits"),
+            Section.PAUSED to listOf("Stopped"),
+            Section.DONE to listOf("Old", "Over"),
         ), shown)
-        assertEquals(listOf("Ask", "Asks", "Run", "Building", "Cut off", "Thread", "Queue", "Waits", "Stopped", "Old", "Over"), UpdateSections.ordered(updates).map { it.name })
+        assertEquals(listOf("Run", "Building", "Cut off", "Ask", "Asks", "Thread", "Queue", "Waits", "Stopped", "Old", "Over"), UpdateSections.ordered(updates).map { it.name })
+    }
+
+    @Test
+    fun theServersSectionWinsAndSaysWhatItWaitsFor() {
+        val list = GoosepipeUpdates.parse("""{"updates": [
+            {"name": "Tama", "percent": 40, "section": "working", "wait": {"id": "w", "kind": "thread", "short": "Waiting for a thread"}},
+            {"name": "Build", "percent": 40, "section": "waiting", "waitingFor": "The test phone, 2nd in line"},
+            {"name": "Mine", "percent": 40, "section": "waiting", "waitingFor": "Your answer", "forYou": true,
+             "picture": {"turnId": "picture", "mockup": true, "media": [{"source": "a.png", "kind": "image", "name": "a.png"}]}}]}""")
+        assertEquals(listOf(Section.WORKING to listOf("Tama"), Section.WAITING to listOf("Mine", "Build")),
+            UpdateSections.grouped(list).map { (s, l) -> s to l.map { it.name } })
+        assertEquals("The test phone, 2nd in line", list[1].waitingFor)
+        assertEquals(true, list[2].picture?.mockup)
+        assertEquals("a.png", list[2].picture?.shown?.media?.single()?.source)
     }
 
     @Test
@@ -46,7 +59,7 @@ class UpdateSectionsTest {
 
     @Test
     fun emptyHeadingsAreLeftOut() {
-        assertEquals(listOf(Group.WORKING), UpdateSections.grouped(updates.filter { it.name == "Run" }).map { it.first })
+        assertEquals(listOf(Section.WORKING), UpdateSections.grouped(updates.filter { it.name == "Run" }).map { it.first })
     }
 
     private fun update(earlier: Int, vararg states: String) = GoosepipeUpdates.parse(

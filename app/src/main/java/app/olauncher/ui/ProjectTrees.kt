@@ -156,37 +156,38 @@ internal object GoosepipeLists {
             val entry = runCatching { GoosepipeUpdates.fetch(context) }.getOrElse { GoosepipeUpdates.cached(context) }
             val looks = looks(context)
             val words = waitWords(context)
-            val rows = UpdateSections.grouped(GoosepipeUpdates.parse(entry.text)).flatMap { (group, list) ->
-                listOf(DataRow("head/$group", context.getString(groupName(group)), section = true, filled = group == UpdateSections.Group.NEEDS_YOU)) +
-                    list.map { u -> updateRow(context, u, group, looks(u), words) }
+            val rows = UpdateSections.grouped(GoosepipeUpdates.parse(entry.text)).flatMap { (section, list) ->
+                listOf(DataRow("head/$section", context.getString(sectionName(section)), section = true, filled = list.any { it.yourTurn })) +
+                    list.map { u -> updateRow(context, u, section, looks(u), words) }
             }
             ListRows.unreached(context, entry.text == null && app.olauncher.t3.T3Store(context).signedIn, rows)
         },
     )
 
-    private fun groupName(group: UpdateSections.Group) = when (group) {
-        UpdateSections.Group.NEEDS_YOU -> R.string.gp_needs_you
-        UpdateSections.Group.WORKING -> R.string.gp_working
-        UpdateSections.Group.WAITING -> R.string.gp_waiting
-        UpdateSections.Group.PAUSED -> R.string.gp_paused
-        UpdateSections.Group.DONE -> R.string.project_done
+    private fun sectionName(section: GoosepipeUpdates.Section) = when (section) {
+        GoosepipeUpdates.Section.WORKING -> R.string.gp_working
+        GoosepipeUpdates.Section.WAITING -> R.string.gp_waiting
+        GoosepipeUpdates.Section.PAUSED -> R.string.gp_paused
+        GoosepipeUpdates.Section.DONE -> R.string.project_done
     }
 
-    private fun updateRow(context: Context, u: GoosepipeUpdates.Update, group: UpdateSections.Group, look: Look?, words: app.olauncher.t3.T3WaitWords): DataRow {
-        val done = group == UpdateSections.Group.DONE
-        val value = when (group) {
-            UpdateSections.Group.NEEDS_YOU -> u.waiting
-            UpdateSections.Group.WORKING, UpdateSections.Group.PAUSED -> context.getString(R.string.proj_hint_percent, u.percent)
-            UpdateSections.Group.WAITING -> app.olauncher.t3.T3Waits.hint(u.wait, u.build, words) { clock(context, it) }
-                ?.let { UpdateSections.underWaiting(it, words.waiting) }
-            UpdateSections.Group.DONE -> null
+    fun waitingFor(context: Context, u: GoosepipeUpdates.Update, words: app.olauncher.t3.T3WaitWords = waitWords(context)): String? =
+        u.waiting ?: u.waitingFor ?: app.olauncher.t3.T3Waits.hint(u.wait, u.build, words) { clock(context, it) }
+            ?.let { UpdateSections.underWaiting(it, words.waiting) }
+
+    private fun updateRow(context: Context, u: GoosepipeUpdates.Update, section: GoosepipeUpdates.Section, look: Look?, words: app.olauncher.t3.T3WaitWords): DataRow {
+        val done = section == GoosepipeUpdates.Section.DONE
+        val value = when (section) {
+            GoosepipeUpdates.Section.WORKING, GoosepipeUpdates.Section.PAUSED -> context.getString(R.string.proj_hint_percent, u.percent)
+            GoosepipeUpdates.Section.WAITING -> waitingFor(context, u, words)
+            GoosepipeUpdates.Section.DONE -> null
         }
         return DataRow(u.name, shownName(u, look), look?.icon ?: if (done) StatIcons.CHECK else FolderIcons.PROGRESS,
             look?.color ?: if (done) Style.Palette.GREY else ProjectRegistry.T3_AMBER, value = value,
             open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name, dim = done,
-            valueColor = when (group) {
-                UpdateSections.Group.NEEDS_YOU -> ProjectRegistry.T3_AMBER
-                UpdateSections.Group.WAITING -> Style.Palette.BLUE_DEEP
+            valueColor = when {
+                u.yourTurn -> ProjectRegistry.T3_AMBER
+                section == GoosepipeUpdates.Section.WAITING -> Style.Palette.BLUE_DEEP
                 else -> null
             })
     }

@@ -32,6 +32,7 @@
     <!-- Goosepipe update page -->
     <string name="gp_progress">Progress</string>
     <string name="gp_pictures">Pictures</string>
+    <string name="gp_mockup">Mock-up</string>
     <string name="gp_built">%1$d built</string>
     <string name="gp_phase">Phase</string>
     <string name="gp_step">Step</string>
@@ -42,7 +43,6 @@
     <string name="gp_working">Working</string>
     <string name="gp_waiting">Waiting</string>
     <string name="gp_paused">Paused</string>
-    <string name="gp_needs_you">Needs you</string>
     <string name="gp_to_check">To check</string>
     <string name="gp_next">Next</string>
     <string name="gp_details">Details</string>

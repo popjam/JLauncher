@@ -51,12 +51,21 @@ object GoosepipeUpdates {
         val ownName: Boolean = false,
         val pictures: app.olauncher.t3.T3ReplyPictures? = null,
         private val pausedFlag: Boolean = false,
+        val section: Section? = null,
+        val waitingFor: String? = null,
+        private val forYou: Boolean = false,
+        val picture: Picture? = null,
     ) {
         val finished get() = finishedFlag ?: (percent >= 100)
         val paused get() = pausedFlag && !finished && waiting == null && wait == null && build == null
+        val yourTurn get() = !finished && (waiting != null || forYou)
         val timeline get() = tracked && steps.isNotEmpty()
         val addedOpen get() = steps.filter { it.added && it.state != StepState.DONE }
     }
+
+    enum class Section { WORKING, WAITING, PAUSED, DONE }
+
+    class Picture(val shown: app.olauncher.t3.T3ReplyPictures, val mockup: Boolean)
 
     enum class StepState { OPEN, WORKING, BUILT, FAILED, DONE }
 
@@ -87,7 +96,9 @@ object GoosepipeUpdates {
                 steps, u.optInt("earlier").coerceIn(0, steps.size),
                 if (u.has("before") && !u.isNull("before")) u.optInt("before", -1).takeIf { it >= 0 }?.coerceAtMost(100) else null,
                 activity, u.optBoolean("tracked", true), u.str("shortName")?.trim(), u.optBoolean("ownName"),
-                app.olauncher.t3.T3ReplyMedia.pictures(u.optJSONObject("pictures")), u.optBoolean("paused"))
+                app.olauncher.t3.T3ReplyMedia.pictures(u.optJSONObject("pictures")), u.optBoolean("paused"),
+                Section.entries.firstOrNull { it.name.equals(u.str("section"), ignoreCase = true) }, u.str("waitingFor"), u.optBoolean("forYou"),
+                u.optJSONObject("picture")?.let { p -> app.olauncher.t3.T3ReplyMedia.pictures(p)?.let { Picture(it, p.optBoolean("mockup", true)) } })
         }
     }
 
