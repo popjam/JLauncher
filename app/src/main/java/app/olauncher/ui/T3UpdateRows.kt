@@ -53,7 +53,7 @@ internal object T3UpdateRows {
         val amber = ProjectRegistry.T3_AMBER
         val list = mutableListOf<DataRow>()
         val percent = if (u.finished) context.getString(R.string.project_done) else context.getString(R.string.proj_hint_percent, u.percent)
-        val under = listOfNotNull(fullName(context, u), machines(context, u)).joinToString("\n")
+        val under = listOfNotNull(fullName(context, u), if (u.paused) context.getString(R.string.gp_paused) else machines(context, u)).joinToString("\n")
         list += DataRow("progress", context.getString(R.string.gp_progress), FolderIcons.PROGRESS, amber, part = RowPart.Custom { page -> progress(page, u, percent, under) })
         pictures(context, u)?.let { rc ->
             list += DataRow("pictures", context.getString(R.string.gp_pictures), T3PageIcons.IMAGE, amber, part = RowPart.Custom { page -> pictureRow(page, rc) })
@@ -137,7 +137,7 @@ internal object T3UpdateRows {
     private fun facts(context: Context, u: GoosepipeUpdates.Update): List<DataRow> {
         val amber = ProjectRegistry.T3_AMBER
         val now = listOfNotNull(
-            u.step?.takeIf { !u.finished && u.waiting == null }?.let { text("step", it, FolderIcons.PLAY) },
+            u.step?.takeIf { !u.finished && !u.paused && u.waiting == null }?.let { text("step", it, FolderIcons.PLAY) },
             u.phase?.let { DataRow("phase", context.getString(R.string.gp_phase), FolderIcons.LIST, amber, it.replaceFirstChar { c -> c.titlecase() }) },
             u.machine?.let { DataRow("machine", context.getString(R.string.gp_machine), StatIcons.LAPTOP, amber, it) },
             GoosepipeLists.clock(context, u.updated)?.let { DataRow("updated", context.getString(R.string.gp_updated), FolderIcons.CLOCK, amber, it) },

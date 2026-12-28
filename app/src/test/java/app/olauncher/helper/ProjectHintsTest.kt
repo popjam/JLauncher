@@ -42,6 +42,13 @@ class ProjectHintsTest {
     }
 
     @Test
+    fun goosepipeHintSkipsPausedUpdates() {
+        val paused = GoosepipeUpdates.Update("paused", 4, 5, 90, null, null, null, pausedFlag = true)
+        assertEquals("u30", ProjectHints.goosepipeUpdate(listOf(paused, update(30)), sydney)?.name)
+        assertNull(ProjectHints.goosepipeUpdate(listOf(paused), sydney))
+    }
+
+    @Test
     fun goosepipeHintSkipsUpdatesWaitingOnYou() {
         val waiting = GoosepipeUpdates.Update("waiting", 4, 5, 90, null, null, null, waiting = "Open the Mac.")
         assertEquals("u30", ProjectHints.goosepipeUpdate(listOf(waiting, update(30)), sydney)?.name)

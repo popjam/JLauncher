@@ -141,6 +141,7 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         val card = Card(getString(R.string.gp_progress))
         val headline = card.headline(if (u.finished) getString(R.string.project_done) else getString(R.string.proj_hint_percent, u.percent),
             listOfNotNull(
+                getString(R.string.gp_paused).takeIf { u.paused },
                 u.total.takeIf { it > 0 }?.let {
                     if (u.timeline) resources.getQuantityString(R.plurals.gp_steps, it, u.done, it) else getString(R.string.project_tasks, u.done, it)
                 },
@@ -172,7 +173,7 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
         if (u.timeline) timeline(card, body, u) else {
             u.phase?.let { fact(card, body, getString(R.string.gp_phase), it.replaceFirstChar { c -> c.titlecase() }) }
             u.machine?.let { fact(card, body, getString(R.string.gp_machine), it) }
-            if (!u.finished && waiting == null) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
+            if (!u.finished && !u.paused && waiting == null) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
             u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), app.olauncher.helper.Formats.ago(it.toEpochMilli())) } }
         }
         if (u.threadId != null) card.buttons(card.button(getString(R.string.gp_open_thread)) {

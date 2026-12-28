@@ -168,6 +168,7 @@ internal object GoosepipeLists {
         UpdateSections.Group.NEEDS_YOU -> R.string.gp_needs_you
         UpdateSections.Group.WORKING -> R.string.gp_working
         UpdateSections.Group.WAITING -> R.string.gp_waiting
+        UpdateSections.Group.PAUSED -> R.string.gp_paused
         UpdateSections.Group.DONE -> R.string.project_done
     }
 
@@ -175,7 +176,7 @@ internal object GoosepipeLists {
         val done = group == UpdateSections.Group.DONE
         val value = when (group) {
             UpdateSections.Group.NEEDS_YOU -> u.waiting
-            UpdateSections.Group.WORKING -> context.getString(R.string.proj_hint_percent, u.percent)
+            UpdateSections.Group.WORKING, UpdateSections.Group.PAUSED -> context.getString(R.string.proj_hint_percent, u.percent)
             UpdateSections.Group.WAITING -> app.olauncher.t3.T3Waits.hint(u.wait, u.build, words) { clock(context, it) }
                 ?.let { UpdateSections.underWaiting(it, words.waiting) }
             UpdateSections.Group.DONE -> null
@@ -247,7 +248,7 @@ internal object GoosepipeLists {
     }
 
     /** The updates still running (under 100%) */
-    fun running(context: Context): Int = updates(context).count { !it.finished }
+    fun running(context: Context): Int = updates(context).count { !it.finished && !it.paused }
 
     /** Where the Updates hint leads (T3 › Updates): the update it's about ([ProjectHints.goosepipeUpdate]) */
     fun target(context: Context): HintTarget? =

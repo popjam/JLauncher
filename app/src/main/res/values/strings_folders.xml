@@ -41,6 +41,7 @@
     <string name="gp_open_thread">Open chat</string>
     <string name="gp_working">Working</string>
     <string name="gp_waiting">Waiting</string>
+    <string name="gp_paused">Paused</string>
     <string name="gp_needs_you">Needs you</string>
     <string name="gp_to_check">To check</string>
     <string name="gp_next">Next</string>

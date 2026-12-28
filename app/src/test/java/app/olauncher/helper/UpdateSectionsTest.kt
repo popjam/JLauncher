@@ -15,7 +15,12 @@ class UpdateSectionsTest {
           {"name": "Thread", "percent": 20, "wait": {"id": "w", "kind": "thread", "short": "Waiting for a thread"}},
           {"name": "Ask", "percent": 30, "waiting": "Open the Mac", "wait": {"id": "x", "short": "Waiting"}},
           {"name": "Queue", "percent": 40, "build": {"leaseId": "a", "place": 2}},
-          {"name": "Building", "percent": 50, "build": {"leaseId": "b", "place": 0}}
+          {"name": "Building", "percent": 50, "build": {"leaseId": "b", "place": 0}, "paused": true},
+          {"name": "Stopped", "percent": 60, "paused": true},
+          {"name": "Cut off", "percent": 70, "activity": [{"machine": "Mac", "offline": true}]},
+          {"name": "Asks", "percent": 80, "paused": true, "waiting": "Sign in"},
+          {"name": "Waits", "percent": 90, "paused": true, "wait": {"id": "y", "kind": "thread", "short": "Waiting"}},
+          {"name": "Over", "percent": 100, "paused": true}
         ]}
     """.trimIndent())
 
@@ -23,12 +28,20 @@ class UpdateSectionsTest {
     fun eachUpdateIsUnderOneHeadingWithTheOnesThatNeedYouFirst() {
         val shown = UpdateSections.grouped(updates).map { (g, list) -> g to list.map { it.name } }
         assertEquals(listOf(
-            Group.NEEDS_YOU to listOf("Ask"),
-            Group.WORKING to listOf("Run", "Building"),
-            Group.WAITING to listOf("Thread", "Queue"),
-            Group.DONE to listOf("Old"),
+            Group.NEEDS_YOU to listOf("Ask", "Asks"),
+            Group.WORKING to listOf("Run", "Building", "Cut off"),
+            Group.WAITING to listOf("Thread", "Queue", "Waits"),
+            Group.PAUSED to listOf("Stopped"),
+            Group.DONE to listOf("Old", "Over"),
         ), shown)
-        assertEquals(listOf("Ask", "Run", "Building", "Thread", "Queue", "Old"), UpdateSections.ordered(updates).map { it.name })
+        assertEquals(listOf("Ask", "Asks", "Run", "Building", "Cut off", "Thread", "Queue", "Waits", "Stopped", "Old", "Over"), UpdateSections.ordered(updates).map { it.name })
+    }
+
+    @Test
+    fun aPausedUpdateShowsNoStepAsWorking() {
+        val u = GoosepipeUpdates.parse("""{"updates": [{"name": "U", "percent": 50, "paused": true, "steps": [
+            {"id": "a", "title": "a", "state": "working"}, {"id": "b", "title": "b", "state": "open"}]}]}""").single()
+        assertEquals(listOf(Part.NEXT to listOf("a", "b")), titles(UpdateSections.steps(u, all = false)))
     }
 
     @Test

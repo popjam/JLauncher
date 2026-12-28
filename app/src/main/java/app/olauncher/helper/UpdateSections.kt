@@ -2,7 +2,7 @@ package app.olauncher.helper
 
 object UpdateSections {
 
-    enum class Group { NEEDS_YOU, WORKING, WAITING, DONE }
+    enum class Group { NEEDS_YOU, WORKING, WAITING, PAUSED, DONE }
 
     enum class Part { FAILED, WORKING, TO_CHECK, NEXT, DONE }
 
@@ -12,6 +12,7 @@ object UpdateSections {
         u.finished -> Group.DONE
         u.waiting != null -> Group.NEEDS_YOU
         u.wait != null || (u.build?.place ?: 0) >= 1 -> Group.WAITING
+        u.paused -> Group.PAUSED
         else -> Group.WORKING
     }
 
@@ -24,7 +25,7 @@ object UpdateSections {
 
     fun steps(u: GoosepipeUpdates.Update, all: Boolean): Steps {
         val early = if (all) emptyList() else u.steps.take(u.earlier).filter { it.state == GoosepipeUpdates.StepState.DONE }
-        val by = (u.steps - early.toSet()).groupBy { part(it.state) }
+        val by = (u.steps - early.toSet()).groupBy { part(it.state).let { p -> if (u.paused && p == Part.WORKING) Part.NEXT else p } }
         val parts = Part.entries.mapNotNull { p ->
             val steps = by[p].orEmpty()
             when {

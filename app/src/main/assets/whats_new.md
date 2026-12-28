@@ -1,3 +1,6 @@
+# 2026-12-29
+- The Updates list has a Paused heading. An update that was stopped on purpose shows there, and goes back to Working by itself when it runs again.
+
 # 2026-12-28
 - A quiz you have open no longer closes when another quiz arrives or finishes. One that closed by mistake opens again with your answers.
 - Mock it up goes straight to the next open question, or to the next quiz when there is none. The quiz comes back once the pictures are drawn.

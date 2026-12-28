@@ -50,8 +50,10 @@ object GoosepipeUpdates {
         val shortName: String? = null,
         val ownName: Boolean = false,
         val pictures: app.olauncher.t3.T3ReplyPictures? = null,
+        private val pausedFlag: Boolean = false,
     ) {
         val finished get() = finishedFlag ?: (percent >= 100)
+        val paused get() = pausedFlag && !finished && waiting == null && wait == null && build == null
         val timeline get() = tracked && steps.isNotEmpty()
         val addedOpen get() = steps.filter { it.added && it.state != StepState.DONE }
     }
@@ -85,7 +87,7 @@ object GoosepipeUpdates {
                 steps, u.optInt("earlier").coerceIn(0, steps.size),
                 if (u.has("before") && !u.isNull("before")) u.optInt("before", -1).takeIf { it >= 0 }?.coerceAtMost(100) else null,
                 activity, u.optBoolean("tracked", true), u.str("shortName")?.trim(), u.optBoolean("ownName"),
-                app.olauncher.t3.T3ReplyMedia.pictures(u.optJSONObject("pictures")))
+                app.olauncher.t3.T3ReplyMedia.pictures(u.optJSONObject("pictures")), u.optBoolean("paused"))
         }
     }
 

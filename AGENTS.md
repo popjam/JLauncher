@@ -1211,9 +1211,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   app context before leaving.
 
 - Updates list and pages: groups, step order and folding are in `helper/UpdateSections.kt` (tested), rows in `ui/T3UpdateRows.kt`. List: Needs you, Working,
-  Waiting, Done; pages are swiped in that order. An update: the bar (`percent`..`before` hatched), its full name and machines, then Needs you, Waiting,
+  Waiting, Paused, Done; pages are swiped in that order. An update: the bar (`percent`..`before` hatched), its full name and machines, then Needs you, Waiting,
   Failed, Working, To check, Next, Done (newest first, `earlier` ones folded), About; with no `steps` or `tracked` false, Details and Workers. The card look
-  (Settings › Cards) still has the timeline (`ui/UpdateTimeline.kt`). t3-mock has one update per case (`stepped_sample`; `/_reset` moves
+  (Settings › Cards) still has the timeline (`ui/UpdateTimeline.kt`). Paused is T3 Mod's `paused` (its rule is in T3 Mod's AGENTS.md; never guessed here, so an older T3 Mod has no
+  such heading); an update that needs him, waits, builds or is done never counts as paused, and a paused one is left out of the running hints. t3-mock has one update per case (`stepped_sample`; `/_reset` moves
   their times).
 
 ### T3 big update (cards, waits, restarts, notifications, settings)
