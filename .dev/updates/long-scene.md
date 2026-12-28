@@ -105,3 +105,9 @@ Still open (skipped): the name, how weather passes the clock, the building proje
 - A sun, moon or cloud is always in the sky; tapping it opens the weather page (`sk-sun`).
 - A new character is moving in: boxes on the first visit, gone an hour later (`ar-boxes`). Special days decorate the place and dress the character (`pt-all`).
 - Album: characters are kept with their places and can be brought back for a day. The first scene goes to a new character, not Millet.
+
+### Round eight
+- Music: a radio or the like with notes (`ph-music`). Battery nearly empty: lights out and a candle (`ph-low`). Charging: something to do with electricity, look still open.
+- Dark for lockdown always has a padlock, dark for the battery always a candle.
+- Every running update gets a creature, all of them are shown (`mn-all`). Creature and gift are bigger for bigger jobs.
+- A failed update's creature sits sadly under a red exclamation mark until tapped, and leaves no gift.
