@@ -1,0 +1,517 @@
+{
+  "icons": {
+    "question": [
+      "...#####...",
+      "..##...##..",
+      ".......##..",
+      ".......##..",
+      "......##...",
+      ".....##....",
+      "....##.....",
+      "....##.....",
+      "...........",
+      "....##.....",
+      "....##....."
+    ],
+    "quiz": [
+      "...........",
+      "##..#######",
+      "##..#######",
+      "...........",
+      "...........",
+      "##..#######",
+      "##..#######",
+      "...........",
+      "...........",
+      "##..#######",
+      "##..#######"
+    ],
+    "yesno": [
+      "...........",
+      ".........##",
+      "........###",
+      ".......###.",
+      "##....###..",
+      "###..###...",
+      ".######....",
+      "..####.....",
+      "...##......",
+      "...........",
+      "..........."
+    ],
+    "password": [
+      "...#####...",
+      "..##...##..",
+      "..#.....#..",
+      "..#.....#..",
+      ".#########.",
+      ".#########.",
+      ".####.####.",
+      ".####.####.",
+      ".####.####.",
+      ".#########.",
+      "..........."
+    ],
+    "allow": [
+      "....###....",
+      "..#.###.#..",
+      "..#.###.#..",
+      "..#.###.#..",
+      "..#.###.#..",
+      "..#######.#",
+      "..########.",
+      "..########.",
+      "..#######..",
+      "...#####...",
+      "...#####..."
+    ],
+    "waiting": [
+      ".....#.....",
+      "...#####...",
+      "..#######..",
+      "..#######..",
+      "..#######..",
+      "..#######..",
+      ".#########.",
+      ".#########.",
+      "...........",
+      "....###....",
+      ".....#....."
+    ],
+    "hammer": [
+      "...........",
+      "...#####...",
+      ".########..",
+      ".########..",
+      "...#####...",
+      ".....##....",
+      ".....##....",
+      ".....##....",
+      ".....##....",
+      ".....##....",
+      ".....##...."
+    ],
+    "clock": [
+      "...#####...",
+      "..#.....#..",
+      ".#...#...#.",
+      "#....#....#",
+      "#....#....#",
+      "#....###..#",
+      "#.........#",
+      "#.........#",
+      ".#.......#.",
+      "..#.....#..",
+      "...#####..."
+    ],
+    "done": [
+      "...........",
+      ".........##",
+      "........###",
+      ".......###.",
+      "##....###..",
+      "###..###...",
+      ".######....",
+      "..####.....",
+      "...##......",
+      "...........",
+      "..........."
+    ],
+    "failed": [
+      "...........",
+      ".##.....##.",
+      ".###...###.",
+      "..###.###..",
+      "...#####...",
+      "....###....",
+      "...#####...",
+      "..###.###..",
+      ".###...###.",
+      ".##.....##.",
+      "..........."
+    ],
+    "stopped": [
+      "...........",
+      "...........",
+      "..#######..",
+      "..#######..",
+      "..#######..",
+      "..#######..",
+      "..#######..",
+      "..#######..",
+      "..#######..",
+      "...........",
+      "..........."
+    ],
+    "fold": [
+      "...........",
+      "...........",
+      "...........",
+      ".##.....##.",
+      ".###...###.",
+      "..###.###..",
+      "...#####...",
+      "....###....",
+      ".....#.....",
+      "...........",
+      "..........."
+    ],
+    "unfold": [
+      "...........",
+      "...........",
+      ".....#.....",
+      "....###....",
+      "...#####...",
+      "..###.###..",
+      ".###...###.",
+      ".##.....##.",
+      "...........",
+      "...........",
+      "..........."
+    ]
+  },
+  "signs": {
+    "question": {
+      "colors": ["#F59E0B", "#1E1E1E", "#A8703A"],
+      "rows": [
+        "aaaaaaaaaaaa",
+        "aaaabbbbaaaa",
+        "aaabbaabbaaa",
+        "aaaaaaabbaaa",
+        "aaaaaabbaaaa",
+        "aaaaabbaaaaa",
+        "aaaaaaaaaaaa",
+        "aaaaabbaaaaa",
+        "aaaaaaaaaaaa",
+        ".....cc.....",
+        ".....cc.....",
+        ".....cc....."
+      ]
+    },
+    "quiz": {
+      "colors": ["#F59E0B", "#1E1E1E", "#A8703A"],
+      "rows": [
+        "aaaaaaaaaaaa",
+        "abbabbbbbbba",
+        "aaaaaaaaaaaa",
+        "abbabbbbbbba",
+        "aaaaaaaaaaaa",
+        "abbabbbbbbba",
+        "aaaaaaaaaaaa",
+        "aaaaaaaaaaaa",
+        ".....cc.....",
+        ".....cc.....",
+        ".....cc.....",
+        ".....cc....."
+      ]
+    },
+    "yesno": {
+      "colors": ["#F5F5F5", "#4ADE80", "#F87171", "#A8703A"],
+      "rows": [
+        "aaaaaabbbbbb",
+        "acaacabbbbba",
+        "aaccaabbbbaa",
+        "aaccaaabbaab",
+        "acaacabaaabb",
+        "aaaaaabbabbb",
+        ".....dd.....",
+        ".....dd.....",
+        ".....dd.....",
+        ".....dd.....",
+        ".....dd.....",
+        ".....dd....."
+      ]
+    },
+    "password": {
+      "colors": ["#9CA3AF", "#F59E0B", "#1E1E1E"],
+      "rows": [
+        "....aaaa....",
+        "...aa..aa...",
+        "...a....a...",
+        "...a....a...",
+        ".bbbbbbbbbb.",
+        ".bbbbbbbbbb.",
+        ".bbbbccbbbb.",
+        ".bbbbccbbbb.",
+        ".bbbbccbbbb.",
+        ".bbbbbbbbbb.",
+        ".bbbbbbbbbb.",
+        "............"
+      ]
+    },
+    "allow": {
+      "colors": ["#F59E0B", "#F5F5F5", "#A8703A"],
+      "rows": [
+        "..aaaaaaaa..",
+        ".aabababaaa.",
+        "aaabababaaaa",
+        "aaabababaaaa",
+        "aaabbbbbabaa",
+        "aaabbbbbbbaa",
+        "aaabbbbbbaaa",
+        ".aaabbbbaaa.",
+        "..aaaaaaaa..",
+        ".....cc.....",
+        ".....cc.....",
+        ".....cc....."
+      ]
+    },
+    "waiting": {
+      "colors": ["#F59E0B"],
+      "rows": [
+        ".....aa.....",
+        "....aaaa....",
+        "...aaaaaa...",
+        "..aaaaaaaa..",
+        "..aaaaaaaa..",
+        "..aaaaaaaa..",
+        "..aaaaaaaa..",
+        ".aaaaaaaaaa.",
+        "aaaaaaaaaaaa",
+        "............",
+        "....aaaa....",
+        ".....aa....."
+      ]
+    }
+  },
+  "hammer": {
+    "colors": ["#9CA3AF", "#A8703A"],
+    "rows": [
+      "............",
+      "..aaaaaaa...",
+      ".aaaaaaaaa..",
+      ".aaaaaaaaa..",
+      "..aaaaaaa...",
+      ".....bb.....",
+      ".....bb.....",
+      ".....bb.....",
+      ".....bb.....",
+      ".....bb.....",
+      ".....bb.....",
+      ".....bb....."
+    ]
+  },
+  "objects": {
+    "box": {
+      "colors": ["#A8703A", "#F59E0B", "#7A4F28"],
+      "rows": [
+        "............",
+        ".aaaaaaaaaa.",
+        "aaaaabbaaaaa",
+        "aaaaabbaaaaa",
+        "cccccbbccccc",
+        "aaaaabbaaaaa",
+        "aaaaaaaaaaaa",
+        "aaaaaaaaaaaa",
+        "aaaaaaaaaaaa",
+        "aaaaaaaaaaaa",
+        ".aaaaaaaaaa.",
+        "............"
+      ]
+    },
+    "phone": {
+      "colors": ["#6B7280", "#60A5FA", "#4ADE80", "#FDE047", "#F87171", "#C084FC", "#F5F5F5"],
+      "rows": [
+        "..aaaaaaaa..",
+        "..abbbbbba..",
+        "..abbbbbba..",
+        "..abccddba..",
+        "..abccddba..",
+        "..abbbbbba..",
+        "..abeeffba..",
+        "..abeeffba..",
+        "..abbbbbba..",
+        "..aaaggaaa..",
+        "..aaaaaaaa..",
+        "............"
+      ]
+    },
+    "computer": {
+      "colors": ["#6B7280", "#60A5FA", "#F5F5F5", "#9CA3AF"],
+      "rows": [
+        "aaaaaaaaaaaa",
+        "abbbbbbbbbba",
+        "abcccbbbbbba",
+        "abbbbbbbbbba",
+        "abcccccbbbba",
+        "abbbbbbbbbba",
+        "abccccbbbbba",
+        "aaaaaaaaaaaa",
+        ".....dd.....",
+        ".....dd.....",
+        "...dddddd...",
+        "............"
+      ]
+    },
+    "web": {
+      "colors": ["#60A5FA", "#4ADE80"],
+      "rows": [
+        "...aaaaaa...",
+        "..aabbaaaa..",
+        ".aabbbbaaaa.",
+        "aabbbbbaabaa",
+        "aabbbbaabbba",
+        "aaabbaabbbba",
+        "aaaabaaabbba",
+        "aaaabbaabbaa",
+        "aaaabbaabaaa",
+        ".aaabaaaaaa.",
+        "..aaaaaaaa..",
+        "...aaaaaa..."
+      ]
+    },
+    "document": {
+      "colors": ["#F5F5F5", "#9CA3AF"],
+      "rows": [
+        ".aaaaaaaa...",
+        ".aaaaaaabb..",
+        ".abbbbaabbb.",
+        ".aaaaaaaaaa.",
+        ".abbbbbbbba.",
+        ".aaaaaaaaaa.",
+        ".abbbbbbbba.",
+        ".aaaaaaaaaa.",
+        ".abbbbbaaaa.",
+        ".aaaaaaaaaa.",
+        ".aaaaaaaaaa.",
+        "............"
+      ]
+    },
+    "picture": {
+      "colors": ["#A8703A", "#60A5FA", "#FDE047", "#4ADE80"],
+      "rows": [
+        "aaaaaaaaaaaa",
+        "abbbbbbbbbba",
+        "abccbbbbbbba",
+        "abccbbbbbbba",
+        "abbbbbbdbbba",
+        "abbbbbdddbba",
+        "abdbbdddddba",
+        "adddddddddda",
+        "adddddddddda",
+        "aaaaaaaaaaaa",
+        "............",
+        "............"
+      ]
+    },
+    "mail": {
+      "colors": ["#F5F5F5", "#9CA3AF"],
+      "rows": [
+        "............",
+        "aaaaaaaaaaaa",
+        "abaaaaaaaaba",
+        "aabaaaaaabaa",
+        "aaabaaaabaaa",
+        "aaaabaabaaaa",
+        "aaaaabbaaaaa",
+        "aaaaaaaaaaaa",
+        "aaaaaaaaaaaa",
+        "aaaaaaaaaaaa",
+        "............",
+        "............"
+      ]
+    },
+    "money": {
+      "colors": ["#FDE047", "#F59E0B"],
+      "rows": [
+        "....aaaa....",
+        "..aaaaaaaa..",
+        ".aaaabbaaaa.",
+        ".aaabbbbaaa.",
+        "aaaabaaaaaaa",
+        "aaaabbbaaaaa",
+        "aaaaabbbaaaa",
+        "aaaaaaabaaaa",
+        ".aaabbbbaaa.",
+        ".aaaabbaaaa.",
+        "..aaaaaaaa..",
+        "....aaaa...."
+      ]
+    },
+    "calendar": {
+      "colors": ["#9CA3AF", "#F87171", "#F5F5F5"],
+      "rows": [
+        "..a......a..",
+        "bbabbbbbbabb",
+        "bbbbbbbbbbbb",
+        "cccccccccccc",
+        "caacaacaaccc",
+        "caacaacaaccc",
+        "cccccccccccc",
+        "caacbbcaaccc",
+        "caacbbcaaccc",
+        "cccccccccccc",
+        "cccccccccccc",
+        "............"
+      ]
+    },
+    "search": {
+      "colors": ["#9CA3AF", "#60A5FA", "#F5F5F5", "#A8703A"],
+      "rows": [
+        "...aaaa.....",
+        "..abbbba....",
+        ".abccbbba...",
+        ".abcbbbba...",
+        ".abbbbbba...",
+        ".abbbbbba...",
+        "..abbbba....",
+        "...aaaadd...",
+        ".......ddd..",
+        "........ddd.",
+        ".........dd.",
+        "............"
+      ]
+    },
+    "tools": {
+      "colors": ["#9CA3AF"],
+      "rows": [
+        ".....aa.....",
+        ".aa..aa..aa.",
+        ".aaaaaaaaaa.",
+        "..aaaaaaaa..",
+        "..aaa..aaa..",
+        "aaaa....aaaa",
+        "aaaa....aaaa",
+        "..aaa..aaa..",
+        "..aaaaaaaa..",
+        ".aaaaaaaaaa.",
+        ".aa..aa..aa.",
+        ".....aa....."
+      ]
+    },
+    "sound": {
+      "colors": ["#C084FC"],
+      "rows": [
+        "....aaaaaaaa",
+        "....aaaaaaaa",
+        "....aa....aa",
+        "....aa....aa",
+        "....aa....aa",
+        "....aa....aa",
+        "....aa....aa",
+        ".aaaaa.aaaaa",
+        "aaaaaaaaaaaa",
+        "aaaaaaaaaaa.",
+        ".aaaa..aaa..",
+        "............"
+      ]
+    },
+    "game": {
+      "colors": ["#C084FC", "#F5F5F5", "#FDE047", "#F87171", "#4ADE80"],
+      "rows": [
+        "............",
+        "..aaaaaaaa..",
+        ".aaaaaaaaaa.",
+        "aaabaaaacaaa",
+        "aabbbaaaaada",
+        "aaabaaaaeaaa",
+        "aaaaaaaaaaaa",
+        "aaaaaaaaaaaa",
+        "aaaa....aaaa",
+        "aaa......aaa",
+        ".a........a.",
+        "............"
+      ]
+    }
+  }
+}

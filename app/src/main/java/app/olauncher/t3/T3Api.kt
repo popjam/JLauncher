@@ -291,6 +291,10 @@ class T3Api(server: String, private val token: String? = null, private val conne
         call("POST", "/items/snooze", JSONObject().put("key", key).put("minutes", minutes ?: JSONObject.NULL).toString())
     }
 
+    fun drop(key: String) {
+        call("POST", "/items/drop", JSONObject().put("key", key).toString())
+    }
+
     fun dismiss(key: String) {
         call("POST", "/items/dismiss", JSONObject().put("key", key).toString())
     }

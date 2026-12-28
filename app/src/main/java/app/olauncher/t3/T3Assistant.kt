@@ -110,6 +110,7 @@ data class AssistantMessage(
     val pictures: List<T3Media> = emptyList(),
     val sounds: List<T3Media> = emptyList(),
     val suggestions: List<String> = emptyList(),
+    val jobs: List<AssistantJob> = emptyList(),
 )
 
 data class AssistantChat(
@@ -145,6 +146,7 @@ data class AssistantChat(
     val moodOfflineSeconds: Int = app.olauncher.helper.Reach.WAIT_SECONDS,
     val avatarHoldSound: Boolean = true,
     val avatarNotificationSound: Boolean = true,
+    val remind: AssistantRemind? = null,
 ) {
     val moods: List<Mood> by lazy { T3Moods.parse(moodsJson) }
 }
@@ -188,7 +190,8 @@ object T3Assistant {
         return AssistantMessage(id, at, from == "user", o.optString("text"), kind, o.str("topic"), o.optBoolean("urgent", false),
             o.optBoolean("read", true), o.str("answer") ?: "answered", files, threads, AssistantFace.parse(o.optJSONObject("face")), o.str("clientRequestId"),
             T3ReplyMedia.parse(o.optJSONArray("pictures")).orEmpty(), T3ReplyMedia.parse(o.optJSONArray("sounds")).orEmpty(),
-            o.optJSONArray("suggestions")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } }.orEmpty())
+            o.optJSONArray("suggestions")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } }.orEmpty(),
+            T3Jobs.parse(o.optJSONArray("jobs")))
     }
 
     private fun schedule(o: JSONObject): List<AssistantFaceAt> {
@@ -220,7 +223,7 @@ object T3Assistant {
             o.str("avatar"), AvatarRef.parse(o.optJSONArray("avatars")), o.optBoolean("avatarHold", true), o.str("avatarMoves") ?: T3Moods.MOVES_OFF,
             o.optInt("avatarEverySeconds", 20), o.optBoolean("avatarBatterySaver", true), o.optInt("moodMusicSeconds", 0),
             o.optInt("moodOfflineSeconds", app.olauncher.helper.Reach.WAIT_SECONDS), o.optBoolean("avatarHoldSound", true),
-            o.optBoolean("avatarNotificationSound", true))
+            o.optBoolean("avatarNotificationSound", true), T3Jobs.remind(o.optJSONObject("remind")))
     }
 
     fun parseInbox(inboxBody: String?): AssistantInboxRow? {
@@ -295,8 +298,10 @@ object T3Assistant {
             else -> fewer(inbox.unread, inbox.at, chat.unread, chat.chat)
         } + requestsNow(chat, inbox, chatFresher)
 
-    fun requestsNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean): Int =
-        (if (chatFresher) chat?.requests?.size ?: inbox?.requests else inbox?.requests ?: chat?.requests?.size) ?: 0
+    fun requestsNow(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean, now: Long = System.currentTimeMillis()): Int {
+        val inChat = chat?.requests?.count { !T3Inbox.snoozed(it, now) }
+        return (if (chatFresher) inChat ?: inbox?.requests else inbox?.requests ?: inChat) ?: 0
+    }
 
     fun nameOf(chat: AssistantChat?, inbox: AssistantInboxRow?, chatFresher: Boolean = true, now: Long = System.currentTimeMillis()): String =
         current(chat, inbox, chatFresher, now)?.name
@@ -354,6 +359,19 @@ object T3Assistant {
 
     fun supported(inboxBody: String?): Boolean = parseInbox(inboxBody) != null
 
+    fun withSnooze(json: String, key: String, until: String): String? {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val array = root.optJSONArray("requests") ?: return null
+        var found = false
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            if (o.optString("key") != key) continue
+            o.put("snoozedUntil", until)
+            found = true
+        }
+        return if (found) root.toString() else null
+    }
+
     fun withAnswer(chat: AssistantChat, sent: AssistantMessage): AssistantChat {
         if (chat.chat.any { it.id == sent.id || (sent.clientRequestId != null && it.clientRequestId == sent.clientRequestId) }) return chat
         return chat.copy(chat = chat.chat + sent)
@@ -392,6 +410,7 @@ object T3Assistant {
         put("avatarNotificationSound", chat.avatarNotificationSound)
         put("moodMusicSeconds", chat.moodMusicSeconds)
         put("messages", chat.messages)
+        chat.remind?.let { put("remind", T3Jobs.remindJson(it)) }
         chat.pausedUntil?.let { put("pausedUntil", it) }
         chat.snoozedUntil?.let { put("snoozedUntil", it) }
         put("unread", chat.unread)
@@ -409,6 +428,7 @@ object T3Assistant {
                     if (m.pictures.isNotEmpty()) put("pictures", T3ReplyMedia.toJson(m.pictures))
                     if (m.sounds.isNotEmpty()) put("sounds", T3ReplyMedia.toJson(m.sounds))
                     if (m.suggestions.isNotEmpty()) put("suggestions", JSONArray(m.suggestions))
+                    if (m.jobs.isNotEmpty()) put("jobs", T3Jobs.json(m.jobs))
                     put("threads", JSONArray(m.threads.map { JSONObject().put("environmentId", it.environmentId).put("threadId", it.threadId).put("title", it.title) }))
                 }
         }))

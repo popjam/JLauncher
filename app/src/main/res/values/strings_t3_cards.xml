@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="t3j_started">Started</string>
+    <string name="t3j_working">Working</string>
+    <string name="t3j_waiting">Waiting</string>
+    <string name="t3j_done">Done</string>
+    <string name="t3j_failed">Failed</string>
+    <string name="t3j_stopped">Stopped</string>
+    <string name="t3j_percent">%1$d%%</string>
+    <string name="t3j_question">Question</string>
+    <string name="t3j_quiz">Quiz</string>
+    <string name="t3j_yesno">Yes or no</string>
+    <string name="t3j_on_you">Waiting on you</string>
+    <string name="t3j_of">%1$d of %2$d</string>
+    <string name="t3j_line_quiz">Quiz: %1$d of %2$d answered</string>
+    <string name="t3j_line_title">%1$s: %2$s</string>
+    <string name="t3j_line_closes">closes %1$s</string>
+    <string name="t3j_line_reminder">%1$s: reminder %2$s</string>
+    <string name="t3j_line_several">%1$d questions waiting</string>
+    <string name="t3j_remind_later">Remind me later</string>
+    <string name="t3j_drop_this">Drop this question</string>
+    <plurals name="t3j_in_hours">
+        <item quantity="one">In %1$d hour</item>
+        <item quantity="other">In %1$d hours</item>
+    </plurals>
+    <plurals name="t3j_in_minutes">
+        <item quantity="one">In %1$d minute</item>
+        <item quantity="other">In %1$d minutes</item>
+    </plurals>
+    <string name="t3j_tonight">Tonight</string>
+    <string name="t3j_tomorrow">Tomorrow</string>
+    <string name="t3j_drop_title">Drop this question?</string>
+    <plurals name="t3j_drop_answers">
+        <item quantity="one">Your %1$d answer is deleted.</item>
+        <item quantity="other">Your %1$d answers are deleted.</item>
+    </plurals>
+    <string name="t3j_drop_goes_on">The job goes on without them and may choose for itself.</string>
+    <string name="t3j_drop_no_answer">The job goes on without an answer.</string>
+    <string name="t3j_drop_password">The job goes on without the password and may stop.</string>
+    <string name="t3j_drop_stopped">The job has already stopped and stays stopped.</string>
+    <string name="t3j_keep_it">Keep it</string>
+    <string name="t3j_drop_it">Drop it</string>
+    <string name="t3j_update">Update T3 Mod on %1$s.</string>
+</resources>

@@ -654,7 +654,8 @@ Behaviours (keep them on every page):
 - The assistant can't answer its own request cards (passwords, yes/no, approvals, quizzes, waiting): no op answers, taps,
   types into or reads the chat page, screen pictures are refused on JLauncher's own pages (all but a bare Home) and while a
   password box is focused, the accessibility service reads only browser address bars and system pages, and the cards aren't
-  in anything the phone shares. Keep it so: nothing added here may answer or read a card.
+  in anything the phone shares. Keep it so: nothing added here may answer or read a card. Dropping a question for James
+  goes through T3 Mod's assistant tool (`drop <key>`), not a phone op.
 - `app-update` (read only): the published build and whether it's tested, the phone's build (area `update`), and why an update
   is waiting. The automatic install's settings are changed with T3 Mod's `settings` tool or its assistant tool. Installing
   at once from afar stays phone-only: with the screen on, Android may need a confirm on the phone, and the install closes
@@ -1380,7 +1381,14 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   tested; view `ui/t3ui/AssistantCardView.kt`; sends `t3/T3ChatAct.kt`). The inbox is read with `?chat=1`, which leaves those
   items out and gives `assistant.requests` (counted in the row's and badge's unread); `GET /assistant` has them in `requests`,
   oldest first (none on an older server). One card shows above the reply box ("1 of 2"): password, yes/no, approval, quiz
-  or waiting (Done, Open). A one-question quiz without option pictures shows its question, picture (`ui/t3ui/CardPictures.kt`,
+  or waiting (Done, Open), with a bright orange strip on top. It folds to one line (a tap on the strip or card top; the
+  line opens the next one); holding the line or that top gives Remind me later (the inbox's snooze; not yes/no or
+  password) and Drop this question (quiz, yes/no, password; `POST /items/drop`, never dismiss, which ends the job). Fold,
+  order and remind rules are `t3/T3ChatCards.kt`, ported from T3 Mod's `assistantCards.ts` and tested like it; change both.
+  Folds are kept in prefs `t3cardfolds`; nothing folds during lockdown. `cardView.open` says whether a card is open.
+- Job cards (`ui/t3ui/JobCardView.kt`): `jobs` on a message draw one card each under it, art from `assets/t3/card_art.json`
+  (a copy of T3 Mod's), the character from the phone's avatar. A tap opens the update's page or the thread, never during a
+  lockdown, block or T3 lock, and the thread's own link is left out. A one-question quiz without option pictures shows its question, picture (`ui/t3ui/CardPictures.kt`,
   tap = full screen) and options in the card (a pick sends; multi-select ticks then Send; Open = the quiz screen); any other
   quiz has Answer. A card is answered at the address that gave it, the PC or the backup
   (`T3AssistantStore.apiFor`). 404, 409 `already_answered`/`not_found` and `agent_stopped` remove it; any other refusal shows the server's words
@@ -1397,7 +1405,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   tap for a quiz or waiting item that is refused puts its question or reason on the block page; nothing else opens.
 - Testing: t3-mock has `/_assistant {mode on|old|off|offline|restarting, say, unreadSay, face, name, autoAnswer, clear, many, sounds}` (`many`: that
   many generated messages over 22 hours; `sounds`: `[{path, ms}]`, one message with them, a path that isn't there can't be loaded),
-  `/_push?kind=assistant`, `/_cards`, `/_settings` (the last two off = an older server). Cards: `/_add {kind, assistant: true,
+  `/_push?kind=assistant`, `/_assistant {jobs: true, remind}`, `/_add {closesAt, runEnded, snoozedUntil}`, `/_cards`, `/_settings` (the last two off = an older server). Cards: `/_add {kind, assistant: true,
   onBackup, threadId}`, `/_push?kind=secret&assistant=1[&thread=]`, `/_push?resolved=<key>&assistant=1`, `/_refuse
   {status, reason, error}` ({} = stop), `/_drop {key}`. Test pushes take `--es assistant true`.
 

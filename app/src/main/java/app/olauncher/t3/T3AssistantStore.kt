@@ -211,6 +211,17 @@ object T3AssistantStore {
         changed()
     }
 
+    fun snoozeRequest(context: Context, key: String, until: String) {
+        val app = context.applicationContext
+        synchronized(lock) {
+            val json = prefs(app).getString("chat", null) ?: return
+            val next = T3Assistant.withSnooze(json, key, until) ?: return
+            prefs(app).edit().putString("chat", next).apply()
+            changedAt(app)
+        }
+        changed()
+    }
+
     fun redraw() { changed() }
 
     private fun keepChat(context: Context, chat: AssistantChat) {

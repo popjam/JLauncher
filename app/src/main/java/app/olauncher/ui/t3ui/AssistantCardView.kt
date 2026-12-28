@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -18,6 +19,8 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import app.olauncher.R
 import app.olauncher.helper.dpToPx
+import app.olauncher.t3.CardArt
+import app.olauncher.t3.CardDrawing
 import app.olauncher.t3.SecretMemory
 import app.olauncher.t3.T3CardAct
 import app.olauncher.t3.T3CardMemory
@@ -27,6 +30,10 @@ import app.olauncher.t3.T3Kind
 import app.olauncher.ui.Style
 
 class AssistantCardView(context: Context) : ScrollView(context) {
+
+    private companion object {
+        const val BESIDE_MOST = 90
+    }
 
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val controls = ArrayList<View>()
@@ -38,6 +45,15 @@ class AssistantCardView(context: Context) : ScrollView(context) {
 
     var key: String? = null
         private set
+
+    var open = false
+        private set
+
+    var onFold: () -> Unit = {}
+
+    var onLine: () -> Unit = {}
+
+    var onMenu: ((anchor: View) -> Unit)? = null
 
     var onAct: (T3Item, T3CardAct, List<String>) -> Unit = { _, _, _ -> }
 
@@ -56,7 +72,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         isFillViewport = false
         overScrollMode = OVER_SCROLL_NEVER
         clipToPadding = false
-        setPadding(12.dpToPx(), 6.dpToPx(), 12.dpToPx(), 4.dpToPx())
+        setPadding(16.dpToPx(), 6.dpToPx(), 16.dpToPx(), 4.dpToPx())
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         addView(column, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         visibility = GONE
@@ -93,8 +109,71 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         buttons = null
         built = null
         key = null
+        open = false
         visibility = GONE
     }
+
+    class Line(val icon: String, val count: Int, val words: String, val side: String?)
+
+    fun showFolded(line: Line, ink: Int, page: Int) {
+        val signature = listOf("folded", line.icon, line.count, line.words, line.side, ink, page)
+        open = false
+        visibility = VISIBLE
+        if (signature == built) return
+        hideKeyboardFromFields()
+        drop()
+        controls.clear()
+        column.removeAllViews()
+        counter = null
+        error = null
+        buttons = null
+        key = null
+        scrollTo(0, 0)
+        val art = CardArt.get(context)
+        val box = CardStrip.box(context, fill(ink, page)).apply { orientation = LinearLayout.HORIZONTAL }
+        val square = FrameLayout(context).apply { setBackgroundColor(T3Colors.AMBER) }
+        if (line.count > 1) square.addView(label(line.count.toString(), Style.TEXT_BODY, T3Colors.ON_AMBER).apply {
+            typeface = Typeface.create(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        else square.addView(CardPixels.icon(context, art, line.icon, T3Colors.ON_AMBER), FrameLayout.LayoutParams(16.dpToPx(), 16.dpToPx(), Gravity.CENTER))
+        box.addView(square, LinearLayout.LayoutParams(CardStrip.TOUCH_DP.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT))
+        box.addView(label(line.words, Style.TEXT_SMALL, ink).apply {
+            typeface = Typeface.create(typeface, Typeface.BOLD)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(12.dpToPx(), 4.dpToPx(), 8.dpToPx(), 4.dpToPx())
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        line.side?.let {
+            box.addView(label(it, Style.TEXT_SMALL, ColorUtils.setAlphaComponent(ink, 170)).apply {
+                isSingleLine = true
+                gravity = Gravity.CENTER_VERTICAL
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = 8.dpToPx() })
+        }
+        box.addView(CardPixels.icon(context, art, "unfold", T3Colors.AMBER), LinearLayout.LayoutParams(11.dpToPx(), 11.dpToPx()).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            marginEnd = 12.dpToPx()
+        })
+        box.contentDescription = listOfNotNull(line.words, line.side).joinToString(", ")
+        box.isFocusable = true
+        box.setOnClickListener { onLine() }
+        hold(box, box)
+        column.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardStrip.TOUCH_DP.dpToPx()))
+        built = signature
+    }
+
+    private fun hold(touched: View, anchor: View) {
+        if (onMenu == null) return
+        touched.setOnLongClickListener {
+            val menu = onMenu ?: return@setOnLongClickListener false
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            menu(anchor)
+            true
+        }
+    }
+
+    private fun fill(ink: Int, page: Int) = ColorUtils.blendARGB(ColorUtils.setAlphaComponent(page, 255), ink, 0.12f)
 
     private var kept: SecretBoxes? = null
     private var active = false
@@ -122,16 +201,18 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
     }
 
-    fun show(item: T3Item, card: T3ChatCard, count: String?, ink: Int, page: Int, waiting: String? = null) {
-        val title = card.title ?: context.getString(if (item.kind == T3Kind.APPROVAL) R.string.t3c_allow else R.string.t3c_password)
+    fun show(item: T3Item, card: T3ChatCard, count: String?, ink: Int, page: Int, waiting: String? = null, foldable: Boolean = false, held: Boolean = false) {
+        val title = card.title ?: item.threadTitle.takeIf { it.isNotBlank() }
+            ?: context.getString(if (item.kind == T3Kind.APPROVAL) R.string.t3c_allow else R.string.t3c_password)
         val picture = card.pictureId?.let { pictureOf(item, it) }
-        val signature = listOf(item.key, title, card, ink, page, picture)
+        val character = CardPixels.character(context, happy = false)
+        val signature = listOf(item.key, title, card, ink, page, picture, character, foldable, held, onMenu == null)
         if (signature != built) {
             val wasTyping = typing && key == item.key
             val focus = fields.indexOfFirst { it.hasFocus() }
             if (key != item.key) hideKeyboardFromFields()
             val at = if (key == item.key) scrollY else 0
-            build(item, card, title, ink, page, picture)
+            build(item, card, title, ink, page, picture, character, foldable, held)
             post { scrollTo(0, at) }
             built = signature
             key = item.key
@@ -148,6 +229,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
             v.isEnabled = !busy
             v.alpha = if (busy) 0.4f else 1f
         }
+        open = true
         visibility = VISIBLE
     }
 
@@ -166,7 +248,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         stroke?.let { setStroke((1.5f * resources.displayMetrics.density).toInt().coerceAtLeast(1), it) }
     }
 
-    private fun build(item: T3Item, card: T3ChatCard, title: String, ink: Int, page: Int, picture: Bitmap?) {
+    private fun build(item: T3Item, card: T3ChatCard, title: String, ink: Int, page: Int, picture: Bitmap?, character: CardDrawing, foldable: Boolean, held: Boolean) {
         drop()
         controls.clear()
         column.removeAllViews()
@@ -174,20 +256,32 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         val grey = ColorUtils.blendARGB(solid, ink, 0.17f)
         val faint = ColorUtils.blendARGB(solid, ink, 0.62f)
         val line = ColorUtils.blendARGB(solid, ink, 0.3f)
+        val art = CardArt.get(context)
+        val (icon, word) = kindOf(item)
+        val strip = CardStrip.strip(context, art, icon, context.getString(word), T3Colors.ON_AMBER, T3Colors.AMBER, arrow = foldable)
+        counter = strip.count
+        val whole = CardStrip.box(context, fill(ink, page))
+        whole.addView(strip.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardStrip.HIGH_DP.dpToPx()))
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16.dpToPx(), 14.dpToPx(), 16.dpToPx(), 14.dpToPx())
-            background = rounded(18, null, T3Colors.AMBER)
+            setPadding(12.dpToPx(), 10.dpToPx(), 12.dpToPx(), 12.dpToPx())
         }
-        val head = LinearLayout(context).apply { gravity = Gravity.TOP }
-        head.addView(label(title, Style.TEXT_BODY, ink).apply { typeface = Typeface.create(typeface, Typeface.BOLD) },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        counter = label("", Style.TEXT_SMALL, faint).also {
-            head.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = 8.dpToPx() })
-        }
+        whole.addView(box, wrapping())
+        val words = card.line?.takeIf { it.isNotBlank() }
+        val asked = card.options.isNotEmpty()
+        val below = words != null && (asked || card.command || words.length > BESIDE_MOST || '\n' in words.trim())
+        val head = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        val who = CardPixels.size(character, 44)
+        head.addView(CardPixels.image(context, character), LinearLayout.LayoutParams(who, who))
+        val sign = art.sign(icon)
+        val side = CardPixels.size(sign, 40)
+        head.addView(CardPixels.image(context, sign), LinearLayout.LayoutParams(side, side).apply { marginStart = 6.dpToPx() })
+        val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(label(title, Style.TEXT_BODY, ink).apply { typeface = Typeface.create(typeface, Typeface.BOLD) })
+        if (words != null && !below) texts.addView(label(words, Style.TEXT_SMALL, faint).apply { text = MarkdownText.of(context, words, faint, T3Colors.AMBER) }, wrapping(2))
+        head.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 12.dpToPx() })
         box.addView(head, wrapping())
-        card.line?.takeIf { it.isNotBlank() }?.let { words ->
-            val asked = card.options.isNotEmpty()
+        if (words != null && below) {
             box.addView(label(words, if (asked) Style.TEXT_BODY else Style.TEXT_SMALL, if (asked) ink else faint).apply {
                 if (!card.command) text = MarkdownText.of(context, words, if (asked) ink else faint, T3Colors.AMBER)
                 if (card.command) {
@@ -199,7 +293,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
                         false
                     }
                 }
-            }, wrapping(2))
+            }, wrapping(8))
         }
         card.fields.forEachIndexed { i, f ->
             val last = i == card.fields.lastIndex
@@ -281,7 +375,23 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         }
         buttons = rows
         box.addView(rows, wrapping(10))
-        column.addView(box, wrapping())
+        val layers = FrameLayout(context)
+        layers.addView(whole, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (!held && (foldable || onMenu != null)) layers.addView(View(context).apply {
+            contentDescription = context.getString(word)
+            isFocusable = true
+            if (foldable) setOnClickListener { onFold() }
+            hold(this, strip.view)
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardStrip.TOUCH_DP.dpToPx()))
+        column.addView(layers, wrapping())
+    }
+
+    private fun kindOf(item: T3Item): Pair<String, Int> = when (item.kind) {
+        T3Kind.QUIZ -> if ((item.quiz?.questions?.size ?: 0) > 1) "quiz" to R.string.t3j_quiz else "question" to R.string.t3j_question
+        T3Kind.YESNO -> "yesno" to R.string.t3j_yesno
+        T3Kind.SECRET -> "password" to R.string.t3c_password
+        T3Kind.APPROVAL -> "allow" to R.string.t3c_allow
+        T3Kind.WAITING, T3Kind.DONE, T3Kind.STOPPED -> "waiting" to R.string.t3j_on_you
     }
 
     private fun act(item: T3Item, what: T3CardAct) {

@@ -75,6 +75,63 @@ object T3ChatAct {
         }
     }
 
+    fun drop(context: Context, item: T3Item) {
+        val app = context.applicationContext
+        val key = item.key
+        if (!T3CardMemory.start(key)) return
+        val api = T3AssistantStore.apiFor(app, key) ?: return refused(app, key, app.getString(R.string.t3_cant_reach))
+        T3AssistantStore.redraw()
+        thread(name = "t3-card-drop") {
+            try {
+                api.drop(key)
+            } catch (failure: T3Failure) {
+                if (failure.unauthorized) {
+                    T3CardMemory.released(key)
+                    main.post { T3Sync.signedOut(app) }
+                    return@thread
+                }
+                if (failure.status != 404 && T3ChatRequests.removes(failure.status, failure.reason)) {
+                    main.post { app.showToast(app.getString(if (failure.reason == "already_answered") R.string.t3_already_answered else R.string.t3_item_gone)) }
+                    return@thread dropped(app, item)
+                }
+                main.post {
+                    refused(app, key, when {
+                        failure.status == 404 -> app.getString(R.string.t3j_update, item.machine)
+                        failure.status != 0 && !failure.message.isNullOrBlank() -> failure.message!!
+                        else -> app.getString(R.string.t3_cant_reach)
+                    })
+                }
+                return@thread
+            }
+            dropped(app, item)
+        }
+    }
+
+    private fun dropped(app: Context, item: T3Item) {
+        item.requestId?.let { T3Sync.dropRequest(app, item.threadId, it, discard = true) }
+        done(app, item)
+    }
+
+    private fun refused(app: Context, key: String, words: String) {
+        T3CardMemory.released(key)
+        app.showToast(words)
+        T3AssistantStore.redraw()
+    }
+
+    fun snooze(context: Context, items: List<T3Item>, atMs: Long) {
+        val app = context.applicationContext
+        val minutes = T3ChatCards.snoozeMinutes(atMs, System.currentTimeMillis())
+        thread(name = "t3-card-snooze") {
+            items.forEach { item ->
+                val failure = T3Sync.snooze(app, item.key, minutes)
+                if (failure == null) T3AssistantStore.snoozeRequest(app, item.key, T3Assistant.iso(System.currentTimeMillis() + minutes * 60_000L))
+                else main.post { app.showToast(failure.message?.takeIf { failure.status != 0 && it.isNotBlank() } ?: app.getString(R.string.t3_cant_reach)) }
+            }
+            T3AssistantStore.refresh(app)
+            T3AssistantStore.redraw()
+        }
+    }
+
     private fun picked(item: T3Item, ids: List<String>): List<T3Answer>? {
         val q = T3ChatRequests.single(item) ?: return null
         return listOf(T3Answer(q.id, T3Status.ANSWERED, picks = ids.map { T3Pick(it) }))

@@ -249,6 +249,8 @@ data class T3Item(
     val fields: List<T3SecretField> = emptyList(),
     val delivery: String? = null,
     val shortName: String? = null,
+    val closesAt: String? = null,
+    val runEnded: Boolean = false,
 ) {
     val threadName get() = shortName ?: threadTitle.ifBlank { projectTitle }
     val pageName get() = shortName ?: title
@@ -454,6 +456,8 @@ object T3Models {
             },
             delivery = o.str("delivery"),
             shortName = o.str("shortName")?.trim()?.takeIf { it.isNotEmpty() },
+            closesAt = o.str("closesAt"),
+            runEnded = o.optBoolean("runEnded", false),
         ).takeIf {
             when (kind) {
                 T3Kind.QUIZ, T3Kind.YESNO -> it.quiz != null && it.requestId != null

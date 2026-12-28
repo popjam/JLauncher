@@ -43,7 +43,15 @@ import app.olauncher.t3.T3AssistantLooks
 import app.olauncher.t3.T3AssistantStyles
 import app.olauncher.t3.AssistantMessage
 import app.olauncher.t3.AssistantThreadLink
+import app.olauncher.t3.AssistantJob
 import app.olauncher.t3.T3CardAct
+import app.olauncher.t3.T3CardFolds
+import app.olauncher.t3.CardDrawing
+import app.olauncher.t3.AssistantJobState
+import app.olauncher.t3.T3Inbox
+import app.olauncher.t3.T3Lock
+import app.olauncher.helper.Lockdown
+import app.olauncher.t3.T3ChatCards
 import app.olauncher.t3.T3ChatAct
 import app.olauncher.t3.T3ChatRequests
 import app.olauncher.t3.T3Kind
@@ -79,6 +87,8 @@ import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3VoiceSend
 import app.olauncher.ui.t3ui.ActionPills
 import app.olauncher.ui.t3ui.AssistantCardView
+import app.olauncher.ui.t3ui.CardPixels
+import app.olauncher.ui.t3ui.JobCardView
 import app.olauncher.ui.t3ui.HoldFrame
 import app.olauncher.ui.t3ui.MessageHold
 import app.olauncher.ui.t3ui.T3Overlay
@@ -178,8 +188,12 @@ class AssistantPageFragment : Fragment() {
     private val overApp get() = arguments?.getBoolean(OVER_APP) == true
     private lateinit var cardView: AssistantCardView
     private var cardsOnly = false
-    private var cardOpen = false
     private var editing: String? = null
+    private var cardItems: List<T3Item> = emptyList()
+    private var cardShown: T3Item? = null
+    private var lineItems: List<T3Item> = emptyList()
+    val cardOpen get() = ::cardView.isInitialized && cardView.open
+    private val redrawCards = Runnable { if (view != null) render() }
     private var blockedUntil: Long? = null
     private lateinit var lockView: LinearLayout
     private lateinit var lockWords: TextView
@@ -394,6 +408,9 @@ class AssistantPageFragment : Fragment() {
         blockedUntil = null
         cardView = AssistantCardView(context).apply {
             onAct = ::cardAct
+            onFold = ::foldCards
+            onLine = ::openCard
+            onMenu = ::cardMenu
             val pictures = CardPictures(context, { view as? ViewGroup }) { T3AssistantStore.redraw() }
             pictureOf = pictures::get
             onPicture = ::showPicture
@@ -679,6 +696,7 @@ class AssistantPageFragment : Fragment() {
         if (!on) {
             handler.removeCallbacks(changeLook)
             handler.removeCallbacks(unblock)
+            handler.removeCallbacks(redrawCards)
         }
     }
 
@@ -747,6 +765,7 @@ class AssistantPageFragment : Fragment() {
         handler.removeCallbacks(unblock)
         if (block != null && isResumed) handler.postDelayed(unblock, block.until - now + 200)
         if (!showCards(app)) return closeLine()
+        timeCards(app, now)
         syncLine()
         val answering = chat?.answering == true
         T3Live.finished(live, chat?.chat.orEmpty())?.let { liveDone.add(it) }
@@ -765,7 +784,9 @@ class AssistantPageFragment : Fragment() {
         placeHeader()
         if (block == null) showStatus(chat) else status.visibility = View.GONE
         val held = if (block == null) T3Outbox.list(app).filter { it.assistant } else emptyList()
-        val sig = listOf(chat?.chat, chat?.environmentId, chat?.answering, chat?.fixing,
+        val tappable = block == null && !Lockdown.isActive(app) && T3Lock.current(app) == null
+        val poses = if (shown.none { it.jobs.isNotEmpty() }) null else CardPixels.character(context, false) to CardPixels.character(context, true)
+        val sig = listOf(tappable, poses, chat?.chat, chat?.environmentId, chat?.answering, chat?.fixing,
             held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk, java.time.LocalDate.now(), block?.startedAt, cardsOnly,
             live?.live?.takeIf { it.words.isNotBlank() }?.id, cardOpen, editing)
         val shownLive = live?.live?.words?.takeIf { it.isNotBlank() }
@@ -790,8 +811,15 @@ class AssistantPageFragment : Fragment() {
                 is T3Assistant.Row.Bubble -> {
                     val m = r.message
                     val again = m.fromUser && m.answer == "failed" && m.text.isNotBlank() && !sentAgain(m)
-                    row(T3Assistant.messageRow(m.id), m.fromUser, m.text, m.files, m.threads, m.pictures, m.sounds, chat?.environmentId, again, blockedUntil == null, m.id == selectingId) {
+                    row(T3Assistant.messageRow(m.id), m.fromUser, m.text, m.files, m.threads, m.jobs.map { it.environmentId to it.threadId }, m.pictures, m.sounds, chat?.environmentId, again, blockedUntil == null, m.id == selectingId) {
                         bubble(m, chat?.environmentId, again)
+                    }
+                    poses?.let { (calm, happy) ->
+                        m.jobs.forEach { job ->
+                            val character = if (job.state == AssistantJobState.DONE) happy else calm
+                            val can = tappable && job.environmentId.isNotBlank() && job.threadId.isNotBlank()
+                            row("job:${m.id}:${job.id}", job, character, can) { jobCard(job, character, can, ink) }
+                        }
                     }
                 }
                 is T3Assistant.Row.Held -> {
@@ -832,8 +860,8 @@ class AssistantPageFragment : Fragment() {
         lockView.visibility = if (block == null) View.GONE else View.VISIBLE
         if (block == null) return
         val context = requireContext()
-        val lockdown = cardsOnly && app.olauncher.helper.Lockdown.isActive(context)
-        val until = if (lockdown) T3Block.later(block.until, app.olauncher.helper.Lockdown.activeUntil(context)) else block.until
+        val lockdown = cardsOnly && Lockdown.isActive(context)
+        val until = if (lockdown) T3Block.later(block.until, Lockdown.activeUntil(context)) else block.until
         lockWords.text = T3Block.words(context, until)
         lockWords.setTextColor(T3AssistantStyles.readable(pageInk))
         val alone = scroll.visibility == View.GONE
@@ -880,13 +908,81 @@ class AssistantPageFragment : Fragment() {
             return false
         }
         cardsOnly = only && shown.isNotEmpty()
-        val waiting = if (only || shown.isNotEmpty()) null else T3AssistantStore.waitingToSend(app).firstOrNull()
-        val item = shown.firstOrNull() ?: waiting
-        cardOpen = item != null
-        if (item == null) cardView.clear()
-        else cardView.show(item, T3ChatRequests.card(item, canOpen = item.kind != T3Kind.WAITING || T3Gate.itemLock(app, item) == null), if (shown.size > 1) getString(R.string.t3c_count, 1, shown.size) else null,
-            T3AssistantStyles.readable(pageInk), pageInk, waiting?.let { T3Held.words(app, it.environmentId) })
+        val now = System.currentTimeMillis()
+        val folds = T3AssistantStore.chat(app)?.let { chat ->
+            T3CardFolds.kept(T3CardFolds.load(app), AssistantCards.waiting(chat.requests), now).also { T3CardFolds.save(app, it) }
+        } ?: T3CardFolds.load(app)
+        val byKey = shown.associateBy { it.key }
+        val ordered = T3ChatCards.waitingOrder(AssistantCards.waiting(shown), now)
+        val unfolded = if (cardsOnly) ordered else ordered.filterNot { T3CardFolds.folded(folds, it, now) }
+        val open = unfolded.firstOrNull { it.key == T3CardFolds.last(app) } ?: unfolded.firstOrNull()
+        cardItems = ordered.mapNotNull { byKey[it.key] }
+        cardShown = open?.let { byKey[it.key] }
+        lineItems = if (cardShown == null) cardItems else emptyList()
+        val waiting = if (only || cardItems.isNotEmpty()) null else T3AssistantStore.waitingToSend(app).firstOrNull()
+        val item = cardShown ?: waiting
+        val ink = T3AssistantStyles.readable(pageInk)
+        when {
+            item != null -> {
+                val count = if (cardItems.size > 1) getString(R.string.t3c_count, cardItems.indexOfFirst { it.key == item.key } + 1, cardItems.size)
+                else AssistantCards.quizCount(app, item)?.let { getString(R.string.t3j_of, it.answered, it.total) }
+                cardView.show(item, T3ChatRequests.card(item, canOpen = item.kind != T3Kind.WAITING || T3Gate.itemLock(app, item) == null), count, ink, pageInk,
+                    waiting?.let { T3Held.words(app, it.environmentId) }, foldable = !cardsOnly && waiting == null, held = waiting != null)
+            }
+            lineItems.isNotEmpty() -> cardView.showFolded(AssistantCards.line(requireContext(), lineItems, now), ink, pageInk)
+            else -> cardView.clear()
+        }
         return true
+    }
+
+    private fun foldCards() {
+        val app = requireContext().applicationContext
+        val now = System.currentTimeMillis()
+        cardShown?.let { T3CardFolds.opened(app, it.key) }
+        T3CardFolds.save(app, T3CardFolds.all(AssistantCards.waiting(cardItems), now))
+        render()
+    }
+
+    private fun openCard() {
+        val app = requireContext().applicationContext
+        val now = System.currentTimeMillis()
+        val cards = AssistantCards.waiting(cardItems)
+        val next = T3ChatCards.nextCard(cards, T3CardFolds.last(app)) ?: return
+        T3CardFolds.save(app, T3CardFolds.load(app) + (next.key to T3ChatCards.cardFold(false, next.snoozedUntil, now)))
+        T3CardFolds.opened(app, next.key)
+        render()
+    }
+
+    private fun cardMenu(anchor: View) {
+        val items = cardShown?.let { listOf(it) } ?: lineItems
+        if (items.isEmpty()) return
+        val remind = T3AssistantStore.chat(requireContext())?.remind ?: T3ChatCards.DEFAULT_REMIND
+        AssistantCards.menu(requireContext(), anchor, items, remind)
+    }
+
+    private fun timeCards(app: android.content.Context, now: Long) {
+        handler.removeCallbacks(redrawCards)
+        if (!isResumed) return
+        val next = T3AssistantStore.requests(app).flatMap { listOf(it.snoozedUntil, it.closesAt) }
+            .mapNotNull { T3Inbox.millis(it) }.filter { it > now }.minOrNull() ?: return
+        handler.postDelayed(redrawCards, next - now + 200)
+    }
+
+    private fun jobCard(job: AssistantJob, character: CardDrawing, tappable: Boolean, ink: Int): View {
+        val fill = ColorUtils.blendARGB(ColorUtils.setAlphaComponent(pageInk, 255), ink, 0.12f)
+        val card = JobCardView.build(requireContext(), job, fill, ink, T3AssistantStyles.accentOn(T3Colors.AMBER, ink, fill, pageInk), character,
+            if (tappable) ({ openJob(job) }) else null)
+        return FrameLayout(requireContext()).apply {
+            addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            layoutParams = rowParams()
+        }
+    }
+
+    private fun openJob(job: AssistantJob) {
+        saveText()
+        val update = GoosepipeLists.updates(requireContext()).firstOrNull { it.threadId == job.threadId && (it.environmentId == null || it.environmentId == job.environmentId) }
+        if (update != null) Nav.open(this, GoosepipeUpdatePageFragment.route(update.name))
+        else T3Open.thread(this, job.environmentId, job.threadId)
     }
 
     private fun showPicture(bitmap: android.graphics.Bitmap) {
@@ -1228,7 +1324,7 @@ class AssistantPageFragment : Fragment() {
         pictures(box, m, env, colors)
         sounds(box, m, env, colors)
         fileNames(box, T3Assistant.fileNames(m), colors.accent)
-        if (blockedUntil == null) m.threads.forEach { t ->
+        if (blockedUntil == null) m.threads.filterNot { t -> m.jobs.any { it.threadId == t.threadId && it.environmentId == t.environmentId } }.forEach { t ->
             box.addView(small(t.title.ifBlank { t.threadId }, colors.accent, 8).apply { setOnClickListener { openThread(t) } })
         }
         if (again) {
