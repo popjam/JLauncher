@@ -828,6 +828,8 @@ Behaviours (keep them on every page):
 - `DeviceTime.folder` is the one Drive folder (newsletter issues, Mac, TV and vibecoding files, `AppUpdate`): its own pick, else the backup folder. Ask for it only with `FolderPick.open(page)`,
   which sets `FilePicking.active`; a picker launched without that is lost, because leaving JLauncher pops the page. `NewsletterIssues.hasFolder` is false when Android no longer grants the folder.
 - The backup folder is kept in the main prefs (`BACKUP_FOLDER`, never backed up) as well as in the stats file; an empty value = turned off by James, no value = never set or lost.
+- Drive's app can give an old listing without `EXTRA_LOADING`. Before saying a file isn't there, look with `helper/DriveListing.kt` and `askAgain = true` (rules in `helper/FreshLook.kt`, tested): it asks the
+  provider to refresh and looks again until its limit. Only newsletter downloads do so far. Its effect on the real Drive app is unproved; it was tested with a made-up provider.
 - The stats file is written through `data/SafeFile.kt` (synced to disk, the old one moved aside). On 25 Dec 2026 his phone's stats went empty with the backup folder in them and nothing was
   saved for three days; an unreadable file and `.bak`, both written without a sync, fits best but was never proved. While `MoodStore.isUnreadable()` no backup is written, so the good one on Drive stays.
 - Stopped backups: `BackupManager.hasStopped` (tested), shown once per stop on Home (`ui/BackupNotice.kt`), in Settings › Backup and in Tracking. A pick of the folder starts them again by
