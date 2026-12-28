@@ -983,7 +983,10 @@ class AssistantPageFragment : Fragment() {
         saveText()
         val update = GoosepipeLists.updates(requireContext()).firstOrNull { it.threadId == job.threadId && (it.environmentId == null || it.environmentId == job.environmentId) }
         if (update != null) Nav.open(this, GoosepipeUpdatePageFragment.route(update.name))
-        else T3Open.thread(this, job.environmentId, job.threadId)
+        else T3Open.thread(this, job.environmentId, job.threadId, when (job.state) {
+            AssistantJobState.STARTED, AssistantJobState.WORKING, AssistantJobState.WAITING -> R.string.t3j_nothing_yet
+            else -> R.string.t3j_nothing
+        })
     }
 
     private fun cardAct(item: T3Item, act: T3CardAct, values: List<String>) {

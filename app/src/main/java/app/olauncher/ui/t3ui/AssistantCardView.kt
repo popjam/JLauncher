@@ -32,6 +32,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
     private companion object {
         const val BESIDE_MOST = 90
         const val QUIZ_LINES = 3
+        const val LINE_AROUND_DP = 52
     }
 
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -136,22 +137,28 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         else square.addView(CardPixels.icon(context, art, line.icon, T3Colors.ON_AMBER), FrameLayout.LayoutParams(16.dpToPx(), 16.dpToPx(), Gravity.CENTER))
         box.addView(square, LinearLayout.LayoutParams(CardStrip.TOUCH_DP.dpToPx(), ViewGroup.LayoutParams.MATCH_PARENT))
-        box.addView(label(line.words, Style.TEXT_SMALL, ink).apply {
+        val words = label(line.words, Style.TEXT_SMALL, ink).apply {
             typeface = Typeface.create(typeface, Typeface.BOLD)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
+        }
+        val side = line.side?.let {
+            label(it, Style.TEXT_SMALL, ColorUtils.setAlphaComponent(ink, 170)).apply {
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+            }
+        }
+        val wide = (width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) - paddingLeft - paddingRight
+        val room = wide - (CardStrip.TOUCH_DP + LINE_AROUND_DP).dpToPx()
+        val beside = side == null || words.paint.measureText(line.words) + side.paint.measureText(line.side) <= room
+        box.addView(LinearLayout(context).apply {
+            orientation = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(12.dpToPx(), 4.dpToPx(), 8.dpToPx(), 4.dpToPx())
+            addView(words, if (beside) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            if (side != null) addView(side)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { gravity = Gravity.CENTER_VERTICAL })
-        line.side?.let {
-            box.addView(label(it, Style.TEXT_SMALL, ColorUtils.setAlphaComponent(ink, 170)).apply {
-                isSingleLine = true
-                gravity = Gravity.CENTER_VERTICAL
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                marginEnd = 8.dpToPx()
-            })
-        }
         box.addView(CardPixels.icon(context, art, "unfold", T3Colors.AMBER), LinearLayout.LayoutParams(11.dpToPx(), 11.dpToPx()).apply {
             gravity = Gravity.CENTER_VERTICAL
             marginEnd = 12.dpToPx()

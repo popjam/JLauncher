@@ -41,4 +41,6 @@
     <string name="t3j_keep_it">Keep it</string>
     <string name="t3j_drop_it">Drop it</string>
     <string name="t3j_update">%1$s needs a T3 update.</string>
+    <string name="t3j_nothing_yet">Nothing to open yet</string>
+    <string name="t3j_nothing">Nothing to open</string>
 </resources>

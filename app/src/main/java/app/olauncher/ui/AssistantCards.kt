@@ -93,6 +93,7 @@ internal object AssistantCards {
         if (closes != null && (item.kind == T3Kind.YESNO || item.kind == T3Kind.SECRET))
             return made(named, context.getString(R.string.t3j_line_closes, Formats.time(context, closes)))
         quizCount(context, item)?.let { return made(context.getString(R.string.t3j_line_quiz, it.answered, it.total)) }
+        if (item.kind == T3Kind.APPROVAL) return made("$named ${title(item)}")
         return made(context.getString(R.string.t3j_line_title, named, title(item)))
     }
 

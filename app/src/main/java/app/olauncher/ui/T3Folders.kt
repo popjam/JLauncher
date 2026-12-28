@@ -706,7 +706,7 @@ internal object T3Open {
         Nav.open(from, route(from.requireContext(), item))
     }
 
-    fun thread(from: Fragment, environmentId: String, threadId: String) {
+    fun thread(from: Fragment, environmentId: String, threadId: String, nothing: Int = R.string.t3_item_gone) {
         val app = from.requireContext().applicationContext
         fun mine(i: T3Item) = i.threadId == threadId && (i.environmentId == null || i.environmentId == environmentId)
         fun openKept(): Boolean {
@@ -729,7 +729,7 @@ internal object T3Open {
             T3Sync.refresh(app, force = true)
             T3OldMail.refresh(app)
             runCatching { GoosepipeUpdates.fetch(app, force = true) }
-            from.view?.post { if (from.isResumed && !openKept()) app.showToast(app.getString(R.string.t3_item_gone)) }
+            from.view?.post { if (from.isResumed && !openKept()) app.showToast(app.getString(nothing)) }
         }
     }
 
