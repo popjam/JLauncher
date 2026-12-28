@@ -9,6 +9,9 @@
 - Nine new adults can grow up in the experimental game, each with a thin and a round look.
 - Walk out of Littlepond into the wild: fields, forest and coast, with animals to avoid, a map to fill and three towns to find on foot. Pack food, a map, a torch or boots first. If you are lost, call for a rescue.
 - The experimental Tamagotchi has a home with a window, furniture you place yourself, and moods. Visitors knock every few days. Look through the peephole before you open.
+- The experimental Tamagotchi can earn money with a job, buy a house, take a loan, and gamble at the casino. All eight towns are open, by bus or on foot.
+- It can fall in love. Go to a club in the evening, dance with someone, and they may move in, marry and have children. When your Tamagotchi dies, a child can take over.
+- Ride a skateboard, bike, car, boat or pony. Explore caves and ruins with a torch, look for the witch in the forest, and see what the black market sells. Some nights it dreams.
 - The Updates list has a Paused heading. An update that was stopped on purpose shows there, and goes back to Working by itself when it runs again.
 - Three new games for the experimental Tama: Bat, Snowball and Twins. New games there are always on, so the Experiments list only holds bigger changes.
 - If the experimental Tama's save can't be opened, its page now offers Copy real pet and New egg.
