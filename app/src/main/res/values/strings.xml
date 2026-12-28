@@ -284,6 +284,10 @@
     <string name="backup_restored">Backup restored</string>
     <string name="backup_found_message">This folder already contains a JLauncher backup.\n\nRestore it to replace your current data, or keep your current data and overwrite the backup?</string>
     <string name="backup_saved_on">Backup saved %1$s</string>
+    <string name="backup_stopped">Phone backups have stopped</string>
+    <string name="backup_stopped_short">Stopped</string>
+    <string name="backup_stopped_since">Last saved %1$s.</string>
+    <string name="backup_stopped_unreadable">Your stats can\'t be read. Choose the backup folder, then Restore.</string>
     <string name="backup_not_saving">Not saving</string>
     <string name="restore">Restore</string>
     <string name="keep_current">Keep current</string>
@@ -1735,9 +1739,14 @@
     <string name="newsletter_issue">Issue</string>
     <string name="newsletter_downloading">Downloading %1$d of %2$d MB</string>
     <string name="newsletter_downloading_unknown">Downloading %1$d MB</string>
-    <string name="newsletter_not_on_drive">Not in Google Drive on this phone yet</string>
+    <string name="newsletter_not_on_drive">This issue isn\'t in the Google Drive folder yet</string>
     <string name="newsletter_cant_open">Couldn\'t open the issue</string>
-    <string name="newsletter_pick_folder">Choose the JLauncher folder on Google Drive</string>
+    <string name="newsletter_wrong_folder">This issue isn\'t in that folder</string>
+    <string name="newsletter_not_loaded">Couldn\'t download this issue. Try again.</string>
+    <string name="choose_folder">Choose folder</string>
+    <string name="folder_locked">Choosing a folder is blocked</string>
+    <string name="folder_no_picker">Couldn\'t open the folder picker</string>
+    <string name="newsletter_pick_folder">Choose the folder called JLauncher in My Drive</string>
     <string name="newsletter_continue">Continue</string>
     <string name="newsletter_contents">Contents</string>
     <string name="newsletter_contents_back">‹ Contents</string>

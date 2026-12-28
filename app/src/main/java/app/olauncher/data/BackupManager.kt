@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
+import app.olauncher.helper.DeviceTime
 import app.olauncher.helper.PowerRules
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,11 +36,18 @@ object BackupManager {
     private const val SYNC_FAILED = "BACKUP_SYNC_FAILED"
     // "<folder>\n<document uri>": the file last written, reused so Drive's half-loaded listings can't make copies
     private const val BACKUP_DOC = "BACKUP_DOC"
+    private const val BACKUP_FOLDER = "BACKUP_FOLDER"
+    private const val STOPPED_TOLD = "BACKUP_STOPPED_TOLD"
+    private const val STOPPED_AFTER_MS = 2 * DAILY_SYNC_MS
+    private const val LISTING_WAIT_MS = 15_000L
+    private const val LISTING_STEP_MS = 500L
 
     private val EXCLUDED_KEYS = setOf(
         LAST_SYNC,
         SYNC_FAILED,
         BACKUP_DOC,
+        BACKUP_FOLDER,
+        STOPPED_TOLD,
         MUSIC_WAITING,
         "FIRST_OPEN",                   // first-run setup state
         "LOCKDOWN_PASSWORD_PLAINTEXT",  // the password itself, kept only on the phone
@@ -250,13 +258,55 @@ object BackupManager {
 
     // --- Backup folder ---
 
-    fun backupFolder(context: Context): String = MoodStore(context).load().backupFolder
+    fun backupFolder(context: Context): String =
+        prefs(context).getString(BACKUP_FOLDER, null) ?: MoodStore(context).load().backupFolder
 
     fun setBackupFolder(context: Context, treeUri: Uri?) {
+        if (treeUri == null) DeviceTime.keepFolder(context)
+        prefs(context).edit().putString(BACKUP_FOLDER, treeUri?.toString().orEmpty()).remove(SYNC_FAILED).apply()
         MoodStore(context).update { it.backupFolder = treeUri?.toString().orEmpty() }
-        prefs(context).edit().remove(SYNC_FAILED).apply()
         lastSyncedJson = null
         requestSync(context)
+    }
+
+    private fun keepFolderLink(context: Context) {
+        if (prefs(context).contains(BACKUP_FOLDER)) return
+        val folder = MoodStore(context).load().backupFolder
+        if (folder.isNotEmpty()) prefs(context).edit().putString(BACKUP_FOLDER, folder).apply()
+    }
+
+    private fun turnedOff(context: Context) = prefs(context).getString(BACKUP_FOLDER, null)?.isEmpty() == true
+
+    internal fun stopped(hasFolder: Boolean, turnedOff: Boolean, unreadable: Boolean, failing: Boolean, lastSaved: Long, now: Long): Boolean =
+        lastSaved > 0 && !turnedOff && (!hasFolder || unreadable || failing && now - lastSaved > STOPPED_AFTER_MS)
+
+    fun hasStopped(context: Context): Boolean = stopped(backupFolder(context).isNotEmpty(), turnedOff(context),
+        MoodStore(context).isUnreadable(), isFolderFailing(context), lastSaved(context), System.currentTimeMillis())
+
+    fun stopTold(context: Context) = prefs(context).getLong(STOPPED_TOLD, 0L) == lastSaved(context)
+
+    fun setStopTold(context: Context) = prefs(context).edit().putLong(STOPPED_TOLD, lastSaved(context)).apply()
+
+    fun resumeIn(context: Context, treeUri: Uri): Boolean {
+        if (backupFolder(context).isNotEmpty() || turnedOff(context) || lastSaved(context) == 0L || MoodStore(context).isUnreadable()) return false
+        if (context.contentResolver.persistedUriPermissions.none { it.uri == treeUri && it.isWritePermission }) return false
+        val backup = findBackupInFolder(context, treeUri)?.let { read(context, it) } ?: return false
+        if (!covers(buildBackup(context), backup)) return false
+        setBackupFolder(context, treeUri)
+        return true
+    }
+
+    internal fun covers(local: JSONObject, backup: JSONObject): Boolean {
+        fun days(from: JSONObject) = from.optJSONObject("mood")?.optJSONObject("days")?.keys()?.asSequence()?.toSet().orEmpty()
+        fun stats(from: JSONObject) = from.optJSONObject("mood")?.optJSONArray("stats")
+            ?.let { list -> (0 until list.length()).mapNotNull { list.optJSONObject(it)?.optString("id") }.toSet() }.orEmpty()
+        fun kept(from: JSONObject, name: String, key: String): Int = runCatching {
+            val value = from.getJSONObject("extras").getJSONObject(name).getJSONObject(key).getString("value")
+            if (value.trimStart().startsWith("[")) JSONArray(value).length() else JSONObject(value).length()
+        }.getOrDefault(0)
+        return days(local).containsAll(days(backup)) && stats(local).containsAll(stats(backup)) &&
+            listOf("spending" to "purchases", "music" to "days", "sleep" to "nights", "social" to "changes")
+                .all { (name, key) -> kept(local, name, key) >= kept(backup, name, key) }
     }
 
     /** When the backup in the linked folder was last saved or found up to date; 0 if never */
@@ -273,20 +323,17 @@ object BackupManager {
 
     /** The backup file in a picked folder, if there is one (including the older mood-only name). */
     fun findBackupInFolder(context: Context, treeUri: Uri): Uri? {
-        val files = listFolder(context, treeUri)
+        val end = android.os.SystemClock.elapsedRealtime() + LISTING_WAIT_MS
+        var files = listFolderComplete(context, treeUri)
+        while (files == null && android.os.SystemClock.elapsedRealtime() < end) {
+            Thread.sleep(LISTING_STEP_MS)
+            files = listFolderComplete(context, treeUri)
+        }
+        if (files == null) return null
         return (files[BACKUP_FILE_NAME] ?: files[LEGACY_BACKUP_FILE_NAME])
             ?.let { DocumentsContract.buildDocumentUriUsingTree(treeUri, it) }
     }
 
-    /** Display name -> document id. Document ids aren't names on every provider (e.g. Drive). */
-    private fun listFolder(context: Context, treeUri: Uri): Map<String, String> =
-        listFolderComplete(context, treeUri) ?: emptyMap()
-
-    /**
-     * Like [listFolder], but null when the listing can't be trusted to be complete: the query failed, or
-     * Drive answered from a half-loaded cache (EXTRA_LOADING). Creating a file after such a listing makes
-     * a second "jlauncher_backup.json" next to the real one.
-     */
     private fun listFolderComplete(context: Context, treeUri: Uri): Map<String, String>? {
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
             treeUri, DocumentsContract.getTreeDocumentId(treeUri)
@@ -376,6 +423,7 @@ object BackupManager {
         val folder = backupFolder(context)
         if (folder.isEmpty()) return
         try {
+            check(!MoodStore(context).isUnreadable()) { "The stats can't be read" }
             val json = buildBackup(context).toString(2)
             if (json != lastSyncedJson) {
                 val treeUri = Uri.parse(folder)
@@ -408,6 +456,7 @@ object BackupManager {
         }
         settingsListener = listener
         prefs(appContext).registerOnSharedPreferenceChangeListener(listener)
+        io.execute { runCatching { keepFolderLink(appContext) } }
     }
 
     private fun isMainProcess(context: Context): Boolean {

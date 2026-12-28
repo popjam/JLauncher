@@ -652,11 +652,9 @@ class StatPageFragment : CardPageFragment() {
     internal val pickDeviceFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri == null) return@registerForActivityResult
         val context = requireContext().applicationContext
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        DeviceTime.setFolder(context, uri)
+        app.olauncher.helper.DriveFolder.picked(context, uri)
         Thread {
-            DeviceTime.refresh(context, force = true)
-            Vibecoding.refresh(context, force = true)
+            app.olauncher.helper.DriveFolder.refresh(context, uri)
             _binding?.root?.post { if (_binding != null) render() }
         }.start()
     }

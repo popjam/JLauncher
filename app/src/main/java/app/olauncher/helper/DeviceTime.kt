@@ -43,6 +43,11 @@ object DeviceTime {
     fun folder(context: Context): String =
         prefs(context).getString(FOLDER_KEY, null)?.takeIf { it.isNotEmpty() } ?: BackupManager.backupFolder(context)
 
+    fun keepFolder(context: Context) {
+        val folder = folder(context)
+        if (folder.isNotEmpty()) prefs(context).edit().putString(FOLDER_KEY, folder).apply()
+    }
+
     fun setFolder(context: Context, treeUri: Uri) {
         prefs(context).edit().putString(FOLDER_KEY, treeUri.toString()).putLong(LAST_KEY, 0).apply()
     }

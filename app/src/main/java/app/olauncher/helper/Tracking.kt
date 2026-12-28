@@ -150,10 +150,12 @@ object Tracking {
         }
 
         // Backups to Drive
-        if (BackupManager.backupFolder(context).isNotEmpty()) {
-            val failing = BackupManager.isFolderFailing(context)
+        val stopped = BackupManager.hasStopped(context)
+        if (stopped || BackupManager.backupFolder(context).isNotEmpty()) {
+            val failing = stopped || BackupManager.isFolderFailing(context)
             list += Item("backup", context.getString(R.string.tracking_backup), !failing,
-                context.getString(if (failing) R.string.tracking_backup_failing else R.string.tracking_backup_ok), emptySet())
+                context.getString(if (stopped) R.string.backup_stopped_short else if (failing) R.string.tracking_backup_failing else R.string.tracking_backup_ok), emptySet(),
+                if (stopped) BackupManager.lastSaved(context) else null)
         }
 
         // Since when each problem's been seen; written only when that changes

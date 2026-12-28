@@ -172,7 +172,7 @@
     {"what": "Playing with Tama (feeding, games, loading saves)", "why": "James chose to keep it on the phone; the assistant reads Tama's state only."},
     {"what": "Tama's sprite and sound editors", "why": "Drawing and sound editing need the screen."},
     {"what": "Recording voice notes", "why": "Needs the phone's microphone; typed journal text goes through journal actions."},
-    {"what": "Backup folder, export and import", "why": "Android's own folder and file pickers."},
+    {"what": "Backup folder, the newsletter's Google Drive folder, export and import", "why": "Android's own folder and file pickers."},
     {"what": "Setting or changing the lockdown password, and password recovery", "why": "Changing it from the PC would be a way around lockdown."},
     {"what": "Sign-ins (T3, Massage, Claude key) and Android permissions", "why": "Need James on the phone."},
     {"what": "The Assistant switch itself and pairing the Mac or TV", "why": "Turning the assistant's own switch from the PC would defeat it; pairing shows a code to scan."},

@@ -52,20 +52,29 @@ internal object NewsletterIssueList {
         }
     }
 
-    /** Opens [issue]'s subreddits, downloading it first if it's only on Drive */
     fun open(from: Fragment, issue: NewsletterSync.Issue) {
         val context = from.requireContext()
         if (NewsletterIssues.isDownloaded(context, issue.file)) {
             Nav.open(from, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(issue.profile, issue.file))
             return
         }
-        if (!NewsletterIssues.hasFolder(context)) return context.showToast(R.string.newsletter_pick_folder)
+        if (!NewsletterIssues.hasFolder(context)) return FolderPick.open(from, issue)
         if (NewsletterIssues.downloads.containsKey(issue.file)) return
         context.showToast(R.string.newsletter_loading)
-        NewsletterIssues.download(context, issue.file, issue.size) { ok ->
-            if (!from.isResumed) return@download
-            if (ok) Nav.open(from, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(issue.profile, issue.file))
-            else context.showToast(R.string.newsletter_not_on_drive)
+        NewsletterIssues.download(context, issue.file, issue.size) { result ->
+            if (from.isResumed) fetched(from, issue, result)
+        }
+    }
+
+    fun fetched(from: Fragment, issue: NewsletterSync.Issue, result: NewsletterIssues.Fetch) {
+        val context = from.context ?: return
+        when (result) {
+            NewsletterIssues.Fetch.OK -> Nav.open(from, R.id.newsletterSubredditsFragment, NewsletterSubredditsFragment.args(issue.profile, issue.file))
+            NewsletterIssues.Fetch.WRONG_FOLDER -> Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.newsletter_wrong_folder)
+                .setMessage(R.string.newsletter_pick_folder)
+                .setPositiveButton(R.string.choose_folder) { _, _ -> if (from.isAdded) FolderPick.open(from, issue) }
+                .setNegativeButton(R.string.cancel, null).show()
+            else -> context.showToast(result.text)
         }
     }
 

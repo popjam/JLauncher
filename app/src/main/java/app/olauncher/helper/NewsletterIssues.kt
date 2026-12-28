@@ -2,7 +2,9 @@ package app.olauncher.helper
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.DocumentsContract
+import app.olauncher.R
 import java.io.File
 
 /**
@@ -14,6 +16,8 @@ object NewsletterIssues {
 
     private const val FOLDER = "Newsletter"
     private const val KEEP = 6
+    private const val LISTING_WAIT_MS = 15_000L
+    private const val LISTING_STEP_MS = 500L
 
     private val NAME = Regex("""^([a-z0-9-]+)_(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})\.epub$""")
 
@@ -56,38 +60,42 @@ object NewsletterIssues {
 
     /**
      * Downloads [file] in the background, if it isn't already, [expected] bytes when Drive doesn't say;
-     * [done] is told on the main thread whether it worked
+     * [done] is told on the main thread how it went
      */
-    fun download(context: Context, file: String, expected: Long, done: (Boolean) -> Unit) {
+    fun download(context: Context, file: String, expected: Long, done: (Fetch) -> Unit) {
         val app = context.applicationContext
         if (downloads.putIfAbsent(file, -1f) != null) return
         kotlin.concurrent.thread {
-            val ok = fetch(app, file) { got, size ->
+            val result = fetch(app, file) { got, size ->
                 val total = if (size > 0) size else expected
                 // Drive can hand the whole file over at once, so nothing moves until it does
                 if (total > 0 && got > 0) downloads[file] = (got.toFloat() / total).coerceIn(0f, 1f)
             }
             downloads.remove(file)
-            android.os.Handler(android.os.Looper.getMainLooper()).post { done(ok) }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { done(result) }
         }
     }
 
-    /** Whether there's a Drive folder picked to look in */
-    fun hasFolder(context: Context) = DeviceTime.folder(context).isNotEmpty()
+    fun hasFolder(context: Context) = DriveFolder.readable(context)
 
     fun cached(context: Context, file: String) = File(dir(context), file)
 
     private fun dir(context: Context) = File(context.cacheDir, "newsletter").apply { mkdirs() }
 
-    /**
-     * Copies [file] from Drive to the cache, telling [progress] the bytes done and the size (0 when it
-     * isn't known). False when it isn't on Drive, or not yet on the phone's side.
-     */
-    fun fetch(context: Context, file: String, progress: (Long, Long) -> Unit): Boolean {
-        val tree = DeviceTime.folder(context).takeIf { it.isNotEmpty() }?.let(Uri::parse) ?: return false
+    enum class Fetch(val text: Int) {
+        OK(0),
+        WRONG_FOLDER(R.string.newsletter_wrong_folder),
+        MISSING(R.string.newsletter_not_on_drive),
+        FAILED(R.string.newsletter_not_loaded),
+    }
+
+    fun fetch(context: Context, file: String, progress: (Long, Long) -> Unit): Fetch {
+        val tree = DeviceTime.folder(context).takeIf { it.isNotEmpty() }?.let(Uri::parse) ?: return Fetch.WRONG_FOLDER
         val resolver = context.contentResolver
-        val folder = child(context, tree, DocumentsContract.getTreeDocumentId(tree), FOLDER) ?: return false
-        val (docId, size) = child(context, tree, folder.first, file) ?: return false
+        val top = look(context, tree, DocumentsContract.getTreeDocumentId(tree), FOLDER)
+        val folder = top.found ?: return if (top.sure) Fetch.WRONG_FOLDER else Fetch.FAILED
+        val inside = look(context, tree, folder.first, file)
+        val (docId, size) = inside.found ?: return if (inside.sure) Fetch.MISSING else Fetch.FAILED
         val target = cached(context, file)
         val part = File(target.path + ".part")
         val copied = runCatching {
@@ -108,7 +116,7 @@ object NewsletterIssues {
         }.getOrDefault(false)
         if (!copied || !part.renameTo(target)) {
             part.delete()
-            return false
+            return Fetch.FAILED
         }
         // The list of what's in it, when the PC wrote one (small; older issues have none)
         child(context, tree, folder.first, NewsletterContents.sidecarName(file))?.let { (id, _) ->
@@ -118,11 +126,23 @@ object NewsletterIssues {
             }.onFailure { json.delete() }
         }
         trim(context, keep = file)
-        return true
+        return Fetch.OK
     }
 
-    /** A file's document id and size, by name, among a folder's children */
-    private fun child(context: Context, tree: Uri, parentId: String, name: String): Pair<String, Long>? = runCatching {
+    private class Look(val found: Pair<String, Long>?, val sure: Boolean)
+
+    private fun child(context: Context, tree: Uri, parentId: String, name: String) = look(context, tree, parentId, name).found
+
+    private fun look(context: Context, tree: Uri, parentId: String, name: String): Look {
+        val end = SystemClock.elapsedRealtime() + LISTING_WAIT_MS
+        while (true) {
+            val look = list(context, tree, parentId, name) ?: return Look(null, false)
+            if (look.found != null || look.sure || SystemClock.elapsedRealtime() > end) return look
+            Thread.sleep(LISTING_STEP_MS)
+        }
+    }
+
+    private fun list(context: Context, tree: Uri, parentId: String, name: String): Look? = runCatching {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
         context.contentResolver.query(children, arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -131,7 +151,7 @@ object NewsletterIssues {
         ), null, null, null)?.use { cursor ->
             var found: Pair<String, Long>? = null
             while (cursor.moveToNext()) if (cursor.getString(1) == name) found = cursor.getString(0) to (if (cursor.isNull(2)) 0L else cursor.getLong(2))
-            found
+            Look(found, cursor.extras?.getBoolean(DocumentsContract.EXTRA_LOADING, false) != true)
         }
     }.getOrNull()
 

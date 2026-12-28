@@ -729,7 +729,7 @@ Behaviours (keep them on every page):
   - Playing with Tama (feeding, games, loading saves): James chose to keep it on the phone; the assistant reads Tama's state only.
   - Tama's sprite and sound editors: drawing and sound editing need the screen.
   - Recording voice notes: needs the phone's microphone; typed journal text goes through journal actions.
-  - Backup folder, export and import: Android's own folder and file pickers.
+  - Backup folder, the newsletter's Google Drive folder, export and import: Android's own folder and file pickers.
   - Setting or changing the lockdown password, and password recovery: changing it from the PC would be a way around lockdown.
   - Sign-ins (T3, Massage, Claude key) and Android permissions: need James on the phone.
   - The Assistant switch itself and pairing the Mac or TV: turning the assistant's own switch from the PC would defeat it; pairing shows a code to scan.
@@ -778,6 +778,15 @@ Behaviours (keep them on every page):
   recording started while the queue is transcribing isn't live.
 - Words shown while speaking come from `Dictation.words` and never touch the box or draft; callers still get them once, through `onText`.
 - `VoiceLog` keeps how the last 20 recordings went, never their words; the assistant's `voice` action reads it.
+
+## Google Drive folder and backups
+- `DeviceTime.folder` is the one Drive folder (newsletter issues, Mac, TV and vibecoding files, `AppUpdate`): its own pick, else the backup folder. Ask for it only with `FolderPick.open(page)`,
+  which sets `FilePicking.active`; a picker launched without that is lost, because leaving JLauncher pops the page. `NewsletterIssues.hasFolder` is false when Android no longer grants the folder.
+- The backup folder is kept in the main prefs (`BACKUP_FOLDER`, never backed up) as well as in the stats file; an empty value = turned off by James, no value = never set or lost.
+- The stats file is written through `data/SafeFile.kt` (synced to disk, the old one moved aside). On 25 Dec 2026 his phone's stats went empty with the backup folder in them and nothing was
+  saved for three days; an unreadable file and `.bak`, both written without a sync, fits best but was never proved. While `MoodStore.isUnreadable()` no backup is written, so the good one on Drive stays.
+- Stopped backups: `BackupManager.hasStopped` (tested), shown once per stop on Home (`ui/BackupNotice.kt`), in Settings › Backup and in Tracking. A pick of the folder starts them again by
+  itself only when the phone has everything the backup there has (`covers`, tested).
 
 ## Money in and sent
 - `MoneyAlerts.read` (pure, tested) sorts each CommBank notification: purchase, `in`, `sent`, `own` (between James's accounts), `unknown`,

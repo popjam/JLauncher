@@ -71,7 +71,10 @@ import java.util.Locale
  * it. A row lockdown is blocking says Locked. Red rows (Reset, Delete, Import) are last on their page
  * and ask first.
  */
-class SettingsFragment : LockdownBaseFragment() {
+class SettingsFragment : LockdownBaseFragment(), FolderPicked {
+
+    override fun folderPicked() = render()
+
 
     companion object {
         /** Argument: the page to show, one of the keys below; none for the list of them */
@@ -1624,7 +1627,7 @@ class SettingsFragment : LockdownBaseFragment() {
         val folder = BackupManager.backupFolder(context)
         return Rows(
             row("folder", getString(R.string.backup_folder), R.string.info_backup_folder, value = when {
-                folder.isEmpty() -> getString(R.string.off)
+                folder.isEmpty() -> getString(if (BackupManager.hasStopped(context)) R.string.backup_stopped_short else R.string.off)
                 BackupManager.isFolderFailing(context) -> getString(R.string.backup_not_saving)
                 else -> folderName(folder)
             }) {

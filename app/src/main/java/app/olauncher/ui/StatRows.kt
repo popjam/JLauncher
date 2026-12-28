@@ -1,20 +1,13 @@
 package app.olauncher.ui
 
 import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
 import android.provider.Settings
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.ViewModelProvider
-import app.olauncher.MainViewModel
 import app.olauncher.R
 import app.olauncher.data.MoodStore
-import app.olauncher.helper.DeviceTime
 import app.olauncher.helper.Formats
 import app.olauncher.helper.StatInfo
 import app.olauncher.helper.StatRanks
-import app.olauncher.helper.Vibecoding
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -139,49 +132,4 @@ internal fun StatFigures.moodByRow(
 
 internal fun usageAccess(page: Fragment) {
     runCatching { page.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-}
-
-internal class FolderPick : Fragment() {
-
-    private val pick = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        val context = requireContext().applicationContext
-        val page = parentFragment as? DataListPageFragment
-        parentFragmentManager.beginTransaction().remove(this).commitAllowingStateLoss()
-        if (uri == null) return@registerForActivityResult
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        DeviceTime.setFolder(context, uri)
-        Thread {
-            DeviceTime.refresh(context, force = true)
-            Vibecoding.refresh(context, force = true)
-            page?.view?.post { if (page.view != null) page.reload() }
-        }.start()
-    }
-
-    private var asked = false
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        asked = savedInstanceState?.getBoolean(ASKED) == true
-    }
-
-    override fun onStart() {
-        super.onStart()
-        if (asked) return
-        asked = true
-        ViewModelProvider(requireActivity())[MainViewModel::class.java].isPickingFile = true
-        pick.launch(null)
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(ASKED, asked)
-    }
-
-    companion object {
-        private const val ASKED = "asked"
-
-        fun open(page: Fragment) {
-            page.childFragmentManager.beginTransaction().add(FolderPick(), null).commit()
-        }
-    }
 }

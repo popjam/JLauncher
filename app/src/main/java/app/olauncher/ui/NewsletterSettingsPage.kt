@@ -1,10 +1,7 @@
 package app.olauncher.ui
 
-import android.content.Intent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.os.bundleOf
 import app.olauncher.R
-import app.olauncher.helper.DeviceTime
 import app.olauncher.helper.NewsletterIssues
 import app.olauncher.helper.NewsletterSync
 
@@ -12,20 +9,9 @@ import app.olauncher.helper.NewsletterSync
  * The Newsletter's own settings page, Settings › Projects › Newsletter (holding the Newsletter page's
  * header opens it; holding its header goes back): Daily's, Weekly's and the shared settings (each a
  * page of its own, [NewsletterSettingsFragment]), how the reader shows an issue, and the Google Drive
- * folder the issues are read from. Made with the [SettingsFragment] it's on (it registers the folder
- * picker, so it's made when the fragment is).
+ * folder the issues are read from.
  */
 internal class NewsletterSettingsPage(private val page: SettingsFragment) {
-
-    private val pickFolder = page.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        val context = page.requireContext().applicationContext
-        // Write too, so issues deleted on the phone go from Drive as well
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-            .onFailure { runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
-        DeviceTime.setFolder(context, uri)
-        if (page.isAdded) page.render()
-    }
 
     fun rows(): SettingsBaseFragment.Rows {
         val context = page.requireContext()
@@ -48,7 +34,7 @@ internal class NewsletterSettingsPage(private val page: SettingsFragment) {
                 }),
             SettingRow("nl.folder", context.getString(R.string.newsletter_drive_folder), context.getString(R.string.info_newsletter_drive_folder),
                 value = context.getString(if (NewsletterIssues.hasFolder(context)) R.string.newsletter_folder_set else R.string.newsletter_folder_none),
-            ) { pickFolder.launch(null) },
+            ) { FolderPick.open(page) },
         )
     }
 }

@@ -5,6 +5,8 @@
 - Your assistant can send you sounds in its chat. Tap one to play it, tap again to pause.
 - Avatars can have their own sound for each mood. Hold the avatar on Home to hear its mood; your assistant's notifications use its sound too.
 - The red update button now floats over Home at the bottom, so your apps no longer move up when it appears.
+- Tapping a newsletter issue with no Google Drive folder chosen opens the folder picker, then the issue. Choosing the folder in the newsletter's settings now saves.
+- JLauncher tells you when phone backups have stopped. Your stats and the backup folder are now saved so that a sudden restart can't lose them.
 
 # 2026-12-27
 - Closing the "Blocked until…" message now always leaves you on Home, not on the page you had open before.

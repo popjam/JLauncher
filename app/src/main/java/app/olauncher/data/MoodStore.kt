@@ -151,7 +151,12 @@ class MoodStore(context: Context) {
 
     fun load(): Data {
         app.olauncher.helper.ReadInputs.file(file)
-        return last.get(LOCK, ::stamp) { loadForWrite() ?: Data() }
+        return last.get(LOCK, ::stamp) { loadForWrite().also { unreadable = it == null } ?: Data() }
+    }
+
+    fun isUnreadable(): Boolean {
+        load()
+        return unreadable
     }
 
     fun known(): Data? = last.known { it.path == file.path }
@@ -188,12 +193,8 @@ class MoodStore(context: Context) {
             }
             block(data)
             val saved = replace?.invoke(data) ?: data
-            file.parentFile?.mkdirs()
-            // The file as it was goes aside first, if it reads
-            if (fileReads) runCatching { file.copyTo(previous, overwrite = true) }
-            val tmp = File(file.parentFile, "$FILE_NAME.tmp")
-            tmp.writeText(toJson(saved).toString())
-            tmp.renameTo(file)
+            SafeFile.replace(file, previous, toJson(saved).toString(), keepOld = fileReads)
+            unreadable = false
             last.keep(stamp(), saved)
         }
         if (sync) sendChanges()
@@ -747,6 +748,8 @@ class MoodStore(context: Context) {
     }
 
     companion object {
+        @Volatile private var unreadable = false
+
         private val touches = java.util.concurrent.atomic.AtomicLong()
 
         private data class Stamp(val path: String, val time: Long, val size: Long)

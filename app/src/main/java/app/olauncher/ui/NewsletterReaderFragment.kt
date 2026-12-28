@@ -22,12 +22,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.navigation.fragment.findNavController
 import app.olauncher.R
-import app.olauncher.helper.DeviceTime
 import app.olauncher.helper.Epub
 import app.olauncher.helper.NewsletterIssues
 import app.olauncher.helper.dpToPx
@@ -47,7 +45,7 @@ import kotlin.concurrent.thread
  * swiping up opens the contents, and swiping down leaves the issue (when scrolling, only from the
  * top). The contents are pulled down to leave too.
  */
-class NewsletterReaderFragment : CardPageFragment() {
+class NewsletterReaderFragment : CardPageFragment(), FolderPicked {
 
     companion object {
         const val FILE = "file"
@@ -140,13 +138,7 @@ class NewsletterReaderFragment : CardPageFragment() {
     private val images get() = prefs.getBoolean("images", false)
     private val textSize get() = prefs.getInt("size", 17)
 
-    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        val context = requireContext().applicationContext
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        DeviceTime.setFolder(context, uri)
-        load()
-    }
+    override fun folderPicked() = load()
 
     /** The cover shown while the issue downloads */
     private var downloadCover: IssueCoverView? = null
@@ -232,10 +224,10 @@ class NewsletterReaderFragment : CardPageFragment() {
         if (downloading) return
         downloading = true
         status = null
-        NewsletterIssues.download(context, file, 0L) { ok ->
+        NewsletterIssues.download(context, file, 0L) { result ->
             downloading = false
             if (!isAdded) return@download
-            if (ok) open(local) else { status = getString(R.string.newsletter_not_on_drive); renderContents() }
+            if (result == NewsletterIssues.Fetch.OK) open(local) else { status = getString(result.text); renderContents() }
         }
         renderContents()
         handler.removeCallbacks(downloadTick)
@@ -313,7 +305,7 @@ class NewsletterReaderFragment : CardPageFragment() {
                 downloading -> cardList.addView(downloadingView())
                 status != null -> Card(getString(R.string.newsletter_issue)).body(line(status!!))
                 !NewsletterIssues.hasFolder(requireContext()) -> Card(getString(R.string.newsletter_issue))
-                    .body(row(getString(R.string.newsletter_pick_folder), null) { pickFolder.launch(null) })
+                    .body(row(getString(R.string.newsletter_pick_folder), null) { FolderPick.open(this) })
                 else -> Card(getString(R.string.newsletter_issue)).body(line(getString(R.string.newsletter_loading)))
             }
             return
