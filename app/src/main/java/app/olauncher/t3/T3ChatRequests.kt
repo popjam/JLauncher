@@ -90,10 +90,12 @@ object T3ChatRequests {
 
 object T3CardMemory {
 
+    const val RELISTED_NANOS = 10_000_000_000L
+
     private val typed = HashMap<String, MutableMap<Int, String>>()
     private val errors = HashMap<String, String>()
     private val busy = HashSet<String>()
-    private val gone = HashSet<String>()
+    private val gone = HashMap<String, Long>()
 
     @Synchronized fun typed(key: String, field: Int): String = typed[key]?.get(field).orEmpty()
 
@@ -116,14 +118,18 @@ object T3CardMemory {
         errors[key] = words
     }
 
-    @Synchronized fun finished(key: String) {
+    @Synchronized fun finished(key: String, at: Long = System.nanoTime()) {
         forget(key)
-        gone.add(key)
+        gone[key] = at
+    }
+
+    @Synchronized fun listed(keys: Set<String>, askedAt: Long) {
+        gone.entries.removeAll { (key, at) -> key in keys && askedAt - at >= RELISTED_NANOS }
     }
 
     @Synchronized fun released(key: String) { busy.remove(key) }
 
-    @Synchronized fun gone(): Set<String> = gone.toSet()
+    @Synchronized fun gone(): Set<String> = gone.keys.toSet()
 
     private fun forget(key: String) {
         typed.remove(key)

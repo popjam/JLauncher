@@ -20,6 +20,7 @@ import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Requests
 import app.olauncher.t3.T3Sync
+import app.olauncher.ui.t3quiz.QuizSession
 import app.olauncher.ui.t3quiz.T3QuizFragment
 
 internal object T3Gate {
@@ -68,6 +69,7 @@ internal object T3Gate {
         val item = when (destination) {
             R.id.t3QuizFragment -> args?.getString(T3QuizFragment.THREAD)?.let { t ->
                 val request = args.getString(T3QuizFragment.REQUEST)
+                if (QuizSession.assistants(t, request)) return true
                 val same = T3Sync.everyItem(context).filter { it.threadId == t }
                 same.firstOrNull { it.requestId == request } ?: same.firstOrNull()
             }

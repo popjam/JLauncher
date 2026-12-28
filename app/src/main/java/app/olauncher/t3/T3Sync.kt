@@ -171,7 +171,6 @@ object T3Sync {
                 val items = cached(app)
                 val every = items + T3AssistantStore.requests(app)
                 SecretMemory.keepRequests(every)
-                // Quizzes the server no longer holds were answered or cancelled elsewhere
                 main.post { QuizSession.sweep(app, every, before) }
                 if (store.fcmSent == null) T3Push.register(app)
                 // Updates and replies waiting for their machine are tried again with each refresh

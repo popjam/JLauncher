@@ -24,7 +24,7 @@ internal object QuizDraftStore {
         e.apply()
     }
 
-    fun forget(context: Context, key: String) = prefs(context).edit().remove(key).remove("$key|meta").apply()
+    fun forget(context: Context, key: String) = prefs(context).edit().remove(key).remove("$key|meta").remove(MISSING + key).apply()
 
     fun toJson(d: QDraft): JSONObject? {
         val plain = d.copy(drawings = emptyMap())
@@ -65,7 +65,7 @@ internal object QuizDraftStore {
         prefs(context).edit().putString("$key|meta", JSONObject().put("editedAt", meta.editedAt).apply { meta.sentSig?.let { put("sentSig", it) } }.toString()).apply()
     }
 
-    fun keys(context: Context): Set<String> = prefs(context).all.keys.filter { !it.contains('|') && !it.startsWith(CLOSED) }.toSet()
+    fun keys(context: Context): Set<String> = prefs(context).all.keys.filter { !it.contains('|') && !it.startsWith(CLOSED) && !it.startsWith(MISSING) }.toSet()
 
     private const val CLOSED = "closed:"
 
@@ -86,6 +86,26 @@ internal object QuizDraftStore {
     }.sortedByDescending { it.first }
 
     fun forgetClosed(context: Context, key: String) = prefs(context).edit().remove(CLOSED + key).apply()
+
+    private const val MISSING = "missing:"
+
+    fun keepMissing(context: Context, key: String, item: JSONObject, since: Long) =
+        prefs(context).edit().putString(MISSING + key, JSONObject().put("at", since).put("item", item).toString()).apply()
+
+    fun missingItem(context: Context, key: String): JSONObject? =
+        runCatching { JSONObject(prefs(context).getString(MISSING + key, null) ?: return null).getJSONObject("item") }.getOrNull()
+
+    fun missingSince(context: Context, key: String): Long? =
+        runCatching { JSONObject(prefs(context).getString(MISSING + key, null) ?: return null).getLong("at") }.getOrNull()
+
+    fun missing(context: Context): List<Pair<String, JSONObject>> = prefs(context).all.entries.filter { it.key.startsWith(MISSING) }.mapNotNull { (k, v) ->
+        runCatching { k.removePrefix(MISSING) to JSONObject(v as String).getJSONObject("item") }.getOrNull()
+    }
+
+    fun forgetMissing(context: Context, key: String) {
+        val p = prefs(context)
+        if (p.contains(MISSING + key)) p.edit().remove(MISSING + key).apply()
+    }
 
     private const val MAX_CLOSED = 20
 }

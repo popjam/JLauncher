@@ -174,10 +174,6 @@ object T3Push {
         }
         if (message.resolved) {
             cancel(app, message.threadId, message.requestId, message.turnId, message.key)
-            val thread = message.threadId
-            val request = message.requestId
-            if (thread != null && request != null) T3Sync.dropRequest(app, thread, request)
-            T3AssistantStore.dropRequest(app, message.key, thread, request)
             refresh()
             return
         }
@@ -207,9 +203,8 @@ object T3Push {
         if (message.card) return handleCard(app, message, data)
         if (message.resolved) {
             cancel(app, message.threadId, message.requestId, message.turnId, message.key)
-            val thread = message.threadId
-            val request = message.requestId
-            if (thread != null && request != null) T3Sync.dropRequest(app, thread, request)
+            if (T3Sync.everyItem(app).any { T3ChatRequests.matches(it, message.key, message.threadId, message.requestId) })
+                thread(name = "t3-push-refresh") { T3Sync.refresh(app, force = true) }
             return
         }
         val id = notificationId(message.key ?: if (message.digest) T3PushMessage.DIGEST else null, message.threadId, message.requestId)

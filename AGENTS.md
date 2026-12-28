@@ -1040,7 +1040,11 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   pager and the pulls don't move, and an unfolded quiz question turns off the card snapping. A touch delegate beside a
   clickable sibling loses taps to it, so small targets (the recent-screenshot thumbnail) pad their own view to 48 dp.
 - Shuffles follow the shared quiz settings (`T3QuizSettings`, shared with T3 Mod): by default Shuffle
-  stays on the question ("Shuffling") and Mock it up moves on, the question coming round again ("Drawing mockups"). New
+  stays on the question ("Shuffling") and Mock it up moves on, the question coming round again ("Drawing mockups"). Moving on
+  goes to the next open question, never to one being drawn (`QuizLogic.onward`, `afterAnswer`, tested). With none open the page
+  leaves: to the next waiting quiz (`nextWaiting`), else back where it was opened. Nothing is sent, also on the last question.
+  Once a drawing is in, `QuizReturn` shows the quiz again on that question when Home, a T3 list or the chat is in front and
+  nothing is being typed, recorded or asked; else at the next such page. It waits in memory only (a killed app leaves it in the lists). New
   options replace the old with a right-aligned "‹ 2 of 3 ›" row above them to page through the lists; drafts survive,
   ticks carry over, single-select is one pick across all lists. The arrow on the last question while a shuffle is
   unfinished: Wait (default: a toast and the page goes to the shuffling question) or Send rest now (it goes as skipped).
@@ -1065,16 +1069,23 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   last sent body are kept as `<key>|meta` in `QuizDraftStore`).
 - Agent stopped: Shuffle and Mock it up always show. With `shuffleAvailable` false, or when the shuffle answers 410
   (`agent_stopped`), the question is marked deferred (`QDraft.deferred` = kind, `deferredSteer` = the box text), the page moves on
-  and "Agent stopped, it'll ask again" toasts; on the last page (`shuffleAndSend`) the rest is sent with the mark. A deferred
+  and "Agent stopped, it'll ask again" toasts; on the last page, or once the page has left for the drawings (`shuffleAndSend`) the rest is sent with the mark. A deferred
   question sends as skipped with `deferredShuffle`, `deferredKind`, `deferredSteer`; answering it clears the mark.
-- A quiz that closes under you (the inbox drops it, a 409 on send or shuffle) keeps its answers whenever it has picks, text,
+- A quiz closes only when the server says that request is over (`QuizPresence`, tested): a 409 on its answers or shuffle, or on
+  `/progress`, which is how the phone asks about one that is missing from the lists. Being missing is only a doubt: the
+  inbox and the chat are two lists read apart, a quiz can change lists, a backup lists only its own, and T3 Mod's `resolved` push means
+  "this alert is gone", also when another quiz's alert took its place while the first is still open. So `resolved` only refreshes.
+  The item is kept meanwhile (`missing:<key>`), listed in the Inbox and answerable, also after a restart. Another computer's quiz needs two refusals 10 s
+  apart, since T3 Mod goes by its own list for those; no answer, 404 or 5xx never closes it (let go after a day). Asking sends the newer of the phone's and the server's answers.
+  A closed quiz that is listed again reopens with its answers. `T3CardMemory.gone` holds only what was done here, and lapses when a read made 10 s later still lists it.
+- A quiz that closes under you keeps its answers whenever it has picks, text,
   drawings, You decide, a deferred mark or files (`QuizLogic.hasProgress`, tested): the session goes `CLOSED`, the draft and the
   question files stay, and the item's raw JSON is kept in `QuizDraftStore` (`closed:<key>`, the last 20). `T3Sync.sweep` gets
   the previous inbox so a quiz answered before a restart is kept too. The Inbox lists these as "Closed" rows (hold = Remove);
   the quiz page shows "Quiz closed", the answers so far (`QuizLogic.answersSoFar`, tested) and Send as reply, which sends that
   text with the files and drawings (up to `T3Draft.MAX_FILES`) to the quiz's thread through `T3Outbox`. The user's own Stop
   update and Clear discard (`dropRequest(discard = true)`). t3-mock: `/_stopped/<t>/<r>` (shuffle 410, `{"hide": true}` also
-  turns `shuffleAvailable` off), `/_vanish/<t>/<r>`, `/_state` `progress`.
+  turns `shuffleAvailable` off), `/_vanish/<t>/<r>`, `/_hide/<t>/<r>` (missing but still open; `{"on": false}` lists it again), `/_shuffle {"seconds": 20}`, `/_state` `progress`.
 - Question picture and word explanations (T3 Mod spec `t3mod-quiz-context`): a question's `pictureId` (a key into the quiz's
   `mockups`, fetched and drawn like option mockups) shows as a ~60 dp thumbnail at the top end of the question (height capped
   at 100 dp); the text wraps beside it and runs full width under it (`QuestionText` in `ui/t3quiz/QuizTerms.kt`, a

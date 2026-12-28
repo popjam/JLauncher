@@ -26,6 +26,7 @@ import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3Option
 import app.olauncher.t3.T3PendingShuffle
 import app.olauncher.t3.T3Question
+import app.olauncher.t3.T3RestartRules
 import app.olauncher.t3.T3Quiz
 import app.olauncher.t3.T3QuizSettings
 import app.olauncher.t3.T3Store
@@ -53,13 +54,6 @@ enum class QuizPhase {
     CLOSED,
 }
 
-/**
- * One quiz being answered on the phone: what has been done to each question, their order (a shuffle that moves on sends
- * its question to the back), which of a question's lists is shown, the mockups' pictures, the shuffles waiting for new
- * options, and the send. It lives while the app does, so
- * leaving the page and coming back finds everything as it was, and a send that failed keeps its answers for Retry.
- * Everything here runs on the main thread; the network is used off it.
- */
 class QuizSession private constructor(private val app: Context, val threadId: String, val requestId: String, first: T3Item, startClosed: Boolean = false) {
 
     var item: T3Item = first
@@ -76,6 +70,18 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     private var rawItem: org.json.JSONObject? = if (startClosed) QuizDraftStore.closedItem(app, key(threadId, requestId)) else T3Sync.rawItem(app, threadId, requestId)
     private var meta = QuizDraftStore.meta(app, key(threadId, requestId))
     private var savedSig: String? = null
+    private var server: String? = T3AssistantStore.serverFor(app, null, threadId, requestId)
+
+    var ofAssistant = T3AssistantStore.asked(app, first.key, threadId, requestId)
+        private set
+
+    private var missingSince = 0L
+    private var askedAt = 0L
+    private var refusedAt = 0L
+    private var asking = false
+    private var closedAt = 0L
+
+    val isMissing get() = missingSince != 0L
 
     /** The question the pages were last on, so coming back finds it */
     var at: String? = null
@@ -107,6 +113,8 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     val key get() = key(threadId, requestId)
 
     private val closed get() = phase == QuizPhase.WAITING_VOICE || phase == QuizPhase.SENDING || phase == QuizPhase.SENT || phase == QuizPhase.CLOSED
+
+    private fun api() = T3AssistantStore.apiAt(app, server)
 
     private val voicePending = HashMap<String, Int>()
 
@@ -207,7 +215,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         val answers = progressNow()
         val sig = T3Models.progressJson(answers).toString()
         if (sig == meta.sentSig || answers.isEmpty() && meta.sentSig == null) return
-        val api = T3AssistantStore.apiFor(app, null, threadId, requestId) ?: return
+        val api = api() ?: return
         val env = item.environmentId
         NET.execute {
             val ok = runCatching { api.progress(threadId, requestId, answers, env) }.isSuccess
@@ -216,6 +224,95 @@ class QuizSession private constructor(private val app: Context, val threadId: St
                 if (sessions[key] === this) QuizDraftStore.saveMeta(app, key, meta)
             }
         }
+    }
+
+    private val askAgain = Runnable { if (isMissing) askServer() }
+
+    fun missing() {
+        if (closed || phase == QuizPhase.ANSWERED_ELSEWHERE) return
+        val now = System.currentTimeMillis()
+        if (missingSince == 0L) {
+            missingSince = QuizDraftStore.missingSince(app, key) ?: now
+            rawItem?.let { QuizDraftStore.keepMissing(app, key, it, missingSince) }
+            DataLists.changed()
+        }
+        if (QuizPresence.mayAsk(askedAt, now)) askServer()
+    }
+
+    private fun askServer() {
+        if (asking || closed || phase == QuizPhase.ANSWERED_ELSEWHERE) return
+        val api = api() ?: return
+        main.removeCallbacks(askAgain)
+        asking = true
+        askedAt = System.currentTimeMillis()
+        val local = progressNow()
+        val serverAt = item.progress?.updatedAt?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+        val answers = QuizPresence.answers(local, meta.editedAt, item.progress, serverAt)
+        val sig = T3Models.progressJson(answers).toString()
+        val env = item.environmentId
+        NET.execute {
+            var failure: T3Failure? = null
+            try { api.progress(threadId, requestId, answers, env) } catch (e: T3Failure) { failure = e }
+            main.post {
+                asking = false
+                if (failure == null && answers == local) meta = QuizDraftStore.Meta(meta.editedAt, sig)
+                heard(failure)
+            }
+        }
+    }
+
+    private fun ownersWord(): Boolean {
+        val store = T3Store(app)
+        val env = item.environmentId
+        return server != store.server || env == null || env == T3RestartRules.localEnvironment(store.projectsJson)
+    }
+
+    private fun heard(failure: T3Failure?) {
+        if (!isMissing || closed || sessions[key] !== this) return
+        val now = System.currentTimeMillis()
+        when (QuizPresence.verdict(failure?.status, failure?.reason, ownersWord(), refusedAt, missingSince, now)) {
+            QuizPresence.Verdict.CLOSED -> answeredElsewhere()
+            QuizPresence.Verdict.OPEN -> {
+                refusedAt = 0L
+                missingSince = now
+                rawItem?.let { QuizDraftStore.keepMissing(app, key, it, now) }
+            }
+            QuizPresence.Verdict.ASK_AGAIN -> {
+                if (refusedAt == 0L) refusedAt = now
+                main.postDelayed(askAgain, QuizPresence.ASK_AGAIN_MS)
+            }
+            QuizPresence.Verdict.UNSURE -> if (listeners.isNotEmpty()) main.postDelayed(askAgain, QuizPresence.RETRY_MS)
+        }
+    }
+
+    private fun listed() {
+        main.removeCallbacks(askAgain)
+        refusedAt = 0L
+        askedAt = 0L
+        if (missingSince == 0L) return
+        missingSince = 0L
+        QuizDraftStore.forgetMissing(app, key)
+        DataLists.changed()
+    }
+
+    private var readingAgain = false
+
+    private fun reopen(): Boolean {
+        val now = System.currentTimeMillis()
+        if (!QuizPresence.reopens(closedAt, now)) {
+            if (!readingAgain) {
+                readingAgain = true
+                main.postDelayed({
+                    readingAgain = false
+                    if (phase == QuizPhase.CLOSED) NET.execute { T3Sync.refresh(app, force = true) }
+                }, QuizPresence.RELISTED_MS)
+            }
+            return false
+        }
+        phase = QuizPhase.IDLE
+        closedAt = 0L
+        QuizDraftStore.forgetClosed(app, key)
+        return true
     }
 
     fun attached(questionId: String): List<T3Added> =
@@ -400,7 +497,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         if (first == null && T3Held.holds(app, item.environmentId)) return hold(answers, files)
         sentWithFiles = files.isNotEmpty()
         changed()
-        val api = T3AssistantStore.apiFor(app, null, threadId, requestId)
+        val api = api()
         val env = item.environmentId
         val said = answersSoFar()
         NET.execute {
@@ -451,6 +548,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         if (kept != null) Toast.makeText(app, T3Held.words(app, item.environmentId), Toast.LENGTH_SHORT).show()
         stopWatching()
         main.removeCallbacks(uploadProgress)
+        forgetMissing()
         T3Drafts.removeListener(onDrafts)
         if (sessions[key] === this) sessions.remove(key)
     }
@@ -490,12 +588,6 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
     // --- Shuffle ---
 
-    /**
-     * Asks for new options for [id] ([T3PendingShuffle.SHUFFLE]), or new mockups of the same ones ([T3PendingShuffle.MOCKUPS]:
-     * Mock it up, New mockups). The own answer in the box goes along as the steer. What was picked and typed stays (picks of
-     * the old list still count); a shuffle lets the question's follow-ups go. Per the shared settings the question stays and
-     * waits, or moves to the back and the pages go on; nothing sends until the new list is in (unless Send rest now).
-     */
     fun shuffle(id: String, kind: String = T3PendingShuffle.SHUFFLE) {
         val q = question(id) ?: return
         if (closed) return
@@ -504,20 +596,18 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         if (steer != null) drafts = drafts + (id to d.copy(custom = null))
         if (kind == T3PendingShuffle.SHUFFLE) drafts = drafts.filterKeys { other -> question(other)?.parentQuestionId != id }
         if (!quiz.shuffleAvailable) return deferShuffle(id, kind, steer)
-        val stays = q.isFollowUp || if (kind == T3PendingShuffle.MOCKUPS) settings.mockupsStay else settings.shuffleStays
         shuffling[id] = Shuffling(signature(q), System.currentTimeMillis(), kind)
         setShown.remove(id)
-        if (!stays) {
-            val before = pages().map { it.id }
-            order = QuizLogic.toBack(order, id)
-            // The page moves on to the next question still open (else the one after it); the shuffled one comes round again
-            val after = pages().map { it.id }.filter { it != id }
-            jumpTo = after.firstOrNull { other -> !isShuffling(other) && status(other) == QStatus.OPEN }
-                ?: before.getOrNull(before.indexOf(id) + 1)?.takeIf { it != id }
+        if (movesOn(q, kind)) {
+            when (val on = QuizLogic.onward(pages().map { it.id }, id, pendingShuffles(), ::isOpen)) {
+                is QuizLogic.Onward.To -> jumpTo = on.id
+                QuizLogic.Onward.Leave -> leaves = true
+            }
+            if (!q.isFollowUp) order = QuizLogic.toBack(order, id)
         }
         changed()
         startWatching()
-        val api = T3AssistantStore.apiFor(app, null, threadId, requestId)
+        val api = api()
         NET.execute {
             val failure = try {
                 api?.shuffle(threadId, requestId, id, steer, item.environmentId, kind) ?: throw T3Failure(0, "Not signed in")
@@ -531,9 +621,17 @@ class QuizSession private constructor(private val app: Context, val threadId: St
                 shuffling.remove(id)
                 when {
                     failure.agentStopped -> {
-                        if (!closed) return@post deferShuffle(id, kind, steer)
+                        if (closed) return@post changed()
+                        val left = away
+                        deferShuffle(id, kind, steer)
+                        if (left) sendAtOnce()
+                        return@post
                     }
                     failure.answered -> { answeredElsewhere(); T3Sync.dropRequest(app, threadId, requestId) }
+                    away -> {
+                        Toast.makeText(app, app.getString(R.string.t3q_shuffle_failed), Toast.LENGTH_SHORT).show()
+                        comeBack(id)
+                    }
                     else -> onShuffleFailed?.invoke()
                 }
                 changed()
@@ -549,10 +647,42 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         changed()
     }
 
-    /** The question the page should move to after a shuffle, taken once by [takeJump] */
     private var jumpTo: String? = null
 
     fun takeJump(): String? = jumpTo.also { jumpTo = null }
+
+    private var leaves = false
+
+    fun leavesNow() = leaves
+
+    fun leave() {
+        leaves = false
+        away = true
+    }
+
+    fun mustLeave() { leaves = true }
+
+    var away = false
+        private set
+
+    fun shown() { away = false }
+
+    private fun comeBack(id: String) {
+        at = id
+        away = false
+        QuizReturn.ready(this)
+    }
+
+    private fun movesOn(q: T3Question, kind: String) =
+        if (kind == T3PendingShuffle.MOCKUPS) !settings.mockupsStay else !q.isFollowUp && !settings.shuffleStays
+
+    fun drawing(): Set<String> = pendingShuffles().filter { id -> question(id)?.let { movesOn(it, pendingKind(id) ?: T3PendingShuffle.SHUFFLE) } == true }.toSet()
+
+    private fun isOpen(id: String) = status(id) == QStatus.OPEN
+
+    fun afterAnswer(id: String): QuizLogic.Onward? = QuizLogic.afterAnswer(pages().map { it.id }, id, drawing(), ::isOpen)
+
+    fun onlyDrawings(): Boolean = QuizLogic.onlyDrawings(pages().map { it.id }, pendingShuffles(), ::isOpen)
 
     fun answeredElsewhere() {
         if (phase == QuizPhase.SENDING || phase == QuizPhase.SENT || phase == QuizPhase.ANSWERED_ELSEWHERE || phase == QuizPhase.CLOSED) return
@@ -562,8 +692,18 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         close()
     }
 
+    private fun forgetMissing() {
+        main.removeCallbacks(askAgain)
+        missingSince = 0L
+        refusedAt = 0L
+        QuizDraftStore.forgetMissing(app, key)
+    }
+
     private fun keepClosed() {
         stopWatching()
+        forgetMissing()
+        closedAt = System.currentTimeMillis()
+        away = false
         main.removeCallbacks(uploadProgress)
         shuffling.clear()
         afterVoice = null
@@ -638,12 +778,11 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     private val poll = object : Runnable {
         override fun run() {
             if (shuffling.isEmpty() && quiz.pendingShuffles.isEmpty()) { stopWatching(); return }
-            NET.execute { T3Sync.refresh(app, force = true) }
-            main.postDelayed(this, POLL_MS)
+            if (!away || QuizReturn.inFront) NET.execute { T3Sync.refresh(app, force = true) }
+            main.postDelayed(this, if (away) AWAY_POLL_MS else POLL_MS)
         }
     }
 
-    /** While shuffles are being made: the inbox is read now and then (a silent push does it sooner) so the new options drop in */
     private fun startWatching() {
         if (watching) return
         watching = true
@@ -658,11 +797,14 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         main.removeCallbacks(poll)
     }
 
-    /** A newer copy of the quiz from the inbox: new options for shuffled questions, the pending shuffles, the settings */
     fun update(next: T3Item) {
         val newQuiz = next.quiz ?: return
+        if (phase == QuizPhase.CLOSED && !reopen()) return
         if (closed) return
+        listed()
         item = next
+        server = T3AssistantStore.serverFor(app, next.key, threadId, requestId)
+        ofAssistant = T3AssistantStore.asked(app, next.key, threadId, requestId)
         T3Sync.rawItem(app, threadId, requestId)?.let { rawItem = it }
         settings = readSettings()
         val old = quiz
@@ -673,10 +815,12 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         drafts = QuizLogic.prune(newQuiz, drafts.filterKeys { it in ids }, settings.followUps)
         for (id in ids) if (old.shuffleHistory[id].orEmpty().size != newQuiz.shuffleHistory[id].orEmpty().size) setShown.remove(id)
         val now = System.currentTimeMillis()
+        val waited = (shuffling.keys + old.pendingShuffles).toList()
         shuffling.entries.removeAll { (id, s) ->
             val q = newQuiz.questions.firstOrNull { it.id == id }
             q == null || id !in newQuiz.pendingShuffles && (signature(q) != s.signature || now - s.at > SHUFFLE_GRACE_MS)
         }
+        if (away) waited.firstOrNull { it in ids && !isShuffling(it) }?.let { comeBack(it) }
         if (shuffling.isEmpty() && newQuiz.pendingShuffles.isEmpty()) stopWatching() else startWatching()
         changed()
     }
@@ -692,7 +836,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
     fun ensureMockup(mockupId: String?) {
         if (mockupId == null || mockupId in bitmaps || mockupId in failed || !loading.add(mockupId)) return
         val meta = quiz.mockups[mockupId]
-        val api = T3AssistantStore.apiFor(app, null, threadId, requestId)
+        val api = api()
         val env = item.environmentId
         NET.execute {
             val body = try { api?.mockup(threadId, requestId, mockupId, env) } catch (e: T3Failure) { null }
@@ -733,9 +877,10 @@ class QuizSession private constructor(private val app: Context, val threadId: St
         return (m?.width ?: DEFAULT_WIDTH).toFloat() / (m?.height ?: DEFAULT_HEIGHT)
     }
 
-    /** The session is over: its pictures go and the next visit to this quiz starts fresh */
     private fun close() {
         stopWatching()
+        forgetMissing()
+        away = false
         main.removeCallbacks(uploadProgress)
         sessions.remove(key)
         QuizDraftStore.forgetClosed(app, key)
@@ -749,6 +894,7 @@ class QuizSession private constructor(private val app: Context, val threadId: St
 
     companion object {
         private const val POLL_MS = 3_000L
+        private const val AWAY_POLL_MS = 15_000L
         private const val PROGRESS_MS = 4_000L
         private const val SHUFFLE_GRACE_MS = 20_000L
         private const val RENDER_TRIES = 3
@@ -771,6 +917,26 @@ class QuizSession private constructor(private val app: Context, val threadId: St
             return QuizSession(context.applicationContext, item.threadId, requestId, item, closed).also { sessions[it.key] = it }
         }
 
+        fun missingItem(context: Context, threadId: String, requestId: String): T3Item? =
+            QuizDraftStore.missingItem(context, key(threadId, requestId))?.let { runCatching { T3Models.item(it) }.getOrNull() }?.takeIf { it.quiz != null }
+
+        fun missingItems(context: Context): List<T3Item> =
+            QuizDraftStore.missing(context).mapNotNull { (_, o) -> runCatching { T3Models.item(o) }.getOrNull()?.takeIf { it.quiz != null && it.requestId != null } }
+
+        fun assistants(threadId: String, requestId: String?): Boolean =
+            requestId != null && sessions[key(threadId, requestId)]?.let { it.isMissing && it.ofAssistant } == true
+
+        fun awaiting(): Boolean = sessions.values.any { it.away }
+
+        fun onlyDrawings(context: Context, item: T3Item): Boolean {
+            val quiz = item.quiz ?: return false
+            sessions[key(item.threadId, item.requestId.orEmpty())]?.let { return it.onlyDrawings() }
+            val drafts = QuizDraftStore.load(context, key(item.threadId, item.requestId.orEmpty()))
+            return QuizLogic.onlyDrawings(QuizLogic.pages(QuizLogic.order(emptyList(), quiz), quiz, drafts).map { it.id }, quiz.pendingShuffles) { id ->
+                quiz.questions.firstOrNull { it.id == id }?.let { QuizLogic.status(quiz, it, drafts[id] ?: QDraft()) } == QStatus.OPEN
+            }
+        }
+
         fun closedItem(context: Context, threadId: String, requestId: String): T3Item? =
             QuizDraftStore.closedItem(context, key(threadId, requestId))?.let { runCatching { T3Models.item(it) }.getOrNull() }?.takeIf { it.quiz != null }
 
@@ -785,27 +951,40 @@ class QuizSession private constructor(private val app: Context, val threadId: St
             QuizDraftStore.forget(context, k)
         }
 
-        /** The kept inbox's copy of the quiz asked for, or the session's own when the inbox no longer has it */
         fun find(context: Context, threadId: String, requestId: String): T3Item? =
             T3Sync.everyItem(context).firstOrNull { it.threadId == threadId && it.requestId == requestId && it.quiz != null }
 
         fun existing(threadId: String, requestId: String): QuizSession? = sessions[key(threadId, requestId)]
 
         fun sweep(context: Context, items: List<T3Item>, before: String?) {
-            val open = items.filter { it.quiz != null }.map { key(it.threadId, it.requestId.orEmpty()) }.toSet()
-            open.forEach { k -> if (QuizDraftStore.closedItem(context, k) != null && sessions[k]?.phase != QuizPhase.CLOSED) QuizDraftStore.forgetClosed(context, k) }
-            sessions.values.toList().filter { it.key !in open }.forEach { it.answeredElsewhere() }
+            val listed = items.filter { it.quiz != null }.associateBy { key(it.threadId, it.requestId.orEmpty()) }
+            val open = listed.keys
+            for ((k, item) in listed) {
+                val s = sessions[k]
+                if (s != null) {
+                    if (s.phase == QuizPhase.CLOSED) s.update(item) else s.listed()
+                    continue
+                }
+                if (QuizDraftStore.closedItem(context, k) != null) QuizDraftStore.forgetClosed(context, k)
+                QuizDraftStore.forgetMissing(context, k)
+            }
+            sessions.values.toList().filter { it.key !in open }.forEach { it.missing() }
             val onTheWay = T3Held.quizzes(context)
             for (k in QuizDraftStore.keys(context)) {
                 if (k in open || k in onTheWay || sessions.containsKey(k) || QuizDraftStore.closedItem(context, k) != null) continue
                 val thread = k.substringBefore('/')
                 val request = k.substringAfter('/')
-                val raw = T3Sync.rawItem(context, thread, request, before)
+                val raw = T3Sync.rawItem(context, thread, request, before) ?: QuizDraftStore.missingItem(context, k)
                 val withFiles = raw?.optJSONObject("quiz")?.optJSONArray("questions")?.let { qs ->
                     (0 until qs.length()).mapNotNull { qs.optJSONObject(it)?.optString("id") }.filter { T3Drafts.get(context, "quiz:$k/$it").files.isNotEmpty() }
                 }.orEmpty()
-                if (raw != null && QuizLogic.hasProgress(QuizDraftStore.load(context, k), withFiles)) QuizDraftStore.keepClosed(context, k, raw)
-                else if (raw != null) QuizDraftStore.forget(context, k)
+                if (raw == null) continue
+                val item = if (QuizLogic.hasProgress(QuizDraftStore.load(context, k), withFiles)) runCatching { T3Models.item(raw) }.getOrNull() else null
+                if (item?.quiz == null) { QuizDraftStore.forget(context, k); continue }
+                val s = QuizSession(context.applicationContext, thread, request, item)
+                sessions[k] = s
+                s.rawItem = raw
+                s.missing()
             }
         }
     }

@@ -99,6 +99,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         }
         t3Grace = app.olauncher.ui.T3Grace.forNav(this, navController)
         app.olauncher.ui.RowGate.watch(this, navController)
+        app.olauncher.ui.t3quiz.QuizReturn.watch(this, navController)
         navController.addOnDestinationChangedListener { _, _, _ -> t3Grace?.recheck() }
         navController.addOnDestinationChangedListener { _, destination, _ ->
             app.olauncher.ui.t3ui.BackToApp.onPage(this, destination.id == R.id.mainFragment, isResumed)

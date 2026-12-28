@@ -17,8 +17,10 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
+import androidx.navigation.NavOptions
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
@@ -36,8 +38,10 @@ import app.olauncher.ui.NavRoute
 import app.olauncher.ui.ProjectFolders
 import app.olauncher.ui.PullDismissLayout
 import app.olauncher.ui.Routes
+import app.olauncher.ui.RowGate
 import app.olauncher.ui.StatIcons
 import app.olauncher.ui.Style
+import app.olauncher.ui.T3Gate
 import app.olauncher.ui.T3Icons
 import app.olauncher.ui.catchQuickSwipes
 import app.olauncher.ui.neighboursAfterFirstFrame
@@ -49,12 +53,6 @@ import kotlin.concurrent.thread
 fun Routes.t3Quiz(threadId: String, requestId: String): NavRoute =
     NavRoute(R.id.t3QuizFragment, bundleOf(T3QuizFragment.THREAD to threadId, T3QuizFragment.REQUEST to requestId), "$threadId/$requestId")
 
-/**
- * A quiz from T3, answered on the phone, under the project's amber band (its icon, "Project · thread"; a tap does nothing).
- * One page per question, side by side like every JLauncher pager (swipe left for the next question, right for the previous);
- * a follow-up shows as the next page while its option is ticked. The red arrow answers a question and goes on; on the last
- * question it sends, and the page closes at once with a toast. What was done lives in a [QuizSession], not here.
- */
 class T3QuizFragment : Fragment(), QuizHost {
     // T3 text size: views built from this context scale their text on top of the main size
     private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
@@ -113,6 +111,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         val threadId = args.getString(THREAD).orEmpty()
         val requestId = args.getString(REQUEST).orEmpty()
         val found = QuizSession.existing(threadId, requestId) ?: QuizSession.find(context, threadId, requestId)?.let { QuizSession.of(context, it) }
+            ?: QuizSession.missingItem(context, threadId, requestId)?.let { QuizSession.of(context, it) }
             ?: QuizSession.closedItem(context, threadId, requestId)?.let { QuizSession.of(context, it) }
         current = found
         if (found != null && MockupRenderer.warmUp(context)) (activity as? androidx.appcompat.app.AppCompatActivity)?.delegate?.applyDayNight()
@@ -128,8 +127,16 @@ class T3QuizFragment : Fragment(), QuizHost {
         }
         if (found.phase == QuizPhase.CLOSED) {
             showClosed(found)
+            requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, back)
             return page
         }
+        showOpen(page, found)
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, back)
+        return page
+    }
+
+    private fun showOpen(page: FrameLayout, found: QuizSession) {
+        val context = requireContext()
         sheets = QuizSheets(context, this)
         pages = found.pages()
         val start = pageOf(found.at) ?: pages.indexOfFirst { p -> p.questionIds.any { found.status(it) == QStatus.OPEN } }.coerceAtLeast(0)
@@ -187,8 +194,17 @@ class T3QuizFragment : Fragment(), QuizHost {
             insets
         }
         drawHost = FrameLayout(context).also { page.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
-        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, back)
-        return page
+        ViewCompat.requestApplyInsets(page)
+    }
+
+    private fun showAgain(s: QuizSession) {
+        val page = root ?: return
+        showingClosed = false
+        leaving = false
+        page.removeAllViews()
+        progressView = null
+        showOpen(page, s)
+        applyLock()
     }
 
     private var progressView: LinearLayout? = null
@@ -264,6 +280,8 @@ class T3QuizFragment : Fragment(), QuizHost {
         app.olauncher.helper.Dictation.addListener(onDictation)
         applyLock()
         val s = current ?: return
+        s.shown()
+        QuizReturn.opened(s)
         s.addListener(onSession)
         s.onShuffleFailed = { requireContext().showToast(getString(R.string.t3q_shuffle_failed)) }
         T3Sync.addListener(onInbox)
@@ -276,6 +294,7 @@ class T3QuizFragment : Fragment(), QuizHost {
     override fun onResume() {
         super.onResume()
         if (gone || current?.let { it.phase == QuizPhase.WAITING_VOICE || it.phase == QuizPhase.SENDING || it.phase == QuizPhase.SENT || it.phase == QuizPhase.ANSWERED_ELSEWHERE } == true) leave()
+        else current?.takeIf { it.leavesNow() }?.let { goOn(it) }
     }
 
     override fun onStop() {
@@ -305,7 +324,6 @@ class T3QuizFragment : Fragment(), QuizHost {
         findNavController().popBackStack()
     }
 
-    /** On the last page Shuffle, Mock it up and You decide send the quiz at once */
     private fun onLastPage(questionId: String) = pageOf(questionId)?.let { it == pages.lastIndex } ?: false
 
     private fun inboxChanged() {
@@ -313,7 +331,7 @@ class T3QuizFragment : Fragment(), QuizHost {
         if (s.phase == QuizPhase.WAITING_VOICE || s.phase == QuizPhase.SENDING || s.phase == QuizPhase.SENT) return
         val item = QuizSession.find(requireContext(), s.threadId, s.requestId)
         if (item == null) {
-            if (s.phase != QuizPhase.ANSWERED_ELSEWHERE && s.phase != QuizPhase.CLOSED) s.answeredElsewhere()
+            s.missing()
         } else s.update(item)
     }
 
@@ -329,17 +347,19 @@ class T3QuizFragment : Fragment(), QuizHost {
             }
             return
         }
+        if (showingClosed) showAgain(s)
         val view = pager ?: return
         val next = s.pages()
-        if (next != pages) {
+        val moved = next != pages
+        if (moved) {
             val at = pages.getOrNull(view.currentItem)?.questionIds?.firstOrNull()
             pages = next
             adapter.notifyDataSetChanged()
             pageOf(at)?.let { if (it != view.currentItem) view.setCurrentItem(it, false) }
             showProgress()
         } else refreshPages(view)
-        // After a shuffle the page goes on to the next open question
-        s.takeJump()?.let { id -> pageOf(id)?.let { if (it != view.currentItem) view.setCurrentItem(it, true) } }
+        s.takeJump()?.let { id -> if (moved) view.doOnNextLayout { view.post { goTo(view, id) } } else goTo(view, id) }
+        if (s.phase == QuizPhase.IDLE && s.leavesNow()) return goOn(s)
         when (s.phase) {
             // The send has started: the page closes at once, a failure comes later as its own toast
             QuizPhase.SENDING, QuizPhase.SENT -> if (!leaving) {
@@ -363,6 +383,39 @@ class T3QuizFragment : Fragment(), QuizHost {
             }
             else -> shownFailure = false
         }
+    }
+
+    private fun goTo(view: ViewPager2, id: String) {
+        val to = pageOf(id) ?: return
+        if (pager === view && to != view.currentItem) view.setCurrentItem(to, true)
+    }
+
+    private fun goOn(s: QuizSession) {
+        if (leaving || !isAdded || !isResumed) return
+        leaving = true
+        s.leave()
+        hideKeyboard()
+        val context = requireContext()
+        val drawing = s.pages().map { it.id }.firstOrNull { s.isShuffling(it) }?.let { s.pendingKind(it) }
+        context.showToast(getString(if (drawing == T3PendingShuffle.MOCKUPS) R.string.t3q_drawing_mockups else R.string.t3q_shuffling))
+        val next = QuizLogic.nextWaiting(T3Sync.everyItem(context), { it.threadId == s.threadId && it.requestId == s.requestId }) { waits(context, it) }
+        val nav = findNavController()
+        if (next == null) {
+            nav.popBackStack()
+            return
+        }
+        val route = Routes.t3Quiz(next.threadId, next.requestId.orEmpty())
+        nav.navigate(route.destination, route.args, NavOptions.Builder().setPopUpTo(R.id.t3QuizFragment, true)
+            .setEnterAnim(R.anim.fade_enter).setExitAnim(R.anim.fade_exit).setPopEnterAnim(R.anim.fade_enter).setPopExitAnim(R.anim.fade_exit).build())
+    }
+
+    private fun waits(context: android.content.Context, item: app.olauncher.t3.T3Item): Boolean {
+        if (item.kind != app.olauncher.t3.T3Kind.QUIZ || item.quiz == null || item.requestId == null || T3Inbox.snoozed(item)) return false
+        val open = QuizSession.existing(item.threadId, item.requestId)?.phase
+        if (open != null && open != QuizPhase.IDLE && open != QuizPhase.FAILED) return false
+        val route = Routes.t3Quiz(item.threadId, item.requestId)
+        return !QuizSession.onlyDrawings(context, item) && T3Gate.itemLock(context, item) == null &&
+            T3Gate.lockedPage(context, route.destination, route.args) == null && !RowGate.locked(context, route.destination, route.args)
     }
 
     private fun showClosed(s: QuizSession) {
@@ -513,6 +566,11 @@ class T3QuizFragment : Fragment(), QuizHost {
         if (s.isShuffling(questionId) && !s.settings.sendRest) return
         hideKeyboard()
         if (s.status(questionId) == QStatus.OPEN && !s.isShuffling(questionId) && !s.hasVoicePending(questionId)) s.act(questionId) { _, d -> QuizLogic.skip(d) }
+        when (val on = s.afterAnswer(questionId)) {
+            is QuizLogic.Onward.To -> return goTo(view, on.id)
+            QuizLogic.Onward.Leave -> { s.mustLeave(); return goOn(s) }
+            null -> Unit
+        }
         val at = pageOf(questionId) ?: view.currentItem
         if (at < pages.lastIndex) {
             view.setCurrentItem(at + 1, true)
@@ -540,14 +598,15 @@ class T3QuizFragment : Fragment(), QuizHost {
     private fun reshuffle(questionId: String, kind: String) {
         if (session.isShuffling(questionId)) return
         hideKeyboard()
-        if (onLastPage(questionId)) session.shuffleAndSend(questionId, kind) else session.shuffle(questionId, kind)
+        val sends = onLastPage(questionId) && (kind != T3PendingShuffle.MOCKUPS || !session.quiz.shuffleAvailable)
+        if (sends) session.shuffleAndSend(questionId, kind) else session.shuffle(questionId, kind)
     }
 
     override fun youDecide(questionId: String) {
         if (session.isShuffling(questionId)) return
         hideKeyboard()
         session.act(questionId) { _, d -> QuizLogic.youDecide(d) }
-        if (onLastPage(questionId)) session.sendAtOnce() else advance(questionId)
+        if (onLastPage(questionId) && session.afterAnswer(questionId) == null) session.sendAtOnce() else advance(questionId)
     }
 
     override fun attachFile(questionId: String) { app.olauncher.ui.T3Pickers.of(this)?.pickFiles(session.attachKey(questionId)) }
@@ -588,11 +647,15 @@ class T3QuizFragment : Fragment(), QuizHost {
         (requireContext().getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
-    /** The pages go on after [questionId] is answered: the next page, or from the last the first question still open */
     private fun advance(questionId: String) {
         val s = current ?: return
         val view = pager ?: return
-        val target = QuizLogic.after(s.quiz, s.drafts, s.order, questionId, s.settings.followUps) ?: return
+        val on = s.afterAnswer(questionId)
+        if (on == QuizLogic.Onward.Leave) {
+            view.postDelayed({ if (pager === view && current === s && s.afterAnswer(questionId) == QuizLogic.Onward.Leave) { s.mustLeave(); goOn(s) } }, 160)
+            return
+        }
+        val target = (on as? QuizLogic.Onward.To)?.id ?: QuizLogic.after(s.quiz, s.drafts, s.order, questionId, s.settings.followUps) ?: return
         view.postDelayed({ pageOf(target)?.let { if (pager === view && it != view.currentItem) view.setCurrentItem(it, true) } }, 160)
     }
 

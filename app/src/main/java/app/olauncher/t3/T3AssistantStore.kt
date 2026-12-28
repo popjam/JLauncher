@@ -138,13 +138,17 @@ object T3AssistantStore {
             val now = T3Assistant.withRead(json, readHere(context).toSet())
             if (now == p.getString("chat", null) && from == p.getString("chatFrom", null) && !p.contains("unsupportedAt")) {
                 changedAt(context, read = true)
-                T3CardMemory.keep(chat(context)?.requests.orEmpty().map { it.key }.toSet())
+                val keys = chat(context)?.requests.orEmpty().map { it.key }.toSet()
+                T3CardMemory.keep(keys)
+                T3CardMemory.listed(keys, ask)
                 return true
             }
             val edit = p.edit().putString("chat", now).putString("chatFrom", from).remove("unsupportedAt")
             changedAt(context, read = true)
             val requests = T3Assistant.parse(json)?.requests.orEmpty()
-            T3CardMemory.keep(requests.map { it.key }.toSet())
+            val keys = requests.map { it.key }.toSet()
+            T3CardMemory.keep(keys)
+            T3CardMemory.listed(keys, ask)
             val quizzes = JSONObject(prefs(context).getString("quizzes", null) ?: "{}")
             runCatching { JSONObject(json).optJSONArray("requests") }.getOrNull()?.let { a ->
                 for (i in 0 until a.length()) {
@@ -183,9 +187,12 @@ object T3AssistantStore {
     fun serverFor(context: Context, key: String? = null, threadId: String? = null, requestId: String? = null): String? =
         from(context, key, threadId, requestId) ?: T3Store(context).server
 
-    fun apiFor(context: Context, key: String? = null, threadId: String? = null, requestId: String? = null): T3Api? {
+    fun apiFor(context: Context, key: String? = null, threadId: String? = null, requestId: String? = null): T3Api? =
+        apiAt(context, serverFor(context, key, threadId, requestId))
+
+    fun apiAt(context: Context, server: String?): T3Api? {
         val token = T3Store(context).token ?: return null
-        return serverFor(context, key, threadId, requestId)?.let { if (it == T3Store(context).server) T3Api.from(context) else T3Api(it, token) }
+        return server?.let { if (it == T3Store(context).server) T3Api.from(context) else T3Api(it, token) }
     }
 
     fun dropRequest(context: Context, key: String?, threadId: String? = null, requestId: String? = null) {

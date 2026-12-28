@@ -1,4 +1,6 @@
 # 2026-12-28
+- A quiz you have open no longer closes when another quiz arrives or finishes. One that closed by mistake opens again with your answers.
+- Mock it up goes straight to the next open question, or to the next quiz when there is none. The quiz comes back once the pictures are drawn.
 - When your assistant asks something, two or three short answers appear under its message. Tap one to send it, or hold it to edit in Reply first. Turn it off in T3 settings › Assistant.
 - Your assistant can send you sounds in its chat. Tap one to play it, tap again to pause.
 - Avatars can have their own sound for each mood. Hold the avatar on Home to hear its mood; your assistant's notifications use its sound too.

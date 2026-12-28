@@ -243,6 +243,30 @@ object QuizLogic {
         return skipOpen || shown(quiz, drafts, order, followUps).all { it.id in pendingShuffles || status(quiz, it, drafts[it.id] ?: QDraft()) != QStatus.OPEN }
     }
 
+    sealed class Onward {
+        data class To(val id: String) : Onward()
+        object Leave : Onward()
+    }
+
+    fun onward(pages: List<String>, id: String, drawing: Collection<String>, open: (String) -> Boolean): Onward {
+        val at = pages.indexOf(id)
+        val round = if (at < 0) pages else pages.drop(at + 1) + pages.take(at)
+        return round.firstOrNull { it !in drawing && open(it) }?.let { Onward.To(it) } ?: Onward.Leave
+    }
+
+    fun afterAnswer(pages: List<String>, id: String, drawing: Collection<String>, open: (String) -> Boolean): Onward? {
+        if (drawing.isEmpty() || id in drawing) return null
+        return pages.drop(pages.indexOf(id) + 1).firstOrNull { it !in drawing }?.let { Onward.To(it) } ?: onward(pages, id, drawing, open)
+    }
+
+    fun onlyDrawings(pages: List<String>, drawing: Collection<String>, open: (String) -> Boolean): Boolean =
+        pages.any { it in drawing } && pages.none { it !in drawing && open(it) }
+
+    fun <T> nextWaiting(items: List<T>, current: (T) -> Boolean, usable: (T) -> Boolean): T? {
+        val at = items.indexOfFirst(current)
+        return (items.drop(at + 1) + items.take(at.coerceAtLeast(0))).firstOrNull { !current(it) && usable(it) }
+    }
+
     /** Where the pages go on to after [id] is answered: the next page, or from the last one the first still open; null to stay */
     fun after(quiz: T3Quiz, drafts: Map<String, QDraft>, order: List<String>, id: String, followUps: Boolean = true): String? {
         val pages = pages(order, quiz, drafts, followUps).map { it.id }

@@ -419,6 +419,11 @@ internal object T3Lists {
             val closed = if (locked) emptyList() else runCatching {
                 app.olauncher.ui.t3quiz.QuizSession.closedItems(context).filter { "${it.threadId}/${it.requestId}" !in open }.map { closedRow(context, it, meta) }
             }.getOrDefault(emptyList())
+            val missing = if (locked) emptyList() else {
+                val asked = T3Sync.everyItem(context).map { "${it.threadId}/${it.requestId}" }.toSet()
+                app.olauncher.ui.t3quiz.QuizSession.missingItems(context).filter { "${it.threadId}/${it.requestId}" !in asked }
+                    .mapNotNull { runCatching { inboxRow(context, it, meta, words) }.getOrNull() }
+            }
             val list = T3Sync.cardList(context)
             val cards = T3Sync.cards(context)
             val itemRows = if (list != null && cards != null) {
@@ -439,7 +444,7 @@ internal object T3Lists {
                 }.getOrNull()
             }
             val store = T3Store(context)
-            val rows = ListRows.unreached(context, store.signedIn && store.inboxJson == null, queued + closed + itemRows)
+            val rows = ListRows.unreached(context, store.signedIn && store.inboxJson == null, queued + closed + missing + itemRows)
             if (failed != null && Lists.on(context)) ListRows.failed(context, rows)
             else rows + listOfNotNull(failed?.let { DataRow("rowFailed", context.getString(R.string.list_load_failed, it.toString().take(120)), section = true, wrap = true) })
         },
