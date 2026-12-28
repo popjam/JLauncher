@@ -28,8 +28,6 @@ object T3ChatAct {
         val answers = when (act) {
             T3CardAct.YES -> T3Requests.yesNoAnswers(item, T3Requests.YES, null)
             T3CardAct.NO -> T3Requests.yesNoAnswers(item, T3Requests.NO, null)
-            T3CardAct.PICK -> picked(item, values)
-            T3CardAct.SEND -> if (item.kind == T3Kind.QUIZ) picked(item, values) else null
             else -> null
         }
         val decision = when (act) {
@@ -51,7 +49,7 @@ object T3ChatAct {
             val kept = hold?.invoke(T3OutState.SENDING)
             val failure = try {
                 when {
-                    act == T3CardAct.SEND && answers == null -> api.answerSecret(item.threadId, request, secret.orEmpty(), item.environmentId)
+                    act == T3CardAct.SEND -> api.answerSecret(item.threadId, request, secret.orEmpty(), item.environmentId)
                     act == T3CardAct.DECLINE -> api.answerSecret(item.threadId, request, T3Requests.declineBody(), item.environmentId)
                     answers != null -> api.answer(item.threadId, request, answers, item.environmentId)
                     decision != null -> api.approve(item.threadId, request, decision, item.environmentId)
@@ -130,11 +128,6 @@ object T3ChatAct {
             T3AssistantStore.refresh(app)
             T3AssistantStore.redraw()
         }
-    }
-
-    private fun picked(item: T3Item, ids: List<String>): List<T3Answer>? {
-        val q = T3ChatRequests.single(item) ?: return null
-        return listOf(T3Answer(q.id, T3Status.ANSWERED, picks = ids.map { T3Pick(it) }))
     }
 
     private fun fail(key: String, words: String) {

@@ -91,9 +91,6 @@ import app.olauncher.ui.t3ui.CardPixels
 import app.olauncher.ui.t3ui.JobCardView
 import app.olauncher.ui.t3ui.HoldFrame
 import app.olauncher.ui.t3ui.MessageHold
-import app.olauncher.ui.t3ui.T3Overlay
-import app.olauncher.ui.t3ui.CardPictures
-import app.olauncher.ui.t3quiz.QuizFullScreen
 import app.olauncher.ui.t3ui.AssistantDots
 import app.olauncher.ui.t3ui.AssistantFaceView
 import app.olauncher.ui.t3ui.AssistantHeaderViews
@@ -411,9 +408,6 @@ class AssistantPageFragment : Fragment() {
             onFold = ::foldCards
             onLine = ::openCard
             onMenu = ::cardMenu
-            val pictures = CardPictures(context, { view as? ViewGroup }) { T3AssistantStore.redraw() }
-            pictureOf = pictures::get
-            onPicture = ::showPicture
         }
         content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -990,11 +984,6 @@ class AssistantPageFragment : Fragment() {
         val update = GoosepipeLists.updates(requireContext()).firstOrNull { it.threadId == job.threadId && (it.environmentId == null || it.environmentId == job.environmentId) }
         if (update != null) Nav.open(this, GoosepipeUpdatePageFragment.route(update.name))
         else T3Open.thread(this, job.environmentId, job.threadId)
-    }
-
-    private fun showPicture(bitmap: android.graphics.Bitmap) {
-        var close: () -> Unit = {}
-        close = T3Overlay.show(this, QuizFullScreen.picture(requireContext(), bitmap) { close() })
     }
 
     private fun cardAct(item: T3Item, act: T3CardAct, values: List<String>) {

@@ -1388,9 +1388,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   Folds are kept in prefs `t3cardfolds`; nothing folds during lockdown. `cardView.open` says whether a card is open.
 - Job cards (`ui/t3ui/JobCardView.kt`): `jobs` on a message draw one card each under it, art from `assets/t3/card_art.json`
   (a copy of T3 Mod's), the character from the phone's avatar. A tap opens the update's page or the thread, never during a
-  lockdown, block or T3 lock, and the thread's own link is left out. A one-question quiz without option pictures shows its question, picture (`ui/t3ui/CardPictures.kt`,
-  tap = full screen) and options in the card (a pick sends; multi-select ticks then Send; Open = the quiz screen); any other
-  quiz has Answer. A card is answered at the address that gave it, the PC or the backup
+  lockdown, block or T3 lock, and the thread's own link is left out.
+- Every quiz in the chat, one question or many, is a small card whose Answer opens the quiz page; its options are never
+  drawn in the chat, and a long title or question is cut off after three lines. A card is answered at the address that gave it, the PC or the backup
   (`T3AssistantStore.apiFor`). 404, 409 `already_answered`/`not_found` and `agent_stopped` remove it; any other refusal shows the server's words
   in the card and keeps what was typed. Its password boxes use `SecretBoxes` like the password page (same key, time limit and wiping; `AssistantCardView.start`/`stop` from the page).
 - Their pushes carry `assistant: "true"` and the item's `key` and use the assistant's one notification (message and card
