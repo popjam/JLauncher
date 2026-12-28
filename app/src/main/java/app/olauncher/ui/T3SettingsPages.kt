@@ -355,7 +355,7 @@ internal object T3SettingsPage {
         val context = page.requireContext()
         val all = T3SettingsLists.kept(context) ?: return
         val pages = all.pages ?: return
-        val tpage = pages.page(id) ?: return
+        val tpage = pages.page(id)?.let { QuickSheetSettings.withOverlay(context, it) } ?: return
         val values = values(context, all, pages)
         val settings = values.settings
         val line = T3PageRules.rows(tpage, values).filterIsInstance<T3PageLine>().firstOrNull { it.key == key } ?: return
