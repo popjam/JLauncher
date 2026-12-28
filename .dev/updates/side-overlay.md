@@ -44,3 +44,5 @@ Not merged, no phone build. Turning on Open during lockdown keeps needing the un
 - Next: rebase, build, `emu-lock take side-overlay --wait`, run `~/projects/JLauncher/.dev/shots/side-overlay/p1.sh` (its `lib.sh` and `t.sh` beside it still point at a scratch
   folder: change the paths), with `t3-mock --port 8787` running. Then release as AGENTS.md says and delete this file.
 - The Mac's load (up to 279) and its going to sleep made two emulator turns useless.
+- 29 Dec: `emu-up` waited for a slot the running emulator held (fixed in `.dev/bin` on the Mac: emu-up, restart-emu, emu-small; the PC's copies still need it). A turn at 4:21 am was lost
+  too: Android's own services stopped responding before the overlay opened. Checks now run by themselves from `.dev/shots/side-overlay/p4.sh`, then p2, p3, once the emulator line reaches this thread.
