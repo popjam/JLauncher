@@ -568,6 +568,9 @@ Behaviours (keep them on every page):
 - Creatures come with `GET /numbers` (`creatures`), so they are as old as the T3 page's numbers (`t3p.rowMinutes`). A gift goes on a tap or at midnight.
 - Bubbles: `HomeBubble.ask` is the lock's question (tap it or the lock again = yes); order is question, speech, sign.
 - Appointments: only that one starts and when, never a title, never logged or shared. Money and screen time are pictures, never figures.
+- A place for a new character: a script like `tools/scene/places/airfield.py`, saved with the assistant's `avatar` tool (`sceneFile`) or `chat-scene-save`. An avatar he already has only
+  takes one in a turn James's own message started.
+- `t3-mock` ends Show today by the computer's date, so the emulator's date must be the same day.
 - Testing: `t3-mock` `/_avatars` with drawings that carry a `scene`, `/_numbers {"creatures": [...]}`. `SceneTest` writes every place in every state to `<tmpdir>/scene-pictures`.
 
 ## The avatar's speech bubble
