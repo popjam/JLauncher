@@ -2,9 +2,10 @@ package app.olauncher.helper
 
 import android.content.Context
 import android.net.Uri
-import android.os.SystemClock
 import android.provider.DocumentsContract
 import app.olauncher.R
+import app.olauncher.ui.DataLists
+import app.olauncher.ui.NewsletterIssueList
 import java.io.File
 
 /**
@@ -17,7 +18,8 @@ object NewsletterIssues {
     private const val FOLDER = "Newsletter"
     private const val KEEP = 6
     private const val LISTING_WAIT_MS = 15_000L
-    private const val LISTING_STEP_MS = 500L
+    private const val FOLDER_WAIT_MS = 10_000L
+    private const val ISSUE_WAIT_MS = 30_000L
 
     private val NAME = Regex("""^([a-z0-9-]+)_(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})\.epub$""")
 
@@ -45,11 +47,11 @@ object NewsletterIssues {
     fun deleteFromDrive(context: Context, file: String): Boolean {
         val tree = DeviceTime.folder(context).takeIf { it.isNotEmpty() }?.let(Uri::parse) ?: return false
         val folder = child(context, tree, DocumentsContract.getTreeDocumentId(tree), FOLDER) ?: return false
-        child(context, tree, folder.first, NewsletterContents.sidecarName(file))?.let { (id, _) ->
-            runCatching { DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) }
+        child(context, tree, folder.id, NewsletterContents.sidecarName(file))?.let { found ->
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, found.id)) }
         }
-        val (docId, _) = child(context, tree, folder.first, file) ?: return true
-        return runCatching { DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, docId)) }.getOrDefault(false)
+        val doc = child(context, tree, folder.id, file) ?: return true
+        return runCatching { DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, doc.id)) }.getOrDefault(false)
     }
 
     /**
@@ -58,23 +60,22 @@ object NewsletterIssues {
      */
     val downloads = java.util.concurrent.ConcurrentHashMap<String, Float>()
 
-    /**
-     * Downloads [file] in the background, if it isn't already, [expected] bytes when Drive doesn't say;
-     * [done] is told on the main thread how it went
-     */
     fun download(context: Context, file: String, expected: Long, done: (Fetch) -> Unit) {
         val app = context.applicationContext
         if (downloads.putIfAbsent(file, -1f) != null) return
+        redrawLists()
         kotlin.concurrent.thread {
             val result = fetch(app, file) { got, size ->
                 val total = if (size > 0) size else expected
-                // Drive can hand the whole file over at once, so nothing moves until it does
                 if (total > 0 && got > 0) downloads[file] = (got.toFloat() / total).coerceIn(0f, 1f)
             }
             downloads.remove(file)
+            redrawLists()
             android.os.Handler(android.os.Looper.getMainLooper()).post { done(result) }
         }
     }
+
+    private fun redrawLists() = listOf(NewsletterIssueList.SOURCE, DataLists.FOLDER).forEach { DataLists.changed(it) }
 
     fun hasFolder(context: Context) = DriveFolder.readable(context)
 
@@ -92,14 +93,16 @@ object NewsletterIssues {
     fun fetch(context: Context, file: String, progress: (Long, Long) -> Unit): Fetch {
         val tree = DeviceTime.folder(context).takeIf { it.isNotEmpty() }?.let(Uri::parse) ?: return Fetch.WRONG_FOLDER
         val resolver = context.contentResolver
-        val top = look(context, tree, DocumentsContract.getTreeDocumentId(tree), FOLDER)
-        val folder = top.found ?: return if (top.sure) Fetch.WRONG_FOLDER else Fetch.FAILED
-        val inside = look(context, tree, folder.first, file)
-        val (docId, size) = inside.found ?: return if (inside.sure) Fetch.MISSING else Fetch.FAILED
+        val online = !Reach.phoneOff(context)
+        val top = DriveListing.find(context, tree, DocumentsContract.getTreeDocumentId(tree), FOLDER, FOLDER_WAIT_MS, askAgain = online)
+        val folder = top.found ?: return if (top.sure && online) Fetch.WRONG_FOLDER else Fetch.FAILED
+        val inside = DriveListing.find(context, tree, folder.id, file, ISSUE_WAIT_MS, askAgain = online)
+        val doc = inside.found ?: return if (inside.sure && online) Fetch.MISSING else Fetch.FAILED
+        val size = doc.size
         val target = cached(context, file)
         val part = File(target.path + ".part")
         val copied = runCatching {
-            resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, docId))?.use { input ->
+            resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, doc.id))?.use { input ->
                 part.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var done = 0L
@@ -118,42 +121,18 @@ object NewsletterIssues {
             part.delete()
             return Fetch.FAILED
         }
-        // The list of what's in it, when the PC wrote one (small; older issues have none)
-        child(context, tree, folder.first, NewsletterContents.sidecarName(file))?.let { (id, _) ->
+        child(context, tree, folder.id, NewsletterContents.sidecarName(file))?.let { found ->
             val json = File(dir(context), NewsletterContents.sidecarName(file))
             runCatching {
-                resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id))?.use { input -> json.outputStream().use { input.copyTo(it) } }
+                resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, found.id))?.use { input -> json.outputStream().use { input.copyTo(it) } }
             }.onFailure { json.delete() }
         }
         trim(context, keep = file)
         return Fetch.OK
     }
 
-    private class Look(val found: Pair<String, Long>?, val sure: Boolean)
-
-    private fun child(context: Context, tree: Uri, parentId: String, name: String) = look(context, tree, parentId, name).found
-
-    private fun look(context: Context, tree: Uri, parentId: String, name: String): Look {
-        val end = SystemClock.elapsedRealtime() + LISTING_WAIT_MS
-        while (true) {
-            val look = list(context, tree, parentId, name) ?: return Look(null, false)
-            if (look.found != null || look.sure || SystemClock.elapsedRealtime() > end) return look
-            Thread.sleep(LISTING_STEP_MS)
-        }
-    }
-
-    private fun list(context: Context, tree: Uri, parentId: String, name: String): Look? = runCatching {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
-        context.contentResolver.query(children, arrayOf(
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_SIZE,
-        ), null, null, null)?.use { cursor ->
-            var found: Pair<String, Long>? = null
-            while (cursor.moveToNext()) if (cursor.getString(1) == name) found = cursor.getString(0) to (if (cursor.isNull(2)) 0L else cursor.getLong(2))
-            Look(found, cursor.extras?.getBoolean(DocumentsContract.EXTRA_LOADING, false) != true)
-        }
-    }.getOrNull()
+    private fun child(context: Context, tree: Uri, parentId: String, name: String) =
+        DriveListing.find(context, tree, parentId, name, LISTING_WAIT_MS, askAgain = false).found
 
     /** Removes all but the last few issues, never [keep] */
     private fun trim(context: Context, keep: String) {

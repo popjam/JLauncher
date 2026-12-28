@@ -1780,7 +1780,9 @@
     <string name="newsletter_issue">Issue</string>
     <string name="newsletter_downloading">Downloading %1$d of %2$d MB</string>
     <string name="newsletter_downloading_unknown">Downloading %1$d MB</string>
-    <string name="newsletter_not_on_drive">This issue isn\'t in the Google Drive folder yet</string>
+    <string name="newsletter_not_found">Issue not found</string>
+    <string name="newsletter_not_on_drive">Google Drive on this phone doesn\'t show this issue. Open the JLauncher › Newsletter folder in the Drive app, then try again.</string>
+    <string name="newsletter_try_again">Try again</string>
     <string name="newsletter_cant_open">Couldn\'t open the issue</string>
     <string name="newsletter_wrong_folder">This issue isn\'t in that folder</string>
     <string name="newsletter_not_loaded">Couldn\'t download this issue. Try again.</string>

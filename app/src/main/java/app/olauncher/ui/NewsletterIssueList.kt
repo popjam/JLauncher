@@ -40,9 +40,9 @@ internal object NewsletterIssueList {
                 key = issue.file,
                 name = date?.format(days) ?: issue.date,
                 icon = StatIcons.BOOK,
-                // Grey until it's on the phone
                 color = if (onPhone) NewsletterArt.COLOR else null,
-                value = issue.date.substringAfter(' ', ""),
+                value = if (NewsletterIssues.downloads.containsKey(issue.file)) context.getString(R.string.newsletter_loading)
+                    else issue.date.substringAfter(' ', ""),
                 onTap = { f -> open(f, issue) },
                 actions = listOf(DataAction(context.getString(R.string.action_delete)) { f ->
                     confirmDelete(f.requireContext(), listOf(issue.file)) { (f as? DataListPageFragment)?.reload() }
@@ -74,6 +74,10 @@ internal object NewsletterIssueList {
                 .setMessage(R.string.newsletter_pick_folder)
                 .setPositiveButton(R.string.choose_folder) { _, _ -> if (from.isAdded) FolderPick.open(from, issue) }
                 .setNegativeButton(R.string.cancel, null).show()
+            NewsletterIssues.Fetch.MISSING -> Sheet(context).setMascot(Mascot.WARNING).setTitle(R.string.newsletter_not_found)
+                .setMessage(result.text)
+                .setPositiveButton(R.string.newsletter_try_again) { _, _ -> if (from.isAdded) open(from, issue) }
+                .setNegativeButton(R.string.close, null).show()
             else -> context.showToast(result.text)
         }
     }
