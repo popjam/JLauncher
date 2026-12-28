@@ -74,6 +74,7 @@ object T3Avatars {
                 changed = true
             } else failed[ref] = now
         }
+        if (chat.avatarHoldSound || chat.avatarNotificationSound) AvatarSounds.sync(context, refs.mapNotNull { get(context, it.name) })
         changed
     }
 }

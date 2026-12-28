@@ -11,7 +11,9 @@ import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.IconCompat
 import app.olauncher.MainActivity
 import app.olauncher.R
+import app.olauncher.ui.AvatarNow
 import app.olauncher.ui.t3ui.AssistantFaceDraw
+import java.io.File
 
 object T3AssistantNotify {
 
@@ -23,13 +25,49 @@ object T3AssistantNotify {
     const val EXTRA_MESSAGE = "t3.assistant.message"
     const val EXTRA_MINUTES = "t3.assistant.minutes"
     const val KEY_REPLY = "t3.assistant.replyText"
+    const val OWN_CHANNEL = "t3_assistant_own_sound_w"
     private const val BADGE = 0xFF2A2B2F.toInt()
 
     val ID = T3PushMessage.ASSISTANT.hashCode()
 
-    private fun channel(context: Context, quiet: Boolean): String {
+    private var lastSound: Pair<String, Long>? = null
+
+    private fun ownSound(context: Context): File? {
+        if (T3AssistantStore.chat(context)?.avatarNotificationSound != true || !AvatarSounds.canPlay(context)) return null
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (quiet) return T3Push.ensureQuiet(context)
+        if (!manager.areNotificationsEnabled()) return null
+        val usual = manager.getNotificationChannel(channel(context)) ?: return null
+        if (usual.importance < NotificationManager.IMPORTANCE_DEFAULT || usual.sound == null) return null
+        val own = manager.getNotificationChannel(OWN_CHANNEL)
+        if (own != null && own.importance < NotificationManager.IMPORTANCE_DEFAULT) return null
+        val file = AvatarSounds.find(context, AvatarNow.avatar(context), SoundRules.NEW_MESSAGE) ?: return null
+        if (own == null) {
+            manager.createNotificationChannel(T3Push.lit(NotificationChannel(OWN_CHANNEL, context.getString(R.string.t3_channel_assistant_own), NotificationManager.IMPORTANCE_DEFAULT)).apply {
+                setSound(null, null)
+                enableVibration(usual.shouldVibrate())
+            })
+        }
+        return file
+    }
+
+    private fun post(context: Context, message: T3PushMessage, quiet: Boolean, builder: NotificationCompat.Builder) {
+        val sound = if (quiet) null else ownSound(context)
+        if (sound != null) builder.setChannelId(OWN_CHANNEL)
+        context.getSystemService(NotificationManager::class.java).notify(TAG, ID, builder.build())
+        if (sound != null && !repeats(message)) AvatarSounds.play(context, sound)
+    }
+
+    @Synchronized
+    private fun repeats(message: T3PushMessage): Boolean {
+        val key = message.messageId ?: message.key ?: return false
+        val now = System.currentTimeMillis()
+        if (SoundRules.repeats(lastSound, key, now)) return true
+        lastSound = key to now
+        return false
+    }
+
+    private fun channel(context: Context): String {
+        val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(T3Push.lit(NotificationChannel(CHANNEL, context.getString(R.string.t3_channel_assistant), NotificationManager.IMPORTANCE_DEFAULT)))
         }
@@ -84,7 +122,7 @@ object T3AssistantNotify {
 
     private fun builder(context: Context, message: T3PushMessage, quiet: Boolean): NotificationCompat.Builder {
         val face = AssistantFace.parseText(message.face) ?: T3AssistantStore.face(context) ?: AssistantFace.DEFAULT
-        return NotificationCompat.Builder(context, channel(context, quiet))
+        return NotificationCompat.Builder(context, if (quiet) T3Push.ensureQuiet(context) else channel(context))
             .setContentTitle(message.title.ifBlank { T3AssistantStore.name(context) })
             .setContentText(message.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
@@ -119,11 +157,10 @@ object T3AssistantNotify {
         })
         posted = Card(key, message.threadId, message.requestId)
         postedAny = true
-        context.getSystemService(NotificationManager::class.java).notify(TAG, ID, builder.build())
+        post(context, message, message.quiet || message.updateOnly, builder)
     }
 
     fun show(context: Context, message: T3PushMessage, quiet: Boolean) {
-        val manager = context.getSystemService(NotificationManager::class.java)
         val builder = builder(context, message, quiet)
         if (!T3Block.on(context)) {
             val input = RemoteInput.Builder(KEY_REPLY).setLabel(context.getString(R.string.t3p_reply_hint)).build()
@@ -138,7 +175,7 @@ object T3AssistantNotify {
             PendingIntent.getBroadcast(context, ID * 8 + 2, base(context, ACTION_SNOOZE, message).putExtra(EXTRA_MINUTES, minutes), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         posted = null
         postedAny = true
-        manager.notify(TAG, ID, builder.build())
+        post(context, message, quiet, builder)
     }
 
     private fun base(context: Context, action: String, message: T3PushMessage) = Intent(context, T3ActionReceiver::class.java).setAction(action)

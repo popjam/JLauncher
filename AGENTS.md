@@ -499,6 +499,12 @@ Behaviours (keep them on every page):
 - Glass circle (`home.drawingGlass`, on by default, its own switch): clear-glass shading inside the same circle, with or without a sky and with the plain face too. `helper/Glass.kt` (pure, tested
   against the approved mock-up in `src/test/resources/glass`) has the shading, `ui/t3ui/GlassPaint.kt` keeps one small picture behind the face and one in front per size. Still; nothing is worked out again per frame.
   Drawing order in `HomePartView`: bubble, sky, glass behind, edge, face, glass in front (`AssistantDrawingView.underBadge`), unread badge. Sky and glass both off = the plain bubble as before.
+- Sounds (`t3/AvatarSounds.kt`; rules `SoundRules`, tested): an avatar's `sounds` map a mood to a file id (its SHA-256), fetched from `GET /assistant/avatar-sound?id=` with the
+  avatars and kept in `filesDir/t3-avatar-sounds`, so they play offline. A mood without one plays `normal`. Holding the avatar on Home plays the mood on show (`avatarHoldSound`), also when
+  no line can be said, but not when Holding it is set to settings or nothing.
+- The assistant's notifications (message and card) play `new-message` of the avatar on show (`avatarNotificationSound`). Android fixes a channel's sound when it is made, so the app plays the file and posts
+  on a second channel without a sound (`t3_assistant_own_sound_w`). It does so only when Android would have sounded the usual channel: ringer on, no Do Not Disturb or call, volume up, and neither channel turned
+  down. In every other case the message goes to the usual channel and Android decides; that includes an avatar without a sound. The same message doesn't sound again within 2 minutes. No other notification may use it.
 - Testing: `t3-mock` `/_avatars` (see its docstring) with test drawings in Drive `My Drive/2026-12-23 Avatar sets/drawings`.
 
 ## Assistant's drawing on Home

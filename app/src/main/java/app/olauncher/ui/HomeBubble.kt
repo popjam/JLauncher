@@ -24,6 +24,7 @@ import app.olauncher.helper.Bedtime
 import app.olauncher.t3.AvatarBubble
 import app.olauncher.t3.AvatarLines
 import app.olauncher.t3.AvatarMixStore
+import app.olauncher.t3.AvatarSounds
 import app.olauncher.t3.BubbleLayout
 import app.olauncher.t3.BubbleLine
 import app.olauncher.t3.BubbleSettings
@@ -152,7 +153,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
 
     fun hold(): Boolean {
         val settings = AvatarLines.settings(context)
-        return when (settings.hold) {
+        val moved = when (settings.hold) {
             BubbleSettings.HOLD_SETTINGS -> false
             BubbleSettings.HOLD_NOTHING -> true
             BubbleSettings.HOLD_LINE -> {
@@ -166,6 +167,15 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             }
             else -> host.press()
         }
+        val sounds = settings.hold == BubbleSettings.HOLD_LINE || settings.hold == BubbleSettings.HOLD_ANIMATION
+        return sounds && sound() || moved
+    }
+
+    private fun sound(): Boolean {
+        if (T3AssistantStore.chat(context)?.avatarHoldSound != true) return false
+        val file = AvatarSounds.find(context, AvatarNow.avatar(context), AvatarNow.onHome(context)?.mood) ?: return false
+        AvatarSounds.playSoon(context, file)
+        return true
     }
 
     private fun canSpeak(settings: BubbleSettings) = settings.on && settings.kinds?.isEmpty() != true && AvatarNow.avatar(context) != null && host.face() != null

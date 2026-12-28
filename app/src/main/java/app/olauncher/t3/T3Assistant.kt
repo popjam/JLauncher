@@ -142,6 +142,8 @@ data class AssistantChat(
     val avatarBatterySaver: Boolean = true,
     val moodMusicSeconds: Int = 0,
     val moodOfflineSeconds: Int = app.olauncher.helper.Reach.WAIT_SECONDS,
+    val avatarHoldSound: Boolean = true,
+    val avatarNotificationSound: Boolean = true,
 ) {
     val moods: List<Mood> by lazy { T3Moods.parse(moodsJson) }
 }
@@ -215,7 +217,8 @@ object T3Assistant {
             T3ChatRequests.parse(o.optJSONArray("requests")), o.optJSONArray("requests")?.toString(), o.optJSONArray("moods")?.toString(),
             o.str("avatar"), AvatarRef.parse(o.optJSONArray("avatars")), o.optBoolean("avatarHold", true), o.str("avatarMoves") ?: T3Moods.MOVES_OFF,
             o.optInt("avatarEverySeconds", 20), o.optBoolean("avatarBatterySaver", true), o.optInt("moodMusicSeconds", 0),
-            o.optInt("moodOfflineSeconds", app.olauncher.helper.Reach.WAIT_SECONDS))
+            o.optInt("moodOfflineSeconds", app.olauncher.helper.Reach.WAIT_SECONDS), o.optBoolean("avatarHoldSound", true),
+            o.optBoolean("avatarNotificationSound", true))
     }
 
     fun parseInbox(inboxBody: String?): AssistantInboxRow? {
@@ -383,6 +386,8 @@ object T3Assistant {
         put("avatarMoves", chat.avatarMoves)
         put("avatarEverySeconds", chat.avatarEverySeconds)
         put("avatarBatterySaver", chat.avatarBatterySaver)
+        put("avatarHoldSound", chat.avatarHoldSound)
+        put("avatarNotificationSound", chat.avatarNotificationSound)
         put("moodMusicSeconds", chat.moodMusicSeconds)
         put("messages", chat.messages)
         chat.pausedUntil?.let { put("pausedUntil", it) }

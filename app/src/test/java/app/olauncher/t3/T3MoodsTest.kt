@@ -179,7 +179,7 @@ class T3MoodsTest {
 
     @Test
     fun theChatKeepsTheAvatarFields() {
-        val body = """{"enabled":true,"name":"A","avatar":"x","avatarHold":false,"avatarMoves":"always","avatarEverySeconds":7,"avatarBatterySaver":false,"moodMusicSeconds":9,
+        val body = """{"enabled":true,"name":"A","avatar":"x","avatarHold":false,"avatarMoves":"always","avatarEverySeconds":7,"avatarBatterySaver":false,"avatarHoldSound":false,"avatarNotificationSound":false,"moodMusicSeconds":9,
             "avatars":[{"name":"x","changedAt":"2"}],"states":[{"name":"hot","why":"Warm","phone":true}],
             "moods":[{"name":"hot","label":"Hot","when":[]}]}"""
         val chat = T3Assistant.parse(T3Assistant.json(T3Assistant.parse(body)!!))!!
@@ -189,7 +189,9 @@ class T3MoodsTest {
         assertEquals(7, chat.avatarEverySeconds)
         assertEquals(false, chat.avatarBatterySaver)
         assertEquals(9, chat.moodMusicSeconds)
-        assertTrue(T3Assistant.parse("""{"enabled":true,"name":"A"}""")!!.avatarBatterySaver)
+        assertEquals(false to false, chat.avatarHoldSound to chat.avatarNotificationSound)
+        val bare = T3Assistant.parse("""{"enabled":true,"name":"A"}""")!!
+        assertTrue(bare.avatarBatterySaver && bare.avatarHoldSound && bare.avatarNotificationSound)
         assertEquals("2", chat.avatars!!.single().changedAt)
         assertEquals("Warm", chat.states.single().why)
         assertTrue(chat.states.single().phone)

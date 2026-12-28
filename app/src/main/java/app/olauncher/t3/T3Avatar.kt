@@ -53,7 +53,8 @@ data class AvatarDrawing(val colors: List<Int>, val rows: List<String>, val hold
     }
 }
 
-data class Avatar(val name: String, val changedAt: String, val moods: Map<String, AvatarDrawing>, val ownBubble: AvatarBubble? = null) {
+data class Avatar(val name: String, val changedAt: String, val moods: Map<String, AvatarDrawing>, val ownBubble: AvatarBubble? = null,
+                  val sounds: Map<String, String> = emptyMap()) {
 
     val bubble: AvatarBubble by lazy { ownBubble ?: AvatarBubble.plain(drawing(T3Moods.NORMAL)?.let { it.pixels(it.rows).toList() }.orEmpty()) }
 
@@ -62,13 +63,16 @@ data class Avatar(val name: String, val changedAt: String, val moods: Map<String
     companion object {
         const val SIGNS = "signs"
 
+        private fun sounds(o: JSONObject?): Map<String, String> =
+            o?.keys()?.asSequence()?.mapNotNull { mood -> o.optJSONObject(mood)?.optString("id")?.takeIf { it.isNotEmpty() }?.let { mood to it } }?.toMap().orEmpty()
+
         fun parse(body: String?): Avatar? {
             val root = runCatching { JSONObject(body ?: return null) }.getOrNull() ?: return null
             val o = root.optJSONObject("avatar") ?: root
             val moods = o.optJSONObject("moods") ?: return null
             val drawings = LinkedHashMap<String, AvatarDrawing>()
             moods.keys().forEach { id -> AvatarDrawing.parse(moods.optJSONObject(id))?.let { drawings[id] = it } }
-            return Avatar(o.optString("name"), o.optString("changedAt"), drawings, AvatarBubble.parse(o.optJSONObject("bubble")))
+            return Avatar(o.optString("name"), o.optString("changedAt"), drawings, AvatarBubble.parse(o.optJSONObject("bubble")), sounds(o.optJSONObject("sounds")))
         }
     }
 }

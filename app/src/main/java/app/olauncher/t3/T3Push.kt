@@ -245,8 +245,9 @@ object T3Push {
         val app = context.applicationContext
         val message = T3PushMessage.parse(data) ?: return
         if (!T3Store(app).signedIn || message.resolved) return
-        if (message.assistant) return T3AssistantNotify.show(app, message, quiet = message.quiet)
-        if (message.card) return T3AssistantNotify.showItem(app, message)
+        val hushed = message.quiet || T3Quiet.now(app) == true
+        if (message.assistant) return T3AssistantNotify.show(app, message, quiet = hushed)
+        if (message.card) return T3AssistantNotify.showItem(app, message.copy(quiet = hushed))
         if (!message.digest && message.itemKind == null) return
         val quiet = if (message.digest) message.quiet else T3Quiet.now(app) ?: message.quiet
         show(app, message.copy(quiet = quiet), message.itemKind, id, noReply = false)
