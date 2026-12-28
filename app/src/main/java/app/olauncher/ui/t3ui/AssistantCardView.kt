@@ -130,7 +130,10 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         key = null
         scrollTo(0, 0)
         val art = CardArt.get(context)
-        val box = CardStrip.box(context, fill(ink, page)).apply { orientation = LinearLayout.HORIZONTAL }
+        val box = CardStrip.box(context, fill(ink, page)).apply {
+            orientation = LinearLayout.HORIZONTAL
+            minimumHeight = CardStrip.TOUCH_DP.dpToPx()
+        }
         val square = FrameLayout(context).apply { setBackgroundColor(T3Colors.AMBER) }
         if (line.count > 1) square.addView(label(line.count.toString(), Style.TEXT_BODY, T3Colors.ON_AMBER).apply {
             typeface = Typeface.create(typeface, Typeface.BOLD)
@@ -144,12 +147,15 @@ class AssistantCardView(context: Context) : ScrollView(context) {
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
             setPadding(12.dpToPx(), 4.dpToPx(), 8.dpToPx(), 4.dpToPx())
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { gravity = Gravity.CENTER_VERTICAL })
         line.side?.let {
             box.addView(label(it, Style.TEXT_SMALL, ColorUtils.setAlphaComponent(ink, 170)).apply {
                 isSingleLine = true
                 gravity = Gravity.CENTER_VERTICAL
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = 8.dpToPx() })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                marginEnd = 8.dpToPx()
+            })
         }
         box.addView(CardPixels.icon(context, art, "unfold", T3Colors.AMBER), LinearLayout.LayoutParams(11.dpToPx(), 11.dpToPx()).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -159,7 +165,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         box.isFocusable = true
         box.setOnClickListener { onLine() }
         hold(box, box)
-        column.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardStrip.TOUCH_DP.dpToPx()))
+        column.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         built = signature
     }
 
