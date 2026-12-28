@@ -119,6 +119,8 @@ Decided in the quizzes:
 - The bottom fades out, no seasons, collected gifts are gone, the alarm shows in the scene. Wrapped up: build it all at once.
 
 ## Progress (Tue 29 Dec 2026, resumed 2:29 am; James: "Unpause all of the threads.")
-- Both lanes are rebased on the latest default branches, the Almanac included. T3 Mod part finished and tested, not pushed.
+- Both lanes are rebased on the latest default branches, the Almanac included. T3 Mod part is on main (17532bf628); thread a8d7fa3c installs it on both computers with its own build.
 - Other updates share the Mac: one emulator, one Gradle build, few helpers; the experimental Tama build goes first.
 - The PC's copy of `t3-mock` still needs `creatures` in `/_numbers` and `POST /assistant/avatar/back`.
+- Second opinion done, all 12 findings fixed. All unit tests pass (debug build of 1ef44ace, on master 88546209).
+- Emulator script: scratchpad `e.sh` (mock on port 8797, avatars Milo, Toaster, Frog, Koala with places, Almanac folder).
