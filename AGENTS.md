@@ -1361,6 +1361,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   new bank app is private by itself.
 - `T3QuickStore.autoShot` is the id of an untouched automatic picture. It goes when the overlay closes unsent, on the next open and when a share comes; drawing on it gives it a new id,
   so it stays. The side key with nothing said, typed or added sends nothing; the red arrow sends the picture alone.
+- Words that come back are shown in the box and no recording starts. `T3QuickStore.chatShot` is the picture taken along to the chat; left there alone and unused, it goes the next time the overlay opens the chat.
 - Left without sending: a recording shorter than "ask before discarding" goes, a longer one is written into the draft. Beside and Back ask first past that time.
 - Swipe up or a tap on the face = the chat over the same app (`QuickSheetActivity.openChat`), with the words, the recording so far and everything added; its mic doesn't start.
 - Drawing (`SketchPage` in `ui/t3quiz/DrawOverlay.kt`, the quizzes' `DrawView` with `free`): four colours, words that can be dragged, saved into the picture. Back = drawing dropped.
