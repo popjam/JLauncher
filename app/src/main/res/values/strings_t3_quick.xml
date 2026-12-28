@@ -33,7 +33,7 @@
     <string name="t3s_screen_on_open">Add screen picture</string>
     <string name="t3s_screen_on_open_info">Adds a picture of the app underneath when the overlay opens.</string>
     <string name="t3s_private_apps">Private apps</string>
-    <string name="t3s_private_apps_info">Apps the overlay never takes a picture of by itself.</string>
+    <string name="t3s_private_apps_info">Apps the overlay doesn\'t take a picture of automatically.</string>
     <string name="t3s_opens_chat">Chat</string>
     <string name="t3s_opens_card">Card</string>
     <string name="t3s_opens_voice">Voice note</string>
