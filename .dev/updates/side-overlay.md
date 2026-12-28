@@ -32,8 +32,8 @@ James's phone: Unihertz Jelly Star, 480x854 px, about 320x570 dp.
 ## Tasks
 overlay, screen, draw, settings, words, test, release (ids in Updates). Owner: the main thread.
 
-## Paused (28 Dec 2026, 9:25 pm, at James's request)
-Resume only when a message says James wants it resumed; an automatic "carry on" doesn't count. Not merged, no phone build.
+## Where it stands (resumed 29 Dec 2026, 2:29 am; James: "Unpause all of the threads.")
+Not merged, no phone build. Turning on Open during lockdown keeps needing the unlock step until James answers.
 - Code is written, on branch `lane/side-overlay` (this worktree: `~/.t3/worktrees/JLauncher/side-overlay`). The T3 Mod part (overlay choice, two new rows) is already on its main (5ed83a7957).
 - The last build with passing unit tests (5:30 pm) has every change here except master's fd86863a, which came in with the rebase; build and test again.
 - Seen working on the emulator (an earlier build): overlay over Settings, Screen button, two photos added while recording, drawing in two colours, movable text, Done.
