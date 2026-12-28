@@ -131,3 +131,5 @@ Decided in the quizzes:
 > with that folder's `tools/scene` on its path: background, clock board, money (full to empty), screen time (fresh to run down), what closes for lockdown, where it sleeps, where it works, music,
 > alarm, one animal (working, asleep, sad), gift, bulbs, candle and lights. Run it with an output file and a preview picture, look at the preview once and fix what can't be recognised at that size.
 > Save it with `avatar`: the character's `name` and `sceneFile`. If it still can't be saved after two tries, leave it out: the phone keeps yesterday's place.
+
+Token cost, from the first place (Roger's airfield, 9.3 KB script, right at the first preview): about 7k output tokens (script 5k, the rest checks and saving) and about 15k new input tokens (rules, one example, the kit, one preview picture).
