@@ -317,11 +317,12 @@ class HomeScene(private val context: Context, private val host: Host) {
             visitX = when (shown.kind) {
                 VisitKind.PEEK -> (home.x + home.w / 2).coerceIn(10, SceneData.WIDTH - 10)
                 else -> {
-                    x = x.coerceIn(scene.from, (scene.to - 40).coerceAtLeast(scene.from))
-                    (x + 34).coerceIn(12, SceneData.WIDTH - 12)
+                    val (mine, theirs) = SceneSteps.pair(x, scene, SceneHits.door(scene).firstOrNull())
+                    x = mine
+                    theirs
                 }
             }
-            val cells = SceneFigure.draw(body, FigureDress(present = shown.kind == VisitKind.PRESENT), left = shown.kind != VisitKind.PEEK || visitX > SceneData.WIDTH / 2)
+            val cells = SceneFigure.draw(body, FigureDress(present = shown.kind == VisitKind.PRESENT), left = if (shown.kind == VisitKind.PEEK) visitX > SceneData.WIDTH / 2 else visitX > x)
             if (shown.kind == VisitKind.PEEK) for (y in SceneFigure.HEIGHT - 9 until SceneFigure.HEIGHT) for (i in 0 until SceneFigure.WIDTH) cells[y * SceneFigure.WIDTH + i] = 0
             if (shown.kind == VisitKind.PRESENT) SceneProps.PRESENT.let { gift ->
                 for (j in 0 until gift.h) for (i in 0 until gift.w) gift.at(i, j).let { if (it != 0) cells[(SceneFigure.HEIGHT - gift.h + j) * SceneFigure.WIDTH + i] = it }

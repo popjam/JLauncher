@@ -114,4 +114,10 @@ class SceneCastTest {
         assertTrue(x in scene.from..scene.to)
         assertTrue(x + 13 <= door.first || x - 13 >= door.last)
     }
+
+    @Test
+    fun visitorsLeaveTheDoorFree() {
+        val door = SceneHits.door(scene)[0]
+        for (x in 0..SceneData.WIDTH) SceneSteps.pair(x, scene, door).toList().forEach { assertTrue("$x $it", it + 12 <= door.first || it - 12 >= door.last) }
+    }
 }

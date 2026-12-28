@@ -104,6 +104,13 @@ object SceneSteps {
 
     fun toward(x: Int, target: Int, step: Int = STEP) = if (x < target) minOf(target, x + step) else maxOf(target, x - step)
 
+    fun pair(x: Int, scene: SceneData, door: IntRange?): Pair<Int, Int> {
+        fun fits(at: Int) = at in 12..SceneData.WIDTH - 12 && (door == null || at + 12 <= door.first || at - 12 >= door.last)
+        return (0..SceneData.WIDTH).asSequence().flatMap { sequenceOf(x - it, x + it) }.filter { it in scene.from..scene.to && fits(it) }
+            .firstNotNullOfOrNull { mine -> listOf(mine + 34, mine - 34).firstOrNull { fits(it) }?.let { mine to it } }
+            ?: x.coerceIn(scene.from, (scene.to - 40).coerceAtLeast(scene.from)).let { it to (it + 34).coerceIn(12, SceneData.WIDTH - 12) }
+    }
+
     fun spot(from: Int, to: Int, taken: List<IntRange>, random: (Int) -> Int): Int {
         fun crowd(x: Int) = taken.sumOf { maxOf(0, minOf(x + 13, it.last) - maxOf(x - 13, it.first)) }
         return List(16) { from + random((to - from + 1).coerceAtLeast(1)) }.minByOrNull { crowd(it) } ?: from
