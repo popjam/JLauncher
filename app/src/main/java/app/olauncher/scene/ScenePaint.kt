@@ -27,10 +27,10 @@ class ScenePaint(private val scene: SceneData, private val look: SceneLook) {
         parts()
         if (outside) weather()
         light()
-        if (look.bulbs != null) bulbs(look.bulbs)
         if (look.candle) candle()
         if (outside) falling()
         sky()
+        if (look.bulbs != null) bulbs(look.bulbs)
         if (look.asleep) snore()
         fade()
         return cells

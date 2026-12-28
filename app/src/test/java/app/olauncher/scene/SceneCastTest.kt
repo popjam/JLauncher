@@ -95,4 +95,15 @@ class SceneCastTest {
         val sorted = spots.sorted()
         assertTrue(sorted.zipWithNext().count { (l, r) -> r - l >= 10 } >= 5)
     }
+
+    @Test
+    fun standsAsideFromTheDoor() {
+        val doors = SceneHits.door(scene)
+        assertTrue(doors.isNotEmpty())
+        repeat(200) { seed ->
+            val random = kotlin.random.Random(seed)
+            val x = SceneSteps.spot(scene.from, scene.to, doors + listOf(20..60, 90..130)) { random.nextInt(it) }
+            assertTrue("$x", x + 13 <= doors[0].first + 6 || x - 13 >= doors[0].last - 6)
+        }
+    }
 }

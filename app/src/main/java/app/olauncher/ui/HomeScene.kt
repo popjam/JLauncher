@@ -199,7 +199,7 @@ class HomeScene(private val context: Context, private val host: Host) {
         if (running && !asleep && SceneStore.celebrates(context, jobs.filter { it.state == SceneJob.DONE }, now)) celebrate()
         dress = FigureDress.of(sky, scene.inside, special, if (prefs.sceneSigns && !host.bubbleOpen()) sign() else null)
         cast(scene, jobs)
-        if (x < 0) x = if (look.working) scene.workAt else SceneSteps.spot(scene.from, scene.to, busy(), { Random.nextInt(it) })
+        if (x < 0) x = if (look.working) scene.workAt else SceneSteps.spot(scene.from, scene.to, busy() + SceneHits.door(scene), { Random.nextInt(it) })
         else if (look.working && !walking && step == null) x = scene.workAt
         visitors(scene, now, today, clock.hour, asleep || locked || low)
         figure()
@@ -456,7 +456,7 @@ class HomeScene(private val context: Context, private val host: Host) {
             walkers.isNotEmpty() && choice < 35 -> creatureWalks(walkers.random(), scene)
             moods && (choice < 65 || look.working) -> play(once = true)
             look.working || visit != null -> if (moods) play(once = true) else plan()
-            else -> walkTo(SceneSteps.spot(scene.from, scene.to, busy(), { Random.nextInt(it) }))
+            else -> walkTo(SceneSteps.spot(scene.from, scene.to, busy() + SceneHits.door(scene), { Random.nextInt(it) }))
         }
     }
 

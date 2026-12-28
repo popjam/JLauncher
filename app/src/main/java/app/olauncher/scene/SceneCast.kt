@@ -105,7 +105,7 @@ object SceneSteps {
 
     fun spot(from: Int, to: Int, taken: List<IntRange>, random: (Int) -> Int): Int {
         fun crowd(x: Int) = taken.sumOf { maxOf(0, minOf(x + 13, it.last) - maxOf(x - 13, it.first)) }
-        return List(8) { from + random((to - from + 1).coerceAtLeast(1)) }.minByOrNull { crowd(it) } ?: from
+        return List(16) { from + random((to - from + 1).coerceAtLeast(1)) }.minByOrNull { crowd(it) } ?: from
     }
 }
 
@@ -157,6 +157,9 @@ object SceneHits {
         SceneTarget.Money to wide(scene.money.bounds()),
         SceneTarget.Screen to wide(scene.screen.bounds()),
         SceneTarget.Sky to Box(scene.sky.first - SKY, scene.sky.second - SKY, 2 * SKY + 1, 2 * SKY + 1))
+
+    fun door(scene: SceneData): List<IntRange> = joined(scene.open, scene.closed).takeIf { it.bottom >= SceneData.GROUND - 22 }
+        ?.let { box -> List(4) { box.x..box.right } }.orEmpty()
 
     fun sameDoor(scene: SceneData): Boolean {
         val home = joined(scene.awake, scene.asleep)
