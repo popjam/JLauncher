@@ -56,27 +56,27 @@ class ReplyMediaContext(
     val threadId: String,
     val turnId: String?,
     val media: List<T3Media>,
-    val onAsk: ((File, T3Media) -> Unit)? = null,
     val label: String? = null,
+    val onAsk: ((File, T3Media) -> Unit)? = null,
 ) {
     fun ref(m: T3Media) = T3MediaCache.Ref(env, threadId, turnId, m)
 
     /** The same, with [first] run before Ask about it (full screen closes itself) */
     fun beforeAsk(first: () -> Unit) =
-        ReplyMediaContext(env, threadId, turnId, media, onAsk?.let { ask -> { f: File, m: T3Media -> first(); ask(f, m) } }, label)
+        ReplyMediaContext(env, threadId, turnId, media, label, onAsk?.let { ask -> { f: File, m: T3Media -> first(); ask(f, m) } })
 
     /** What full screen swipes through: the pictures, GIFs and videos */
     val gallery: List<T3Media> get() = media.filter { it.picture }
 
-    fun showing(only: List<T3Media>) = ReplyMediaContext(env, threadId, turnId, only, onAsk, label)
+    fun showing(only: List<T3Media>) = ReplyMediaContext(env, threadId, turnId, only, label, onAsk)
 
     companion object {
         fun earlier(item: T3Item, onAsk: ((File, T3Media) -> Unit)? = null) =
-            item.earlier?.let { ReplyMediaContext(item.environmentId, item.threadId, it.turnId, it.media, onAsk) }
+            item.earlier?.let { ReplyMediaContext(item.environmentId, item.threadId, it.turnId, it.media, onAsk = onAsk) }
 
         /** A finished item's pictures and files (its manifest, or web pictures in its text from an older T3 Mod) */
         fun of(item: T3Item, onAsk: ((File, T3Media) -> Unit)? = null) =
-            ReplyMediaContext(item.environmentId, item.threadId, item.turnId, T3ReplyMedia.of(item.media, item.message), onAsk)
+            ReplyMediaContext(item.environmentId, item.threadId, item.turnId, T3ReplyMedia.of(item.media, item.message), onAsk = onAsk)
     }
 }
 

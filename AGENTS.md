@@ -1210,8 +1210,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
   app context before leaving.
 
-- Updates list and pages: groups, step order and folding are in `helper/UpdateSections.kt` (tested), rows in `ui/T3UpdateRows.kt`. List: Needs you, Working,
-  Waiting, Paused, Done; pages are swiped in that order. An update: the bar (`percent`..`before` hatched), its full name and machines, then Needs you, Waiting,
+- Updates list and pages: groups, step order and folding are in `helper/UpdateSections.kt` (tested), rows in `ui/T3UpdateRows.kt`. List: Working, Waiting
+  (what needs him first, in amber), Paused, Done; pages are swiped in that order. T3 Mod says which (`section`, `waitingFor`, `forYou`); `UpdateSections.section()` only
+  guesses for an older T3 Mod. An update: the bar (`percent`..`before` hatched), its picture (`picture`, over `/media` with turn `picture`; "Mock-up" on it unless real), its full name
+  and machines, then Needs you, Waiting for,
   Failed, Working, To check, Next, Done (newest first, `earlier` ones folded), About; with no `steps` or `tracked` false, Details and Workers. The card look
   (Settings › Cards) still has the timeline (`ui/UpdateTimeline.kt`). Paused is T3 Mod's `paused` (its rule is in T3 Mod's AGENTS.md; never guessed here, so an older T3 Mod has no
   such heading); an update that needs him, waits, builds or is done never counts as paused, and a paused one is left out of the running hints. t3-mock has one update per case (`stepped_sample`; `/_reset` moves
@@ -1230,7 +1232,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   waiting. The same happens without a notice when the send times out, can't connect or gets a 408, 429 or 5xx (`T3Held.keeps`, `T3HeldRules.waits`):
   the hint and the assistant's card (buttons off) say "Waiting to send", and `T3Outbox.retryLater` tries again by timer and alarm (10 s at first, 15 min
   at most). The server treats the same answers sent twice as sent, so a timed-out send that did arrive ends well. Passwords are never held. Every refusal is read with `T3Failure.of` (`reason`, `until`) and worded by `machineWords`.
-- Waiting work: `GET /updates` `wait` and `build`; the Updates row hint is the reason ("Usage, 4:00 pm", `T3Waits.hint`) or the place in the build line; the
+- Waiting work: `GET /updates` `wait` and `build`; the Updates row hint is `waitingFor`, else the reason ("Usage, 4:00 pm", `T3Waits.hint`) or the place in the build line; the
   update page shows a wait card with the server's actions (`POST /waits/<id>`, `/builds/<leaseId>`, 409 = over; cancel and stop ask first).
 - Notifications: one per thread (id from the thread), replaced in place, subText = project, title = thread, body starts with its reason in bold; finished =
   Reply, Mark read, Snooze; quiz = Answer, Snooze; approval = Allow, Deny. The assistant's pushes follow the push's `quiet` alone; every other is silent

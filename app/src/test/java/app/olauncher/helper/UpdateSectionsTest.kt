@@ -40,12 +40,12 @@ class UpdateSectionsTest {
     fun theServersSectionWinsAndSaysWhatItWaitsFor() {
         val list = GoosepipeUpdates.parse("""{"updates": [
             {"name": "Tama", "percent": 40, "section": "working", "wait": {"id": "w", "kind": "thread", "short": "Waiting for a thread"}},
-            {"name": "Build", "percent": 40, "section": "waiting", "waitingFor": "The test phone, 2nd in line"},
+            {"name": "Build", "percent": 40, "section": "waiting", "waitingFor": "Test phone, 2nd in line"},
             {"name": "Mine", "percent": 40, "section": "waiting", "waitingFor": "Your answer", "forYou": true,
              "picture": {"turnId": "picture", "mockup": true, "media": [{"source": "a.png", "kind": "image", "name": "a.png"}]}}]}""")
         assertEquals(listOf(Section.WORKING to listOf("Tama"), Section.WAITING to listOf("Mine", "Build")),
             UpdateSections.grouped(list).map { (s, l) -> s to l.map { it.name } })
-        assertEquals("The test phone, 2nd in line", list[1].waitingFor)
+        assertEquals("Test phone, 2nd in line", list[1].waitingFor)
         assertEquals(true, list[2].picture?.mockup)
         assertEquals("a.png", list[2].picture?.shown?.media?.single()?.source)
     }

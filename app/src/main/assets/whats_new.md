@@ -1,6 +1,6 @@
 # 2026-12-29
-- The Updates list shows updates being built on top, under Working. Waiting is a separate section below for those that can't go on yet, and says what each one waits for.
-- Updates have a picture on their page, so you remember what they are about. A picture made before the real thing exists is marked Mock-up.
+- Updates has active work on top under Working, with a separate Waiting section below that says what is holding each one up.
+- Each update's page shows a picture of it. One made before it's built is marked Mock-up.
 - The experimental Tamagotchi can go outside. Use the door icon to walk through Littlepond, talk to people, go to school, visit the shop, pond and doctor, and take the bus to three other towns.
 - Outside, the experimental Tamagotchi now walks with A left, B right, C up and D down, two at once for diagonals. It starts and stops at once. A and B together open the bag, map and home.
 - The bus has a new look, with a driver and your Tamagotchi at the window.
