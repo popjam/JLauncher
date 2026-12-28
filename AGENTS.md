@@ -1224,7 +1224,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   drops it. Only assistant calls (chat, send, read, snooze, assistant pictures, its uploads) go through
   `T3Backup.call`: PC first (3 s connect), the backup when the PC can't be reached (no answer or 502–504), then backup
   first for 25 s. A backup that fails gives the PC's failure, so it never signs the phone out. Sends keep their
-  `clientRequestId` on either machine. The backup can't push: `T3BackupAnswers` polls it with WorkManager for up to
+  `clientRequestId` on either machine. A quick first message (id ending in `:first`, always read) is never the answer. The backup can't push: `T3BackupAnswers` polls it with WorkManager for up to
   20 minutes and shows the answer. Testing: `t3-mock` twice over, see its `--backup` flag.
 
 - Answers being written: only the chat page, while on screen, holds `GET /assistant/live` (Server-Sent Events, `t3/T3LiveLine.kt`,

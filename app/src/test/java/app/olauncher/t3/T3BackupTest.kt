@@ -141,6 +141,9 @@ class T3BackupTest {
         assertEquals(T3BackupAnswer.Waiting, T3BackupAnswer.of(listOf(old, sent), "r"))
         assertTrue(T3BackupAnswer.of(listOf(old, sent, message("a", false)), "r").let { it is T3BackupAnswer.Arrived && it.message.id == "a" })
         assertEquals(T3BackupAnswer.Nothing, T3BackupAnswer.of(listOf(sent, message("a", false, read = true)), "r"))
+        val quick = message("b:first", false, read = true)
+        assertTrue(T3BackupAnswer.of(listOf(sent, message("a", false), quick), "r").let { it is T3BackupAnswer.Arrived && it.message.id == "a" })
+        assertEquals(T3BackupAnswer.Waiting, T3BackupAnswer.of(listOf(sent, quick), "r"))
         assertEquals(T3BackupAnswer.Nothing, T3BackupAnswer.of(listOf(message("u", true, answer = "failed", request = "r")), "r"))
     }
 }

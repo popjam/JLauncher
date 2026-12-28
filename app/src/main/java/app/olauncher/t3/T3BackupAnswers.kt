@@ -23,7 +23,7 @@ sealed class T3BackupAnswer {
             val sent = chat[at]
             if (sent.answer == "failed") return Nothing
             if (sent.answer == "waiting") return Waiting
-            val reply = chat.drop(at + 1).lastOrNull { !it.fromUser } ?: return Waiting
+            val reply = chat.drop(at + 1).lastOrNull { !it.fromUser && !it.id.endsWith(":first") } ?: return Waiting
             return if (reply.read) Nothing else Arrived(reply)
         }
     }
