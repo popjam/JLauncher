@@ -111,3 +111,8 @@ Still open (skipped): the name, how weather passes the clock, the building proje
 - Dark for lockdown always has a padlock, dark for the battery always a candle.
 - Every running update gets a creature, all of them are shown (`mn-all`). Creature and gift are bigger for bigger jobs.
 - A failed update's creature sits sadly under a red exclamation mark until tapped, and leaves no gift.
+
+### Round nine
+- Charging: a string of bulbs shows how full the battery is (`cg-bulbs`). Creatures: one animal per place in three sizes (`sz-same`), gifts in three sizes (`sz-gift`).
+- Creatures move by the same animation setting as the character. A new spot each time Home opens, no visible movement needed.
+- Walking off one side comes back in on the other. Lines about its place are one more kind of hold line, with the same chance as the rest.
