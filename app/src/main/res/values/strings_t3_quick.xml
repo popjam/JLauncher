@@ -8,6 +8,12 @@
     <string name="t3s_message_hint">Message</string>
     <string name="t3s_new_message">New message</string>
     <string name="t3s_add_screen">Attach screen</string>
+    <string name="t3s_remove_picture">Remove</string>
+    <string name="t3s_draw_text">Text</string>
+    <string name="t3s_red">Red</string>
+    <string name="t3s_yellow">Yellow</string>
+    <string name="t3s_blue">Blue</string>
+    <string name="t3s_white">White</string>
     <string name="t3s_answer">Answer</string>
     <plurals name="t3s_questions">
         <item quantity="one">%d question</item>
@@ -23,6 +29,11 @@
 
     <!-- Settings › Projects › T3 › Personal Assistant -->
     <string name="t3s_side_button_opens">Side button opens</string>
+    <string name="t3s_opens_overlay">Overlay</string>
+    <string name="t3s_screen_on_open">Add screen picture</string>
+    <string name="t3s_screen_on_open_info">Adds a picture of the app underneath when the overlay opens.</string>
+    <string name="t3s_private_apps">Private apps</string>
+    <string name="t3s_private_apps_info">Apps the overlay never takes a picture of by itself.</string>
     <string name="t3s_opens_chat">Chat</string>
     <string name="t3s_opens_card">Card</string>
     <string name="t3s_opens_voice">Voice note</string>

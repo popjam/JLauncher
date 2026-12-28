@@ -137,7 +137,7 @@ class AssistantPageFragment : Fragment() {
         private var onScreen: java.lang.ref.WeakReference<AssistantPageFragment>? = null
 
         internal fun takesSideButton(context: android.content.Context) =
-            front != null && T3QuickStore.sideButton(context) == app.olauncher.t3.T3SideButton.CHAT
+            front != null && T3QuickStore.sideButton(context) in setOf(app.olauncher.t3.T3SideButton.CHAT, app.olauncher.t3.T3SideButton.OVERLAY)
 
         internal val front: AssistantPageFragment? get() = onScreen?.get()?.takeIf { it.started && !it.early && it.view != null && !it.cardsOnly && it.blockedUntil == null }
 
@@ -451,11 +451,14 @@ class AssistantPageFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (opening) opened()
+        if (opening) opened(openMic)
     }
 
-    fun opened() {
+    private var openMic = true
+
+    fun opened(mic: Boolean = true) {
         if (view == null) {
+            openMic = mic
             opening = true
             return
         }
@@ -464,7 +467,7 @@ class AssistantPageFragment : Fragment() {
         if (T3Block.on(app)) return showDraft()
         val unseen = (takeCardText(app) || T3QuickStore.wordsWaiting(app, KEY)) && draft.text.isNotBlank()
         showDraft()
-        if (!unseen && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)) bar.record()
+        if (mic && !unseen && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)) bar.record()
         openIcons()
     }
 

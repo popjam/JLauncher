@@ -11,6 +11,7 @@ import app.olauncher.helper.ScreenGrab
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Files
+import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3ScreenRules
 import app.olauncher.ui.T3Pickers
 import java.io.File
@@ -41,6 +42,26 @@ internal object AddScreen {
         }
     }
 
+    fun quietly(context: Context, key: String, service: AccessibilityService, wanted: () -> Boolean, seen: () -> Unit) {
+        val app = context.applicationContext
+        ScreenGrab.take(service) { result ->
+            seen()
+            val shot = (result as? ScreenGrab.Result.Shot)?.bitmap ?: return@take
+            if (!wanted()) return@take shot.recycle()
+            T3Pickers.copyInto(app, key, "t3-add-screen") {
+                val added = if (black(shot)) null.also { shot.recycle() } else file(app, key, shot) as? T3Files.Result.Added
+                when {
+                    added == null -> emptyList()
+                    !wanted() -> emptyList<T3Files.Result>().also { T3Files.delete(listOf(added.item)) }
+                    else -> {
+                        T3QuickStore.setAutoShot(app, added.item.id)
+                        listOf(added)
+                    }
+                }
+            }
+        }
+    }
+
     private fun black(bitmap: Bitmap): Boolean {
         val height = (CHECK_WIDTH.toLong() * bitmap.height / bitmap.width).toInt().coerceAtLeast(1)
         val small = Bitmap.createScaledBitmap(bitmap, CHECK_WIDTH, height, true)
@@ -55,12 +76,16 @@ internal object AddScreen {
             bitmap.recycle()
             return@copyInto listOf(T3Files.Result.Failed(R.string.t3s_screen_protected))
         }
+        listOf(file(app, key, bitmap))
+    }
+
+    private fun file(app: Context, key: String, bitmap: Bitmap): T3Files.Result {
         val dir = File(app.cacheDir, "screen-${System.currentTimeMillis()}").apply { mkdirs() }
         val file = File(dir, app.getString(R.string.t3s_screen_name))
         runCatching { file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
         bitmap.recycle()
         val result = T3Files.copy(app, Uri.fromFile(file), T3Drafts.get(app, key))
         dir.deleteRecursively()
-        listOf(result)
+        return result
     }
 }

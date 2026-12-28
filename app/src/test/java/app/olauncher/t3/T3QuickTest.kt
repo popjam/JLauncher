@@ -45,6 +45,7 @@ class T3QuickTest {
         assertTrue(T3QuickRules.refuses(true, T3SideButton.CHAT, requestWaits = false))
         assertFalse(T3QuickRules.refuses(true, T3SideButton.CHAT, requestWaits = true))
         assertFalse(T3QuickRules.refuses(true, T3SideButton.VOICE, requestWaits = false))
+        assertTrue(T3QuickRules.refuses(true, T3SideButton.OVERLAY, requestWaits = true))
         T3SideButton.entries.forEach { assertFalse(T3QuickRules.refuses(false, it, requestWaits = false)) }
     }
 
@@ -227,13 +228,15 @@ class T3QuickTest {
     @Test fun theSideButtonOpensWhatWasChosen() {
         T3SideButton.entries.forEach { assertEquals(it, T3QuickRules.opens(it, cardAsked = false, chatUsable = true, chatHidden = false)) }
         T3SideButton.entries.forEach { assertEquals(it, T3SideButton.of(it.wire)) }
-        assertEquals(T3SideButton.CHAT, T3SideButton.of(null))
+        assertEquals(T3SideButton.OVERLAY, T3SideButton.of(null))
     }
 
     @Test fun theCardStandsInForAChatThatCannotOpen() {
         assertEquals(T3SideButton.CARD, T3QuickRules.opens(T3SideButton.CHAT, cardAsked = false, chatUsable = false, chatHidden = false))
         assertEquals(T3SideButton.CARD, T3QuickRules.opens(T3SideButton.CHAT, cardAsked = false, chatUsable = true, chatHidden = true))
         assertEquals(T3SideButton.VOICE, T3QuickRules.opens(T3SideButton.VOICE, cardAsked = false, chatUsable = false, chatHidden = true))
+        assertEquals(T3SideButton.CARD, T3QuickRules.opens(T3SideButton.OVERLAY, cardAsked = false, chatUsable = false, chatHidden = false))
+        assertEquals(T3SideButton.OVERLAY, T3QuickRules.opens(T3SideButton.OVERLAY, cardAsked = false, chatUsable = true, chatHidden = true))
         T3SideButton.entries.forEach { assertEquals(T3SideButton.CARD, T3QuickRules.opens(it, cardAsked = true, chatUsable = true, chatHidden = false)) }
     }
 }

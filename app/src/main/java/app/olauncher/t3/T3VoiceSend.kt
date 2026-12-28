@@ -55,6 +55,8 @@ object T3VoiceSend {
         out: T3Outgoing,
         page: Pair<Int, Bundle>?,
         beforeSend: (T3Outgoing) -> Unit = {},
+        needsWords: Boolean = false,
+        autoShot: String? = null,
         result: (T3Outgoing, T3SendOutcome, T3Failure?) -> Unit,
     ) {
         val app = context.applicationContext
@@ -63,14 +65,18 @@ object T3VoiceSend {
         before.files.forEach { f -> f.path?.let { runCatching { File(it).setLastModified(now) } } }
         T3Drafts.update(app, out.draftKey) { T3Draft() }
         words(app) { file, words ->
-            val silent = words == null && before.canSend && (file?.exists() != true || VoiceNotes.nothingHeardIn(file))
-            if (words != null || silent) {
+            val silent = words == null && (before.canSend || needsWords) && (file?.exists() != true || VoiceNotes.nothingHeardIn(file))
+            if (silent && needsWords) {
+                file?.delete()
+                T3Files.delete(before.files)
+            } else if (words != null || silent) {
                 if (silent) file?.delete()
                 val o = out.copy(draft = before.copy(text = join(before.text, words.orEmpty())))
                 beforeSend(o)
                 T3Outbox.send(app, o, unreachableWaits = true) { outcome, failure -> result(o, outcome, failure) }
             } else {
-                T3Drafts.update(app, out.draftKey) { d -> restored(before, d) }
+                T3Files.delete(before.files.filter { it.id == autoShot })
+                T3Drafts.update(app, out.draftKey) { d -> restored(if (autoShot == null) before else before.minus(autoShot), d) }
                 T3Push.voiceNotSent(app, file?.exists() == true, page, out.draftKey.takeIf { page != null }.orEmpty())
             }
         }

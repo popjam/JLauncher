@@ -228,7 +228,7 @@ internal object T3SettingsPage {
         val settings = T3SettingsLists.kept(context)
             ?: return single(page, "t3.pages.offline", context.getString(R.string.t3_offline)) + account(page, id)
         val pages = settings.pages ?: return single(page, "t3.pages.update", context.getString(R.string.t3_update_mod)) + account(page, id)
-        val tpage = pages.page(id) ?: return SettingsBaseFragment.Rows()
+        val tpage = pages.page(id)?.let { QuickSheetSettings.withOverlay(context, it) } ?: return SettingsBaseFragment.Rows()
         val own = if (indexingSettings) draw(page, settings, pages, tpage, tpage.rows)
             else draw(page, settings, pages, tpage, T3PageRules.rows(tpage, values(context, settings, pages)))
         return if (id == T3SettingsLists.AVATAR) AvatarSettings.top(page) + own + AvatarSettings.classic(page) else own
@@ -635,7 +635,7 @@ internal object T3SettingsPage {
             }
             SettingType.INT -> number(page, line, def, c.show, (now as? Number)?.toInt() ?: 0)
             SettingType.COLOR -> colour(page, line, def, now as? String)
-            SettingType.LIST -> Unit
+            SettingType.LIST -> if (def.id == QuickSheetSettings.PRIVATE_APPS) QuickSheetSettings.pickPrivateApps(page, line.name)
         }
     }
 

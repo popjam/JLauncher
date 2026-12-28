@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     private var timerJob: Job? = null
     private var isResumed = false
     private var leftForAnother = false
+    private var bareWhenLeft: Boolean? = null
     private var profileReceiver: BroadcastReceiver? = null
 
 //    override fun onBackPressed() {
@@ -108,6 +109,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         if (prefs.dailyWallpaper) viewModel.cancelWallpaperWorker()
         app.olauncher.assistant.AssistantSync.onApplied = assistantApplied
         app.olauncher.t3.T3Screen.homeInFront = homeInFront
+        app.olauncher.helper.ScreenSight.launcher = bareHome
         navController.addOnDestinationChangedListener { _, destination, _ ->
             if (destination.id == R.id.mainFragment && app.olauncher.assistant.AssistantSync.restylePending)
                 binding.root.post { restyleForAssistant() }
@@ -160,6 +162,13 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         }
     }
 
+    private val bareHome: () -> Boolean? = {
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) null
+        else bareWhenLeft ?: showsBareHome()
+    }
+
+    private fun showsBareHome() = navController.currentDestination?.id == R.id.mainFragment && !app.olauncher.ui.Sheet.anyShown()
+
     private val homeInFront: () -> Boolean = {
         isResumed && hasWindowFocus() && navController.currentDestination?.id == R.id.mainFragment && !app.olauncher.ui.Sheet.anyShown()
     }
@@ -179,6 +188,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         app.olauncher.helper.Tracking.invalidate()
         isResumed = true
         leftForAnother = false
+        bareWhenLeft = null
         app.olauncher.ui.KeptText.back()
         app.olauncher.helper.RecentsCard.inFront(this)
         cardHost.forgetPage()
@@ -243,6 +253,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     override fun onUserLeaveHint() {
         leftForAnother = true
+        bareWhenLeft = showsBareHome()
         if (!app.olauncher.ui.AssistantPageFragment.takesSideButton(this)) backToHomeScreen()
         super.onUserLeaveHint()
     }

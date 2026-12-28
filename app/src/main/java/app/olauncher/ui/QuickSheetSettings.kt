@@ -4,8 +4,14 @@ import android.content.Context
 import app.olauncher.R
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.QuickKey
+import app.olauncher.helper.ScreenSight
 import app.olauncher.helper.showToast
+import app.olauncher.t3.T3LineControl
+import app.olauncher.t3.T3LineShow
 import app.olauncher.t3.T3Models
+import app.olauncher.t3.T3Page
+import app.olauncher.t3.T3PageLine
+import app.olauncher.t3.T3PageRules
 import app.olauncher.t3.T3PillStyle
 import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3SideButton
@@ -16,6 +22,7 @@ import app.olauncher.ui.t3ui.ActionPills
 internal object QuickSheetSettings {
 
     const val PATH = "t3/assistant"
+    const val PRIVATE_APPS = "pa.privateApps"
 
     fun title(context: Context) = context.getString(R.string.t3_quick_sheet)
 
@@ -27,7 +34,30 @@ internal object QuickSheetSettings {
         },
     )
 
+    fun withOverlay(context: Context, page: T3Page): T3Page = if (page.id != "side") page else T3PageRules.withPhone(page, listOf(
+        T3PageLine("side/screen-picture", context.getString(R.string.t3s_screen_on_open), context.getString(R.string.t3s_screen_on_open_info),
+            T3LineControl.Phone("pa.screenOnOpen", switch = true, show = T3LineShow())),
+        T3PageLine("side/private-apps", context.getString(R.string.t3s_private_apps), context.getString(R.string.t3s_private_apps_info),
+            T3LineControl.Phone(PRIVATE_APPS, switch = false, show = T3LineShow(count = "apps"))),
+    ))
+
+    fun pickPrivateApps(page: SettingsFragment, title: String) {
+        val context = page.requireContext()
+        val chosen = ScreenSight.privateApps(context)
+        val installed = ScreenSight.installed(context)
+        val apps = (installed + (chosen - installed.keys).associateWith { it }).entries.sortedWith(compareBy({ it.key !in chosen }, { it.value.lowercase() }))
+        val checked = BooleanArray(apps.size) { apps[it].key in chosen }
+        Sheet(context).setMascot(Mascot.SETTINGS).setTitle(title)
+            .setMultiChoiceItems(apps.map { it.value }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton(R.string.okay) { _, _ ->
+                ScreenSight.setPrivateApps(context, apps.indices.filter { checked[it] }.map { apps[it].key }.toSet())
+                page.render()
+            }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
     fun label(b: T3SideButton): Int = when (b) {
+        T3SideButton.OVERLAY -> R.string.t3s_opens_overlay
         T3SideButton.CHAT -> R.string.t3s_opens_chat
         T3SideButton.CARD -> R.string.t3s_opens_card
         T3SideButton.VOICE -> R.string.t3s_opens_voice

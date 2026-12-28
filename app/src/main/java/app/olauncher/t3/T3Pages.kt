@@ -243,6 +243,7 @@ object T3PageRules {
     fun phoneShort(setting: T3PhoneValue, show: T3LineShow): String {
         val value = setting.value
         if (value is Boolean) return if (value) "On" else "Off"
+        if (value is Collection<*>) return counted(value.size, show.count ?: "apps")
         if (value is Number && value.toInt() == 0 && setting.none != null) return setting.none
         if (value is Number && show.unit != null) return amount(value, show.unit)
         if (value == "auto") return "Automatic"
@@ -377,6 +378,14 @@ object T3PageRules {
                 T3QuickRules.pills(phone("pa.pills")?.value == true, off, overApp = false).isNotEmpty()
         }
         else -> false
+    }
+
+    fun withPhone(page: T3Page, lines: List<T3PageLine>): T3Page {
+        val have = page.lines.mapNotNull { (it.control as? T3LineControl.Phone)?.id }.toSet()
+        val missing = lines.filter { (it.control as? T3LineControl.Phone)?.id !in have }
+        if (missing.isEmpty()) return page
+        val at = page.rows.indexOfFirst { it is T3PageLine && (it.control as? T3LineControl.Phone)?.id == "pa.recordOnOpen" } + 1
+        return page.copy(rows = page.rows.take(at) + missing + page.rows.drop(at))
     }
 
     fun <T> inOrder(items: List<T>, order: List<String>, key: (T) -> String?): List<T> {

@@ -23,6 +23,7 @@ import app.olauncher.helper.Lists
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSystem
 import app.olauncher.helper.MyAccessibilityService
+import app.olauncher.helper.ScreenSight
 import app.olauncher.helper.NewApps
 import app.olauncher.helper.NotificationHistory
 import app.olauncher.helper.NotificationRules
@@ -554,6 +555,15 @@ object AssistantSettings {
                 get = { c -> if (T3QuickStore.stayOpen(c)) "stayOpen" else "close" }, set = { c, v -> T3QuickStore.setStayOpen(c, v == "stayOpen") }),
             SettingDef("pa.recordOnOpen", "t3s.recordOnOpen", PROJECTS_PA, R.string.t3s_record_on_open, SettingType.BOOL,
                 get = { c -> T3QuickStore.recordOnOpen(c) }, set = { c, v -> T3QuickStore.setRecordOnOpen(c, bool(v)) }),
+            SettingDef("pa.screenOnOpen", "t3s.screenOnOpen", PROJECTS_PA, R.string.t3s_screen_on_open, SettingType.BOOL,
+                get = { c -> T3QuickStore.screenOnOpen(c) }, set = { c, v -> T3QuickStore.setScreenOnOpen(c, bool(v)) }),
+            SettingDef("pa.privateApps", "t3s.privateApps", PROJECTS_PA, R.string.t3s_private_apps, SettingType.LIST,
+                get = { c -> ScreenSight.privateApps(c).sorted() },
+                set = { c, v -> @Suppress("UNCHECKED_CAST") ScreenSight.setPrivateApps(c, (v as List<String>).mapNotNull { ScreenSight.packageOf(c, it) }.toSet()) },
+                refuses = { c, v ->
+                    @Suppress("UNCHECKED_CAST") (v as List<String>).firstOrNull { ScreenSight.packageOf(c, it) == null }
+                        ?.let { c.getString(R.string.assistant_notifications_no_app, it) }
+                }),
             SettingDef("pa.openInLockdown", "t3s.lockdown", PROJECTS_PA, R.string.t3s_open_in_lockdown, SettingType.BOOL,
                 get = { c -> T3QuickStore.openInLockdown(c) }, set = { c, v -> T3QuickStore.setOpenInLockdown(c, bool(v)) },
                 loosens = "on", guard = { _, old, new -> if (old == false && new == true) Guard.LOOSENS else Guard.NONE }),

@@ -62,8 +62,24 @@ object T3QuickStore {
         if (wordsWaiting(context, key) != on) prefs(context).edit().putBoolean(waitingKey(key), on).apply()
     }
 
-    fun sideButton(context: Context) = T3SideButton.of(prefs(context).getString("sideButton", null))
-    fun setSideButton(context: Context, b: T3SideButton) = prefs(context).edit().putString("sideButton", b.wire).apply()
+    fun sideButton(context: Context): T3SideButton {
+        val p = prefs(context)
+        if (!p.getBoolean("overlayCame", false)) p.edit().putBoolean("overlayCame", true)
+            .apply { if (p.getString("sideButton", null) == T3SideButton.CHAT.wire) remove("sideButton") }.apply()
+        return T3SideButton.of(p.getString("sideButton", null))
+    }
+    fun setSideButton(context: Context, b: T3SideButton) = prefs(context).edit().putString("sideButton", b.wire).putBoolean("overlayCame", true).apply()
+
+    fun screenOnOpen(context: Context) = prefs(context).getBoolean("screenOnOpen", true)
+    fun setScreenOnOpen(context: Context, on: Boolean) = prefs(context).edit().putBoolean("screenOnOpen", on).apply()
+
+    fun privateEdits(context: Context) = SightRules.Edits(
+        prefs(context).getStringSet("privateAdded", null).orEmpty().toSet(), prefs(context).getStringSet("privateRemoved", null).orEmpty().toSet())
+    fun setPrivateEdits(context: Context, e: SightRules.Edits) =
+        prefs(context).edit().putStringSet("privateAdded", e.added).putStringSet("privateRemoved", e.removed).apply()
+
+    fun autoShot(context: Context): String? = prefs(context).getString("autoShot", null)
+    fun setAutoShot(context: Context, id: String?) = prefs(context).edit().putString("autoShot", id).apply()
 
     fun iconsOpen(context: Context) = prefs(context).getBoolean("iconsOpen", true)
     fun setIconsOpen(context: Context, on: Boolean) = prefs(context).edit().putBoolean("iconsOpen", on).apply()

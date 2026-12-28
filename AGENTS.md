@@ -723,7 +723,8 @@ Behaviours (keep them on every page):
     Assistant sheet's are settings too. `settings json` prints them all for another program: when the phone shared them (`at`),
     whether changes are allowed, and per setting its page, label, type, choices, limits, `loosens`, value, `waiting` value and
     the last `change` with its state.
-    What the side button does: `settings set pa.sideButton chat|card|voiceNote`, with `pa.recordOnOpen`, `pa.iconsOpen`, `pa.iconNames`,
+    What the side button does: `settings set pa.sideButton overlay|chat|card|voiceNote`, with `pa.recordOnOpen`, `pa.screenOnOpen`, `pa.privateApps` (app names or packages, the whole
+    list each time), `pa.iconsOpen`, `pa.iconNames`,
     the pills above the chat's box (`pa.pills` on|off, `pa.pillStyle` colour|outline, `pa.pill.file|photo|image|screenshots|copy|screen` on|off),
     `pa.afterSending` and `pa.openInLockdown`.
   - App icons: `apps icons [missing]` (which apps have a drawn, picked or no icon, and what's being drawn), `apps icon <app> draw [words]` (draws one at once with one small Claude
@@ -1320,10 +1321,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - A memory's `can.forget`, `most` and `source` are the server's. The one with id `page` is read in its `# ` sections and edited as one text, without a title.
 - Testing: `t3-mock` `/_lists`; a debug build opens them with `T3TestReceiver --es kind assistant-lists --es list memories|changes|jobs`.
 
-### Side button: the chat, the card or a voice note
+### Side button: the overlay, the chat, the card or a voice note
 - `QuickSheetActivity` (JLauncher's second launcher entry, "Personal Assistant", so the side key can open it; the accessibility key
   catch starts it too): translucent, singleTask in its own task (`app.olauncher.quick`), not in recents. What it opens is Settings ›
-  Projects › T3 › Side button › Side button opens (`pa.sideButton`, rule `T3QuickRules.opens`, tested): Chat (default) =
+  Projects › T3 › Side button › Side button opens (`pa.sideButton`, rule `T3QuickRules.opens`, tested): Overlay (default, see below), Chat =
   `AssistantPageFragment.overApp()`, Card = `ui/QuickSheetFragment`, Voice note = `VoiceNoteActivity` (a press while it's on screen
   finishes the recording). The card stands in when the chat can't be used (signed out, older server, chat off) or a T3 lock or
   lockdown hides its messages (a locked assistant included: the card then leaves the assistant out), and always for Share, the card's own queued sends and its "not sent" notification.
@@ -1347,6 +1348,22 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   recording in which nothing was heard doesn't hold back a draft that has something to send (`VoiceNotes.nothingHeardIn`).
 - Attach screen (`ui/t3ui/AddScreen.kt`, chat and card): what's shown hides for a moment and the accessibility service takes the app under
   it. Only on a tap; nothing is taken at the press. A black picture = "can't be captured".
+
+### The overlay
+- `QuickSheetFragment.overlay()`: the card's compact form, assistant only, on the card's own draft (`quick`), mic and sending. Only the box with the face beside it,
+  and `ui/t3ui/OverlayStrip.kt` above it (what's added, a red cross each, and five buttons). Nothing dims, no network when it opens. After sending it always closes.
+- It never opens while the assistant is locked (T3 lock covering it, its block, its row's lock), and the card doesn't stand in then; it does when the chat can't be used.
+  Lockdown as for the card. With the assistant's page on screen the press goes to that page's mic.
+- The picture of the app under it: `helper/ScreenSight.kt` (rules `t3/SightRules.kt`, tested) decides before the overlay's window exists, at most 200 ms, and says no when unsure: a
+  private app in any window, a focused password box, a block screen, any JLauncher page but a bare Home. Then `AddScreen.quietly` takes it; the overlay stays invisible until it
+  is taken (700 ms at most, a later one is dropped). A black or refused picture says nothing. Tapping Screen adds one anyway, in any app that allows it.
+- Private apps are found by name (`SightRules.found`: banks, payments, password managers, not authenticators); only James's changes are kept (`privateAdded`, `privateRemoved`), so a
+  new bank app is private by itself.
+- `T3QuickStore.autoShot` is the id of an untouched automatic picture. It goes when the overlay closes unsent, on the next open and when a share comes; drawing on it gives it a new id,
+  so it stays. The side key with nothing said, typed or added sends nothing; the red arrow sends the picture alone.
+- Left without sending: a recording shorter than "ask before discarding" goes, a longer one is written into the draft. Beside and Back ask first past that time.
+- Swipe up or a tap on the face = the chat over the same app (`QuickSheetActivity.openChat`), with the words, the recording so far and everything added; its mic doesn't start.
+- Drawing (`SketchPage` in `ui/t3quiz/DrawOverlay.kt`, the quizzes' `DrawView` with `free`): four colours, words that can be dragged, saved into the picture. Back = drawing dropped.
 
 ### The card
 - Android's Share (SEND / SEND_MULTIPLE) opens it with the items added.

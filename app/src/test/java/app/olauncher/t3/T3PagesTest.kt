@@ -212,10 +212,23 @@ class T3PagesTest {
     fun onlyTheSideButtonInLockdownLoosens() {
         val t3 = AssistantSettings.defs.filter { it.id.startsWith("t3") || it.id.startsWith("pa.") || it.id.startsWith("home.draw") || it.id == "home.part.face.opens" }
         assertEquals(listOf("pa.openInLockdown"), (t3 + AssistantSettings.defs.filter { it.id.startsWith("home.scene") }).filter { it.loosens != "never" }.map { it.id })
-        listOf("pa.sideButton", "pa.iconsOpen", "pa.iconNames", "pa.afterSending", "pa.recordOnOpen", "home.drawing", "home.drawingSize", "home.drawingBadge",
+        listOf("pa.sideButton", "pa.screenOnOpen", "pa.privateApps", "pa.iconsOpen", "pa.iconNames", "pa.afterSending", "pa.recordOnOpen", "home.drawing", "home.drawingSize", "home.drawingBadge",
             "home.bubbleSize", "home.drawingSky", "home.drawingGlass", "home.faces", "home.t3TextSize", "home.assistantTextSize", "home.scene", "home.sceneWeather", "home.sceneLight",
             "home.sceneCreatures", "home.sceneVisits", "home.sceneVisitDays", "home.sceneMoney", "home.sceneScreen", "home.sceneLock", "home.sceneAppointment",
             "home.sceneAppointmentMinutes", "home.sceneSigns", "home.sceneWalk", "home.sceneAlarm", "home.scenePhone", "home.sceneSleepMinutes")
             .forEach { assertNotNull(it, AssistantSettings.def(it)) }
+    }
+
+    @Test
+    fun aRowAnOlderServerLacksIsAddedOnce() {
+        val record = T3PageLine("side/record", "Record", "", T3LineControl.Phone("pa.recordOnOpen", true, T3LineShow()))
+        val after = T3PageLine("side/after", "After", "", T3LineControl.Phone("pa.afterSending", false, T3LineShow()))
+        val mine = T3PageLine("side/private", "Private apps", "", T3LineControl.Phone("pa.privateApps", false, T3LineShow(count = "apps")))
+        val page = T3Page("side", "Side button", "side", "main", null, null, listOf(record, after))
+        val with = T3PageRules.withPhone(page, listOf(mine))
+        assertEquals(listOf(record, mine, after), with.rows)
+        assertEquals(with, T3PageRules.withPhone(with, listOf(mine)))
+        assertEquals("2 apps", T3PageRules.phoneShort(T3PhoneValue(listOf("a", "b")), T3LineShow(count = "apps")))
+        assertEquals("None", T3PageRules.phoneShort(T3PhoneValue(emptyList<String>()), T3LineShow(count = "apps")))
     }
 }

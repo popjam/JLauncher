@@ -16,6 +16,7 @@ import app.olauncher.helper.Dictation
 import app.olauncher.helper.FilePicking
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.OwnIntents
+import app.olauncher.helper.ScreenSight
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Block
@@ -78,9 +79,9 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         if (phoneLocked()) return finish()
         val opens = opens(intent)
         if (savedInstanceState == null && opens == T3SideButton.VOICE) return voiceNote()
-        if (rowRefuses(opens)) return finish()
+        if (overlayShut(intent) || rowRefuses(opens)) return finish()
         if (!allowed()) return finish()
-        if (savedInstanceState == null && opens == T3SideButton.CHAT) AssistantPageFragment.front?.let {
+        if (savedInstanceState == null && (opens == T3SideButton.CHAT || opens == T3SideButton.OVERLAY)) AssistantPageFragment.front?.let {
             it.press()
             return finish()
         }
@@ -90,17 +91,30 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
         setContentView(FrameLayout(this).apply { id = R.id.quickSheetHost })
-        if (savedInstanceState == null) show(opens, intent, opening = true) else keyboardFor(chat != null)
+        if (savedInstanceState == null) show(opens, intent, opening = true) else keyboardFor(chat != null || card?.compact == true)
     }
 
     private fun opens(intent: Intent): T3SideButton {
         val opens = T3QuickRules.opens(
             choice = T3QuickStore.sideButton(this),
-            cardAsked = T3ShareIntent.isShare(intent) || intent.getBooleanExtra(EXTRA_CARD, false),
+            cardAsked = cardAsked(intent),
             chatUsable = T3AssistantStore.usable(this) && T3Assistant.showsSendBox(T3AssistantStore.chat(this)),
             chatHidden = T3Gate.cardsOnly(this) || T3Lock.locks(T3Lock.current(this), T3Lock.Surface.QUICK_SHEET, pa = true),
         )
         return if (opens == T3SideButton.CARD && T3Block.on(this) && !hasOtherProject() && !T3ShareIntent.isShare(intent)) T3SideButton.CHAT else opens
+    }
+
+    private fun cardAsked(intent: Intent) = T3ShareIntent.isShare(intent) || intent.getBooleanExtra(EXTRA_CARD, false)
+
+    private fun overlayShut(intent: Intent): Boolean {
+        if (cardAsked(intent) || T3QuickStore.sideButton(this) != T3SideButton.OVERLAY) return false
+        T3Lock.lockedFor(this, T3Lock.Surface.QUICK_SHEET, pa = true)?.let {
+            T3Gate.showBlock(applicationContext, it, pa = true)
+            return true
+        }
+        val block = T3Block.current(this) ?: return false
+        Toast.makeText(this, T3Block.words(this, block.until), Toast.LENGTH_SHORT).show()
+        return true
     }
 
     private fun rowRefuses(opens: T3SideButton): Boolean {
@@ -123,11 +137,19 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
 
     private fun show(what: T3SideButton, intent: Intent, opening: Boolean) {
         val wantsChat = what == T3SideButton.CHAT
-        val fits = if (wantsChat) chat != null else card != null
-        keyboardFor(wantsChat)
+        val overlay = what == T3SideButton.OVERLAY
+        val fits = if (wantsChat) chat != null else card?.compact == overlay
+        val sight = overlay && ScreenSight.allowed(this)
+        keyboardFor(wantsChat || overlay)
         if (!fits) supportFragmentManager.beginTransaction()
-            .replace(R.id.quickSheetHost, if (wantsChat) AssistantPageFragment.overApp() else QuickSheetFragment()).commitNowAllowingStateLoss()
-        if (wantsChat) chat?.opened() else card?.arrived(intent, opening = opening || !fits)
+            .replace(R.id.quickSheetHost, if (wantsChat) AssistantPageFragment.overApp() else if (overlay) QuickSheetFragment.overlay() else QuickSheetFragment()).commitNowAllowingStateLoss()
+        if (wantsChat) chat?.opened() else card?.arrived(intent, opening = opening || !fits, sight = sight)
+    }
+
+    fun openChat() {
+        keyboardFor(true)
+        supportFragmentManager.beginTransaction().replace(R.id.quickSheetHost, AssistantPageFragment.overApp()).commitNowAllowingStateLoss()
+        chat?.opened(mic = false)
     }
 
     private fun voiceNote() {
@@ -170,7 +192,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         super.onNewIntent(intent)
         setIntent(intent)
         val opens = opens(intent)
-        val cardAsked = T3ShareIntent.isShare(intent) || intent.getBooleanExtra(EXTRA_CARD, false)
+        val cardAsked = cardAsked(intent)
         val asked = if (cardAsked || shown && card != null) T3SideButton.CARD else if (shown && chat != null) T3SideButton.CHAT else opens
         if (rowRefuses(asked)) {
             if (!shown || chat == null) finish()
@@ -181,6 +203,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
             return chat?.press() ?: card?.arrived(intent, opening = false) ?: Unit
         }
         if (phoneLocked()) return finish()
+        if (overlayShut(intent)) return finish()
         if (opens == T3SideButton.VOICE) return voiceNote()
         if (!allowed()) return finish()
         show(opens, intent, opening = true)
