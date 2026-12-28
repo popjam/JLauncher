@@ -30,10 +30,18 @@ internal object AssistantCards {
 
     fun waiting(items: List<T3Item>) = items.map { WaitingCard(it.key, it.at, it.snoozedUntil) }
 
+    private var followUpsRead: Pair<String, Boolean>? = null
+
+    private fun followUps(context: Context): Boolean {
+        val inbox = T3Store(context).inboxJson ?: return true
+        followUpsRead?.let { (read, on) -> if (read == inbox) return on }
+        return T3Models.inboxQuizSettings(inbox).followUps.also { followUpsRead = inbox to it }
+    }
+
     fun quizCount(context: Context, item: T3Item): Count? {
         val quiz = item.quiz?.takeIf { item.kind == T3Kind.QUIZ && it.questions.size > 1 } ?: return null
         val request = item.requestId ?: return null
-        val followUps = T3Store(context).inboxJson?.let { T3Models.inboxQuizSettings(it) }?.followUps ?: true
+        val followUps = followUps(context)
         val key = QuizSession.key(item.threadId, request)
         val local = QuizDraftStore.load(context, key)
         val server = item.progress

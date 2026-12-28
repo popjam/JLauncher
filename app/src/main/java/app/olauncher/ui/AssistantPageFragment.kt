@@ -784,7 +784,7 @@ class AssistantPageFragment : Fragment() {
         placeHeader()
         if (block == null) showStatus(chat) else status.visibility = View.GONE
         val held = if (block == null) T3Outbox.list(app).filter { it.assistant } else emptyList()
-        val tappable = block == null && !Lockdown.isActive(app) && T3Lock.current(app) == null
+        val tappable = jobsOpen(app)
         val poses = if (shown.none { it.jobs.isNotEmpty() }) null else CardPixels.character(context, false) to CardPixels.character(context, true)
         val sig = listOf(tappable, poses, chat?.chat, chat?.environmentId, chat?.answering, chat?.fixing,
             held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk, java.time.LocalDate.now(), block?.startedAt, cardsOnly,
@@ -978,7 +978,14 @@ class AssistantPageFragment : Fragment() {
         }
     }
 
+    private fun jobsOpen(app: android.content.Context) =
+        T3Block.current(app) == null && !Lockdown.isActive(app) && T3Lock.current(app) == null
+
     private fun openJob(job: AssistantJob) {
+        if (!jobsOpen(requireContext().applicationContext)) {
+            render()
+            return
+        }
         saveText()
         val update = GoosepipeLists.updates(requireContext()).firstOrNull { it.threadId == job.threadId && (it.environmentId == null || it.environmentId == job.environmentId) }
         if (update != null) Nav.open(this, GoosepipeUpdatePageFragment.route(update.name))

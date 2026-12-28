@@ -99,7 +99,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
     val typing get() = fields.any { it.hasFocus() }
 
     fun clear() {
-        if (key == null) return
+        if (visibility == GONE) return
         hideKeyboardFromFields()
         drop()
         controls.clear()
