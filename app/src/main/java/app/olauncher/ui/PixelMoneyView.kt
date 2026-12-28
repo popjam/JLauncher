@@ -62,8 +62,26 @@ class PixelMoneyView @JvmOverloads constructor(
     }
 
     companion object {
-        /** Digits drawn with one-pixel lines, like the face, 11 pixels tall */
         private const val ROWS = 11
+        private const val LINE = 1.35f
+
+        fun height(cell: Float): Float = ROWS * cell
+
+        fun width(text: String, cell: Float): Float = (text.sumOf { (GLYPHS[it]?.first()?.length ?: 0) + GAP } - GAP).coerceAtLeast(0) * cell
+
+        fun draw(canvas: Canvas, text: String, left: Float, top: Float, cell: Float, paint: Paint) {
+            var x = left
+            text.forEach { char ->
+                val glyph = GLYPHS[char] ?: return@forEach
+                glyph.forEachIndexed { row, line ->
+                    line.forEachIndexed { col, on ->
+                        if (on == '1') canvas.drawRect(x + col * cell, top + row * cell, x + col * cell + cell * LINE, top + row * cell + cell * LINE, paint)
+                    }
+                }
+                x += (glyph.first().length + GAP) * cell
+            }
+        }
+
         private const val GAP = 2
 
         private val GLYPHS = mapOf(

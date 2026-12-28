@@ -39,8 +39,14 @@ object T3Sound {
             Phase.PLAYING -> pause()
             Phase.PAUSED -> resume(key)
             Phase.LOADING -> stop()
-            Phase.IDLE, Phase.FAILED -> start(context.applicationContext, key, ref)
+            Phase.IDLE, Phase.FAILED -> start(context.applicationContext, key) { found ->
+                T3MediaCache.download(context.applicationContext, ref, original = true, progress = null) { file, _ -> found(file) }
+            }
         }
+    }
+
+    fun play(context: Context, key: String, find: ((File?) -> Unit) -> Unit) {
+        if (of(key).phase == Phase.PLAYING || of(key).phase == Phase.LOADING) stop() else start(context.applicationContext, key, find)
     }
 
     fun stop() {
@@ -49,12 +55,12 @@ object T3Sound {
         set(null)
     }
 
-    private fun start(app: Context, key: String, ref: T3MediaCache.Ref) {
+    private fun start(app: Context, key: String, find: ((File?) -> Unit) -> Unit) {
         release()
         val loading = State(key, Phase.LOADING)
         set(loading)
-        T3MediaCache.download(app, ref, original = true, progress = null) { file, _ ->
-            if (state !== loading) return@download
+        find { file ->
+            if (state !== loading) return@find
             if (file == null) set(State(key, Phase.FAILED)) else open(app, key, file)
         }
     }

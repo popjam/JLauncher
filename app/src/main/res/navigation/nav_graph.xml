@@ -364,6 +364,14 @@
         android:name="app.olauncher.ui.TamaEncyclopediaPagerFragment"
         android:label="TamaEncyclopediaPagerFragment" />
     <fragment
+        android:id="@+id/almanacCharacterFragment"
+        android:name="app.olauncher.ui.AlmanacPagerFragment"
+        android:label="AlmanacPagerFragment" />
+    <fragment
+        android:id="@+id/almanacMoodsFragment"
+        android:name="app.olauncher.ui.AlmanacMoodsFragment"
+        android:label="AlmanacMoodsFragment" />
+    <fragment
         android:id="@+id/tamaViewerFragment"
         android:name="app.olauncher.ui.TamaViewerFragment"
         android:label="TamaViewerFragment" />

@@ -51,6 +51,8 @@ object Nav {
         R.id.tamaViewerFragment to TamaViewerFragment.SLUG,
         R.id.t3RequestFragment to T3SummaryPageFragment.THREAD,
         R.id.assistantListsFragment to AssistantListPages.LIST,
+        R.id.almanacCharacterFragment to AlmanacPages.NUMBER,
+        R.id.almanacMoodsFragment to AlmanacPages.NUMBER,
     )
 
     private val ignored = setOf(SwipeTargets.SWIPE_BACK, SettingsBaseFragment.HIGHLIGHT, SupplementsFragment.SELECTED, NewsletterStoriesFragment.ORDER,

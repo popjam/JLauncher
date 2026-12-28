@@ -54,6 +54,7 @@ internal object RowIcons {
             "wifi." to WIFI, "addWifi" to PLUS, "kind" to StatIcons.HOME, "remove" to TRASH, "name." to ListIcons.TAG, "merge" to JOIN, "split" to SPLIT, "combine" to JOIN,
             "daily" to SettingsIcons.CHECK_IN, "medicine" to StatIcons.CAPSULE, "nextDay" to FolderIcons.CALENDAR, "invert" to StatIcons.LOOP, "scale" to FolderIcons.SLIDERS,
             "labels" to ListIcons.TAG, "phrases" to StatIcons.CHAT, "labelsDefault" to StatIcons.LOOP, "labelsClear" to TRASH, "phrasesClear" to TRASH, "card:" to SettingsIcons.CARDS,
+            "almanac.columns" to FolderIcons.CARDS, "almanac.order" to FolderIcons.LIST, "almanac.moment" to BELL, "almanac.download" to DOWN, "almanac.space" to StatIcons.PHONE,
             "stepGoal" to StatIcons.STEPS, "pornFromMac" to StatIcons.LAPTOP, "folder:" to StatIcons.FOLDER, "project." to StatIcons.FOLDER, "search." to FolderIcons.SEARCH,
             "stats" to StatIcons.MOOD, "lists" to SettingsIcons.LISTS,
 

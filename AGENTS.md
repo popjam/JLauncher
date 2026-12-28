@@ -509,6 +509,18 @@ Behaviours (keep them on every page):
   down. In every other case the message goes to the usual channel and Android decides; that includes an avatar without a sound. The same message doesn't sound again within 2 minutes. No other notification may use it.
 - Testing: `t3-mock` `/_avatars` (see its docstring) with test drawings in Drive `My Drive/2026-12-23 Avatar sets/drawings`.
 
+## Almanac
+- Projects › JLauncher › Almanac: every past daily character (`ui/AlmanacPages.kt`, `AlmanacViews.kt`, `AlmanacSheet.kt`, `AlmanacSettings.kt`; rules `t3/Almanac.kt`, tested). T3 Mod keeps
+  the characters, numbers them and adds new ones by itself (its AGENTS.md); the phone only shows its copy. No row leads there from the avatar or its settings (James, 2026-12-28).
+- A character may lack anything but a drawing: sounds, moods, speech bubble. A missing part is left out, never shown as an error, and appears once T3 Mod has it.
+- The copy (`t3/AlmanacStore.kt`) is `noBackupFilesDir/almanac`: a list, one gzipped file of drawings per character and sounds as AAC (`t3/SoundPress.kt`; the wav stays if that fails). Nothing reads
+  it before Almanac or the new character sheet opens; the JLauncher folder's count comes from prefs `almanac`.
+- `t3/AlmanacSync.kt` starts only when `GET /assistant` names a newer `almanac.changedAt`, or when Almanac opens (at most once a minute): one WorkManager job for drawings, one for sounds
+  (Wi-Fi unless `almanac.download` is any). No timer of its own. The backup machine's answers are ignored.
+- The new character sheet shows once per character, never for those there at the first copy, and never over a sheet, in a call or while the assistant is locked.
+- Its sounds play through `T3Sound`, on the media volume.
+- Testing: `t3-mock` `POST /_almanac {"dir", "count"}`; a higher count = a new character.
+
 ## Assistant's drawing on Home
 - This is Classic's; the other layouts draw the face as a part of the header.
 - The assistant's current chat face on Home (`ui/HomeDrawing.kt`, `ui/t3ui/AssistantDrawingView.kt`), its own view in
@@ -644,7 +656,7 @@ Behaviours (keep them on every page):
   has no assistant entry or phone-only reason.
 - What it reaches: the phone's share in lockdown's database. The phone publishes its settings (`/assistant/schema`, with
   the ops its build takes) and its lists and data by area (`/assistant/state/<area>`: home, apps, lists, places, people,
-  stats, checkin, limits, money, defensive, projects, lockdown, tama, update), and takes changes from `/assistant/commands`,
+  stats, checkin, limits, money, defensive, projects, lockdown, tama, update, almanac), and takes changes from `/assistant/commands`,
   answering at `/assistant/results/<id>` (shapes, undo, unlock and refresh rules in `tools/assistant/PROTOCOL.md`;
   `tools/lockdown-pa/assistant_queue.py` is the PC side, `app/.../assistant/` the phone side). Read only, from Google Drive: the phone's backup (screen
   time, steps, sleep, music, spending, and the fallback for areas an older phone build doesn't share, with its age), the
@@ -701,6 +713,8 @@ Behaviours (keep them on every page):
     and `group-essential` take `auto` (back to the phone's own choice); `money icon` without an icon (or `none`) = the
     default. Home actions check the Home slot hasn't changed since the phone shared it. List settings take their choices'
     names, comma separated (`none` = empty).
+  - Almanac: `almanac` (every past daily character), `almanac show <who>` (number, name, date, moods and sounds), `almanac open [<who>] [--moods]` (opens it on the phone; refused where
+    the phone's own row would be). Its settings are `almanac.columns`, `almanac.order`, `almanac.moment` and `almanac.download`. Playing a sound and leafing through are phone only: they need its screen.
   - Money in and sent: `money moves [--days 30]` (totals, money in, sent, between his own accounts, and CommBank alerts not understood,
     each with its id; the last 90 days), `money move-add in|sent|own <amount> [<who>] [--kind x] [--time "2026-12-20 09:00"]`,
     `money move-edit <id or words> direction=… amount=… who=… kind=…` (also turns an unrecognised alert into one of them),

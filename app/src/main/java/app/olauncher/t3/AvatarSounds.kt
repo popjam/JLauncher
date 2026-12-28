@@ -42,6 +42,8 @@ object AvatarSounds {
 
     private fun file(context: Context, id: String) = File(dir(context), "$id.wav")
 
+    fun kept(context: Context, id: String): File? = file(context, id).takeIf { it.isFile }
+
     fun sync(context: Context, avatars: List<Avatar>) {
         val wanted = avatars.flatMap { it.sounds.values }.filter { ID.matches(it) }.toSet()
         dir(context).listFiles()?.filter { it.name.removeSuffix(".wav") !in wanted }?.forEach { it.delete() }

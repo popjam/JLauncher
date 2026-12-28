@@ -147,6 +147,7 @@ data class AssistantChat(
     val avatarHoldSound: Boolean = true,
     val avatarNotificationSound: Boolean = true,
     val remind: AssistantRemind? = null,
+    val almanac: AlmanacNews? = null,
 ) {
     val moods: List<Mood> by lazy { T3Moods.parse(moodsJson) }
 }
@@ -223,7 +224,8 @@ object T3Assistant {
             o.str("avatar"), AvatarRef.parse(o.optJSONArray("avatars")), o.optBoolean("avatarHold", true), o.str("avatarMoves") ?: T3Moods.MOVES_OFF,
             o.optInt("avatarEverySeconds", 20), o.optBoolean("avatarBatterySaver", true), o.optInt("moodMusicSeconds", 0),
             o.optInt("moodOfflineSeconds", app.olauncher.helper.Reach.WAIT_SECONDS), o.optBoolean("avatarHoldSound", true),
-            o.optBoolean("avatarNotificationSound", true), T3Jobs.remind(o.optJSONObject("remind")))
+            o.optBoolean("avatarNotificationSound", true), T3Jobs.remind(o.optJSONObject("remind")),
+            AlmanacNews.parse(o.optJSONObject("almanac")))
     }
 
     fun parseInbox(inboxBody: String?): AssistantInboxRow? {

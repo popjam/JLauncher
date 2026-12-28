@@ -82,9 +82,9 @@ internal object PhoneActionOps : OpArea {
         return true
     }
 
-    private fun failed(message: String): Nothing = AssistantRules.refuse(AssistantRules.Code.FAILED, message)
+    internal fun failed(message: String): Nothing = AssistantRules.refuse(AssistantRules.Code.FAILED, message)
 
-    private fun launch(context: Context, send: Intent) {
+    internal fun launch(context: Context, send: Intent, blocked: String = "Android blocked opening the clock app.", refused: String = "The clock app didn't accept it.") {
         if (isAccessServiceEnabled(context)) until(SERVICE_WAIT_MS) { MyAccessibilityService.service != null }
         val service = MyAccessibilityService.service ?: AssistantRules.needsPermission("accessibility")
         if (send.resolveActivity(context.packageManager) == null) AssistantRules.missing("No clock app on the phone takes this.")
@@ -93,8 +93,8 @@ internal object PhoneActionOps : OpArea {
         PhoneActionActivity.waiting[token] = wait
         try {
             runCatching { service.startActivity(PhoneActionActivity.intent(service, send, token)) }
-            if (!wait.latch.await(LAUNCH_WAIT_MS, TimeUnit.MILLISECONDS)) failed("Android blocked opening the clock app.")
-            if (!wait.sent) failed("The clock app didn't accept it.")
+            if (!wait.latch.await(LAUNCH_WAIT_MS, TimeUnit.MILLISECONDS)) failed(blocked)
+            if (!wait.sent) failed(refused)
         } finally {
             PhoneActionActivity.waiting.remove(token)
         }

@@ -154,6 +154,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         showMoodPromptIfDue()
         WhatsNewSheet.showIfUpdated(requireContext())
         BackupNotice.showIfStopped(this)
+        AlmanacSheet.showIfDue(this, app.olauncher.t3.AlmanacStore.HOME)
         DefensivePrompt.showIfDue(this) { if (_binding != null) populateHomeScreen(false) }
         app.olauncher.t3.T3AppUpdate.onChange = { if (_binding != null) showAppUpdate() }
         showAppUpdate()

@@ -111,6 +111,9 @@ internal object RowGate {
         return true
     }
 
+    fun refusesQuietly(context: Context, path: String): Boolean =
+        RowLocks.throughLocked(path) { folder -> until(context, ProjectFolders.route(context, folder)) != null }
+
     fun <K> siblings(context: Context, list: NavRoute?, keys: List<K>, opened: K, route: (K) -> NavRoute?): List<K> =
         if (until(context, list) != null) listOf(opened) else unlocked(context, keys, opened, route)
 

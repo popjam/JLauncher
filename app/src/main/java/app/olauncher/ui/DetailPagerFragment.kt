@@ -26,7 +26,7 @@ abstract class DetailPagerFragment : Fragment(), PageHost {
     override val scrolls = mutableMapOf<String, Int>()
 
     /** A new page of this kind, and the arguments that make it [key]'s */
-    internal abstract fun newPage(): DetailPageFragment
+    internal abstract fun newPage(): Fragment
 
     /** A new page for [key]; pages of one kind by default (projects make each its own kind) */
     internal open fun newPage(key: String): Fragment = newPage()

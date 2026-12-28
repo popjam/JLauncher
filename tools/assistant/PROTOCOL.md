@@ -23,6 +23,8 @@ How the phone (`app/src/main/java/app/olauncher/assistant/`) and the PC tools (`
   `brightness.set {percent: "0".."100"|"auto"}`, `torch.set {on}`, `dnd.set {on}`. Missing rights answer `permission`
   with "accessibility", "Modify system settings" or "Do Not Disturb access". State area `clock` =
   `{nextAlarm: "yyyy-MM-dd HH:mm"|"none"}`.
+- **Almanac.** `almanac.open {number?, moods?}` opens Almanac, a character or their moods → `after {opened, moods}`; no undo, `lockdown` while that page is
+  locked, `permission` without the accessibility service. State area `almanac` = `{bytes, characters: [{number, name, what, date, moods, sounds, onPhone}]}`.
 - **Defensive answers.** `defensive.answer {id, pick: "<option id>"|"not-now"|"tomorrow"}` or `{id, fix}` (`fix` as
   in a suggestion's options) → `after {label}`; no undo. The phone reads `/defensive` first when it doesn't hold that
   suggestion. `expiresAt`: 10 minutes for a change that starts at once (never past the suggestion), else the

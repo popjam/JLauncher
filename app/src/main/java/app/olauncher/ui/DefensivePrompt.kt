@@ -48,7 +48,7 @@ object DefensivePrompt {
         if (showingId == id) showing?.dismiss()
     }
 
-    private fun quiet(context: Context): Boolean {
+    internal fun quiet(context: Context): Boolean {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         if (audio?.mode in setOf(AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE)) return true
         val last = MyAccessibilityService.lastApp

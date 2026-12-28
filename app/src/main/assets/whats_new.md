@@ -5,6 +5,7 @@
 - Cards that need you in the chat can be folded to one line. Hold the line or the card's orange top to be reminded later or to drop a question.
 - A quiz in the assistant's chat is always a small card now. Tap Answer to open it.
 - When your assistant asks something, two or three short answers appear under its message. Tap one to send it, or hold it to edit in Reply first. Turn it off in T3 settings › Assistant.
+- Projects › JLauncher now has Almanac: every past assistant character with its number, name, date, moods and sounds. A new one shows on Home when it joins.
 - Your assistant can send you sounds in its chat. Tap one to play it, tap again to pause.
 - Avatars can have their own sound for each mood. Hold the avatar on Home to hear its mood; your assistant's notifications use its sound too.
 - The red update button now floats over Home at the bottom, so your apps no longer move up when it appears.

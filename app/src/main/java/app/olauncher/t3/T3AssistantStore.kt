@@ -42,6 +42,7 @@ object T3AssistantStore {
         prefs(context).edit().clear().apply()
         times(context).edit().clear().apply()
         T3Avatars.clear(context)
+        AlmanacStore.clear(context)
         AssistantListsStore.clear(context)
         parsed = null
         T3CardMemory.clear()
@@ -245,6 +246,7 @@ object T3AssistantStore {
             val chat = T3Assistant.parse(body) ?: return Result.Unreachable
             if (!keep(app, body, if (backedUp) T3Store(app).backup?.url else null, ask)) return Result.Fresh(chat(app) ?: chat)
             if (!backedUp) dropGone(app, chat, askedAt)
+            if (!backedUp) AlmanacSync.heard(app, chat.almanac)
             T3Assistant.machineState(chat)?.let { T3Restart.learn(app, listOf(it)) }
             if (chat.availability == T3Availability.ONLINE.wire) T3Outbox.drainSoon(app)
             changed()

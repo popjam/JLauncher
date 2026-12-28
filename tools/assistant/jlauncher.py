@@ -19,6 +19,7 @@ sys.path.insert(0, HERE)
 import phone_settings as S  # noqa: E402
 import areas as A  # noqa: E402
 import phone_actions as P  # noqa: E402
+import almanac as AL  # noqa: E402
 import app_update as U  # noqa: E402
 import notifications as N  # noqa: E402
 
@@ -57,6 +58,8 @@ Now on the phone (wakes it and waits; a command the phone doesn't take in 2 minu
   brightness <percent|auto>
   torch on|off
   dnd on|off                      Do Not Disturb
+  almanac open [<who>] [--moods]  open Almanac, one character or their moods on the phone
+  almanac [show <who>]            every past daily character, or one: number, name, date, moods and sounds
   clock                           the phone's next alarm
   voice                           how the last 20 recordings became text: live or from the recording, why, and the wait (no words)
 
@@ -738,7 +741,7 @@ class PhoneUndo:
         self.ctx = ctx
 
     def handles(self, op):
-        return op in P.OPS
+        return op in P.OPS or op in AL.OPS
 
     def send(self, op, args, text, expect, undo_of):
         return P.send(self.ctx, op, args, text, expect=expect, undo_of=undo_of)
@@ -804,6 +807,7 @@ def parser(ops=None):
     st.add_parser("json")
     A.add_parsers({"journal": j, "stats": s, "checkin": c, "settings": st}, ops, sub)
     P.add_parsers(sub)
+    AL.add_parsers(sub)
     DA.add_parser(sub)
     N.add_parser(sub)
     sub.add_parser("changes").add_argument("--days", type=int, default=7)
@@ -819,6 +823,7 @@ COMMANDS = {"journal": cmd_journal, "stats": cmd_stats, "checkin": cmd_checkin, 
 COMMANDS.update({name: A.cmd_area for name in A.AREA_CMDS + ["tama", "phone"]})
 COMMANDS.update({name: P.cmd for name in P.COMMANDS})
 COMMANDS["defensive-answer"] = DA.cmd
+COMMANDS["almanac"] = AL.cmd
 
 
 def main(argv=None, ctx=None):

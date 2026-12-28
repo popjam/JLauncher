@@ -337,6 +337,10 @@ class T3Api(server: String, private val token: String? = null, private val conne
 
     fun assistantAvatar(name: String): String = call("GET", "/assistant/avatars?name=" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
 
+    fun almanac(since: String?): String = call("GET", "/assistant/almanac" + (since?.let { "?since=" + enc(it) } ?: ""))
+
+    fun almanacCharacter(number: Int): String = call("GET", "/assistant/almanac/$number")
+
     fun avatarSound(id: String): T3Body = raw("GET", "/assistant/avatar-sound?id=${enc(id)}", null)
 
     fun assistantLine(ask: LineAsk): String = call("POST", "/assistant/line", ask.json().toString(), readMs = LINE_READ_MS)

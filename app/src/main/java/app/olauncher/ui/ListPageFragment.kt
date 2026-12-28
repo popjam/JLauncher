@@ -144,6 +144,8 @@ abstract class ListPageFragment : Fragment() {
 
     internal open fun over(page: FrameLayout) {}
 
+    internal open fun ownHeader(): View? = null
+
     internal val steps = app.olauncher.helper.RowSteps({ step -> main.post(step) })
     internal val rowSpots = LinkedHashMap<String, View>()
     internal var partial = false
@@ -405,7 +407,7 @@ abstract class ListPageFragment : Fragment() {
         val list = _rows ?: return
         (header as? FrameLayout)?.let { slot ->
             slot.removeAllViews()
-            slot.addView(titleHeader())
+            slot.addView(ownHeader() ?: titleHeader())
         }
         list.removeAllViews()
         render()

@@ -43,7 +43,12 @@ import app.olauncher.ui.ProjectRegistry
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Drafts
+import app.olauncher.t3.AlmanacRules
+import app.olauncher.t3.AlmanacStore
 import app.olauncher.t3.T3PhoneKey
+import app.olauncher.ui.ALMANAC_DOWNLOADS
+import app.olauncher.ui.ALMANAC_MOMENTS
+import app.olauncher.ui.ALMANAC_ORDERS
 import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3SideButton
@@ -108,6 +113,7 @@ object AssistantSettings {
     private val NOTES = listOf(SETTINGS, R.string.settings_notes)
     private val BATTERY = listOf(SETTINGS, R.string.battery)
     private val PROJECTS_PA = listOf(SETTINGS, R.string.settings_projects, R.string.t3_quick_sheet, R.string.t3_side_button)
+    private val ALMANAC = listOf(SETTINGS, R.string.settings_projects, R.string.app_name, R.string.almanac)
     private val LOCKDOWN = listOf(SETTINGS, R.string.lockdown)
     private val LOCKDOWN_GUARDS = LOCKDOWN + R.string.lockdown_phone_settings
     private val LOCKDOWN_LIMITS = LOCKDOWN + R.string.lockdown_app_limits
@@ -538,6 +544,15 @@ object AssistantSettings {
             phoneNumber(T3PhoneKey.PICTURE_HEIGHT, R.string.t3p_picture_height),
             phoneNumber(T3PhoneKey.JOURNAL_WORDS, R.string.t3p_journal_words, NOTES),
 
+            SettingDef("almanac.columns", "almanac.columns", ALMANAC, R.string.almanac_columns, SettingType.INT, min = AlmanacRules.COLUMNS_MIN, max = AlmanacRules.COLUMNS_MAX,
+                get = { c -> AlmanacStore.columns(c) }, set = { c, v -> AlmanacStore.setColumns(c, int(v)) }),
+            SettingDef("almanac.order", "almanac.order", ALMANAC, R.string.almanac_order, SettingType.CHOICE, choices = { ALMANAC_ORDERS.map { (v, l) -> Choice(v, l) } },
+                get = { c -> if (AlmanacStore.newestFirst(c)) "newest" else "oldest" }, set = { c, v -> AlmanacStore.setNewestFirst(c, str(v) == "newest") }),
+            SettingDef("almanac.moment", "almanac.moment", ALMANAC, R.string.almanac_new, SettingType.CHOICE, choices = { ALMANAC_MOMENTS.map { (v, l) -> Choice(v, l) } },
+                get = { c -> AlmanacStore.moment(c) }, set = { c, v -> AlmanacStore.setMoment(c, str(v)) }),
+            SettingDef("almanac.download", "almanac.download", ALMANAC, R.string.almanac_download, SettingType.CHOICE, choices = { ALMANAC_DOWNLOADS.map { (v, l) -> Choice(v, l) } },
+                get = { c -> AlmanacStore.download(c) }, set = { c, v -> AlmanacStore.setDownload(c, str(v)) }),
+
             SettingDef("lockdown.blockNewApps", "blockNew", LOCKDOWN, R.string.lockdown_block_new_apps, SettingType.BOOL, loosens = "off",
                 get = { c -> prefs(c).lockdownBlockNew }, set = { c, v -> NewApps.setOn(prefs(c), bool(v)) }, guard = offLoosens),
             guardSwitch(Lockdown.Lock.APP_LIST, R.string.lockdown_lock_app_list),
@@ -614,7 +629,7 @@ object AssistantSettings {
     }
 
     val elsewhere: Map<String, String> = linkedMapOf(
-        "hidden" to "nav", "homeAvatar" to "nav", "drawingReset" to "home.drawing.place", "moveWidgets" to "phoneOnly", "homeAppList" to "nav", "partReset" to "home.look.reset", "lookReset" to "home.look.reset", "hiddenApps" to "apps.unhide", "homes" to "nav", "today" to "nav",
+        "almanac.space" to "nav", "hidden" to "nav", "homeAvatar" to "nav", "drawingReset" to "home.drawing.place", "moveWidgets" to "phoneOnly", "homeAppList" to "nav", "partReset" to "home.look.reset", "lookReset" to "home.look.reset", "hiddenApps" to "apps.unhide", "homes" to "nav", "today" to "nav",
         "delete" to "places.history.delete", "calls" to "phoneOnly", "report" to "phoneOnly", "claudeKey" to "phoneOnly", "summarise" to "phoneOnly",
         "item." to "phoneOnly", "holdOrder" to "phoneOnly", "hidden." to "lists.row.hide", "stat." to "nav", "newStat" to "stats.create",
         "folder" to "phoneOnly", "export" to "phoneOnly", "import" to "phoneOnly", "launcher" to "phoneOnly", "tutorial" to "phoneOnly",
