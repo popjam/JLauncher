@@ -32,7 +32,7 @@ internal object RowIcons {
             "homePages" to FolderIcons.BUBBLES, "clock" to CLOCK, "alignment" to FolderIcons.LIST, "bottom" to DOWN, "moveWidgets" to SettingsIcons.GESTURES,
             "homeAvatar" to StatIcons.MOOD, "drawing" to EYE, "drawingSize" to SIZE, "bubbleSize" to SIZE, "drawingBadge" to BELL, "drawingReset" to StatIcons.LOOP, "faces" to StatIcons.MOOD,
             "drawingSky" to StatIcons.SUN, "skyHot" to T3Icons.THERMOMETER, "skyFrosty" to FROST, "skyWindy" to WIND, "drawingGlass" to GLASS,
-            "textSize" to LETTER, "home.t3TextSize" to LETTER, "t3.textSize" to LETTER, "theme" to HALF, "statusBar" to StatIcons.BATTERY,
+            "textSize" to LETTER, "home.t3TextSize" to LETTER, "home.assistantTextSize" to LETTER, "t3.textSize" to LETTER, "theme" to HALF, "statusBar" to StatIcons.BATTERY,
             "screenTime" to StatIcons.SCREEN, "weather" to StatIcons.SUN, "temperature" to T3Icons.THERMOMETER, "hidden" to EYE,
             "part.show." to EYE, "part.place." to ListIcons.PIN, "part.size." to SIZE, "part.color." to COLOUR, "part.opens." to SettingsIcons.APPS, "part." to FolderIcons.CARDS,
             "widgetDetails" to FolderIcons.LIST, "lookReset" to StatIcons.LOOP, "partReset" to StatIcons.LOOP, "icons" to SettingsIcons.APPS, "iconSize" to SIZE,

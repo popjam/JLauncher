@@ -144,6 +144,7 @@ object AssistantSettings {
         "system" to AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
     private val TEXT = listOf("smallest" to 0.8f, "small" to 0.9f, "normal" to 1.0f, "large" to 1.15f, "larger" to 1.3f)
     private val T3_TEXT = listOf("normal" to 1.0f, "15" to 1.15f, "30" to 1.3f, "50" to 1.5f)
+    private val CHAT_TEXT = T3_TEXT + listOf("75" to 1.75f, "100" to 2.0f)
     private val DOWN = listOf("notifications" to Constants.SwipeDownAction.NOTIFICATIONS, "search" to Constants.SwipeDownAction.SEARCH)
     private val HOME_ON_HOME = listOf("nothing" to WhereIWas.Choice.NOTHING, "recents" to WhereIWas.Choice.RECENTS, "whereIWas" to WhereIWas.Choice.WHERE_I_WAS)
     private val WEEK = listOf("monday" to DayOfWeek.MONDAY, "sunday" to DayOfWeek.SUNDAY, "saturday" to DayOfWeek.SATURDAY)
@@ -331,6 +332,11 @@ object AssistantSettings {
                     Choice("50", R.string.t3_text_50)) },
                 get = { c -> T3_TEXT.firstOrNull { Math.abs(it.second - prefs(c).t3TextScale) < 0.02f }?.first ?: "normal" },
                 set = { c, v -> prefs(c).t3TextScale = valueOf(T3_TEXT, v) }),
+            SettingDef("home.assistantTextSize", "home.assistantTextSize", HOME, R.string.assistant_text_size, SettingType.CHOICE,
+                choices = { listOf(Choice("normal", R.string.size_normal), Choice("15", R.string.t3_text_15), Choice("30", R.string.t3_text_30),
+                    Choice("50", R.string.t3_text_50), Choice("75", R.string.t3_text_75), Choice("100", R.string.t3_text_100)) },
+                get = { c -> CHAT_TEXT.firstOrNull { Math.abs(it.second - prefs(c).assistantTextScale) < 0.02f }?.first ?: "normal" },
+                set = { c, v -> prefs(c).assistantTextScale = valueOf(CHAT_TEXT, v) }),
             SettingDef("home.theme", "theme", HOME, R.string.theme_mode, SettingType.CHOICE, restyles = true,
                 choices = { listOf(Choice("dark", R.string.dark), Choice("light", R.string.light), Choice("system", R.string.system_default)) },
                 get = { c -> pick(THEME, prefs(c).appTheme, "system") },

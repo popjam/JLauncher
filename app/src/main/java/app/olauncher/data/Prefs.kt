@@ -58,6 +58,7 @@ class Prefs(context: Context) {
     private val SWIPE_DOWN_ACTION = "SWIPE_DOWN_ACTION"
     private val TEXT_SIZE_SCALE = "TEXT_SIZE_SCALE"
     private val T3_TEXT_SCALE = "T3_TEXT_SCALE"
+    private val ASSISTANT_TEXT_SCALE = "ASSISTANT_TEXT_SCALE"
     private val PRO_MESSAGE_SHOWN = "PRO_MESSAGE_SHOWN"
     private val HIDE_SET_DEFAULT_LAUNCHER = "HIDE_SET_DEFAULT_LAUNCHER"
     private val SCREEN_TIME_LAST_UPDATED = "SCREEN_TIME_LAST_UPDATED"
@@ -324,10 +325,16 @@ class Prefs(context: Context) {
         get() = prefs.getFloat(TEXT_SIZE_SCALE, 1.0f)
         set(value) = prefs.edit { putFloat(TEXT_SIZE_SCALE, value).apply() }
 
-    /** T3 text size, on top of [textSizeScale] (T3 thread pages, quizzes, the Personal Assistant sheet) */
     var t3TextScale: Float
         get() = prefs.getFloat(T3_TEXT_SCALE, 1.3f)
-        set(value) = prefs.edit { putFloat(T3_TEXT_SCALE, value).apply() }
+        set(value) {
+            if (!prefs.contains(ASSISTANT_TEXT_SCALE)) assistantTextScale = t3TextScale
+            prefs.edit { putFloat(T3_TEXT_SCALE, value).apply() }
+        }
+
+    var assistantTextScale: Float
+        get() = prefs.getFloat(ASSISTANT_TEXT_SCALE, t3TextScale)
+        set(value) = prefs.edit { putFloat(ASSISTANT_TEXT_SCALE, value).apply() }
 
     var proMessageShown: Boolean
         get() = prefs.getBoolean(PRO_MESSAGE_SHOWN, false)

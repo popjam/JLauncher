@@ -6,7 +6,7 @@ import android.view.ContextThemeWrapper
 import app.olauncher.R
 import app.olauncher.data.Prefs
 
-class T3TextContext {
+class T3TextContext(private val size: (Prefs) -> Float = { it.t3TextScale }) {
     private var base: Context? = null
     private var scale = 0f
     private var night = 0
@@ -14,7 +14,7 @@ class T3TextContext {
 
     fun of(base: Context?): Context? {
         base ?: return null
-        val t3 = Prefs(base).t3TextScale
+        val t3 = size(Prefs(base))
         if (t3 <= 1.01f) return base
         val now = base.resources.configuration
         val fontScale = now.fontScale * t3

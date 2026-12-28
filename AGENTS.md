@@ -237,7 +237,8 @@ One size:
   title `TEXT_LARGE`. Build rows with `StatListFragment.statRow`; never give one its own text size, and nothing shrinks to fit. A long name wraps;
   a value that doesn't fit beside the name goes under it (`FlatRow`), on two lines at most.
 - Text size (`home.textSize`, at the top of Settings and in Settings › Home screen) is the only thing that changes that size. T3 text size
-  (`home.t3TextSize`) is only for reading: the assistant chat, replies, quizzes and the boxes you type in. Rows and list titles inside those pages drop it
+  (`home.t3TextSize`) is only for reading: replies, quizzes and the boxes you type in. The assistant's chat and the small card have their own (`home.assistantTextSize`,
+  up to twice as big, the same as T3 text size until it is chosen); what is drawn there must fit at 320x570 with the largest. Rows and list titles inside those pages drop it
   (`T3TextContext.lists`).
 - A swipeable data list whose load waits for the network or a slow read gives `DataLists.Source.kept`: its last known rows, from what's already on the
   phone, with no fetch. The pages beside the one shown draw them at once; only the page shown loads fresh ones (`loadsWhenShown`).

@@ -56,7 +56,7 @@ internal object JobCardView {
         if (percent != null && (state == AssistantJobState.WORKING || state == AssistantJobState.WAITING))
             strip.count.text = context.getString(R.string.t3j_percent, percent)
         val box = CardStrip.box(context, fill)
-        box.addView(strip.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardStrip.HIGH_DP.dpToPx()))
+        box.addView(strip.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardStrip.high(context)))
         val body = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(12.dpToPx(), 8.dpToPx(), 12.dpToPx(), 8.dpToPx())

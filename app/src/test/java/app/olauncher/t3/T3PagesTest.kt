@@ -204,7 +204,7 @@ class T3PagesTest {
         val t3 = AssistantSettings.defs.filter { it.id.startsWith("t3") || it.id.startsWith("pa.") || it.id.startsWith("home.draw") || it.id == "home.part.face.opens" }
         assertEquals(listOf("pa.openInLockdown"), t3.filter { it.loosens != "never" }.map { it.id })
         listOf("pa.sideButton", "pa.iconsOpen", "pa.iconNames", "pa.afterSending", "pa.recordOnOpen", "home.drawing", "home.drawingSize", "home.drawingBadge",
-            "home.bubbleSize", "home.drawingSky", "home.drawingGlass", "home.faces", "home.t3TextSize")
+            "home.bubbleSize", "home.drawingSky", "home.drawingGlass", "home.faces", "home.t3TextSize", "home.assistantTextSize")
             .forEach { assertNotNull(it, AssistantSettings.def(it)) }
     }
 }

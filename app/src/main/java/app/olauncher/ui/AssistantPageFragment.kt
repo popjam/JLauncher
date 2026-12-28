@@ -115,7 +115,7 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 class AssistantPageFragment : Fragment() {
-    private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
+    private val t3Text = app.olauncher.ui.t3ui.T3TextContext { it.assistantTextScale }
     override fun getContext(): android.content.Context? = t3Text.of(super.getContext())
 
     companion object {
@@ -1030,7 +1030,7 @@ class AssistantPageFragment : Fragment() {
             val top = if (headerMode == AssistantHeader.HIDDEN || header.visibility == View.GONE) 0 else header.height
             val words = (if (status.visibility == View.GONE) 0 else status.height) +
                 (if (blockedUntil == null || scroll.visibility == View.GONE) 0 else lockView.height)
-            cardView.maxHeightPx = (inner - top - words).coerceAtLeast(96.dpToPx())
+            cardView.maxHeightPx = (inner - top - words).coerceAtLeast(minOf(96.dpToPx(), inner - words)).coerceAtLeast(0)
         }
         val sig = listOf(style, name, pageInk, headerMode)
         if (sig == headerSig) return
@@ -1484,10 +1484,10 @@ class AssistantPageFragment : Fragment() {
     }
 
     private fun suggestions(m: AssistantMessage, ink: Int): View = ReplySuggestionsView(requireContext(), m.suggestions, ink, { tapSuggestion(m, it) }, { editSuggestion(m, it) }).apply {
-        val over = (ReplySuggestionsView.TOUCH_DP - ReplySuggestionsView.PILL_DP) / 2
+        val over = spare / 2
         layoutParams = rowParams().apply {
-            topMargin = (SUGGESTIONS_TOP_DP - over).dpToPx()
-            bottomMargin = (SUGGESTIONS_BOTTOM_DP - over).dpToPx()
+            topMargin = SUGGESTIONS_TOP_DP.dpToPx() - over
+            bottomMargin = SUGGESTIONS_BOTTOM_DP.dpToPx() - over
         }
     }
 

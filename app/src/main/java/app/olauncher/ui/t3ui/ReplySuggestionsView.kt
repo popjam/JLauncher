@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -22,7 +23,13 @@ import app.olauncher.t3.T3ReplySuggestions
 @SuppressLint("ViewConstructor")
 internal class ReplySuggestionsView(context: Context, words: List<String>, ink: Int, onTap: (String) -> Unit, onHold: (String) -> Unit) : ViewGroup(context) {
 
-    private var fits = 0
+    private val letters = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TEXT_SP, context.resources.displayMetrics)
+    private val high = maxOf(PILL_DP.dpToPx(), (letters * 1.3f).toInt() + 8.dpToPx())
+    private val touch = maxOf(TOUCH_DP.dpToPx(), high + 4.dpToPx())
+    private val larger = high > PILL_DP.dpToPx()
+    private var rows = emptyList<Int>()
+
+    val spare get() = touch - high
 
     init {
         words.forEach { addView(pill(it, ink, onTap, onHold)) }
@@ -36,6 +43,7 @@ internal class ReplySuggestionsView(context: Context, words: List<String>, ink: 
         setShadowLayer(0f, 0f, 0f, 0)
         gravity = Gravity.CENTER
         maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
         includeFontPadding = false
         minimumWidth = LEAST_DP.dpToPx()
         background = StateListDrawable().apply {
@@ -55,11 +63,11 @@ internal class ReplySuggestionsView(context: Context, words: List<String>, ink: 
 
     private fun outline(ink: Int, line: Int, fill: Int): InsetDrawable {
         val shape = GradientDrawable().apply {
-            cornerRadius = PILL_DP.dpToPx().toFloat()
+            cornerRadius = high.toFloat()
             color = ColorStateList.valueOf(fill)
             setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(ink, line))
         }
-        val down = (TOUCH_DP - PILL_DP).dpToPx() / 2
+        val down = spare / 2
         return InsetDrawable(shape, HALF_GAP_DP.dpToPx(), down, HALF_GAP_DP.dpToPx(), down)
     }
 
@@ -67,28 +75,33 @@ internal class ReplySuggestionsView(context: Context, words: List<String>, ink: 
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wide = MeasureSpec.getSize(widthMeasureSpec)
-        val tall = TOUCH_DP.dpToPx()
-        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        pills().forEach { it.measure(any, MeasureSpec.makeMeasureSpec(tall, MeasureSpec.EXACTLY)) }
-        fits = T3ReplySuggestions.fit(pills().map { it.measuredWidth }, wide + 2 * HALF_GAP_DP.dpToPx(), 0)
-        setMeasuredDimension(wide, if (fits == 0) 0 else tall)
+        val room = wide + 2 * HALF_GAP_DP.dpToPx()
+        val width = MeasureSpec.makeMeasureSpec(if (larger) room else 0, if (larger) MeasureSpec.AT_MOST else MeasureSpec.UNSPECIFIED)
+        pills().forEach { it.measure(width, MeasureSpec.makeMeasureSpec(touch, MeasureSpec.EXACTLY)) }
+        rows = T3ReplySuggestions.rows(pills().map { it.measuredWidth }, room, if (larger) 2 else 1)
+        setMeasuredDimension(wide, rows.size * touch)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        var x = -HALF_GAP_DP.dpToPx()
+        val shown = rows.sum()
         pills().forEachIndexed { i, pill ->
-            val shown = i < fits
-            pill.importantForAccessibility = if (shown) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            if (shown) {
-                pill.layout(x, 0, x + pill.measuredWidth, pill.measuredHeight)
+            pill.importantForAccessibility = if (i < shown) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            if (i >= shown) pill.layout(0, 0, 0, 0)
+        }
+        var next = 0
+        rows.forEachIndexed { row, count ->
+            var x = -HALF_GAP_DP.dpToPx()
+            pills().subList(next, next + count).forEach { pill ->
+                pill.layout(x, row * touch, x + pill.measuredWidth, row * touch + pill.measuredHeight)
                 x += pill.measuredWidth
-            } else pill.layout(0, 0, 0, 0)
+            }
+            next += count
         }
     }
 
     companion object {
-        const val TOUCH_DP = 46
-        const val PILL_DP = 28
+        private const val TOUCH_DP = 46
+        private const val PILL_DP = 28
         private const val HALF_GAP_DP = 3
         private const val SIDE_DP = 8
         private const val LEAST_DP = 68

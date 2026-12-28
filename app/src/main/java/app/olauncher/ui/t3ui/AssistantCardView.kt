@@ -268,7 +268,7 @@ class AssistantCardView(context: Context) : ScrollView(context) {
         val strip = CardStrip.strip(context, art, icon, context.getString(word), T3Colors.ON_AMBER, T3Colors.AMBER, arrow = foldable)
         counter = strip.count
         val whole = CardStrip.box(context, fill(ink, page))
-        whole.addView(strip.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardStrip.HIGH_DP.dpToPx()))
+        whole.addView(strip.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CardStrip.high(context)))
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(12.dpToPx(), 10.dpToPx(), 12.dpToPx(), 12.dpToPx())

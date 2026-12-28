@@ -60,6 +60,9 @@ class T3AssistantTest {
         assertEquals(3, T3ReplySuggestions.fit(listOf(40, 40, 10), 100, 5))
         assertEquals(2, T3ReplySuggestions.fit(listOf(40, 40, 11), 100, 5))
         assertEquals(0, T3ReplySuggestions.fit(listOf(101), 100, 5))
+        assertEquals(listOf(2), T3ReplySuggestions.rows(listOf(40, 40, 50), 100, 1))
+        assertEquals(listOf(2, 1), T3ReplySuggestions.rows(listOf(40, 40, 50), 100, 2))
+        assertEquals(emptyList<Int>(), T3ReplySuggestions.rows(listOf(101), 100, 2))
     }
 
     @Test fun aTapKeepsWhichMessageItAnswers() {

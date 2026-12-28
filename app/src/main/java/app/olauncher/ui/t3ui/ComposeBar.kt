@@ -243,7 +243,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             } else {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             }
-            maxLines = 3
+            maxLines = if (textSize > MANY_LINES_DP * resources.displayMetrics.density) 2 else 3
             isVerticalScrollBarEnabled = true
             background = null
             setPadding(2.dpToPx(), 10.dpToPx(), 2.dpToPx(), 10.dpToPx())
@@ -506,6 +506,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     companion object {
         const val ARROW_DP = 46
         private const val AWAY_MS = 5 * 60_000L
+        private const val MANY_LINES_DP = 25.5f
 
         val STOP = listOf(
             "...........",

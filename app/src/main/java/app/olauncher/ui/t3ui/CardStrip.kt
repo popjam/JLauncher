@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -18,9 +19,14 @@ import app.olauncher.ui.Style
 
 internal object CardStrip {
 
-    const val HIGH_DP = 30
+    private const val HIGH_DP = 30
     const val TOUCH_DP = 44
     const val RADIUS_DP = 16
+
+    fun high(context: Context): Int {
+        val letters = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, Style.TEXT_SMALL, context.resources.displayMetrics)
+        return maxOf(HIGH_DP.dpToPx(), (letters * 1.35f).toInt() + 4.dpToPx())
+    }
 
     fun box(context: Context, fill: Int): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL

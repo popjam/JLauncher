@@ -14,4 +14,14 @@ object T3ReplySuggestions {
         }
         return widths.size
     }
+
+    fun rows(widths: List<Int>, available: Int, most: Int): List<Int> {
+        val rows = mutableListOf<Int>()
+        while (rows.size < most) {
+            val fits = fit(widths.drop(rows.sum()), available, 0)
+            if (fits == 0) break
+            rows += fits
+        }
+        return rows
+    }
 }

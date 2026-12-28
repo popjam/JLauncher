@@ -101,7 +101,7 @@ import kotlin.concurrent.thread
  */
 class QuickSheetFragment : Fragment() {
     // T3 text size: views built from this context scale their text on top of the main size
-    private val t3Text = app.olauncher.ui.t3ui.T3TextContext()
+    private val t3Text = app.olauncher.ui.t3ui.T3TextContext { it.assistantTextScale }
     override fun getContext(): android.content.Context? = t3Text.of(super.getContext())
 
 
