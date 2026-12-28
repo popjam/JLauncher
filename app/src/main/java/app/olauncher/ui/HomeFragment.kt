@@ -49,6 +49,7 @@ import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.MoodPrompt
 import app.olauncher.helper.Skies
+import app.olauncher.scene.SceneTarget
 import app.olauncher.helper.Spending
 import app.olauncher.helper.SwipeTargets
 import app.olauncher.helper.isAccessServiceEnabled
@@ -1191,7 +1192,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         val showWeather = Weather.isEnabled(context)
         if (top != null) {
             viewModel.getWeather()
-            if (showScreenTime || AvatarNow.needsScreenTime(context)) viewModel.getTodaysScreenTime()
+            if (showScreenTime || AvatarNow.needsScreenTime(context) || prefs.homeScene && prefs.sceneScreen && context.appUsagePermissionGranted()) viewModel.getTodaysScreenTime()
             top?.refresh()
             return
         }
@@ -1247,24 +1248,26 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         binding.tvScreenTime.setPadding(10.dpToPx(), 4.dpToPx(), 10.dpToPx(), 10.dpToPx())
     }
 
-    /** What's left to spend this week, in pixel dollars, and the days until the week starts again */
-    /**
-     * The week's money left. Read here when the purchases are in memory already (no flicker); the first
-     * time, read off the main thread and shown when ready.
-     */
     private fun populateMoney() {
         val context = requireContext()
         if (Spending.isLoaded()) {
-            showMoney(Spending.thisWeek(context)?.takeIf { Spending.showOnHome(context) })
+            takeMoney(Spending.thisWeek(context))
             return
         }
         val appContext = context.applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             val week = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { Spending.thisWeek(appContext)?.takeIf { Spending.showOnHome(appContext) } }.getOrNull()
+                runCatching { Spending.thisWeek(appContext) }.getOrNull()
             }
-            if (_binding != null) showMoney(week)
+            if (_binding != null) takeMoney(week)
         }
+    }
+
+    private var moneyWeek: Pair<Long, Long>? = null
+
+    private fun takeMoney(week: Pair<Long, Long>?) {
+        moneyWeek = week
+        showMoney(week?.takeIf { Spending.showOnHome(requireContext()) })
     }
 
     private fun showMoney(week: Pair<Long, Long>?) {
@@ -1678,7 +1681,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             drawing?.hide()
             appViews.forEach { it.setCompoundDrawablesRelative(null, null, null, null) }
             top = HomeTop(binding.mainLayout, apps, appViews, binding.pageIndicator,
-                listOf(binding.setDefaultLauncher, binding.firstRunTips), binding.appUpdate, topHost)
+                listOf(binding.setDefaultLauncher, binding.firstRunTips), binding.appUpdate, topHost, sceneHost)
             if (isResumed) top?.resume()
         }
     }
@@ -1734,10 +1737,113 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
 
         override fun busy() = appRow != null || endMovingOnBack.isEnabled || !isResumed
 
+        override fun scene() = top?.sceneShown == true
+
         override fun openSettings() = HomeDrawing.openSettings(this@HomeFragment)
 
         override fun redraw() {
             if (_binding != null) top?.refresh() ?: drawing?.show()
+        }
+    }
+
+    private val sceneHost = object : HomeScene.Host {
+        override fun battery() = shownBattery
+
+        override fun skyNow(): app.olauncher.helper.Sky? {
+            val context = context ?: return null
+            if (!Weather.sceneOn(context)) return null
+            return Skies.now(viewModel.weather.value, System.currentTimeMillis(), java.time.LocalDateTime.now(), Weather.skyLimits(context))
+        }
+
+        override fun sun(): Pair<java.time.LocalTime, java.time.LocalTime>? {
+            val today = viewModel.weather.value?.today ?: return null
+            return (today.sunrise ?: return null) to (today.sunset ?: return null)
+        }
+
+        override fun moneyShare(): Float? = moneyWeek?.let { (allowance, left) -> if (allowance > 0) (left.toFloat() / allowance).coerceIn(0f, 1f) else null }
+
+        override fun screenMillis(): Long? = viewModel.screenTimeMillis.value
+
+        override fun locked(): Boolean = context?.let { Lockdown.isOn(it, prefs) && !Lockdown.onBreak(prefs) } == true
+
+        override fun sceneTapped(target: SceneTarget) = this@HomeFragment.sceneTapped(target)
+
+        override fun sceneHeld(target: SceneTarget) = this@HomeFragment.sceneHeld(target)
+
+        override fun faceHeld() = bubble?.hold() == true
+
+        override fun emptyTouch(view: View) = getSwipeGestureListener(requireContext())
+
+        override fun partTouch(view: View, tapped: () -> Unit): View.OnTouchListener = object : ViewSwipeTouchListener(requireContext(), view) {
+            override fun onSwipeLeft() = openSwipeLeftApp()
+            override fun onSwipeRight() = openSwipeRightApp()
+            override fun onSwipeUp() {
+                if (!LockdownGate.stopIfLocked(requireContext(), Lockdown.Lock.APP_LIST)) showAppList(Constants.FLAG_LAUNCH_APP)
+            }
+            override fun onSwipeDown() = swipeDownAction()
+            override fun onClick(view: View) = tapped()
+        }
+
+        override fun spoken(target: SceneTarget): String = context?.let { SceneWords.of(it, target, this, viewModel.weather.value?.today?.code) }.orEmpty()
+
+        override fun bubbleOpen() = bubble?.open == true
+
+        override fun others(): List<String> = context?.let { ScenePast.names(it) }.orEmpty()
+
+        override fun body(name: String): IntArray? = context?.let { ScenePast.body(it, name) }
+    }
+
+    private fun sceneTapped(target: SceneTarget) {
+        if (_binding == null) return
+        when (target) {
+            SceneTarget.Clock, SceneTarget.Alarm -> openClockApp()
+            SceneTarget.Date, SceneTarget.Suitcase -> openCalendarApp()
+            SceneTarget.Money -> openMoney()
+            SceneTarget.Screen -> openScreenTimeDigitalWellbeing()
+            SceneTarget.Sky -> openWeather()
+            SceneTarget.Lock -> askLockdown()
+            SceneTarget.Face -> HomeDrawing.tapped(this)
+            SceneTarget.Sign -> openSign()
+            SceneTarget.Visitor -> Nav.open(this, AssistantPageFragment.route())
+            is SceneTarget.Job -> openJob(target.job)
+            SceneTarget.Bed, SceneTarget.Empty -> Unit
+        }
+    }
+
+    private fun askLockdown() {
+        val at = top?.sceneLock() ?: return
+        val on = Lockdown.isOn(requireContext(), prefs) && !Lockdown.onBreak(prefs)
+        bubble?.ask(getString(if (on) R.string.scene_lock_more else R.string.scene_lock_ask, longDuration(prefs.lockdownWidgetMinutes)), at) { addLockdownTime() }
+    }
+
+    private fun longDuration(minutes: Int): String =
+        if (minutes % 60 == 0) resources.getQuantityString(R.plurals.scene_hours, minutes / 60, minutes / 60)
+        else resources.getQuantityString(R.plurals.scene_minutes, minutes, minutes)
+
+    private fun openSign() {
+        val context = requireContext()
+        if (app.olauncher.t3.T3AssistantStore.unread(context) > 0 || app.olauncher.t3.T3AssistantStore.requests(context).isNotEmpty())
+            Nav.open(this, AssistantPageFragment.route())
+        else ProjectFolders.route(context, "t3/inbox")?.let { Nav.open(this, it) }
+    }
+
+    private fun openJob(job: app.olauncher.scene.SceneJob) {
+        val update = GoosepipeLists.updates(requireContext()).firstOrNull { it.threadId == job.threadId && (it.environmentId == null || it.environmentId == job.environmentId) }
+        if (update != null) Nav.open(this, GoosepipeUpdatePageFragment.route(update.name))
+        else T3Open.thread(this, job.environmentId, job.threadId)
+    }
+
+    private fun sceneHeld(target: SceneTarget) {
+        if (_binding == null) return
+        when (target) {
+            SceneTarget.Clock, SceneTarget.Alarm -> openPartSettings(Part.CLOCK)
+            SceneTarget.Date -> openPartSettings(Part.DATE)
+            SceneTarget.Money -> openPartSettings(Part.MONEY)
+            SceneTarget.Screen -> openPartSettings(Part.SCREEN_TIME)
+            SceneTarget.Sky -> openPartSettings(Part.WEATHER)
+            SceneTarget.Lock -> onLockdownWidgetHold()
+            SceneTarget.Empty -> Unit
+            else -> HomeDrawing.openSettings(this)
         }
     }
 

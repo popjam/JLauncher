@@ -66,7 +66,12 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         fun busy(): Boolean
         fun openSettings()
         fun redraw()
+        fun scene(): Boolean
     }
+
+    private class Asking(val at: Rect, val yes: () -> Unit)
+
+    private var asking: Asking? = null
 
     private class Shown(val spot: BubbleSpot.Spot, val line: BubbleLine?, val talk: BubbleTalk?) {
         private var stage = talk?.stage ?: BubbleTalk.Stage.TEXT
@@ -142,6 +147,14 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         AvatarLines.onAsked = null
         removeCallbacks(check)
         clear()
+    }
+
+    fun ask(text: String, at: Rect, yes: () -> Unit) {
+        alone = false
+        needs = needsNow()
+        AvatarLines.wait.stop()
+        removeCallbacks(late)
+        present(BubbleLine("", "", "", text), waiting = false, ask = Asking(at, yes))
     }
 
     private val changed: () -> Unit = {
@@ -280,13 +293,13 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         val page = page()
         val most = page.width - 2 * EDGE
         val layouts = if (line == null) listOf(BubbleLayout.waiting(bubble)) else WIDTHS.map { BubbleLayout.of(bubble, line, minOf(it, most)) }
-        val around = BubbleSpot.Around(face.cells(), host.name()?.cells(), host.keep().map { it.cells() }, host.widgets().map { it.cells() })
+        val around = BubbleSpot.Around(face.cells(), host.name()?.cells(), host.keep().map { it.cells() }, host.widgets().map { it.cells() }, host.scene())
         return BubbleSpot.find(page, around, layouts, GAP)
     }
 
-    private fun present(line: BubbleLine?, waiting: Boolean) {
+    private fun present(line: BubbleLine?, waiting: Boolean, ask: Asking? = null) {
         val bubble = AvatarNow.avatar(context)?.bubble
-        val face = host.face()
+        val face = ask?.at ?: host.face()
         if (bubble == null || face == null || width == 0) return clear()
         cell = BubbleSize.cell(min(width, height), Prefs(context).bubbleSize)
         var spot = place(bubble, line, face)
@@ -295,10 +308,12 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             cell--
             spot = place(bubble, line, face)
         }
-        val typed = AvatarLines.settings(context).typing && ValueAnimator.areAnimatorsEnabled()
+        val typed = AvatarLines.settings(context).typing && ask == null && ValueAnimator.areAnimatorsEnabled()
         val was = open
         stopTicking()
         shown = Shown(spot, line, line?.let { BubbleTalk(it, typed) })
+        asking = ask
+        if (!was && host.scene()) host.redraw()
         taking = line != null && line.id.isNotEmpty()
         arrow = false
         dot = 0
@@ -387,7 +402,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             postDelayed(tick, next ?: BubbleTalk.Pace.STOP)
             return
         }
-        if (!talk.arrow) return draw()
+        if (!talk.arrow || asking != null) return draw()
         arrow = !arrow || !ValueAnimator.areAnimatorsEnabled()
         draw()
         if (ValueAnimator.areAnimatorsEnabled()) postDelayed(tick, if (arrow) BubbleTalk.Pace.ARROW_ON else BubbleTalk.Pace.ARROW_OFF)
@@ -432,7 +447,10 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         AvatarLines.wait.stop()
         removeCallbacks(late)
         removeCallbacks(holding)
+        val was = open
         shown = null
+        asking = null
+        if (was && host.scene()) host.redraw()
         taking = false
         look(told = false)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -488,7 +506,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
                 downY = event.y
                 heldAgain = false
                 parent?.requestDisallowInterceptTouchEvent(true)
-                if (host.face()?.contains(event.x.toInt(), event.y.toInt()) == true)
+                if (asking == null && host.face()?.contains(event.x.toInt(), event.y.toInt()) == true)
                     postDelayed(holding, (ViewConfiguration.getLongPressTimeout() - 60L).coerceAtLeast(250L))
             }
             MotionEvent.ACTION_MOVE -> if (abs(event.x - downX) + abs(event.y - downY) > ViewConfiguration.get(context).scaledTouchSlop) removeCallbacks(holding)
@@ -513,6 +531,11 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         val x = event?.let { floor(it.x / cell).toInt() - fit.box.left }
         val y = event?.let { floor(it.y / cell).toInt() - fit.box.top }
         val inside = x == null || y == null || (x in 0 until fit.box.width && y in 0 until fit.box.height)
+        asking?.let { ask ->
+            close()
+            if (inside || event != null && ask.at.contains(event.x.toInt(), event.y.toInt())) ask.yes()
+            return
+        }
         val choice = if (x == null || y == null) null else fit.layout.choices.indexOfFirst { (box, _) -> box.contains(x, y) }.takeIf { it >= 0 }
         stopTicking()
         take()

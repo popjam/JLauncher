@@ -44,6 +44,7 @@ class Scene:
         self.money, self.screen, self.bulbs, self.lights = [], [], [], []
         self.open = self.closed = self.awake = self.asleep = self.work = self.music = self.alarm = self.special = self.gift = None
         self.workAlways = False
+        self.sway = []
         self.z = self.candle = (120, 110)
         self.creature = {}
 
@@ -84,6 +85,8 @@ class Scene:
             out['inside'] = True
         if self.workAlways:
             out['workAlways'] = True
+        if self.sway:
+            out['sway'] = list(self.sway)
         if self.special:
             out['special'] = pic(self.special)
         return out

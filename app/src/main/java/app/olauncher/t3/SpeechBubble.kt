@@ -393,7 +393,7 @@ object BubbleSpot {
 
     data class Page(val width: Int, val height: Int, val top: Int, val bottom: Int, val edge: Int)
 
-    data class Around(val face: CellBox, val name: CellBox? = null, val clear: List<CellBox> = emptyList(), val brief: List<CellBox> = emptyList())
+    data class Around(val face: CellBox, val name: CellBox? = null, val clear: List<CellBox> = emptyList(), val brief: List<CellBox> = emptyList(), val above: Boolean = false)
 
     class Fit(val layout: BubbleLayout, val box: CellBox, val tail: BubbleShape.Tail)
 
@@ -461,8 +461,8 @@ object BubbleSpot {
                 val out = w * h - over(box, CellBox(page.edge, page.top, page.width - 2 * page.edge, page.bottom - page.top))
                 val hidden = clear.sumOf { over(box, it) }
                 val aside = when (side) {
-                    BubbleShape.Side.TOP -> abs(centre - (box.left + w / 2)) / 8
-                    BubbleShape.Side.BOTTOM -> ABOVE + abs(centre - (box.left + w / 2)) / 8
+                    BubbleShape.Side.TOP -> (if (around.above) ABOVE else 0) + abs(centre - (box.left + w / 2)) / 8
+                    BubbleShape.Side.BOTTOM -> (if (around.above) 0 else ABOVE) + abs(centre - (box.left + w / 2)) / 8
                     else -> BESIDE
                 }
                 val score = out * 40 + over(box, face) * 60 + hidden * 8 + around.brief.sumOf { over(box, it) } / 8 + near(box, face) * 6 + aside + h * 3 + max(0, h * 5 / 4 - w) * 6

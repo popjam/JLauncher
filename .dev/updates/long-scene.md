@@ -54,6 +54,20 @@ The whole scene is at most 200 KB as JSON.
 - Until a character with a scene exists, Home stays as today.
 
 ## Second opinions
+One round on this plan (Neon, 28 Dec). Taken over:
+- Padlock wins over asleep behind the same door; on a break the lock shows open. Asleep: first tap wakes, the lock bubble comes on a later tap (half a second
+  guard). The bubble names the set length, "Add 1 hour?" while locked; holding the lock stays today's (break, end break, or the Lockdown page).
+- Low battery = not charging and at most 10%: lights out and a candle, also with the padlock. Plugged in = bulbs, lights back.
+- One bubble at a time: lock question, then speech, then sign. The clock and date are kept clear; speech may hang over the first app.
+- Ground places are handed out so creatures, gifts, suitcase and boxes don't cover each other or the doors; taps go to the nearest within reach.
+- Decoding and painting off the main thread, kept per state; a minute only repaints the two windows. Weather, notes and Zs are still pictures.
+- Switched off = the first picture, still tappable. Nothing of the saved layout is written. Saved layout comes back when Scene is off.
+- Calendar: no all-day, free or declined events, gone once it starts; tap = calendar. Alarm within 12 hours, or from 6 pm; tap = clock app.
+- Every part, creature and gift is a spoken, focusable item for screen readers.
+- First-seen time of a new character is kept; no boxes for one brought back. No valid scene = the last valid room, else today's Home.
+- Holding walks across the whole width and settles inside `walk` when let go. Below the scene, holding is today's.
+- Optional `sway: ["money", "screen"]`: hanging or growing things that lean in the wind.
+Left out: a chooser for close creatures (nearest wins), size pictures per creature (one picture, three sizes, as chosen).
 
 ## What James decided
 Decided in the quizzes:

@@ -30,6 +30,7 @@ import app.olauncher.helper.HomeLooks
 import app.olauncher.helper.Sky
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.scene.SceneRules
 import app.olauncher.t3.AssistantFace
 import app.olauncher.t3.AvatarMixStore
 import app.olauncher.t3.T3AssistantStore
@@ -40,7 +41,7 @@ import java.util.Date
 import java.util.Locale
 
 class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayout, private val apps: List<HomeAppView>, private val dots: View,
-              private val notices: List<View>, private val floating: View, private val host: Host) {
+              private val notices: List<View>, private val floating: View, private val host: Host, private val sceneHost: HomeScene.Host) {
 
     class Shown(val icon: String, val color: Int, val text: String, val more: String?, val label: String, val alpha: Float = 1f)
 
@@ -56,6 +57,9 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
     private val prefs = Prefs(context)
     private val header = HomeHeader(context, ::page, ::placed)
     private var resumed = false
+    private var scene: HomeScene? = null
+    private var made: HomeScene? = null
+    private var room = 0 to 0
     private val changed: () -> Unit = { refresh() }
     private val turn = Runnable { refresh() }
     private val watch = AvatarWatch(context) { refresh() }
@@ -68,28 +72,46 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         override fun onReceive(c: Context, intent: Intent) = refresh()
     }
 
+    private val sized = View.OnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+        if (room != (r - l) to (b - t)) {
+            room = (r - l) to (b - t)
+            if (prefs.homeScene) header.post { if (header.isAttachedToWindow) refresh() }
+        }
+    }
+
     init {
         main.addView(header, main.indexOfChild(appsLayout), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        main.addOnLayoutChangeListener(sized)
         header.onAdded = { it.setOnTouchListener(host.touch(it)) }
         ViewCompat.setOnApplyWindowInsetsListener(header) { _, insets ->
             header.requestLayout()
+            if (scene != null) header.post { if (header.isAttachedToWindow) refresh() }
             insets
         }
     }
 
-    fun press() = header.view(Part.FACE)?.press() == true
+    val sceneShown get() = scene != null
+
+    fun sceneLock(): Rect? = scene?.let { s -> s.lockRect()?.apply { offset(s.view.left, s.view.top) } }
+
+    fun press() = scene?.press() ?: (header.view(Part.FACE)?.press() == true)
 
     fun release() {
+        scene?.release()
         header.view(Part.FACE)?.release()
     }
 
-    fun box(part: Part): Rect? = header.box(part)?.apply { offset(header.left, header.top) }
+    fun box(part: Part): Rect? = scene?.let { s -> if (part == Part.FACE) s.faceRect()?.apply { offset(s.view.left, s.view.top) } else null }
+        ?: header.box(part)?.apply { offset(header.left, header.top) }
 
-    fun boxes(widgets: Boolean): List<Rect> =
-        Part.entries.filter { it != Part.FACE && it != Part.NAME && (it != Part.CLOCK && it != Part.DATE && it != Part.BATTERY) == widgets }.mapNotNull { box(it) }
+    fun boxes(widgets: Boolean): List<Rect> = scene?.let { s -> if (widgets) emptyList() else s.keep().onEach { it.offset(s.view.left, s.view.top) } }
+        ?: Part.entries.filter { it != Part.FACE && it != Part.NAME && (it != Part.CLOCK && it != Part.DATE && it != Part.BATTERY) == widgets }.mapNotNull { box(it) }
 
     fun remove() {
         pause()
+        dropScene()
+        made?.listen(false)
+        main.removeOnLayoutChangeListener(sized)
         main.removeView(header)
     }
 
@@ -97,6 +119,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         if (resumed) return
         resumed = true
         header.running = true
+        scene?.running = true
         runCatching {
             ContextCompat.registerReceiver(context, ticks, IntentFilter(Intent.ACTION_TIME_TICK).apply {
                 addAction(Intent.ACTION_TIME_CHANGED)
@@ -112,6 +135,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
     }
 
     fun arrive() {
+        scene?.arrived()
         header.view(Part.FACE)?.arrive()
     }
 
@@ -120,6 +144,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         resumed = false
         answer.pause()
         header.running = false
+        scene?.running = false
         watch.on(false)
         runCatching { context.unregisterReceiver(ticks) }
         header.removeCallbacks(turn)
@@ -138,10 +163,11 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         if (held) return
         paper = HomeLooks.page(context)
         val look = HomeLooks.look(context)
-        val pieces = pieces(look)
+        val seen = showScene(look)
+        val pieces = if (seen) emptyMap() else pieces(look)
         header.show(pieces)
         header.view(Part.FACE)?.refreshMotion()
-        watch.on(resumed && (pieces[Part.FACE] as? HomePiece.Face)?.portrait != null)
+        watch.on(resumed && (seen || (pieces[Part.FACE] as? HomePiece.Face)?.portrait != null))
         if (faceShown()) answer.changed() else answer.pause()
         header.removeCallbacks(turn)
         val now = System.currentTimeMillis()
@@ -149,6 +175,42 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
     }
 
     fun relayout() = header.requestLayout()
+
+    private fun showScene(look: HomeLook.Look): Boolean {
+        val screen = context.resources.displayMetrics
+        val wide = main.width.takeIf { it > 0 } ?: screen.widthPixels
+        val high = main.height.takeIf { it > 0 } ?: screen.heightPixels
+        val cell = if (prefs.homeScene && faceShown() && look.layout == HomeLook.Layout.FACE_RIGHT) SceneRules.cell(wide, high) else null
+        val next = if (cell == null) null else (made ?: HomeScene(context, sceneHost).also { it.onStored = { refresh() }; it.listen(true); made = it }).takeIf { it.ready() }
+        if (cell == null || next == null) {
+            dropScene()
+            return false
+        }
+        if (scene == null) {
+            scene = next
+            main.addView(next.view, main.indexOfChild(header), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val before = next.view.high
+        next.view.place(cell, wide, inset())
+        if (before != next.view.high) header.requestLayout()
+        next.running = resumed
+        next.refresh()
+        return true
+    }
+
+    private fun dropScene() {
+        val old = scene ?: return
+        scene = null
+        old.running = false
+        main.removeView(old.view)
+        header.requestLayout()
+    }
+
+    private fun inset(): Int {
+        val insets = ViewCompat.getRootWindowInsets(main)
+        val status = if (prefs.showStatusBar) insets?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0 else 0
+        return maxOf(status, insets?.displayCutout?.safeInsetTop ?: 0)
+    }
 
     private fun pieces(look: HomeLook.Look): Map<Part, HomePiece> {
         val clock = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
@@ -216,8 +278,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
     private fun page(width: Int, height: Int, unit: Float): HomeLayout.Page {
         val dp = context.resources.displayMetrics.density
         val insets = ViewCompat.getRootWindowInsets(main)
-        val status = if (prefs.showStatusBar) insets?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0 else 0
-        val cutout = insets?.displayCutout?.safeInsetTop ?: 0
+        val top = scene?.let { it.view.high - HomeLayout.TOP * dp + SCENE_GAP * dp } ?: inset().toFloat()
         val nav = insets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
         val dotsMargin = dotsMargin(nav, dp)
         var bottom = if (prefs.homePages > 1) dotsMargin + 5 * dp + 9 * dp else maxOf(18 * dp, nav + 4 * dp)
@@ -229,7 +290,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         }
         val title = Style.TEXT_TITLE * dp * context.resources.configuration.fontScale * HomeLooks.look(context).apps.textSize / 100f * 1.33f
         val rowMost = maxOf(StatListFragment.ROW_ICON_DP * dp, title) + 2 * StatListFragment.ROW_PAD_DP * dp
-        return HomeLayout.Page(width.toFloat(), height.toFloat(), maxOf(status, cutout).toFloat(), bottom, StatListFragment.ROW_SIDE_DP * dp, dp, unit,
+        return HomeLayout.Page(width.toFloat(), height.toFloat(), top, bottom, StatListFragment.ROW_SIDE_DP * dp, dp, unit,
             prefs.homeAppsNum.coerceIn(0, 8), rowMost)
     }
 
@@ -310,6 +371,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
 
     companion object {
         val NAME_AMBER = 0xFFFFB300.toInt()
+        private const val SCENE_GAP = 4f
 
         fun onIcon(view: HomePartView, event: MotionEvent): Boolean {
             val stacked = view.piece?.zone?.top != false

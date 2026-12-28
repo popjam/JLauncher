@@ -8,6 +8,7 @@ from pixels import BARK, GRASS, LEAF, SOIL, STONE, WOOD, Canvas, ramp
 from scene import Scene, main
 
 s = Scene('Old tree')
+s.sway = ['money', 'screen']
 g = s.back
 g.turf(124, GRASS, SOIL, 3)
 for y in range(126):

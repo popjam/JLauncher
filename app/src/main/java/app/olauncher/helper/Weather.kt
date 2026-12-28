@@ -49,7 +49,9 @@ object Weather {
 
     fun skyLimits(context: Context) = Prefs(context).let { Skies.Limits(it.skyHot, it.skyFrosty, it.skyWindy) }
 
-    fun wanted(context: Context) = isEnabled(context) || skyOn(context) && Prefs(context).assistantDrawing && !HomeLooks.classic(context) &&
+    fun sceneOn(context: Context) = Prefs(context).let { it.homeScene && it.sceneWeather } && hasLocationPermission(context)
+
+    fun wanted(context: Context) = isEnabled(context) || (skyOn(context) || sceneOn(context)) && Prefs(context).assistantDrawing && !HomeLooks.classic(context) &&
         HomeDrawing.available(context) && !T3AssistantStore.chat(context)?.avatars.isNullOrEmpty()
 
     /** [code]s are WMO weather codes; temperatures, rain and wind are in the units the forecast was asked for. */

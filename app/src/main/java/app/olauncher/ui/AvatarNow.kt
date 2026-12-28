@@ -28,6 +28,7 @@ import java.time.LocalTime
 object AvatarNow {
 
     private const val LOCKED = "locked"
+    const val BEDTIME = "bedtime"
 
     fun name(context: Context, now: Long = System.currentTimeMillis()): String? {
         val chat = T3AssistantStore.chat(context) ?: return null
@@ -80,6 +81,10 @@ object AvatarNow {
     }
 
     fun moods(context: Context): Set<String> = look(context, listening = false)?.moods().orEmpty()
+
+    fun awake(context: Context): Portrait? = look(context, listening = false)?.let { look ->
+        T3Moods.pick(look.chat.moods.filter { it.name != BEDTIME }, look.avatar, look.signs, look.phone, look.server)
+    }
 
     var told = false
 

@@ -9,6 +9,7 @@ import android.os.SystemClock
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import app.olauncher.scene.SceneStore
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3Failure
 import app.olauncher.t3.T3PhoneSettings
@@ -127,6 +128,7 @@ internal object T3RowNumbers {
         return try {
             val answer = JSONObject(api.numbersJson(waitMs / 1_000))
             answer.optJSONObject("stats")?.let { T3ComputerStore.takeAll(app, T3Stats.parse(it.toString())) }
+            answer.optJSONArray("creatures")?.let { found -> main.post { SceneStore.take(app, found) } }
             val usage = answer.optJSONObject("usage")?.toString()
             if (usage != null && T3Usage.take(app, usage)) {
                 ProjectFolders.redoRows(app, ProjectRegistry.T3)

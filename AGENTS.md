@@ -550,6 +550,24 @@ Behaviours (keep them on every page):
   lines in it (see "T3 settings"); Classic adds Reset position. Everything else that means the avatar's settings (the face part, T3 settings › Avatar, holding
   it) opens this page. A new avatar setting is a line on that server page. Tapping it opens (`home.part.face.opens`: chat, settings, nothing) is the face's tap only.
 
+## The scene on Home
+- `home.scene` (on by default), only in the face-right layout, only when the avatar has a `scene` or one was kept (`filesDir/scene-last.json`), and only where
+  240 cells fit the width and 136 cells at most 45% of the height. In every other case `HomeTop` takes the usual path and makes no scene view. Its settings
+  are `home.scene*`; a part that is off shows its first picture and can still be tapped. The saved layout is never written.
+- The data (240x136 cells, ground at y = 124, clock x 16-96 y 20-48, date x 16-96 y 51-63) is described in T3 Mod's `scenes.ts` (`sceneGuide`, `sceneProblem`)
+  and drawn with `tools/scene` (Python kit, four example places; `python3 tools/scene/places/tree.py out.json preview.png`; tests `python3 -m unittest discover -s tools/scene`).
+- `scene/` is pure and tested: `SceneData` (reading), `SceneNow` (what the scene shows, light, special days, frames), `ScenePaint` (the whole still picture:
+  light, lamps, weather, props), `SceneDigits`, `SceneFigure` (the character with scarf, umbrella, hat, sign; creatures), `SceneCast` (updates as creatures and gifts,
+  visits, steps, what a tap hits). `SceneStore` keeps creatures, tapped gifts, first-seen times and visits (prefs `scene`), `SceneCalendar` only start times.
+- `ui/HomeScene.kt` builds the state and moves things, `ui/SceneView.kt` draws. Everything that stands still, weather included, is one bitmap painted on the `scene` thread
+  when `SceneLook` changes; a new minute repaints only the two windows. The character, creatures and visitor are small views that are only shifted. No timer
+  runs while nothing moves. One thing moves at a time, and by itself only as `assistant.avatarMoves` says.
+- Weather never falls on the clock's or date's window. Padlock before asleep; candle = 10% or less and not plugged in; a break shows the lock open.
+- Creatures come with `GET /numbers` (`creatures`), so they are as old as the T3 page's numbers (`t3p.rowMinutes`). A gift goes on a tap or at midnight.
+- Bubbles: `HomeBubble.ask` is the lock's question (tap it or the lock again = yes); order is question, speech, sign.
+- Appointments: only that one starts and when, never a title, never logged or shared. Money and screen time are pictures, never figures.
+- Testing: `t3-mock` `/_avatars` with drawings that carry a `scene`, `/_numbers {"creatures": [...]}`. `SceneTest` writes every place in every state to `<tmpdir>/scene-pictures`.
+
 ## The avatar's speech bubble
 - `ui/HomeBubble.kt` is one see-through view over Home for the bubble (closed, it lets every touch through); `HomeFragment` gives it the face's box, the boxes to keep clear
   and the room. Pure and tested (`BubbleTest`): `t3/SpeechBubble.kt` (shape, layout, placing, tail, taps and typing), `t3/BubbleFont.kt` (pixel letters),
