@@ -1,0 +1,67 @@
+# Character's long scene on Home
+
+Asked 28 Dec 2026. James: "Yeah sure. Must be optional tho." Orchestrator: thread 092504dd (Mac). Lanes `lane/long-scene` in
+JLauncher and t3-mod. Mock-ups (read only): Drive `My Drive/Personal Assistant/2026-12-28 Visitors, weather and extras`.
+
+## Decisions
+- One switch, `home.scene` (on in the finished build). Off = today's code path untouched: bubble, sky, glass, name, badge.
+- The scene replaces the round face in the layouts Face right and Face middle while the face is in a top zone and an avatar has
+  drawings. Classic, the lower zones and the plain face stay as today.
+- Cell = 2 px on the Jelly Star (1.333 dp, whole pixels), so the character is 48 px. The face's size doesn't change it.
+- The scene takes the free width beside the clock (about 116 cells) and up to 93 cells of height; when the header is short of room it
+  loses rows at the top, never its scale. Black behind it.
+- No name under it (mock-ups had none); `home.sceneName` brings it back, off.
+- Under the ground a black strip of about 16 dp plus the gap to the next row also counts for walking by hand.
+
+## Scene data (saved with the avatar, `scene`)
+`{width, colors, ground, props, spots, extras?, lights?, building?}`
+- `width` 160-360 cells. `colors` up to 62, letters as in a drawing.
+- `ground`: 3-8 rows, 4-48 wide, repeated along the whole width; its first row is what it stands on.
+- `props`: up to 14 `{x, up?, rows, front?}`; x = left cell, `up` = cells above the ground; at most 64 wide, 80 high; `front` = before the character.
+- `spots` `{rest, work}`: the character's middle. `extras` `{appointment, building, jar}`: the middle of each, else free places are worked out.
+- `lights`: letters that keep their colour at night. `building`: one drawing (up to 40x56) of the finished thing.
+- `sceneProblem` checks it, `sceneGuide` tells the assistant the rules. Without a scene: a plain ground drawn by the phone.
+
+## Behaviour
+- Signs over its head: question mark (orange, only here) first, then failed job (red "!"), then envelopes: 1-3 drawn, 4 or more = one
+  envelope and a large number beside it (white on dark blue, 7 cells high, "9+"). Hidden while the speech bubble is open.
+  Failed = an unread stopped job in the inbox. During a T3 lock only what gets through the lock.
+- Mood: bedtime, battery-low, usage-low -> rest; thinking -> work; others where it stands. It moves there when the mood changes, by
+  walking when Home is on screen, else it is there next time.
+- `assistant.avatarMoves` and `avatarEverySeconds` keep their meaning, the walk replaces the plain drawing's animation; a special mood
+  plays its own animation in place instead of walking. Same rules for battery saver, touch and focus (`AvatarMotion`).
+- By hand: hold beside the character (left of it = left) from 220 ms until the finger lifts. A tap or swipe there goes to Home as if
+  the scene weren't there. On the character: today's tap, hold and drag.
+- Appointment sign: next Massage appointment, and with `home.sceneCalendar` (off, asks for calendar access) the phone's calendar, within
+  `home.sceneAppointmentHours` (12). Only the time is drawn; nothing is logged or sent.
+- Building: the finished drawing appears from the ground up with the percent of the update nearest to done (T3 Mod `/numbers`, no new
+  request); the rest is a dim outline, so an early start can be seen. Finished in the last hours = whole.
+- Edge hint: a small dark tab with an arrow and a clock or a tick, when the appointment is under 2 hours away or the building is done, off screen.
+- Weather from `Skies.now`: night dims all but `lights`; rain = wet ground, puddles, still drops; wind bends tall props, leaves; heat = big
+  sun with rays pinned in the corner, bleached warm ground, wavering lower props; high UV = the sun without the haze; snow and frost =
+  white on the ground and prop tops; fog = pale bands. Still pictures: nothing is redrawn for weather.
+- Visitors: Almanac's kept characters (`AlmanacStore`), about every `home.sceneVisitDays` (7) days, on arriving at Home. Not in lockdown, a T3
+  lock, bedtime, battery saver, with a sign waiting or the bubble open. Walk in, hello, leave (about 10 s).
+- Coin jar (last): `Spending.thisWeek`, how much is left of the week's limit. No figure is drawn.
+
+## Settings (phone, page Avatar, group "Scene"; T3 Mod rows of kind phone; assistant through `settings` and `drawing scene ...`)
+home.scene, sceneSigns, sceneWeather, sceneWalk, sceneHints, sceneAppointment, sceneAppointmentHours, sceneCalendar, sceneBuilding,
+sceneVisitors, sceneVisitDays, sceneJar, sceneName. All on but sceneCalendar and sceneName.
+
+## Cost
+The scene is one small bitmap, made again only when something in it changes. A step moves it and draws the character: ten steps a
+second, own view only. No timers while it stands still. Measured on the emulator over 3 minutes: off, still, each movement, by hand,
+against today's 0.4-0.6 s / 0.8 s / 6.4 s.
+
+## Tasks
+- [ ] T3 Mod: scene contract, check, guide, tool, CLI (save, check, picture), `/numbers` building, Avatar rows, tests, AGENTS.md
+- [ ] Phone: scene model, painter, motion, touch, signs, weather, extras, visitors, settings, actions, tests
+- [ ] Millet's scene, saved on the PC after the T3 Mod install
+- [ ] Neon: text pass; second opinions on spec, then on diff and pictures
+- [ ] Emulator normal and small, measurements, release
+
+## Other threads
+Almanac (5f21fc58) lands first; its store is the visitors' only source. Sounds (11d6f04e), floating update button (e9616583, only adds a
+`floating` view to HomeTop), chat cards (d22c8857) touch neighbouring files: rebase on each.
+
+## Second opinions
