@@ -17,6 +17,7 @@
 - The Updates list has a Paused heading. An update that was stopped on purpose shows there, and goes back to Working by itself when it runs again.
 - Three new games for the experimental Tama: Bat, Snowball and Twins. New games there are always on, so the Experiments list only holds bigger changes.
 - If the experimental Tama's save can't be opened, its page now offers Copy real pet and New egg.
+- In the experimental game, the rowing boat now stops at the bank. A Tamagotchi you wake in the night is tired the next day.
 
 # 2026-12-28
 - A quiz you have open no longer closes when another quiz arrives or finishes. One that closed by mistake opens again with your answers.
