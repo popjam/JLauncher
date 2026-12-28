@@ -1,4 +1,5 @@
 # 2026-12-28
+- When your assistant asks something, two or three short answers appear under its message. Tap one to send it, or hold it to edit in Reply first. Turn it off in T3 settings › Assistant.
 - Your assistant can send you sounds in its chat. Tap one to play it, tap again to pause.
 - Avatars can have their own sound for each mood. Hold the avatar on Home to hear its mood; your assistant's notifications use its sound too.
 

@@ -71,6 +71,7 @@ import app.olauncher.t3.T3KeyAction
 import app.olauncher.t3.T3KeyState
 import app.olauncher.t3.T3QuickRules
 import app.olauncher.t3.T3QuickStore
+import app.olauncher.t3.T3ReplySuggestions
 import app.olauncher.t3.T3RowDiff
 import app.olauncher.t3.T3RowId
 import app.olauncher.t3.T3SendOutcome
@@ -96,6 +97,7 @@ import app.olauncher.ui.t3ui.PictureView
 import app.olauncher.ui.t3ui.QuoteStrip
 import app.olauncher.ui.t3ui.ReplyMediaContext
 import app.olauncher.ui.t3ui.ReplyMediaViews
+import app.olauncher.ui.t3ui.ReplySuggestionsView
 import app.olauncher.ui.t3ui.SoundRow
 import app.olauncher.ui.t3ui.ScreenshotAccess
 import app.olauncher.ui.t3ui.ScreenshotsPage
@@ -120,6 +122,8 @@ class AssistantPageFragment : Fragment() {
         private const val HIDE_MS = 120L
         private const val SENT_PICTURE_TALL = 0.4f
         private const val ADDED_WIDE = 0.45f
+        private const val SUGGESTIONS_TOP_DP = 7
+        private const val SUGGESTIONS_BOTTOM_DP = 6
         private const val WHY_MS = 6_000L
         private const val HIDE_WITH_KEYBOARD_MS = 250L
 
@@ -174,6 +178,8 @@ class AssistantPageFragment : Fragment() {
     private val overApp get() = arguments?.getBoolean(OVER_APP) == true
     private lateinit var cardView: AssistantCardView
     private var cardsOnly = false
+    private var cardOpen = false
+    private var editing: String? = null
     private var blockedUntil: Long? = null
     private lateinit var lockView: LinearLayout
     private lateinit var lockWords: TextView
@@ -334,6 +340,10 @@ class AssistantPageFragment : Fragment() {
             onTextChanged = {
                 handler.removeCallbacks(saveSoon)
                 handler.postDelayed(saveSoon, SAVE_DELAY_MS)
+                if (editing != null && bar.text.isBlank()) {
+                    editing = null
+                    handler.post { renderNow() }
+                }
             }
             onSend = { whenAdded { send() } }
             onStopAndSend = { whenAdded { if (bar.recording) voiceSend() else send() } }
@@ -757,7 +767,7 @@ class AssistantPageFragment : Fragment() {
         val held = if (block == null) T3Outbox.list(app).filter { it.assistant } else emptyList()
         val sig = listOf(chat?.chat, chat?.environmentId, chat?.answering, chat?.fixing,
             held.map { listOf(it.id, it.state, it.error, T3QueueRows.hint(app, it)) }, style, pageInk, java.time.LocalDate.now(), block?.startedAt, cardsOnly,
-            live?.live?.takeIf { it.words.isNotBlank() }?.id)
+            live?.live?.takeIf { it.words.isNotBlank() }?.id, cardOpen, editing)
         val shownLive = live?.live?.words?.takeIf { it.isNotBlank() }
         if (sig == shownSig) {
             liveView?.let { v -> if (shownLive != null && v.text.toString() != shownLive) v.text = shownLive }
@@ -791,6 +801,9 @@ class AssistantPageFragment : Fragment() {
                     row("held:${o.id}", o.draft.sentText, o.draft.files.map { it.name }, failed, state) { heldBubble(o, state, failed, ink) }
                 }
             }
+        }
+        T3ReplySuggestions.shown(rows, cardOpen, closed = block != null || cardsOnly || !T3Assistant.showsSendBox(chat), writing = shownLive != null, editing = editing)?.let { m ->
+            row("suggestions:${m.id}", m.suggestions) { suggestions(m, ink) }
         }
         if (block == null && shownLive != null) {
             dots = null
@@ -869,6 +882,7 @@ class AssistantPageFragment : Fragment() {
         cardsOnly = only && shown.isNotEmpty()
         val waiting = if (only || shown.isNotEmpty()) null else T3AssistantStore.waitingToSend(app).firstOrNull()
         val item = shown.firstOrNull() ?: waiting
+        cardOpen = item != null
         if (item == null) cardView.clear()
         else cardView.show(item, T3ChatRequests.card(item, canOpen = item.kind != T3Kind.WAITING || T3Gate.itemLock(app, item) == null), if (shown.size > 1) getString(R.string.t3c_count, 1, shown.size) else null,
             T3AssistantStyles.readable(pageInk), pageInk, waiting?.let { T3Held.words(app, it.environmentId) })
@@ -1371,6 +1385,37 @@ class AssistantPageFragment : Fragment() {
         savedText = ""
         stick = true
         if (closesAfterSending(app)) return close()
+        renderNow()
+    }
+
+    private fun suggestions(m: AssistantMessage, ink: Int): View = ReplySuggestionsView(requireContext(), m.suggestions, ink, { tapSuggestion(m, it) }, { editSuggestion(m, it) }).apply {
+        val over = (ReplySuggestionsView.TOUCH_DP - ReplySuggestionsView.PILL_DP) / 2
+        layoutParams = rowParams().apply {
+            topMargin = (SUGGESTIONS_TOP_DP - over).dpToPx()
+            bottomMargin = (SUGGESTIONS_BOTTOM_DP - over).dpToPx()
+        }
+    }
+
+    private fun tapSuggestion(m: AssistantMessage, words: String) {
+        if (view == null || sending || !canReply()) return
+        val app = requireContext().applicationContext
+        if (!T3Store(app).signedIn) return t3SignIn { }
+        val chat = T3AssistantStore.chat(app)
+        val out = T3AssistantSend.outgoing(UUID.randomUUID().toString(), words, chat?.machine.orEmpty(), chat?.environmentId)
+            .copy(state = T3OutState.SENDING, tapped = m.id)
+        T3Outbox.send(app, out, unreachableWaits = true) { outcome, failure -> sent(app, out, outcome, failure) }
+        stick = true
+        if (closesAfterSending(app)) return close()
+        renderNow()
+    }
+
+    private fun editSuggestion(m: AssistantMessage, words: String) {
+        if (view == null || sending || !canReply()) return
+        bar.append(words)
+        saveText()
+        editing = m.id
+        focusBox()
+        bar.box.setSelection(bar.box.length())
         renderNow()
     }
 

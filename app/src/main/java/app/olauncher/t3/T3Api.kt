@@ -341,8 +341,9 @@ class T3Api(server: String, private val token: String? = null, private val conne
         call("POST", "/assistant/signals", body)
     }
 
-    fun assistantSend(text: String, clientRequestId: String, attachmentIds: List<String>): String {
+    fun assistantSend(text: String, clientRequestId: String, attachmentIds: List<String>, tapped: String? = null): String {
         val body = JSONObject().put("text", text).put("clientRequestId", clientRequestId)
+        tapped?.let { body.put("tapped", it) }
         if (attachmentIds.isNotEmpty()) body.put("attachmentIds", org.json.JSONArray(attachmentIds))
         return call("POST", "/assistant/messages", body.toString())
     }

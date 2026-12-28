@@ -1329,6 +1329,11 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Sounds: a message's `sounds` (the shape of `pictures` plus `durationMs`) draw as `ui/t3ui/SoundRow.kt`, on the page and the side key sheet, and
   come from the same `/media` route, so they play during a lockdown too. `t3/T3Sound.kt` is the only player: one sound at a time, fetched on the
   tap, never by itself, stopped when its row or page goes. Hold a row for Save, Share and Ask about this.
+- Reply suggestions: a message's `suggestions` (T3 sends them only on the newest message, a moment after it, and only while the setting
+  `assistant.replySuggestions` is on) draw as one row of small grey outlined pills under it (`ui/t3ui/ReplySuggestionsView.kt`, rules
+  `t3/T3ReplySuggestions.kt`, tested). A row of its own, not part of the bubble. Never orange. Those that don't fit are left out, never cut. Tap = sent
+  as his own message (`T3Outgoing.tapped` = the message it answers), the draft stays; hold = into the Reply box. None while a card is open (`cardOpen`).
+  The quick sheet and the notification don't show them.
 - The page redraws only what changed: each row carries a key and a signature of everything it draws from (`t3/T3RowDiff.kt`, tested), so only new
   or changed rows are built. A row that draws something new adds it to its signature in `render()`. At the bottom it stays there; scrolled up, the
   first visible row that stays keeps its place.

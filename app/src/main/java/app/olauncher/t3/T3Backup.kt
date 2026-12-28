@@ -96,8 +96,8 @@ object T3Backup {
         }
     }
 
-    fun send(context: Context, api: T3Api, onBackup: Boolean, text: String, clientRequestId: String, attachmentIds: List<String>) {
-        val body = api.assistantSend(text, clientRequestId, attachmentIds)
+    fun send(context: Context, api: T3Api, onBackup: Boolean, text: String, clientRequestId: String, attachmentIds: List<String>, tapped: String? = null) {
+        val body = api.assistantSend(text, clientRequestId, attachmentIds, tapped)
         T3AssistantStore.sent(context, T3AssistantSend.messageOf(body, clientRequestId, text))
         if (onBackup) T3BackupAnswers.expect(context, clientRequestId)
     }

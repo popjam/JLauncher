@@ -212,12 +212,14 @@ data class T3Outgoing(
     val fromSheet: Boolean = false,
     val payload: String? = null,
     val assistant: Boolean = false,
+    val tapped: String? = null,
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("reply", reply).put("draftKey", draftKey).put("title", title)
         .put("draft", draft.json()).put("machine", machine).put("projectTitle", projectTitle).put("state", state.wire).put("at", at).apply {
             if (fromSheet) put("fromSheet", true)
             if (assistant) put("assistant", true)
             payload?.let { put("payload", it) }
+            tapped?.let { put("tapped", it) }
             environmentId?.let { put("environmentId", it) }
             projectId?.let { put("projectId", it) }
             iconId?.let { put("iconId", it) }
@@ -237,7 +239,7 @@ data class T3Outgoing(
             if (!assistant && payload == null && !reply && str("projectId") == null) return null
             return T3Outgoing(id, reply, str("draftKey") ?: return null, o.optString("title"), T3Draft.of(o.optJSONObject("draft")),
                 str("environmentId"), o.optString("machine"), str("projectId"), o.optString("projectTitle"), str("iconId"), str("threadId"),
-                str("itemKey"), T3OutState.of(str("state")), str("error"), o.optLong("at"), o.optBoolean("fromSheet", false), payload, assistant)
+                str("itemKey"), T3OutState.of(str("state")), str("error"), o.optLong("at"), o.optBoolean("fromSheet", false), payload, assistant, str("tapped"))
         }
 
         fun list(json: String?): List<T3Outgoing> = runCatching {

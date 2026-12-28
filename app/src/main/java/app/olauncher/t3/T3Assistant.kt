@@ -109,6 +109,7 @@ data class AssistantMessage(
     val clientRequestId: String? = null,
     val pictures: List<T3Media> = emptyList(),
     val sounds: List<T3Media> = emptyList(),
+    val suggestions: List<String> = emptyList(),
 )
 
 data class AssistantChat(
@@ -186,7 +187,8 @@ object T3Assistant {
         }.orEmpty()
         return AssistantMessage(id, at, from == "user", o.optString("text"), kind, o.str("topic"), o.optBoolean("urgent", false),
             o.optBoolean("read", true), o.str("answer") ?: "answered", files, threads, AssistantFace.parse(o.optJSONObject("face")), o.str("clientRequestId"),
-            T3ReplyMedia.parse(o.optJSONArray("pictures")).orEmpty(), T3ReplyMedia.parse(o.optJSONArray("sounds")).orEmpty())
+            T3ReplyMedia.parse(o.optJSONArray("pictures")).orEmpty(), T3ReplyMedia.parse(o.optJSONArray("sounds")).orEmpty(),
+            o.optJSONArray("suggestions")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } }.orEmpty())
     }
 
     private fun schedule(o: JSONObject): List<AssistantFaceAt> {
@@ -406,6 +408,7 @@ object T3Assistant {
                     put("files", JSONArray(m.files))
                     if (m.pictures.isNotEmpty()) put("pictures", T3ReplyMedia.toJson(m.pictures))
                     if (m.sounds.isNotEmpty()) put("sounds", T3ReplyMedia.toJson(m.sounds))
+                    if (m.suggestions.isNotEmpty()) put("suggestions", JSONArray(m.suggestions))
                     put("threads", JSONArray(m.threads.map { JSONObject().put("environmentId", it.environmentId).put("threadId", it.threadId).put("title", it.title) }))
                 }
         }))

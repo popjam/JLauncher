@@ -35,6 +35,38 @@ class T3AssistantTest {
         assertNull(AssistantFace.of(listOf("F59E0B"), rows))
     }
 
+    @Test fun suggestionsSurviveTheKeptCopy() {
+        val c = chat(msg("a", 1).copy(suggestions = listOf("Yes", "Not now")), msg("b", 2))
+        assertEquals(c.chat, T3Assistant.parse(T3Assistant.json(c))!!.chat)
+    }
+
+    @Test fun suggestionsShowOnlyUnderTheLastMessage() {
+        val asks = msg("a", 1).copy(suggestions = listOf("Yes", "Not now"))
+        fun shown(vararg m: AssistantMessage, held: List<T3Outgoing> = emptyList(), cardOpen: Boolean = false, closed: Boolean = false, writing: Boolean = false, editing: String? = null) =
+            T3ReplySuggestions.shown(T3Assistant.rows(m.toList(), held, 10), cardOpen, closed, writing, editing)?.id
+        assertEquals("a", shown(asks))
+        assertNull(shown(asks, msg("b", 2)))
+        assertNull(shown(asks, msg("b", 2, user = true)))
+        assertNull(shown(asks, held = listOf(T3AssistantSend.outgoing("h", "Yes", "", null))))
+        assertNull(shown(asks, cardOpen = true))
+        assertNull(shown(asks, closed = true))
+        assertNull(shown(asks, writing = true))
+        assertNull(shown(asks, editing = "a"))
+        assertEquals("a", shown(asks, editing = "older"))
+        assertNull(shown(msg("a", 1)))
+    }
+
+    @Test fun onlySuggestionsThatFitShow() {
+        assertEquals(3, T3ReplySuggestions.fit(listOf(40, 40, 10), 100, 5))
+        assertEquals(2, T3ReplySuggestions.fit(listOf(40, 40, 11), 100, 5))
+        assertEquals(0, T3ReplySuggestions.fit(listOf(101), 100, 5))
+    }
+
+    @Test fun aTapKeepsWhichMessageItAnswers() {
+        val o = T3AssistantSend.outgoing("h", "Yes", "", null).copy(tapped = "a")
+        assertEquals("a", T3Outgoing.list(T3Outgoing.listJson(listOf(o))).single().tapped)
+    }
+
     @Test fun faceTextFormParsesAndFailsToTheDefault() {
         val f = AssistantFace.parseText("F59E0B,FFFFFF;$cells")
         assertNotNull(f)
