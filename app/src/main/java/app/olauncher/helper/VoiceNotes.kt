@@ -314,11 +314,7 @@ object VoiceNotes {
         return total
     }
 
-    /**
-     * Writes [file] out the best way that works here, trying each of [DictationAudio.attempts] in turn until
-     * one writes it all out. [done] gets null if none could. Call on the main thread.
-     */
-    private fun transcribeBest(context: Context, file: File, done: (List<String>?) -> Unit) {
+    private fun transcribeBest(context: Context, file: File, dropped: () -> Boolean, done: (List<String>?) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return done(null)
         val main = Handler(Looper.getMainLooper())
         background.execute {
@@ -329,6 +325,7 @@ object VoiceNotes {
                 val attempts = DictationAudio.attempts(language(context), Locale.getDefault().toLanguageTag(),
                     onDevice = SpeechRecognizer.isOnDeviceRecognitionAvailable(context), default = SpeechRecognizer.isRecognitionAvailable(context))
                 fun attempt(i: Int) {
+                    if (dropped()) return done(null)
                     val a = attempts.getOrNull(i) ?: return done(null)
                     transcribe(context, file, peaks, names, a) { parts -> if (parts != null) done(parts) else attempt(i + 1) }
                 }
@@ -361,6 +358,7 @@ object VoiceNotes {
         fun finish(complete: Boolean) {
             if (finished) return
             finished = true
+            halt = null
             stopFeeding.set(true)
             main.removeCallbacks(giveUp)
             runCatching { pipe[0].close() }
@@ -370,6 +368,7 @@ object VoiceNotes {
             done(parts.takeIf { complete && it.isNotEmpty() })
         }
         giveUp = Runnable { finish(complete = false) }
+        halt = { finish(complete = false) }
         fun take(results: Bundle?) {
             results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { parts += it }
         }
@@ -489,10 +488,31 @@ object VoiceNotes {
     private val background = Executors.newSingleThreadExecutor()
 
     /** Recordings waiting their turn: one is written out at a time */
-    private class Job(val date: LocalDate?, val file: File, val keepOnFailure: Boolean, val heard: List<String>?, val done: ((String?) -> Unit)?)
+    private class Job(val date: LocalDate?, val file: File, val keepOnFailure: Boolean, val heard: List<String>?, val done: ((String?) -> Unit)?) {
+        var dropped = false
+    }
 
     private val queue = ArrayDeque<Job>()
     private var busy = false
+    private var current: Job? = null
+    private var halt: (() -> Unit)? = null
+
+    fun drop(file: File) {
+        val running = current?.takeIf { it.file == file }
+        if (running != null) {
+            running.dropped = true
+            halt?.invoke()
+            return
+        }
+        queue.removeAll { it.file == file }
+        dropped(file)
+    }
+
+    private fun dropped(file: File) {
+        file.delete()
+        synchronized(working) { working -= file.name }
+        pendingChanged()
+    }
 
     val writing get() = queue.size + (if (busy) 1 else 0) + if (LiveDictation.writing) 1 else 0
 
@@ -534,7 +554,9 @@ object VoiceNotes {
             pendingChanged()
             return
         }
-        val job = queue.removeFirstOrNull() ?: run {
+        val job = queue.removeFirstOrNull()
+        current = job
+        if (job == null) {
             busy = false
             pendingListeners.toList().forEach { it() }
             return
@@ -560,8 +582,12 @@ object VoiceNotes {
         if (job.heard != null) return if (date == null) textOut(app, job, job.heard) else add(app, date, file, job.heard, done)
         if (!canTranscribe(app)) return failed()
         Toast.makeText(app, R.string.voice_writing, Toast.LENGTH_SHORT).show()
-        transcribeBest(app, file) { parts ->
+        transcribeBest(app, file, { job.dropped }) { parts ->
             when {
+                job.dropped -> {
+                    dropped(file)
+                    next(app)
+                }
                 parts == null -> failed()
                 date == null -> textOut(app, job, parts)
                 else -> add(app, date, file, parts, done)
@@ -573,6 +599,10 @@ object VoiceNotes {
         background.execute {
             val text = Transcript.raw(segments)
             main.post {
+                if (job.dropped) {
+                    dropped(job.file)
+                    return@post next(app)
+                }
                 if (!job.keepOnFailure || text.isNotEmpty()) job.file.delete()
                 if (text.isEmpty()) Toast.makeText(app, R.string.voice_nothing_heard, Toast.LENGTH_SHORT).show()
                 synchronized(working) { working -= job.file.name }

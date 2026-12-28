@@ -38,6 +38,13 @@ object Dictation {
 
     val active get() = recorder != null
 
+    private class WrittenOut(val onEnded: (Boolean) -> Unit, val heard: LiveDictation?) {
+        var file: java.io.File? = null
+        var dropped = false
+    }
+
+    private val writtenOut = mutableListOf<WrittenOut>()
+
     val words: String get() = live?.shown.orEmpty()
 
     var lastFile: java.io.File? = null
@@ -130,28 +137,47 @@ object Dictation {
         val only = textOnly
         val heard = live
         val stoppedAt = SystemClock.elapsedRealtime()
+        val out = endedCallback?.let { WrittenOut(it, heard) }?.also { writtenOut += it }
         end(app)
         Thread {
             val file = r.stop()
             main.post {
+                if (out?.dropped == true) {
+                    heard?.cancel()
+                    file?.let(VoiceNotes::drop)
+                    return@post
+                }
                 lastFile = file
+                out?.file = file
                 if (file == null) {
+                    writtenOut.remove(out)
                     heard?.cancel()
                     Toast.makeText(app, R.string.voice_too_short, Toast.LENGTH_SHORT).show()
                     return@post ended(endedCallback, false)
                 }
                 val length = r.recordedMs
-                fun out(words: List<String>?) {
+                fun write(words: List<String>?) {
+                    if (out?.dropped == true) return
                     val got: (String?) -> Unit = { text ->
+                        writtenOut.remove(out)
                         VoiceLog.add(app, length, heard, live = words != null, worked = text != null, SystemClock.elapsedRealtime() - stoppedAt)
                         if (text != null) callback?.invoke(text)
                         ended(endedCallback, text != null)
                     }
                     if (only) VoiceNotes.textOnly(app, file, keepOnFailure, words, got) else VoiceNotes.writeOut(app, day, file, words, got)
                 }
-                if (heard == null) out(null) else heard.finish(::out)
+                if (heard == null) write(null) else heard.finish(::write)
             }
         }.start()
+    }
+
+    fun dropWritingOut(onEnded: (Boolean) -> Unit) {
+        val out = writtenOut.firstOrNull { it.onEnded === onEnded } ?: return
+        writtenOut.remove(out)
+        out.dropped = true
+        if (this.onEnded === onEnded) this.onEnded = null
+        out.heard?.cancel()
+        out.file?.let(VoiceNotes::drop)
     }
 
     fun cancel(context: Context) {

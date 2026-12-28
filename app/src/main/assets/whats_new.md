@@ -1,5 +1,6 @@
 # 2026-12-29
 - The side button now opens a small box over any app, with a picture of your screen already attached. Tap the picture to draw or write on it, or swipe the box up for the full chat. The chat, card and voice note are still in the side button's settings.
+- Tapping the face in the side button's box, or swiping the box up, now throws the recording away. What you typed or added still comes along to the chat.
 - The top of Home can be the place your assistant's character lives in: clock, money, screen time, lockdown, weather and running updates are part of it. Switches: Settings › Home screen › Avatar › Scene on Home.
 - Updates has active work on top under Working, with a separate Waiting section below that says what is holding each one up.
 - Each update's page shows a picture of it. One made before it's built is marked Mock-up.

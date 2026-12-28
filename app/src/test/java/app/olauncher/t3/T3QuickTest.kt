@@ -74,6 +74,16 @@ class T3QuickTest {
         assertEquals(T3KeyAction.NEW_CHAT, T3QuickRules.press(T3KeyState(mode = T3QuickMode.QUIZ)))
     }
 
+    @Test fun openingTheChatThrowsTheRecordingAway() {
+        assertEquals(T3ToChat.CANCEL, T3QuickRules.toChat(recording = true, writingOut = false, sendAsked = false))
+        assertEquals(T3ToChat.DROP_WRITING, T3QuickRules.toChat(recording = false, writingOut = true, sendAsked = false))
+        assertEquals(T3ToChat.GO, T3QuickRules.toChat(recording = false, writingOut = false, sendAsked = false))
+    }
+
+    @Test fun openingTheChatNeverDropsAMessageAlreadySent() {
+        assertEquals(T3ToChat.STAY, T3QuickRules.toChat(recording = false, writingOut = true, sendAsked = true))
+    }
+
     // --- Unread replies ---
 
     private val older = item("a", at = "2026-12-19T09:00:00Z")

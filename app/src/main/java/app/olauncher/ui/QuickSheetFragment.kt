@@ -75,6 +75,7 @@ import app.olauncher.t3.T3QuickRules
 import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3KeyAction
 import app.olauncher.t3.T3KeyState
+import app.olauncher.t3.T3ToChat
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3SendOutcome
 import app.olauncher.t3.T3Size
@@ -427,14 +428,27 @@ class QuickSheetFragment : Fragment() {
         super.onPause()
     }
 
-    private fun endRecording(to: String = key) {
+    private fun dropRecording(): Boolean {
+        val how = T3QuickRules.toChat(recording = bar.recording, writingOut = transcribing, sendAsked = sendAfterMic)
+        if (how == T3ToChat.STAY) return false
+        val ended = micEnded
+        micStarted = false
+        transcribing = false
+        micEnded = null
+        if (ended != null && Dictation.onEnded === ended) Dictation.onEnded = null
+        if (how == T3ToChat.CANCEL) Dictation.cancel(requireContext())
+        if (how == T3ToChat.DROP_WRITING) ended?.let(Dictation::dropWritingOut)
+        return true
+    }
+
+    private fun endRecording() {
         if (!bar.recording) return
         micStarted = false
         if (Dictation.onEnded === micEnded) Dictation.onEnded = null
         micEnded = null
         val short = (Dictation.recorder?.recordedMs ?: 0L) < T3PhoneSettings.discardAskMs(requireContext())
-        if (compact && to == key && short) Dictation.cancel(requireContext())
-        else T3VoiceSend.left(requireContext(), to)
+        if (compact && short) Dictation.cancel(requireContext())
+        else T3VoiceSend.left(requireContext(), key)
     }
 
     private val onLateWords: (String) -> Boolean = { words ->
@@ -1549,15 +1563,16 @@ class QuickSheetFragment : Fragment() {
     }
 
     private fun openChat() {
-        if (transcribing || sending) return
+        if (sending) return
         val host = activity as? app.olauncher.QuickSheetActivity ?: return
         if (RowGate.refuses(host, R.id.assistantFragment, null) || T3Gate.refuses(host, R.id.assistantFragment, null)) return
+        if (!dropRecording()) return
         whenAdded {
+            if (!dropRecording()) return@whenAdded
             saveText()
             dropUnusedChatShot(host)
             T3QuickStore.setChatShot(host, T3QuickStore.autoShot(host))
             T3QuickStore.setAutoShot(host, null)
-            endRecording(T3AssistantSend.DRAFT_KEY)
             host.openChat()
         }
     }
@@ -1572,8 +1587,8 @@ class QuickSheetFragment : Fragment() {
     private fun openAssistantPage() {
         val app = requireContext().applicationContext
         if (compact) return openChat()
+        if (!dropRecording()) return
         saveText()
-        endRecording(T3AssistantSend.DRAFT_KEY)
         finishNow()
         val intent = OwnIntents.marked(app, Intent(app, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(T3Push.EXTRA_OPEN, true).putExtra(T3Push.EXTRA_PAGE, R.id.assistantFragment).putExtra(T3Push.EXTRA_PAGE_ARGS, Bundle())

@@ -111,6 +111,8 @@ enum class T3PillStyle(val wire: String) {
 
 enum class T3KeyAction { NOTHING, CLOSE_OVERLAY, START_MIC, STOP_AND_SEND, NEW_CHAT }
 
+enum class T3ToChat { STAY, CANCEL, DROP_WRITING, GO }
+
 /**
  * The sheet as a press finds it: [overlay] the hold menu or project list is open, [listening] the mic records, [transcribing]
  * its words are being written out, [mode] what the sheet shows.
@@ -126,6 +128,13 @@ object T3QuickRules {
         T3SideButton.VOICE -> false
         T3SideButton.CHAT -> !requestWaits
         T3SideButton.CARD, T3SideButton.OVERLAY -> true
+    }
+
+    fun toChat(recording: Boolean, writingOut: Boolean, sendAsked: Boolean): T3ToChat = when {
+        recording -> T3ToChat.CANCEL
+        writingOut && sendAsked -> T3ToChat.STAY
+        writingOut -> T3ToChat.DROP_WRITING
+        else -> T3ToChat.GO
     }
 
     fun pills(on: Boolean, off: Set<String>, overApp: Boolean): List<T3ChatPill> =
