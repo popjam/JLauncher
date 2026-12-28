@@ -115,6 +115,13 @@ class SceneView(context: Context, private val parts: () -> List<Triple<SceneTarg
 
     override fun dispatchHoverEvent(event: android.view.MotionEvent) = helper.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
 
+    var onFocus: () -> Unit = {}
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) onFocus()
+    }
+
     fun spoken() = helper.invalidateRoot()
 
     fun place(cell: Int, width: Int, top: Int) {

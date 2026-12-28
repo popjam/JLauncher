@@ -152,17 +152,24 @@ object SceneHits {
         SceneTarget.Clock to Box(SceneData.CLOCK.x, SceneData.CLOCK.y, SceneData.CLOCK.w, SceneData.CLOCK.h + 1),
         SceneTarget.Date to Box(SceneData.DATE.x, SceneData.DATE.y - 2, SceneData.DATE.w, SceneData.DATE.h + 4),
         (SceneTarget.Alarm to wide(scene.alarm.box)).takeIf { look.alarm && !scene.alarm.empty },
-        (SceneTarget.Bed to wide(scene.asleep.box)).takeIf { look.asleep },
+        (SceneTarget.Bed to wide(joined(scene.awake, scene.asleep))).takeIf { look.asleep },
         SceneTarget.Lock to wide(joined(scene.open, scene.closed)),
-        SceneTarget.Money to wide(scene.money[0].box),
-        SceneTarget.Screen to wide(scene.screen[0].box),
+        SceneTarget.Money to wide(scene.money.bounds()),
+        SceneTarget.Screen to wide(scene.screen.bounds()),
         SceneTarget.Sky to Box(scene.sky.first - SKY, scene.sky.second - SKY, 2 * SKY + 1, 2 * SKY + 1))
 
-    private fun joined(a: Pic, b: Pic): Box {
-        if (a.empty) return b.box
-        if (b.empty) return a.box
-        val x = minOf(a.x, b.x)
-        val y = minOf(a.y, b.y)
-        return Box(x, y, maxOf(a.box.right, b.box.right) - x, maxOf(a.box.bottom, b.box.bottom) - y)
+    fun sameDoor(scene: SceneData): Boolean {
+        val home = joined(scene.awake, scene.asleep)
+        val lock = joined(scene.open, scene.closed)
+        return lock.x < home.right && home.x < lock.right && lock.y < home.bottom && home.y < lock.bottom
+    }
+
+    private fun joined(a: Pic, b: Pic): Box = listOf(a, b).bounds()
+
+    private fun List<Pic>.bounds(): Box {
+        val boxes = filter { !it.empty }.map { it.box }.ifEmpty { return first().box }
+        val x = boxes.minOf { it.x }
+        val y = boxes.minOf { it.y }
+        return Box(x, y, boxes.maxOf { it.right } - x, boxes.maxOf { it.bottom } - y)
     }
 }

@@ -35,7 +35,10 @@ import app.olauncher.scene.SceneTarget
 import app.olauncher.scene.SceneVisits
 import app.olauncher.scene.VisitKind
 import app.olauncher.t3.Portrait
+import app.olauncher.t3.AlmanacStore
 import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3ServerSettingsRules
+import app.olauncher.t3.T3Settings
 import app.olauncher.t3.T3Hints
 import app.olauncher.t3.T3Kind
 import app.olauncher.t3.T3Moods
@@ -72,7 +75,7 @@ class HomeScene(private val context: Context, private val host: Host) {
     }
 
     private val prefs = Prefs(context)
-    val view = SceneView(context, ::spokenParts) { target, held -> if (held) host.sceneHeld(target) else act(target) }
+    val view = SceneView(context, ::spokenParts) { target, held -> if (held) hold(target) else act(target) }
 
     private var data: SceneData? = null
     private var look = SceneLook()
@@ -120,6 +123,7 @@ class HomeScene(private val context: Context, private val host: Host) {
     init {
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         view.setOnTouchListener(Touch())
+        view.onFocus = { wake() }
     }
 
     private val stored: () -> Unit = { onStored() }
@@ -164,7 +168,7 @@ class HomeScene(private val context: Context, private val host: Host) {
         val locked = prefs.sceneLock && host.locked()
         val low = prefs.scenePhone && battery != null && battery <= SceneRules.LOW_BATTERY && !phone.charging
         val today = LocalDate.now()
-        val special = SceneRules.special(today)
+        val special = SceneRules.special(today, T3ServerSettingsRules.valueOf(T3Settings.shown(context), BIRTHDAY) as? String)
         if (prefs.sceneAppointment) SceneCalendar.look(context, now) { onStored() }
         look = SceneLook(
             light = if (!prefs.sceneLight) SceneLight.DAY else host.sun().let { SceneRules.light(clock, it?.first, it?.second) },
@@ -179,7 +183,7 @@ class HomeScene(private val context: Context, private val host: Host) {
             bulbs = if (prefs.scenePhone && phone.charging && battery != null) SceneRules.bulbs(battery, scene.bulbs.size) else null,
             candle = low,
             special = special,
-            boxes = name.isNotEmpty() && now - SceneStore.firstSeen(context, name, now) in 0 until SceneRules.BOXES_MS,
+            boxes = name.isNotEmpty() && AlmanacStore.back(context) == null && now - SceneStore.firstSeen(context, name, now) in 0 until SceneRules.BOXES_MS,
             suitcase = prefs.sceneAppointment && SceneRules.suitcase(SceneCalendar.starts, now, prefs.sceneAppointmentMinutes),
         )
         val showsTime = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
@@ -200,6 +204,7 @@ class HomeScene(private val context: Context, private val host: Host) {
         visitors(scene, now, today, clock.hour, asleep || locked || low)
         figure()
         setMoves(chat?.avatarMoves ?: T3Moods.MOVES_OFF, chat?.avatarEverySeconds ?: 20, chat?.avatarBatterySaver ?: true)
+        wake()
         view.removeCallbacks(sleepAgain)
         if (running && bedtime && awake) view.postDelayed(sleepAgain, maxOf(SceneStore.wokeAt, touchedAt) + prefs.sceneSleepMinutes * 60_000L - now + 500)
     }
@@ -209,10 +214,9 @@ class HomeScene(private val context: Context, private val host: Host) {
     private fun step(ms: Long) = SCREEN_HOURS.count { ms >= it * 3_600_000L }
 
     private fun sign(): SceneProps.Sign? {
-        val asks = T3AssistantStore.requests(context).isNotEmpty() || T3Hints.top(T3Sync.cached(context), requestsOnly = true) != null
         val letters = T3AssistantStore.unread(context) - T3AssistantStore.requests(context).size
         return when {
-            asks -> SceneProps.Sign.ASKS
+            asks(context) -> SceneProps.Sign.ASKS
             letters > 0 -> SceneProps.Sign.LETTER
             T3Sync.cached(context).any { it.kind == T3Kind.STOPPED } -> SceneProps.Sign.FAILED
             else -> null
@@ -267,7 +271,7 @@ class HomeScene(private val context: Context, private val host: Host) {
 
     private fun cast(scene: SceneData, jobs: List<SceneJob>) {
         val now = listOf(scene, jobs, look.suitcase, look.boxes, seed)
-        if (now == cast) return
+        if (now == cast) return extras.forEach { view.put(it.sprite, it.x, SceneData.GROUND + 1 - it.tall) }
         cast = now
         val taken = ArrayList<IntRange>()
         if (look.boxes) SceneGround.free(scene, SceneProps.BOXES.w, SceneProps.BOXES.h, emptyList())?.let { taken += it..it + SceneProps.BOXES.w }
@@ -374,7 +378,7 @@ class HomeScene(private val context: Context, private val host: Host) {
 
     private fun act(target: SceneTarget) {
         val scene = data ?: return
-        val bed = look.asleep && (target == SceneTarget.Bed || target == SceneTarget.Lock && scene.asleep.box.let { b -> scene.closed.box.x < b.right && b.x < scene.closed.box.right })
+        val bed = look.asleep && (target == SceneTarget.Bed || target == SceneTarget.Lock && SceneHits.sameDoor(scene))
         if (bed) {
             SceneStore.wokeAt = System.currentTimeMillis()
             wokeTapAt = SystemClock.uptimeMillis()
@@ -385,6 +389,8 @@ class HomeScene(private val context: Context, private val host: Host) {
         if (target is SceneTarget.Job && target.job.state in setOf(SceneJob.DONE, SceneJob.FAILED)) SceneStore.away(context, target.job)
         host.sceneTapped(target)
     }
+
+    private fun hold(target: SceneTarget) = host.sceneHeld(if (target == SceneTarget.Bed && data?.let { SceneHits.sameDoor(it) } == true) SceneTarget.Lock else target)
 
     private var wokeTapAt = 0L
 
@@ -409,8 +415,9 @@ class HomeScene(private val context: Context, private val host: Host) {
         !(AvatarMotion.batterySaver(context) && !inSaver)
 
     private val next = Runnable {
-        if (!still || !running) return@Runnable
-        if (!allowed() || AvatarMotion.touching) return@Runnable plan(RECHECK_MS)
+        planned = false
+        if (!still || !allowed()) return@Runnable
+        if (AvatarMotion.touching) return@Runnable plan(RECHECK_MS)
         if (moves == T3Moods.MOVES_HOME) {
             if (!arriving) return@Runnable
             arriving = false
@@ -418,9 +425,21 @@ class HomeScene(private val context: Context, private val host: Host) {
         something()
     }
 
-    private fun plan(after: Long? = null) {
+    private var planned = false
+
+    private fun unplan() {
         view.removeCallbacks(next)
+        planned = false
+    }
+
+    private fun wake() {
+        if (!planned && still && allowed()) plan()
+    }
+
+    private fun plan(after: Long? = null) {
+        unplan()
         if (!running || moves == T3Moods.MOVES_OFF || moves == T3Moods.MOVES_HOME && !arriving) return
+        planned = true
         view.postDelayed(next, after ?: when (moves) {
             T3Moods.MOVES_ALWAYS -> PAUSE_MS
             T3Moods.MOVES_HOME -> START_MS
@@ -457,7 +476,7 @@ class HomeScene(private val context: Context, private val host: Host) {
         extra.sprite.show(pic)
         var up = 0
         stepping(SceneSteps.STEP_MS) {
-            if (extra.x == target) return@stepping false
+            if (extra !in extras || extra.x == target) return@stepping false
             extra.x = SceneSteps.toward(extra.x, target)
             spots[extra.job.id + extra.job.state] = extra.x
             up = 1 - up
@@ -540,17 +559,18 @@ class HomeScene(private val context: Context, private val host: Host) {
         frame = -1
         pressed = false
         party = false
-        listOf(next, beat, partyOver, sleepAgain).forEach { view.removeCallbacks(it) }
+        unplan()
+        listOf(beat, partyOver, sleepAgain).forEach { view.removeCallbacks(it) }
     }
 
-    private fun walkBy(toLeft: () -> Boolean) {
-        view.removeCallbacks(next)
+    private fun walkBy(toLeft: Boolean) {
+        unplan()
         view.removeCallbacks(beat)
         frame = -1
         walking = true
         stepping(SceneSteps.FAST_MS) {
             if (!walking) return@stepping false
-            left = toLeft()
+            left = toLeft
             x = SceneSteps.wrapped(x + if (left) -SceneSteps.FAST else SceneSteps.FAST)
             bob = 1 - bob
             figure()
@@ -570,7 +590,6 @@ class HomeScene(private val context: Context, private val host: Host) {
         private var target: SceneTarget = SceneTarget.Empty
         private var downX = 0f
         private var downY = 0f
-        private var nowX = 0f
         private var lifted = false
         private var faceMoved = false
         private val empty = host.emptyTouch(view)
@@ -586,7 +605,7 @@ class HomeScene(private val context: Context, private val host: Host) {
             cancel.recycle()
             if (walk) {
                 view.parent?.requestDisallowInterceptTouchEvent(true)
-                walkBy { nowX < view.left0 + x * view.cell }
+                walkBy(downX < view.left0 + x * view.cell)
             } else if (target == SceneTarget.Face) faceMoved = host.faceHeld()
         }
 
@@ -596,7 +615,6 @@ class HomeScene(private val context: Context, private val host: Host) {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(v: View, event: MotionEvent): Boolean {
-            nowX = event.x
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     touchedAt = System.currentTimeMillis()
@@ -615,7 +633,7 @@ class HomeScene(private val context: Context, private val host: Host) {
                         lifted = false
                         if (walking) settle()
                         release()
-                        if (event.actionMasked == MotionEvent.ACTION_UP && target != SceneTarget.Empty && !faceMoved) host.sceneHeld(target)
+                        if (event.actionMasked == MotionEvent.ACTION_UP && target != SceneTarget.Empty && !faceMoved) hold(target)
                         return true
                     }
                 }
@@ -627,7 +645,10 @@ class HomeScene(private val context: Context, private val host: Host) {
     }
 
     companion object {
+        fun asks(context: Context) = T3AssistantStore.requests(context).isNotEmpty() || T3Hints.top(T3Sync.cached(context), requestsOnly = true) != null
+
         const val LANDED = "landed"
+        private const val BIRTHDAY = "assistant.birthday"
         private val WORKING = setOf("thinking", "replying", "working")
         private val SCREEN_HOURS = listOf(2, 4, 6, 8)
         private const val START_MS = 300L

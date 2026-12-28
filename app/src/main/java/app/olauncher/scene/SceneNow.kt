@@ -53,7 +53,12 @@ object SceneRules {
         }
     }
 
-    fun special(day: LocalDate) = MonthDay.from(day) in SPECIAL || day == easter(day.year)
+    fun special(day: LocalDate, birthday: String? = null) = MonthDay.from(day) in SPECIAL || day == easter(day.year) || isBirthday(day, birthday)
+
+    private fun isBirthday(day: LocalDate, words: String?): Boolean {
+        val parts = words?.split('/')?.mapNotNull { it.trim().toIntOrNull() } ?: return false
+        return parts.size == 2 && parts[0] == day.dayOfMonth && parts[1] == day.monthValue
+    }
 
     fun easter(year: Int): LocalDate {
         val a = year % 19
@@ -87,8 +92,7 @@ object SceneRules {
 
     fun cell(width: Int, height: Int): Int? {
         if (width <= 0 || height <= width) return null
-        val more = (width + SceneData.WIDTH - 1) / SceneData.WIDTH
-        val cell = if (width >= (SceneData.WIDTH - 24) * more) more else width / SceneData.WIDTH
+        val cell = width / SceneData.WIDTH
         return cell.takeIf { it >= 1 && it * SceneData.HEIGHT <= height * 0.45f }
     }
 }

@@ -104,6 +104,9 @@ class SceneTest {
     fun specialDays() {
         assertTrue(SceneRules.special(LocalDate.of(2026, 12, 25)))
         assertFalse(SceneRules.special(LocalDate.of(2026, 12, 28)))
+        assertTrue(SceneRules.special(LocalDate.of(2026, 4, 3), "03/04"))
+        assertFalse(SceneRules.special(LocalDate.of(2026, 3, 4), "03/04"))
+        assertFalse(SceneRules.special(LocalDate.of(2026, 3, 4), ""))
         assertEquals(LocalDate.of(2027, 3, 28), SceneRules.easter(2027))
         assertEquals(LocalDate.of(2026, 4, 5), SceneRules.easter(2026))
     }
@@ -111,7 +114,7 @@ class SceneTest {
     @Test
     fun fitsTheScreen() {
         assertEquals(2, SceneRules.cell(480, 854))
-        assertEquals(5, SceneRules.cell(1080, 2400))
+        assertEquals(4, SceneRules.cell(1080, 2400))
         assertEquals(6, SceneRules.cell(1440, 3120))
         assertEquals(3, SceneRules.cell(720, 1600))
         assertNull(SceneRules.cell(854, 480))

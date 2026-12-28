@@ -29,7 +29,11 @@ internal object SceneWords {
         SceneTarget.Lock -> context.getString(if (host.locked()) R.string.scene_locked else R.string.scene_unlocked)
         SceneTarget.Bed -> context.getString(R.string.scene_asleep, T3AssistantStore.name(context))
         SceneTarget.Face -> T3AssistantStore.name(context)
-        SceneTarget.Sign -> context.getString(R.string.drawing_unread, T3AssistantStore.name(context), T3AssistantStore.unread(context))
+        SceneTarget.Sign -> T3AssistantStore.name(context).let { who ->
+            val unread = T3AssistantStore.unread(context)
+            if (unread > 0) context.getString(R.string.drawing_unread, who, unread)
+            else context.getString(R.string.scene_job, who, context.getString(if (HomeScene.asks(context)) R.string.scene_needs_you else R.string.scene_failed))
+        }
         SceneTarget.Alarm -> context.getString(R.string.scene_alarm)
         SceneTarget.Suitcase -> context.getString(R.string.scene_appointment)
         is SceneTarget.Visitor -> context.getString(R.string.scene_visitor, ScenePast.of(context, target.who)?.name.orEmpty())
