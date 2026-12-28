@@ -557,7 +557,7 @@ Behaviours (keep them on every page):
   240 cells fit the width and 136 cells at most 45% of the height. In every other case `HomeTop` takes the usual path and makes no scene view. Its settings
   are `home.scene*`; a part that is off shows its first picture and can still be tapped. The saved layout is never written.
 - The data (240x136 cells, ground at y = 124, clock x 16-96 y 20-48, date x 16-96 y 51-63) is described in T3 Mod's `scenes.ts` (`sceneGuide`, `sceneProblem`)
-  and drawn with `tools/scene` (Python kit, four example places; `python3 tools/scene/places/tree.py out.json preview.png`; tests `python3 -m unittest discover -s tools/scene`).
+  and drawn with `tools/scene` (Python kit, example places; `python3 tools/scene/places/tree.py out.json preview.png`; tests `python3 -m unittest discover -s tools/scene`).
 - `scene/` is pure and tested: `SceneData` (reading), `SceneNow` (what the scene shows, light, special days, frames), `ScenePaint` (the whole still picture:
   light, lamps, weather, props), `SceneDigits`, `SceneFigure` (the character with scarf, umbrella, hat, sign; creatures), `SceneCast` (updates as creatures and gifts,
   visits, steps, what a tap hits). `SceneStore` keeps creatures, tapped gifts, first-seen times and visits (prefs `scene`), `SceneCalendar` only start times.
