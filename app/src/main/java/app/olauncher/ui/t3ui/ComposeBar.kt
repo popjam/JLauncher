@@ -187,7 +187,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     init {
         orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        gravity = Gravity.BOTTOM or Gravity.END
         setPadding(18.dpToPx(), 8.dpToPx(), 18.dpToPx(), 24.dpToPx())
         mic.apply {
             contentDescription = context.getString(R.string.t3_mic)
@@ -311,14 +311,15 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         boxArea.addView(row, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         line.setBackgroundColor(accent)
         boxArea.addView(line, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 2.dpToPx()))
-        fieldArea.addView(boxArea, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+        fieldArea.minimumHeight = ARROW_DP.dpToPx()
+        fieldArea.addView(boxArea, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         styleSaid(said, ink, lines = 3)
         recordArea.orientation = VERTICAL
         recordArea.visibility = GONE
         recordArea.isClickable = true
         recordArea.addView(said, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8.dpToPx() })
-        recordArea.addView(strip, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx()))
-        fieldArea.addView(recordArea, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+        recordArea.addView(strip, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx()).apply { bottomMargin = 1.dpToPx() })
+        fieldArea.addView(recordArea, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         addView(fieldArea, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(mic, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 8.dpToPx() })
         addView(send, LayoutParams(ARROW_DP.dpToPx(), ARROW_DP.dpToPx()).apply { marginStart = 8.dpToPx() })

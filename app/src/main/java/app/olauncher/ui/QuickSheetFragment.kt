@@ -302,12 +302,17 @@ class QuickSheetFragment : Fragment() {
             if (compact) {
                 setPadding(12.dpToPx(), 6.dpToPx(), 12.dpToPx(), 10.dpToPx())
                 clipChildren = false
-                addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 4.dpToPx() })
+                addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { topMargin = 4.dpToPx() })
                 addView(LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(faces(), LinearLayout.LayoutParams(36.dpToPx(), 36.dpToPx()).apply { marginEnd = 8.dpToPx() })
+                    gravity = Gravity.BOTTOM
+                    addView(FrameLayout(context).apply {
+                        setOnClickListener { openAssistantPage() }
+                        setOnLongClickListener { haptic(it); openSettings(); true }
+                        addView(faces(), FrameLayout.LayoutParams(36.dpToPx(), 36.dpToPx(), Gravity.CENTER_VERTICAL))
+                    }, LinearLayout.LayoutParams(44.dpToPx(), ComposeBar.ARROW_DP.dpToPx()))
                     addView(bar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })
+                addView(strip!!.buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dpToPx() })
                 return@apply
             }
             setPadding(20.dpToPx(), 18.dpToPx(), 16.dpToPx(), 14.dpToPx())

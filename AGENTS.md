@@ -1358,8 +1358,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   it. Only on a tap; nothing is taken at the press. A black picture = "can't be captured".
 
 ### The overlay
-- `QuickSheetFragment.overlay()`: the card's compact form, assistant only, on the card's own draft (`quick`), mic and sending. Only the box with the face beside it,
-  and `ui/t3ui/OverlayStrip.kt` above it (what's added, a red cross each, and five buttons). Nothing dims, no network when it opens. After sending it always closes.
+- `QuickSheetFragment.overlay()`: the card's compact form, assistant only, on the card's own draft (`quick`), mic and sending. From the bottom: five
+  buttons, then the face, mic and send with the box between them, then what's added (`ui/t3ui/OverlayStrip.kt`, a red cross each). Text grows upwards, so face and buttons never move (James, 2026-12-29);
+  only the row of what's added gives way when there's no room. Nothing dims, no network when it opens. After sending it always closes.
 - It never opens while the assistant is locked (T3 lock covering it, its block, its row's lock), and the card doesn't stand in then; it does when the chat can't be used.
   Lockdown as for the card. With the assistant's page on screen the press goes to that page's mic.
 - The picture of the app under it: `helper/ScreenSight.kt` (rules `t3/SightRules.kt`, tested) notes the windows before the overlay's own exists, looks into them on its own thread and says no when unsure: a

@@ -20,17 +20,18 @@ import app.olauncher.ui.StatIcons
 import app.olauncher.ui.T3PageIcons
 import kotlin.concurrent.thread
 
-internal class OverlayStrip(context: Context, actions: List<HoldAction>, private val onOpen: (T3Added) -> Unit, private val onRemove: (T3Added) -> Unit) : LinearLayout(context) {
+internal class OverlayStrip(context: Context, actions: List<HoldAction>, private val onOpen: (T3Added) -> Unit, private val onRemove: (T3Added) -> Unit) : HorizontalScrollView(context) {
 
-    private val tiles = LinearLayout(context).apply { orientation = HORIZONTAL; clipChildren = false; clipToPadding = false }
-    private val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER; addView(tiles) }
-    private val buttons = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private val spread = actions.size * BUTTON + (actions.size - 1) * GAP
+    private val tiles = LinearLayout(context).apply { clipChildren = false; clipToPadding = false }
+    val buttons = LinearLayout(context).apply { gravity = Gravity.END }
     private var shown: List<T3Added> = emptyList()
     private val pictures = HashMap<String, Bitmap>()
 
     init {
-        gravity = Gravity.CENTER_VERTICAL
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+        visibility = GONE
+        addView(tiles)
         actions.forEachIndexed { i, a ->
             buttons.addView(ImageView(context).apply {
                 contentDescription = a.label()
@@ -38,23 +39,8 @@ internal class OverlayStrip(context: Context, actions: List<HoldAction>, private
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(T3Colors.CIRCLE) }
                 setImageDrawable(StatIcons.drawable(a.icon, HoldMenu.colorOf(a), 20.dpToPx()))
                 setOnClickListener { a.run() }
-            }, LayoutParams(BUTTON.dpToPx(), BUTTON.dpToPx()).apply { if (i > 0) marginStart = GAP.dpToPx() })
+            }, LinearLayout.LayoutParams(BUTTON.dpToPx(), BUTTON.dpToPx()).apply { if (i > 0) marginStart = GAP.dpToPx() })
         }
-        addView(scroll)
-        addView(buttons)
-        place(0)
-    }
-
-    private fun place(count: Int) {
-        val room = resources.displayMetrics.widthPixels / resources.displayMetrics.density - SIDES - spread
-        val beside = count * (TILE + CROSS_OUT + GAP) <= room
-        orientation = if (beside) HORIZONTAL else VERTICAL
-        scroll.visibility = if (count == 0) View.GONE else View.VISIBLE
-        scroll.layoutParams = if (beside) LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) else LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        buttons.layoutParams = LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            if (!beside) { topMargin = GAP.dpToPx(); gravity = Gravity.END }
-        }
-        if (count == 0) gravity = Gravity.CENTER_VERTICAL or Gravity.END else gravity = Gravity.CENTER_VERTICAL
     }
 
     fun show(files: List<T3Added>) {
@@ -64,8 +50,8 @@ internal class OverlayStrip(context: Context, actions: List<HoldAction>, private
         pictures.keys.retainAll(files.map { it.id }.toSet())
         tiles.removeAllViews()
         files.forEach { tiles.addView(tile(it)) }
-        place(files.size)
-        if (more) scroll.post { scroll.fullScroll(View.FOCUS_RIGHT) }
+        visibility = if (files.isEmpty()) GONE else VISIBLE
+        if (more) post { fullScroll(View.FOCUS_RIGHT) }
     }
 
     private fun tile(a: T3Added): View = FrameLayout(context).apply {
@@ -93,7 +79,7 @@ internal class OverlayStrip(context: Context, actions: List<HoldAction>, private
             }, FrameLayout.LayoutParams(18.dpToPx(), 18.dpToPx(), Gravity.TOP or Gravity.END))
             setOnClickListener { onRemove(a) }
         }, FrameLayout.LayoutParams(30.dpToPx(), 30.dpToPx(), Gravity.TOP or Gravity.END))
-        layoutParams = LayoutParams((TILE + CROSS_OUT).dpToPx(), (TALL + CROSS_OUT).dpToPx()).apply { marginEnd = GAP.dpToPx() }
+        layoutParams = LinearLayout.LayoutParams((TILE + CROSS_OUT).dpToPx(), (TALL + CROSS_OUT).dpToPx()).apply { marginEnd = GAP.dpToPx() }
     }
 
     private fun load(a: T3Added, into: ImageView) {
@@ -116,7 +102,6 @@ internal class OverlayStrip(context: Context, actions: List<HoldAction>, private
         private const val TILE = 34
         private const val TALL = 60
         private const val CROSS_OUT = 7
-        private const val SIDES = 40
 
         fun read(path: String, least: Int): Bitmap? = runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
