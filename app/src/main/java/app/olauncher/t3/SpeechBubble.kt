@@ -124,7 +124,9 @@ data class BubbleChoice(val text: String, val reply: String)
 
 data class BubbleLine(val id: String, val avatar: String, val kind: String, val text: String, val answer: String? = null, val choices: List<BubbleChoice> = emptyList(),
                       val source: String? = null, val until: Long? = null, val once: Boolean = false, val item: String? = null,
-                      val picture: AvatarDrawing? = null) {
+                      val picture: AvatarDrawing? = null, val long: Boolean = false) {
+
+    val outdated: Boolean get() = kind == PUZZLE && !long
 
     fun fresh(now: Long) = until == null || now < until
 
@@ -133,12 +135,15 @@ data class BubbleLine(val id: String, val avatar: String, val kind: String, val 
         source?.let { put("source", it) }
         until?.let { put("until", Instant.ofEpochMilli(it).toString()) }
         if (once) put("once", true)
+        if (long) put("long", true)
         item?.let { put("item", it) }
         picture?.let { put("picture", it.json()) }
         if (choices.isNotEmpty()) put("choices", JSONArray(choices.map { JSONObject().put("text", it.text).put("reply", it.reply) }))
     }
 
     companion object {
+        const val PUZZLE = "puzzle"
+
         private fun words(o: JSONObject, name: String) = if (o.isNull(name)) "" else o.optString(name).split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
 
         fun parse(o: JSONObject?): BubbleLine? {
@@ -153,14 +158,14 @@ data class BubbleLine(val id: String, val avatar: String, val kind: String, val 
             }.orEmpty()
             return BubbleLine(o.optString("id"), avatar, o.optString("kind"), text, words(o, "answer").takeIf { it.isNotEmpty() }, if (choices.size == 2) choices else emptyList(),
                 words(o, "source").takeIf { it.isNotEmpty() }, runCatching { Instant.parse(words(o, "until")).toEpochMilli() }.getOrNull(), o.optBoolean("once"), words(o, "item").takeIf { it.isNotEmpty() },
-                AvatarDrawing.parse(o.optJSONObject("picture")))
+                AvatarDrawing.parse(o.optJSONObject("picture")), o.optBoolean("long"))
         }
     }
 }
 
 class BubbleLayout private constructor(val bubble: AvatarBubble, val line: BubbleLine?, val width: Int, val height: Int, private val textX: Int, private val textY: Int,
                                        val lines: List<String>, private val moreY: Int, private val answer: List<String>, private val replies: List<List<String>>,
-                                       val choices: List<Pair<CellBox, List<String>>>, val split: Boolean, val picture: CellBox? = null, private val parts: Parts? = null) {
+                                       val choices: List<Pair<CellBox, List<String>>>, val split: Boolean, val picture: CellBox? = null, private val parts: Parts? = null, val window: Int? = null) {
 
     fun at(stage: BubbleTalk.Stage, picked: Int): BubbleLayout = parts?.layout(stage, picked) ?: this
 
@@ -172,7 +177,46 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
         }
     }
 
-    fun words(cells: Cells, x: Int, y: Int, talk: BubbleTalk) {
+    private fun typedOf(rows: List<String>, count: Int): List<String> {
+        var left = count
+        return rows.map { row -> row.take(max(0, left)).also { left -= min(left, row.length + 1) } }
+    }
+
+    fun rows(talk: BubbleTalk): List<Pair<String, Int>> {
+        val count = if (talk.still) Int.MAX_VALUE else talk.count
+        val told = talk.stage == BubbleTalk.Stage.ANSWER
+        val asked = typedOf(lines, if (told) Int.MAX_VALUE else count).map { it to bubble.text }
+        return if (told) asked + ("" to bubble.text) + typedOf(answer, count).map { it to bubble.accent } else asked
+    }
+
+    private fun last(talk: BubbleTalk) = window?.let { max(0, rows(talk).size - it) } ?: 0
+
+    fun scrolled(top: Int, talk: BubbleTalk): Int = top.coerceIn(0, last(talk))
+
+    fun followed(top: Int, talk: BubbleTalk): Int {
+        val seen = window ?: return 0
+        val told = talk.stage == BubbleTalk.Stage.ANSWER
+        return scrolled(when {
+            !talk.still -> max(top, rows(talk).indexOfLast { it.first.isNotEmpty() } - seen + 1)
+            told -> max(top, min(last(talk), lines.size + 1))
+            else -> top
+        }, talk)
+    }
+
+    private fun windowed(cells: Cells, x: Int, y: Int, talk: BubbleTalk, seen: Int, top: Int) {
+        val rows = rows(talk)
+        for (k in 0 until min(seen, rows.size - top)) {
+            val (row, color) = rows[top + k]
+            BubbleFont.draw(row, x + textX, y + textY + k * BubbleFont.LINE) { a, b -> cells.set(a, b, color) }
+        }
+        val room = high(seen)
+        val thumb = max(6, room * seen / rows.size)
+        val from = if (last(talk) == 0) 0 else (room - thumb) * top / last(talk)
+        for (j in from until from + thumb) for (i in 0..1) cells.set(x + width - bubble.insets.right - BAR + i, y + textY + j, bubble.accent)
+    }
+
+    fun words(cells: Cells, x: Int, y: Int, talk: BubbleTalk, top: Int = 0) {
+        window?.let { return windowed(cells, x, y, talk, it, scrolled(top, talk)) }
         val count = if (talk.still) Int.MAX_VALUE else talk.count
         typeOn(cells, x, y + textY, lines, if (talk.stage == BubbleTalk.Stage.TEXT) count else Int.MAX_VALUE, bubble.text)
         when (talk.stage) {
@@ -193,7 +237,7 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
     }
 
     fun arrow(cells: Cells, x: Int, y: Int) {
-        val left = x + width - bubble.insets.right - 7
+        val left = x + width - bubble.insets.right - 7 - if (window == null) 0 else BAR
         val top = y + height - bubble.insets.bottom - 4
         for (j in 0..2) for (i in j until 5 - j) cells.set(left + i, top + j, bubble.accent)
     }
@@ -212,6 +256,8 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
         private const val CHOICE_PAD = 4
         private const val DOTS_WIDE = 18
         private const val LEAST_WIDE = 24
+        private const val LEAST_ROWS = 4
+        private const val BAR = 3
 
         private fun high(lines: Int) = if (lines == 0) 0 else (lines - 1) * BubbleFont.LINE + BubbleFont.DEEP
 
@@ -227,8 +273,8 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
             return whole(frame.width, wide, frame.across) to whole(frame.height, high, frame.down)
         }
 
-        fun of(bubble: AvatarBubble, line: BubbleLine, most: Int): BubbleLayout =
-            Parts(bubble, line, max(most - bubble.insets.left - bubble.insets.right - 2 * PAD, 20)).layout(null, 0)
+        fun of(bubble: AvatarBubble, line: BubbleLine, most: Int, tall: Int = Int.MAX_VALUE): BubbleLayout =
+            Parts(bubble, line, max(most - bubble.insets.left - bubble.insets.right - 2 * PAD, 20), if (line.long) tall else Int.MAX_VALUE).layout(null, 0)
 
         fun waiting(bubble: AvatarBubble): BubbleLayout {
             val i = bubble.insets
@@ -237,7 +283,7 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
         }
     }
 
-    private class Parts(val bubble: AvatarBubble, val line: BubbleLine, val room: Int) {
+    private class Parts(val bubble: AvatarBubble, val line: BubbleLine, val room: Int, val tall: Int) {
         val i = bubble.insets
         val lines = BubbleFont.wrap(line.text, room)
         val answer = line.answer?.let { BubbleFont.wrap(it, room) }.orEmpty()
@@ -269,12 +315,22 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
 
         fun content(more: Int) = above + high(lines.size) + if (more == 0) 0 else GAP + more
 
-        fun size(stage: BubbleTalk.Stage?, picked: Int): Pair<Int, Int> {
+        fun edged(stage: BubbleTalk.Stage?, picked: Int, high: Int): Pair<Int, Int> {
             val inner = max(max(wide(lines), moreWide(stage, picked)), if (line.picture == null) 0 else PICTURE)
-            return fitted(bubble, max(LEAST_WIDE, inner + i.left + i.right + 2 * PAD), content(moreHigh(stage, picked)) + i.top + i.bottom + 2 * PAD)
+            return fitted(bubble, max(LEAST_WIDE, inner + i.left + i.right + 2 * PAD), high + i.top + i.bottom + 2 * PAD)
         }
 
-        val lead = stages.minOf { (stage, picked) -> (size(stage, picked).second - i.top - i.bottom - 2 * PAD - content(moreHigh(stage, picked))) / 2 }
+        fun window(stage: BubbleTalk.Stage?, picked: Int): Int? {
+            if (edged(stage, picked, content(moreHigh(stage, picked))).second <= tall) return null
+            val all = lines.size + if (stage == BubbleTalk.Stage.TEXT) 0 else 1 + answer.size
+            return (all downTo LEAST_ROWS).firstOrNull { edged(stage, picked, high(it)).second <= tall } ?: LEAST_ROWS
+        }
+
+        fun inside(stage: BubbleTalk.Stage?, picked: Int) = window(stage, picked)?.let { high(it) } ?: content(moreHigh(stage, picked))
+
+        fun size(stage: BubbleTalk.Stage?, picked: Int) = edged(stage, picked, inside(stage, picked))
+
+        val lead = stages.minOf { (stage, picked) -> (size(stage, picked).second - i.top - i.bottom - 2 * PAD - inside(stage, picked)) / 2 }
 
         fun layout(stage: BubbleTalk.Stage?, picked: Int): BubbleLayout {
             val (width, height) = size(stage, picked)
@@ -285,7 +341,7 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
             var y = moreY
             val boxes = options.mapIndexed { k, rows -> (CellBox(textX, y, width - i.left - i.right - 2 * PAD, picks[k]) to rows).also { y += picks[k] + GAP - 1 } }
             return BubbleLayout(bubble, line, width, height, textX, textY, lines, moreY, answer, replies, boxes, split,
-                if (line.picture == null) null else CellBox(i.left + (width - i.left - i.right - PICTURE) / 2, from, PICTURE, PICTURE), this)
+                if (line.picture == null) null else CellBox(i.left + (width - i.left - i.right - PICTURE) / 2, from, PICTURE, PICTURE), this, window(stage, picked))
         }
     }
 }
@@ -432,11 +488,18 @@ object BubbleSpot {
 
     private fun wider(b: CellBox) = CellBox(b.left - MARGIN, b.top - MARGIN, b.width + 2 * MARGIN, b.height + 2 * MARGIN)
 
+    private fun under(around: Around, gap: Int): Int {
+        val (face, name) = around.face to around.name
+        return if (name != null && name.bottom + NAME_GAP > face.bottom + gap && name.top >= face.top) name.bottom + NAME_GAP else face.bottom + gap
+    }
+
+    fun tall(page: Page, around: Around, gap: Int): Int = max(page.bottom - under(around, gap), around.face.top - gap - page.top)
+
     fun find(page: Page, around: Around, layouts: List<BubbleLayout>, gap: Int): Spot {
         val face = around.face
         val name = around.name
         val clear = (around.clear + listOfNotNull(name)).map { wider(it) }
-        val under = if (name != null && name.bottom + NAME_GAP > face.bottom + gap && name.top >= face.top) name.bottom + NAME_GAP else face.bottom + gap
+        val under = under(around, gap)
         val centre = face.left + face.width / 2
         val middle = face.top + face.height / 2
         var best: Spot? = null
@@ -591,7 +654,8 @@ class BubbleTalk(val line: BubbleLine, private val typed: Boolean) {
     fun step(): Long? {
         val words = current
         if (count >= words.length) return null
-        do count++ while (count < words.length && words[count - 1] == ' ')
+        repeat(if (line.long && count + 1 < words.length && words[count].isLetterOrDigit() && words[count + 1].isLetterOrDigit()) 2 else 1) { count++ }
+        while (count < words.length && words[count - 1] == ' ') count++
         if (count >= words.length) {
             if (stage == Stage.TEXT && line.choices.isNotEmpty()) go(Stage.CHOICES)
             return null
@@ -606,6 +670,7 @@ class BubbleTalk(val line: BubbleLine, private val typed: Boolean) {
     fun tap(inside: Boolean, choice: Int?): Tap {
         when (stage) {
             Stage.TEXT -> when {
+                line.long && !still -> finish()
                 line.answer != null -> go(Stage.ANSWER)
                 line.choices.isNotEmpty() && inside -> finish()
                 else -> return Tap.CLOSE

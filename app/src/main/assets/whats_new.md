@@ -1,4 +1,5 @@
 # 2026-12-29
+- Puzzles in the avatar's bubble are now written in full and fill as much of the screen as needed. Tap while one is typing to show it all, then tap again for the answer.
 - Tapping a newsletter story now always opens it, even when it appears in more than one subreddit, instead of opening the issue's contents.
 - The side button's box now opens over JLauncher's own pages too, including newsletter stories, with a picture of the page. Closing it leaves you where you were.
 - The side button now opens a small box over any app, with a picture of your screen already attached. Tap the picture to draw or write on it, or swipe the box up for the full chat. The chat, card and voice note are still in the side button's settings.

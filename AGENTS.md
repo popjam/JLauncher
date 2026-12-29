@@ -600,6 +600,9 @@ Behaviours (keep them on every page):
   Real screen time never changes; `T3Signals` sends both. Settings `assistant.moodRest`, `assistant.moodRestMinutes`.
 - The bubble is as big as what it shows: the place is chosen for the largest it will get (`BubbleLayout.of`), `Spot.at(stage, picked)` gives the box for now. Under the avatar its top edge and tail stay
   put when an answer comes; above the avatar the bottom edge does.
+- Puzzles are written out in full (James, 2026-12-29) and come as `long` lines: the ask says `long: true`, a puzzle without the mark is dropped (`outdated`). A long line keeps the
+  chosen Bubble size, takes the page's whole width and may cover everything but the face and name; what still doesn't fit scrolls by rows with a bar on the right (`BubbleLayout.window`,
+  `followed` while it types, a drag anywhere). It types two letters at a time; the first tap shows it all, the next one the answer.
 - A tap anywhere closes it and reaches nothing under it, except: trivia and puzzles show their answer first, and this-or-that takes a pick. Back and Home close it too.
 - The bubble shows only the line: `BubbleLine.source` (site, author, song) stays in the data and is never drawn (James, 2026-12-25).
 - `personal` lines rest on `BubbleHabits` (trends, shops, most used app, noisiest app): names only, never an amount, a number, a message, a hidden app, or a health, bank or dating

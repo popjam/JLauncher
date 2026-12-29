@@ -62,7 +62,7 @@ object AvatarLines {
     }
 
     private fun usable(context: Context, name: String, settings: BubbleSettings): List<BubbleLine> {
-        val ready = lines(context).filter { it.avatar == name && settings.allows(it) && it.fresh(System.currentTimeMillis()) }
+        val ready = lines(context).filter { it.avatar == name && !it.outdated && settings.allows(it) && it.fresh(System.currentTimeMillis()) }
         if (ready.none { it.once }) return ready
         val gone = memory(context).onceOn(LocalDate.now())
         return ready.filterNot { it.once && it.kind in gone }

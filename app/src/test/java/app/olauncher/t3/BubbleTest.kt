@@ -450,4 +450,85 @@ class BubbleTest {
         assertFalse(BubbleSize.narrow(CellBox(0, 0, 52, 45)))
         assertFalse(BubbleSize.narrow(CellBox(0, 0, 104, 44)))
     }
+
+    private val riddle = BubbleLine("1", "Avocado", BubbleLine.PUZZLE, "Ann, Ben, Cat, Dan and Eve each have one avocado, either ripe or hard. Those with a ripe one always tell the truth, and the " +
+        "others always lie. Ann says, \"Ben's and Cat's are both hard.\" Ben says, \"Exactly one of Dan's and Eve's is ripe.\" Cat says, \"Ann's is hard.\" Dan says, \"An odd number of the five " +
+        "are ripe.\" Eve says, \"Ann's and Cat's are both ripe or both hard.\" Whose avocados are ripe?",
+        "Ben's, Cat's and Dan's. True or false, Dan's words make the others' ripe total even, and Eve's make it odd for Ann, Cat and Eve. So Ben's is ripe, Ann lies, Cat is truthful, and Eve lies.", long = true)
+
+    private fun large(line: BubbleLine, cell: Int, who: String): BubbleSpot.Spot {
+        fun CellBox.at() = CellBox(left * 3 / cell, top * 3 / cell, width * 3 / cell, height * 3 / cell)
+        val page = BubbleSpot.Page(480 / cell, 854 / cell, 1, 854 / cell - 1, 4)
+        val around = BubbleSpot.Around(home.face.at(), home.name!!.at(), emptyList(), (home.clear + home.brief).map { it.at() })
+        val most = page.width - 8
+        return BubbleSpot.find(page, around, (most downTo minOf(most, 104) step 8).map { BubbleLayout.of(avatar(who), line, it, BubbleSpot.tall(page, around, 6)) }, 6).also {
+            assertTrue("$who $cell ${it.box}", it.box.left >= page.edge && it.box.right <= page.width - page.edge && it.box.top >= page.top && it.box.bottom <= page.bottom)
+        }
+    }
+
+    @Test
+    fun aLongPuzzleShowsEveryWordAtEverySize() {
+        val longest = riddle.copy(text = (riddle.text + " " + riddle.text + " " + riddle.text).take(800).trim(), answer = (riddle.answer + " " + riddle.answer + " " + riddle.answer).take(400).trim())
+        val short = riddle.copy(text = "What gets wetter the more it dries?", answer = "A towel. It takes up the water.")
+        listOf(riddle, longest, short).forEach { line ->
+            listOf(2, 3, 4).forEach { cell ->
+                listOf("noel", "pip", "tock", "milo").forEach { who ->
+                    val what = "$who $cell ${line.text.length}"
+                    val spot = large(line, cell, who)
+                    val talk = BubbleTalk(line, typed = true)
+                    var top = 0
+                    val seen = LinkedHashMap<Pair<BubbleTalk.Stage, Int>, String>()
+                    fun look() {
+                        val layout = spot.at(talk.stage, 0).layout
+                        assertTrue(what, layout.width <= spot.box.width && layout.height <= spot.box.height)
+                        top = layout.followed(top, talk)
+                        val rows = layout.rows(talk)
+                        (0 until (layout.window ?: rows.size)).forEach { k -> rows.getOrNull(top + k)?.let { seen[talk.stage to top + k] = it.first } }
+                        val cells = Cells(layout.width, layout.height).also { layout.words(it, 0, 0, talk, top) }
+                        val inside = layout.bubble.insets
+                        for (y in 0 until cells.height) for (x in 0 until cells.width) if (cells.get(x, y) != 0)
+                            assertTrue("$what at $x $y", x in inside.left until cells.width - inside.right && y in inside.top until cells.height - inside.bottom)
+                    }
+                    while (!talk.still) { talk.step(); look() }
+                    assertEquals(what, line.text, seen.filterKeys { it.first == BubbleTalk.Stage.TEXT }.toSortedMap(compareBy { it.second }).values.joinToString(" "))
+                    talk.tap(true, null)
+                    look()
+                    while (!talk.still) { talk.step(); look() }
+                    val asked = spot.at(BubbleTalk.Stage.TEXT, 0).layout.lines.size
+                    assertEquals(what, line.answer, seen.filterKeys { it.first == BubbleTalk.Stage.ANSWER && it.second > asked }.toSortedMap(compareBy { it.second }).values.joinToString(" "))
+                    val layout = spot.at(BubbleTalk.Stage.ANSWER, 0).layout
+                    if (layout.window != null) {
+                        assertEquals(what, 0, layout.scrolled(-5, talk))
+                        assertEquals(what, layout.rows(talk).size, layout.scrolled(500, talk) + layout.window!!)
+                    }
+                }
+            }
+        }
+        assertNull(large(riddle, 2, "pip").at(BubbleTalk.Stage.ANSWER, 0).layout.window)
+        assertTrue(large(short, 3, "pip").let { it.box.height < 90 })
+    }
+
+    @Test
+    fun aTapShowsTheWholePuzzleBeforeTheAnswer() {
+        val talk = BubbleTalk(riddle, typed = true)
+        repeat(5) { talk.step() }
+        assertFalse(talk.still)
+        assertEquals(BubbleTalk.Tap.REDRAW, talk.tap(true, null))
+        assertEquals(BubbleTalk.Stage.TEXT, talk.stage)
+        assertTrue(talk.still)
+        assertEquals(BubbleTalk.Tap.REDRAW, talk.tap(true, null))
+        assertEquals(BubbleTalk.Stage.ANSWER, talk.stage)
+        talk.step()
+        assertEquals(BubbleTalk.Tap.REDRAW, talk.tap(true, null))
+        assertTrue(talk.still)
+        assertEquals(BubbleTalk.Tap.CLOSE, talk.tap(true, null))
+    }
+
+    @Test
+    fun anOldShortPuzzleIsNotShown() {
+        assertFalse(riddle.outdated)
+        assertEquals(riddle, BubbleLine.parse(riddle.json()))
+        assertTrue(riddle.copy(long = false).outdated)
+        assertFalse(line("Plop?", "Plop.").outdated)
+    }
 }

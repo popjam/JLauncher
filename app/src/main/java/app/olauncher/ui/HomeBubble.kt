@@ -25,6 +25,7 @@ import app.olauncher.t3.AvatarBubble
 import app.olauncher.t3.AvatarLines
 import app.olauncher.t3.AvatarMixStore
 import app.olauncher.t3.AvatarSounds
+import app.olauncher.t3.BubbleFont
 import app.olauncher.t3.BubbleLayout
 import app.olauncher.t3.BubbleLine
 import app.olauncher.t3.BubbleSettings
@@ -79,6 +80,8 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             private set
         var shell = shape()
             private set
+        var top = 0
+        private var led = true
 
         private fun shape() = BubbleShape.draw(fit.layout.bubble, fit.box.width, fit.box.height, fit.tail)
 
@@ -87,6 +90,19 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             stage = talk.stage
             fit = spot.at(stage, talk.picked)
             shell = shape()
+            led = true
+        }
+
+        fun follow() {
+            if (talk != null && led) top = fit.layout.followed(top, talk)
+        }
+
+        fun scroll(to: Int): Boolean {
+            if (talk == null || fit.layout.window == null) return false
+            led = false
+            val before = top
+            top = fit.layout.scrolled(to, talk)
+            return top != before
         }
     }
 
@@ -106,6 +122,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     private var downX = 0f
     private var downY = 0f
     private var taking = false
+    private var dragFrom: Int? = null
     private var heldAgain = false
     private var resumed = false
     private var cell = 1
@@ -292,8 +309,15 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     private fun place(bubble: AvatarBubble, line: BubbleLine?, face: Rect): BubbleSpot.Spot {
         val page = page()
         val most = page.width - 2 * EDGE
-        val layouts = if (line == null) listOf(BubbleLayout.waiting(bubble)) else WIDTHS.map { BubbleLayout.of(bubble, line, minOf(it, most)) }
-        val around = BubbleSpot.Around(face.cells(), host.name()?.cells(), host.keep().map { it.cells() }, host.widgets().map { it.cells() }, host.scene())
+        val keep = host.keep().map { it.cells() }
+        val widgets = host.widgets().map { it.cells() }
+        val long = line?.long == true
+        val around = BubbleSpot.Around(face.cells(), host.name()?.cells(), if (long) emptyList() else keep, if (long) widgets + keep else widgets, host.scene())
+        val layouts = when {
+            line == null -> listOf(BubbleLayout.waiting(bubble))
+            long -> (most downTo minOf(most, WIDTHS.first()) step 8).map { BubbleLayout.of(bubble, line, it, BubbleSpot.tall(page, around, GAP)) }
+            else -> WIDTHS.map { BubbleLayout.of(bubble, line, minOf(it, most)) }
+        }
         return BubbleSpot.find(page, around, layouts, GAP)
     }
 
@@ -304,7 +328,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         cell = BubbleSize.cell(min(width, height), Prefs(context).bubbleSize)
         var spot = place(bubble, line, face)
         val usual = BubbleSize.cell(min(width, height), BubbleSize.MEDIUM)
-        while (cell > 1 && (!fits(spot.box) || cell > usual && BubbleSize.narrow(spot.box))) {
+        while (cell > 1 && (!fits(spot.box) || line?.long != true && cell > usual && BubbleSize.narrow(spot.box))) {
             cell--
             spot = place(bubble, line, face)
         }
@@ -362,13 +386,14 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     private fun draw(whole: Boolean = false) {
         val s = shown ?: return
         s.refit()
+        s.follow()
         val layout = s.fit.layout
         val cells = Cells(s.shell.cells.width, s.shell.cells.height, s.shell.cells.pixels.copyOf())
         val x = -s.shell.left
         val y = -s.shell.top
         when {
             s.talk == null -> layout.dots(cells, x, y, dot)
-            !whole || s.talk.count > 0 || s.talk.stage != BubbleTalk.Stage.TEXT -> layout.words(cells, x, y, s.talk)
+            !whole || s.talk.count > 0 || s.talk.stage != BubbleTalk.Stage.TEXT -> layout.words(cells, x, y, s.talk, s.top)
         }
         if (arrow) layout.arrow(cells, x, y)
         pictured = s.line?.picture != null
@@ -505,17 +530,27 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
                 downX = event.x
                 downY = event.y
                 heldAgain = false
+                dragFrom = null
                 parent?.requestDisallowInterceptTouchEvent(true)
                 if (asking == null && host.face()?.contains(event.x.toInt(), event.y.toInt()) == true)
                     postDelayed(holding, (ViewConfiguration.getLongPressTimeout() - 60L).coerceAtLeast(250L))
             }
-            MotionEvent.ACTION_MOVE -> if (abs(event.x - downX) + abs(event.y - downY) > ViewConfiguration.get(context).scaledTouchSlop) removeCallbacks(holding)
+            MotionEvent.ACTION_MOVE -> if (dragFrom != null || abs(event.x - downX) + abs(event.y - downY) > ViewConfiguration.get(context).scaledTouchSlop) {
+                removeCallbacks(holding)
+                if (!heldAgain) drag(event)
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(holding)
-                if (heldAgain) host.release() else if (event.actionMasked == MotionEvent.ACTION_UP) tapped(event)
+                if (heldAgain) host.release() else if (dragFrom == null && event.actionMasked == MotionEvent.ACTION_UP) tapped(event)
             }
         }
         return true
+    }
+
+    private fun drag(event: MotionEvent) {
+        val s = shown?.takeIf { it.fit.layout.window != null } ?: return
+        val from = dragFrom ?: s.top.also { dragFrom = it }
+        if (s.scroll(from + ((downY - event.y) / (cell * BubbleFont.LINE)).roundToInt())) draw()
     }
 
     private fun tapped(event: MotionEvent?) {
