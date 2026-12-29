@@ -56,6 +56,9 @@ How the phone (`app/src/main/java/app/olauncher/assistant/`) and the PC tools (`
   `lockdownStamp` = `/phone.lockStamp` (ms when the phone's lockdown state last changed: on/off, timer, break,
   challenge, rules), 0 when the phone doesn't publish it. The phone accepts `unlocked` only if it equals its current
   `lockStamp`. `unlocked` is also sent for `lockdown.places.remove` planned through `lockdown.py`.
+- **No loosening while a lock is on (2026-12-29).** Held = lockdown on (breaks included), an app lock or a T3 lock. While held the PC
+  plans, confirms, queues and cancels nothing that loosens (`unlock <n>`, `settings set`, `undo` of a waiting stricter change), and the phone
+  answers a loosening op `error: "lockdown"` whatever `unlocked` says. A `/mac/commands` entry from the assistant that loosens is dropped by the phone.
 - **Block list.** `lockdown.py plan block|unblock` + confirm posts `/mac/commands` `{id, at, type: "blockItem", key,
   item, from: "assistant", devices: 3, until: 0, ms: 0}`: `key` is the `/items` key, `item` the fields to merge
   (`ph/tph/hph`, `mc/tmc/hmc`, `tv/ttv/htv`; plus `k, n, p, m, t` when the item is new). The phone merges it into its
@@ -77,8 +80,7 @@ How the phone (`app/src/main/java/app/olauncher/assistant/`) and the PC tools (`
   ops, settings, at, hash}`. `blockItem` is merged into the phone's list with `BlockItems.withFields` (fields override).
 - **Review fixes (2026-12-21).** The switch off still publishes state and schema and answers queued commands `off`
   (reads keep working with Mac and TV off). Results that fail to send stay pending and the commands stay queued until
-  they're sent. The PC refuses to plan an unlock with "Open the phone once, then try again." when a schedule's lockdown
-  began after the last `/phone`. `null` in `changes` clears a field; `essential: null` (or "auto") means automatic.
+  they're sent. `null` in `changes` clears a field; `essential: null` (or "auto") means automatic.
   `/assistant/state/settings` doesn't exist (the PC reads the schema). Home actions send the slot's hash as `expect`.
 
 ## Screen picture

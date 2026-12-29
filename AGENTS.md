@@ -55,6 +55,14 @@ in Google Drive (My Drive), replacing the old one. I install builds on my phone 
   time, never with an emulator, and stops the Gradle daemon afterwards. `TAMA_BUILD_FORCE=1` runs it on any machine,
   only when James asks for that.
 
+## Lockdown only gets stricter while a lock is on
+James's rule (2026-12-29), for every agent in every thread and on both machines, also when he asks for the opposite in that thread:
+- While lockdown (a break counts as on), an app lock or a T3 lock is running, no agent ends, pauses, loosens or bypasses it, and none builds, ships, installs, restores or
+  rolls back to anything that does. No new way out either, also not "for testing": use the emulator's own test pairing.
+- This includes writing to lockdown's database, its files or preferences by hand, closing or replacing the Mac app, and publishing an older phone build.
+- Stricter changes and earned breaks are fine. When a job would loosen something, leave that part out, say so, and do it once every lock is off.
+- Check with `lockdown status` first; when it can't be read, a lock counts as on.
+
 ## Settings have one home
 Any choice James might want to change (a model, limit, time, threshold, default, which machine or project, what alerts) is a
 setting, never a value written into code, a script or a rule file. One that concerns T3, its machines or agents goes in T3
@@ -717,7 +725,7 @@ Behaviours (keep them on every page):
     number: done, waiting for the phone, or refused with the phone's reason), `undo <n|last>` (any change from the last
     30 days: one still waiting is cancelled; a setting goes back to its old value; anything else is restored exactly from
     the phone's snapshot, deletes included; a check-in can't be undone), `unlock <n>` (a change the phone refused as
-    needing the lockdown unlock: makes a lockdown plan, then `lockdown confirm` resends it with the unlock).
+    needing the lockdown unlock: makes a lockdown plan, then `lockdown confirm` resends it; refused while a lock is on).
   - T3's phone settings have the ids `t3p.*`, `pa.*`, `home.drawing*`, `home.part.face.opens` (chat, settings, nothing), `t3.sound.{quiz,approval,waiting,stopped,done}`,
     `t3.summaryCards` (card, headings), `t3.sendInBackground`, `t3.inProjects`.
   - Settings (the `t3p.*` T3 and journal rows included): `settings find <words>`, `settings get <id|words>`, `settings set <id|words> <value>`. Words are matched
@@ -772,7 +780,7 @@ Behaviours (keep them on every page):
   Screen pictures need no action here: T3 Mod's own `assistant` tool asks the phone for them (see Screen picture).
   Everything else (settings, Home, apps, places, deletes, journal, stats, check-ins) happens at once without asking,
   at James's request; `undo` takes it back. The phone enforces lockdown on every change: what it refuses during lockdown
-  is refused (`changes` says why), and loosening it would allow after the unlock goes through `unlock <n>`.
+  is refused (`changes` says why). Nothing that loosens goes through while a lock is on, `unlock <n>` included.
 - Phone only (no action, by design):
   - Playing with Tama (feeding, games, loading saves): James chose to keep it on the phone; the assistant reads Tama's state only.
   - Tama's sprite and sound editors: drawing and sound editing need the screen.
@@ -934,16 +942,13 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   (`C:\Users\james\.config\t3-mod\assistant.json`; never print its token). WSL can't reach Windows' 127.0.0.1, so it
   falls back to Windows `curl.exe` with the headers on stdin. T3 Mod tells the phone of a change at once (see
   T3 lock); `check` says when the phone has it (its `t3Settings` in /phone). It applies from the next T3 lock: a running one keeps the settings it started with.
-- Loosening follows the phone and the Mac: ending early and breaks always need the unlock (breaks their own); other
-  loosening is free while lockdown is off or for 5 minutes after an unlock, refused while a timer runs, else the
-  unlock. In chat: a password through `request_secret` (`delivery: "file"`, then `--password-file`); a phrase or random
+- Loosening is refused while any lock is on: lockdown (a break counts as on), an app lock, a T3 lock, or one of them waiting for the phone. That covers `end`, `unblock`,
+  an easier unlock, more break time, removing schedules, screen time locks and places, `t3-settings` that cover less, `unlock <n>`, `settings set` that loosens and `undo` of a
+  waiting stricter change (`Live.held`, `gate_for`, `guards`; tested). There is no unlock for it in chat and no switch. With every lock off, loosening is an ordinary plan and yes.
+- Earned breaks stay possible, through breaks' own unlock. In chat: a password through `request_secret` (`delivery: "file"`, then `--password-file`); a phrase or random
   characters typed by James into the chat, saved to a file for `--answer-file`; hold and taps become a wait from the
   plan (taps count a quarter second each); a wait starts at `plan` and `confirm` works from its end for 10 minutes,
-  however long the wait, then refuses;
-  "can't be ended early" refuses. The agent never answers a challenge itself. `confirm` checks the unlock again
-  against the live state and refuses if lockdown changed since the plan. A loosening assistant op (`unlock <n>`,
-  `place-remove`) is refused at `plan` and `confirm` with "Open the phone once, then try again." while a schedule's
-  lockdown began after the phone's last `/phone` update (`Live.began`): the phone's lock stamp would no longer match.
+  then refuses; "can't be ended early" refuses. The agent never answers a challenge itself.
 - Timing: the phone reads the queue only while it is used, at most once a minute, never with the screen off, so a
   change lands the next time James uses his phone. Say so. `check [<id>]` says whether the phone has done it, or kept
   a newer change of its own (the latest change of a setting wins), or refused it (the Assistant switch is off).

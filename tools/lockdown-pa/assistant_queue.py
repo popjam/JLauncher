@@ -222,7 +222,27 @@ def undone_by(db, store, entry, now):
     return None
 
 
+STRICT_OPS = ("lockdown.", "limits.", "pauses.")
+
+
+def guards(db, entry):
+    op = entry.get("op") or ""
+    if op.startswith(STRICT_OPS):
+        return True
+    if op not in ("setting.set", "restore"):
+        return False
+    if op == "restore":
+        return True
+    sid = (entry.get("args") or {}).get("id")
+    settings = L.as_list(db.get("assistant/schema/settings"))
+    return any(isinstance(s, dict) and s.get("id") == sid and (s.get("loosens") or "never") != "never" for s in settings)
+
+
 def cancel(db, store, entry, now):
+    if guards(db, entry):
+        why = L.read_live(db).held()
+        if why:
+            raise Refused(L.HELD % why)
     path = "assistant/commands" if entry["kind"] == "op" else entry["path"]
     key = entry.get("key") or next((k for k, c in (db.get(path) or {}).items() if isinstance(c, dict) and c.get("id") == entry["id"]), None)
     if not key:

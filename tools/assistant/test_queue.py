@@ -227,28 +227,38 @@ class UnlockFlow(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         L.STATE = os.path.join(self.dir, "state.json")
 
-    def test_unlock_resends_with_unlocked(self):
-        db = phone_db(challenge="PHRASE:1", lockStamp=1234)
-        db.data["phone"]["phone"]["manual"] = True
+    def refused(self, **over):
+        db = phone_db(challenge="NONE:0", lockStamp=1234)
+        db.data["phone"].update(over)
         Q.CHANGES = db.store.path
         n = Q.send(ctx(db), db.store, MS, "limits.remove", {"package": "a"}, "Remove the limit on A")
         answer(db, n, ok=False, error="unlock")
+        return db, n
+
+    def test_unlock_is_refused_while_held(self):
+        db, n = self.refused()
+        db.data["phone"]["phone"]["manual"] = True
+        code, out, _ = run(["unlock", str(n)], db=db)
+        self.assertNotEqual(code, 0)
+        self.assertIn("Can't be loosened now", out)
+
+    def test_unlock_resends_once_everything_is_off(self):
+        db, n = self.refused()
         code, out, _ = run(["unlock", str(n)], db=db)
         self.assertEqual(code, 0, out)
-        self.assertIn("let me out please", out)
         pid = out.split("Plan ")[1].split(".")[0]
-        f = os.path.join(self.dir, "a")
-        with open(f, "w") as h:
-            h.write("let me out please\n")
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            L.cmd_confirm(J.Ctx(db=db, store=db.store), argparse.Namespace(plan=pid, answer_file=f, password_file=None))
+        with contextlib.redirect_stdout(io.StringIO()):
+            L.cmd_confirm(J.Ctx(db=db, store=db.store), argparse.Namespace(plan=pid, answer_file=None, password_file=None))
         body = db.calls[-1][2]
-        self.assertEqual((body["op"], body["args"]), ("limits.remove", {"package": "a"}))
-        self.assertEqual(body["unlocked"]["plan"], pid)
-        self.assertEqual(body["unlocked"]["lockdownStamp"], 1234)
-        again = Q.Store(db.store.path).changes[-1]
-        self.assertEqual(again["redoOf"], n)
+        self.assertEqual((body["op"], body["unlocked"]["plan"], body["unlocked"]["lockdownStamp"]), ("limits.remove", pid, 1234))
+        self.assertEqual(Q.Store(db.store.path).changes[-1]["redoOf"], n)
+
+    def test_a_waiting_stricter_change_cannot_be_cancelled_while_held(self):
+        db = phone_db()
+        n = Q.send(ctx(db), db.store, MS, "limits.set", {"package": "a"}, "Limit A")
+        db.data["phone"]["phone"]["manual"] = True
+        with self.assertRaisesRegex(L.Refused, "Can't be loosened now"):
+            Q.cancel(ctx(db), db.store, db.store.find(n), MS)
 
     def test_only_unlock_refusals(self):
         db = phone_db()

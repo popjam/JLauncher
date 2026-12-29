@@ -205,6 +205,25 @@ def convert(s, raw):
     return text
 
 
+def loosens(s, old, new):
+    rule = s.get("loosens") or "never"
+    if rule == "never":
+        return False
+    if rule in ("on", "off"):
+        return bool(new) == (rule == "on") and bool(old) != bool(new)
+    try:
+        a, b = float(old or 0), float(new or 0)
+    except (TypeError, ValueError):
+        return True
+    if rule == "raise":
+        return a > 0 and (b <= 0 or b > a)
+    if rule == "lower":
+        return b < a
+    if rule == "longer":
+        return b > a
+    return True
+
+
 def last_changes(ctx, settings):
     ids = {s["id"] for s in settings}
     out = {}
@@ -285,6 +304,10 @@ def cmd(ctx, args):
     waiting = pending(ctx, s["id"])
     if value == (waiting if waiting is not None else current):
         raise Refused("Nothing would change: %s is already %s." % (path(s), shown(s, value)))
+    if loosens(s, waiting if waiting is not None else current, value) or loosens(s, current, value):
+        why = L.read_live(ctx).held()
+        if why:
+            raise Refused(L.HELD % why)
     text = "Set %s to %s (was %s)" % (path(s), shown(s, value), shown(s, current))
     n = Q.send(ctx, ctx.store, ctx.now_ms(), "setting.set", {"id": s["id"], "value": value}, text, expect=current)
     print("Change %d: %s. The phone picks it up the next time it's used; changes shows when it has." % (n, text))

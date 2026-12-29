@@ -69,7 +69,9 @@ class Rules(unittest.TestCase):
     def test_challenge_loosens(self):
         self.assertTrue(L.challenge_loosens(("WAIT", 30), ("WAIT", 15)))
         self.assertFalse(L.challenge_loosens(("WAIT", 15), ("WAIT", 30)))
-        self.assertTrue(L.challenge_loosens(("PASSWORD", 0), ("NEVER", 0)))
+        self.assertTrue(L.challenge_loosens(("PASSWORD", 0), ("WAIT", 60)))
+        self.assertFalse(L.challenge_loosens(("PASSWORD", 0), ("NEVER", 0)))
+        self.assertTrue(L.challenge_loosens(("NEVER", 0), ("TAPS", 10000)))
         self.assertFalse(L.challenge_loosens(("NONE", 0), ("HOLD", 10)))
         self.assertEqual(L.parse_challenge("WAIT:20"), ("WAIT", 15))
 
@@ -80,12 +82,51 @@ class Rules(unittest.TestCase):
         self.assertFalse(L.breaks_loosen(old, dict(old, minutes=1)))
         self.assertTrue(L.breaks_loosen(old, dict(old, challenge="NONE:0")) is False)
 
-    def test_loosen_rule(self):
-        self.assertEqual(L.loosen_rule(False, 0, 0, None, False)[0], "free")
-        self.assertEqual(L.loosen_rule(True, 0, 10, None, False)[0], "free")
-        self.assertEqual(L.loosen_rule(True, 20, 10, 99, False), ("locked", 99))
-        self.assertEqual(L.loosen_rule(True, 20, 10, None, False)[0], "unlock")
-        self.assertEqual(L.loosen_rule(True, 20, 10, None, True)[0], "free")
+    def test_held(self):
+        now = at(0, 12)
+        self.assertIsNone(live(now).held())
+        for over in ({"phone": {"manual": True}}, {"phone": {"manual": True, "breakUntil": now + 60000}}, {"phone": {"timedUntil": now + 1}},
+                     {"phoneLocks": [{"pkg": "a", "until": now + 1}]}, {"appLocks": {"0": {"sites": ["a.com"], "until": now + 1}}},
+                     {"t3Lock": {"until": None, "byLockdown": True}}, {"t3Lock": {"until": now + 1}}):
+            self.assertIsNotNone(live(now, **over).held(), over)
+        for over in ({"phoneLocks": [{"pkg": "a", "until": now}]}, {"t3Lock": {"until": now - 1}}, {"t3Lock": None}):
+            self.assertIsNone(live(now, **over).held(), over)
+        waiting = {"a": {"id": "x", "type": "lockApp", "at": now - 1, "ms": 0, "until": now + 9}}
+        self.assertIsNotNone(live(now, commands=waiting).held())
+        self.assertIsNone(live(now, commands=waiting, applied=["x"]).held())
+
+    def test_every_loosening_change_is_refused_while_held(self):
+        now = at(0, 12)
+        items = {"s_reddit,com": {"k": "site", "n": "reddit.com", "ph": True}, "a_assistantchat": {"k": "app", "n": "Assistant chat", "p": L.CHAT_PKG, "ph": True}}
+        rules = {"schedules": "127:1320:420", "triggers": "TOTAL:180:420:7"}
+        changes = [args("schedule-remove", number=1), args("trigger-remove", number=1), args("challenge", value="TAPS:20"), args("phrase", value="short"),
+                   args("breaks", settings=["minutes=30"]), args("unblock", name="reddit.com"), args("unblock", name="assistant")]
+        locks = ({"phone": {"manual": True}}, {"phone": {"manual": True, "breakUntil": now + 60000}}, {"phoneLocks": [{"pkg": "a", "until": now + 1}]})
+        for challenge in ("NEVER:0", "NONE:0"):
+            for lock in locks:
+                for a in changes + ([args("end")] if "phone" in lock else []):
+                    if a.change == "challenge" and challenge == "NONE:0":
+                        continue
+                    lv = live(now, items=items, rules=rules, challenge=challenge, **lock)
+                    p = L.plan_change(lv, a)
+                    self.assertTrue(p["loosens"], a.change)
+                    with self.assertRaisesRegex(L.Refused, "Can't be loosened now"):
+                        L.gate_for(lv, p, {"graceUntil": now + 1})
+        lv = live(now, items=items, rules=rules)
+        self.assertEqual(L.gate_for(lv, L.plan_change(lv, args("unblock", name="reddit.com")), {}), ("free", None))
+
+    def test_assistant_chat(self):
+        now = at(0, 12)
+        p = L.plan_change(live(now, phone={"manual": True}), args("block", name="Assistant", phone=True))
+        c = p["commands"][0]
+        self.assertEqual((c["key"], c["item"]["p"], c["item"]["ph"], c["item"]["mc"] if "mc" in c["item"] else False), ("a_assistantchat", L.CHAT_PKG, True, False))
+        self.assertEqual((p["text"], p["loosens"]), ("Block Assistant chat on the phone in lockdown.", False))
+        with self.assertRaisesRegex(L.Refused, "only be blocked on the phone"):
+            L.plan_change(live(now), args("block", name="assistant", mac=True))
+        with self.assertRaises(L.Refused):
+            L.plan_change(live(now), args("unblock", name="assistant"))
+        self.assertIn("in lockdown: open.", "\n".join(L.status_lines(live(now))))
+        self.assertIn("opens in breaks", "\n".join(L.status_lines(live(now, items={"a_assistantchat": c["item"]}))))
 
     def test_parsing(self):
         self.assertEqual(L.parse_clock("10pm"), 1320)
@@ -138,13 +179,13 @@ class Plans(unittest.TestCase):
         self.assertFalse(p["loosens"])
         self.assertEqual(p["text"], "Add a lockdown schedule: every day 22:00–07:00.")
 
-    def test_schedule_remove_loosens_and_needs_unlock_while_on(self):
+    def test_schedule_remove_loosens_and_is_refused_while_on(self):
         now = at(0, 23)
         lv = live(now, rules={"schedules": "127:1320:420"}, challenge="WAIT:15", phone={"windows": [[at(0, 22), at(1, 7)]]})
         p = L.plan_change(lv, args("schedule-remove", number=1))
         self.assertTrue(p["loosens"])
-        self.assertEqual(L.gate_for(lv, p, {}), ("unlock", ("WAIT", 15)))
-        self.assertEqual(L.gate_for(lv, p, {"graceUntil": now + 1}), ("free", None))
+        with self.assertRaises(L.Refused):
+            L.gate_for(lv, p, {})
 
     def test_loosening_refused_while_timer_runs(self):
         now = at(0, 12)
@@ -157,11 +198,6 @@ class Plans(unittest.TestCase):
         lv = live(at(0, 23), phone={"windows": [[at(0, 22), at(1, 7)]]})
         with self.assertRaises(L.Refused):
             L.plan_change(lv, args("end"))
-
-    def test_end_uses_challenge_even_with_timer(self):
-        lv = live(at(0, 12), phone={"timedUntil": at(0, 14)}, challenge="PHRASE:3")
-        p = L.plan_change(lv, args("end"))
-        self.assertEqual(L.gate_for(lv, p, {"graceUntil": at(0, 13)}), ("unlock", ("PHRASE", 3)))
 
     def test_break_uses_breaks_challenge(self):
         lv = live(at(0, 12), phone={"manual": True}, challenge="NEVER:0",
@@ -350,12 +386,13 @@ class EndToEnd(unittest.TestCase):
             self.run_cmd(db, ["confirm", pid])
         self.assertEqual(db.calls, [])
 
-    def plan_end_at(self, challenge):
+    def plan_break_at(self, challenge):
         clock = mock.patch.object(L, "now_ms", side_effect=lambda: self.now)
         clock.start()
         self.addCleanup(clock.stop)
-        db = FakeDb({"phone": phone(updatedAt=self.now, phone={"manual": True, "on": True}, challenge=challenge), "items": {}})
-        out = self.run_cmd(db, ["plan", "end"])
+        db = FakeDb({"phone": phone(updatedAt=self.now, phone={"manual": True, "on": True}, challenge="NEVER:0",
+                                     breaks=L.encode_breaks(L.parse_breaks(json.dumps({"minutes": 2, "every": 60, "challenge": challenge})))), "items": {}})
+        out = self.run_cmd(db, ["plan", "break"])
         self.assertIn("(open for 10m)", out)
         return db, out.split("Plan ")[1].split(".")[0]
 
@@ -366,11 +403,11 @@ class EndToEnd(unittest.TestCase):
             for offset, allowed in ((-1, False), (0, True), (10 * L.MIN - 1, True), (10 * L.MIN, False)):
                 with self.subTest(challenge=challenge, offset=offset):
                     self.now = start
-                    db, pid = self.plan_end_at(challenge)
+                    db, pid = self.plan_break_at(challenge)
                     self.now = ready + offset
                     if allowed:
                         self.run_cmd(db, ["confirm", pid])
-                        self.assertEqual([c[2]["type"] for c in db.calls], ["end"])
+                        self.assertEqual([c[2]["type"] for c in db.calls], ["break"])
                     else:
                         with self.assertRaisesRegex(L.Refused, "Not yet" if offset < 0 else "run out"):
                             self.run_cmd(db, ["confirm", pid])
@@ -378,7 +415,7 @@ class EndToEnd(unittest.TestCase):
 
     def test_early_confirm_and_other_plans_keep_a_long_wait_going(self):
         start = self.now
-        db, pid = self.plan_end_at("TAPS:10000")
+        db, pid = self.plan_break_at("TAPS:10000")
         self.now = start + 35 * L.MIN
         with self.assertRaisesRegex(L.Refused, "Not yet"):
             self.run_cmd(db, ["confirm", pid])
@@ -386,11 +423,12 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(db.calls, [])
         self.now = start + 2500 * 1000
         self.run_cmd(db, ["confirm", pid])
-        self.assertEqual([c[2]["type"] for c in db.calls], ["end"])
+        self.assertEqual([c[2]["type"] for c in db.calls], ["break"])
 
     def test_phrase_unlock_end_to_end(self):
-        db = FakeDb({"phone": phone(phone={"manual": True, "on": True}, challenge="PHRASE:1"), "items": {}})
-        out = self.run_cmd(db, ["plan", "end"])
+        db = FakeDb({"phone": phone(phone={"manual": True, "on": True}, challenge="NEVER:0",
+                                  breaks=L.encode_breaks(L.parse_breaks('{"minutes":2,"every":60,"challenge":"PHRASE:1"}'))), "items": {}})
+        out = self.run_cmd(db, ["plan", "break"])
         self.assertIn("let me out please", out)
         pid = out.split("Plan ")[1].split(".")[0]
         with self.assertRaises(L.Refused):
@@ -399,7 +437,7 @@ class EndToEnd(unittest.TestCase):
         with open(f, "w") as h:
             h.write("let me out please\n")
         self.run_cmd(db, ["confirm", pid, "--answer-file", f])
-        self.assertEqual(db.calls[0][2]["type"], "end")
+        self.assertEqual(db.calls[0][2]["type"], "break")
 
     def pid(self, out):
         return out.split("Plan ")[1].split(".")[0]
@@ -459,20 +497,17 @@ class Places(unittest.TestCase):
         self.assertNotIn("unlocked", body)
         self.assertEqual(self.Q.Store().changes[0]["op"], "lockdown.places.add")
 
-    def test_remove_in_lockdown_needs_the_unlock(self):
-        db = self.db(phone={"manual": True, "on": True}, challenge="PHRASE:1", lockStamp=555)
-        out = self.run_cmd(db, ["plan", "place-remove", "home"])
-        self.assertIn("Stop Home starting lockdown.", out)
-        self.assertIn("let me out please", out)
-        pid = out.split("Plan ")[1].split(".")[0]
-        f = os.path.join(self.dir, "answer")
-        with open(f, "w") as h:
-            h.write("let me out please\n")
-        self.run_cmd(db, ["confirm", pid, "--answer-file", f])
-        body = db.calls[0][2]
-        self.assertEqual((body["op"], body["args"]), ("lockdown.places.remove", {"place": 7}))
-        self.assertEqual(body["unlocked"]["plan"], pid)
-        self.assertEqual(body["unlocked"]["lockdownStamp"], 555)
+    def test_remove_is_refused_in_lockdown_and_free_outside(self):
+        for lock in ({"manual": True, "on": True}, {"windows": [[L.now_ms() - L.HOUR, L.now_ms() + L.HOUR]]}):
+            db = self.db(phone=lock, challenge="NONE:0")
+            with self.assertRaisesRegex(L.Refused, "Can't be loosened now"):
+                self.run_cmd(db, ["plan", "place-remove", "home"])
+        db = self.db()
+        pid = self.run_cmd(db, ["plan", "place-remove", "home"]).split("Plan ")[1].split(".")[0]
+        db.data["phone"] = phone(phone={"manual": True, "on": True})
+        with self.assertRaises(L.Refused):
+            self.run_cmd(db, ["confirm", pid])
+        self.assertEqual(db.calls, [])
 
     def test_refusals(self):
         with self.assertRaises(L.Refused) as e:
@@ -487,44 +522,6 @@ class Places(unittest.TestCase):
         with self.assertRaises(L.Refused) as e:
             self.run_cmd(self.db(), ["plan", "place-add", "Gy"])
         self.assertIn("more than one place", str(e.exception))
-
-
-class StalePhone(unittest.TestCase):
-    def setUp(self):
-        Places.setUp(self)
-        self.now = L.now_ms()
-
-    def db(self, **over):
-        return Places.db(self, **over)
-
-    def run_cmd(self, db, argv):
-        return EndToEnd.run_cmd(self, db, argv)
-
-    def test_unlock_refused_when_a_schedule_started_since_the_phone_last_sent(self):
-        win = [[self.now - 10 * L.MIN, self.now + L.HOUR]]
-        db = self.db(updatedAt=self.now - L.HOUR, phone={"windows": win}, challenge="PHRASE:1")
-        with self.assertRaises(L.Refused) as e:
-            self.run_cmd(db, ["plan", "place-remove", "home"])
-        self.assertEqual(str(e.exception), "Open the phone once, then try again.")
-        db = self.db(updatedAt=self.now - L.MIN, phone={"windows": win}, challenge="PHRASE:1")
-        self.assertIn("let me out please", self.run_cmd(db, ["plan", "place-remove", "home"]))
-
-    def test_confirm_refused_when_a_schedule_started_after_the_plan(self):
-        db = self.db(updatedAt=self.now - L.HOUR)
-        out = self.run_cmd(db, ["plan", "place-remove", "home"])
-        pid = out.split("Plan ")[1].split(".")[0]
-        db.data["phone"] = phone(updatedAt=self.now - L.HOUR, phone={"windows": [[self.now - 10 * L.MIN, self.now + L.HOUR]]})
-        with self.assertRaises(L.Refused) as e:
-            self.run_cmd(db, ["confirm", pid])
-        self.assertEqual(str(e.exception), "Open the phone once, then try again.")
-        self.assertEqual(db.calls, [])
-
-    def test_tightening_and_manual_lockdown_are_not_held_up(self):
-        win = [[self.now - 10 * L.MIN, self.now + L.HOUR]]
-        db = self.db(updatedAt=self.now - L.HOUR, phone={"windows": win})
-        self.assertIn("Needs only James's yes", self.run_cmd(db, ["plan", "place-add", "gym"]))
-        db = self.db(updatedAt=self.now - L.HOUR, phone={"manual": True, "on": True}, challenge="PHRASE:1")
-        self.assertIn("let me out please", self.run_cmd(db, ["plan", "place-remove", "home"]))
 
 
 class FakeT3Mod:
@@ -568,7 +565,9 @@ class T3Settings(unittest.TestCase):
         cur = L.t3_full(None)
         p = L.t3_settings_plan(cur, ["notifications=normal"])
         self.assertEqual(p["t3patch"], {"notifications": "normal"})
-        self.assertFalse(p["loosens"])
+        self.assertTrue(p["loosens"])
+        self.assertTrue(L.t3_settings_plan(cur, ["paReplies=off"])["loosens"])
+        self.assertFalse(L.t3_settings_plan(cur, ["notifications=hold"])["loosens"])
         self.assertIn("Notifications during a T3 lock: Normal", p["text"])
         p = L.t3_settings_plan(cur, ["notifications=by-type", "finished=silent", "raycast=off"])
         self.assertEqual(p["t3patch"], {"notifications": "byType", "byType": {"finished": "silent"}, "raycast": False})

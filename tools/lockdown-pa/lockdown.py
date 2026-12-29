@@ -18,7 +18,6 @@ STATE = os.path.join(os.environ.get("JL_PA_STATE_DIR") or os.path.expanduser("~/
 MIN = 60_000
 HOUR = 60 * MIN
 DAY = 24 * HOUR
-GRACE_MS = 5 * MIN
 WAIT_OPEN_MS = 10 * MIN
 PLAN_TTL_MS = 30 * MIN
 DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -292,7 +291,7 @@ def effort_seconds(c, phrase_length=40):
 
 def challenge_loosens(old, new, old_len=40, new_len=None):
     new_len = old_len if new_len is None else new_len
-    if old == new and old_len == new_len:
+    if (old == new and old_len == new_len) or new[0] == "NEVER":
         return False
     if old[0] == "PASSWORD":
         return True
@@ -386,14 +385,9 @@ def breaks_text(b):
     return "; ".join(parts)
 
 
-# --- Loosening (the Mac's LoosenRule) ---
+# --- Loosening ---
 
-def loosen_rule(lockdown_on, now, grace_until, locked_until, challenge_none):
-    if not lockdown_on or now < grace_until:
-        return "free", None
-    if locked_until:
-        return "locked", locked_until
-    return ("free", None) if challenge_none else ("unlock", None)
+HELD = "Can't be loosened now: %s. The assistant never loosens lockdown while a lock is on, breaks included."
 
 
 def setting_loosens(key, value, rules):
@@ -414,6 +408,16 @@ def setting_loosens(key, value, rules):
 
 # --- Items ---
 
+CHAT_PKG = "app.olauncher.assistant.chat"
+CHAT_NAME = "Assistant chat"
+CHAT_KEY = "a_assistantchat"
+CHAT_WORDS = {"assistant", "assistant chat", "personal assistant", "the assistant", CHAT_PKG}
+
+
+def is_chat(item):
+    return item.get("p") == CHAT_PKG
+
+
 def item_state(item, device):
     on_key, _, hard_key = ITEM_KEYS[device]
     if not item.get(on_key):
@@ -422,6 +426,8 @@ def item_state(item, device):
 
 
 def item_can(item, device):
+    if is_chat(item):
+        return device == "phone"
     if item.get("k") != "app":
         return device != "tv"
     return bool(item.get({"phone": "p", "mac": "m", "tv": "t"}[device]))
@@ -606,7 +612,17 @@ def t3_settings_plan(current, pairs):
     if t3_patch_done(current, patch):
         raise Refused("T3 lock settings already say that.")
     return {"text": "Change T3 lock settings: %s" % "; ".join(words),
-            "commands": [], "t3patch": patch, "kind": "t3settings", "loosens": False}
+            "commands": [], "t3patch": patch, "kind": "t3settings", "loosens": t3_loosens(current, patch)}
+
+
+NOTIFY_ORDER = ("normal", "silent", "byType", "urgent", "hold")
+
+
+def t3_loosens(current, patch):
+    s = t3_full(current)
+    return (any(s[k] and patch.get(k) is False for k in T3_SWITCHES)
+            or NOTIFY_ORDER.index(patch.get("notifications", s["notifications"])) < NOTIFY_ORDER.index(s["notifications"])
+            or any(NOTIFY_ORDER.index(v) < NOTIFY_ORDER.index(s["byType"][k]) for k, v in patch.get("byType", {}).items()))
 
 
 def t3_patch_done(settings, patch):
@@ -622,7 +638,7 @@ def load_state():
         with open(STATE, encoding="utf-8") as f:
             return json.load(f)
     except Exception:
-        return {"plans": {}, "graceUntil": 0, "waitAt": 0, "sent": []}
+        return {"plans": {}, "waitAt": 0, "sent": []}
 
 
 def save_state(state):
@@ -672,8 +688,6 @@ class Live:
         self.has_windows = "windows" in mine
         self.updated = int(p.get("updatedAt") or 0)
         self.applied = set(as_list(p.get("applied")))
-        devices = [p.get("mac") or {}, p.get("tv") or {}]
-        self.locked_until = max([t for t in [self.timed_until] + [int(d.get("timedUntil") or 0) for d in devices] if t > now] or [0]) or None
 
     def pending(self):
         return [c for c in self.commands.values() if isinstance(c, dict) and c.get("id") not in set(as_list(self.raw.get("applied")))]
@@ -707,14 +721,27 @@ class Live:
     def is_on(self):
         return self.reason_now()[0] is not None
 
-    def began(self):
+    def held(self):
         n = self.now
-        if self.reason_now()[0] != "window":
-            return None
-        for s, e in merge_windows(self.all_windows(n - 8 * DAY, n + 8 * DAY)):
-            if s <= n < e:
-                return s
+        if self.is_on():
+            return "lockdown is on"
+        if phone_locks(self) or any(isinstance(l, dict) and int(l.get("until") or 0) > n for l in as_list(self.raw.get("appLocks"))):
+            return "an app lock is running"
+        t3 = self.raw.get("t3Lock")
+        if isinstance(t3, dict) and t3.get("locked", True) and (not t3.get("until") or int(t3["until"]) > n):
+            return "a T3 lock is running"
+        if any(self.starts(c) for c in self.pending()):
+            return "a lock is on its way to the phone"
         return None
+
+    def starts(self, c):
+        at, ms, until = (int(c.get(k) or 0) for k in ("at", "ms", "until"))
+        if self.now - at > DAY:
+            return False
+        kind = c.get("type")
+        if kind == "start":
+            return until <= 0 or until > self.now
+        return kind in ("add", "lockApp") and max(until, at + ms) > self.now
 
     def next_start(self):
         n = self.now
@@ -814,6 +841,9 @@ def block_lines(live):
                         for v in live.items.values() if isinstance(v, dict) and item_state(v, device) != "off" and item_can(v, device)},
                        key=str.lower)
         out.append("Blocked on %s in lockdown: %s." % (DEVICE_NAMES[device], ", ".join(names) or "nothing"))
+    chat = item_state(live.items.get(CHAT_KEY) or {}, "phone")
+    out.append("Assistant's full chat on the phone in lockdown: %s. The side button and notifications always work." % {
+        "off": "open", "on": "blocked, opens in breaks", "hard": "blocked, also in breaks"}[chat])
     return out
 
 
@@ -999,11 +1029,15 @@ def item_plan(live, args, block):
     n = live.now
     devices = [d for d in DEVICES if getattr(args, d)] or list(DEVICES)
     target = "hard" if args.hard else "on" if block else "off"
-    found = find_items(live.items, args.name)
+    chat = args.name.strip().lower() in CHAT_WORDS
+    found = [(CHAT_KEY, live.items[CHAT_KEY])] if chat and CHAT_KEY in live.items else [] if chat else find_items(live.items, args.name)
     if len(found) > 1:
         raise Refused("%r matches several: %s. Use the full name." % (args.name, ", ".join(sorted(item_name(v) for _, v in found))))
     if found:
         key, item = found[0]
+    elif chat and block:
+        key, item = CHAT_KEY, {"k": "app", "n": CHAT_NAME, "p": CHAT_PKG, "m": "", "t": "", "ph": False, "tph": 0, "mc": False,
+                               "tmc": 0, "tv": False, "ttv": 0, "hph": False, "hmc": False, "htv": False}
     elif block and re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", args.name.strip().lower()):
         name = args.name.strip().lower()
         key, item = site_key(name), {"k": "site", "n": name, "p": "", "m": "", "t": "", "ph": False, "tph": 0, "mc": False,
@@ -1016,7 +1050,8 @@ def item_plan(live, args, block):
     for d in devices:
         if not item_can(item, d):
             if getattr(args, d):
-                raise Refused("%s can't be blocked on %s." % (item_name(item), DEVICE_NAMES[d]))
+                raise Refused("%s can only be blocked on the phone: on the Mac the chat is inside T3 Mod, which lockdown blocks as a whole." % CHAT_NAME
+                              if is_chat(item) else "%s can't be blocked on %s." % (item_name(item), DEVICE_NAMES[d]))
             continue
         old = item_state(item, d)
         if old == target or (block and not args.hard and old == "hard"):
@@ -1071,12 +1106,10 @@ def gate_for(live, plan, state):
     if plan["kind"] == "break":
         c = parse_challenge(live.breaks()["challenge"]) or ("NONE", 0)
         return ("free", None) if c[0] == "NONE" else ("unlock", c)
-    if plan["kind"] == "end":
-        return ("free", None) if live.challenge()[0] == "NONE" else ("unlock", live.challenge())
-    rule, until = loosen_rule(live.is_on(), n, int(state.get("graceUntil") or 0), live.locked_until, live.challenge()[0] == "NONE")
-    if rule == "locked":
-        raise Refused("Lockdown can't be loosened while a timer runs: locked until %s." % when(until, n))
-    return (rule, live.challenge() if rule == "unlock" else None)
+    why = live.held()
+    if why:
+        raise Refused(HELD % why)
+    return "free", None
 
 
 def wait_state(state, minutes, now):
@@ -1190,17 +1223,6 @@ def check_switch(live):
         raise Refused(OFF)
 
 
-STALE_PHONE = "Open the phone once, then try again."
-
-
-def check_fresh(live, plan):
-    if not (plan.get("assistant") and plan.get("loosens")):
-        return
-    began = live.began()
-    if began is not None and live.updated < began:
-        raise Refused(STALE_PHONE)
-
-
 def cmd_plan(db, args):
     live = read_live(db)
     if args.change in ("place-add", "place-remove"):
@@ -1214,7 +1236,6 @@ def cmd_plan(db, args):
 
 def offer(live, plan):
     check_switch(live)
-    check_fresh(live, plan)
     state = load_state()
     n = live.now
     state["plans"] = {k: v for k, v in state.get("plans", {}).items() if v.get("expires", 0) > n}
@@ -1252,7 +1273,6 @@ def cmd_confirm(db, args):
         raise Refused("No such plan, or it has run out. Plan the change again.")
     live = read_live(db)
     check_switch(live)
-    check_fresh(live, plan)
     gate, challenge = gate_for(live, plan, state)
     if gate == "unlock" and (plan["gate"] != "unlock" or tuple(challenge) != tuple(plan["challenge"])):
         del state["plans"][args.plan]
@@ -1261,8 +1281,6 @@ def cmd_confirm(db, args):
                       "Lockdown has changed since this was planned, so it now needs %s. Plan it again." % challenge_text(challenge))
     if plan["gate"] == "unlock":
         check_unlock(live, plan, state, args)
-        if plan["kind"] not in ("end", "break"):
-            state["graceUntil"] = n + GRACE_MS
         if tuple(plan["challenge"])[0] == "WAIT":
             state["waitAt"] = 0
     change = None
