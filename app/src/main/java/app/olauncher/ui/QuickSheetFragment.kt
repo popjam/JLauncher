@@ -300,6 +300,7 @@ class QuickSheetFragment : Fragment() {
             keepsDrag = { x, y -> !compact || bar.menu?.isShowing == true || boxScrolls(x, y) }
             onSwipeUp = { openAssistantPage() }
             if (compact) {
+                gravity = Gravity.BOTTOM
                 setPadding(12.dpToPx(), 6.dpToPx(), 12.dpToPx(), 10.dpToPx())
                 clipChildren = false
                 addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { topMargin = 4.dpToPx() })

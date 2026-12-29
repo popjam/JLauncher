@@ -43,6 +43,11 @@ internal class OverlayStrip(context: Context, actions: List<HoldAction>, private
         }
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (measuredHeight < (TALL + CROSS_OUT).dpToPx() / 3) setMeasuredDimension(measuredWidth, 0)
+    }
+
     fun show(files: List<T3Added>) {
         if (files == shown) return
         val more = files.size > shown.size
