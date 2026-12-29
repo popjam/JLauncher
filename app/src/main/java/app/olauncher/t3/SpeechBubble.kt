@@ -167,6 +167,8 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
                                        val lines: List<String>, private val moreY: Int, private val answer: List<String>, private val replies: List<List<String>>,
                                        val choices: List<Pair<CellBox, List<String>>>, val split: Boolean, val picture: CellBox? = null, private val parts: Parts? = null, val window: Int? = null) {
 
+    val unseen: Int get() = window?.let { max(0, lines.size + 1 + answer.size - it) } ?: 0
+
     fun at(stage: BubbleTalk.Stage, picked: Int): BubbleLayout = parts?.layout(stage, picked) ?: this
 
     private fun typeOn(cells: Cells, x: Int, y: Int, text: List<String>, count: Int, color: Int) {
@@ -258,6 +260,9 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
         private const val LEAST_WIDE = 24
         private const val LEAST_ROWS = 4
         private const val BAR = 3
+        private const val BAR_GAP = 2
+
+        private fun aside(line: BubbleLine) = if (line.long) BAR_GAP else 0
 
         private fun high(lines: Int) = if (lines == 0) 0 else (lines - 1) * BubbleFont.LINE + BubbleFont.DEEP
 
@@ -274,7 +279,7 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
         }
 
         fun of(bubble: AvatarBubble, line: BubbleLine, most: Int, tall: Int = Int.MAX_VALUE): BubbleLayout =
-            Parts(bubble, line, max(most - bubble.insets.left - bubble.insets.right - 2 * PAD, 20), if (line.long) tall else Int.MAX_VALUE).layout(null, 0)
+            Parts(bubble, line, max(most - bubble.insets.left - bubble.insets.right - 2 * PAD - aside(line), 20), if (line.long) tall else Int.MAX_VALUE).layout(null, 0)
 
         fun waiting(bubble: AvatarBubble): BubbleLayout {
             val i = bubble.insets
@@ -317,7 +322,7 @@ class BubbleLayout private constructor(val bubble: AvatarBubble, val line: Bubbl
 
         fun edged(stage: BubbleTalk.Stage?, picked: Int, high: Int): Pair<Int, Int> {
             val inner = max(max(wide(lines), moreWide(stage, picked)), if (line.picture == null) 0 else PICTURE)
-            return fitted(bubble, max(LEAST_WIDE, inner + i.left + i.right + 2 * PAD), high + i.top + i.bottom + 2 * PAD)
+            return fitted(bubble, max(LEAST_WIDE, inner + aside(line) + i.left + i.right + 2 * PAD), high + i.top + i.bottom + 2 * PAD)
         }
 
         fun window(stage: BubbleTalk.Stage?, picked: Int): Int? {
@@ -480,6 +485,7 @@ object BubbleSpot {
     private const val TAIL_EDGE = 14
     private const val ABOVE = 60
     private const val BESIDE = 500
+    private const val UNSEEN = 400
 
     private fun over(a: CellBox, b: CellBox): Int = max(0, min(a.right, b.right) - max(a.left, b.left)) * max(0, min(a.bottom, b.bottom) - max(a.top, b.top))
 
@@ -528,7 +534,7 @@ object BubbleSpot {
                     BubbleShape.Side.BOTTOM -> (if (around.above) 0 else ABOVE) + abs(centre - (box.left + w / 2)) / 8
                     else -> BESIDE
                 }
-                val score = out * 40 + over(box, face) * 60 + hidden * 8 + around.brief.sumOf { over(box, it) } / 8 + near(box, face) * 6 + aside + h * 3 + max(0, h * 5 / 4 - w) * 6
+                val score = out * 40 + over(box, face) * 60 + hidden * 8 + around.brief.sumOf { over(box, it) } / 8 + near(box, face) * 6 + aside + h * 3 + max(0, h * 5 / 4 - w) * 6 + layout.unseen * UNSEEN
                 if (score >= bestScore) return@forEach
                 val (tail, covered) = tail(box, side, around)
                 val whole = score + covered * 8 + flat(box, side, tail) * 20

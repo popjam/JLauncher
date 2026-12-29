@@ -475,6 +475,7 @@ class BubbleTest {
                 listOf("noel", "pip", "tock", "milo").forEach { who ->
                     val what = "$who $cell ${line.text.length}"
                     val spot = large(line, cell, who)
+                    if (spot.layout.unseen > 0) assertTrue("$what ${spot.box}", spot.box.width * 10 >= (480 / cell - 8) * 9)
                     val talk = BubbleTalk(line, typed = true)
                     var top = 0
                     val seen = LinkedHashMap<Pair<BubbleTalk.Stage, Int>, String>()
