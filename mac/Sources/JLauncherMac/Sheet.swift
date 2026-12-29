@@ -12,7 +12,7 @@ final class Sheet {
 
     var showing: Bool { window != nil }
 
-    func show(title: String, lines: [String], mood: Int = 4, block: Bool = true, onClose: (() -> Void)? = nil) {
+    func show(title: String, lines: [String], mood: Int = 4, block: Bool = true, button: String = "Close", onClose: (() -> Void)? = nil) {
         close(run: false)
         self.onClose = onClose
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main!
@@ -23,7 +23,7 @@ final class Sheet {
         window.backgroundColor = .clear
         window.hasShadow = false
         window.onEscape = { [weak self] in self?.close() }
-        let view = SheetView(title: title, lines: lines, mood: mood, shade: block ? Style.shadeBlock : Style.shadeDim) { [weak self] in
+        let view = SheetView(title: title, lines: lines, button: button, mood: mood, shade: block ? Style.shadeBlock : Style.shadeDim) { [weak self] in
             self?.close()
         }
         window.contentView = NSHostingView(rootView: view)
@@ -55,6 +55,7 @@ final class KeyWindow: NSWindow {
 struct SheetView: View {
     let title: String
     let lines: [String]
+    let button: String
     let mood: Int
     let shade: Color
     let close: () -> Void
@@ -73,7 +74,7 @@ struct SheetView: View {
                     Text(line).font(Style.line).foregroundStyle(Style.faint).lineSpacing(2)
                         .padding(.top, i == 0 ? 12 : 4)
                 }
-                BoxButton(title: "Close", action: close).padding(.top, 18)
+                BoxButton(title: button, action: close).padding(.top, 18)
                     .keyboardShortcut(.defaultAction)
             }
             .frame(maxWidth: 460)

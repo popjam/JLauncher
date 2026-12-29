@@ -88,9 +88,7 @@ enum KeepAlive {
         return othersRunning
     }
 
-    /// The agent's plist, for this copy of the app wherever it is. Started at login and again whenever
-    /// it stops other than by quitting from its menu (exit 0); JL_AGENT tells the app it's the agent's copy.
-    private static func plist() -> Data? {
+    static func plist() -> Data? {
         guard let program = Bundle.main.executablePath else { return nil }
         let dict: [String: Any] = [
             "Label": label,
@@ -128,7 +126,7 @@ enum KeepAlive {
     }
 
     @discardableResult
-    private static func launchctl(_ args: [String]) -> Int32 {
+    static func launchctl(_ args: [String]) -> Int32 {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
         p.arguments = args
@@ -139,14 +137,12 @@ enum KeepAlive {
         return p.terminationStatus
     }
 
-    /// SIGTERM (a plain `kill`, or launchd stopping it) quits as Quit would, except during lockdown, when
-    /// it's ignored; at shutdown it always quits
     private static func watchSignals() {
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler {
             MainActor.assumeIsolated {
-                if exiting || !Model.shared.status.on {
+                if exiting || !Model.shared.held {
                     exiting = true
                     NSApp.terminate(nil)
                 }
@@ -184,9 +180,9 @@ enum KeepAlive {
         // The agent's copy starts: this one makes way when it does (the handover)
     }
 
-    /// Off loosens, so during lockdown it needs the unlock
     private static func turnOff() {
-        Loosening.run(title: "Turn off automatic restart during lockdown?", action: "Turn off") {
+        Loosening.leave(title: "Turn off automatic restart during lockdown?", action: "Turn off") {
+            Guarding.release()
             UserDefaults.standard.set(true, forKey: "keepAliveOff")
             // Still opens at login, as a plain login item
             try? SMAppService.mainApp.register()

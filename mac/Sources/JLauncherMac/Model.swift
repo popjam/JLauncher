@@ -38,8 +38,13 @@ final class Model: ObservableObject {
     var firebase: Firebase { Firebase(url: url, key: key) }
 
     private init() {
-        url = defaults.string(forKey: "url") ?? ""
-        key = defaults.string(forKey: "key") ?? ""
+        let pairing = Pairing.kept(url: defaults.string(forKey: "url"), key: defaults.string(forKey: "key"), backup: try? Data(contentsOf: Guarding.pairingFile))
+        url = pairing?.url ?? ""
+        key = pairing?.key ?? ""
+        if let pairing {
+            defaults.set(pairing.url, forKey: "url"); defaults.set(pairing.key, forKey: "key")
+            Guarding.keep(pairing)
+        }
         waitRequestedAt = Ms(defaults.integer(forKey: "waitRequestedAt"))
         pending = (defaults.data(forKey: "pendingList")).flatMap { try? JSONDecoder().decode([Command].self, from: $0) } ?? []
         notApplied = (defaults.data(forKey: "notApplied")).flatMap { try? JSONDecoder().decode([Command].self, from: $0) } ?? []
@@ -87,7 +92,8 @@ final class Model: ObservableObject {
     var state: PhoneState { Lockdown.effective(phone: phone, pending: pending, now: now.ms) }
     var status: Status { paired ? Lockdown.status(state, now: now.ms) : .off }
     var onBreak: Bool { paired && Lockdown.onBreak(state, now: now.ms) }
-    /// Whether the Mac blocks things now: in lockdown, and not on a break
+    var leaveRule: LeaveRule { paired ? LeaveRule.decide(state, phoneOn: phone?.phoneOn == true, now: now.ms) : .free }
+    var held: Bool { leaveRule != .free }
     var blocking: Bool { status.on && !onBreak }
     /// The list as it applies: each item blocked on the devices switched on for it, where they can
     var effectiveItems: [String: BlockItem] { BlockItems.matched(items) }
@@ -117,6 +123,7 @@ final class Model: ObservableObject {
     private func tick() {
         now = Date()
         tickT3()
+        Guarding.tick(held: held)
         // Lockdown turning on ends what was free to undo in Apps and websites
         ItemsSession.lockdown(on: status.on || phone?.phoneOn == true)
         // Also as soon as lockdown turns on or off, so the note says so: a kill in the first minute of a
@@ -155,6 +162,7 @@ final class Model: ObservableObject {
             let remote = try await base.get("items")
             url = base.base; key = base.key
             defaults.set(url, forKey: "url"); defaults.set(key, forKey: "key")
+            Guarding.keep(Pairing(url: url, key: key))
             setPhone(value)
             takeItems(remote)
             connect()
@@ -167,6 +175,7 @@ final class Model: ObservableObject {
     }
 
     func unpair() {
+        Guarding.forgetPairing()
         setT3Record(nil)
         lastT3Hosts = nil
         streamTask?.cancel(); streamTask = nil
@@ -419,8 +428,8 @@ final class Model: ObservableObject {
         request(Command(type: .set, devices: Devices.both, at: Date().ms, key: key, value: value))
     }
 
-    /// Ends lockdown (on until turned off, and the timer). Only after what ending early needs.
     func end() {
+        guard challenge.type != .never else { return }
         request(Command(type: .end, devices: Devices.both, at: Date().ms))
         cancelWait()
     }

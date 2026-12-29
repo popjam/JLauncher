@@ -672,6 +672,15 @@ Behaviours (keep them on every page):
 - The assistant's ops: `Guard.LOOSENS` is refused while `AssistantSync.held` (moving or shrinking a lockdown place counts); no unlock gets past it.
 - Many taps: `helper/TapGuard.kt` counts only a real touch screen's taps, not too fast and not evenly timed.
 
+## The Mac app in lockdown
+- Rules are in `mac/Sources/LockdownCore/Strict.swift` (checked by `swift run LockdownChecks`). Held = lockdown (breaks included), an app lock or a T3 lock.
+- "Can't be ended early" holds against requests waiting on the Mac, a dialog already open and the 5 minutes after an unlock. Quit, Unpair, Update and turning off automatic restart ask `Loosening.leave`.
+- Many taps counts only clicks from hardware (`TapGuard`): not posted by a program, not under 80 ms apart, not evenly timed.
+- A browser the website blocker can't read is hidden and closed while lockdown blocks sites, not on breaks or for an app lock alone: an app that opens web links and declares HTML files
+  (`BrowserRule`). T3 and terminals never count, and only the app in front is looked at. Add a browser to `Blocker.browsers` only when its address can be read. Without Accessibility the known browsers are hidden too.
+- `Guarding.swift`: a second user agent puts the app and its agent back within 30 seconds while `held` exists in `~/Library/Application Support/JLauncher Lockdown`. It never replaces an app that is
+  there, and waits while `build.sh` swaps it (`updating`, 15 minutes at most). The pairing is kept there too. Nothing runs as root: an owner with the Terminal can still take it all out.
+
 ## Defensive mode
 - Suggestions are written by the Personal Assistant, not by rules on the phone. Settings › Lockdown › Defensive mode:
   on/off, the habits it may bring up (Screen time, Late nights, Mornings, One app too much, Spending, off by default)

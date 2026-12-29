@@ -6,17 +6,10 @@ HERE="${0:A:h}"
 cd "$HERE"
 swift run -q LockdownChecks
 swift build -c release --product JLauncherMac
-APP="$HOME/Applications/JLauncher Lockdown.app"
-# The LaunchAgent that keeps the app running (see KeepAlive.swift). It's stopped before the app is
-# replaced, or KeepAlive would start a half-copied app; the new app loads it again when it opens.
+FINAL="$HOME/Applications/JLauncher Lockdown.app"
+APP="$HOME/Applications/.JLauncher Lockdown.building.app"
+SUPPORT="$HOME/Library/Application Support/JLauncher Lockdown"
 LABEL="com.popjam.jlauncher.mac.keepalive"
-WAS_AGENT=""
-launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null && WAS_AGENT=1
-# The SMAppService agent of builds before (the app removes its registration when it opens)
-launchctl bootout "gui/$(id -u)/com.popjam.jlauncher.mac.agent" 2>/dev/null && WAS_AGENT=1
-# A running copy is replaced. -9, since during lockdown it ignores a plain kill; -a, since run by the
-# app's Update the app is this script's ancestor, which pkill otherwise leaves alone
-pkill -9 -a -x JLauncherMac 2>/dev/null || true
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/JLauncherMac "$APP/Contents/MacOS/JLauncherMac"
@@ -88,8 +81,18 @@ if [[ -n "$ID" ]]; then
   security list-keychains -d user -s "${KEYCHAINS[@]}"
 fi
 [[ "$IDENTITY" == "-" ]] && codesign --force --sign - --identifier com.popjam.jlauncher.mac "$APP"
+mkdir -p "$SUPPORT"
+touch "$SUPPORT/updating"
+trap 'rm -f "$SUPPORT/updating"' EXIT
+defaults write com.popjam.jlauncher.mac updatingAt -int "$(date +%s)000"
+WAS_AGENT=""
+launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null && WAS_AGENT=1
+launchctl bootout "gui/$(id -u)/com.popjam.jlauncher.mac.agent" 2>/dev/null && WAS_AGENT=1
+pkill -9 -a -x JLauncherMac 2>/dev/null || true
+rm -rf "$FINAL"
+mv "$APP" "$FINAL"
+APP="$FINAL"
 echo "Built $APP (signed: $IDENTITY)"
 [[ "$IDENTITY" == "-" ]] && echo "Warning: signed ad hoc, so Accessibility must be allowed again after every build"
-# Opening it loads the agent again (and hands over to the agent's copy)
 [[ "$1" == "--open" || -n "$WAS_AGENT" ]] && open "$APP"
 true

@@ -15,8 +15,9 @@ final class Blocker {
 
     nonisolated static let browsers: Set<String> = [
         "com.apple.Safari", "com.apple.SafariTechnologyPreview",
-        "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary",
-        "org.chromium.Chromium", "com.microsoft.edgemac", "com.microsoft.edgemac.Beta", "com.brave.Browser",
+        "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary", "com.google.chrome.for.testing",
+        "org.chromium.Chromium", "com.microsoft.edgemac", "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary",
+        "com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly",
         "company.thebrowser.Browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera", "com.operasoftware.OperaGX",
         "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly", "app.zen-browser.zen",
         "com.kagi.kagimacOS", "com.duckduckgo.macos.browser", "ai.perplexity.comet", "net.imput.helium",
@@ -34,7 +35,10 @@ final class Blocker {
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didActivateApplicationNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { note in
                 let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                MainActor.assumeIsolated { Blocker.shared.checkApp(app) }
+                MainActor.assumeIsolated {
+                    Blocker.shared.checkApp(app)
+                    Blocker.shared.checkUnreadable(app)
+                }
             }
         }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
@@ -50,6 +54,7 @@ final class Blocker {
                 checkApp(app)
             }
         }
+        checkUnreadable(NSWorkspace.shared.frontmostApplication)
         checkBrowser()
     }
 
@@ -65,6 +70,44 @@ final class Blocker {
             lastBlock = Date()
             Sheet.shared.show(title: name, lines: reasonLines(lockedBy: model.lockdownApps.contains(id) ? nil : AppLock.until(model.appLocks, bundle: id, at: Date().ms)))
         }
+    }
+
+    // --- Browsers whose address can't be read ---
+
+    private var browserFiles: [URL: Bool] = [:]
+
+    private func isUnknownBrowser(_ app: NSRunningApplication, _ id: String) -> Bool {
+        guard let url = app.bundleURL else { return false }
+        if let known = browserFiles[url] { return known }
+        let info = Bundle(url: url)?.infoDictionary ?? [:]
+        let unknown = BrowserRule.unknown(id: id, info: info, known: Self.browsers.union(Self.protected))
+        browserFiles[url] = unknown
+        return unknown
+    }
+
+    private func checkUnreadable(_ app: NSRunningApplication?) {
+        guard model.blocking, !model.lockdownSites.isEmpty, let app, let id = app.bundleIdentifier, !app.isTerminated,
+              app.activationPolicy == .regular, app.isActive else { return }
+        let name = app.localizedName ?? id
+        if isUnknownBrowser(app, id) {
+            app.hide()
+            app.terminate()
+            tell("\(name) closed", "Browsers JLauncher can't check are blocked in lockdown.")
+        } else if Self.browsers.contains(id), !Self.accessibilityOn {
+            app.hide()
+            tell(name, "Turn on Accessibility for JLauncher Lockdown to use browsers in lockdown.", button: "Open Settings", onClose: Self.openAccessibility)
+        }
+    }
+
+    private func tell(_ title: String, _ line: String, button: String = "Close", onClose: (() -> Void)? = nil) {
+        guard !(Sheet.shared.showing && Date().timeIntervalSince(lastBlock) < 2) else { return }
+        lastBlock = Date()
+        Sheet.shared.show(title: title, lines: [line], button: button, onClose: onClose)
+    }
+
+    private static func openAccessibility() {
+        askForAccessibility()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(url) }
     }
 
     // --- Websites ---

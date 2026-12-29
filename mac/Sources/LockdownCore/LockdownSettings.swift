@@ -103,11 +103,11 @@ public extension Challenge {
         return 5
     }
 
-    /// Whether going from `old` to `new` makes things easier; leaving the password always does
     static func loosens(_ old: Challenge, _ new: Challenge, oldPhraseLength: Int = 40, newPhraseLength: Int? = nil) -> Bool {
         let newLength = newPhraseLength ?? oldPhraseLength
         if old == new && oldPhraseLength == newLength { return false }
-        if old.type == .password { return true }
+        if new.type == .never { return false }
+        if old.type == .password || old.type == .never { return true }
         return new.effortSeconds(phraseLength: newLength) <= old.effortSeconds(phraseLength: oldPhraseLength)
     }
 }

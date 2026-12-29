@@ -355,6 +355,11 @@ public enum Lockdown {
         return state
     }
 
+    static func refusesLoosening(_ state: PhoneState, _ key: String, _ value: String, at: Ms) -> Bool {
+        guard status(state, now: at).on, state.challenge.type == .never || lockedUntil(state, now: at) != nil else { return false }
+        return LockdownSettings.loosens(key, to: value, from: state)
+    }
+
     static func apply(_ command: Command, to state: inout PhoneState) {
         switch command.type {
         case .start:
@@ -370,6 +375,7 @@ public enum Lockdown {
             let base = max(coveredUntil(state, at: command.at) ?? command.at, state.timedUntil)
             state.timedUntil = base + command.ms
         case .end:
+            guard state.challenge.type != .never else { return }
             if command.devices & Devices.phone != 0 { state.phoneTimedUntil = 0 }
             guard command.forMac else { return }
             state.manual = false
@@ -392,8 +398,8 @@ public enum Lockdown {
                 return e
             }
         case .set:
-            // Shown straight away; what has lockdown on (the windows) changes once the phone takes it
-            if let key = command.key, let value = command.value { LockdownSettings.apply(key, value, to: &state) }
+            guard let key = command.key, let value = command.value, !refusesLoosening(state, key, value, at: command.at) else { return }
+            LockdownSettings.apply(key, value, to: &state)
         case .lockApp:
             guard let bundle = T3Lock.lockBundle(forPkg: command.pkg), command.ms > 0 else { return }
             let current = state.appLocks.filter { $0.bundle == bundle }.map(\.until).max() ?? 0

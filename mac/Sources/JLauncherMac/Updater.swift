@@ -14,12 +14,12 @@ enum Updater {
 
     static func menuItem(action: (String, @escaping () -> Void) -> NSMenuItem) -> NSMenuItem {
         let item = action(running ? "Updating…" : "Update (version \(commit))") { run() }
-        item.isEnabled = !running && repo != nil
+        item.isEnabled = !running && repo != nil && !Model.shared.held
         return item
     }
 
     static func run() {
-        guard !running, let repo else { return }
+        guard !running, !Model.shared.held, let repo else { return }
         let script = repo + "/mac/update.sh"
         guard FileManager.default.fileExists(atPath: script) else {
             return Dialog.show { message("Can't update", "update.sh isn't in \(repo). Pull the repo and run ./mac/build.sh once.") }

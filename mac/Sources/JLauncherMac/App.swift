@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             MainActor.assumeIsolated { (NSApp.delegate as? AppDelegate)?.updateIcon() }
         }
         Blocker.shared.start()
+        Guarding.start()
         // Notes and stats written here before it last quit and not yet sent
         JournalModel.shared.restart()
         StatsModel.shared.restart()
@@ -53,10 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return main
     }
 
-    /// Quitting while lockdown is on needs the unlock.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if quitting || KeepAlive.exiting || !model.status.on { return .terminateNow }
-        Unlocking.run(title: "Quit during lockdown?", action: "Quit") { [weak self] in
+        if quitting || KeepAlive.exiting || !model.held { return .terminateNow }
+        Loosening.leave(title: "Quit during lockdown?", action: "Quit") { [weak self] in
             self?.quitting = true
             NSApp.terminate(nil)
         }
@@ -64,8 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private var quitting = false
 
-    /// Quit properly: nothing to report when it next starts
     func applicationWillTerminate(_ notification: Notification) {
+        if quitting || !model.held { Guarding.release() }
         model.quitting()
     }
 
@@ -146,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lengths += [.separator(), action("Until turned off…") { Dialog.show { KeepOnView() } }]
         }
         menu.addItem(submenu(add ? "Add time" : "Start lockdown", items: lengths))
-        if status.on && Lockdown.endable(model.state, now: Date().ms) {
+        if status.on && model.challenge.type != .never && Lockdown.endable(model.state, now: Date().ms) {
             menu.addItem(action(endTitle(status)) { [model] in
                 Unlocking.run(title: status.why == .manual ? "Turn off lockdown?" : "End lockdown now?", action: "End now") {
                     model.end()
@@ -208,8 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             KeepAlive.menuItems().forEach(menu.addItem)
         }
         menu.addItem(action("Unpair…") { [model] in
-            if model.status.on { Unlocking.run(title: "Unpair during lockdown?", action: "Unpair") { model.unpair() } }
-            else { model.unpair() }
+            Loosening.leave(title: "Unpair during lockdown?", action: "Unpair") { model.unpair() }
         })
         menu.addItem(.separator())
         menu.addItem(Updater.menuItem(action: action))

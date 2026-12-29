@@ -405,7 +405,9 @@ check(!LockdownSettings.loosens(LockdownSettings.triggers, to: "TOTAL:300:420:7;
 // Challenges, as on the phone
 check(Challenge.loosens(Challenge(type: .random, amount: 200), Challenge(type: .random, amount: 80)), "fewer characters")
 check(!Challenge.loosens(Challenge(type: .random, amount: 80), Challenge(type: .random, amount: 200)), "more characters")
-check(Challenge.loosens(Challenge(type: .password), Challenge(type: .never)), "leaving the password")
+check(Challenge.loosens(Challenge(type: .password), Challenge(type: .hold, amount: 30)), "leaving the password")
+check(!Challenge.loosens(Challenge(type: .password), Challenge(type: .never)), "never is stricter than the password")
+check(Challenge.loosens(Challenge(type: .never), Challenge(type: .password)), "leaving never")
 check(!Challenge.loosens(Challenge(type: .hold, amount: 30), Challenge(type: .wait, amount: 15)), "wait is harder")
 eq(Challenge(type: .random, amount: 200).difficulty(), 3)
 eq(Challenge(type: .never).difficulty(), 6)
@@ -671,7 +673,9 @@ do {
     check(LoosenRule.needsGate(old: .on, new: .off, freeHere: false), "looser")
     check(!LoosenRule.needsGate(old: .on, new: .off, freeHere: true), "made here")
     eq(LoosenRule.decide(lockdownOn: false, now: 10, graceUntil: 0, lockedUntil: 99, challengeNothing: false), .free)
-    eq(LoosenRule.decide(lockdownOn: true, now: 10, graceUntil: 20, lockedUntil: 99, challengeNothing: false), .free)
+    eq(LoosenRule.decide(lockdownOn: true, now: 10, graceUntil: 20, lockedUntil: 99, challengeNothing: false), .locked(until: 99))
+    eq(LoosenRule.decide(lockdownOn: true, now: 10, graceUntil: 20, lockedUntil: nil, challengeNothing: false), .free)
+    eq(LoosenRule.decide(lockdownOn: true, now: 10, graceUntil: 20, lockedUntil: nil, challengeNothing: false, never: true), .unlock)
     eq(LoosenRule.decide(lockdownOn: true, now: 30, graceUntil: 20, lockedUntil: 99, challengeNothing: false), .locked(until: 99))
     eq(LoosenRule.decide(lockdownOn: true, now: 30, graceUntil: 20, lockedUntil: nil, challengeNothing: false), .unlock)
     eq(LoosenRule.decide(lockdownOn: true, now: 30, graceUntil: 20, lockedUntil: nil, challengeNothing: true), .free)
@@ -887,6 +891,77 @@ do {
     eq(T3Lock.blockLines(cover: .none, appUntil: 5_000, time: at), ["Until t5000"])
     eq(T3Lock.blockLines(cover: .none, appUntil: nil, time: at), [])
     eq(T3Lock.menuTitle(lockMinutes: 60, locked: false), "Lock T3 · 1h")
+}
+
+do {
+    let t: Ms = 1_000_000
+    var s = PhoneState()
+    s.manual = true
+    s.challenge = Challenge(type: .never)
+    let end = Command(type: .end, at: t)
+    check(Lockdown.effective(phone: s, pending: [end], now: t).manual, "never: end does nothing")
+    let easier = Command(type: .set, at: t, key: LockdownSettings.challenge, value: "TAPS:1")
+    check(Lockdown.effective(phone: s, pending: [easier, end], now: t).manual, "never: can't be made easier first")
+    s.challenge = Challenge(type: .taps, amount: 10)
+    check(!Lockdown.effective(phone: s, pending: [end], now: t).manual, "taps: ends after the unlock")
+    let harder = Command(type: .set, at: t, key: LockdownSettings.challenge, value: "NEVER:0")
+    check(Lockdown.effective(phone: s, pending: [harder, end], now: t).manual, "made never, then end")
+    var timed = PhoneState()
+    timed.timedUntil = t + 60_000
+    timed.challenge = Challenge(type: .taps, amount: 10)
+    eq(Lockdown.effective(phone: timed, pending: [easier], now: t).challenge.amount, 10)
+    timed.timedUntil = 0
+    eq(Lockdown.effective(phone: timed, pending: [easier], now: t).challenge.amount, 1)
+
+    eq(LeaveRule.decide(PhoneState(), phoneOn: false, now: t), .free)
+    eq(LeaveRule.decide(PhoneState(), phoneOn: true, now: t), .unlock)
+    eq(LeaveRule.decide(s, phoneOn: true, now: t), .unlock)
+    s.timedUntil = t + 5
+    eq(LeaveRule.decide(s, phoneOn: true, now: t), .locked(until: t + 5))
+    var app = PhoneState()
+    app.appLocks = [AppLock(until: t + 9, bundle: "x"), AppLock(until: t - 9, bundle: "y")]
+    eq(LeaveRule.decide(app, phoneOn: false, now: t), .locked(until: t + 9))
+    check(!LeaveRule.held(app, phoneOn: false, now: t + 10), "app lock over")
+}
+
+do {
+    var g = TapGuard()
+    check(g.counts(at: 1000, source: 0), "first click")
+    check(g.counts(at: 1150, source: 0), "a person's pace")
+    check(!g.counts(at: 1200, source: 0), "too fast")
+    check(!g.counts(at: 1400, source: 501), "posted by a program")
+    var even = TapGuard()
+    var counted = 0
+    for i in 0..<100 where even.counts(at: 1000 + Ms(i) * 100, source: 0) { counted += 1 }
+    check(counted <= 8, "evenly timed clicks stop counting, got \(counted)")
+    var person = TapGuard()
+    let gaps: [Ms] = [140, 155, 131, 162, 149, 170, 138, 144, 151, 160, 133, 147]
+    var at: Ms = 1000
+    check(person.counts(at: at, source: 0), "person starts")
+    for gap in gaps { at += gap; check(person.counts(at: at, source: 0), "person at \(at)") }
+}
+
+do {
+    let browser: [String: Any] = ["CFBundleURLTypes": [["CFBundleURLSchemes": ["http", "https"]]],
+                                  "CFBundleDocumentTypes": [["LSItemContentTypes": ["public.html"]]]]
+    let old: [String: Any] = ["CFBundleURLTypes": [["CFBundleURLSchemes": ["HTTPS"]]], "CFBundleDocumentTypes": [["CFBundleTypeExtensions": ["html"]]]]
+    let player: [String: Any] = ["CFBundleURLTypes": [["CFBundleURLSchemes": ["https"]]], "CFBundleDocumentTypes": [["CFBundleTypeExtensions": ["mp4"]]]]
+    let editor: [String: Any] = ["CFBundleDocumentTypes": [["LSItemContentTypes": ["public.html"]]]]
+    check(BrowserRule.isBrowser(browser) && BrowserRule.isBrowser(old), "browsers")
+    check(!BrowserRule.isBrowser(player) && !BrowserRule.isBrowser(editor) && !BrowserRule.isBrowser([:]), "not browsers")
+    check(BrowserRule.unknown(id: "new.browser", info: browser, known: ["com.apple.Safari"]), "unknown")
+    check(!BrowserRule.unknown(id: "com.apple.Safari", info: browser, known: ["com.apple.Safari"]), "known")
+    check(!BrowserRule.unknown(id: "com.t3tools.t3mod", info: browser, known: []) && !BrowserRule.unknown(id: "com.t3tools.t3code", info: browser, known: []), "never T3")
+}
+
+do {
+    let key = String(repeating: "a", count: 40)
+    let kept = Pairing(url: "https://example.firebaseio.com", key: key)
+    let backup = try? JSONEncoder().encode(kept)
+    eq(Pairing.kept(url: nil, key: "", backup: backup), kept)
+    eq(Pairing.kept(url: "https://other.firebaseio.com", key: key, backup: backup)?.url, "https://other.firebaseio.com")
+    eq(Pairing.kept(url: nil, key: nil, backup: nil), nil)
+    eq(Pairing.kept(url: nil, key: nil, backup: Data("{}".utf8)), nil)
 }
 
 // `LockdownChecks live <dbUrl> <key>`: reads the phone's state and streams it briefly. Writes nothing.

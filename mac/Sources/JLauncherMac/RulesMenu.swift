@@ -204,23 +204,36 @@ enum Loosening {
         let model = Model.shared
         let now = Date().ms
         let rule = LoosenRule.decide(lockdownOn: model.status.on || model.phone?.phoneOn == true, now: now, graceUntil: graceUntil,
-                                     lockedUntil: Lockdown.lockedUntil(model.state, now: now), challengeNothing: model.challenge.type == .nothing)
+                                     lockedUntil: Lockdown.lockedUntil(model.state, now: now), challengeNothing: model.challenge.type == .nothing,
+                                     never: model.challenge.type == .never)
         switch rule {
         case .free:
             // Nothing was shown over the window, so it isn't shown again
             then()
-        case .locked(let until):
-            Dialog.show {
-                Card {
-                    Title(text: "Locked until \(Format.time(until))")
-                    BoxButton(title: "OK") { if let after { after() } else { Dialog.close() } }
-                }
-            }
+        case .locked(let until): locked(until, after: after)
         case .unlock:
             Unlocking.run(title: title, action: action) {
                 graceUntil = Date().ms + LoosenRule.grace
                 then()
                 after?()
+            }
+        }
+    }
+
+    static func leave(title: String, action: String, _ then: @escaping () -> Void) {
+        let model = Model.shared
+        switch model.leaveRule {
+        case .free: then()
+        case .locked(let until): locked(until)
+        case .unlock: Unlocking.run(title: title, action: action, then: then)
+        }
+    }
+
+    private static func locked(_ until: Ms, after: (() -> Void)? = nil) {
+        Dialog.show {
+            Card {
+                Title(text: "Locked until \(Format.time(until))")
+                BoxButton(title: "OK") { if let after { after() } else { Dialog.close() } }
             }
         }
     }

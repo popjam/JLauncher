@@ -38,19 +38,18 @@ public struct FreshBlocks: Equatable, Sendable {
     }
 }
 
-/// Whether loosening needs anything, as on the phone (LockdownGate.loosen): nothing while lockdown is
-/// off or in the 5 minutes after an unlock (the grace); refused while a timer runs; otherwise the unlock.
 public enum LoosenRule: Equatable, Sendable {
     case free
     case locked(until: Ms)
     case unlock
 
-    /// How long loosening stays open after an unlock
     public static let grace: Ms = 5 * 60_000
 
-    public static func decide(lockdownOn: Bool, now: Ms, graceUntil: Ms, lockedUntil: Ms?, challengeNothing: Bool) -> LoosenRule {
-        if !lockdownOn || now < graceUntil { return .free }
+    public static func decide(lockdownOn: Bool, now: Ms, graceUntil: Ms, lockedUntil: Ms?, challengeNothing: Bool, never: Bool = false) -> LoosenRule {
+        if !lockdownOn { return .free }
         if let lockedUntil { return .locked(until: lockedUntil) }
+        if never { return .unlock }
+        if now < graceUntil { return .free }
         return challengeNothing ? .free : .unlock
     }
 

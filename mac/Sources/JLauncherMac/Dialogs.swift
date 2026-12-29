@@ -142,12 +142,15 @@ struct PairView: View {
 
 // --- Unlocking ---
 
-/// Asks for what the phone says ending early needs (or `challenge`, for breaks), then does `then`.
 @MainActor
 enum Unlocking {
-    static func run(title: String, action: String, challenge: Challenge? = nil, then: @escaping () -> Void) {
+    static func run(title: String, action: String, challenge: Challenge? = nil, then done: @escaping () -> Void) {
         let model = Model.shared
         let c = challenge ?? model.challenge
+        let then = {
+            guard (challenge == nil ? model.challenge : model.breaks.challenge) == c else { return never() }
+            done()
+        }
         switch c.type {
         case .nothing:
             Dialog.show { ConfirmView(title: title, action: action, then: then) }
@@ -168,12 +171,15 @@ enum Unlocking {
             Dialog.show(width: 440) { TypeView(title: title, texts: Array(repeating: model.phrase, count: max(1, c.amount)), ignoreSpaces: false, then: then) }
         case .random:
             Dialog.show(width: 440) { TypeView(title: title, texts: [Challenge.randomText(max(1, c.amount))], ignoreSpaces: true, then: then) }
-        case .never:
-            Dialog.show {
-                Card {
-                    Title(text: "Can't be ended early")
-                    BoxButton(title: "OK") { Dialog.close() }
-                }
+        case .never: never()
+        }
+    }
+
+    private static func never() {
+        Dialog.show {
+            Card {
+                Title(text: "Can't be ended early")
+                BoxButton(title: "OK") { Dialog.close() }
             }
         }
     }
@@ -240,7 +246,30 @@ struct HoldView: View {
     }
 }
 
-/// A button clicked `count` times.
+struct RealClicks: NSViewRepresentable {
+    let click: () -> Void
+
+    func makeNSView(context: Context) -> ClickView { ClickView() }
+    func updateNSView(_ view: ClickView, context: Context) { view.click = click }
+
+    final class ClickView: NSView {
+        var click: () -> Void = {}
+        private var clicks = TapGuard()
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            let p = convert(point, from: superview)
+            return hypot(p.x - bounds.midX, p.y - bounds.midY) <= bounds.width / 2 ? self : nil
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            let source = event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? 1
+            if clicks.counts(at: Ms(event.timestamp * 1000), source: source) { click() }
+        }
+
+        override func isAccessibilityElement() -> Bool { false }
+    }
+}
+
 struct TapsView: View {
     let title: String
     let count: Int
@@ -251,16 +280,15 @@ struct TapsView: View {
         Card {
             Title(text: title)
             Text("\(count - done) left").font(.system(size: 20, weight: .light)).foregroundStyle(.white).frame(maxWidth: .infinity)
-            Button {
-                done += 1
-                if done >= count { Dialog.close(); then() }
-            } label: {
-                Text("Tap").font(.system(size: 20, weight: .light)).foregroundStyle(.white)
-                    .frame(width: 130, height: 130)
-                    .overlay(Circle().strokeBorder(Style.edge, lineWidth: 1.5))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain).frame(maxWidth: .infinity).padding(.vertical, 14)
+            Text("Tap").font(.system(size: 20, weight: .light)).foregroundStyle(.white)
+                .frame(width: 130, height: 130)
+                .overlay(Circle().strokeBorder(Style.edge, lineWidth: 1.5))
+                .overlay(RealClicks {
+                    guard done < count else { return }
+                    done += 1
+                    if done >= count { Dialog.close(); then() }
+                })
+            .frame(maxWidth: .infinity).padding(.vertical, 14)
             TextButton(title: "Cancel") { Dialog.close() }
         }
     }
