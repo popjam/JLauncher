@@ -1572,6 +1572,10 @@ class QuickSheetFragment : Fragment() {
         if (sending) return
         val host = activity as? app.olauncher.QuickSheetActivity ?: return
         if (RowGate.refuses(host, R.id.assistantFragment, null) || T3Gate.refuses(host, R.id.assistantFragment, null)) return
+        if (T3Gate.cardsOnly(host)) {
+            saveText()
+            return host.openChat()
+        }
         if (!dropRecording()) return
         whenAdded {
             if (!dropRecording()) return@whenAdded
@@ -1593,6 +1597,7 @@ class QuickSheetFragment : Fragment() {
     private fun openAssistantPage() {
         val app = requireContext().applicationContext
         if (compact) return openChat()
+        if (T3Gate.refuses(requireActivity(), R.id.assistantFragment, null)) return
         if (!dropRecording()) return
         saveText()
         finishNow()

@@ -218,15 +218,17 @@ object BlockItems {
         val id = idFor(kind, name)
         val old = items[id] ?: Item(kind, name)
         if (state(old, device) == state) return items + (id to old.copy(pkg = old.pkg ?: pkg, bundle = old.bundle ?: bundle, tvName = old.tvName ?: tvName))
+        return items + (id to stamped(old.copy(pkg = old.pkg ?: pkg, bundle = old.bundle ?: bundle, tvName = old.tvName ?: tvName), device, state, now))
+    }
+
+    fun stamped(item: Item, device: Lockdown.Device, state: State, now: Long): Item {
         val on = state != State.OFF
         val hard = state == State.HARD
-        var item = old.copy(pkg = old.pkg ?: pkg, bundle = old.bundle ?: bundle, tvName = old.tvName ?: tvName)
-        item = when (device) {
+        return when (device) {
             Lockdown.Device.PHONE -> item.copy(phone = on, phoneHard = hard, phoneAt = now)
             Lockdown.Device.MAC -> item.copy(mac = on, macHard = hard, macAt = now)
             Lockdown.Device.TV -> item.copy(tv = on, tvHard = hard, tvAt = now)
         }
-        return items + (id to item)
     }
 
     /** How an item is blocked on a device */

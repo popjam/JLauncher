@@ -37,7 +37,8 @@ class ChallengeTest {
         assertFalse(Challenge.loosens(Challenge(Type.NONE), Challenge(Type.NEVER)))
         assertTrue(Challenge.loosens(Challenge(Type.NEVER), Challenge(Type.WAIT, 1440)))
         // Leaving the password always needs it
-        assertTrue(Challenge.loosens(Challenge(Type.PASSWORD), Challenge(Type.NEVER)))
+        assertFalse(Challenge.loosens(Challenge(Type.PASSWORD), Challenge(Type.NEVER)))
+        assertTrue(Challenge.loosens(Challenge(Type.PASSWORD), Challenge(Type.WAIT, 1440)))
         assertFalse(Challenge.loosens(Challenge(Type.PASSWORD), Challenge(Type.PASSWORD)))
     }
 

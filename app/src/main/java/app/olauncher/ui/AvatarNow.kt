@@ -49,7 +49,7 @@ object AvatarNow {
         val charging = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
         val used = if (!context.appUsagePermissionGranted()) null else ScreenToday.ms(context)
         val time = LocalTime.now()
-        return PhoneNow(time.hour * 60 + time.minute, T3Gate.cardsOnly(context), listening, Bedtime.on(), charging, MusicNow.on(context),
+        return PhoneNow(time.hour * 60 + time.minute, T3Gate.assistantShut(context), listening, Bedtime.on(), charging, MusicNow.on(context),
             if (level >= 0 && scale > 0) level * 100 / scale else null, used?.let { (it / 60_000L).toInt() }, away(context),
             used?.let { OffPhoneStore.moodMinutes(context, it) })
     }

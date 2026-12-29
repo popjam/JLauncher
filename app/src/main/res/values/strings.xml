@@ -1589,6 +1589,9 @@
     <string name="info_app_lock_tv">Closes the matching TV app.</string>
     <string name="app_locked_by_lockdown">Locked by lockdown</string>
     <string name="app_locked_for">Locked for %1$s</string>
+    <string name="assistant_chat_blocked">Assistant chat blocked</string>
+    <string name="assistant_chat_opens_on_breaks">Opens on breaks</string>
+    <string name="assistant_chat_note">Side button and notifications still work</string>
     <string name="t3_lock_title">T3 locked</string>
     <string name="t3_locked_until">Locked until %1$s</string>
     <string name="t3_blocked">%1$s locked</string>

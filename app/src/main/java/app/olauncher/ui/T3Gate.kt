@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import app.olauncher.R
+import app.olauncher.helper.AssistantChat
 import app.olauncher.helper.Lockdown
 import app.olauncher.t3.T3Block
 import app.olauncher.helper.MyAccessibilityService
@@ -102,7 +103,7 @@ internal object T3Gate {
     private fun lists(destination: Int) = destination == R.id.assistantListsFragment || destination == R.id.assistantItemFragment
 
     fun listsShut(context: Context): Boolean = AssistantListsRules.closed(T3Lock.assistantLocked(T3Lock.current(context)),
-        T3Block.current(context) != null, assistantShut(context), RowGate.assistantLocked(context))
+        T3Block.current(context) != null, cardsOnly(context), RowGate.assistantLocked(context))
 
     fun refusesLists(context: Context): Boolean {
         val lock = T3Lock.lockedFor(context, T3Lock.Surface.REPLY, pa = true)
@@ -111,6 +112,7 @@ internal object T3Gate {
             lock != null -> showBlock(context, lock, pa = true)
             block != null -> context.showToast(T3Block.words(context, block.until))
             assistantShut(context) -> context.showToast(context.getString(R.string.lockdown))
+            AssistantChat.shut(context) != null -> showChatBlock(context)
             RowGate.assistantLocked(context) -> RowGate.refuses(context, R.id.assistantFragment, null)
             else -> return false
         }
@@ -124,6 +126,10 @@ internal object T3Gate {
             context.showToast(if (until == null) context.getString(R.string.lockdown) else T3Block.words(context, until))
             return true
         }
+        if (destination == R.id.assistantFragment && lockedPage(context, destination, args) == null && chatShut(context)) {
+            showChatBlock(context)
+            return true
+        }
         lockedPage(context, destination, args)?.let {
             showBlock(context, it, pa = paOf(context, destination, args))
             return true
@@ -131,12 +137,32 @@ internal object T3Gate {
         return false
     }
 
-    private fun assistantShut(context: Context) =
+    fun chatShut(context: Context) = AssistantChat.shut(context) != null && !cardsWaiting(context)
+
+    fun pageShut(context: Context, destination: Int): Boolean = when {
+        lists(destination) -> listsShut(context)
+        destination == R.id.assistantFragment -> cardsOnly(context) && !cardsWaiting(context)
+        else -> false
+    }
+
+    fun showChatBlock(context: Context) {
+        val until = Lockdown.activeUntil(context)?.let { context.getString(R.string.lockdown_until, LockdownGate.time(context, it)) }
+        val breaks = when (AssistantChat.shut(context)) {
+            AssistantChat.Shut.ON_BREAKS_OPEN -> context.getString(R.string.assistant_chat_opens_on_breaks)
+            else -> null
+        }
+        showBlock(context, context.getString(R.string.assistant_chat_blocked), listOfNotNull(until, breaks))
+    }
+
+    fun assistantShut(context: Context) =
         !app.olauncher.t3.T3QuickStore.openInLockdown(context) && Lockdown.isActive(context)
 
-    private fun cardsWaiting(context: Context) = T3ChatRequests.locked(T3AssistantStore.requests(context)).isNotEmpty()
+    private fun cardsWaiting(context: Context) = cards(context).isNotEmpty()
 
-    fun cardsOnly(context: Context): Boolean = assistantShut(context)
+    fun cards(context: Context): List<T3Item> =
+        T3AssistantStore.requests(context).let { if (assistantShut(context)) T3ChatRequests.locked(it) else it }
+
+    fun cardsOnly(context: Context): Boolean = assistantShut(context) || AssistantChat.shut(context) != null
 
     fun refusesItem(context: Context, item: T3Item): Boolean {
         val state = itemLock(context, item) ?: return false
@@ -172,7 +198,10 @@ internal object T3Gate {
 
     fun showBlock(context: Context, state: T3Lock.State, said: String? = null, pa: Boolean = false) {
         val title = context.getString(R.string.t3_lock_title)
-        val lines = listOfNotNull(said) + lines(context, state, pa)
+        showBlock(context, title, listOfNotNull(said) + lines(context, state, pa))
+    }
+
+    private fun showBlock(context: Context, title: String, lines: List<String>) {
         if (MyAccessibilityService.showT3Block(title, lines)) return
         val activity = context as? Activity
         if (activity != null && !activity.isFinishing) {

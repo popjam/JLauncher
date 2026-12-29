@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import app.olauncher.BuildConfig
 import app.olauncher.data.Prefs
-import app.olauncher.helper.Challenge
 import app.olauncher.helper.DefensiveCheck
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
@@ -45,19 +44,26 @@ object AssistantSync {
             on = on,
             open = Lockdown.isOpen(context, prefs),
             timedEnd = timedEnd,
-            never = Lockdown.challenge(prefs).type == Challenge.Type.NEVER,
             stamp = stamp.toString(),
             changingApps = Lockdown.isLocked(context, Lockdown.Lock.APP_CHANGES, prefs),
             hiddenApps = Lockdown.isLocked(context, Lockdown.Lock.HIDDEN_APPS, prefs),
+            held = held(context, prefs),
         )
     }
 
+    fun held(context: Context, prefs: Prefs = Prefs(context)): Boolean =
+        Lockdown.isOn(context, prefs) || app.olauncher.helper.AppLocks.active(context, prefs).isNotEmpty() || app.olauncher.t3.T3Lock.current(context) != null
+
     fun lockStamp(context: Context, prefs: Prefs = Prefs(context)): Long = lockState(context, prefs).stamp.toLong()
 
-    fun ignored(context: Context, id: String) {
+    fun ignored(context: Context, id: String) = note(context, "ignored", id)
+
+    fun refusedHeld(context: Context, id: String) = note(context, "refusedHeld", id)
+
+    private fun note(context: Context, list: String, id: String) {
         val s = store(context)
-        val pending = AssistantRules.ran(s.getString("ignored", null)) + (id to System.currentTimeMillis())
-        s.edit().putString("ignored", AssistantRules.writeRan(pending)).apply()
+        val pending = AssistantRules.ran(s.getString(list, null)) + (id to System.currentTimeMillis())
+        s.edit().putString(list, AssistantRules.writeRan(pending)).apply()
     }
 
     internal fun runOne(context: Context, prefs: Prefs, command: AssistantRules.Command, on: Boolean, now: Long): JSONObject {
@@ -67,7 +73,7 @@ object AssistantSync {
             ?: return AssistantRules.result(false, now, AssistantRules.Code.OLD_BUILD, AssistantRules.Messages.OLD_BUILD)
         return try {
             val c = Ctx(context, prefs, command.args, command.id)
-            AssistantRules.check(lockState(context, prefs), op.guard(c), command.unlocked, now)
+            AssistantRules.check(lockState(context, prefs), op.guard(c))
             op.current?.let { current ->
                 if (AssistantRules.conflicts(command, current(c))) AssistantRules.refuse(AssistantRules.Code.CONFLICT, AssistantRules.Messages.CONFLICT)
             }
@@ -159,6 +165,8 @@ object AssistantSync {
         waiting.forEach { (id, r) -> runCatching { results.put(id, JSONObject(r)) } }
         val ignored = AssistantRules.ran(s.getString("ignored", null))
         ignored.keys.forEach { id -> results.put(id, AssistantRules.result(false, now, AssistantRules.Code.OFF, AssistantRules.Messages.OFF)) }
+        val refused = AssistantRules.ran(s.getString("refusedHeld", null))
+        refused.keys.forEach { id -> results.put(id, AssistantRules.result(false, now, AssistantRules.Code.LOCKDOWN, AssistantRules.Messages.HELD)) }
         val written = AssistantRules.ran(s.getString("results", null))
         val old = AssistantRules.oldResults(written, now)
         old.forEach { results.put(it, JSONObject.NULL) }
@@ -168,6 +176,7 @@ object AssistantSync {
             val kept = written - old + results.keys().asSequence().filter { !results.isNull(it) }.associateWith { now }
             writePending(s, AssistantRules.unanswered(pending(s), true, waiting.keys))
             s.edit().putString("results", AssistantRules.writeRan(kept))
+                .putString("refusedHeld", AssistantRules.writeRan(AssistantRules.ran(s.getString("refusedHeld", null)) - refused.keys))
                 .putString("ignored", AssistantRules.writeRan(AssistantRules.ran(s.getString("ignored", null)) - ignored.keys)).apply()
         }
         val remove = AssistantRules.removable(commands, ran, sent)

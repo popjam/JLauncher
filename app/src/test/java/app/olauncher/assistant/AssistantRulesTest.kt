@@ -17,8 +17,8 @@ import java.time.ZoneOffset
 class AssistantRulesTest {
 
     private val now = 1_800_000_000_000L
-    private val off = LockState(on = false, open = true, timedEnd = null, never = false, stamp = "off", changingApps = false, hiddenApps = false)
-    private val locked = LockState(on = true, open = false, timedEnd = null, never = false, stamp = "s1", changingApps = false, hiddenApps = false)
+    private val off = LockState(on = false, open = true, timedEnd = null, stamp = "off", changingApps = false, hiddenApps = false)
+    private val locked = LockState(on = true, open = false, timedEnd = null, stamp = "s1", changingApps = false, hiddenApps = false)
 
     private fun refused(block: () -> Unit): AssistantRules.Refused? = try {
         block(); null
@@ -63,19 +63,24 @@ class AssistantRulesTest {
 
     @Test
     fun guardNoneAndStricterAlwaysRun() {
-        assertNull(refused { AssistantRules.check(locked.copy(timedEnd = now + 1000, never = true), Guard.NONE, null, now) })
+        assertNull(refused { AssistantRules.check(locked.copy(timedEnd = now + 1000), Guard.NONE) })
     }
 
     @Test
-    fun looseningIsFreeWhileOpen() {
-        assertNull(refused { AssistantRules.check(off, Guard.LOOSENS, null, now) })
-        assertNull(refused { AssistantRules.check(locked.copy(open = true), Guard.LOOSENS, null, now) })
+    fun looseningIsRefusedWhileAnyLockIsOn() {
+        assertNull(refused { AssistantRules.check(off, Guard.LOOSENS) })
+        listOf(locked, locked.copy(open = true), off.copy(held = true)).forEach { state ->
+            val r = refused { AssistantRules.check(state, Guard.LOOSENS) }!!
+            assertEquals(Code.LOCKDOWN, r.code)
+            assertEquals(AssistantRules.Messages.HELD, r.message)
+        }
+        assertNull(refused { AssistantRules.check(off.copy(held = true), Guard.CHANGING_APPS) })
     }
 
     @Test
     fun timedLockdownRefusesWithItsEnd() {
         val end = java.time.LocalDateTime.of(2027, 1, 15, 22, 30).toInstant(ZoneOffset.UTC).toEpochMilli()
-        val r = refused { AssistantRules.check(locked.copy(timedEnd = end), Guard.LOOSENS, Unlocked("p", now, "s1"), now, ZoneOffset.UTC) }!!
+        val r = refused { AssistantRules.check(locked.copy(timedEnd = end), Guard.LOOSENS, ZoneOffset.UTC) }!!
         assertEquals(Code.LOCKDOWN, r.code)
         assertEquals("Can't change during a timed lockdown (until 22:30).", r.message)
         assertEquals("timed", r.extra["reason"])
@@ -84,30 +89,15 @@ class AssistantRulesTest {
     }
 
     @Test
-    fun cantBeEndedEarlyRefuses() {
-        val r = refused { AssistantRules.check(locked.copy(never = true), Guard.LOOSENS, Unlocked("p", now, "s1"), now) }!!
-        assertEquals(Code.LOCKDOWN, r.code)
-        assertEquals(AssistantRules.Messages.LOCKDOWN, r.message)
-    }
-
-    @Test
-    fun looseningNeedsAFreshUnlockForThisLockdown() {
-        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, null, now) }!!.code)
-        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now, "other"), now) }!!.code)
-        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - AssistantRules.UNLOCK_MS - AssistantRules.SKEW_MS - 1, "s1"), now) }!!.code)
-        assertNull(refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - 60_000, "s1"), now) })
-    }
-
-    @Test
     fun hardGuards() {
-        assertEquals(Code.LOCKDOWN, refused { AssistantRules.check(locked.copy(changingApps = true), Guard.CHANGING_APPS, null, now) }!!.code)
-        assertNull(refused { AssistantRules.check(locked, Guard.CHANGING_APPS, null, now) })
-        assertEquals(Code.LOCKDOWN, refused { AssistantRules.check(locked.copy(hiddenApps = true), Guard.HIDDEN_APPS, null, now) }!!.code)
-        assertEquals(Code.LOCKDOWN, refused { AssistantRules.check(locked.copy(changingApps = true), Guard.HIDDEN_APPS, null, now) }!!.code)
-        val d = refused { AssistantRules.check(locked.copy(open = true), Guard.DEFENSIVE, Unlocked("p", now, "s1"), now) }!!
+        assertEquals(Code.LOCKDOWN, refused { AssistantRules.check(locked.copy(changingApps = true), Guard.CHANGING_APPS) }!!.code)
+        assertNull(refused { AssistantRules.check(locked, Guard.CHANGING_APPS) })
+        assertEquals(Code.LOCKDOWN, refused { AssistantRules.check(locked.copy(hiddenApps = true), Guard.HIDDEN_APPS) }!!.code)
+        assertEquals(Code.LOCKDOWN, refused { AssistantRules.check(locked.copy(changingApps = true), Guard.HIDDEN_APPS) }!!.code)
+        val d = refused { AssistantRules.check(locked.copy(open = true), Guard.DEFENSIVE) }!!
         assertEquals(AssistantRules.Messages.DEFENSIVE, d.message)
         assertEquals("defensive", d.extra["reason"])
-        assertNull(refused { AssistantRules.check(off, Guard.DEFENSIVE, null, now) })
+        assertNull(refused { AssistantRules.check(off, Guard.DEFENSIVE) })
     }
 
     @Test
@@ -203,24 +193,6 @@ class AssistantRulesTest {
         } catch (r: AssistantRules.Refused) {
             assertEquals(Code.INVALID, r.code)
         }
-    }
-
-    @Test
-    fun anUnlockLastsADayWithTwoMinutesOfSkew() {
-        val day = AssistantRules.UNLOCK_MS
-        val skew = AssistantRules.SKEW_MS
-        assertNull(refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - day, "s1"), now) })
-        assertNull(refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - day - skew, "s1"), now) })
-        assertNull(refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now + skew, "s1"), now) })
-        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now + skew + 1, "s1"), now) }!!.code)
-        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now - day - skew - 1, "s1"), now) }!!.code)
-    }
-
-    @Test
-    fun anUnlockNeedsTheSameStamp() {
-        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked, Guard.LOOSENS, Unlocked("p", now, ""), now) }!!.code)
-        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked.copy(stamp = ""), Guard.LOOSENS, Unlocked("p", now, ""), now) }!!.code)
-        assertEquals(Code.UNLOCK, refused { AssistantRules.check(locked.copy(stamp = "s2"), Guard.LOOSENS, Unlocked("p", now, "s1"), now) }!!.code)
     }
 
     private fun cmd(push: String, id: String) = AssistantRules.Command(push, id, now, "x", JSONObject(), "assistant", false, null, null)

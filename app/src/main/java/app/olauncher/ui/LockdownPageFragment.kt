@@ -11,6 +11,8 @@ import app.olauncher.helper.Formats
 import app.olauncher.R
 import app.olauncher.data.AppModel
 import app.olauncher.helper.AppPause
+import app.olauncher.helper.AssistantChat
+import app.olauncher.t3.T3AssistantStore
 import app.olauncher.helper.BlockItems
 import app.olauncher.helper.Limits
 import app.olauncher.helper.Lists
@@ -167,6 +169,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
         apps.orEmpty().filter { Lockdown.canBlock(context, it.appPackage) }.forEach { add(BlockItems.Kind.APP, it.appLabel, pkg = it.appPackage) }
         if (Lockdown.macPaired(context)) LockdownSync.macInstalled(context).forEach { (bundle, name) -> add(BlockItems.Kind.APP, name, bundle = bundle) }
         if (Lockdown.tvPaired(context)) LockdownSync.tvInstalled(context).forEach { add(BlockItems.Kind.APP, it, tvName = it) }
+        if (T3AssistantStore.usable(context)) add(BlockItems.Kind.APP, AssistantChat.NAME, pkg = AssistantChat.PKG)
         // Apps blocked somewhere but not listed by any device now (a Mac app while the Mac isn't paired) still show
         items.values.filter { it.kind == BlockItems.Kind.APP && it.shown && it.id !in byId }.forEach { add(it.kind, it.name, it.pkg, it.bundle, it.tvName) }
         return byId.values.map { e -> e.copy(pkg = e.pkg ?: e.item?.pkg, bundle = e.bundle ?: e.item?.bundle, tvName = e.tvName ?: e.item?.tvName) }
@@ -187,7 +190,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
             val context = requireContext()
             val site = entry.kind == BlockItems.Kind.SITE
             val pkg = entry.pkg
-            val phone = site || (pkg != null && pkg in installed && Lockdown.canBlock(context, pkg))
+            val phone = site || (pkg != null && (pkg == AssistantChat.PKG || pkg in installed && Lockdown.canBlock(context, pkg)))
             val mac = site || entry.bundle != null || Limits.appSites(pkg).isNotEmpty()
             val tv = !site && entry.tvName != null
             (if (phone) 1 else 0) or (if (mac) 2 else 0) or (if (tv) 4 else 0)
@@ -385,7 +388,8 @@ class LockdownPageFragment : LockdownBaseFragment() {
         val where = if (entry.kind == BlockItems.Kind.APP && entry.pkg == null)
             listOfNotNull(getString(R.string.lockdown_device_mac).takeIf { entry.bundle != null }, getString(R.string.lockdown_device_tv).takeIf { entry.tvName != null }).joinToString(", ")
                 .takeIf { it.isNotEmpty() } else null
-        val note = listOfNotNull(time, where, sites.joinToString(", ").ifEmpty { null }).joinToString(" · ").ifEmpty { null }
+        val own = getString(R.string.assistant_chat_note).takeIf { entry.pkg == AssistantChat.PKG }
+        val note = listOfNotNull(own, time, where, sites.joinToString(", ").ifEmpty { null }).joinToString(" · ").ifEmpty { null }
         look?.let { return blockIconRow(iconGrid(entry), iconColor(entry, it), entry.name, note, buttons) }
         return blockRow(iconFor(entry), entry.name, note, buttons)
     }
@@ -394,6 +398,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
 
     private fun iconGrid(entry: Entry): String = when {
         entry.kind == BlockItems.Kind.SITE -> FolderIcons.GLOBE
+        entry.pkg == AssistantChat.PKG -> StatIcons.CHAT
         entry.pkg == null -> AppIcons.letter(entry.name)
         else -> look?.row(requireContext(), entry.pkg, userOf(entry.pkg), false, entry.name, false, null) {}?.icon ?: AppIcons.letter(entry.name)
     }
@@ -401,7 +406,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
     private fun userOf(pkg: String) = (apps?.firstOrNull { it.appPackage == pkg }?.user ?: android.os.Process.myUserHandle()).toString()
 
     private fun iconColor(entry: Entry, look: AppLooks.ListLook): Int {
-        val pkg = entry.pkg ?: return cardColor()
+        val pkg = entry.pkg?.takeIf { it != AssistantChat.PKG } ?: return cardColor()
         val id = entry.id
         return look.row(requireContext(), pkg, userOf(pkg), false, entry.name, false, null) {
             val now = entriesById[id]

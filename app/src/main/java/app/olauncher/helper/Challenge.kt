@@ -91,12 +91,8 @@ data class Challenge(val type: Type, val amount: Int = 0) {
             else -> 0
         }
 
-        /**
-         * Whether going from [old] to [new] makes things easier, so it needs [old] to be passed first.
-         * Leaving the password always does, since only the password should change it.
-         */
         fun loosens(old: Challenge, new: Challenge, oldPhraseLength: Int = 40, newPhraseLength: Int = oldPhraseLength): Boolean {
-            if (old == new && oldPhraseLength == newPhraseLength) return false
+            if (old == new && oldPhraseLength == newPhraseLength || new.type == Type.NEVER) return false
             if (old.type == Type.PASSWORD) return true
             return new.effortSeconds(newPhraseLength) <= old.effortSeconds(oldPhraseLength)
         }

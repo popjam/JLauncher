@@ -619,6 +619,9 @@ object Lockdown {
     /** Whether the site at [host] can't be opened now, and why */
     fun blockForT3Site(context: Context, address: String?): Block? =
         app.olauncher.t3.T3Lock.siteBlock(context, address)?.let { Block(Reason.BLOCKED, it.until) }
+            ?: if (AssistantChat.blocksPath(address) && AssistantChat.shut(context) != null &&
+                app.olauncher.t3.T3Lock.blocksAddress(address, app.olauncher.t3.T3Lock.hosts(context) + listOfNotNull(app.olauncher.t3.T3Store(context).server)))
+                Block(Reason.BLOCKED, activeUntil(context)) else null
 
     fun blockForSite(context: Context, host: String, prefs: Prefs = Prefs(context)): Block? {
         fun has(sites: Collection<String>) = sites.any { Limits.matches(host, it) }

@@ -122,6 +122,7 @@ class AssistantPageFragment : Fragment() {
         private const val TOP_DP = 20
         private const val SAVE_DELAY_MS = 600L
         private const val SLOW_MS = 10_000L
+        private const val SHUT_MS = 2_000L
         private const val FAST_MS = 3_000L
         private const val KEY = T3AssistantSend.DRAFT_KEY
 
@@ -185,6 +186,14 @@ class AssistantPageFragment : Fragment() {
     private val overApp get() = arguments?.getBoolean(OVER_APP) == true
     private lateinit var cardView: AssistantCardView
     private var cardsOnly = false
+    private var shut = false
+    private val watchShut = object : Runnable {
+        override fun run() {
+            if (view == null || !started) return
+            if (T3Gate.cardsOnly(requireContext().applicationContext) != shut) render()
+            handler.postDelayed(this, SHUT_MS)
+        }
+    }
     private var editing: String? = null
     private var cardItems: List<T3Item> = emptyList()
     private var cardShown: T3Item? = null
@@ -464,7 +473,7 @@ class AssistantPageFragment : Fragment() {
         }
         opening = false
         val app = requireContext().applicationContext
-        if (T3Block.on(app)) return showDraft()
+        if (T3Block.on(app) || T3Gate.cardsOnly(app)) return showDraft()
         val unseen = (takeCardText(app) || T3QuickStore.wordsWaiting(app, KEY)) && draft.text.isNotBlank()
         showDraft()
         if (mic && !unseen && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)) bar.record()
@@ -598,6 +607,8 @@ class AssistantPageFragment : Fragment() {
         showDraft()
         cardView.start()
         render()
+        handler.removeCallbacks(watchShut)
+        handler.postDelayed(watchShut, SHUT_MS)
         if (!early) restartPoll()
     }
 
@@ -654,6 +665,7 @@ class AssistantPageFragment : Fragment() {
 
     override fun onStop() {
         started = false
+        handler.removeCallbacks(watchShut)
         closeLine()
         if (onScreen?.get() === this) onScreen = null
         pollGen++
@@ -898,13 +910,18 @@ class AssistantPageFragment : Fragment() {
     private fun showCards(app: android.content.Context): Boolean {
         val only = T3Gate.cardsOnly(app)
         val all = T3AssistantStore.requests(app)
-        val shown = if (only) T3ChatRequests.locked(all) else all
-        if (only && shown.isEmpty() && cardsOnly && isResumed) {
-            cardsOnly = false
-            handler.post { if (view != null && isAdded) close() }
+        val shown = if (only) T3Gate.cards(app) else all
+        if (only && !shut) shutBox(app)
+        shut = only
+        if (only && shown.isEmpty()) {
+            val told = cardsOnly
+            composeHost.visibility = View.GONE
+            scroll.visibility = View.INVISIBLE
+            cardView.clear()
+            if (isResumed) handler.post { leaveShut(app, told) }
             return false
         }
-        cardsOnly = only && shown.isNotEmpty()
+        cardsOnly = only
         val now = System.currentTimeMillis()
         val folds = T3AssistantStore.chat(app)?.let { chat ->
             T3CardFolds.kept(T3CardFolds.load(app), AssistantCards.waiting(chat.requests), now).also { T3CardFolds.save(app, it) }
@@ -930,6 +947,12 @@ class AssistantPageFragment : Fragment() {
             else -> cardView.clear()
         }
         return true
+    }
+
+    private fun leaveShut(app: android.content.Context, told: Boolean) {
+        if (view == null || !isAdded || !isResumed || !T3Gate.pageShut(app, R.id.assistantFragment)) return
+        close()
+        if (!told && !T3Gate.assistantShut(app)) T3Gate.showChatBlock(app)
     }
 
     private fun foldCards() {

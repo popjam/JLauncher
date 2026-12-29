@@ -85,6 +85,20 @@ internal object PlaceOps : OpArea {
     private fun tomb(c: Ctx, id: Int, b: PlaceMath.Place?, a: PlaceMath.Place?, extra: JSONObject.() -> Unit = {}) = Tombstones.put(c.context, KIND,
         JSONObject().put("id", id).put("b", b?.let(::placeJson) ?: JSONObject.NULL).put("a", a?.let(::placeJson) ?: JSONObject.NULL).apply(extra))
 
+    private fun moved(a: PlaceMath.Place, b: PlaceMath.Place) = a.lat != b.lat || a.lon != b.lon || a.range != b.range || a.ssids != b.ssids
+
+    private fun moved(data: JSONObject): Boolean {
+        val b = data.optJSONObject("b")?.let(::fromJson) ?: return false
+        val a = data.optJSONObject("a")?.let(::fromJson) ?: return false
+        return moved(a, b)
+    }
+
+    private fun editGuard(c: Ctx): Guard {
+        if (c.int("place") !in c.prefs.lockdownPlaces) return Guard.NONE
+        val old = Places.place(c.context, c.int("place")) ?: return Guard.NONE
+        return if (moved(old, edited(old, c.obj("changes")))) Guard.LOOSENS else Guard.NONE
+    }
+
     private fun row(p: PlaceMath.Place) = RowRef(ListOps.PLACES, p.id.toString(), p.name)
 
     private fun made(a: Applied) = (a.after as? JSONObject)?.let { listOf(RowRef(ListOps.PLACES, it.getInt("id").toString(), it.getString("name"))) }.orEmpty()
@@ -103,7 +117,7 @@ internal object PlaceOps : OpArea {
             forgetSuggestions()
             Applied(null, PlaceState.obj(c.context, c.prefs, p), tomb(c, p.id, null, p))
         },
-        Op("places.edit", current = ::current, locks = Locks.both { c -> if (c.obj("changes").let { it.has("name") || it.has("icon") }) listOf(row(place(c))) else emptyList() }) { c ->
+        Op("places.edit", ::editGuard, current = ::current, locks = Locks.both { c -> if (c.obj("changes").let { it.has("name") || it.has("icon") }) listOf(row(place(c))) else emptyList() }) { c ->
             val old = place(c)
             val new = edited(old, c.obj("changes"))
             if (new == old) return@Op Applied(PlaceState.obj(c.context, c.prefs, old), PlaceState.obj(c.context, c.prefs, new))
@@ -149,7 +163,7 @@ internal object PlaceOps : OpArea {
     )
 
     override val restorers = listOf(
-        Restorer(KIND, { c, data -> if (data.isNull("b") && data.optInt("id") in c.prefs.lockdownPlaces) Guard.LOOSENS else Guard.NONE }) { c, data ->
+        Restorer(KIND, { c, data -> if (data.optInt("id") in c.prefs.lockdownPlaces && (data.isNull("b") || moved(data))) Guard.LOOSENS else Guard.NONE }) { c, data ->
             forgetSuggestions()
             val id = data.getInt("id")
             val a = data.optJSONObject("a")?.let(::fromJson)

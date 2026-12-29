@@ -12,7 +12,6 @@ object AssistantRules {
     const val FROM = "assistant"
     const val KEEP_MS = 30L * 24 * 60 * 60_000L
     const val MAX_AGE_MS = 24L * 60 * 60_000L
-    const val UNLOCK_MS = 24L * 60 * 60_000L
     const val SKEW_MS = 2L * 60_000L
     const val PLACES_EVERY_MS = 60L * 60_000L
     const val TAMA_EVERY_MS = 30L * 60_000L
@@ -28,8 +27,8 @@ object AssistantRules {
     object Messages {
         const val OFF = "Assistant changes are turned off on the phone (Lockdown › Devices › Assistant)."
         const val LOCKDOWN = "Blocked by lockdown on the phone."
+        const val HELD = "Can't be ended or loosened while a lock is on."
         const val DEFENSIVE = "Defensive mode can't be changed while lockdown is on."
-        const val UNLOCK = "Needs the lockdown unlock first."
         const val CONFLICT = "Not applied: changed on the phone since this was sent."
         const val FAILED = "Something went wrong on the phone."
         const val OLD_BUILD = "The phone needs a newer JLauncher build for this action."
@@ -105,10 +104,10 @@ object AssistantRules {
         val on: Boolean,
         val open: Boolean,
         val timedEnd: Long?,
-        val never: Boolean,
         val stamp: String,
         val changingApps: Boolean,
         val hiddenApps: Boolean,
+        val held: Boolean = on,
     )
 
     fun lockKey(on: Boolean, onSince: Long, why: String?, timed: Boolean, breakStart: Long, challenge: String, rules: List<String>) =
@@ -120,20 +119,15 @@ object AssistantRules {
     fun clock(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(zone))
 
-    fun unlockedOk(state: LockState, unlocked: Unlocked?, now: Long) =
-        unlocked != null && unlocked.stamp.isNotEmpty() && unlocked.stamp == state.stamp && unlocked.at > 0L && now - unlocked.at in -SKEW_MS..UNLOCK_MS + SKEW_MS
-
-    fun check(state: LockState, guard: Guard, unlocked: Unlocked?, now: Long, zone: ZoneId = ZoneId.systemDefault()) {
+    fun check(state: LockState, guard: Guard, zone: ZoneId = ZoneId.systemDefault()) {
         when (guard) {
             Guard.NONE -> return
             Guard.CHANGING_APPS -> if (state.changingApps) refuse(Code.LOCKDOWN, Messages.LOCKDOWN)
             Guard.HIDDEN_APPS -> if (state.hiddenApps || state.changingApps) refuse(Code.LOCKDOWN, Messages.LOCKDOWN)
             Guard.DEFENSIVE -> if (state.on) refuse(Code.LOCKDOWN, Messages.DEFENSIVE, mapOf("reason" to "defensive"))
             Guard.LOOSENS -> {
-                if (state.open) return
                 state.timedEnd?.let { refuse(Code.LOCKDOWN, Messages.timed(clock(it, zone)), mapOf("reason" to "timed", "until" to it)) }
-                if (state.never) refuse(Code.LOCKDOWN, Messages.LOCKDOWN)
-                if (!unlockedOk(state, unlocked, now)) refuse(Code.UNLOCK, Messages.UNLOCK)
+                if (state.held || state.on) refuse(Code.LOCKDOWN, Messages.HELD, mapOf("reason" to "held"))
             }
         }
     }

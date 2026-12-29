@@ -657,6 +657,21 @@ Behaviours (keep them on every page):
 - The emulator's Google keyboard swallows Back on every page: disable it (`ime disable`) before testing Back.
 - The pages are rows; no rule changed. `lockdown.pauseLength` is a whole number from 5 to 60. Blocking an app or website is three small icons: tap = block, hold = blocked on breaks too.
 
+## Assistant chat in the block list
+- `helper/AssistantChat.kt` (tested): one entry of the block list, "Assistant chat", made-up package `app.olauncher.assistant.chat`, key `a_assistantchat`. Off everywhere until James ticks it;
+  never tick it for him. Phone only: the Mac's and PC's chat is inside T3 Mod, which lockdown can only block as a whole.
+- Blocked = lockdown on and no break (twice = on breaks too). `T3Gate` refuses the page and the assistant's lists on every route (`refuses`, `pageShut` for Where I was and the recents
+  card, `/assistant` of T3 Mod's web page in a browser), and an open chat closes within 2 s of a break's end with its text kept. `cardsOnly` = the page shows only the waiting cards.
+- It never touches the side button's box or card, notifications and their Reply, Home's avatar, bubble or sounds: those ask `T3Gate.assistantShut`, `T3Lock` and `T3Block`, not this.
+- It isn't "Lock Personal Assistant", which is about T3 locks and shuts everything of the assistant's.
+- Tool: `lockdown plan block "assistant chat" [--hard]` / `unblock`, shown in `lockdown status`; `--mac` and `--tv` are refused.
+
+## Loosening from elsewhere
+- `helper/RemoteRules.kt` (tested) is asked for everything that reaches the phone: the assistant loosens nothing while any lock is on, and the Mac can't end a lockdown whose challenge is
+  "can't be ended early" nor loosen it or a timed one. For the block list the stricter side stays, stamped now so it goes back to the Mac. Never trust the other side's times for this.
+- The assistant's ops: `Guard.LOOSENS` is refused while `AssistantSync.held` (moving or shrinking a lockdown place counts); no unlock gets past it.
+- Many taps: `helper/TapGuard.kt` counts only a real touch screen's taps, not too fast and not evenly timed.
+
 ## Defensive mode
 - Suggestions are written by the Personal Assistant, not by rules on the phone. Settings › Lockdown › Defensive mode:
   on/off, the habits it may bring up (Screen time, Late nights, Mornings, One app too much, Spending, off by default)

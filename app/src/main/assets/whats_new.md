@@ -1,4 +1,6 @@
 # 2026-12-29
+- Assistant chat can now be blocked in Lockdown's Apps and websites list, including on breaks. The side button, notifications and avatar still work, and password, yes/no and approval cards still open.
+- While lockdown is on, the assistant can't end or loosen it. Lockdowns that can't be ended early can't be stopped from the Mac either.
 - Puzzles in the avatar's bubble are now written in full and fill as much of the screen as needed. Tap while one is typing to show it all, then tap again for the answer.
 - Tapping a newsletter story now always opens it, even when it appears in more than one subreddit, instead of opening the issue's contents.
 - The side button's box now opens over JLauncher's own pages too, including newsletter stories, with a picture of the page. Closing it leaves you where you were.

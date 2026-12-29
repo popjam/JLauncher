@@ -221,7 +221,13 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setStroke(2.dpToPx(), androidx.core.graphics.ColorUtils.setAlphaComponent(currentTextColor, 160))
             }
+            val guard = app.olauncher.helper.TapGuard()
+            setOnTouchListener { _, e ->
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) guard.down(e.eventTime, e.device?.isVirtual == false)
+                false
+            }
             setOnClickListener {
+                if (!guard.counts()) return@setOnClickListener
                 done++
                 counter.text = context.getString(R.string.lockdown_taps_left, count - done)
                 if (done >= count) {

@@ -546,7 +546,8 @@ object LockdownSync {
                 if (local.values.none { it.bundle == bundle }) local = BlockItems.set(local, BlockItems.Kind.APP, names[bundle] ?: bundle, phone = null, mac = true, now = 1, bundle = bundle)
             }
         }
-        val merged = BlockItems.mergeAll(local, remote)
+        val joined = BlockItems.mergeAll(local, remote)
+        val merged = if (RemoteRules.refusesLoosening(remoteState(context, prefs), fromAssistant = false)) RemoteRules.strictest(local, joined, System.currentTimeMillis()) else joined
         if (merged != prefs.lockdownItems) prefs.lockdownItems = merged
         store(context).edit().putString("remoteItems", BlockItems.encode(BlockItems.decodeExact(itemsJson)))
             .putStringSet("staleItems", BlockItems.staleKeys(itemsJson)).apply()
@@ -613,6 +614,11 @@ object LockdownSync {
     private fun runCommand(context: Context, prefs: Prefs, command: JSONObject) {
         val at = command.optLong("at")
         if (System.currentTimeMillis() - at > 24 * 60 * 60_000L) return
+        val assistant = command.optString("from") == AppLocks.ASSISTANT
+        val state = remoteState(context, prefs)
+        fun refused() {
+            if (assistant) AssistantSync.refusedHeld(context, command.optString("id").ifEmpty { return })
+        }
         when (command.optString("type")) {
             "start" -> {
                 val until = command.optLong("until")
@@ -620,9 +626,9 @@ object LockdownSync {
                 else Lockdown.lockForTotal(context, until - System.currentTimeMillis(), prefs)
             }
             "add" -> Lockdown.addTime(context, command.optLong("ms"), prefs)
-            // The Mac checked what ending early needs before asking
             "end" -> {
-                EarlyEnds.record(context, prefs, if (command.optString("from") == AppLocks.ASSISTANT) EarlyEnds.ASSISTANT else EarlyEnds.MAC)
+                if (RemoteRules.refusesEnd(state, assistant)) return refused()
+                EarlyEnds.record(context, prefs, if (assistant) EarlyEnds.ASSISTANT else EarlyEnds.MAC)
                 Lockdown.turnOff(prefs)
                 Lockdown.endTimed(prefs)
             }
@@ -631,11 +637,12 @@ object LockdownSync {
                     if (command.optString("from") == AppLocks.ASSISTANT) System.currentTimeMillis() else at)
             // Not one asked before the break running now started (taken on the phone after the Mac asked)
             "endBreak" -> if (at <= 0L || at >= prefs.lockdownBreakStart) Lockdown.endBreak(context, prefs, at)
-            "set" -> setFromMac(context, prefs, command.optString("key"), command.optString("value"), at)
+            "set" -> if (!setFromMac(context, prefs, command.optString("key"), command.optString("value"), at, RemoteRules.refusesLoosening(state, assistant))) refused()
             "blockItem" -> {
                 val key = command.optString("key").ifEmpty { return }
                 val fields = command.optJSONObject("item") ?: return
                 val next = BlockItems.withFields(prefs.lockdownItems, key, fields)
+                if (RemoteRules.refusesLoosening(state, assistant) && RemoteRules.itemsLoosen(prefs.lockdownItems, next)) return refused()
                 if (next != prefs.lockdownItems) prefs.lockdownItems = next
             }
             "lockApp" -> {
@@ -680,10 +687,15 @@ object LockdownSync {
     }
 
     /** Takes a setting changed on the Mac at [at], unless it was changed here after that */
-    private fun setFromMac(context: Context, prefs: Prefs, key: String, raw: String, at: Long) {
-        val value = RemoteSettings.normalize(key, raw, prefs.isLockdownPasswordSet) ?: return
+    private fun setFromMac(context: Context, prefs: Prefs, key: String, raw: String, at: Long, strictOnly: Boolean): Boolean {
+        val value = RemoteSettings.normalize(key, raw, prefs.isLockdownPasswordSet) ?: return true
         noteLocalChanges(context, prefs)
-        if (!RemoteSettings.wins(at, changedAt(context)[key] ?: 0L)) return
+        if (!RemoteSettings.wins(at, changedAt(context)[key] ?: 0L)) return true
+        val old = settingValues(prefs)[key].orEmpty()
+        if (strictOnly && value != old && RemoteRules.loosens(key, old, value, prefs.lockdownPhrase.length)) {
+            saveSeen(context, settingValues(prefs), changedAt(context) + (key to maxOf(at + 1, System.currentTimeMillis())))
+            return false
+        }
         when (key) {
             RemoteSettings.SCHEDULES -> prefs.lockdownSchedules = value
             RemoteSettings.TRIGGERS -> {
@@ -696,10 +708,15 @@ object LockdownSync {
                 prefs.lockdownChallenge = value
             }
             RemoteSettings.PHRASE -> prefs.lockdownPhrase = value
-            else -> return
+            else -> return true
         }
-        // Seen as it is now, changed when the Mac changed it
         saveSeen(context, settingValues(prefs), changedAt(context) + (key to at))
+        return true
+    }
+
+    private fun remoteState(context: Context, prefs: Prefs): RemoteRules.State {
+        val on = Lockdown.isOn(context, prefs)
+        return RemoteRules.State(on, Lockdown.challenge(prefs).type == Challenge.Type.NEVER, on && Lockdown.timedActive(context, prefs), AssistantSync.held(context, prefs))
     }
 
     internal fun request(context: Context, method: String, url: String, body: String?): String {

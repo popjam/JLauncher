@@ -202,7 +202,7 @@ object AssistantSettings {
     private fun appLock(key: String, label: Int) = SettingDef(
         id = "lockdown.appLock.$key", row = "appLock.$key", page = LOCKDOWN_GUARDS + R.string.app_lock_group, label = label, type = SettingType.BOOL,
         get = { c -> AppLocks.switch(c, key) }, set = { c, v -> AppLocks.setSwitch(c, key, bool(v)) }, loosens = "off",
-        guard = { c, old, new -> if (old == true && new == false && AppLocks.active(c, prefs(c)).isNotEmpty()) Guard.LOOSENS else Guard.NONE },
+        guard = { c, old, new -> if (old == true && new == false) Guard.LOOSENS else Guard.NONE },
     )
 
     private fun pill(p: T3ChatPill) = SettingDef(
