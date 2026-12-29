@@ -582,10 +582,12 @@ class Sheet(val context: Context) : DialogInterface {
     }
 
     companion object {
-        /** The sheets showing now */
         private val shown = mutableSetOf<Sheet>()
 
-        fun anyShown() = shown.isNotEmpty()
+        fun anyShown(): Boolean {
+            shown.removeAll { sheet -> KeptText.activity(sheet.context)?.let { it.isFinishing || it.isDestroyed } == true }
+            return shown.isNotEmpty()
+        }
 
         /** Closes every sheet that can be closed, as a tap outside would (the Home button) */
         fun dismissAll() = shown.toList().filter { it.cancelable && !it.staysOnHome && !it.closing }.forEach { sheet ->

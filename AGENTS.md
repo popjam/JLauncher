@@ -825,6 +825,9 @@ Behaviours (keep them on every page):
 - `VoiceLog` keeps how the last 20 recordings went, never their words; the assistant's `voice` action reads it.
 
 ## Google Drive folder and backups
+- A newsletter issue's stories come from its JSON, the reader's pages from the EPUB's contents file. In issues made before 2026-12-29 a story in two subreddits had the first one's page in that
+  file; `Epub.repeatsRight` corrects only such entries and only when contents and spine line up. The number and order of pages must never change: read marks and positions are kept by index.
+  A story that can't be found says so and goes back to its list.
 - `DeviceTime.folder` is the one Drive folder (newsletter issues, Mac, TV and vibecoding files, `AppUpdate`): its own pick, else the backup folder. Ask for it only with `FolderPick.open(page)`,
   which sets `FilePicking.active`; a picker launched without that is lost, because leaving JLauncher pops the page. `NewsletterIssues.hasFolder` is false when Android no longer grants the folder.
 - The backup folder is kept in the main prefs (`BACKUP_FOLDER`, never backed up) as well as in the stats file; an empty value = turned off by James, no value = never set or lost.
@@ -1357,8 +1360,13 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - It never opens while the assistant is locked (T3 lock covering it, its block, its row's lock), and the card doesn't stand in then; it does when the chat can't be used.
   Lockdown as for the card. With the assistant's page on screen the press goes to that page's mic.
 - The picture of the app under it: `helper/ScreenSight.kt` (rules `t3/SightRules.kt`, tested) notes the windows before the overlay's own exists, looks into them on its own thread and says no when unsure: a
-  private app in any window, a focused password box, a block screen, any JLauncher page but a bare Home. Then `AddScreen.quietly` takes it; the overlay stays invisible until it
+  private app in any window, a focused password box, a block screen, a private JLauncher page (below). Then `AddScreen.quietly` takes it; the overlay stays invisible until it
   is taken (900 ms at most, the look included; a later one is dropped). A black or refused picture says nothing. Tapping Screen adds one anyway, in any app that allows it.
+- Over a JLauncher page the page stays as it is: `MainActivity.onUserLeaveHint` pops to Home unless `QuickSheetActivity.opening` finds the side button's window on top. A page
+  popped because he really left (`closedPage`) is never in the picture.
+- JLauncher's private pages are `ui/PrivatePages.kt` (tested): lockdown's pages and settings, hidden apps, a request's or quiz's page, any page showing a password box or request card,
+  plus an open popup and an unlocked private space. A new page that shows one of those needs a line there. This is only James's own side button; pictures the assistant asks for stay
+  refused on every page but a bare Home (see Screen picture).
 - Private apps are found by name (`SightRules.found`: banks, payments, password managers, not authenticators); only James's changes are kept (`privateAdded`, `privateRemoved`), so a
   new bank app is private by itself.
 - `T3QuickStore.autoShot` is the id of an untouched automatic picture. It goes when the overlay closes unsent, on the next open and when a share comes; drawing on it gives it a new id,
