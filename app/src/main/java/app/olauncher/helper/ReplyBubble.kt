@@ -47,10 +47,11 @@ import app.olauncher.ui.HomeBubble
 import app.olauncher.ui.RowGate
 import app.olauncher.ui.T3Gate
 import app.olauncher.ui.t3ui.AssistantFaceDraw
+import app.olauncher.ui.t3ui.ReplyDragLayer
+import app.olauncher.t3.ReplyDragRules
 import app.olauncher.ui.t3ui.ReplyFaceView
 import app.olauncher.ui.t3ui.ReplyOverlay
 import app.olauncher.ui.t3ui.ReplyWordsView
-import app.olauncher.ui.t3ui.ReplyZoneView
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.min
@@ -66,6 +67,7 @@ object ReplyBubble {
     private const val HOME_SETTLE_MS = 300L
     private const val RETIRE_MS = 100L
     private const val DRAW_MS = 150L
+    private const val PREPARE_MS = 100L
     private const val LEAVE_MS = 3_000L
 
     class Arrived(val id: String, val body: String, val short: String?, val shortPending: Boolean, val kind: String?,
@@ -84,7 +86,9 @@ object ReplyBubble {
     private var faceParams: WindowManager.LayoutParams? = null
     @Volatile private var wordsView: ReplyWordsView? = null
     @Volatile private var removedAt = 0L
-    private var zones: List<ReplyZoneView> = emptyList()
+    private var layer: ReplyDragLayer? = null
+    private var touched: View? = null
+    private val leftovers = mutableListOf<View>()
     private val undrawn = mutableSetOf<View>()
     private val retiring = mutableListOf<ReplyWordsView>()
     private var opening = false
@@ -316,7 +320,10 @@ object ReplyBubble {
 
     private fun show() {
         val context = service ?: return
-        if (dragging) return
+        if (dragging) {
+            if (!ReplyDragRules.ends(ReplyBubbleStore.mode(context) != ReplyBubbleRules.Mode.OFF, assistantLocked(context), covered(), screenUsable(context))) return
+            endDrag()
+        }
         val pinned = ReplyBubbleStore.pinned(context)
         if (message == null && !pinned) return removeViews()
         if (ReplyBubbleStore.mode(context) == ReplyBubbleRules.Mode.OFF) {
@@ -434,6 +441,7 @@ object ReplyBubble {
     }
 
     private fun openWords(m: Message) {
+        if (dragging) return
         main.removeCallbacks(shrink)
         opening = true
         val old = wordsView
@@ -453,14 +461,17 @@ object ReplyBubble {
     }
 
     private fun settle() {
-        faceView?.blank = false
-        wordsView?.blank = false
+        if (!dragging) {
+            faceView?.blank = false
+            wordsView?.blank = false
+        }
         retiring.forEach(::retire)
         retiring.clear()
         refresh()
     }
 
     private fun retire(view: ReplyWordsView) {
+        if (view === touched) endDrag()
         view.blank = true
         view.setOnTouchListener(null)
         view.isClickable = false
@@ -530,7 +541,7 @@ object ReplyBubble {
         wordsView = null
         undrawn.remove(view)
         retire(view)
-        if (undrawn.isEmpty()) faceView?.blank = false
+        if (undrawn.isEmpty() && !dragging) faceView?.blank = false
         removedAt = SystemClock.uptimeMillis()
     }
 
@@ -538,6 +549,7 @@ object ReplyBubble {
         leaving = false
         main.removeCallbacks(shrink)
         val context = service ?: return
+        removeLayer()
         (retiring + listOfNotNull(wordsView)).forEach(::remove)
         if (wordsView != null) removedAt = SystemClock.uptimeMillis()
         retiring.clear()
@@ -549,9 +561,6 @@ object ReplyBubble {
         }
         faceView = null
         faceParams = null
-        zones.forEach { runCatching { windows(context).removeViewImmediate(it) } }
-        zones = emptyList()
-        dragging = false
     }
 
     private fun read(app: Context, m: Message) {
@@ -604,34 +613,119 @@ object ReplyBubble {
         }
     }
 
-    private fun startDrag(context: AccessibilityService) {
-        dragging = true
-        main.removeCallbacks(shrink)
-        wordsView?.visibility = View.INVISIBLE
-        val size = dp(context, ZONE_DP)
+    private val ready = Runnable { CrashLog.guard { prepare() } }
+
+    private fun prepare() {
+        val context = service ?: return
+        if (layer != null || faceView == null || picture) return
         val screen = screen(context)
-        zones = ReplyBubbleRules.Zone.entries.map { zone ->
-            val view = ReplyZoneView(context, zone == ReplyBubbleRules.Zone.LOCK)
-            val (x, y) = ReplyBubbleRules.zoneCentre(screen, zone, dp(context, FACE_DP))
-            runCatching { windows(context).addView(view, params(size, size, x - size / 2, y - size / 2, false)) }
-            view
+        val size = dp(context, FACE_DP)
+        val face = ReplyFaceView(context)
+        faceView?.let {
+            face.drawing = it.drawing
+            face.fallback = it.fallback
+            face.unread = it.unread
+            face.locked = it.locked
+            face.faded = it.faded
         }
+        val made = ReplyDragLayer(context, screen, size, dp(context, ZONE_DP), face, ::endDrag)
+        val lp = params(screen.width, screen.height, 0, 0, false)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        if (runCatching { windows(context).addView(made, lp) }.isSuccess) layer = made
     }
 
-    private fun drop(context: AccessibilityService, zone: ReplyBubbleRules.Zone?, x: Int, y: Int) {
-        zones.forEach { runCatching { windows(context).removeViewImmediate(it) } }
-        zones = emptyList()
+    private fun startDrag(): Boolean {
+        removeLeftovers()
+        main.removeCallbacks(ready)
+        prepare()
+        val over = layer ?: return false
+        val lp = faceParams ?: return false
+        dragging = true
+        main.removeCallbacks(shrink)
+        over.pickUp(lp.x, lp.y)
+        over.buzz()
+        afterFrame(over) {
+            if (dragging && layer === over) {
+                faceView?.blank = true
+                wordsView?.blank = true
+            }
+        }
+        return true
+    }
+
+    private fun afterFrame(view: View, then: () -> Unit) {
+        var done = false
+        val once = Runnable {
+            if (done) return@Runnable
+            done = true
+            CrashLog.guard(then)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) view.viewTreeObserver.registerFrameCommitCallback { main.post(once) }
+        view.invalidate()
+        main.postDelayed(once, DRAW_MS)
+    }
+
+    private fun drop(context: AccessibilityService, zone: ReplyBubbleRules.Zone?) {
+        val over = layer
+        if (!dragging || over == null) return removeLayer()
         dragging = false
+        touched = null
         when (zone) {
             ReplyBubbleRules.Zone.DISMISS -> {
                 ReplyBubbleStore.setPinned(context, false)
                 forget()
             }
             ReplyBubbleRules.Zone.LOCK -> ReplyBubbleStore.setPinned(context, true)
-            null -> ReplyBubbleStore.setSpot(context, ReplyBubbleRules.dropped(screen(context), dp(context, FACE_DP), x, y))
+            null -> ReplyBubbleStore.setSpot(context, ReplyBubbleRules.dropped(screen(context), dp(context, FACE_DP), over.atX, over.atY))
         }
         closeWords()
         refresh()
+        land(over)
+    }
+
+    private fun land(over: ReplyDragLayer) {
+        if (layer !== over) return
+        layer = null
+        leftovers += over
+        val face = faceView
+        val lp = faceParams
+        if (face == null || lp == null) return leave(over)
+        over.dropZones()
+        over.place(lp.x, lp.y)
+        face.blank = false
+        afterFrame(face) { leave(over) }
+    }
+
+    private fun leave(over: ReplyDragLayer) {
+        if (over !in leftovers) return
+        over.empty()
+        main.postDelayed({
+            if (leftovers.remove(over)) remove(over)
+        }, RETIRE_MS)
+    }
+
+    private fun removeLeftovers() {
+        leftovers.forEach(::remove)
+        leftovers.clear()
+    }
+
+    private fun removeLayer() {
+        main.removeCallbacks(ready)
+        dragging = false
+        touched = null
+        removeLeftovers()
+        layer?.let(::remove)
+        layer = null
+    }
+
+    private fun endDrag() {
+        val was = dragging
+        removeLayer()
+        if (!was) return
+        faceView?.blank = false
+        wordsView?.blank = false
     }
 
     private class Touch : View.OnTouchListener {
@@ -641,11 +735,15 @@ object ReplyBubble {
         private var startY = 0
         private var gesture = ReplyBubbleRules.Gesture.NONE
         private var held: Runnable? = null
-        private var zone: ReplyBubbleRules.Zone? = null
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(v: View, event: MotionEvent): Boolean {
-            val context = service ?: return true
+            CrashLog.guard { handle(v, event) }
+            return true
+        }
+
+        private fun handle(v: View, event: MotionEvent) {
+            val context = service ?: return
             val dx = event.rawX - downX
             val dy = event.rawY - downY
             val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -656,52 +754,41 @@ object ReplyBubble {
                     startX = faceParams?.x ?: 0
                     startY = faceParams?.y ?: 0
                     gesture = ReplyBubbleRules.Gesture.NONE
-                    zone = null
                     held = Runnable {
-                        gesture = ReplyBubbleRules.Gesture.DRAG
-                        faceView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        if (v !== faceView) v.visibility = View.INVISIBLE
-                        startDrag(context)
+                        CrashLog.guard {
+                            if (startDrag()) {
+                                gesture = ReplyBubbleRules.Gesture.DRAG
+                                touched = v
+                            }
+                        }
                     }.also { main.postDelayed(it, ViewConfiguration.getLongPressTimeout().toLong()) }
+                    main.postDelayed(ready, PREPARE_MS)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (gesture == ReplyBubbleRules.Gesture.NONE && ReplyBubbleRules.gesture(dx, dy, 0L, slop, 1L) == ReplyBubbleRules.Gesture.SWIPE) {
                         held?.let { main.removeCallbacks(it) }
+                        removeLayer()
                         gesture = ReplyBubbleRules.Gesture.SWIPE
                     }
-                    if (gesture == ReplyBubbleRules.Gesture.DRAG) move(context, startX + dx.roundToInt(), startY + dy.roundToInt())
+                    if (gesture == ReplyBubbleRules.Gesture.DRAG) {
+                        layer?.moveTo(startX + dx.roundToInt(), startY + dy.roundToInt())
+                    }
                     if (gesture == ReplyBubbleRules.Gesture.SWIPE) v.alpha = (1f - abs(dx) / v.width.coerceAtLeast(1)).coerceIn(0.3f, 1f)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     held?.let { main.removeCallbacks(it) }
+                    if (gesture != ReplyBubbleRules.Gesture.DRAG) removeLayer()
                     val up = event.actionMasked == MotionEvent.ACTION_UP
                     v.alpha = 1f
                     when (gesture) {
                         ReplyBubbleRules.Gesture.DRAG -> {
-                            val x = faceParams?.x ?: startX
-                            val y = faceParams?.y ?: startY
-                            drop(context, if (up) zone else null, x, y)
+                            drop(context, if (up) layer?.zone else null)
                         }
                         ReplyBubbleRules.Gesture.SWIPE -> if (up && ReplyBubbleRules.swiped(dx, dp(context, FACE_DP))) dismiss()
                         ReplyBubbleRules.Gesture.NONE -> if (up && abs(dx) <= slop && abs(dy) <= slop) v.performClick()
                     }
                 }
             }
-            return true
-        }
-
-        private fun move(context: AccessibilityService, x: Int, y: Int) {
-            val view = faceView ?: return
-            val lp = faceParams ?: return
-            val size = dp(context, FACE_DP)
-            val screen = screen(context)
-            lp.x = x.coerceIn(0, (screen.width - size).coerceAtLeast(0))
-            lp.y = y.coerceIn(screen.top, (screen.height - screen.bottom - size).coerceAtLeast(screen.top))
-            runCatching { windows(context).updateViewLayout(view, lp) }
-            val now = ReplyBubbleRules.zone(screen, lp.x + size / 2, lp.y + size / 2, size)
-            if (now != null && now != zone) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            zone = now
-            zones.forEachIndexed { i, v -> v.reached = ReplyBubbleRules.Zone.entries[i] == now }
         }
     }
 
@@ -717,11 +804,15 @@ object ReplyBubble {
             picture = true
             faceView?.visibility = View.INVISIBLE
             wordsView?.visibility = View.INVISIBLE
+            layer?.visibility = View.INVISIBLE
+            leftovers.forEach { it.visibility = View.INVISIBLE }
             main.postDelayed({
                 take {
                     picture = false
                     faceView?.visibility = View.VISIBLE
                     wordsView?.visibility = View.VISIBLE
+                    layer?.visibility = View.VISIBLE
+                    leftovers.forEach { it.visibility = View.VISIBLE }
                     refresh()
                 }
             }, PICTURE_MS)
