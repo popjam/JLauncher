@@ -452,6 +452,9 @@ Behaviours (keep them on every page):
   overlays, never focusable, two tight windows (face and words), the words' window removed on shrink. No accessibility service = the notification only.
 - It starts from the assistant push wherever the notification is posted (`T3Push.bubble`), so T3 holds and `resolved` apply. `assistant-short` fills in the short version of a
   long message; the phone waits 3 s for it, then shows the first sentences. `PUT /device` says `replyBubble`.
+- Wire with T3 Mod: the assistant push and its `/assistant` message carry `messageId`, `messageKind` and `replyTo` (the `clientRequestId`s it answers). `shortPending: "true"`
+  only when a short version is being made; it follows as push kind `assistant-short` (`messageId`, `short`), which touches neither the notification nor `T3Hold`, and stays on the
+  message as `short`. `resolved` carries `messageId`. `PUT /device` `replyBubble` tells T3 Mod whether to make short versions.
 - On Home the avatar says it in its own bubble (`HomeBubble.say`), never counted as one of its lines. No avatar there = nothing floats.
 - Never shown while the assistant is locked in any way (`ReplyBubble.assistantLocked`), over a block screen, the lock screen, the chat or a call. It opens nothing lockdown refuses: a tap goes through
   `QuickSheetActivity` like the side button.
