@@ -24,6 +24,7 @@ object ForegroundStats {
         wasOpen: (packageName: String, timeStamp: Long, queryStart: Long) -> Boolean,
         canLaunch: (String) -> Boolean,
         now: () -> Long,
+        front: String? = null,
     ): List<ComponentForegroundStat> {
         var queryStart = start
         val opened = mutableMapOf<AppClass, Long?>()
@@ -63,7 +64,7 @@ object ForegroundStats {
         }
 
         opened.forEach { (key, value) ->
-            if (value != null && foregroundProcesses.any { it.contains(key.packageName) })
+            if (value != null && (key.packageName == front || foregroundProcesses.any { it.contains(key.packageName) }))
                 stats.add(ComponentForegroundStat(value, min(now(), end), key.packageName))
         }
         if (opened.isEmpty()) foregroundProcesses.filter(canLaunch).forEach { stats.add(ComponentForegroundStat(queryStart, min(now(), end), it)) }

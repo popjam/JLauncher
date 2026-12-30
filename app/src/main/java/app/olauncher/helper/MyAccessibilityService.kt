@@ -34,6 +34,7 @@ class MyAccessibilityService : AccessibilityService() {
     private var gateScreen: PauseScreen? = null
 
     // The app on screen, ignoring windows that sit on top of it like the status bar and keyboard
+    @Volatile
     private var foregroundPackage: String? = null
     private var keyboardPackages = emptySet<String>()
 
@@ -945,6 +946,8 @@ class MyAccessibilityService : AccessibilityService() {
             }
 
         val isRunning get() = instance != null
+
+        val front: String? get() = instance?.frontPackage
 
         /** The service, for the quick sheet: Add screen's screenshot ([ScreenGrab]) and the side key ([QuickKey]) */
         val service: AccessibilityService? get() = instance

@@ -364,7 +364,7 @@ object Limits {
                 val date = LocalDate.now()
                 val start = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 val events = EventLogWrapper(app)
-                usage = events.aggregateForegroundStats(events.getForegroundStatsByTimestamps(start, System.currentTimeMillis()))
+                usage = events.aggregateForegroundStats(events.getForegroundStatsByTimestamps(start, System.currentTimeMillis(), MyAccessibilityService.front))
                     .associate { it.applicationId to it.timeUsed }
                 usageDate = date
                 readAt = SystemClock.elapsedRealtime()

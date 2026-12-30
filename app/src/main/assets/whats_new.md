@@ -1,4 +1,5 @@
 # 2026-12-30
+- A daily time limit now blocks an app while you're still using it, not only when you next open it.
 - Lockdown can now block the assistant on your phone, your computers or both: tap its two icons in Apps and websites. Its notifications still arrive, and it opens on breaks unless you hold the icon.
 - Your assistant's memories can now have an end date and links to related ones: old ones say Ended, and a tap on a related one opens it.
 - Holding Home can now open your assistant: the same Glass chat as the side button, ready to type. Turn it on in Side button › Hold Home.

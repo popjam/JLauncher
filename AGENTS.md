@@ -874,6 +874,8 @@ Behaviours (keep them on every page):
   new process, day, zone or clock change (and for 2 minutes after), every 5 minutes, and in the first 10 minutes after midnight. `FinishedDays` keeps a day only
   once it ended 24 hours ago. `ForegroundStats` does the sums and is tested against the old code (`OldForegroundStats`). Check on
   the emulator: `adb shell am broadcast -n app.olauncher.debug/app.olauncher.helper.UsageTestReceiver`, logcat `UsageCheck` must say `same`.
+- Android lists only JLauncher's own process, so the app in front isn't found that way and its open session is missing from a reading. `Limits.refresh` passes the
+  accessibility service's front app so limits count it; screen time shown elsewhere still counts a session only once it ends.
 - A save that changes nothing isn't written, but still asks for the backup and the sends (`MoodStore`). Big histories keep each
   day's text by instance (`DayTexts`): never change a kept day in place, make a new one.
 

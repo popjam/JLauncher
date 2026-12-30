@@ -15,18 +15,18 @@ import kotlin.math.max
 class EventLogWrapper(private val context: Context) {
     private val usageStatsManager by lazy { context.getSystemService("usagestats") as UsageStatsManager }
 
-    fun getForegroundStatsByTimestamps(start: Long, end: Long): List<ComponentForegroundStat> =
-        eventStats(start, end) + app.olauncher.helper.Behind.stats(context, start, end)
+    fun getForegroundStatsByTimestamps(start: Long, end: Long, front: String? = null): List<ComponentForegroundStat> =
+        eventStats(start, end, front) + app.olauncher.helper.Behind.stats(context, start, end)
 
-    private fun eventStats(start: Long, end: Long): List<ComponentForegroundStat> {
+    private fun eventStats(start: Long, end: Long, front: String?): List<ComponentForegroundStat> {
         val now = System.currentTimeMillis()
         val foreground = if (end >= now - 1500) foregroundProcesses() else emptyList()
-        if (end < now - 1500 || start != startOfToday()) return stats(start, end, foreground, query(start, end), ::wasOpen)
+        if (end < now - 1500 || start != startOfToday()) return stats(start, end, foreground, query(start, end), ::wasOpen, front)
         val session = today(context)
         val events = session.read(start, end, now, SystemClock.elapsedRealtime())
-        return stats(start, end, foreground, events) { packageName, timeStamp, queryStart ->
+        return stats(start, end, foreground, events, { packageName, timeStamp, queryStart ->
             session.opened(packageName, timeStamp, queryStart, now) { wasOpen(packageName, timeStamp, queryStart) }
-        }
+        }, front)
     }
 
     fun compareToday(): List<Map<String, Long>> {
@@ -36,9 +36,9 @@ class EventLogWrapper(private val context: Context) {
         val session = today(context)
         val before = query(start, end)
         val events = session.read(start, end, end, SystemClock.elapsedRealtime())
-        val kept = stats(start, end, foreground, events) { packageName, timeStamp, queryStart ->
+        val kept = stats(start, end, foreground, events, { packageName, timeStamp, queryStart ->
             session.opened(packageName, timeStamp, queryStart, end) { wasOpen(packageName, timeStamp, queryStart) }
-        }
+        })
         val full = stats(start, end, foreground, query(start, end), ::wasOpen)
         val first = stats(start, end, foreground, before, ::wasOpen)
         fun totals(list: List<ComponentForegroundStat>) = aggregateForegroundStats(list).associate { it.applicationId to it.timeUsed }
@@ -46,9 +46,9 @@ class EventLogWrapper(private val context: Context) {
     }
 
     private fun stats(
-        start: Long, end: Long, foreground: List<String>, events: List<UsageLogEvent>, wasOpen: (String, Long, Long) -> Boolean,
+        start: Long, end: Long, foreground: List<String>, events: List<UsageLogEvent>, wasOpen: (String, Long, Long) -> Boolean, front: String? = null,
     ) = ForegroundStats.from(events, start, end, foreground, context.packageName, wasOpen,
-        { context.packageManager.getLaunchIntentForPackage(it) != null }, System::currentTimeMillis)
+        { context.packageManager.getLaunchIntentForPackage(it) != null }, System::currentTimeMillis, front)
 
     private fun foregroundProcesses(): List<String> {
         val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
