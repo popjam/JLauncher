@@ -129,9 +129,9 @@ class Rules(unittest.TestCase):
             L.plan_change(live(now), args("block", name="assistant", tv=True))
         with self.assertRaises(L.Refused):
             L.plan_change(live(now), args("unblock", name="assistant"))
-        self.assertIn("Assistant in lockdown: open on ", "\n".join(L.status_lines(live(now))))
+        self.assertIn("Assistant in lockdown: phone open, computers open.", "\n".join(L.status_lines(live(now))))
         lines = "\n".join(L.status_lines(live(now, items={"a_assistantchat": both})))
-        self.assertEqual(lines.count("blocked, opens in breaks on "), 2)
+        self.assertIn("phone blocked (opens on breaks), computers blocked (opens on breaks)", lines)
         self.assertNotIn("Assistant chat", lines)
 
     def test_assistant_is_not_unticked_while_held(self):

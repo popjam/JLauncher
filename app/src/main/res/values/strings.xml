@@ -1591,7 +1591,7 @@
     <string name="app_locked_for">Locked for %1$s</string>
     <string name="assistant_blocked">Assistant blocked</string>
     <string name="lockdown_assistant_phone">Block assistant on phone</string>
-    <string name="lockdown_assistant_mac">Block assistant on Mac</string>
+    <string name="lockdown_assistant_mac">Block assistant on computers</string>
     <string name="assistant_opens_on_breaks">Opens on breaks</string>
     <string name="t3_lock_title">T3 locked</string>
     <string name="t3_locked_until">Locked until %1$s</string>

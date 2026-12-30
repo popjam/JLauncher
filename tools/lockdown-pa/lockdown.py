@@ -841,10 +841,10 @@ def block_lines(live):
                         for v in live.items.values() if isinstance(v, dict) and item_state(v, device) != "off" and item_can(v, device)},
                        key=str.lower)
         out.append("Blocked on %s in lockdown: %s." % (DEVICE_NAMES[device], ", ".join(names) or "nothing"))
-    words = {"off": "open", "on": "blocked, opens in breaks", "hard": "blocked, also in breaks"}
+    words = {"off": "open", "on": "blocked (opens on breaks)", "hard": "blocked (also on breaks)"}
     chat = live.items.get(CHAT_KEY) or {}
-    out.append("Assistant in lockdown: %s. Its notifications still arrive." % ", ".join(
-        "%s on %s" % (words[item_state(chat, d)], DEVICE_NAMES[d]) for d in ("phone", "mac")))
+    out.append("Assistant in lockdown: phone %s, computers %s. Its notifications still arrive." % (
+        words[item_state(chat, "phone")], words[item_state(chat, "mac")]))
     return out
 
 
