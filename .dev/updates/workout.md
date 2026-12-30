@@ -110,7 +110,13 @@ Small step: "The smaller weight step on the card." Large step: "The larger weigh
 
 ## Tasks
 - [x] Second opinion on this spec (Neon)
-- [ ] `app`, `assistant`: Mac agent
+- [x] `app`, `assistant`: Mac agent
 - [ ] `words`: Neon
-- [ ] `device`: Mac agent, both sizes
+- [x] `device`: Mac agent, both sizes
 - [ ] `release`: Mac builds, PC publishes
+
+## Progress (Mac, 31 Dec)
+Built and pushed in ecdd13af. Phone build from ecdd13af copied to Drive (JLauncher-debug.apk), sha256
+662d31c27cc8811e72b4dbf9dad943bbf39deb85f29ade6a486f08449d1aedf6. Left: `words`, then publishing from the PC.
+Seen on the small emulator only: after saving a changed name in the Rename popup the Workouts page's background turns dark grey.
+Not checked: whether other list pages do the same.
