@@ -140,6 +140,8 @@ object T3QuickRules {
     fun pills(on: Boolean, off: Set<String>, overApp: Boolean): List<T3ChatPill> =
         if (!on) emptyList() else T3ChatPill.entries.filter { it.id !in off && (overApp || it != T3ChatPill.SCREEN) }
 
+    fun cardPills(on: Boolean, off: Set<String>): List<T3ChatPill> = pills(on, off, overApp = true) - T3ChatPill.COPY
+
     fun opens(choice: T3SideButton, cardAsked: Boolean, chatUsable: Boolean, chatHidden: Boolean): T3SideButton = when {
         cardAsked -> T3SideButton.CARD
         choice == T3SideButton.CHAT && (!chatUsable || chatHidden) -> T3SideButton.CARD

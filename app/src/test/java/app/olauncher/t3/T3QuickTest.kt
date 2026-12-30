@@ -235,6 +235,13 @@ class T3QuickTest {
         T3PillStyle.entries.forEach { assertEquals(it, T3PillStyle.of(it.wire)) }
     }
 
+    @Test fun theCardKeepsTheChatsButtons() {
+        val every = T3ChatPill.entries.map { it.id }.toSet()
+        assertEquals(T3QuickRules.pills(on = true, off = emptySet(), overApp = true) - T3ChatPill.COPY, T3QuickRules.cardPills(on = true, off = emptySet()))
+        assertEquals(listOf(T3ChatPill.SCREENSHOTS), T3QuickRules.cardPills(on = true, off = every - "screenshots"))
+        assertTrue(T3QuickRules.cardPills(on = false, off = emptySet()).isEmpty())
+    }
+
     @Test fun theSideButtonOpensWhatWasChosen() {
         T3SideButton.entries.forEach { assertEquals(it, T3QuickRules.opens(it, cardAsked = false, chatUsable = true, chatHidden = false)) }
         T3SideButton.entries.forEach { assertEquals(it, T3SideButton.of(it.wire)) }

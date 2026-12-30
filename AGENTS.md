@@ -1389,6 +1389,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Action pills (`ui/t3ui/ActionPills.kt`, rule `T3QuickRules.pills`, tested; settings `pa.pills`, `pa.pillStyle`, `pa.pill.*` on the settings page Side button › Buttons in the chat): in the
   chat's "N added" row, right above the box, on by default. They run the hold menu's actions by key, so an action exists once. While any shows, the icons
   don't open by themselves (`pa.iconsOpen` is faded). Attach screen is a pill only in the chat over an app. Order above the box: quote, then added + thumbnail + pills, then the open icons.
+  The card shows the same pills (`T3QuickRules.cardPills`; not Copy, which reads the chat), so the buttons stay when it stands in for a locked chat.
 - Leaving for a picker, the camera or an added file while recording: `ComposeBar.goAway` pauses the recording, `comeBack` (the page's
   `onResume`) goes on; after 5 minutes, or when the page goes, it ends into the draft.
 - A send waits for files still being copied (`T3Pickers.copyInto` / `whenAdded`; every copy into a draft goes through `copyInto`). A

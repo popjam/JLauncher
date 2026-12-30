@@ -84,6 +84,7 @@ import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Sync
 import app.olauncher.ui.t3ui.AddScreen
 import app.olauncher.ui.t3ui.ComposeBar
+import app.olauncher.ui.t3ui.ActionPills
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.ScreenshotAccess
 import app.olauncher.ui.t3ui.ScreenshotsPage
@@ -179,6 +180,7 @@ class QuickSheetFragment : Fragment() {
     private lateinit var list: ScrollView
     private lateinit var listBody: LinearLayout
     private lateinit var added: TextView
+    private lateinit var pills: ActionPills
     private lateinit var bar: ComposeBar
     private val shot by lazy { app.olauncher.ui.t3ui.RecentShotView(requireContext()) }
     private val order = HoldList<String>(onReorder = { keys -> reordered(keys) })
@@ -260,10 +262,14 @@ class QuickSheetFragment : Fragment() {
         added = TextView(context, null, 0, R.style.TextSmall).apply {
             textSize = Style.TEXT_BODY
             setTextColor(T3Colors.AMBER)
-            setPadding(2.dpToPx(), 8.dpToPx(), 0, 2.dpToPx())
+            setPadding(2.dpToPx(), 0, 8.dpToPx(), 0)
+            minHeight = 36.dpToPx()
+            gravity = Gravity.CENTER_VERTICAL
+            maxLines = 1
             visibility = View.GONE
             setOnClickListener { addedHere() }
         }
+        pills = ActionPills(context) { pill -> quickActions().firstOrNull { it.key == pill.action }?.run?.invoke() }
         bar = ComposeBar(context).apply {
             setPadding(0, 4.dpToPx(), 0, 0)
             micHost = this@QuickSheetFragment
@@ -275,18 +281,16 @@ class QuickSheetFragment : Fragment() {
                 handler.postDelayed(saveSoon, 400)
                 refreshClear()
             }
-            onSend = { send() }
-            onStopAndSend = { stopAndSend() }
+            onLeft = { endRecording() }
+            onSend = { whenAdded { send() } }
+            onStopAndSend = { whenAdded { if (bar.recording) stopAndSend() } }
             actions = { holdActions() }
             onMenuClosed = { if (view != null && !listShown && !compact) focusBox() }
         }
         if (compact) {
             bar.setPadding(0, 0, 0, 0)
             bar.canClear = { bar.text.isNotEmpty() || draft.files.isNotEmpty() }
-            bar.onLeft = { endRecording() }
             bar.onBackDiscarded = { close() }
-            bar.onSend = { whenAdded { send() } }
-            bar.onStopAndSend = { whenAdded { if (bar.recording) stopAndSend() } }
             strip = OverlayStrip(context, quickActions(), onOpen = { openAdded(it) }, onRemove = { remove(it) })
         }
         card = OverlayCard(context).apply {
@@ -321,7 +325,11 @@ class QuickSheetFragment : Fragment() {
             addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(talk, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(added, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(added, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(pills, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         root = FrameLayout(context).apply {
@@ -401,11 +409,10 @@ class QuickSheetFragment : Fragment() {
 
     override fun onStop() {
         if (activity?.isFinishing != true) saveText()
-        if (!compact) endRecording()
-        else if (!busy && !FilePicking.active && activity?.isChangingConfigurations != true) {
+        if (!busy && !FilePicking.active && activity?.isChangingConfigurations != true) {
             sight++
             endRecording()
-            dropAutoShot()
+            if (compact) dropAutoShot()
         }
         T3VoiceSend.gone(key, onLateWords)
         T3Drafts.removeListener(onDraft)
@@ -472,7 +479,7 @@ class QuickSheetFragment : Fragment() {
         (faceWatch ?: AvatarWatch(requireContext()) { if (view != null) showFace() }.also { faceWatch = it }).on(true)
         assistantFace.motion.running = true
         onAssistantLook()
-        if (compact) bar.comeBack()
+        bar.comeBack()
         markReplyRead()
         if (awaiting != null) handler.post(poll)
         if (assistantAwait) {
@@ -700,7 +707,7 @@ class QuickSheetFragment : Fragment() {
                 if (listShown) hideList()
             }
             T3KeyAction.START_MIC -> startMic()
-            T3KeyAction.STOP_AND_SEND -> if (compact) whenAdded { if (bar.recording) stopAndSend(byKey = true) } else stopAndSend()
+            T3KeyAction.STOP_AND_SEND -> whenAdded { if (bar.recording) stopAndSend(byKey = compact) }
             T3KeyAction.NEW_CHAT -> newMessage()
             T3KeyAction.NOTHING -> {}
         }
@@ -973,13 +980,16 @@ class QuickSheetFragment : Fragment() {
         val n = draft.files.size
         added.text = getString(R.string.t3p_added, n)
         added.visibility = if (n == 0 || listShown) View.GONE else View.VISIBLE
+        if (compact) return
+        val context = requireContext()
+        pills.show(if (listShown) emptyList() else T3QuickRules.cardPills(T3QuickStore.pills(context), T3QuickStore.pillsOff(context)), T3QuickStore.pillStyle(context), ink, T3Colors.AMBER)
     }
 
     private fun addedHere() {
         val app = requireContext().applicationContext
         saveText()
         bar.box.hideKeyboard()
-        T3AddedPage.open(this, key, { a -> openAddedFile(a) }) { a ->
+        T3AddedPage.open(this, key, { a -> leaving { openAddedFile(a) } }) { a ->
             T3Drafts.update(app, key) { d -> d.minus(a.id) }
             T3Files.delete(listOf(a))
         }
@@ -1131,9 +1141,9 @@ class QuickSheetFragment : Fragment() {
             T3QuickItem.QUIZ_FIRST to HoldAction({ getString(R.string.t3p_quiz_first) }, T3Icons.QUESTION, keepOpen = true, on = { draft.quizFirst }, key = "quizFirst") {
                 update { it.copy(quizFirst = !it.quizFirst) }
             },
-            T3QuickItem.ATTACH_FILE to HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP, key = "attachFile") { pickers?.pickFiles(key) },
-            T3QuickItem.TAKE_PHOTO to HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA, key = "takePhoto") { pickers?.takePhoto(key) },
-            T3QuickItem.ATTACH_IMAGE to HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE, key = "attachImage") { pickers?.pickImages(key) },
+            T3QuickItem.ATTACH_FILE to HoldAction(getString(R.string.t3p_attach_file), T3PageIcons.PAPERCLIP, key = "attachFile") { leaving { pickers?.pickFiles(key) } },
+            T3QuickItem.TAKE_PHOTO to HoldAction(getString(R.string.t3p_take_photo), T3PageIcons.CAMERA, key = "takePhoto") { leaving { pickers?.takePhoto(key) } },
+            T3QuickItem.ATTACH_IMAGE to HoldAction(getString(R.string.t3p_attach_image), T3PageIcons.IMAGE, key = "attachImage") { leaving { pickers?.pickImages(key) } },
             T3QuickItem.SCREENSHOTS to HoldAction(getString(R.string.t3p_screenshots), T3PageIcons.SCREENSHOT, key = "screenshots") { screenshotsHere() },
             T3QuickItem.MACHINE to HoldAction(machineLabel, StatIcons.LAPTOP, keepOpen = true, key = "machine") { cycleMachine() },
             T3QuickItem.AGENT to HoldAction({ agentLabel() }, T3PageIcons.AGENT, key = "agent") { pickAgentHere() },
@@ -1365,7 +1375,7 @@ class QuickSheetFragment : Fragment() {
                     if (view != null) {
                         if (!compact) root.setBackgroundColor(Style.SHADE_DIM)
                         card.visibility = View.VISIBLE
-                        if (!compact) focusBox()
+                        if (!compact && !bar.recording) focusBox()
                     }
                 }
             }, 250)
