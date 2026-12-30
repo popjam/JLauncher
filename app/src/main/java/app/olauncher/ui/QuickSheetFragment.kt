@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import app.olauncher.t3.ReplyBubbleStore
 import app.olauncher.helper.OwnIntents
 import android.content.Intent
 import android.graphics.Color
@@ -1433,7 +1434,9 @@ class QuickSheetFragment : Fragment() {
 
     private fun assistantOut(d: T3Draft): T3Outgoing {
         val chat = T3AssistantStore.chat(requireContext())
-        return T3AssistantSend.outgoing(UUID.randomUUID().toString(), d.text, chat?.machine.orEmpty(), chat?.environmentId, d, fromSheet = true)
+        val id = UUID.randomUUID().toString()
+        ReplyBubbleStore.sentFromSide(requireContext(), id)
+        return T3AssistantSend.outgoing(id, d.text, chat?.machine.orEmpty(), chat?.environmentId, d, fromSheet = true)
             .copy(draftKey = key, state = T3OutState.SENDING, title = T3AssistantStore.name(requireContext()))
     }
 

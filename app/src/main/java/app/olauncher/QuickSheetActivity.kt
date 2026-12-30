@@ -1,5 +1,6 @@
 package app.olauncher
 
+import app.olauncher.helper.ReplyBubble
 import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.content.Context
@@ -52,6 +53,9 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
 
         fun open(context: Context, card: Boolean = false) = context.startActivity(intent(context, card))
 
+        fun fromBubble(context: Context, glass: Boolean): Intent =
+            intent(context).putExtra(ReplyBubble.EXTRA_BUBBLE, if (glass) "glass" else "chat")
+
         private val OVER_A_PAGE = setOf(QuickSheetActivity::class.java.name, VoiceNoteActivity::class.java.name)
 
         fun opening(context: Context): Boolean = runCatching {
@@ -86,12 +90,13 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         AppCompatDelegate.setDefaultNightMode(Prefs(this).appTheme)
         super.onCreate(savedInstanceState)
         if (phoneLocked()) return finish()
+        if (savedInstanceState == null && bubbleAsked(intent) && bubbleRefused()) return finish()
         val opens = opens(intent)
         if (savedInstanceState == null && opens == T3SideButton.VOICE) return voiceNote()
         if (overlayShut(intent) || rowRefuses(opens)) return finish()
         if (!allowed()) return finish()
         if (savedInstanceState == null && (opens.isChat || opens == T3SideButton.OVERLAY)) AssistantPageFragment.front?.let {
-            it.press()
+            if (!bubbleAsked(intent)) it.press()
             return finish()
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -103,9 +108,31 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         if (savedInstanceState == null) show(opens, intent, opening = true) else keyboardFor(chat != null || card?.compact == true)
     }
 
+    private fun bubbleAsked(intent: Intent) = intent.hasExtra(ReplyBubble.EXTRA_BUBBLE)
+
+    private fun bubbleRefused(): Boolean {
+        RowGate.assistantUntil(this)?.let {
+            RowGate.showBlock(applicationContext, it)
+            return true
+        }
+        T3Lock.lockedFor(this, T3Lock.Surface.QUICK_SHEET, pa = true)?.let {
+            T3Gate.showBlock(applicationContext, it, pa = true)
+            return true
+        }
+        T3Block.current(this)?.let {
+            Toast.makeText(this, T3Block.words(this, it.until), Toast.LENGTH_SHORT).show()
+            return true
+        }
+        if (T3Gate.cardsOnly(this)) {
+            Toast.makeText(this, R.string.lockdown, Toast.LENGTH_SHORT).show()
+            return true
+        }
+        return false
+    }
+
     private fun opens(intent: Intent): T3SideButton {
         val opens = T3QuickRules.opens(
-            choice = T3QuickStore.sideButton(this),
+            choice = if (bubbleAsked(intent)) T3SideButton.CHAT else T3QuickStore.sideButton(this),
             cardAsked = cardAsked(intent),
             chatUsable = T3AssistantStore.usable(this) && T3Assistant.showsSendBox(T3AssistantStore.chat(this)),
             chatHidden = T3Gate.cardsOnly(this) || T3Lock.locks(T3Lock.current(this), T3Lock.Surface.QUICK_SHEET, pa = true),
@@ -116,7 +143,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     private fun cardAsked(intent: Intent) = T3ShareIntent.isShare(intent) || intent.getBooleanExtra(EXTRA_CARD, false)
 
     private fun overlayShut(intent: Intent): Boolean {
-        if (cardAsked(intent) || T3QuickStore.sideButton(this) != T3SideButton.OVERLAY) return false
+        if (cardAsked(intent) || bubbleAsked(intent) || T3QuickStore.sideButton(this) != T3SideButton.OVERLAY) return false
         T3Lock.lockedFor(this, T3Lock.Surface.QUICK_SHEET, pa = true)?.let {
             T3Gate.showBlock(applicationContext, it, pa = true)
             return true
@@ -145,6 +172,8 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     }
 
     private fun show(what: T3SideButton, intent: Intent, opening: Boolean) {
+        if (bubbleAsked(intent) && what.isChat) return openChat(intent.getStringExtra(ReplyBubble.EXTRA_BUBBLE) == "glass")
+        ReplyBubble.stepAside()
         val wantsChat = what.isChat
         val glass = what == T3SideButton.GLASS
         val overlay = what == T3SideButton.OVERLAY
@@ -164,10 +193,13 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         Behind.begin(this, pkg) { runOnUiThread { close() } }
     }
 
-    fun openChat() {
+    fun openChat(glass: Boolean = false) {
+        ReplyBubble.stepAside()
+        val sight = if (glass && T3QuickStore.glassLook(this).frosted) ScreenSight.look(this, true) else null
         keyboardFor(true)
-        supportFragmentManager.beginTransaction().replace(R.id.quickSheetHost, AssistantPageFragment.overApp()).commitNowAllowingStateLoss()
-        chat?.opened(mic = false)
+        supportFragmentManager.beginTransaction().replace(R.id.quickSheetHost, AssistantPageFragment.overApp(glass)).commitNowAllowingStateLoss()
+        chat?.opened(mic = false, sight = sight)
+        cover()
     }
 
     private fun voiceNote() {
@@ -209,6 +241,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (bubbleAsked(intent)) return fromBubbleAgain(intent)
         val opens = opens(intent)
         val cardAsked = cardAsked(intent)
         val asked = if (cardAsked || shown && card != null) T3SideButton.CARD
@@ -226,6 +259,17 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         if (opens == T3SideButton.VOICE) return voiceNote()
         if (!allowed()) return finish()
         show(opens, intent, opening = true)
+    }
+
+    private fun fromBubbleAgain(intent: Intent) {
+        if (phoneLocked() || bubbleRefused()) {
+            if (!shown) finish()
+            return
+        }
+        if (shown && chat != null) return
+        if (!allowed()) return finish()
+        if (shown) return openChat(intent.getStringExtra(ReplyBubble.EXTRA_BUBBLE) == "glass")
+        show(opens(intent), intent, opening = true)
     }
 
     fun leaveFor(destination: Int, args: Bundle?) {

@@ -1,12 +1,12 @@
 package app.olauncher.helper
 
+import android.os.SystemClock
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.app.KeyguardManager
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
@@ -76,9 +76,10 @@ object ReplyBubble {
     private var service: AccessibilityService? = null
     private var message: Message? = null
     private var waiting = false
-    private var faceView: ReplyFaceView? = null
+    @Volatile private var faceView: ReplyFaceView? = null
     private var faceParams: WindowManager.LayoutParams? = null
-    private var wordsView: ReplyWordsView? = null
+    @Volatile private var wordsView: ReplyWordsView? = null
+    @Volatile private var removedAt = 0L
     private var zones: List<ReplyZoneView> = emptyList()
     private var dragging = false
     private var picture = false
@@ -475,12 +476,16 @@ object ReplyBubble {
         val view = wordsView ?: return
         wordsView = null
         service?.let { runCatching { windows(it).removeViewImmediate(view) } }
+        removedAt = SystemClock.uptimeMillis()
     }
 
     private fun removeViews() {
         closeWords()
         val context = service ?: return
-        faceView?.let { runCatching { windows(context).removeViewImmediate(it) } }
+        faceView?.let {
+            runCatching { windows(context).removeViewImmediate(it) }
+            removedAt = SystemClock.uptimeMillis()
+        }
         faceView = null
         faceParams = null
         zones.forEach { runCatching { windows(context).removeViewImmediate(it) } }
@@ -512,9 +517,7 @@ object ReplyBubble {
 
     fun open(context: Context) {
         CrashLog.guard {
-            context.startActivity(QuickSheetActivity.intent(context, false)
-                .putExtra(EXTRA_BUBBLE, ReplyBubbleStore.opens(context).wire)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(QuickSheetActivity.fromBubble(context, ReplyBubbleStore.opens(context).wire == "glass"))
         }
     }
 
@@ -619,18 +622,26 @@ object ReplyBubble {
         }
     }
 
+    fun stepAside() = removeViews()
+
     fun aroundPicture(take: (done: () -> Unit) -> Unit) {
-        if (faceView == null && wordsView == null) return take {}
-        picture = true
-        faceView?.visibility = View.INVISIBLE
-        wordsView?.visibility = View.INVISIBLE
-        main.postDelayed({
-            take {
-                picture = false
-                faceView?.visibility = View.VISIBLE
-                wordsView?.visibility = View.VISIBLE
-                refresh()
-            }
-        }, PICTURE_MS)
+        if (faceView == null && wordsView == null) {
+            val left = removedAt + PICTURE_MS - SystemClock.uptimeMillis()
+            if (left <= 0) take {} else main.postDelayed({ take {} }, left)
+            return
+        }
+        main.post {
+            picture = true
+            faceView?.visibility = View.INVISIBLE
+            wordsView?.visibility = View.INVISIBLE
+            main.postDelayed({
+                take {
+                    picture = false
+                    faceView?.visibility = View.VISIBLE
+                    wordsView?.visibility = View.VISIBLE
+                    refresh()
+                }
+            }, PICTURE_MS)
+        }
     }
 }

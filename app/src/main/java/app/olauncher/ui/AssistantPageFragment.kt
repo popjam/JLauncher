@@ -1,5 +1,6 @@
 package app.olauncher.ui
 
+import app.olauncher.t3.ReplyBubbleStore
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.graphics.Rect
@@ -1700,7 +1701,9 @@ class AssistantPageFragment : Fragment() {
             return focusBox()
         }
         val chat = T3AssistantStore.chat(app)
-        T3Outbox.put(app, T3AssistantSend.outgoing(againId(m), m.text, chat?.machine.orEmpty(), chat?.environmentId).copy(state = T3OutState.WAITING))
+        val again = againId(m)
+        if (overApp) ReplyBubbleStore.sentFromSide(app, again)
+        T3Outbox.put(app, T3AssistantSend.outgoing(again, m.text, chat?.machine.orEmpty(), chat?.environmentId).copy(state = T3OutState.WAITING))
         T3Outbox.drainSoon(app)
         stick = true
         renderNow()
@@ -1725,7 +1728,9 @@ class AssistantPageFragment : Fragment() {
     private fun outgoing(d: T3Draft): T3Outgoing {
         val app = requireContext().applicationContext
         val chat = T3AssistantStore.chat(app)
-        return T3AssistantSend.outgoing(UUID.randomUUID().toString(), d.text, chat?.machine.orEmpty(), chat?.environmentId, d).copy(state = T3OutState.SENDING)
+        val id = UUID.randomUUID().toString()
+        if (overApp) ReplyBubbleStore.sentFromSide(app, id)
+        return T3AssistantSend.outgoing(id, d.text, chat?.machine.orEmpty(), chat?.environmentId, d).copy(state = T3OutState.SENDING)
     }
 
     private fun send() {
@@ -1766,6 +1771,7 @@ class AssistantPageFragment : Fragment() {
         val chat = T3AssistantStore.chat(app)
         val out = T3AssistantSend.outgoing(UUID.randomUUID().toString(), words, chat?.machine.orEmpty(), chat?.environmentId)
             .copy(state = T3OutState.SENDING, tapped = m.id)
+        if (overApp) ReplyBubbleStore.sentFromSide(app, out.id)
         T3Outbox.send(app, out, unreachableWaits = true) { outcome, failure -> sent(app, out, outcome, failure) }
         stick = true
         if (closesAfterSending(app)) return close()

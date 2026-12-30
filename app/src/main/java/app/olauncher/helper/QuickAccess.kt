@@ -76,7 +76,14 @@ object ScreenGrab {
     private val main = Handler(Looper.getMainLooper())
 
     /** Takes it; [done] runs on the main thread. The buffer is copied off the main thread and closed. */
-    fun take(service: AccessibilityService?, done: (Result) -> Unit) {
+    fun take(service: AccessibilityService?, done: (Result) -> Unit) = ReplyBubble.aroundPicture { restore ->
+        grab(service) { result ->
+            restore()
+            done(result)
+        }
+    }
+
+    private fun grab(service: AccessibilityService?, done: (Result) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return done(Result.Old)
         service ?: return done(Result.Off)
         try {
