@@ -1164,6 +1164,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   down, screen off, a lock), stops and throws the recording away with nothing shown: no question, file, notification or toast (`ComposeBar.dropsOnLeave`, rule
   `t3/LeaveRules.kt`, tested). Words already being written out after the mic was stopped, or sent with the arrow or side button, still finish, without toasts
   (`VoiceNotes.hush`). The strip's tap stays in the chat and still asks. Typed text stays.
+- That leaving is decided on the host activity's pause, never on its stop, which Android can deliver many seconds later while the next app starts. It is checked 100 ms after the
+  pause on a thread of its own, because Home drawing holds the main thread for most of a second. It isn't leaving when the activity has resumed again (a new intent: the side button
+  on the open popup), a picker or permission prompt the page opened is up, or the side button's window is on top of the Assistant page. The notification shade never pauses.
 - Leaving any other T3 page while its box records (Back, Home, a jump, a swipe to the next reply, screen off) ends the recording at
   once and keeps the words (`ComposeBar.watchLeaving`; `keepsWords` for pages with a draft, `onLeft`/`onWordsGone` in the quiz):
   they go to that page's draft or question, never sent by themselves. The mic tapped to stop just before leaving keeps

@@ -212,7 +212,10 @@ object VoiceNotes {
             return kept
         }
 
-        /** Off the main thread */
+        fun release() {
+            running = false
+        }
+
         fun cancel() {
             running = false
             thread?.join(3000)

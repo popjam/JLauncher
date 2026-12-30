@@ -85,6 +85,9 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     var left = false
         private set
 
+    var paused = false
+        private set
+
     private val grace = T3Grace(this, { true }, { locked() }) { state ->
         T3Gate.showBlock(applicationContext, state, pa = chat != null)
         finish()
@@ -409,8 +412,14 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         if (!isChangingConfigurations && !isFinishing && !FilePicking.active && !busy) finish()
     }
 
+    override fun onPause() {
+        paused = true
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        paused = false
         FilePicking.active = false
     }
 }

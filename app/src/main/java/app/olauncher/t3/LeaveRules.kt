@@ -12,4 +12,7 @@ object LeaveRules {
     }
 
     fun quiet(discards: Boolean, away: Boolean): Boolean = discards && !away
+
+    fun leftOnPause(discards: Boolean, resumed: Boolean, opened: Boolean, away: Boolean, sideButton: Boolean): Boolean =
+        discards && !resumed && !opened && !away && !sideButton
 }

@@ -31,4 +31,22 @@ class LeaveRulesTest {
         assertTrue(LeaveRules.quiet(discards = true, away = false))
         assertFalse(LeaveRules.quiet(discards = false, away = false))
     }
+
+    @Test
+    fun aPauseThatLastsIsLeaving() {
+        assertTrue(LeaveRules.leftOnPause(discards = true, resumed = false, opened = false, away = false, sideButton = false))
+    }
+
+    @Test
+    fun aPauseFromSomethingItOpenedIsNot() {
+        assertFalse(LeaveRules.leftOnPause(true, resumed = true, opened = false, away = false, sideButton = false))
+        assertFalse(LeaveRules.leftOnPause(true, resumed = false, opened = true, away = false, sideButton = false))
+        assertFalse(LeaveRules.leftOnPause(true, resumed = false, opened = false, away = true, sideButton = false))
+        assertFalse(LeaveRules.leftOnPause(true, resumed = false, opened = false, away = false, sideButton = true))
+    }
+
+    @Test
+    fun otherPagesWaitForStop() {
+        assertFalse(LeaveRules.leftOnPause(discards = false, resumed = false, opened = false, away = false, sideButton = false))
+    }
 }

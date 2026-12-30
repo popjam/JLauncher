@@ -126,6 +126,38 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     private var spoken: java.io.File? = null
 
+    @Volatile
+    private var asking = false
+
+    private var pauseCheck: java.util.concurrent.atomic.AtomicBoolean? = null
+
+    private fun paused(host: Fragment) {
+        unpause()
+        val back = java.util.concurrent.atomic.AtomicBoolean(false).also { pauseCheck = it }
+        val activity = host.activity ?: return
+        val recorder = Dictation.recorder ?: return
+        val ctx = context.applicationContext
+        val page = activity !is QuickSheetActivity
+        kotlin.concurrent.thread(name = "t3-left") {
+            Thread.sleep(PAUSE_MS)
+            val left = LeaveRules.leftOnPause(
+                discards = dropsOnLeave && !activity.isChangingConfigurations,
+                resumed = back.get(),
+                opened = app.olauncher.helper.FilePicking.active || asking,
+                away = away,
+                sideButton = page && app.olauncher.ui.AssistantPageFragment.takesSideButton(ctx) && QuickSheetActivity.opening(ctx),
+            )
+            if (!left) return@thread
+            recorder.release()
+            main.post { if (Dictation.recorder === recorder) endLeft() }
+        }
+    }
+
+    private fun unpause() {
+        pauseCheck?.set(true)
+        pauseCheck = null
+    }
+
     var onLeft: (() -> Unit)? = null
 
     var onWordsGone: ((String) -> Unit)? = null
@@ -138,6 +170,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         onWordsGone = { T3VoiceSend.arrived(to, key(), it) }
     }
 
+    @Volatile
     private var away = false
     private var pausedByLeaving = false
     private val endAway = Runnable { endAway() }
@@ -199,13 +232,28 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         leaving?.let { (lifecycle, observer) -> lifecycle.removeObserver(observer) }
         val lifecycle = host.viewLifecycleOwnerLiveData.value?.lifecycle ?: return
         val observer = object : androidx.lifecycle.DefaultLifecycleObserver {
-            override fun onPause(owner: androidx.lifecycle.LifecycleOwner) {
-                if (host.activity?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true) endLeft()
+            private var interrupted = false
+
+            override fun onResume(owner: androidx.lifecycle.LifecycleOwner) {
+                if (interrupted) asking = false
+                unpause()
             }
 
-            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) { endLeft() }
+            override fun onPause(owner: androidx.lifecycle.LifecycleOwner) {
+                if (host.activity?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true) return endLeft()
+                interrupted = true
+                paused(host)
+            }
 
-            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) { endAway() }
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
+                unpause()
+                endLeft()
+            }
+
+            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                unpause()
+                endAway()
+            }
         }
         lifecycle.addObserver(observer)
         leaving = lifecycle to observer
@@ -428,7 +476,8 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         val host = micHost ?: runCatching { FragmentManager.findFragment<Fragment>(this) }.getOrNull() ?: return false
         if (!host.isAdded || Dictation.active) return false
         if (dropsOnLeave && host.activity?.let { it.isFinishing || (it as? QuickSheetActivity)?.left == true } == true) return false
-        if (app.olauncher.ui.missingForRecording(context).isNotEmpty()) {
+        val ask = app.olauncher.ui.missingForRecording(context).isNotEmpty()
+        if (ask) {
             app.olauncher.helper.FilePicking.active = true
             host.viewLifecycleOwnerLiveData.value?.lifecycle?.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
                 override fun onResume(owner: androidx.lifecycle.LifecycleOwner) {
@@ -448,8 +497,10 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         }
         if (!started) return false
         mine = true
+        asking = ask
         spoken = Dictation.recorder?.file
         watchLeaving(host)
+        if ((host.activity as? QuickSheetActivity)?.paused == true) paused(host)
         showRecording()
         return true
     }
@@ -569,6 +620,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     companion object {
         const val ARROW_DP = 46
         private const val AWAY_MS = 5 * 60_000L
+        private const val PAUSE_MS = 100L
         private const val MANY_LINES_DP = 25.5f
 
         private var recorder: java.lang.ref.WeakReference<ComposeBar>? = null
