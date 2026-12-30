@@ -1,5 +1,8 @@
 package app.olauncher.t3
 
+import kotlin.math.abs
+import kotlin.math.hypot
+
 class ReplyDragRules(private val screen: ReplyBubbleRules.Screen, private val size: Int) {
 
     private val zones = ReplyBubbleRules.Zone.entries.toTypedArray()
@@ -26,6 +29,18 @@ class ReplyDragRules(private val screen: ReplyBubbleRules.Screen, private val si
     }
 
     companion object {
+        const val FLICK_MS = 300L
+        private const val FLICK_SIZES = 0.6f
+        private const val FLICK_SPEED = 6f
+        private const val CATCH_UP_SIZES = 1.5f
+
+        fun starts(dx: Float, dy: Float, slop: Int): Boolean = hypot(dx, dy) > slop
+
+        fun flicked(dx: Float, dy: Float, tookMs: Long, speedX: Float, size: Int): Boolean =
+            tookMs <= FLICK_MS && abs(dx) > size * FLICK_SIZES && abs(dx) > abs(dy) * 1.5f && (if (dx < 0) -speedX else speedX) > size * FLICK_SPEED
+
+        fun gapLeft(travel: Float, size: Int): Float = (1f - travel / (size * CATCH_UP_SIZES)).coerceIn(0f, 1f)
+
         fun ends(on: Boolean, locked: Boolean, blocked: Boolean, screenUsable: Boolean): Boolean = !on || locked || blocked || !screenUsable
     }
 }

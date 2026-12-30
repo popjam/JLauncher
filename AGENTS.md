@@ -456,8 +456,12 @@ Behaviours (keep them on every page):
   only when a short version is being made; it follows as push kind `assistant-short` (`messageId`, `short`), which touches neither the notification nor `T3Hold`, and stays on the
   message as `short`. `resolved` carries `messageId`. `PUT /device` `replyBubble` tells T3 Mod whether to make short versions.
 - On Home the avatar says it in its own bubble (`HomeBubble.say`), never counted as one of its lines. No avatar there = nothing floats.
-- Dragging (`ui/t3ui/ReplyDragLayer.kt`, `t3/ReplyDragRules.kt`, tested): one full-screen untouchable window holds a copy of the face and both zones, added 100 ms into a touch, ahead of the hold. The window
-  being touched is only drawn blank, never moved or removed, and a move only translates views: no window call, allocation or store read per move, since each window call costs a slow phone a frame or more.
+- Dragging (`ui/t3ui/ReplyDragLayer.kt`, `t3/ReplyDragRules.kt`, tested): the face follows from the first movement past the touch slop, no hold needed (holding still picks it up too); the grab point
+  stays under the finger. Taken by the words, the words go and the face closes the gap to the finger over the first 1.5 face widths. Up = zone, else a flick (`flicked`: short, fast, sideways) = dismiss, else it stays.
+  Judge the lag from the finger's first movement to the face moving on screen (screen recording against the times of injected touches), never from the pick-up: waiting for the hold was the lag James felt.
+- One full-screen untouchable window holds a copy of the face and both zones, added at touch down, before the finger has moved. The window being touched is only drawn blank, never moved or removed, and a move only
+  translates views: no window call, allocation or store read per move, since each window call costs a slow phone a frame or more. Haptics go after the frame. The original is blanked in the same pass when the layer
+  has already been drawn, else once its first frame is. Both windows keep Android's back swipe off themselves (`beatBack`).
   On drop the real window moves once and the layer goes after its frame. A lock, block, screen off or rotation ends the drag and removes the layer.
 - No flicker: a new window is added blank and everything is uncovered in one pass once all are drawn (`ReplyOverlay.blank`, `settle`); a window that goes is blanked in that pass and removed after it. A short version
   swaps with the words on show, a drop moves the face's own window, and after a tap the bubble stays until the chat's first frame (`landed`).

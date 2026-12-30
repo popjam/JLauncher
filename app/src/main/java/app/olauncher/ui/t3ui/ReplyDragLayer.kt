@@ -33,6 +33,7 @@ class ReplyDragLayer(
 
     var zone: ReplyBubbleRules.Zone? = null
         private set
+    var drawn = false
     var atX = 0
         private set
     var atY = 0
@@ -45,8 +46,7 @@ class ReplyDragLayer(
         addView(face, LayoutParams(size, size))
     }
 
-    fun pickUp(x: Int, y: Int) {
-        place(x, y)
+    fun pickUp() {
         face.visibility = View.VISIBLE
         zones.forEach { it.visibility = View.VISIBLE }
     }
@@ -62,13 +62,13 @@ class ReplyDragLayer(
         place(rules.x(x), rules.y(y))
         val now = rules.zone(atX, atY)
         if (now == zone) return
-        if (now != null) face.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        if (now != null) buzz()
         zone = now
         for (i in zones.indices) zones[i].reached = ReplyBubbleRules.Zone.entries[i] == now
     }
 
     fun buzz() {
-        face.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        post { face.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
     }
 
     fun dropZones() {

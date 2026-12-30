@@ -125,17 +125,12 @@ class ReplyBubbleTest {
         assertFalse(ReplyBubbleRules.below(screen, 600, size))
     }
 
-    @Test fun dragZonesAndGestures() {
+    @Test fun dragZones() {
         val size = 84
         val (lx, ly) = ReplyBubbleRules.zoneCentre(screen, ReplyBubbleRules.Zone.LOCK, size)
         val (dx, dy) = ReplyBubbleRules.zoneCentre(screen, ReplyBubbleRules.Zone.DISMISS, size)
         assertEquals(ReplyBubbleRules.Zone.LOCK, ReplyBubbleRules.zone(screen, lx + 20, ly, size))
         assertEquals(ReplyBubbleRules.Zone.DISMISS, ReplyBubbleRules.zone(screen, dx, dy - 20, size))
         assertNull(ReplyBubbleRules.zone(screen, 240, 427, size))
-        assertEquals(ReplyBubbleRules.Gesture.SWIPE, ReplyBubbleRules.gesture(40f, 5f, 100, 16, 500))
-        assertEquals(ReplyBubbleRules.Gesture.DRAG, ReplyBubbleRules.gesture(0f, 0f, 600, 16, 500))
-        assertEquals(ReplyBubbleRules.Gesture.NONE, ReplyBubbleRules.gesture(5f, 40f, 100, 16, 500))
-        assertTrue(ReplyBubbleRules.swiped(-60f, size))
-        assertFalse(ReplyBubbleRules.swiped(20f, size))
     }
 }

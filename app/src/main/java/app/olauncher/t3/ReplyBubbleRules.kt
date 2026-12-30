@@ -1,7 +1,6 @@
 package app.olauncher.t3
 
 import java.text.Normalizer
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 object ReplyBubbleRules {
@@ -178,14 +177,4 @@ object ReplyBubbleRules {
         val dy = (y - cy).toDouble()
         dx * dx + dy * dy <= (size * 1.1) * (size * 1.1)
     }
-
-    enum class Gesture { NONE, SWIPE, DRAG }
-
-    fun gesture(dx: Float, dy: Float, heldMs: Long, slop: Int, holdMs: Long): Gesture = when {
-        heldMs >= holdMs -> Gesture.DRAG
-        abs(dx) > slop && abs(dx) > abs(dy) -> Gesture.SWIPE
-        else -> Gesture.NONE
-    }
-
-    fun swiped(dx: Float, size: Int): Boolean = abs(dx) > size * 0.6f
 }
