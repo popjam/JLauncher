@@ -13,6 +13,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.core.os.bundleOf
+import androidx.core.view.doOnPreDraw
 import androidx.core.widget.TextViewCompat
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
@@ -24,6 +25,7 @@ import app.olauncher.helper.getColorFromAttr
 import app.olauncher.t3.AssistantList
 import app.olauncher.t3.AssistantListsRules
 import app.olauncher.t3.AssistantListsStore
+import app.olauncher.t3.RelatedMemory
 import app.olauncher.ui.t3ui.T3TextContext
 import java.time.LocalDate
 
@@ -99,6 +101,8 @@ class AssistantItemFragment : Fragment() {
     private val id get() = arguments?.getString(AssistantListPages.ID).orEmpty()
 
     private var content: LinearLayout? = null
+    private var scroller: ScrollView? = null
+    private val kept get() = (parentFragment as? ScrollKeeper)?.scrolls
     private var pull: PullDismissLayout? = null
     private var noteOpen = false
 
@@ -116,6 +120,7 @@ class AssistantItemFragment : Fragment() {
             isVerticalScrollBarEnabled = false
             addView(column)
         }
+        scroller = scroll
         val page = FrameLayout(context).apply {
             setBackgroundColor(context.getColorFromAttr(R.attr.primaryShadeDarkColor))
             isClickable = true
@@ -131,6 +136,10 @@ class AssistantItemFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         pull?.pullUpTo(this) { AssistantListPages.route(list) }
+        noteOpen = kept?.get("note:$id") == 1
+        val scroll = scroller ?: return
+        val y = kept?.get("item:$id") ?: 0
+        if (y > 0) scroll.doOnPreDraw { scroll.scrollTo(0, y) }
     }
 
     override fun onStart() {
@@ -151,6 +160,9 @@ class AssistantItemFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        scroller?.let { kept?.put("item:$id", it.scrollY) }
+        kept?.put("note:$id", if (noteOpen) 1 else 0)
+        scroller = null
         content = null
         pull = null
         super.onDestroyView()
@@ -162,6 +174,7 @@ class AssistantItemFragment : Fragment() {
         column.removeAllViews()
         if (T3Gate.listsShut(context)) return
         val data = AssistantListsStore.kept(context) ?: return
+        val now = AssistantListsRules.now()
         val today = LocalDate.now().toString()
         val offline = AssistantListsStore.offline(context)
         val found = when (list) {
@@ -169,15 +182,22 @@ class AssistantItemFragment : Fragment() {
                 head(column, m.title, offline)
                 if (m.isPage) AssistantListsRules.sections(m.words).forEach { section ->
                     column.addView(assistantHeading(context, section.heading, rule = false))
-                    column.addView(words(section.text))
+                    column.addView(words(section.text.split("\n").joinToString("\n") {
+                        AssistantListsRules.unbrokenTimes(AssistantListsRules.pageLineShown(it, now))
+                    }))
                 } else column.addView(words(m.words))
                 divider(column)
                 column.addView(line(getString(R.string.al_saved), AssistantListsRules.unbroken(AssistantListsRules.listDay(m.saved, today))))
+                m.ends?.let {
+                    divider(column)
+                    column.addView(line(getString(if (m.over(now)) R.string.al_ended else R.string.al_ends), AssistantListsRules.unbroken(AssistantListsRules.endsText(it, today))))
+                }
                 m.source?.let {
                     divider(column)
                     column.addView(line(getString(R.string.al_source), it))
                 }
                 note(column, m.note, if (m.isPage) R.string.al_index else R.string.al_full_note)
+                related(column, m.related.filter { other -> data.memories.any { it.id == other.id } })
             }
             AssistantList.CHANGES -> data.changes.firstOrNull { it.id == id }?.let { c ->
                 head(column, c.title, offline)
@@ -280,6 +300,19 @@ class AssistantItemFragment : Fragment() {
             }
         })
         if (noteOpen) column.addView(words(note))
+    }
+
+    private fun related(column: LinearLayout, related: List<RelatedMemory>) {
+        if (related.isEmpty()) return
+        val context = requireContext()
+        column.addView(assistantHeading(context, getString(R.string.al_related), rule = false))
+        related.forEach { other ->
+            column.addView(words(other.title).apply {
+                minimumHeight = 44.dpToPx()
+                gravity = Gravity.CENTER_VERTICAL
+                setOnClickListener { Nav.open(this@AssistantItemFragment, AssistantListPages.itemRoute(AssistantList.MEMORIES, other.id)) }
+            })
+        }
     }
 
     private fun buttons(column: LinearLayout, actions: List<AssistantAction>) {

@@ -1948,6 +1948,9 @@
     <string name="al_pause">Pause</string>
     <string name="al_resume">Resume</string>
     <string name="al_paused">Paused</string>
+    <string name="al_ends">Ends</string>
+    <string name="al_ended">Ended</string>
+    <string name="al_related">Related</string>
     <string name="al_saved">Saved</string>
     <string name="al_changed">Changed</string>
     <string name="al_when">When</string>

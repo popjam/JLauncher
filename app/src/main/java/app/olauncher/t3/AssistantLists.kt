@@ -16,9 +16,14 @@ enum class AssistantList(val wire: String) {
 }
 
 data class MemoryView(val id: String, val title: String, val heading: String, val words: String, val note: String?, val saved: String,
-    val source: String? = null, val canForget: Boolean = true, val most: Int = AssistantListsRules.WORDS_MAX) {
+    val source: String? = null, val canForget: Boolean = true, val most: Int = AssistantListsRules.WORDS_MAX,
+    val ends: String? = null, val ended: Boolean = false, val related: List<RelatedMemory> = emptyList()) {
     val isPage get() = id == AssistantListsRules.PAGE_ID
+
+    fun over(now: LocalMoment): Boolean = ended || ends != null && AssistantListsRules.hasEnded(ends, now)
 }
+
+data class RelatedMemory(val id: String, val title: String)
 
 data class PageSection(val heading: String, val text: String)
 
@@ -62,6 +67,10 @@ object AssistantListsRules {
     const val WORDS_MAX = 1_000
     const val PAGE_ID = "page"
 
+    private const val ENDS = "\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?: (?:[01]\\d|2[0-3]):[0-5]\\d)?"
+    private val LIST_ENDS = Regex(ENDS)
+    private val PAGE_UNTIL = Regex("\\s*\\(until ($ENDS)\\)\\.?\\s*\\z")
+
     private val DAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
     private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -102,6 +111,21 @@ object AssistantListsRules {
         }
     }
 
+    fun hasEnded(ends: String, now: LocalMoment): Boolean =
+        if (ends.length > 10) ends <= "${now.day} ${now.time}" else ends < now.day
+
+    fun isRealEnd(ends: String): Boolean = LIST_ENDS.matches(ends) && date(ends.take(10)) != null
+
+    fun lineEnds(line: String): String? = PAGE_UNTIL.find(line)?.groupValues?.get(1)?.takeIf(::isRealEnd)
+
+    fun endsText(ends: String, today: String): String =
+        if (ends.length > 10) "${listDay(ends.take(10), today)}, ${listTime(ends.drop(11))}" else listDay(ends, today)
+
+    fun pageLineShown(line: String, now: LocalMoment): String {
+        val ends = lineEnds(line) ?: return line
+        return "${line.replace(PAGE_UNTIL, "")} (${if (hasEnded(ends, now)) "ended" else "until"} ${endsText(ends, now.day)})"
+    }
+
     fun listMoment(at: LocalMoment, today: String): String = "${listDayName(at.day, today)}, ${listTime(at.time)}"
 
     fun listChanged(at: LocalMoment, today: String): String = "${listDay(at.day, today)}, ${listTime(at.time)}"
@@ -114,6 +138,8 @@ object AssistantListsRules {
         val at = runCatching { Instant.parse(iso).atZone(zone) }.getOrNull() ?: return null
         return LocalMoment(at.toLocalDate().toString(), "%02d:%02d".format(java.util.Locale.ROOT, at.hour, at.minute))
     }
+
+    fun now(zone: ZoneId = ZoneId.systemDefault()): LocalMoment = local(Instant.now().toString(), zone)!!
 
     private val GLUED = Regex("(\\d) (?=(am|pm|${MONTHS.joinToString("|")})\\b)")
 
@@ -161,7 +187,9 @@ object AssistantListsRules {
         return AssistantListsAnswer.Full(AssistantListsData(
             stamp,
             memories.each { MemoryView(it.optString("id"), it.optString("title"), it.optString("heading"), it.optString("words"), it.text("note"), it.optString("saved"),
-                it.text("source"), it.optJSONObject("can")?.optBoolean("forget", true) ?: true, it.optInt("most", WORDS_MAX)) },
+                it.text("source"), it.optJSONObject("can")?.optBoolean("forget", true) ?: true, it.optInt("most", WORDS_MAX),
+                it.text("ends"), it.optBoolean("ended"),
+                it.optJSONArray("related")?.each { other -> RelatedMemory(other.optString("id"), other.optString("title")) }.orEmpty()) },
             changes.each { ChangeView(it.optString("id"), it.optString("title"), it.optString("before"), it.optString("now"), it.optString("at"),
                 it.optBoolean("undo"), it.optBoolean("undone")) },
             jobs.each {

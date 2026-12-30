@@ -163,4 +163,44 @@ class AssistantListsTest {
         assertEquals("Sun\u00A027\u00A0Dec, 1:53\u00A0am", rules.unbroken("Sun 27 Dec, 1:53 am"))
         assertEquals("Every day at 7 and 9\u00A0pm from 3\u00A0Jan", rules.unbrokenTimes("Every day at 7 and 9 pm from 3 Jan"))
     }
+
+    @Test
+    fun anEndCountsToTheEndOfItsDayOrItsMoment() {
+        val now = LocalMoment("2030-01-05", "08:00")
+        assertFalse(rules.hasEnded("2030-01-05", now))
+        assertTrue(rules.hasEnded("2030-01-04", now))
+        assertTrue(rules.hasEnded("2030-01-05 08:00", now))
+        assertFalse(rules.hasEnded("2030-01-05 08:01", now))
+        assertTrue(rules.isRealEnd("2028-02-29"))
+        assertFalse(rules.isRealEnd("2030-02-29"))
+        assertFalse(rules.isRealEnd("2030-01-05 24:00"))
+        assertEquals("Sat 5 Jan", rules.endsText("2030-01-05", "2030-01-01"))
+        assertEquals("Sat 5 Jan, 7:59 am", rules.endsText("2030-01-05 07:59", "2030-01-01"))
+    }
+
+    @Test
+    fun aLineOfThePageShowsItsEnd() {
+        val now = LocalMoment("2030-01-01", "08:00")
+        assertEquals("2030-01-05", rules.lineEnds("The pool is shut (until 2030-01-05)."))
+        assertNull(rules.lineEnds("The pool is shut (until 2030-02-30)"))
+        assertNull(rules.lineEnds("(until 2030-01-05) and on"))
+        assertEquals("The pool is shut (until Sat 5 Jan)", rules.pageLineShown("The pool is shut (until 2030-01-05)", now))
+        assertEquals("The pool is shut (ended Mon 31 Dec 2029)", rules.pageLineShown("The pool is shut (until 2029-12-31)", now))
+        assertEquals("No end here.", rules.pageLineShown("No end here.", now))
+    }
+
+    @Test
+    fun aMemoryCarriesItsEndAndItsRelatedOnes() {
+        val (over, later, plain) = (rules.parse("""{"stamp":"s","changes":[],"jobs":[],"memories":[
+            {"id":"m1","ends":"2029-12-31","ended":true,"related":[{"id":"m2","title":"Tea"}]},
+            {"id":"m2","ends":"2030-01-05"},{"id":"m3"}]}""") as AssistantListsAnswer.Full).data.memories
+        val now = LocalMoment("2030-01-01", "08:00")
+        assertTrue(over.over(now))
+        assertEquals(listOf(RelatedMemory("m2", "Tea")), over.related)
+        assertFalse(later.over(now))
+        assertTrue(later.over(LocalMoment("2030-01-06", "00:00")))
+        assertFalse(plain.over(now))
+        assertNull(plain.ends)
+        assertEquals(emptyList<RelatedMemory>(), plain.related)
+    }
 }

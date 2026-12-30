@@ -139,6 +139,7 @@ class AssistantListsFragment : Fragment(), PageHost {
     private val watch = ClosedWatch(this)
 
     override val scrolls = HashMap<String, Int>()
+    internal val queries = HashMap<AssistantList, String>()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
@@ -220,7 +221,9 @@ class AssistantListFragment : ListPageFragment() {
     private val items by lazy { holdList<String>() }
     private val handler = Handler(Looper.getMainLooper())
     private var drawn: List<Any?>? = null
-    private var query = ""
+    private var query: String
+        get() = (parentFragment as? AssistantListsFragment)?.queries?.get(list).orEmpty()
+        set(value) { (parentFragment as? AssistantListsFragment)?.queries?.put(list, value) }
     private var searchBox: SearchBox? = null
     private var body: LinearLayout? = null
 
@@ -279,7 +282,10 @@ class AssistantListFragment : ListPageFragment() {
         val today = LocalDate.now().toString()
         return when (list) {
             AssistantList.MEMORIES -> AssistantListsRules.memoryGroups(data.memories)
-                .map { g -> ListGroup(g.heading, g.items.map { ShownRow(it.id, it.title, null) }) }
+                .map { g ->
+                    val now = AssistantListsRules.now()
+                    ListGroup(g.heading, g.items.map { ShownRow(it.id, it.title, if (it.over(now)) context.getString(R.string.al_ended) else null) })
+                }
             AssistantList.CHANGES -> AssistantListsRules.changeGroups(data.changes, today)
                 .map { g -> ListGroup(g.heading, g.items.map { ShownRow(it.id, it.title, if (it.undone) context.getString(R.string.t3a_undone) else null) }) }
             AssistantList.JOBS -> AssistantListsRules.jobGroups(data.jobs).map { g ->

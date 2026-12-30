@@ -1,5 +1,6 @@
 # 2026-12-30
 - Lockdown can now block the assistant on your phone, your computers or both: tap its two icons in Apps and websites. Its notifications still arrive, and it opens on breaks unless you hold the icon.
+- Your assistant's memories can now have an end date and links to related ones: old ones say Ended, and a tap on a related one opens it.
 - Holding Home can now open your assistant: the same Glass chat as the side button, ready to type. Turn it on in Side button › Hold Home.
 - With the assistant's chat already open, the side button now starts a voice recording, and pressing it again sends it.
 - A screenshot you just took is now offered above the box of the side button and the chat, also while they're open. Tap it to add it.
