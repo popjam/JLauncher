@@ -75,14 +75,14 @@ object ScreenGrab {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "screen-grab") }
     private val main = Handler(Looper.getMainLooper())
 
-    fun take(service: AccessibilityService?, bubble: Boolean = false, done: (Result) -> Unit) = if (bubble) grab(service, done) else ReplyBubble.aroundPicture { restore ->
-        grab(service) { result ->
+    fun take(service: AccessibilityService?, bubble: Boolean = false, first: ((whole: Bitmap, copy: Bitmap) -> Unit)? = null, done: (Result) -> Unit) = if (bubble) grab(service, first, done) else ReplyBubble.aroundPicture { restore ->
+        grab(service, first) { result ->
             restore()
             done(result)
         }
     }
 
-    private fun grab(service: AccessibilityService?, done: (Result) -> Unit) {
+    private fun grab(service: AccessibilityService?, first: ((whole: Bitmap, copy: Bitmap) -> Unit)?, done: (Result) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return done(Result.Old)
         service ?: return done(Result.Off)
         try {
@@ -90,7 +90,9 @@ object ScreenGrab {
                 override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
                     val buffer = shot.hardwareBuffer
                     val copy = runCatching {
-                        Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.let { hw -> hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() } }
+                        Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.let { hw ->
+                            hw.copy(Bitmap.Config.ARGB_8888, false).also { if (first != null && it != null) first(hw, it) else hw.recycle() }
+                        }
                     }.onFailure { android.util.Log.w(TAG, "copying the screenshot failed", it) }.getOrNull()
                     if (copy == null) android.util.Log.w(TAG, "no bitmap from the screenshot")
                     buffer.close()

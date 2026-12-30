@@ -486,11 +486,13 @@ class AssistantPageFragment : Fragment() {
             if (see) invalidateGlass(content)
         }
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
-            val shownIme = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val real = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val shownIme = stage?.keysHeight(real) ?: real
             if (shownIme == 0) keysAway = false
             val ime = if (keysAway) 0 else shownIme
             val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            if (keyboard && ime == 0 && stage?.keys == SheetRules.Keys.PASS) still?.drop()
             keyboard = ime > 0
             view.updatePadding(top = pageTop(top),
                 bottom = (maxOf(ime, bars) - (if (ime > 0) 12 else 0).dpToPx()).coerceAtLeast(0))
@@ -652,6 +654,7 @@ class AssistantPageFragment : Fragment() {
         if (opening) opened(openMic, look, openTyping)
     }
 
+    private var listSeen = View.VISIBLE
     private var openMic = true
     private var openTyping = false
 
@@ -687,22 +690,31 @@ class AssistantPageFragment : Fragment() {
         val covers = SheetRules.covered(keys)
         val stands = glass && SheetRules.covers(keys, true, ScreenSight.launcher?.invoke() != null)
         val bubbles = if (mic || typing) emptyList() else ReplyBubble.boxes()
-        val frosted: ((android.graphics.Bitmap) -> Unit)? = if (!(glass && glassLook.frosted) && !covers) null else { shot ->
+        val frosted: ((android.graphics.Bitmap) -> Unit)? = if (!(glass && glassLook.frosted)) null else { shot ->
             val screen = android.util.DisplayMetrics()
             @Suppress("DEPRECATION")
             app.getSystemService(android.view.WindowManager::class.java).defaultDisplay.getRealMetrics(screen)
-            val tiny = if (glass && glassLook.frosted) Frost.tiny(shot, screen.widthPixels, screen.heightPixels, glassLook.blur, bubbles) else null
-            val whole = if (covers) runCatching { shot.copy(android.graphics.Bitmap.Config.HARDWARE, false) }.getOrNull() else null
+            val tiny = Frost.tiny(shot, screen.widthPixels, screen.heightPixels, glassLook.blur, bubbles)
             handler.post {
                 if (view === shown && unshown) {
-                    if (tiny != null) frost.set(tiny)
-                    if (stands) still?.set(whole)
-                    if (stage?.waiting == true) stage?.picture = whole
+                    frost.set(tiny)
                     dressGlass()
                 }
             }
         }
+        val covering = stage
+        val whole: ((android.graphics.Bitmap) -> Unit)? = if (!covers) null else { picture ->
+            covering?.cover(picture)
+            if (stands) handler.post { if (view === shown && covering?.waiting == true) still?.set(picture) }
+        }
         shown.alpha = 0f
+        if (covers) {
+            stage?.prepare(bar.box) { showList() }
+            if (stage?.knowsKeys != true) {
+                listLater = true
+                scroll.visibility = View.GONE
+            }
+        }
         val show: (Boolean) -> Unit = { added ->
             if (view === shown) {
                 adding = added
@@ -715,6 +727,7 @@ class AssistantPageFragment : Fragment() {
                     if (view === shown) {
                         val held = stage?.waiting == true
                         val seen = {
+                            showList()
                             shown.alpha = 1f
                             if (asksMic) bar.record()
                         }
@@ -724,10 +737,20 @@ class AssistantPageFragment : Fragment() {
                 }
             }
         }
-        val hid = unseen.take(app, sight, hide = {}, show = show, save = save, frosted = frosted, bubble = bubbles.isNotEmpty())
+        val hid = unseen.take(app, sight, hide = {}, show = show, save = save, frosted = frosted, whole = whole, bubble = bubbles.isNotEmpty())
         if (records && !asksMic) bar.record()
         if (!typing) openIcons()
         if (!hid) show(false)
+    }
+
+    private var listLater = false
+
+    private fun showList() {
+        if (!listLater) return
+        listLater = false
+        if (view == null) return
+        scroll.visibility = listSeen
+        toBottom()
     }
 
     private fun putKeysAway(): Boolean {
@@ -1091,11 +1114,12 @@ class AssistantPageFragment : Fragment() {
         val since = block?.let { if (cardsOnly) emptyList() else T3Block.visible(chat?.chat.orEmpty(), it.startedAt) }
         val shown = since ?: chat?.chat.orEmpty()
         composeHost.visibility = if (block == null && !cardsOnly && T3Assistant.showsSendBox(chat)) View.VISIBLE else View.GONE
-        scroll.visibility = when {
+        listSeen = when {
             since != null -> if (T3Assistant.visible(since, now).isEmpty()) View.GONE else View.VISIBLE
             cardsOnly -> View.INVISIBLE
             else -> View.VISIBLE
         }
+        scroll.visibility = if (listLater) View.GONE else listSeen
         showLock(block)
         placeHeader()
         if (block == null) showStatus(chat) else status.visibility = View.GONE

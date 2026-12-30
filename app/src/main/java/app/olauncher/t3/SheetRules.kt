@@ -10,9 +10,32 @@ object SheetRules {
         else -> Keys.NONE
     }
 
+    fun plain(up: Boolean): Keys = if (up) Keys.BENEATH else Keys.NONE
+
+    class Back(private val from: Long, private val drawnMs: Long) {
+        private var downAt: Long? = null
+        private var upAt: Long? = null
+
+        fun lifts(now: Long, up: Boolean): Boolean {
+            if (up) {
+                if (upAt == null) upAt = now
+            } else {
+                upAt = null
+                if (downAt == null) downAt = now
+            }
+            val down = downAt ?: return now - from >= STAYED_MS
+            return now - down >= GONE_MS || upAt?.let { now - it >= drawnMs } == true
+        }
+
+        private companion object {
+            const val STAYED_MS = 900L
+            const val GONE_MS = 900L
+        }
+    }
+
     fun covered(keys: Keys): Boolean = keys == Keys.PASS || keys == Keys.BRING
 
-    fun covers(keys: Keys, picture: Boolean, home: Boolean): Boolean = keys == Keys.BRING && picture && !home
+    fun covers(keys: Keys, picture: Boolean, home: Boolean): Boolean = covered(keys) && picture && !home
 
     fun keysGoWithPage(up: Boolean, keys: Keys): Boolean = up && keys != Keys.PASS
 

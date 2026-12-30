@@ -66,7 +66,7 @@ object ReplyBubble {
     private const val HOME_SETTLE_MS = 300L
     private const val RETIRE_MS = 100L
     private const val DRAW_MS = 150L
-    private const val LEAVE_MS = 1_500L
+    private const val LEAVE_MS = 3_000L
 
     class Arrived(val id: String, val body: String, val short: String?, val shortPending: Boolean, val kind: String?,
                   val replyTo: List<String>, val face: String?, val quiet: Boolean)

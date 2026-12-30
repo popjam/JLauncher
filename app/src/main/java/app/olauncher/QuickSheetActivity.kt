@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -126,6 +127,11 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
         still()
+        window.setWindowAnimations(0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = chat?.back() ?: card?.back() ?: finish()
         })
@@ -239,7 +245,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         val overlay = what == T3SideButton.OVERLAY
         val fits = if (wantsChat) chat?.glass == glass else card?.compact == overlay
         val frost = glass && T3QuickStore.glassLook(this).frosted
-        val sight = if (cardAsked(intent)) null else ScreenSight.look(this, frost)
+        val sight = if (cardAsked(intent)) null else ScreenSight.look(this, frost || held(intent))
         if (!stage.waiting) keyboardFor(wantsChat || overlay || sight != null)
         if (!fits) supportFragmentManager.beginTransaction()
             .replace(R.id.quickSheetHost, if (wantsChat) AssistantPageFragment.overApp(glass) else if (overlay) QuickSheetFragment.overlay() else QuickSheetFragment()).commitNowAllowingStateLoss()

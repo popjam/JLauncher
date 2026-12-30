@@ -1462,8 +1462,13 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   keeps its focus and keyboard while the picture, frost, recent screenshot, added row, buttons and header are made ready; `stage.go` then shows everything at once. Nothing may be added, moved or dimmed after that frame:
   what a page needs to know must be known before `go`. Touches do nothing meanwhile (4 s at most). Locks and blocks close at once (`close()`), never through `leave`.
 - The keyboard (`SheetRules.Keys`): when typing, the picture taken at the press lies over the whole screen, keyboard included, as an accessibility overlay (`SheetCover`: memory only, the frost's skip rules, lets touches through,
-  2.5 s at most) while the window takes the focus, the keyboard comes and everything is laid out; lifting it is the one change that is seen. Over an app whose keyboard was up it does the same on closing, until that keyboard is
-  back. No picture (a private app, the overlay, the card) = the keyboard is handled without a cover, and a few frames can show the change. Typing over an app without a keyboard also keeps a sharp picture of it behind the glass,
+  2 s at most) while the window takes the focus, the keyboard comes and everything is laid out; lifting it is the one change that is seen. Over an app whose keyboard was up it does the same on closing, until that keyboard is
+  back (`SheetRules.Back`). The cover goes up on its own thread as soon as the picture exists; the frost and the page are made ready side by side under it. The page is laid out at once for the keyboard's last height
+  (prefs `sheet_keys`), so it is shown as soon as it is drawn: the cover then shrinks to the strip where the keyboard goes (`part`) and that goes once the keyboard is up, and nothing on the page moves. Over an app whose keyboard
+  was up the window takes the focus only then, and the strip looks the same as the real keyboard. No known height yet = everything at once with the keyboard, and the list is laid out only once the keyboard is asked for (`listLater`):
+  the window gets no focus before its first frame. Never copy the picture into a second hardware bitmap: `ScreenGrab.take(first =)` gives the one it came in.
+  No picture in time (a private app, a stall, accessibility off), or no keyboard within the 2 s = one finished look without the keyboard, which comes on a tap in the box (`SheetRules.plain`). The overlay and the card have no
+  cover, and a few frames can show the change. Typing over an app also keeps a sharp picture of it behind the glass,
   so its resizing isn't seen (`StillView`, not over Home). Not typing (side button, bubble) over an app with its keyboard up = that keyboard stays under the page until the box is tapped.
 - The header's size is chosen in `content.onMeasure`, in the same pass as the keyboard's insets, never posted. Back with the keyboard up lays the page out for no keyboard and hides it in the same frame.
 - Time the app behind shows under Glass chat, the overlay or the card still counts for that app (`helper/Behind.kt`, added in `EventLogWrapper.getForegroundStatsByTimestamps`), and a block for it

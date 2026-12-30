@@ -1,5 +1,6 @@
 package app.olauncher.ui.t3ui
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
@@ -8,7 +9,9 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
@@ -21,12 +24,14 @@ import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.RequiresApi
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import app.olauncher.data.Prefs
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.ScreenSight
 import app.olauncher.t3.SheetRules
 import app.olauncher.t3.SheetRules.Keys
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal class SheetStage(private val activity: Activity, private val service: () -> MyAccessibilityService?, private val revealed: () -> Unit) {
 
@@ -37,16 +42,24 @@ internal class SheetStage(private val activity: Activity, private val service: (
     private var show: (() -> Unit)? = null
     private var after: (() -> Unit)? = null
     private var up = false
-    private var run = 0
+    @Volatile private var run = 0
 
     var keys = Keys.NONE
         private set
-    var waiting = false
+    @Volatile var waiting = false
         private set
     var closing = false
         private set
 
     private var covered = false
+    @Volatile private var box: View? = null
+    private var asked: (() -> Unit)? = null
+    private var ready = false
+    private var gaveUp = false
+    private var told = false
+    private var typing = false
+    private var waitedOn = false
+    private var sliding = false
     private var pictureMinute = 0L
     var picture: Bitmap? = null
         set(value) {
@@ -56,7 +69,20 @@ internal class SheetStage(private val activity: Activity, private val service: (
 
     private fun minute() = System.currentTimeMillis() / 60_000L
 
-    val still get() = waiting || closing || covered
+    val still get() = waiting || closing || covered && !parted
+
+    private var expected = 0
+    private var parted = false
+    private val sizes by lazy { activity.applicationContext.getSharedPreferences("sheet_keys", Context.MODE_PRIVATE) }
+    private val sizeKey get() = activity.resources.displayMetrics.let { "${it.widthPixels}x${it.heightPixels}" }
+
+    val knowsKeys get() = expected > 0
+
+    fun keysHeight(real: Int): Int {
+        if (real <= 0) return if (waiting || covered) expected else 0
+        if (!closing && real != sizes.getInt(sizeKey, 0)) sizes.edit().putInt(sizeKey, real).apply()
+        return real
+    }
 
     fun keysFor(typing: Boolean) = SheetRules.keys(typing, up)
 
@@ -73,11 +99,105 @@ internal class SheetStage(private val activity: Activity, private val service: (
         waiting = true
         up = service()?.keyboardUp() == true
         picture = null
+        box = null
+        asked = null
+        ready = false
+        gaveUp = false
+        told = false
+        typing = false
+        expected = 0
+        parted = false
+        waitedOn = false
+        sliding = false
+        keys = Keys.NONE
         decor.alpha = 0f
         flags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         mode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED)
         if (ScreenSight.launcher?.invoke() != null && !Prefs(activity).showStatusBar) hideBars(true, false)
         main.postDelayed({ if (waiting && mine == run && show == null) go(false, null, {}, {}) }, LOST_MS)
+    }
+
+    fun prepare(box: View, asked: () -> Unit) {
+        if (!waiting) return
+        this.box = box
+        this.asked = asked
+        keys = SheetRules.keys(true, up)
+        expected = sizes.getInt(sizeKey, 0)
+        if (keys == Keys.PASS || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val bars = activity.windowManager.currentWindowMetrics.windowInsets
+        hideBars(!bars.isVisible(WindowInsets.Type.statusBars()), !bars.isVisible(WindowInsets.Type.navigationBars()))
+        flags(0)
+        box.requestFocus()
+    }
+
+    fun cover(shot: Bitmap) {
+        val service = service() ?: return
+        val box = box ?: return
+        if (!waiting || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val mine = run
+        main.postAtFrontOfQueue { if (mine == run && waiting) picture = shot }
+        cover.put(service, shot, 0, settled = keys == Keys.PASS) { put ->
+            if (mine != run || !waiting || covered) return@put
+            if (!put) {
+                picture = null
+                this.box = null
+                if (ready) laidOut { if (waiting && mine == run) plain() }
+                return@put
+            }
+            covered = true
+            main.postDelayed({ if (mine == run) giveUp(mine) }, COVER_MS)
+            if (knowsKeys) told = true
+            if (keys != Keys.PASS || !knowsKeys) type(mine, box)
+            open(mine)
+        }
+    }
+
+    private fun type(mine: Int, box: View) {
+        if (keys == Keys.PASS) {
+            sameBars()
+            flags(0)
+            box.requestFocus()
+        }
+        focused {
+            if (mine != run || !covered || gaveUp) return@focused
+            ask(box)
+            typing = true
+            asked?.invoke()
+            told = true
+            open(mine)
+        }
+    }
+
+    private fun open(mine: Int) {
+        if (mine != run || !covered || !told || !ready || !waiting) return
+        reveal()
+        if (knowsKeys) whenOnScreen(decor) { if (mine == run) part() }
+        steady(mine, 0)
+    }
+
+    private fun part() {
+        if (!covered || parted || gaveUp || !knowsKeys) return
+        parted = true
+        cover.part(decor.height - expected)
+        seen()
+        if (keys == Keys.PASS) box?.let { type(run, it) }
+    }
+
+    private fun giveUp(mine: Int) {
+        if (!covered || gaveUp) return
+        if (parted && !waitedOn) {
+            waitedOn = true
+            main.postDelayed({ if (mine == run) giveUp(mine) }, COVER_MS)
+            return
+        }
+        gaveUp = true
+        expected = 0
+        ViewCompat.requestApplyInsets(decor)
+        mode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) window.insetsController?.hide(WindowInsets.Type.ime())
+        told = true
+        asked?.invoke()
+        if (waiting) open(mine) else steady(mine, 0)
     }
 
     fun go(typing: Boolean, box: View?, shown: () -> Unit, seen: () -> Unit) {
@@ -89,6 +209,13 @@ internal class SheetStage(private val activity: Activity, private val service: (
         show = shown
         after = seen
         val mine = run
+        if (this.box != null) {
+            ready = true
+            if (covered) return open(mine)
+            if (picture != null) return
+            this.box = null
+            return laidOut { if (waiting && mine == run) plain() }
+        }
         laidOut { if (waiting && mine == run) focus(typing, box) }
     }
 
@@ -118,12 +245,11 @@ internal class SheetStage(private val activity: Activity, private val service: (
                 reveal()
             }
             Keys.PASS, Keys.BRING -> {
-                if (underCover(box!!)) return
                 val mine = run
                 val pass = keys == Keys.PASS
                 mode(if (pass) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE else WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED)
                 flags(0)
-                box.requestFocus()
+                box!!.requestFocus()
                 main.postDelayed({ if (mine == run) reveal() }, KEYS_MS)
                 focused {
                     if (mine != run || !waiting) return@focused
@@ -135,6 +261,22 @@ internal class SheetStage(private val activity: Activity, private val service: (
                 }
             }
         }
+    }
+
+    private fun plain() {
+        if (knowsKeys) {
+            expected = 0
+            ViewCompat.requestApplyInsets(decor)
+        }
+        cover.lift()
+        picture = null
+        keys = SheetRules.plain(up)
+        sameBars()
+        if (keys == Keys.NONE) {
+            mode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+            flags(0)
+        } else flags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        reveal()
     }
 
     private fun sameBars() {
@@ -151,7 +293,7 @@ internal class SheetStage(private val activity: Activity, private val service: (
     }
 
     private fun focused(then: () -> Unit) {
-        if (decor.hasWindowFocus()) return main.post(then).let {}
+        if (decor.hasWindowFocus()) return then()
         decor.viewTreeObserver.addOnWindowFocusChangeListener(object : ViewTreeObserver.OnWindowFocusChangeListener {
             override fun onWindowFocusChanged(has: Boolean) {
                 if (!has) return
@@ -162,6 +304,11 @@ internal class SheetStage(private val activity: Activity, private val service: (
     }
 
     private fun ask(box: View) {
+        ViewCompat.setWindowInsetsAnimationCallback(decor, object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+            override fun onPrepare(animation: WindowInsetsAnimationCompat) { sliding = true }
+            override fun onProgress(insets: WindowInsetsCompat, running: List<WindowInsetsAnimationCompat>) = insets
+            override fun onEnd(animation: WindowInsetsAnimationCompat) { sliding = false }
+        })
         (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(box, 0)
     }
 
@@ -196,39 +343,22 @@ internal class SheetStage(private val activity: Activity, private val service: (
         now?.invoke()
     }
 
-    private fun underCover(box: View): Boolean {
-        val shot = picture ?: return false
-        val service = service() ?: return false
-        val mine = run
-        return cover.put(service, shot, 0) {
-            if (mine != run || !waiting) return@put
-            covered = true
-            reveal()
-            mode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-            flags(0)
-            box.requestFocus()
-            main.postDelayed({ if (mine == run) uncover() }, COVER_MS)
-            focused {
-                if (mine != run || !covered) return@focused
-                ask(box)
-                steady(mine, 0)
-            }
-        }
-    }
-
     private fun steady(mine: Int, frames: Int) {
         if (mine != run || !covered) return
         if (frames >= STEADY_FRAMES) return whenOnScreen(decor) { if (mine == run) uncover() }
         decor.invalidate()
-        decor.postOnAnimation { main.post { steady(mine, if (keysShown() && !decor.isLayoutRequested) frames + 1 else 0) } }
+        decor.postOnAnimation { main.post { steady(mine, if (settled()) frames + 1 else 0) } }
     }
+
+    private fun settled(): Boolean = !sliding && !decor.isLayoutRequested &&
+        if (gaveUp) !keysShown() else typing && keysShown() && (keys != Keys.PASS || service()?.keyboardUp() == true)
 
     private fun uncover() {
         if (!covered) return
         covered = false
         if (keys != Keys.PASS) picture = null
         cover.lift()
-        seen()
+        if (!parted) seen()
     }
 
     fun drop() {
@@ -242,19 +372,18 @@ internal class SheetStage(private val activity: Activity, private val service: (
     private fun leaveUnderCover(finish: () -> Unit): Boolean {
         if (waiting || keys != Keys.PASS) return false
         val shot = picture?.takeIf { it.width == decor.width && it.height == decor.height } ?: return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         val service = service() ?: return false
         val top = if (minute() == pictureMinute) 0 else ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
-        val put = cover.put(service, shot, top) {
+        cover.put(service, shot, top) {
             decor.alpha = 0f
             finish()
-            cover.liftWhen(LEAVE_LEAST_MS, LEAVE_MOST_MS) { service.keyboardUp() }
+            cover.liftWhenBack { service.keyboardUp() }
         }
-        if (put) {
-            closing = true
-            run++
-            picture = null
-        }
-        return put
+        closing = true
+        run++
+        picture = null
+        return true
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -347,18 +476,16 @@ internal class SheetStage(private val activity: Activity, private val service: (
     companion object {
         private const val LOST_MS = 4_000L
         private const val KEYS_MS = 700L
-        private const val COVER_MS = 2_500L
+        private const val COVER_MS = 2_000L
         private const val STEADY_FRAMES = 1
-        private const val LEAVE_LEAST_MS = 250L
-        private const val LEAVE_MOST_MS = 900L
         private const val LEAVE_MS = 450L
         private const val SETTLE_MS = 160L
     }
 }
 
-private fun whenOnScreen(view: View, then: () -> Unit) {
+private fun whenOnScreen(view: View, settled: Boolean = true, then: () -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return then()
-    view.viewTreeObserver.registerFrameCommitCallback { view.post { view.postOnAnimation { view.postOnAnimation(then) } } }
+    view.viewTreeObserver.registerFrameCommitCallback { view.post { if (settled) view.postOnAnimation { view.postOnAnimation(then) } else then() } }
     view.invalidate()
 }
 
@@ -367,52 +494,65 @@ internal class SheetCover {
     private val main = Handler(Looper.getMainLooper())
     private var view: StillView? = null
     private var manager: WindowManager? = null
+    @Volatile private var turn = 0
 
-    fun put(service: MyAccessibilityService, picture: Bitmap, top: Int, then: () -> Unit): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        lift()
-        val made = StillView(service).apply {
-            set(picture)
-            bars(top, 0)
+    @RequiresApi(Build.VERSION_CODES.R)
+    @Synchronized
+    fun put(service: MyAccessibilityService, picture: Bitmap, top: Int, settled: Boolean = true, then: (put: Boolean) -> Unit) {
+        val mine = ++turn
+        val ran = AtomicBoolean()
+        fun tell(put: Boolean) {
+            if (ran.compareAndSet(false, true)) main.postAtFrontOfQueue { then(put) }
         }
-        val windows = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val params = WindowManager.LayoutParams(picture.width, picture.height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.START
-            fitInsetsTypes = 0
-            windowAnimations = 0
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        }
-        if (runCatching { windows.addView(made, params) }.isFailure) return false
-        view = made
-        manager = windows
-        var ran = false
-        val go = {
-            if (!ran) {
-                ran = true
-                then()
+        own.post {
+            remove()
+            if (mine != turn) return@post
+            val made = StillView(service).apply {
+                set(picture)
+                bars(top, 0)
             }
+            val windows = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            if (runCatching { windows.addView(made, params(picture)) }.isFailure) return@post tell(false)
+            view = made
+            manager = windows
+            whenOnScreen(made, settled) { tell(true) }
+            own.postDelayed({ tell(true) }, DRAWN_MS)
         }
-        whenOnScreen(made, go)
-        main.postDelayed(go, DRAWN_MS)
-        return true
     }
 
-    fun liftWhen(least: Long, most: Long, ready: () -> Boolean) {
-        val mine = view ?: return
-        val from = SystemClock.uptimeMillis()
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun params(picture: Bitmap) = WindowManager.LayoutParams(picture.width, picture.height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT).apply {
+        gravity = Gravity.TOP or Gravity.START
+        fitInsetsTypes = 0
+        windowAnimations = 0
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    }
+
+    fun liftWhenBack(up: () -> Boolean) {
+        val mine = turn
+        val back = SheetRules.Back(SystemClock.uptimeMillis(), if (ValueAnimator.areAnimatorsEnabled()) SLID_MS else UP_MS)
         lateinit var look: () -> Unit
         look = {
-            val passed = SystemClock.uptimeMillis() - from
-            if (view === mine) {
-                if (passed >= most || passed >= least && ready()) lift() else main.postDelayed(look, 16L)
+            if (mine == turn) {
+                if (back.lifts(SystemClock.uptimeMillis(), up())) lift() else main.postDelayed(look, 16L)
             }
         }
-        main.postDelayed(look, least)
+        look()
     }
 
+    fun part(top: Int) {
+        own.post { view?.bars(top, 0) }
+    }
+
+    @Synchronized
     fun lift() {
+        turn++
+        own.post { remove() }
+    }
+
+    private fun remove() {
         val gone = view ?: return
         view = null
         runCatching { manager?.removeViewImmediate(gone) }
@@ -422,6 +562,9 @@ internal class SheetCover {
 
     private companion object {
         const val DRAWN_MS = 200L
+        const val UP_MS = 120L
+        const val SLID_MS = 420L
+        val own by lazy { Handler(HandlerThread("sheet-cover", Process.THREAD_PRIORITY_DISPLAY).apply { start() }.looper) }
     }
 }
 

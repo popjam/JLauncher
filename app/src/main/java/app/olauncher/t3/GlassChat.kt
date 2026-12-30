@@ -46,27 +46,31 @@ object GlassRules {
     fun blur(pixels: IntArray, width: Int, height: Int, radius: Int) {
         if (radius <= 0 || width <= 0 || height <= 0) return
         val line = IntArray(maxOf(width, height))
-        fun pass(count: Int, length: Int, at: (Int, Int) -> Int) {
-            for (i in 0 until count) {
-                for (j in 0 until length) line[j] = pixels[at(i, j)]
-                for (j in 0 until length) {
-                    var r = 0
-                    var g = 0
-                    var b = 0
-                    for (k in -radius..radius) {
-                        val p = line[(j + k).coerceIn(0, length - 1)]
-                        r += (p shr 16) and 0xFF
-                        g += (p shr 8) and 0xFF
-                        b += p and 0xFF
-                    }
-                    val n = 2 * radius + 1
-                    pixels[at(i, j)] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
-                }
-            }
-        }
         repeat(2) {
-            pass(height, width) { row, col -> row * width + col }
-            pass(width, height) { col, row -> row * width + col }
+            for (row in 0 until height) blurLine(pixels, line, row * width, 1, width, radius)
+            for (col in 0 until width) blurLine(pixels, line, col, width, height, radius)
+        }
+    }
+    private fun blurLine(pixels: IntArray, line: IntArray, from: Int, step: Int, length: Int, radius: Int) {
+        for (j in 0 until length) line[j] = pixels[from + j * step]
+        val last = length - 1
+        val n = 2 * radius + 1
+        var r = 0
+        var g = 0
+        var b = 0
+        for (k in -radius..radius) {
+            val p = line[if (k < 0) 0 else if (k > last) last else k]
+            r += (p shr 16) and 0xFF
+            g += (p shr 8) and 0xFF
+            b += p and 0xFF
+        }
+        for (j in 0 until length) {
+            pixels[from + j * step] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+            val out = line[if (j - radius < 0) 0 else j - radius]
+            val into = line[if (j + radius + 1 > last) last else j + radius + 1]
+            r += ((into shr 16) and 0xFF) - ((out shr 16) and 0xFF)
+            g += ((into shr 8) and 0xFF) - ((out shr 8) and 0xFF)
+            b += (into and 0xFF) - (out and 0xFF)
         }
     }
 }

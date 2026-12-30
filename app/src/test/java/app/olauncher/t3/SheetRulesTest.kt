@@ -16,11 +16,30 @@ class SheetRulesTest {
         assertEquals(Keys.NONE, SheetRules.keys(typing = false, up = false))
     }
 
+    @Test fun withoutAPictureTheKeyboardWaitsForATap() {
+        assertEquals(Keys.NONE, SheetRules.plain(up = false))
+        assertEquals(Keys.BENEATH, SheetRules.plain(up = true))
+    }
+
+    @Test fun theCoverStaysUntilTheAppHasItsKeyboardBack() {
+        val swapped = SheetRules.Back(0, 120)
+        assertFalse(swapped.lifts(0, up = true))
+        assertFalse(swapped.lifts(600, up = false))
+        assertFalse(swapped.lifts(1_000, up = true))
+        assertTrue(swapped.lifts(1_120, up = true))
+        val kept = SheetRules.Back(0, 120)
+        assertFalse(kept.lifts(899, up = true))
+        assertTrue(kept.lifts(900, up = true))
+        val gone = SheetRules.Back(0, 120)
+        assertFalse(gone.lifts(100, up = false))
+        assertTrue(gone.lifts(1_000, up = false))
+    }
+
     @Test fun picturesCoverOnlyAnAppThatWouldResize() {
         assertTrue(SheetRules.covers(Keys.BRING, picture = true, home = false))
         assertFalse(SheetRules.covers(Keys.BRING, picture = false, home = false))
         assertFalse(SheetRules.covers(Keys.BRING, picture = true, home = true))
-        assertFalse(SheetRules.covers(Keys.PASS, picture = true, home = false))
+        assertTrue(SheetRules.covers(Keys.PASS, picture = true, home = false))
         assertFalse(SheetRules.covers(Keys.BENEATH, picture = true, home = false))
     }
 

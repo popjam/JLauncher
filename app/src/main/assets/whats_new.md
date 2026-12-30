@@ -1,3 +1,6 @@
+# 2026-12-31
+- Glass chat now opens sooner, and nothing in it moves when the keyboard comes. When it can't open the keyboard right away, a tap in the box brings it.
+
 # 2026-12-30
 - Leaving the assistant's chat or popup while it's recording now stops and throws away the recording at once.
 - A daily time limit now blocks an app while you're still using it, not only when you next open it.
