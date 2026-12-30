@@ -46,6 +46,19 @@ object VoiceNotes {
 
     @Volatile private var moved = false
 
+    private val hushed = mutableSetOf<String>()
+    private var telling: Pair<String, Toast>? = null
+
+    fun hush(file: File) {
+        hushed += file.name
+        telling?.takeIf { it.first == file.name }?.second?.cancel()
+    }
+
+    fun tell(context: Context, file: File, text: Int, length: Int = Toast.LENGTH_SHORT) {
+        if (file.name in hushed) return
+        telling = file.name to Toast.makeText(context, text, length).also { it.show() }
+    }
+
     /** Where recordings wait to be written out; set up for dictation the first time it's needed */
     fun folder(context: Context): File {
         val dir = File(context.filesDir, "voice").apply { mkdirs() }
@@ -568,7 +581,7 @@ object VoiceNotes {
         fun failed() {
             if (!job.keepOnFailure) file.delete()
             synchronized(working) { working -= file.name }
-            Toast.makeText(app, R.string.voice_no_text, Toast.LENGTH_LONG).show()
+            tell(app, file, R.string.voice_no_text, Toast.LENGTH_LONG)
             done?.invoke(null)
             pendingListeners.toList().forEach { it() }
             next(app)
@@ -581,7 +594,7 @@ object VoiceNotes {
         val date = job.date
         if (job.heard != null) return if (date == null) textOut(app, job, job.heard) else add(app, date, file, job.heard, done)
         if (!canTranscribe(app)) return failed()
-        Toast.makeText(app, R.string.voice_writing, Toast.LENGTH_SHORT).show()
+        tell(app, file, R.string.voice_writing)
         transcribeBest(app, file, { job.dropped }) { parts ->
             when {
                 job.dropped -> {
@@ -604,7 +617,7 @@ object VoiceNotes {
                     return@post next(app)
                 }
                 if (!job.keepOnFailure || text.isNotEmpty()) job.file.delete()
-                if (text.isEmpty()) Toast.makeText(app, R.string.voice_nothing_heard, Toast.LENGTH_SHORT).show()
+                if (text.isEmpty()) tell(app, job.file, R.string.voice_nothing_heard)
                 synchronized(working) { working -= job.file.name }
                 silentFile = job.file.name.takeIf { text.isEmpty() }
                 job.done?.invoke(text.ifEmpty { null })

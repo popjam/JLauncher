@@ -1,4 +1,5 @@
 # 2026-12-30
+- Leaving the assistant's chat or popup while it's recording now stops and throws away the recording at once.
 - A daily time limit now blocks an app while you're still using it, not only when you next open it.
 - The see-through Glass chat now opens and closes in one go, without flashing or jumping, also when the keyboard is up. The reply bubble no longer flickers either.
 - Lockdown can now block the assistant on your phone, your computers or both: tap its two icons in Apps and websites. Its notifications still arrive, and it opens on breaks unless you hold the icon.

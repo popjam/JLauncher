@@ -1160,7 +1160,11 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   its own `onEnded`, and `VoiceNotes.textOnly` goes through the one-at-a-time queue, so back-to-back recordings work.
   Testing on the emulator: its mic is silent; write a `say -o x.wav --data-format=LEI16@16000` clip's PCM into the
   recording with `run-as … dd bs=4 seek=11 conv=notrunc` while it records (record longer than the clip).
-- Leaving a T3 page while its box records (Back, Home, a jump, a swipe to the next reply, screen off) ends the recording at
+- Leaving the assistant's page, Glass chat, the overlay or the card while it records, however long and however (Home, another app, Back, tap outside, pull
+  down, screen off, a lock), stops and throws the recording away with nothing shown: no question, file, notification or toast (`ComposeBar.dropsOnLeave`, rule
+  `t3/LeaveRules.kt`, tested). Words already being written out after the mic was stopped, or sent with the arrow or side button, still finish, without toasts
+  (`VoiceNotes.hush`). The strip's tap stays in the chat and still asks. Typed text stays.
+- Leaving any other T3 page while its box records (Back, Home, a jump, a swipe to the next reply, screen off) ends the recording at
   once and keeps the words (`ComposeBar.watchLeaving`; `keepsWords` for pages with a draft, `onLeft`/`onWordsGone` in the quiz):
   they go to that page's draft or question, never sent by themselves. The mic tapped to stop just before leaving keeps
   its words the same way.
@@ -1431,14 +1435,14 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   card for the assistant moves into the chat's box.
 - The open icons are `HoldMenu.pin`: the hold menu's grid in the page's layout above the box, never an overlay, so the red button, mic
   and strip stay free. No Back step of its own; the keyboard opening closes it, and
-  holding the arrow while recording opens it again. Back while recording throws the recording away (asking first when long) and closes. Names under icons
+  holding the arrow while recording opens it again. Names under icons
   (`pa.iconNames`, off) also decides the chat's held menu; every other T3 menu keeps its names.
 - Action pills (`ui/t3ui/ActionPills.kt`, rule `T3QuickRules.pills`, tested; settings `pa.pills`, `pa.pillStyle`, `pa.pill.*` on the settings page Side button › Buttons in the chat): in the
   chat's "N added" row, right above the box, on by default. They run the hold menu's actions by key, so an action exists once. While any shows, the icons
   don't open by themselves (`pa.iconsOpen` is faded). Attach screen is a pill only in the chat over an app. Order above the box: quote, then added + thumbnail + pills, then the open icons.
   The card shows the same pills (`T3QuickRules.cardPills`; not Copy, which reads the chat), so the buttons stay when it stands in for a locked chat.
 - Leaving for a picker, the camera or an added file while recording: `ComposeBar.goAway` pauses the recording, `comeBack` (the page's
-  `onResume`) goes on; after 5 minutes, or when the page goes, it ends into the draft.
+  `onResume`) goes on; after 5 minutes, or when the page goes, it is thrown away.
 - A send waits for files still being copied (`T3Pickers.copyInto` / `whenAdded`; every copy into a draft goes through `copyInto`). A
   recording in which nothing was heard doesn't hold back a draft that has something to send (`VoiceNotes.nothingHeardIn`).
 - Attach screen (`ui/t3ui/AddScreen.kt`, chat and card): what's shown hides for a moment and the accessibility service takes the app under
@@ -1493,7 +1497,6 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   (not while a picker, the camera or Attach screen is in front), on the next open, when a share comes and when the Assistant page opens in JLauncher; drawing on it gives it a new id,
   so it stays. Sending clears the id first, so a queued or refused message keeps its picture. The side key with nothing said, typed or added sends nothing (`SightRules.needsWords`); the red arrow sends the picture alone.
 - Words that come back are shown in the box and no recording starts. The picture taken along becomes the chat's `chatShot` and is not taken again.
-- Left without sending: a recording shorter than "ask before discarding" goes, a longer one is written into the draft. Beside and Back ask first past that time.
 - Swipe up or a tap on the face = the chat over the same app (`QuickSheetActivity.openChat`), with what was typed and everything added; its mic doesn't start. The recording is thrown
   away without asking, whatever its length, also while its words are still being written out (`dropRecording`, `T3QuickRules.toChat`, tested; `Dictation.dropWritingOut`). Words already in the box after he
   stopped the mic himself count as typed. Only a message whose send was already asked for holds the tap back.
@@ -1503,14 +1506,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Android's Share (SEND / SEND_MULTIPLE) opens it with the items added.
 - Rules live in `t3/T3Quick.kt` (pure, tested in `T3QuickTest`), state in `t3/T3QuickStore.kt` (prefs `t3quick`). It
   always opens on a new message (an unfinished draft kept), never on unread replies or waiting quizzes, and with Record on
-  open (on by default) the mic starts at once. A tap beside the sheet closes it, throwing away a recording in progress.
+  open (on by default) the mic starts at once.
 - The face throws the recording away, as in the overlay.
-- Leaving the sheet any other way (a reply, settings, Home, another app, screen off, T3 lock) ends its recording at
-  once, notification included (`QuickSheetFragment.endRecording`, `T3VoiceSend.left`): only the Journal's recorder goes on in
-  the background. The words land in the sheet's draft, and
-  the next open then shows them instead of starting the mic. Words arriving late go through the box on screen
-  (`T3VoiceSend.showing`) so typing isn't overwritten. If they can't be written out, a recording longer than the
-  "ask before discarding" time is kept in the Journal's not-written list with a "Voice recording not sent" notification.
+- Words arriving late go into the draft, which the next open shows instead of starting the mic, or through the box on screen
+  (`T3VoiceSend.showing`) so typing isn't overwritten.
 - Send voice in background (T3 settings › Voice and photos, on by default; not with Stay open): stopping with the side key or the
   arrow closes the sheet at once and sends through `t3/T3VoiceSend.kt`, shared with every T3 box (see "Instant voice
   send" in the T3 section). Sign-in and the project are checked before the sheet closes. Not done yet: nothing keeps the process in the foreground

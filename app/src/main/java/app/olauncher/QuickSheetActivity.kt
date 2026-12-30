@@ -82,6 +82,9 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
 
     private var shown = false
 
+    var left = false
+        private set
+
     private val grace = T3Grace(this, { true }, { locked() }) { state ->
         T3Gate.showBlock(applicationContext, state, pa = chat != null)
         finish()
@@ -388,6 +391,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     override fun onStart() {
         super.onStart()
         shown = true
+        left = false
         grace.start()
         T3AssistantStore.addListener(closeBlockedCard)
         window.decorView.post(watchShut)
@@ -396,6 +400,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
 
     override fun onStop() {
         shown = false
+        if (!isChangingConfigurations) left = true
         Behind.end(this)
         grace.stop()
         T3AssistantStore.removeListener(closeBlockedCard)

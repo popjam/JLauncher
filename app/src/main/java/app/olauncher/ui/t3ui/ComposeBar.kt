@@ -18,6 +18,10 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import app.olauncher.helper.Dictation
+import app.olauncher.helper.VoiceNotes
+import app.olauncher.QuickSheetActivity
+import app.olauncher.t3.LeaveRules
+import app.olauncher.t3.OnLeave
 import app.olauncher.ui.LevelBars
 import app.olauncher.ui.Sheet
 import app.olauncher.ui.clockOf
@@ -83,7 +87,6 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     var menuNames: () -> Boolean = { true }
     var onHoldRecording: () -> Unit = {}
-    var onBackDiscarded: () -> Unit = {}
 
     var micHost: Fragment? = null
 
@@ -118,6 +121,10 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     private var writing = false
 
     var dropOnDetach = false
+
+    var dropsOnLeave = false
+
+    private var spoken: java.io.File? = null
 
     var onLeft: (() -> Unit)? = null
 
@@ -158,12 +165,34 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         if (pausedByLeaving && recording && Dictation.recorder?.paused == true) Dictation.togglePause()
     }
 
+    private fun activity(): ComponentActivity? {
+        var x: Context? = context
+        while (x is android.content.ContextWrapper && x !is ComponentActivity) x = x.baseContext
+        return x as? ComponentActivity
+    }
+
     private fun endLeft() {
-        if (away) return
-        val end = onLeft ?: return
-        if (!recording || writing) return
-        end()
-        if (recording) Dictation.done(context)
+        val discards = dropsOnLeave && activity()?.isChangingConfigurations != true
+        if (LeaveRules.quiet(discards, away)) hush()
+        when (LeaveRules.onLeave(discards, away, recording, writing)) {
+            OnLeave.DISCARD -> Dictation.cancel(context)
+            OnLeave.WRITE -> {
+                val end = onLeft ?: return
+                end()
+                if (recording) Dictation.done(context)
+            }
+            OnLeave.NOTHING -> {}
+        }
+    }
+
+    fun leave() {
+        away = false
+        main.removeCallbacks(endAway)
+        endLeft()
+    }
+
+    private fun hush() {
+        spoken?.let(VoiceNotes::hush)
     }
 
     private fun watchLeaving(host: Fragment) {
@@ -398,6 +427,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
     fun record(onWords: ((String) -> Unit)? = null): Boolean {
         val host = micHost ?: runCatching { FragmentManager.findFragment<Fragment>(this) }.getOrNull() ?: return false
         if (!host.isAdded || Dictation.active) return false
+        if (dropsOnLeave && host.activity?.let { it.isFinishing || (it as? QuickSheetActivity)?.left == true } == true) return false
         if (app.olauncher.ui.missingForRecording(context).isNotEmpty()) {
             app.olauncher.helper.FilePicking.active = true
             host.viewLifecycleOwnerLiveData.value?.lifecycle?.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
@@ -412,12 +442,13 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             when {
                 onWords != null -> onWords(words)
                 words.isBlank() -> {}
-                isAttachedToWindow -> append(words.trim())
+                isAttachedToWindow && !host.isRemoving && activity()?.isFinishing != true -> append(words.trim())
                 else -> gone?.invoke(words.trim())
             }
         }
         if (!started) return false
         mine = true
+        spoken = Dictation.recorder?.file
         watchLeaving(host)
         showRecording()
         return true
@@ -507,7 +538,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
             if (!on) setStroke(1.dpToPx(), ColorUtils.setAlphaComponent(Style.INK_ON_DARK, 40))
         }
         mic.setImageDrawable(StatIcons.drawable(if (on) STOP else StatIcons.MIC, if (on) T3Colors.ON_AMBER else T3Colors.AMBER, 20.dpToPx()))
-        backCall?.isEnabled = on
+        backCall?.isEnabled = on && !dropsOnLeave
         main.removeCallbacks(tick)
         if (on) main.post(tick)
     }
@@ -516,11 +547,9 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         super.onAttachedToWindow()
         Dictation.addListener(onDictation)
         if (backCall == null) {
-            var x: Context? = context
-            while (x is android.content.ContextWrapper && x !is ComponentActivity) x = x.baseContext
-            (x as? ComponentActivity)?.let { act ->
+            activity()?.let { act ->
                 backCall = object : OnBackPressedCallback(false) {
-                    override fun handleOnBackPressed() = throwAway(keyboard = false) { onBackDiscarded() }
+                    override fun handleOnBackPressed() = throwAway(keyboard = false)
                 }.also { act.onBackPressedDispatcher.addCallback(it) }
             }
         }

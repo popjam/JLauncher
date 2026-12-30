@@ -13,7 +13,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.core.content.ContextCompat
 import app.olauncher.R
 import java.time.LocalDate
@@ -152,7 +151,7 @@ object Dictation {
                 if (file == null) {
                     writtenOut.remove(out)
                     heard?.cancel()
-                    Toast.makeText(app, R.string.voice_too_short, Toast.LENGTH_SHORT).show()
+                    VoiceNotes.tell(app, r.file, R.string.voice_too_short)
                     return@post ended(endedCallback, false)
                 }
                 val length = r.recordedMs

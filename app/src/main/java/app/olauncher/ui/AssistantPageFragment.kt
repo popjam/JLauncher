@@ -400,7 +400,6 @@ class AssistantPageFragment : Fragment() {
         shot.bind(this, shotAccess, { KEY }, {})
         bar = ComposeBar(context).apply {
             onHoldRecording = { openIcons(asked = true) }
-            onBackDiscarded = { if (overApp) close() }
             onBack = { putKeysAway() }
             hint = getString(R.string.t3p_reply_hint)
             micHost = this@AssistantPageFragment
@@ -416,6 +415,7 @@ class AssistantPageFragment : Fragment() {
             onStopAndSend = { whenAdded { if (bar.recording) voiceSend() else send() } }
             menuNames = { T3QuickStore.iconNames(context) }
             keepsWords({ KEY }) { R.id.assistantFragment to Bundle() }
+            dropsOnLeave = true
             actions = {
                 icons?.dismiss()
                 holdActions()
@@ -562,7 +562,7 @@ class AssistantPageFragment : Fragment() {
             return true
         }
         if (stoppedFling || sending || waitingToSend || busy || bar.transcribing || unshown) return true
-        if (bar.recording) bar.throwAway(keyboard = false) { if (view != null) close() } else close()
+        close()
         return true
     }
 
@@ -1015,6 +1015,7 @@ class AssistantPageFragment : Fragment() {
     fun back() = close()
 
     private fun close() {
+        bar.leave()
         saveText()
         (activity as? QuickSheetActivity)?.let { host -> return host.leave(covered = still?.there == true) {
             view?.findViewWithTag<View>(PULL)?.alpha = 0f
@@ -1165,7 +1166,7 @@ class AssistantPageFragment : Fragment() {
 
     private fun shutBox(app: android.content.Context) {
         saveText()
-        if (bar.recording) T3VoiceSend.left(app, KEY)
+        bar.leave()
         icons?.dismiss()
         bar.menu?.dismiss()
         bar.box.hideKeyboard()

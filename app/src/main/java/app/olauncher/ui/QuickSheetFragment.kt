@@ -33,7 +33,6 @@ import app.olauncher.ui.t3ui.T3Overlay
 import app.olauncher.ui.t3ui.OverlayStrip
 import app.olauncher.ui.t3ui.OverlayCard
 import app.olauncher.ui.t3quiz.SketchPage
-import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.SightRules
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.ScreenSight
@@ -282,7 +281,8 @@ class QuickSheetFragment : Fragment() {
                 handler.postDelayed(saveSoon, 400)
                 refreshClear()
             }
-            onLeft = { endRecording() }
+            onLeft = { T3VoiceSend.left(requireContext(), key) }
+            dropsOnLeave = true
             onSend = { whenAdded { send() } }
             onStopAndSend = { whenAdded { if (bar.recording) stopAndSend() } }
             actions = { holdActions() }
@@ -291,7 +291,6 @@ class QuickSheetFragment : Fragment() {
         if (compact) {
             bar.setPadding(0, 0, 0, 0)
             bar.canClear = { bar.text.isNotEmpty() || draft.files.isNotEmpty() }
-            bar.onBackDiscarded = { close() }
             strip = OverlayStrip(context, quickActions(), onOpen = { openAdded(it) }, onRemove = { remove(it) })
         }
         card = OverlayCard(context).apply {
@@ -346,11 +345,7 @@ class QuickSheetFragment : Fragment() {
             })
             setOnTouchListener { _, e ->
                 if (e.actionMasked == MotionEvent.ACTION_UP && !unshown) {
-                    if (compact && bar.recording) bar.throwAway(keyboard = false) { close() }
-                    else {
-                        if (bar.recording) Dictation.cancel(context)
-                        close()
-                    }
+                    close()
                 }
                 true
             }
@@ -465,13 +460,8 @@ class QuickSheetFragment : Fragment() {
     }
 
     private fun endRecording() {
-        if (!bar.recording) return
-        micStarted = false
-        if (Dictation.onEnded === micEnded) Dictation.onEnded = null
-        micEnded = null
-        val short = (Dictation.recorder?.recordedMs ?: 0L) < T3PhoneSettings.discardAskMs(requireContext())
-        if (compact && short) Dictation.cancel(requireContext())
-        else T3VoiceSend.left(requireContext(), key)
+        if (bar.recording) micStarted = false
+        bar.leave()
     }
 
     private val onLateWords: (String) -> Boolean = { words ->
@@ -1297,7 +1287,7 @@ class QuickSheetFragment : Fragment() {
         saveText()
         val app = requireContext().applicationContext
         val started = bar.record { words ->
-            if (view != null) bar.append(words.trim())
+            if (view != null && !isRemoving && activity?.isFinishing == false) bar.append(words.trim())
             else T3Drafts.update(app, key) { it.copy(text = listOf(it.text.trimEnd(), words.trim()).filter { w -> w.isNotEmpty() }.joinToString(" ")) }
         }
         if (!started) return
@@ -1572,6 +1562,7 @@ class QuickSheetFragment : Fragment() {
 
     private fun finishNow() {
         val host = activity as? app.olauncher.QuickSheetActivity ?: return
+        bar.leave()
         host.leave(covered = false) { root.alpha = 0f }
     }
 
