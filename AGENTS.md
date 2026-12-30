@@ -358,7 +358,7 @@ Behaviours (keep them on every page):
 - Delete = gone for good, Remove = off this list only, Hide = can be brought back. Ask first only when others see it or a lot is lost (a stat, a supplement, a visited place, newsletter issues,
   times on the booking site); otherwise do it at once with `deleteWithUndo` (`ui/UndoDelete.kt`). A deleted shortcut or website is only hidden until the Undo bar
   is gone (`helper/PendingDelete.kt`).
-- Hold menu order: Open, Lock, the row's own, Select, red Delete last. An app has the same buttons on Home and in the app list: Lock, Rename, Icon, Info, Replace, Remove, Hide, Uninstall, only those
+- Hold menu order: Open, Lock, the row's own, Select, red Delete last. An update's row has its own before Lock (Open, Pause, Later, Urgent, Stop, Lock), so Stop shows without scrolling. An app has the same buttons on Home and in the app list: Lock, Rename, Icon, Info, Replace, Remove, Hide, Uninstall, only those
   that apply. Select shows where a source has `deletes`; `deleteLabel` changes its word, `gone` closes a page whose thing was deleted, `nameColor` makes a row's name red.
 - Add for new things, Save for changes, "Don't send" and the like for the way out. Times "9 pm", all formats from `helper/Formats.kt`.
 - Assistant messages: `ui/t3ui/MessageHold.kt` (Copy, Select, Share, Reply). Words can be selected only after Select. Its row lies over a message that stays visible, so it is

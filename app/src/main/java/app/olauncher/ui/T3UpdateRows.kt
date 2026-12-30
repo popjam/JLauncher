@@ -132,7 +132,7 @@ internal object T3UpdateRows {
             DataRow("act:${a.id}", context.getString(a.label), a.icon, a.color, opens = true, nameColor = Style.DANGER.takeIf { a.id == "stop-update" }, onTap = a.run)
         }
         val place = u.rank?.let {
-            DataRow("rank", context.getString(R.string.gp_priority), FolderIcons.LIST, ProjectRegistry.T3_AMBER, context.getString(R.string.gp_rank, it),
+            DataRow("rank", context.getString(R.string.gp_priority), FolderIcons.LIST, ProjectRegistry.T3_AMBER, context.getString(R.string.gp_rank, it), valueColor = ProjectRegistry.T3_AMBER,
                 under = if (u.urgent) context.getString(R.string.gp_urgent) else u.queueText, underColor = Style.Palette.RED.takeIf { u.urgent })
         }
         val rows = listOfNotNull(place) + acts

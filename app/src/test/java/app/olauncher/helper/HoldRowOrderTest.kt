@@ -83,4 +83,10 @@ class HoldRowOrderTest {
         assertEquals(listOf("open", "lock", "to-inbox", "copy", "select", "remove", "delete"), HoldRowOrder.starting(ids, lists = true))
         assertEquals(listOf("lock", "open", "remove", "to-inbox", "copy", "select", "delete"), HoldRowOrder.starting(ids))
     }
+
+    @Test
+    fun `an update's own buttons come before the lock`() {
+        val ids = listOf("open", "lock", "pause-update", "later", "urgent", "stop-update", "rename", "icon")
+        assertEquals(listOf("open", "pause-update", "later", "urgent", "stop-update", "lock", "rename", "icon"), HoldRowOrder.starting(ids, lists = true))
+    }
 }

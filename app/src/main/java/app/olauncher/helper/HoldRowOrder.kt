@@ -13,12 +13,14 @@ object HoldRowOrder {
     )
     private val LAST = mapOf("stop" to 62, "decline" to 62, "cancel" to 62, "remove-later" to 64, "remove" to 65)
     private const val OWN = 10
+    private const val STOP_UPDATE = "stop-update"
+    private val AFTER_STOP = mapOf("lock" to 80, "rename" to 81, "icon" to 82)
     private val APP_ORDER = listOf("lock", "rename", "icon", "info", "replace", "remove", "hide", "uninstall")
 
     private fun isApp(ids: List<String>) = ids.isNotEmpty() && "rename" in ids && "uninstall" in ids && APP_ORDER.containsAll(ids)
 
     fun starting(ids: List<String>, lists: Boolean = false): List<String> = if (lists && isApp(ids)) APP_ORDER.filter { it in ids } else ids.withIndex()
-        .sortedWith(compareBy({ rank(it.value, lists) }, { it.index })).map { it.value }
+        .sortedWith(compareBy({ AFTER_STOP[it.value].takeIf { lists && STOP_UPDATE in ids } ?: rank(it.value, lists) }, { it.index })).map { it.value }
 
     private fun rank(id: String, lists: Boolean): Int =
         (if (!lists) null else if (id == "open") -1 else LAST[id]) ?: RANK[id] ?: OWN

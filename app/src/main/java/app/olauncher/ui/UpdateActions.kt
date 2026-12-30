@@ -160,7 +160,7 @@ internal object UpdateActions {
         setPadding(4.dpToPx(), 12.dpToPx(), 4.dpToPx(), 12.dpToPx())
         fun words(text: String, faded: Boolean) = TextView(context, null, 0, R.style.TextSmall).apply {
             this.text = text
-            textSize = Style.TEXT_BODY
+            textSize = if (faded) Style.TEXT_BODY else Style.TEXT_TITLE
             setTextColor(context.getColorFromAttr(R.attr.primaryColor))
             setShadowLayer(0f, 0f, 0f, 0)
             if (faded) alpha = 0.55f
