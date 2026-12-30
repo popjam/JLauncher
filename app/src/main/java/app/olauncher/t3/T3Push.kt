@@ -3,6 +3,7 @@ package app.olauncher.t3
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.OwnIntents
 import app.olauncher.ui.T3Gate
+import app.olauncher.helper.ReplyBubble
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -102,13 +103,23 @@ object T3Push {
     fun notificationId(key: String?, threadId: String?, requestId: String?) =
         if (threadId != null) "t3thread:$threadId".hashCode() else key?.hashCode() ?: "/${requestId ?: "turn"}".hashCode()
 
+    private const val ASSISTANT_SHORT = "assistant-short"
+
     fun onMessage(context: Context, data: Map<String, String>, priority: Int? = null, originalPriority: Int? = null, sentAt: Long = 0L) {
         val app = context.applicationContext
         if (data["kind"] == T3ScreenRules.KIND) return T3Screen.onPush(app, data["id"].orEmpty(), sentAt)
         if (data["kind"] == ASSISTANT_SYNC) return LockdownSync.syncAssistant(app)
+        if (data["kind"] == ASSISTANT_SHORT) {
+            if (!T3Store(app).signedIn) return
+            val id = data["messageId"]?.takeIf { it.isNotEmpty() } ?: return
+            val short = data["short"]?.takeIf { it.isNotBlank() } ?: return
+            ReplyBubble.short(app, id, short)
+            return
+        }
         if (data["kind"] == T3Block.PUSH) {
             if (!T3Store(app).signedIn) return
             T3Block.learn(app, data["startedAt"]?.toLongOrNull() ?: 0L, data["until"]?.toLongOrNull() ?: 0L)
+            ReplyBubble.refresh()
             data["pushId"]?.takeIf { it.isNotEmpty() }?.let { runCatching { T3Api.from(app)?.pushReceived(it, priority, originalPriority) } }
             return
         }
@@ -142,6 +153,7 @@ object T3Push {
     private fun handleAssistant(app: Context, message: T3PushMessage, data: Map<String, String>) {
         if (message.resolved) {
             T3AssistantNotify.cancel(app)
+            ReplyBubble.resolved(app, message.messageId)
             thread(name = "t3-assistant-refresh") { T3AssistantStore.refresh(app) }
             return
         }
@@ -164,7 +176,14 @@ object T3Push {
         T3Hold.drop(app, setOf(id), null, null)
         val quiet = message.quiet || route == T3Hold.Route.SILENT
         T3AssistantNotify.show(app, message, quiet)
+        bubble(app, message, quiet)
         thread(name = "t3-assistant-refresh") { T3AssistantStore.refresh(app) }
+    }
+
+    private fun bubble(app: Context, message: T3PushMessage, quiet: Boolean) {
+        val id = message.messageId ?: return
+        ReplyBubble.arrived(app, ReplyBubble.Arrived(id, message.body, message.short, message.shortPending, message.messageKind,
+            message.replyTo, message.face, quiet || T3Quiet.now(app) == true))
     }
 
     private fun handleCard(app: Context, message: T3PushMessage, data: Map<String, String>) {
@@ -241,7 +260,11 @@ object T3Push {
         val message = T3PushMessage.parse(data) ?: return
         if (!T3Store(app).signedIn || message.resolved) return
         val hushed = message.quiet || T3Quiet.now(app) == true
-        if (message.assistant) return T3AssistantNotify.show(app, message, quiet = hushed)
+        if (message.assistant) {
+            T3AssistantNotify.show(app, message, quiet = hushed)
+            bubble(app, message, hushed)
+            return
+        }
         if (message.card) return T3AssistantNotify.showItem(app, message.copy(quiet = hushed))
         if (!message.digest && message.itemKind == null) return
         val quiet = if (message.digest) message.quiet else T3Quiet.now(app) ?: message.quiet
@@ -465,7 +488,7 @@ object T3Push {
     fun onNewToken(context: Context, token: String) {
         val app = context.applicationContext
         val store = T3Store(app)
-        if (!store.signedIn || token == store.fcmSent) return
+        if (!store.signedIn || token == store.fcmSent && bubbleWanted(app) == ReplyBubbleStore.told(app)) return
         thread(name = "t3-token") { send(app, token) }
     }
 
@@ -473,7 +496,7 @@ object T3Push {
         val app = context.applicationContext
         if (!T3Fcm.available(app) || !T3Store(app).signedIn) return
         val cert = signingCert(app)
-        val sendIfNew = { token: String? -> if (token != null && token != T3Store(app).fcmSent) thread(name = "t3-token") { send(app, token) } }
+        val sendIfNew = { token: String? -> if (token != null && (token != T3Store(app).fcmSent || bubbleWanted(app) != ReplyBubbleStore.told(app))) thread(name = "t3-token") { send(app, token) } }
         if (T3TokenRules.needsNewToken(T3Store(app).fcmCert, cert)) {
             T3Fcm.renewToken(app) { token ->
                 if (token != null) T3Store(app).fcmCert = cert
@@ -499,11 +522,15 @@ object T3Push {
         java.security.MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") { "%02x".format(it) }
     }.getOrNull()
 
+    private fun bubbleWanted(app: Context) = ReplyBubbleStore.mode(app) != ReplyBubbleRules.Mode.OFF
+
     private fun send(app: Context, token: String) {
         val api = T3Api.from(app) ?: return
         try {
-            api.putDevice(token)
+            val wanted = bubbleWanted(app)
+            api.putDevice(token, wanted)
             T3Store(app).fcmSent = token
+            ReplyBubbleStore.setTold(app, wanted)
         } catch (_: T3Failure) {
         }
     }
@@ -776,6 +803,10 @@ class T3TestReceiver : BroadcastReceiver() {
             "updateOnly" to (intent.getStringExtra("updateOnly") ?: "false"),
             "card" to intent.getStringExtra("card").orEmpty(),
             "messageId" to intent.getStringExtra("messageId").orEmpty(),
+            "messageKind" to intent.getStringExtra("messageKind").orEmpty(),
+            "replyTo" to intent.getStringExtra("replyTo")?.let { ids -> org.json.JSONArray(ids.split(',')).toString() }.orEmpty(),
+            "shortPending" to intent.getStringExtra("shortPending").orEmpty(),
+            "short" to intent.getStringExtra("short").orEmpty(),
             "face" to intent.getStringExtra("face").orEmpty(),
             "id" to intent.getStringExtra("id").orEmpty(),
             "startedAt" to intent.getStringExtra("startedAt").orEmpty(),

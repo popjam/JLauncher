@@ -21,6 +21,7 @@ import androidx.fragment.app.Fragment
 import app.olauncher.R
 import app.olauncher.data.Prefs
 import app.olauncher.helper.Bedtime
+import app.olauncher.helper.ReplyBubble
 import app.olauncher.t3.AvatarBubble
 import app.olauncher.t3.AvatarLines
 import app.olauncher.t3.AvatarMixStore
@@ -36,6 +37,7 @@ import app.olauncher.t3.BubbleTalk
 import app.olauncher.t3.BubbleTiming
 import app.olauncher.t3.CellBox
 import app.olauncher.t3.OffPhoneStore
+import app.olauncher.t3.ReplyBubbleRules
 import app.olauncher.t3.Cells
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Block
@@ -134,12 +136,55 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
 
     val open: Boolean get() = shown != null
 
+    private var message: ((Boolean) -> Unit)? = null
+    private var shrinking: Runnable? = null
+
+    val saying: Boolean get() = message != null
+
+    fun canSay(): Boolean = resumed && AvatarNow.avatar(context)?.bubble != null && host.face() != null
+
+    fun fits(text: String): Boolean {
+        val bubble = AvatarNow.avatar(context)?.bubble ?: return true
+        if (width == 0) return true
+        val size = BubbleSize.cell(min(width, height), Prefs(context).bubbleSize)
+        val line = BubbleLine("", "", "", text)
+        return BubbleLayout.of(bubble, line, min(WIDTHS.first(), width / size - 2 * EDGE)).height * size <= height / ReplyBubbleRules.TALLEST
+    }
+
+    fun say(text: String, shrinkMs: Long?, gone: (tapped: Boolean) -> Unit) {
+        if (!canSay()) return
+        alone = false
+        needs = needsNow()
+        AvatarLines.wait.stop()
+        removeCallbacks(late)
+        present(BubbleLine("", "", "", text), waiting = false)
+        if (!open) return
+        message = gone
+        if (shrinkMs != null) shrinking = Runnable {
+            val was = message
+            close()
+            was?.invoke(false)
+        }.also { postDelayed(it, shrinkMs) }
+    }
+
+    fun unsay() {
+        if (saying) close()
+    }
+
+    private fun forgetMessage() {
+        message = null
+        shrinking?.let { removeCallbacks(it) }
+        shrinking = null
+    }
+
     fun resume() {
         if (!resumed) {
             T3AssistantStore.addListener(changed)
             T3Sync.addListener(changed)
         }
         resumed = true
+        current = this
+        ReplyBubble.cameHome()
         OffPhoneStore.look(context)
         AvatarLines.onAsked = { arrived() }
         arrived()
@@ -161,6 +206,10 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
             T3Sync.removeListener(changed)
         }
         resumed = false
+        if (current === this) {
+            current = null
+            ReplyBubble.leftHome()
+        }
         AvatarLines.onAsked = null
         removeCallbacks(check)
         clear()
@@ -176,7 +225,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
 
     private val changed: () -> Unit = {
         val other = shown?.line?.avatar?.takeIf { it.isNotEmpty() }?.let { it != AvatarNow.name(context) } == true
-        if (open && (other || needsNow() > needs)) close()
+        if (open && !saying && (other || needsNow() > needs)) close()
         AvatarLines.fill(context)
         if (AvatarLines.clock(context).asked) arrived()
     }
@@ -337,6 +386,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         stopTicking()
         shown = Shown(spot, line, line?.let { BubbleTalk(it, typed) })
         asking = ask
+        forgetMessage()
         if (!was && host.scene()) host.redraw()
         taking = line != null && line.id.isNotEmpty()
         arrow = false
@@ -473,6 +523,7 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         removeCallbacks(late)
         removeCallbacks(holding)
         val was = open
+        forgetMessage()
         shown = null
         asking = null
         if (was && host.scene()) host.redraw()
@@ -519,8 +570,14 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             touchedAt = SystemClock.uptimeMillis()
             if (!open) return false
+            if (saying && !holds(event.x, event.y)) return false
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    private fun holds(x: Float, y: Float): Boolean {
+        val box = shown?.fit?.box ?: return false
+        return box.contains(floor(x / cell).toInt(), floor(y / cell).toInt())
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -555,6 +612,11 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
 
     private fun tapped(event: MotionEvent?) {
         val s = shown ?: return
+        message?.let { gone ->
+            close()
+            gone(true)
+            return
+        }
         val talk = s.talk ?: return close()
         if (s.line?.picture != null) {
             if (!pictured) return
@@ -587,6 +649,9 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
     }
 
     companion object {
+        var current: HomeBubble? = null
+            private set
+
         private const val EDGE = 4
         private const val GAP = 6
         private const val SETTLE_MS = 1200L

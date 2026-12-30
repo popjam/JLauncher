@@ -88,6 +88,22 @@ object BubbleFont {
         'y' to "..... ..... X...X X...X X...X X...X .XXXX ....X .XXX.",
         'z' to ".... .... XXXX ...X .XX. X... XXXX",
         '~' to "..... ..... ..... .XX.X X..X. ..... .....",
+        '#' to ".X.X. .X.X. XXXXX .X.X. XXXXX .X.X. .X.X.",
+        '$' to "..X.. .XXXX X.X.. .XXX. ..X.X XXXX. ..X..",
+        '<' to "...X ..X. .X.. X... .X.. ..X. ...X",
+        '>' to "X... .X.. ..X. ...X ..X. .X.. X...",
+        '@' to ".XXX. X...X X.XXX X.X.X X.XXX X.... .XXX.",
+        '[' to "XX X. X. X. X. X. XX",
+        '\\' to "X... X... .X.. .X.. ..X. ..X. ...X",
+        ']' to "XX .X .X .X .X .X XX",
+        '^' to "..X.. .X.X. X...X ..... ..... ..... .....",
+        '_' to "..... ..... ..... ..... ..... ..... XXXXX",
+        '{' to "..X .X. .X. X.. .X. .X. ..X",
+        '|' to "X X X X X X X",
+        '}' to "X.. .X. .X. ..X .X. .X. X..",
+        '£' to "..XX. .X..X .X... XXX.. .X... .X... XXXXX",
+        '°' to ".X. X.X .X. ... ... ... ...",
+        '€' to "..XXX .X... XXXX. .X... XXXX. .X... ..XXX",
     )
 
     private val glyphs: Map<Char, List<String>> = drawn.mapValues { (_, rows) -> rows.split(' ') }

@@ -5,6 +5,9 @@ import androidx.appcompat.app.AppCompatDelegate
 import app.olauncher.alarm.AlarmStore
 import app.olauncher.ui.ALARM_CLOCKS
 import app.olauncher.ui.ALARM_NUMBERS
+import app.olauncher.helper.ReplyBubble
+import app.olauncher.t3.ReplyBubbleStore
+import app.olauncher.t3.T3Push
 import app.olauncher.R
 import app.olauncher.assistant.AssistantRules.Guard
 import app.olauncher.data.BackupManager
@@ -561,6 +564,22 @@ object AssistantSettings {
             pill(T3ChatPill.IMAGE),
             pill(T3ChatPill.SCREENSHOTS),
             pill(T3ChatPill.COPY),
+            SettingDef("pa.replyBubble", "t3s.replyBubble", PROJECTS_PA, R.string.t3s_reply_bubble, SettingType.CHOICE,
+                choices = { listOf(Choice("off", R.string.t3s_reply_bubble_off), Choice("sideButton", R.string.t3s_reply_bubble_side),
+                    Choice("replies", R.string.t3s_reply_bubble_replies), Choice("all", R.string.t3s_reply_bubble_all)) },
+                get = { c -> ReplyBubbleStore.mode(c).wire },
+                set = { c, v -> ReplyBubbleStore.setMode(c, str(v)); ReplyBubble.refresh(); T3Push.register(c) }),
+            SettingDef("pa.replyBubbleHome", "t3s.replyBubbleHome", PROJECTS_PA, R.string.t3s_reply_bubble_home, SettingType.BOOL,
+                get = { c -> ReplyBubbleStore.home(c) }, set = { c, v -> ReplyBubbleStore.setHome(c, bool(v)) }),
+            SettingDef("pa.replyBubbleShrink", "t3s.replyBubbleShrink", PROJECTS_PA, R.string.t3s_reply_bubble_shrink, SettingType.CHOICE,
+                choices = { listOf(Choice("5", R.string.t3s_seconds_5), Choice("10", R.string.t3s_seconds_10), Choice("20", R.string.t3s_seconds_20),
+                    Choice("30", R.string.t3s_seconds_30), Choice("0", R.string.t3s_never)) },
+                get = { c -> ReplyBubbleStore.shrink(c).toString() }, set = { c, v -> ReplyBubbleStore.setShrink(c, str(v).toInt()) }),
+            SettingDef("pa.replyBubbleOpens", "t3s.replyBubbleOpens", PROJECTS_PA, R.string.t3s_reply_bubble_opens, SettingType.CHOICE,
+                choices = { listOf(Choice("glass", R.string.t3s_glass_chat), Choice("chat", R.string.t3s_opens_chat)) },
+                get = { c -> ReplyBubbleStore.opens(c).wire }, set = { c, v -> ReplyBubbleStore.setOpens(c, str(v)) }),
+            SettingDef("pa.replyBubblePin", "t3s.replyBubblePin", PROJECTS_PA, R.string.t3s_reply_bubble_pin, SettingType.BOOL,
+                get = { c -> ReplyBubbleStore.pinned(c) }, set = { c, v -> ReplyBubbleStore.setPinned(c, bool(v)); ReplyBubble.refresh() }),
             SettingDef("pa.afterSending", "t3s.after", PROJECTS_PA, R.string.t3s_after_sending, SettingType.CHOICE,
                 choices = { listOf(Choice("close", R.string.t3s_close), Choice("stayOpen", R.string.t3s_stay_open)) },
                 get = { c -> if (T3QuickStore.stayOpen(c)) "stayOpen" else "close" }, set = { c, v -> T3QuickStore.setStayOpen(c, v == "stayOpen") }),

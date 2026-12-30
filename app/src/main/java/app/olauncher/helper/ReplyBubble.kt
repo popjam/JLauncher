@@ -1,0 +1,636 @@
+package app.olauncher.helper
+
+import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.Application
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.media.AudioManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityWindowInfo
+import app.olauncher.QuickSheetActivity
+import app.olauncher.data.Prefs
+import app.olauncher.t3.AvatarBubble
+import app.olauncher.t3.BubbleLayout
+import app.olauncher.t3.BubbleLine
+import app.olauncher.t3.BubbleShape
+import app.olauncher.t3.BubbleSize
+import app.olauncher.t3.BubbleTalk
+import app.olauncher.t3.Cell
+import app.olauncher.t3.ReplyBubbleRules
+import app.olauncher.t3.ReplyBubbleStore
+import app.olauncher.t3.AssistantFace
+import app.olauncher.t3.T3AssistantNotify
+import app.olauncher.t3.T3AssistantStore
+import app.olauncher.t3.T3Block
+import app.olauncher.t3.T3Lock
+import app.olauncher.t3.T3Moods
+import app.olauncher.ui.AssistantPageFragment
+import app.olauncher.ui.AvatarNow
+import app.olauncher.ui.HomeBubble
+import app.olauncher.ui.RowGate
+import app.olauncher.ui.T3Gate
+import app.olauncher.ui.t3ui.AssistantFaceDraw
+import app.olauncher.ui.t3ui.ReplyFaceView
+import app.olauncher.ui.t3ui.ReplyWordsView
+import app.olauncher.ui.t3ui.ReplyZoneView
+import kotlin.concurrent.thread
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+@SuppressLint("StaticFieldLeak")
+object ReplyBubble {
+
+    const val EXTRA_BUBBLE = "app.olauncher.quick.BUBBLE"
+    private const val FACE_DP = 56
+    private const val ZONE_DP = 60
+    private const val PICTURE_MS = 80L
+    private const val HOME_SETTLE_MS = 300L
+
+    class Arrived(val id: String, val body: String, val short: String?, val shortPending: Boolean, val kind: String?,
+                  val replyTo: List<String>, val face: String?, val quiet: Boolean)
+
+    private class Message(val id: String, val body: String, var short: String?, var pending: Boolean, val face: String?) {
+        var whole = false
+        var home = false
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var service: AccessibilityService? = null
+    private var message: Message? = null
+    private var waiting = false
+    private var faceView: ReplyFaceView? = null
+    private var faceParams: WindowManager.LayoutParams? = null
+    private var wordsView: ReplyWordsView? = null
+    private var zones: List<ReplyZoneView> = emptyList()
+    private var dragging = false
+    private var picture = false
+    private var sideWindows = 0
+    private var watched = false
+    private var listening = false
+
+    private fun windows(context: Context) = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+    fun attach(service: AccessibilityService) {
+        this.service = service
+        watch(service.application)
+        if (!listening) {
+            listening = true
+            T3AssistantStore.addListener(changed)
+        }
+        refresh()
+    }
+
+    fun detach() {
+        removeViews()
+        service = null
+    }
+
+    private fun watch(app: Application) {
+        if (watched) return
+        watched = true
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                if (activity !is QuickSheetActivity) return
+                sideWindows++
+                refresh()
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                if (activity !is QuickSheetActivity) return
+                sideWindows = (sideWindows - 1).coerceAtLeast(0)
+                refresh()
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+    }
+
+    fun assistantLocked(context: Context): Boolean =
+        T3Lock.assistantLocked(T3Lock.current(context)) || T3Block.on(context) || T3Gate.cardsOnly(context) || RowGate.assistantLocked(context)
+
+    private fun screenUsable(context: Context) = context.getSystemService(PowerManager::class.java).isInteractive &&
+        !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    private fun chatShown() = sideWindows > 0 || AssistantPageFragment.front != null
+
+    private fun covered() = (service as? MyAccessibilityService)?.coversScreen == true
+
+    private fun appWindows(): List<AccessibilityWindowInfo> = runCatching { service?.windows }.getOrNull().orEmpty()
+
+    private fun keyboardTop(windows: List<AccessibilityWindowInfo>): Int? = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        ?.let { w -> Rect().also { w.getBoundsInScreen(it) }.top }?.takeIf { it > 0 }
+
+    private fun fullscreen(windows: List<AccessibilityWindowInfo>): Boolean = windows.isNotEmpty() && windows.none { w ->
+        w.type == AccessibilityWindowInfo.TYPE_SYSTEM && Rect().also { w.getBoundsInScreen(it) }.let { it.top == 0 && it.height() < (service?.resources?.displayMetrics?.heightPixels ?: 0) / 4 }
+    }
+
+    fun arrived(context: Context, arrived: Arrived) = main.post {
+        CrashLog.guard { take(context.applicationContext, arrived) }
+    }
+
+    private fun take(app: Context, a: Arrived) {
+        val mode = ReplyBubbleStore.mode(app)
+        val home = HomeBubble.current
+        val windows = appWindows()
+        val locked = assistantLocked(app)
+        val scene = ReplyBubbleRules.Scene(
+            on = mode != ReplyBubbleRules.Mode.OFF,
+            counts = ReplyBubbleRules.counts(mode, a.kind, a.replyTo, ReplyBubbleStore.sent(app)),
+            appNews = a.id.startsWith(ReplyBubbleRules.APP_NEWS),
+            locked = locked,
+            screen = screenUsable(app),
+            service = service != null,
+            chatShown = chatShown(),
+            blockScreen = covered(),
+            call = app.getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL,
+            bedtime = Bedtime.on(),
+            quiet = a.quiet,
+            fullscreen = fullscreen(windows),
+            sideways = app.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            keyboard = keyboardTop(windows) != null,
+            home = home != null,
+            homeOn = ReplyBubbleStore.home(app),
+            homeAvatar = home?.canSay() == true,
+        )
+        val next = Message(a.id, a.body, a.short, a.shortPending && a.short == null, a.face)
+        val arrival = ReplyBubbleRules.arrival(scene)
+        if (arrival == ReplyBubbleRules.Arrival.NONE) {
+            val pinned = ReplyBubbleStore.pinned(app) && scene.on && scene.counts && !scene.appNews && !locked && !scene.chatShown
+            if (pinned) {
+                forget()
+                message = next
+                refresh()
+            }
+            return
+        }
+        forget()
+        message = next
+        next.home = arrival == ReplyBubbleRules.Arrival.HOME
+        if (arrival == ReplyBubbleRules.Arrival.FACE) return refresh()
+        if (next.pending) {
+            waiting = true
+            refresh()
+            main.postDelayed(waited, ReplyBubbleRules.SHORT_WAIT_MS)
+        } else speak()
+    }
+
+    private val waited = Runnable { CrashLog.guard { if (waiting) speak() } }
+
+    private fun speak() {
+        val m = message ?: return
+        waiting = false
+        main.removeCallbacks(waited)
+        val context = service ?: HomeBubble.current?.context ?: return
+        if (!screenUsable(context) || assistantLocked(context) || chatShown() || covered()) return refresh()
+        if (m.home) sayAtHome(m) else openWords(m)
+    }
+
+    private fun sayAtHome(m: Message) {
+        val home = HomeBubble.current ?: return
+        val words = ReplyBubbleRules.words(m.body, m.short) { home.fits(it) } ?: return
+        m.whole = words.whole && !m.pending
+        home.say(words.text, ReplyBubbleRules.shrinkMs(ReplyBubbleStore.shrink(home.context))) { tapped ->
+            if (message !== m) return@say
+            if (tapped) read(home.context.applicationContext, m)
+            forget()
+            refresh()
+        }
+        refresh()
+    }
+
+    fun short(context: Context, id: String, short: String) = main.post {
+        CrashLog.guard {
+            val m = message?.takeIf { it.id == id && it.short == null } ?: return@guard
+            m.short = short
+            m.pending = false
+            if (waiting) speak()
+            else if (m.home) HomeBubble.current?.takeIf { it.saying }?.let { sayAtHome(m) }
+            else if (wordsView != null) openWords(m)
+        }
+    }
+
+    fun resolved(context: Context, id: String?) = main.post {
+        CrashLog.guard {
+            if (!ReplyBubbleRules.goneFor(message?.id, id)) return@guard
+            gone()
+        }
+    }
+
+    private fun gone() {
+        if (message?.home == true) HomeBubble.current?.unsay()
+        forget()
+        refresh()
+    }
+
+    private val changed: () -> Unit = {
+        CrashLog.guard {
+            val m = message
+            val context = service
+            val read = m != null && context != null &&
+                (T3AssistantStore.wasRead(context, m.id) || T3AssistantStore.chat(context)?.chat?.firstOrNull { it.id == m.id }?.read == true)
+            if (read) gone() else refresh()
+        }
+    }
+
+    private fun forget() {
+        waiting = false
+        main.removeCallbacks(waited)
+        closeWords()
+        message = null
+    }
+
+    fun cameHome() = main.postDelayed({
+        CrashLog.guard {
+            val m = message
+            val home = HomeBubble.current
+            if (m != null && home != null && !m.home) {
+                if (wordsView != null && ReplyBubbleStore.home(home.context) && home.canSay()) {
+                    closeWords()
+                    m.home = true
+                    sayAtHome(m)
+                } else if (!ReplyBubbleStore.pinned(home.context)) forget()
+            }
+            refresh()
+        }
+    }, HOME_SETTLE_MS)
+
+    fun leftHome() = main.post {
+        CrashLog.guard {
+            if (message?.home == true && !waiting) forget()
+            else message?.home = false
+            refresh()
+        }
+    }
+
+    fun screenOff() {
+        CrashLog.guard {
+            if (message?.home == true) HomeBubble.current?.unsay()
+            if (waiting) {
+                waiting = false
+                main.removeCallbacks(waited)
+            }
+            closeWords()
+            removeViews()
+        }
+    }
+
+    fun refresh() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { refresh() }
+            return
+        }
+        CrashLog.guard { show() }
+    }
+
+    private fun show() {
+        val context = service ?: return
+        if (dragging) return
+        val pinned = ReplyBubbleStore.pinned(context)
+        if (message == null && !pinned) return removeViews()
+        if (ReplyBubbleStore.mode(context) == ReplyBubbleRules.Mode.OFF) {
+            forget()
+            return removeViews()
+        }
+        val locked = assistantLocked(context)
+        val blocked = covered()
+        if (locked || blocked && !pinned) {
+            if (message?.home == true) HomeBubble.current?.unsay()
+            forget()
+        }
+        val home = HomeBubble.current
+        val shows = ReplyBubbleRules.faceShows(ReplyBubbleRules.Faces(
+            pinned = pinned,
+            message = message != null && message?.home != true,
+            locked = locked,
+            screen = screenUsable(context),
+            chatShown = chatShown(),
+            blockScreen = blocked,
+            picture = picture,
+            homeAvatar = home != null && home.canSay(),
+        ))
+        if (!shows) {
+            closeWords()
+            return removeViews()
+        }
+        showFace(context, pinned, locked)
+    }
+
+    private fun screen(context: Context): ReplyBubbleRules.Screen {
+        val manager = windows(context)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            val metrics = manager.currentWindowMetrics
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            return ReplyBubbleRules.Screen(metrics.bounds.width(), metrics.bounds.height(), insets.top, insets.bottom)
+        }
+        val shown = context.resources.displayMetrics
+        val bar = (24 * shown.density).roundToInt()
+        return ReplyBubbleRules.Screen(shown.widthPixels, shown.heightPixels, bar, 2 * bar)
+    }
+
+    private fun dp(context: Context, value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
+
+    private fun params(width: Int, height: Int, x: Int, y: Int, touch: Boolean) = WindowManager.LayoutParams(
+        width, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            if (touch) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        this.x = x
+        this.y = y
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) fitInsetsTypes = 0
+    }
+
+    private fun showFace(context: AccessibilityService, pinned: Boolean, locked: Boolean) {
+        val size = dp(context, FACE_DP)
+        val screen = screen(context)
+        val spot = ReplyBubbleStore.spot(context)
+        val x = ReplyBubbleRules.faceX(screen, spot, size, dp(context, 8))
+        val y = ReplyBubbleRules.faceY(screen, spot, size, keyboardTop(appWindows()))
+        val unread = message != null && wordsView == null
+        val view = faceView
+        if (view == null) {
+            val made = ReplyFaceView(context)
+            face(context, made)
+            made.unread = unread
+            made.locked = pinned
+            made.faded = locked
+            made.contentDescription = T3AssistantStore.name(context)
+            made.setOnTouchListener(Touch())
+            made.setOnClickListener { tapped() }
+            val lp = params(size, size, x, y, true)
+            if (runCatching { windows(context).addView(made, lp) }.isFailure) return
+            faceView = made
+            faceParams = lp
+            return
+        }
+        val lp = faceParams ?: return
+        if (view.unread != unread || view.locked != pinned || view.faded != locked) {
+            view.unread = unread
+            view.locked = pinned
+            view.faded = locked
+            view.invalidate()
+        }
+        if (lp.x != x || lp.y != y) {
+            lp.x = x
+            lp.y = y
+            runCatching { windows(context).updateViewLayout(view, lp) }
+        }
+    }
+
+    private fun face(context: Context, view: ReplyFaceView) {
+        view.drawing = AvatarNow.avatar(context)?.drawing(T3Moods.NORMAL)
+        if (view.drawing != null) return
+        val face = AssistantFace.parseText(message?.face) ?: T3AssistantStore.face(context) ?: AssistantFace.DEFAULT
+        view.fallback = AssistantFaceDraw.bitmap(face, dp(context, FACE_DP), null, 0f)
+    }
+
+    private fun bubble(context: Context): AvatarBubble = AvatarNow.avatar(context)?.bubble
+        ?: AvatarBubble.plain(AssistantFace.orDefault(T3AssistantStore.face(context)).colors)
+
+    private class Fit(val cell: Int, val layout: BubbleLayout)
+
+    private fun measure(context: Context, bubble: AvatarBubble, text: String, screen: ReplyBubbleRules.Screen, cell: Int): Fit {
+        val most = screen.width / cell - 8
+        return Fit(cell, BubbleLayout.of(bubble, BubbleLine("", "", "", text), most))
+    }
+
+    private fun openWords(m: Message) {
+        val context = service ?: return
+        closeWords()
+        refresh()
+        if (faceView == null) return
+        val screen = screen(context)
+        val bubble = bubble(context)
+        val usual = BubbleSize.cell(min(screen.width, screen.height), Prefs(context).bubbleSize)
+        val least = (usual - 1).coerceAtLeast(2).coerceAtMost(usual)
+        val tallest = screen.height / ReplyBubbleRules.TALLEST
+        fun fits(text: String, cell: Int) = measure(context, bubble, text, screen, cell).layout.height * cell <= tallest
+        val whole = ReplyBubbleRules.clean(m.short ?: m.body)
+        val cell = (usual downTo least).firstOrNull { fits(whole, it) } ?: least
+        val words = ReplyBubbleRules.words(m.body, m.short) { fits(it, cell) } ?: return
+        m.whole = words.whole && !m.pending
+        val fit = measure(context, bubble, words.text, screen, cell)
+        val layout = fit.layout
+        val lp = faceParams ?: return
+        val size = dp(context, FACE_DP)
+        val below = ReplyBubbleRules.below(screen, lp.y, size)
+        val tail = 6
+        val gap = dp(context, 4)
+        val across = screen.width / cell
+        val centre = (lp.x + size / 2) / cell
+        val left = (centre - layout.width / 2).coerceIn(2, (across - layout.width - 2).coerceAtLeast(2))
+        val base = (centre - left).coerceIn(8, (layout.width - 8).coerceAtLeast(8))
+        val top = if (below) (lp.y + size + gap) / cell + tail else (lp.y - gap) / cell - tail - layout.height
+        val side = if (below) BubbleShape.Side.TOP else BubbleShape.Side.BOTTOM
+        val tip = Cell((centre - left).coerceIn(2, layout.width - 3), if (below) -tail else layout.height - 1 + tail)
+        val shell = BubbleShape.draw(layout.bubble, layout.width, layout.height, BubbleShape.Tail(side, tip, base))
+        val cells = shell.cells
+        layout.words(cells, -shell.left, -shell.top, BubbleTalk(BubbleLine("", "", "", words.text), false))
+        val bitmap = Bitmap.createBitmap(cells.width, cells.height, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(cells.pixels, 0, cells.width, 0, 0, cells.width, cells.height)
+        val view = ReplyWordsView(context, bitmap, cell, words.text)
+        view.setOnTouchListener(Touch())
+        view.setOnClickListener { tapped() }
+        val at = params(cells.width * cell, cells.height * cell, (left + shell.left) * cell, (top + shell.top) * cell, true)
+        if (runCatching { windows(context).addView(view, at) }.isFailure) return
+        wordsView = view
+        refresh()
+        view.announceForAccessibility(words.text)
+        ReplyBubbleRules.shrinkMs(ReplyBubbleStore.shrink(context))?.let { main.postDelayed(shrink, it) }
+    }
+
+    private val shrink = Runnable {
+        CrashLog.guard {
+            closeWords()
+            refresh()
+        }
+    }
+
+    private fun closeWords() {
+        main.removeCallbacks(shrink)
+        val view = wordsView ?: return
+        wordsView = null
+        service?.let { runCatching { windows(it).removeViewImmediate(view) } }
+    }
+
+    private fun removeViews() {
+        closeWords()
+        val context = service ?: return
+        faceView?.let { runCatching { windows(context).removeViewImmediate(it) } }
+        faceView = null
+        faceParams = null
+        zones.forEach { runCatching { windows(context).removeViewImmediate(it) } }
+        zones = emptyList()
+        dragging = false
+    }
+
+    private fun read(app: Context, m: Message) {
+        if (!ReplyBubbleRules.marksRead(m.whole, m.id, T3AssistantStore.chat(app)?.chat.orEmpty())) return
+        T3AssistantNotify.cancel(app)
+        thread(name = "t3-bubble-read") { T3AssistantStore.markRead(app, m.id) }
+    }
+
+    private fun dismiss() {
+        val context = service ?: return
+        val m = message
+        if (wordsView == null && ReplyBubbleStore.pinned(context)) return
+        if (m != null && wordsView != null) read(context.applicationContext, m)
+        forget()
+        refresh()
+    }
+
+    private fun tapped() {
+        val context = service ?: return
+        forget()
+        open(context)
+        refresh()
+    }
+
+    fun open(context: Context) {
+        CrashLog.guard {
+            context.startActivity(QuickSheetActivity.intent(context, false)
+                .putExtra(EXTRA_BUBBLE, ReplyBubbleStore.opens(context).wire)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    private fun startDrag(context: AccessibilityService) {
+        dragging = true
+        main.removeCallbacks(shrink)
+        wordsView?.visibility = View.INVISIBLE
+        val size = dp(context, ZONE_DP)
+        val screen = screen(context)
+        zones = ReplyBubbleRules.Zone.entries.map { zone ->
+            val view = ReplyZoneView(context, zone == ReplyBubbleRules.Zone.LOCK)
+            val (x, y) = ReplyBubbleRules.zoneCentre(screen, zone, dp(context, FACE_DP))
+            runCatching { windows(context).addView(view, params(size, size, x - size / 2, y - size / 2, false)) }
+            view
+        }
+    }
+
+    private fun drop(context: AccessibilityService, zone: ReplyBubbleRules.Zone?, x: Int, y: Int) {
+        zones.forEach { runCatching { windows(context).removeViewImmediate(it) } }
+        zones = emptyList()
+        dragging = false
+        when (zone) {
+            ReplyBubbleRules.Zone.DISMISS -> {
+                ReplyBubbleStore.setPinned(context, false)
+                forget()
+            }
+            ReplyBubbleRules.Zone.LOCK -> ReplyBubbleStore.setPinned(context, true)
+            null -> ReplyBubbleStore.setSpot(context, ReplyBubbleRules.dropped(screen(context), dp(context, FACE_DP), x, y))
+        }
+        removeViews()
+        refresh()
+    }
+
+    private class Touch : View.OnTouchListener {
+        private var downX = 0f
+        private var downY = 0f
+        private var startX = 0
+        private var startY = 0
+        private var gesture = ReplyBubbleRules.Gesture.NONE
+        private var held: Runnable? = null
+        private var zone: ReplyBubbleRules.Zone? = null
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouch(v: View, event: MotionEvent): Boolean {
+            val context = service ?: return true
+            val dx = event.rawX - downX
+            val dy = event.rawY - downY
+            val slop = ViewConfiguration.get(context).scaledTouchSlop
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    startX = faceParams?.x ?: 0
+                    startY = faceParams?.y ?: 0
+                    gesture = ReplyBubbleRules.Gesture.NONE
+                    zone = null
+                    held = Runnable {
+                        gesture = ReplyBubbleRules.Gesture.DRAG
+                        faceView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        if (v !== faceView) v.visibility = View.INVISIBLE
+                        startDrag(context)
+                    }.also { main.postDelayed(it, ViewConfiguration.getLongPressTimeout().toLong()) }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (gesture == ReplyBubbleRules.Gesture.NONE && ReplyBubbleRules.gesture(dx, dy, 0L, slop, 1L) == ReplyBubbleRules.Gesture.SWIPE) {
+                        held?.let { main.removeCallbacks(it) }
+                        gesture = ReplyBubbleRules.Gesture.SWIPE
+                    }
+                    if (gesture == ReplyBubbleRules.Gesture.DRAG) move(context, startX + dx.roundToInt(), startY + dy.roundToInt())
+                    if (gesture == ReplyBubbleRules.Gesture.SWIPE) v.alpha = (1f - abs(dx) / v.width.coerceAtLeast(1)).coerceIn(0.3f, 1f)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    held?.let { main.removeCallbacks(it) }
+                    val up = event.actionMasked == MotionEvent.ACTION_UP
+                    v.alpha = 1f
+                    when (gesture) {
+                        ReplyBubbleRules.Gesture.DRAG -> {
+                            val x = faceParams?.x ?: startX
+                            val y = faceParams?.y ?: startY
+                            drop(context, if (up) zone else null, x, y)
+                        }
+                        ReplyBubbleRules.Gesture.SWIPE -> if (up && ReplyBubbleRules.swiped(dx, dp(context, FACE_DP))) dismiss()
+                        ReplyBubbleRules.Gesture.NONE -> if (up && abs(dx) <= slop && abs(dy) <= slop) v.performClick()
+                    }
+                }
+            }
+            return true
+        }
+
+        private fun move(context: AccessibilityService, x: Int, y: Int) {
+            val view = faceView ?: return
+            val lp = faceParams ?: return
+            val size = dp(context, FACE_DP)
+            val screen = screen(context)
+            lp.x = x.coerceIn(0, (screen.width - size).coerceAtLeast(0))
+            lp.y = y.coerceIn(screen.top, (screen.height - screen.bottom - size).coerceAtLeast(screen.top))
+            runCatching { windows(context).updateViewLayout(view, lp) }
+            val now = ReplyBubbleRules.zone(screen, lp.x + size / 2, lp.y + size / 2, size)
+            if (now != null && now != zone) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            zone = now
+            zones.forEachIndexed { i, v -> v.reached = ReplyBubbleRules.Zone.entries[i] == now }
+        }
+    }
+
+    fun aroundPicture(take: (done: () -> Unit) -> Unit) {
+        if (faceView == null && wordsView == null) return take {}
+        picture = true
+        faceView?.visibility = View.INVISIBLE
+        wordsView?.visibility = View.INVISIBLE
+        main.postDelayed({
+            take {
+                picture = false
+                faceView?.visibility = View.VISIBLE
+                wordsView?.visibility = View.VISIBLE
+                refresh()
+            }
+        }, PICTURE_MS)
+    }
+}

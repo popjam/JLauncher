@@ -71,4 +71,19 @@
     <string name="t3s_glass_messages">Glass messages</string>
     <string name="t3s_glass_panel">Glass panel</string>
     <string name="t3s_glass_fade">Fade to dark</string>
+    <string name="t3s_reply_bubble">Reply bubble</string>
+    <string name="t3s_reply_bubble_off">Off</string>
+    <string name="t3s_reply_bubble_side">Side button replies</string>
+    <string name="t3s_reply_bubble_replies">Replies to me</string>
+    <string name="t3s_reply_bubble_all">Every message</string>
+    <string name="t3s_reply_bubble_home">Show on Home</string>
+    <string name="t3s_reply_bubble_shrink">Bubble shrinks after</string>
+    <string name="t3s_seconds_5">5 seconds</string>
+    <string name="t3s_seconds_10">10 seconds</string>
+    <string name="t3s_seconds_20">20 seconds</string>
+    <string name="t3s_seconds_30">30 seconds</string>
+    <string name="t3s_never">Never</string>
+    <string name="t3s_reply_bubble_opens">Bubble opens</string>
+    <string name="t3s_glass_chat">Glass chat</string>
+    <string name="t3s_reply_bubble_pin">Keep on screen</string>
 </resources>

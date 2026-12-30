@@ -125,8 +125,8 @@ class T3Api(server: String, private val token: String? = null, private val conne
         raw("POST", "/push/received", body.toString(), timeoutMs = RECEIPT_MS)
     }
 
-    fun putDevice(fcmToken: String) {
-        call("PUT", "/device", JSONObject().put("fcmToken", fcmToken).toString())
+    fun putDevice(fcmToken: String, replyBubble: Boolean) {
+        call("PUT", "/device", JSONObject().put("fcmToken", fcmToken).put("replyBubble", replyBubble).toString())
     }
 
     /** `DELETE /device`: signs this phone out (its session is revoked) */

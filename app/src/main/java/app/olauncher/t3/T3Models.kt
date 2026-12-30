@@ -645,6 +645,10 @@ data class T3PushMessage(
     val messageId: String? = null,
     val face: String? = null,
     val fromAssistant: Boolean = false,
+    val messageKind: String? = null,
+    val replyTo: List<String> = emptyList(),
+    val shortPending: Boolean = false,
+    val short: String? = null,
 ) {
     val restarting get() = kind == RESTARTING
 
@@ -676,6 +680,11 @@ data class T3PushMessage(
         const val ASSISTANT = "assistant"
         const val ASSISTANT_FACE = "assistant-face"
 
+        private fun ids(json: String?): List<String> = runCatching {
+            val a = org.json.JSONArray(json.orEmpty())
+            (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }
+        }.getOrDefault(emptyList())
+
         fun parse(data: Map<String, String>): T3PushMessage? {
             fun get(name: String) = data[name]?.takeIf { it.isNotBlank() }
             val kind = get("kind")?.takeIf { it == "resolved" || it == DIGEST || it == RESTARTING || it == SETTINGS || it == ASSISTANT || it == ASSISTANT_FACE || T3Kind.of(it) != null } ?: return null
@@ -686,7 +695,8 @@ data class T3PushMessage(
             val updateOnly = data["updateOnly"] == "true" || (!data.containsKey("updateOnly") && !quiet && data["silent"] == "true")
             return T3PushMessage(kind, threadId, get("requestId"), get("turnId"), updateOnly && kind != DIGEST,
                 data["title"].orEmpty(), data["body"].orEmpty(), get("key"), get("environmentId"), get("machine"), get("iconId"),
-                quiet, get("pushId"), data["yesNo"] == "true", get("until"), get("messageId"), get("face"), data["assistant"] == "true")
+                quiet, get("pushId"), data["yesNo"] == "true", get("until"), get("messageId"), get("face"), data["assistant"] == "true",
+                get("messageKind"), ids(get("replyTo")), data["shortPending"] == "true", get("short"))
         }
     }
 }

@@ -96,6 +96,9 @@ object T3BackupAnswers {
             "title" to T3AssistantStore.name(app),
             "body" to message.text.take(500),
             "messageId" to message.id,
+            "messageKind" to message.kind,
+            "replyTo" to org.json.JSONArray(message.replyTo).toString(),
+            "short" to message.short.orEmpty(),
             "quiet" to (T3Quiet.now(app) == true).toString(),
         ))
         seen(app, message.id)

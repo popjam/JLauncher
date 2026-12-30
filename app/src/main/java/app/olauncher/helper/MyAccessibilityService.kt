@@ -55,6 +55,7 @@ class MyAccessibilityService : AccessibilityService() {
         runCatching { registerReceiver(screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         runCatching { registerReceiver(screenOn, android.content.IntentFilter(Intent.ACTION_SCREEN_ON)) }
         breakBubble.start()
+        ReplyBubble.attach(this)
         app.olauncher.ui.Faces.warm(this)
     }
 
@@ -65,6 +66,7 @@ class MyAccessibilityService : AccessibilityService() {
     private val screenOff = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = CrashLog.guard {
             app.olauncher.t3.OffPhoneStore.putDown(context)
+            ReplyBubble.screenOff()
             if (Lockdown.screenOff(context)) {
                 LockdownSystem.syncLater(context)
                 breakBubble.refresh()
@@ -76,6 +78,7 @@ class MyAccessibilityService : AccessibilityService() {
         override fun onReceive(context: Context, intent: Intent) {
             lookSoon()
             checkNowIfSlow()
+            ReplyBubble.refresh()
         }
     }
 
@@ -158,6 +161,7 @@ class MyAccessibilityService : AccessibilityService() {
     private val unlocked = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             app.olauncher.t3.SecretMemory.sweepLater()
+            ReplyBubble.refresh()
             CrashLog.guard { app.olauncher.t3.OffPhoneStore.look(context, unlocked = true) }
             LockdownSync.pull(context)
         }
@@ -181,6 +185,7 @@ class MyAccessibilityService : AccessibilityService() {
                 // only when the app in front may be a browser
                 if (blockView == null && browserInFront()) checkSite()
                 LockdownSystem.syncLater(service)
+                ReplyBubble.refresh()
             }
             if (runCatching { (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive }.getOrDefault(true)) lookSoon()
             main.postDelayed(this, runCatching { nextCheck() }.getOrDefault(PowerRules.CHECK_MS))
@@ -195,6 +200,7 @@ class MyAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 lookAt(event)
                 onWindowChanged(event)
+                ReplyBubble.refresh()
                 guardSoon(event)
                 siteSoon(event)
             }
@@ -389,6 +395,7 @@ class MyAccessibilityService : AccessibilityService() {
             )
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager).addView(root, params)
             blockView = root
+            ReplyBubble.refresh()
             blockToHome = toHome
             blockSticky = sticky
             if (quiet) holdAudio()
@@ -418,6 +425,7 @@ class MyAccessibilityService : AccessibilityService() {
         blockSticky = false
         releaseAudio()
         runCatching { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(view) }
+        ReplyBubble.refresh()
     }
 
     // Taking audio focus while the block screen shows stops a blocked app's video or music playing underneath
@@ -785,6 +793,7 @@ class MyAccessibilityService : AccessibilityService() {
             )
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager).addView(root, params)
             gateView = root
+            ReplyBubble.refresh()
             gatePackage = pkg
             gateScreen = screen
             screen.start()
@@ -809,6 +818,7 @@ class MyAccessibilityService : AccessibilityService() {
         } catch (e: Exception) {
             e.printStackTrace()
         }
+        ReplyBubble.refresh()
     }
 
     /** Closes [pkg] if it's still on screen when its time runs out. */
@@ -843,6 +853,7 @@ class MyAccessibilityService : AccessibilityService() {
         runCatching { unregisterReceiver(unlocked) }
         runCatching { unregisterReceiver(screenOff) }
         runCatching { unregisterReceiver(screenOn) }
+        ReplyBubble.detach()
         breakBubble.stop()
         main.removeCallbacks(guard)
         main.removeCallbacks(recheck)
@@ -858,6 +869,7 @@ class MyAccessibilityService : AccessibilityService() {
         runCatching { unregisterReceiver(unlocked) }
         runCatching { unregisterReceiver(screenOff) }
         runCatching { unregisterReceiver(screenOn) }
+        ReplyBubble.detach()
         breakBubble.stop()
         main.removeCallbacks(guard)
         main.removeCallbacks(recheck)

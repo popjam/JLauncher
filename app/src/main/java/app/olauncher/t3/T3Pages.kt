@@ -371,6 +371,7 @@ object T3PageRules {
 
     fun phoneDim(id: String, phone: (String) -> T3PhoneValue?): Boolean = when {
         id.startsWith("home.scene") && id != "home.scene" -> phone("home.scene")?.value == false
+        id.startsWith("pa.replyBubble") && id != "pa.replyBubble" -> phone("pa.replyBubble")?.value == "off"
         id == "pa.pillStyle" || id.startsWith("pa.pill.") -> phone("pa.pills")?.value == false
         id == "pa.iconsOpen" -> {
             val off = T3ChatPill.entries.filter { phone("pa.pill.${it.id}")?.value == false }.map { it.id }.toSet()

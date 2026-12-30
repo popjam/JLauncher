@@ -6,6 +6,8 @@ import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.QuickKey
 import app.olauncher.helper.ScreenSight
 import app.olauncher.helper.showToast
+import app.olauncher.t3.T3PageHeading
+import app.olauncher.t3.T3PageRow
 import app.olauncher.t3.T3LineControl
 import app.olauncher.t3.T3LineShow
 import app.olauncher.t3.T3Models
@@ -35,12 +37,31 @@ internal object QuickSheetSettings {
         },
     )
 
-    fun withOverlay(context: Context, page: T3Page): T3Page = if (page.id != "side") page else T3PageRules.withPhone(page, listOf(
+    private fun withReplyBubble(context: Context, page: T3Page): T3Page {
+        fun line(key: String, name: Int, id: String, switch: Boolean) =
+            T3PageLine("side/$key", context.getString(name), "", T3LineControl.Phone(id, switch = switch, show = T3LineShow()))
+        val wanted = listOf(
+            line("reply-bubble", R.string.t3s_reply_bubble, "pa.replyBubble", false),
+            line("reply-bubble-home", R.string.t3s_reply_bubble_home, "pa.replyBubbleHome", true),
+            line("reply-bubble-shrink", R.string.t3s_reply_bubble_shrink, "pa.replyBubbleShrink", false),
+            line("reply-bubble-opens", R.string.t3s_reply_bubble_opens, "pa.replyBubbleOpens", false),
+            line("reply-bubble-pin", R.string.t3s_reply_bubble_pin, "pa.replyBubblePin", true),
+        )
+        fun id(row: T3PageRow) = ((row as? T3PageLine)?.control as? T3LineControl.Phone)?.id
+        val have = page.rows.mapNotNull { id(it) }.toSet()
+        val ours = wanted.mapNotNull { id(it) }
+        val last = page.rows.indexOfLast { id(it) in ours }
+        val missing = wanted.filter { id(it) !in have }
+        if (last < 0) return page.copy(rows = page.rows + T3PageHeading(context.getString(R.string.t3s_reply_bubble)) + wanted)
+        return page.copy(rows = page.rows.take(last + 1) + missing + page.rows.drop(last + 1))
+    }
+
+    fun withOverlay(context: Context, page: T3Page): T3Page = if (page.id != "side") page else withReplyBubble(context, T3PageRules.withPhone(page, listOf(
         T3PageLine("side/screen-picture", context.getString(R.string.t3s_screen_on_open), context.getString(R.string.t3s_screen_on_open_info),
             T3LineControl.Phone("pa.screenOnOpen", switch = true, show = T3LineShow())),
         T3PageLine("side/private-apps", context.getString(R.string.t3s_private_apps), context.getString(R.string.t3s_private_apps_info),
             T3LineControl.Phone(PRIVATE_APPS, switch = false, show = T3LineShow(count = "apps"))),
-    ))
+    )))
 
     fun pickPrivateApps(page: SettingsFragment, title: String) {
         val context = page.requireContext()
