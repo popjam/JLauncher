@@ -339,11 +339,17 @@ abstract class ListPageFragment : Fragment() {
     /** Which read is the latest: an older one finishing late is dropped */
     private var reads = 0
 
-    internal open fun reload() {
+    internal open fun reload() = read(quiet = false)
+
+    internal fun reloadQuietly() = read(quiet = true)
+
+    internal open fun showValues(): Boolean = false
+
+    private fun read(quiet: Boolean) {
         val context = context?.applicationContext ?: return
         val key = cacheKey
         val asked = ++reads
-        if (loaded != null) waiting(true)
+        if (loaded != null && !quiet) waiting(true)
         worker.execute {
             val data = runCatching { load(context.inAppTheme()) }.getOrNull() ?: return@execute main.post { if (asked == reads) waiting(false) }.let {}
             readAt[key] = android.os.SystemClock.elapsedRealtime()
@@ -352,8 +358,9 @@ abstract class ListPageFragment : Fragment() {
                 waiting(false)
                 cache[key] = data
                 if (data != loaded) {
+                    val before = loaded
                     loaded = data
-                    draw()
+                    if (before == null || !showValues()) draw()
                     if (scrollPending) {
                         scrollPending = false
                         _scroll?.restoreScroll(keptScroll)

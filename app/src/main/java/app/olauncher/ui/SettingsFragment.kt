@@ -1534,6 +1534,13 @@ class SettingsFragment : LockdownBaseFragment(), FolderPicked {
                 prefs.readAheadMinutes = it
                 render()
             },
+            prefs.projectsSeconds.let { now ->
+                numbered(row("projectsSeconds", getString(R.string.projects_update_every), R.string.info_projects_update_every,
+                    if (now == 0) getString(R.string.off) else getString(R.string.t3p_unit_seconds, now)), now, 0, ProjectsLiveRules.EVERY_MAX) {
+                    prefs.projectsSeconds = it
+                    render()
+                }
+            },
             SettingLabel(getString(R.string.hold_buttons)),
             row("holdOrder", getString(R.string.hold_reset_order), R.string.info_hold_reset_order, control = Control.Opens) {
                 Sheet(requireContext()).setMascot(Mascot.WARNING).setTitle(R.string.hold_reset_order)

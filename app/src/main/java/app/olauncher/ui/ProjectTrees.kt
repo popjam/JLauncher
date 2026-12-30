@@ -331,8 +331,8 @@ internal object MeowfiaWeb {
     fun cards(context: Context, fetch: Boolean): List<MeowfiaData.Card> =
         MeowfiaData.cards((if (fetch) fresh(context, CARDS, cardSources) else WebCache.cached(context, CARDS)).text)
 
-    fun health(context: Context, fetch: Boolean): MeowfiaData.Health? =
-        MeowfiaData.health((if (fetch) fresh(context, HEALTH, healthSources, HEALTH_MS) else WebCache.cached(context, HEALTH)).text)
+    fun health(context: Context, fetch: Boolean, minMs: Long = HEALTH_MS): MeowfiaData.Health? =
+        MeowfiaData.health((if (fetch) fresh(context, HEALTH, healthSources, minMs) else WebCache.cached(context, HEALTH)).text)
 
     /** A role's or flower's pixel icon ([MeowfiaIcons]); a diamond for one drawn since */
     fun icon(card: MeowfiaData.Card): String = MeowfiaIcons.BY_NAME[card.name] ?: StatIcons.DIAMOND

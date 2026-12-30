@@ -124,6 +124,7 @@ class Prefs(context: Context) {
     private val PAGE_STYLE = "PAGE_STYLE"
     private val READ_AHEAD = "READ_AHEAD"
     private val READ_AHEAD_MINUTES = "READ_AHEAD_MINUTES"
+    private val PROJECTS_SECONDS = "PROJECTS_SECONDS"
     private val LOCKDOWN_BLOCKED_DAYS = "LOCKDOWN_BLOCKED_DAYS"
     private val APP_LIMITS = "APP_LIMITS"
     private val USE_FOR_APPS = "USE_FOR_APPS"
@@ -919,6 +920,10 @@ class Prefs(context: Context) {
     var readAheadMinutes: Int
         get() = prefs.getInt(READ_AHEAD_MINUTES, app.olauncher.helper.AheadRules.EVERY)
         set(value) = prefs.edit { putInt(READ_AHEAD_MINUTES, value) }
+
+    var projectsSeconds: Int
+        get() = app.olauncher.ui.ProjectsLiveRules.seconds(prefs.getInt(PROJECTS_SECONDS, app.olauncher.ui.ProjectsLiveRules.EVERY))
+        set(value) = prefs.edit { putInt(PROJECTS_SECONDS, app.olauncher.ui.ProjectsLiveRules.seconds(value)) }
 
     /** How much a tap on the home widget adds */
     var lockdownWidgetMinutes: Int

@@ -679,8 +679,13 @@ internal object T3FolderHints {
     }
 }
 
+private fun t3Shown(f: Fragment) {
+    T3RowNumbers.shown(f)
+    ProjectsLive.shown(f, setOf(ProjectRegistry.T3)) { DataLists.changed(DataLists.FOLDER) }
+}
+
 internal fun t3Folders(): Folder = with(ProjectFolders) {
-    root(ProjectRegistry.T3, hint = T3FolderHints::project, hintTarget = T3FolderHints::projectTarget, actions = ::t3Actions, onShown = T3RowNumbers::shown, children = listOf(
+    root(ProjectRegistry.T3, hint = T3FolderHints::project, hintTarget = T3FolderHints::projectTarget, actions = ::t3Actions, onShown = ::t3Shown, children = listOf(
         Folder("assistant", { app.olauncher.t3.T3AssistantStore.name(it) }, T3Pa.GRID, Folder.Kind.Page { AssistantPageFragment.route() },
             hint = T3FolderHints::assistant, shown = { app.olauncher.t3.T3AssistantStore.usable(it) && app.olauncher.t3.T3AssistantStore.chat(it)?.enabled != false }),
         data("inbox", R.string.t3_inbox, T3Icons.INBOX, T3Lists.INBOX, hint = T3FolderHints::inbox,

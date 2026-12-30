@@ -291,6 +291,10 @@ Behaviours (keep them on every page):
 - The T3 page's Usage and Stats numbers are read before the page opens (`ui/T3RowNumbers.kt`, rules tested): one small `GET /numbers` when Home is
   shown and the last read is older than `t3p.rowMinutes` (15 min at least in battery saver), and again while the T3 page itself is on screen. No alarm
   or wake-up. The last known number stays when a read fails. Folder pages change values in place, like live lists.
+- The hints on Projects, and T3's page's Inbox and Updates, are read again while that page is on screen (`ui/ProjectsLive.kt`, rules tested): at once when it opens, then every
+  `lists.projectsSeconds` (30; 0 = only on opening; at least a minute in battery saver or while T3 can't be reached). T3 each time, the newsletter once a minute (each time while one is made), Massage
+  every 2 minutes, Meowfia every 5 (only the ETag unless it changed); the rest comes from the phone. Nothing is read with the page left or the screen off, nor for a hidden project.
+  Values change in place (`ListPageFragment.showValues`), so a touch, an open hold row or a drag isn't disturbed. A project whose hint comes from the web is added to `ProjectsLive`.
 - T3 › Computers is a list of computers (`ui/T3StatsPages.kt`, rules in `t3/T3Computers.kt`, tested), any number of them, each with its own page (siblings swiped),
   hinted with one word for how it is doing. T3 Mod works the words out (`machineState.ts`; meanings, order and settings in its AGENTS.md) and sends
   `state` and `rank` per computer in `/stats` and `/numbers`; the phone only words them. The T3 row shows the word of the highest rank. The kept copy

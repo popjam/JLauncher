@@ -453,6 +453,9 @@ object AssistantSettings {
                 min = app.olauncher.helper.AheadRules.EVERY_MIN, max = app.olauncher.helper.AheadRules.EVERY_MAX,
                 get = { c -> Prefs(c).readAheadMinutes }, set = { c, v -> Prefs(c).readAheadMinutes = int(v) },
                 unavailable = { c -> if (Lists.on(c)) null else "This build only has cards." }),
+            SettingDef("lists.projectsSeconds", "projectsSeconds", LISTS, R.string.projects_update_every, SettingType.INT,
+                min = 0, max = app.olauncher.ui.ProjectsLiveRules.EVERY_MAX,
+                get = { c -> Prefs(c).projectsSeconds }, set = { c, v -> Prefs(c).projectsSeconds = int(v) }),
 
             SettingDef("cards.pageStyle", "pageStyle", CARDS, R.string.lists_page_style, SettingType.CHOICE,
                 choices = { listOf(Choice(Lists.LISTS, R.string.lists_style_lists), Choice(Lists.CARDS, R.string.lists_style_cards)) },

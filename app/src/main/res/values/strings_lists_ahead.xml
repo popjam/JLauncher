@@ -4,6 +4,8 @@
     <string name="ahead_info_read">Loads the lists you’re likely to open next when you unlock your phone, so they open straight away. Only in JLauncher, never in battery saver.</string>
     <string name="ahead_read_every">Load ahead every</string>
     <string name="ahead_info_read_every">Minutes before a list is loaded ahead again.</string>
+    <string name="projects_update_every">Projects update every</string>
+    <string name="info_projects_update_every">How often T3’s progress and the other numbers on Projects and T3 update while the page is open. At most once a minute in battery saver or when T3 can’t be reached. Off = only when you open the page.</string>
     <string name="ahead_minutes">%d min</string>
     <string name="ahead_info_computers">How often the numbers on T3 › Computers update while the page is open. At most once a minute in battery saver or when T3 can’t be reached. Off = only when you open the page or tap Refresh.</string>
     <plurals name="ahead_delete_vouchers">

@@ -1,4 +1,5 @@
 # 2026-12-30
+- The numbers on the right in Projects, like T3's percentage, now update by themselves while you look at the page, and so does Updates on the T3 page. How often is in Settings › Lists › Projects update every.
 - The picture on an update's page is now in the middle with an orange frame around it.
 
 # 2026-12-29
