@@ -100,7 +100,7 @@ has an override that raises a limit.
   heavy work machine, and always on the always-on machine, even with Machines off. `JL_HERE_OK=1` lets one run go
   ahead, only when James asked for a build or the emulator on that machine in that thread.
 - `machines.py turnMinutes` reads `jobs.deviceDeadlineMinutes` from the same file for `emu-lock`, which keeps the last value it
-  read. The queue is first come, first served over both emulators.
+  read. The queue, over both emulators, follows James's order of the Updates list (an urgent one first), then first come, first served; a running turn finishes first.
 - `emu-lock`, `capture --both` and `gradle-locked` take their counts from it; the emulator scripts start the emulator
   with that machine's emulator cores and low priority.
 - `-cores` caps only the emulator's guest; on the Mac the core cap holds through a cold boot only because low priority

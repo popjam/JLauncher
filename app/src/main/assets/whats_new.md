@@ -2,6 +2,7 @@
 - Updates can now be put in the order you want them finished: hold a row and drag it. The first one gets the test phone or a build next, and a small number shows each one's place.
 - Hold an update to pause it, resume it, put it off until later or stop it. The same buttons are on its own page.
 - Waiting updates now show how far along they are, with what they're waiting for underneath.
+- Experiment, off until you turn on Urgent in T3 settings: mark one update as urgent, and the others pause until it is done.
 - The numbers on the right in Projects, like T3's percentage, now update by themselves while you look at the page, and so does Updates on the T3 page. How often is in Settings › Lists › Projects update every.
 - The picture on an update's page is now in the middle with an orange frame around it.
 
