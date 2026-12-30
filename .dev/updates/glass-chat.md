@@ -34,8 +34,30 @@ Decisions (made here):
 8. A locked or blocked assistant, a request card and the lock page look as they do in the Chat.
 9. Swipe up from the Overlay keeps opening the normal chat.
 
+### After the second opinion (these win over the list above)
+Names: the choice is "Glass chat", its setting "Glass chat style" directly under "Side button opens"; Clear, Light frost, Heavy frost, Glass messages (default),
+Glass panel, Fade to dark.
+
+10. Limits (7): `ForegroundStats` ends an app's time when a translucent JLauncher window opens over it, while the app stays visible. While Glass chat or the Overlay shows
+    over another app, that time counts for the app, its limit is checked on time, and a block for it closes our window and shows the block. Tests for the counting rule.
+11. "Is it the chat" also covers `T3Pages.phoneDim`, `QuickSheetActivity.show` (`fits`) and `onNewIntent`.
+12. The page turns solid, and a tap no longer closes, whenever the assistant is blocked, only cards may show, or a request card is open, also when that starts while the chat is open.
+13. Frost picture (4): Clear and Fade to dark never take one of their own. The skip check is separate from the "Add screen picture" switch, so a frost-only picture passes
+    every skip rule; it never touches drafts, `autoShot` or a file. The small copy is made before the full picture is saved or recycled.
+14. Speed: no hiding or waiting for Clear and Fade to dark when no picture is to be attached; frost-only waits 400 ms at most. The chat shows as soon as the picture is taken, with
+    the tint first, and the frost fades in. One tiny blurred bitmap (about 100 px wide) shared by everything through one shader in screen coordinates, no allocation while
+    drawing, dropped on close. The mic never waits.
+15. Full-screen frost and fade sit behind `PullDismissLayout` and fade out with the pull. Rotation or a size change drops the picture for the tint.
+16. Contrast (5): solved for the worst case over white and black, scrim included, by raising the fill's opacity. A fill of none gets a glass fill in this mode. Low-alpha words and the
+    "Reply" hint are raised; `heldBubble` loses its whole-view alpha here; accents are checked against the glass, not `pageInk`.
+17. Backing, only as wide as its content: reply suggestions, outline pills, the quote strip, words shown while speaking, names under icons, time stamps, the mood line, the status, "N added",
+    queued and "Send again" lines, notes, the dots, the name label (no solid ring), a face without a shape.
+18. Empty space (6): measured against what is drawn, since `HoldFrame` and the header are full width. About 10 dp around controls doesn't count, nor does the whole box area.
+    The first tap closes an open hold row, menu or selection, or stops a fling. Ignored while sending, transcribing or taking a picture.
+19. Glass panel grows upwards when the keyboard or a card opens, leaving a 48 dp clear strip to tap.
+
 ## Tasks
-- [ ] Second opinion on part 2 (Neon)
+- [x] Second opinion on part 2 (Neon)
 - [ ] Build and tests (Mac)
 - [ ] Emulator: side button, Home, lockdown; all six looks over a light, a dark and a busy app, normal and 480x854; time from press to visible; memory after closing
 - [ ] What's new, AGENTS.md, phone build; published from the PC
