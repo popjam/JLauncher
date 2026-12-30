@@ -2,6 +2,7 @@
 
     <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
 
+        <item name="android:defaultFocusHighlightEnabled" tools:targetApi="o">false</item>
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
 
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges
