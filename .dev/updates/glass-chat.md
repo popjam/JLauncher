@@ -109,6 +109,16 @@ Decisions (made here):
     opens (Glass chat, Chat); the last two faded when Off. In T3 Mod's `settingsPagesPlan.ts` with the phone's own fallback.
 39. Keyboard (27): what opens it today is a tap on the recording strip (`ComposeBar.throwAway(keyboard = true)`); in Glass chat it stays closed, and the box doesn't take focus when a recording ends.
 
+### On Home (James, 2026-12-30 14:49)
+"Can you make it also show up on the home screen, the short bubble, and clicking on it should dismiss it. Also optional."
+40. On a bare Home the message is said by the avatar already there, in its own bubble (`ui/HomeBubble.kt`, placed and sized as its lines are), not by a second face. A tap on the bubble only
+    dismisses it, on Home; the avatar's tap still opens the chat. With no avatar on Home, the floating bubble shows, and its tap dismisses it there too. Everywhere else a tap opens the chat.
+41. It closes by itself after "Bubble shrinks after" (the avatar with its unread sign is what is left; Never = stays). The gates, read rule (34; a tap counts as the swipe), short version and
+    `resolved` are the same. A message comes before a line the avatar was saying, and is never counted as one of its lines (weekly numbers, earned lines, `LineMemory`).
+42. A message that came while another app was in front isn't said again on Home once its bubble was dismissed; if it had shrunk to the face, coming Home drops the floating face and leaves the
+    unread sign.
+43. Own switch `pa.replyBubbleHome` "Show on Home" under the heading Reply bubble, on by default, faded when Reply bubble is Off, with its assistant action like the others.
+
 ## Tasks
 - [x] Second opinion on part 2 (Neon)
 - [ ] `short` for long assistant messages (T3 Mod, Mac)
