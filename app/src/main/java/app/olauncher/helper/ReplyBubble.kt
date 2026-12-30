@@ -710,7 +710,7 @@ object ReplyBubble {
         when (zone) {
             ReplyBubbleRules.Zone.DISMISS -> {
                 ReplyBubbleStore.setPinned(context, false)
-                forget()
+                if (flicked) dismiss() else forget()
             }
             ReplyBubbleRules.Zone.LOCK -> ReplyBubbleStore.setPinned(context, true)
             null -> if (flicked) dismiss() else ReplyBubbleStore.setSpot(context, ReplyBubbleRules.dropped(screen(context), dp(context, FACE_DP), over.atX, over.atY))

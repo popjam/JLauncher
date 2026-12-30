@@ -457,7 +457,7 @@ Behaviours (keep them on every page):
   message as `short`. `resolved` carries `messageId`. `PUT /device` `replyBubble` tells T3 Mod whether to make short versions.
 - On Home the avatar says it in its own bubble (`HomeBubble.say`), never counted as one of its lines. No avatar there = nothing floats.
 - Dragging (`ui/t3ui/ReplyDragLayer.kt`, `t3/ReplyDragRules.kt`, tested): the face follows from the first movement past the touch slop, no hold needed (holding still picks it up too); the grab point
-  stays under the finger. Taken by the words, the words go and the face closes the gap to the finger over the first 1.5 face widths. Up = zone, else a flick (`flicked`: short, fast, sideways) = dismiss, else it stays.
+  stays under the finger. Taken by the words, the words go and the face closes the gap to the finger over the first 1.5 face widths. Up = zone, else a flick (`flicked`: short, fast, sideways) = dismiss, else it stays; a flick that ends on the cross still marks the message read.
   Judge the lag from the finger's first movement to the face moving on screen (screen recording against the times of injected touches), never from the pick-up: waiting for the hold was the lag James felt.
 - One full-screen untouchable window holds a copy of the face and both zones. Making it takes a slow phone hundreds of ms, so it is made shortly after the bubble shows and kept with window alpha 0
   (Android leaves such a window out when it puts the screen together, so it costs nothing). Its first, unseen frame draws the face and zones into their own layers, so the pick-up only moves them. It is shown at touch down, before the finger has moved, and hidden again after the drop. The window being touched is only drawn
