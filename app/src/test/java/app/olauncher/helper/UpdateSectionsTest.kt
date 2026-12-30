@@ -125,12 +125,14 @@ class UpdateSectionsTest {
         assertEquals(listOf("a", "c", "d", "b", "e"), UpdateSections.moved(order, listOf("d", "b", "e"), "b"))
         assertEquals(order, UpdateSections.moved(order, listOf("a", "c"), "c"))
         assertEquals(order, UpdateSections.moved(order, listOf("x"), "x"))
+        assertEquals(order, UpdateSections.moved(order, listOf("a", "b", "x"), "b"))
     }
 
     @Test
     fun aNewOrderShowsBeforeTheServerHasIt() {
         val list = GoosepipeUpdates.parse(ranked, listOf("e/c", "e/a", "e/b", "e/d"))
-        assertEquals(listOf("C", "A", "B", "D"), UpdateSections.order(list).map { id -> list.first { it.id == id }.name })
+        assertEquals(listOf("A", "C", "B", "D"), UpdateSections.order(list).map { id -> list.first { it.id == id }.name })
+        assertEquals(listOf(1, 2, 3, 4), GoosepipeUpdates.parse(ranked, listOf("e/d", "gone", "e/c")).mapNotNull { it.rank }.sorted())
         assertNull(list.first { it.name == "P" }.rank)
     }
 
@@ -145,8 +147,23 @@ class UpdateSectionsTest {
     fun tonightGoesOnceItHasPassed() {
         val c = GoosepipeUpdates.controls(ranked)!!
         val day = java.time.LocalDate.of(2026, 12, 30)
-        assertEquals(listOf(UpdateLater.Choice.SOON to day.atTime(15, 30), UpdateLater.Choice.TONIGHT to day.atTime(21, 30), UpdateLater.Choice.TOMORROW to day.plusDays(1).atTime(8, 0)),
-            UpdateLater.choices(day.atTime(14, 0), c))
-        assertEquals(listOf(UpdateLater.Choice.SOON, UpdateLater.Choice.TOMORROW), UpdateLater.choices(day.atTime(21, 30), c).map { it.first })
+        assertEquals(listOf(UpdateLater.Choice.SOON to day.atTime(15, 30).atZone(zone), UpdateLater.Choice.TONIGHT to day.atTime(21, 30).atZone(zone), UpdateLater.Choice.TOMORROW to day.plusDays(1).atTime(8, 0).atZone(zone)),
+            UpdateLater.choices(day.atTime(14, 0).atZone(zone), c))
+        assertEquals(listOf(UpdateLater.Choice.SOON, UpdateLater.Choice.TOMORROW), UpdateLater.choices(day.atTime(21, 30).atZone(zone), c).map { it.first })
+    }
+
+    private val zone = java.time.ZoneId.of("Australia/Sydney")
+
+    @Test
+    fun aRepeatedHourMeansTheOneStillToCome() {
+        val second = java.time.Instant.parse("2027-04-03T16:30:00Z").atZone(zone)
+        val at = UpdateLater.at(second, second.toLocalDate().atTime(2, 45))
+        assertEquals(java.time.Instant.parse("2027-04-03T16:45:00Z"), at.toInstant())
+    }
+
+    @Test
+    fun lateInTheEveningTheFirstPickIsTomorrow() {
+        val now = java.time.LocalDate.of(2026, 12, 30).atTime(23, 20).atZone(zone)
+        assertEquals(java.time.LocalDate.of(2026, 12, 31).atTime(0, 0), UpdateLater.firstPick(now))
     }
 }

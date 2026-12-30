@@ -28,7 +28,7 @@ object UpdateSections {
         if (at < 0 || rest.size == order.size) return order
         val above = shown.getOrNull(at - 1)
         val below = shown.getOrNull(at + 1)
-        val up = below != null && order.indexOf(below) < order.indexOf(id)
+        val up = below != null && order.indexOf(below) in 0 until order.indexOf(id)
         val to = when {
             up -> rest.indexOf(below)
             above != null && order.indexOf(above) > order.indexOf(id) -> rest.indexOf(above) + 1

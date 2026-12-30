@@ -168,7 +168,7 @@ internal object DataLists {
         val searchId: ((String) -> String?)? = null,
         val reorder: ((Context, String, List<String>) -> Unit)? = null,
         val reorders: (String) -> Boolean = { reorder != null },
-        val moved: ((Context, List<String>, String) -> List<DataRow>)? = null,
+        val moved: ((Context, String, List<String>, String) -> List<DataRow>?)? = null,
         val loadsWhenShown: (String) -> Boolean = { false },
         val preloadFreshMs: Long = FRESH_MS,
         val preloads: Boolean = true,
@@ -602,7 +602,7 @@ class DataListPageFragment : ListPageFragment() {
     }
     private val dragged: HoldList<String> = holdList(onReorder = { keys ->
         val context = context ?: return@holdList
-        source?.moved?.let { return@holdList showMoved(it(context, keys, movedKey ?: return@holdList)) }
+        movedKey?.let { source?.moved?.invoke(context, key, keys, it) }?.let { return@holdList showMoved(it) }
         source?.reorder?.invoke(context.applicationContext, key, keys)
         val rows = rowsLoaded.orEmpty()
         val byKey = rows.associateBy { it.key }
@@ -610,6 +610,7 @@ class DataListPageFragment : ListPageFragment() {
         val keySet = keys.toSet()
         rowsLoaded = rows.map { r -> if (r.key in keySet && moved.hasNext()) byKey.getValue(moved.next()) else r }
     })
+    private var attached: HoldList<String>? = null
     private val movedKey: String? get() = dragged.lastMoved
 
     private fun showMoved(rows: List<DataRow>) {
@@ -759,7 +760,7 @@ class DataListPageFragment : ListPageFragment() {
                     showValues(same)
                     showStatus()
                 }
-                inPlace && !asked && (dragged.busy || arranged.busy || items.busy || HoldRow.isOpen()) -> postponed = live == null
+                (inPlace && !asked || holdFor(false) === dragged) && (dragged.busy || arranged.busy || items.busy || HoldRow.isOpen()) -> postponed = live == null
                 else -> {
                     if (before != null && before === drawn && changeRows(rows)) {
                         showStatus()
@@ -886,6 +887,7 @@ class DataListPageFragment : ListPageFragment() {
         val hand = arrangeName != null && !customSearch
         val hold = holdFor(customSearch)
         hold.attach(list, scroll)
+        attached = hold
         val rows = customResults ?: ListSearch.filter(inOrder(all, hand), query, { it.section }) { if (query.isBlank()) it.searchText ?: it.name else searched(it) }
         if (rows.isEmpty()) {
             list.addView(emptyRow(getString(if (query.isBlank()) source?.empty?.invoke(key) ?: R.string.list_empty else R.string.list_no_match)))
@@ -924,7 +926,7 @@ class DataListPageFragment : ListPageFragment() {
         val list = body ?: return false
         if (!Lists.on(requireContext()) || rows.isEmpty() || query.isNotBlank() || shownRows.isEmpty() && !steps.waits) return false
         if (head() != headDrawn || actionsLook() != actionsDrawn || searches(rows) != (searchBox != null)) return false
-        if (dragged.busy || arranged.busy || items.busy) return false
+        if (dragged.busy || arranged.busy || items.busy || holdFor(false) !== attached) return false
         steps.finish()
         val hand = arrangeName != null
         val hold = holdFor(false)

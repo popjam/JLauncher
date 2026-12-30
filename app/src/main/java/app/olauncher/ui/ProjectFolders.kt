@@ -245,6 +245,9 @@ internal object ProjectFolders {
             data(path)?.let { d -> DataLists.source(d.sourceId)?.shown?.invoke(f, d.key) }
         },
         reorder = { context, path, keys -> data(path)?.let { d -> DataLists.source(d.sourceId)?.reorder?.invoke(context, d.key, keys) } },
+        moved = { context, path, keys, moved ->
+            data(path)?.let { d -> DataLists.source(d.sourceId)?.moved?.invoke(context, d.key, keys, moved) }
+        },
         reorders = { path -> data(path)?.let { d -> DataLists.source(d.sourceId)?.reorders?.invoke(d.key) } ?: false },
         load = { context, path ->
             val folder = find(path)

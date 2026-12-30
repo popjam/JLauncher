@@ -154,11 +154,11 @@ internal object GoosepipeLists {
         parent = { f, _ -> f.context?.let { ProjectFolders.route(it, "t3/updates") } },
         load = { context, _ ->
             val entry = runCatching { GoosepipeUpdates.fetch(context, minMs = FRESH_MS) }.getOrElse { GoosepipeUpdates.cached(context) }
-            movable = GoosepipeUpdates.controls(context) != null
+            movable = UpdateActions.controls(context) != null
             ListRows.unreached(context, entry.text == null && app.olauncher.t3.T3Store(context).signedIn, rows(context, updates(context)))
         },
         reorders = { movable },
-        moved = UpdateActions::moved,
+        moved = { context, _, keys, moved -> UpdateActions.moved(context, keys, moved) },
     )
 
     @Volatile private var movable = false
@@ -168,11 +168,14 @@ internal object GoosepipeLists {
     fun rows(context: Context, updates: List<GoosepipeUpdates.Update>): List<DataRow> {
         val looks = looks(context)
         val words = waitWords(context)
+        val controls = UpdateActions.controls(context)
         return UpdateSections.grouped(updates).flatMap { (section, list) ->
             listOf(DataRow("head/$section", context.getString(sectionName(section)), section = true, filled = list.any { it.yourTurn })) +
-                list.map { u -> updateRow(context, u, section, looks(u), words) }
+                list.map { u -> updateRow(context, u, section, looks(u), words, controls) }
         }
     }
+
+    fun key(u: GoosepipeUpdates.Update): String = u.id ?: u.name
 
     private fun sectionName(section: GoosepipeUpdates.Section) = when (section) {
         GoosepipeUpdates.Section.WORKING -> R.string.gp_working
@@ -185,11 +188,11 @@ internal object GoosepipeLists {
         u.waiting ?: u.waitingFor ?: app.olauncher.t3.T3Waits.hint(u.wait, u.build, words) { clock(context, it) }
             ?.let { UpdateSections.underWaiting(it, words.waiting) }
 
-    private fun updateRow(context: Context, u: GoosepipeUpdates.Update, section: GoosepipeUpdates.Section, look: Look?, words: app.olauncher.t3.T3WaitWords): DataRow {
+    private fun updateRow(context: Context, u: GoosepipeUpdates.Update, section: GoosepipeUpdates.Section, look: Look?, words: app.olauncher.t3.T3WaitWords, controls: GoosepipeUpdates.Controls?): DataRow {
         val done = section == GoosepipeUpdates.Section.DONE
-        val acts = UpdateActions.of(context, u)
+        val acts = UpdateActions.of(context, u, controls)
         val under = under(context, u, section, words)
-        return DataRow(u.name, shownName(u, look), look?.icon ?: if (done) StatIcons.CHECK else FolderIcons.PROGRESS,
+        return DataRow(key(u), shownName(u, look), look?.icon ?: if (done) StatIcons.CHECK else FolderIcons.PROGRESS,
             look?.color ?: if (done) Style.Palette.GREY else ProjectRegistry.T3_AMBER, value = if (done) null else context.getString(R.string.proj_hint_percent, u.percent),
             open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name, dim = done, fixed = u.rank == null, nameColor = Style.Palette.RED.takeIf { u.urgent && !done },
             actions = acts.map { a -> DataAction(context.getString(a.label), a.id, a.hold) { f -> a.run(f); false } },

@@ -18,10 +18,19 @@ object GoosepipeUpdates {
 
     fun fetch(context: Context, force: Boolean = false, minMs: Long = WebCache.MIN_MS): WebCache.Entry {
         val api = T3Api.from(context) ?: return WebCache.Entry(null, 0)
-        return WebCache.fetchWith(context, CACHE_KEY, force, minMs) { fromRaw(api.updatesJson()) }
+        val sent = sentOrder
+        var fresh = false
+        val entry = WebCache.fetchWith(context, CACHE_KEY, force, minMs) { fromRaw(api.updatesJson()).also { fresh = it != null } }
+        if (fresh && sent != null && sent === pendingOrder) {
+            pendingOrder = emptyList()
+            sentOrder = null
+        }
+        return entry
     }
 
     @Volatile var pendingOrder: List<String> = emptyList()
+
+    @Volatile var sentOrder: List<String>? = null
 
     private class Parsed(val text: String?, val order: List<String>, val updates: List<Update>, val controls: Controls?)
 
@@ -104,6 +113,7 @@ object GoosepipeUpdates {
 
     fun parse(text: String?, order: List<String> = emptyList()): List<Update> {
         val list = text?.let { runCatching { JSONObject(it).optJSONArray("updates") }.getOrNull() } ?: return emptyList()
+        val ranks = ranks((0 until list.length()).mapNotNull { list.optJSONObject(it) }, order)
         return (0 until list.length()).mapNotNull { i ->
             val u = list.optJSONObject(i) ?: return@mapNotNull null
             val name = u.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -124,9 +134,16 @@ object GoosepipeUpdates {
                 app.olauncher.t3.T3ReplyMedia.pictures(u.optJSONObject("pictures")), u.optBoolean("paused"),
                 Section.entries.firstOrNull { it.name.equals(u.str("section"), ignoreCase = true) }, u.str("waitingFor"), u.optBoolean("forYou"),
                 u.optJSONObject("picture")?.let { p -> app.olauncher.t3.T3ReplyMedia.pictures(p)?.let { Picture(it, p.optBoolean("mockup", true)) } },
-                u.str("id"), u.optInt("rank").takeIf { it > 0 }?.let { rank -> (order.indexOf(u.str("id")) + 1).takeIf { it > 0 } ?: rank },
+                u.str("id"), ranks[u.str("id")] ?: u.optInt("rank").takeIf { it > 0 },
                 u.str("queueText"), u.str("resumeAt"), u.str("urgentAt") != null, u.optBoolean("behindUrgent"))
         }
+    }
+
+    private fun ranks(updates: List<JSONObject>, order: List<String>): Map<String, Int> {
+        if (order.isEmpty()) return emptyMap()
+        return updates.filter { it.str("id") != null && it.optInt("rank") > 0 }
+            .sortedWith(compareBy({ it.str("urgentAt") == null }, { u -> order.indexOf(u.str("id")).takeIf { it >= 0 } ?: Int.MAX_VALUE }, { it.optInt("rank") }))
+            .mapIndexed { i, u -> u.str("id")!! to i + 1 }.toMap()
     }
 
     private fun step(o: JSONObject): Step? {
