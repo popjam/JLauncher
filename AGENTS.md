@@ -459,10 +459,11 @@ Behaviours (keep them on every page):
 - Dragging (`ui/t3ui/ReplyDragLayer.kt`, `t3/ReplyDragRules.kt`, tested): the face follows from the first movement past the touch slop, no hold needed (holding still picks it up too); the grab point
   stays under the finger. Taken by the words, the words go and the face closes the gap to the finger over the first 1.5 face widths. Up = zone, else a flick (`flicked`: short, fast, sideways) = dismiss, else it stays.
   Judge the lag from the finger's first movement to the face moving on screen (screen recording against the times of injected touches), never from the pick-up: waiting for the hold was the lag James felt.
-- One full-screen untouchable window holds a copy of the face and both zones, added at touch down, before the finger has moved. The window being touched is only drawn blank, never moved or removed, and a move only
-  translates views: no window call, allocation or store read per move, since each window call costs a slow phone a frame or more. Haptics go after the frame. The original is blanked in the same pass when the layer
-  has already been drawn, else once its first frame is. Both windows keep Android's back swipe off themselves (`beatBack`).
-  On drop the real window moves once and the layer goes after its frame. A lock, block, screen off or rotation ends the drag and removes the layer.
+- One full-screen untouchable window holds a copy of the face and both zones. Making it takes a slow phone hundreds of ms, so it is made shortly after the bubble shows and kept with window alpha 0
+  (Android leaves such a window out when it puts the screen together, so it costs nothing). Its first, unseen frame draws the face and zones into their own layers, so the pick-up only moves them. It is shown at touch down, before the finger has moved, and hidden again after the drop. The window being touched is only drawn
+  blank, never moved or removed, and a move only translates views: no window call, allocation or store read per move, since each window call costs a slow phone a frame or more. Haptics go after the frame.
+  The original is blanked in the same pass as the pick-up. Both windows keep Android's back swipe off themselves (`beatBack`).
+  On drop the real window moves once and the layer is emptied after its frame. A lock, block, screen off or rotation ends the drag; the layer goes with the face.
 - No flicker: a new window is added blank and everything is uncovered in one pass once all are drawn (`ReplyOverlay.blank`, `settle`); a window that goes is blanked in that pass and removed after it. A short version
   swaps with the words on show, a drop moves the face's own window, and after a tap the bubble stays until the chat's first frame (`landed`).
 - Never shown while the assistant is locked in any way (`ReplyBubble.assistantLocked`), over a block screen, the lock screen, the chat or a call. It opens nothing lockdown refuses: a tap goes through

@@ -25,11 +25,12 @@ class ReplyDragLayer(
         val (x, y) = ReplyBubbleRules.zoneCentre(screen, zone, size)
         view.translationX = (x - zoneSize / 2).toFloat()
         view.translationY = (y - zoneSize / 2).toFloat()
-        view.visibility = View.INVISIBLE
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         addView(view, LayoutParams(zoneSize, zoneSize))
         view
     }
     private val born = resources.configuration.orientation
+    private val dense = resources.configuration.densityDpi
 
     var zone: ReplyBubbleRules.Zone? = null
         private set
@@ -40,15 +41,25 @@ class ReplyDragLayer(
         private set
 
     init {
-        face.visibility = View.INVISIBLE
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         face.blank = false
         face.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         addView(face, LayoutParams(size, size))
     }
 
+    fun wear(from: ReplyFaceView) {
+        if (face.drawing === from.drawing && face.fallback === from.fallback && face.unread == from.unread && face.locked == from.locked && face.faded == from.faded) return
+        face.drawing = from.drawing
+        face.fallback = from.fallback
+        face.unread = from.unread
+        face.locked = from.locked
+        face.faded = from.faded
+        face.invalidate()
+    }
+
     fun pickUp() {
-        face.visibility = View.VISIBLE
-        zones.forEach { it.visibility = View.VISIBLE }
+        face.alpha = 1f
+        for (i in zones.indices) zones[i].alpha = 1f
     }
 
     fun place(x: Int, y: Int) {
@@ -72,16 +83,18 @@ class ReplyDragLayer(
     }
 
     fun dropZones() {
-        for (i in zones.indices) zones[i].visibility = View.INVISIBLE
+        for (i in zones.indices) zones[i].alpha = 0f
     }
 
     fun empty() {
-        face.visibility = View.INVISIBLE
+        zone = null
+        for (view in zones) view.reached = false
+        face.alpha = 0f
         dropZones()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (newConfig.orientation != born) post(turned)
+        if (newConfig.orientation != born || newConfig.densityDpi != dense) post(turned)
     }
 }
