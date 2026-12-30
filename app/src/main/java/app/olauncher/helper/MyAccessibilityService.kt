@@ -169,6 +169,68 @@ class MyAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun checkFront() {
+        val pkg = (foregroundPackage?.takeIf { it != packageName } ?: Behind.pkg) ?: return
+        if (!BehindRules.checks(blockView != null, blockToHome, blockSticky) || systemOnTop) return
+        val prefs = Prefs(this)
+        val block = Lockdown.blockFor(this, pkg, opening = false, prefs)
+        if (block != null) {
+            removeGate()
+            showBlock(appLabel(pkg), block, pkg)
+        } else warnIfLow(pkg, prefs)
+    }
+
+    private val frontLooker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "front").apply { isDaemon = true } }
+    private var frontLook = 0
+    private var frontPending = false
+    private var windowEvents = 0
+
+    private fun lookInFront() {
+        if (!runCatching { (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive }.getOrDefault(true)) return
+        val id = ++frontLook
+        val events = windowEvents
+        main.postDelayed({ if (id == frontLook && events == windowEvents) CrashLog.guard { inFront(id, null) } }, FRONT_LOOK_MS)
+        if (frontPending) return
+        frontPending = true
+        runCatching {
+            frontLooker.execute {
+                val top = topApp()
+                main.post {
+                    frontPending = false
+                    if (id == frontLook && events == windowEvents) CrashLog.guard { inFront(id, top) }
+                }
+            }
+        }.onFailure { frontPending = false }
+    }
+
+    private fun topApp(): String? = topWindow() ?: resumed { _, _ -> true }
+
+    private fun topWindow(): String? = runCatching {
+        val metrics = resources.displayMetrics
+        val bounds = android.graphics.Rect()
+        FrontRules.top(windows.map { w ->
+            w.getBoundsInScreen(bounds)
+            val app = w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+            FrontRules.Window(if (app) w.root?.packageName?.toString() else null, app, w.isFocused, w.layer,
+                bounds.width() >= metrics.widthPixels * 0.9f && bounds.height() >= metrics.heightPixels * 0.8f)
+        })
+    }.getOrNull()
+
+    private fun inFront(id: Int, top: String?) {
+        if (instance !== this || id != frontLook) return
+        frontLook++
+        if (blockView != null || Behind.pkg != null) return
+        val calling = (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).mode != android.media.AudioManager.MODE_NORMAL
+        val front = FrontRules.front(top, foregroundPackage, packageName, calling) { Lockdown.canBlock(this, it) }
+        if (top == packageName) {
+            if (foregroundPackage == null) foregroundPackage = packageName
+            return
+        }
+        foregroundPackage = front.pkg
+        systemOnTop = front.held
+        checkFront()
+    }
+
     private val recheck = object : Runnable {
         override fun run() {
             val service = this@MyAccessibilityService
@@ -176,14 +238,8 @@ class MyAccessibilityService : AccessibilityService() {
                 Limits.refresh(service)
                 checkSystemOnTop()
                 Behind.unseen?.invoke()
-                (foregroundPackage?.takeIf { it != packageName } ?: Behind.pkg)?.takeIf { BehindRules.checks(blockView != null, blockToHome, blockSticky) && !systemOnTop }?.let { pkg ->
-                    val prefs = Prefs(service)
-                    val block = Lockdown.blockFor(service, pkg, opening = false, prefs)
-                    if (block != null) {
-                        removeGate()
-                        showBlock(appLabel(pkg), block, pkg)
-                    } else warnIfLow(pkg, prefs)
-                }
+                checkFront()
+                if (FrontRules.looks(mayBlock, foregroundPackage, packageName, systemOnTop, app.olauncher.MainActivity.inFront) && blockView == null && Behind.pkg == null) lookInFront()
                 // Looking through every window for a browser's address bar is slow (and on the main thread):
                 // only when the app in front may be a browser
                 if (blockView == null && browserInFront()) checkSite()
@@ -235,6 +291,7 @@ class MyAccessibilityService : AccessibilityService() {
     }
 
     private fun onWindowChanged(event: AccessibilityEvent) {
+        windowEvents++
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) {
             // Only the home screen counts, not the launcher's other windows such as the overlay
@@ -326,7 +383,9 @@ class MyAccessibilityService : AccessibilityService() {
         return front
     }
 
-    private fun lastResumed(): String? = runCatching {
+    private fun lastResumed(): String? = resumed { own, pkg -> pkg == own || Lockdown.canBlock(this, pkg) }
+
+    private fun resumed(counts: (String, String) -> Boolean): String? = runCatching {
         val manager = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
         val now = System.currentTimeMillis()
         val events = manager.queryEvents(now - 24 * 60 * 60_000L, now)
@@ -337,7 +396,7 @@ class MyAccessibilityService : AccessibilityService() {
             @Suppress("DEPRECATION")
             if (event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) resumed.add(event.packageName to event.className)
         }
-        BehindRules.lastResumed(resumed, setOf(app.olauncher.QuickSheetActivity::class.java.name, app.olauncher.RecentsCardActivity::class.java.name)) { it == own || Lockdown.canBlock(this, it) }
+        BehindRules.lastResumed(resumed, setOf(app.olauncher.QuickSheetActivity::class.java.name, app.olauncher.RecentsCardActivity::class.java.name)) { counts(own, it) }
     }.getOrNull()
 
     private var blockView: View? = null
@@ -953,6 +1012,8 @@ class MyAccessibilityService : AccessibilityService() {
 
         /** The service, for the quick sheet: Add screen's screenshot ([ScreenGrab]) and the side key ([QuickKey]) */
         val service: AccessibilityService? get() = instance
+
+        private const val FRONT_LOOK_MS = 2_000L
 
         @Volatile private var mayBlock = true
 

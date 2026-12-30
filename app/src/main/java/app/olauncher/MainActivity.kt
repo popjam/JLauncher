@@ -186,6 +186,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
 
     override fun onResume() {
         super.onResume()
+        inFront = true
         // Back from the system's settings, perhaps: permissions and what's tracked are asked again
         app.olauncher.helper.UsageAccess.invalidate()
         app.olauncher.helper.Tracking.invalidate()
@@ -211,6 +212,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     }
 
     override fun onPause() {
+        inFront = false
         app.olauncher.ui.ReadAhead.left()
         t3Grace?.stop()
         queueRetry.removeCallbacks(retryQueue)
@@ -609,5 +611,10 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
                     resetLauncherViaFakeActivity()
             }
         }
+    }
+
+    companion object {
+        @Volatile var inFront = false
+            private set
     }
 }
