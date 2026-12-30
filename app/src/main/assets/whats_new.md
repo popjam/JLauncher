@@ -1,4 +1,5 @@
 # 2026-12-31
+- Experimental Tama: new pets start with the normal games, and the new ones unlock as the pet grows.
 - Glass chat now opens sooner, and nothing in it moves when the keyboard comes. When it can't open the keyboard right away, a tap in the box brings it.
 - Picking up and dragging the assistant's reply bubble is much smoother now.
 

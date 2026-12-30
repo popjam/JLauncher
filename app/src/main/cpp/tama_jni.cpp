@@ -510,7 +510,7 @@ int perform(tama::State& s, tama::Config& c, int action) {
         tama::verify_restart(s, c);
         return R_OK;
     case ACT_UNLOCK: {
-        const uint32_t every = tama::game_bits();
+        const auto every = tama::game_bits();
         if ((s.life.unlocked_games & every) == every)
             return R_ALL_UNLOCKED;
         s.life.unlocked_games |= every;
@@ -570,7 +570,7 @@ enum Status { STATUS_HEALTHY, STATUS_SLEEPING, STATUS_SICK, STATUS_ENDED };
 constexpr double MAX_STAGE_AGE = 315576000000.0; // the simulator's limit (ten thousand years)
 constexpr double MAX_GENERATION = 4294967295.0;
 
-int bits(uint32_t v) {
+int bits(uint64_t v) {
     int n = 0;
     for (; v; v &= v - 1)
         n++;
@@ -781,7 +781,7 @@ TAMA_JNI(jboolean, setName)(JNIEnv* env, jobject, jstring text) {
 
 // ---- Tools > Stats > Internals: every plain field of the live pet's State, by layer (the simulator's state viewer) ----
 namespace {
-enum FieldType { T_DOUBLE, T_U32, T_I32, T_U16, T_TEXT };
+enum FieldType { T_DOUBLE, T_U32, T_I32, T_U16, T_TEXT, T_U64 };
 enum Layer { L_PLAYER, L_LIFE, L_CLOCK, L_NOW };
 struct Field {
     const char* path;
@@ -792,6 +792,7 @@ struct Field {
 };
 #define FIELD(layer, type, path) {#path, layer, type, offsetof(tama::State, path), 1, 0}
 #define ARRAY(layer, type, path, n) {#path, layer, type, offsetof(tama::State, path), n, sizeof(((tama::State*)nullptr)->path[0])}
+constexpr int GAMES_TYPE = sizeof(tama::State{}.life.unlocked_games) == sizeof(uint64_t) ? T_U64 : T_U32;
 const Field fields[] = {
     FIELD(L_PLAYER, T_U32, player.sound),
     ARRAY(L_PLAYER, T_U16, player.records, tama::GAME_RECORDS),
@@ -841,7 +842,7 @@ const Field fields[] = {
     FIELD(L_LIFE, T_U32, life.previous_form),
     FIELD(L_LIFE, T_U32, life.adult_form),
     FIELD(L_LIFE, T_U32, life.ended),
-    FIELD(L_LIFE, T_U32, life.unlocked_games),
+    FIELD(L_LIFE, GAMES_TYPE, life.unlocked_games),
     FIELD(L_LIFE, T_U32, life.history_count),
     ARRAY(L_LIFE, T_U16, inventory.count, tama::MAX_ITEMS),
     FIELD(L_LIFE, T_U32, progress.points),
@@ -895,6 +896,12 @@ void print(const tama::State& s, const Field& f, int i, std::string& out) {
         uint32_t v;
         memcpy(&v, p, sizeof v);
         snprintf(text, sizeof text, "%u", v);
+        break;
+    }
+    case T_U64: {
+        uint64_t v;
+        memcpy(&v, p, sizeof v);
+        snprintf(text, sizeof text, "%llu", static_cast<unsigned long long>(v));
         break;
     }
     case T_I32: {
