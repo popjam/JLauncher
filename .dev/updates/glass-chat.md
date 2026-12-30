@@ -1,4 +1,4 @@
-# Side button: picture on any screen, and the see-through chat
+# Side button: picture on any screen, Glass chat and the reply bubble
 
 Main thread: PC (Jomes) "Side button picture on any screen". Builds, tests and emulator: the Mac.
 
@@ -56,8 +56,39 @@ Glass panel, Fade to dark.
     The first tap closes an open hold row, menu or selection, or stops a fling. Ignored while sending, transcribing or taking a picture.
 19. Glass panel grows upwards when the keyboard or a card opens, leaving a 48 dp clear strip to tap.
 
+## Part 3: the reply bubble
+James, 2026-12-30: "[the side button] opens up the recorder, and I need to stop, which then opens up the keyboard, and to minimize it just to read the reply … an assistant
+bubble pops up that you can dismiss or open, and it could show a short version of the message in a text box." No more questions to him: everything below is decided.
+
+Decisions (James, quiz 13:35):
+- Speech bubble look (`glass-chat-mockups/reply-bubble.png`: face bottom left, bubble above it), "but it should use the custom char speech bubble": the character's own bubble, as on Home
+  (`bubble` `{text, fill, tail, frame?}`, `t3/SpeechBubble.kt`, `t3/BubbleFont.kt`, the plain one in its colours without one), not a glass box.
+- Every message from the assistant, its own included. Untouched for about ten seconds it shrinks to the face, which stays until tapped or swiped away.
+- A long reply shows a written short version. A tap opens Glass chat over the same app.
+- On from the start: the reply bubble, and the side button opens Glass chat (a one-time change of a stored or default Chat; he can change it back).
+
+Decisions (made here):
+20. A small `TYPE_ACCESSIBILITY_OVERLAY` window (as `helper/BreakBubble.kt`), only as big as the face and bubble, never focusable, so the keyboard and the app under it are untouched. No
+    accessibility service = the notification alone. No timer or polling beyond the one shrink.
+21. It starts from the assistant's push, wherever the notification would be posted, so T3 lock holds, blocks and `resolved` apply unchanged. The notification stays as it is. Requests (password,
+    yes or no, approval) stay notifications and cards.
+22. Not shown: screen off or locked, the assistant's chat, box or card on screen, a block screen, a call, a locked or blocked assistant. A `quiet` push, a full-screen or sideways app and an
+    open keyboard get the face only.
+23. Tap on the bubble or the shrunk face = Glass chat over the app through the same gates as the side button, with no recording and no keyboard, at the newest message. Swipe either way
+    = gone. If the bubble showed the whole message, that marks it read; a short version doesn't. A new message replaces the old one. It leaves when the message is read elsewhere.
+24. The face can be dragged up or down its edge; the place is kept. It never covers the navigation bar.
+25. The bubble hides for the moment a screen picture is taken, and is never in one.
+26. Settings on Side button, all with assistant actions: Reply bubble (Off, Side button replies, My answers, Every message = default), Shrinks after (seconds, 10; 0 = stays), Bubble opens
+    (Glass chat = default, Chat). Each names what it does; no other new rows.
+27. Side button messages: stopping with the key or the arrow sends and closes as today, so nothing opens the keyboard on the way to the reply. In Glass chat a tap on the mic to stop
+    leaves the keyboard closed; it opens only when the box is tapped.
+28. T3 Mod: an assistant message too long for the bubble (over about 140 characters, or with a list, table or code) gets `short`, one or two plain sentences by the inbox summary model
+    (`summaryModel`), saved with the message and sent in `GET /assistant` and in a silent follow-up push. The first push isn't delayed. The phone waits up to 10 s for `short`, then
+    shows the first sentences that fit. Only made while a paired phone has the bubble on. Older server or phone = the first sentences.
+
 ## Tasks
 - [x] Second opinion on part 2 (Neon)
-- [ ] Build and tests (Mac)
+- [ ] `short` for long assistant messages (T3 Mod, Mac)
+- [ ] Glass chat and reply bubble: build and tests (Mac)
 - [ ] Emulator: side button, Home, lockdown; all six looks over a light, a dark and a busy app, normal and 480x854; time from press to visible; memory after closing
 - [ ] What's new, AGENTS.md, phone build; published from the PC
