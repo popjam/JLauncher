@@ -120,6 +120,20 @@ Decisions (made here):
     unread sign.
 43. Own switch `pa.replyBubbleHome` "Show on Home" under the heading Reply bubble, on by default, faded when Reply bubble is Off, with its assistant action like the others.
 
+### Holding the bubble: dismiss or lock (James, 2026-12-30 14:50; wins over 24)
+"when holding the bubble, instead of dragging it to the bottom to dismiss it, you should be able to drag it to the top to lock it, which makes it just constantly appear on the screen no matter
+what. And you can always open the assistant from it."
+44. Hold the bubble or face and drag: a zone with a cross at the bottom dismisses, a zone with a lock at the top locks it on screen (both appear only while dragging, icons only, a tick of
+    haptics on reaching one). Dropped anywhere else, the face stays at that height on the nearer side edge. A quick swipe sideways still dismisses an unlocked one.
+45. Locked = the face stays over every app until it is held and dragged to the bottom: full screen, keyboard, calls, Bedtime, after the screen was off, after a restart of the phone or the app
+    (kept in prefs, put back when the accessibility service connects). A sideways swipe doesn't remove it, nor does reading the message elsewhere. New messages open their bubble from it and shrink back; quiet ones only
+    mark it unread. A small lock on the face shows it is locked.
+46. A tap on a locked face always opens the assistant as "Bubble opens" says, with or without a new message, through the same gates as the side button. While the assistant is locked or blocked the
+    face stays without words, faded, and a tap shows the usual block. It never sits over a block screen, the phone's lock screen, the chat itself or a screen picture, and not on Home while
+    the avatar is there. It opens nothing lockdown refuses.
+47. Setting `pa.replyBubblePin` "Keep on screen" (off until he locks it) mirrors the lock both ways, with its assistant action; Reply bubble Off removes the face. No animation, polling or
+    redraw while it just sits there.
+
 ## Tasks
 - [x] Second opinion on part 2 (Neon)
 - [ ] `short` for long assistant messages (T3 Mod, Mac)
