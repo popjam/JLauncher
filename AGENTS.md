@@ -1388,7 +1388,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 ### Side button: the overlay, the chat, the card or a voice note
 - `QuickSheetActivity` (JLauncher's second launcher entry, "Personal Assistant", so the side key can open it; the accessibility key
   catch starts it too): translucent, singleTask in its own task (`app.olauncher.quick`), not in recents. What it opens is Settings ›
-  Projects › T3 › Side button › Side button opens (`pa.sideButton`, rule `T3QuickRules.opens`, tested): Overlay (default, see below), Chat =
+  Projects › T3 › Side button › Side button opens (`pa.sideButton`, rule `T3QuickRules.opens`, tested): Glass chat (see below; a stored Chat or no choice became it once, `turnsGlass`), Overlay (see below), Chat =
   `AssistantPageFragment.overApp()`, Card = `ui/QuickSheetFragment`, Voice note = `VoiceNoteActivity` (a press while it's on screen
   finishes the recording). The card stands in when the chat can't be used (signed out, older server, chat off) or a T3 lock or
   lockdown hides its messages (a locked assistant included: the card then leaves the assistant out), and always for Share, the card's own queued sends and its "not sent" notification.
@@ -1413,6 +1413,16 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   recording in which nothing was heard doesn't hold back a draft that has something to send (`VoiceNotes.nothingHeardIn`).
 - Attach screen (`ui/t3ui/AddScreen.kt`, chat and card): what's shown hides for a moment and the accessibility service takes the app under
   it. Only on a tap; the automatic picture at the press is separate (see The overlay). A black picture = "can't be captured".
+
+### Glass chat
+- It is the Chat in every rule (`T3SideButton.isChat`), drawn see-through while nothing needs it solid: a block, cards only or an open request card turn the page solid and a tap no longer closes it.
+- Glass chat style (`pa.glassLook`, `t3/GlassChat.kt`): Clear, Light frost, Heavy frost, Glass messages (default), Glass panel, Fade to dark. Fills under words are solved to 4.5:1 over white and black
+  (`GlassRules.needed`, tested); words standing on the page get their own backing.
+- Frost is one blurred copy about 100 px wide of the picture taken at the press (`ui/t3ui/Frost.kt`), in memory only, dropped on close and on rotation. It passes the same skip rules as the attached
+  picture, also with Add screen picture off (then never saved). No picture = a darker tint.
+- A tap on empty space closes it (`PullDismissLayout.tapAway`; about 10dp around anything drawn and the whole box area don't count). A tap on the recording strip leaves the keyboard closed.
+- Time the app behind shows under Glass chat, the overlay or the card still counts for that app (`helper/Behind.kt`, added in `EventLogWrapper.getForegroundStatsByTimestamps`), and a block for it
+  closes our window.
 
 ### The overlay
 - `QuickSheetFragment.overlay()`: the card's compact form, assistant only, on the card's own draft (`quick`), mic and sending. From the bottom: five

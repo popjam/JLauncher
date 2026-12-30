@@ -55,6 +55,7 @@ import app.olauncher.ui.ALMANAC_MOMENTS
 import app.olauncher.ui.ALMANAC_ORDERS
 import app.olauncher.t3.T3PhoneSettings
 import app.olauncher.t3.T3QuickStore
+import app.olauncher.t3.GlassLook
 import app.olauncher.t3.T3SideButton
 import app.olauncher.t3.T3ChatPill
 import app.olauncher.t3.T3PillStyle
@@ -542,6 +543,9 @@ object AssistantSettings {
             SettingDef("pa.sideButton", "t3s.sideButton", PROJECTS_PA, R.string.t3s_side_button_opens, SettingType.CHOICE,
                 choices = { T3SideButton.entries.map { Choice(it.wire, QuickSheetSettings.label(it)) } },
                 get = { c -> T3QuickStore.sideButton(c).wire }, set = { c, v -> T3QuickStore.setSideButton(c, T3SideButton.of(str(v))) }),
+            SettingDef("pa.glassLook", "t3s.glassLook", PROJECTS_PA, R.string.t3s_glass_style, SettingType.CHOICE,
+                choices = { GlassLook.entries.map { Choice(it.wire, QuickSheetSettings.label(it)) } },
+                get = { c -> T3QuickStore.glassLook(c).wire }, set = { c, v -> T3QuickStore.setGlassLook(c, GlassLook.of(str(v))) }),
             SettingDef("pa.iconsOpen", "t3s.iconsOpen", PROJECTS_PA, R.string.t3s_icons_open, SettingType.BOOL,
                 get = { c -> T3QuickStore.iconsOpen(c) }, set = { c, v -> T3QuickStore.setIconsOpen(c, bool(v)) }),
             SettingDef("pa.iconNames", "t3s.iconNames", PROJECTS_PA, R.string.t3s_icon_names, SettingType.BOOL,

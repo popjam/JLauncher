@@ -19,9 +19,9 @@ object ScreenSight {
 
     var launcher: (() -> Boolean?)? = null
 
-    fun look(context: Context): Look? {
+    fun look(context: Context, frost: Boolean = false): Look? {
         val app = context.applicationContext
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !T3QuickStore.screenOnOpen(app)) return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !frost && !T3QuickStore.screenOnOpen(app)) return null
         val service = MyAccessibilityService.service as? MyAccessibilityService ?: return null
         val seen = SightRules.Seen(true, service.coversScreen, launcher?.invoke(), app.packageName, service.frontPackage)
         if (seen.covered || seen.launcher != null) return if (SightRules.takes(seen) { true }) Look { it(true) } else null

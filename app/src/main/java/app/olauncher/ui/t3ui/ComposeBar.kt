@@ -89,6 +89,18 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     var onWriting: (Boolean) -> Unit = {}
 
+    var quietKeyboard = false
+
+    fun glass(field: android.graphics.drawable.Drawable, heard: android.graphics.drawable.Drawable, hintColor: Int) {
+        boxArea.background = field
+        said.background = heard
+        box.setHintTextColor(hintColor)
+    }
+
+    fun unglass() {
+        said.background = null
+    }
+
     var busy = false
         set(value) {
             field = value
@@ -432,7 +444,7 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         val drop = {
             Dictation.cancel(context)
             then()
-            if (keyboard && isAttachedToWindow) {
+            if (keyboard && !quietKeyboard && isAttachedToWindow) {
                 box.requestFocus()
                 box.post { (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(box, InputMethodManager.SHOW_IMPLICIT) }
             }

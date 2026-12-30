@@ -66,9 +66,14 @@ object T3QuickStore {
         val p = prefs(context)
         if (!p.getBoolean("overlayCame", false)) p.edit().putBoolean("overlayCame", true)
             .apply { if (p.getString("sideButton", null) == T3SideButton.CHAT.wire) remove("sideButton") }.apply()
+        if (!p.getBoolean("glassCame", false)) p.edit().putBoolean("glassCame", true)
+            .apply { if (T3QuickRules.turnsGlass(p.getString("sideButton", null))) putString("sideButton", T3SideButton.GLASS.wire) }.apply()
         return T3SideButton.of(p.getString("sideButton", null))
     }
-    fun setSideButton(context: Context, b: T3SideButton) = prefs(context).edit().putString("sideButton", b.wire).putBoolean("overlayCame", true).apply()
+    fun setSideButton(context: Context, b: T3SideButton) = prefs(context).edit().putString("sideButton", b.wire).putBoolean("overlayCame", true).putBoolean("glassCame", true).apply()
+
+    fun glassLook(context: Context) = GlassLook.of(prefs(context).getString("glassLook", null))
+    fun setGlassLook(context: Context, look: GlassLook) = prefs(context).edit().putString("glassLook", look.wire).apply()
 
     fun screenOnOpen(context: Context) = prefs(context).getBoolean("screenOnOpen", true)
     fun setScreenOnOpen(context: Context, on: Boolean) = prefs(context).edit().putBoolean("screenOnOpen", on).apply()

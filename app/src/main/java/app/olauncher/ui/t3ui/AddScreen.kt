@@ -22,13 +22,15 @@ internal object AddScreen {
 
     private const val CHECK_WIDTH = 120
     private const val SIGHT_MS = 900L
+    private const val FROST_MS = 400L
 
     class Unseen(private val key: String, private val handler: Handler) {
         @Volatile private var now = 0
         @Volatile var hidden = false
             private set
 
-        fun take(context: Context, looking: ScreenSight.Look?, hide: () -> Unit, show: () -> Unit): Boolean {
+        fun take(context: Context, looking: ScreenSight.Look?, hide: () -> Unit, save: Boolean = true, frosted: ((Bitmap) -> Unit)? = null,
+                 show: () -> Unit): Boolean {
             val app = context.applicationContext
             val mine = ++now
             hidden = false
@@ -46,11 +48,11 @@ internal object AddScreen {
                     handler.post { reveal() }
                     return@then
                 }
-                quietly(app, key, service, wanted = { mine == now }) {
+                quietly(app, key, service, wanted = { mine == now }, save = save, frosted = frosted) {
                     if (hidden) reveal() else if (mine == now) now++
                 }
             }
-            handler.postDelayed({ reveal() }, SIGHT_MS)
+            handler.postDelayed({ reveal() }, if (save) SIGHT_MS else FROST_MS)
             return true
         }
 
@@ -92,14 +94,21 @@ internal object AddScreen {
         }
     }
 
-    fun quietly(context: Context, key: String, service: AccessibilityService, wanted: () -> Boolean, seen: () -> Unit) {
+    fun quietly(context: Context, key: String, service: AccessibilityService, wanted: () -> Boolean, save: Boolean = true,
+                frosted: ((Bitmap) -> Unit)? = null, seen: () -> Unit) {
         val app = context.applicationContext
         ScreenGrab.take(service) { result ->
             seen()
             val shot = (result as? ScreenGrab.Result.Shot)?.bitmap ?: return@take
             if (!wanted()) return@take shot.recycle()
+            if (!save) return@take kotlin.concurrent.thread(name = "t3-frost") {
+                if (frosted != null && !black(shot)) frosted(shot)
+                shot.recycle()
+            }.let {}
             T3Pickers.copyInto(app, key, "t3-add-screen") {
-                val added = if (black(shot)) null.also { shot.recycle() } else file(app, key, shot) as? T3Files.Result.Added
+                val dark = black(shot)
+                if (!dark) frosted?.invoke(shot)
+                val added = if (dark) null.also { shot.recycle() } else file(app, key, shot) as? T3Files.Result.Added
                 when {
                     added == null -> emptyList()
                     !wanted() -> emptyList<T3Files.Result>().also { T3Files.delete(listOf(added.item)) }

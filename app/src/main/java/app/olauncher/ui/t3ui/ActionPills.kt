@@ -36,8 +36,11 @@ internal class ActionPills(context: Context, private val onTap: (T3ChatPill) -> 
         addView(row, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    fun show(pills: List<T3ChatPill>, style: T3PillStyle, ink: Int, accent: Int) {
-        val sig = listOf(pills, style, ink, accent)
+    private var behind = 0
+
+    fun show(pills: List<T3ChatPill>, style: T3PillStyle, ink: Int, accent: Int, fill: Int = 0) {
+        behind = fill
+        val sig = listOf(pills, style, ink, accent, fill)
         if (sig == drawn) return
         drawn = sig
         visibility = if (pills.isEmpty()) View.GONE else View.VISIBLE
@@ -59,7 +62,7 @@ internal class ActionPills(context: Context, private val onTap: (T3ChatPill) -> 
         setImageDrawable(StatIcons.drawable(icon, if (coloured) HoldMenu.colorOf(icon) else accent, ICON_DP.dpToPx(), liftDark = coloured))
         val shape = GradientDrawable().apply {
             cornerRadius = TOUCH_DP.dpToPx().toFloat()
-            if (coloured) setColor(T3Colors.CIRCLE)
+            if (coloured) setColor(T3Colors.CIRCLE) else if (behind != 0) setColor(behind)
             setStroke(1.dpToPx(), if (coloured) ColorUtils.setAlphaComponent(Style.INK_ON_DARK, 40) else ColorUtils.setAlphaComponent(ink, 110))
         }
         val inset = (TOUCH_DP - (if (coloured) COLOUR_TALL_DP else OUTLINE_TALL_DP)).dpToPx() / 2

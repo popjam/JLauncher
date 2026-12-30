@@ -374,9 +374,10 @@ object T3PageRules {
         id == "pa.pillStyle" || id.startsWith("pa.pill.") -> phone("pa.pills")?.value == false
         id == "pa.iconsOpen" -> {
             val off = T3ChatPill.entries.filter { phone("pa.pill.${it.id}")?.value == false }.map { it.id }.toSet()
-            phone("pa.sideButton")?.value.let { it != null && it != T3SideButton.CHAT.wire } ||
+            phone("pa.sideButton")?.value.let { it != null && it != T3SideButton.CHAT.wire && it != T3SideButton.GLASS.wire } ||
                 T3QuickRules.pills(phone("pa.pills")?.value == true, off, overApp = false).isNotEmpty()
         }
+        id == "pa.glassLook" -> phone("pa.sideButton")?.value.let { it != null && it != T3SideButton.GLASS.wire }
         else -> false
     }
 

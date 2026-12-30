@@ -34,6 +34,11 @@ import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.openUrl
 import app.olauncher.helper.showToast
+import app.olauncher.t3.GlassLook
+import app.olauncher.t3.GlassRules
+import app.olauncher.ui.t3ui.Frost
+import app.olauncher.ui.t3ui.FrostDrawable
+import app.olauncher.ui.t3ui.GlassBackdrop
 import app.olauncher.t3.T3Quote
 import app.olauncher.t3.T3Held
 import app.olauncher.t3.AssistantChat
@@ -130,6 +135,12 @@ class AssistantPageFragment : Fragment() {
         private const val KEY = T3AssistantSend.DRAFT_KEY
 
         private const val OVER_APP = "overApp"
+        private const val GLASS = "glass"
+        private const val AROUND_DP = 10
+        private const val FLING_MS = 120L
+        private const val PANEL_TOP = 0.24f
+        private const val PANEL_STRIP_DP = 48
+        private const val GLASS_EDGE = 0x40FFFFFF
         private const val HIDE_MS = 120L
         private const val SENT_PICTURE_TALL = 0.4f
         private const val ADDED_WIDE = 0.45f
@@ -141,11 +152,11 @@ class AssistantPageFragment : Fragment() {
         private var onScreen: java.lang.ref.WeakReference<AssistantPageFragment>? = null
 
         internal fun takesSideButton(context: android.content.Context) =
-            front != null && T3QuickStore.sideButton(context) in setOf(app.olauncher.t3.T3SideButton.CHAT, app.olauncher.t3.T3SideButton.OVERLAY)
+            front != null && T3QuickStore.sideButton(context).let { it.isChat || it == app.olauncher.t3.T3SideButton.OVERLAY }
 
         internal val front: AssistantPageFragment? get() = onScreen?.get()?.takeIf { it.started && !it.early && it.view != null && !it.cardsOnly && it.blockedUntil == null }
 
-        internal fun overApp() = AssistantPageFragment().apply { arguments = bundleOf(OVER_APP to true) }
+        internal fun overApp(glass: Boolean = false) = AssistantPageFragment().apply { arguments = bundleOf(OVER_APP to true, GLASS to glass) }
 
         internal fun route() = NavRoute(R.id.assistantFragment, bundleOf(), "assistant")
 
@@ -187,6 +198,13 @@ class AssistantPageFragment : Fragment() {
     var busy = false
         private set
     private val overApp get() = arguments?.getBoolean(OVER_APP) == true
+    val glass get() = arguments?.getBoolean(GLASS) == true
+    private val frost = Frost()
+    private var backdrop: GlassBackdrop? = null
+    private var glassLook = GlassLook.MESSAGES
+    private var see = false
+    private var scrolledAt = 0L
+    private var stoppedFling = false
     private lateinit var cardView: AssistantCardView
     private var cardsOnly = false
     private var shut = false
@@ -320,6 +338,8 @@ class AssistantPageFragment : Fragment() {
         }
         keyboard = false
         headerMode = AssistantHeader.FULL
+        see = false
+        glassLook = T3QuickStore.glassLook(context)
         status = TextView(context, null, 0, R.style.TextSmall).apply {
             textSize = Style.TEXT_SMALL
             gravity = Gravity.CENTER
@@ -338,8 +358,12 @@ class AssistantPageFragment : Fragment() {
         scroll = ScrollView(context).apply {
             isFillViewport = true
             addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            setOnClickListener { focusBox() }
-            setOnScrollChangeListener { _, _, _, _, _ -> markSeen() }
+            setOnClickListener { if (!see) focusBox() }
+            setOnScrollChangeListener { _, _, _, _, _ ->
+                scrolledAt = android.os.SystemClock.uptimeMillis()
+                if (see) invalidateGlass(list)
+                markSeen()
+            }
             addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
                 val before = oldBottom - oldTop
                 if (before > 0 && bottom - top < before && list.bottom - (before + scrollY) < 80.dpToPx()) toBottom()
@@ -434,12 +458,19 @@ class AssistantPageFragment : Fragment() {
             addView(cardView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(composeHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        content.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.post { if (view != null) placeHeader() } }
+        content.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            v.post {
+                if (view == null) return@post
+                placeHeader()
+                if (see) invalidateGlass(content)
+            }
+        }
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
-            view.updatePadding(top = maxOf(TOP_DP.dpToPx(), top + 8.dpToPx()),
+            keyboard = ime > 0
+            view.updatePadding(top = pageTop(top),
                 bottom = (maxOf(ime, bars) - (if (ime > 0) 12 else 0).dpToPx()).coerceAtLeast(0))
             keyboard = ime > 0
             if (!keyboard) keyboardWasDown = true
@@ -455,12 +486,138 @@ class AssistantPageFragment : Fragment() {
         liveView = null
         wasAnswering = false
         showDraft()
+        bar.quietKeyboard = glass
         if (!overApp) render()
-        return PullDismissLayout(context).apply {
+        val pull = PullDismissLayout(context).apply {
             addView(page)
             onDismiss = { if (isAdded) close() }
             pullUpTo(this@AssistantPageFragment) { ProjectFolders.route(requireContext(), "t3") }
         }
+        if (!glass) return pull
+        pull.onTouching = { down -> if (down) stoppedFling = android.os.SystemClock.uptimeMillis() - scrolledAt < FLING_MS }
+        pull.tapAway = { x, y -> tappedAway(pull, x, y) }
+        val behind = GlassBackdrop(context, frost).apply { visibility = View.GONE }
+        backdrop = behind
+        return FrameLayout(context).apply {
+            addView(behind)
+            addView(pull)
+            viewTreeObserver.addOnPreDrawListener {
+                if (behind.alpha != page.alpha) behind.alpha = page.alpha
+                true
+            }
+            addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+                if (!frost.fits(r - l, b - t)) {
+                    frost.drop()
+                    post { if (view != null) dressGlass() }
+                }
+            }
+        }
+    }
+
+    private fun pageTop(bars: Int): Int {
+        val usual = maxOf(TOP_DP.dpToPx(), bars + 8.dpToPx())
+        if (!see || glassLook != GlassLook.PANEL) return usual
+        if (keyboard) return bars + PANEL_STRIP_DP.dpToPx()
+        return maxOf(bars + PANEL_STRIP_DP.dpToPx(), (resources.displayMetrics.heightPixels * PANEL_TOP).toInt())
+    }
+
+    private fun tappedAway(pull: PullDismissLayout, x: Float, y: Float): Boolean {
+        if (!see || view == null) return false
+        if (!GlassRules.empty(x, y, drawn(pull), AROUND_DP.dpToPx())) return false
+        if (HoldRow.close()) return true
+        selectingId?.let {
+            stopSelecting(it)
+            return true
+        }
+        bar.menu?.let {
+            it.dismiss()
+            return true
+        }
+        if (stoppedFling || sending || waitingToSend || busy || bar.transcribing || unseen.hidden) return true
+        if (bar.recording) bar.throwAway(keyboard = false) { if (view != null) close() } else close()
+        return true
+    }
+
+    private fun drawn(pull: View): List<GlassRules.Box> {
+        val here = IntArray(2).also { pull.getLocationInWindow(it) }
+        val at = IntArray(2)
+        val boxes = ArrayList<GlassRules.Box>()
+        fun add(v: View?) {
+            if (v == null || !v.isShown || v.width == 0 || v.height == 0) return
+            v.getLocationInWindow(at)
+            boxes.add(GlassRules.Box(at[0] - here[0], at[1] - here[1], at[0] - here[0] + v.width, at[1] - here[1] + v.height))
+        }
+        fun each(group: View?, action: (View) -> Unit) {
+            if (group is ViewGroup) for (i in 0 until group.childCount) action(group.getChildAt(i))
+        }
+        each(header) { wrapper -> each(wrapper) { group -> each(group) { add(it) } } }
+        add(why)
+        add(status)
+        add(composeHost)
+        add(cardView.takeIf { it.visibility == View.VISIBLE && it.childCount > 0 })
+        each(list) { row ->
+            when {
+                row is ReplySuggestionsView -> each(row) { add(it) }
+                row is HoldFrame || row is FrameLayout -> each(row) { add(it) }
+                else -> add(row)
+            }
+        }
+        return boxes
+    }
+
+    private fun invalidateGlass(v: View) {
+        v.invalidate()
+        if (v is ViewGroup) for (i in 0 until v.childCount) invalidateGlass(v.getChildAt(i))
+    }
+
+    private fun base() = ColorUtils.setAlphaComponent(pageInk, 255)
+
+    private fun glassFill(fill: Int?, text: Int, least: Float = glassLook.least): Int {
+        if (!glassLook.sheer && fill != null) return ColorUtils.setAlphaComponent(fill, 255)
+        return GlassRules.fill(text, fill ?: base(), base(), glassLook.scrim, if (glassLook.sheer) least else 0.75f)
+    }
+
+    private fun glassBack(radiusDp: Int = 12, fill: Int? = null) = FrostDrawable(
+        frost.takeIf { glassLook.sheer }, glassFill(fill, T3AssistantStyles.readable(pageInk)), radiusDp.dpToPx().toFloat())
+
+    private fun backed(v: TextView, side: Int = 8) {
+        v.background = glassBack()
+        v.setPadding(side.dpToPx(), 3.dpToPx(), side.dpToPx(), 3.dpToPx())
+    }
+
+    private fun backedParams(v: View, top: Int = 0, bottom: Int = 6) {
+        v.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = top.dpToPx()
+            bottomMargin = bottom.dpToPx()
+        }
+    }
+
+    private fun dressGlass() {
+        if (!see) return
+        val ink = T3AssistantStyles.readable(pageInk)
+        val bare = !frost.there
+        page.background = null
+        backdrop?.let {
+            it.visibility = View.VISIBLE
+            val scrim = GlassRules.alpha(base(), if (bare) glassLook.bare else glassLook.scrim)
+            it.show(scrim, if (glassLook == GlassLook.PANEL) 24.dpToPx().toFloat() else 0f, glassLook == GlassLook.FADE, glassLook.frosted && glassLook != GlassLook.MESSAGES)
+        }
+        status.setTextColor(ink)
+        listOf(status, why).forEach {
+            backed(it, 10)
+            backedParams(it)
+        }
+        why.setTextColor(ink)
+        quoted.background = glassBack()
+        iconsHost.background = if (T3QuickStore.iconNames(requireContext())) glassBack() else null
+        backed(line)
+        val input = style.input
+        val words = T3AssistantStyles.textOn(input.text, input.fill ?: base(), pageInk)
+        val field = FrostDrawable(frost.takeIf { glassLook.sheer }, glassFill(input.fill, words),
+            input.corner.dpToPx().toFloat(), input.border ?: GLASS_EDGE, 1.dpToPx().toFloat())
+        bar.glass(field, glassBack(), ColorUtils.setAlphaComponent(words, 220))
+        invalidateGlass(page)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -480,6 +637,7 @@ class AssistantPageFragment : Fragment() {
         opening = false
         look = null
         val app = requireContext().applicationContext
+        frost.drop()
         if (T3Block.on(app) || T3Gate.cardsOnly(app)) return showDraft()
         if (mic) {
             AddScreen.drop(app, KEY)
@@ -490,11 +648,24 @@ class AssistantPageFragment : Fragment() {
         val records = mic && !kept && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)
         val asksMic = records && !VoiceNotes.canRecord(app)
         val shown = requireView()
-        val hid = unseen.take(app, sight, hide = { shown.visibility = View.INVISIBLE }) {
-            if (view == null) return@take
-            shown.visibility = View.VISIBLE
-            if (asksMic) bar.record()
+        val frosted: ((android.graphics.Bitmap) -> Unit)? = if (!glass || !glassLook.frosted) null else { shot ->
+            val screen = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            app.getSystemService(android.view.WindowManager::class.java).defaultDisplay.getRealMetrics(screen)
+            val tiny = Frost.tiny(shot, screen.widthPixels, screen.heightPixels, glassLook.blur)
+            handler.post {
+                if (view != null && view === shown) {
+                    frost.set(tiny) { if (view != null && see) invalidateGlass(shown) }
+                    dressGlass()
+                }
+            }
         }
+        val hid = unseen.take(app, sight, hide = { shown.visibility = View.INVISIBLE }, show = {
+            if (view != null) {
+                shown.visibility = View.VISIBLE
+                if (asksMic) bar.record()
+            }
+        }, save = mic && T3QuickStore.screenOnOpen(app), frosted = frosted)
         if (records && !(asksMic && hid)) bar.record()
         openIcons()
     }
@@ -532,7 +703,8 @@ class AssistantPageFragment : Fragment() {
         val context = requireContext()
         val shown = shownPills(context)
         val ink = T3AssistantStyles.readable(pageInk)
-        pills.show(shown, T3QuickStore.pillStyle(context), ink, T3AssistantStyles.accentOn(T3Colors.AMBER, ink, null, pageInk))
+        pills.show(shown, T3QuickStore.pillStyle(context), ink, T3AssistantStyles.accentOn(T3Colors.AMBER, ink, null, pageInk),
+            if (see) glassFill(null, ink) else 0)
         val on = shown.isNotEmpty()
         if (pillsShown == on) return
         pillsShown = on
@@ -542,8 +714,9 @@ class AssistantPageFragment : Fragment() {
         addedRow.gravity = if (on) Gravity.CENTER_VERTICAL else Gravity.BOTTOM
         addedRow.setPadding(if (on) 16.dpToPx() else 0, 0, 0, 0)
         line.maxWidth = if (on) (resources.displayMetrics.widthPixels * ADDED_WIDE).toInt() else Int.MAX_VALUE
-        if (on) line.setPadding(8.dpToPx(), 0, 8.dpToPx(), 0) else line.setPadding(24.dpToPx(), 2.dpToPx(), 24.dpToPx(), 8.dpToPx())
-        line.layoutParams = LinearLayout.LayoutParams(if (on) ViewGroup.LayoutParams.WRAP_CONTENT else 0, ViewGroup.LayoutParams.WRAP_CONTENT, if (on) 0f else 1f)
+        if (on || see) line.setPadding(8.dpToPx(), 0, 8.dpToPx(), 0) else line.setPadding(24.dpToPx(), 2.dpToPx(), 24.dpToPx(), 8.dpToPx())
+        line.layoutParams = LinearLayout.LayoutParams(if (on || see) ViewGroup.LayoutParams.WRAP_CONTENT else 0, ViewGroup.LayoutParams.WRAP_CONTENT, if (on || see) 0f else 1f)
+            .apply { if (see && !on) marginStart = 16.dpToPx() }
         shotView?.let { shot ->
             shot.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginStart = if (on) (-8).dpToPx() else 0
@@ -737,6 +910,8 @@ class AssistantPageFragment : Fragment() {
 
     override fun onDestroyView() {
         handler.removeCallbacksAndMessages(null)
+        frost.drop()
+        backdrop = null
         cardView.drop()
         super.onDestroyView()
     }
@@ -799,7 +974,24 @@ class AssistantPageFragment : Fragment() {
         blockedUntil = block?.until
         handler.removeCallbacks(unblock)
         if (block != null && isResumed) handler.postDelayed(unblock, block.until - now + 200)
-        if (!showCards(app)) return closeLine()
+        val cardsShown = showCards(app)
+        val nowSee = glass && cardsShown && block == null && !cardsOnly && !cardView.open
+        if (nowSee != see) {
+            see = nowSee
+            if (!see) {
+                backdrop?.visibility = View.GONE
+                listOf(status, why, line).forEach { it.background = null }
+                quoted.background = null
+                iconsHost.background = null
+                bar.unglass()
+            }
+            headerSig = null
+            shownSig = null
+            pillsShown = null
+            dress(chat)
+            ViewCompat.requestApplyInsets(content)
+        }
+        if (!cardsShown) return closeLine()
         timeCards(app, now)
         syncLine()
         val answering = chat?.answering == true
@@ -834,7 +1026,7 @@ class AssistantPageFragment : Fragment() {
         val first = list.childCount == 0
         val follow = first || atBottom() || stick
         val ink = T3AssistantStyles.readable(pageInk)
-        val look = style to pageInk
+        val look = listOf(style, pageInk, see, glassLook)
         val specs = ArrayList<RowSpec>()
         fun row(key: String, vararg drawn: Any?, build: () -> View) = specs.add(RowSpec(T3RowId(key, listOf(look, *drawn)), build))
         rows.forEach { r ->
@@ -1058,12 +1250,13 @@ class AssistantPageFragment : Fragment() {
         val shade = context.getColorFromAttr(R.attr.primaryShadeDarkColor)
         val themePage = ColorUtils.compositeColors(shade, ColorUtils.setAlphaComponent(context.getColorFromAttr(R.attr.primaryInverseColor), 255))
         pageInk = style.pageFill ?: themePage
-        page.setBackgroundColor(if (overApp) ColorUtils.setAlphaComponent(pageInk, 255) else style.pageFill ?: shade)
+        if (!see) page.setBackgroundColor(if (overApp) ColorUtils.setAlphaComponent(pageInk, 255) else style.pageFill ?: shade)
         status.setTextColor(ColorUtils.setAlphaComponent(T3AssistantStyles.readable(pageInk), 150))
         T3AssistantStyles.readable(pageInk).let { quoted.dress(it, T3AssistantStyles.accentOn(T3Colors.AMBER, it, null, pageInk)) }
         showPills()
         val input = style.input
         bar.dress(input.fill, T3AssistantStyles.textOn(input.text, input.fill, pageInk), input.border, input.corner)
+        dressGlass()
     }
 
     private fun placeHeader() {
@@ -1071,6 +1264,7 @@ class AssistantPageFragment : Fragment() {
         val full = style.avatar.let { a -> if (a.shown) a.size + 30 else 40 }
         val inner = content.height - content.paddingTop - content.paddingBottom - (if (composeHost.visibility == View.GONE) 0 else composeHost.height)
         val cardWant = if (cardView.visibility == View.GONE) 0 else (cardView.getChildAt(0)?.height ?: 0) + cardView.paddingTop + cardView.paddingBottom
+        backdrop?.top0 = if (see && glassLook == GlassLook.PANEL) (content.paddingTop + header.height / 2).coerceAtLeast(0) else 0
         val room = ((inner - cardWant) / resources.displayMetrics.density).toInt()
         headerMode = when {
             blockedUntil != null -> AssistantHeader.HIDDEN
@@ -1078,19 +1272,21 @@ class AssistantPageFragment : Fragment() {
             cardWant > 0 && !keyboard && room < full -> if (room >= full / 2) AssistantHeader.HALF else AssistantHeader.HIDDEN
             else -> T3AssistantLooks.header(keyboard, room, full)
         }
+        if (see && glassLook == GlassLook.PANEL && headerMode == AssistantHeader.FULL) headerMode = AssistantHeader.HALF
         if (content.height > 0) {
             val top = if (headerMode == AssistantHeader.HIDDEN || header.visibility == View.GONE) 0 else header.height
             val words = (if (status.visibility == View.GONE) 0 else status.height) +
                 (if (blockedUntil == null || scroll.visibility == View.GONE) 0 else lockView.height)
             cardView.maxHeightPx = (inner - top - words).coerceAtLeast(minOf(96.dpToPx(), inner - words)).coerceAtLeast(0)
         }
-        val sig = listOf(style, name, pageInk, headerMode)
+        val sig = listOf(style, name, pageInk, headerMode, see)
         if (sig == headerSig) return
         headerSig = sig
         header.removeAllViews()
         header.visibility = if (headerMode == AssistantHeader.HIDDEN) View.GONE else View.VISIBLE
         if (headerMode == AssistantHeader.HIDDEN) return
-        header.addView(AssistantHeaderViews.build(requireContext(), style, face, name, pageInk, headerMode),
+        header.addView(AssistantHeaderViews.build(requireContext(), style, face, name, pageInk, headerMode,
+            if (see) glassFill(null, T3AssistantStyles.readable(pageInk)) else null),
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         (face.parent as? View)?.let { touchAvatar(it) }
     }
@@ -1196,6 +1392,11 @@ class AssistantPageFragment : Fragment() {
         setTextColor(style.time.text ?: ColorUtils.setAlphaComponent(ink, 130))
         setPadding(0, 10.dpToPx(), 0, 0)
         layoutParams = rowParams()
+        if (see) {
+            setTextColor(ink)
+            backed(this)
+            backedParams(this, style.gap + 4, 0)
+        }
     }
 
     private fun rowParams() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1241,21 +1442,30 @@ class AssistantPageFragment : Fragment() {
         setTextColor(ColorUtils.setAlphaComponent(ink, 150))
         setPadding(6.dpToPx(), 10.dpToPx(), 0, 0)
         layoutParams = rowParams()
+        if (see) {
+            setTextColor(ink)
+            backed(this)
+            backedParams(this, style.gap, 0)
+        }
     }
 
     private class Inks(val text: Int, val accent: Int)
 
     private fun inks(user: Boolean): Inks {
         val part = if (user) style.user else style.assistant
-        val text = T3AssistantStyles.textOn(part.text, part.fill, pageInk)
-        return Inks(text, T3AssistantStyles.accentOn(T3Colors.AMBER, text, part.fill, pageInk))
+        val fill = part.fill ?: if (see) base() else null
+        val text = T3AssistantStyles.textOn(part.text, fill, pageInk)
+        return Inks(text, T3AssistantStyles.accentOn(T3Colors.AMBER, text, fill, pageInk))
     }
 
     private fun bubbleBox(user: Boolean): LinearLayout {
         val part = if (user) style.user else style.assistant
         return LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
+            background = if (see) FrostDrawable(frost.takeIf { glassLook.sheer }, glassFill(part.fill, inks(user).text),
+                part.corner.dpToPx().toFloat(), part.border ?: if (glassLook.sheer) GLASS_EDGE else 0,
+                if (part.border != null || glassLook.sheer) 1.dpToPx().toFloat() else 0f)
+            else GradientDrawable().apply {
                 cornerRadius = part.corner.dpToPx().toFloat()
                 setColor(part.fill ?: android.graphics.Color.TRANSPARENT)
                 part.border?.let { setStroke(1.dpToPx(), it) }
@@ -1435,16 +1645,20 @@ class AssistantPageFragment : Fragment() {
 
     private fun heldBubble(o: T3Outgoing, state: String, failed: Boolean, ink: Int): View {
         val box = bubbleBox(true)
-        box.alpha = 0.6f
+        if (!see) box.alpha = 0.6f
         if (o.draft.sentText.isNotBlank()) words(box, o.draft.sentText, true, select = false)
         fileNames(box, o.draft.files.map { it.name }, inks(true).accent)
         val column = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
             addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(small(state, ColorUtils.setAlphaComponent(ink, 170), 4).apply { setPadding(0, 4.dpToPx(), 6.dpToPx(), 0) })
+            addView(small(state, if (see) ink else ColorUtils.setAlphaComponent(ink, 170), 4).apply {
+                setPadding(0, 4.dpToPx(), 6.dpToPx(), 0)
+                if (see) backed(this)
+            })
             if (failed) addView(small(getString(R.string.t3a_send_again), T3Colors.AMBER, 0).apply {
                 setPadding(16.dpToPx(), 8.dpToPx(), 6.dpToPx(), 8.dpToPx())
+                if (see) background = glassBack()
                 setOnClickListener {
                     T3Outbox.retry(requireContext(), o.id)
                     renderNow()
@@ -1536,7 +1750,8 @@ class AssistantPageFragment : Fragment() {
         renderNow()
     }
 
-    private fun suggestions(m: AssistantMessage, ink: Int): View = ReplySuggestionsView(requireContext(), m.suggestions, ink, { tapSuggestion(m, it) }, { editSuggestion(m, it) }).apply {
+    private fun suggestions(m: AssistantMessage, ink: Int): View = ReplySuggestionsView(requireContext(), m.suggestions, ink, { tapSuggestion(m, it) }, { editSuggestion(m, it) },
+        if (see) glassFill(null, ink) else android.graphics.Color.TRANSPARENT).apply {
         val over = spare / 2
         layoutParams = rowParams().apply {
             topMargin = SUGGESTIONS_TOP_DP.dpToPx() - over

@@ -63,4 +63,12 @@
     <string name="t3_reset_menu_order">Reset menu order</string>
     <string name="info_t3_reset_menu_order">Puts the actions in every T3 arrow menu back in their original order.</string>
     <string name="t3_reset">Reset</string>
+    <string name="t3s_opens_glass">Glass chat</string>
+    <string name="t3s_glass_style">Glass chat style</string>
+    <string name="t3s_glass_clear">Clear</string>
+    <string name="t3s_glass_light">Light frost</string>
+    <string name="t3s_glass_heavy">Heavy frost</string>
+    <string name="t3s_glass_messages">Glass messages</string>
+    <string name="t3s_glass_panel">Glass panel</string>
+    <string name="t3s_glass_fade">Fade to dark</string>
 </resources>

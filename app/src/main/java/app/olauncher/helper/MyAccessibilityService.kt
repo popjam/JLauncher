@@ -307,6 +307,8 @@ class MyAccessibilityService : AccessibilityService() {
 
     val frontPackage: String? get() = foregroundPackage
 
+    val behindable: String? get() = BehindRules.counts(foregroundPackage, packageName, systemOnTop)
+
     private var blockView: View? = null
     private var blockPackage: String? = null
     /** The app the block screen was over when a system screen came up */
@@ -355,6 +357,7 @@ class MyAccessibilityService : AccessibilityService() {
         showSheet(name, listOf(LockdownGate.reasonText(this, block), LockdownGate.detailText(this, block, pkg)),
             if (block.gentle) BlockScreen.WARNING else BlockScreen.BLOCKED, BlockScreen.SHADE_BLOCK, pkg, toHome = true, sticky = false, quiet = true,
             actions = actions)
+        Behind.closeFor(pkg)
     }
 
     /**

@@ -14,6 +14,7 @@ import app.olauncher.t3.T3PageLine
 import app.olauncher.t3.T3PageRules
 import app.olauncher.t3.T3PillStyle
 import app.olauncher.t3.T3QuickStore
+import app.olauncher.t3.GlassLook
 import app.olauncher.t3.T3SideButton
 import app.olauncher.t3.T3Store
 import app.olauncher.t3.T3Pa
@@ -56,7 +57,17 @@ internal object QuickSheetSettings {
             .setNegativeButton(R.string.cancel, null).show()
     }
 
+    fun label(look: GlassLook): Int = when (look) {
+        GlassLook.CLEAR -> R.string.t3s_glass_clear
+        GlassLook.LIGHT -> R.string.t3s_glass_light
+        GlassLook.HEAVY -> R.string.t3s_glass_heavy
+        GlassLook.MESSAGES -> R.string.t3s_glass_messages
+        GlassLook.PANEL -> R.string.t3s_glass_panel
+        GlassLook.FADE -> R.string.t3s_glass_fade
+    }
+
     fun label(b: T3SideButton): Int = when (b) {
+        T3SideButton.GLASS -> R.string.t3s_opens_glass
         T3SideButton.OVERLAY -> R.string.t3s_opens_overlay
         T3SideButton.CHAT -> R.string.t3s_opens_chat
         T3SideButton.CARD -> R.string.t3s_opens_card

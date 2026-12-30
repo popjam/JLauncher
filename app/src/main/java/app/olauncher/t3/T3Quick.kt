@@ -85,7 +85,9 @@ enum class T3QuickSeveral(val wire: String) {
 }
 
 enum class T3SideButton(val wire: String) {
-    OVERLAY("overlay"), CHAT("chat"), CARD("card"), VOICE("voiceNote");
+    GLASS("glass"), OVERLAY("overlay"), CHAT("chat"), CARD("card"), VOICE("voiceNote");
+
+    val isChat get() = this == GLASS || this == CHAT
 
     companion object {
         fun of(wire: String?) = entries.firstOrNull { it.wire == wire } ?: OVERLAY
@@ -124,9 +126,11 @@ object T3QuickRules {
     /** The sheet's own draft (apart from New update's per project) */
     const val DRAFT_KEY = "quick"
 
+    fun turnsGlass(stored: String?): Boolean = stored == null || stored == T3SideButton.CHAT.wire
+
     fun refuses(rowLocked: Boolean, opens: T3SideButton, requestWaits: Boolean): Boolean = rowLocked && when (opens) {
         T3SideButton.VOICE -> false
-        T3SideButton.CHAT -> !requestWaits
+        T3SideButton.CHAT, T3SideButton.GLASS -> !requestWaits
         T3SideButton.CARD, T3SideButton.OVERLAY -> true
     }
 
@@ -144,7 +148,7 @@ object T3QuickRules {
 
     fun opens(choice: T3SideButton, cardAsked: Boolean, chatUsable: Boolean, chatHidden: Boolean): T3SideButton = when {
         cardAsked -> T3SideButton.CARD
-        choice == T3SideButton.CHAT && (!chatUsable || chatHidden) -> T3SideButton.CARD
+        choice.isChat && (!chatUsable || chatHidden) -> T3SideButton.CARD
         choice == T3SideButton.OVERLAY && !chatUsable -> T3SideButton.CARD
         else -> choice
     }

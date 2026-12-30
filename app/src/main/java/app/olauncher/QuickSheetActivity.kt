@@ -13,7 +13,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.WindowCompat
 import app.olauncher.data.Prefs
+import app.olauncher.helper.Behind
 import app.olauncher.helper.Dictation
+import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.FilePicking
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.OwnIntents
@@ -88,7 +90,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         if (savedInstanceState == null && opens == T3SideButton.VOICE) return voiceNote()
         if (overlayShut(intent) || rowRefuses(opens)) return finish()
         if (!allowed()) return finish()
-        if (savedInstanceState == null && (opens == T3SideButton.CHAT || opens == T3SideButton.OVERLAY)) AssistantPageFragment.front?.let {
+        if (savedInstanceState == null && (opens.isChat || opens == T3SideButton.OVERLAY)) AssistantPageFragment.front?.let {
             it.press()
             return finish()
         }
@@ -143,14 +145,23 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     }
 
     private fun show(what: T3SideButton, intent: Intent, opening: Boolean) {
-        val wantsChat = what == T3SideButton.CHAT
+        val wantsChat = what.isChat
+        val glass = what == T3SideButton.GLASS
         val overlay = what == T3SideButton.OVERLAY
-        val fits = if (wantsChat) chat != null else card?.compact == overlay
-        val sight = if (cardAsked(intent)) null else ScreenSight.look(this)
+        val fits = if (wantsChat) chat?.glass == glass else card?.compact == overlay
+        val frost = glass && T3QuickStore.glassLook(this).frosted
+        val sight = if (cardAsked(intent)) null else ScreenSight.look(this, frost)
         keyboardFor(wantsChat || overlay || sight != null)
         if (!fits) supportFragmentManager.beginTransaction()
-            .replace(R.id.quickSheetHost, if (wantsChat) AssistantPageFragment.overApp() else if (overlay) QuickSheetFragment.overlay() else QuickSheetFragment()).commitNowAllowingStateLoss()
+            .replace(R.id.quickSheetHost, if (wantsChat) AssistantPageFragment.overApp(glass) else if (overlay) QuickSheetFragment.overlay() else QuickSheetFragment()).commitNowAllowingStateLoss()
         if (wantsChat) chat?.opened(sight = sight) else card?.arrived(intent, opening = opening || !fits, sight = sight)
+        cover()
+    }
+
+    private fun cover() {
+        val pkg = (MyAccessibilityService.service as? MyAccessibilityService)?.behindable
+        if (!shown || pkg == null || chat?.glass == false) return
+        Behind.begin(this, pkg) { runOnUiThread { close() } }
     }
 
     fun openChat() {
@@ -200,7 +211,8 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         setIntent(intent)
         val opens = opens(intent)
         val cardAsked = cardAsked(intent)
-        val asked = if (cardAsked || shown && card != null) T3SideButton.CARD else if (shown && chat != null) T3SideButton.CHAT else opens
+        val asked = if (cardAsked || shown && card != null) T3SideButton.CARD
+            else if (shown && chat != null) (if (chat?.glass == true) T3SideButton.GLASS else T3SideButton.CHAT) else opens
         if (rowRefuses(asked)) {
             if (!shown || chat == null) finish()
             return
@@ -234,10 +246,12 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         shown = true
         grace.start()
         T3AssistantStore.addListener(closeBlockedCard)
+        cover()
     }
 
     override fun onStop() {
         shown = false
+        Behind.end(this)
         grace.stop()
         T3AssistantStore.removeListener(closeBlockedCard)
         super.onStop()

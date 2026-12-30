@@ -21,7 +21,8 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.t3.T3ReplySuggestions
 
 @SuppressLint("ViewConstructor")
-internal class ReplySuggestionsView(context: Context, words: List<String>, ink: Int, onTap: (String) -> Unit, onHold: (String) -> Unit) : ViewGroup(context) {
+internal class ReplySuggestionsView(context: Context, words: List<String>, ink: Int, onTap: (String) -> Unit, onHold: (String) -> Unit,
+                                   private val behind: Int = Color.TRANSPARENT) : ViewGroup(context) {
 
     private val letters = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TEXT_SP, context.resources.displayMetrics)
     private val high = maxOf(PILL_DP.dpToPx(), (letters * 1.3f).toInt() + 8.dpToPx())
@@ -48,7 +49,7 @@ internal class ReplySuggestionsView(context: Context, words: List<String>, ink: 
         minimumWidth = LEAST_DP.dpToPx()
         background = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), outline(ink, PRESSED_LINE_ALPHA, ColorUtils.setAlphaComponent(ink, PRESSED_FILL_ALPHA)))
-            addState(intArrayOf(), outline(ink, LINE_ALPHA, Color.TRANSPARENT))
+            addState(intArrayOf(), outline(ink, LINE_ALPHA, behind))
         }
         setPadding((HALF_GAP_DP + SIDE_DP).dpToPx(), 0, (HALF_GAP_DP + SIDE_DP).dpToPx(), 0)
         setOnClickListener {

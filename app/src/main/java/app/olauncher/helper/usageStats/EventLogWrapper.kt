@@ -15,7 +15,10 @@ import kotlin.math.max
 class EventLogWrapper(private val context: Context) {
     private val usageStatsManager by lazy { context.getSystemService("usagestats") as UsageStatsManager }
 
-    fun getForegroundStatsByTimestamps(start: Long, end: Long): List<ComponentForegroundStat> {
+    fun getForegroundStatsByTimestamps(start: Long, end: Long): List<ComponentForegroundStat> =
+        eventStats(start, end) + app.olauncher.helper.Behind.stats(context, start, end)
+
+    private fun eventStats(start: Long, end: Long): List<ComponentForegroundStat> {
         val now = System.currentTimeMillis()
         val foreground = if (end >= now - 1500) foregroundProcesses() else emptyList()
         if (end < now - 1500 || start != startOfToday()) return stats(start, end, foreground, query(start, end), ::wasOpen)

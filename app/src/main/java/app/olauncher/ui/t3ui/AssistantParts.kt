@@ -70,7 +70,7 @@ class AssistantDots(context: Context, private val color: Int, private val ms: In
 
 object AssistantHeaderViews {
 
-    fun build(context: Context, style: AssistantStyle, face: AssistantFaceView, name: String, page: Int, header: AssistantHeader): View {
+    fun build(context: Context, style: AssistantStyle, face: AssistantFaceView, name: String, page: Int, header: AssistantHeader, glass: Int? = null): View {
         val scale = if (header == AssistantHeader.HALF) 0.5f else 1f
         val avatar = style.avatar
         val label = style.label
@@ -78,7 +78,11 @@ object AssistantHeaderViews {
         val size = (avatar.size * scale).roundToInt()
         val inner = (avatar.face * scale).roundToInt()
         val bubble = if (!avatar.shown) null else FrameLayout(context).apply {
-            if (avatar.shape != "none" && avatar.fill != null) background = GradientDrawable().apply {
+            if (glass != null && (avatar.shape == "none" || avatar.fill == null)) background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(glass)
+            }
+            else if (avatar.shape != "none" && avatar.fill != null) background = GradientDrawable().apply {
                 if (avatar.shape == "circle") shape = GradientDrawable.OVAL else cornerRadius = (size * 0.18f).roundToInt().dpToPx().toFloat()
                 setColor(avatar.fill)
             }
@@ -98,10 +102,10 @@ object AssistantHeaderViews {
             val edge = label.place == "edge" && bubble != null
             background = GradientDrawable().apply {
                 cornerRadius = label.corner.dpToPx().toFloat()
-                setColor(label.fill ?: if (edge) page else 0)
-                if (edge) setStroke(3.dpToPx(), page)
+                setColor(label.fill ?: glass ?: if (edge) page else 0)
+                if (edge && glass == null) setStroke(3.dpToPx(), page)
             }
-            val h = if (label.fill != null || edge) 15.dpToPx() else 0
+            val h = if (label.fill != null || edge || glass != null) 15.dpToPx() else 0
             setPadding(h, 4.dpToPx(), h, 4.dpToPx())
         }
         val beside = label.place == "beside"
