@@ -4,6 +4,7 @@ import android.content.Context
 import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3Store
 import org.json.JSONObject
+import java.time.LocalTime
 import kotlin.math.roundToInt
 
 object GoosepipeUpdates {
@@ -20,13 +21,24 @@ object GoosepipeUpdates {
         return WebCache.fetchWith(context, CACHE_KEY, force, minMs) { fromRaw(api.updatesJson()) }
     }
 
-    @Volatile private var parsed: Pair<String?, List<Update>>? = null
+    @Volatile var pendingOrder: List<String> = emptyList()
 
-    fun kept(context: Context): List<Update> {
+    private class Parsed(val text: String?, val order: List<String>, val updates: List<Update>, val controls: Controls?)
+
+    @Volatile private var parsed: Parsed? = null
+
+    fun kept(context: Context): List<Update> = read(context).updates
+
+    fun controls(context: Context): Controls? = read(context).controls
+
+    private fun read(context: Context): Parsed {
         val text = cached(context).text
-        parsed?.let { if (it.first == text) return it.second }
-        return parse(text).also { parsed = text to it }
+        val order = pendingOrder
+        parsed?.let { if (it.text == text && it.order == order) return it }
+        return Parsed(text, order, parse(text, order), controls(text)).also { parsed = it }
     }
+
+    class Controls(val urgent: Boolean, val laterMinutes: Int, val tonight: LocalTime, val tomorrow: LocalTime)
 
     class Update(
         val name: String, val done: Int, val total: Int, val percent: Int,
@@ -55,6 +67,12 @@ object GoosepipeUpdates {
         val waitingFor: String? = null,
         private val forYou: Boolean = false,
         val picture: Picture? = null,
+        val id: String? = null,
+        val rank: Int? = null,
+        val queueText: String? = null,
+        val resumeAt: String? = null,
+        val urgent: Boolean = false,
+        val behindUrgent: Boolean = false,
     ) {
         val finished get() = finishedFlag ?: (percent >= 100)
         val paused get() = pausedFlag && !finished && waiting == null && wait == null && build == null
@@ -77,7 +95,14 @@ object GoosepipeUpdates {
 
     fun fromRaw(body: String): String? = body.takeIf { runCatching { JSONObject(it).getJSONArray("updates") }.isSuccess }
 
-    fun parse(text: String?): List<Update> {
+    fun controls(text: String?): Controls? {
+        val o = text?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf { it.optBoolean("controls") } ?: return null
+        val later = o.optJSONObject("later")
+        fun at(name: String, or: LocalTime) = later?.str(name)?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: or
+        return Controls(o.optBoolean("urgent"), later?.optInt("minutes")?.takeIf { it > 0 } ?: 60, at("tonight", LocalTime.of(20, 0)), at("tomorrow", LocalTime.of(9, 0)))
+    }
+
+    fun parse(text: String?, order: List<String> = emptyList()): List<Update> {
         val list = text?.let { runCatching { JSONObject(it).optJSONArray("updates") }.getOrNull() } ?: return emptyList()
         return (0 until list.length()).mapNotNull { i ->
             val u = list.optJSONObject(i) ?: return@mapNotNull null
@@ -98,7 +123,9 @@ object GoosepipeUpdates {
                 activity, u.optBoolean("tracked", true), u.str("shortName")?.trim(), u.optBoolean("ownName"),
                 app.olauncher.t3.T3ReplyMedia.pictures(u.optJSONObject("pictures")), u.optBoolean("paused"),
                 Section.entries.firstOrNull { it.name.equals(u.str("section"), ignoreCase = true) }, u.str("waitingFor"), u.optBoolean("forYou"),
-                u.optJSONObject("picture")?.let { p -> app.olauncher.t3.T3ReplyMedia.pictures(p)?.let { Picture(it, p.optBoolean("mockup", true)) } })
+                u.optJSONObject("picture")?.let { p -> app.olauncher.t3.T3ReplyMedia.pictures(p)?.let { Picture(it, p.optBoolean("mockup", true)) } },
+                u.str("id"), u.optInt("rank").takeIf { it > 0 }?.let { rank -> (order.indexOf(u.str("id")) + 1).takeIf { it > 0 } ?: rank },
+                u.str("queueText"), u.str("resumeAt"), u.str("urgentAt") != null, u.optBoolean("behindUrgent"))
         }
     }
 

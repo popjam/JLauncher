@@ -53,12 +53,13 @@ internal object T3UpdateRows {
         val amber = ProjectRegistry.T3_AMBER
         val list = mutableListOf<DataRow>()
         val percent = if (u.finished) context.getString(R.string.project_done) else context.getString(R.string.proj_hint_percent, u.percent)
-        val under = listOfNotNull(fullName(context, u), if (u.paused) context.getString(R.string.gp_paused) else machines(context, u)).joinToString("\n")
+        val under = listOfNotNull(fullName(context, u), if (u.paused) (if (u.behindUrgent) context.getString(R.string.gp_after_urgent) else UpdateActions.resumes(context, u)) ?: context.getString(R.string.gp_paused) else machines(context, u)).joinToString("\n")
         list += DataRow("progress", context.getString(R.string.gp_progress), FolderIcons.PROGRESS, amber, part = RowPart.Custom { page -> progress(page, u, percent, under) })
         pictures(context, u)?.let { rc ->
             list += DataRow("pictures", context.getString(R.string.gp_pictures), T3PageIcons.IMAGE, amber, part = RowPart.Custom { page -> pictureRow(page, rc) })
         }
         if (UpdateSections.section(u) == GoosepipeUpdates.Section.WAITING) list += waiting(context, u)
+        list += queue(context, u)
         if (u.timeline) list += steps(context, u) else list += facts(context, u)
         val about = listOfNotNull(
             u.summary?.let { text("summary", it, StatIcons.BOOK) },
@@ -124,6 +125,18 @@ internal object T3UpdateRows {
             b.actions.forEach { a -> list += action("build:$a", T3Waits.buildActionLabel(a), a) { it.buildAct(b.leaseId, b.environmentId, a) } }
         }
         return if (list.isEmpty()) list else listOf(head(context, "waiting", R.string.t3_waiting_for, filled = u.yourTurn)) + list
+    }
+
+    private fun queue(context: Context, u: GoosepipeUpdates.Update): List<DataRow> {
+        val acts = UpdateActions.of(context, u).map { a ->
+            DataRow("act:${a.id}", context.getString(a.label), a.icon, a.color, opens = true, nameColor = Style.DANGER.takeIf { a.id == "stop-update" }, onTap = a.run)
+        }
+        val place = u.rank?.let {
+            DataRow("rank", context.getString(R.string.gp_priority), FolderIcons.LIST, ProjectRegistry.T3_AMBER, context.getString(R.string.gp_rank, it),
+                under = if (u.urgent) context.getString(R.string.gp_urgent) else u.queueText, underColor = Style.Palette.RED.takeIf { u.urgent })
+        }
+        val rows = listOfNotNull(place) + acts
+        return if (rows.isEmpty()) rows else listOf(head(context, "queue", R.string.gp_queue)) + rows
     }
 
     private fun action(key: String, label: String, action: String, call: (T3Api) -> Unit) =

@@ -93,4 +93,60 @@ class UpdateSectionsTest {
         assertEquals("Usage, 4:00 pm", UpdateSections.underWaiting("Usage, 4:00 pm", "Waiting"))
         assertNull(UpdateSections.underWaiting("Waiting", "Waiting"))
     }
+
+    private val ranked = """
+        {"controls": true, "urgent": true, "later": {"minutes": 90, "tonight": "21:30", "tomorrow": "08:00"}, "updates": [
+          {"id": "e/c", "name": "C", "percent": 45, "section": "working", "rank": 3},
+          {"id": "e/a", "name": "A", "percent": 64, "section": "working", "rank": 1, "queueText": "Using the test phone", "urgentAt": "2026-12-30T01:00:00Z"},
+          {"id": "e/d", "name": "D", "percent": 20, "section": "waiting", "rank": 4},
+          {"id": "e/b", "name": "B", "percent": 80, "section": "waiting", "rank": 2, "queueText": "Test phone, next in line"},
+          {"id": "e/p", "name": "P", "percent": 30, "section": "paused", "paused": true, "resumeAt": "2026-12-30T09:00:00Z", "behindUrgent": true}
+        ]}
+    """.trimIndent()
+
+    @Test
+    fun oneOrderRunsAcrossWorkingAndWaiting() {
+        val list = GoosepipeUpdates.parse(ranked)
+        assertEquals(listOf(Section.WORKING to listOf("A" to 1, "C" to 3), Section.WAITING to listOf("B" to 2, "D" to 4), Section.PAUSED to listOf("P" to null)),
+            UpdateSections.grouped(list).map { (s, l) -> s to l.map { it.name to it.rank } })
+        assertEquals(listOf("e/a", "e/b", "e/c", "e/d"), UpdateSections.order(list))
+        val a = list.first { it.name == "A" }
+        assertEquals("Using the test phone" to true, a.queueText to a.urgent)
+        val p = list.first { it.name == "P" }
+        assertEquals("2026-12-30T09:00:00Z" to true, p.resumeAt to p.behindUrgent)
+    }
+
+    @Test
+    fun aDraggedUpdateLandsRightByTheRowItWasDroppedAt() {
+        val order = listOf("a", "b", "c", "d", "e")
+        assertEquals(listOf("c", "a", "b", "d", "e"), UpdateSections.moved(order, listOf("c", "a"), "c"))
+        assertEquals(listOf("b", "c", "a", "d", "e"), UpdateSections.moved(order, listOf("c", "a"), "a"))
+        assertEquals(listOf("a", "e", "b", "c", "d"), UpdateSections.moved(order, listOf("e", "b", "d"), "e"))
+        assertEquals(listOf("a", "c", "d", "b", "e"), UpdateSections.moved(order, listOf("d", "b", "e"), "b"))
+        assertEquals(order, UpdateSections.moved(order, listOf("a", "c"), "c"))
+        assertEquals(order, UpdateSections.moved(order, listOf("x"), "x"))
+    }
+
+    @Test
+    fun aNewOrderShowsBeforeTheServerHasIt() {
+        val list = GoosepipeUpdates.parse(ranked, listOf("e/c", "e/a", "e/b", "e/d"))
+        assertEquals(listOf("C", "A", "B", "D"), UpdateSections.order(list).map { id -> list.first { it.id == id }.name })
+        assertNull(list.first { it.name == "P" }.rank)
+    }
+
+    @Test
+    fun anOlderServerHasNoButtons() {
+        assertNull(GoosepipeUpdates.controls("""{"updates": []}"""))
+        val c = GoosepipeUpdates.controls(ranked)!!
+        assertEquals(listOf(true, 90, java.time.LocalTime.of(21, 30), java.time.LocalTime.of(8, 0)), listOf(c.urgent, c.laterMinutes, c.tonight, c.tomorrow))
+    }
+
+    @Test
+    fun tonightGoesOnceItHasPassed() {
+        val c = GoosepipeUpdates.controls(ranked)!!
+        val day = java.time.LocalDate.of(2026, 12, 30)
+        assertEquals(listOf(UpdateLater.Choice.SOON to day.atTime(15, 30), UpdateLater.Choice.TONIGHT to day.atTime(21, 30), UpdateLater.Choice.TOMORROW to day.plusDays(1).atTime(8, 0)),
+            UpdateLater.choices(day.atTime(14, 0), c))
+        assertEquals(listOf(UpdateLater.Choice.SOON, UpdateLater.Choice.TOMORROW), UpdateLater.choices(day.atTime(21, 30), c).map { it.first })
+    }
 }

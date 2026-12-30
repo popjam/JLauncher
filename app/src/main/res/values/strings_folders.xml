@@ -70,4 +70,38 @@
     <string name="gp_active">Active %1$s</string>
     <string name="gp_state_done">Done</string>
     <string name="gp_state_open">Not started</string>
+    <string name="gp_rank">#%1$d</string>
+    <string name="gp_queue">Actions</string>
+    <string name="gp_priority">Place</string>
+    <string name="gp_pause">Pause</string>
+    <string name="gp_resume">Resume</string>
+    <string name="gp_later">Later</string>
+    <string name="gp_stop">Stop</string>
+    <string name="gp_urgent">Urgent</string>
+    <string name="gp_make_urgent">Make urgent</string>
+    <string name="gp_not_urgent">End urgent</string>
+    <string name="gp_normal">Normal</string>
+    <string name="gp_after_urgent">After the urgent one</string>
+    <string name="gp_resumes">Resumes %1$s</string>
+    <string name="gp_resumes_tomorrow">Resumes tomorrow, %1$s</string>
+    <string name="gp_later_title">Resume %1$s</string>
+    <plurals name="gp_in_hours">
+        <item quantity="one">In %1$d hour</item>
+        <item quantity="other">In %1$d hours</item>
+    </plurals>
+    <plurals name="gp_in_minutes">
+        <item quantity="one">In %1$d minute</item>
+        <item quantity="other">In %1$d minutes</item>
+    </plurals>
+    <string name="gp_tonight">Tonight</string>
+    <string name="gp_tomorrow">Tomorrow</string>
+    <string name="gp_pick_time">Pick a time</string>
+    <string name="gp_time_passed">That time has passed</string>
+    <string name="gp_stop_title">Stop %1$s?</string>
+    <string name="gp_stop_text">It stops for good and leaves the list. What it already finished stays.</string>
+    <string name="gp_keep_going">Keep going</string>
+    <string name="gp_keep_it">Keep paused</string>
+    <string name="gp_urgent_title">Make %1$s urgent?</string>
+    <string name="gp_urgent_text">Other updates pause until it\'s done. Extra checks are skipped to finish faster.</string>
+    <string name="gp_order_failed">Couldn\'t save the order</string>
 </resources>

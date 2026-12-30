@@ -1289,6 +1289,12 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   (Settings › Cards) still has the timeline (`ui/UpdateTimeline.kt`). Paused is T3 Mod's `paused` (its rule is in T3 Mod's AGENTS.md; never guessed here, so an older T3 Mod has no
   such heading); an update that needs him, waits, builds or is done never counts as paused, and a paused one is left out of the running hints. t3-mock has one update per case (`stepped_sample`; `/_reset` moves
   their times).
+- The order of updates (`updates/order`, T3 Mod's AGENTS.md has the rules): one order runs across Working and Waiting, `rank` is an update's place in it (`#2` in amber before the
+  percentage), and T3 Mod gives the test phone, builds and heavy work out by it. Dragging works within a heading (`UpdateSections.moved`, tested: the dragged one lands right by the row it was
+  dropped at); the new order shows at once (`GoosepipeUpdates.pendingOrder`) until T3 Mod has it. What an update waits for is the small line under its name (`DataRow.under`), never the value.
+- Pause, Resume, Later, Stop and Urgent (`ui/UpdateActions.kt`, `updates/control`) are on the held row and on the update's page. T3 Mod says with `controls` that it has them, with `urgent`
+  that the experiment is on, and gives the times of Later (`helper/UpdateLater.kt`, tested); without `controls` there is no drag and no button. Assistant: T3 Mod's tool (`update-order` and the rest).
+  Testing: `t3-mock` `/_order`.
 
 ### T3 big update (cards, waits, restarts, notifications, settings)
 - Every part falls back to the old behaviour on a T3 Mod without the new fields or routes.

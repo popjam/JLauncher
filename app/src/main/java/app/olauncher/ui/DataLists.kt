@@ -69,17 +69,20 @@ internal class DataRow(
     val stamp: Any? = null,
     val filled: Boolean = false,
     val opens: Boolean = false,
+    val under: String? = null,
+    val underColor: Int? = null,
+    val rank: String? = null,
 ) {
     val pinned: Boolean get() = status || part != null
 
     fun with(value: String? = this.value, bar: Float? = this.bar, page: RowPage? = this.page, actions: List<DataAction> = this.actions,
              valueThing: RowThing? = this.valueThing): DataRow =
         DataRow(key, name, icon, color, value, placeIcon, open, onTap, actions, section, wrap, searchText, onHold, iconDrawable, hintTap, iconTap, fixed, locked,
-            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing, nameColor, valueThing, faint, stamp, filled, opens)
+            dim, dimHint, valueColor, bar, page, lock, missing, status, part, thing, nameColor, valueThing, faint, stamp, filled, opens, under, underColor, rank)
 }
 
 /** Something a data list row's hold menu offers; [run] gets the list page and returns whether to load the list again */
-internal class DataAction(val label: String, val run: (Fragment) -> Boolean)
+internal class DataAction(val label: String, val id: String? = null, val icon: Int = 0, val run: (Fragment) -> Boolean)
 
 /**
  * An action row pinned at the top of a list ("Add place", "Sign in"): a normal row with [icon] (the +
@@ -165,6 +168,7 @@ internal object DataLists {
         val searchId: ((String) -> String?)? = null,
         val reorder: ((Context, String, List<String>) -> Unit)? = null,
         val reorders: (String) -> Boolean = { reorder != null },
+        val moved: ((Context, List<String>, String) -> List<DataRow>)? = null,
         val loadsWhenShown: (String) -> Boolean = { false },
         val preloadFreshMs: Long = FRESH_MS,
         val preloads: Boolean = true,
@@ -596,8 +600,9 @@ class DataListPageFragment : ListPageFragment() {
             removeLabel = source?.deleteLabel ?: R.string.action_delete,
         )
     }
-    private val dragged = holdList<String>(onReorder = { keys ->
+    private val dragged: HoldList<String> = holdList(onReorder = { keys ->
         val context = context ?: return@holdList
+        source?.moved?.let { return@holdList showMoved(it(context, keys, movedKey ?: return@holdList)) }
         source?.reorder?.invoke(context.applicationContext, key, keys)
         val rows = rowsLoaded.orEmpty()
         val byKey = rows.associateBy { it.key }
@@ -605,6 +610,13 @@ class DataListPageFragment : ListPageFragment() {
         val keySet = keys.toSet()
         rowsLoaded = rows.map { r -> if (r.key in keySet && moved.hasNext()) byKey.getValue(moved.next()) else r }
     })
+    private val movedKey: String? get() = dragged.lastMoved
+
+    private fun showMoved(rows: List<DataRow>) {
+        rowsLoaded = rows
+        view?.post { if (view != null) rebuild() }
+    }
+
     private val arranged = holdList<String>(
         onReorder = { shown -> saveOrder(shown, rowsLoaded.orEmpty().filter { !it.pinned }.map { it.key }) },
         onRemove = { picked -> hideItems(picked) },
@@ -973,7 +985,7 @@ class DataListPageFragment : ListPageFragment() {
             r.onTap != null -> ({ r.onTap.invoke(this) })
             else -> null
         }
-        val actions = r.actions.map { a -> HoldList.Action(a.label) { if (a.run(this)) reload() } }
+        val actions = r.actions.map { a -> HoldList.Action(a.label, a.icon, a.id) { if (a.run(this)) reload() } }
         val group = if (r.fixed) "$section#fixed" else section
         if (hand) {
             hold.named(row, r.key, label = r.name, open = route, thing = thing, onTap = tap, group = group, movable = !r.fixed,

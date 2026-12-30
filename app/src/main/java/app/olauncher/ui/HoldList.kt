@@ -161,6 +161,9 @@ class HoldList<K : Any>(
     /** The drag going on, if any */
     private var dragging: DragSession? = null
 
+    var lastMoved: K? = null
+        private set
+
     val busy get() = dragging != null || selecting
 
     /** Leaves select mode, and cancels a drag going on (its rows go back) */
@@ -379,6 +382,7 @@ class HoldList<K : Any>(
         val drag = ListDrag(list, scroll) { keys[it] != null && groups[it] == group }
         drag.start(row)
         return DragSession(row, x, y, onMove = { _, fingerY -> drag.move(fingerY) }, onEnd = { drag.stop(); dragging = null }, onCancel = { drag.restore() }) {
+            lastMoved = keyOf(row)
             onReorder?.invoke(rows().mapNotNull { keyOf(it) })
         }.also { dragging = it }
     }

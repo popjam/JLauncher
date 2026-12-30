@@ -179,6 +179,7 @@ class GoosepipeUpdatePageFragment : ProjectCardPageFragment() {
             if (!u.finished && !u.paused && waiting == null) u.step?.let { fact(card, body, getString(R.string.gp_step), it) }
             u.updated?.let { at -> runCatching { Instant.parse(at) }.getOrNull()?.let { fact(card, body, getString(R.string.gp_updated), app.olauncher.helper.Formats.ago(it.toEpochMilli())) } }
         }
+        UpdateActions.of(requireContext(), u).forEach { a -> card.buttons(card.secondaryButton(getString(a.label)) { a.run(this) }) }
         if (u.threadId != null) card.buttons(card.button(getString(R.string.gp_open_thread)) {
             GoosepipeLists.threadRoute(requireContext(), u)?.let { Nav.open(this, it) }
         })

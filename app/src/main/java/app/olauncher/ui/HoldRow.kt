@@ -87,6 +87,12 @@ internal object HoldButtons {
         Kind(R.string.al_pause, "pause", R.drawable.ic_hold_pause),
         Kind(R.string.al_resume, "activate", R.drawable.ic_hold_play),
         Kind(R.string.undo, "restore", R.drawable.ic_hold_restore),
+        Kind(R.string.gp_later, "later", R.drawable.ic_hold_clock),
+        Kind(R.string.gp_make_urgent, "urgent", R.drawable.ic_hold_flag, R.string.gp_urgent),
+        Kind(R.string.gp_not_urgent, "calm", R.drawable.ic_hold_flag_off, R.string.gp_normal),
+        Kind(R.string.gp_stop, "stop-update", R.drawable.ic_hold_stop),
+        Kind(R.string.gp_pause, "pause-update", R.drawable.ic_hold_pause),
+        Kind(R.string.gp_resume, "resume-update", R.drawable.ic_hold_play),
         Kind(R.string.massage_client, "client", R.drawable.ic_hold_open),
         Kind(R.string.massage_add_calendar, "calendar", R.drawable.ic_hold_cal_plus, R.string.lists_massage_calendar),
         Kind(R.string.massage_cancel, "cancel-booking", R.drawable.ic_close, R.string.cancel),
@@ -286,7 +292,8 @@ internal object HoldRow {
         cell.setTag(R.id.holdButton, b)
     }
 
-    private val RED = setOf("delete", "uninstall")
+    private val COLORS = mapOf("delete" to Style.DANGER, "uninstall" to Style.DANGER, "stop-update" to Style.DANGER, "pause-update" to ProjectRegistry.T3_AMBER,
+        "resume-update" to Style.Palette.GREEN, "later" to Style.Palette.BLUE)
 
     private fun cell(context: Context, b: HoldButton, stayed: () -> Unit) = TextView(context, null, 0, R.style.TextSmall).apply {
         tag = b.id
@@ -298,9 +305,9 @@ internal object HoldRow {
         setPadding(2.dpToPx(), 0, 2.dpToPx(), 0)
         compoundDrawablePadding = 2.dpToPx()
         setCompoundDrawablesRelativeWithIntrinsicBounds(0, b.icon, 0, 0)
-        if (b.id in RED && app.olauncher.helper.Lists.on(context)) {
-            setTextColor(Style.DANGER)
-            androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(this, android.content.res.ColorStateList.valueOf(Style.DANGER))
+        COLORS[b.id]?.takeIf { app.olauncher.helper.Lists.on(context) }?.let { color ->
+            setTextColor(color)
+            androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(this, android.content.res.ColorStateList.valueOf(color))
         }
         isClickable = true
         setOnClickListener {

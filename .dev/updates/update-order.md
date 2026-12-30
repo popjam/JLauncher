@@ -34,3 +34,13 @@ Drag running updates into the order he wants them finished; that order decides w
 - `POST /updates/control?env=<env>` `{threadId, action: pause|resume|later|stop, at?}`; 409 finished or gone, 503 away.
 
 ## Notes
+
+## Changed since (newest wins, James 30 Dec)
+- Working and Waiting are both kept. One shared order runs across both; the small amber number is the shared rank. Paused and done have none.
+- Controls are on the held row and on the update's own page.
+- Load check: when the heavy work machine is busy, only the lowest updates' next heavy step waits. Limits are Machines settings. A step that is running is never frozen.
+- Urgent (experiment, off): pauses the others, comes first, shorter turns and time limits, more agents; the others resume by themselves.
+
+## Progress
+- T3 Mod: written, one commit, under review by Neon. emu-lock: in place on the Mac, still to copy to the PC.
+- JLauncher: written, being built. To do: text pass, device check, installs, release.

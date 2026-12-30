@@ -269,6 +269,14 @@ class T3Api(server: String, private val token: String? = null, private val conne
     /** `POST /items/snooze`: snoozes the item [key] for [minutes], or wakes it (null) */
     fun updatesJson(): String = call("GET", "/updates")
 
+    fun updateOrder(ids: List<String>) {
+        call("POST", "/updates/order", JSONObject().put("ids", org.json.JSONArray(ids)).toString())
+    }
+
+    fun updateControl(threadId: String, env: String?, action: String, at: String? = null) {
+        call("POST", "/updates/control${envQuery(env)}", JSONObject().put("threadId", threadId).put("action", action).apply { at?.let { put("at", it) } }.toString())
+    }
+
     fun waitAct(id: String, env: String?, action: String) {
         call("POST", "/waits/${enc(id)}${envQuery(env)}", JSONObject().put("action", action).toString())
     }

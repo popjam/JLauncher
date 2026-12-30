@@ -1,0 +1,196 @@
+package app.olauncher.ui
+
+import android.content.Context
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.fragment.app.Fragment
+import app.olauncher.R
+import app.olauncher.helper.Formats
+import app.olauncher.helper.GoosepipeUpdates
+import app.olauncher.helper.UpdateLater
+import app.olauncher.helper.UpdateSections
+import app.olauncher.helper.dpToPx
+import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.showToast
+import app.olauncher.t3.T3Api
+import app.olauncher.t3.T3Failure
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.concurrent.Executors
+import kotlin.concurrent.thread
+
+internal object UpdateActions {
+
+    class Act(val id: String, val label: Int, val hold: Int, val icon: String, val color: Int, val run: (Fragment) -> Unit)
+
+    private val sender = Executors.newSingleThreadExecutor { Thread(it, "update-order").apply { isDaemon = true } }
+
+    fun of(context: Context, u: GoosepipeUpdates.Update): List<Act> {
+        val controls = GoosepipeUpdates.controls(context) ?: return emptyList()
+        if (u.finished || u.threadId == null) return emptyList()
+        val paused = UpdateSections.section(u) == GoosepipeUpdates.Section.PAUSED
+        return listOfNotNull(
+            if (paused) Act("resume-update", R.string.gp_resume, R.drawable.ic_hold_play, FolderIcons.PLAY, Style.Palette.GREEN) { it.send(u, "resume") }
+            else Act("pause-update", R.string.gp_pause, R.drawable.ic_hold_pause, PAUSE, ProjectRegistry.T3_AMBER) { it.send(u, "pause") },
+            Act("later", R.string.gp_later, R.drawable.ic_hold_clock, FolderIcons.CLOCK, Style.Palette.BLUE) { later(it, u, controls) },
+            when {
+                u.urgent -> Act("calm", R.string.gp_not_urgent, R.drawable.ic_hold_flag_off, FLAG, Style.Palette.GREY) { it.send(u, "calm") }
+                controls.urgent && !paused -> Act("urgent", R.string.gp_make_urgent, R.drawable.ic_hold_flag, FLAG, Style.Palette.RED) { urgent(it, u) }
+                else -> null
+            },
+            Act("stop-update", R.string.gp_stop, R.drawable.ic_hold_stop, STOP, Style.DANGER) { stop(it, u, paused) },
+        )
+    }
+
+    fun moved(context: Context, shown: List<String>, name: String): List<DataRow> {
+        val app = context.applicationContext
+        val updates = GoosepipeUpdates.kept(app)
+        val moving = updates.firstOrNull { it.name == name }
+        val section = moving?.let(UpdateSections::section)
+        val ids = shown.mapNotNull { key -> updates.firstOrNull { it.name == key && UpdateSections.section(it) == section }?.id }
+        val order = UpdateSections.order(updates)
+        val now = moving?.id?.let { UpdateSections.moved(order, ids, it) } ?: order
+        if (now != order) {
+            GoosepipeUpdates.pendingOrder = now
+            sender.execute { sendOrder(app, now) }
+        }
+        return GoosepipeLists.rows(context, GoosepipeUpdates.kept(app))
+    }
+
+    private fun sendOrder(app: Context, order: List<String>) {
+        if (GoosepipeUpdates.pendingOrder != order) return
+        val sent = runCatching { (T3Api.from(app) ?: throw T3Failure(0, "")).updateOrder(order) }.isSuccess
+        runCatching { GoosepipeUpdates.fetch(app, force = true) }
+        if (GoosepipeUpdates.pendingOrder != order) return
+        GoosepipeUpdates.pendingOrder = emptyList()
+        if (!sent) android.os.Handler(app.mainLooper).post { app.showToast(app.getString(R.string.gp_order_failed)) }
+        DataLists.changed(GoosepipeLists.UPDATES)
+    }
+
+    fun resumes(context: Context, u: GoosepipeUpdates.Update): String? {
+        val at = app.olauncher.t3.T3Inbox.millis(u.resumeAt)?.let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDateTime() } ?: return null
+        val today = LocalDate.now()
+        val time = Formats.time(context, at.toLocalTime())
+        return when (at.toLocalDate()) {
+            today -> context.getString(R.string.gp_resumes, time)
+            today.plusDays(1) -> context.getString(R.string.gp_resumes_tomorrow, time)
+            else -> context.getString(R.string.gp_resumes, Formats.date(at.toLocalDate(), today) + ", " + time)
+        }
+    }
+
+    private fun name(context: Context, u: GoosepipeUpdates.Update) = GoosepipeLists.shownName(u, GoosepipeLists.looks(context)(u))
+
+    private fun stop(page: Fragment, u: GoosepipeUpdates.Update, paused: Boolean) {
+        val context = page.requireContext()
+        Sheet(context)
+            .setMascot(Mascot.WARNING)
+            .setTitle(context.getString(R.string.gp_stop_title, name(context, u)))
+            .setMessage(R.string.gp_stop_text)
+            .setNegativeButton(if (paused) R.string.gp_keep_it else R.string.gp_keep_going, null)
+            .setPositiveButton(R.string.gp_stop) { _, _ -> page.send(u, "stop") }
+            .setDestructive()
+            .show()
+    }
+
+    private fun urgent(page: Fragment, u: GoosepipeUpdates.Update) {
+        val context = page.requireContext()
+        Sheet(context)
+            .setMascot(Mascot.WARNING)
+            .setTitle(context.getString(R.string.gp_urgent_title, name(context, u)))
+            .setMessage(R.string.gp_urgent_text)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.gp_make_urgent) { _, _ -> page.send(u, "urgent") }
+            .show()
+    }
+
+    private fun later(page: Fragment, u: GoosepipeUpdates.Update, controls: GoosepipeUpdates.Controls) {
+        val context = page.requireContext()
+        val title = context.getString(R.string.gp_later_title, name(context, u))
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val sheet = Sheet(context).setMascot(Mascot.SETTINGS).setTitle(title).setView(list)
+        UpdateLater.choices(LocalDateTime.now(), controls).forEach { (choice, at) ->
+            list.addView(choiceRow(context, choiceName(context, choice, controls.laterMinutes), Formats.time(context, at.toLocalTime())) {
+                sheet.dismiss()
+                page.send(u, "later", at)
+            })
+        }
+        list.addView(choiceRow(context, context.getString(R.string.gp_pick_time), null) {
+            sheet.dismiss()
+            pick(page, u, title)
+        })
+        sheet.show()
+    }
+
+    private fun choiceName(context: Context, choice: UpdateLater.Choice, minutes: Int) = when (choice) {
+        UpdateLater.Choice.SOON -> if (minutes % 60 == 0) context.resources.getQuantityString(R.plurals.gp_in_hours, minutes / 60, minutes / 60)
+            else context.resources.getQuantityString(R.plurals.gp_in_minutes, minutes, minutes)
+        UpdateLater.Choice.TONIGHT -> context.getString(R.string.gp_tonight)
+        UpdateLater.Choice.TOMORROW -> context.getString(R.string.gp_tomorrow)
+    }
+
+    private fun pick(page: Fragment, u: GoosepipeUpdates.Update, title: String) {
+        val context = page.context ?: return
+        val today = LocalDate.now()
+        Sheet.pickDate(context, title, today, min = today, max = today.plusDays(LATEST_DAYS)) { date ->
+            val next = LocalTime.now().plusHours(1)
+            Sheet.pickTime(context, title, next.hour * 60) { minutes ->
+                val at = date.atTime(minutes / 60, minutes % 60)
+                if (at > LocalDateTime.now()) page.send(u, "later", at) else context.showToast(context.getString(R.string.gp_time_passed))
+            }
+        }
+    }
+
+    private fun choiceRow(context: Context, name: String, time: String?, onTap: () -> Unit): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setBackgroundResource(TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId)
+        setPadding(4.dpToPx(), 12.dpToPx(), 4.dpToPx(), 12.dpToPx())
+        fun words(text: String, faded: Boolean) = TextView(context, null, 0, R.style.TextSmall).apply {
+            this.text = text
+            textSize = Style.TEXT_BODY
+            setTextColor(context.getColorFromAttr(R.attr.primaryColor))
+            setShadowLayer(0f, 0f, 0f, 0)
+            if (faded) alpha = 0.55f
+        }
+        addView(words(name, false), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        time?.let { addView(words(it, true)) }
+        setOnClickListener { onTap() }
+    }
+
+    private fun Fragment.send(u: GoosepipeUpdates.Update, action: String, at: LocalDateTime? = null) {
+        val app = context?.applicationContext ?: return
+        val threadId = u.threadId ?: return
+        val api = T3Api.from(app) ?: return
+        thread(name = "update-control") {
+            val failure = try {
+                api.updateControl(threadId, u.environmentId, action, at?.atZone(ZoneId.systemDefault())?.toInstant()?.toString())
+                null
+            } catch (e: T3Failure) {
+                e
+            }
+            runCatching { GoosepipeUpdates.fetch(app, force = true) }
+            DataLists.changed(GoosepipeLists.UPDATES)
+            android.os.Handler(app.mainLooper).post {
+                failure?.let { app.showToast(it.message?.takeIf { m -> m.isNotBlank() } ?: app.getString(R.string.t3_cant_reach)) }
+                if (view != null) when (this) {
+                    is DataListPageFragment -> if (sourceId != GoosepipeLists.UPDATES) reload()
+                    is GoosepipeUpdatePageFragment -> rebuild()
+                }
+            }
+        }
+    }
+
+    private const val LATEST_DAYS = 59L
+
+    private val PAUSE = icon("...........", "..XXX.XXX..", "..XXX.XXX..", "..XXX.XXX..", "..XXX.XXX..", "..XXX.XXX..", "..XXX.XXX..", "..XXX.XXX..", "..XXX.XXX..", "..XXX.XXX..", "...........")
+    private val STOP = icon("...........", "...........", "..XXXXXXX..", "..XXXXXXX..", "..XXXXXXX..", "..XXXXXXX..", "..XXXXXXX..", "..XXXXXXX..", "..XXXXXXX..", "...........", "...........")
+    private val FLAG = icon("..X........", "..XXXXXXX..", "..XXXXXXX..", "..XXXXXX...", "..XXXXXXX..", "..XXXXXXX..", "..X........", "..X........", "..X........", "..X........", "...........")
+
+    private fun icon(vararg rows: String) = rows.joinToString("\n")
+}

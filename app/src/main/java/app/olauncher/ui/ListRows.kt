@@ -134,5 +134,38 @@ internal fun ListPageFragment.dataRowView(r: DataRow, blankValue: Boolean = fals
         v.compoundDrawablePadding = 6.dpToPx()
         v.setCompoundDrawables(null, null, StatIcons.drawable(FolderIcons.OPENS, ink, side).apply { setBounds(0, 0, side, side) }, null)
     }
+    if (r.rank != null && !r.locked) (group?.getChildAt(2) as? TextView)?.showRank(r.rank, value.orEmpty(), ink)
+    if (r.under != null && group is FlatRow) group.addUnder(r.under, r.underColor)
     return row
+}
+
+private fun TextView.showRank(rank: String, value: String, ink: Int) {
+    alpha = 1f
+    text = android.text.SpannableStringBuilder("$rank  $value").apply {
+        setSpan(android.text.style.ForegroundColorSpan(ProjectRegistry.T3_AMBER), 0, rank.length, 0)
+        setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, rank.length, 0)
+        setSpan(android.text.style.ForegroundColorSpan(ColorUtils.setAlphaComponent(ink, 140)), rank.length, length, 0)
+    }
+}
+
+private fun FlatRow.addUnder(words: String, color: Int?) {
+    val name = getChildAt(1) as? TextView ?: return
+    val place = name.layoutParams
+    val top = name.lineHeight
+    removeViewAt(1)
+    addView(LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(TextView(context, null, 0, R.style.TextSmall).apply {
+            text = words
+            textSize = Style.TEXT_BODY
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(color ?: ColorUtils.setAlphaComponent(context.getColorFromAttr(R.attr.primaryColor), 140))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }, 1, place)
+    gravity = android.view.Gravity.TOP
+    fun level(v: View?, height: Int) = (v?.layoutParams as? LinearLayout.LayoutParams)?.let { it.topMargin = ((top - height) / 2).coerceAtLeast(0) }
+    level(getChildAt(0), StatListFragment.ROW_ICON_DP.dpToPx())
+    (getChildAt(2) as? TextView)?.let { level(it, it.lineHeight) }
 }

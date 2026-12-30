@@ -17,7 +17,24 @@ object UpdateSections {
 
     fun grouped(updates: List<GoosepipeUpdates.Update>): List<Pair<Section, List<GoosepipeUpdates.Update>>> {
         val by = updates.groupBy(::section)
-        return Section.entries.mapNotNull { s -> by[s]?.let { list -> s to list.sortedByDescending { it.yourTurn } } }
+        return Section.entries.mapNotNull { s -> by[s]?.let { list -> s to if (list.any { it.rank != null }) list.sortedBy { it.rank ?: Int.MAX_VALUE } else list.sortedByDescending { it.yourTurn } } }
+    }
+
+    fun order(updates: List<GoosepipeUpdates.Update>): List<String> = updates.filter { it.rank != null }.sortedBy { it.rank }.mapNotNull { it.id }
+
+    fun moved(order: List<String>, shown: List<String>, id: String): List<String> {
+        val at = shown.indexOf(id)
+        val rest = order - id
+        if (at < 0 || rest.size == order.size) return order
+        val above = shown.getOrNull(at - 1)
+        val below = shown.getOrNull(at + 1)
+        val up = below != null && order.indexOf(below) < order.indexOf(id)
+        val to = when {
+            up -> rest.indexOf(below)
+            above != null && order.indexOf(above) > order.indexOf(id) -> rest.indexOf(above) + 1
+            else -> return order
+        }
+        return rest.take(to) + id + rest.drop(to)
     }
 
     fun ordered(updates: List<GoosepipeUpdates.Update>): List<GoosepipeUpdates.Update> = grouped(updates).flatMap { it.second }
