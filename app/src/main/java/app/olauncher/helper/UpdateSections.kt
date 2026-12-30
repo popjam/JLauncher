@@ -15,8 +15,11 @@ object UpdateSections {
         else -> Section.WORKING
     }
 
+    fun group(u: GoosepipeUpdates.Update): Section =
+        section(u).let { if (u.planning && (it == Section.WORKING || it == Section.WAITING)) Section.PLANNING else it }
+
     fun grouped(updates: List<GoosepipeUpdates.Update>): List<Pair<Section, List<GoosepipeUpdates.Update>>> {
-        val by = updates.groupBy(::section)
+        val by = updates.groupBy(::group)
         return Section.entries.mapNotNull { s -> by[s]?.let { list -> s to if (list.any { it.rank != null }) list.sortedBy { it.rank ?: Int.MAX_VALUE } else list.sortedByDescending { it.yourTurn } } }
     }
 

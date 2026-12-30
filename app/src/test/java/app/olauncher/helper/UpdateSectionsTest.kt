@@ -51,6 +51,19 @@ class UpdateSectionsTest {
     }
 
     @Test
+    fun planningHasItsOwnHeadingAlsoWhileItWaitsButNotOncePaused() {
+        val list = GoosepipeUpdates.parse("""{"updates": [
+            {"id": "a", "name": "Asks", "percent": 0, "section": "waiting", "planning": true, "forYou": true, "waitingFor": "Your answer", "rank": 1},
+            {"id": "b", "name": "Plans", "percent": 0, "section": "working", "planning": true, "rank": 3},
+            {"id": "c", "name": "Builds", "percent": 40, "section": "working", "rank": 2},
+            {"id": "d", "name": "Waits", "percent": 40, "section": "waiting", "rank": 4},
+            {"id": "e", "name": "Stopped", "percent": 0, "section": "paused", "paused": true, "planning": true}]}""")
+        assertEquals(listOf(Section.WORKING to listOf("Builds"), Section.PLANNING to listOf("Asks", "Plans"), Section.WAITING to listOf("Waits"), Section.PAUSED to listOf("Stopped")),
+            UpdateSections.grouped(list).map { (s, l) -> s to l.map { it.name } })
+        assertEquals(Section.WAITING, UpdateSections.section(list.first()))
+    }
+
+    @Test
     fun aPausedUpdateShowsNoStepAsWorking() {
         val u = GoosepipeUpdates.parse("""{"updates": [{"name": "U", "percent": 50, "paused": true, "steps": [
             {"id": "a", "title": "a", "state": "working"}, {"id": "b", "title": "b", "state": "open"}]}]}""").single()

@@ -1297,7 +1297,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Anything after the scanner or another activity returns must not use the fragment's context (it may be detached): take the
   app context before leaving.
 
-- Updates list and pages: groups, step order and folding are in `helper/UpdateSections.kt` (tested), rows in `ui/T3UpdateRows.kt`. List: Working, Waiting
+- Updates list and pages: groups, step order and folding are in `helper/UpdateSections.kt` (tested), rows in `ui/T3UpdateRows.kt`. List: Working, Planning (`planning` while
+  working or waiting, `UpdateSections.group`; it may run beside an urgent one), Waiting
   (what needs him first, in amber), Paused, Done; pages are swiped in that order. T3 Mod says which (`section`, `waitingFor`, `forYou`); `UpdateSections.section()` only
   guesses for an older T3 Mod. An update: the bar (`percent`..`before` hatched), its picture (`picture`, over `/media` with turn `picture`; "Mock-up" on it unless real), its full name
   and machines, then Needs you, Waiting for,
@@ -1305,7 +1306,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   (Settings › Cards) still has the timeline (`ui/UpdateTimeline.kt`). Paused is T3 Mod's `paused` (its rule is in T3 Mod's AGENTS.md; never guessed here, so an older T3 Mod has no
   such heading); an update that needs him, waits, builds or is done never counts as paused, and a paused one is left out of the running hints. t3-mock has one update per case (`stepped_sample`; `/_reset` moves
   their times).
-- The order of updates (`updates/order`, T3 Mod's AGENTS.md has the rules): one order runs across Working and Waiting, `rank` is an update's place in it (`#2` in amber before the
+- The order of updates (`updates/order`, T3 Mod's AGENTS.md has the rules): one order runs across Working, Planning and Waiting, `rank` is an update's place in it (`#2` in amber before the
   percentage), and T3 Mod gives the test phone, builds and heavy work out by it. Dragging works within a heading (`UpdateSections.moved`, tested: the dragged one lands right by the row it was
   dropped at); the new order shows at once (`GoosepipeUpdates.pendingOrder`) until T3 Mod has it. What an update waits for is the small line under its name (`DataRow.under`), never the value.
 - Pause, Resume, Later, Stop and Urgent (`ui/UpdateActions.kt`, `updates/control`) are on the held row and on the update's page. T3 Mod says with `controls` that it has them, with `urgent`

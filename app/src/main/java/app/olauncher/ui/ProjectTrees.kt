@@ -179,6 +179,7 @@ internal object GoosepipeLists {
 
     private fun sectionName(section: GoosepipeUpdates.Section) = when (section) {
         GoosepipeUpdates.Section.WORKING -> R.string.gp_working
+        GoosepipeUpdates.Section.PLANNING -> R.string.gp_planning
         GoosepipeUpdates.Section.WAITING -> R.string.gp_waiting
         GoosepipeUpdates.Section.PAUSED -> R.string.gp_paused
         GoosepipeUpdates.Section.DONE -> R.string.project_done
@@ -191,7 +192,7 @@ internal object GoosepipeLists {
     private fun updateRow(context: Context, u: GoosepipeUpdates.Update, section: GoosepipeUpdates.Section, look: Look?, words: app.olauncher.t3.T3WaitWords, controls: GoosepipeUpdates.Controls?): DataRow {
         val done = section == GoosepipeUpdates.Section.DONE
         val acts = UpdateActions.of(context, u, controls)
-        val under = under(context, u, section, words)
+        val under = under(context, u, words)
         return DataRow(key(u), shownName(u, look), look?.icon ?: if (done) StatIcons.CHECK else FolderIcons.PROGRESS,
             look?.color ?: if (done) Style.Palette.GREY else ProjectRegistry.T3_AMBER, value = if (done) null else context.getString(R.string.proj_hint_percent, u.percent),
             open = GoosepipeUpdatePageFragment.route(u.name), searchText = u.name, dim = done, fixed = u.rank == null, nameColor = Style.Palette.RED.takeIf { u.urgent && !done },
@@ -204,12 +205,12 @@ internal object GoosepipeLists {
             })
     }
 
-    private fun under(context: Context, u: GoosepipeUpdates.Update, section: GoosepipeUpdates.Section, words: app.olauncher.t3.T3WaitWords): String? {
-        val why = when (section) {
+    private fun under(context: Context, u: GoosepipeUpdates.Update, words: app.olauncher.t3.T3WaitWords): String? {
+        val why = when (UpdateSections.section(u)) {
             GoosepipeUpdates.Section.DONE -> return null
             GoosepipeUpdates.Section.PAUSED -> if (u.behindUrgent) context.getString(R.string.gp_after_urgent) else UpdateActions.resumes(context, u)
             GoosepipeUpdates.Section.WAITING -> if (u.yourTurn) waitingFor(context, u, words) else offline(context, u) ?: u.queueText ?: waitingFor(context, u, words)
-            GoosepipeUpdates.Section.WORKING -> offline(context, u) ?: u.queueText
+            GoosepipeUpdates.Section.WORKING, GoosepipeUpdates.Section.PLANNING -> offline(context, u) ?: u.queueText
         }
         return listOfNotNull(context.getString(R.string.gp_urgent).takeIf { u.urgent }, why).joinToString(" · ").ifEmpty { null }
     }

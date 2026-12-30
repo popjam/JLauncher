@@ -1,4 +1,5 @@
 # 2026-12-30
+- Updates that are still being planned now have their own Planning section. They can keep going next to an urgent one, and move to Working once building starts.
 - Updates can now be put in the order you want them finished: hold a row and drag it. The first one gets the test phone or a build next, and a small number shows each one's place.
 - Hold an update to pause it, resume it, put it off until later or stop it. The same buttons are on its own page.
 - Waiting updates now show how far along they are, with what they're waiting for underneath.

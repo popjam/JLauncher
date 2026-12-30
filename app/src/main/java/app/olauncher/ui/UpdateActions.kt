@@ -56,8 +56,8 @@ internal object UpdateActions {
         val app = context.applicationContext
         val updates = GoosepipeUpdates.kept(app)
         val moving = updates.firstOrNull { GoosepipeLists.key(it) == key }
-        val section = moving?.let(UpdateSections::section)
-        val ids = shown.mapNotNull { row -> updates.firstOrNull { GoosepipeLists.key(it) == row && it.rank != null && UpdateSections.section(it) == section }?.id }
+        val section = moving?.let(UpdateSections::group)
+        val ids = shown.mapNotNull { row -> updates.firstOrNull { GoosepipeLists.key(it) == row && it.rank != null && UpdateSections.group(it) == section }?.id }
         val order = UpdateSections.order(updates)
         val now = moving?.id?.let { UpdateSections.moved(order, ids, it) } ?: order
         if (now != order && !T3Gate.refusesSurface(context, T3Lock.Surface.QUEUE)) {

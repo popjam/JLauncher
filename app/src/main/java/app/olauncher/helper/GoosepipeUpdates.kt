@@ -82,6 +82,7 @@ object GoosepipeUpdates {
         val resumeAt: String? = null,
         val urgent: Boolean = false,
         val behindUrgent: Boolean = false,
+        val planning: Boolean = false,
     ) {
         val finished get() = finishedFlag ?: (percent >= 100)
         val paused get() = pausedFlag && !finished && waiting == null && wait == null && build == null
@@ -90,7 +91,7 @@ object GoosepipeUpdates {
         val addedOpen get() = steps.filter { it.added && it.state != StepState.DONE }
     }
 
-    enum class Section { WORKING, WAITING, PAUSED, DONE }
+    enum class Section { WORKING, PLANNING, WAITING, PAUSED, DONE }
 
     class Picture(val shown: app.olauncher.t3.T3ReplyPictures, val mockup: Boolean)
 
@@ -135,7 +136,7 @@ object GoosepipeUpdates {
                 Section.entries.firstOrNull { it.name.equals(u.str("section"), ignoreCase = true) }, u.str("waitingFor"), u.optBoolean("forYou"),
                 u.optJSONObject("picture")?.let { p -> app.olauncher.t3.T3ReplyMedia.pictures(p)?.let { Picture(it, p.optBoolean("mockup", true)) } },
                 u.str("id"), ranks[u.str("id")] ?: u.optInt("rank").takeIf { it > 0 },
-                u.str("queueText"), u.str("resumeAt"), u.str("urgentAt") != null, u.optBoolean("behindUrgent"))
+                u.str("queueText"), u.str("resumeAt"), u.str("urgentAt") != null, u.optBoolean("behindUrgent"), u.optBoolean("planning"))
         }
     }
 
