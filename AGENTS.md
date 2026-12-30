@@ -678,14 +678,17 @@ Behaviours (keep them on every page):
 - The emulator's Google keyboard swallows Back on every page: disable it (`ime disable`) before testing Back.
 - The pages are rows; no rule changed. `lockdown.pauseLength` is a whole number from 5 to 60. Blocking an app or website is three small icons: tap = block, hold = blocked on breaks too.
 
-## Assistant chat in the block list
-- `helper/AssistantChat.kt` (tested): one entry of the block list, "Assistant chat", made-up package `app.olauncher.assistant.chat`, key `a_assistantchat`. Off everywhere until James ticks it;
-  never tick it for him. Phone only: the Mac's and PC's chat is inside T3 Mod, which lockdown can only block as a whole.
-- Blocked = lockdown on and no break (twice = on breaks too). `T3Gate` refuses the page and the assistant's lists on every route (`refuses`, `pageShut` for Where I was and the recents
-  card, `/assistant` of T3 Mod's web page in a browser), and an open chat closes within 2 s of a break's end with its text kept. `cardsOnly` = the page shows only the waiting cards.
-- It never touches the side button's box or card, notifications and their Reply, Home's avatar, bubble or sounds: those ask `T3Gate.assistantShut`, `T3Lock` and `T3Block`, not this.
-- It isn't "Lock Personal Assistant", which is about T3 locks and shuts everything of the assistant's.
-- Tool: `lockdown plan block "assistant chat" [--hard]` / `unblock`, shown in `lockdown status`; `--mac` and `--tv` are refused.
+## Assistant in the block list
+- `helper/AssistantLockdown.kt` (tested): one entry of the block list, shown as "Assistant", with Phone and Mac switches (no TV). On the wire it stays "Assistant chat",
+  made-up package `app.olauncher.assistant.chat`, key `a_assistantchat`. Never tick it for James, and no migration writes to it. `BlockItems` keeps its Mac switch (`onMac`) and keeps it out of the Mac's app list.
+- Blocked = ticked for the device, lockdown on and no break (held = on breaks too). A T3 lock or app lock alone doesn't block. It is its own state, never folded into a T3 lock or `T3Block`.
+- Phone ticked: the page and the assistant's lists on every route (`T3Gate`), Glass chat, overlay and card from the side button, Hold Home and the reply bubble show the block sheet
+  ("Assistant blocked", until, "Opens on breaks"), never a fallback card. An open one closes within 2 s of a break's end with its text kept. Notifications arrive without Reply (those already shown lose it), and queued chat
+  sends wait. Still open: voice note, Share to another project, waiting cards and their notifications, Home's avatar and lines. `/assistant` and `/settings/memories|changes|jobs` are blocked in phone browsers.
+- Mac ticked blocks it on both computers: the Mac app writes `assistant {blocked, until, breaks}` to `~/.config/jlauncher/t3-lock.json` (always, whatever `locked` says; each minute while blocked), and T3 Mod reads it.
+- Never loosened while any lock is on (lockdown, breaks included, app lock, T3 lock): unticking or held to on is refused outright, no challenge and no just-ticked exception, on the phone page, settings,
+  Mac app, `RemoteRules` and `lockdown.py`.
+- Settings `lockdown.assistantPhone` and `lockdown.assistantMac` (`remote: "on"`: computers may turn them on). Tool: `lockdown plan block assistant [--phone] [--mac] [--hard]` / `unblock`; `--tv` is refused.
 
 ## Loosening from elsewhere
 - `helper/RemoteRules.kt` (tested) is asked for everything that reaches the phone: the assistant loosens nothing while any lock is on, and the Mac can't end a lockdown whose challenge is
@@ -776,7 +779,7 @@ Behaviours (keep them on every page):
   - Settings (the `t3p.*` T3 and journal rows included): `settings find <words>`, `settings get <id|words>`, `settings set <id|words> <value>`. Words are matched
     against every setting's page, name, id and choices; when more than one fits it lists them with their ids and exits
     non-zero: ask James which, then use the id. Lockdown's own switches, Defensive mode's switches and the Personal
-    Assistant sheet's are settings too. `settings json` prints them all for another program: when the phone shared them (`at`),
+    Assistant sheet's are settings too. `lockdown.assistantPhone` and `lockdown.assistantMac` block the Assistant in lockdown (turning one off is refused while a lock is on). `settings json` prints them all for another program: when the phone shared them (`at`),
     whether changes are allowed, and per setting its page, label, type, choices, limits, `loosens`, value, `waiting` value and
     the last `change` with its state.
     What the side button does: `settings set pa.sideButton overlay|chat|card|voiceNote`, with `pa.recordOnOpen`, `pa.screenOnOpen`, `pa.privateApps` (app names or packages, the whole
@@ -998,7 +1001,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   sends `lockApp` `{pkg, until, ms: 0}`, which the phone applies with `AppLocks.lockFrom` (at least until `until`,
   never on top); `ms` stays 0 because the Mac app previews any `lockApp` with `ms > 0` as a lock on its own. Phones
   before 2026-12-21 drop it, and `check` says so. `status` lists live app locks from `phoneLocks`.
-- `plan t3-settings key=value …`: `notifications=normal|silent|hold|urgent|by-type`, `quickSheet`, `paReplies`,
+- `plan t3-settings key=value …`: `notifications=normal|silent|hold|urgent|by-type`, `quickSheet`,
   `browser`, `raycast` = on|off (on = covered by the lock), `finished`/`questions`/`approvals` = normal|silent|hold (for
   by-type); `t3-settings [--json]` reads them. They live in T3 Mod's shared inbox settings (`mods.inbox.t3Lock`), not the
   lockdown database or the phone's settings registry (which leaves `t3Lock.` to the project tool): lockdown.py reads and
@@ -1044,7 +1047,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   already open gets one grace minute per lock (`ui/T3Grace.kt`, keyed by `startedAt`, elapsedRealtime), then closes.
   Notifications route through `t3/T3Hold.kt` (tested): held ones persist and are released one by one when the lock ends,
   dropped when resolved. A T3 family lock ignores the per-device "on the Mac" switches.
-- Personal Assistant: `paReplies` ("Lock Personal Assistant") alone decides every assistant place, through
+- Personal Assistant: no setting turns "Lock Personal Assistant" (`paReplies`) on any more; the block list's Assistant entry replaces it. The field stays on the wire and in snapshots:
+  every new snapshot is written false, a running lock that carries true keeps it until it ends, and a missing field reads as before. It alone decides every assistant place, through
   `T3Lock.locks(state, surface, pa = true)` / `T3Lock.assistantLocked(state)`; a new place asks one of those (and
   `ui/T3Gate.kt` `paOf` for a new page). On = the chat, its changes list, its replies, quizzes and requests, the face on
   Home, its screen pictures and its notification actions are locked, its notifications are held whatever the Notifications
