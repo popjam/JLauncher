@@ -447,6 +447,20 @@ Behaviours (keep them on every page):
 - To take the card out, don't revert 11419c48 by itself: it conflicts with e7188b75 (the Home press fix) in `MainActivity.kt`.
 - The resolved revert is at `refs/wip/revert-recents-card` on GitHub: `git fetch origin refs/wip/revert-recents-card`, then `git cherry-pick FETCH_HEAD`. It keeps both fixes.
 
+## Reply bubble
+- The assistant's replies over any app (`helper/ReplyBubble.kt`, views `ui/t3ui/ReplyBubbleViews.kt`, rules `t3/ReplyBubbleRules.kt`, tested; prefs `t3replybubble`). Accessibility
+  overlays, never focusable, two tight windows (face and words), the words' window removed on shrink. No accessibility service = the notification only.
+- It starts from the assistant push wherever the notification is posted (`T3Push.bubble`), so T3 holds and `resolved` apply. `assistant-short` fills in the short version of a
+  long message; the phone waits 3 s for it, then shows the first sentences. `PUT /device` says `replyBubble`.
+- On Home the avatar says it in its own bubble (`HomeBubble.say`), never counted as one of its lines. No avatar there = nothing floats.
+- Never shown while the assistant is locked in any way (`ReplyBubble.assistantLocked`), over a block screen, the lock screen, the chat or a call. It opens nothing lockdown refuses: a tap goes through
+  `QuickSheetActivity` like the side button.
+- Screen pictures: `ScreenGrab.take` hides it for one frame, so every caller is covered.
+- Locked on screen (`pa.replyBubblePin`) it survives screen off and restarts, with no timer, animation or polling.
+- A swipe or tap marks a message read only when all of it was shown and nothing earlier is unread.
+- Testing: a debug build takes `T3TestReceiver --es kind assistant --es title … --es body … --es messageId … [--es messageKind reply] [--es replyTo id,id] [--es shortPending true]`, then
+  `--es kind assistant-short --es messageId … --es short …`; `--es kind resolved --es key assistant --es messageId …`.
+
 ## Home's layouts
 - `home.layout`: `faceRight` (default), `faceMiddle`, `classic`. Classic keeps its own code path in `HomeFragment` and must stay pixel-identical;
   the other two run through `ui/HomeTop.kt` (`HomeFragment.top`, null = Classic): a header of parts (`HomeLook.Part`) in zones, then the app rows.
@@ -764,6 +778,8 @@ Behaviours (keep them on every page):
     the last `change` with its state.
     What the side button does: `settings set pa.sideButton overlay|chat|card|voiceNote`, with `pa.recordOnOpen`, `pa.screenOnOpen`, `pa.privateApps` (app names or packages, the whole
     list each time), `pa.iconsOpen`, `pa.iconNames`,
+    the reply bubble (`pa.replyBubble` off|sideButton|replies|all, `pa.replyBubbleHome` on|off, `pa.replyBubbleShrink` 5|10|20|30|0, `pa.replyBubbleOpens` glass|chat,
+    `pa.replyBubblePin` on|off),
     the pills above the chat's box (`pa.pills` on|off, `pa.pillStyle` colour|outline, `pa.pill.file|photo|image|screenshots|copy|screen` on|off),
     `pa.afterSending` and `pa.openInLockdown`.
   - App icons: `apps icons [missing]` (which apps have a drawn, picked or no icon, and what's being drawn), `apps icon <app> draw [words]` (draws one at once with one small Claude
