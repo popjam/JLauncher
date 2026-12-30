@@ -98,7 +98,13 @@ internal object RowGate {
     fun until(context: Context, destination: Int, args: Bundle?): Long? {
         if (!Lists.on(context)) return null
         val own = if (destination != R.id.appPageFragment && !RowLocks.any(context)) return null else until(context, thing(context, destination, args))
-        return listOfNotNull(own, assistantItemUntil(context, destination, args)).maxOrNull()
+        return listOfNotNull(own, assistantItemUntil(context, destination, args), workoutEditUntil(context, destination, args)).maxOrNull()
+    }
+
+    private fun workoutEditUntil(context: Context, destination: Int, args: Bundle?): Long? {
+        if (destination != R.id.workoutExerciseFragment || !RowLocks.any(context)) return null
+        val (workout, exercise) = WorkoutExerciseFragment.ids(args?.getString(WorkoutExerciseFragment.ID))
+        return WorkoutPages.lockedUntil(context, workout, exercise)
     }
 
     private fun assistantItemUntil(context: Context, destination: Int, args: Bundle?): Long? =

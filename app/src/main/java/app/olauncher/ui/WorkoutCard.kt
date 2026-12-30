@@ -21,6 +21,7 @@ internal object WorkoutCard {
         val context = page.context ?: return
         val app = context.applicationContext
         val exercise = WorkoutStore.book(context).exercise(workout, id) ?: return
+        if (WorkoutPages.refuses(context, workout, id)) return
         var value = exercise.value
         val color = WorkoutPages.color()
         val ink = context.getColorFromAttr(R.attr.primaryColor)

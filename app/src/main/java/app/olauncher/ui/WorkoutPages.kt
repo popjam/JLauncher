@@ -62,6 +62,17 @@ internal object WorkoutPages {
         return WorkoutStore.book(context).workouts.flatMap { it.exercises }.firstOrNull { it.id == id }?.key
     }
 
+    private fun workoutRoute(context: Context, workout: Int) = DataLists.route(context, SOURCE, workout.toString())
+
+    fun lockedUntil(context: Context, workout: Int, exercise: Int? = null): Long? {
+        val book = WorkoutStore.book(context)
+        val row = exercise?.let { book.exercise(workout, it) }?.let { exerciseRoute(book, workout.toString(), it) }
+        return listOfNotNull(RowGate.until(context, workoutRoute(context, workout)), RowGate.until(context, row)).maxOrNull()
+    }
+
+    fun refuses(context: Context, workout: Int, exercise: Int? = null): Boolean =
+        lockedUntil(context, workout, exercise)?.also { RowGate.showBlock(context, it) } != null
+
     private fun page(context: Context, book: Book, key: String): Workout? =
         if (key.isEmpty()) WorkoutRules.current(book) else key.toIntOrNull()?.let { book.workout(it) }
 
@@ -82,8 +93,9 @@ internal object WorkoutPages {
         settings = { f, _ -> settings(f) },
         searchable = { false },
         actions = { c, key ->
-            if (page(c, WorkoutStore.book(c), key) == null) emptyList()
-            else listOf(ListAction(c.getString(R.string.workout_done), StatIcons.CHECK) { f -> done(f, key) })
+            val workout = page(c, WorkoutStore.book(c), key)
+            if (workout == null) emptyList()
+            else listOf(ListAction(c.getString(R.string.workout_done), StatIcons.CHECK, locked = lockedUntil(c, workout.id) != null) { f -> done(f, key) })
         },
         reorder = { c, _, keys ->
             val ids = keys.filter { it.startsWith("e") }.mapNotNull { it.drop(1).toIntOrNull() }
@@ -129,7 +141,9 @@ internal object WorkoutPages {
     }
 
     private fun done(page: Fragment, key: String) {
-        val app = page.context?.applicationContext ?: return
+        val context = page.context ?: return
+        val app = context.applicationContext
+        page(app, WorkoutStore.book(app), key)?.let { if (refuses(context, it.id)) return }
         var name = ""
         val edit = WorkoutStore.change(app) { book ->
             val workout = page(app, book, key) ?: return@change book
@@ -142,7 +156,9 @@ internal object WorkoutPages {
     }
 
     private fun removeExercise(page: Fragment, workout: Int, exercise: Exercise) {
-        val app = page.context?.applicationContext ?: return
+        val context = page.context ?: return
+        if (refuses(context, workout, exercise.id)) return
+        val app = context.applicationContext
         val edit = WorkoutStore.change(app) { WorkoutRules.remove(it, workout, exercise.id) }
         if (!edit.changed) return
         page.undoBar(app.getString(R.string.workout_removed, exercise.name)) { WorkoutStore.revert(app, edit.before, edit.after) }
@@ -150,6 +166,7 @@ internal object WorkoutPages {
 
     private fun addExercise(page: Fragment, workout: Int) {
         val context = page.context ?: return
+        if (refuses(context, workout)) return
         ask(page, context.getString(R.string.workout_add_exercise), "", R.string.add) { name ->
             val app = context.applicationContext
             var id: Int? = null
@@ -384,7 +401,13 @@ internal object WorkoutPages {
     }
 
     private fun deleteChange(page: Fragment, id: Int): Boolean {
-        val app = page.context?.applicationContext ?: return false
+        val context = page.context ?: return false
+        val app = context.applicationContext
+        val book = WorkoutStore.book(app)
+        book.changes.firstOrNull { it.id == id }?.let { change ->
+            val held = book.workout(change.workout)?.exercises?.firstOrNull { it.key == change.key }
+            if (refuses(context, change.workout, held?.id)) return false
+        }
         val edit = WorkoutStore.change(app) { WorkoutRules.deleteChange(it, id) }
         if (!edit.changed) return false
         (page as? RowPageBody)?.rebuild()

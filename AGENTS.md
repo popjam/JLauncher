@@ -958,6 +958,8 @@ Behaviours (keep them on every page):
   Every change goes through `WorkoutStore.change`, so undo, delete and date changes restore it by themselves.
 - `seeded` is saved with the book: a phone or backup without one gets the six workouts once, an emptied plan stays empty. A backup replaces the whole book only while
   this phone's hasn't been edited.
+- A locked workout or exercise refuses every change on the phone (card, Done, Edit, Add, Remove, deleting a change) wherever it is shown, the current
+  workout on the first page included (`WorkoutPages.refuses`), as the assistant does. Graphs stay open.
 - Assistant: `workout` (`help`), nothing loosens lockdown and it works during lockdown. Settings `workout.smallStep`, `workout.largeStep`, `workout.fillExercise`.
 
 ## Phone actions
