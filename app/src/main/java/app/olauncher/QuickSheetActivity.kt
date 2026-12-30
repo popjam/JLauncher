@@ -277,7 +277,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
             if (again && service?.mayBlockNow == true) close()
             return
         }
-        Behind.unseen = null
+        Behind.unseen = if (front == packageName) ({ cover(again = true) }) else null
         BehindRules.counts(front, packageName)?.let { Behind.begin(this, it) { runOnUiThread { close() } } }
     }
 

@@ -884,7 +884,7 @@ Behaviours (keep them on every page):
   - Check Mac, TV and assistant: every minute whatever it says while something may block; an assistant push reads at once.
 - The app in front is learned from window events, but an app opened before or just after the service connects can send none, so the service may still think Home is in front. Each check therefore also looks at the
   real windows (`helper/FrontRules.kt`, tested; `lookInFront`) while a lock may block, and otherwise only when the app in front isn't known, seems to be JLauncher without its page showing, or a system screen is thought to be on
-  top. Off the main thread, about 20 ms a check on the emulator, 2 s at most, never with the screen off. A window that doesn't say whose it is = the last app the usage events saw. Still unsure = the app seen last.
+  top. Off the main thread, about 20 ms a check on the emulator, 2 s at most, never with the screen off. A window that doesn't say whose it is, or JLauncher's chat, overlay or card = the last app the usage events saw under it. Still unsure = the app seen last.
   Only a call or a permission dialog really on top holds a block back.
 - Pages in another app's own built-in browser (WebView) aren't seen by site blocking; Chrome custom tabs are.
 - App use today: `UsageEventSession` keeps the day's events older than 60 s and asks Android only for the rest. It reads in full on a

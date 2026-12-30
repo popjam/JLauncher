@@ -203,7 +203,10 @@ class MyAccessibilityService : AccessibilityService() {
         }.onFailure { frontPending = false }
     }
 
-    private fun topApp(): String? = topWindow() ?: resumed { _, _ -> true }
+    private fun topApp(): String? {
+        val top = topWindow()
+        return if (FrontRules.hides(top, packageName, app.olauncher.MainActivity.inFront)) resumed { _, _ -> true } ?: top else top
+    }
 
     private fun topWindow(): String? = runCatching {
         val metrics = resources.displayMetrics
@@ -228,6 +231,7 @@ class MyAccessibilityService : AccessibilityService() {
         }
         foregroundPackage = front.pkg
         systemOnTop = front.held
+        if (!front.held) Behind.unseen?.invoke()
         checkFront()
     }
 

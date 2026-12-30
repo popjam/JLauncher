@@ -64,6 +64,14 @@ class FrontRulesTest {
     }
 
     @Test
+    fun `a chat of JLauncher's over an app hides which app is under it, its own page doesn't`() {
+        assertEquals(true, FrontRules.hides(own, own, homeInFront = false))
+        assertEquals(true, FrontRules.hides(null, own, homeInFront = true))
+        assertEquals(false, FrontRules.hides(own, own, homeInFront = true))
+        assertEquals(false, FrontRules.hides("game", own, homeInFront = false))
+    }
+
+    @Test
     fun `JLauncher in front is never the app`() {
         assertEquals(FrontRules.Front(own, false), front(own))
     }
