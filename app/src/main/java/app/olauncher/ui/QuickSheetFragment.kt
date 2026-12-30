@@ -491,9 +491,9 @@ class QuickSheetFragment : Fragment() {
     // --- Arriving: opened, a press of the key, a share ---
 
     /** The activity got [intent]: [opening] = the sheet wasn't on screen (a fresh open), else a press of the key in it */
-    fun arrived(intent: Intent, opening: Boolean, sight: ScreenSight.Look? = null, quiet: Boolean = false) {
+    fun arrived(intent: Intent, opening: Boolean, sight: ScreenSight.Look? = null) {
         look = sight
-        noMic = quiet
+        noMic = intent.action == Intent.ACTION_ASSIST
         if (view == null) {
             pending = intent to opening
             return

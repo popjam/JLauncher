@@ -186,7 +186,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         if (!fits) supportFragmentManager.beginTransaction()
             .replace(R.id.quickSheetHost, if (wantsChat) AssistantPageFragment.overApp(glass) else if (overlay) QuickSheetFragment.overlay() else QuickSheetFragment()).commitNowAllowingStateLoss()
         if (wantsChat) chat?.opened(mic = !held(intent), sight = sight, typing = held(intent))
-        else card?.arrived(intent, opening = opening || !fits, sight = sight, quiet = held(intent))
+        else card?.arrived(intent, opening = opening || !fits, sight = sight)
         cover()
     }
 
