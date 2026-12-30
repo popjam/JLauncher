@@ -7,6 +7,7 @@ import app.olauncher.helper.AppLocks
 import app.olauncher.helper.Lists
 import app.olauncher.helper.NotificationHistory
 import app.olauncher.helper.RowLocks
+import app.olauncher.ui.AlarmPages
 import app.olauncher.ui.CategoryPageFragment
 import app.olauncher.ui.DataLists
 import app.olauncher.ui.Folder
@@ -47,6 +48,7 @@ internal object RowLockOps : OpArea {
     }
 
     const val APPS = "apps"
+    const val ALARMS = "alarms"
     const val SUPPLEMENTS = "supplements"
     const val JOURNAL = "journal"
     const val SUGGESTED = "suggestedPlaces"
@@ -59,6 +61,7 @@ internal object RowLockOps : OpArea {
         row.list == APPS -> NotificationHistory.packageOf(context, row.key)?.let { AppLocks.until(context, it) }
         !RowLocks.any(context) -> null
         row.list.startsWith(CARD) -> DataLists.cardRoutes(context, row.list.removePrefix(CARD), row.key).mapNotNull { RowGate.until(context, it) }.maxOrNull()
+        row.list == ALARMS -> RowGate.until(context, AlarmPages.route(row.key))
         row.list == SUPPLEMENTS -> RowGate.until(context, NavRoute(R.id.dataListFragment, bundleOf(DataLists.SOURCE to SupplementRows.ONE, DataLists.KEY to row.key)))
         row.list == JOURNAL -> RowGate.until(context, JournalRows.route(LocalDate.parse(row.key)))
         row.list == SUGGESTED -> RowGate.until(context, NavRoute(R.id.suggestedPlaceFragment, SuggestedPlacePageFragment.args(row.key)))

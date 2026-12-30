@@ -34,6 +34,7 @@ internal object AssistantState {
             Area("stats", build = StatOps::state),
             Area("checkin", build = SupplementOps::state),
             Area(CLOCK, build = PhoneActionOps::clockState),
+            Area(AlarmOps.AREA, build = AlarmOps::state),
             Area(ALMANAC, AssistantRules.SLOW_EVERY_MS, AlmanacOps::state),
             Area("voice", build = VoiceLog::state),
             Area(UPDATE, build = app.olauncher.t3.T3AutoInstall::state),
@@ -63,12 +64,13 @@ internal object AssistantState {
             "supplements" -> setOf(LOCKDOWN, "checkin")
             "journal", "sound", "volume", "brightness", "torch", "dnd" -> setOf(LOCKDOWN)
             "almanac" -> setOf(LOCKDOWN, ALMANAC)
-            "alarm", "timer" -> setOf(LOCKDOWN, CLOCK)
+            "alarm" -> setOf(LOCKDOWN, CLOCK, AlarmOps.AREA)
+            "timer" -> setOf(LOCKDOWN, CLOCK)
             else -> all
         }
     }
 
-    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", CLOCK, ALMANAC, "voice", UPDATE, TAMA)
+    val names = setOf(LOCKDOWN, "home", "apps", "limits", "defensive", "lists", "places", "people", "projects", "money", "stats", "checkin", CLOCK, AlarmOps.AREA, ALMANAC, "voice", UPDATE, TAMA)
 
     fun lockdown(context: Context): JSONObject {
         val prefs = Prefs(context)

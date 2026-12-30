@@ -23,6 +23,7 @@ data class SceneLook(
     val special: Boolean = false,
     val boxes: Boolean = false,
     val suitcase: Boolean = false,
+    val next: String? = null,
 )
 
 object SceneRules {

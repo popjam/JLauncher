@@ -2,6 +2,7 @@ import datetime as dt
 import json
 import re
 
+import alarms as AM
 import almanac as AL
 import app_icons as I
 import assistant_queue as Q
@@ -19,7 +20,7 @@ MAX_LINES = 250
 TITLES = {
     "settings": "Settings", "home": "Home", "apps": "Apps", "lists": "Lists and cards", "places": "Places",
     "people": "People", "stats": "Stats", "checkin": "Check-in and supplements", "limits": "App limits and pauses",
-    "money": "Money", "defensive": "Defensive mode", "projects": "Projects", "journal": "Journal",
+    "money": "Money", "alarms": "Alarms", "defensive": "Defensive mode", "projects": "Projects", "journal": "Journal",
     "lockdown": "Lockdown", "clock": "Clock", "voice": "Voice to text", "almanac": "Almanac", "tama": "Tama", "update": "JLauncher update",
 }
 
@@ -105,6 +106,7 @@ ROUTED = {
     "lockdown.places.add": "lockdown plan place-add",
     "lockdown.places.remove": "lockdown plan place-remove",
     **P.OPS,
+    **AM.OPS,
     **AL.OPS,
     **H.OPS,
 }

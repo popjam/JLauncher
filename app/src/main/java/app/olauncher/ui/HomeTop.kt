@@ -19,6 +19,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import app.olauncher.R
+import app.olauncher.alarm.AlarmStore
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.helper.HomeColors
@@ -126,6 +127,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
             }, ContextCompat.RECEIVER_NOT_EXPORTED)
         }
+        AlarmStore.listen(changed)
         T3AssistantStore.addListener(changed)
         T3Sync.addListener(changed)
         AvatarMixStore.addListener(changed)
@@ -148,6 +150,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         watch.on(false)
         runCatching { context.unregisterReceiver(ticks) }
         header.removeCallbacks(turn)
+        AlarmStore.unlisten(changed)
         T3AssistantStore.removeListener(changed)
         T3Sync.removeListener(changed)
         AvatarMixStore.removeListener(changed)
@@ -244,7 +247,8 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
                     var text = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(now)
                     if (battery > 0 && look.battery == HomeLook.BATTERY_DATE) text = context.getString(R.string.day_battery, text, battery)
                     text = text.replace(".,", ",")
-                    HomePiece.Words(zone, size, text, text, if (!zone.top) 12f else if (middle) 11.3f else 12.7f, color(part, ink))
+                    val next = AlarmPages.homeLine(context)?.second
+                    HomePiece.Words(zone, size, listOfNotNull(text, next?.let { context.getString(R.string.alarm_next, it) }).joinToString(", "), text, if (!zone.top) 12f else if (middle) 11.3f else 12.7f, color(part, ink), under = next)
                 }
                 Part.BATTERY -> "$battery%".let {
                     HomePiece.Words(zone, size, context.getString(R.string.battery) + " " + it, it, if (!zone.top) 12f else if (middle) 11.3f else 12.7f, color(part, ink))
@@ -374,6 +378,7 @@ class HomeTop(private val main: FrameLayout, private val appsLayout: LinearLayou
         private const val SCENE_GAP = 4f
 
         fun onIcon(view: HomePartView, event: MotionEvent): Boolean {
+            (view.piece as? HomePiece.Words)?.let { return it.under != null && event.y > view.height * 0.45f }
             val stacked = view.piece?.zone?.top != false
             return if (stacked) event.y < view.height * 0.6f else event.x < view.width * 0.4f
         }

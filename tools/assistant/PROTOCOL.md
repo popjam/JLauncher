@@ -17,8 +17,11 @@ How the phone (`app/src/main/java/app/olauncher/assistant/`) and the PC tools (`
   The PC sets it for phone actions and their undo: now + 2 minutes, `alarm.set` the time the alarm would next ring.
 - **Push.** FCM data `{kind: "assistant-sync", pushId?}`: nothing is shown and no receipt is sent; the phone runs only
   the assistant's part of its sync (commands, results, state), past the one-minute limit.
-- **Phone actions.** `alarm.set {time: "HH:MM", days?: ["mon"…], label?}` → `after {alarm: "yyyy-MM-dd HH:mm",
-  confirmed}`; `timer.set {seconds, label?}` → `after {seconds}`; `sound.mode {mode: normal|vibrate|silent}`,
+- **Alarms** (JLauncher's own). `alarm.set {time: "HH:MM", days?: ["mon"…], label?}` → `after {alarm: "yyyy-MM-dd HH:mm", confirmed, id}`;
+  `alarm.edit {alarm, changes}`, `alarm.turn {alarm, on}`, `alarm.skip {alarm, skip?}`, `alarm.delete {alarm}`, `alarm.lock {alarm, minutes?}` (no undo).
+  A locked, ringing or checked alarm answers `lockdown`. State area `alarms` = `{ringing, alarms: [{id, time, on, days, next, skipsNext, name, tasks,
+  surprise, steps, shakes, sums, sumsLevel, codeSaved, photoSaved, tagSaved, snoozes, snoozeMinutes, check, volume, louder, vibrate, screen, lockedUntil}]}`.
+- **Phone actions.** `timer.set {seconds, label?}` → `after {seconds}`; `sound.mode {mode: normal|vibrate|silent}`,
   `volume.set {stream: media|ring|alarm, percent}` (`before`/`after` are the percent the phone really has),
   `brightness.set {percent: "0".."100"|"auto"}`, `torch.set {on}`, `dnd.set {on}`. Missing rights answer `permission`
   with "accessibility", "Modify system settings" or "Do Not Disturb access". State area `clock` =

@@ -2,6 +2,9 @@ package app.olauncher.assistant
 
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
+import app.olauncher.alarm.AlarmStore
+import app.olauncher.ui.ALARM_CLOCKS
+import app.olauncher.ui.ALARM_NUMBERS
 import app.olauncher.R
 import app.olauncher.assistant.AssistantRules.Guard
 import app.olauncher.data.BackupManager
@@ -114,6 +117,7 @@ object AssistantSettings {
     private val NOTES = listOf(SETTINGS, R.string.settings_notes)
     private val BATTERY = listOf(SETTINGS, R.string.battery)
     private val PROJECTS_PA = listOf(SETTINGS, R.string.settings_projects, R.string.t3_quick_sheet, R.string.t3_side_button)
+    private val ALARMS = listOf(SETTINGS, R.string.settings_projects, R.string.app_name, R.string.alarms)
     private val ALMANAC = listOf(SETTINGS, R.string.settings_projects, R.string.app_name, R.string.almanac)
     private val LOCKDOWN = listOf(SETTINGS, R.string.lockdown)
     private val LOCKDOWN_GUARDS = LOCKDOWN + R.string.lockdown_phone_settings
@@ -598,6 +602,16 @@ object AssistantSettings {
             phoneNumber(T3PhoneKey.ROW_MINUTES, R.string.t3p_row_minutes),
             phoneNumber(T3PhoneKey.PICTURE_HEIGHT, R.string.t3p_picture_height),
             phoneNumber(T3PhoneKey.JOURNAL_WORDS, R.string.t3p_journal_words, NOTES),
+
+            SettingDef("alarms.onHome", "alarms.onHome", ALARMS, R.string.alarm_set_home, SettingType.BOOL,
+                get = { c -> AlarmStore.onHome(c) }, set = { c, v -> AlarmStore.setOnHome(c, bool(v)) }),
+            SettingDef("alarms.clockOpens", "alarms.clockOpens", ALARMS, R.string.alarm_set_clock, SettingType.CHOICE, choices = { ALARM_CLOCKS.map { (v, l) -> Choice(v, l) } },
+                get = { c -> AlarmStore.clockOpens(c) }, set = { c, v -> AlarmStore.setClockOpens(c, str(v)) }),
+            *ALARM_NUMBERS.map { n ->
+                SettingDef(n.id, n.id, ALARMS, n.title, SettingType.INT, min = n.number.range.first, max = n.number.range.last,
+                    get = { c -> AlarmStore.number(c, n.number) }, set = { c, v -> AlarmStore.setNumber(c, n.number, int(v)) },
+                    refuses = { c, _ -> if (n.number.guards) AlarmStore.held(c) else null })
+            }.toTypedArray(),
 
             SettingDef("almanac.columns", "almanac.columns", ALMANAC, R.string.almanac_columns, SettingType.INT, min = AlmanacRules.COLUMNS_MIN, max = AlmanacRules.COLUMNS_MAX,
                 get = { c -> AlmanacStore.columns(c) }, set = { c, v -> AlmanacStore.setColumns(c, int(v)) }),

@@ -30,6 +30,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import app.olauncher.alarm.AlarmRunner
 import app.olauncher.helper.Dictation
 import app.olauncher.helper.FilePicking
 import app.olauncher.helper.RecentsCardRule
@@ -172,7 +173,7 @@ object T3AutoInstall {
             metered = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true,
             inCall = audio.mode != AudioManager.MODE_NORMAL,
             recording = busy || audio.activeRecordingConfigurations.isNotEmpty(),
-            alarmSounding = audio.activePlaybackConfigurations.any {
+            alarmSounding = AlarmRunner.run(app)?.live == true || audio.activePlaybackConfigurations.any {
                 it.audioAttributes.usage == AudioAttributes.USAGE_ALARM || it.audioAttributes.usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE
             },
             nextAlarmInMs = alarms.nextAlarmClock?.let { it.triggerTime - now },
@@ -184,7 +185,7 @@ object T3AutoInstall {
 
     private fun clockRunning(app: Context, alarms: AlarmManager, lastApp: String?): Boolean {
         val clocks = app.packageManager.queryIntentActivities(Intent(AlarmClock.ACTION_SHOW_ALARMS), 0).map { it.activityInfo.packageName }.toSet() +
-            listOfNotNull(alarms.nextAlarmClock?.showIntent?.creatorPackage)
+            listOfNotNull(alarms.nextAlarmClock?.showIntent?.creatorPackage?.takeIf { it != app.packageName })
         if (lastApp != null && lastApp in clocks) return true
         val shown = runCatching { SpendingListener.running?.activeNotifications }.getOrNull().orEmpty()
         return shown.any {

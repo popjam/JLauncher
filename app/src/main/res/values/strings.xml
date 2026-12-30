@@ -1993,4 +1993,170 @@
     <string name="almanac_any_network">Any network</string>
     <string name="almanac_space">Space used</string>
     <string name="info_almanac_space">How much space Almanac’s pictures and sounds take up on the phone.</string>
+    <string name="alarm_next">Next alarm %1$s</string>
+    <string name="alarms">Alarms</string>
+    <string name="alarm">Alarm</string>
+    <string name="alarm_ringing">Alarm is ringing</string>
+    <string name="alarm_locked">Locked for %1$s</string>
+    <string name="alarm_channel_quiet">Snoozed alarms and checks</string>
+    <string name="alarm_snoozed_until">Snoozed until %1$s</string>
+    <string name="alarm_check_at">Check at %1$s</string>
+    <string name="alarm_are_you_up">Are you up?</string>
+    <string name="alarm_walk_by">Walk %1$d steps by %2$s</string>
+    <string name="alarm_watching_until">Keep moving until %1$s</string>
+    <string name="alarm_missed">Missed alarm</string>
+    <string name="alarm_task_scan">Scan a code</string>
+    <string name="alarm_task_photo">Photograph a place</string>
+    <string name="alarm_task_sums">Solve sums</string>
+    <string name="alarm_task_steps">Walk</string>
+    <string name="alarm_task_shake">Shake the phone</string>
+    <string name="alarm_task_type">Type a sentence</string>
+    <string name="alarm_task_tag">Touch an NFC tag</string>
+    <string name="alarm_take_photo">Take photo</string>
+    <string name="alarm_done">Done</string>
+    <string name="alarm_get_up">Get up</string>
+    <string name="alarm_get_up_loud">GET UP</string>
+    <string name="alarm_snooze_left">Snooze %1$d min (%2$d left)</string>
+    <string name="alarm_check_after">Check after</string>
+    <string name="alarm_part">%1$d of %2$d</string>
+    <string name="alarm_task_nth">Task %1$d of %2$d</string>
+    <string name="alarm_walk">Walk</string>
+    <string name="alarm_wrong_code">Wrong code</string>
+    <string name="alarm_scan_yours">Scan your code</string>
+    <string name="alarm_photo_miss">Doesn’t match (%1$d of %2$d)</string>
+    <string name="alarm_photo_plain">Too dark or plain</string>
+    <string name="alarm_photo_yours">Photograph your place</string>
+    <string name="alarm_nfc_on">Turn on NFC</string>
+    <string name="alarm_unlock">Unlock the phone</string>
+    <string name="alarm_wrong_tag">Wrong tag</string>
+    <string name="alarm_touch_yours">Touch your tag</string>
+    <string name="alarm_seconds">%1$d s</string>
+    <string name="alarm_im_up">I’m up</string>
+    <string name="alarm_lying_still">Are you lying still?</string>
+    <string name="alarm_rings_in">Rings in %1$d s</string>
+    <string name="alarm_camera_failed">Can’t open the camera</string>
+    <string name="alarm_camera_needed">Needs camera access</string>
+    <string name="alarm_save_code">Scan the code to use</string>
+    <string name="alarm_save_photo">Photograph the place to use</string>
+    <string name="alarm_save_tag">Touch the tag to use</string>
+    <string name="alarm_no_nfc">This phone has no NFC</string>
+    <string name="alarm_nfc_off">NFC is off</string>
+    <string name="alarm_tag_changes">This tag changes its number each time. Use another one.</string>
+    <plurals name="alarm_steps">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <plurals name="alarm_shakes">
+        <item quantity="one">%1$d shake</item>
+        <item quantity="other">%1$d shakes</item>
+    </plurals>
+    <plurals name="alarm_sums">
+        <item quantity="one">%1$d sum</item>
+        <item quantity="other">%1$d sums</item>
+    </plurals>
+    <string-array name="alarm_sentences">
+        <item>The kettle is on and the window is open</item>
+        <item>My feet are on the floor and I am standing</item>
+        <item>The day has started and so have I</item>
+        <item>Cold water on my face wakes me up</item>
+        <item>I can sleep again tonight but not now</item>
+        <item>Breakfast tastes better when I am not late</item>
+        <item>The bed will still be here this evening</item>
+        <item>I am walking to the kitchen right now</item>
+        <item>Light comes in when I open the curtains</item>
+        <item>The shower is warm and the bed is behind me</item>
+        <item>Today needs me more than this pillow does</item>
+        <item>I chose this alarm and I meant it</item>
+        <item>One good morning makes the next one easier</item>
+        <item>My coat and my keys are by the door</item>
+        <item>The birds have been up for hours already</item>
+        <item>Standing up is the hardest part of the day</item>
+    </string-array>
+    <string name="alarm_once">Once</string>
+    <string name="alarm_skips">Skips %1$s</string>
+    <string name="alarm_skip">Skip next</string>
+    <string name="alarm_unskip_short">Unskip</string>
+    <string name="alarm_unskip">Don’t skip</string>
+    <string name="alarm_in">In %1$s</string>
+    <string name="alarm_hours">%1$d h</string>
+    <string name="alarm_time">Time</string>
+    <string name="alarm_tasks">Tasks</string>
+    <string name="alarm_surprise">Surprise</string>
+    <string name="alarm_surprise_row">A surprise each day</string>
+    <string name="alarm_word_scan">Code</string>
+    <string name="alarm_word_photo">Place</string>
+    <string name="alarm_word_shake">Shakes</string>
+    <string name="alarm_word_type">Sentence</string>
+    <string name="alarm_word_tag">NFC tag</string>
+    <string name="alarm_steps_row">Steps</string>
+    <string name="alarm_shakes_row">Shakes</string>
+    <string name="alarm_sums_row">Sums</string>
+    <string name="alarm_code_row">Code</string>
+    <string name="alarm_photo_row">Place</string>
+    <string name="alarm_tag_row">NFC tag</string>
+    <string name="alarm_saved">Saved</string>
+    <string name="alarm_hard">Difficulty</string>
+    <string name="alarm_easy">Easy</string>
+    <string name="alarm_medium">Medium</string>
+    <string name="alarm_difficult">Hard</string>
+    <string name="alarm_snoozes">Snoozes</string>
+    <string name="alarm_snooze_minutes">Snooze minutes</string>
+    <string name="alarm_check">Check after</string>
+    <string name="alarm_check_tap">Tap</string>
+    <string name="alarm_check_steps">More steps</string>
+    <string name="alarm_check_still">Lying still</string>
+    <string name="alarm_sound">Sound</string>
+    <string name="alarm_sound_default">Phone’s alarm</string>
+    <string name="alarm_sound_phone">Another phone sound</string>
+    <string name="alarm_sound_own">Sound file</string>
+    <string name="alarm_sound_failed">Can’t play this file</string>
+    <string name="alarm_volume">Volume</string>
+    <string name="alarm_louder">Gets louder</string>
+    <string name="alarm_vibrate">Vibrate</string>
+    <string name="alarm_look">Alarm screen</string>
+    <string name="alarm_look_character">Character</string>
+    <string name="alarm_look_plain">Plain</string>
+    <string name="alarm_look_sunrise">Sunrise</string>
+    <string name="alarm_look_red">Red</string>
+    <string name="alarm_look_checklist">Checklist</string>
+    <string name="alarm_name">Name</string>
+    <string name="alarm_clock_app">Clock app</string>
+    <string name="alarm_set_home">Next alarm on Home</string>
+    <string name="alarm_set_clock">Home’s clock opens</string>
+    <string name="alarm_set_in_hours">Hours button</string>
+    <string name="alarm_set_louder">Seconds to full volume</string>
+    <string name="alarm_set_ring">Rings at most (min)</string>
+    <string name="alarm_set_first">First check (min)</string>
+    <string name="alarm_set_second">Second check (min)</string>
+    <string name="alarm_set_answer">Seconds to answer</string>
+    <string name="alarm_set_steps">Steps in the check</string>
+    <string name="alarm_set_still">Still for (min)</string>
+    <string name="alarm_set_check">Check lasts (min)</string>
+    <string name="info_alarm_on">Whether this alarm rings.</string>
+    <string name="info_alarm_time">When it rings.</string>
+    <string name="info_alarm_days">The days it rings on. With none ticked it rings once.</string>
+    <string name="info_alarm_tasks">What has to be done before it stops. Tasks are done one after the other.</string>
+    <string name="info_alarm_amount">How many are needed.</string>
+    <string name="info_alarm_hard">How hard the sums are.</string>
+    <string name="info_alarm_saved">What has to be found again when it rings. Without one, walking takes its place.</string>
+    <string name="info_alarm_snoozes">How many times it can be snoozed. 0 means never.</string>
+    <string name="info_alarm_snooze_minutes">How long one snooze lasts.</string>
+    <string name="info_alarm_check">Makes sure you stay up. If the check fails, it rings again with every task and no snoozes.</string>
+    <string name="info_alarm_sound">The sound it rings with.</string>
+    <string name="info_alarm_volume">How loud it rings. Turning the phone down while it rings changes nothing.</string>
+    <string name="info_alarm_louder">Starts quietly and rises to full volume.</string>
+    <string name="info_alarm_vibrate">Vibrates while it rings.</string>
+    <string name="info_alarm_look">What is on screen while it rings.</string>
+    <string name="info_alarm_delete">Deletes this alarm.</string>
+    <string name="info_alarm_set_home">Shows the next alarm’s time under the date from the evening before.</string>
+    <string name="info_alarm_set_clock">What tapping the clock on Home opens.</string>
+    <string name="info_alarm_set_in_hours">How many hours ahead the hours button on Alarms sets an alarm.</string>
+    <string name="info_alarm_set_louder">How long an alarm that gets louder takes to reach full volume.</string>
+    <string name="info_alarm_set_ring">How long an alarm rings when nobody does its tasks. Then it counts as missed.</string>
+    <string name="info_alarm_set_first">Minutes after the tasks until the first “Are you up?” check.</string>
+    <string name="info_alarm_set_second">Minutes after the tasks until the second “Are you up?” check. 0 means none.</string>
+    <string name="info_alarm_set_answer">How long you have to answer “Are you up?”.</string>
+    <string name="info_alarm_set_steps">How many steps the More steps check needs.</string>
+    <string name="info_alarm_set_still">How long the phone can lie still before the Lying still check rings again.</string>
+    <string name="info_alarm_set_check">How long the More steps and Lying still checks last.</string>
 </resources>

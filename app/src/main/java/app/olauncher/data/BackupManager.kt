@@ -102,7 +102,7 @@ object BackupManager {
         put("mood", MoodStore(context).toBackupJson())
         // Everything else kept on the phone: purchases, music, places, sleep, steps and the like
         put("extras", JSONObject().apply {
-            EXTRA_PREFS.forEach { name -> put(name, settingsToJson(context.getSharedPreferences(name, 0))) }
+            EXTRA_PREFS.forEach { name -> put(name, settingsToJson(extra(context, name))) }
         })
         // Tama's pet: the newest readable save
         app.olauncher.tama.TamaSession.backup(context)?.let { put("tama", it) }
@@ -141,10 +141,11 @@ object BackupManager {
         backup.optJSONObject("extras")?.let { extras ->
             extras.keys().forEach { name ->
                 if (name !in EXTRA_PREFS) return@forEach
-                val prefs = context.getSharedPreferences(name, 0)
+                val prefs = extra(context, name)
                 val missing = extras.optJSONObject(name)?.let { onlyMissing(prefs, it) } ?: return@forEach
                 restoreSettings(prefs, missing)
             }
+            app.olauncher.alarm.AlarmPlanner.restore(context)
             redoMigrations(context, extras)
             app.olauncher.helper.Arrangement.moveLists(context)
         }
@@ -252,9 +253,13 @@ object BackupManager {
         "spending", "music", "social", "sleep", "steps", "phone_apps", "phone_habits", "auto_stats", "swipe_targets", "stats_home", "places", "people", "weather_days", "arrangement", "period_modes", "card_controls", "list_pages", app.olauncher.helper.ItemIcons.PREFS,
         app.olauncher.helper.HomeLooks.PREFS,
         app.olauncher.helper.RowNames.PREFS,
+        app.olauncher.alarm.AlarmStore.PREFS,
         app.olauncher.helper.NotificationHistory.PREFS,
         app.olauncher.helper.JournalSummaries.NAME,
     )
+
+    private fun extra(context: Context, name: String): SharedPreferences =
+        if (name == app.olauncher.alarm.AlarmStore.PREFS) app.olauncher.alarm.AlarmStore.prefs(context) else context.getSharedPreferences(name, 0)
 
     // --- Backup folder ---
 

@@ -167,12 +167,61 @@ class Wake(unittest.TestCase):
         self.assertEqual((body["op"], body["args"], body["expiresAt"]), ("restore", {"tombstone": "t1"}, MS + 120_000))
         self.assertEqual(len(self.asked()), 4)
 
-    def test_alarm_cannot_be_undone(self):
-        db = self.answering(phone_db(), ok=True, after={"alarm": "x", "confirmed": True})
+    def alarms(self, *more):
+        db = phone_db()
+        db.data["assistant"]["state"] = {"alarms": {"at": MS, "ringing": False, "alarms": [
+            {"id": "a1", "time": "07:00", "on": True, "days": ["mon", "tue", "wed", "thu", "fri"], "next": "2026-12-23 07:00", "name": "Work", "tasks": ["steps"],
+             "steps": 30, "snoozes": 1, "snoozeMinutes": 5, "check": "tap", "screen": "character", "lockedUntil": "2026-12-23 09:00"},
+            {"id": "a2", "time": "09:30", "on": False, "days": [], "name": "", "tasks": ["scan", "sums"], "sums": 3, "snoozes": 0, "check": "off", "screen": "red"}] + list(more)}}
+        return db
+
+    def test_alarm_can_be_undone(self):
+        db = self.answering(phone_db(), ok=True, after={"alarm": "x", "confirmed": True, "id": "a9"}, tombstone="t9")
         run(["alarm", "set", "7:00"], db=db)
         code, out, _ = run(["undo", "last"], db=db)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.posted(db)[-1]["args"], {"tombstone": "t9"})
+
+    def test_alarm_actions(self):
+        for argv, op, args in [
+            (["off", "7am"], "alarm.turn", {"alarm": "a1", "on": False}),
+            (["on", "a2"], "alarm.turn", {"alarm": "a2", "on": True}),
+            (["skip", "work"], "alarm.skip", {"alarm": "a1", "skip": True}),
+            (["unskip", "work"], "alarm.skip", {"alarm": "a1", "skip": False}),
+            (["delete", "9:30"], "alarm.delete", {"alarm": "a2"}),
+            (["lock", "Work"], "alarm.lock", {"alarm": "a1"}),
+            (["lock", "Work", "--for", "8h"], "alarm.lock", {"alarm": "a1", "minutes": 480}),
+            (["edit", "work", "time=6:45", "days=weekends", "tasks=steps,sums", "steps=50", "louder=off"], "alarm.edit",
+             {"alarm": "a1", "changes": {"time": "06:45", "days": ["sat", "sun"], "tasks": ["steps", "sums"], "steps": 50, "louder": False}}),
+            (["edit", "work", "days=once", "name=none"], "alarm.edit", {"alarm": "a1", "changes": {"days": [], "name": ""}}),
+        ]:
+            with self.subTest(argv=argv):
+                db = self.answering(self.alarms(), ok=True, after=True)
+                code, out, _ = run(["alarm"] + argv, db=db)
+                self.assertEqual(code, 0, out)
+                body = self.posted(db)[0]
+                self.assertEqual((body["op"], body["args"]), (op, args))
+
+    def test_alarms_are_listed(self):
+        code, out, _ = run(["alarm"], db=self.alarms())
+        self.assertEqual(code, 0, out)
+        self.assertIn("a1: 07:00 (Work), weekdays, on; next 2026-12-23 07:00; tasks: 30 steps; 1 snooze of 5 min; check after: tap; character screen; locked until", out)
+        self.assertIn("a2: 09:30, once, off; tasks: scan, 3 sums; no snooze; no check after; red screen", out)
+
+    def test_an_alarm_that_does_not_fit_one_is_refused(self):
+        db = self.alarms({"id": "a3", "time": "07:00", "on": True, "days": [], "name": "", "tasks": ["steps"], "check": "off"})
+        code, out, _ = run(["alarm", "off", "7:00"], db=db)
         self.assertEqual(code, 2)
-        self.assertIn("can't be undone", out)
+        self.assertIn("Several alarms fit", out)
+        code, out, _ = run(["alarm", "off", "8:00"], db=db)
+        self.assertEqual(code, 2)
+        self.assertEqual(self.posted(db), [])
+
+    def test_a_locked_alarm_says_so(self):
+        db = self.answering(self.alarms(), ok=False, error="lockdown", message="That alarm is locked.")
+        code, out, _ = run(["alarm", "off", "work"], db=db)
+        self.assertEqual(code, 2)
+        self.assertIn("locked", out.lower())
 
     def test_bad_values_are_refused_before_anything(self):
         for argv in (["timer", "5"], ["timer", "25h"], ["volume", "media", "150"], ["alarm", "set", "25:00"],

@@ -60,7 +60,7 @@ internal class RowLook(val name: String?, val grid: String?)
 internal object RowLooks {
 
     private val NEVER = setOf(
-        R.id.mainFragment, R.id.dayFragment, R.id.journalEntryFragment, R.id.t3RequestFragment, R.id.t3QuizFragment, R.id.t3SummaryFragment,
+        R.id.mainFragment, R.id.alarmFragment, R.id.dayFragment, R.id.journalEntryFragment, R.id.t3RequestFragment, R.id.t3QuizFragment, R.id.t3SummaryFragment,
         R.id.t3NewUpdateFragment, R.id.massageAppointmentFragment, R.id.massageVoucherFragment, R.id.massageNewVoucherFragment, R.id.goosepipeUpdateFragment,
         R.id.newsletterStoriesFragment, R.id.newsletterReaderFragment, R.id.placeMapFragment, R.id.mapFragment, R.id.suggestedPlaceFragment,
         R.id.assistantFragment, R.id.pauseFragment, R.id.lockdownSetupFragment, R.id.projectListFragment,

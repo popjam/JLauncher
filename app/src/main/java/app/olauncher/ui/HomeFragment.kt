@@ -250,6 +250,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             R.id.recents -> {}
             R.id.clock -> openClockApp()
             R.id.date -> openCalendarApp()
+            R.id.nextAlarm -> openNextAlarm()
             R.id.setDefaultLauncher -> {
                 if (LockdownGate.stopIfLocked(requireContext(), Lockdown.Lock.LAUNCHER)) return
                 viewModel.resetLauncherLiveData.call()
@@ -271,6 +272,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     }
 
     private fun openClockApp() {
+        if (AlarmPages.openClock(this)) return
         if (prefs.clockAppPackage.isBlank())
             openAlarmApp(requireContext())
         else
@@ -280,6 +282,10 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
                 prefs.clockAppClassName,
                 prefs.clockAppUser
             )
+    }
+
+    private fun openNextAlarm() {
+        AlarmPages.homeLine(requireContext())?.let { (alarm, time) -> Nav.open(this, AlarmPages.route(alarm.id, time)) }
     }
 
     private fun openCalendarApp() {
@@ -586,6 +592,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         binding.recents.setOnClickListener(this)
         binding.clock.setOnClickListener(this)
         binding.date.setOnClickListener(this)
+        binding.nextAlarm.setOnClickListener(this)
         binding.clock.setOnLongClickListener(this)
         binding.date.setOnLongClickListener(this)
         binding.setDefaultLauncher.setOnClickListener(this)
@@ -1159,6 +1166,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     /** The battery level the date line last showed, so a battery broadcast with the same level draws nothing */
     private var shownBattery = -1
     private var shownDateLine: String? = null
+    private var shownNext: String? = null
 
     /** [batteryIntent]: an ACTION_BATTERY_CHANGED broadcast, read for the level instead of asking BatteryManager */
     private fun populateDateTime(batteryIntent: android.content.Intent? = null) {
@@ -1170,7 +1178,9 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
             .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         val dateFormat = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
         var dateText = dateFormat.format(Date())
-        if (batteryIntent != null && battery == shownBattery && dateText == shownDateLine) return
+        val next = AlarmPages.homeLine(requireContext())?.second
+        if (batteryIntent != null && battery == shownBattery && dateText == shownDateLine && next == shownNext) return
+        shownNext = next
         shownBattery = battery
         shownDateLine = dateText
         top?.let { return it.refresh() }
@@ -1182,6 +1192,14 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (battery > 0)
             dateText = getString(R.string.day_battery, dateText, battery)
         binding.date.text = dateText.replace(".,", ",")
+        binding.nextAlarm.isVisible = next != null && binding.date.isVisible
+        if (next != null) {
+            binding.nextAlarm.text = next
+            binding.nextAlarm.contentDescription = getString(R.string.alarm_next, next)
+            val size = binding.nextAlarm.textSize.toInt()
+            binding.nextAlarm.setCompoundDrawablesRelative(StatIcons.drawable(RowIcons.BELL, Style.Palette.AMBER, size, false).apply { setBounds(0, 0, size, size) }, null, null, null)
+            binding.nextAlarm.setTextColor(Style.Palette.AMBER)
+        }
     }
 
     /** Beside the clock: today's weather, then the mood avatar and screen time. */
@@ -1797,6 +1815,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (_binding == null) return
         when (target) {
             SceneTarget.Clock, SceneTarget.Alarm -> openClockApp()
+            SceneTarget.Next -> openNextAlarm()
             SceneTarget.Date, SceneTarget.Suitcase -> openCalendarApp()
             SceneTarget.Money -> openMoney()
             SceneTarget.Screen -> openScreenTimeDigitalWellbeing()
@@ -1837,7 +1856,7 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
         if (_binding == null) return
         when (target) {
             SceneTarget.Clock, SceneTarget.Alarm -> openPartSettings(Part.CLOCK)
-            SceneTarget.Date -> openPartSettings(Part.DATE)
+            SceneTarget.Date, SceneTarget.Next -> openPartSettings(Part.DATE)
             SceneTarget.Money -> openPartSettings(Part.MONEY)
             SceneTarget.Screen -> openPartSettings(Part.SCREEN_TIME)
             SceneTarget.Sky -> openPartSettings(Part.WEATHER)
@@ -1921,7 +1940,8 @@ class HomeFragment : Fragment(), View.OnClickListener, View.OnLongClickListener 
     private fun partTapped(part: Part, icon: Boolean) {
         when (part) {
             Part.CLOCK -> openClockApp()
-            Part.DATE, Part.BATTERY -> openCalendarApp()
+            Part.DATE -> if (icon) openNextAlarm() else openCalendarApp()
+            Part.BATTERY -> openCalendarApp()
             Part.FACE -> HomeDrawing.tapped(this)
             Part.NAME -> Nav.open(this, AssistantPageFragment.route())
             Part.SCREEN_TIME -> if (icon) openMoodTracker() else openScreenTimeDigitalWellbeing()

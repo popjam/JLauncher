@@ -179,6 +179,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         super.onStart()
         app.olauncher.t3.SecretMemory.sweepLater()
         app.olauncher.helper.RecentsCard.shown(this)
+        app.olauncher.alarm.AlarmPlanner.started(this)
         restartLauncherOrCheckTheme()
     }
 

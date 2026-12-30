@@ -31,7 +31,7 @@ sealed class HomePiece {
     abstract val label: String
 
     data class Words(override val zone: Zone, override val size: Float, override val label: String, val text: String, val dp: Float, val color: Int,
-                     val thin: Boolean = false) : HomePiece()
+                     val thin: Boolean = false, val under: String? = null) : HomePiece()
 
     data class Face(override val zone: Zone, override val size: Float, override val label: String, val across: Float, val bubble: Int, val ink: Int,
                     val face: AssistantFace, val unread: Int, val badge: String,
@@ -132,6 +132,8 @@ class HomePartView(context: Context, val part: Part) : View(context) {
         this.color = color
     }
 
+    private fun bell(s: Float) = words.textSize + WIDGET_GAP * unit * s
+
     private fun ink(text: String): Rect = Rect().also { words.getTextBounds(text, 0, text.length, it) }
 
     fun natural(): Pair<Float, Float> {
@@ -141,7 +143,8 @@ class HomePartView(context: Context, val part: Part) : View(context) {
             is HomePiece.Words -> {
                 wordsPaint(p.dp, p.thin, s, p.color)
                 val b = ink(p.text)
-                b.width() + 1f to words.textSize * if (p.dp > 24f) 0.96f else 1.2f
+                val line = words.textSize * if (p.dp > 24f) 0.96f else 1.2f
+                if (p.under == null) b.width() + 1f to line else maxOf(b.width() + 1f, bell(s) + words.measureText(p.under)) to line + words.textSize * UNDER
             }
             is HomePiece.Face -> (p.across * unit * s).let { it to it }
             is HomePiece.Name -> {
@@ -179,7 +182,21 @@ class HomePartView(context: Context, val part: Part) : View(context) {
         when (p) {
             is HomePiece.Words -> {
                 wordsPaint(p.dp, p.thin, s, p.color)
-                canvas.line(p.text, left - ink(p.text).left, top + high / 2)
+                if (p.under == null) return canvas.line(p.text, left - ink(p.text).left, top + high / 2)
+                val below = words.textSize * UNDER
+                fun start(across: Float) = left + when (p.zone) {
+                    Zone.MIDDLE -> (wide - across) / 2
+                    Zone.RIGHT -> wide - across
+                    else -> 0f
+                }
+                val b = ink(p.text)
+                canvas.line(p.text, start(b.width() + 1f) - b.left, top + (high - below) / 2)
+                words.color = Style.Palette.AMBER
+                val from = start(bell(s) + words.measureText(p.under))
+                val cells = (words.textSize / StatIcons.SIZE).let { if (it >= 1.5f) it.roundToInt().toFloat() else it } * StatIcons.SIZE
+                fill.isAntiAlias = false
+                StatIcons.draw(canvas, RowIcons.BELL, from.roundToInt().toFloat(), (top + high - words.textSize * 0.6f - cells / 2).roundToInt().toFloat(), cells, Style.Palette.AMBER, fill, false)
+                canvas.line(p.under, from + bell(s), top + high - words.textSize * 0.6f)
             }
             is HomePiece.Face -> {
                 fill.isAntiAlias = true
@@ -243,6 +260,7 @@ class HomePartView(context: Context, val part: Part) : View(context) {
 
     private companion object {
         val THIN: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        const val UNDER = 1.6f
         const val RING = 3.3f
         const val PILL_SIDE = 12f
         const val PILL_OVER = 1.6f

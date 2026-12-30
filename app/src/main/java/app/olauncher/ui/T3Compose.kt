@@ -227,7 +227,19 @@ class T3Pickers(private val activity: ComponentActivity) {
             .onFailure { FilePicking.active = false; activity.showToast(activity.getString(R.string.t3p_cant_open)) }
     }
 
+    private var photoFor: String? = null
+    private val cameraAllowed = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val key = photoFor
+        photoFor = null
+        if (ok && key != null) takePhoto(key) else if (!ok) activity.showToast(activity.getString(R.string.alarm_camera_needed))
+    }
+
     fun takePhoto(key: String) {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(activity, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            photoFor = key
+            leaving()
+            return cameraAllowed.launch(android.Manifest.permission.CAMERA)
+        }
         val file = T3Files.newPhoto(activity)
         remember(key, file.absolutePath)
         leaving()

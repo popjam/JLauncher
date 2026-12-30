@@ -185,6 +185,7 @@ class HomeScene(private val context: Context, private val host: Host) {
             special = special,
             boxes = name.isNotEmpty() && AlmanacStore.back(context) == null && now - SceneStore.firstSeen(context, name, now) in 0 until SceneRules.BOXES_MS,
             suitcase = prefs.sceneAppointment && SceneRules.suitcase(SceneCalendar.starts, now, prefs.sceneAppointmentMinutes),
+            next = AlarmPages.homeLine(context)?.second?.uppercase(Locale.ENGLISH)?.takeIf { Constants.DateTime.isDateVisible(prefs.dateTimeVisibility) },
         )
         val showsTime = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
         val showsDate = Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)
@@ -353,7 +354,7 @@ class HomeScene(private val context: Context, private val host: Host) {
 
     fun lockRect(): Rect? = data?.let { scene -> SceneHits.parts(scene, look.copy(asleep = false)).first { it.first == SceneTarget.Lock }.second }?.let { view.rect(it) }
 
-    fun keep(): List<Rect> = listOf(view.rect(SceneData.CLOCK), view.rect(SceneData.DATE))
+    fun keep(): List<Rect> = listOfNotNull(view.rect(SceneData.CLOCK), view.rect(SceneData.DATE), look.next?.let { view.rect(SceneDigits.plate(it)) })
 
     private fun small(): List<Pair<SceneTarget, Box>> {
         val scene = data ?: return emptyList()

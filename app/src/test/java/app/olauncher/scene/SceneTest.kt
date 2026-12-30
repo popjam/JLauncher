@@ -132,6 +132,19 @@ class SceneTest {
     }
 
     @Test
+    fun theNextAlarmHangsUnderTheDate() {
+        for (words in listOf("7 AM", "10:30 PM", "22:30")) {
+            val box = SceneDigits.plate(words)
+            assertTrue(box.y >= SceneData.DATE.bottom + 3 && box.bottom < SceneData.GROUND)
+            assertTrue(box.x >= SceneData.DATE.x && box.right <= SceneData.DATE.right)
+            assertTrue(SceneDigits.width(words) <= box.w - 16)
+            val look = SceneLook(next = words)
+            assertEquals(SceneTarget.Next, SceneHits.at(box.x + 5, box.y + 5, emptyList(), emptyList(), tree, look))
+            assertFalse(paint(look).contentEquals(paint(SceneLook())))
+        }
+    }
+
+    @Test
     fun thingsOnTheGroundKeepApart() {
         val sizes = List(7) { 16 to 12 }
         val spots = SceneGround.spots(tree, sizes, emptyList())
@@ -147,7 +160,8 @@ class SceneTest {
             "snow" to SceneLook(sky = Sky.SNOW), "rain" to SceneLook(sky = Sky.HEAVY_RAIN), "storm" to SceneLook(sky = Sky.STORM), "fog" to SceneLook(sky = Sky.FOG),
             "hot" to SceneLook(sky = Sky.HOT), "wind" to SceneLook(sky = Sky.WINDY), "frosty" to SceneLook(sky = Sky.FROSTY),
             "candle" to SceneLook(sky = Sky.SUNNY, candle = true), "charging" to SceneLook(SceneLight.NIGHT, bulbs = 5, music = true, working = true),
-            "busy" to SceneLook(sky = Sky.CLOUDY, alarm = true, boxes = true, suitcase = true, special = true), "rainynight" to SceneLook(SceneLight.NIGHT, Sky.RAINY_NIGHT))
+            "busy" to SceneLook(sky = Sky.CLOUDY, alarm = true, boxes = true, suitcase = true, special = true), "rainynight" to SceneLook(SceneLight.NIGHT, Sky.RAINY_NIGHT),
+            "nextday" to SceneLook(sky = Sky.SUNNY, next = "7 AM"), "nextnight" to SceneLook(SceneLight.NIGHT, Sky.CLEAR_NIGHT, next = "10:30 PM"))
         val places = File(javaClass.getResource("/scene")!!.toURI()).listFiles()!!.filter { it.extension == "json" }
         places.forEach { file ->
             val scene = SceneData.parse(file.readText())

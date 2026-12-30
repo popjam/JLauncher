@@ -18,7 +18,6 @@ import app.olauncher.helper.isAccessServiceEnabled
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -35,7 +34,6 @@ internal object PhoneActionOps : OpArea {
 
     private const val SERVICE_WAIT_MS = 5_000L
     private const val LAUNCH_WAIT_MS = 5_000L
-    private const val ALARM_WAIT_MS = 8_000L
     private const val CHANGE_WAIT_MS = 2_000L
     private const val STEP_MS = 200L
 
@@ -57,7 +55,6 @@ internal object PhoneActionOps : OpArea {
     private val NO_ROW = Locks.none("has no row")
 
     override val ops: List<Op> = listOf(
-        Op("alarm.set", offMain = true, locks = NO_ROW, apply = ::alarm),
         Op("timer.set", offMain = true, locks = NO_ROW, apply = ::timer),
         Op("sound.mode", offMain = true, locks = NO_ROW, apply = ::soundMode),
         Op("volume.set", offMain = true, locks = NO_ROW, apply = ::volume),
@@ -107,27 +104,6 @@ internal object PhoneActionOps : OpArea {
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
     fun clockState(context: Context): JSONObject = JSONObject().put("nextAlarm", nextAlarmAt(context)?.let(::stamp) ?: "none")
-
-    private fun alarm(c: Ctx): Applied {
-        val (hour, minute) = PhoneRules.time(c.str("time")) ?: AssistantRules.invalid("time must be HH:MM")
-        val days = PhoneRules.days(c.optList("days")) ?: AssistantRules.invalid("days are mon to sun")
-        val send = Intent(AlarmClock.ACTION_SET_ALARM)
-            .putExtra(AlarmClock.EXTRA_HOUR, hour)
-            .putExtra(AlarmClock.EXTRA_MINUTES, minute)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-        c.optStr("label")?.let { send.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
-        if (days.isNotEmpty()) send.putIntegerArrayListExtra(AlarmClock.EXTRA_DAYS, ArrayList(days.map(PhoneRules::calendarDay)))
-        val expected = PhoneRules.nextAlarm(ZonedDateTime.now(), hour, minute, days).toInstant().toEpochMilli()
-        launch(c.context, send)
-        fun minutes(ms: Long) = ms / 60_000L
-        var next: Long? = null
-        val seen = until(ALARM_WAIT_MS) {
-            next = nextAlarmAt(c.context)
-            next?.let { minutes(it) <= minutes(expected) } == true
-        }
-        if (!seen) failed("The clock app didn't set the alarm.")
-        return Applied(null, jsonOf("alarm" to stamp(expected), "confirmed" to (minutes(next!!) == minutes(expected))))
-    }
 
     private fun timer(c: Ctx): Applied {
         val seconds = c.int("seconds")

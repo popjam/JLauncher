@@ -33,6 +33,8 @@ internal object HoldButtons {
     private class Kind(val res: Int, val id: String, val icon: Int, val short: Int = 0)
 
     private val KINDS = listOf(
+        Kind(R.string.alarm_skip, "skip", R.drawable.ic_hold_remove_later),
+        Kind(R.string.alarm_unskip, "skip", R.drawable.ic_hold_restore, R.string.alarm_unskip_short),
         Kind(R.string.lock, "lock", R.drawable.ic_app_lock),
         Kind(R.string.select, "select", R.drawable.ic_hold_select),
         Kind(R.string.hide, "hide", R.drawable.ic_hide),

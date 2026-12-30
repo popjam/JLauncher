@@ -51,6 +51,7 @@ object Nav {
         R.id.tamaViewerFragment to TamaViewerFragment.SLUG,
         R.id.t3RequestFragment to T3SummaryPageFragment.THREAD,
         R.id.assistantListsFragment to AssistantListPages.LIST,
+        R.id.alarmFragment to AlarmFragment.ID,
         R.id.almanacCharacterFragment to AlmanacPages.NUMBER,
         R.id.almanacMoodsFragment to AlmanacPages.NUMBER,
     )

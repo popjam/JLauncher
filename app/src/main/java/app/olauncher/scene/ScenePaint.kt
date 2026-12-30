@@ -384,7 +384,11 @@ class ScenePaint(private val scene: SceneData, private val look: SceneLook) {
             fill(cells, DATE, if (night) c.nightPaper else c.datePaper)
             time?.let { SceneDigits.write(cells, it, CLOCK, 3, if (night) c.nightInk else c.ink) }
             date?.let { SceneDigits.write(cells, it, DATE, 1, if (night) c.nightInk else c.dateInk) }
+            look.next?.let { SceneDigits.hang(cells, it, mix(if (night) c.nightPaper else c.datePaper, if (night) c.nightInk else c.dateInk), if (night) c.nightPaper else c.datePaper,
+                if (night) c.nightInk else c.dateInk, if (night) c.nightInk else c.dateInk) }
         }
+
+        private fun mix(a: Int, b: Int): Int = listOf(16, 8, 0).fold(0xFF) { out, s -> (out shl 8) or (((a shr s) and 0xFF) + ((b shr s) and 0xFF)) / 2 }
 
         private fun fill(cells: IntArray, box: Box, color: Int) {
             for (y in box.y until box.bottom) java.util.Arrays.fill(cells, y * WIDTH + box.x, y * WIDTH + box.right, color)

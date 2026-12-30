@@ -18,7 +18,7 @@ class AlmanacFolderTest {
     }
 
     @Test fun aProjectArrangedBeforeStillGetsTheRowAfterSettings() {
-        assertEquals(listOf("use", "settings", "almanac", "changes"), Arrangement.merge(project.children.map { it.name }, listOf("use", "settings", "changes")))
+        assertEquals(listOf("use", "settings", "almanac", "alarms", "changes"), Arrangement.merge(project.children.map { it.name }, listOf("use", "settings", "changes")))
     }
 
     @Test fun theRowOpensTheGridAndTheGridHasItsOwnSettings() {

@@ -21,7 +21,6 @@ GROUPS = {"daily": DAYS, "weekdays": DAYS[:5], "weekends": DAYS[5:]}
 MODES = ("normal", "vibrate", "silent")
 STREAMS = ("media", "ring", "alarm")
 OPS = {
-    "alarm.set": "alarm set",
     "timer.set": "timer",
     "sound.mode": "sound",
     "volume.set": "volume",
@@ -29,14 +28,10 @@ OPS = {
     "torch.set": "torch",
     "dnd.set": "dnd",
 }
-COMMANDS = ("alarm", "timer", "sound", "volume", "brightness", "torch", "dnd")
+COMMANDS = ("timer", "sound", "volume", "brightness", "torch", "dnd")
 
 
 def add_parsers(sub):
-    alarm = sub.add_parser("alarm").add_subparsers(dest="what", required=True).add_parser("set")
-    alarm.add_argument("time", nargs="+")
-    alarm.add_argument("--days")
-    alarm.add_argument("--label")
     timer = sub.add_parser("timer")
     timer.add_argument("length", nargs="+")
     timer.add_argument("--label")
@@ -92,17 +87,6 @@ def next_alarm(now, minute, days):
 
 
 def build(args):
-    if args.cmd == "alarm":
-        minute = L.parse_clock(" ".join(args.time))
-        values = {"time": "%02d:%02d" % divmod(minute, 60)}
-        days = as_days(args.days)
-        if days:
-            values["days"] = days
-        if args.label:
-            values["label"] = args.label
-        text = "Alarm at %s%s%s" % (values["time"], " on %s" % ", ".join(days) if days else "",
-                                     " (%s)" % args.label if args.label else "")
-        return "alarm.set", values, text
     if args.cmd == "timer":
         values = {"seconds": as_seconds(" ".join(args.length))}
         if args.label:

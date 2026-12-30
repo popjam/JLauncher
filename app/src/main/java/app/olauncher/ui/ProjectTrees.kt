@@ -301,11 +301,13 @@ private fun lastChangeTarget(context: Context): HintTarget? {
 }
 
 internal fun jlauncherFolders(): Folder = with(ProjectFolders) {
-    root(ProjectRegistry.JLAUNCHER, hint = ::lastChange, hintTarget = ::lastChangeTarget, children = listOf(
+    root(ProjectRegistry.JLAUNCHER, hint = { c -> AlarmPages.next(c) ?: lastChange(c) },
+        hintTarget = { c -> if (AlarmPages.next(c) != null) HintTarget(AlarmPages.PATH) else lastChangeTarget(c) }, children = listOf(
         page("settings", R.string.settings, StatIcons.GEAR, hint = ::trackingProblems,
             hintTarget = { HintTarget("jlauncher/settings", open = { f -> Nav.open(f, Routes.settings(f, SettingsFragment.TRACKING)) }) }) { f -> Routes.settingsList(f) },
         Folder("almanac", { it.getString(R.string.almanac) }, StatIcons.BOOK, Folder.Kind.Custom({ AlmanacFragment() }), color = Style.WARNING,
             hint = { c -> Formats.folderCount(app.olauncher.t3.AlmanacStore.count(c)) }, settings = ::almanacSettingsRows),
+        Folder("alarms", { it.getString(R.string.alarms) }, RowIcons.BELL, Folder.Kind.Custom({ AlarmListFragment() }), hint = AlarmPages::next, settings = ::alarmSettingsRows),
         data("changes", R.string.project_changes, FolderIcons.LIST, DataLists.JLAUNCHER_CHANGES, hint = ::lastChange, hintTarget = ::lastChangeTarget),
         page("use", R.string.project_your_use, FolderIcons.CHART, hint = { c -> OwnUse.time(c)[LocalDate.now()]?.let { Formats.duration(it) } }) { f ->
             JLauncherUsePageFragment.route(f.requireContext())

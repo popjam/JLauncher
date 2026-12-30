@@ -79,7 +79,12 @@
     {"op": "lockdown.places.add", "area": "lockdown", "args": {"place": "int"}, "loosens": "never", "undo": true},
     {"op": "lockdown.places.remove", "area": "lockdown", "args": {"place": "int"}, "loosens": "always", "undo": true},
 
-    {"op": "alarm.set", "area": "clock", "args": {"time": "text", "days": "list?", "label": "text?"}, "loosens": "never", "undo": false},
+    {"op": "alarm.set", "area": "alarms", "args": {"time": "text", "days": "list?", "label": "text?"}, "loosens": "never", "undo": true},
+    {"op": "alarm.edit", "area": "alarms", "args": {"alarm": "text", "changes": "object"}, "loosens": "never", "undo": true},
+    {"op": "alarm.turn", "area": "alarms", "args": {"alarm": "text", "on": "bool"}, "loosens": "never", "undo": true},
+    {"op": "alarm.skip", "area": "alarms", "args": {"alarm": "text", "skip": "bool?"}, "loosens": "never", "undo": true},
+    {"op": "alarm.delete", "area": "alarms", "args": {"alarm": "text"}, "loosens": "never", "undo": true},
+    {"op": "alarm.lock", "area": "alarms", "args": {"alarm": "text", "minutes": "int?"}, "loosens": "never", "undo": false},
     {"op": "timer.set", "area": "clock", "args": {"seconds": "int", "label": "text?"}, "loosens": "never", "undo": false},
     {"op": "sound.mode", "area": "device", "args": {"mode": "text"}, "loosens": "never", "undo": true},
     {"op": "volume.set", "area": "device", "args": {"stream": "text", "percent": "int"}, "loosens": "never", "undo": true},
@@ -93,7 +98,7 @@
 
     {"op": "restore", "area": "undo", "args": {"tombstone": "text"}, "loosens": "per-object", "undo": false}
   ],
-  "areas": ["settings", "home", "apps", "lists", "places", "people", "stats", "checkin", "limits", "money", "defensive", "projects", "journal", "lockdown", "clock", "almanac", "tama"],
+  "areas": ["settings", "home", "apps", "lists", "places", "people", "stats", "checkin", "limits", "money", "defensive", "projects", "journal", "lockdown", "clock", "alarms", "almanac", "tama"],
   "existing": [
     {"action": "journal add", "via": "/mac/journal with from: assistant (JournalSync)"},
     {"action": "stats set / clear", "via": "/mac/stats with from: assistant (StatsSync)"},
@@ -113,7 +118,8 @@
   ],
   "holdButtons": {
     "undo": "phoneOnly:T3 assistant changes: T3 Mod's chat-undo.",
-    "lock": ["lists.row.lock", "phoneOnly:an app's lock is lockdown.py's app-lock; the Personal Assistant's own chat can only be locked by James"],
+    "skip": ["alarm.skip"],
+    "lock": ["lists.row.lock", "alarm.lock", "phoneOnly:an app's lock is lockdown.py's app-lock; the Personal Assistant's own chat can only be locked by James"],
     "select": "Picks several rows for the actions below (no change of its own).",
     "hide": ["lists.row.hide", "apps.hide", "cards.hide"],
     "unhide": ["apps.unhide"],
@@ -129,7 +135,7 @@
     "essential-reset": ["money.purchase.essential"],
     "essential-reset-all": ["money.group.essential"],
     "merge": ["money.shop.merge"],
-    "delete": ["money.purchase.delete", "places.delete", "stats.delete", "supplements.delete", "journal.delete", "phoneOnly:Tama editor and Massage deletes are their own tools'"],
+    "delete": ["money.purchase.delete", "alarm.delete", "places.delete", "stats.delete", "supplements.delete", "journal.delete", "phoneOnly:Tama editor and Massage deletes are their own tools'"],
     "clear": ["places.suggestion.dismiss", "phoneOnly:T3 inbox clear is T3 Mod's"],
     "restore": ["cards.hide", "restore"],
     "subscription": ["money.subscription.set"],
@@ -177,6 +183,8 @@
     "reply": "phoneOnly:Starts a reply in the assistant's chat, which only James writes in."
   },
   "phoneOnly": [
+    {"what": "Stopping or snoozing a ringing alarm, and its tasks", "why": "An alarm only stops when James gets up and does them himself."},
+    {"what": "Saving an alarm's code, place or tag, and picking its sound", "why": "They need the phone's camera, its tag reader or its file picker."},
     {"what": "Playing with Tama (feeding, games, loading saves)", "why": "James chose to keep it on the phone; the assistant reads Tama's state only."},
     {"what": "Tama's sprite and sound editors", "why": "Drawing and sound editing need the screen."},
     {"what": "Recording voice notes", "why": "Needs the phone's microphone; typed journal text goes through journal actions."},

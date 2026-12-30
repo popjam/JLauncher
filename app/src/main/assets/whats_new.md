@@ -5,6 +5,10 @@
 - Experiment, off until you turn on Urgent in T3 settings: mark one update as urgent, and the others pause until it is done.
 - The numbers on the right in Projects, like T3's percentage, now update by themselves while you look at the page, and so does Updates on the T3 page. How often is in Settings › Lists › Projects update every.
 - The side button's box keeps its buttons (screen, file, photo, image, screenshots) while the assistant's chat is locked, and choosing a picture no longer ends your recording.
+- JLauncher has its own alarms. They only stop once you've done their tasks: walk, scan a code, photograph a place, solve sums, shake the phone, type a sentence, touch an NFC tag, or get a surprise each day.
+- Snoozes are limited, and an alarm can check a few minutes later that you're really up. If you're not, it rings again.
+- Tap the clock on Home to see your alarms. Tap a time at the top to set it at once. Hold an alarm to lock it, so it can't be switched off or changed until the lock ends.
+- From the evening before, the next alarm's time shows under the date on Home.
 - The picture on an update's page is now in the middle with an orange frame around it.
 
 # 2026-12-29

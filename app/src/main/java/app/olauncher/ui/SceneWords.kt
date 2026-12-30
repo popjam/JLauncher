@@ -35,6 +35,7 @@ internal object SceneWords {
             else context.getString(R.string.scene_job, who, context.getString(if (HomeScene.asks(context)) R.string.scene_needs_you else R.string.scene_failed))
         }
         SceneTarget.Alarm -> context.getString(R.string.scene_alarm)
+        SceneTarget.Next -> AlarmPages.homeLine(context)?.let { context.getString(R.string.alarm_next, it.second) }.orEmpty()
         SceneTarget.Suitcase -> context.getString(R.string.scene_appointment)
         is SceneTarget.Visitor -> context.getString(R.string.scene_visitor, ScenePast.of(context, target.who)?.name.orEmpty())
         is SceneTarget.Job -> context.getString(R.string.scene_job, target.job.name, context.getString(when (target.job.state) {

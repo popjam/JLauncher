@@ -19,6 +19,7 @@ sys.path.insert(0, HERE)
 import phone_settings as S  # noqa: E402
 import areas as A  # noqa: E402
 import phone_actions as P  # noqa: E402
+import alarms as AM  # noqa: E402
 import almanac as AL  # noqa: E402
 import app_update as U  # noqa: E402
 import notifications as N  # noqa: E402
@@ -52,7 +53,13 @@ The phone
   settings json                   every setting as JSON: value, what it takes, a waiting change, how fresh
 
 Now on the phone (wakes it and waits; a command the phone doesn't take in 2 minutes is dropped)
-  alarm set <time> [--days mon,tue|daily|weekdays|weekends] [--label x]   in the phone's clock app (cancel it there)
+  alarm                           JLauncher's alarms: when, tasks, snoozes, check after, locked until
+  alarm set <time> [--days mon,tue|daily|weekdays|weekends] [--label x]   options copied from the last alarm
+  alarm edit <alarm> name=value … time days (or once) name tasks=scan,photo,sums,steps,shake,type,tag surprise steps shakes
+                                  sums sumsLevel=easy|medium|hard snoozes snoozeMinutes check=off|tap|steps|still volume
+                                  louder vibrate screen=character|plain|sunrise|red|checklist
+  alarm on|off|skip|unskip|delete <alarm>   by its time, name or id
+  alarm lock <alarm> [--for 8h]   no switching off, changing, skipping or deleting until it ends (an hour more without --for)
   timer <length> [--label x]      a timer in the phone's clock app, e.g. 90s, 10m, 1h30m
   sound normal|vibrate|silent     the ringer (silent may turn Do Not Disturb on)
   volume media|ring|alarm <percent>
@@ -745,7 +752,7 @@ class PhoneUndo:
         self.ctx = ctx
 
     def handles(self, op):
-        return op in P.OPS or op in AL.OPS
+        return op in P.OPS or op in AM.OPS or op in AL.OPS
 
     def send(self, op, args, text, expect, undo_of):
         return P.send(self.ctx, op, args, text, expect=expect, undo_of=undo_of)
@@ -811,6 +818,7 @@ def parser(ops=None):
     st.add_parser("json")
     A.add_parsers({"journal": j, "stats": s, "checkin": c, "settings": st}, ops, sub)
     P.add_parsers(sub)
+    AM.add_parsers(sub)
     AL.add_parsers(sub)
     DA.add_parser(sub)
     N.add_parser(sub)
@@ -827,6 +835,7 @@ COMMANDS = {"journal": cmd_journal, "stats": cmd_stats, "checkin": cmd_checkin, 
 COMMANDS.update({name: A.cmd_area for name in A.AREA_CMDS + ["tama", "phone"]})
 COMMANDS.update({name: P.cmd for name in P.COMMANDS})
 COMMANDS["defensive-answer"] = DA.cmd
+COMMANDS["alarm"] = AM.cmd
 COMMANDS["almanac"] = AL.cmd
 
 

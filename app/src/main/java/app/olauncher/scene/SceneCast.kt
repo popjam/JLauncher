@@ -129,6 +129,7 @@ sealed class SceneTarget {
     data object Sign : SceneTarget()
     data object Alarm : SceneTarget()
     data object Suitcase : SceneTarget()
+    data object Next : SceneTarget()
     data class Visitor(val who: String) : SceneTarget()
     data class Job(val job: SceneJob) : SceneTarget()
     data object Empty : SceneTarget()
@@ -159,6 +160,7 @@ object SceneHits {
     fun parts(scene: SceneData, look: SceneLook): List<Pair<SceneTarget, Box>> = listOfNotNull(
         SceneTarget.Clock to Box(SceneData.CLOCK.x, SceneData.CLOCK.y, SceneData.CLOCK.w, SceneData.CLOCK.h + 1),
         SceneTarget.Date to Box(SceneData.DATE.x, SceneData.DATE.y - 2, SceneData.DATE.w, SceneData.DATE.h + 4),
+        look.next?.let { SceneTarget.Next to wide(SceneDigits.plate(it)) },
         (SceneTarget.Alarm to wide(scene.alarm.box)).takeIf { look.alarm && !scene.alarm.empty },
         (SceneTarget.Bed to wide(joined(scene.awake, scene.asleep))).takeIf { look.asleep },
         SceneTarget.Lock to wide(joined(scene.open, scene.closed)),
