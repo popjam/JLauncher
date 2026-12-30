@@ -122,6 +122,12 @@ class AlarmActivity : AppCompatActivity() {
         beat.run()
     }
 
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        inFront = isTopResumedActivity
+        if (!isTopResumedActivity) AlarmStore.tell()
+    }
+
     override fun onPause() {
         AlarmStore.unlisten(changed)
         inFront = false
