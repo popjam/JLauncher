@@ -1,3 +1,6 @@
+# 2026-12-30
+- The picture on an update's page is now in the middle with an orange frame around it.
+
 # 2026-12-29
 - Assistant chat can now be blocked in Lockdown's Apps and websites list, including on breaks. The side button, notifications and avatar still work, and password, yes/no and approval cards still open.
 - While lockdown is on, the assistant can't end or loosen it. Lockdowns that can't be ended early can't be stopped from the Mac either.

@@ -419,6 +419,7 @@ class PictureView(
             override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
         }
         clipToOutline = true
+        if (rowHeight > 0) foreground = GradientDrawable().apply { cornerRadius = radius; setStroke(2.dpToPx(), app.olauncher.ui.ProjectRegistry.T3_AMBER) }
         isClickable = true
         isFocusable = true
         contentDescription = media.name
@@ -589,8 +590,10 @@ class ReplyPictureRow(context: Context, rc: ReplyMediaContext, height: Int) : Ta
     init {
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
+        isFillViewport = true
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
             pictures.forEachIndexed { i, p ->
                 addView(p, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { if (i > 0) marginStart = 8.dpToPx() })
             }

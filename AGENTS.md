@@ -1214,7 +1214,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   to the open draft). Pictures are fetched shrunk (`maxPx=1440`); Save and Share fetch the original. The quick sheet
   uses `ReplyMediaStrip` (a row of squares).
 - A finished reply's page shows, under the text and Needs you, one row of the pictures the text shown doesn't place (`ReplyPictureRow`, `T3ReplyMedia.rowBox`, tested): one height
-  (`t3p.pictureHeight`, 30% of the screen, 0 = hidden), swiped inside itself, each at most 78% of the width when there are several. With none in the reply it shows the item's `earlier`
+  (`t3p.pictureHeight`, 30% of the screen, 0 = hidden), swiped inside itself, each at most 78% of the width when there are several, centred when they fit, with an orange frame. With none in the reply it shows the item's `earlier`
   `{turnId, media}`, an earlier reply of the same update, always fetched with that `turnId`. A finished update's page has the same row from the view's `pictures`.
 - Phone numbers, addresses and dates in reply prose get the link underline (`t3/T3Detect.kt`, tested, plus Android's
   TextClassifier): tap = the dialler (never a call), Maps (`geo:0,0?q=`), or a new calendar event. Never inside code,
