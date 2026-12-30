@@ -507,10 +507,7 @@ class LockdownGate(fragment: Fragment, private val onChanged: () -> Unit = {}) {
             return if (at.toLocalDate() == LocalDate.now()) clock else at.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())) + " " + clock
         }
 
-
-        /** Why something can't be done right now */
         fun heldMessage(context: Context): String {
-            val now = app.olauncher.helper.AppLocks.now(context)
             val prefs = Prefs(context)
             if (Lockdown.isOn(context, prefs)) return lockedMessage(context)
             val until = listOfNotNull(app.olauncher.helper.AppLocks.active(context, prefs).maxOfOrNull { it.value }, app.olauncher.t3.T3Lock.current(context)?.until).maxOrNull()
