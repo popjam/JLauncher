@@ -1,4 +1,5 @@
 # 2026-12-31
+- Holding Home for Glass chat brings the keyboard up sooner, together with the chat.
 - Opening Glass chat could leave a frozen picture of the screen. It now always goes away by itself.
 - Adding an alarm or changing its time no longer leaves an empty box stuck on the screen.
 - Experimental Tama: new pets start with the normal games, and the new ones unlock as the pet grows.

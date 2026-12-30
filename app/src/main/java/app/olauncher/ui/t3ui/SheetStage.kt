@@ -13,8 +13,10 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimationControlListener
@@ -22,6 +24,7 @@ import android.view.WindowInsetsAnimationController
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import androidx.annotation.RequiresApi
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
@@ -52,8 +55,12 @@ internal class SheetStage(private val activity: Activity, private val service: (
         private set
 
     private var covered = false
-    @Volatile private var box: View? = null
-    private var asked: (() -> Unit)? = null
+    private var box: View? = null
+    @Volatile private var blank: View? = null
+    private var veiled: View? = null
+    private var page: (() -> Unit)? = null
+    private var laid: (() -> Unit)? = null
+    @Volatile private var given: Bitmap? = null
     private var ready = false
     private var gaveUp = false
     private var told = false
@@ -100,7 +107,11 @@ internal class SheetStage(private val activity: Activity, private val service: (
         up = service()?.keyboardUp() == true
         picture = null
         box = null
-        asked = null
+        blank = null
+        veiled = null
+        page = null
+        laid = null
+        given = null
         ready = false
         gaveUp = false
         told = false
@@ -117,75 +128,128 @@ internal class SheetStage(private val activity: Activity, private val service: (
         main.postDelayed({ if (waiting && mine == run && show == null) go(false, null, {}, {}) }, LOST_MS)
     }
 
-    fun prepare(box: View, asked: () -> Unit) {
+    fun prepare(box: View, laid: () -> Unit) {
         if (!waiting) return
         this.box = box
-        this.asked = asked
+        this.laid = laid
+        if (veiled == null) keys = SheetRules.keys(true, up)
+    }
+
+    private fun makePage() {
+        val make = page ?: return
+        page = null
+        make()
+        veiled?.visibility = View.INVISIBLE
+        drawBeneath()
+    }
+
+    private fun drawBeneath() {
+        if (!covered || gaveUp || !waiting || page != null || veiled == null) return
+        unveil()
+        decor.alpha = 1f
+    }
+
+    fun blankFirst(page: () -> Unit) {
+        this.page = page
         keys = SheetRules.keys(true, up)
         expected = sizes.getInt(sizeKey, 0)
+        veil()
+        main.post { makePage() }
         if (keys == Keys.PASS || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val bars = activity.windowManager.currentWindowMetrics.windowInsets
         hideBars(!bars.isVisible(WindowInsets.Type.statusBars()), !bars.isVisible(WindowInsets.Type.navigationBars()))
         flags(0)
-        box.requestFocus()
+        blank?.requestFocus()
+    }
+
+    private fun veil() {
+        val content = window.findViewById<ViewGroup>(android.R.id.content)
+        veiled = content.getChildAt(0)?.apply { visibility = View.GONE }
+        blank = EditText(activity).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = null
+            alpha = 0f
+            isSaveEnabled = false
+            content.addView(this, 1, 1)
+        }
+    }
+
+    private fun unveil() {
+        val host = veiled ?: return
+        veiled = null
+        host.visibility = View.VISIBLE
+        box?.requestFocus()
+        decor.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                decor.viewTreeObserver.removeOnPreDrawListener(this)
+                if (box?.isFocused == false) box?.requestFocus()
+                (blank?.parent as? ViewGroup)?.removeView(blank)
+                blank = null
+                return true
+            }
+        })
     }
 
     fun cover(shot: Bitmap) {
         val service = service() ?: return
-        val box = box ?: return
-        if (!waiting || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (blank == null || given === shot || !waiting || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        given = shot
         val mine = run
         main.postAtFrontOfQueue { if (mine == run && waiting) picture = shot }
         cover.put(service, shot, 0, settled = keys == Keys.PASS) { put ->
             if (mine != run || !waiting || covered) return@put
             if (!put) {
                 picture = null
-                this.box = null
+                box = null
+                makePage()
                 if (ready) laidOut { if (waiting && mine == run) plain() }
                 return@put
             }
             covered = true
+            drawBeneath()
             main.postDelayed({ if (mine == run) giveUp(mine) }, COVER_MS)
-            if (knowsKeys) told = true
-            if (keys != Keys.PASS || !knowsKeys) type(mine, box)
+            told = true
+            if (keys != Keys.PASS) type(mine)
             open(mine)
         }
     }
 
-    private fun type(mine: Int, box: View) {
+    private val field get() = if (veiled == null) box else blank
+
+    private fun type(mine: Int) {
         if (keys == Keys.PASS) {
             sameBars()
             flags(0)
-            box.requestFocus()
+            field?.requestFocus()
         }
         focused {
             if (mine != run || !covered || gaveUp) return@focused
-            ask(box)
+            ask(field ?: return@focused, mine)
             typing = true
-            asked?.invoke()
-            told = true
-            open(mine)
         }
     }
 
     private fun open(mine: Int) {
         if (mine != run || !covered || !told || !ready || !waiting) return
         reveal()
-        if (knowsKeys) whenOnScreen(decor) { if (mine == run) part() }
+        whenOnScreen(decor, settled = false) {
+            if (mine != run) return@whenOnScreen
+            part()
+            if (keys == Keys.PASS && !typing) type(mine)
+        }
         steady(mine, 0)
     }
 
     private fun part() {
         if (!covered || parted || gaveUp || !knowsKeys) return
         parted = true
-        cover.part(decor.height - expected)
+        cover.part(if (keys == Keys.PASS) decor.height - expected else decor.height)
         seen()
-        if (keys == Keys.PASS) box?.let { type(run, it) }
     }
 
     private fun giveUp(mine: Int) {
         if (!covered || gaveUp) return
-        if (parted && !waitedOn) {
+        if ((parted || typing || !ready) && !waitedOn) {
             waitedOn = true
             main.postDelayed({ if (mine == run) giveUp(mine) }, COVER_MS)
             return
@@ -196,7 +260,7 @@ internal class SheetStage(private val activity: Activity, private val service: (
         mode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) window.insetsController?.hide(WindowInsets.Type.ime())
         told = true
-        asked?.invoke()
+        makePage()
         if (waiting) open(mine) else steady(mine, 0)
         main.postDelayed({ if (mine == run) letGo() }, LET_GO_MS)
     }
@@ -207,6 +271,7 @@ internal class SheetStage(private val activity: Activity, private val service: (
         covered = false
         picture = null
         box = null
+        if (!ready) decor.alpha = 0f
         cover.lift()
         if (ready) reveal()
     }
@@ -267,7 +332,7 @@ internal class SheetStage(private val activity: Activity, private val service: (
                     if (!pass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) bring(box, mine)
                     else {
                         whenKeysUp(mine)
-                        ask(box)
+                        showKeys(box)
                     }
                 }
             }
@@ -314,12 +379,17 @@ internal class SheetStage(private val activity: Activity, private val service: (
         })
     }
 
-    private fun ask(box: View) {
+    private fun ask(box: View, mine: Int) {
         ViewCompat.setWindowInsetsAnimationCallback(decor, object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
             override fun onPrepare(animation: WindowInsetsAnimationCompat) { sliding = true }
             override fun onProgress(insets: WindowInsetsCompat, running: List<WindowInsetsAnimationCompat>) = insets
             override fun onEnd(animation: WindowInsetsAnimationCompat) { sliding = false }
         })
+        showKeys(box)
+        main.postDelayed({ if (mine == run && covered && !gaveUp && !keysShown()) this.box?.let { showKeys(it) } }, KEYS_MS)
+    }
+
+    private fun showKeys(box: View) {
         (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(box, 0)
     }
 
@@ -340,6 +410,9 @@ internal class SheetStage(private val activity: Activity, private val service: (
     private fun reveal() {
         if (!waiting) return
         waiting = false
+        unveil()
+        laid?.invoke()
+        laid = null
         val now = show
         show = null
         decor.alpha = 1f
@@ -375,6 +448,8 @@ internal class SheetStage(private val activity: Activity, private val service: (
     fun drop() {
         if (closing) return
         run++
+        if (waiting) decor.alpha = 0f
+        page = null
         covered = false
         picture = null
         cover.lift()
@@ -407,7 +482,7 @@ internal class SheetStage(private val activity: Activity, private val service: (
         lost = {
             if (mine == run && waiting) {
                 whenKeysUp(mine)
-                ask(box)
+                showKeys(box)
             }
         },
     )

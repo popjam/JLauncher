@@ -46,6 +46,8 @@ import app.olauncher.ui.T3Grace
 import app.olauncher.ui.T3PickerHost
 import app.olauncher.ui.T3Pickers
 import app.olauncher.ui.T3ShareIntent
+import app.olauncher.ui.t3ui.AddScreen
+import app.olauncher.ui.t3ui.Frost
 import app.olauncher.ui.t3ui.SheetStage
 import androidx.activity.OnBackPressedCallback
 import android.view.MotionEvent
@@ -247,11 +249,23 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         val frost = glass && T3QuickStore.glassLook(this).frosted
         val sight = if (cardAsked(intent)) null else ScreenSight.look(this, frost || held(intent))
         if (!stage.waiting) keyboardFor(wantsChat || overlay || sight != null)
-        if (!fits) supportFragmentManager.beginTransaction()
-            .replace(R.id.quickSheetHost, if (wantsChat) AssistantPageFragment.overApp(glass) else if (overlay) QuickSheetFragment.overlay() else QuickSheetFragment()).commitNowAllowingStateLoss()
-        if (wantsChat) chat?.opened(mic = !held(intent), sight = sight, typing = held(intent))
-        else card?.arrived(intent, opening = opening || !fits, sight = sight)
-        cover()
+        val page = { early: AddScreen.Early? ->
+            if (!fits) supportFragmentManager.beginTransaction()
+                .replace(R.id.quickSheetHost, if (wantsChat) AssistantPageFragment.overApp(glass) else if (overlay) QuickSheetFragment.overlay() else QuickSheetFragment()).commitNowAllowingStateLoss()
+            if (wantsChat) chat?.opened(mic = !held(intent), sight = early?.look ?: sight, typing = held(intent), early = early)
+            else card?.arrived(intent, opening = opening || !fits, sight = sight)
+            cover()
+        }
+        val service = MyAccessibilityService.service
+        val typesAtOnce = held(intent) && wantsChat && !fits && stage.waiting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !T3Block.on(this) && !T3Gate.cardsOnly(this)
+        if (!typesAtOnce || sight == null || service == null) return page(null)
+        val blur = if (frost) T3QuickStore.glassLook(this).blur else null
+        keysFirst(sight, AddScreen.Early(service, blur?.let { { shot -> Frost.whole(applicationContext, shot, it) } }), page)
+    }
+
+    private fun keysFirst(sight: ScreenSight.Look, shot: AddScreen.Early, page: (AddScreen.Early?) -> Unit) {
+        stage.blankFirst { if (!isFinishing && !isDestroyed) page(shot) }
+        shot.start(sight, cover = stage::cover)
     }
 
     private fun cover(again: Boolean = false) {

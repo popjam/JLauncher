@@ -13,7 +13,9 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import android.util.DisplayMetrics
 import android.view.View
+import android.view.WindowManager
 import app.olauncher.t3.GlassRules
 import app.olauncher.t3.SheetRules
 
@@ -55,6 +57,13 @@ internal class Frost {
 
     companion object {
         private const val WIDTH = 100
+
+        fun whole(context: Context, shot: Bitmap, blur: Int, gone: List<Rect> = emptyList()): Picture {
+            val screen = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            context.getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(screen)
+            return tiny(shot, screen.widthPixels, screen.heightPixels, blur, gone)
+        }
 
         fun tiny(shot: Bitmap, screenWidth: Int, screenHeight: Int, blur: Int, gone: List<Rect> = emptyList()): Picture {
             var step = shot

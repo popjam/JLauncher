@@ -658,7 +658,7 @@ class AssistantPageFragment : Fragment() {
     private var openMic = true
     private var openTyping = false
 
-    fun opened(mic: Boolean = true, sight: ScreenSight.Look? = null, typing: Boolean = false) {
+    internal fun opened(mic: Boolean = true, sight: ScreenSight.Look? = null, typing: Boolean = false, early: AddScreen.Early? = null) {
         if (view == null) {
             openMic = mic
             openTyping = typing
@@ -691,10 +691,7 @@ class AssistantPageFragment : Fragment() {
         val stands = glass && SheetRules.covers(keys, true, ScreenSight.launcher?.invoke() != null)
         val bubbles = if (mic || typing) emptyList() else ReplyBubble.boxes()
         val frosted: ((android.graphics.Bitmap) -> Unit)? = if (!(glass && glassLook.frosted)) null else { shot ->
-            val screen = android.util.DisplayMetrics()
-            @Suppress("DEPRECATION")
-            app.getSystemService(android.view.WindowManager::class.java).defaultDisplay.getRealMetrics(screen)
-            val tiny = Frost.tiny(shot, screen.widthPixels, screen.heightPixels, glassLook.blur, bubbles)
+            val tiny = early?.frost ?: Frost.whole(app, shot, glassLook.blur, bubbles)
             handler.post {
                 if (view === shown && unshown) {
                     frost.set(tiny)
@@ -707,14 +704,8 @@ class AssistantPageFragment : Fragment() {
             covering?.cover(picture)
             if (stands) handler.post { if (view === shown && covering?.waiting == true) still?.set(picture) }
         }
-        shown.alpha = 0f
-        if (covers) {
-            stage?.prepare(bar.box) { showList() }
-            if (stage?.knowsKeys != true) {
-                listLater = true
-                scroll.visibility = View.GONE
-            }
-        }
+        shown.alpha = if (early == null) 0f else 1f
+        if (covers) stage?.prepare(bar.box) { if (view === shown) toBottom() }
         val show: (Boolean) -> Unit = { added ->
             if (view === shown) {
                 adding = added
@@ -727,7 +718,6 @@ class AssistantPageFragment : Fragment() {
                     if (view === shown) {
                         val held = stage?.waiting == true
                         val seen = {
-                            showList()
                             shown.alpha = 1f
                             if (asksMic) bar.record()
                         }
@@ -737,20 +727,10 @@ class AssistantPageFragment : Fragment() {
                 }
             }
         }
-        val hid = unseen.take(app, sight, hide = {}, show = show, save = save, frosted = frosted, whole = whole, bubble = bubbles.isNotEmpty())
+        val hid = unseen.take(app, sight, hide = {}, show = show, save = save, frosted = frosted, whole = whole, bubble = bubbles.isNotEmpty(), early = early)
         if (records && !asksMic) bar.record()
         if (!typing) openIcons()
         if (!hid) show(false)
-    }
-
-    private var listLater = false
-
-    private fun showList() {
-        if (!listLater) return
-        listLater = false
-        if (view == null) return
-        scroll.visibility = listSeen
-        toBottom()
     }
 
     private fun putKeysAway(): Boolean {
@@ -1119,7 +1099,7 @@ class AssistantPageFragment : Fragment() {
             cardsOnly -> View.INVISIBLE
             else -> View.VISIBLE
         }
-        scroll.visibility = if (listLater) View.GONE else listSeen
+        scroll.visibility = listSeen
         showLock(block)
         placeHeader()
         if (block == null) showStatus(chat) else status.visibility = View.GONE

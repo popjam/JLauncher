@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
+import android.os.Looper
 import app.olauncher.R
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.ScreenGrab
@@ -17,6 +18,9 @@ import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3ScreenRules
 import app.olauncher.ui.T3Pickers
 import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal object AddScreen {
@@ -25,13 +29,49 @@ internal object AddScreen {
     private const val SIGHT_MS = 2_000L
     private const val FROST_MS = 1_200L
 
+    private val waiter = Executors.newSingleThreadExecutor { r -> Thread(r, "early-screen") }
+
+    class Early(private val service: AccessibilityService, private val frosting: ((Bitmap) -> Frost.Picture)?) {
+        private val main = Handler(Looper.getMainLooper())
+        private val answered = CompletableFuture<Boolean>()
+        private val taken = CompletableFuture<Pair<Bitmap, Bitmap>?>()
+        private val result = CompletableFuture<ScreenGrab.Result>()
+
+        @Volatile var frost: Frost.Picture? = null
+            private set
+
+        val look = ScreenSight.Look { then -> waiter.execute { then(runCatching { answered.get(SIGHT_MS, TimeUnit.MILLISECONDS) }.getOrDefault(false)) } }
+
+        fun start(sight: ScreenSight.Look, cover: (Bitmap) -> Unit) = sight.then { yes ->
+            answered.complete(yes)
+            if (!yes) return@then
+            ScreenGrab.take(service, first = { whole, copy ->
+                if (!black(copy)) {
+                    cover(whole)
+                    frost = frosting?.invoke(copy)
+                }
+                taken.complete(whole to copy)
+                result.complete(ScreenGrab.Result.Shot(copy))
+            }) {
+                taken.complete(null)
+                result.complete(it)
+            }
+        }
+
+        fun then(first: (whole: Bitmap, copy: Bitmap) -> Unit, done: (ScreenGrab.Result) -> Unit) = waiter.execute {
+            runCatching { taken.get(SIGHT_MS, TimeUnit.MILLISECONDS) }.getOrNull()?.let { first(it.first, it.second) }
+            val shot = runCatching { result.get(SIGHT_MS, TimeUnit.MILLISECONDS) }.getOrDefault(ScreenGrab.Result.Failed)
+            main.post { done(shot) }
+        }
+    }
+
     class Unseen(private val key: String, private val handler: Handler) {
         @Volatile private var now = 0
         @Volatile var hidden = false
             private set
 
         fun take(context: Context, looking: ScreenSight.Look?, hide: () -> Unit, save: Boolean = true, frosted: ((Bitmap) -> Unit)? = null,
-                 whole: ((Bitmap) -> Unit)? = null, bubble: Boolean = false, show: (added: Boolean) -> Unit): Boolean {
+                 whole: ((Bitmap) -> Unit)? = null, bubble: Boolean = false, early: Early? = null, show: (added: Boolean) -> Unit): Boolean {
             val app = context.applicationContext
             val mine = ++now
             hidden = false
@@ -49,7 +89,7 @@ internal object AddScreen {
                     handler.post { reveal() }
                     return@then
                 }
-                quietly(app, key, service, wanted = { mine == now }, save = save, frosted = frosted, whole = whole, bubble = bubble) { added ->
+                quietly(app, key, service, wanted = { mine == now }, save = save, frosted = frosted, whole = whole, bubble = bubble, early = early) { added ->
                     if (hidden) reveal(added) else if (mine == now) now++
                 }
             }
@@ -96,19 +136,20 @@ internal object AddScreen {
     }
 
     fun quietly(context: Context, key: String, service: AccessibilityService, wanted: () -> Boolean, save: Boolean = true,
-                frosted: ((Bitmap) -> Unit)? = null, whole: ((Bitmap) -> Unit)? = null, bubble: Boolean = false, seen: (added: Boolean) -> Unit) {
+                frosted: ((Bitmap) -> Unit)? = null, whole: ((Bitmap) -> Unit)? = null, bubble: Boolean = false, early: Early? = null, seen: (added: Boolean) -> Unit) {
         val app = context.applicationContext
         val dark = AtomicBoolean()
-        ScreenGrab.take(service, bubble, first = { hardware, copy ->
+        val first = { hardware: Bitmap, copy: Bitmap ->
             dark.set(black(copy))
-            if (dark.get() || whole == null || !wanted()) hardware.recycle() else whole(hardware)
+            if (!dark.get() && whole != null && wanted()) whole(hardware) else if (early == null) hardware.recycle()
             if (!dark.get() && wanted()) frosted?.invoke(copy)
-        }) { result ->
-            val shot = (result as? ScreenGrab.Result.Shot)?.bitmap ?: return@take seen(false)
-            if (!wanted()) return@take shot.recycle()
+        }
+        val done = done@{ result: ScreenGrab.Result ->
+            val shot = (result as? ScreenGrab.Result.Shot)?.bitmap ?: return@done seen(false)
+            if (!wanted()) return@done shot.recycle()
             if (!save) {
                 shot.recycle()
-                return@take seen(false)
+                return@done seen(false)
             }
             T3Pickers.copyInto(app, key, "t3-add-screen") {
                 val added = if (dark.get()) null.also { shot.recycle() } else file(app, key, shot) as? T3Files.Result.Added
@@ -123,6 +164,7 @@ internal object AddScreen {
             }
             seen(!dark.get())
         }
+        if (early != null) early.then(first, done) else ScreenGrab.take(service, bubble, first, done)
     }
 
     private fun black(bitmap: Bitmap): Boolean {

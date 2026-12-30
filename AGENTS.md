@@ -1465,11 +1465,12 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   keeps its focus and keyboard while the picture, frost, recent screenshot, added row, buttons and header are made ready; `stage.go` then shows everything at once. Nothing may be added, moved or dimmed after that frame:
   what a page needs to know must be known before `go`. Touches do nothing meanwhile (4 s at most). Locks and blocks close at once (`close()`), never through `leave`.
 - The keyboard (`SheetRules.Keys`): when typing, the picture taken at the press lies over the whole screen, keyboard included, as an accessibility overlay (`SheetCover`: memory only, the frost's skip rules, lets touches through,
-  2 s at most) while the window takes the focus, the keyboard comes and everything is laid out; lifting it is the one change that is seen. Over an app whose keyboard was up it does the same on closing, until that keyboard is
-  back (`SheetRules.Back`). The cover goes up on its own thread as soon as the picture exists; the frost and the page are made ready side by side under it. The page is laid out at once for the keyboard's last height
-  (prefs `sheet_keys`), so it is shown as soon as it is drawn: the cover then shrinks to the strip where the keyboard goes (`part`) and that goes once the keyboard is up, and nothing on the page moves. Over an app whose keyboard
-  was up the window takes the focus only then, and the strip looks the same as the real keyboard. No known height yet = everything at once with the keyboard, and the list is laid out only once the keyboard is asked for (`listLater`):
-  the window gets no focus before its first frame. Never copy the picture into a second hardware bitmap: `ScreenGrab.take(first =)` gives the one it came in.
+  2 s at most, once extended to 4 s while the page isn't ready or the keyboard is on its way) while the window takes the focus and everything is laid out. On closing over an app whose keyboard was up it does the same, until
+  that keyboard is back (`SheetRules.Back`). Hold Home (`QuickSheetActivity.keysFirst`): the private-app look and the picture start before the page exists (`AddScreen.Early`), the window's first frame is empty
+  (`SheetStage.blankFirst`, Android gives a window no focus before a frame), and the page is built, laid out for the keyboard's last height (prefs `sheet_keys`) and drawn under the cover (`drawBeneath`). Over an app
+  without a keyboard, and over Home, the keyboard is asked for as soon as the cover is up, and the whole cover goes once the page is drawn, so the keyboard slides into the room kept for it and nothing on the page moves.
+  Over an app whose keyboard was up the window takes the focus only once the page shows, and the cover stays as a strip that looks the same as the keyboard until the real one is up (`part`). No known height yet = everything
+  at once with the keyboard. Never copy the picture into a second hardware bitmap: `ScreenGrab.take(first =)` gives the one it came in.
   No picture in time (a private app, a stall, accessibility off), or no keyboard within the 2 s = one finished look without the keyboard, which comes on a tap in the box (`SheetRules.plain`). The overlay and the card have no
   cover, and a few frames can show the change. Typing over an app also keeps a sharp picture of it behind the glass,
   so its resizing isn't seen (`StillView`, not over Home). Not typing (side button, bubble) over an app with its keyboard up = that keyboard stays under the page until the box is tapped.
