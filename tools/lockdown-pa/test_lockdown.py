@@ -115,18 +115,35 @@ class Rules(unittest.TestCase):
         lv = live(now, items=items, rules=rules)
         self.assertEqual(L.gate_for(lv, L.plan_change(lv, args("unblock", name="reddit.com")), {}), ("free", None))
 
-    def test_assistant_chat(self):
+    def test_assistant_per_device(self):
         now = at(0, 12)
         p = L.plan_change(live(now, phone={"manual": True}), args("block", name="Assistant", phone=True))
         c = p["commands"][0]
-        self.assertEqual((c["key"], c["item"]["p"], c["item"]["ph"], c["item"]["mc"] if "mc" in c["item"] else False), ("a_assistantchat", L.CHAT_PKG, True, False))
-        self.assertEqual((p["text"], p["loosens"]), ("Block Assistant chat on the phone in lockdown.", False))
-        with self.assertRaisesRegex(L.Refused, "only be blocked on the phone"):
-            L.plan_change(live(now), args("block", name="assistant", mac=True))
+        self.assertEqual((c["key"], c["item"]["p"], c["item"]["ph"], c["item"].get("mc", False)), ("a_assistantchat", L.CHAT_PKG, True, False))
+        self.assertEqual((p["text"], p["loosens"]), ("Block Assistant on the phone in lockdown.", False))
+        both = L.plan_change(live(now), args("block", name="assistant"))["commands"][0]["item"]
+        self.assertEqual((both["ph"], both["mc"], both.get("tv", False)), (True, True, False))
+        mac = L.plan_change(live(now, items={"a_assistantchat": c["item"]}), args("block", name="assistant", mac=True))
+        self.assertEqual((mac["commands"][0]["item"]["mc"], mac["loosens"]), (True, False))
+        with self.assertRaisesRegex(L.Refused, "can't be blocked on"):
+            L.plan_change(live(now), args("block", name="assistant", tv=True))
         with self.assertRaises(L.Refused):
             L.plan_change(live(now), args("unblock", name="assistant"))
-        self.assertIn("in lockdown: open.", "\n".join(L.status_lines(live(now))))
-        self.assertIn("opens in breaks", "\n".join(L.status_lines(live(now, items={"a_assistantchat": c["item"]}))))
+        self.assertIn("Assistant in lockdown: open on ", "\n".join(L.status_lines(live(now))))
+        lines = "\n".join(L.status_lines(live(now, items={"a_assistantchat": both})))
+        self.assertEqual(lines.count("blocked, opens in breaks on "), 2)
+        self.assertNotIn("Assistant chat", lines)
+
+    def test_assistant_is_not_unticked_while_held(self):
+        now = at(0, 12)
+        items = {"a_assistantchat": {"k": "app", "n": "Assistant chat", "p": L.CHAT_PKG, "ph": True, "mc": True, "hmc": True}}
+        locks = ({"phone": {"manual": True}}, {"phone": {"manual": True, "breakUntil": now + 60000}}, {"phoneLocks": [{"pkg": "a", "until": now + 1}]})
+        for lock in locks:
+            for a in (args("unblock", name="assistant", phone=True), args("unblock", name="assistant", mac=True)):
+                lv = live(now, items=items, challenge="NONE:0", **lock)
+                p = L.plan_change(lv, a)
+                with self.assertRaisesRegex(L.Refused, "Can't be loosened now"):
+                    L.gate_for(lv, p, {})
 
     def test_parsing(self):
         self.assertEqual(L.parse_clock("10pm"), 1320)
@@ -566,7 +583,8 @@ class T3Settings(unittest.TestCase):
         p = L.t3_settings_plan(cur, ["notifications=normal"])
         self.assertEqual(p["t3patch"], {"notifications": "normal"})
         self.assertTrue(p["loosens"])
-        self.assertTrue(L.t3_settings_plan(cur, ["paReplies=off"])["loosens"])
+        with self.assertRaisesRegex(L.Refused, "Unknown T3 lock setting"):
+            L.t3_settings_plan(cur, ["paReplies=off"])
         self.assertFalse(L.t3_settings_plan(cur, ["notifications=hold"])["loosens"])
         self.assertIn("Notifications during a T3 lock: Normal", p["text"])
         p = L.t3_settings_plan(cur, ["notifications=by-type", "finished=silent", "raycast=off"])

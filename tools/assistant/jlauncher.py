@@ -80,7 +80,7 @@ Lockdown and locks
   app-lock <app> --for <length> | --until <time>
                                   plan locking one app (name or package) for 5m–7d; then lockdown confirm <id>
   t3-settings [--json]            what a T3 lock covers and how its notifications behave
-  t3-settings key=value ...       plan a change; then lockdown confirm <id>. Keys: quickSheet, paReplies,
+  t3-settings key=value ...       plan a change; then lockdown confirm <id>. Keys: quickSheet,
                                   browser, raycast (on|off); notifications (normal|silent|hold|urgent|by-type);
                                   finished, questions, approvals (normal|silent|hold, used by by-type)
   defensive usage | answers       Defensive mode: habits sent by the phone, answers to suggestions

@@ -50,12 +50,11 @@ KNOWN_APPS = {
     "facebook": "com.facebook.katana",
 }
 T3MOD_ACCESS = os.environ.get("T3MOD_ASSISTANT", "/mnt/c/Users/james/.config/t3-mod/assistant.json")
-T3_SWITCHES = {"quickSheet": "Personal Assistant quick sheet", "paReplies": "Personal Assistant everywhere (phone, Raycast, T3 Mod)",
-               "browser": "T3 in browser", "raycast": "T3 in Raycast"}
+T3_SWITCHES = {"quickSheet": "Personal Assistant quick sheet", "browser": "T3 in browser", "raycast": "T3 in Raycast"}
 T3_NOTIFY = {"normal": "Normal", "silent": "Silent", "hold": "Hold until lock ends", "urgent": "Urgent only", "byType": "By type"}
 T3_KINDS = {"finished": "Finished", "questions": "Questions", "approvals": "Approvals"}
 T3_KIND_RULES = ("normal", "silent", "hold")
-T3_DEFAULTS = {"quickSheet": True, "paReplies": True, "browser": True, "raycast": True, "notifications": "urgent",
+T3_DEFAULTS = {"quickSheet": True, "browser": True, "raycast": True, "notifications": "urgent",
                "byType": {"finished": "hold", "questions": "hold", "approvals": "normal"}}
 
 
@@ -410,6 +409,7 @@ def setting_loosens(key, value, rules):
 
 CHAT_PKG = "app.olauncher.assistant.chat"
 CHAT_NAME = "Assistant chat"
+CHAT_LABEL = "Assistant"
 CHAT_KEY = "a_assistantchat"
 CHAT_WORDS = {"assistant", "assistant chat", "personal assistant", "the assistant", CHAT_PKG}
 
@@ -427,14 +427,14 @@ def item_state(item, device):
 
 def item_can(item, device):
     if is_chat(item):
-        return device == "phone"
+        return device != "tv"
     if item.get("k") != "app":
         return device != "tv"
     return bool(item.get({"phone": "p", "mac": "m", "tv": "t"}[device]))
 
 
 def item_name(item):
-    return item.get("n") or item.get("t") or "?"
+    return CHAT_LABEL if is_chat(item) else item.get("n") or item.get("t") or "?"
 
 
 def site_key(domain):
@@ -841,9 +841,10 @@ def block_lines(live):
                         for v in live.items.values() if isinstance(v, dict) and item_state(v, device) != "off" and item_can(v, device)},
                        key=str.lower)
         out.append("Blocked on %s in lockdown: %s." % (DEVICE_NAMES[device], ", ".join(names) or "nothing"))
-    chat = item_state(live.items.get(CHAT_KEY) or {}, "phone")
-    out.append("Assistant's full chat on the phone in lockdown: %s. The side button and notifications always work." % {
-        "off": "open", "on": "blocked, opens in breaks", "hard": "blocked, also in breaks"}[chat])
+    words = {"off": "open", "on": "blocked, opens in breaks", "hard": "blocked, also in breaks"}
+    chat = live.items.get(CHAT_KEY) or {}
+    out.append("Assistant in lockdown: %s. Its notifications still arrive." % ", ".join(
+        "%s on %s" % (words[item_state(chat, d)], DEVICE_NAMES[d]) for d in ("phone", "mac")))
     return out
 
 
@@ -1050,8 +1051,7 @@ def item_plan(live, args, block):
     for d in devices:
         if not item_can(item, d):
             if getattr(args, d):
-                raise Refused("%s can only be blocked on the phone: on the Mac the chat is inside T3 Mod, which lockdown blocks as a whole." % CHAT_NAME
-                              if is_chat(item) else "%s can't be blocked on %s." % (item_name(item), DEVICE_NAMES[d]))
+                raise Refused("%s can't be blocked on %s." % (item_name(item), DEVICE_NAMES[d]))
             continue
         old = item_state(item, d)
         if old == target or (block and not args.hard and old == "hard"):

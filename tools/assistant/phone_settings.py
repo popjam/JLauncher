@@ -254,7 +254,7 @@ def exported(ctx):
                "value": L.as_list(s.get("value")) if s.get("type") == "list" else s.get("value")}
         if s.get("choices"):
             row["choices"] = [{"value": v, "label": label} for v, label in choices(s)]
-        for k in ("min", "max", "phoneOnly", "unavailable"):
+        for k in ("min", "max", "phoneOnly", "unavailable", "remote"):
             if s.get(k) is not None:
                 row[k] = s[k]
         waiting = pending(ctx, s["id"])
