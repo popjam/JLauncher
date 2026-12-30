@@ -95,6 +95,9 @@ import app.olauncher.ui.t3ui.AssistantDots
 import app.olauncher.ui.t3ui.AssistantFaceView
 import app.olauncher.ui.t3ui.AssistantHeaderViews
 import app.olauncher.ui.t3ui.ComposeBar
+import app.olauncher.helper.ScreenSight
+import app.olauncher.t3.SightRules
+import app.olauncher.helper.VoiceNotes
 import app.olauncher.ui.t3ui.AddScreen
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.HoldMenu
@@ -211,6 +214,8 @@ class AssistantPageFragment : Fragment() {
     private val shotAccess = ScreenshotAccess(this)
     private var shotView: app.olauncher.ui.t3ui.RecentShotView? = null
     private var sending = false
+    private val unseen by lazy { AddScreen.Unseen(KEY, handler) }
+    private var look: ScreenSight.Look? = null
     private var savedText: String? = null
     private var started = false
     private var early = false
@@ -460,23 +465,37 @@ class AssistantPageFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (opening) opened(openMic)
+        if (opening) opened(openMic, look)
     }
 
     private var openMic = true
 
-    fun opened(mic: Boolean = true) {
+    fun opened(mic: Boolean = true, sight: ScreenSight.Look? = null) {
         if (view == null) {
             openMic = mic
+            look = sight
             opening = true
             return
         }
         opening = false
+        look = null
         val app = requireContext().applicationContext
         if (T3Block.on(app) || T3Gate.cardsOnly(app)) return showDraft()
-        val unseen = (takeCardText(app) || T3QuickStore.wordsWaiting(app, KEY)) && draft.text.isNotBlank()
+        if (mic) {
+            AddScreen.drop(app, KEY)
+            AddScreen.drop(app, T3QuickRules.DRAFT_KEY)
+        }
+        val kept = (takeCardText(app) || T3QuickStore.wordsWaiting(app, KEY)) && draft.text.isNotBlank()
         showDraft()
-        if (mic && !unseen && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)) bar.record()
+        val records = mic && !kept && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)
+        val asksMic = records && !VoiceNotes.canRecord(app)
+        val shown = requireView()
+        val hid = unseen.take(app, sight, hide = { shown.visibility = View.INVISIBLE }) {
+            if (view == null) return@take
+            shown.visibility = View.VISIBLE
+            if (asksMic) bar.record()
+        }
+        if (records && !(asksMic && hid)) bar.record()
         openIcons()
     }
 
@@ -491,11 +510,13 @@ class AssistantPageFragment : Fragment() {
     }
 
     fun press() {
-        if (view == null || busy || blockedUntil != null) return
+        if (view == null || busy || blockedUntil != null || unseen.hidden) return
         val state = T3KeyState(overlay = bar.menu?.isShowing == true, listening = bar.recording, transcribing = bar.transcribing || waitingToSend)
         when (T3QuickRules.press(state)) {
             T3KeyAction.CLOSE_OVERLAY -> bar.menu?.dismiss()
-            T3KeyAction.STOP_AND_SEND -> bar.send.performClick()
+            T3KeyAction.STOP_AND_SEND ->
+                if (SightRules.needsWords(draft, T3QuickStore.chatShot(requireContext()), byKey = true)) whenAdded { if (bar.recording) voiceSend(byKey = true) }
+                else bar.send.performClick()
             T3KeyAction.START_MIC -> {
                 if (Dictation.active) return requireContext().showToast(getString(R.string.t3_mic_busy))
                 bar.record()
@@ -597,6 +618,7 @@ class AssistantPageFragment : Fragment() {
         onScreen = java.lang.ref.WeakReference(this)
         if (!early) T3QuickStore.setWordsWaiting(requireContext(), false, KEY)
         app.olauncher.helper.FilePicking.active = false
+        if (!overApp) AddScreen.drop(requireContext(), KEY)
         T3Drafts.addListener(onDraft)
         T3VoiceSend.showing(KEY, onLateWords)
         T3AssistantStore.addListener(onStore)
@@ -678,6 +700,10 @@ class AssistantPageFragment : Fragment() {
         watch?.on(false)
         cardView.stop()
         T3Sound.stop()
+        if (overApp && !busy && !app.olauncher.helper.FilePicking.active && activity?.isChangingConfigurations != true) {
+            unseen.cancel()
+            AddScreen.drop(requireContext(), KEY)
+        }
         super.onStop()
     }
 
@@ -1496,6 +1522,7 @@ class AssistantPageFragment : Fragment() {
         if (!d.canSend) return
         if (!T3Store(app).signedIn) return t3SignIn { }
         val out = outgoing(d)
+        T3QuickStore.setChatShot(app, null)
         T3Drafts.update(app, KEY) { T3Draft() }
         sending = true
         T3Outbox.send(app, out, unreachableWaits = true) { outcome, failure ->
@@ -1542,14 +1569,17 @@ class AssistantPageFragment : Fragment() {
 
     private fun closesAfterSending(app: android.content.Context) = overApp && !T3QuickStore.stayOpen(app)
 
-    private fun voiceSend() {
+    private fun voiceSend(byKey: Boolean = false) {
         val app = requireContext().applicationContext
         if (sending || !T3VoiceSend.on(app) || !T3Store(app).signedIn) return bar.stopThenSend()
         saveText()
         val out = outgoing(draft)
         val page = R.id.assistantFragment to Bundle()
         stick = true
-        T3VoiceSend.send(app, out, page) { o, outcome, failure ->
+        val shot = T3QuickStore.chatShot(app)
+        val needsWords = SightRules.needsWords(out.draft, shot, byKey)
+        T3QuickStore.setChatShot(app, null)
+        T3VoiceSend.send(app, out, page, needsWords = needsWords, autoShot = shot) { o, outcome, failure ->
             stick = true
             sent(app, o, outcome, failure)
         }

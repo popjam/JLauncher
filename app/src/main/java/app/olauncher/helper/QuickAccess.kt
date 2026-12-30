@@ -98,7 +98,7 @@ object ScreenGrab {
             })
         } catch (e: Exception) {
             android.util.Log.w(TAG, "takeScreenshot threw", e)
-            done(Result.Failed)
+            main.post { done(Result.Failed) }
         }
     }
 }

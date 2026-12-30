@@ -146,11 +146,11 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         val wantsChat = what == T3SideButton.CHAT
         val overlay = what == T3SideButton.OVERLAY
         val fits = if (wantsChat) chat != null else card?.compact == overlay
-        val sight = if (overlay) ScreenSight.look(this) else null
-        keyboardFor(wantsChat || overlay)
+        val sight = if (cardAsked(intent)) null else ScreenSight.look(this)
+        keyboardFor(wantsChat || overlay || sight != null)
         if (!fits) supportFragmentManager.beginTransaction()
             .replace(R.id.quickSheetHost, if (wantsChat) AssistantPageFragment.overApp() else if (overlay) QuickSheetFragment.overlay() else QuickSheetFragment()).commitNowAllowingStateLoss()
-        if (wantsChat) chat?.opened() else card?.arrived(intent, opening = opening || !fits, sight = sight)
+        if (wantsChat) chat?.opened(sight = sight) else card?.arrived(intent, opening = opening || !fits, sight = sight)
     }
 
     fun openChat() {

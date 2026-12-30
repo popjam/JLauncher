@@ -5,9 +5,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import app.olauncher.R
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.ScreenGrab
+import app.olauncher.helper.ScreenSight
 import app.olauncher.helper.showToast
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Files
@@ -19,6 +21,54 @@ import java.io.File
 internal object AddScreen {
 
     private const val CHECK_WIDTH = 120
+    private const val SIGHT_MS = 900L
+
+    class Unseen(private val key: String, private val handler: Handler) {
+        @Volatile private var now = 0
+        @Volatile var hidden = false
+            private set
+
+        fun take(context: Context, looking: ScreenSight.Look?, hide: () -> Unit, show: () -> Unit): Boolean {
+            val app = context.applicationContext
+            val mine = ++now
+            hidden = false
+            val service = MyAccessibilityService.service
+            if (service == null || looking == null) return false
+            fun reveal() {
+                if (!hidden || mine != now) return
+                hidden = false
+                show()
+            }
+            hidden = true
+            hide()
+            looking.then { yes ->
+                if (!yes || !hidden || mine != now) {
+                    handler.post { reveal() }
+                    return@then
+                }
+                quietly(app, key, service, wanted = { mine == now }) {
+                    if (hidden) reveal() else if (mine == now) now++
+                }
+            }
+            handler.postDelayed({ reveal() }, SIGHT_MS)
+            return true
+        }
+
+        fun cancel() {
+            now++
+            hidden = false
+        }
+    }
+
+    fun drop(context: Context, key: String) {
+        val app = context.applicationContext
+        val id = T3QuickStore.shot(app, key) ?: return
+        T3QuickStore.setShot(app, key, null)
+        val left = T3Drafts.get(app, key).added.filter { it.id == id }
+        if (left.isEmpty()) return
+        T3Drafts.update(app, key) { it.minus(id) }
+        T3Files.delete(left)
+    }
 
     fun service(context: Context): AccessibilityService? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -54,7 +104,7 @@ internal object AddScreen {
                     added == null -> emptyList()
                     !wanted() -> emptyList<T3Files.Result>().also { T3Files.delete(listOf(added.item)) }
                     else -> {
-                        T3QuickStore.setAutoShot(app, added.item.id)
+                        T3QuickStore.setShot(app, key, added.item.id)
                         listOf(added)
                     }
                 }

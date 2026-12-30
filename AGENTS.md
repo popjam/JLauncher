@@ -1411,7 +1411,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - A send waits for files still being copied (`T3Pickers.copyInto` / `whenAdded`; every copy into a draft goes through `copyInto`). A
   recording in which nothing was heard doesn't hold back a draft that has something to send (`VoiceNotes.nothingHeardIn`).
 - Attach screen (`ui/t3ui/AddScreen.kt`, chat and card): what's shown hides for a moment and the accessibility service takes the app under
-  it. Only on a tap; nothing is taken at the press. A black picture = "can't be captured".
+  it. Only on a tap; the automatic picture at the press is separate (see The overlay). A black picture = "can't be captured".
 
 ### The overlay
 - `QuickSheetFragment.overlay()`: the card's compact form, assistant only, on the card's own draft (`quick`), mic and sending. From the bottom: five
@@ -1419,9 +1419,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   only the row of what's added gives way when there's no room. Nothing dims, no network when it opens. After sending it always closes.
 - It never opens while the assistant is locked (T3 lock covering it, its block, its row's lock), and the card doesn't stand in then; it does when the chat can't be used.
   Lockdown as for the card. With the assistant's page on screen the press goes to that page's mic.
-- The picture of the app under it: `helper/ScreenSight.kt` (rules `t3/SightRules.kt`, tested) notes the windows before the overlay's own exists, looks into them on its own thread and says no when unsure: a
-  private app in any window, a focused password box, a block screen, a private JLauncher page (below). Then `AddScreen.quietly` takes it; the overlay stays invisible until it
-  is taken (900 ms at most, the look included; a later one is dropped). A black or refused picture says nothing. Tapping Screen adds one anyway, in any app that allows it.
+- The automatic picture (overlay, chat and card alike; the card only when the side button opened it, never Share, a queued send or the "not sent" notification): `helper/ScreenSight.kt` (rules `t3/SightRules.kt`, tested) notes the windows before the overlay's own exists, looks into them on its own thread and says no when unsure: a
+  private app in any window, a focused password box, a block screen, a private JLauncher page (below). Then `AddScreen.Unseen` takes it; the page stays invisible until it
+  is taken (900 ms at most, the look included; a later one is dropped) while the mic starts, unless it has to ask permission. A black or refused picture says nothing. Tapping Screen adds one anyway, in any app that allows it.
 - Over a JLauncher page the page stays as it is: `MainActivity.onUserLeaveHint` pops to Home unless `QuickSheetActivity.opening` finds the side button's window on top. A page
   popped because he really left (`closedPage`) is never in the picture.
 - JLauncher's private pages are `ui/PrivatePages.kt` (tested): lockdown's pages and settings, hidden apps, a request's or quiz's page, any page showing a password box or request card,
@@ -1429,9 +1429,10 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   refused on every page but a bare Home (see Screen picture).
 - Private apps are found by name (`SightRules.found`: banks, payments, password managers, not authenticators); only James's changes are kept (`privateAdded`, `privateRemoved`), so a
   new bank app is private by itself.
-- `T3QuickStore.autoShot` is the id of an untouched automatic picture. It goes when the overlay closes unsent, on the next open and when a share comes; drawing on it gives it a new id,
-  so it stays. The side key with nothing said, typed or added sends nothing; the red arrow sends the picture alone.
-- Words that come back are shown in the box and no recording starts. `T3QuickStore.chatShot` is the picture taken along to the chat; left there alone and unused, it goes the next time the overlay opens the chat.
+- `T3QuickStore.autoShot` (the box's and card's draft) and `chatShot` (the chat's) are the id of an untouched automatic picture. It goes when the box, card or chat over an app closes unsent
+  (not while a picker, the camera or Attach screen is in front), on the next open, when a share comes and when the Assistant page opens in JLauncher; drawing on it gives it a new id,
+  so it stays. Sending clears the id first, so a queued or refused message keeps its picture. The side key with nothing said, typed or added sends nothing (`SightRules.needsWords`); the red arrow sends the picture alone.
+- Words that come back are shown in the box and no recording starts. The picture taken along becomes the chat's `chatShot` and is not taken again.
 - Left without sending: a recording shorter than "ask before discarding" goes, a longer one is written into the draft. Beside and Back ask first past that time.
 - Swipe up or a tap on the face = the chat over the same app (`QuickSheetActivity.openChat`), with what was typed and everything added; its mic doesn't start. The recording is thrown
   away without asking, whatever its length, also while its words are still being written out (`dropRecording`, `T3QuickRules.toChat`, tested; `Dictation.dropWritingOut`). Words already in the box after he

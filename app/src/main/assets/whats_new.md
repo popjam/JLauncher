@@ -9,6 +9,7 @@
 - Snoozes are limited, and an alarm can check a few minutes later that you're really up. If you're not, it rings again.
 - Tap the clock on Home to see your alarms. Tap a time at the top to set it at once. Hold an alarm to lock it, so it can't be switched off or changed until the lock ends.
 - From the evening before, the next alarm's time shows under the date on Home.
+- The side button now attaches a picture of the screen you were on in the chat and the card too, not only in the small box.
 - The picture on an update's page is now in the middle with an orange frame around it.
 
 # 2026-12-29

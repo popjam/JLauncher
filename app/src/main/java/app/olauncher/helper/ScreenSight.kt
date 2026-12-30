@@ -33,10 +33,7 @@ object ScreenSight {
             SightRules.takes(whole) { isPrivate(app, it) }
         })
         return Look { then ->
-            worker.execute {
-                val yes = runCatching { answer.get() }.getOrDefault(false)
-                main.post { then(yes) }
-            }
+            worker.execute { then(runCatching { answer.get() }.getOrDefault(false)) }
         }
     }
 

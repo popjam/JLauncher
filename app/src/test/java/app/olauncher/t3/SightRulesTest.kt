@@ -77,4 +77,17 @@ class SightRulesTest {
         assertFalse(SightRules.bare(T3Draft(added = listOf(shot, shot.copy(id = "b"))), "a"))
         assertFalse(SightRules.bare(T3Draft(added = listOf(shot)), null))
     }
+
+    @Test
+    fun aKeyPressWithNothingSaidSendsNoPictureByItself() {
+        val shot = T3Added("a", T3Added.Kind.IMAGE, "screen.jpg", "/x", "image/jpeg", 1)
+        val own = shot.copy(id = "b")
+        assertTrue(SightRules.needsWords(T3Draft(added = listOf(shot)), "a", byKey = true))
+        assertTrue(SightRules.needsWords(T3Draft(), null, byKey = true))
+        assertFalse(SightRules.needsWords(T3Draft(added = listOf(shot)), "a", byKey = false))
+        assertFalse(SightRules.needsWords(T3Draft(added = listOf(shot, own)), "a", byKey = true))
+        assertFalse(SightRules.needsWords(T3Draft(text = "hi", added = listOf(shot)), "a", byKey = true))
+        assertFalse(SightRules.needsWords(T3Draft(added = listOf(own)), null, byKey = true))
+        assertFalse(SightRules.needsWords(T3Draft(quote = "said"), null, byKey = true))
+    }
 }

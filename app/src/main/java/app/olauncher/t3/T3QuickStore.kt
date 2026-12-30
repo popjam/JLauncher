@@ -84,6 +84,9 @@ object T3QuickStore {
     fun chatShot(context: Context): String? = prefs(context).getString("chatShot", null)
     fun setChatShot(context: Context, id: String?) = prefs(context).edit().putString("chatShot", id).apply()
 
+    fun shot(context: Context, key: String): String? = if (key == T3QuickRules.DRAFT_KEY) autoShot(context) else chatShot(context)
+    fun setShot(context: Context, key: String, id: String?) = if (key == T3QuickRules.DRAFT_KEY) setAutoShot(context, id) else setChatShot(context, id)
+
     fun iconsOpen(context: Context) = prefs(context).getBoolean("iconsOpen", true)
     fun setIconsOpen(context: Context, on: Boolean) = prefs(context).edit().putBoolean("iconsOpen", on).apply()
 

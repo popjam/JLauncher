@@ -164,9 +164,8 @@ class QuickSheetFragment : Fragment() {
     private lateinit var root: FrameLayout
     private lateinit var card: OverlayCard
     private var strip: OverlayStrip? = null
-    private var sight = 0
+    private val unseen by lazy { AddScreen.Unseen(key, handler) }
     private var look: ScreenSight.Look? = null
-    private var hidden = false
     private var sketch: SketchPage? = null
     private lateinit var face: PixelFaceView
     private lateinit var assistantFace: app.olauncher.ui.t3ui.AssistantFaceView
@@ -339,7 +338,7 @@ class QuickSheetFragment : Fragment() {
                 setMargins(side.dpToPx(), 12.dpToPx(), side.dpToPx(), if (compact) 8.dpToPx() else Sheet.GAP.dpToPx())
             })
             setOnTouchListener { _, e ->
-                if (e.actionMasked == MotionEvent.ACTION_UP && !hidden) {
+                if (e.actionMasked == MotionEvent.ACTION_UP && !unseen.hidden) {
                     if (compact && bar.recording) bar.throwAway(keyboard = false) { close() }
                     else {
                         if (bar.recording) Dictation.cancel(context)
@@ -356,7 +355,7 @@ class QuickSheetFragment : Fragment() {
             WindowInsetsCompat.CONSUMED
         }
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, back)
-        if (hidden) card.visibility = View.INVISIBLE else slideIn()
+        if (unseen.hidden) card.visibility = View.INVISIBLE else slideIn()
         return root
     }
 
@@ -410,9 +409,9 @@ class QuickSheetFragment : Fragment() {
     override fun onStop() {
         if (activity?.isFinishing != true) saveText()
         if (!busy && !FilePicking.active && activity?.isChangingConfigurations != true) {
-            sight++
+            unseen.cancel()
             endRecording()
-            if (compact) dropAutoShot()
+            dropAutoShot()
         }
         T3VoiceSend.gone(key, onLateWords)
         T3Drafts.removeListener(onDraft)
@@ -503,7 +502,10 @@ class QuickSheetFragment : Fragment() {
             return
         }
         if (compact) { if (opening) openCompact() else press() }
-        else if (opening) open(fresh = true) else press()
+        else if (opening) {
+            dropAutoShot()
+            open(fresh = true, looking = look.also { look = null })
+        } else press()
     }
 
     private fun openCompact() {
@@ -515,44 +517,29 @@ class QuickSheetFragment : Fragment() {
         projectKey = null
         T3QuickStore.setProject(app, null)
         T3Drafts.update(app, key) { d -> T3Draft(text = d.text, added = d.files, quote = d.quote) }
-        val unseen = draft.text.isNotBlank()
+        val kept = draft.text.isNotBlank()
         T3QuickStore.setWordsWaiting(app, false)
         bar.text = draft.text
         render()
-        val records = !unseen && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)
-        val asksMic = !VoiceNotes.canRecord(app)
-        val now = ++sight
-        val service = MyAccessibilityService.service
-        val looking = look.also { look = null }
-        fun reveal() {
-            if (!hidden || now != sight || view == null) return
-            hidden = false
-            card.visibility = View.VISIBLE
+        val records = !kept && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)
+        showSeen(app, look.also { look = null }, card, records)
+    }
+
+    private fun showSeen(app: android.content.Context, looking: ScreenSight.Look?, shown: View, records: Boolean) {
+        val asksMic = records && !VoiceNotes.canRecord(app)
+        val hid = unseen.take(app, looking, hide = { shown.visibility = View.INVISIBLE }) {
+            if (view == null) return@take
+            shown.visibility = View.VISIBLE
             slideIn()
             if (!records) focusBox() else if (asksMic) startMic()
         }
-        if (service != null && looking != null) {
-            hidden = true
-            card.visibility = View.INVISIBLE
-            looking.then { yes ->
-                if (!yes || !hidden || now != sight) return@then reveal()
-                AddScreen.quietly(app, key, service, wanted = { now == sight }) {
-                    if (hidden) reveal() else if (now == sight) sight++
-                }
-            }
-            handler.postDelayed({ reveal() }, SIGHT_MS)
-        } else if (!records) focusBox()
-        if (records && !(asksMic && hidden)) startMic()
+        if (!records) {
+            if (!hid) focusBox()
+        } else if (!(asksMic && hid)) startMic()
     }
 
     private fun dropAutoShot() {
-        val app = context?.applicationContext ?: return
-        val id = T3QuickStore.autoShot(app) ?: return
-        T3QuickStore.setAutoShot(app, null)
-        val left = T3Drafts.get(app, key).added.filter { it.id == id }
-        if (left.isEmpty()) return
-        T3Drafts.update(app, key) { it.minus(id) }
-        T3Files.delete(left)
+        context?.let { AddScreen.drop(it, key) }
     }
 
     private fun whenAdded(action: () -> Unit) = T3Pickers.whenAdded(key) { if (view != null) action() }
@@ -622,15 +609,16 @@ class QuickSheetFragment : Fragment() {
 
     private var afterSketch: (() -> Unit)? = null
 
-    private fun open(fresh: Boolean) {
+    private fun open(fresh: Boolean, looking: ScreenSight.Look? = null) {
         val app = requireContext().applicationContext
         touched = false
         loadKept()
         decide(app)
         render()
-        val unseen = T3QuickStore.wordsWaiting(app) && draft.text.isNotBlank()
+        val kept = T3QuickStore.wordsWaiting(app) && draft.text.isNotBlank()
         T3QuickStore.setWordsWaiting(app, false)
-        if (fresh && !unseen && !assistantLocked && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)) startMic() else focusBox()
+        val records = fresh && !kept && !assistantLocked && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)
+        showSeen(app, looking, root, records)
         // Fresh copies of the inbox and the projects; a reply that was missed takes over only while nothing was done yet
         thread(name = "t3-quick-open") {
             val signedIn = T3Store(app).signedIn
@@ -694,7 +682,7 @@ class QuickSheetFragment : Fragment() {
 
     /** A press of the side key in the open sheet */
     fun press() {
-        if (view == null || hidden) return
+        if (view == null || unseen.hidden) return
         sketch?.let {
             afterSketch = { if (view != null) press() }
             return it.finish()
@@ -707,7 +695,7 @@ class QuickSheetFragment : Fragment() {
                 if (listShown) hideList()
             }
             T3KeyAction.START_MIC -> startMic()
-            T3KeyAction.STOP_AND_SEND -> whenAdded { if (bar.recording) stopAndSend(byKey = compact) }
+            T3KeyAction.STOP_AND_SEND -> whenAdded { if (bar.recording) stopAndSend(byKey = true) }
             T3KeyAction.NEW_CHAT -> newMessage()
             T3KeyAction.NOTHING -> {}
         }
@@ -1311,7 +1299,8 @@ class QuickSheetFragment : Fragment() {
         }
         saveText()
         val before = draft
-        val bare = SightRules.bare(before, T3QuickStore.autoShot(app)) || !before.canSend
+        val shot = T3QuickStore.autoShot(app)
+        val needsWords = SightRules.needsWords(before, shot, byKey)
         val p = shown()
         if (p == null && !compact) {
             bar.holdArrow()
@@ -1327,10 +1316,10 @@ class QuickSheetFragment : Fragment() {
         )
         val pa = out.assistant || T3Pa.isPa(out.iconId, out.projectTitle)
         T3QuickStore.setProject(app, null)
+        T3QuickStore.setAutoShot(app, null)
         micStarted = false
         if (Dictation.onEnded === micEnded) Dictation.onEnded = null
-        T3VoiceSend.send(app, out, page = null, beforeSend = { if (pa) T3QuickStore.setSending(app) }, needsWords = compact && byKey && bare,
-            autoShot = if (compact) T3QuickStore.autoShot(app) else null) { o, outcome, failure ->
+        T3VoiceSend.send(app, out, page = null, beforeSend = { if (pa) T3QuickStore.setSending(app) }, needsWords = needsWords, autoShot = shot) { o, outcome, failure ->
             when (outcome) {
                 T3SendOutcome.SENT -> {}
                 T3SendOutcome.WAIT -> app.showToast(T3QueueRows.waitingWords(app, o))
@@ -1426,6 +1415,7 @@ class QuickSheetFragment : Fragment() {
         }
         T3Drafts.update(app, key) { T3Draft() }
         T3QuickStore.setProject(app, null)
+        T3QuickStore.setAutoShot(app, null)
         if (pa) T3QuickStore.setSending(app)
         sending = true
         T3Outbox.send(app, out, unreachableWaits = true) { outcome, failure -> sent(app, out, outcome, failure, stay) }
@@ -1590,18 +1580,11 @@ class QuickSheetFragment : Fragment() {
         whenAdded {
             if (!dropRecording()) return@whenAdded
             saveText()
-            dropUnusedChatShot(host)
+            AddScreen.drop(host, T3AssistantSend.DRAFT_KEY)
             T3QuickStore.setChatShot(host, T3QuickStore.autoShot(host))
             T3QuickStore.setAutoShot(host, null)
             host.openChat()
         }
-    }
-
-    private fun dropUnusedChatShot(context: android.content.Context) {
-        val old = T3Drafts.get(context, T3AssistantSend.DRAFT_KEY)
-        if (old.added.isEmpty() || !SightRules.bare(old, T3QuickStore.chatShot(context))) return
-        T3Drafts.update(context, T3AssistantSend.DRAFT_KEY) { T3Draft() }
-        T3Files.delete(old.added)
     }
 
     private fun openAssistantPage() {
@@ -1651,7 +1634,6 @@ class QuickSheetFragment : Fragment() {
 
     companion object {
         private const val COMPACT = "compact"
-        private const val SIGHT_MS = 900L
         private const val SKETCH_PX = 1000
 
         fun overlay() = QuickSheetFragment().apply { arguments = Bundle().apply { putBoolean(COMPACT, true) } }

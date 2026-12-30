@@ -45,4 +45,7 @@ object SightRules {
 
     fun bare(draft: T3Draft, autoShot: String?): Boolean =
         autoShot != null && draft.text.isBlank() && draft.quote.isBlank() && draft.added.all { it.id == autoShot }
+
+    fun needsWords(draft: T3Draft, autoShot: String?, byKey: Boolean): Boolean =
+        byKey && (bare(draft, autoShot) || !draft.canSend && draft.quote.isBlank())
 }
