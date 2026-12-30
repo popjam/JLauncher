@@ -1473,6 +1473,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   No picture in time (a private app, a stall, accessibility off), or no keyboard within the 2 s = one finished look without the keyboard, which comes on a tap in the box (`SheetRules.plain`). The overlay and the card have no
   cover, and a few frames can show the change. Typing over an app also keeps a sharp picture of it behind the glass,
   so its resizing isn't seen (`StillView`, not over Home). Not typing (side button, bubble) over an app with its keyboard up = that keyboard stays under the page until the box is tapped.
+- The cover must never outlast its limit: half a second after giving up it goes whatever the keyboard does (`SheetStage.letGo`; Android can show the keyboard after it was told to hide it), and after 7 s it
+  removes itself on its own thread. Anything new that waits for the keyboard needs such an end too.
 - The header's size is chosen in `content.onMeasure`, in the same pass as the keyboard's insets, never posted. Back with the keyboard up lays the page out for no keyboard and hides it in the same frame.
 - Time the app behind shows under Glass chat, the overlay or the card still counts for that app (`helper/Behind.kt`, added in `EventLogWrapper.getForegroundStatsByTimestamps`), and a block for it
   closes our window.

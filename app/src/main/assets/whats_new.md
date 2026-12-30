@@ -1,4 +1,5 @@
 # 2026-12-31
+- Opening Glass chat could leave a frozen picture of the screen. It now always goes away by itself.
 - Adding an alarm or changing its time no longer leaves an empty box stuck on the screen.
 - Experimental Tama: new pets start with the normal games, and the new ones unlock as the pet grows.
 - Glass chat now opens sooner, and nothing in it moves when the keyboard comes. When it can't open the keyboard right away, a tap in the box brings it.

@@ -198,6 +198,17 @@ internal class SheetStage(private val activity: Activity, private val service: (
         told = true
         asked?.invoke()
         if (waiting) open(mine) else steady(mine, 0)
+        main.postDelayed({ if (mine == run) letGo() }, LET_GO_MS)
+    }
+
+    private fun letGo() {
+        if (!covered) return
+        if (!waiting) return uncover()
+        covered = false
+        picture = null
+        box = null
+        cover.lift()
+        if (ready) reveal()
     }
 
     fun go(typing: Boolean, box: View?, shown: () -> Unit, seen: () -> Unit) {
@@ -477,6 +488,7 @@ internal class SheetStage(private val activity: Activity, private val service: (
         private const val LOST_MS = 4_000L
         private const val KEYS_MS = 700L
         private const val COVER_MS = 2_000L
+        private const val LET_GO_MS = 500L
         private const val STEADY_FRAMES = 1
         private const val LEAVE_MS = 450L
         private const val SETTLE_MS = 160L
@@ -517,6 +529,7 @@ internal class SheetCover {
             manager = windows
             whenOnScreen(made, settled) { tell(true) }
             own.postDelayed({ tell(true) }, DRAWN_MS)
+            own.postDelayed({ if (view === made) remove() }, MOST_MS)
         }
     }
 
@@ -562,6 +575,7 @@ internal class SheetCover {
 
     private companion object {
         const val DRAWN_MS = 200L
+        const val MOST_MS = 7_000L
         const val UP_MS = 120L
         const val SLID_MS = 420L
         val own by lazy { Handler(HandlerThread("sheet-cover", Process.THREAD_PRIORITY_DISPLAY).apply { start() }.looper) }
