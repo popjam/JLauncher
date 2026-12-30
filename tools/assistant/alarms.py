@@ -11,6 +11,7 @@ OPS = {
     "alarm.lock": "alarm lock",
 }
 LISTS = ("tasks", "days")
+CHECK_WORDS = {"on": "tap", "true": "tap", "yes": "tap", "false": "off", "no": "off"}
 FIELDS = {"steps": "steps", "shakes": "shakes", "sums": "sums"}
 CHECKS = {"off": "no check after", "tap": "check after: tap", "steps": "check after: more steps", "still": "check after: lying still"}
 
@@ -27,6 +28,8 @@ def add_parsers(sub):
     edit.add_argument("changes", nargs="+")
     for name in ("on", "off", "skip", "unskip", "delete"):
         verbs.add_parser(name).add_argument("alarm", nargs="+")
+    check = verbs.add_parser("check")
+    check.add_argument("alarm", nargs="+")
     lock = verbs.add_parser("lock")
     lock.add_argument("alarm", nargs="+")
     lock.add_argument("--for", dest="length")
@@ -84,11 +87,34 @@ def changes(pairs):
     for k, v in areas.as_object(pairs).items():
         if k in LISTS:
             out[k] = P.as_days(v) if k == "days" and str(v).lower() != "once" else [] if k == "days" else [x.strip() for x in str(v).split(",") if x.strip()]
+        elif k == "check":
+            out[k] = check_word(v)
         elif k == "time":
             out[k] = "%02d:%02d" % divmod(L.parse_clock(str(v)), 60)
         else:
             out[k] = "" if v is None else v
     return out
+
+
+def check_word(v):
+    word = str(v).strip().lower()
+    word = CHECK_WORDS.get(word, word)
+    if word not in CHECKS:
+        raise Refused("The still-up check is on, off, tap, steps or still.")
+    return word
+
+
+def set_check(ctx, words):
+    if len(words) < 2:
+        raise Refused("Say which alarm (or all), then on, off, tap, steps or still.")
+    word = check_word(words[-1])
+    alarms = shared(ctx)[1]
+    every = " ".join(words[:-1]).strip().lower() == "all"
+    chosen = [a for a in alarms if a.get("check") != word] if every else [pick(alarms, words[:-1])]
+    if not chosen:
+        return print("Nothing to change: %s." % (CHECKS[word] if alarms else "the phone has no alarms"))
+    for a in chosen:
+        print(P.send(ctx, "alarm.edit", {"alarm": a["id"], "changes": {"check": word}}, "Alarm %s: %s" % (title(a), CHECKS[word])))
 
 
 def show(ctx):
@@ -104,6 +130,8 @@ def cmd(ctx, args):
     what = args.what
     if what in (None, "show"):
         return show(ctx)
+    if what == "check":
+        return set_check(ctx, args.alarm)
     if what == "set":
         minute = L.parse_clock(" ".join(args.time))
         values = {"time": "%02d:%02d" % divmod(minute, 60)}

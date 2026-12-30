@@ -47,7 +47,7 @@ data class Alarm(
     val tag: String? = null,
     val snoozes: Int = 1,
     val snoozeMinutes: Int = 5,
-    val check: AlarmCheck = AlarmCheck.TAP,
+    val check: AlarmCheck = AlarmCheck.OFF,
     val sound: String? = null,
     val soundName: String? = null,
     val volume: Int = 100,

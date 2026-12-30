@@ -2103,7 +2103,8 @@
     <string name="alarm_difficult">Hard</string>
     <string name="alarm_snoozes">Snoozes</string>
     <string name="alarm_snooze_minutes">Snooze minutes</string>
-    <string name="alarm_check">Check after</string>
+    <string name="alarm_check">Check I\'m still up</string>
+    <string name="alarm_check_by">Check by</string>
     <string name="alarm_check_tap">Tap</string>
     <string name="alarm_check_steps">More steps</string>
     <string name="alarm_check_still">Lying still</string>
@@ -2143,7 +2144,8 @@
     <string name="info_alarm_saved">What has to be found again when it rings. Without one, walking takes its place.</string>
     <string name="info_alarm_snoozes">How many times it can be snoozed. 0 means never.</string>
     <string name="info_alarm_snooze_minutes">How long one snooze lasts.</string>
-    <string name="info_alarm_check">Makes sure you stay up. If the check fails, it rings again with every task and no snoozes.</string>
+    <string name="info_alarm_check">Asks again a few minutes after the tasks are done. If the check fails, it rings again with every task and no snoozes.</string>
+    <string name="info_alarm_check_by">Tap: answer "Are you up?". More steps: walk again. Lying still: it rings if the phone stops moving.</string>
     <string name="info_alarm_sound">The sound it rings with.</string>
     <string name="info_alarm_volume">How loud it rings. Turning the phone down while it rings changes nothing.</string>
     <string name="info_alarm_louder">Starts quietly and rises to full volume.</string>

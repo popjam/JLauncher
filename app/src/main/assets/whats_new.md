@@ -5,6 +5,9 @@
 - Adding an alarm or changing its time no longer leaves an empty box stuck on the screen.
 - Experimental Tama: new pets start with the normal games, and the new ones unlock as the pet grows.
 - New in Projects › JLauncher: Workout. It shows the workout that's next, you tap a weight to change it and tap Done when you've finished, and Progress shows your sessions and how much each exercise has gone up.
+- Each alarm has a switch, Check I'm still up, for the check a few minutes after its tasks. It starts switched off on new alarms.
+- While an alarm rings, its screen stays open until its tasks are done. Leaving it brings it straight back; calls still work.
+- Marking an update urgent, or taking that off, now shows straight away.
 - Glass chat now opens sooner, and nothing in it moves when the keyboard comes. When it can't open the keyboard right away, a tap in the box brings it.
 - The assistant's reply bubble now follows your finger as soon as you move it, without holding it first. A quick sideways flick still throws it away.
 
@@ -33,9 +36,6 @@
 - From the evening before, the next alarm's time shows under the date on Home.
 - The side button now attaches a picture of the screen you were on in the chat and the card too, not only in the small box.
 - The picture on an update's page is now in the middle with an orange frame around it.
-- Fixed: after changing an alarm's time, an empty box stayed on the screen and wouldn't close.
-- While an alarm rings, its screen stays open until its tasks are done. Leaving it brings it straight back; calls still work.
-- Marking an update urgent, or taking that off, now shows straight away.
 
 # 2026-12-29
 - Assistant chat can now be blocked in Lockdown's Apps and websites list, including on breaks. The side button, notifications and avatar still work, and password, yes/no and approval cards still open.

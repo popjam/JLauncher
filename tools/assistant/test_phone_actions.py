@@ -193,6 +193,10 @@ class Wake(unittest.TestCase):
             (["lock", "Work", "--for", "8h"], "alarm.lock", {"alarm": "a1", "minutes": 480}),
             (["edit", "work", "time=6:45", "days=weekends", "tasks=steps,sums", "steps=50", "louder=off"], "alarm.edit",
              {"alarm": "a1", "changes": {"time": "06:45", "days": ["sat", "sun"], "tasks": ["steps", "sums"], "steps": 50, "louder": False}}),
+            (["edit", "work", "check=off"], "alarm.edit", {"alarm": "a1", "changes": {"check": "off"}}),
+            (["check", "7am", "off"], "alarm.edit", {"alarm": "a1", "changes": {"check": "off"}}),
+            (["check", "a2", "on"], "alarm.edit", {"alarm": "a2", "changes": {"check": "tap"}}),
+            (["check", "all", "off"], "alarm.edit", {"alarm": "a1", "changes": {"check": "off"}}),
             (["edit", "work", "days=once", "name=none"], "alarm.edit", {"alarm": "a1", "changes": {"days": [], "name": ""}}),
         ]:
             with self.subTest(argv=argv):

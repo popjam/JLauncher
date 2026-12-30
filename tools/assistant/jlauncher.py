@@ -73,6 +73,7 @@ Now on the phone (wakes it and waits; a command the phone doesn't take in 2 minu
                                   sums sumsLevel=easy|medium|hard snoozes snoozeMinutes check=off|tap|steps|still volume
                                   louder vibrate screen=character|plain|sunrise|red|checklist
   alarm on|off|skip|unskip|delete <alarm>   by its time, name or id
+  alarm check <alarm|all> on|off|tap|steps|still   the check a few minutes after that James is still up (on = tap)
   alarm lock <alarm> [--for 8h]   no switching off, changing, skipping or deleting until it ends (an hour more without --for)
   timer <length> [--label x]      a timer in the phone's clock app, e.g. 90s, 10m, 1h30m
   sound normal|vibrate|silent     the ringer (silent may turn Do Not Disturb on)

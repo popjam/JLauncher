@@ -356,8 +356,11 @@ class AlarmFragment : SettingsBaseFragment() {
         items += numbered(row("alarm.snoozes", getString(R.string.alarm_snoozes), R.string.info_alarm_snoozes, alarm.snoozes.toString()), alarm.snoozes, Alarm.SNOOZES.first, Alarm.SNOOZES.last) { n -> edit { it.copy(snoozes = n) } }
         if (alarm.snoozes > 0) items += numbered(row("alarm.snoozeMinutes", getString(R.string.alarm_snooze_minutes), R.string.info_alarm_snooze_minutes, alarm.snoozeMinutes.toString(), level = 1),
             alarm.snoozeMinutes, Alarm.SNOOZE_MINUTES.first, Alarm.SNOOZE_MINUTES.last) { n -> edit { it.copy(snoozeMinutes = n) } }
-        items += cycle("alarm.check", getString(R.string.alarm_check), R.string.info_alarm_check, AlarmPages.CHECKS.map { getString(it.second) },
-            AlarmPages.CHECKS.indexOfFirst { it.first == alarm.check }) { i -> edit { it.copy(check = AlarmPages.CHECKS[i].first) } }
+        items += switch("alarm.check", getString(R.string.alarm_check), R.string.info_alarm_check, alarm.check != AlarmCheck.OFF) { on ->
+            edit { it.copy(check = if (on) AlarmCheck.TAP else AlarmCheck.OFF) }
+        }
+        if (alarm.check != AlarmCheck.OFF) items += cycle("alarm.checkBy", getString(R.string.alarm_check_by), R.string.info_alarm_check_by, AlarmPages.CHECKS.map { getString(it.second) },
+            AlarmPages.CHECKS.indexOfFirst { it.first == alarm.check }, level = 1) { i -> edit { it.copy(check = AlarmPages.CHECKS[i].first) } }
         items += row("alarm.sound", getString(R.string.alarm_sound), R.string.info_alarm_sound, alarm.soundName ?: getString(R.string.alarm_sound_default)) { pickSound(alarm) }
         items += row("alarm.volume", getString(R.string.alarm_volume), R.string.info_alarm_volume,
             control = Control.Slider(alarm.volume, Alarm.VOLUME.first, Alarm.VOLUME.last, 5, { "$it%" }) { v -> edit { it.copy(volume = v) } })
@@ -451,7 +454,7 @@ class AlarmFragment : SettingsBaseFragment() {
     }
 }
 
-internal val AlarmPages.CHECKS get() = listOf(AlarmCheck.OFF to R.string.off, AlarmCheck.TAP to R.string.alarm_check_tap, AlarmCheck.STEPS to R.string.alarm_check_steps, AlarmCheck.STILL to R.string.alarm_check_still)
+internal val AlarmPages.CHECKS get() = listOf(AlarmCheck.TAP to R.string.alarm_check_tap, AlarmCheck.STEPS to R.string.alarm_check_steps, AlarmCheck.STILL to R.string.alarm_check_still)
 
 internal val AlarmPages.LOOKS get() = listOf(AlarmLook.CHARACTER to R.string.alarm_look_character, AlarmLook.PLAIN to R.string.alarm_look_plain, AlarmLook.SUNRISE to R.string.alarm_look_sunrise,
     AlarmLook.RED to R.string.alarm_look_red, AlarmLook.CHECKLIST to R.string.alarm_look_checklist)

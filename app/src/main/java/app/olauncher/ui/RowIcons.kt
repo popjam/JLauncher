@@ -62,7 +62,7 @@ internal object RowIcons {
             "labels" to ListIcons.TAG, "phrases" to StatIcons.CHAT, "labelsDefault" to StatIcons.LOOP, "labelsClear" to TRASH, "phrasesClear" to TRASH, "card:" to SettingsIcons.CARDS,
             "alarm." to BELL, "alarm.on" to StatIcons.CHECK, "alarm.time" to CLOCK, "alarm.days" to FolderIcons.CALENDAR, "alarm.tasks" to FolderIcons.LIST, "alarm.steps" to StatIcons.STEPS,
             "alarm.shakes" to StatIcons.PHONE_SMALL, "alarm.sums" to AlarmIcons.SUMS, "alarm.hard" to FolderIcons.SLIDERS, "alarm.code" to AlarmIcons.CODE, "alarm.photo" to AlarmIcons.CAMERA,
-            "alarm.tag" to WIFI, "alarm.snoozes" to StatIcons.SLEEP, "alarm.snoozeMinutes" to CLOCK, "alarm.check" to EYE, "alarm.sound" to StatIcons.MUSIC, "alarm.volume" to FolderIcons.SLIDERS,
+            "alarm.tag" to WIFI, "alarm.snoozes" to StatIcons.SLEEP, "alarm.snoozeMinutes" to CLOCK, "alarm.check" to EYE, "alarm.checkBy" to FolderIcons.SLIDERS, "alarm.sound" to StatIcons.MUSIC, "alarm.volume" to FolderIcons.SLIDERS,
             "alarm.louder" to FolderIcons.CHART, "alarm.vibrate" to StatIcons.PHONE_SMALL, "alarm.look" to StatIcons.SUN, "alarm.name" to SettingsIcons.NOTES, "alarm.delete" to TRASH,
             "alarms." to CLOCK, "alarms.onHome" to StatIcons.HOME, "alarms.clockOpens" to BELL, "alarms.checkSteps" to StatIcons.STEPS, "alarms.stillMinutes" to StatIcons.SLEEP,
             "alarms.louderSeconds" to FolderIcons.CHART,
