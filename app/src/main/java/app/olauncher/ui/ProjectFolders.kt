@@ -45,6 +45,8 @@ internal class Folder(
     val shown: ((Context) -> Boolean)? = null,
     val settingsPage: String? = null,
     val onShown: ((Fragment) -> Unit)? = null,
+    val lock: NavRoute? = null,
+    val settingsTo: ((Fragment) -> NavRoute?)? = null,
 ) {
     sealed class Kind {
         class Children(val children: List<Folder>) : Kind()
@@ -179,8 +181,19 @@ internal object ProjectFolders {
         val lists = parent.children.filter { it.isList }.mapTo(HashSet()) { it.name }
         val locked = parent.children.filter { it.path != path && lockedSurface(context, it) != null }.mapTo(HashSet()) { it.name }
         val names = parent.children.map { it.name }
+        val gone = unreachable(parent.children, path, { it.shown?.invoke(context) != false }, { RowGate.until(context, it) != null })
         val closed = names - RowLocks.behindLock(parentPath, behindT3Lock(context, parentPath), names).toSet()
-        return FolderPaths.siblings(parentPath, order, hidden(context, parent) + locked + closed, lists, path)
+        return FolderPaths.siblings(parentPath, order, hidden(context, parent) + locked + closed + gone, lists, path)
+    }
+
+    fun unreachable(children: List<Folder>, path: String, shown: (Folder) -> Boolean, locked: (NavRoute) -> Boolean): Set<String> =
+        children.filter { child ->
+            child.path != path && (!shown(child) || child.kind is Folder.Kind.Children && child.lock?.let(locked) == true)
+        }.mapTo(HashSet()) { it.name }
+
+    fun gates(path: String): List<NavRoute> {
+        val parts = path.split('/')
+        return parts.indices.mapNotNull { find(parts.take(it + 1).joinToString("/")) }.filter { it.kind is Folder.Kind.Children }.mapNotNull { it.lock }
     }
 
     /** Where pulling up from [path] goes: its parent folder, or for a project the Projects list */
@@ -194,7 +207,7 @@ internal object ProjectFolders {
     /** The settings page (a path) for [path]: its own, or its project's ([FolderPaths.settingsOf]) */
     fun settingsPath(context: Context, path: String): String {
         val folder = find(path) ?: return FolderPaths.project(path)
-        if (folder.projectSettings) return FolderPaths.project(path)
+        if (folder.projectSettings || folder.settingsTo != null) return FolderPaths.project(path)
         val kind = when {
             FolderPaths.isProject(path) -> FolderPaths.Kind.PROJECT
             folder.kind is Folder.Kind.Data -> FolderPaths.Kind.DATA
@@ -205,6 +218,7 @@ internal object ProjectFolders {
 
     fun settingsRoute(from: Fragment, path: String): NavRoute? {
         val context = from.context ?: return null
+        find(path)?.settingsTo?.let { return it(from) }
         find(path)?.settingsPage?.let { return Routes.settings(from, it) }
         return Routes.itemSettings(from, SettingsFragment.PROJECTS, settingsPath(context, path))
     }
@@ -298,6 +312,13 @@ internal object ProjectFolders {
                 onTap = { f -> if (f.context?.let { T3Gate.refusesSurface(it, surface) } == false) Nav.open(f, route) })
         }
         val hintTap = hintTap(context, child, hint)
+        val gate = child.lock
+        if (gate != null && child.kind is Folder.Kind.Children) {
+            val route = route(context, child.path)
+            return DataRow(child.name, title, child.icon, color, hint,
+                onTap = { f -> f.context?.let { Nav.open(f, if (RowGate.until(it, gate) != null) gate else route) } },
+                hintTap = hintTap.takeIf { RowGate.until(context, gate) == null }, lock = { gate })
+        }
         return when (val kind = child.kind) {
             is Folder.Kind.Children, is Folder.Kind.Data, is Folder.Kind.Custom -> DataRow(child.name, title, child.icon, color, hint, open = route(context, child.path), hintTap = hintTap)
             is Folder.Kind.Page -> DataRow(child.name, title, child.icon, color, hint, onTap = { f -> Nav.open(f, kind.route(f)) }, hintTap = hintTap, lock = { f -> kind.route(f) })

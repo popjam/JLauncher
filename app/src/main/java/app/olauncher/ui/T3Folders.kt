@@ -15,6 +15,7 @@ import app.olauncher.helper.Away
 import app.olauncher.helper.Reach
 import app.olauncher.helper.copyToClipboard
 import app.olauncher.helper.showToast
+import app.olauncher.t3.AssistantList
 import app.olauncher.t3.T3Card
 import app.olauncher.t3.T3CardList
 import app.olauncher.t3.T3CardWords
@@ -659,6 +660,9 @@ internal object T3FolderHints {
 
     fun assistant(context: Context): String? = app.olauncher.t3.T3AssistantStore.unread(context).takeIf { it > 0 }?.toString()
 
+    fun assistantTarget(context: Context): HintTarget? =
+        assistant(context)?.let { HintTarget("${AssistantMenu.PATH}/chat", route = AssistantPageFragment.route()) }
+
     fun old(context: Context): String? = T3Store(context).takeIf { it.signedIn }?.let {
         T3OldMail.cached(context)?.items?.size?.takeIf { n -> n > 0 }?.toString()
     }
@@ -679,6 +683,33 @@ internal object T3FolderHints {
     }
 }
 
+internal object AssistantMenu {
+    const val PATH = "t3/assistant"
+    const val BRAIN = "t3/assistant/brain"
+
+    fun folder(onShown: (Fragment) -> Unit): Folder {
+        val settings = { f: Fragment -> Routes.itemSettings(f, SettingsFragment.PROJECTS, AssistantPageFragment.settingsPath()) }
+        return Folder("assistant", { app.olauncher.t3.T3AssistantStore.name(it) }, T3Pa.GRID, Folder.Kind.Children(listOf(
+            Folder("chat", { it.getString(R.string.al_chat) }, T3Pa.GRID, Folder.Kind.Page { AssistantPageFragment.route() },
+                hint = T3FolderHints::assistant, lock = AssistantPageFragment.route()),
+            Folder("settings", { it.getString(R.string.settings) }, StatIcons.GEAR, Folder.Kind.Page(settings)),
+            brain(),
+        )), hint = T3FolderHints::assistant, hintTarget = T3FolderHints::assistantTarget,
+            shown = { app.olauncher.t3.T3AssistantStore.usable(it) && app.olauncher.t3.T3AssistantStore.chat(it)?.enabled != false },
+            onShown = onShown, lock = AssistantPageFragment.route(), settingsTo = AssistantListPages::settings)
+    }
+
+    private fun brain() = Folder("brain", { it.getString(R.string.al_brain) }, AssistantListPages.BRAIN, Folder.Kind.Children(listOf(
+        row("always", R.string.al_always, T3Icons.STAR) { AssistantListPages.alwaysRoute() },
+        row("memories", R.string.al_memories, AssistantListPages.icon(AssistantList.MEMORIES)) { AssistantListPages.route(AssistantList.MEMORIES) },
+        row("jobs", R.string.al_jobs, AssistantListPages.icon(AssistantList.JOBS)) { AssistantListPages.route(AssistantList.JOBS) },
+        row("changes", R.string.al_changes, AssistantListPages.icon(AssistantList.CHANGES)) { AssistantListPages.route(AssistantList.CHANGES) },
+    )), settingsTo = AssistantListPages::settings)
+
+    private fun row(name: String, title: Int, icon: String, route: () -> NavRoute) =
+        Folder(name, { it.getString(title) }, icon, Folder.Kind.Page { route() }, lock = route())
+}
+
 private fun t3Shown(f: Fragment) {
     T3RowNumbers.shown(f)
     ProjectsLive.shown(f, setOf(ProjectRegistry.T3)) { DataLists.changed(DataLists.FOLDER) }
@@ -686,8 +717,7 @@ private fun t3Shown(f: Fragment) {
 
 internal fun t3Folders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.T3, hint = T3FolderHints::project, hintTarget = T3FolderHints::projectTarget, actions = ::t3Actions, onShown = ::t3Shown, children = listOf(
-        Folder("assistant", { app.olauncher.t3.T3AssistantStore.name(it) }, T3Pa.GRID, Folder.Kind.Page { AssistantPageFragment.route() },
-            hint = T3FolderHints::assistant, shown = { app.olauncher.t3.T3AssistantStore.usable(it) && app.olauncher.t3.T3AssistantStore.chat(it)?.enabled != false }),
+        AssistantMenu.folder(::t3Shown),
         data("inbox", R.string.t3_inbox, T3Icons.INBOX, T3Lists.INBOX, hint = T3FolderHints::inbox,
             settings = ::t3InboxSettingsRows),
         data("old", R.string.t3_old_mail, T3Icons.ARCHIVE, T3Lists.OLD, hint = T3FolderHints::old),

@@ -40,7 +40,7 @@ class T3PagesTest {
     fun everyLineOfTheSampleIsKept() {
         val sent = JSONObject(File("src/test/resources/t3/settings-pages.json").readText()).getJSONArray("pages")
         val count = (0 until sent.length()).sumOf { sent.getJSONObject(it).getJSONArray("rows").length() }
-        assertEquals(count - 1, pages.pages.sumOf { it.rows.size })
+        assertEquals(count - 5, pages.pages.sumOf { it.rows.size })
     }
 
     @Test
@@ -111,8 +111,7 @@ class T3PagesTest {
         ).joinToString(",", """{"pages":[""", "]}")
         val read = T3PageRules.parse(JSONObject(json))!!
         val assist = read.page("assist")!!
-        assertEquals(listOf("chat", "changes"), assist.lines.map { it.key })
-        assertEquals(T3LineControl.Action("changes"), assist.lines.last().control)
+        assertEquals(listOf("chat"), assist.lines.map { it.key })
         assertNull(read.page("changes"))
         assertEquals(listOf("Messages"), assist.rows.filterIsInstance<T3PageHeading>().map { it.heading })
         assertTrue(read.children("assist").isEmpty())

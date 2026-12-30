@@ -72,7 +72,7 @@ object T3PageRules {
     const val MAIN = "main"
 
     private val ACTIONS = setOf(
-        "learnButton", "chatLook", "memories", "changes", "jobs", "resetAvatar", "waitingJobs", "phoneStatus", "connectPhone", "phoneAlertKey",
+        "learnButton", "chatLook", "resetAvatar", "waitingJobs", "phoneStatus", "connectPhone", "phoneAlertKey",
         "testAlert", "connectRaycast", "signOut", "projectIcons", "holdHome",
     )
     private val FILLED = setOf("machines", "projects", "options")
@@ -144,12 +144,7 @@ object T3PageRules {
     }
 
     fun known(pages: List<T3Page>): List<T3Page> {
-        val replaced = pages.filter { it.each == "changes" }.map { it.id }.toSet()
-        var all = pages.filter { it.id !in replaced }.map { page ->
-            page.copy(rows = page.rows.map { row ->
-                if (row is T3PageLine && (row.control as? T3LineControl.Page)?.page in replaced) row.copy(control = T3LineControl.Action("changes")) else row
-            })
-        }
+        var all = pages.filter { it.each != "changes" }
         while (true) {
             val open = all.filter { it.lines.isNotEmpty() || it.each in FILLED || it.id == "avatar" }.map { it.id }.toSet()
             val next = all.map { page ->

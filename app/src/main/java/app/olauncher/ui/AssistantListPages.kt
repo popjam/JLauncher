@@ -35,19 +35,16 @@ internal object AssistantListPages {
     const val LIST = "assistantList"
     const val ID = "assistantItem"
 
-    private const val MEMORIES_PATH = "assistant"
+    const val FROM_BRAIN = "assistantBrain"
+    private const val PAGE_MEMORY = "page"
 
     fun route(list: AssistantList): NavRoute = NavRoute(R.id.assistantListsFragment, bundleOf(LIST to list.wire), "")
 
     fun itemRoute(list: AssistantList, id: String): NavRoute = NavRoute(R.id.assistantItemFragment, bundleOf(LIST to list.wire, ID to id), "")
 
-    fun open(from: Fragment, name: String): Boolean {
-        val list = AssistantList.entries.firstOrNull { it.wire == name } ?: return false
-        Nav.open(from, route(list))
-        return true
-    }
+    fun alwaysRoute(): NavRoute = itemRoute(AssistantList.MEMORIES, PAGE_MEMORY).also { it.args.putBoolean(FROM_BRAIN, true) }
 
-    fun settings(from: Fragment): NavRoute = Routes.itemSettings(from, SettingsFragment.PROJECTS, T3SettingsLists.groupPath(MEMORIES_PATH))
+    fun settings(from: Fragment): NavRoute = Routes.itemSettings(from, SettingsFragment.PROJECTS, AssistantPageFragment.settingsPath())
 
     fun title(context: Context, list: AssistantList): String = context.getString(when (list) {
         AssistantList.MEMORIES -> R.string.al_memories
@@ -56,7 +53,7 @@ internal object AssistantListPages {
     })
 
     fun icon(list: AssistantList): String = when (list) {
-        AssistantList.MEMORIES -> BRAIN
+        AssistantList.MEMORIES -> StatIcons.BOOK
         AssistantList.CHANGES -> UNDO
         AssistantList.JOBS -> FolderIcons.LIST
     }
@@ -67,7 +64,7 @@ internal object AssistantListPages {
         AssistantList.JOBS -> AssistantListsRules.jobGroups(data?.jobs.orEmpty()).flatMap { g -> g.items.map { it.id } }
     }
 
-    private val BRAIN = listOf(
+    val BRAIN = listOf(
         "...XX.XX...",
         "..X..X..X..",
         ".XX..X..XX.",
@@ -144,8 +141,8 @@ class AssistantListsFragment : Fragment(), PageHost {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
         val args = arguments ?: Bundle().also { arguments = it }
-        val lists = AssistantList.entries
         val opened = AssistantList.of(args.getString(AssistantListPages.LIST))
+        val lists = RowGate.unlocked(context, AssistantList.entries, opened) { AssistantListPages.route(it) }
         args.putString(DataLists.KEY, opened.wire)
         return ViewPager2(context).apply {
             catchQuickSwipes()
@@ -162,6 +159,11 @@ class AssistantListsFragment : Fragment(), PageHost {
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
                     val list = lists.getOrNull(position) ?: return
+                    val shown = AssistantList.of(arguments?.getString(AssistantListPages.LIST))
+                    if (list != shown && RowGate.refuses(context, R.id.assistantListsFragment, AssistantListPages.route(list).args)) {
+                        lists.indexOf(shown).takeIf { it >= 0 }?.let { back -> post { setCurrentItem(back, true) } }
+                        return
+                    }
                     arguments?.putString(AssistantListPages.LIST, list.wire)
                     arguments?.putString(DataLists.KEY, list.wire)
                 }
@@ -215,7 +217,7 @@ class AssistantListFragment : ListPageFragment() {
     override val titleIcon: String get() = AssistantListPages.icon(list)
     override val titleIconColor: Int get() = ProjectRegistry.T3_AMBER
     override val settingsRoute: NavRoute get() = AssistantListPages.settings(this)
-    override val parentRoute: NavRoute get() = AssistantListPages.settings(this)
+    override val parentRoute: NavRoute get() = ProjectFolders.route(requireContext(), AssistantMenu.BRAIN)
     override val scrollKey: String get() = list.wire
 
     private val items by lazy { holdList<String>() }

@@ -1941,6 +1941,9 @@
     <string name="t3m_play">Play %1$s</string>
     <string name="t3m_pause">Pause %1$s</string>
     <string name="t3a_undone">Undone</string>
+    <string name="al_chat">Assistant</string>
+    <string name="al_brain">Brain</string>
+    <string name="al_always">Always in mind</string>
     <string name="al_memories">Memories</string>
     <string name="al_changes">Changes</string>
     <string name="al_jobs">Jobs</string>

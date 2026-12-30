@@ -8,6 +8,7 @@
 - Each alarm has a switch, Check I'm still up, for the check a few minutes after its tasks. It starts switched off on new alarms.
 - While an alarm rings, its screen stays open until its tasks are done. Leaving it brings it straight back; calls still work.
 - Marking an update urgent, or taking that off, now shows straight away.
+- Tapping your assistant on the T3 page now opens a menu with Assistant, Settings and Brain, where Always in mind, Memories, Jobs and Changes are. Tap the unread number to go straight to the chat.
 - Glass chat now opens sooner, and nothing in it moves when the keyboard comes. When it can't open the keyboard right away, a tap in the box brings it.
 - The assistant's reply bubble now follows your finger as soon as you move it, without holding it first. A quick sideways flick still throws it away.
 

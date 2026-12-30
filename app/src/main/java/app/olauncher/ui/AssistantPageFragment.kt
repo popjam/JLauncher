@@ -516,7 +516,7 @@ class AssistantPageFragment : Fragment() {
             tag = PULL
             addView(page)
             onDismiss = { if (isAdded) close() }
-            pullUpTo(this@AssistantPageFragment) { ProjectFolders.route(requireContext(), "t3") }
+            pullUpTo(this@AssistantPageFragment) { ProjectFolders.route(requireContext(), if (RowGate.assistantLocked(requireContext())) ProjectRegistry.T3 else AssistantMenu.PATH) }
         }
         if (!glass) return pull
         pull.onTouching = { down -> if (down) stoppedFling = android.os.SystemClock.uptimeMillis() - scrolledAt < FLING_MS }

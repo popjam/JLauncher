@@ -58,7 +58,7 @@ object Nav {
     )
 
     private val ignored = setOf(SwipeTargets.SWIPE_BACK, SettingsBaseFragment.HIGHLIGHT, SupplementsFragment.SELECTED, NewsletterStoriesFragment.ORDER,
-        Routes.FOCUS, LockdownFragment.LOCK_FOR)
+        Routes.FOCUS, LockdownFragment.LOCK_FOR, AssistantListPages.FROM_BRAIN)
 
     /** Destinations there's only ever one of: whatever their arguments, asking for one goes back to it */
     private val single = setOf(R.id.mainFragment)

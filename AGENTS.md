@@ -380,6 +380,9 @@ Behaviours (keep them on every page):
   refuses: its row wherever tapped, a hint into it (`RowGate.refusesPath`), sideways swipes along it (`siblings`, `refusesSwipe`) and, for the Inbox, its replies' notifications. "Lock T3" is
   the lock on the T3 app (`T3Lock`), which covers every T3 page. A lock on one thing holds from every route; the assistant's items follow the assistant's row.
 - Requests get through a locked T3 or Inbox: both then list only those (`T3Gate.inboxView`; behind a locked T3 row, `T3Lists.REQUESTS`).
+- The assistant's row and its Assistant row inside lock the chat itself (`Folder.lock`, also for `lists lock`). While that lock runs, the menu and everything under it is behind it
+  (`ProjectFolders.gates`): a tap on the row does what the chat would (block sheet, or the chat when a request waits) and swipes skip it. Brain's rows lock their own page, and the
+  lists' and items' pagers skip a locked one.
 - The assistant's row locked = the side button's chat and card refuse too, Share included (`T3QuickRules.refuses`, tested); the chat still opens for a waiting request. A voice note isn't covered.
 - Every assistant op says in `Op(locks = …)` which rows it changes (`Locks.now`, `undo`, `both`) or why none can be locked (`Locks.none`); `AssistantCoverageTest` fails without it. The rows
   are kept with the undo, so taking a change back is refused too while its row is locked; bringing back something deleted never is.
@@ -1106,6 +1109,9 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   list. t3-mock sends `runningTotal` (POST `/_run {"total": N}`).
 
 ## T3 project
+- The assistant's row on T3 (`AssistantMenu` in `ui/T3Folders.kt`) is a menu folder `t3/assistant`: Assistant (the chat), Settings (the assistant's settings page) and Brain
+  (`t3/assistant/brain`: Always in mind, the memory with id `page`; Memories; Jobs; Changes). The row's number is a hint that opens the chat. The chat pulls up to the menu, the lists and Always in
+  mind to Brain. `t3/assistant` is also `QuickSheetSettings.PATH`, so the menu and Brain carry `Folder.settingsTo` (the assistant's settings) and never have settings pages of their own.
 - T3 (`ui/T3Folders.kt`, `ui/T3Pages.kt`, `ui/T3NewUpdateFragment.kt`, package `t3/`, quiz screens in `ui/t3quiz/`) is a
   phone client of T3 Mod's `/api/mods/jlauncher-quiz` API: Inbox, Updates (T3 Mod's Updates list), New update.
 - The Inbox is T3 Mod's shared inbox (both machines): one list, newest first, each row the project's pixel icon from the
@@ -1450,8 +1456,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   file before it is read again, so a forgotten memory doesn't stay.
 - Shut whenever the chat is (`T3Gate.listsShut`: Lock Personal Assistant, a timed block, lockdown, a locked assistant row), the kept copy included; an open page closes at once.
 - No phone assistant action: T3 Mod's own `assistant` tool serves these lists.
-- The way in: the settings lines with action `memories`, `changes` or `jobs` that T3 Mod's list sends first on the assistant's settings page, opened through
-  `AssistantListPages.open(page, action)`.
+- The way in: T3 › the assistant › Brain. The settings lines with action `memories`, `changes` or `jobs` that T3 Mod's list may still send are left out (`T3PageRules`).
 - A memory's `can.forget`, `most` and `source` are the server's. The one with id `page` is read in its `# ` sections and edited as one text, without a title.
 - Testing: `t3-mock` `/_lists`; a debug build opens them with `T3TestReceiver --es kind assistant-lists --es list memories|changes|jobs`.
 

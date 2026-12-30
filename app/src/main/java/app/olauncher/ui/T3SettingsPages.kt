@@ -724,7 +724,6 @@ internal object T3SettingsPage {
             "signOut" -> signOut(page)
             "projectIcons" -> projectIcons(page, line)
             QuickSheetSettings.HOLD_HOME -> QuickSheetSettings.chooseAssistant(page)
-            "memories", "changes", "jobs" -> AssistantListPages.open(page, action)
             "waitingJobs" -> waitingJobs(page, line)
             "testAlert" -> testAlert(page)
             else -> Unit

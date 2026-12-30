@@ -26,6 +26,7 @@ import app.olauncher.t3.AssistantList
 import app.olauncher.t3.AssistantListsRules
 import app.olauncher.t3.AssistantListsStore
 import app.olauncher.t3.RelatedMemory
+import app.olauncher.t3.T3Store
 import app.olauncher.ui.t3ui.T3TextContext
 import java.time.LocalDate
 
@@ -41,10 +42,12 @@ class AssistantItemPagerFragment : Fragment(), PageHost {
         val context = requireContext()
         val list = AssistantList.of(arguments?.getString(AssistantListPages.LIST))
         val opened = arguments?.getString(AssistantListPages.ID).orEmpty()
-        val ids = order?.takeIf { opened in it }
-            ?: AssistantListPages.ids(AssistantListsStore.kept(context), list).takeIf { opened in it }
+        val brain = arguments?.getBoolean(AssistantListPages.FROM_BRAIN) == true
+        val all = order?.takeIf { opened in it }
+            ?: AssistantListPages.ids(AssistantListsStore.kept(context), list).takeIf { !brain && opened in it }
             ?: listOf(opened)
-        order = ids
+        order = all
+        val ids = RowGate.unlocked(context, all, opened) { AssistantListPages.itemRoute(list, it) }
         return ViewPager2(context).apply {
             catchQuickSwipes()
             id = R.id.siblingPager
@@ -54,14 +57,20 @@ class AssistantItemPagerFragment : Fragment(), PageHost {
             adapter = object : FragmentStateAdapter(childFragmentManager, viewLifecycleOwner.lifecycle) {
                 override fun getItemCount() = ids.size
                 override fun createFragment(position: Int): Fragment = AssistantItemFragment().apply {
-                    arguments = bundleOf(AssistantListPages.LIST to list.wire, AssistantListPages.ID to ids[position])
+                    arguments = bundleOf(AssistantListPages.LIST to list.wire, AssistantListPages.ID to ids[position], AssistantListPages.FROM_BRAIN to brain)
                 }
             }
             (getChildAt(0) as? ViewGroup)?.overScrollMode = View.OVER_SCROLL_NEVER
             setCurrentItem(ids.indexOf(opened).coerceAtLeast(0), false)
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
-                    ids.getOrNull(position)?.let { arguments?.putString(AssistantListPages.ID, it) }
+                    val id = ids.getOrNull(position) ?: return
+                    val shown = arguments?.getString(AssistantListPages.ID)
+                    if (id != shown && RowGate.refuses(context, R.id.assistantItemFragment, AssistantListPages.itemRoute(list, id).args)) {
+                        ids.indexOf(shown).takeIf { it >= 0 }?.let { back -> post { setCurrentItem(back, true) } }
+                        return
+                    }
+                    arguments?.putString(AssistantListPages.ID, id)
                 }
             })
             pager = this
@@ -100,6 +109,8 @@ class AssistantItemFragment : Fragment() {
     private val list get() = AssistantList.of(arguments?.getString(AssistantListPages.LIST))
     private val id get() = arguments?.getString(AssistantListPages.ID).orEmpty()
 
+    private val fromBrain get() = arguments?.getBoolean(AssistantListPages.FROM_BRAIN) == true
+
     private var content: LinearLayout? = null
     private var scroller: ScrollView? = null
     private val kept get() = (parentFragment as? ScrollKeeper)?.scrolls
@@ -135,7 +146,7 @@ class AssistantItemFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        pull?.pullUpTo(this) { AssistantListPages.route(list) }
+        pull?.pullUpTo(this) { if (fromBrain) ProjectFolders.route(requireContext(), AssistantMenu.BRAIN) else AssistantListPages.route(list) }
         noteOpen = kept?.get("note:$id") == 1
         val scroll = scroller ?: return
         val y = kept?.get("item:$id") ?: 0
@@ -173,7 +184,15 @@ class AssistantItemFragment : Fragment() {
         val context = context ?: return
         column.removeAllViews()
         if (T3Gate.listsShut(context)) return
-        val data = AssistantListsStore.kept(context) ?: return
+        if (fromBrain && !T3Store(context).signedIn) return status(column, R.string.t3_usage_not_signed_in)
+        val data = AssistantListsStore.kept(context) ?: run {
+            if (fromBrain) status(column, when {
+                AssistantListsStore.missing -> R.string.al_needs_update
+                AssistantListsStore.offline(context) -> R.string.t3_offline
+                else -> R.string.project_loading
+            })
+            return
+        }
         val now = AssistantListsRules.now()
         val today = LocalDate.now().toString()
         val offline = AssistantListsStore.offline(context)
@@ -230,6 +249,7 @@ class AssistantItemFragment : Fragment() {
             }
         }
         if (found == null) {
+            if (fromBrain) return status(column, R.string.list_empty, offline)
             if (isResumed) findNavController().popBackStack()
             return
         }
@@ -250,6 +270,11 @@ class AssistantItemFragment : Fragment() {
             }
         })
         if (offline) column.addView(small(getString(R.string.t3_offline)).apply { setPadding(24.dpToPx(), 0, 24.dpToPx(), 4.dpToPx()) })
+    }
+
+    private fun status(column: LinearLayout, words: Int, offline: Boolean = false) {
+        head(column, getString(R.string.al_always), offline)
+        column.addView(small(getString(words)).apply { setPadding(24.dpToPx(), 13.dpToPx(), 24.dpToPx(), 13.dpToPx()) })
     }
 
     private fun small(words: String): TextView = TextView(requireContext(), null, 0, R.style.TextSmall).apply {

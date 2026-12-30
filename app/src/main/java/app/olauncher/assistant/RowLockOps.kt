@@ -48,10 +48,13 @@ internal object RowLockOps : OpArea {
         list == WorkoutPages.EXERCISE -> WorkoutStore.book(context).let { book ->
             book.workouts.firstNotNullOfOrNull { w -> w.exercises.firstOrNull { it.key == key }?.let { WorkoutPages.exerciseRoute(book, w.id.toString(), it) } }
         }
-        list.startsWith(FOLDER) -> ProjectFolders.find(list.removePrefix(FOLDER))?.children?.firstOrNull { it.name == key }
-            ?.takeIf { it.kind !is Folder.Kind.Page }?.let { ProjectFolders.route(context, it.path) }
+        list.startsWith(FOLDER) -> folderChild(list, key)?.let { child ->
+            child.lock ?: child.takeIf { it.kind !is Folder.Kind.Page }?.let { ProjectFolders.route(context, it.path) }
+        }
         else -> null
     }
+
+    fun folderChild(list: String, key: String): Folder? = ProjectFolders.find(list.removePrefix(FOLDER))?.children?.firstOrNull { it.name == key }
 
     const val APPS = "apps"
     const val ALARMS = "alarms"
