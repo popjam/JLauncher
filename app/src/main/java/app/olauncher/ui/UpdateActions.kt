@@ -175,17 +175,23 @@ internal object UpdateActions {
         if (T3Gate.refusesSurface(requireContext(), T3Lock.Surface.QUEUE)) return
         val threadId = u.threadId ?: return
         val api = T3Api.from(app) ?: return
-        thread(name = "update-control") {
+        val mark = if (action == "urgent" || action == "calm") GoosepipeUpdates.mark(u, action == "urgent") else null
+        if (mark != null) showMark(requireContext())
+        val work = Runnable {
             val failure = try {
                 api.updateControl(threadId, u.environmentId, action, at?.toInstant()?.toString())
                 null
             } catch (e: T3Failure) {
                 e
             }
+            mark?.let { if (failure == null) it.sent = true else GoosepipeUpdates.unmark(it) }
+            android.os.Handler(app.mainLooper).post {
+                failure?.let { app.showToast(it.message?.takeIf { m -> m.isNotBlank() } ?: app.getString(R.string.t3_cant_reach)) }
+                if (mark != null && failure != null && view != null) context?.let { showMark(it) }
+            }
             runCatching { GoosepipeUpdates.fetch(app, force = true) }
             redraw()
             android.os.Handler(app.mainLooper).post {
-                failure?.let { app.showToast(it.message?.takeIf { m -> m.isNotBlank() } ?: app.getString(R.string.t3_cant_reach)) }
                 val own = this is GoosepipeUpdatePageFragment || (this as? DataListPageFragment)?.sourceId == T3UpdateRows.SOURCE
                 if (view == null || !own) return@post
                 when {
@@ -195,8 +201,20 @@ internal object UpdateActions {
                 }
             }
         }
+        if (mark != null) sender.execute(work) else thread(name = "update-control") { work.run() }
     }
 
+    private fun Fragment.showMark(context: Context) {
+        val rows = GoosepipeLists.rows(context, GoosepipeUpdates.kept(context))
+        listOf(GoosepipeLists.UPDATES to "", DataLists.FOLDER to FOLDER).forEach { (id, key) ->
+            DataLists.redo(id, key) { rows }
+            DataLists.showNow(id, key) { _, _ -> rows }
+        }
+        DataLists.showNow(T3UpdateRows.SOURCE, rows = T3UpdateRows::rows)
+        (this as? GoosepipeUpdatePageFragment)?.rebuild()
+    }
+
+    private const val FOLDER = "t3/updates"
     private const val LATEST_DAYS = 59L
     private const val LAST_MINUTES = 23 * 60 + 55
 

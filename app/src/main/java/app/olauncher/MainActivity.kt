@@ -187,6 +187,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
     override fun onResume() {
         super.onResume()
         inFront = true
+        app.olauncher.alarm.AlarmHold.homeShown(this)
         // Back from the system's settings, perhaps: permissions and what's tracked are asked again
         app.olauncher.helper.UsageAccess.invalidate()
         app.olauncher.helper.Tracking.invalidate()

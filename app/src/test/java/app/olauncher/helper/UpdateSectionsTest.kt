@@ -149,6 +149,27 @@ class UpdateSectionsTest {
         assertNull(list.first { it.name == "P" }.rank)
     }
 
+    private val threads = """{"updates": [
+          {"id": "e/a", "threadId": "a", "environmentId": "e", "name": "A", "section": "working", "rank": 1, "urgentAt": "2026-12-30T01:00:00Z"},
+          {"id": "e/b", "threadId": "b", "environmentId": "e", "name": "B", "section": "working", "rank": 2},
+          {"id": "e/c", "threadId": "c", "environmentId": "e", "name": "C", "section": "working", "rank": 3}]}"""
+
+    private fun marked(vararg marks: Pair<String, Boolean>) = GoosepipeUpdates.parse(threads, urgent = marks.associate { (id, on) -> GoosepipeUpdates.markKey(id, "e") to on })
+
+    @Test
+    fun anUrgentMarkShowsBeforeTheServerHasIt() {
+        val list = marked("c" to true)
+        assertEquals(listOf("C"), list.filter { it.urgent }.map { it.name })
+        assertEquals(listOf("e/c", "e/a", "e/b"), UpdateSections.order(list))
+    }
+
+    @Test
+    fun clearingUrgentShowsBeforeTheServerHasIt() {
+        val list = marked("a" to false)
+        assertEquals(emptyList<String>(), list.filter { it.urgent }.map { it.name })
+        assertEquals(listOf("e/a", "e/b", "e/c"), UpdateSections.order(list))
+    }
+
     @Test
     fun anOlderServerHasNoButtons() {
         assertNull(GoosepipeUpdates.controls("""{"updates": []}"""))

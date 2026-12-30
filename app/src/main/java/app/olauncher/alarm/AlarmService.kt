@@ -29,6 +29,7 @@ class AlarmService : Service() {
     private var movesFor: Any? = null
     private var filterBefore: Int? = null
     private var warned = false
+    private var away = false
 
     private val changed: () -> Unit = { apply() }
     private val beat = Runnable { apply() }
@@ -89,7 +90,11 @@ class AlarmService : Service() {
         listen(run)
         if (run.rings) ring(run) else quiet()
         if (run.phase == Phase.WATCHING) warn(run)
-        main.postDelayed(beat, if (run.rings || run.phase == Phase.ASKING || run.phase == Phase.WATCHING) BEAT_MS else (run.nextAt() - AlarmStore.now()).coerceIn(BEAT_MS, SLOW_MS))
+        val left = AlarmHold.due(this, run)
+        if (left && away) front()
+        val justLeft = left && !away
+        away = left
+        main.postDelayed(beat, if (justLeft) LEFT_MS else if (run.rings || run.phase == Phase.ASKING || run.phase == Phase.WATCHING) BEAT_MS else (run.nextAt() - AlarmStore.now()).coerceIn(BEAT_MS, SLOW_MS))
     }
 
     private fun entered(run: AlarmRun) {
@@ -202,6 +207,7 @@ class AlarmService : Service() {
         val LOUD = setOf(Phase.RINGING, Phase.ASKING)
         const val BEAT_MS = 1_000L
         const val SLOW_MS = 60_000L
+        const val LEFT_MS = 300L
         const val WARN_MS = 20_000L
     }
 }

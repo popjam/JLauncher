@@ -116,6 +116,7 @@ class AlarmActivity : AppCompatActivity() {
         super.onResume()
         AlarmStore.listen(changed)
         inFront = true
+        AlarmHold.back()
         AlarmStore.tell()
         drawn = null
         beat.run()
@@ -401,8 +402,13 @@ class AlarmActivity : AppCompatActivity() {
         val nfc = NfcAdapter.getDefaultAdapter(context)
         val words = text("", Style.TEXT_TITLE, bold = true)
         val button = button("", false) {
-            if (nfc?.isEnabled == false) runCatching { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
-            else getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this@AlarmActivity, null)
+            if (nfc?.isEnabled == false) {
+                AlarmHold.allow(AlarmHold.Errand.NFC)
+                runCatching { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }.onFailure { AlarmHold.back() }
+            } else {
+                AlarmHold.allow(AlarmHold.Errand.UNLOCK)
+                getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this@AlarmActivity, null)
+            }
         }
         var wrong = false
         fun read() {

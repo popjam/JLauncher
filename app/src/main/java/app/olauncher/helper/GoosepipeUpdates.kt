@@ -5,6 +5,8 @@ import app.olauncher.t3.T3Api
 import app.olauncher.t3.T3Store
 import org.json.JSONObject
 import java.time.LocalTime
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 object GoosepipeUpdates {
@@ -19,8 +21,13 @@ object GoosepipeUpdates {
     fun fetch(context: Context, force: Boolean = false, minMs: Long = WebCache.MIN_MS): WebCache.Entry {
         val api = T3Api.from(context) ?: return WebCache.Entry(null, 0)
         val sent = sentOrder
+        val settled = marks.filterValues { it.sent }
         var fresh = false
-        val entry = WebCache.fetchWith(context, CACHE_KEY, force, minMs) { fromRaw(api.updatesJson()).also { fresh = it != null } }
+        val entry = WebCache.fetchWith(context, CACHE_KEY, force, minMs) {
+            val turn = asked.incrementAndGet()
+            fromRaw(api.updatesJson())?.takeIf { newest(turn) }.also { fresh = it != null }
+        }
+        if (fresh) settled.forEach { (key, mark) -> marks.remove(key, mark) }
         if (fresh && sent != null && sent === pendingOrder) {
             pendingOrder = emptyList()
             sentOrder = null
@@ -28,11 +35,33 @@ object GoosepipeUpdates {
         return entry
     }
 
+    private val asked = AtomicLong()
+    private val answered = AtomicLong()
+
+    private fun newest(turn: Long): Boolean = answered.updateAndGet { maxOf(it, turn) } == turn
+
+    class Mark(val urgent: Boolean) {
+        @Volatile var sent = false
+    }
+
+    private val marks = ConcurrentHashMap<String, Mark>()
+
+    fun mark(u: Update, urgent: Boolean): Mark? = u.threadId?.let { id ->
+        if (urgent) marks.clear()
+        Mark(urgent).also { marks[markKey(id, u.environmentId)] = it }
+    }
+
+    fun unmark(mark: Mark) {
+        marks.entries.removeIf { it.value === mark }
+    }
+
+    fun markKey(threadId: String, environmentId: String?) = "${environmentId.orEmpty()}/$threadId"
+
     @Volatile var pendingOrder: List<String> = emptyList()
 
     @Volatile var sentOrder: List<String>? = null
 
-    private class Parsed(val text: String?, val order: List<String>, val updates: List<Update>, val controls: Controls?)
+    private class Parsed(val text: String?, val order: List<String>, val urgent: Map<String, Boolean>, val updates: List<Update>, val controls: Controls?)
 
     @Volatile private var parsed: Parsed? = null
 
@@ -43,8 +72,9 @@ object GoosepipeUpdates {
     private fun read(context: Context): Parsed {
         val text = cached(context).text
         val order = pendingOrder
-        parsed?.let { if (it.text == text && it.order == order) return it }
-        return Parsed(text, order, parse(text, order), controls(text)).also { parsed = it }
+        val urgent = marks.mapValues { it.value.urgent }
+        parsed?.let { if (it.text == text && it.order == order && it.urgent == urgent) return it }
+        return Parsed(text, order, urgent, parse(text, order, urgent), controls(text)).also { parsed = it }
     }
 
     class Controls(val urgent: Boolean, val laterMinutes: Int, val tonight: LocalTime, val tomorrow: LocalTime)
@@ -112,9 +142,9 @@ object GoosepipeUpdates {
         return Controls(o.optBoolean("urgent"), later?.optInt("minutes")?.takeIf { it > 0 } ?: 60, at("tonight", LocalTime.of(20, 0)), at("tomorrow", LocalTime.of(9, 0)))
     }
 
-    fun parse(text: String?, order: List<String> = emptyList()): List<Update> {
+    fun parse(text: String?, order: List<String> = emptyList(), urgent: Map<String, Boolean> = emptyMap()): List<Update> {
         val list = text?.let { runCatching { JSONObject(it).optJSONArray("updates") }.getOrNull() } ?: return emptyList()
-        val ranks = ranks((0 until list.length()).mapNotNull { list.optJSONObject(it) }, order)
+        val ranks = ranks((0 until list.length()).mapNotNull { list.optJSONObject(it) }, order, urgent)
         return (0 until list.length()).mapNotNull { i ->
             val u = list.optJSONObject(i) ?: return@mapNotNull null
             val name = u.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -136,14 +166,19 @@ object GoosepipeUpdates {
                 Section.entries.firstOrNull { it.name.equals(u.str("section"), ignoreCase = true) }, u.str("waitingFor"), u.optBoolean("forYou"),
                 u.optJSONObject("picture")?.let { p -> app.olauncher.t3.T3ReplyMedia.pictures(p)?.let { Picture(it, p.optBoolean("mockup", true)) } },
                 u.str("id"), ranks[u.str("id")] ?: u.optInt("rank").takeIf { it > 0 },
-                u.str("queueText"), u.str("resumeAt"), u.str("urgentAt") != null, u.optBoolean("behindUrgent"), u.optBoolean("planning"))
+                u.str("queueText"), u.str("resumeAt"), urgent(u, urgent), u.optBoolean("behindUrgent"), u.optBoolean("planning"))
         }
     }
 
-    private fun ranks(updates: List<JSONObject>, order: List<String>): Map<String, Int> {
-        if (order.isEmpty()) return emptyMap()
+    private fun urgent(u: JSONObject, marked: Map<String, Boolean>): Boolean {
+        val own = u.str("threadId")?.let { marked[markKey(it, u.str("environmentId"))] }
+        return own ?: (u.str("urgentAt") != null && marked.none { it.value })
+    }
+
+    private fun ranks(updates: List<JSONObject>, order: List<String>, urgent: Map<String, Boolean>): Map<String, Int> {
+        if (order.isEmpty() && urgent.isEmpty()) return emptyMap()
         return updates.filter { it.str("id") != null && it.optInt("rank") > 0 }
-            .sortedWith(compareBy({ it.str("urgentAt") == null }, { u -> order.indexOf(u.str("id")).takeIf { it >= 0 } ?: Int.MAX_VALUE }, { it.optInt("rank") }))
+            .sortedWith(compareBy({ !urgent(it, urgent) }, { u -> order.indexOf(u.str("id")).takeIf { it >= 0 } ?: Int.MAX_VALUE }, { it.optInt("rank") }))
             .mapIndexed { i, u -> u.str("id")!! to i + 1 }.toMap()
     }
 

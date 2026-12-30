@@ -370,6 +370,9 @@ internal object DataLists {
     /** Data behind the lists was fetched afresh (from any thread): the pages started now load again */
     fun changed(only: String? = null) = main.post { started.toList().filter { it.isAdded && it.view != null && (only == null || it.sourceId == only) }.forEach { it.dataChanged() } }
 
+    fun showNow(id: String, key: String? = null, rows: (Context, String) -> List<DataRow>) =
+        started.toList().filter { it.isAdded && it.view != null && it.sourceId == id && (key == null || it.key == key) }.forEach { it.showMoved(rows(it.requireContext(), it.key)) }
+
     /** What's typed in each list's search box ([searchId]), kept while the app runs so coming back finds it */
     internal val queries = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -613,7 +616,7 @@ class DataListPageFragment : ListPageFragment() {
     private var attached: HoldList<String>? = null
     private val movedKey: String? get() = dragged.lastMoved
 
-    private fun showMoved(rows: List<DataRow>) {
+    internal fun showMoved(rows: List<DataRow>) {
         rowsLoaded = rows
         view?.post { if (view != null) rebuild() }
     }
