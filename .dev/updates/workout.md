@@ -117,6 +117,9 @@ Small step: "The smaller weight step on the card." Large step: "The larger weigh
 
 ## Progress (Mac, 31 Dec)
 Built and pushed in ecdd13af. Phone build from ecdd13af copied to Drive (JLauncher-debug.apk), sha256
-662d31c27cc8811e72b4dbf9dad943bbf39deb85f29ade6a486f08449d1aedf6. Left: `words`, then publishing from the PC.
-Seen on the small emulator only: after saving a changed name in the Rename popup the Workouts page's background turns dark grey.
-Not checked: whether other list pages do the same.
+662d31c27cc8811e72b4dbf9dad943bbf39deb85f29ade6a486f08449d1aedf6. `words` pushed as 7a06d40a.
+
+Second round (Mac, 31 Dec): the grey page came from typing with key events (the list pager took focus and drew Android's
+focus highlight); fixed in the app theme (50b1f28d), older than Workout. A locked workout still allowed changes from the
+first page; fixed in 49fefa00. Emulator checks of the fixes and of undo, locks, Year and backup restore passed. Left: the
+phone build (the orchestrator picks the commit), then publishing from the PC.
