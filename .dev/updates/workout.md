@@ -85,13 +85,31 @@ Lower A + Core: Goblet Squat 5×5 22.5 (Quads, glutes); DB Reverse Lunge 4×10 1
 Upper B: Dumbbell Floor Press 5×5 20 (Chest, triceps); Dumbbell Reverse Fly 3×12 10 (Rear shoulders, upper back); Bent Over DB Row 3×8 18 (Back, biceps); Lateral Raise Sit 4×10 10 (Side shoulders);
 DB Hammer Curl 3×10 16 (Biceps, forearms); Triceps Rope Extension 3×12 – (Triceps)
 Lower B + Core: Goblet Squat 3×10 20; Lying RB Hamstring Curl 4×10 8 (Hamstrings); Hanging Leg Raise 3×10 BW (Abs, hip flexors); Hip Abductions 3×12 10 (Outer glutes); Pull up ×6 BW (Back, biceps)
-Upper C: Incline DB Press 4×10 20 (Upper chest, shoulders); DB Lateral Raise 4×10 11.5 (Side shoulders); Resistance Band Lat Pulldowns 4×10 3.5 (Back, biceps); DB Curl 3×10 16;
+Upper C: Incline DB Press 4×10 20 (Upper chest, shoulders, triceps); DB Lateral Raise 4×10 11.5 (Side shoulders); Resistance Band Lat Pulldowns 4×10 3.5 (Back, biceps); DB Curl 3×10 16;
 DB Skull Crushers 3×12 11 (Triceps); DB Shrugs 3×12 22.5 (Traps)
 Lower C + Core: DB Romanian Deadlifts 5×5 18 (Hamstrings, glutes); DB Step Ups 3×10 13.5 (Quads, glutes); Hip Abductions 3×12 –; Superman 3×10 BW; Plank 5×20 s BW
 (His "?" on 3.5 and 13.5 kg are kept as those weights; "no bench" is dropped from Upper B's name.)
 
+## After the second opinion (wins over the text above)
+- Undo of Done restores the round as it was, also after the sixth workout started a new one. Removing the last undone workout of a round starts the next round.
+  Done on a workout opened from Workouts returns to the first page, now on the next undone one.
+- `seeded` is kept with the workout data: a backup from before Workout seeds once, a backup with an emptied plan stays empty.
+- The seeded value is a start entry of its own. A change on the same day adds an entry instead of replacing it, so day one's gain counts. Later: one entry per workout, exercise and day.
+- Minus at "–" stays "–". Values never wrap. An exercise in several workouts shows its largest gain on Progress.
+- A session stores id, workout id, workout name and date, no snapshot of its exercises.
+- Edit has one Measure choice (Weight, Reps, Time) instead of the timed and bodyweight switches. Weight without a number shows only "3×12"; Reps and Time show BW.
+  Rows save by themselves, so there is no Save. Add exercise asks for the name, then opens Edit. The graph uses only entries of the current measure.
+- Renaming onto an existing exercise joins their histories.
+- Hold buttons: the standard ones plus Edit and Remove. No Swap (the mock-up is wrong there).
+- Progress periods: 8 weeks, Year, All. Past workouts are called Sessions.
+
+## Words
+Workout, Done, Add exercise, Workouts, Progress, Add workout, Rename, Remove, Sessions, Change date, Delete, Edit, Name, Muscles, Measure (Weight, Reps, Time), Sets, Reps, Seconds, Weight, Changes.
+Undo bars: "Upper A done", "Removed DB Curl", "Session deleted", "Change deleted". Empty: "No workouts", "No exercises", "No sessions", "No changes".
+Small step: "The smaller weight step on the card." Large step: "The larger weight step on the card." Fill in Exercise: "Done sets that day's Exercise answer to Yes."
+
 ## Tasks
-- [ ] Second opinion on this spec (Neon)
+- [x] Second opinion on this spec (Neon)
 - [ ] `app`, `assistant`: Mac agent
 - [ ] `words`: Neon
 - [ ] `device`: Mac agent, both sizes
