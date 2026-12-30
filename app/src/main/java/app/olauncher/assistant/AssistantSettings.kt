@@ -1,5 +1,7 @@
 package app.olauncher.assistant
 
+import app.olauncher.helper.AssistantLockdown
+import app.olauncher.helper.LockdownSync
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import app.olauncher.alarm.AlarmStore
@@ -104,6 +106,7 @@ class SettingDef(
     val unavailable: (Context) -> String? = { null },
     val refuses: (Context, Any) -> String? = { _, _ -> null },
     val labelNow: (Context) -> Int = { label },
+    val remote: String? = null,
 )
 
 object AssistantSettings {
@@ -211,6 +214,22 @@ object AssistantSettings {
         id = "lockdown.appLock.$key", row = "appLock.$key", page = LOCKDOWN_GUARDS + R.string.app_lock_group, label = label, type = SettingType.BOOL,
         get = { c -> AppLocks.switch(c, key) }, set = { c, v -> AppLocks.setSwitch(c, key, bool(v)) }, loosens = "off",
         guard = { c, old, new -> if (old == true && new == false) Guard.LOOSENS else Guard.NONE },
+    )
+
+    private fun assistantSwitch(id: String, label: Int, device: Lockdown.Device) = SettingDef(
+        id = id, row = "assistant", page = LOCKDOWN, label = label, type = SettingType.BOOL,
+        get = { c -> AssistantLockdown.ticked(prefs(c).lockdownItems, device) },
+        set = { c, v ->
+            val prefs = prefs(c)
+            val next = AssistantLockdown.switched(prefs.lockdownItems, device, bool(v), System.currentTimeMillis())
+            if (next != prefs.lockdownItems) {
+                prefs.lockdownItems = next
+                LockdownSync.push(c)
+                LockdownSystem.syncLater(c)
+            }
+        },
+        loosens = "off", guard = offLoosens, remote = "on",
+        permission = { c, v -> if (v == true && device == Lockdown.Device.PHONE && !isAccessServiceEnabled(c)) "accessibility" else null },
     )
 
     private fun pill(p: T3ChatPill) = SettingDef(
@@ -647,6 +666,8 @@ object AssistantSettings {
 
             SettingDef("lockdown.blockNewApps", "blockNew", LOCKDOWN, R.string.lockdown_block_new_apps, SettingType.BOOL, loosens = "off",
                 get = { c -> prefs(c).lockdownBlockNew }, set = { c, v -> NewApps.setOn(prefs(c), bool(v)) }, guard = offLoosens),
+            assistantSwitch(AssistantLockdown.PHONE_SETTING, R.string.lockdown_assistant_phone, Lockdown.Device.PHONE),
+            assistantSwitch(AssistantLockdown.MAC_SETTING, R.string.lockdown_assistant_mac, Lockdown.Device.MAC),
             guardSwitch(Lockdown.Lock.APP_LIST, R.string.lockdown_lock_app_list),
             guardSwitch(Lockdown.Lock.APP_CHANGES, R.string.lockdown_lock_app_changes),
             guardSwitch(Lockdown.Lock.HIDDEN_APPS, R.string.lockdown_lock_hidden_apps),
@@ -779,6 +800,7 @@ object AssistantSettings {
             if (choices.isNotEmpty()) o.put("choices", JSONArray(choices.map { ch ->
                 JSONObject().put("value", ch.value).put("label", ch.text ?: label(context, ch.label).ifEmpty { ch.value })
             }))
+            d.remote?.let { o.put("remote", it) }
             d.min?.let { o.put("min", it) }
             d.max?.let { o.put("max", it) }
             d.unavailable(context)?.let { o.put("unavailable", it) }

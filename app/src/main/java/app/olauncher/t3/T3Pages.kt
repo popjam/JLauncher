@@ -133,7 +133,9 @@ object T3PageRules {
         return T3Pages(known(read), own, ownTypes(root.optJSONObject("ownTypes")))
     }
 
-    private fun usable(control: T3LineControl, open: Set<String>) = when (control) {
+    private val GONE = setOf("t3Lock.paReplies")
+
+    private fun usable(control: T3LineControl, open: Set<String>) = mainId(control) !in GONE && when (control) {
         is T3LineControl.Page -> control.page in open
         is T3LineControl.Action -> control.action in ACTIONS
         is T3LineControl.Phone -> AssistantSettings.def(control.id) != null
@@ -427,14 +429,13 @@ object T3PageRules {
 object T3LockLines {
 
     private const val PREFIX = "t3Lock."
-    private val IDS = listOf("quickSheet", "paReplies", "browser", "raycast", "notifications", "byType.finished", "byType.questions", "byType.approvals")
+    private val IDS = listOf("quickSheet", "browser", "raycast", "notifications", "byType.finished", "byType.questions", "byType.approvals")
         .map { PREFIX + it }
 
     fun handles(id: String) = id in IDS
 
     fun value(lock: T3Lock.Settings, id: String): Any? = when (id.removePrefix(PREFIX)) {
         "quickSheet" -> lock.quickSheet
-        "paReplies" -> lock.paReplies
         "browser" -> lock.browser
         "raycast" -> lock.raycast
         "notifications" -> lock.notifications.wire
@@ -449,7 +450,6 @@ object T3LockLines {
         val word = value as? String
         return when (id.removePrefix(PREFIX)) {
             "quickSheet" -> lock.copy(quickSheet = on ?: lock.quickSheet)
-            "paReplies" -> lock.copy(paReplies = on ?: lock.paReplies)
             "browser" -> lock.copy(browser = on ?: lock.browser)
             "raycast" -> lock.copy(raycast = on ?: lock.raycast)
             "notifications" -> lock.copy(notifications = T3Lock.Notify.entries.firstOrNull { it.wire == word } ?: lock.notifications)

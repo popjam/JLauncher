@@ -380,10 +380,6 @@ enum ItemsSession {
     static func lockdown(on: Bool) { fresh.lockdown(on: on) }
 }
 
-/// Apps and websites: every site on the list and every app on the Mac and the phone, each with a button
-/// for each device, filled where it's blocked. Blocking is done straight away; unblocking during lockdown
-/// goes through Loosening (the unlock, then 5 minutes' grace), unless it was blocked in this opening of
-/// the window and lockdown hasn't turned on since (ItemsSession).
 struct ItemsView: View {
     @ObservedObject private var model = Model.shared
     @State private var search = ""
@@ -400,6 +396,8 @@ struct ItemsView: View {
         let tvName: String?
         let item: BlockItem?
         let icon: NSImage?
+
+        var label: String { id == AssistantLockdown.id ? AssistantLockdown.label : name }
 
         func with(pkg: String? = nil, bundle: String? = nil, icon: NSImage? = nil) -> Row {
             Row(id: id, kind: kind, name: name, pkg: self.pkg ?? pkg, bundle: self.bundle ?? bundle, tvName: tvName, item: item, icon: self.icon ?? icon)
@@ -422,14 +420,17 @@ struct ItemsView: View {
             let id = BlockItem.id(.app, name)
             rows[id] = rows[id]?.with(pkg: pkg) ?? Row(id: id, kind: .app, name: name, pkg: pkg, bundle: nil, tvName: nil, item: model.items[id], icon: nil)
         }
+        let assistant = AssistantLockdown.id
+        rows[assistant] = Row(id: assistant, kind: .app, name: AssistantLockdown.name, pkg: AssistantLockdown.pkg, bundle: nil, tvName: nil,
+                              item: model.items[assistant], icon: nil)
         return Array(rows.values)
     }
 
     private var rows: [Row] {
         let first = firstBlocked ?? []
-        return allRows.filter { row in matchesSearch(row.name) && BlockDevice.allCases.contains { can(row, $0) } }.sorted { a, b in
-            let ka = (first.contains(a.id) ? 0 : 1, a.kind == .site ? 0 : 1, a.name.lowercased())
-            let kb = (first.contains(b.id) ? 0 : 1, b.kind == .site ? 0 : 1, b.name.lowercased())
+        return allRows.filter { row in matchesSearch(row.label) && BlockDevice.allCases.contains { can(row, $0) } }.sorted { a, b in
+            let ka = (first.contains(a.id) ? 0 : 1, a.kind == .site ? 0 : 1, a.label.lowercased())
+            let kb = (first.contains(b.id) ? 0 : 1, b.kind == .site ? 0 : 1, b.label.lowercased())
             return ka < kb
         }
     }
@@ -439,10 +440,9 @@ struct ItemsView: View {
     /// How it's blocked on a device now: off, blocked or hardcore
     private func state(_ row: Row, _ device: BlockDevice) -> BlockItems.State { BlockItems.state(model.items[row.id], device) }
 
-    /// Whether it can be blocked on a device: sites on the phone and the Mac, apps where they are; a phone
-    /// app with a website (Instagram) on the Mac too, which blocks its website there. Sites can't be on the TV.
     private func can(_ row: Row, _ device: BlockDevice) -> Bool {
         let site = row.kind == .site
+        if row.id == AssistantLockdown.id { return device != .tv }
         switch device {
         case .phone: return site || row.pkg != nil
         case .mac: return site || row.bundle != nil || !(row.pkg.flatMap { Sites.appSites[$0] } ?? []).isEmpty
@@ -462,8 +462,8 @@ struct ItemsView: View {
                     ForEach(rows) { row in
                         HStack(spacing: 6) {
                             if let icon = row.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
-                            else { Image(systemName: row.kind == .site ? "globe" : "iphone").frame(width: 20, height: 20).foregroundStyle(Style.faint) }
-                            Text(row.name).font(.system(size: 15)).foregroundStyle(.white).lineLimit(1).padding(.leading, 4)
+                            else { Image(systemName: row.id == AssistantLockdown.id ? "bubble.left" : row.kind == .site ? "globe" : "iphone").frame(width: 20, height: 20).foregroundStyle(Style.faint) }
+                            Text(row.label).font(.system(size: 15)).foregroundStyle(.white).lineLimit(1).padding(.leading, 4)
                             Spacer()
                             ForEach(BlockDevice.allCases, id: \.self) { device in
                                 DevicePill(label: device.rawValue, state: can(row, device) ? state(row, device) : .off, usable: usable(row, device),
@@ -494,18 +494,19 @@ struct ItemsView: View {
         setState(row, device, state(row, device) == .hard ? .on : .hard)
     }
 
-    /// Anything stricter is done straight away; anything looser goes through Loosening (as on the phone),
-    /// unless it undoes what was made stricter in this opening of the window since lockdown last turned on
     private func setState(_ row: Row, _ device: BlockDevice, _ new: BlockItems.State) {
         let old = state(row, device)
         guard old != new else { return }
+        if AssistantLockdown.refusesChange(row.id, from: old, to: new, held: model.held || model.t3Record != nil) {
+            return Loosening.refused { ItemsSession.show() }
+        }
         let key = FreshBlocks.key(row.id, device.rawValue)
         let change = {
             Model.shared.setState(kind: row.kind, name: row.name, device: device, state: new, pkg: row.pkg, bundle: row.bundle, tvName: row.tvName)
             ItemsSession.changed(key, from: old, to: new)
         }
         guard LoosenRule.needsGate(old: old, new: new, freeHere: ItemsSession.fresh.free(key, to: new)) else { return change() }
-        let title = new == .off ? "Unblock \(row.name) on the \(device.rawValue)?" : "Allow \(row.name) on breaks on \(device.rawValue)?"
+        let title = new == .off ? "Unblock \(row.label) on the \(device.rawValue)?" : "Allow \(row.label) on breaks on \(device.rawValue)?"
         Loosening.run(title: title, action: new == .off ? "Unblock" : "OK", after: { ItemsSession.show() }) {
             change()
         }

@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.WindowCompat
 import app.olauncher.data.Prefs
+import app.olauncher.helper.AssistantLockdown
 import app.olauncher.helper.Behind
 import app.olauncher.helper.BehindRules
 import app.olauncher.helper.Dictation
@@ -30,6 +31,7 @@ import app.olauncher.t3.T3Lock
 import app.olauncher.t3.T3Models
 import app.olauncher.t3.T3Pa
 import app.olauncher.t3.T3Push
+import app.olauncher.t3.T3ProjectOrder
 import app.olauncher.t3.T3QuickRules
 import app.olauncher.t3.T3QuickStore
 import app.olauncher.t3.T3SideButton
@@ -48,6 +50,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     companion object {
         const val ACTION_PRESS = "app.olauncher.quick.PRESS"
         private const val EXTRA_CARD = "app.olauncher.quick.card"
+        private const val SHUT_MS = 2_000L
 
         fun intent(context: Context, card: Boolean = false): Intent =
             Intent(context, QuickSheetActivity::class.java).putExtra(EXTRA_CARD, card).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -96,7 +99,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         if (savedInstanceState == null && bubbleAsked(intent) && bubbleRefused()) return finish()
         val opens = opens(intent)
         if (savedInstanceState == null && opens == T3SideButton.VOICE) return voiceNote()
-        if (overlayShut(intent) || rowRefuses(opens)) return finish()
+        if (overlayShut(intent) || rowRefuses(opens) || lockdownRefuses(intent, opens)) return finish()
         if (!allowed()) return finish()
         if (savedInstanceState == null && (opens.isChat || opens == T3SideButton.OVERLAY)) AssistantPageFragment.front?.let {
             if (held(intent)) it.type() else if (!bubbleAsked(intent)) it.press()
@@ -116,6 +119,10 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     private fun bubbleRefused(): Boolean {
         RowGate.assistantUntil(this)?.let {
             RowGate.showBlock(applicationContext, it)
+            return true
+        }
+        if (AssistantLockdown.shut(this) != null) {
+            T3Gate.showAssistantBlock(applicationContext)
             return true
         }
         T3Lock.lockedFor(this, T3Lock.Surface.QUICK_SHEET, pa = true)?.let {
@@ -161,6 +168,36 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         val waits = until != null && T3ChatRequests.locked(T3AssistantStore.requests(this)).isNotEmpty()
         if (until == null || !T3QuickRules.refuses(true, opens, waits)) return false
         RowGate.showBlock(applicationContext, until)
+        return true
+    }
+
+    private fun lockdownRefuses(intent: Intent, opens: T3SideButton): Boolean {
+        if (opens == T3SideButton.VOICE || AssistantLockdown.shut(this) == null) return false
+        if (cardAsked(intent) && (if (T3ShareIntent.isShare(intent)) hasOtherProject() else draftForOtherProject())) return false
+        T3Gate.showAssistantBlock(applicationContext)
+        return true
+    }
+
+    private fun draftForOtherProject(): Boolean {
+        val key = T3QuickStore.project(this) ?: return false
+        return projects().any { !T3Pa.isPa(it) && T3ProjectOrder.key(it) == key }
+    }
+
+    private val watchShut = object : Runnable {
+        override fun run() {
+            if (!shown || isFinishing) return
+            if (!closeShut()) window.decorView.postDelayed(this, SHUT_MS)
+        }
+    }
+
+    private fun closeShut(): Boolean {
+        if (AssistantLockdown.shut(this) == null || busy) return false
+        if (chat == null && card?.showingAssistant != true) {
+            card?.dropAssistant()
+            return false
+        }
+        T3Gate.showAssistantBlock(applicationContext)
+        close()
         return true
     }
 
@@ -246,8 +283,9 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         return true
     }
 
-    private fun hasOtherProject(): Boolean = T3Store(this).projectsJson
-        ?.let { runCatching { T3Models.projects(it) }.getOrNull() }.orEmpty().any { !T3Pa.isPa(it) }
+    private fun projects() = T3Store(this).projectsJson?.let { runCatching { T3Models.projects(it) }.getOrNull() }.orEmpty()
+
+    private fun hasOtherProject(): Boolean = projects().any { !T3Pa.isPa(it) }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -262,6 +300,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
             return
         }
         if (shown) {
+            if (lockdownRefuses(intent, asked)) return close()
             if (cardAsked) return show(T3SideButton.CARD, intent, opening = false)
             if (held(intent)) return heldAgain(opens)
             return chat?.press() ?: card?.arrived(intent, opening = false) ?: Unit
@@ -269,6 +308,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         if (phoneLocked()) return finish()
         if (overlayShut(intent)) return finish()
         if (opens == T3SideButton.VOICE) return voiceNote()
+        if (lockdownRefuses(intent, opens)) return finish()
         if (!allowed()) return finish()
         show(opens, intent, opening = true)
     }
@@ -307,6 +347,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         shown = true
         grace.start()
         T3AssistantStore.addListener(closeBlockedCard)
+        window.decorView.post(watchShut)
         cover()
     }
 
@@ -315,6 +356,7 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         Behind.end(this)
         grace.stop()
         T3AssistantStore.removeListener(closeBlockedCard)
+        window.decorView.removeCallbacks(watchShut)
         super.onStop()
         if (!isChangingConfigurations && !isFinishing && !FilePicking.active && !busy) finish()
     }

@@ -1,5 +1,7 @@
 package app.olauncher.t3
 
+import app.olauncher.helper.Lockdown
+import app.olauncher.helper.AssistantLockdown
 import app.olauncher.ui.T3QueueRows
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -164,11 +166,16 @@ object T3Outbox {
     fun blockedUntil(context: Context, o: T3Outgoing): Long? =
         if (o.assistant && o.payload == null) T3Block.current(context)?.until else null
 
+    fun shutOut(context: Context, o: T3Outgoing) =
+        o.assistant && o.payload == null && AssistantLockdown.shut(context) != null
+
     private fun waitsForLock(app: Context, o: T3Outgoing): Boolean {
         val locked = lockedOut(app, o)
         val block = blockedUntil(app, o)
-        if (!locked && block == null) return false
-        if (locked) app.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(LOCK_WAIT, true).apply()
+        val shut = shutOut(app, o)
+        if (!locked && block == null && !shut) return false
+        if (shut) Lockdown.activeUntil(app)?.let { wakeAt(app, it, 0x7f3c0005) }
+        if (locked || shut) app.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(LOCK_WAIT, true).apply()
         listOfNotNull(block, T3Lock.current(app)?.until.takeIf { locked }).maxOrNull()?.let { wakeAt(app, it) }
         return true
     }

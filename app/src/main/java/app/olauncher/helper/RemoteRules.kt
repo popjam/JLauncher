@@ -24,6 +24,12 @@ object RemoteRules {
     fun itemsLoosen(old: Map<String, BlockItems.Item>, new: Map<String, BlockItems.Item>): Boolean =
         old.any { (id, item) -> Lockdown.Device.values().any { BlockItems.loosens(BlockItems.state(item, it), BlockItems.state(new[id], it)) } }
 
+    fun assistantLoosens(old: Map<String, BlockItems.Item>, new: Map<String, BlockItems.Item>): Boolean =
+        old[AssistantLockdown.ID]?.let { itemsLoosen(mapOf(AssistantLockdown.ID to it), new) } == true
+
+    fun keepAssistant(local: Map<String, BlockItems.Item>, merged: Map<String, BlockItems.Item>, now: Long): Map<String, BlockItems.Item> =
+        local[AssistantLockdown.ID]?.let { strictest(mapOf(AssistantLockdown.ID to it), merged, now) } ?: merged
+
     fun strictest(local: Map<String, BlockItems.Item>, merged: Map<String, BlockItems.Item>, now: Long): Map<String, BlockItems.Item> {
         var out = merged
         local.forEach { (id, item) ->

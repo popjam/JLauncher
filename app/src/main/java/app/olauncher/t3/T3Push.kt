@@ -1,5 +1,6 @@
 package app.olauncher.t3
 
+import app.olauncher.helper.AssistantLockdown
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.OwnIntents
 import app.olauncher.ui.T3Gate
@@ -317,6 +318,21 @@ object T3Push {
         }
     }
 
+    fun stripReplies(context: Context) {
+        val app = context.applicationContext
+        val manager = app.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.filter { it.tag == TAG }.forEach { sbn ->
+            val actions = sbn.notification.actions ?: return@forEach
+            if (sbn.id != T3AssistantNotify.ID && !sbn.notification.extras.getBoolean(SHOWN_PA)) return@forEach
+            val kept = actions.filter { it.remoteInputs.isNullOrEmpty() }
+            if (kept.size == actions.size) return@forEach
+            val builder = android.app.Notification.Builder.recoverBuilder(app, sbn.notification)
+                .setActions(*kept.toTypedArray())
+                .setOnlyAlertOnce(true)
+            runCatching { manager.notify(TAG, sbn.id, builder.build()) }
+        }
+    }
+
     fun voiceNotSent(context: Context, kept: Boolean, page: Pair<Int, android.os.Bundle>? = null, key: String = "") {
         val app = context.applicationContext
         val channel = ensureChannel(app, T3Kind.STOPPED)
@@ -371,6 +387,7 @@ object T3Push {
         val snoozeMinutes = T3Sync.meta(context).snoozeMinutes.firstOrNull { it > 0 } ?: T3Inbox.DEFAULT_SNOOZE.first()
         val pa = !message.digest && T3Pa.isPa(message.iconId, message.title.substringBefore(" · "))
         val blocked = pa && T3Lock.assistantLocked(T3Lock.current(context))
+        val noAnswer = pa && AssistantLockdown.shut(context) != null
         if (!blocked && kind == T3Kind.APPROVAL && message.requestId != null) {
             builder.addAction(0, context.getString(R.string.t3_allow), decide(context, message, id, "allow", 0))
             builder.addAction(0, context.getString(R.string.t3_deny), decide(context, message, id, "deny", 1))
@@ -378,7 +395,7 @@ object T3Push {
         if (!blocked && (kind == T3Kind.QUIZ || kind == T3Kind.YESNO) && message.requestId != null) builder.addAction(0, context.getString(R.string.t3_answer), tap)
         val finished = kind == T3Kind.DONE || kind == T3Kind.STOPPED
         if (!blocked && finished && message.threadId != null) {
-            if (!noReply) {
+            if (!noReply && !noAnswer) {
                 val input = androidx.core.app.RemoteInput.Builder(KEY_REPLY).setLabel(context.getString(R.string.t3p_reply_hint)).build()
                 val reply = PendingIntent.getBroadcast(context, id * 8 + 7, base(context, ACTION_REPLY, message, id),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
@@ -610,6 +627,12 @@ class T3ActionReceiver : BroadcastReceiver() {
                 val text = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(T3Push.KEY_REPLY)?.toString()?.trim().orEmpty()
                 if (text.isEmpty()) return
                 val turn = intent.getStringExtra(T3Push.EXTRA_TURN)
+                if (pa && AssistantLockdown.shut(app) != null) {
+                    T3Drafts.update(app, T3Drafts.replyKey(threadId)) { it.copy(text = T3Lock.keptReply(it.text, text)) }
+                    T3Push.cancel(app, threadId, null, turn, key)
+                    T3Gate.showAssistantBlock(app)
+                    return
+                }
                 T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = pa)?.let { state ->
                     T3Drafts.update(app, T3Drafts.replyKey(threadId)) { it.copy(text = T3Lock.keptReply(it.text, text)) }
                     T3Push.cancel(app, threadId, null, turn, key)
@@ -685,6 +708,12 @@ private fun BroadcastReceiver.assistantAction(app: Context, intent: Intent, say:
                 T3Drafts.update(app, T3AssistantSend.DRAFT_KEY) { it.copy(text = T3Lock.keptReply(it.text, text)) }
                 T3AssistantNotify.cancel(app)
                 say(T3Block.words(app, block.until))
+                return pending.finish()
+            }
+            if (AssistantLockdown.shut(app) != null) {
+                T3Drafts.update(app, T3AssistantSend.DRAFT_KEY) { it.copy(text = T3Lock.keptReply(it.text, text)) }
+                T3AssistantNotify.cancel(app)
+                T3Gate.showAssistantBlock(app)
                 return pending.finish()
             }
             T3Lock.lockedFor(app, T3Lock.Surface.REPLY, pa = true)?.let { state ->

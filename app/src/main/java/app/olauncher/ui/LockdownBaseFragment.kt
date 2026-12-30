@@ -415,9 +415,9 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
         val context = requireContext()
         fun count(device: Lockdown.Device) = when (device) {
             Lockdown.Device.PHONE -> InstalledApps.packages(context).let { installed ->
-                (BlockItems.phoneApps(items).count { it in installed || it == app.olauncher.helper.AssistantChat.PKG } + BlockItems.phoneSites(items).size).toString()
+                (BlockItems.phoneApps(items).count { it in installed || it == app.olauncher.helper.AssistantLockdown.PKG } + BlockItems.phoneSites(items).size).toString()
             }
-            Lockdown.Device.MAC -> (BlockItems.macApps(items).size + BlockItems.macSites(items).size).toString()
+            Lockdown.Device.MAC -> BlockItems.macCount(items).toString()
             Lockdown.Device.TV -> BlockItems.tvApps(items).size.toString()
         }
         return if (Lockdown.several(context)) Lockdown.deviceList(context).joinToString(" · ") { LockdownGate.deviceName(context, it.bit) + " " + count(it) }

@@ -1589,9 +1589,10 @@
     <string name="info_app_lock_tv">Closes the matching TV app.</string>
     <string name="app_locked_by_lockdown">Locked by lockdown</string>
     <string name="app_locked_for">Locked for %1$s</string>
-    <string name="assistant_chat_blocked">Assistant chat blocked</string>
-    <string name="assistant_chat_opens_on_breaks">Opens on breaks</string>
-    <string name="assistant_chat_note">Side button and notifications still work</string>
+    <string name="assistant_blocked">Assistant blocked</string>
+    <string name="lockdown_assistant_phone">Block assistant on phone</string>
+    <string name="lockdown_assistant_mac">Block assistant on Mac</string>
+    <string name="assistant_opens_on_breaks">Opens on breaks</string>
     <string name="t3_lock_title">T3 locked</string>
     <string name="t3_locked_until">Locked until %1$s</string>
     <string name="t3_blocked">%1$s locked</string>
@@ -1599,8 +1600,6 @@
     <string name="t3_lock_until_off">Until lockdown is turned off</string>
     <string name="t3_lock_quick_sheet">Personal Assistant quick sheet</string>
     <string name="info_t3_lock_quick_sheet">While T3 is locked, the Personal Assistant quick sheet won\'t open.</string>
-    <string name="t3_lock_pa_replies">Lock Personal Assistant</string>
-    <string name="info_t3_lock_pa_replies">When on, the Personal Assistant\'s chat, replies and alerts wait during a T3 lock on your phone, in Raycast and in T3 Mod. When off, its chat stays open in Raycast and on your phone while the rest of T3 is locked.</string>
     <string name="t3_lock_browser">T3 in browser</string>
     <string name="info_t3_lock_browser">While T3 is locked, the Mac\'s T3 web page is blocked in browsers on the phone and the Mac.</string>
     <string name="t3_lock_raycast">T3 in Raycast</string>

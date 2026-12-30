@@ -220,6 +220,18 @@ enum Loosening {
         }
     }
 
+    static func refused(after: @escaping () -> Void) {
+        let model = Model.shared
+        let until = [Lockdown.lockedUntil(model.state, now: Date().ms), model.appLocks.map(\.until).filter { $0 > Date().ms }.max(), model.t3Until]
+            .compactMap { $0 }.max()
+        Dialog.show {
+            Card {
+                Title(text: until.map { "Locked until \(Format.time($0))" } ?? "Locked during lockdown")
+                BoxButton(title: "OK", action: after)
+            }
+        }
+    }
+
     static func leave(title: String, action: String, _ then: @escaping () -> Void) {
         let model = Model.shared
         switch model.leaveRule {

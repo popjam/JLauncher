@@ -87,7 +87,7 @@ object T3Lock {
         val kept = prev?.takeIf { it.live(now) }
         val graceMs = kept?.graceMs ?: grace()
         val snap = kept?.copy(end = until, endElapsed = endElapsed, boot = now.boot, graceMs = graceMs)
-            ?: Snap(now.wall, current(), until, endElapsed, now.boot, graceMs)
+            ?: Snap(now.wall, current().copy(paReplies = false), until, endElapsed, now.boot, graceMs)
         return State(until, lockdown, snap.settings, snap.startedAt, graceMs = graceMs) to snap
     }
 

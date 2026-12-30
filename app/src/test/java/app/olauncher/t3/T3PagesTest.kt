@@ -40,7 +40,7 @@ class T3PagesTest {
     fun everyLineOfTheSampleIsKept() {
         val sent = JSONObject(File("src/test/resources/t3/settings-pages.json").readText()).getJSONArray("pages")
         val count = (0 until sent.length()).sumOf { sent.getJSONObject(it).getJSONArray("rows").length() }
-        assertEquals(count, pages.pages.sumOf { it.rows.size })
+        assertEquals(count - 1, pages.pages.sumOf { it.rows.size })
     }
 
     @Test
@@ -157,9 +157,9 @@ class T3PagesTest {
 
     @Test
     fun editingLockLinesDoesNotLoosenARunningLock() {
-        val strict = T3Lock.Settings(notifications = T3Lock.Notify.HOLD)
+        val strict = T3Lock.Settings(paReplies = false, notifications = T3Lock.Notify.HOLD)
         var loose = strict
-        listOf("t3Lock.quickSheet", "t3Lock.paReplies", "t3Lock.browser", "t3Lock.raycast").forEach { loose = T3LockLines.with(loose, it, false) }
+        listOf("t3Lock.quickSheet", "t3Lock.browser", "t3Lock.raycast").forEach { loose = T3LockLines.with(loose, it, false) }
         loose = T3LockLines.with(loose, "t3Lock.notifications", "normal")
         val start = app.olauncher.helper.AppLocks.Now(1_000_000L, 5_000L, 1)
         val (first, snap) = T3Lock.resolve(2_000_000L, false, null, { strict }, null, start)
@@ -170,7 +170,7 @@ class T3PagesTest {
             assertEquals(it.name, T3Lock.locks(first, it), T3Lock.locks(later, it))
             assertEquals(it.name, T3Lock.locks(first, it, pa = true), T3Lock.locks(later, it, pa = true))
         }
-        assertTrue(T3Lock.assistantLocked(later))
+        assertFalse(T3Lock.assistantLocked(later))
         val (_, held) = T3Lock.resolve(2_000_000L, false, null, { strict }, null, start) { 60_000L }
         assertEquals(60_000L, T3Lock.resolve(2_000_000L, false, null, { strict }, T3Lock.Snap.of(held!!.json().toString()), start) { 600_000L }.first!!.graceMs)
         val old = T3Lock.Snap.of(held.json().also { it.remove("graceMs") }.toString())!!
@@ -181,9 +181,9 @@ class T3PagesTest {
 
     @Test
     fun editingLockLinesDoesNotLoosenARunningLockdown() {
-        val strict = T3Lock.Settings(notifications = T3Lock.Notify.HOLD)
+        val strict = T3Lock.Settings(paReplies = false, notifications = T3Lock.Notify.HOLD)
         var loose = strict
-        listOf("t3Lock.quickSheet", "t3Lock.paReplies", "t3Lock.browser", "t3Lock.raycast").forEach { loose = T3LockLines.with(loose, it, false) }
+        listOf("t3Lock.quickSheet", "t3Lock.browser", "t3Lock.raycast").forEach { loose = T3LockLines.with(loose, it, false) }
         val (first, snap) = T3Lock.resolve(null, true, null, { strict }, null, app.olauncher.helper.AppLocks.Now(1_000_000L, 5_000L, 1))
         val (later, _) = T3Lock.resolve(null, true, null, { loose }, snap, app.olauncher.helper.AppLocks.Now(1_100_000L, 105_000L, 1))
         assertEquals(strict, first!!.settings)
@@ -192,7 +192,7 @@ class T3PagesTest {
             assertEquals(it.name, T3Lock.locks(first, it), T3Lock.locks(later, it))
             assertEquals(it.name, T3Lock.locks(first, it, pa = true), T3Lock.locks(later, it, pa = true))
         }
-        assertTrue(T3Lock.assistantLocked(later))
+        assertFalse(T3Lock.assistantLocked(later))
     }
 
     @Test

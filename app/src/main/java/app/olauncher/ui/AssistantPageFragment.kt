@@ -1186,7 +1186,7 @@ class AssistantPageFragment : Fragment() {
     private fun leaveShut(app: android.content.Context, told: Boolean) {
         if (view == null || !isAdded || !isResumed || !T3Gate.pageShut(app, R.id.assistantFragment)) return
         close()
-        if (!told && !T3Gate.assistantShut(app)) T3Gate.showChatBlock(app)
+        if (!told && !T3Gate.assistantShut(app)) T3Gate.showAssistantBlock(app)
     }
 
     private fun foldCards() {

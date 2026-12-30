@@ -129,7 +129,8 @@ class QuickSheetFragment : Fragment() {
     private var projectKey: String? = null
     private val lockState get() = T3Lock.current(requireContext())
     private val assistantOnly get() = T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET) && !T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET, pa = true)
-    private val assistantLocked get() = app.olauncher.t3.T3Block.on(requireContext()) || T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET, pa = true)
+    private val assistantLocked get() = app.olauncher.t3.T3Block.on(requireContext()) || T3Lock.locks(lockState, T3Lock.Surface.QUICK_SHEET, pa = true) ||
+        app.olauncher.helper.AssistantLockdown.shut(requireContext()) != null
     val showingAssistant: Boolean get() = view == null || isPaShown
     private var mode = T3QuickMode.NEW
     private var reply: T3Item? = null
@@ -653,6 +654,12 @@ class QuickSheetFragment : Fragment() {
         projects = T3ProjectOrder.apply(all, T3Drafts.projectOrder(context))
             .filter { if (only) T3Pa.isPa(it) else !without || !T3Pa.isPa(it) }
         icons = json?.let { runCatching { T3Inbox.icons(org.json.JSONObject(it).optJSONArray("icons")) }.getOrNull() }.orEmpty()
+    }
+
+    fun dropAssistant() {
+        if (view == null || projects.none { T3Pa.isPa(it) }) return
+        loadKept()
+        render()
     }
 
     private fun decide(app: android.content.Context) {

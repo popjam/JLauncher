@@ -217,8 +217,9 @@ public struct BlockItem: Equatable {
     /// Blocked on any device
     public var blocked: Bool { phone || mac || tv }
     public var onPhone: Bool { kind == .site || pkg != nil }
-    public var onMac: Bool { kind == .site || bundle != nil }
-    public var onTv: Bool { kind == .app && tvName != nil }
+    public var onMac: Bool { kind == .site || bundle != nil || isAssistant }
+    public var onTv: Bool { kind == .app && tvName != nil && !isAssistant }
+    public var isAssistant: Bool { id == AssistantLockdown.id }
 
     /// Whether it's switched on for `device`
     public func on(_ device: BlockDevice) -> Bool {
@@ -410,11 +411,10 @@ public enum BlockItems {
         }
     }
 
-    public static func macApps(_ items: [String: BlockItem]) -> Set<String> { Set(items.values.filter { $0.kind == .app && $0.mac }.compactMap(\.bundle)) }
+    public static func macApps(_ items: [String: BlockItem]) -> Set<String> { Set(items.values.filter { $0.kind == .app && $0.mac && !$0.isAssistant }.compactMap(\.bundle)) }
     public static func macSites(_ items: [String: BlockItem]) -> Set<String> { Set(items.values.filter { $0.kind == .site && $0.mac }.map(\.name)) }
 
-    /// The Mac's apps and sites blocked even on breaks
-    public static func macHardApps(_ items: [String: BlockItem]) -> Set<String> { Set(items.values.filter { $0.kind == .app && $0.hard(.mac) }.compactMap(\.bundle)) }
+    public static func macHardApps(_ items: [String: BlockItem]) -> Set<String> { Set(items.values.filter { $0.kind == .app && $0.hard(.mac) && !$0.isAssistant }.compactMap(\.bundle)) }
     public static func macHardSites(_ items: [String: BlockItem]) -> Set<String> { Set(items.values.filter { $0.kind == .site && $0.hard(.mac) }.map(\.name)) }
     /// The websites of the phone's apps switched on (`hard`: hardcore) for the Mac, as the phone works them out
     public static func macAppSites(_ items: [String: BlockItem], hard: Bool = false) -> Set<String> {

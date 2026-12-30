@@ -11,7 +11,7 @@ class T3LockTest {
 
     private val now = 1_000_000_000L
     private val min = 60_000L
-    private val quiet = T3Lock.Settings(quickSheet = false, notifications = T3Lock.Notify.SILENT)
+    private val quiet = T3Lock.Settings(quickSheet = false, paReplies = false, notifications = T3Lock.Notify.SILENT)
 
     private fun at(wall: Long, elapsed: Long = wall - now + 5_000L, boot: Int = 2) = AppLocks.Now(wall, elapsed, boot)
 
@@ -61,7 +61,7 @@ class T3LockTest {
         val after = now + 31 * min
         assertNull(r(now + 30 * min, false, null, T3Lock.Settings(), during.second, after).first)
         val fresh = r(after + 30 * min, false, null, T3Lock.Settings(), during.second, after).first!!
-        assertEquals(T3Lock.Settings(), fresh.settings)
+        assertEquals(T3Lock.Settings(paReplies = false), fresh.settings)
         assertEquals(after, fresh.startedAt)
     }
 
@@ -170,7 +170,7 @@ class T3LockTest {
         assertEquals(now, kept.startedAt)
         val afterReboot = AppLocks.Now(now + 40 * min, 1_000L, 5)
         val fresh = T3Lock.resolve(now + 70 * min, false, null, { T3Lock.Settings() }, snap, afterReboot).first!!
-        assertEquals(T3Lock.Settings(), fresh.settings)
+        assertEquals(T3Lock.Settings(paReplies = false), fresh.settings)
     }
 
     @Test fun settingsAreReadOnlyForANewSnapshot() {
@@ -274,5 +274,10 @@ class T3LockTest {
         val shut = open.copy(settings = T3Lock.Settings(quickSheet = false, paReplies = true))
         assertTrue(T3Lock.locks(shut, T3Lock.Surface.QUICK_SHEET, pa = true))
         assertTrue(T3Lock.assistantLocked(shut))
+    }
+
+    @Test fun aNewLockNeverLocksTheAssistantByItself() {
+        val (first, _) = T3Lock.resolve(now + min, false, null, { T3Lock.Settings(paReplies = true) }, null, app.olauncher.helper.AppLocks.Now(now, 5_000L, 1))
+        assertFalse(first!!.settings.paReplies)
     }
 }

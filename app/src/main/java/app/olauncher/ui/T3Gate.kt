@@ -4,7 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import app.olauncher.R
-import app.olauncher.helper.AssistantChat
+import app.olauncher.helper.AssistantLockdown
 import app.olauncher.helper.Lockdown
 import app.olauncher.t3.T3Block
 import app.olauncher.helper.MyAccessibilityService
@@ -112,7 +112,7 @@ internal object T3Gate {
             lock != null -> showBlock(context, lock, pa = true)
             block != null -> context.showToast(T3Block.words(context, block.until))
             assistantShut(context) -> context.showToast(context.getString(R.string.lockdown))
-            AssistantChat.shut(context) != null -> showChatBlock(context)
+            AssistantLockdown.shut(context) != null -> showAssistantBlock(context)
             RowGate.assistantLocked(context) -> RowGate.refuses(context, R.id.assistantFragment, null)
             else -> return false
         }
@@ -121,13 +121,17 @@ internal object T3Gate {
 
     fun refuses(context: Context, destination: Int, args: Bundle?): Boolean {
         if (lists(destination)) return refusesLists(context)
+        if (destination == R.id.assistantFragment && T3Block.current(context) == null && chatShut(context)) {
+            showAssistantBlock(context)
+            return true
+        }
         if (destination == R.id.assistantFragment && assistantShut(context) && !cardsWaiting(context)) {
             val until = T3Block.current(context)?.let { T3Block.later(it.until, Lockdown.activeUntil(context)) }
             context.showToast(if (until == null) context.getString(R.string.lockdown) else T3Block.words(context, until))
             return true
         }
         if (destination == R.id.assistantFragment && lockedPage(context, destination, args) == null && chatShut(context)) {
-            showChatBlock(context)
+            showAssistantBlock(context)
             return true
         }
         lockedPage(context, destination, args)?.let {
@@ -137,7 +141,7 @@ internal object T3Gate {
         return false
     }
 
-    fun chatShut(context: Context) = AssistantChat.shut(context) != null && !cardsWaiting(context)
+    fun chatShut(context: Context) = AssistantLockdown.shut(context) != null && !cardsWaiting(context)
 
     fun pageShut(context: Context, destination: Int): Boolean = when {
         lists(destination) -> listsShut(context)
@@ -145,13 +149,13 @@ internal object T3Gate {
         else -> false
     }
 
-    fun showChatBlock(context: Context) {
+    fun showAssistantBlock(context: Context) {
         val until = Lockdown.activeUntil(context)?.let { context.getString(R.string.lockdown_until, LockdownGate.time(context, it)) }
-        val breaks = when (AssistantChat.shut(context)) {
-            AssistantChat.Shut.ON_BREAKS_OPEN -> context.getString(R.string.assistant_chat_opens_on_breaks)
+        val breaks = when (AssistantLockdown.shut(context)) {
+            AssistantLockdown.Shut.ON_BREAKS_OPEN -> context.getString(R.string.assistant_opens_on_breaks)
             else -> null
         }
-        showBlock(context, context.getString(R.string.assistant_chat_blocked), listOfNotNull(until, breaks))
+        showBlock(context, context.getString(R.string.assistant_blocked), listOfNotNull(until, breaks))
     }
 
     fun assistantShut(context: Context) =
@@ -162,7 +166,7 @@ internal object T3Gate {
     fun cards(context: Context): List<T3Item> =
         T3AssistantStore.requests(context).let { if (assistantShut(context)) T3ChatRequests.locked(it) else it }
 
-    fun cardsOnly(context: Context): Boolean = assistantShut(context) || AssistantChat.shut(context) != null
+    fun cardsOnly(context: Context): Boolean = assistantShut(context) || AssistantLockdown.shut(context) != null
 
     fun refusesItem(context: Context, item: T3Item): Boolean {
         val state = itemLock(context, item) ?: return false

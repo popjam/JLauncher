@@ -624,6 +624,8 @@ internal object T3SettingsPage {
         if (T3PageRules.phoneDim(c.id) { phoneValue(context, it) }) return
         def.unavailable(context)?.let { return context.showToast(it) }
         val now = runCatching { def.get(context) }.getOrNull()
+        if (def.id in app.olauncher.helper.AssistantLockdown.SETTINGS && now == true && app.olauncher.assistant.AssistantSync.held(context))
+            return context.showToast(LockdownGate.heldMessage(context))
         when (def.type) {
             SettingType.BOOL -> if (now != null && def.guard(context, now, now != true) == app.olauncher.assistant.AssistantRules.Guard.LOOSENS) {
                 LockdownGate(page) { page.render() }.loosen { if (apply(page, def, now != true)) page.render() }

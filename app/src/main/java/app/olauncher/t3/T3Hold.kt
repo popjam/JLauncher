@@ -1,5 +1,6 @@
 package app.olauncher.t3
 
+import app.olauncher.helper.AssistantLockdown
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -140,7 +141,9 @@ object T3Hold {
             stripped = strip
             if (strip != null) runCatching { T3Push.stripActions(app, T3Lock.assistantLocked(state)) }
         }
-        if (!T3Lock.assistantLocked(state)) runCatching { T3Outbox.unlocked(app) }
+        val shut = AssistantLockdown.shut(app) != null
+        if (shut) runCatching { T3Push.stripReplies(app) }
+        if (!T3Lock.assistantLocked(state) && !shut) runCatching { T3Outbox.unlocked(app) }
         if (empty == true) return
         if (state != null) {
             if (empty == null) empty = load(app).isEmpty()

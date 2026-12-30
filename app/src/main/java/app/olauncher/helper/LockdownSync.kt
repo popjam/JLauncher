@@ -547,7 +547,9 @@ object LockdownSync {
             }
         }
         val joined = BlockItems.mergeAll(local, remote)
-        val merged = if (RemoteRules.refusesLoosening(remoteState(context, prefs), fromAssistant = false)) RemoteRules.strictest(local, joined, System.currentTimeMillis()) else joined
+        val state = remoteState(context, prefs)
+        val kept = if (RemoteRules.refusesLoosening(state, fromAssistant = false)) RemoteRules.strictest(local, joined, System.currentTimeMillis()) else joined
+        val merged = if (state.held) RemoteRules.keepAssistant(local, kept, System.currentTimeMillis()) else kept
         if (merged != prefs.lockdownItems) prefs.lockdownItems = merged
         store(context).edit().putString("remoteItems", BlockItems.encode(BlockItems.decodeExact(itemsJson)))
             .putStringSet("staleItems", BlockItems.staleKeys(itemsJson)).apply()
@@ -643,6 +645,7 @@ object LockdownSync {
                 val fields = command.optJSONObject("item") ?: return
                 val next = BlockItems.withFields(prefs.lockdownItems, key, fields)
                 if (RemoteRules.refusesLoosening(state, assistant) && RemoteRules.itemsLoosen(prefs.lockdownItems, next)) return refused()
+                if (state.held && RemoteRules.assistantLoosens(prefs.lockdownItems, next)) return refused()
                 if (next != prefs.lockdownItems) prefs.lockdownItems = next
             }
             "lockApp" -> {

@@ -818,6 +818,7 @@ do {
 
     let clock = T3Lock.Clock(wall: 1_000_000, mono: 50_000, boot: "A")
     let s0 = T3Lock.Settings()
+    func unlockedAssistant(_ s: T3Lock.Settings) -> T3Lock.Settings { var s = s; s.paReplies = false; return s }
     eq(T3Lock.step(record: nil, appUntil: nil, lockdown: .none, phoneLock: nil, current: s0, clock: clock), nil)
     eq(T3Lock.step(record: nil, appUntil: 900_000, lockdown: .none, phoneLock: nil, current: s0, clock: clock), nil)
     var cur = T3Lock.Settings(); cur.browser = false
@@ -854,7 +855,7 @@ do {
     eq(T3Lock.step(record: r1, appUntil: 2_800_000, lockdown: .none, phoneLock: nil, current: s0, clock: ended), nil)
 
     let f1 = T3Lock.fileState(record: r1, lockdown: .none, current: s0, lockMinutes: 30, clock: clock)
-    eq(f1, T3Lock.FileState(locked: true, until: 2_800_000, byLockdown: false, startedAt: 1_000_000, settings: cur, lockMinutes: 30))
+    eq(f1, T3Lock.FileState(locked: true, until: 2_800_000, byLockdown: false, startedAt: 1_000_000, settings: unlockedAssistant(cur), lockMinutes: 30))
     let j1 = f1.json(writtenAt: 7)
     eq(j1["v"] as? Int, 1)
     eq(j1["locked"] as? Bool, true)
@@ -862,7 +863,7 @@ do {
     eq(j1["writtenAt"] as? Ms, 7)
     eq(j1["lockMinutes"] as? Int, 30)
     eq((j1["settings"] as? [String: Any])?["browser"] as? Bool, false)
-    eq(Set(j1.keys), ["v", "locked", "until", "byLockdown", "startedAt", "settings", "lockMinutes", "writtenAt"])
+    eq(Set(j1.keys), ["v", "locked", "until", "byLockdown", "startedAt", "settings", "lockMinutes", "writtenAt", "assistant"])
     let parsed = (try? JSONSerialization.jsonObject(with: f1.data(writtenAt: 7))) as? [String: Any]
     eq((parsed?["until"] as? NSNumber)?.int64Value, 2_800_000)
     let fManual = T3Lock.fileState(record: r1, lockdown: T3Lock.Cover(covers: true, until: nil), current: s0, lockMinutes: 30, clock: clock)
@@ -891,6 +892,56 @@ do {
     eq(T3Lock.blockLines(cover: .none, appUntil: 5_000, time: at), ["Until t5000"])
     eq(T3Lock.blockLines(cover: .none, appUntil: nil, time: at), [])
     eq(T3Lock.menuTitle(lockMinutes: 60, locked: false), "Lock T3 · 1h")
+}
+
+do {
+    let id = AssistantLockdown.id
+    eq(BlockItem.id(.app, AssistantLockdown.name), id)
+    func list(_ state: BlockItems.State, _ device: BlockDevice = .mac) -> [String: BlockItem] {
+        BlockItems.setState([:], kind: .app, name: AssistantLockdown.name, device: device, state: state, now: 1, pkg: AssistantLockdown.pkg)
+    }
+    func blocked(_ items: [String: BlockItem], paired: Bool = true, blocking: Bool = true, onBreak: Bool = false, breaksOn: Bool = true) -> AssistantLockdown.State {
+        AssistantLockdown.state(items, paired: paired, blocking: blocking, onBreak: onBreak, breaksOn: breaksOn, until: 9_000)
+    }
+    eq(blocked(list(.on)), AssistantLockdown.State(blocked: true, until: 9_000, breaks: true))
+    eq(blocked(list(.on), breaksOn: false), AssistantLockdown.State(blocked: true, until: 9_000, breaks: false))
+    eq(blocked(list(.hard)), AssistantLockdown.State(blocked: true, until: 9_000, breaks: false))
+    eq(blocked(list(.on), blocking: false, onBreak: true), .open)
+    eq(blocked(list(.hard), blocking: false, onBreak: true), AssistantLockdown.State(blocked: true, until: 9_000, breaks: false))
+    eq(blocked(list(.on), blocking: false), .open)
+    eq(blocked(list(.on), paired: false), .open)
+    eq(blocked(list(.on, .phone)), .open)
+    let matched = BlockItems.matched(list(.on))
+    check(matched[id]!.mac, "the Mac switch survives matching")
+    check(!matched[id]!.tv, "no TV switch")
+    var carrying = list(.on)
+    carrying[id]!.bundle = "x.assistant"
+    eq(BlockItems.macApps(carrying), [])
+    eq(BlockItems.macHardApps(carrying), [])
+
+    check(AssistantLockdown.refusesChange(id, from: .on, to: .off, held: true), "untick while held")
+    check(AssistantLockdown.refusesChange(id, from: .hard, to: .on, held: true), "held to on while held")
+    check(!AssistantLockdown.refusesChange(id, from: .off, to: .on, held: true), "stricter while held")
+    check(!AssistantLockdown.refusesChange(id, from: .on, to: .off, held: false), "free with every lock off")
+    check(!AssistantLockdown.refusesChange("a_reddit", from: .on, to: .off, held: true), "other items keep their rules")
+
+    let clock = T3Lock.Clock(wall: 1_000_000, mono: 50_000, boot: "A")
+    var all = T3Lock.Settings(); all.paReplies = true
+    let fresh = T3Lock.step(record: nil, appUntil: 2_800_000, lockdown: .none, phoneLock: nil, current: all, clock: clock)!
+    eq(fresh.settings.paReplies, false)
+    let phoneLock = T3Lock.PhoneLock(until: 2_800_000, byLockdown: false, startedAt: 1_000_000, settings: all)
+    eq(T3Lock.step(record: fresh, appUntil: 2_800_000, lockdown: .none, phoneLock: phoneLock, current: all, clock: clock)!.settings.paReplies, true)
+    eq(T3Lock.Settings(json: [String: Any]())!.paReplies, true)
+
+    let file = T3Lock.fileState(record: nil, lockdown: .none, current: T3Lock.Settings(), lockMinutes: 30, clock: clock,
+                                assistant: blocked(list(.on)))
+    let written = file.json(writtenAt: 1)["assistant"] as! [String: Any]
+    eq(written["blocked"] as! Bool, true)
+    eq((written["until"] as! NSNumber).int64Value, 9_000)
+    eq(written["breaks"] as! Bool, true)
+    let closed = T3Lock.fileState(record: nil, lockdown: .none, current: T3Lock.Settings(), lockMinutes: 30, clock: clock).json(writtenAt: 1)["assistant"] as! [String: Any]
+    eq(closed["blocked"] as! Bool, false)
+    check(closed["until"] is NSNull, "no end when open")
 }
 
 do {

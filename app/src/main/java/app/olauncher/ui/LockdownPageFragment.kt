@@ -9,9 +9,10 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import app.olauncher.helper.Formats
 import app.olauncher.R
+import app.olauncher.assistant.AssistantSync
 import app.olauncher.data.AppModel
 import app.olauncher.helper.AppPause
-import app.olauncher.helper.AssistantChat
+import app.olauncher.helper.AssistantLockdown
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.helper.BlockItems
 import app.olauncher.helper.Limits
@@ -143,6 +144,8 @@ class LockdownPageFragment : LockdownBaseFragment() {
         val id = BlockItems.idFor(kind, name)
     }
 
+    private fun label(entry: Entry) = if (entry.id == AssistantLockdown.ID) getString(R.string.lockdown_assistant) else entry.name
+
     /** What was blocked anywhere when the page opened, which goes first; kept so rows don't move while they're changed */
     private var blockedAtOpen: Set<String>? = null
 
@@ -169,7 +172,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
         apps.orEmpty().filter { Lockdown.canBlock(context, it.appPackage) }.forEach { add(BlockItems.Kind.APP, it.appLabel, pkg = it.appPackage) }
         if (Lockdown.macPaired(context)) LockdownSync.macInstalled(context).forEach { (bundle, name) -> add(BlockItems.Kind.APP, name, bundle = bundle) }
         if (Lockdown.tvPaired(context)) LockdownSync.tvInstalled(context).forEach { add(BlockItems.Kind.APP, it, tvName = it) }
-        if (T3AssistantStore.usable(context)) add(BlockItems.Kind.APP, AssistantChat.NAME, pkg = AssistantChat.PKG)
+        if (T3AssistantStore.usable(context)) add(BlockItems.Kind.APP, AssistantLockdown.NAME, pkg = AssistantLockdown.PKG)
         // Apps blocked somewhere but not listed by any device now (a Mac app while the Mac isn't paired) still show
         items.values.filter { it.kind == BlockItems.Kind.APP && it.shown && it.id !in byId }.forEach { add(it.kind, it.name, it.pkg, it.bundle, it.tvName) }
         return byId.values.map { e -> e.copy(pkg = e.pkg ?: e.item?.pkg, bundle = e.bundle ?: e.item?.bundle, tvName = e.tvName ?: e.item?.tvName) }
@@ -190,9 +193,9 @@ class LockdownPageFragment : LockdownBaseFragment() {
             val context = requireContext()
             val site = entry.kind == BlockItems.Kind.SITE
             val pkg = entry.pkg
-            val phone = site || (pkg != null && (pkg == AssistantChat.PKG || pkg in installed && Lockdown.canBlock(context, pkg)))
-            val mac = site || entry.bundle != null || Limits.appSites(pkg).isNotEmpty()
-            val tv = !site && entry.tvName != null
+            val phone = site || (pkg != null && (pkg == AssistantLockdown.PKG || pkg in installed && Lockdown.canBlock(context, pkg)))
+            val mac = site || entry.bundle != null || Limits.appSites(pkg).isNotEmpty() || entry.id == AssistantLockdown.ID
+            val tv = !site && entry.tvName != null && entry.id != AssistantLockdown.ID
             (if (phone) 1 else 0) or (if (mac) 2 else 0) or (if (tv) 4 else 0)
         }
         return bits and when (device) {
@@ -245,7 +248,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
         val byUse = context.appUsagePermissionGranted()
         fun used(e: Entry) = e.pkg?.let { use[it] } ?: 0L
         // Most used first; apps with no phone use (Mac and TV ones) after, by name
-        val order = compareBy<Entry>({ if (byUse) -used(it) else 0L }, { if (byUse && it.pkg == null) 1 else 0 }, { it.name.lowercase(Locale.getDefault()) })
+        val order = compareBy<Entry>({ if (byUse) -used(it) else 0L }, { if (byUse && it.pkg == null) 1 else 0 }, { label(it).lowercase(Locale.getDefault()) })
         // Every row is made, those not matching the search hidden, so typing only shows and hides them
         val listed = all.filter { Lockdown.Device.values().any { d -> canBlockOn(it, d) } }
         listed.forEach { entriesById[it.id] = it }
@@ -268,7 +271,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
             val out = mutableListOf<SettingItem>()
             for (e in section) {
                 if (budget <= 0) break
-                val visible = matchesQuery(e.name)
+                val visible = matchesQuery(label(e))
                 if (visible) budget--
                 out += SettingView(entryRow(e).also { it.isVisible = visible; rowsById[e.id] = it }, "item:" + e.id)
             }
@@ -305,7 +308,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
             repeat(ROWS_PER_FRAME) {
                 val (entry, none) = toBuild.removeFirstOrNull() ?: return@postFrameCallback
                 val into = none?.parent as? ViewGroup ?: return@repeat
-                val row = entryRow(entry).also { it.isVisible = matchesQuery(entry.name) }
+                val row = entryRow(entry).also { it.isVisible = matchesQuery(label(entry)) }
                 into.addView(row, into.indexOfChild(none))
                 rowsById[entry.id] = row
             }
@@ -316,12 +319,12 @@ class LockdownPageFragment : LockdownBaseFragment() {
     private fun typedSite(all: Collection<Entry>) =
         Limits.cleanSite(query)?.takeIf { query.contains('.') && all.none { e -> e.kind == BlockItems.Kind.SITE && e.name == it } }
 
-    private fun blockedTitleText() = getString(R.string.lockdown_blocked_section, blockedSection.filter { matchesQuery(it.name) }.count { blocked(it) })
+    private fun blockedTitleText() = getString(R.string.lockdown_blocked_section, blockedSection.filter { matchesQuery(label(it)) }.count { blocked(it) })
 
     /** "None" under a section with nothing matching the search */
     private fun showNoneRows() {
-        blockedNone?.isVisible = blockedSection.none { matchesQuery(it.name) }
-        restNone?.isVisible = restSection.none { matchesQuery(it.name) }
+        blockedNone?.isVisible = blockedSection.none { matchesQuery(label(it)) }
+        restNone?.isVisible = restSection.none { matchesQuery(label(it)) }
     }
 
     /** Puts the blocked section's title right after a change, without building the page again */
@@ -346,7 +349,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
     /** Typing in search: rows already made are shown or hidden, unless a site to block comes or goes */
     private fun searchChanged() {
         if (page != BLOCKS || entriesById.isEmpty() || typedSite(entriesById.values) != typedShown) return render()
-        rowsById.forEach { (id, row) -> row.isVisible = entriesById[id]?.let { matchesQuery(it.name) } ?: true }
+        rowsById.forEach { (id, row) -> row.isVisible = entriesById[id]?.let { matchesQuery(label(it)) } ?: true }
         showNoneRows()
         updateBlockedTitle()
     }
@@ -388,17 +391,16 @@ class LockdownPageFragment : LockdownBaseFragment() {
         val where = if (entry.kind == BlockItems.Kind.APP && entry.pkg == null)
             listOfNotNull(getString(R.string.lockdown_device_mac).takeIf { entry.bundle != null }, getString(R.string.lockdown_device_tv).takeIf { entry.tvName != null }).joinToString(", ")
                 .takeIf { it.isNotEmpty() } else null
-        val own = getString(R.string.assistant_chat_note).takeIf { entry.pkg == AssistantChat.PKG }
-        val note = listOfNotNull(own, time, where, sites.joinToString(", ").ifEmpty { null }).joinToString(" · ").ifEmpty { null }
-        look?.let { return blockIconRow(iconGrid(entry), iconColor(entry, it), entry.name, note, buttons) }
-        return blockRow(iconFor(entry), entry.name, note, buttons)
+        val note = listOfNotNull(time, where, sites.joinToString(", ").ifEmpty { null }).joinToString(" · ").ifEmpty { null }
+        look?.let { return blockIconRow(iconGrid(entry), iconColor(entry, it), label(entry), note, buttons) }
+        return blockRow(iconFor(entry), label(entry), note, buttons)
     }
 
     private var look: AppLooks.ListLook? = null
 
     private fun iconGrid(entry: Entry): String = when {
         entry.kind == BlockItems.Kind.SITE -> FolderIcons.GLOBE
-        entry.pkg == AssistantChat.PKG -> StatIcons.CHAT
+        entry.pkg == AssistantLockdown.PKG -> StatIcons.CHAT
         entry.pkg == null -> AppIcons.letter(entry.name)
         else -> look?.row(requireContext(), entry.pkg, userOf(entry.pkg), false, entry.name, false, null) {}?.icon ?: AppIcons.letter(entry.name)
     }
@@ -406,7 +408,7 @@ class LockdownPageFragment : LockdownBaseFragment() {
     private fun userOf(pkg: String) = (apps?.firstOrNull { it.appPackage == pkg }?.user ?: android.os.Process.myUserHandle()).toString()
 
     private fun iconColor(entry: Entry, look: AppLooks.ListLook): Int {
-        val pkg = entry.pkg?.takeIf { it != AssistantChat.PKG } ?: return cardColor()
+        val pkg = entry.pkg?.takeIf { it != AssistantLockdown.PKG } ?: return cardColor()
         val id = entry.id
         return look.row(requireContext(), pkg, userOf(pkg), false, entry.name, false, null) {
             val now = entriesById[id]
@@ -474,6 +476,8 @@ class LockdownPageFragment : LockdownBaseFragment() {
         val context = requireContext()
         val old = stateOn(entry, device)
         val key = entry.id + ":" + device.name
+        if (AssistantLockdown.refusesChange(entry.id, old, state, AssistantSync.held(context, prefs)))
+            return context.showToast(LockdownGate.heldMessage(context))
         val change = {
             prefs.lockdownItems = BlockItems.setState(prefs.lockdownItems, entry.kind, entry.name, device, state, System.currentTimeMillis(),
                 pkg = entry.pkg, bundle = entry.bundle, tvName = entry.tvName)

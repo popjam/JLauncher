@@ -123,7 +123,7 @@ private fun nowRow(f: StatFigures, prefs: Prefs): DataRow {
         }
         val blocked = listOfNotNull(
             blocks(Lockdown.Device.PHONE, BlockItems.phoneApps(items).let { counts(it.size, BlockItems.phoneSites(items).size) }),
-            if (Lockdown.macPaired(context)) blocks(Lockdown.Device.MAC, counts(BlockItems.macApps(items).size, BlockItems.macSites(items).size)) else null,
+            if (Lockdown.macPaired(context)) blocks(Lockdown.Device.MAC, counts(BlockItems.macCount(items) - BlockItems.macSites(items).size, BlockItems.macSites(items).size)) else null,
             if (Lockdown.tvPaired(context)) blocks(Lockdown.Device.TV, counts(BlockItems.tvApps(items).size, 0)) else null,
         )
         val settings = DataRow("settings", f.text(R.string.lockdown_settings), StatIcons.GEAR, f.stat.themeColor, onTap = ::openSettings)

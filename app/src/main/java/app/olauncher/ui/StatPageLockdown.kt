@@ -103,7 +103,7 @@ private fun StatPageFragment.lockdownNowCard() {
     lines += LockdownGate.deviceName(context, Lockdown.Device.PHONE.bit) to
         (phoneApps?.let { counts(it, BlockItems.phoneSites(items).size) } ?: getString(R.string.lockdown_all_but, prefs.lockdownAllowedApps.size))
     if (Lockdown.macPaired(context)) lines += LockdownGate.deviceName(context, Lockdown.Device.MAC.bit) to
-        counts(BlockItems.macApps(items).size, BlockItems.macSites(items).size)
+        counts(BlockItems.macCount(items) - BlockItems.macSites(items).size, BlockItems.macSites(items).size)
     if (Lockdown.tvPaired(context)) lines += LockdownGate.deviceName(context, Lockdown.Device.TV.bit) to counts(BlockItems.tvApps(items).size, 0)
     body.addView(card.textView(Style.TEXT_SMALL, 140).apply {
         text = getString(R.string.lockdown_blocks).uppercase()

@@ -501,9 +501,12 @@ final class Model: ObservableObject {
         let record = paired ? T3Lock.step(record: t3Record, appUntil: T3Lock.appLockUntil(appLocks, now: clock.wall), lockdown: cover,
                                           phoneLock: state.t3Lock, current: current, clock: clock) : nil
         if record != t3Record { setT3Record(record) }
-        let file = T3Lock.fileState(record: record, lockdown: cover, current: current, lockMinutes: lockMinutes, clock: clock)
+        let assistant = AssistantLockdown.state(items, paired: paired, blocking: blocking, onBreak: onBreak, breaksOn: breaks.on,
+                                                until: status.until)
+        let file = T3Lock.fileState(record: record, lockdown: cover, current: current, lockMinutes: lockMinutes, clock: clock,
+                                    assistant: assistant)
         let body = file.data(writtenAt: 0)
-        let due = record != nil && Date().timeIntervalSince(t3Written?.at ?? .distantPast) >= 60
+        let due = (record != nil || assistant.blocked) && Date().timeIntervalSince(t3Written?.at ?? .distantPast) >= 60
         if body != t3Written?.data || due || t3FileChanged() {
             let full = file.data(writtenAt: clock.wall)
             if writeAtomically(full, to: Self.t3LockFile) {

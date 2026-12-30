@@ -54,10 +54,9 @@ object BlockItems {
             Lockdown.Device.TV -> tvHard
         }
 
-        /** Whether it can be blocked on the phone, the Mac: sites anywhere, apps where they are */
         val onPhone get() = kind == Kind.SITE || pkg != null
-        val onMac get() = kind == Kind.SITE || bundle != null
-        val onTv get() = kind == Kind.APP && tvName != null
+        val onMac get() = kind == Kind.SITE || bundle != null || id == AssistantLockdown.ID
+        val onTv get() = kind == Kind.APP && tvName != null && id != AssistantLockdown.ID
 
         fun json(): JSONObject = JSONObject().put("k", if (kind == Kind.APP) "app" else "site").put("n", name)
             .put("p", pkg ?: "").put("m", bundle ?: "").put("ph", phone).put("tph", phoneAt).put("mc", mac).put("tmc", macAt)
@@ -251,7 +250,8 @@ object BlockItems {
     /** The phone's blocked apps and sites */
     fun phoneApps(items: Map<String, Item>) = items.values.filter { it.kind == Kind.APP && it.phone && it.pkg != null }.mapNotNull { it.pkg }.toSet()
     fun phoneSites(items: Map<String, Item>) = items.values.filter { it.kind == Kind.SITE && it.phone }.map { it.name }.toSet()
-    fun macApps(items: Map<String, Item>) = items.values.filter { it.kind == Kind.APP && it.mac && it.bundle != null }.mapNotNull { it.bundle }.toSet()
+    fun macApps(items: Map<String, Item>) = items.values.filter { it.kind == Kind.APP && it.mac && it.bundle != null && it.id != AssistantLockdown.ID }.mapNotNull { it.bundle }.toSet()
+    fun macCount(items: Map<String, Item>) = macApps(items).size + macSites(items).size + if (items[AssistantLockdown.ID]?.mac == true) 1 else 0
     fun macSites(items: Map<String, Item>) = items.values.filter { it.kind == Kind.SITE && it.mac }.map { it.name }.toSet()
     /** The TV's blocked apps, by their names there */
     fun tvApps(items: Map<String, Item>) = items.values.filter { it.kind == Kind.APP && it.tv && it.tvName != null }.mapNotNull { it.tvName }.toSet()
@@ -273,12 +273,8 @@ object BlockItems {
             phoneHard = it.phoneHard && it.phone && it.onPhone, macHard = it.macHard && it.mac && it.onMac, tvHard = it.tvHard && it.tv && it.onTv)
     }
 
-    /**
-     * A list from before each device had its own switch, as it blocked then: an item blocked as its
-     * latest change left it was blocked on every device, so every switch is set that way at [now]
-     * (switches already right keep their time).
-     */
-    fun perDevice(items: Map<String, Item>, now: Long): Map<String, Item> = items.mapValues { (_, it) ->
+    fun perDevice(items: Map<String, Item>, now: Long): Map<String, Item> = items.mapValues { (id, it) ->
+        if (id == AssistantLockdown.ID) return@mapValues it
         val latest = maxOf(it.phoneAt, it.macAt, it.tvAt)
         val on = (it.phone && it.phoneAt == latest) || (it.mac && it.macAt == latest) || (it.tv && it.tvAt == latest)
         it.copy(
@@ -292,7 +288,7 @@ object BlockItems {
         val bundles = macApps.entries.associate { (bundle, name) -> key(name) to bundle }
         val tv = tvApps.associateBy { key(it) }
         return items.mapValues { (_, it) ->
-            if (it.kind != Kind.APP) it
+            if (it.kind != Kind.APP || it.id == AssistantLockdown.ID) it
             else it.copy(bundle = it.bundle ?: bundles[key(it.name)] ?: it.pkg?.takeIf { pkg -> pkg in macApps } ?: it.pkg?.let { pkg -> MAC_PAIRS[pkg] },
                 tvName = it.tvName ?: tv[key(it.name)] ?: Limits.tvName(it.pkg)?.let { n -> tv[key(n)] })
         }

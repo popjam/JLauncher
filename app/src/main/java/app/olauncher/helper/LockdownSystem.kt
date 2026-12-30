@@ -53,6 +53,7 @@ object LockdownSystem {
         runCatching { app.olauncher.t3.T3Lock.invalidate(); app.olauncher.t3.T3Lock.current(context) }
         runCatching { LockdownSync.push(context) }
         runCatching { app.olauncher.t3.T3Hold.check(context) }
+        runCatching { ReplyBubble.refresh() }
         MyAccessibilityService.setMayBlock(Lockdown.mayBlock(context, prefs))
     }
 

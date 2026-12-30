@@ -166,7 +166,9 @@ public enum T3Lock {
         let appLocked = until > clock.wall
         guard appLocked || lockdown.covers else { return nil }
         let startedAt = [phoneLock?.startedAt, record?.startedAt].compactMap { $0 }.filter { $0 > 0 }.min() ?? clock.wall
-        let settings = phoneLock?.settings ?? record?.settings ?? current
+        let carried = phoneLock?.settings ?? record?.settings
+        var settings = carried ?? current
+        if carried == nil { settings.paReplies = false }
         let kept = appLocked ? until : 0
         return Record(appUntil: kept, monoEnd: appLocked ? clock.mono + (until - clock.wall) : 0, boot: clock.boot,
                       startedAt: startedAt, settings: settings)
@@ -179,15 +181,18 @@ public enum T3Lock {
         public var startedAt: Ms
         public var settings: Settings
         public var lockMinutes: Int
+        public var assistant: AssistantLockdown.State
 
-        public init(locked: Bool, until: Ms?, byLockdown: Bool, startedAt: Ms, settings: Settings, lockMinutes: Int) {
-            (self.locked, self.until, self.byLockdown, self.startedAt, self.settings, self.lockMinutes) =
-                (locked, until, byLockdown, startedAt, settings, lockMinutes)
+        public init(locked: Bool, until: Ms?, byLockdown: Bool, startedAt: Ms, settings: Settings, lockMinutes: Int,
+                    assistant: AssistantLockdown.State = .open) {
+            (self.locked, self.until, self.byLockdown, self.startedAt, self.settings, self.lockMinutes, self.assistant) =
+                (locked, until, byLockdown, startedAt, settings, lockMinutes, assistant)
         }
 
         public func json(writtenAt: Ms) -> [String: Any] {
             ["v": 1, "locked": locked, "until": until.map { NSNumber(value: $0) as Any } ?? NSNull(), "byLockdown": byLockdown,
-             "startedAt": startedAt, "settings": settings.json, "lockMinutes": lockMinutes, "writtenAt": writtenAt]
+             "startedAt": startedAt, "settings": settings.json, "lockMinutes": lockMinutes, "writtenAt": writtenAt,
+             "assistant": assistant.json]
         }
 
         public func data(writtenAt: Ms) -> Data {
@@ -195,9 +200,11 @@ public enum T3Lock {
         }
     }
 
-    public static func fileState(record: Record?, lockdown: Cover, current: Settings, lockMinutes: Int, clock: Clock) -> FileState {
+    public static func fileState(record: Record?, lockdown: Cover, current: Settings, lockMinutes: Int, clock: Clock,
+                                 assistant: AssistantLockdown.State = .open) -> FileState {
         guard let record else {
-            return FileState(locked: false, until: nil, byLockdown: false, startedAt: 0, settings: current, lockMinutes: lockMinutes)
+            return FileState(locked: false, until: nil, byLockdown: false, startedAt: 0, settings: current, lockMinutes: lockMinutes,
+                             assistant: assistant)
         }
         let appUntil = record.appUntil > clock.wall ? record.appUntil : nil
         let until: Ms?
@@ -209,7 +216,7 @@ public enum T3Lock {
         var settings = record.settings
         settings.updatedAt = nil
         return FileState(locked: true, until: until, byLockdown: lockdown.covers, startedAt: record.startedAt,
-                         settings: settings, lockMinutes: lockMinutes)
+                         settings: settings, lockMinutes: lockMinutes, assistant: assistant)
     }
 
     public struct Locked: Equatable {
