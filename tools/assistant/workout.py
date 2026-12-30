@@ -207,9 +207,9 @@ def progress(ctx, words, days):
     print("\n".join(lines))
 
 
-def trailing(words, what):
+def trailing(words, what, noun="exercise"):
     if len(words) < 2:
-        raise Refused("Say the exercise, then %s." % what)
+        raise Refused("Say the %s, then %s." % (noun, what))
     return words[:-1], words[-1]
 
 
@@ -326,7 +326,7 @@ def cmd(ctx, args):
         if not c:
             raise Refused("No change %s. See workout progress <exercise>." % args.id)
         return send(ctx, "workout.logDelete", {"change": str(c["id"])},
-                    "Deleted %s's %s of %s" % (c.get("exercise"), value_text(c.get("measure"), c.get("value")), c.get("date")))
+                    "%s change (%s, %s) deleted" % (c.get("exercise"), value_text(c.get("measure"), c.get("value")), c.get("date")))
     if what == "workout-add":
         name = " ".join(args.words).strip()
         return send(ctx, "workout.workoutAdd", {"name": name}, "Workout %s added" % name)
@@ -338,7 +338,7 @@ def cmd(ctx, args):
     if what == "workout-remove":
         w = workout_named(workouts, args.words)
         return send(ctx, "workout.workoutRemove", {"workout": str(w["id"])}, "Workout %s removed" % w["name"])
-    words, raw = trailing(args.words, "its place")
+    words, raw = trailing(args.words, "its place", "workout")
     w = workout_named(workouts, words)
     place = whole(raw, "The place")
     send(ctx, "workout.workoutMove", {"workout": str(w["id"]), "position": place}, "Workout %s moved to place %d" % (w["name"], place))

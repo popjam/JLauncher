@@ -441,7 +441,7 @@ internal object WorkoutPages {
             span(context.getString(R.string.lists_year), year),
             span(context.getString(R.string.lists_all), all),
         )
-        return RowContent(listOf(RowPart.Bars(values, color(), context.getString(R.string.workouts), StatIcons.DUMBBELL,
+        return RowContent(listOf(RowPart.Bars(values, color(), context.getString(R.string.workout_sessions), StatIcons.DUMBBELL,
             text = { Formats.count(it.toInt()) }, total = true, opensDay = false, spans = spans)), Triple(book, today, week))
     }
 }

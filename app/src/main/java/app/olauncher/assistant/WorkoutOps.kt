@@ -101,7 +101,7 @@ internal object WorkoutOps : OpArea {
             if (text.isEmpty() || text == "none") null else {
                 val kg = text.toDoubleOrNull()
                 if (kg == null || kg !in 0.0..WorkoutRules.WEIGHT_MAX) AssistantRules.invalid("weight must be 0 to ${WorkoutRules.WEIGHT_MAX.toInt()} kg")
-                if (measure != Measure.WEIGHT) AssistantRules.invalid("${old.name} is counted in ${measure.id}, not weight.")
+                if (measure != Measure.WEIGHT) AssistantRules.invalid("${old.name} is counted in ${if (measure == Measure.TIME) "seconds" else measure.id}, not weight.")
                 kg
             }
         }
