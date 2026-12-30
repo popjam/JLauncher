@@ -141,6 +141,8 @@ class HomeBubble(private val fragment: Fragment, private val main: FrameLayout, 
 
     val saying: Boolean get() = message != null
 
+    fun faceThere(): Boolean = resumed && host.face() != null
+
     fun canSay(): Boolean = resumed && AvatarNow.avatar(context)?.bubble != null && host.face() != null
 
     fun fits(text: String): Boolean {

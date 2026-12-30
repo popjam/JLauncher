@@ -329,7 +329,7 @@ object ReplyBubble {
             chatShown = chatShown(),
             blockScreen = blocked,
             picture = picture,
-            homeAvatar = home != null && home.canSay(),
+            homeAvatar = home?.faceThere() == true,
         ))
         if (!shows) {
             closeWords()
