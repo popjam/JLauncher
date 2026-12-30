@@ -21,6 +21,8 @@ import app.olauncher.ui.ShopPageFragment
 import app.olauncher.ui.StatFragment
 import app.olauncher.ui.SuggestedPlacePageFragment
 import app.olauncher.ui.SupplementRows
+import app.olauncher.ui.WorkoutPages
+import app.olauncher.workout.WorkoutStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -42,6 +44,10 @@ internal object RowLockOps : OpArea {
         list == ListOps.SHOPS -> NavRoute(R.id.shopPageFragment, ShopPageFragment.args(key))
         list == ListOps.CATEGORIES -> NavRoute(R.id.categoryPageFragment, CategoryPageFragment.args(key))
         list == ListOps.PROJECTS -> ProjectFolders.route(context, key)
+        list == WorkoutPages.LIST -> DataLists.route(context, WorkoutPages.SOURCE, key.removePrefix("w"))
+        list == WorkoutPages.EXERCISE -> WorkoutStore.book(context).let { book ->
+            book.workouts.firstNotNullOfOrNull { w -> w.exercises.firstOrNull { it.key == key }?.let { WorkoutPages.exerciseRoute(book, w.id.toString(), it) } }
+        }
         list.startsWith(FOLDER) -> ProjectFolders.find(list.removePrefix(FOLDER))?.children?.firstOrNull { it.name == key }
             ?.takeIf { it.kind !is Folder.Kind.Page }?.let { ProjectFolders.route(context, it.path) }
         else -> null

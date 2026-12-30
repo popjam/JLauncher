@@ -304,6 +304,7 @@ private fun lastChangeTarget(context: Context): HintTarget? {
 internal fun jlauncherFolders(): Folder = with(ProjectFolders) {
     root(ProjectRegistry.JLAUNCHER, hint = { c -> AlarmPages.next(c) ?: lastChange(c) },
         hintTarget = { c -> if (AlarmPages.next(c) != null) HintTarget(AlarmPages.PATH) else lastChangeTarget(c) }, children = listOf(
+        data("workout", R.string.workout_title, StatIcons.DUMBBELL, WorkoutPages.SOURCE, "", hint = WorkoutPages::next, settings = ::workoutSettingsRows),
         page("settings", R.string.settings, StatIcons.GEAR, hint = ::trackingProblems,
             hintTarget = { HintTarget("jlauncher/settings", open = { f -> Nav.open(f, Routes.settings(f, SettingsFragment.TRACKING)) }) }) { f -> Routes.settingsList(f) },
         Folder("almanac", { it.getString(R.string.almanac) }, StatIcons.BOOK, Folder.Kind.Custom({ AlmanacFragment() }), color = Style.WARNING,

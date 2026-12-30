@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workout_title">Workout</string>
+    <string name="workout_done">Done</string>
+    <string name="workout_add_exercise">Add exercise</string>
+    <string name="workout_add">Add workout</string>
+    <string name="workout_progress">Progress</string>
+    <string name="workout_sessions">Sessions</string>
+    <string name="workout_change_date">Change date</string>
+    <string name="workout_date">Date</string>
+    <string name="workout_muscles">Muscles</string>
+    <string name="workout_measure">Measure</string>
+    <string name="workout_weight">Weight</string>
+    <string name="workout_reps">Reps</string>
+    <string name="workout_time">Time</string>
+    <string name="workout_sets">Sets</string>
+    <string name="workout_seconds">Seconds</string>
+    <string name="workout_changes">Changes</string>
+    <string name="workout_done_bar">%1$s done</string>
+    <string name="workout_removed">Removed %1$s</string>
+    <string name="workout_session_deleted">Session deleted</string>
+    <string name="workout_change_deleted">Change deleted</string>
+    <string name="workout_none">No workouts</string>
+    <string name="workout_no_exercises">No exercises</string>
+    <string name="workout_no_sessions">No sessions</string>
+    <string name="workout_no_changes">No changes</string>
+    <string name="workout_of">%1$d of %2$d</string>
+    <string name="workout_eight_weeks">8 weeks</string>
+    <string name="workout_already">Already in %1$s</string>
+    <string name="workout_small_step">Small step</string>
+    <string name="workout_large_step">Large step</string>
+    <string name="workout_fill">Fill in Exercise</string>
+    <string name="info_workout_small_step">The smaller weight step on the card.</string>
+    <string name="info_workout_large_step">The larger weight step on the card.</string>
+    <string name="info_workout_fill">Done sets that day\'s Exercise answer to Yes.</string>
+    <string name="info_workout_measure">What changes on the card.</string>
+    <string name="info_workout_sets">How many sets.</string>
+    <string name="info_workout_reps">Repetitions in a set.</string>
+    <string name="info_workout_seconds">Seconds in a set.</string>
+    <string name="info_workout_weight">The weight for this workout.</string>
+</resources>

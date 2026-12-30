@@ -21,6 +21,14 @@ How the phone (`app/src/main/java/app/olauncher/assistant/`) and the PC tools (`
   `alarm.edit {alarm, changes}`, `alarm.turn {alarm, on}`, `alarm.skip {alarm, skip?}`, `alarm.delete {alarm}`, `alarm.lock {alarm, minutes?}` (no undo).
   A locked, ringing or checked alarm answers `lockdown`. State area `alarms` = `{ringing, alarms: [{id, time, on, days, next, skipsNext, name, tasks,
   surprise, steps, shakes, sums, sumsLevel, codeSaved, photoSaved, tagSaved, snoozes, snoozeMinutes, check, volume, louder, vibrate, screen, lockedUntil}]}`.
+- **Workout.** `workout.edit {workout, exercise, changes}` (changes: name, muscles, sets, reps, seconds, weight (`""` or `none` = no weight), measure
+  `weight|reps|time`), `workout.add {workout, name, changes?}`, `workout.remove {workout, exercise}`, `workout.move {workout, exercise, position}`,
+  `workout.done {workout?, date?}` (none = the next workout, today; no future date) → `after {workout, date, session, next}`, `workout.sessionDelete {session}`,
+  `workout.sessionDate {session, date}`, `workout.logDelete {change}`, `workout.workoutAdd {name}`, `workout.workoutRename {workout, name}`,
+  `workout.workoutRemove {workout}`, `workout.workoutMove {workout, position}`. `workout`, `exercise`, `session` and `change` are the state's ids as text,
+  `position` starts at 1. All undo; an entry changed since answers `conflict`, a locked workout or exercise `lockdown`. State area `workout` =
+  `{current, workouts: [{id, name, done, exercises: [{id, name, muscles, sets, reps, seconds, measure, weight, text, hash}], hash}],
+  sessions: [{id, workout, name, date}] newest first, changes: [{id, workout, exercise, date, measure, value, start}]}`.
 - **Phone actions.** `timer.set {seconds, label?}` → `after {seconds}`; `sound.mode {mode: normal|vibrate|silent}`,
   `volume.set {stream: media|ring|alarm, percent}` (`before`/`after` are the percent the phone really has),
   `brightness.set {percent: "0".."100"|"auto"}`, `torch.set {on}`, `dnd.set {on}`. Missing rights answer `permission`

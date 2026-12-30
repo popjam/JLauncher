@@ -13,12 +13,12 @@ class AlmanacFolderTest {
 
     @Test fun theRowIsInTheJLauncherProjectRightAfterSettings() {
         assertEquals(ProjectRegistry.JLAUNCHER, project.name)
-        assertEquals(listOf("settings", "almanac"), project.children.take(2).map { it.name })
+        assertEquals(listOf("workout", "settings", "almanac"), project.children.take(3).map { it.name })
         assertEquals(1, project.children.count { it.name == "almanac" })
     }
 
     @Test fun aProjectArrangedBeforeStillGetsTheRowAfterSettings() {
-        assertEquals(listOf("use", "settings", "almanac", "alarms", "changes"), Arrangement.merge(project.children.map { it.name }, listOf("use", "settings", "changes")))
+        assertEquals(listOf("workout", "use", "settings", "almanac", "alarms", "changes"), Arrangement.merge(project.children.map { it.name }, listOf("use", "settings", "changes")))
     }
 
     @Test fun theRowOpensTheGridAndTheGridHasItsOwnSettings() {

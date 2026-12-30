@@ -20,6 +20,7 @@ import phone_settings as S  # noqa: E402
 import areas as A  # noqa: E402
 import phone_actions as P  # noqa: E402
 import alarms as AM  # noqa: E402
+import workout as WK  # noqa: E402
 import almanac as AL  # noqa: E402
 import app_update as U  # noqa: E402
 import notifications as N  # noqa: E402
@@ -51,6 +52,19 @@ The phone
   settings get <id|words>         one setting, its value and what it takes
   settings set <id|words> <value> change a setting (several fit = they're listed; ask James which)
   settings json                   every setting as JSON: value, what it takes, a waiting change, how fresh
+
+Workout (changes reach the phone the next time it's used; undo with undo)
+  workout [show] | plan           the workout that is next, or all of them, with which are done this round
+  workout weight <exercise> <kg|none> [--in <workout>]     an exercise in two workouts needs --in
+  workout reps <exercise> <n> [--in <workout>]             repetitions, or seconds for a timed one
+  workout done [<workout>] [--date <date>]                 save a session (no workout = the next one)
+  workout sessions [--days 60] | session-delete <id> | session-date <id> <date>
+  workout progress [<exercise>] [--days 56]                sessions and gains; with an exercise, its changes and their ids
+  workout log-delete <id>                                  delete one logged change
+  workout add <exercise> --in <workout> [name=value ...]   name muscles sets reps seconds weight measure=weight|reps|time
+  workout edit <exercise> [--in <workout>] name=value ...  name and muscles change in every workout with it
+  workout remove <exercise> [--in <workout>] | move <exercise> <place> [--in <workout>]
+  workout workout-add <name> | workout-rename <workout> <name> | workout-remove <workout> | workout-move <workout> <place>
 
 Now on the phone (wakes it and waits; a command the phone doesn't take in 2 minutes is dropped)
   alarm                           JLauncher's alarms: when, tasks, snoozes, check after, locked until
@@ -819,6 +833,7 @@ def parser(ops=None):
     A.add_parsers({"journal": j, "stats": s, "checkin": c, "settings": st}, ops, sub)
     P.add_parsers(sub)
     AM.add_parsers(sub)
+    WK.add_parsers(sub)
     AL.add_parsers(sub)
     DA.add_parser(sub)
     N.add_parser(sub)
@@ -836,6 +851,7 @@ COMMANDS.update({name: A.cmd_area for name in A.AREA_CMDS + ["tama", "phone"]})
 COMMANDS.update({name: P.cmd for name in P.COMMANDS})
 COMMANDS["defensive-answer"] = DA.cmd
 COMMANDS["alarm"] = AM.cmd
+COMMANDS["workout"] = WK.cmd
 COMMANDS["almanac"] = AL.cmd
 
 
@@ -864,6 +880,8 @@ def main(argv=None, ctx=None):
         argv = A.drawing_settings_argv(argv[1:2] + ([" ".join(argv[2:])] if argv[2:] else []))
     if argv == ["drawing", "mix"]:
         argv = ["drawing"]
+    if argv[0] == "workout":
+        argv = WK.ordered(argv)
     if argv[0] == "t3-settings":
         rest = argv[1:]
         return L.main(["plan", "t3-settings"] + rest if any("=" in x for x in rest) else ["t3-settings"] + rest)

@@ -57,6 +57,7 @@ internal object RowGate {
                 if (!RowLocks.allowed(page, source, key)) return null
                 val path = if (source == DataLists.FOLDER) key else if (source == T3Lists.INBOX) INBOX_PATH else folderOf(source, key)
                 if (path != null && !RowLocks.allowed(page, DataLists.FOLDER, path)) return null
+                if (source == WorkoutPages.EXERCISE && row != null) return Thing.Page(RowLocks.key(page, "$source/" + (WorkoutPages.lockName(context, row) ?: row)))
                 Thing.Page(RowLocks.key(page, listOfNotNull(if (path != null) "folder/$path" else "$source/$key", row).joinToString("/")))
             }
             R.id.appPageFragment -> args?.getString(AppPageFragment.APP)?.let { NotificationHistory.packageOf(context, it) }

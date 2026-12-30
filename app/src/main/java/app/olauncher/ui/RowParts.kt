@@ -26,7 +26,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 internal class PartState(val hold: HoldList<String>) {
-    var span = 0
+    var span = -1
     var back = 0
     var picked: Any? = null
     val moments = LinkedHashMap<String, DrawnRow>()
@@ -64,6 +64,7 @@ private fun ListPageFragment.drawPart(into: LinearLayout, key: String, part: Row
 }
 
 private fun ListPageFragment.partRow(state: PartState, r: DataRow): View {
+    if (r.section && !r.wrap) return heading(r.name, r.filled)
     val row = dataRowView(r)
     hold(state, row, r)
     return row
@@ -189,7 +190,36 @@ private fun ListPageFragment.drawBars(s: StatSceneView.Scene, heights: List<Floa
     s.height = bottom + s.dp(24f)
 }
 
+private fun ListPageFragment.spanBars(into: LinearLayout, key: String, part: RowPart.Bars, state: PartState, redraw: () -> Unit) {
+    val at = state.span.coerceIn(part.spans.indices)
+    val span = part.spans[at]
+    val heights = span.bars.map { ChartPeriods.value(it, part.values, part.total) }
+    val picked = span.bars.indexOfFirst { it.from == state.picked }.takeIf { it >= 0 }
+    into.addView(stepper(picked?.let { span.barTitle(span.bars[it]) } ?: span.title, null, null))
+    val max = part.top ?: ChartPeriods.top(heights.filterNotNull().maxOrNull())
+    into.addView(chart(onPicked = { hit ->
+        val from = hit as? LocalDate ?: return@chart
+        state.picked = from.takeIf { it != state.picked }
+        redraw()
+    }, onHeld = { hit ->
+        state.picked = hit as? LocalDate
+        redraw()
+    }) { s ->
+        val colors = { i: Int -> if (i == span.bars.lastIndex || i == picked) part.color else ColorUtils.setAlphaComponent(part.color, 170) }
+        drawBars(s, heights, max, colors, span.bars.map { it.label }, part.axis(max), picked, { span.bars[it].from })
+    })
+    placePill(into, key, pill(part.spans.map { it.label }, at, part.color) { i ->
+        state.span = i
+        state.picked = null
+        redraw()
+    })
+    val rows = if (picked == null) span.rows
+    else listOf(DataRow("picked", part.name, part.icon, part.color, part.text(heights[picked] ?: 0f))) + span.picked(span.bars[picked])
+    rows.forEach { into.addView(partRow(state, it)) }
+}
+
 private fun ListPageFragment.bars(into: LinearLayout, key: String, part: RowPart.Bars, state: PartState, redraw: () -> Unit) {
+    if (part.spans.isNotEmpty()) return spanBars(into, key, part, state, redraw)
     val today = LocalDate.now()
     val first = part.values.keys.minOrNull()
     val span = ChartPeriods.Span.entries[state.span.coerceIn(0, 3)]
@@ -260,7 +290,7 @@ private fun ListPageFragment.groupsView(part: RowPart.Groups): View {
 
 private fun ListPageFragment.line(into: LinearLayout, key: String, part: RowPart.Line, state: PartState, redraw: () -> Unit) {
     if (part.spans.isEmpty()) return
-    val at = state.span.coerceIn(part.spans.indices)
+    val at = (state.span.takeIf { it >= 0 } ?: part.start).coerceIn(part.spans.indices)
     val span = part.spans[at]
     into.addView(stepper(span.title, null, null))
     val color = part.color ?: inkFaint(255)
@@ -277,19 +307,40 @@ private fun ListPageFragment.line(into: LinearLayout, key: String, part: RowPart
         } ?: s.line(0f, top, s.width, top, inkFaint(30), s.dp(1f))
         s.text(part.text(max), 0f, top - s.dp(5f), inkFaint(140), s.sp(12f), Paint.Align.LEFT)
         s.line(0f, bottom, s.width, bottom, inkFaint(30), s.dp(1f))
+        if (part.step) {
+            if (part.low > 0f) s.text(part.text(part.low), 0f, bottom - s.dp(5f), inkFaint(140), s.sp(12f), Paint.Align.LEFT)
+            val series = listOf(RowPart.Series(span.points, color)) + span.more
+            series.forEach { line ->
+                val steps = mutableListOf<PointF?>()
+                line.points.sortedBy { it.at }.forEach { p ->
+                    steps.lastOrNull()?.let { steps.add(PointF(x(p.at), it.y)) }
+                    steps.add(PointF(x(p.at), y(p.value)))
+                }
+                s.polyline(steps, line.color, s.dp(2.5f))
+            }
+            val taken = mutableListOf<Float>()
+            series.forEach { line ->
+                val end = line.points.maxByOrNull { it.at } ?: return@forEach
+                s.circle(x(end.at), y(end.value), s.dp(4f), line.color)
+                var height = y(end.value) - s.dp(8f)
+                while (taken.any { kotlin.math.abs(it - height) < s.sp(13f) }) height -= s.sp(13f)
+                taken.add(height)
+                s.text(part.text(end.value), minOf(x(end.at), s.width), maxOf(height, s.sp(11f)), line.color, s.sp(12.5f), Paint.Align.RIGHT)
+            }
+        }
         val points = mutableListOf<PointF?>()
         var last: Long? = null
-        span.points.sortedBy { it.at }.forEach { p ->
+        if (!part.step) span.points.sortedBy { it.at }.forEach { p ->
             if (last != null && p.at - last!! > span.gapMs) points.add(null)
             points.add(PointF(x(p.at), y(p.value)))
             last = p.at
         }
-        s.polyline(points, color, s.dp(2.5f))
+        if (!part.step) s.polyline(points, color, s.dp(2.5f))
         val ordered = span.points.sortedBy { it.at }
         ordered.zipWithNext().filter { (a, b) -> a.color != null && b.at - a.at <= span.gapMs }.forEach { (a, b) ->
             s.line(x(a.at), y(a.value), x(b.at), y(b.value), a.color!!, s.dp(2.5f))
         }
-        ordered.lastOrNull()?.let { s.circle(x(it.at), y(it.value), s.dp(4f), it.color ?: color) }
+        if (!part.step) ordered.lastOrNull()?.let { s.circle(x(it.at), y(it.value), s.dp(4f), it.color ?: color) }
         span.ticks.forEach { (ms, label) ->
             val align = if (x(ms) < s.dp(20f)) Paint.Align.LEFT else if (x(ms) > s.width - s.dp(20f)) Paint.Align.RIGHT else Paint.Align.CENTER
             s.text(label, x(ms), bottom + s.dp(18f), inkFaint(140), s.sp(12.5f), align)

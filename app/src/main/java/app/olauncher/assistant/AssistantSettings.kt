@@ -5,6 +5,8 @@ import app.olauncher.helper.LockdownSync
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import app.olauncher.alarm.AlarmStore
+import app.olauncher.workout.WorkoutRules
+import app.olauncher.workout.WorkoutStore
 import app.olauncher.ui.ALARM_CLOCKS
 import app.olauncher.ui.ALARM_NUMBERS
 import app.olauncher.helper.ReplyBubble
@@ -126,6 +128,7 @@ object AssistantSettings {
     private val PROJECTS_PA = listOf(SETTINGS, R.string.settings_projects, R.string.t3_quick_sheet, R.string.t3_side_button)
     private val ALARMS = listOf(SETTINGS, R.string.settings_projects, R.string.app_name, R.string.alarms)
     private val ALMANAC = listOf(SETTINGS, R.string.settings_projects, R.string.app_name, R.string.almanac)
+    private val WORKOUT = listOf(SETTINGS, R.string.settings_projects, R.string.app_name, R.string.workout_title)
     private val LOCKDOWN = listOf(SETTINGS, R.string.lockdown)
     private val LOCKDOWN_GUARDS = LOCKDOWN + R.string.lockdown_phone_settings
     private val LOCKDOWN_LIMITS = LOCKDOWN + R.string.lockdown_app_limits
@@ -654,6 +657,15 @@ object AssistantSettings {
                     get = { c -> AlarmStore.number(c, n.number) }, set = { c, v -> AlarmStore.setNumber(c, n.number, int(v)) },
                     refuses = { c, _ -> if (n.number.guards) AlarmStore.held(c) else null })
             }.toTypedArray(),
+
+            SettingDef("workout.smallStep", "workout.smallStep", WORKOUT, R.string.workout_small_step, SettingType.CHOICE,
+                choices = { WorkoutStore.SMALL_STEPS.map { Choice(WorkoutRules.number(it), text = "${WorkoutRules.number(it)} kg") } },
+                get = { c -> WorkoutRules.number(WorkoutStore.smallStep(c)) }, set = { c, v -> WorkoutStore.setSmallStep(c, str(v).toDouble()) }),
+            SettingDef("workout.largeStep", "workout.largeStep", WORKOUT, R.string.workout_large_step, SettingType.CHOICE,
+                choices = { WorkoutStore.LARGE_STEPS.map { Choice(WorkoutRules.number(it), text = "${WorkoutRules.number(it)} kg") } },
+                get = { c -> WorkoutRules.number(WorkoutStore.largeStep(c)) }, set = { c, v -> WorkoutStore.setLargeStep(c, str(v).toDouble()) }),
+            SettingDef("workout.fillExercise", "workout.fillExercise", WORKOUT, R.string.workout_fill, SettingType.BOOL,
+                get = { c -> WorkoutStore.fills(c) }, set = { c, v -> WorkoutStore.setFills(c, bool(v)) }),
 
             SettingDef("almanac.columns", "almanac.columns", ALMANAC, R.string.almanac_columns, SettingType.INT, min = AlmanacRules.COLUMNS_MIN, max = AlmanacRules.COLUMNS_MAX,
                 get = { c -> AlmanacStore.columns(c) }, set = { c, v -> AlmanacStore.setColumns(c, int(v)) }),

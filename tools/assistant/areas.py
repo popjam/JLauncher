@@ -11,6 +11,7 @@ import lockdown as L
 import money_moves as M
 import phone_actions as P
 import phone_settings as S
+import workout as WK
 
 Refused = L.Refused
 TRUE = {"on", "yes", "true", "1", "y"}
@@ -20,7 +21,7 @@ MAX_LINES = 250
 TITLES = {
     "settings": "Settings", "home": "Home", "apps": "Apps", "lists": "Lists and cards", "places": "Places",
     "people": "People", "stats": "Stats", "checkin": "Check-in and supplements", "limits": "App limits and pauses",
-    "money": "Money", "alarms": "Alarms", "defensive": "Defensive mode", "projects": "Projects", "journal": "Journal",
+    "money": "Money", "alarms": "Alarms", "workout": "Workout", "defensive": "Defensive mode", "projects": "Projects", "journal": "Journal",
     "lockdown": "Lockdown", "clock": "Clock", "voice": "Voice to text", "almanac": "Almanac", "tama": "Tama", "update": "JLauncher update",
 }
 
@@ -107,6 +108,7 @@ ROUTED = {
     "lockdown.places.remove": "lockdown plan place-remove",
     **P.OPS,
     **AM.OPS,
+    **WK.OPS,
     **AL.OPS,
     **H.OPS,
 }

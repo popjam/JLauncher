@@ -60,19 +60,20 @@ internal class RowLook(val name: String?, val grid: String?)
 internal object RowLooks {
 
     private val NEVER = setOf(
-        R.id.mainFragment, R.id.alarmFragment, R.id.dayFragment, R.id.journalEntryFragment, R.id.t3RequestFragment, R.id.t3QuizFragment, R.id.t3SummaryFragment,
+        R.id.mainFragment, R.id.alarmFragment, R.id.workoutExerciseFragment, R.id.dayFragment, R.id.journalEntryFragment, R.id.t3RequestFragment, R.id.t3QuizFragment, R.id.t3SummaryFragment,
         R.id.t3NewUpdateFragment, R.id.massageAppointmentFragment, R.id.massageVoucherFragment, R.id.massageNewVoucherFragment, R.id.goosepipeUpdateFragment,
         R.id.newsletterStoriesFragment, R.id.newsletterReaderFragment, R.id.placeMapFragment, R.id.mapFragment, R.id.suggestedPlaceFragment,
         R.id.assistantFragment, R.id.pauseFragment, R.id.lockdownSetupFragment, R.id.projectListFragment,
     )
     private val NEVER_FOLDERS = setOf("t3/assistant")
+    private val OWN_NAMES = Regex("jlauncher/workout/(e\\d+|heading|none|add)")
     private const val T3_MAX = 200
     private const val CLIENT_MAX = 100
     private val main = Handler(Looper.getMainLooper())
 
     fun folderKey(path: String): String = "dataListFragment|folder/$path"
 
-    fun folder(path: String): RowThing? = if (path in NEVER_FOLDERS) null else RowThing(folderKey(path))
+    fun folder(path: String): RowThing? = if (path in NEVER_FOLDERS || OWN_NAMES.matches(path)) null else RowThing(folderKey(path))
 
     fun project(p: T3Project): RowThing = RowThing("t3Project|" + app.olauncher.t3.T3ProjectOrder.key(p), RowOwner.ProjectName(p))
 

@@ -131,6 +131,7 @@ internal class TextRow(
     val color: Int? = null,
     val kept: String? = null,
     val saves: Boolean = true,
+    val whenDone: Boolean = false,
     val onText: (String) -> Unit,
 )
 
@@ -161,7 +162,7 @@ internal fun CardPageFragment.textRow(row: TextRow): SettingItem {
     val later = Runnable { save() }
     fun flush() {
         box.removeCallbacks(later)
-        if (row.saves && isAdded) save()
+        if (row.saves && (isAdded || row.whenDone)) save()
     }
     val leaving = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) flush() }
     val owner = viewLifecycleOwner
@@ -192,7 +193,7 @@ internal fun CardPageFragment.textRow(row: TextRow): SettingItem {
             override fun afterTextChanged(s: Editable?) {
                 if (!row.saves) return row.onText(s?.toString().orEmpty())
                 removeCallbacks(later)
-                postDelayed(later, SAVE_MS)
+                if (!row.whenDone) postDelayed(later, SAVE_MS)
             }
         })
         setOnFocusChangeListener { _, has ->

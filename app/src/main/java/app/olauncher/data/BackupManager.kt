@@ -108,19 +108,12 @@ object BackupManager {
         app.olauncher.tama.TamaSession.backup(context)?.let { put("tama", it) }
     }
 
-    /**
-     * Restores a backup. Settings in the backup replace local ones (settings it doesn't contain are
-     * left alone), and mood data is merged. Accepts older mood-only exports too.
-     * Returns the number of mood days in the backup.
-     */
     fun restore(context: Context, backup: JSONObject, keepSettings: Boolean = false): Int {
         backup.optJSONObject("settings")?.let { settings ->
-            // During lockdown, settings the phone already has stay as they are, so a restore can't loosen it
             restoreSettings(prefs(context), if (keepSettings) onlyMissing(prefs(context), settings) else settings)
         }
         val mood = backup.optJSONObject("mood") ?: backup.takeIf { it.has("days") }
         val days = mood?.let { MoodStore(context).restoreFrom(it) } ?: 0
-        // Histories fill in what the phone hasn't got, so restoring an older backup never loses newer data
         val summary = mutableListOf(context.resources.getQuantityString(app.olauncher.R.plurals.restored_days, days, days))
         backup.optJSONObject("extras")?.let { extras ->
             fun count(name: String, key: String): Int = runCatching {
@@ -142,8 +135,9 @@ object BackupManager {
             extras.keys().forEach { name ->
                 if (name !in EXTRA_PREFS) return@forEach
                 val prefs = extra(context, name)
-                val missing = extras.optJSONObject(name)?.let { onlyMissing(prefs, it) } ?: return@forEach
-                restoreSettings(prefs, missing)
+                val saved = extras.optJSONObject(name) ?: return@forEach
+                if (name == app.olauncher.workout.WorkoutStore.PREFS) app.olauncher.workout.WorkoutStore.restore(context, saved)
+                else restoreSettings(prefs, onlyMissing(prefs, saved))
             }
             app.olauncher.alarm.AlarmPlanner.restore(context)
             redoMigrations(context, extras)
@@ -210,7 +204,7 @@ object BackupManager {
 
     private fun typed(type: String, value: Any) = JSONObject().put("type", type).put("value", value)
 
-    private fun restoreSettings(prefs: SharedPreferences, settings: JSONObject) {
+    internal fun restoreSettings(prefs: SharedPreferences, settings: JSONObject) {
         val editor = prefs.edit()
         settings.keys().forEach { key ->
             if (key in EXCLUDED_KEYS) return@forEach
@@ -231,7 +225,6 @@ object BackupManager {
                 e.printStackTrace()
             }
         }
-        // Synchronous, so the activity can be recreated with the restored values straight after
         editor.commit()
     }
 
@@ -248,12 +241,12 @@ object BackupManager {
         return summary
     }
 
-    /** The other settings files backed up: histories JLauncher keeps itself, and the choices made on its pages */
     private val EXTRA_PREFS = listOf(
         "spending", "music", "social", "sleep", "steps", "phone_apps", "phone_habits", "auto_stats", "swipe_targets", "stats_home", "places", "people", "weather_days", "arrangement", "period_modes", "card_controls", "list_pages", app.olauncher.helper.ItemIcons.PREFS,
         app.olauncher.helper.HomeLooks.PREFS,
         app.olauncher.helper.RowNames.PREFS,
         app.olauncher.alarm.AlarmStore.PREFS,
+        app.olauncher.workout.WorkoutStore.PREFS,
         app.olauncher.helper.NotificationHistory.PREFS,
         app.olauncher.helper.JournalSummaries.NAME,
     )

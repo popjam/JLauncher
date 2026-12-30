@@ -180,6 +180,7 @@ class MainActivity : AppCompatActivity(), app.olauncher.ui.T3PickerHost {
         app.olauncher.t3.SecretMemory.sweepLater()
         app.olauncher.helper.RecentsCard.shown(this)
         app.olauncher.alarm.AlarmPlanner.started(this)
+        app.olauncher.workout.WorkoutStore.book(applicationContext)
         restartLauncherOrCheckTheme()
     }
 

@@ -48,7 +48,17 @@ internal sealed class RowPart {
         val opensDay: Boolean = true,
         val dayRows: (LocalDate) -> List<DataRow> = { emptyList() },
         val rows: (List<LocalDate>) -> List<DataRow> = { emptyList() },
+        val spans: List<BarsSpan> = emptyList(),
     ) : RowPart()
+
+    class BarsSpan(
+        val label: String,
+        val title: String,
+        val bars: List<app.olauncher.helper.ChartPeriods.Bar>,
+        val barTitle: (app.olauncher.helper.ChartPeriods.Bar) -> String,
+        val rows: List<DataRow>,
+        val picked: (app.olauncher.helper.ChartPeriods.Bar) -> List<DataRow>,
+    )
 
     class Group(val label: String, val value: Float?, val text: String? = null, val color: Int? = null)
 
@@ -56,10 +66,13 @@ internal sealed class RowPart {
 
     class Point(val at: Long, val value: Float, val color: Int? = null)
 
-    class LineSpan(val label: String, val title: String, val from: Long, val until: Long, val points: List<Point>, val ticks: List<Pair<Long, String>> = emptyList(),
-                   val gapMs: Long = Long.MAX_VALUE, val rows: List<DataRow> = emptyList())
+    class Series(val points: List<Point>, val color: Int)
 
-    class Line(val spans: List<LineSpan>, val color: Int?, val text: (Float) -> String, val hot: Float? = null, val top: Float? = null, val low: Float = 0f) : RowPart()
+    class LineSpan(val label: String, val title: String, val from: Long, val until: Long, val points: List<Point>, val ticks: List<Pair<Long, String>> = emptyList(),
+                   val gapMs: Long = Long.MAX_VALUE, val rows: List<DataRow> = emptyList(), val more: List<Series> = emptyList())
+
+    class Line(val spans: List<LineSpan>, val color: Int?, val text: (Float) -> String, val hot: Float? = null, val top: Float? = null, val low: Float = 0f,
+               val step: Boolean = false, val start: Int = 0) : RowPart()
 
     class Day(val color: Int, val face: Int? = null, val hollow: Boolean = false)
 

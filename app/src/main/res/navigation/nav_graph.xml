@@ -368,6 +368,10 @@
         android:name="app.olauncher.ui.AlarmPagerFragment"
         android:label="AlarmPagerFragment" />
     <fragment
+        android:id="@+id/workoutExerciseFragment"
+        android:name="app.olauncher.ui.WorkoutExercisePagerFragment"
+        android:label="WorkoutExercisePagerFragment" />
+    <fragment
         android:id="@+id/almanacCharacterFragment"
         android:name="app.olauncher.ui.AlmanacPagerFragment"
         android:label="AlmanacPagerFragment" />

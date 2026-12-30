@@ -3,6 +3,7 @@
 - Opening Glass chat could leave a frozen picture of the screen. It now always goes away by itself.
 - Adding an alarm or changing its time no longer leaves an empty box stuck on the screen.
 - Experimental Tama: new pets start with the normal games, and the new ones unlock as the pet grows.
+- New in Projects › JLauncher: Workout. It shows the workout that's next, you tap a weight to change it and tap Done when you've finished, and Progress shows your sessions and how much each exercise has gone up.
 - Glass chat now opens sooner, and nothing in it moves when the keyboard comes. When it can't open the keyboard right away, a tap in the box brings it.
 - The assistant's reply bubble now follows your finger as soon as you move it, without holding it first. A quick sideways flick still throws it away.
 

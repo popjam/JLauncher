@@ -41,6 +41,7 @@ internal object HoldButtons {
         Kind(R.string.unhide, "unhide", R.drawable.ic_hold_eye),
         Kind(R.string.remove, "remove", R.drawable.ic_remove),
         Kind(R.string.edit, "edit", R.drawable.ic_rename),
+        Kind(R.string.workout_change_date, "date", R.drawable.ic_hold_cal_plus, R.string.workout_date),
         Kind(R.string.home_icon, "icon", R.drawable.ic_hold_icon),
         Kind(R.string.massage_edit, "edit", R.drawable.ic_rename),
         Kind(R.string.rename, "rename", R.drawable.ic_rename),
