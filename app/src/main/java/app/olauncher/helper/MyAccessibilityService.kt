@@ -318,6 +318,8 @@ class MyAccessibilityService : AccessibilityService() {
 
     val mayBlockNow: Boolean get() = mayBlock
 
+    fun keyboardUp(): Boolean = runCatching { windows.any { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD } }.getOrDefault(false)
+
     fun behind(): String? {
         val front = BehindRules.front(foregroundPackage, systemOnTop, ::lastResumed)
         if (front != null) foregroundPackage = front

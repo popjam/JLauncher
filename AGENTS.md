@@ -456,6 +456,8 @@ Behaviours (keep them on every page):
   only when a short version is being made; it follows as push kind `assistant-short` (`messageId`, `short`), which touches neither the notification nor `T3Hold`, and stays on the
   message as `short`. `resolved` carries `messageId`. `PUT /device` `replyBubble` tells T3 Mod whether to make short versions.
 - On Home the avatar says it in its own bubble (`HomeBubble.say`), never counted as one of its lines. No avatar there = nothing floats.
+- No flicker: a new window is added blank and everything is uncovered in one pass once all are drawn (`ReplyOverlay.blank`, `settle`); a window that goes is blanked in that pass and removed after it. A short version
+  swaps with the words on show, a drop moves the face's own window, and after a tap the bubble stays until the chat's first frame (`landed`).
 - Never shown while the assistant is locked in any way (`ReplyBubble.assistantLocked`), over a block screen, the lock screen, the chat or a call. It opens nothing lockdown refuses: a tap goes through
   `QuickSheetActivity` like the side button.
 - Screen pictures: `ScreenGrab.take` hides it for one frame, so every caller is covered.
@@ -1449,6 +1451,14 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Frost is one blurred copy about 100 px wide of the picture taken at the press (`ui/t3ui/Frost.kt`), in memory only, dropped on close and on rotation. It passes the same skip rules as the attached
   picture, also with Add screen picture off (then never saved). No picture = a darker tint.
 - A tap on empty space closes it (`PullDismissLayout.tapAway`; about 10dp around anything drawn and the whole box area don't count). A tap on the recording strip leaves the keyboard closed.
+- It opens and closes in one frame (`ui/t3ui/SheetStage.kt`, rules `t3/SheetRules.kt`, tested), as do the full chat over an app, the overlay and the card. The window starts invisible and not focusable, so the app under it
+  keeps its focus and keyboard while the picture, frost, recent screenshot, added row, buttons and header are made ready; `stage.go` then shows everything at once. Nothing may be added, moved or dimmed after that frame:
+  what a page needs to know must be known before `go`. Touches do nothing meanwhile (4 s at most). Locks and blocks close at once (`close()`), never through `leave`.
+- The keyboard (`SheetRules.Keys`): when typing, the picture taken at the press lies over the whole screen, keyboard included, as an accessibility overlay (`SheetCover`: memory only, the frost's skip rules, lets touches through,
+  2.5 s at most) while the window takes the focus, the keyboard comes and everything is laid out; lifting it is the one change that is seen. Over an app whose keyboard was up it does the same on closing, until that keyboard is
+  back. No picture (a private app, the overlay, the card) = the keyboard is handled without a cover, and a few frames can show the change. Typing over an app without a keyboard also keeps a sharp picture of it behind the glass,
+  so its resizing isn't seen (`StillView`, not over Home). Not typing (side button, bubble) over an app with its keyboard up = that keyboard stays under the page until the box is tapped.
+- The header's size is chosen in `content.onMeasure`, in the same pass as the keyboard's insets, never posted. Back with the keyboard up lays the page out for no keyboard and hides it in the same frame.
 - Time the app behind shows under Glass chat, the overlay or the card still counts for that app (`helper/Behind.kt`, added in `EventLogWrapper.getForegroundStatsByTimestamps`), and a block for it
   closes our window.
 
@@ -1471,7 +1481,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   Lockdown as for the card. With the assistant's page on screen the press goes to that page's mic.
 - The automatic picture (overlay, chat and card alike; the card only when the side button opened it, never Share, a queued send or the "not sent" notification): `helper/ScreenSight.kt` (rules `t3/SightRules.kt`, tested) notes the windows before the overlay's own exists, looks into them on its own thread and says no when unsure: a
   private app in any window, a focused password box, a block screen, a private JLauncher page (below). Then `AddScreen.Unseen` takes it; the page stays invisible until it
-  is taken (900 ms at most, the look included; a later one is dropped) while the mic starts, unless it has to ask permission. A black or refused picture says nothing. Tapping Screen adds one anyway, in any app that allows it.
+  is taken (2 s at most, the look included; a later one is dropped) while the mic starts, unless it has to ask permission. A black or refused picture says nothing. Tapping Screen adds one anyway, in any app that allows it.
 - Over a JLauncher page the page stays as it is: `MainActivity.onUserLeaveHint` pops to Home unless `QuickSheetActivity.opening` finds the side button's window on top. A page
   popped because he really left (`closedPage`) is never in the picture.
 - JLauncher's private pages are `ui/PrivatePages.kt` (tested): lockdown's pages and settings, hidden apps, a request's or quiz's page, any page showing a password box or request card,

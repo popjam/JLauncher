@@ -21,8 +21,8 @@ import java.io.File
 internal object AddScreen {
 
     private const val CHECK_WIDTH = 120
-    private const val SIGHT_MS = 900L
-    private const val FROST_MS = 400L
+    private const val SIGHT_MS = 2_000L
+    private const val FROST_MS = 1_200L
 
     class Unseen(private val key: String, private val handler: Handler) {
         @Volatile private var now = 0
@@ -30,16 +30,16 @@ internal object AddScreen {
             private set
 
         fun take(context: Context, looking: ScreenSight.Look?, hide: () -> Unit, save: Boolean = true, frosted: ((Bitmap) -> Unit)? = null,
-                 show: () -> Unit): Boolean {
+                 bubble: Boolean = false, show: (added: Boolean) -> Unit): Boolean {
             val app = context.applicationContext
             val mine = ++now
             hidden = false
             val service = MyAccessibilityService.service
             if (service == null || looking == null) return false
-            fun reveal() {
+            fun reveal(added: Boolean = false) {
                 if (!hidden || mine != now) return
                 hidden = false
-                show()
+                show(added)
             }
             hidden = true
             hide()
@@ -48,8 +48,8 @@ internal object AddScreen {
                     handler.post { reveal() }
                     return@then
                 }
-                quietly(app, key, service, wanted = { mine == now }, save = save, frosted = frosted) {
-                    if (hidden) reveal() else if (mine == now) now++
+                quietly(app, key, service, wanted = { mine == now }, save = save, frosted = frosted, bubble = bubble) { added ->
+                    if (hidden) reveal(added) else if (mine == now) now++
                 }
             }
             handler.postDelayed({ reveal() }, if (save) SIGHT_MS else FROST_MS)
@@ -95,19 +95,21 @@ internal object AddScreen {
     }
 
     fun quietly(context: Context, key: String, service: AccessibilityService, wanted: () -> Boolean, save: Boolean = true,
-                frosted: ((Bitmap) -> Unit)? = null, seen: () -> Unit) {
+                frosted: ((Bitmap) -> Unit)? = null, bubble: Boolean = false, seen: (added: Boolean) -> Unit) {
         val app = context.applicationContext
-        ScreenGrab.take(service) { result ->
-            seen()
-            val shot = (result as? ScreenGrab.Result.Shot)?.bitmap ?: return@take
+        val main = Handler(android.os.Looper.getMainLooper())
+        ScreenGrab.take(service, bubble) { result ->
+            val shot = (result as? ScreenGrab.Result.Shot)?.bitmap ?: return@take seen(false)
             if (!wanted()) return@take shot.recycle()
             if (!save) return@take kotlin.concurrent.thread(name = "t3-frost") {
                 if (frosted != null && !black(shot)) frosted(shot)
                 shot.recycle()
+                main.post { seen(false) }
             }.let {}
             T3Pickers.copyInto(app, key, "t3-add-screen") {
                 val dark = black(shot)
                 if (!dark) frosted?.invoke(shot)
+                main.post { seen(!dark) }
                 val added = if (dark) null.also { shot.recycle() } else file(app, key, shot) as? T3Files.Result.Added
                 when {
                     added == null -> emptyList()

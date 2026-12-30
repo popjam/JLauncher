@@ -23,6 +23,7 @@ import app.olauncher.helper.FilePicking
 import app.olauncher.helper.Lockdown
 import app.olauncher.helper.OwnIntents
 import app.olauncher.helper.ScreenSight
+import app.olauncher.t3.SheetRules
 import app.olauncher.t3.T3Assistant
 import app.olauncher.t3.T3AssistantStore
 import app.olauncher.t3.T3Block
@@ -44,6 +45,12 @@ import app.olauncher.ui.T3Grace
 import app.olauncher.ui.T3PickerHost
 import app.olauncher.ui.T3Pickers
 import app.olauncher.ui.T3ShareIntent
+import app.olauncher.ui.t3ui.SheetStage
+import androidx.activity.OnBackPressedCallback
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
 
 class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
 
@@ -70,6 +77,8 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     }
 
     override val t3Pickers = T3Pickers(this)
+
+    internal val stage by lazy { SheetStage(this, { MyAccessibilityService.service as? MyAccessibilityService }, ReplyBubble::landed) }
 
     private var shown = false
 
@@ -110,6 +119,10 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         window.statusBarColor = Color.TRANSPARENT
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
+        still()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = chat?.back() ?: card?.back() ?: finish()
+        })
         setContentView(FrameLayout(this).apply { id = R.id.quickSheetHost })
         if (savedInstanceState == null) show(opens, intent, opening = true) else keyboardFor(chat != null || card?.compact == true)
     }
@@ -214,13 +227,14 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     private fun show(what: T3SideButton, intent: Intent, opening: Boolean) {
         if (bubbleAsked(intent) && what.isChat) return openChat(intent.getStringExtra(ReplyBubble.EXTRA_BUBBLE) == "glass")
         ReplyBubble.stepAside()
+        if (!shown) stage.hold()
         val wantsChat = what.isChat
         val glass = what == T3SideButton.GLASS
         val overlay = what == T3SideButton.OVERLAY
         val fits = if (wantsChat) chat?.glass == glass else card?.compact == overlay
         val frost = glass && T3QuickStore.glassLook(this).frosted
         val sight = if (cardAsked(intent)) null else ScreenSight.look(this, frost)
-        keyboardFor(wantsChat || overlay || sight != null)
+        if (!stage.waiting) keyboardFor(wantsChat || overlay || sight != null)
         if (!fits) supportFragmentManager.beginTransaction()
             .replace(R.id.quickSheetHost, if (wantsChat) AssistantPageFragment.overApp(glass) else if (overlay) QuickSheetFragment.overlay() else QuickSheetFragment()).commitNowAllowingStateLoss()
         if (wantsChat) chat?.opened(mic = !held(intent), sight = sight, typing = held(intent))
@@ -242,9 +256,9 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     }
 
     fun openChat(glass: Boolean = false) {
-        ReplyBubble.stepAside()
+        if (shown) ReplyBubble.stepAside() else stage.hold()
         val sight = if (glass && T3QuickStore.glassLook(this).frosted) ScreenSight.look(this, true) else null
-        keyboardFor(true)
+        if (!stage.waiting) keyboardFor(true)
         supportFragmentManager.beginTransaction().replace(R.id.quickSheetHost, AssistantPageFragment.overApp(glass)).commitNowAllowingStateLoss()
         chat?.opened(mic = false, sight = sight)
         cover()
@@ -290,6 +304,10 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (stage.closing) {
+            close()
+            return startActivity(intent)
+        }
         if (bubbleAsked(intent)) return fromBubbleAgain(intent)
         val opens = opens(intent)
         val cardAsked = cardAsked(intent)
@@ -338,8 +356,33 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
 
     fun close() {
         finish()
+        still()
+    }
+
+    fun leave(covered: Boolean, vanish: () -> Unit) = stage.leave(covered, vanish) { close() }
+
+    private fun still() {
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
+    }
+
+    override fun finish() {
+        ReplyBubble.landed()
+        stage.drop()
+        super.finish()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (stage.still) return true
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && stage.keys == SheetRules.Keys.BENEATH && box(window.decorView, event.rawX, event.rawY)) stage.takeKeys()
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun box(view: View, x: Float, y: Float): Boolean {
+        if (view.visibility != View.VISIBLE) return false
+        val at = IntArray(2).also { view.getLocationOnScreen(it) }
+        if (x < at[0] || y < at[1] || x >= at[0] + view.width || y >= at[1] + view.height) return false
+        return view is EditText || view is ViewGroup && (0 until view.childCount).any { box(view.getChildAt(it), x, y) }
     }
 
     override fun onStart() {

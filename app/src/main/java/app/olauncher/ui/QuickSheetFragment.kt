@@ -345,7 +345,7 @@ class QuickSheetFragment : Fragment() {
                 setMargins(side.dpToPx(), 12.dpToPx(), side.dpToPx(), if (compact) 8.dpToPx() else Sheet.GAP.dpToPx())
             })
             setOnTouchListener { _, e ->
-                if (e.actionMasked == MotionEvent.ACTION_UP && !unseen.hidden) {
+                if (e.actionMasked == MotionEvent.ACTION_UP && !unshown) {
                     if (compact && bar.recording) bar.throwAway(keyboard = false) { close() }
                     else {
                         if (bar.recording) Dictation.cancel(context)
@@ -362,11 +362,15 @@ class QuickSheetFragment : Fragment() {
             WindowInsetsCompat.CONSUMED
         }
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, back)
-        if (unseen.hidden) card.visibility = View.INVISIBLE else slideIn()
+        if (stage?.waiting == true) card.alpha = 0f else slideIn()
         return root
     }
 
+    private val stage get() = (activity as? app.olauncher.QuickSheetActivity)?.stage
+    private val unshown get() = unseen.hidden || stage?.still == true
+
     private fun slideIn() {
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) return
         card.translationY = 600.dpToPx().toFloat()
         card.post { card.translationY = card.height.toFloat(); card.animate().translationY(0f).setDuration(if (compact) 120 else 200).setInterpolator(DecelerateInterpolator()).start() }
     }
@@ -537,15 +541,23 @@ class QuickSheetFragment : Fragment() {
 
     private fun showSeen(app: android.content.Context, looking: ScreenSight.Look?, shown: View, records: Boolean) {
         val asksMic = records && !VoiceNotes.canRecord(app)
-        val hid = unseen.take(app, looking, hide = { shown.visibility = View.INVISIBLE }) {
-            if (view == null) return@take
-            shown.visibility = View.VISIBLE
-            slideIn()
-            if (!records) focusBox() else if (asksMic) startMic()
+        val held = stage?.waiting == true
+        if (held) shown.alpha = 0f
+        val show = {
+            if (view != null) {
+                val seen = {
+                    shown.alpha = 1f
+                    card.alpha = 1f
+                    if (held) slideIn()
+                    if (asksMic) startMic()
+                }
+                stage?.go(!records, bar.box, seen) {} ?: seen()
+                if (!records && !held) focusBox()
+            }
         }
-        if (!records) {
-            if (!hid) focusBox()
-        } else if (!(asksMic && hid)) startMic()
+        val hid = unseen.take(app, looking, hide = {}, show = { show() })
+        if (records && !asksMic) startMic()
+        if (!hid) show()
     }
 
     private fun dropAutoShot() {
@@ -698,7 +710,7 @@ class QuickSheetFragment : Fragment() {
 
     /** A press of the side key in the open sheet */
     fun press() {
-        if (view == null || unseen.hidden) return
+        if (view == null || unshown) return
         sketch?.let {
             afterSketch = { if (view != null) press() }
             return it.finish()
@@ -1559,15 +1571,12 @@ class QuickSheetFragment : Fragment() {
     }
 
     private fun finishNow() {
-        bar.box.hideKeyboard()
-        activity?.let {
-            it.finish()
-            @Suppress("DEPRECATION")
-            it.overridePendingTransition(0, 0)
-        }
+        val host = activity as? app.olauncher.QuickSheetActivity ?: return
+        host.leave(covered = false) { root.alpha = 0f }
     }
 
-    /** Back or a tap outside: gone, the draft kept */
+    fun back() = close()
+
     private fun close() {
         saveText()
         finishNow()
@@ -1642,6 +1651,7 @@ class QuickSheetFragment : Fragment() {
 
     private fun focusBox() {
         if (view == null || listShown) return
+        stage?.takeKeys()
         bar.box.requestFocus()
         bar.box.post {
             activity?.window?.let { WindowCompat.getInsetsController(it, bar.box).show(WindowInsetsCompat.Type.ime()) }

@@ -12,6 +12,15 @@ internal class WholeLineBox(context: Context) : EditText(context) {
 
     private var touching = false
 
+    var onBack: (() -> Boolean)? = null
+    private var backTaken = false
+
+    override fun onKeyPreIme(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode != android.view.KeyEvent.KEYCODE_BACK) return super.onKeyPreIme(keyCode, event)
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) backTaken = onBack?.invoke() == true
+        return backTaken || super.onKeyPreIme(keyCode, event)
+    }
+
     init {
         includeFontPadding = false
         if (Build.VERSION.SDK_INT >= 28) isFallbackLineSpacing = false

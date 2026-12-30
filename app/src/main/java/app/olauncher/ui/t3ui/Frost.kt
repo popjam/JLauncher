@@ -1,6 +1,5 @@
 package app.olauncher.ui.t3ui
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -10,11 +9,13 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.view.View
 import app.olauncher.t3.GlassRules
+import app.olauncher.t3.SheetRules
 
 internal class Frost {
 
@@ -25,31 +26,18 @@ internal class Frost {
     private val at = IntArray(2)
     private var shader: BitmapShader? = null
     private var picture: Picture? = null
-    private var fade: ValueAnimator? = null
 
     val there get() = picture != null
 
-    fun set(next: Picture, redraw: () -> Unit) {
+    fun set(next: Picture) {
         picture = next
         shader = BitmapShader(next.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         paint.shader = shader
-        paint.alpha = 0
-        fade?.cancel()
-        fade = ValueAnimator.ofInt(0, 255).apply {
-            duration = FADE_MS
-            addUpdateListener {
-                paint.alpha = it.animatedValue as Int
-                redraw()
-            }
-            start()
-        }
     }
 
     fun fits(width: Int, height: Int) = picture?.let { (it.screenWidth > it.screenHeight) == (width > height) } ?: true
 
     fun drop() {
-        fade?.cancel()
-        fade = null
         picture = null
         shader = null
         paint.shader = null
@@ -66,10 +54,9 @@ internal class Frost {
     }
 
     companion object {
-        private const val FADE_MS = 160L
         private const val WIDTH = 100
 
-        fun tiny(shot: Bitmap, screenWidth: Int, screenHeight: Int, blur: Int): Picture {
+        fun tiny(shot: Bitmap, screenWidth: Int, screenHeight: Int, blur: Int, gone: List<Rect> = emptyList()): Picture {
             var step = shot
             while (step.width / 2 >= WIDTH) {
                 val half = Bitmap.createScaledBitmap(step, step.width / 2, (step.height / 2).coerceAtLeast(1), true)
@@ -82,6 +69,10 @@ internal class Frost {
             val pixels = IntArray(WIDTH * height)
             small.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, height)
             if (small !== shot) small.recycle()
+            gone.forEach {
+                SheetRules.patch(pixels, WIDTH, height, it.left * WIDTH / screenWidth - 1, it.top * height / screenHeight - 1,
+                    it.right * WIDTH / screenWidth + 2, it.bottom * height / screenHeight + 2)
+            }
             GlassRules.blur(pixels, WIDTH, height, blur)
             return Picture(Bitmap.createBitmap(pixels, WIDTH, height, Bitmap.Config.ARGB_8888), screenWidth, screenHeight)
         }

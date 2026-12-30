@@ -45,6 +45,7 @@ import app.olauncher.t3.T3Added
 import app.olauncher.t3.T3Draft
 import app.olauncher.t3.T3Drafts
 import app.olauncher.t3.T3Files
+import app.olauncher.t3.SheetRules
 import app.olauncher.t3.T3Screenshots
 import app.olauncher.ui.PullDismissLayout
 import app.olauncher.ui.StatIcons
@@ -386,7 +387,9 @@ class RecentShotView(context: Context) : FrameLayout(context) {
     private var access: ScreenshotAccess? = null
     private var draftKey: () -> String = { "" }
     private var onAdded: () -> Unit = {}
-    private val expire = Runnable { hideShot() }
+    private var offeredAt: Long? = null
+    private var looked = false
+    private var waiting: (() -> Unit)? = null
     private var attached = false
     private var observer: ContentObserver? = null
     private var pass = 0
@@ -433,6 +436,8 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         val on = attached && windowVisibility == VISIBLE && host != null
         if (on == (observer != null)) return
         if (!on) {
+            offeredAt = null
+            looked = false
             observer?.let { context.contentResolver.unregisterContentObserver(it) }
             observer = null
             main.removeCallbacks(again)
@@ -465,6 +470,17 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         if (hasWindowFocus && observer != null) lookSoon(0L)
     }
 
+    fun whenLooked(then: () -> Unit) {
+        if (looked || !attached || !ScreenshotAccess.granted(context)) return then()
+        waiting = then
+        main.postDelayed({ looked() }, LOOK_MS)
+    }
+
+    private fun looked() {
+        looked = true
+        waiting?.also { waiting = null }?.invoke()
+    }
+
     fun refresh() {
         val f = host ?: return
         val a = access ?: return
@@ -477,9 +493,10 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         val app = f.context?.applicationContext ?: return
         val key = draftKey()
         val mine = ++pass
+        val offered = offeredAt
         thread(name = "t3-recent-shot") {
             val now = System.currentTimeMillis()
-            val freshMs = T3PhoneSettings.screenshotFreshMs(app)
+            val freshMs = SheetRules.freshFor(T3PhoneSettings.screenshotFreshMs(app), offered, now)
             val fresh = runCatching { ScreenshotsPage.queryRecent(app, now - freshMs) }.getOrDefault(emptyList())
             val files = T3Drafts.get(app, key).files
             val all = if (files.size >= T3Draft.MAX_FILES) emptyList() else T3Screenshots.burst(fresh, files.map { it.name }, now, freshMs, T3PhoneSettings.burstMs(app))
@@ -488,18 +505,22 @@ class RecentShotView(context: Context) : FrameLayout(context) {
             main.post {
                 if (!isAttachedToWindow || mine != pass) return@post
                 shots = all
-                main.removeCallbacks(expire)
-                if (found == null) return@post hideShot()
+                if (found == null) {
+                    hideShot()
+                    return@post looked()
+                }
+                if (offeredAt == null) offeredAt = now
                 if (bmp != null) image.setImageBitmap(bmp)
                 badge.text = if (all.size > 1) all.size.toString() else "+"
                 visibility = VISIBLE
-                main.postDelayed(expire, (found.takenMs + freshMs - now).coerceAtLeast(1000L))
+                looked()
             }
         }
     }
 
     private fun hideShot() {
         shots = emptyList()
+        offeredAt = null
         visibility = GONE
         image.setImageDrawable(null)
     }
@@ -520,7 +541,6 @@ class RecentShotView(context: Context) : FrameLayout(context) {
     override fun onDetachedFromWindow() {
         attached = false
         watch()
-        main.removeCallbacks(expire)
         super.onDetachedFromWindow()
     }
 
@@ -529,6 +549,7 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         const val W = 24
         const val H = 42
         private const val SETTLE_MS = 400L
+        private const val LOOK_MS = 200L
     }
 }
 

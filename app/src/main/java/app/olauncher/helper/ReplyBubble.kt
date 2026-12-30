@@ -48,6 +48,7 @@ import app.olauncher.ui.RowGate
 import app.olauncher.ui.T3Gate
 import app.olauncher.ui.t3ui.AssistantFaceDraw
 import app.olauncher.ui.t3ui.ReplyFaceView
+import app.olauncher.ui.t3ui.ReplyOverlay
 import app.olauncher.ui.t3ui.ReplyWordsView
 import app.olauncher.ui.t3ui.ReplyZoneView
 import kotlin.concurrent.thread
@@ -63,6 +64,9 @@ object ReplyBubble {
     private const val ZONE_DP = 60
     private const val PICTURE_MS = 80L
     private const val HOME_SETTLE_MS = 300L
+    private const val RETIRE_MS = 100L
+    private const val DRAW_MS = 150L
+    private const val LEAVE_MS = 1_500L
 
     class Arrived(val id: String, val body: String, val short: String?, val shortPending: Boolean, val kind: String?,
                   val replyTo: List<String>, val face: String?, val quiet: Boolean)
@@ -81,6 +85,10 @@ object ReplyBubble {
     @Volatile private var wordsView: ReplyWordsView? = null
     @Volatile private var removedAt = 0L
     private var zones: List<ReplyZoneView> = emptyList()
+    private val undrawn = mutableSetOf<View>()
+    private val retiring = mutableListOf<ReplyWordsView>()
+    private var opening = false
+    @Volatile private var leaving = false
     private var dragging = false
     private var picture = false
     private var sideWindows = 0
@@ -152,6 +160,7 @@ object ReplyBubble {
     }
 
     private fun take(app: Context, a: Arrived) {
+        if (leaving) landed()
         val mode = ReplyBubbleStore.mode(app)
         val home = HomeBubble.current
         val windows = appWindows()
@@ -234,7 +243,7 @@ object ReplyBubble {
 
     fun resolved(context: Context, id: String?) = main.post {
         CrashLog.guard {
-            if (!ReplyBubbleRules.goneFor(message?.id, id)) return@guard
+            if (leaving || !ReplyBubbleRules.goneFor(message?.id, id)) return@guard
             gone()
         }
     }
@@ -251,7 +260,7 @@ object ReplyBubble {
             val context = service
             val read = m != null && context != null &&
                 (T3AssistantStore.wasRead(context, m.id) || T3AssistantStore.chat(context)?.chat?.firstOrNull { it.id == m.id }?.read == true)
-            if (read) gone() else refresh()
+            if (read && !leaving) gone() else refresh()
         }
     }
 
@@ -316,6 +325,10 @@ object ReplyBubble {
         }
         val locked = assistantLocked(context)
         val blocked = covered()
+        if (leaving) {
+            if (!locked && !blocked) return
+            leaving = false
+        }
         if (locked || blocked && !pinned) {
             if (message?.home == true) HomeBubble.current?.unsay()
             forget()
@@ -371,7 +384,7 @@ object ReplyBubble {
         val spot = ReplyBubbleStore.spot(context)
         val x = ReplyBubbleRules.faceX(screen, spot, size, dp(context, 8))
         val y = ReplyBubbleRules.faceY(screen, spot, size, keyboardTop(appWindows()))
-        val unread = message != null && wordsView == null
+        val unread = message != null && wordsView == null && !opening
         val view = faceView
         if (view == null) {
             val made = ReplyFaceView(context)
@@ -386,10 +399,11 @@ object ReplyBubble {
             if (runCatching { windows(context).addView(made, lp) }.isFailure) return
             faceView = made
             faceParams = lp
+            whenDrawn(made)
             return
         }
         val lp = faceParams ?: return
-        if (view.unread != unread || view.locked != pinned || view.faded != locked) {
+        if (undrawn.isEmpty() && !opening && (view.unread != unread || view.locked != pinned || view.faded != locked)) {
             view.unread = unread
             view.locked = pinned
             view.faded = locked
@@ -420,10 +434,48 @@ object ReplyBubble {
     }
 
     private fun openWords(m: Message) {
-        val context = service ?: return
-        closeWords()
+        main.removeCallbacks(shrink)
+        opening = true
+        val old = wordsView
+        var put = false
+        CrashLog.guard { put = putWords(m) }
+        opening = false
+        if (put && old != null) retiring += old
+        if (!put && old != null && wordsView === old) closeWords()
+        if (undrawn.isEmpty()) settle()
+    }
+
+    private fun whenDrawn(view: ReplyOverlay) {
+        undrawn += view
+        val drawn = Runnable { CrashLog.guard { if (undrawn.remove(view) && undrawn.isEmpty()) settle() } }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) view.viewTreeObserver.registerFrameCommitCallback { main.post(drawn) }
+        main.postDelayed(drawn, DRAW_MS)
+    }
+
+    private fun settle() {
+        faceView?.blank = false
+        wordsView?.blank = false
+        retiring.forEach(::retire)
+        retiring.clear()
         refresh()
-        if (faceView == null) return
+    }
+
+    private fun retire(view: ReplyWordsView) {
+        view.blank = true
+        view.setOnTouchListener(null)
+        view.isClickable = false
+        main.postDelayed({ remove(view) }, RETIRE_MS)
+    }
+
+    private fun remove(view: View) {
+        undrawn.remove(view)
+        service?.let { runCatching { windows(it).removeViewImmediate(view) } }
+    }
+
+    private fun putWords(m: Message): Boolean {
+        val context = service ?: return false
+        refresh()
+        if (faceView == null) return false
         val screen = screen(context)
         val bubble = bubble(context)
         val usual = BubbleSize.cell(min(screen.width, screen.height), Prefs(context).bubbleSize)
@@ -432,11 +484,11 @@ object ReplyBubble {
         fun fits(text: String, cell: Int) = measure(context, bubble, text, screen, cell).layout.height * cell <= tallest
         val whole = ReplyBubbleRules.clean(m.short ?: m.body)
         val cell = (usual downTo least).firstOrNull { fits(whole, it) } ?: least
-        val words = ReplyBubbleRules.words(m.body, m.short) { fits(it, cell) } ?: return
+        val words = ReplyBubbleRules.words(m.body, m.short) { fits(it, cell) } ?: return false
         m.whole = words.whole && !m.pending
         val fit = measure(context, bubble, words.text, screen, cell)
         val layout = fit.layout
-        val lp = faceParams ?: return
+        val lp = faceParams ?: return false
         val size = dp(context, FACE_DP)
         val below = ReplyBubbleRules.below(screen, lp.y, size)
         val tail = 6
@@ -457,11 +509,12 @@ object ReplyBubble {
         view.setOnTouchListener(Touch())
         view.setOnClickListener { tapped() }
         val at = params(cells.width * cell, cells.height * cell, (left + shell.left) * cell, (top + shell.top) * cell, true)
-        if (runCatching { windows(context).addView(view, at) }.isFailure) return
+        if (runCatching { windows(context).addView(view, at) }.isFailure) return false
         wordsView = view
-        refresh()
+        whenDrawn(view)
         view.announceForAccessibility(words.text)
         ReplyBubbleRules.shrinkMs(ReplyBubbleStore.shrink(context))?.let { main.postDelayed(shrink, it) }
+        return true
     }
 
     private val shrink = Runnable {
@@ -475,13 +528,21 @@ object ReplyBubble {
         main.removeCallbacks(shrink)
         val view = wordsView ?: return
         wordsView = null
-        service?.let { runCatching { windows(it).removeViewImmediate(view) } }
+        undrawn.remove(view)
+        retire(view)
+        if (undrawn.isEmpty()) faceView?.blank = false
         removedAt = SystemClock.uptimeMillis()
     }
 
     private fun removeViews() {
-        closeWords()
+        leaving = false
+        main.removeCallbacks(shrink)
         val context = service ?: return
+        (retiring + listOfNotNull(wordsView)).forEach(::remove)
+        if (wordsView != null) removedAt = SystemClock.uptimeMillis()
+        retiring.clear()
+        wordsView = null
+        undrawn.clear()
         faceView?.let {
             runCatching { windows(context).removeViewImmediate(it) }
             removedAt = SystemClock.uptimeMillis()
@@ -510,9 +571,31 @@ object ReplyBubble {
 
     private fun tapped() {
         val context = service ?: return
-        forget()
+        if (leaving) return
+        leaving = true
+        waiting = false
+        main.removeCallbacks(waited)
+        main.removeCallbacks(shrink)
         open(context)
-        refresh()
+        main.postDelayed(late, LEAVE_MS)
+    }
+
+    private val late = Runnable { landed() }
+
+    fun landed() {
+        main.removeCallbacks(late)
+        if (!leaving) return
+        CrashLog.guard {
+            leaving = false
+            forget()
+            faceView?.blank = true
+            main.postDelayed({ refresh() }, RETIRE_MS)
+        }
+    }
+
+    fun boxes(): List<Rect> = if (!leaving) emptyList() else listOfNotNull(faceView, wordsView).filterNot { it.blank }.map { v ->
+        val at = IntArray(2).also { v.getLocationOnScreen(it) }
+        Rect(at[0], at[1], at[0] + v.width, at[1] + v.height)
     }
 
     fun open(context: Context) {
@@ -547,7 +630,7 @@ object ReplyBubble {
             ReplyBubbleRules.Zone.LOCK -> ReplyBubbleStore.setPinned(context, true)
             null -> ReplyBubbleStore.setSpot(context, ReplyBubbleRules.dropped(screen(context), dp(context, FACE_DP), x, y))
         }
-        removeViews()
+        closeWords()
         refresh()
     }
 

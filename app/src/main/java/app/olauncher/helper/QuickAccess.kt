@@ -75,8 +75,7 @@ object ScreenGrab {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "screen-grab") }
     private val main = Handler(Looper.getMainLooper())
 
-    /** Takes it; [done] runs on the main thread. The buffer is copied off the main thread and closed. */
-    fun take(service: AccessibilityService?, done: (Result) -> Unit) = ReplyBubble.aroundPicture { restore ->
+    fun take(service: AccessibilityService?, bubble: Boolean = false, done: (Result) -> Unit) = if (bubble) grab(service, done) else ReplyBubble.aroundPicture { restore ->
         grab(service) { result ->
             restore()
             done(result)

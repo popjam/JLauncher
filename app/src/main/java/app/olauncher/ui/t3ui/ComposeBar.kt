@@ -47,6 +47,10 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
 
     val box: EditText = WholeLineBox(context)
 
+    var onBack: (() -> Boolean)?
+        get() = (box as WholeLineBox).onBack
+        set(value) { (box as WholeLineBox).onBack = value }
+
     val send = ImageView(context)
 
     val mic = ImageView(context)

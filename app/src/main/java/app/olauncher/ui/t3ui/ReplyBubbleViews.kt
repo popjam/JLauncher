@@ -11,8 +11,24 @@ import android.graphics.RectF
 import android.view.View
 import app.olauncher.t3.AvatarDrawing
 
+abstract class ReplyOverlay(context: Context) : View(context) {
+
+    var blank = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    final override fun onDraw(canvas: Canvas) {
+        if (!blank) paint(canvas)
+    }
+
+    protected abstract fun paint(canvas: Canvas)
+}
+
 @SuppressLint("ViewConstructor")
-class ReplyFaceView(context: Context) : View(context) {
+class ReplyFaceView(context: Context) : ReplyOverlay(context) {
 
     var drawing: AvatarDrawing? = null
     var fallback: Bitmap? = null
@@ -23,7 +39,7 @@ class ReplyFaceView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val box = RectF()
 
-    override fun onDraw(canvas: Canvas) {
+    override fun paint(canvas: Canvas) {
         val size = width.toFloat()
         val dp = resources.displayMetrics.density
         if (faded) canvas.saveLayerAlpha(0f, 0f, size, size, 110)
@@ -114,7 +130,7 @@ class ReplyZoneView(context: Context, private val lock: Boolean) : View(context)
 }
 
 @SuppressLint("ViewConstructor")
-class ReplyWordsView(context: Context, private val bitmap: Bitmap, private val cell: Int, words: String) : View(context) {
+class ReplyWordsView(context: Context, private val bitmap: Bitmap, private val cell: Int, words: String) : ReplyOverlay(context) {
 
     private val paint = Paint().apply { isFilterBitmap = false }
     private val into = Rect()
@@ -125,7 +141,7 @@ class ReplyWordsView(context: Context, private val bitmap: Bitmap, private val c
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(bitmap.width * cell, bitmap.height * cell)
 
-    override fun onDraw(canvas: Canvas) {
+    override fun paint(canvas: Canvas) {
         into.set(0, 0, bitmap.width * cell, bitmap.height * cell)
         canvas.drawBitmap(bitmap, null, into, paint)
     }
