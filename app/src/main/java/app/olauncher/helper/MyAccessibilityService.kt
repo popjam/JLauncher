@@ -49,6 +49,7 @@ class MyAccessibilityService : AccessibilityService() {
             .enabledInputMethodList.map { it.packageName }.toSet()
         watch(PowerRules.ALL_EVENTS)
         main.postDelayed(recheck, PowerRules.CHECK_MS)
+        main.post { CrashLog.guard { Behind.unseen?.invoke() } }
         // The quick sheet's side key, when it's caught here
         QuickKey.apply(this)
         runCatching { registerReceiver(unlocked, android.content.IntentFilter(Intent.ACTION_USER_PRESENT)) }
@@ -173,7 +174,8 @@ class MyAccessibilityService : AccessibilityService() {
             CrashLog.guard {
                 Limits.refresh(service)
                 checkSystemOnTop()
-                (foregroundPackage?.takeIf { it != packageName } ?: Behind.pkg)?.takeIf { blockView == null && !systemOnTop }?.let { pkg ->
+                Behind.unseen?.invoke()
+                (foregroundPackage?.takeIf { it != packageName } ?: Behind.pkg)?.takeIf { BehindRules.checks(blockView != null, blockToHome, blockSticky) && !systemOnTop }?.let { pkg ->
                     val prefs = Prefs(service)
                     val block = Lockdown.blockFor(service, pkg, opening = false, prefs)
                     if (block != null) {
@@ -313,7 +315,27 @@ class MyAccessibilityService : AccessibilityService() {
 
     val frontPackage: String? get() = foregroundPackage
 
-    val behindable: String? get() = BehindRules.counts(foregroundPackage, packageName, systemOnTop)
+    val mayBlockNow: Boolean get() = mayBlock
+
+    fun behind(): String? {
+        val front = BehindRules.front(foregroundPackage, systemOnTop, ::lastResumed)
+        if (front != null) foregroundPackage = front
+        return front
+    }
+
+    private fun lastResumed(): String? = runCatching {
+        val manager = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+        val now = System.currentTimeMillis()
+        val events = manager.queryEvents(now - 24 * 60 * 60_000L, now)
+        val own = packageName
+        val event = android.app.usage.UsageEvents.Event()
+        val resumed = ArrayList<Pair<String, String?>>()
+        while (events.getNextEvent(event)) {
+            @Suppress("DEPRECATION")
+            if (event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) resumed.add(event.packageName to event.className)
+        }
+        BehindRules.lastResumed(resumed, setOf(app.olauncher.QuickSheetActivity::class.java.name, app.olauncher.RecentsCardActivity::class.java.name)) { it == own || Lockdown.canBlock(this, it) }
+    }.getOrNull()
 
     private var blockView: View? = null
     private var blockPackage: String? = null

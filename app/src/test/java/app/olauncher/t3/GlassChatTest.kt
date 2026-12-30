@@ -83,9 +83,28 @@ class GlassChatTest {
         assertEquals(listOf(BehindRules.Span("a", 150, 200), BehindRules.Span("b", 300, 350)), BehindRules.within(spans, 150, 350))
         assertEquals(spans, BehindRules.read(BehindRules.write(spans)))
         assertEquals(emptyList<BehindRules.Span>(), BehindRules.kept(spans, 20L * 24 * 60 * 60_000L))
-        assertEquals("a", BehindRules.counts("a", "me", false))
-        assertNull(BehindRules.counts("me", "me", false))
-        assertNull(BehindRules.counts("a", "me", true))
-        assertNull(BehindRules.counts(null, "me", false))
+        assertEquals("a", BehindRules.counts("a", "me"))
+        assertNull(BehindRules.counts("me", "me"))
+        assertNull(BehindRules.counts(null, "me"))
+    }
+
+    @Test
+    fun theAppBehindIsReadFromAndroidOnlyWhenTheServiceDoesNotKnowIt() {
+        assertEquals("a", BehindRules.front("a", false) { "b" })
+        assertEquals("b", BehindRules.front(null, false) { "b" })
+        assertEquals("b", BehindRules.front("a", true) { "b" })
+        assertNull(BehindRules.front("a", true) { null })
+        assertNull(BehindRules.front(null, false) { null })
+        val shown = listOf("own" to "Main", "shop" to "Shop", "dialog" to "Ask", "own" to "Side")
+        assertEquals("shop", BehindRules.lastResumed(shown, setOf("Side")) { it != "dialog" })
+        assertNull(BehindRules.lastResumed(listOf("own" to "Side"), setOf("Side")) { true })
+    }
+
+    @Test
+    fun aWarningSheetDoesNotHoldOffABlock() {
+        assertTrue(BehindRules.checks(sheetUp = false, toHome = true, sticky = false))
+        assertTrue(BehindRules.checks(sheetUp = true, toHome = false, sticky = false))
+        assertFalse(BehindRules.checks(sheetUp = true, toHome = true, sticky = false))
+        assertFalse(BehindRules.checks(sheetUp = true, toHome = false, sticky = true))
     }
 }

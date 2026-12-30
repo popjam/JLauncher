@@ -26,7 +26,15 @@ object BehindRules {
         Span(parts[0], parts[1].toLongOrNull() ?: return@mapNotNull null, parts[2].toLongOrNull() ?: return@mapNotNull null)
     }
 
-    fun counts(front: String?, own: String, systemOnTop: Boolean): String? = front?.takeIf { !systemOnTop && it != own }
+    fun front(seen: String?, systemOnTop: Boolean, resumed: () -> String?): String? =
+        if (seen != null && !systemOnTop) seen else resumed()
+
+    fun lastResumed(resumed: List<Pair<String, String?>>, skip: Set<String>, counts: (String) -> Boolean): String? =
+        resumed.lastOrNull { it.second !in skip && counts(it.first) }?.first
+
+    fun checks(sheetUp: Boolean, toHome: Boolean, sticky: Boolean): Boolean = !sheetUp || (!toHome && !sticky)
+
+    fun counts(front: String?, own: String): String? = front?.takeIf { it != own }
 }
 
 object Behind {
@@ -40,6 +48,8 @@ object Behind {
 
     val pkg: String? get() = open?.pkg
 
+    @Volatile var unseen: (() -> Unit)? = null
+
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     @Synchronized
@@ -52,6 +62,7 @@ object Behind {
 
     @Synchronized
     fun end(context: Context) {
+        unseen = null
         val was = open ?: return
         open = null
         val now = System.currentTimeMillis()

@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.WindowCompat
 import app.olauncher.data.Prefs
 import app.olauncher.helper.Behind
+import app.olauncher.helper.BehindRules
 import app.olauncher.helper.Dictation
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.FilePicking
@@ -190,10 +191,17 @@ class QuickSheetActivity : AppCompatActivity(), T3PickerHost {
         cover()
     }
 
-    private fun cover() {
-        val pkg = (MyAccessibilityService.service as? MyAccessibilityService)?.behindable
-        if (!shown || pkg == null || chat?.glass == false) return
-        Behind.begin(this, pkg) { runOnUiThread { close() } }
+    private fun cover(again: Boolean = false) {
+        if (!shown || chat?.glass == false) return
+        val service = MyAccessibilityService.service as? MyAccessibilityService
+        val front = service?.behind()
+        if (front == null) {
+            Behind.unseen = { cover(again = true) }
+            if (again && service?.mayBlockNow == true) close()
+            return
+        }
+        Behind.unseen = null
+        BehindRules.counts(front, packageName)?.let { Behind.begin(this, it) { runOnUiThread { close() } } }
     }
 
     fun openChat(glass: Boolean = false) {
