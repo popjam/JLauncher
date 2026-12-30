@@ -38,6 +38,8 @@ object Behind {
 
     @Volatile private var open: Open? = null
 
+    val pkg: String? get() = open?.pkg
+
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     @Synchronized

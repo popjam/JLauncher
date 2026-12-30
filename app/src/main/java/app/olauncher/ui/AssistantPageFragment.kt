@@ -2,6 +2,7 @@ package app.olauncher.ui
 
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -540,12 +541,11 @@ class AssistantPageFragment : Fragment() {
 
     private fun drawn(pull: View): List<GlassRules.Box> {
         val here = IntArray(2).also { pull.getLocationInWindow(it) }
-        val at = IntArray(2)
+        val at = Rect()
         val boxes = ArrayList<GlassRules.Box>()
         fun add(v: View?) {
-            if (v == null || !v.isShown || v.width == 0 || v.height == 0) return
-            v.getLocationInWindow(at)
-            boxes.add(GlassRules.Box(at[0] - here[0], at[1] - here[1], at[0] - here[0] + v.width, at[1] - here[1] + v.height))
+            if (v == null || !v.isShown || v.width == 0 || v.height == 0 || !v.getGlobalVisibleRect(at)) return
+            boxes.add(GlassRules.Box(at.left - here[0], at.top - here[1], at.right - here[0], at.bottom - here[1]))
         }
         fun each(group: View?, action: (View) -> Unit) {
             if (group is ViewGroup) for (i in 0 until group.childCount) action(group.getChildAt(i))

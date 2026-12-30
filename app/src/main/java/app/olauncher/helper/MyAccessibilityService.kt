@@ -169,7 +169,7 @@ class MyAccessibilityService : AccessibilityService() {
             CrashLog.guard {
                 Limits.refresh(service)
                 checkSystemOnTop()
-                foregroundPackage?.takeIf { it != packageName && blockView == null && !systemOnTop }?.let { pkg ->
+                (foregroundPackage?.takeIf { it != packageName } ?: Behind.pkg)?.takeIf { blockView == null && !systemOnTop }?.let { pkg ->
                     val prefs = Prefs(service)
                     val block = Lockdown.blockFor(service, pkg, opening = false, prefs)
                     if (block != null) {
