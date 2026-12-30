@@ -247,7 +247,7 @@ class QuickSheetFragment : Fragment() {
             addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(shot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        if (!compact) shot.bind(this, shotAccess, { key }, { if (view != null) render() })
+        shot.bind(this, shotAccess, { key }, { if (view != null) render() })
         line = TextView(context, null, 0, R.style.TextSmall).apply {
             textSize = Style.TEXT_SMALL
             setTextColor(T3Colors.AMBER)
@@ -307,7 +307,12 @@ class QuickSheetFragment : Fragment() {
                 gravity = Gravity.BOTTOM
                 setPadding(12.dpToPx(), 6.dpToPx(), 12.dpToPx(), 10.dpToPx())
                 clipChildren = false
-                addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { topMargin = 4.dpToPx() })
+                addView(LinearLayout(context).apply {
+                    gravity = Gravity.BOTTOM or Gravity.END
+                    clipChildren = false
+                    addView(strip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { topMargin = 4.dpToPx() })
+                    addView(shot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 4.dpToPx() })
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
                     gravity = Gravity.BOTTOM
                     addView(FrameLayout(context).apply {

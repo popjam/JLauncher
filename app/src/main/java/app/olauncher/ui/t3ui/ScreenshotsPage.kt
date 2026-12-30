@@ -4,6 +4,7 @@ import app.olauncher.t3.T3PhoneSettings
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import android.database.ContentObserver
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
@@ -386,6 +387,10 @@ class RecentShotView(context: Context) : FrameLayout(context) {
     private var draftKey: () -> String = { "" }
     private var onAdded: () -> Unit = {}
     private val expire = Runnable { hideShot() }
+    private var attached = false
+    private var observer: ContentObserver? = null
+    private var pass = 0
+    private val again = Runnable { if (host?.view != null && ScreenshotAccess.granted(context)) look() }
 
     init {
         visibility = GONE
@@ -421,6 +426,43 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         this.access = access
         this.draftKey = draftKey
         this.onAdded = onAdded
+        watch()
+    }
+
+    private fun watch() {
+        val on = attached && windowVisibility == VISIBLE && host != null
+        if (on == (observer != null)) return
+        if (!on) {
+            observer?.let { context.contentResolver.unregisterContentObserver(it) }
+            observer = null
+            main.removeCallbacks(again)
+            return
+        }
+        observer = object : ContentObserver(main) {
+            override fun onChange(selfChange: Boolean) = lookSoon(SETTLE_MS)
+        }.also { context.contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, it) }
+        lookSoon(0L)
+    }
+
+    private fun lookSoon(delayMs: Long) {
+        main.removeCallbacks(again)
+        main.postDelayed(again, delayMs)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        attached = true
+        watch()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        watch()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus && observer != null) lookSoon(0L)
     }
 
     fun refresh() {
@@ -434,6 +476,7 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         val f = host ?: return
         val app = f.context?.applicationContext ?: return
         val key = draftKey()
+        val mine = ++pass
         thread(name = "t3-recent-shot") {
             val now = System.currentTimeMillis()
             val freshMs = T3PhoneSettings.screenshotFreshMs(app)
@@ -443,7 +486,7 @@ class RecentShotView(context: Context) : FrameLayout(context) {
             val found = all.lastOrNull()
             val bmp = found?.let { ScreenshotsPage.picture(app, it.id, W.dpToPx() * 2, H.dpToPx() * 2) }
             main.post {
-                if (!isAttachedToWindow) return@post
+                if (!isAttachedToWindow || mine != pass) return@post
                 shots = all
                 main.removeCallbacks(expire)
                 if (found == null) return@post hideShot()
@@ -466,6 +509,7 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         val app = context.applicationContext
         val key = draftKey()
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        pass++
         hideShot()
         T3Pickers.copyInto(app, key, "t3-recent-shot-add") {
             all.map { s -> T3Files.copy(app, ScreenshotsPage.uriOf(s.id), T3Drafts.get(app, key)).also { T3Pickers.add(app, key, it) } }
@@ -474,6 +518,8 @@ class RecentShotView(context: Context) : FrameLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        attached = false
+        watch()
         main.removeCallbacks(expire)
         super.onDetachedFromWindow()
     }
@@ -482,6 +528,7 @@ class RecentShotView(context: Context) : FrameLayout(context) {
         const val TOUCH_DP = 48
         const val W = 24
         const val H = 42
+        private const val SETTLE_MS = 400L
     }
 }
 

@@ -1277,6 +1277,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - Summary page: the short summary (`shortMessage`, else `message`) with a "Show full" / "Show short" card button; Settings
   › Projects › T3 › Summary cards = One card / Per heading. Its reply bar continues the thread on its machine; Copy all is
   in the arrow's hold menu (holding the header stays = settings).
+- `RecentShotView` looks again by itself while its window shows (images observer, window shown or focused), so a page only places and binds it; the side button's Overlay
+  has it at the right of the added row. Only an explicit `refresh()` asks for photos access.
 - A screenshot or camera photo taken in the last 5 minutes and not yet added shows as a small amber-outlined thumbnail with a
   + badge (`RecentShotView`: the quick sheet's header, else right of the amber line above the box); tap = add it together
   with every other photo and screenshot from the minute before it (`T3Screenshots.burst`, tested), the badge showing the
